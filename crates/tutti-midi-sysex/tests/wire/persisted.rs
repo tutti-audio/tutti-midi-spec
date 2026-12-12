@@ -4,7 +4,7 @@
 use tutti_midi_set::MidiSet;
 use tutti_midi_sysex::{
     KeyChange, KeyChanges, KeyTable, MtcRate, MtcTimeCode, OctaveOffsets, Timing, TuningFrequency,
-    TuningName,
+    TuningListError, TuningName,
 };
 use tutti_music::SmpteFrameRate;
 use tutti_ump::{MidiChannel, NoteNumber, U7, U14};
@@ -52,21 +52,24 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
     }
 
     let words = vec![TuningFrequency::NO_CHANGE; 5];
-    assert_eq!(KeyTable::try_from(words).unwrap_err().count(), 5);
+    assert_eq!(
+        KeyTable::try_from(words).unwrap_err(),
+        TuningListError::KeyTable { count: 5 }
+    );
 
     let change = KeyChange {
         key: NoteNumber::new(60).unwrap(),
         frequency: TuningFrequency::from_parts(U7::new(61).unwrap(), U14::new(8192).unwrap()),
     };
     let mut changes = KeyChanges::new();
-    assert!(changes.push(change));
+    assert_eq!(changes.push_within_capacity(change), Ok(()));
     assert_eq!(round_trip(&changes), changes);
     let too_many = serde_json::to_value(vec![change; 128]).unwrap();
     let refused = serde_json::from_value::<KeyChanges>(too_many).unwrap_err();
     assert!(refused.to_string().contains("127"), "{refused}");
     assert_eq!(
-        KeyChanges::try_from(vec![change; 128]).unwrap_err().count(),
-        128
+        KeyChanges::try_from(vec![change; 128]).unwrap_err(),
+        TuningListError::KeyChanges { count: 128 }
     );
 }
 

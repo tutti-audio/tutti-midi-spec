@@ -16,14 +16,16 @@
 //! reserved to mean no change rather than a frequency: it is
 //! [`TuningFrequency::NO_CHANGE`], a value of the same type, and has no pitch.
 
+mod error;
 mod frequency;
 mod key_change;
 mod key_table;
 mod message;
 
+pub use error::TuningListError;
 pub use frequency::TuningFrequency;
-pub use key_change::{KeyChange, KeyChanges, KeyChangesError, MAX_KEY_CHANGES, Timing};
-pub use key_table::{KeyTable, KeyTableError, TuningName};
+pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES, Timing};
+pub use key_table::{KeyTable, TuningName};
 pub use message::{OctaveOffsets, TuningMessage};
 
 #[cfg(test)]

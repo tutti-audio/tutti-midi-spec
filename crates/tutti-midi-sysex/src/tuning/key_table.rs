@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use tutti_ump::{NoteNumber, U7};
 
-use super::TuningFrequency;
+use super::{TuningFrequency, TuningListError};
 
 /// A tuning's frequency data for all 128 keys, in order from note 0 to
 /// note 127: what a Bulk Tuning Dump holds and what a tuning program stores.
@@ -15,19 +15,6 @@ use super::TuningFrequency;
 )]
 pub struct KeyTable([TuningFrequency; 128]);
 
-/// A list of frequency words that is not a key table: it does not hold 128.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("a key table holds 128 frequency words, not {0}")]
-pub struct KeyTableError(usize);
-
-impl KeyTableError {
-    /// How many words the list held.
-    #[must_use]
-    pub const fn count(self) -> usize {
-        self.0
-    }
-}
-
 impl From<KeyTable> for Vec<TuningFrequency> {
     fn from(table: KeyTable) -> Self {
         table.0.to_vec()
@@ -35,13 +22,13 @@ impl From<KeyTable> for Vec<TuningFrequency> {
 }
 
 impl TryFrom<Vec<TuningFrequency>> for KeyTable {
-    type Error = KeyTableError;
+    type Error = TuningListError;
 
     fn try_from(words: Vec<TuningFrequency>) -> Result<Self, Self::Error> {
         let len = words.len();
         <[TuningFrequency; 128]>::try_from(words)
             .map(Self)
-            .map_err(|_| KeyTableError(len))
+            .map_err(|_| TuningListError::KeyTable { count: len })
     }
 }
 
@@ -91,7 +78,8 @@ impl KeyTable {
 }
 
 /// A tuning's name: 16 ASCII characters. A data byte is 7-bit before it gets
-/// here, so every byte is ASCII.
+/// here, so every byte is ASCII; [`Display`](core::fmt::Display) writes them as text, padding
+/// included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TuningName([U7; 16]);
@@ -107,5 +95,19 @@ impl TuningName {
     #[must_use]
     pub const fn bytes(&self) -> &[U7; 16] {
         &self.0
+    }
+}
+
+impl TuningName {
+    /// The characters of the name, each byte as the ASCII character it is.
+    pub fn chars(&self) -> impl Iterator<Item = char> + '_ {
+        self.0.iter().map(|byte| char::from(byte.get()))
+    }
+}
+
+impl core::fmt::Display for TuningName {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.chars()
+            .try_for_each(|c| core::fmt::Write::write_char(f, c))
     }
 }

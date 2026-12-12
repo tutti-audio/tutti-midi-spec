@@ -46,8 +46,8 @@ pub use mtc::{
     MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece,
 };
 pub use tuning::{
-    KeyChange, KeyChanges, KeyChangesError, KeyTable, KeyTableError, MAX_KEY_CHANGES,
-    OctaveOffsets, Timing, TuningFrequency, TuningMessage, TuningName,
+    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency,
+    TuningListError, TuningMessage, TuningName,
 };
 pub use universal::{
     Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, SYSEX7_MAX_PAYLOAD,

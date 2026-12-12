@@ -193,7 +193,9 @@ fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
     let mut changes = KeyChanges::new();
     for _ in 0..count {
         let (key, frequency) = (note, frequency).parse_next(input)?;
-        changes.push(KeyChange { key, frequency });
+        changes
+            .push_within_capacity(KeyChange { key, frequency })
+            .map_err(|_| winnow::error::ErrMode::Backtrack(ContextError::new()))?;
     }
     Ok(changes)
 }

@@ -167,7 +167,10 @@ impl NotationTimeSignature {
     /// already has [`MAX_ADDITIONAL_PAIRS`].
     #[must_use]
     pub fn with_pair(mut self, pair: MeterPair) -> Option<Self> {
-        self.additional.push(pair).then_some(self)
+        self.additional
+            .push_within_capacity(pair)
+            .ok()
+            .map(|()| self)
     }
 
     /// The further pairs of a compound signature, in order.

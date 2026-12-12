@@ -37,7 +37,7 @@ fn info(input: &mut &[u8]) -> Res<CueInfo> {
     let mut info = CueInfo::empty();
     while !input.is_empty() {
         let nibble = any.verify_map(U4::new).parse_next(input)?;
-        if !info.push(nibble) {
+        if info.push(nibble).is_err() {
             return fail.parse_next(input);
         }
     }

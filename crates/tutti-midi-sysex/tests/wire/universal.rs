@@ -2198,10 +2198,15 @@ mod write {
         );
 
         let mut changes = KeyChanges::new();
-        changes.push(KeyChange {
-            key: NoteNumber::new(60).unwrap(),
-            frequency: TuningFrequency::from_parts(U7::new(61).unwrap(), U14::new(0x1234).unwrap()),
-        });
+        changes
+            .push_within_capacity(KeyChange {
+                key: NoteNumber::new(60).unwrap(),
+                frequency: TuningFrequency::from_parts(
+                    U7::new(61).unwrap(),
+                    U14::new(0x1234).unwrap(),
+                ),
+            })
+            .unwrap();
         let change = TuningMessage::RealTimeNoteChange {
             bank: Some(U7::new(4).unwrap()),
             program: U7::new(2).unwrap(),
@@ -2240,10 +2245,15 @@ mod write {
             );
         }
         let mut changes = KeyChanges::new();
-        changes.push(KeyChange {
-            key: NoteNumber::new(60).unwrap(),
-            frequency: TuningFrequency::from_parts(U7::new(61).unwrap(), U14::new(0x1234).unwrap()),
-        });
+        changes
+            .push_within_capacity(KeyChange {
+                key: NoteNumber::new(60).unwrap(),
+                frequency: TuningFrequency::from_parts(
+                    U7::new(61).unwrap(),
+                    U14::new(0x1234).unwrap(),
+                ),
+            })
+            .unwrap();
         let fine = OctaveOffsets::Fine([U14::new(0x2000).unwrap(); 12]);
         for message in [
             TuningMessage::DumpRequest {

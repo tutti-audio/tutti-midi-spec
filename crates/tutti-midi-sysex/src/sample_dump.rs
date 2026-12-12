@@ -398,7 +398,7 @@ impl SampleText {
     pub fn new(bytes: &[u8]) -> Option<Self> {
         let mut list = InlineList::new();
         for byte in bytes {
-            list.push(U7::new(*byte)?).then_some(())?;
+            list.push_within_capacity(U7::new(*byte)?).ok()?;
         }
         Some(Self(list))
     }

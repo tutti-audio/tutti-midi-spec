@@ -432,3 +432,26 @@ fn frequency_data_keeps_the_range_contract() {
         },
     );
 }
+
+/// **A full Single Note Tuning Change gives the 128th change back** (the count `ll` is a data
+/// byte: at most 127), and a tuning name reads as the 16 ASCII characters it holds.
+#[test]
+fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
+    let change = tutti_midi_sysex::KeyChange {
+        key: tutti_ump::NoteNumber::new(60).unwrap(),
+        frequency: tutti_midi_sysex::TuningFrequency::equal(
+            tutti_ump::NoteNumber::new(60).unwrap(),
+        ),
+    };
+    let mut changes = tutti_midi_sysex::KeyChanges::new();
+    for _ in 0..tutti_midi_sysex::MAX_KEY_CHANGES {
+        assert_eq!(changes.push_within_capacity(change), Ok(()));
+    }
+    assert_eq!(changes.push_within_capacity(change), Err(change));
+    assert_eq!(changes.as_slice().len(), tutti_midi_sysex::MAX_KEY_CHANGES);
+
+    let name = tutti_midi_sysex::TuningName::new(
+        b"Just Intonation!".map(|b| tutti_ump::U7::new(b).unwrap()),
+    );
+    assert_eq!(name.to_string(), "Just Intonation!");
+}

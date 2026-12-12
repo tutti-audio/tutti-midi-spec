@@ -115,7 +115,7 @@ fn text(input: &mut &[u8]) -> Res<SampleText> {
     let mut text = SampleText::empty();
     for _ in 0..length {
         let byte = u7.parse_next(input)?;
-        if !text.0.push(byte) {
+        if text.0.push_within_capacity(byte).is_err() {
             return fail.parse_next(input);
         }
     }
