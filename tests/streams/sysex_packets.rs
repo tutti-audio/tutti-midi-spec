@@ -187,15 +187,6 @@ fn data_is_bytes_as_plain_bytes() {
     }
 }
 
-/// A `Sysex7Ref` made by hand reads back its range and length.
-#[test]
-fn a_ref_made_by_hand_names_its_range() {
-    let r = tutti_ump::sysex::Sysex7Ref::new(10, 4);
-    assert_eq!(r.range(), 10..14);
-    assert_eq!(r.len(), 4);
-    assert!(!r.is_empty());
-}
-
 /// The words of a single packet from M2-104 Table 18: type 3, group, status 0,
 /// byte count, then the bytes.
 /// Spec: m2-104/msg/3/0

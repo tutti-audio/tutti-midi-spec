@@ -362,18 +362,6 @@ pub struct Sysex7Ref {
 }
 
 impl Sysex7Ref {
-    /// The message at `start..start + len` of a buffer the caller owns: a
-    /// host that copies a SysEx into its own byte arena names it with the
-    /// type [`Step::Complete`] hands out.
-    ///
-    /// The range is the caller's to keep valid. [`Sysex7Assembler::message`]
-    /// reads only refs that assembler made itself, so a ref built here is
-    /// read back from the caller's own buffer through [`range`](Self::range).
-    #[must_use]
-    pub const fn new(start: usize, len: usize) -> Self {
-        Self { start, len }
-    }
-
     /// The message's byte range in [`Sysex7Assembler::bytes`].
     #[must_use]
     pub const fn range(self) -> core::ops::Range<usize> {
