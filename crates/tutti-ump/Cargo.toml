@@ -1,0 +1,52 @@
+[package]
+name = "tutti-ump"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "MIDI 2.0's Universal MIDI Packet as Rust values, carrying both MIDI 1.0 and MIDI 2.0 messages"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "ump", "audio", "real-time", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["fuzz/", "tests/**/*.proptest-regressions"]
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# `Serialize`/`Deserialize` on every public value type a stored `Message` can
+# contain, field newtypes included: a range-checked one reads back through its
+# own check. `Ump`, the wire storage, is the one exception.
+serde = ["dep:serde", "tutti-music/serde"]
+
+[dependencies]
+bytemuck = { version = "1.16", features = ["derive"] }
+# The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1", version = "0.1.0", default-features = false }
+# `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
+libm = "0.2.15"
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1", version = "0.1.0", default-features = false }
+# `#[derive(RawEnum)]`, re-exported at the root.
+tutti-ump-derive = { version = "=0.1.0", path = "../tutti-ump-derive" }
+thiserror = { workspace = true }
+# M2-104 section 1.8: a name is held in NFC. Pure Rust, no `std`.
+unicode-normalization = { version = "0.1", default-features = false }
+serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
+
+[dev-dependencies]
+serde_json = "1"
+assert_no_alloc = { version = "1", default-features = false }
+criterion = "0.8"
+proptest = "1.9.0"
+# The range contract every range-checked type is tested against.
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1" }
+
+[[bench]]
+name = "codec"
+harness = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
