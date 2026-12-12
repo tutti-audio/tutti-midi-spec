@@ -2,10 +2,9 @@
 //! [`Sysex8Packets`] that writes it as packets, and [`Sysex8Assembler`] that
 //! reads packets back into it.
 
-use core::cell::Cell;
 use core::iter::FusedIterator;
 
-use super::{Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
+use super::{Sysex8Packet, Sysex8StreamId};
 use crate::lanes::{Entry, LanePool, Slot, Step};
 use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -21,10 +20,7 @@ const BYTES_PER_PACKET: usize = 13;
 /// here.
 ///
 /// Any byte value is data: that is the point of SysEx8. The Stream ID is the
-/// byte the sender wrote. A sender has no way to write one itself: it
-/// takes a [`Sysex8Stream`] from the [`Sysex8StreamIds`] of its receiver, and
-/// [`Sysex8Stream::packets`] is the only public writer of SysEx 8 message packets (`Data128::Sysex8Abort`, which a decoder returns, is the one
-/// variant that still takes a [`Sysex8StreamId`] of its own).
+/// byte the sender wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sysex8Message<'a> {
     /// The Group it travelled on.
@@ -35,208 +31,12 @@ pub struct Sysex8Message<'a> {
     pub payload: &'a [u8],
 }
 
-/// The Stream IDs of a SysEx 8 receiver (section 7.8, "Stream id") and which
-/// of them are in use: the only source of a [`Sysex8Stream`], so the only
-/// source of a Stream ID on the wire.
+/// The packets of one SysEx 8 message (section 7.8) on a Stream ID the caller
+/// chose.
 ///
-/// A receiver that declares `N` simultaneous streams (the `Max Number of
-/// SysEx 8 Streams` of its Function Block Info, `2..=255`) takes the Stream
-/// IDs `0` to `N - 1`. `1` is one stream, ID 0, and `0` is a receiver that
-/// takes no System Exclusive 8 at all: [`open`](Self::open) never succeeds.
-/// A sender that cannot discover the receiver ([`undiscovered`](Self::undiscovered))
-/// sends one stream at a time, ID 0. [`open`](Self::open) hands out the lowest
-/// free ID and answers `None` while all are in use, so two messages never
-/// share an ID. A merger opens one stream per source it is writing, all from
-/// the one `Sysex8StreamIds` of its receiver.
-///
-/// An ID is in use from [`open`](Self::open) until its [`Sysex8Stream`] is
-/// dropped unused, or the [`Sysex8Packets`] of its message is dropped
-/// finished, [aborted](Sysex8Packets::abort) or
-/// [ended early](Sysex8Packets::end_early). A message dropped part-way owes
-/// an abort: its ID stays in use until [`take_abort`](Self::take_abort).
-///
-/// The count is the Function Block's, shared by all its Groups: with the
-/// receiver keying messages by Group and ID, that only uses fewer IDs than
-/// allowed. The allocator is single-threaded (`Cell`, so not `Sync`); a
-/// merger over several threads needs its own lock.
-///
-/// ```
-/// use tutti_ump::{Data128, Message};
-/// use tutti_ump::sysex::{Sysex8StreamCount, Sysex8StreamIds};
-///
-/// let ids = Sysex8StreamIds::discovered(Sysex8StreamCount::new(2));
-/// let first = ids.open().unwrap();
-/// let second = ids.open().unwrap();
-/// assert!(ids.open().is_none());
-/// let wire = |s: tutti_ump::sysex::Sysex8Stream<'_>| {
-///     let ump = s.packets(tutti_ump::MidiGroup::new(0).unwrap(), &[1]).next().unwrap();
-///     let Ok(Message::Data128(_, Data128::Sysex8(p))) = ump.decode() else { unreachable!() };
-///     p.stream_id()
-/// };
-/// assert_eq!((wire(first).get(), wire(second).get()), (0, 1));
-/// // Both messages are written: both IDs are free again.
-/// assert!(ids.open().is_some());
-/// ```
-///
-/// It is neither `Clone` nor `Copy`: a copy would duplicate which IDs are in
-/// use and hand the same one out twice.
-///
-/// ```compile_fail,E0599
-/// use tutti_ump::sysex::Sysex8StreamIds;
-///
-/// let ids = Sysex8StreamIds::undiscovered();
-/// let copy = ids.clone();
-/// ```
-#[derive(Debug)]
-pub struct Sysex8StreamIds {
-    /// The streams the receiver takes.
-    count: Sysex8StreamCount,
-    /// Bit `i` is set while Stream ID `i` is in use.
-    used: Cell<[u64; 4]>,
-    /// The Group of the unfinished message of each Stream ID that is owed an
-    /// abort; the ID stays in use until [`take_abort`](Self::take_abort).
-    owed: Cell<[Option<MidiGroup>; 255]>,
-}
-
-impl Sysex8StreamIds {
-    /// The Stream IDs of a receiver whose Function Block Info has not been
-    /// discovered: one stream, ID 0.
-    #[must_use]
-    pub const fn undiscovered() -> Self {
-        Self::discovered(Sysex8StreamCount::new(1))
-    }
-
-    /// The Stream IDs of a receiver that declared `max_streams` simultaneous
-    /// SysEx 8 streams in its Function Block Info: `0` takes none, `1` takes
-    /// one, `N` takes `N`.
-    #[must_use]
-    pub const fn discovered(max_streams: Sysex8StreamCount) -> Self {
-        Self {
-            count: max_streams,
-            used: Cell::new([0; 4]),
-            owed: Cell::new([None; 255]),
-        }
-    }
-
-    /// How many streams the receiver takes; the Stream IDs are `0` to one
-    /// less.
-    #[must_use]
-    pub const fn count(&self) -> Sysex8StreamCount {
-        self.count
-    }
-
-    /// Take the lowest free Stream ID, or `None` while all are in use (or the
-    /// receiver takes none).
-    pub fn open(&self) -> Option<Sysex8Stream<'_>> {
-        let used = self.used.get();
-        let id = (0..self.count.get())
-            .find(|&i| used[usize::from(i / 64)] & (1 << (i % 64)) == 0)
-            .map(Sysex8StreamId::new)?;
-        self.set(id, true);
-        Some(Sysex8Stream {
-            ids: self,
-            id,
-            keep: false,
-        })
-    }
-
-    /// The abort (section 7.8.1: an End with `# of bytes` `0xF`) of the lowest
-    /// Stream ID whose message was dropped part-way, on that message's Group,
-    /// or `None` when none is owed. Taking it frees the ID: the caller writes
-    /// what it returns. A sender drains this before [`open`](Self::open), or
-    /// in a loop, because [`open`](Self::open) never hands out an ID that is
-    /// owed an abort.
-    #[must_use = "the abort is written to the receiver; the Stream ID is free once it is taken"]
-    pub fn take_abort(&self) -> Option<Ump> {
-        let mut owed = self.owed.get();
-        let id = (0..self.count.get())
-            .find(|&i| owed[usize::from(i)].is_some())
-            .map(Sysex8StreamId::new)?;
-        let group = owed[usize::from(id.get())].take()?;
-        self.owed.set(owed);
-        self.set(id, false);
-        Some(Ump::from(Message::Data128(
-            group,
-            Data128::Sysex8Abort { stream_id: id },
-        )))
-    }
-
-    fn set(&self, id: Sysex8StreamId, on: bool) {
-        let mut used = self.used.get();
-        let id = id.get();
-        let (word, bit) = (usize::from(id / 64), 1u64 << (id % 64));
-        if on {
-            used[word] |= bit;
-        } else {
-            used[word] &= !bit;
-        }
-        self.used.set(used);
-    }
-}
-
-/// One Stream ID taken from a [`Sysex8StreamIds`]: the proof that the ID is
-/// one the receiver takes and that no other message is using it. It borrows
-/// its allocator, and [`packets`](Self::packets) consumes it.
-///
-/// ```compile_fail,E0382
-/// use tutti_ump::{MidiGroup};
-/// use tutti_ump::sysex::{Sysex8StreamIds};
-///
-/// let ids = Sysex8StreamIds::undiscovered();
-/// let stream = ids.open().unwrap();
-/// let _first = stream.packets(MidiGroup::new(0).unwrap(), &[1]);
-/// let _second = stream.packets(MidiGroup::new(0).unwrap(), &[2]);
-/// ```
-///
-/// ```compile_fail,E0599
-/// use tutti_ump::sysex::Sysex8StreamIds;
-///
-/// let ids = Sysex8StreamIds::undiscovered();
-/// let stream = ids.open().unwrap();
-/// let _copy = stream.clone();
-/// ```
-///
-/// ```compile_fail,E0597
-/// use tutti_ump::sysex::Sysex8StreamIds;
-///
-/// let stream = {
-///     let ids = Sysex8StreamIds::undiscovered();
-///     ids.open().unwrap()
-/// };
-/// drop(stream);
-/// ```
-#[derive(Debug)]
-pub struct Sysex8Stream<'a> {
-    ids: &'a Sysex8StreamIds,
-    id: Sysex8StreamId,
-    /// Set by an unfinished message: the ID is owed an abort, not free.
-    keep: bool,
-}
-
-impl Drop for Sysex8Stream<'_> {
-    /// An ID dropped unused, or whose message was written, is free again.
-    fn drop(&mut self) {
-        if !self.keep {
-            self.ids.set(self.id, false);
-        }
-    }
-}
-
-impl<'a> Sysex8Stream<'a> {
-    /// `payload` (the bytes after the Stream ID) as the packets of one
-    /// message of this stream on `group`: see [`Sysex8Packets`].
-    pub fn packets(self, group: MidiGroup, payload: &'a [u8]) -> Sysex8Packets<'a> {
-        Sysex8Packets {
-            stream: self,
-            group,
-            rest: payload,
-            started: false,
-        }
-    }
-}
-
-/// The packets of one SysEx 8 message (section 7.8), from
-/// [`Sysex8Stream::packets`].
+/// Which Stream ID a message takes, and that two open messages never share one
+/// (section 7.8, "Stream id"), is the caller's: this writes the packets of the
+/// one it is given.
 ///
 /// A payload of up to 13 bytes is one `Complete` packet (an empty one is a
 /// `Complete` that holds the Stream ID alone, `# of bytes` 1). A longer one is
@@ -244,32 +44,42 @@ impl<'a> Sysex8Stream<'a> {
 /// but the last, which carries one to 13. The packets carry no timing and
 /// nothing is allocated. [`Sysex8Assembler`] is the inverse.
 ///
-/// The Stream ID is in use until the iterator is dropped having written every
-/// packet, or [`abort`](Self::abort) or [`end_early`](Self::end_early) ends
-/// the message. Dropped part-way, the message is open on the receiver: its ID
-/// stays in use and is owed an abort, which
-/// [`Sysex8StreamIds::take_abort`] gives (section 7.8.1).
+/// A message dropped part-way is open on the receiver until an
+/// [`abort`](Self::abort) or [`end_early`](Self::end_early) ends it (section
+/// 7.8.1).
 ///
 /// ```
 /// use tutti_ump::{Data128, Message, MidiGroup, Form};
-/// use tutti_ump::sysex::{Sysex8StreamIds};
+/// use tutti_ump::sysex::{Sysex8Packets, Sysex8StreamId};
 ///
-/// let ids = Sysex8StreamIds::undiscovered();
-/// let mut packets = ids.open().unwrap().packets(MidiGroup::new(0).unwrap(), &[0xFF; 14]);
+/// let mut packets = Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &[0xFF; 14]);
 /// assert_eq!(packets.len(), 2);
 /// let Ok(Message::Data128(_, Data128::Sysex8(first))) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(first.status(), Form::Start);
 /// ```
-#[derive(Debug)]
-#[must_use = "packets are written by iterating; an unfinished message keeps its Stream ID"]
+#[derive(Clone, Debug)]
+#[must_use = "packets are written by iterating"]
 pub struct Sysex8Packets<'a> {
-    stream: Sysex8Stream<'a>,
+    stream_id: Sysex8StreamId,
     group: MidiGroup,
     rest: &'a [u8],
     /// Whether a packet has been yielded, so an empty payload is one packet.
     started: bool,
+}
+
+impl<'a> Sysex8Packets<'a> {
+    /// The packets of `payload` (the bytes after the Stream ID) as one message of
+    /// `stream_id` on `group`.
+    pub const fn new(group: MidiGroup, stream_id: Sysex8StreamId, payload: &'a [u8]) -> Self {
+        Self {
+            stream_id,
+            group,
+            rest: payload,
+            started: false,
+        }
+    }
 }
 
 impl Iterator for Sysex8Packets<'_> {
@@ -279,7 +89,7 @@ impl Iterator for Sysex8Packets<'_> {
         if self.started && self.rest.is_empty() {
             return None;
         }
-        let (packet, rest) = Sysex8Packet::take(self.started, self.stream.id, self.rest);
+        let (packet, rest) = Sysex8Packet::take(self.started, self.stream_id, self.rest);
         self.rest = rest;
         self.started = true;
         Some(Ump::from(Message::Data128(
@@ -298,23 +108,15 @@ impl Iterator for Sysex8Packets<'_> {
 }
 
 impl Sysex8Packets<'_> {
-    /// Whether every packet has been yielded.
-    fn finished(&self) -> bool {
-        self.started && self.rest.is_empty()
-    }
-
     /// End the message with the abort of section 7.8.1: an End with all data
     /// bytes zero and `# of bytes` `0xF`, for "the previous data is an
     /// incomplete message, or the resulting quality of previous data is
-    /// unknown". The Stream ID is free again. Written after the packets
-    /// yielded so far.
-    pub fn abort(mut self) -> Ump {
-        self.rest = &[];
-        self.started = true;
+    /// unknown". Written after the packets yielded so far.
+    pub fn abort(self) -> Ump {
         Ump::from(Message::Data128(
             self.group,
             Data128::Sysex8Abort {
-                stream_id: self.stream.id,
+                stream_id: self.stream_id,
             },
         ))
     }
@@ -322,25 +124,11 @@ impl Sysex8Packets<'_> {
     /// End the message early (section 7.8.1): an End with all data bytes zero
     /// and `# of bytes` `0x1`, for "the Sender knows that the previous data in
     /// the SysEx8 message is valid"; the Stream ID alone is valid and no
-    /// further data is included. The Stream ID is free again. Written after
-    /// the packets yielded so far.
-    pub fn end_early(mut self) -> Ump {
-        self.rest = &[];
-        self.started = true;
+    /// further data is included. Written after the packets yielded so far.
+    pub fn end_early(self) -> Ump {
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
-        let (packet, _) = Sysex8Packet::take(true, self.stream.id, &[]);
+        let (packet, _) = Sysex8Packet::take(true, self.stream_id, &[]);
         Ump::from(Message::Data128(self.group, Data128::Sysex8(packet)))
-    }
-}
-
-impl Drop for Sysex8Packets<'_> {
-    fn drop(&mut self) {
-        if self.started && !self.finished() {
-            let mut owed = self.stream.ids.owed.get();
-            owed[usize::from(self.stream.id.get())] = Some(self.group);
-            self.stream.ids.owed.set(owed);
-            self.stream.keep = true;
-        }
     }
 }
 
@@ -385,12 +173,11 @@ impl FusedIterator for Sysex8Packets<'_> {}
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, Step};
-/// use tutti_ump::sysex::{Sysex8Assembler, Sysex8StreamIds};
+/// use tutti_ump::sysex::{Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
 ///
-/// let ids = Sysex8StreamIds::undiscovered();
 /// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1);
 /// let mut done = 0;
-/// for ump in ids.open().unwrap().packets(MidiGroup::new(0).unwrap(), &[0x80; 40]) {
+/// for ump in Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &[0x80; 40]) {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!((whole.stream_id.get(), whole.payload), (0, &[0x80; 40][..]));
 ///         done += 1;

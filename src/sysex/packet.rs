@@ -200,7 +200,7 @@ impl Sysex8Packet {
 
 /// A SysEx 8 Stream ID (M2-104 §7.8): the whole byte, `0` to `255`, so every
 /// `u8` is one. A receiver of `N` streams takes `0` to `N - 1`
-/// ([`Sysex8StreamIds`](crate::sysex::Sysex8StreamIds)).
+/// ([`Sysex8StreamCount`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

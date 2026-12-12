@@ -206,7 +206,7 @@ fn sysex7() {
 #[test]
 fn sysex8() {
     // Decode reads the status, stream id and data, and encode gives the words
-    // back: packets are written only through `Sysex8Stream`.
+    // back.
     let p = |words: [u32; 4], status, stream, data: &[u8]| {
         let Ok(Message::Data128(group, Data128::Sysex8(packet))) = Ump(words).decode() else {
             panic!("{words:08x?} is not a SysEx8 packet");
