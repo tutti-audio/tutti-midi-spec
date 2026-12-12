@@ -378,7 +378,9 @@ impl SysexRef {
         self.len
     }
 
-    /// Always false: a complete message holds at least its two delimiters.
+    /// Whether the range is empty: never for a message the assembler made (it
+    /// holds at least its two delimiters), true for a [`new`](Self::new) of
+    /// length 0.
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.len == 0

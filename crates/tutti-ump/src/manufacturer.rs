@@ -77,10 +77,6 @@ impl ManufacturerId {
     /// Those limits fall on the application: the id is a value like any other
     /// here.
     pub const MIDI2_NON_COMMERCIAL: Self = Self(0x007C);
-    /// Universal System Exclusive, Non-Real Time: `0x007E`.
-    pub const UNIVERSAL_NON_REAL_TIME: Self = Self(UNIVERSAL_NON_REAL_TIME as u16);
-    /// Universal System Exclusive, Real Time: `0x007F`.
-    pub const UNIVERSAL_REAL_TIME: Self = Self(UNIVERSAL_REAL_TIME as u16);
 
     /// The three System Exclusive id bytes: `xx 00 00` for a one-byte id (what a
     /// Device Identity carries, M2-104 section 7.1.3) and `00 xx yy` for a 21-bit one.
@@ -165,8 +161,6 @@ mod tests {
         }
         assert_eq!(ManufacturerId::MIDI2_NON_COMMERCIAL.get(), 0x007C);
         assert_eq!(ManufacturerId::NON_COMMERCIAL.get(), 0x007D);
-        assert_eq!(ManufacturerId::UNIVERSAL_NON_REAL_TIME.get(), 0x007E);
-        assert_eq!(ManufacturerId::UNIVERSAL_REAL_TIME.get(), 0x007F);
     }
 
     /// Section 7.10, 21-Bit (3-byte) Manufacturer IDs: the leading `00` is

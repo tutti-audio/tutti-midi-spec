@@ -754,7 +754,7 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
                     midi1,
                     first_group: 16,
                     groups_spanned: 0,
-                    midi_ci_version: 7,
+                    midi_ci_version: CiVersion::new(7),
                     max_sysex8_streams: Sysex8StreamCount::new(9),
                 };
                 let words = [
@@ -784,7 +784,7 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
             midi1: 0,
             first_group: 4,
             groups_spanned: 2,
-            midi_ci_version: 0,
+            midi_ci_version: None,
             max_sysex8_streams: Sysex8StreamCount::new(0),
         };
         edit(&mut block);
@@ -811,22 +811,23 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     );
     assert_eq!(defined.midi_ci_version, None);
     assert_eq!(
-        read(|b| b.midi_ci_version = 0x1F).midi_ci_version,
+        read(|b| b.midi_ci_version = CiVersion::new(0x1F)).midi_ci_version,
         Some(Field::Value(CiVersion::new(0x1F).unwrap()))
     );
-    // A reserved MIDI-CI version is kept as read and writes back unchanged.
-    for (raw, block) in [
-        (0x20, read(|b| b.midi_ci_version = 0x20)),
-        (0xFF, read(|b| b.midi_ci_version = 0xFF)),
-    ] {
+    // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
+    for raw in [0x20u32, 0xFF] {
+        let words = [0xF011_8301, 0x0001_0000 | (raw << 8), 0, 0];
+        let Ok(Message::Stream(Stream::FunctionBlockInfo(block))) = Ump(words).decode() else {
+            panic!("{words:08x?}")
+        };
+        assert_eq!(
+            Ump::from(Message::Stream(Stream::FunctionBlockInfo(block))).0,
+            words
+        );
         assert!(
-            matches!(block.midi_ci_version, Some(Field::Reserved(r)) if r.get() == raw),
+            matches!(block.midi_ci_version, Some(Field::Reserved(r)) if u32::from(r.get()) == raw),
             "{raw:#x}"
         );
-        let message = Message::Stream(Stream::FunctionBlockInfo(block));
-        let ump = Ump::from(message);
-        assert_eq!((ump.0[1] >> 8) & 0xFF, u32::from(raw));
-        assert_eq!(ump.decode(), Ok(message));
     }
     assert!(matches!(read(|b| b.id = 200).id, Field::Reserved(r) if r.get() == 127));
     assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 127));

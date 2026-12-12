@@ -9,10 +9,7 @@ use tutti_music::Note;
 use tutti_units::Unit;
 
 /// A 4-bit value: an MDS id, a chord degree.
-#[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
 pub struct U4(u8);
@@ -28,28 +25,19 @@ pub struct U4(u8);
 pub struct U7(u8);
 
 /// A 14-bit value (`0..=16383`): a MIDI 1.0 pitch bend, a song position.
-#[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
 pub struct U14(u16);
 
 /// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
-#[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 28))]
 pub struct U28(u32);
 
 /// A MIDI note number on the wire (`0..=127`), not a musical pitch.
-#[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct NoteNumber(u8);
@@ -83,10 +71,7 @@ impl TryFrom<Note> for NoteNumber {
 /// MIDI note 0 is C-1, twelve semitones below C0.
 const MIDI_C0_OFFSET: i32 = 12;
 /// A Delta Clockstamp: ticks since the previous event (20 bits).
-#[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 20))]
 pub struct DeltaTicks(u32);

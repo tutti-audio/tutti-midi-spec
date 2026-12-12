@@ -532,8 +532,8 @@ fn the_last_payload_ump_is_padded_with_zero() {
 fn the_header_carries_device_and_sub_ids_as_written() {
     let manufacturers = [
         ManufacturerId::NON_COMMERCIAL,
-        ManufacturerId::UNIVERSAL_NON_REAL_TIME,
-        ManufacturerId::UNIVERSAL_REAL_TIME,
+        ManufacturerId::new(0x007E).unwrap(),
+        ManufacturerId::new(0x007F).unwrap(),
     ];
     for (manufacturer, (device, sub_id_1, sub_id_2)) in manufacturers.into_iter().zip([
         (0xFFFF, 0, 0xFFFF),

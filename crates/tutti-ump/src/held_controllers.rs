@@ -180,7 +180,7 @@ impl HeldControllers {
                 match pedal {
                     Some(controller) => Voice1::ControlChange {
                         controller,
-                        value: U7::new(0).unwrap(),
+                        value: U7::MIN,
                     },
                     None => Voice1::PitchBend(U14::CENTER),
                 },

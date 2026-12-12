@@ -26,53 +26,55 @@ pub struct Rpn {
     index: U7,
 }
 
+/// The address of the literal `bank` and `index`, which a constant checks at compile time.
+const fn registered(bank: u8, index: u8) -> Rpn {
+    Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap())
+}
+
 impl Rpn {
     /// RPN #00/00, **Channel Pitch Bend Sensitivity**. Its data is the classic
     /// MSB semitones, LSB cents form, not the per-note 7.25 fixed point.
-    pub const PITCH_BEND_SENSITIVITY: Self = Self::new(U7::new(0).unwrap(), U7::new(0).unwrap());
+    pub const PITCH_BEND_SENSITIVITY: Self = registered(0, 0);
 
     /// RPN #00/01, **Channel Fine Tuning** (RP-022 renamed it from Master Fine
     /// Tuning): 14 bits centred at `0x2000`, 100 cents over the half range.
-    pub const CHANNEL_FINE_TUNING: Self = Self::new(U7::new(0).unwrap(), U7::new(1).unwrap());
+    pub const CHANNEL_FINE_TUNING: Self = registered(0, 1);
 
     /// RPN #00/02, **Channel Coarse Tuning** (RP-022): the data MSB is semitones
     /// centred at 64; the LSB is not used.
-    pub const CHANNEL_COARSE_TUNING: Self = Self::new(U7::new(0).unwrap(), U7::new(2).unwrap());
+    pub const CHANNEL_COARSE_TUNING: Self = registered(0, 2);
 
     /// RPN #00/03, **Tuning Program Select** (MIDI Tuning Standard): the data
     /// MSB is the tuning program, 0 to 127 (the tuning spec numbers them 1 to
     /// 128).
-    pub const TUNING_PROGRAM_SELECT: Self = Self::new(U7::new(0).unwrap(), U7::new(3).unwrap());
+    pub const TUNING_PROGRAM_SELECT: Self = registered(0, 3);
 
     /// RPN #00/04, **Tuning Bank Select** (MIDI Tuning Standard): the data MSB
     /// is the tuning bank, 0 to 127.
-    pub const TUNING_BANK_SELECT: Self = Self::new(U7::new(0).unwrap(), U7::new(4).unwrap());
+    pub const TUNING_BANK_SELECT: Self = registered(0, 4);
 
     /// RPN #00/05, **Modulation Depth Range** (CA-026): scales the effective
     /// range of the Modulation Wheel (CC 1). The MSB is semitones and the LSB
     /// 100/128 cent, as GM2 section 3.4.4 words it.
-    pub const MODULATION_DEPTH_RANGE: Self = Self::new(U7::new(0).unwrap(), U7::new(5).unwrap());
+    pub const MODULATION_DEPTH_RANGE: Self = registered(0, 5);
 
     /// RPN #00/06, the **MPE Configuration Message** (RP-053; M2-104 lists it as
     /// RPN 0x0006, "MPE MCM"). Its data is the member-channel count of the zone
     /// the message's channel names; `0` disables the zone.
-    pub const MPE_CONFIGURATION: Self = Self::new(U7::new(0).unwrap(), U7::new(6).unwrap());
+    pub const MPE_CONFIGURATION: Self = registered(0, 6);
 
     /// RPN #00/07, **Sensitivity of Per-Note Pitch Bend** (M2-104 section
     /// 7.4.13.1). Its data is a 7.25 fixed-point semitone range, shared by every
     /// note number on the channel.
-    pub const PER_NOTE_PITCH_BEND_SENSITIVITY: Self =
-        Self::new(U7::new(0).unwrap(), U7::new(7).unwrap());
+    pub const PER_NOTE_PITCH_BEND_SENSITIVITY: Self = registered(0, 7);
 
     /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123
     /// §8.1.1): the subrange of the value selects the mute.
-    pub const ORCHESTRAL_MUTE_TYPE: Self =
-        Self::new(U7::new(0x20).unwrap(), U7::new(0x22).unwrap());
+    pub const ORCHESTRAL_MUTE_TYPE: Self = registered(0x20, 0x22);
 
     /// Registered Controller `0x20/0x23`, **Orchestral Mute Amount** (M2-123
     /// §8.1.2): from fully open to fully closed.
-    pub const ORCHESTRAL_MUTE_AMOUNT: Self =
-        Self::new(U7::new(0x20).unwrap(), U7::new(0x23).unwrap());
+    pub const ORCHESTRAL_MUTE_AMOUNT: Self = registered(0x20, 0x23);
 
     /// The address of `bank` and `index`.
     #[inline]

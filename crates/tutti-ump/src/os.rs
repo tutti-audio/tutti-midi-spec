@@ -11,7 +11,7 @@
 //! reserved.
 
 use crate::decode::{function_block_info, stream_config};
-use crate::{Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
+use crate::{CiVersion, Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
 
 /// The numbers an operating system holds of a Function Block: the fields of a
 /// Function Block Info Notification (M2-104 §7.1.8), each as the OS keeps it.
@@ -32,9 +32,8 @@ pub struct OsFunctionBlock {
     pub first_group: u8,
     /// How many Groups it spans.
     pub groups_spanned: u8,
-    /// The MIDI-CI message version: `0` for none, a number above `0x1F` is
-    /// reserved.
-    pub midi_ci_version: u8,
+    /// The MIDI-CI message version; `None` for none (`0`).
+    pub midi_ci_version: Option<CiVersion>,
     /// The simultaneous SysEx 8 streams.
     pub max_sysex8_streams: Sysex8StreamCount,
 }
@@ -66,7 +65,7 @@ pub fn read_function_block(block: OsFunctionBlock) -> FunctionBlockInfo {
         | u32::from(narrow(block.direction, 3, 0));
     let w1 = (u32::from(block.first_group) << 24)
         | (u32::from(block.groups_spanned) << 16)
-        | (u32::from(block.midi_ci_version) << 8)
+        | (u32::from(block.midi_ci_version.map_or(0, CiVersion::get)) << 8)
         | u32::from(block.max_sysex8_streams.get());
     function_block_info(w0, w1)
 }
