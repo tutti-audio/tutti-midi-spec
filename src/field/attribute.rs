@@ -18,8 +18,7 @@ pub enum Attribute {
     /// fraction is dropped.
     Pitch(Pitch),
     /// A type `0x04` to `0xFF`: one the decoder read that no table of this
-    /// crate defines, or one a Profile writes (M2-123's articulation is `0x10`
-    /// to `0x1F`).
+    /// crate defines, or one a Profile writes.
     Other(OtherAttribute),
 }
 

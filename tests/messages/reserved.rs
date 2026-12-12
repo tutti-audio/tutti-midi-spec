@@ -309,8 +309,9 @@ fn reserved_values_are_kept() {
         assert_eq!((reserved.kind(), reserved.data()), (kind, data));
     }
     // A Registered Per-Note Controller number is an index, read as one whether
-    // or not Appendix A defines it, like an RPN, an NRPN or a CC index.
-    for controller in [0u32, 4, 9, 13, 69, 80, 96, 255] {
+    // or not Appendix A defines it, like an RPN, an NRPN or a CC index: 12, which a Profile
+    // defines, is no more than a number here.
+    for controller in [0u32, 4, 9, 12, 13, 69, 80, 96, 255] {
         let Message::Midi2(
             _,
             Voice2::RegisteredPerNote {
@@ -535,7 +536,7 @@ fn a_defined_message_has_no_unknown_form() {
 fn a_registered_per_note_controller_number_round_trips() {
     let defined = |n: u8| {
         [
-            1, 2, 3, 7, 8, 10, 11, 12, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+            1, 2, 3, 7, 8, 10, 11, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
         ]
         .contains(&n)
             || (91..=95).contains(&n)
@@ -633,7 +634,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
             },
         ));
     }
-    assert_eq!(named, 23, "Table 22 names 23 controllers");
+    assert_eq!(named, 22, "Table 22 names 22 controllers");
     let none = Alteration {
         kind: AlterationKind::None.into(),
         degree: U4::new(0).unwrap(),

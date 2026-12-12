@@ -446,8 +446,7 @@ fn metronome_fields_in_order() {
     );
 }
 
-/// M2-104 Appendix A, Table 22 (and M2-123 §8.2, Playing Position): the
-/// number of each defined controller. The
+/// M2-104 Appendix A, Table 22: the number of each defined controller. The
 /// exhaustive match makes a new variant fail to compile until it has a
 /// number here.
 const fn table_22(controller: RegisteredPerNoteController) -> u8 {
@@ -460,7 +459,6 @@ const fn table_22(controller: RegisteredPerNoteController) -> u8 {
         C::Balance => 8,
         C::Pan => 10,
         C::Expression => 11,
-        C::PlayingPosition => 12,
         C::SoundVariation => 70,
         C::Timbre => 71,
         C::ReleaseTime => 72,
@@ -483,7 +481,7 @@ const fn table_22(controller: RegisteredPerNoteController) -> u8 {
 const _: () = assert!(RegisteredPerNoteController::Pan.number() == 10);
 
 /// Every number that names a controller is the number Table 22 gives it, and the
-/// table's 23 rows are all of them.
+/// table's 22 rows are all of them.
 #[test]
 fn every_named_controller_has_its_table_22_number_and_reads_back() {
     let mut named = 0;
@@ -496,5 +494,5 @@ fn every_named_controller_has_its_table_22_number_and_reads_back() {
         assert_eq!(controller.number(), number, "{controller:?}");
         assert_eq!(u8::from(controller), number, "{controller:?}");
     }
-    assert_eq!(named, 23);
+    assert_eq!(named, 22);
 }

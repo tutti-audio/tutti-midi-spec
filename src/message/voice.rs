@@ -78,8 +78,7 @@ impl Voice1 {
 
 // ---- MIDI 2.0 channel voice ------------------------------------------------
 
-/// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22, and
-/// M2-123 §8.2's Playing Position). A number the table leaves reserved is a
+/// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22). A number the table leaves reserved is a
 /// [`Field::Reserved`] of one, which only the decoder builds, so its message
 /// re-encodes exactly and no sender names one. [`TryFrom<u8>`] names a number
 /// the table defines and refuses a reserved one.
@@ -101,8 +100,6 @@ pub enum RegisteredPerNoteController {
     Pan = 10,
     /// 11: Expression.
     Expression = 11,
-    /// 12: Playing Position (M2-123 §8.2).
-    PlayingPosition = 12,
     /// 70: Sound Controller 1, Sound Variation.
     SoundVariation = 70,
     /// 71: Sound Controller 2, Timbre / Harmonic Intensity.
@@ -138,7 +135,7 @@ pub enum RegisteredPerNoteController {
 impl RegisteredPerNoteController {
     /// Every controller Appendix A defines: the variants a number is matched
     /// against.
-    const NAMED: [Self; 23] = [
+    const NAMED: [Self; 22] = [
         Self::Modulation,
         Self::Breath,
         Self::Pitch,
@@ -146,7 +143,6 @@ impl RegisteredPerNoteController {
         Self::Balance,
         Self::Pan,
         Self::Expression,
-        Self::PlayingPosition,
         Self::SoundVariation,
         Self::Timbre,
         Self::ReleaseTime,

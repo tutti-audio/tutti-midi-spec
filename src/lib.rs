@@ -70,8 +70,7 @@
 //! Per Quarter Note ([`Utility::ReservedTicksPerQuarterNote`]), a reserved
 //! Function Block count ([`Field::Reserved`]), accents of a shape
 //! Set Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type
-//! past M2-104's four ([`Attribute::Other`]), which a Profile such as M2-123's
-//! articulation reads and writes. A packet that cannot be framed comes back as
+//! past M2-104's four ([`Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as
 //! [`Unknown`] with its words, and a consumer forwards it unchanged, never
 //! drops it. A packet
 //! re-encodes to itself when it is canonical: its reserved bits are zero, and a
