@@ -15,7 +15,7 @@ fn written(id: u8, group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
 }
 
 fn assembler(lanes: usize) -> Sysex8Assembler<Vec<u8>> {
-    Sysex8Assembler::new(vec![0; 64 * lanes], 64, lanes)
+    Sysex8Assembler::new(vec![0; 64 * lanes], 64, lanes).unwrap()
 }
 
 /// A packet from the spec's bit positions (Figure 85): message type 5, group,
@@ -321,7 +321,7 @@ fn packets_with_no_start_are_dropped_and_counted_once() {
 /// its remaining packets skipped up to its End.
 #[test]
 fn an_over_long_message_is_dropped_whole_and_counted_once() {
-    let mut a = Sysex8Assembler::new(vec![0; 20], 20, 1);
+    let mut a = Sysex8Assembler::new(vec![0; 20], 20, 1).unwrap();
     let data = payload(21);
     let (group, id, data) = (G0, 0, &data);
     assert!(feed_any(&mut a, written(id, group, data)).is_empty());

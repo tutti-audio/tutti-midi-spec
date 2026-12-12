@@ -384,7 +384,7 @@ fn a_recording_date_is_an_iso_8601_date_with_an_optional_time() {
 fn a_recording_date_keeps_its_text() {
     let written = "2026-11-15T10:30:00+09:00";
     let date = written.parse::<Iso8601Date>().unwrap();
-    let mut assembler = FlexTextAssembler::new(vec![0; 64], 64, 1);
+    let mut assembler = FlexTextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
     for ump in flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date) {
         if let Step::Complete(t) = assembler.push(ump) {

@@ -23,7 +23,7 @@ const ID: MixedDataIdentity = MixedDataIdentity {
 };
 
 fn assembler(lanes: usize) -> MixedDataAssembler<Vec<u8>> {
-    MixedDataAssembler::new(vec![0; 256 * lanes], 256, lanes)
+    MixedDataAssembler::new(vec![0; 256 * lanes], 256, lanes).unwrap()
 }
 
 fn data(len: usize) -> Vec<u8> {
@@ -454,7 +454,7 @@ fn an_unverified_end_drops_the_set() {
 /// fills it exactly is delivered.
 #[test]
 fn an_over_long_set_is_dropped_whole_and_counted_once() {
-    let mut a = MixedDataAssembler::new(vec![0; 40], 40, 1);
+    let mut a = MixedDataAssembler::new(vec![0; 40], 40, 1).unwrap();
     let bytes = data(41);
     let s = set(G0, 0, &bytes);
     assert!(

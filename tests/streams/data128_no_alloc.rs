@@ -9,7 +9,7 @@ use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
 #[test]
 fn sysex8_split_and_assemble_allocate_nothing() {
     let data = [0xAB; 100];
-    let mut assembler = Sysex8Assembler::new(vec![0; 128], 128, 1);
+    let mut assembler = Sysex8Assembler::new(vec![0; 128], 128, 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
         for ump in Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &data) {
@@ -24,7 +24,7 @@ fn sysex8_split_and_assemble_allocate_nothing() {
 #[test]
 fn mixed_data_split_and_assemble_allocate_nothing() {
     let data = [0xAB; 100];
-    let mut assembler = MixedDataAssembler::new(vec![0; 128], 128, 1);
+    let mut assembler = MixedDataAssembler::new(vec![0; 128], 128, 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
         let set = MixedDataSet {

@@ -119,10 +119,12 @@ pub enum StreamText {
 /// - A `Complete` or `Start` begins a message; one already open of the same
 ///   kind is dropped, counted.
 /// - A `Continue` or `End` of another block than the open message's, or with
-///   none open, is not part of a message the assembler holds: it is skipped.
+///   none open, is not part of a message the assembler holds: it is a loss,
+///   counted (see [the rules every assembler follows](crate#assemblers)).
 /// - A message longer than its kind's bound is dropped whole, counted, and its
 ///   remaining packets are skipped.
-/// - The text ends at the first `0x00`, the padding.
+/// - The text ends at the first `0x00`, the padding, and a byte after it makes
+///   the message invalid: dropped whole, counted.
 /// - A message that is not UTF-8, or whose text its name type refuses (a NUL
 ///   cannot occur; a leading Byte Order Mark, text that is not in NFC, a byte
 ///   outside `32..=126` of an Id) is dropped whole, counted.
@@ -212,13 +214,25 @@ impl StreamTextAssembler {
     }
 }
 
+/// What a [`Collector`] is doing with the messages of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Run {
+    /// No message open.
+    Idle,
+    /// A message of this owner is being collected.
+    Open(u8),
+    /// A message of this owner was dropped and counted: its remaining packets
+    /// are skipped up to its `End`.
+    Skipping(u8),
+}
+
 /// The reassembly of one kind of text of up to `N` bytes. It holds one message
 /// at a time, which belongs to the `owner` that started it.
 #[derive(Clone, Copy, Debug)]
 struct Collector<const N: usize> {
     buf: [u8; N],
     len: usize,
-    open: Option<u8>,
+    run: Run,
     dropped: Losses,
 }
 
@@ -227,9 +241,19 @@ impl<const N: usize> Collector<N> {
         Self {
             buf: [0; N],
             len: 0,
-            open: None,
+            run: Run::Idle,
             dropped: Losses::ZERO,
         }
+    }
+
+    /// A message of `owner` is dropped whole and counted: with its `End` in
+    /// hand (`form`) nothing is left to skip.
+    fn drop_message(&mut self, owner: u8, form: Form) {
+        self.dropped += Losses::lost(1);
+        self.run = match form {
+            Form::Complete | Form::End => Run::Idle,
+            Form::Start | Form::Continue => Run::Skipping(owner),
+        };
     }
 
     /// Takes one packet of `owner`'s text; the text it completes comes back,
@@ -237,21 +261,34 @@ impl<const N: usize> Collector<N> {
     fn feed(&mut self, owner: u8, form: Form, bytes: &[u8]) -> Option<&str> {
         match form {
             Form::Complete | Form::Start => {
-                if self.open.is_some() {
+                if matches!(self.run, Run::Open(_)) {
                     self.dropped += Losses::lost(1);
                 }
                 self.len = 0;
-                self.open = Some(owner);
+                self.run = Run::Open(owner);
             }
-            Form::Continue | Form::End => {}
-        }
-        if self.open != Some(owner) {
-            return None;
+            Form::Continue | Form::End => match self.run {
+                Run::Open(open) if open == owner => {}
+                Run::Skipping(skipped) if skipped == owner => {
+                    if form == Form::End {
+                        self.run = Run::Idle;
+                    }
+                    return None;
+                }
+                // A packet of a message this holds none of: counted, and the rest
+                // of its message skipped when nothing else is open.
+                _ => {
+                    self.dropped += Losses::lost(1);
+                    if form == Form::Continue && !matches!(self.run, Run::Open(_)) {
+                        self.run = Run::Skipping(owner);
+                    }
+                    return None;
+                }
+            },
         }
         let end = self.len + bytes.len();
         if end > N {
-            self.open = None;
-            self.dropped += Losses::lost(1);
+            self.drop_message(owner, form);
             return None;
         }
         self.buf[self.len..end].copy_from_slice(bytes);
@@ -259,10 +296,16 @@ impl<const N: usize> Collector<N> {
         if !matches!(form, Form::Complete | Form::End) {
             return None;
         }
-        self.open = None;
+        self.run = Run::Idle;
         let text = &self.buf[..self.len];
         let cut = text.iter().position(|&b| b == 0).unwrap_or(text.len());
-        let text = core::str::from_utf8(&text[..cut]).ok();
+        // The zero padding is the end of the text: a byte after it makes the
+        // message invalid.
+        let text = if text[cut..].iter().all(|&b| b == 0) {
+            core::str::from_utf8(&text[..cut]).ok()
+        } else {
+            None
+        };
         if text.is_none() {
             self.dropped += Losses::lost(1);
         }
@@ -328,14 +371,54 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
+    /// A `Continue` or `End` with no open message, or of another owner than the open one's, is a
+    /// loss: counted, and the open message is not disturbed.
     #[test]
-    fn a_continue_with_no_start_or_of_another_owner_is_skipped() {
+    fn a_continue_or_end_with_no_open_message_is_counted() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(0, Form::End, b"abcd"), None);
+        assert_eq!(a.dropped, Losses::lost(1));
         assert_eq!(a.feed(1, Form::Start, b"abcd"), None);
         assert_eq!(a.feed(2, Form::End, b"zz\0\0"), None);
+        assert_eq!(a.dropped, Losses::lost(2));
         assert_eq!(a.feed(1, Form::End, b"ef\0\0"), Some("abcdef"));
-        assert_eq!(a.dropped, Losses::ZERO);
+        assert_eq!(a.dropped, Losses::lost(2));
+    }
+
+    /// An orphan `Continue` is counted once, and the packets up to its `End` are skipped, not counted
+    /// again; the next message is read as usual.
+    #[test]
+    fn the_rest_of_an_orphaned_message_is_skipped_and_counted_once() {
+        let mut a = Collector::<8>::new();
+        let out = feed_all(
+            &mut a,
+            3,
+            &[
+                (Form::Continue, b"abcd"),
+                (Form::Continue, b"efgh"),
+                (Form::End, b"ij\0\0"),
+                (Form::Complete, b"ok\0\0"),
+            ],
+        );
+        assert_eq!(out, [None, None, None, Some("ok".to_owned())]);
+        assert_eq!(a.dropped, Losses::lost(1));
+    }
+
+    /// The zero padding ends the text: a byte after it, in the same packet or a later one, makes the
+    /// message invalid, dropped whole and counted.
+    #[test]
+    fn a_byte_after_the_zero_padding_makes_the_message_invalid() {
+        let mut a = Collector::<8>::new();
+        assert_eq!(a.feed(0, Form::Complete, b"ab\0c"), None);
+        assert_eq!(a.dropped, Losses::lost(1));
+        let out = feed_all(
+            &mut a,
+            0,
+            &[(Form::Start, b"ab\0\0"), (Form::End, b"cd\0\0")],
+        );
+        assert_eq!(out, [None, None]);
+        assert_eq!(a.dropped, Losses::lost(2));
+        assert_eq!(a.feed(0, Form::Complete, b"ab\0\0"), Some("ab"));
     }
 
     #[test]
@@ -352,6 +435,8 @@ mod tests {
         );
         assert_eq!(out, [None, None, None]);
         assert_eq!(a.dropped, Losses::lost(1));
+        // The message ended: the next one is read.
+        assert_eq!(a.feed(0, Form::Complete, b"ok\0\0"), Some("ok"));
     }
 
     /// A message that is not UTF-8 is dropped whole and counted, never handed

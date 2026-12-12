@@ -9,11 +9,15 @@ use tutti_ump::{Step, Ump};
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let (room, max_data, lanes, packets) = input;
     let max_data = usize::from(max_data);
-    let mut assembler = MixedDataAssembler::new(
-        vec![0u8; usize::from(room % 600)],
+    // The buffer holds the lanes and a little more, as a constructor needs.
+    let lanes = usize::from(lanes % 17);
+    let Ok(mut assembler) = MixedDataAssembler::new(
+        vec![0u8; usize::from(room % 200) + lanes * max_data],
         max_data,
-        usize::from(lanes % 17),
-    );
+        lanes,
+    ) else {
+        return;
+    };
     let mut dropped = assembler.dropped().total();
     for mut w in packets {
         // Half the packets are Data 128 with a Mixed Data Set status (8 or 9).

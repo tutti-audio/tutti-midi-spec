@@ -28,12 +28,43 @@ fn mixed_lengths_are_walked_by_type() {
 }
 
 #[test]
-fn a_truncated_tail_is_dropped() {
-    // A 2-word message with only its first word present is not a packet.
-    assert_eq!(split_stream(&[NOTE[0]]).count(), 0);
-    // A complete message before the truncated tail still comes out.
-    let split: Vec<Ump> = split_stream(&[CLOCK, NOTE[0]]).collect();
-    assert_eq!(split, vec![Ump([CLOCK, 0, 0, 0])]);
+fn a_truncated_tail_is_reported_as_the_remainder() {
+    // A 2-word message with only its first word present is not a packet: its word is left over.
+    let mut packets = split_stream(&[NOTE[0]]);
+    assert_eq!(packets.next(), None);
+    assert_eq!(packets.remainder(), [NOTE[0]]);
+    // A complete message before the truncated tail still comes out, and the tail is what is left.
+    let words = [CLOCK, NOTE[0]];
+    let mut packets = split_stream(&words);
+    assert_eq!(packets.remainder(), words);
+    assert_eq!(packets.next(), Some(Ump([CLOCK, 0, 0, 0])));
+    assert_eq!(packets.remainder(), [NOTE[0]]);
+    assert_eq!(packets.next(), None);
+    assert_eq!(packets.next(), None, "fused");
+    assert_eq!(packets.remainder(), [NOTE[0]]);
+}
+
+/// A stream that ends on a packet's last word leaves nothing: the remainder is empty exactly when
+/// no packet was cut short, so a caller can tell a whole buffer from a split one.
+#[test]
+fn a_whole_stream_leaves_no_remainder() {
+    let words = [JR, NOTE[0], NOTE[1], CLOCK];
+    let mut packets = split_stream(&words);
+    assert_eq!(packets.by_ref().count(), 3);
+    assert!(packets.remainder().is_empty());
+    // Cut at every word: the remainder is empty exactly where a packet ends (after 0, 1, 3 and 4
+    // words, the JR Timestamp, the Note On of two words and the Clock), and otherwise holds the words
+    // of the packet cut into.
+    for cut in 0..=words.len() {
+        let mut packets = split_stream(&words[..cut]);
+        packets.by_ref().for_each(drop);
+        let at_a_packet_end = [0, 1, 3, 4].contains(&cut);
+        assert_eq!(
+            packets.remainder().is_empty(),
+            at_a_packet_end,
+            "cut at {cut}"
+        );
+    }
 }
 
 #[test]

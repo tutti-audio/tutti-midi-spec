@@ -55,7 +55,7 @@ fn packet(kind: FlexTextKind, form: Form, bytes: [u8; 12]) -> Ump {
 }
 
 fn read_all(packets: impl Iterator<Item = Ump>) -> Vec<String> {
-    let mut a = FlexTextAssembler::new(vec![0; 512], 512, 1);
+    let mut a = FlexTextAssembler::<_, 512>::new(vec![0; 512], 1).unwrap();
     let mut got = vec![];
     for ump in packets {
         if let Step::Complete(t) = a.push(ump) {
@@ -136,7 +136,7 @@ fn a_start_packet_never_holds_a_zero() {
             let packets = parts(kind, &"x".repeat(len));
             assert!(packets[0].1.iter().all(|b| *b != 0), "{kind:?} {len}");
         }
-        let mut a = FlexTextAssembler::new(vec![0; 64], 64, 1);
+        let mut a = FlexTextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
         let mut start = [b'a'; 12];
         start[7] = 0;
         a.push(packet(kind.into(), Form::Start, start));
@@ -177,7 +177,7 @@ fn a_trailing_space_cr_or_cr_lf_is_kept() {
 #[test]
 fn an_all_zero_complete_packet_is_a_melisma() {
     for kind in KINDS {
-        let mut a = FlexTextAssembler::new(vec![0; 64], 64, 1);
+        let mut a = FlexTextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
         let Step::Complete(melisma) = a.push(packet(kind.into(), Form::Complete, [0; 12])) else {
             panic!("{kind:?}");
         };

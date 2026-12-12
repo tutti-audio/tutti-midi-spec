@@ -22,6 +22,29 @@ pub enum Step<T> {
     Complete(T),
 }
 
+/// Why an assembler cannot be built over the buffer and lane count it was given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum LaneCountError {
+    /// More lanes than a UMP stream has Groups: `lanes` were asked for, and at
+    /// most `max` open at once make sense.
+    #[error("{lanes} lanes asked for, and a stream has at most {max}")]
+    TooMany {
+        /// The lane count asked for.
+        lanes: usize,
+        /// The most lanes an assembler has.
+        max: usize,
+    },
+    /// The buffer is shorter than the lanes need.
+    #[error("the buffer holds {have} bytes and the lanes need {need}")]
+    TooLittleRoom {
+        /// The buffer's length.
+        have: usize,
+        /// The bytes the lanes need: the lane count times a lane's length.
+        need: usize,
+    },
+}
+
 /// What one run of an assembler is doing: collecting a message (`A`), or
 /// skipping the rest of one already dropped and counted (`D`, what it needs to
 /// know to find the message's end).
@@ -43,7 +66,7 @@ impl<A, D> Slot<A, D> {
 
 /// The most Groups a UMP stream has (M2-104 §2.1.2), so the most slots a pool
 /// has and the most lanes it lends.
-pub(crate) const MAX_LANES: usize = 16;
+const MAX_LANES: usize = 16;
 
 /// A run of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an assembler keyed by
 /// stream.
@@ -74,21 +97,39 @@ pub(crate) struct LanePool<B, R> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
-    /// A pool over `buf` of up to `lanes` lanes (at most sixteen) of
-    /// `lane_len` bytes: as many as `buf` holds.
-    pub(crate) fn new(buf: B, lane_len: usize, lanes: usize, assembling: fn(&R) -> bool) -> Self {
+    /// A pool over `buf` of `lanes` lanes (at most sixteen) of `lane_len` bytes,
+    /// at the end of `buf`.
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError`] when `lanes` is past sixteen or `buf` is shorter than
+    /// `lanes * lane_len`: a pool never lends fewer lanes than it was asked for.
+    pub(crate) fn new(
+        buf: B,
+        lane_len: usize,
+        lanes: usize,
+        assembling: fn(&R) -> bool,
+    ) -> Result<Self, LaneCountError> {
+        if lanes > MAX_LANES {
+            return Err(LaneCountError::TooMany {
+                lanes,
+                max: MAX_LANES,
+            });
+        }
         let room = buf.as_ref().len();
-        let fit = room.checked_div(lane_len).unwrap_or(0);
-        let lanes = lanes.min(MAX_LANES).min(fit);
-        Self {
+        let need = lane_len.saturating_mul(lanes);
+        if room < need {
+            return Err(LaneCountError::TooLittleRoom { have: room, need });
+        }
+        Ok(Self {
             buf,
-            base: room - lanes * lane_len,
+            base: room - need,
             lane_len,
             lanes,
             slots: [None; MAX_LANES],
             assembling,
             dropped: Losses::ZERO,
-        }
+        })
     }
 
     /// Slot `i`'s run.

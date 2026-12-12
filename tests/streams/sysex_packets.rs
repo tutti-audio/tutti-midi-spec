@@ -155,7 +155,7 @@ fn the_assembler_gives_back_the_message() {
         let message = Sysex7Message::try_from(&framed[..]).unwrap();
         let group = MidiGroup::new(3).unwrap();
 
-        let mut asm = Sysex7Assembler::new(vec![0u8; 128], 64, 1);
+        let mut asm = Sysex7Assembler::new(vec![0u8; 128], 64, 1).unwrap();
         asm.begin_block();
         let mut out = None;
         for ump in message.packets(group) {

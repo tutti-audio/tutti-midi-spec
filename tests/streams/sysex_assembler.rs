@@ -27,6 +27,7 @@ fn assembler_with(lanes: usize) -> Sysex7Assembler<Vec<u8>> {
         LONGEST,
         lanes,
     )
+    .unwrap()
 }
 
 /// The packet of `status` carrying `chunk` (at most six bytes).
@@ -113,7 +114,8 @@ fn an_open_run_carries_across_blocks() {
 /// next message is delivered intact.
 #[test]
 fn a_message_past_capacity_is_dropped_whole_and_counted() {
-    let mut asm = Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(20, BLOCK, 1)], 20, 1);
+    let mut asm =
+        Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(20, BLOCK, 1)], 20, 1).unwrap();
     let long = payload(19); // 21 framed bytes: one past capacity
     assert!(feed(&mut asm, &packets(MidiGroup::MIN, &long)).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(1));
@@ -139,9 +141,9 @@ fn a_start_before_the_open_runs_end_drops_it() {
     assert!(feed(&mut asm, &pa[..2]).is_empty());
     assert_eq!(feed(&mut asm, &pb), vec![framed(&b)]);
     assert_eq!(asm.dropped(), Losses::lost(1));
-    // A's tail is an orphan now: skipped, not counted again.
+    // A's tail is an orphan now: a loss, counted once for its rest.
     assert!(feed(&mut asm, &pa[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.dropped(), Losses::lost(2));
 }
 
 /// **A `SINGLE` on another group completes beside an open run without
@@ -204,8 +206,8 @@ fn another_message_on_the_group_ends_the_run() {
         );
         assert_eq!(
             asm.dropped(),
-            Losses::lost(1),
-            "{what}: the orphan is not counted again"
+            Losses::lost(2),
+            "{what}: the orphan tail is a loss of its own, counted once"
         );
         // The Group is free for the next message.
         assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)], "{what}");
@@ -295,7 +297,8 @@ fn sixteen_groups_assemble_at_once() {
         .enumerate()
         .map(|(g, body)| packets(MidiGroup::new(g as u8).unwrap(), body))
         .collect();
-    let mut asm = Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(64, BLOCK, 16)], 64, 16);
+    let mut asm =
+        Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(64, BLOCK, 16)], 64, 16).unwrap();
     let mut done = 0usize;
     assert_no_alloc(|| {
         let longest = per_group.iter().map(Vec::len).max().unwrap();
@@ -315,18 +318,90 @@ fn sixteen_groups_assemble_at_once() {
     assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
-/// **An assembler with no room drops (and counts) every message**, rather
-/// than writing past its buffer: with a zero message cap, and with a cap the
-/// empty buffer cannot hold.
+/// **An assembler with no room for a message drops (and counts) every message**, rather
+/// than writing past its buffer: with a zero message cap, and with no lane.
 #[test]
 fn an_assembler_with_no_room_drops_everything() {
-    for max_message in [0, 100] {
-        let mut asm = Sysex7Assembler::new(Vec::<u8>::new(), max_message, 1);
+    for (max_message, lanes) in [(0, 1), (100, 0)] {
+        let mut asm = Sysex7Assembler::new(Vec::<u8>::new(), max_message, lanes).unwrap();
         assert!(feed(&mut asm, &packets(MidiGroup::MIN, &[1])).is_empty());
         assert!(feed(&mut asm, &packets(MidiGroup::MIN, &payload(20))).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(2), "max_message {max_message}");
+        assert_eq!(
+            asm.dropped(),
+            Losses::lost(2),
+            "max_message {max_message}, {lanes} lanes"
+        );
         assert_eq!(asm.bytes().len(), 0);
     }
+}
+
+/// **A `Continue` or `End` with no open message on its Group is a loss, counted**: a `Continue`
+/// once for the rest of its message (skipped up to its `End`), an `End` alone once; the next
+/// message on the Group is read as usual.
+#[test]
+fn a_continue_or_end_with_no_open_message_is_counted() {
+    let g = MidiGroup::MIN;
+    let mut asm = assembler();
+    assert!(feed(&mut asm, &[packet(g, Form::End, &[1])]).is_empty());
+    assert_eq!(asm.dropped(), Losses::lost(1));
+    let orphaned = [
+        packet(g, Form::Continue, &[1]),
+        packet(g, Form::Continue, &[2]),
+        packet(g, Form::End, &[3]),
+    ];
+    assert!(feed(&mut asm, &orphaned).is_empty());
+    assert_eq!(asm.dropped(), Losses::lost(2));
+    // Another Group's orphan is its own loss, and leaves the first Group's run alone.
+    let g5 = MidiGroup::new(5).unwrap();
+    assert!(feed(&mut asm, &[packet(g5, Form::Continue, &[1])]).is_empty());
+    assert_eq!(asm.dropped(), Losses::lost(3));
+    let whole = payload(20);
+    assert_eq!(feed(&mut asm, &packets(g, &whole)), vec![framed(&whole)]);
+    assert_eq!(asm.dropped(), Losses::lost(3));
+}
+
+/// **A lane count the buffer cannot hold is refused**, never granted as fewer lanes: more
+/// lanes than a stream has Groups, and a buffer shorter than the lanes need, in each assembler.
+#[test]
+fn a_lane_count_the_buffer_cannot_hold_is_refused() {
+    use tutti_ump::LaneCountError::{TooLittleRoom, TooMany};
+    use tutti_ump::flex::FlexTextAssembler;
+    use tutti_ump::mds::MixedDataAssembler;
+    use tutti_ump::sysex::Sysex8Assembler;
+
+    let short = |have, need| Some(TooLittleRoom { have, need });
+    assert_eq!(
+        Sysex7Assembler::new(vec![0u8; 99], 50, 2).err(),
+        short(99, 100)
+    );
+    assert_eq!(
+        Sysex8Assembler::new(vec![0u8; 99], 50, 2).err(),
+        short(99, 100)
+    );
+    assert_eq!(
+        MixedDataAssembler::new(vec![0u8; 99], 50, 2).err(),
+        short(99, 100)
+    );
+    assert_eq!(
+        FlexTextAssembler::<_, 50>::new(vec![0u8; 99], 2).err(),
+        short(99, 100)
+    );
+    let many = Some(TooMany { lanes: 17, max: 16 });
+    assert_eq!(Sysex7Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
+    assert_eq!(Sysex7Assembler::boxed(100, 8, 17).err(), many);
+    assert_eq!(Sysex8Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
+    assert_eq!(
+        MixedDataAssembler::new(vec![0u8; 1700], 100, 17).err(),
+        many
+    );
+    assert_eq!(
+        FlexTextAssembler::<_, 100>::new(vec![0u8; 1700], 17).err(),
+        many
+    );
+    // Exactly enough, and sixteen lanes, are accepted.
+    assert!(Sysex7Assembler::new(vec![0u8; 100], 50, 2).is_ok());
+    assert!(Sysex8Assembler::new(vec![0u8; 1600], 100, 16).is_ok());
+    assert!(Sysex7Assembler::boxed(100, 8, 16).is_ok());
 }
 
 /// **The longest message fits, carried across blocks of a full MIDI cap
@@ -399,10 +474,11 @@ fn a_lost_tail_drops_the_open_message() {
     asm.lost_tail(); // pkts[3..5] never arrive
     asm.begin_block();
     assert!(feed(&mut asm, &pkts[5..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    // The tail that arrives is the orphan of a message no run holds: counted once.
+    assert_eq!(asm.dropped(), Losses::lost(2));
     // The next message is whole.
     assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.dropped(), Losses::lost(2));
 }
 
 /// **A lost tail and a reset drop every Group's open message**, each counted.
@@ -420,9 +496,10 @@ fn a_lost_tail_and_a_reset_drop_every_groups_message() {
             asm.reset();
         }
         assert_eq!(asm.dropped(), Losses::lost(2));
+        // Each Group's tail is an orphan, counted once.
         assert!(feed(&mut asm, &a[2..]).is_empty());
         assert!(feed(&mut asm, &b[2..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(2));
+        assert_eq!(asm.dropped(), Losses::lost(4));
     }
 }
 
@@ -438,7 +515,7 @@ fn a_reset_drops_the_open_message() {
     assert_eq!(asm.dropped(), Losses::lost(1));
     assert!(asm.bytes().is_empty());
     assert!(feed(&mut asm, &pkts[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.dropped(), Losses::lost(2));
 }
 
 /// **A packet that is not a well-formed SysEx7 packet is `Held` and has no

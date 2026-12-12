@@ -20,7 +20,7 @@ fn flex_text_assembly_allocates_nothing() {
     )
     .collect();
     assert!(umps.len() > 2);
-    let mut assembler = FlexTextAssembler::new(vec![0; 128], 128, 1);
+    let mut assembler = FlexTextAssembler::<_, 128>::new(vec![0; 128], 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
         for ump in &umps {

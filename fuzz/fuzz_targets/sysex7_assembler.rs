@@ -10,11 +10,15 @@ use tutti_ump::{Step, Ump};
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let (room, max_message, lanes, packets) = input;
     let max_message = usize::from(max_message % 40);
-    let mut assembler = Sysex7Assembler::new(
-        vec![0u8; usize::from(room % 600)],
+    // The buffer holds the lanes and a little more, as a constructor needs.
+    let lanes = usize::from(lanes % 17);
+    let Ok(mut assembler) = Sysex7Assembler::new(
+        vec![0u8; usize::from(room % 200) + lanes * max_message],
         max_message,
-        usize::from(lanes % 17),
-    );
+        lanes,
+    ) else {
+        return;
+    };
     let mut dropped = assembler.dropped().total();
     for mut w in packets {
         // Half the packets are SysEx7, so the assembler is reached.

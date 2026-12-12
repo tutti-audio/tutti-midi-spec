@@ -5,7 +5,7 @@
 use core::iter::FusedIterator;
 
 use super::{Sysex8Packet, Sysex8StreamId};
-use crate::lanes::{Entry, LanePool, Slot, Step};
+use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -175,7 +175,7 @@ impl FusedIterator for Sysex8Packets<'_> {}
 /// use tutti_ump::{MidiGroup, Step};
 /// use tutti_ump::sysex::{Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
 ///
-/// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1);
+/// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1).unwrap();
 /// let mut done = 0;
 /// for ump in Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &[0x80; 40]) {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
@@ -196,14 +196,23 @@ pub struct Sysex8Assembler<B> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_payload` bytes after
     /// the Stream ID, with up to `lanes` open at once (at most sixteen). It
-    /// needs `lanes * max_payload` bytes: as many lanes as `buf` holds are
-    /// used.
-    #[must_use]
-    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Self {
-        Self {
-            pool: LanePool::new(buf, max_payload, lanes, |e| e.run.is_assembling()),
+    /// needs `lanes * max_payload` bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
+    /// `lanes * max_payload`.
+    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
+        let pool = LanePool::new(
+            buf,
+            max_payload,
+            lanes,
+            |e: &Entry<Sysex8StreamId, Slot<usize>>| e.run.is_assembling(),
+        )?;
+        Ok(Self {
+            pool,
             single: [0; BYTES_PER_PACKET],
-        }
+        })
     }
 
     /// The buffer length that holds `lanes` open messages of `max_payload`

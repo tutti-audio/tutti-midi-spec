@@ -29,19 +29,22 @@ fn packet(group: MidiGroup, kind: FlexTextKind, form: Form, bytes: &[u8]) -> Ump
 
 const LYRICS: FlexTextKind = FlexTextKind::Lyrics;
 
-fn assembler(lanes: usize) -> FlexTextAssembler<Vec<u8>> {
-    FlexTextAssembler::new(vec![0; 64 * lanes], 64, lanes)
+fn assembler(lanes: usize) -> FlexTextAssembler<Vec<u8>, 64> {
+    FlexTextAssembler::new(vec![0; 64 * lanes], lanes).unwrap()
 }
 
 /// The text a push completes, if it does.
-fn text(a: &mut FlexTextAssembler<Vec<u8>>, ump: Ump) -> Option<String> {
+fn text<const N: usize>(a: &mut FlexTextAssembler<Vec<u8>, N>, ump: Ump) -> Option<String> {
     match a.push(ump) {
         Step::Complete(t) => Some(t.text.to_owned()),
         _ => None,
     }
 }
 
-fn feed(a: &mut FlexTextAssembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<String> {
+fn feed<const N: usize>(
+    a: &mut FlexTextAssembler<Vec<u8>, N>,
+    umps: impl IntoIterator<Item = Ump>,
+) -> Vec<String> {
     umps.into_iter().filter_map(|u| text(a, u)).collect()
 }
 
@@ -50,7 +53,7 @@ fn feed(a: &mut FlexTextAssembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>)
 /// end inside a character, 7.5.9: the reader joins the bytes before it decodes).
 #[test]
 fn a_written_text_reads_back_whole() {
-    let mut a = FlexTextAssembler::new(vec![0; 256], 256, 1);
+    let mut a = FlexTextAssembler::<_, 256>::new(vec![0; 256], 1).unwrap();
     for len in 0..70 {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
@@ -199,8 +202,9 @@ fn real_time_and_jr_clock_do_not_interrupt() {
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
-/// 7.5.2: anything else of the Group ends the open message, once, counted;
-/// its End is skipped. Another Group's traffic does not.
+/// 7.5.2: anything else of the Group ends the open message, counted; its End is a
+/// packet of no open message, counted too (a message cut short is one loss, and the
+/// tail that still arrives another). Another Group's traffic ends nothing.
 /// Spec: m2-104/7.5.2#2
 #[test]
 fn another_message_of_the_group_drops_the_open_one() {
@@ -215,7 +219,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         let got = feed(&mut a, [start, other, end]);
         // Only the interrupting Complete text can be delivered.
         assert!(got.is_empty() || got == ["x"], "{got:?}");
-        assert_eq!(a.dropped(), Losses::lost(1), "{other:?}");
+        assert_eq!(a.dropped(), Losses::lost(2), "{other:?}");
     }
     let mut a = assembler(1);
     let g1 = MidiGroup::new(1).unwrap();
@@ -226,14 +230,15 @@ fn another_message_of_the_group_drops_the_open_one() {
 }
 
 /// A Continue or End of another kind than the open message's is another
-/// message's packet: it interrupts, and is not spliced on.
+/// message's packet: it interrupts (counted), is not spliced on, and is itself a packet of no
+/// open message (counted).
 #[test]
 fn a_packet_of_another_kind_is_not_spliced_on() {
     let mut a = assembler(1);
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
     let end = packet(G0, FlexTextKind::Ruby, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.dropped(), Losses::lost(2));
 }
 
 /// Two Groups assemble at once when there are lanes for them; with one lane a
@@ -261,11 +266,11 @@ fn groups_assemble_apart_up_to_the_lanes() {
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
 }
 
-/// A text past `max_text` is dropped whole, counted once, skipped to its End;
+/// A text past `N` bytes is dropped whole, counted once, skipped to its End;
 /// the lane is then free.
 #[test]
 fn a_text_over_capacity_is_dropped_whole() {
-    let mut a = FlexTextAssembler::new(vec![0; 24], 24, 1);
+    let mut a = FlexTextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
     let long = "x".repeat(25);
     let text = BoundedText::from_str(&long).unwrap();
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
@@ -290,16 +295,20 @@ fn a_text_over_capacity_is_dropped_whole() {
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
-/// A Continue or End with no open message is skipped and costs nothing; a
-/// packet that is no Flex text is `NotText`.
+/// A Continue or End with no open message is a loss, counted: a Continue once for its
+/// whole message (the rest of it is skipped up to its End), an End alone once. A packet
+/// that is no Flex text is `Unrelated`.
 #[test]
-fn orphans_are_skipped_and_other_umps_pass() {
+fn orphans_are_counted_and_other_umps_pass() {
     let mut a = assembler(1);
     for form in [Form::Continue, Form::End] {
         let step = a.push(packet(G0, LYRICS, form, b"abcdefghijkl"));
         assert_eq!(step, Step::Held);
     }
-    assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
+    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
+    let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
+    assert_eq!(step, Step::Held);
+    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
     let tempo = Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(1))));
     assert_eq!(a.push(tempo), Step::Unrelated);
 }
@@ -312,8 +321,10 @@ fn a_gap_or_reset_drops_the_open_message() {
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.lost_tail();
     assert_eq!(a.dropped(), Losses::lost(1));
+    // Its End arrives with no message open: counted as the orphan it is.
     assert_eq!(text(&mut a, packet(G0, LYRICS, Form::End, b"mn")), None);
+    assert_eq!(a.dropped(), Losses::lost(2));
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.lost_tail();
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.dropped(), Losses::lost(3));
 }

@@ -228,22 +228,62 @@ impl Ump {
 /// A native-UMP transport (CoreMIDI's event packets, a MIDI 2.0 USB transfer)
 /// delivers several messages concatenated in one buffer, with no separators:
 /// each one's length is implied by its message type (M2-104 section 2.1.3,
-/// Table 4), the one table [`Ump::words`] reads. A run too short for its
-/// declared type is a truncated message and ends the stream with nothing
-/// yielded for it. A reserved type has its size too, so it is skipped without
-/// losing the packets after it. The packets carry no timing; a caller pairs
-/// each with one from its own transport.
-pub fn split_stream(words: &[u32]) -> impl Iterator<Item = Ump> + '_ {
-    let mut rest = words;
-    core::iter::from_fn(move || {
-        let Some(ump) = Ump::from_words(rest) else {
-            rest = &[];
-            return None;
-        };
-        rest = &rest[ump.words().len()..];
-        Some(ump)
-    })
+/// Table 4), the one table [`Ump::words`] reads. A reserved type has its size
+/// too, so it is skipped without losing the packets after it. The packets carry
+/// no timing; a caller pairs each with one from its own transport.
+///
+/// A run too short for its declared type is a truncated packet: it ends the
+/// iteration with nothing yielded for it, and [`remainder`](SplitStream::remainder)
+/// holds its words, so a transport that delivers a packet across two buffers
+/// keeps them for the next.
+///
+/// ```
+/// use tutti_ump::split_stream;
+///
+/// // A System Timing Clock (one word), then the first word of a two-word Note On.
+/// let words = [0x10F8_0000, 0x4093_3C00];
+/// let mut packets = split_stream(&words);
+/// assert_eq!(packets.next().map(|packet| packet.words().len()), Some(1));
+/// assert_eq!(packets.next(), None);
+/// assert_eq!(packets.remainder(), [0x4093_3C00]);
+/// ```
+#[must_use]
+pub fn split_stream(words: &[u32]) -> SplitStream<'_> {
+    SplitStream { rest: words }
 }
+
+/// The packets of a word stream, from [`split_stream`].
+#[derive(Clone, Debug)]
+pub struct SplitStream<'a> {
+    rest: &'a [u32],
+}
+
+impl<'a> SplitStream<'a> {
+    /// The words not yet cut into a packet: all of them before the iteration,
+    /// none once it has consumed a stream that ends on a packet's last word, and
+    /// the words of the truncated packet when it ended inside one.
+    #[must_use]
+    pub const fn remainder(&self) -> &'a [u32] {
+        self.rest
+    }
+}
+
+impl Iterator for SplitStream<'_> {
+    type Item = Ump;
+
+    fn next(&mut self) -> Option<Ump> {
+        let ump = Ump::from_words(self.rest)?;
+        self.rest = &self.rest[ump.words().len()..];
+        Some(ump)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        // A packet is one to four words.
+        (self.rest.len().div_ceil(4), Some(self.rest.len()))
+    }
+}
+
+impl core::iter::FusedIterator for SplitStream<'_> {}
 
 /// The meaningful words, in hexadecimal and separated by a space, as the
 /// specification writes a packet: `40903C00 80000000`.

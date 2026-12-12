@@ -11,11 +11,13 @@
 //! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
 //! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
 //! versions always agree. `alloc` is required by `unicode-normalization`, which a [`stream::Name`]
-//! needs for NFC (M2-104 section 1.8). The crate's own allocations are
-//! [`sysex::Sysex7Assembler::boxed`], the `String` conversions of a [`stream::Name`] and
-//! of a [`stream::ProductInstanceId`], and a [`stream::Name`]'s text that is not in NFC
-//! yet; everything else, the codec, the parsers and the assemblers included, allocates
-//! nothing.
+//! needs to check NFC (M2-104 section 1.8): its check is allocation-free for text it can decide
+//! from a quick look, and its full check buffers combining marks in a four-character inline
+//! buffer that moves to the heap past four. The crate's own allocations are
+//! [`sysex::Sysex7Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
+//! of a [`stream::ProductInstanceId`]; everything else, the codec, the parsers and the
+//! assemblers included, allocates nothing, bar the NFC check of a [`stream::Name`] just
+//! described.
 //!
 //! # Features
 //!
@@ -98,6 +100,30 @@
 //! codec shifts bits: a consumer matches on [`Message`], and a host's queue
 //! calls [`Ump::is_note_off`].
 //!
+//! # Assemblers
+//!
+//! A message of several packets is read back by one of five assemblers:
+//! [`sysex::Sysex7Assembler`], [`sysex::Sysex8Assembler`], [`mds::MixedDataAssembler`],
+//! [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
+//! and each adds its own to its documentation:
+//!
+//! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
+//!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
+//!   or more than sixteen (one per Group), with a [`LaneCountError`]: it never grants
+//!   fewer lanes than asked.
+//! - **A message that cannot be delivered is dropped whole and counted**, never cut: over
+//!   capacity, with no free lane, interrupted before its end, cut by a gap upstream, or
+//!   invalid. The rest of a dropped message is skipped up to its `End`, not counted again.
+//! - **A `Continue` or `End` with no open message is a loss, counted.** It is a packet of a
+//!   message the assembler holds none of, whether its `Start` was never seen or the message
+//!   was already dropped; a `Continue` also makes the assembler skip the rest of that
+//!   message, so the tail counts once. A message cut short is one loss and a tail that still
+//!   arrives another, so `dropped` can exceed the messages lost.
+//! - **In a text, the zero padding ends the text, and a byte after it makes the message
+//!   invalid**: [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`] drop it,
+//!   counted. A zero is data in a SysEx or Mixed Data Set, where a length says where the
+//!   data ends.
+//!
 //! The crate is `no_std` and needs `alloc`, with no `std` feature, and does no I/O. Its
 //! dependencies are `tutti-units` and `tutti-music` (plus the crates their derives
 //! use), `bytemuck`, `libm`, `thiserror` and `unicode-normalization`, and `serde`
@@ -132,9 +158,9 @@ pub use field::{
     NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch, Protocol, RegisteredData,
     Reserved, Rpn, U4, U7, U14, U28,
 };
-pub use lanes::Step;
+pub use lanes::{LaneCountError, Step};
 pub use message::{
     Bank, Data128, DeltaClockstamp, Message, PerNoteManagement, RegisteredPerNoteController,
     System, TicksPerQuarterNote, Unknown, Utility, Voice1, Voice2,
 };
-pub use ump::{MessageType, Ump, split_stream};
+pub use ump::{MessageType, SplitStream, Ump, split_stream};

@@ -2,8 +2,8 @@
 //! [`FlexTextAssembler`] joins the packets of a text message. The writer is
 //! the rest of [`flex`](crate::flex).
 
-use crate::flex::{BYTES_PER_PACKET, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind};
-use crate::lanes::{LanePool, Slot, Step};
+use crate::flex::{BYTES_PER_PACKET, Flex, FlexAddress, FlexTextKind};
+use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 use crate::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -48,6 +48,11 @@ pub struct FlexText<'a> {
 /// [`Sysex7Assembler`](crate::sysex::Sysex7Assembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
+/// `N` is the most bytes of text a message may have, which is also the length of a
+/// lane in the buffer: the type has no other bound on a text. A Flex Data message has
+/// at most 32 packets of 12 bytes (section 7.5.1, [`FLEX_TEXT_MAX_LEN`](crate::flex::FLEX_TEXT_MAX_LEN)
+/// bytes), so a larger `N` is never reached.
+///
 /// # Rules (M2-104 sections 7.5.1, 7.5.2 and 7.5.9)
 ///
 /// - **A message is a Complete packet, or a Start, any number of Continue and
@@ -58,28 +63,27 @@ pub struct FlexText<'a> {
 ///   messages between its Start and End, so any other UMP of the Group, and a
 ///   Start or a packet of another message, ends the open one: it is dropped,
 ///   counted. At most `lanes` Groups are open at once (each has a slot of
-///   `max_text` bytes in the buffer).
+///   `N` bytes in the buffer).
 /// - **The text is UTF-8 without a Byte Order Mark,** checked when the message
 ///   is whole (a packet may end inside a character). The zero padding is the
-///   end of the text: `0x00` may occur only in a Complete or End packet, and
-///   from its first zero the rest of the packet is zero. A message that
-///   breaks any of that is not delivered and is counted in
-///   [`invalid`](Self::invalid), once. (Section 7.5.10 also calls a zero in a
+///   end of the text, as [the rules every assembler follows](crate#assemblers)
+///   say, and a message that breaks any of that is not delivered and is counted
+///   in [`invalid`](Self::invalid), once. (Section 7.5.10 also calls a zero in a
 ///   Continue packet a melisma: that line contradicts 7.5.9 and the
 ///   Start rule beside it, and a melisma is the all-zero Complete packet;
 ///   this reads 7.5.9.)
 /// - **Over capacity the whole message is dropped,** never cut: past
-///   `max_text` bytes, or with no free lane. Its remaining packets are skipped
+///   `N` bytes, or with no free lane. Its remaining packets are skipped
 ///   up to its End, and it is counted in [`dropped`](Self::dropped).
-/// - A Continue or End with no open message (its Start was never seen or was
-///   already counted as lost) is skipped.
+/// - A Continue or End with no open message is a loss, counted in
+///   [`dropped`](Self::dropped).
 ///
 /// ```
 /// use tutti_ump::flex::{FlexTextAssembler, PlainTextKind, flex_text_packets};
 /// use tutti_ump::{BoundedText, MidiGroup, Step};
 /// use tutti_ump::flex::{FlexAddress};
 ///
-/// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
+/// let mut assembler = FlexTextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
 /// let group = MidiGroup::new(0).unwrap();
 /// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
 /// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
@@ -92,7 +96,7 @@ pub struct FlexText<'a> {
 /// assert_eq!(done.as_deref(), Some("thirty-one bytes of text, in all"));
 /// ```
 #[derive(Debug)]
-pub struct FlexTextAssembler<B> {
+pub struct FlexTextAssembler<B, const N: usize> {
     /// One run slot per Group, each naming its lane.
     pool: LanePool<B, Slot<Open, Of>>,
     /// A Complete packet's text, which has no lane.
@@ -100,24 +104,32 @@ pub struct FlexTextAssembler<B> {
     invalid: Losses,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
-    /// An assembler over `buf` for texts of up to `max_text` bytes, with up to
-    /// `lanes` Groups open at once (at most sixteen). It needs `lanes *
-    /// max_text` bytes: as many lanes as `buf` holds are used. An empty buffer
-    /// drops (and counts) every message of more than one packet.
+impl<const N: usize> FlexTextAssembler<(), N> {
+    /// The buffer length that holds `lanes` open texts of `N` bytes.
+    ///
+    /// It is on `FlexTextAssembler<(), N>` so that a caller sizing a buffer names no
+    /// buffer type: `FlexTextAssembler::<(), 64>::room_for(lanes)`.
     #[must_use]
-    pub fn new(buf: B, max_text: usize, lanes: usize) -> Self {
-        Self {
-            pool: LanePool::new(buf, max_text, lanes, Slot::is_assembling),
+    pub const fn room_for(lanes: usize) -> usize {
+        N * lanes
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
+    /// An assembler over `buf` for texts of up to `N` bytes, with up to `lanes`
+    /// Groups open at once (at most sixteen). It needs `lanes * N` bytes. With no
+    /// lanes it drops (and counts) every message of more than one packet.
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
+    /// `lanes * N`.
+    pub fn new(buf: B, lanes: usize) -> Result<Self, LaneCountError> {
+        Ok(Self {
+            pool: LanePool::new(buf, N, lanes, Slot::is_assembling)?,
             single: [0; BYTES_PER_PACKET],
             invalid: Losses::ZERO,
-        }
-    }
-
-    /// The buffer length that holds `lanes` open texts of `max_text` bytes.
-    #[must_use]
-    pub const fn room_for(max_text: usize, lanes: usize) -> usize {
-        max_text * lanes
+        })
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
@@ -173,12 +185,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
                     }
                     Step::Held
                 }
-                // Another message's packet interrupts the open one.
+                // Another message's packet interrupts the open one, and is itself
+                // a packet of no message the assembler holds.
                 Some(_) => {
                     self.pool.end(g);
+                    self.orphan(g, address, kind, form);
                     Step::Held
                 }
-                None => Step::Held,
+                None => {
+                    self.orphan(g, address, kind, form);
+                    Step::Held
+                }
             },
         }
     }
@@ -190,7 +207,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
     }
 
     /// Messages dropped whole since this assembler was made: longer than
-    /// `max_text`, with no free lane, interrupted before their End, or cut by
+    /// `N` bytes, with no free lane, interrupted before their End, or cut by
     /// [`lost_tail`](Self::lost_tail).
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -204,6 +221,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
     #[must_use]
     pub fn invalid(&self) -> Losses {
         self.invalid
+    }
+
+    /// A Continue or End of a message the assembler holds none of: counted, and
+    /// the rest of a Continue's message skipped up to its End.
+    fn orphan(&mut self, g: usize, address: FlexAddress, kind: FlexTextKind, form: Form) {
+        if form == Form::Continue {
+            self.pool.drop_whole(g, Of { address, kind });
+        } else {
+            self.pool.count_drop();
+        }
     }
 
     fn start(&mut self, g: usize, address: FlexAddress, kind: FlexTextKind, bytes: &[u8; 12]) {
@@ -316,14 +343,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
             Some(lane) => &self.pool.lane(lane)[..len],
         };
         match core::str::from_utf8(bytes) {
-            Ok(text) if text.parse::<BoundedText<0, FLEX_TEXT_MAX_LEN>>().is_ok() => {
-                Step::Complete(FlexText {
-                    group,
-                    address,
-                    kind,
-                    text,
-                })
-            }
+            Ok(text) if text.parse::<BoundedText<0, N>>().is_ok() => Step::Complete(FlexText {
+                group,
+                address,
+                kind,
+                text,
+            }),
             _ => {
                 self.invalid += Losses::lost(1);
                 Step::Held

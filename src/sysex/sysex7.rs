@@ -5,7 +5,7 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::lanes::{LanePool, Slot, Step};
+use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 use crate::sysex::Sysex7Packet;
 use crate::{Form, Message, MessageType, MidiGroup, U7, Ump};
 use tutti_units::Losses;
@@ -424,8 +424,8 @@ struct Open {
 ///   truncated: its remaining packets are skipped up to its `End`. The
 ///   capacity is the `max_message` given to [`new`](Self::new) and the
 ///   buffer's room.
-/// - A `Continue` or `End` with no open message on its Group (its `Start` was
-///   dropped, or arrived before this assembler existed) is skipped.
+/// - A `Continue` or `End` with no open message on its Group is a loss
+///   (see [the rules every assembler follows](crate#assemblers)).
 ///
 /// Each dropped message is counted once in [`dropped`](Self::dropped).
 /// [`reset`](Self::reset) drops the open messages too.
@@ -468,8 +468,16 @@ impl Sysex7Assembler<Box<[u8]>> {
     /// bytes, for messages of up to `max_message` bytes and blocks of up to
     /// `packets_per_block` packets, with up to `lanes` open at once. It
     /// allocates the buffer once, so a real-time caller builds it before it starts.
-    #[must_use]
-    pub fn boxed(max_message: usize, packets_per_block: usize, lanes: usize) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError::TooMany`] for more than sixteen lanes (checked before
+    /// the buffer is allocated).
+    pub fn boxed(
+        max_message: usize,
+        packets_per_block: usize,
+        lanes: usize,
+    ) -> Result<Self, LaneCountError> {
         let room = Sysex7Assembler::room_for(max_message, packets_per_block, lanes);
         Self::new(alloc::vec![0; room].into_boxed_slice(), max_message, lanes)
     }
@@ -479,14 +487,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_message` bytes,
     /// delimiters included, with up to `lanes` of them open at once (at most
     /// sixteen, one per Group). Its room is `buf`'s length: `lanes` slots of
-    /// `max_message` bytes come off its end, as many as fit, and the rest holds
-    /// completed messages. An empty buffer drops (and counts) every message.
-    #[must_use]
-    pub fn new(buf: B, max_message: usize, lanes: usize) -> Self {
-        Self {
-            pool: LanePool::new(buf, max_message, lanes, Slot::is_assembling),
+    /// `max_message` bytes come off its end, and the rest holds completed
+    /// messages. With no lanes it drops (and counts) every message.
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
+    /// `lanes * max_message`.
+    pub fn new(buf: B, max_message: usize, lanes: usize) -> Result<Self, LaneCountError> {
+        Ok(Self {
+            pool: LanePool::new(buf, max_message, lanes, Slot::is_assembling)?,
             len: 0,
-        }
+        })
     }
 
     /// The longest message this assembler hands on, in bytes.
@@ -529,8 +541,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
                 Step::Held
             }
             Form::Continue => {
-                if let Some(Slot::Assembling(Open { lane, len })) = self.pool.slot(g) {
-                    self.extend(g, lane, len, payload);
+                match self.pool.slot(g) {
+                    Some(Slot::Assembling(Open { lane, len })) => {
+                        self.extend(g, lane, len, payload);
+                    }
+                    Some(Slot::Discarding(())) => {}
+                    // No message open: counted, and its rest skipped up to its End.
+                    None => self.pool.drop_whole(g, ()),
                 }
                 Step::Held
             }
@@ -540,7 +557,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
                     self.pool.clear(g);
                     Step::Held
                 }
-                None => Step::Held,
+                None => {
+                    self.pool.count_drop();
+                    Step::Held
+                }
             },
         }
     }
@@ -603,7 +623,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             Slot::Assembling(open) => Some(open.lane),
             Slot::Discarding(()) => None,
         });
-        let Some(lane) = free else {
+        // A lane of no bytes has no room for the `0xF0`.
+        let Some(lane) = free.filter(|_| self.max_message() > 0) else {
             self.pool.drop_whole(g, ());
             return;
         };

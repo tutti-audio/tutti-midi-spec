@@ -7,7 +7,7 @@ use core::num::NonZeroU16;
 
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
-use crate::lanes::{Entry, LanePool, Slot, Step};
+use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
 
@@ -221,7 +221,7 @@ struct Skip {
 ///     },
 ///     data: b"a mixed data set of 33 bytes....!",
 /// };
-/// let mut assembler = MixedDataAssembler::new([0u8; 64], 64, 1);
+/// let mut assembler = MixedDataAssembler::new([0u8; 64], 64, 1).unwrap();
 /// let mut done = 0;
 /// for ump in set.packets(MixedDataChunkUmps::new(1).unwrap()).unwrap() {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
@@ -240,12 +240,17 @@ pub struct MixedDataAssembler<B> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     /// An assembler over `buf` for sets of up to `max_data` data bytes, with up
     /// to `lanes` open at once (at most sixteen). It needs `lanes * max_data`
-    /// bytes: as many lanes as `buf` holds are used.
-    #[must_use]
-    pub fn new(buf: B, max_data: usize, lanes: usize) -> Self {
-        Self {
-            pool: LanePool::new(buf, max_data, lanes, |e| e.run.is_assembling()),
-        }
+    /// bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
+    /// `lanes * max_data`.
+    pub fn new(buf: B, max_data: usize, lanes: usize) -> Result<Self, LaneCountError> {
+        let pool = LanePool::new(buf, max_data, lanes, |e: &Entry<U4, Slot<Open, Skip>>| {
+            e.run.is_assembling()
+        })?;
+        Ok(Self { pool })
     }
 
     /// The buffer length that holds `lanes` open sets of `max_data` bytes.
