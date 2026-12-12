@@ -7,10 +7,7 @@ use core::num::NonZeroU16;
 
 use crate::lanes::{Entry, LanePool};
 use crate::mds_chunk::PAYLOAD_BYTES;
-use crate::{
-    Data128, MdsChunk, MdsChunkUmps, MdsChunks, MdsIdentity, Message, MidiGroup, MixedDataHeader,
-    U4, Ump,
-};
+use crate::{Data128, MdsChunkUmps, MdsIdentity, Message, MidiGroup, MixedDataHeader, U4, Ump};
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
 ///
@@ -110,8 +107,8 @@ impl Iterator for MixedDataPackets<'_> {
                 Data128::MixedDataHeader(MixedDataHeader {
                     mds_id: self.set.mds_id,
                     chunk_size,
-                    chunks: MdsChunks::new(self.total),
-                    chunk: MdsChunk::new(self.chunk),
+                    chunks: NonZeroU16::new(self.total),
+                    chunk: NonZeroU16::new(self.chunk),
                     identity: self.set.identity,
                 }),
             )));
@@ -211,10 +208,10 @@ impl Run {
 ///   ([`MdsChunkSize::payload_umps`](crate::MdsChunkSize::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
-///   header gives. A chunk count of [`MdsChunks::Unknown`] lets the set go on
+///   header gives. A chunk count of zero (`None`) lets the set go on
 ///   until a chunk declares a count equal to its own number. A chunk number
 ///   above the declared count drops the set.
-/// - **A chunk numbered [`MdsChunk::Unverified`] ends the set with its data
+/// - **A chunk numbered zero (`None`) ends the set with its data
 ///   not vouched for:** the set is dropped, counted if one was open.
 /// - The identity delivered is the first chunk's: the section does not say
 ///   a later header repeats it, so a differing one is not an error.
@@ -335,7 +332,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     }
 
     fn header(&mut self, group: MidiGroup, h: MixedDataHeader) -> MixedDataStep<'_> {
-        let first = h.chunk == MdsChunk::Number(NonZeroU16::MIN);
+        let first = h.chunk == Some(NonZeroU16::MIN);
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
             if first {
@@ -344,8 +341,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                 }
                 self.pool.count_drop();
             } else if let Some(i) = self.pool.free() {
-                self.discard(i, group, &h, h.chunk != MdsChunk::Unverified);
-            } else if h.chunk != MdsChunk::Unverified {
+                self.discard(i, group, &h, h.chunk.is_some());
+            } else if h.chunk.is_some() {
                 self.pool.count_drop();
             }
             return MixedDataStep::Held;
@@ -365,10 +362,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             }
             Run::Assembling(open) => {
                 let in_order = open.umps == 0
-                    && matches!(h.chunk, MdsChunk::Number(n) if n.get() == open.chunk.wrapping_add(1));
+                    && matches!(h.chunk, Some(n) if n.get() == open.chunk.wrapping_add(1));
                 let past_end = matches!(
                     (h.chunks, h.chunk),
-                    (MdsChunks::Of(total), MdsChunk::Number(n)) if n > total
+                    (Some(total), Some(n)) if n > total
                 );
                 if in_order && !past_end {
                     self.accept(i, group, &h, open)
@@ -401,7 +398,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         h: &MixedDataHeader,
         mut open: Open,
     ) -> MixedDataStep<'_> {
-        let MdsChunk::Number(n) = h.chunk else {
+        let Some(n) = h.chunk else {
             unreachable!("chunk 0 is never accepted")
         };
         open.chunk = n.get();
@@ -487,8 +484,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
 /// declares (section 7.9), or it is numbered zero (section 7.9.1).
 fn ends(h: &MixedDataHeader) -> bool {
     match (h.chunk, h.chunks) {
-        (MdsChunk::Unverified, _) => true,
-        (MdsChunk::Number(n), MdsChunks::Of(total)) => n == total,
-        (MdsChunk::Number(_), MdsChunks::Unknown) => false,
+        (None, _) => true,
+        (Some(n), Some(total)) => n == total,
+        (Some(_), None) => false,
     }
 }

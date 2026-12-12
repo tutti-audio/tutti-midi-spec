@@ -9,6 +9,7 @@ use crate::message::{
     Voice2,
 };
 use crate::{Address, Attribute, MidiGroup, Protocol, Ump};
+use core::num::NonZeroU16;
 
 impl From<Message> for Ump {
     fn from(message: Message) -> Ump {
@@ -155,7 +156,8 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
         ],
         Data128::MixedDataHeader(m) => [
             h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.chunk_size.get()),
-            (u32::from(m.chunks.get()) << 16) | u32::from(m.chunk.get()),
+            (u32::from(m.chunks.map_or(0, NonZeroU16::get)) << 16)
+                | u32::from(m.chunk.map_or(0, NonZeroU16::get)),
             (u32::from(m.identity.manufacturer.get()) << 16) | u32::from(m.identity.device),
             (u32::from(m.identity.sub_id_1) << 16) | u32::from(m.identity.sub_id_2),
         ],

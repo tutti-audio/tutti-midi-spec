@@ -1,6 +1,7 @@
 //! The message catalogue: one value per defined M2-104 message, `Copy`, with
 //! no lifetime.
 
+use core::num::NonZeroU16;
 use core::str::FromStr;
 
 use crate::field::{
@@ -9,8 +10,8 @@ use crate::field::{
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, CiVersion, ControlValue, Field, FlexTempo,
-    JrTicks, ManufacturerId, MdsChunk, MdsChunkSize, MdsChunks, MdsIdentity, MidiChannel,
-    MidiGroup, NoteVelocity, Protocol, Reserved, Rpn, Sysex8StreamCount, Sysex8StreamId, Ump,
+    JrTicks, ManufacturerId, MdsChunkSize, MdsIdentity, MidiChannel, MidiGroup, NoteVelocity,
+    Protocol, Reserved, Rpn, Sysex8StreamCount, Sysex8StreamId, Ump,
 };
 
 /// One UMP, decoded.
@@ -503,11 +504,14 @@ pub struct MixedDataHeader {
     pub mds_id: U4,
     /// The size of this chunk in bytes, header included.
     pub chunk_size: MdsChunkSize,
-    /// The chunks in the set; [`MdsChunks::Unknown`] for a stream.
-    pub chunks: MdsChunks,
-    /// This chunk's number, from 1; [`MdsChunk::Unverified`] ends the set
-    /// with its data unverified.
-    pub chunk: MdsChunk,
+    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"), from
+    /// 1; `None` is zero on the wire, a count not known yet, as in streaming data, which the
+    /// last chunk resolves by declaring its own number.
+    pub chunks: Option<NonZeroU16>,
+    /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
+    /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
+    /// ends here with its data unverified (section 7.9.1).
+    pub chunk: Option<NonZeroU16>,
     /// Whose data this is: the manufacturer, device and sub ids.
     pub identity: MdsIdentity,
 }

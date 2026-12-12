@@ -171,7 +171,7 @@ pub use jr_ticks::JrTicks;
 pub use manufacturer::{
     ManufacturerBytesError, ManufacturerId, UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME,
 };
-pub use mds_chunk::{MdsChunk, MdsChunkSize, MdsChunkUmps, MdsChunks, MdsIdentity};
+pub use mds_chunk::{MdsChunkSize, MdsChunkUmps, MdsIdentity};
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,

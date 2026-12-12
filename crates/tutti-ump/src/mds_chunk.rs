@@ -1,7 +1,5 @@
 //! The fields of a Mixed Data Set chunk header (M2-104 section 7.9).
 
-use core::num::NonZeroU16;
-
 use tutti_units::Unit;
 
 use crate::ManufacturerId;
@@ -76,70 +74,6 @@ impl MdsChunkSize {
     #[must_use]
     pub const fn data_len(self) -> u16 {
         self.0 - UMP_BYTES - 2 * self.payload_umps()
-    }
-}
-
-/// How many chunks a set has (section 7.9, "Number of Chunks in Mixed Data
-/// Set"): a count, or unknown for streaming data, which the last chunk
-/// resolves by declaring its own number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum MdsChunks {
-    /// Zero on the wire: not known yet.
-    Unknown,
-    /// The count, from 1.
-    Of(NonZeroU16),
-}
-
-impl MdsChunks {
-    /// The count a wire word means: zero is unknown. Every word is one.
-    #[must_use]
-    pub const fn new(raw: u16) -> Self {
-        match NonZeroU16::new(raw) {
-            Some(n) => Self::Of(n),
-            None => Self::Unknown,
-        }
-    }
-
-    /// The wire word.
-    #[must_use]
-    pub const fn get(self) -> u16 {
-        match self {
-            Self::Unknown => 0,
-            Self::Of(n) => n.get(),
-        }
-    }
-}
-
-/// A chunk's number (section 7.9, "Number of This Chunk"): counted from 1, or
-/// zero in a final chunk of a set whose data the sender cannot vouch for
-/// (section 7.9.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum MdsChunk {
-    /// Zero on the wire: the set ends here and its data is not verified.
-    Unverified,
-    /// The chunk's number, from 1.
-    Number(NonZeroU16),
-}
-
-impl MdsChunk {
-    /// The chunk a wire word means. Every word is one.
-    #[must_use]
-    pub const fn new(raw: u16) -> Self {
-        match NonZeroU16::new(raw) {
-            Some(n) => Self::Number(n),
-            None => Self::Unverified,
-        }
-    }
-
-    /// The wire word.
-    #[must_use]
-    pub const fn get(self) -> u16 {
-        match self {
-            Self::Unverified => 0,
-            Self::Number(n) => n.get(),
-        }
     }
 }
 

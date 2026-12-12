@@ -5,17 +5,17 @@
 //! expected value.
 
 use core::num::NonZeroU8;
+use core::num::NonZeroU16;
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, Bank, BarAccents, BlockDirection,
     BlockFilter, BlockSelect, CCNumber, ChordBass, ChordName, ChordPitch, ChordType, CiVersion,
     Data128, DeltaTicks, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex,
     FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, Form, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, JrTicks, KeySignature, Letter, MdsChunk, MdsChunkSize, MdsChunks,
-    MdsIdentity, Message, Metronome, Midi1Port, MidiChannel, MidiGroup, MixedDataHeader,
-    NoteNumber, NoteVelocity, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController,
-    SharpsFlats, SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount,
-    Sysex8StreamId, SysexStatus, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1,
-    Voice2,
+    FunctionBlockInfo, GroupSpan, JrTicks, KeySignature, Letter, MdsChunkSize, MdsIdentity,
+    Message, Metronome, Midi1Port, MidiChannel, MidiGroup, MixedDataHeader, NoteNumber,
+    NoteVelocity, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController, SharpsFlats,
+    SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount, Sysex8StreamId,
+    SysexStatus, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
@@ -260,8 +260,8 @@ fn mixed_data_set() {
             Data128::MixedDataHeader(MixedDataHeader {
                 mds_id: U4::new(5).unwrap(),
                 chunk_size: MdsChunkSize::new(0x20).unwrap(),
-                chunks: MdsChunks::new(2),
-                chunk: MdsChunk::new(1),
+                chunks: NonZeroU16::new(2),
+                chunk: NonZeroU16::new(1),
                 identity: MdsIdentity {
                     manufacturer: ManufacturerId::new(0x8213).unwrap(),
                     device: 0xFFFF,

@@ -3,10 +3,11 @@
 //! drop counting, checked against UMPs built from the spec's fields as well as
 //! against the writer.
 
+use core::num::NonZeroU16;
+
 use tutti_ump::{
-    Data128, ManufacturerId, MdsChunk, MdsChunkSize, MdsChunkUmps, MdsChunks, MdsIdentity, Message,
-    MidiGroup, MixedDataAssembler, MixedDataHeader, MixedDataSet, MixedDataStep, Sysex8StreamIds,
-    U4, Ump,
+    Data128, ManufacturerId, MdsChunkSize, MdsChunkUmps, MdsIdentity, Message, MidiGroup,
+    MixedDataAssembler, MixedDataHeader, MixedDataSet, MixedDataStep, Sysex8StreamIds, U4, Ump,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -32,8 +33,8 @@ fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump 
         Data128::MixedDataHeader(MixedDataHeader {
             mds_id: U4::new(mds).unwrap(),
             chunk_size: MdsChunkSize::new(size).unwrap(),
-            chunks: MdsChunks::new(chunks),
-            chunk: MdsChunk::new(chunk),
+            chunks: NonZeroU16::new(chunks),
+            chunk: NonZeroU16::new(chunk),
             identity: ID,
         }),
     ))
@@ -98,12 +99,20 @@ fn chunk_size_counts_the_header_and_whole_umps() {
 /// Spec: m2-104/7.9#5
 #[test]
 fn chunk_counts_and_numbers_keep_their_special_zero() {
-    assert_eq!(MdsChunks::new(0), MdsChunks::Unknown);
-    assert_eq!(MdsChunk::new(0), MdsChunk::Unverified);
-    for raw in [0, 1, 2, 0xFFFF] {
-        assert_eq!(MdsChunks::new(raw).get(), raw);
-        assert_eq!(MdsChunk::new(raw).get(), raw);
-    }
+    // MT 5, status 8, MDS id 0, size 0x10; word 2 is the count and the number; the identity is
+    // manufacturer 0x007D and device 0xFFFF.
+    let decode = |counts: u32| {
+        let Ok(Message::Data128(_, Data128::MixedDataHeader(h))) =
+            Ump([0x5080_0010, counts, 0x007D_FFFF, 0]).decode()
+        else {
+            panic!("not a Mixed Data header: {counts:#x}")
+        };
+        (h.chunks.map(NonZeroU16::get), h.chunk.map(NonZeroU16::get))
+    };
+    assert_eq!(decode(0x0000_0000), (None, None));
+    assert_eq!(decode(0x0000_0001), (None, Some(1)));
+    assert_eq!(decode(0x0002_0000), (Some(2), None));
+    assert_eq!(decode(0xFFFF_0001), (Some(0xFFFF), Some(1)));
     assert_eq!(MdsChunkUmps::new(4094).unwrap().get(), 4094);
 }
 
@@ -127,13 +136,16 @@ fn headers_carry_numbers_counts_and_sizes() {
         })
         .collect();
     assert_eq!(
-        headers.iter().map(|h| h.chunk.get()).collect::<Vec<_>>(),
-        [1, 2, 3]
+        headers
+            .iter()
+            .map(|h| h.chunk.map(NonZeroU16::get))
+            .collect::<Vec<_>>(),
+        [Some(1), Some(2), Some(3)]
     );
     assert!(
         headers
             .iter()
-            .all(|h| h.chunks.get() == 3 && h.mds_id == U4::new(6).unwrap())
+            .all(|h| h.chunks.map(NonZeroU16::get) == Some(3) && h.mds_id == U4::new(6).unwrap())
     );
     assert!(headers.iter().all(|h| h.identity == ID));
     assert_eq!(
@@ -538,8 +550,8 @@ fn the_header_carries_device_and_sub_ids_as_written() {
             Data128::MixedDataHeader(MixedDataHeader {
                 mds_id: U4::new(1).unwrap(),
                 chunk_size: MdsChunkSize::HEADER_ONLY,
-                chunks: MdsChunks::new(1),
-                chunk: MdsChunk::new(1),
+                chunks: NonZeroU16::new(1),
+                chunk: NonZeroU16::new(1),
                 identity,
             }),
         ));

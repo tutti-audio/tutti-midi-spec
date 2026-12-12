@@ -299,9 +299,9 @@ pub fn spans<T>(
 mod tests {
     use super::*;
     use crate::{
-        ManufacturerId, MdsChunk, MdsChunkSize, MdsChunks, MdsIdentity, MixedDataHeader,
-        Sysex7Packet, Sysex8Packet, U4,
+        ManufacturerId, MdsChunkSize, MdsIdentity, MixedDataHeader, Sysex7Packet, Sysex8Packet, U4,
     };
+    use core::num::NonZeroU16;
 
     const G: MidiGroup = MidiGroup::FIRST;
 
@@ -529,8 +529,8 @@ mod tests {
             Data128::MixedDataHeader(MixedDataHeader {
                 mds_id: U4::new(3).unwrap(),
                 chunk_size: MdsChunkSize::from_data_len(30).unwrap(),
-                chunks: MdsChunks::new(1),
-                chunk: MdsChunk::new(1),
+                chunks: NonZeroU16::new(1),
+                chunk: NonZeroU16::new(1),
                 identity: MdsIdentity {
                     manufacturer: ManufacturerId::new(0x41).unwrap(),
                     device: 0,
