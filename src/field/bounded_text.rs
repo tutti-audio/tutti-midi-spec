@@ -6,6 +6,7 @@ use core::str::FromStr;
 
 /// Why a string is not a [`BoundedText`]. Lengths are in bytes, not characters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum BoundedTextError {
     /// The string is shorter than `min` bytes.
     #[error("the text is shorter than {min} bytes")]

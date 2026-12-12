@@ -12,6 +12,7 @@ use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// Why a text is not a [`ProductInstanceId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum InstanceIdError {
     /// The text holds a character outside ASCII `32..=126` (a NUL included).
     #[error("the text holds a byte outside printable ASCII (32 to 126)")]

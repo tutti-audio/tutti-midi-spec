@@ -222,7 +222,6 @@ impl AsRef<str> for SyllableBody {
 /// The texts of Table 16 that are plain text: not a name sent to the Group,
 /// a date or a lyric, which have their own entry points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum PlainTextKind {
     /// Unknown Metadata Text (bank 1, status 0).
     UnknownMetadata,

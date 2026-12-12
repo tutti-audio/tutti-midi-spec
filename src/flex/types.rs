@@ -73,7 +73,6 @@ impl From<Letter> for u8 {
 
 /// Flex Data messages (M2-104 §7.5). Set Tempo, Set Time Signature and Set
 /// Metronome are Group messages and carry no address.
-#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Flex {
@@ -387,7 +386,6 @@ pub struct ChordName {
 }
 
 /// The messages that use the Flex text format (Table 16).
-#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FlexTextKind {
