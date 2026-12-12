@@ -29,15 +29,19 @@
 extern crate alloc;
 
 mod channels;
+mod layout;
+mod mcm;
+mod mpe11;
 mod response;
 mod sensitivity;
 mod span;
-mod zone;
+#[cfg(test)]
+mod testing;
 
 pub use channels::MpeChannels;
+pub use layout::{MemberCount, MpeLayout, MpeLayoutError, MpeZone};
+pub use mcm::{Mcm, McmError};
+pub use mpe11::{Mpe11Zone, Mpe11Zones, MpeMode, MpeZonesError};
 pub use response::ChannelResponse;
 pub use sensitivity::PitchBendSensitivity;
 pub use span::MpeZoneSpan;
-pub use zone::MpeZonesError;
-pub use zone::{Mcm, MemberCount, Mpe11Zone, Mpe11Zones, MpeLayout, MpeMode, MpeZone};
-pub use zone::{McmError, MpeLayoutError};
