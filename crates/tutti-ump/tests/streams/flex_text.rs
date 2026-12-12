@@ -3,14 +3,17 @@
 //! entry point holds a message to.
 
 use tutti_ump::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextError,
-    FlexTextKind, FlexTextStep, Form, Iso8601Date, LyricKind, Message, MidiChannel, MidiGroup,
-    PlainTextKind, Syllable, SyllableBody, SyllableEnd, Text, Ump, flex_clip_name_packets,
-    flex_lyric_packets, flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
+    BoundedText, BoundedTextError, Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress,
+    FlexTextAssembler, FlexTextKind, FlexTextStep, Form, Iso8601Date, LyricKind, Message,
+    MidiChannel, MidiGroup, PlainTextKind, Syllable, SyllableBody, SyllableEnd, Ump,
+    flex_clip_name_packets, flex_lyric_packets, flex_project_name_packets,
+    flex_recording_date_packets, flex_text_packets,
 };
 
-fn text(s: &str) -> Text {
-    Text::try_from(s).unwrap()
+type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;
+
+fn text(s: &str) -> FlexText {
+    FlexText::try_from(s).unwrap()
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
@@ -91,7 +94,10 @@ fn the_length_is_exact() {
 /// Zero is the padding, so a text holding one is refused.
 #[test]
 fn a_nul_is_refused() {
-    assert_eq!(Text::try_from("a\0b").err(), Some(FlexTextError::Nul));
+    assert_eq!(
+        FlexText::try_from("a\0b").err(),
+        Some(BoundedTextError::Nul)
+    );
 }
 
 /// A writer never starts a Flex text with a byte order mark; U+FEFF inside a
@@ -99,8 +105,11 @@ fn a_nul_is_refused() {
 /// Spec: m2-104/7.5.9#1
 #[test]
 fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
-    assert_eq!(Text::try_from("\u{FEFF}a").err(), Some(FlexTextError::Bom));
-    assert!(Text::try_from("a\u{FEFF}b").is_ok());
+    assert_eq!(
+        FlexText::try_from("\u{FEFF}a").err(),
+        Some(BoundedTextError::Bom)
+    );
+    assert!(FlexText::try_from("a\u{FEFF}b").is_ok());
     assert!(Entry::try_from("\u{FEFF}a").is_err());
 }
 
@@ -114,8 +123,10 @@ fn a_message_has_at_most_32_packets() {
     let umps = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
     assert_eq!(umps.len(), 32);
     assert_eq!(
-        Text::try_from(&*format!("{longest}x")).err(),
-        Some(FlexTextError::TooLong)
+        FlexText::try_from(&*format!("{longest}x")).err(),
+        Some(BoundedTextError::TooLong {
+            max: FLEX_TEXT_MAX_LEN
+        })
     );
 }
 
@@ -252,7 +263,7 @@ fn several_entities_in_one_text_are_separated_by_commas() {
             .iter()
             .map(|e| Entry::try_from(*e).unwrap())
             .collect();
-        Text::try_from(&entries[..])
+        Entry::join(&entries)
     };
     assert_eq!(
         list(&["John Lennon", "Paul McCartney"]).unwrap().as_str(),
@@ -268,7 +279,12 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     assert_eq!(Entry::try_from("").err(), Some(EntryError::Empty));
     // A list past the longest text is refused.
     let long = "x".repeat(200);
-    assert_eq!(list(&[&long, &long]).err(), Some(FlexTextError::TooLong));
+    assert_eq!(
+        list(&[&long, &long]).err(),
+        Some(BoundedTextError::TooLong {
+            max: FLEX_TEXT_MAX_LEN
+        })
+    );
 }
 
 /// M2-104 section 7.5.9.2: the date text is ISO 8601, a date with an optional

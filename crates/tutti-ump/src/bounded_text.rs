@@ -1,6 +1,5 @@
 //! [`BoundedText`]: a UTF-8 string of a bounded byte length, held inline.
 
-use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
 
@@ -64,13 +63,15 @@ pub enum BoundedTextError {
 /// let _ = tutti_ump::BoundedText::<0, 70_000>::new("");
 /// ```
 ///
-/// It is `Copy`, orders and hashes as its string. It has no `From<&str>` (a conversion
+/// It is `Copy`, and equals, orders and hashes as its string. It has no `From<&str>` (a conversion
 /// can fail) and no `Deref`: [`as_str`](Self::as_str) is the way out.
 ///
 /// With the `serde` feature it serialises as a string and deserialises through
 /// [`TryFrom`], so a decoded string out of range is refused.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BoundedText<const MIN: usize, const MAX: usize> {
+    // The bytes come first and are zero past `len`: a string holds no NUL, so the derived order
+    // and equality of (bytes, len) are the string's.
     bytes: [u8; MAX],
     len: u16,
 }
@@ -193,27 +194,8 @@ impl<const MIN: usize, const MAX: usize> fmt::Display for BoundedText<MIN, MAX> 
     }
 }
 
-impl<const MIN: usize, const MAX: usize> PartialEq for BoundedText<MIN, MAX> {
-    fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
-    }
-}
-
-impl<const MIN: usize, const MAX: usize> Eq for BoundedText<MIN, MAX> {}
-
-impl<const MIN: usize, const MAX: usize> PartialOrd for BoundedText<MIN, MAX> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl<const MIN: usize, const MAX: usize> Ord for BoundedText<MIN, MAX> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
-    }
-}
-
 impl<const MIN: usize, const MAX: usize> Hash for BoundedText<MIN, MAX> {
+    /// Hashes as the string does: a derived hash would feed the zero padding and the length.
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.as_str().hash(state);
     }

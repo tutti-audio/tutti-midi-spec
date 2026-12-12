@@ -159,11 +159,10 @@ pub use field::{
 pub use flex_tempo::FlexTempo;
 pub use flex_text::{FlexText, FlexTextAssembler, FlexTextStep};
 pub use flex_write::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextError, FlexTextPackets, Iso8601Date,
-    Iso8601DateError, LyricKind, LyricPackets, MelismaEndPackets, PlainTextKind, Syllable,
-    SyllableBody, SyllableEnd, SyllableError, Text, WordEnd, flex_clip_name_packets,
-    flex_lyric_packets, flex_melisma_end_packets, flex_project_name_packets,
-    flex_recording_date_packets, flex_text_packets,
+    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextPackets, Iso8601Date, Iso8601DateError,
+    LyricKind, LyricPackets, MelismaEndPackets, PlainTextKind, Syllable, SyllableBody, SyllableEnd,
+    SyllableError, WordEnd, flex_clip_name_packets, flex_lyric_packets, flex_melisma_end_packets,
+    flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
 };
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
@@ -192,7 +191,7 @@ pub use mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet, MixedDa
 pub use mpe_zone::{MpeOverlap, MpeZoneSet, MpeZoneSpan};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
-    InstanceIdError, Name, NameError, ProductInstanceId,
+    InstanceIdError, Name, ProductInstanceId,
 };
 pub use note_id::NoteId;
 pub use note_velocity::NoteVelocity;

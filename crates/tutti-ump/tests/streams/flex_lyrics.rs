@@ -5,9 +5,9 @@
 //! the Flex text format, so each property is checked for both.
 
 use tutti_ump::{
-    Flex, FlexAddress, FlexTextAssembler, FlexTextError, FlexTextKind, FlexTextStep, Form,
-    LyricKind, Message, MidiGroup, Syllable, SyllableBody, SyllableEnd, SyllableError, Ump,
-    WordEnd, flex_lyric_packets, flex_melisma_end_packets,
+    BoundedTextError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextKind,
+    FlexTextStep, Form, LyricKind, Message, MidiGroup, Syllable, SyllableBody, SyllableEnd,
+    SyllableError, Ump, WordEnd, flex_lyric_packets, flex_melisma_end_packets,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -209,11 +209,13 @@ fn a_message_holds_one_syllable() {
     }
     assert_eq!(
         SyllableBody::try_from("a\0").err(),
-        Some(SyllableError::Text(FlexTextError::Nul))
+        Some(SyllableError::Text(BoundedTextError::Nul))
     );
     assert_eq!(
         SyllableBody::try_from(&*"x".repeat(383)).err(),
-        Some(SyllableError::Text(FlexTextError::TooLong))
+        Some(SyllableError::Text(BoundedTextError::TooLong {
+            max: FLEX_TEXT_MAX_LEN - 2
+        }))
     );
     // The longest syllable with the longest end still fits 32 packets.
     let longest = Syllable {

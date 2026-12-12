@@ -4,7 +4,7 @@
 
 use core::iter::FusedIterator;
 
-use crate::BoundedTextError;
+use crate::{BoundedText, BoundedTextError};
 use thiserror::Error;
 
 use crate::iso8601::is_date_with_optional_time;
@@ -22,23 +22,6 @@ const MAX_PACKETS: usize = 32;
 /// and an `End` of 12 bytes each.
 pub const FLEX_TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
-/// Why a [`Text`] cannot be made.
-#[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum FlexTextError {
-    /// The text holds a NUL, which is the padding: a reader cannot tell it
-    /// from the end of the text.
-    #[error("a Flex text holds no NUL byte")]
-    Nul,
-    /// The text is longer than [`FLEX_TEXT_MAX_LEN`] bytes.
-    #[error("a Flex text is at most {FLEX_TEXT_MAX_LEN} bytes")]
-    TooLong,
-    /// The text starts with a byte order mark, which a Flex text does not
-    /// carry (M2-104 section 7.5.9).
-    #[error("a Flex text does not start with a byte order mark")]
-    Bom,
-}
-
 /// Why an [`Entry`] cannot be made.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -49,64 +32,67 @@ pub enum EntryError {
     /// The entry is empty: in a list it would leave two separators in a row.
     #[error("an entry of a list is not empty")]
     Empty,
-    /// The entry is not a [`Text`].
+    /// The entry is not a Flex text: a NUL, a leading byte order mark or more than
+    /// [`FLEX_TEXT_MAX_LEN`] bytes.
     #[error(transparent)]
-    Text(#[from] FlexTextError),
+    Text(#[from] BoundedTextError),
 }
 
-/// A text a Flex Data message carries: UTF-8 with no NUL, no leading byte
-/// order mark and at most [`FLEX_TEXT_MAX_LEN`] bytes (M2-104 sections 7.5.1
-/// and 7.5.9).
+/// One entity of a list in a text, such as one composer of a Composer Name
+/// message: a Flex text with no comma, as the comma separates the entities
+/// (M2-104 section 7.5.9.1). A list is [`Entry::join`].
+///
+/// A Flex text is a `BoundedText<0, FLEX_TEXT_MAX_LEN>`: UTF-8 with no NUL, no
+/// leading byte order mark and at most [`FLEX_TEXT_MAX_LEN`] bytes (M2-104
+/// sections 7.5.1 and 7.5.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Text(crate::BoundedText<0, FLEX_TEXT_MAX_LEN>);
+pub struct Entry(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 
-impl TryFrom<&str> for Text {
-    type Error = FlexTextError;
+impl TryFrom<&str> for Entry {
+    type Error = EntryError;
 
-    /// The text `text`.
+    /// The entry `entry`.
     ///
     /// # Errors
     ///
-    /// [`FlexTextError::Nul`] for a NUL, [`FlexTextError::Bom`] for a leading
-    /// byte order mark, [`FlexTextError::TooLong`] past [`FLEX_TEXT_MAX_LEN`]
-    /// bytes.
-    fn try_from(text: &str) -> Result<Self, FlexTextError> {
-        crate::BoundedText::try_from(text)
-            .map(Self)
-            .map_err(|error| match error {
-                BoundedTextError::Nul => FlexTextError::Nul,
-                BoundedTextError::Bom => FlexTextError::Bom,
-                // `Text<0, _>` has no minimum, so `TooShort` cannot occur.
-                BoundedTextError::TooLong { .. } | BoundedTextError::TooShort { .. } => {
-                    FlexTextError::TooLong
-                }
-            })
+    /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
+    /// for a comma; otherwise [`EntryError::Text`], for a NUL, a leading byte
+    /// order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
+    fn try_from(entry: &str) -> Result<Self, EntryError> {
+        if entry.is_empty() {
+            return Err(EntryError::Empty);
+        }
+        if entry.contains(',') {
+            return Err(EntryError::Comma);
+        }
+        Ok(BoundedText::try_from(entry).map(Self)?)
     }
 }
 
-impl TryFrom<&[Entry]> for Text {
-    type Error = FlexTextError;
-
+impl Entry {
     /// The entries as one text, separated by a comma and a space: "John
     /// Lennon, Paul McCartney" (M2-104 section 7.5.9.1, Multiple
     /// Entities/Names).
     ///
     /// # Errors
     ///
-    /// [`FlexTextError::TooLong`] past [`FLEX_TEXT_MAX_LEN`] bytes.
+    /// [`BoundedTextError::TooLong`] past [`FLEX_TEXT_MAX_LEN`] bytes.
     ///
     /// # Panics
     ///
     /// Never: the joined bytes are whole `&str`s, so they are UTF-8.
     ///
     /// ```
-    /// use tutti_ump::{Entry, Text};
+    /// use tutti_ump::Entry;
     ///
     /// let entries = ["John Lennon", "Paul McCartney"].map(|e| Entry::try_from(e).unwrap());
-    /// let composers = Text::try_from(&entries[..]).unwrap();
+    /// let composers = Entry::join(&entries).unwrap();
     /// assert_eq!(composers.as_str(), "John Lennon, Paul McCartney");
     /// ```
-    fn try_from(entries: &[Entry]) -> Result<Self, FlexTextError> {
+    pub fn join(entries: &[Self]) -> Result<BoundedText<0, FLEX_TEXT_MAX_LEN>, BoundedTextError> {
+        let too_long = BoundedTextError::TooLong {
+            max: FLEX_TEXT_MAX_LEN,
+        };
         let mut bytes = [0; FLEX_TEXT_MAX_LEN];
         let mut len = 0;
         for (i, entry) in entries.iter().enumerate() {
@@ -114,7 +100,7 @@ impl TryFrom<&[Entry]> for Text {
                 let end = len + part.len();
                 bytes
                     .get_mut(len..end)
-                    .ok_or(FlexTextError::TooLong)?
+                    .ok_or(too_long)?
                     .copy_from_slice(part.as_bytes());
                 len = end;
             }
@@ -125,48 +111,10 @@ impl TryFrom<&[Entry]> for Text {
     }
 }
 
-impl Text {
-    /// The text.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
-    }
-
-    pub(crate) fn as_bytes(&self) -> &[u8] {
-        self.0.as_str().as_bytes()
-    }
-}
-
-/// One entity of a list in a text, such as one composer of a Composer Name
-/// message: a [`Text`] with no comma, as the comma separates the entities
-/// (M2-104 section 7.5.9.1). A list is `Text::try_from(&[Entry][..])`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Entry(Text);
-
-impl TryFrom<&str> for Entry {
-    type Error = EntryError;
-
-    /// The entry `entry`.
-    ///
-    /// # Errors
-    ///
-    /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
-    /// for a comma; otherwise [`EntryError::Text`], as for [`Text`].
-    fn try_from(entry: &str) -> Result<Self, EntryError> {
-        if entry.is_empty() {
-            return Err(EntryError::Empty);
-        }
-        if entry.contains(',') {
-            return Err(EntryError::Comma);
-        }
-        Ok(Text::try_from(entry).map(Self)?)
-    }
-}
-
 /// An ISO 8601 date with an optional time, as a Recording/Concert Date holds
 /// it (M2-104 section 7.5.9.2). It keeps the text it was parsed from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Iso8601Date(Text);
+pub struct Iso8601Date(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 
 /// A text that is not an ISO 8601 date with an optional time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -203,7 +151,9 @@ impl core::str::FromStr for Iso8601Date {
         if !is_date_with_optional_time(text) {
             return Err(Iso8601DateError);
         }
-        Text::try_from(text).map(Self).map_err(|_| Iso8601DateError)
+        BoundedText::try_from(text)
+            .map(Self)
+            .map_err(|_| Iso8601DateError)
     }
 }
 
@@ -294,17 +244,17 @@ pub enum SyllableError {
     /// is one syllable, and these end a word, a line or a paragraph.
     #[error("a syllable holds no space, carriage return or line feed")]
     Separator,
-    /// The syllable is not a [`Text`], or is too long to keep room for the
-    /// longest end, a carriage return and a line feed.
+    /// The syllable holds a NUL or a leading byte order mark, or is too long to
+    /// keep room for the longest end, a carriage return and a line feed.
     #[error(transparent)]
-    Text(#[from] FlexTextError),
+    Text(#[from] BoundedTextError),
 }
 
 /// The text of one syllable of a Lyric Data or Ruby Data message: no space,
 /// carriage return, line feed or NUL (M2-104 sections 7.5.10 and 7.5.12). It
 /// may be empty, for a message that only ends a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SyllableBody(Text);
+pub struct SyllableBody(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 
 impl TryFrom<&str> for SyllableBody {
     type Error = SyllableError;
@@ -321,9 +271,12 @@ impl TryFrom<&str> for SyllableBody {
             return Err(SyllableError::Separator);
         }
         if body.len() > FLEX_TEXT_MAX_LEN - 2 {
-            return Err(FlexTextError::TooLong.into());
+            return Err(BoundedTextError::TooLong {
+                max: FLEX_TEXT_MAX_LEN - 2,
+            }
+            .into());
         }
-        Ok(Text::try_from(body).map(Self)?)
+        Ok(BoundedText::try_from(body).map(Self)?)
     }
 }
 
@@ -396,24 +349,30 @@ impl WordEnd {
 /// The packets of the Project Name `name`, addressed to the Group (Table 16:
 /// the address field should be 1).
 #[must_use]
-pub fn flex_project_name_packets(group: MidiGroup, name: &Text) -> FlexTextPackets<'_> {
+pub fn flex_project_name_packets(
+    group: MidiGroup,
+    name: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
+) -> FlexTextPackets<'_> {
     FlexTextPackets::new(
         group,
         FlexAddress::Group,
         FlexTextKind::ProjectName,
-        name.as_bytes(),
+        name.as_str().as_bytes(),
     )
 }
 
 /// The packets of the MIDI Clip Name `name`, addressed to the Group (Table
 /// 16: the address field should be 1).
 #[must_use]
-pub fn flex_clip_name_packets(group: MidiGroup, name: &Text) -> FlexTextPackets<'_> {
+pub fn flex_clip_name_packets(
+    group: MidiGroup,
+    name: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
+) -> FlexTextPackets<'_> {
     FlexTextPackets::new(
         group,
         FlexAddress::Group,
         FlexTextKind::ClipName,
-        name.as_bytes(),
+        name.as_str().as_bytes(),
     )
 }
 
@@ -428,7 +387,7 @@ pub fn flex_recording_date_packets(
         group,
         address,
         FlexTextKind::RecordingDate,
-        date.0.as_bytes(),
+        date.0.as_str().as_bytes(),
     )
 }
 
@@ -442,10 +401,10 @@ pub fn flex_recording_date_packets(
 ///
 /// ```
 /// use tutti_ump::{
-///     Flex, FlexAddress, Form, Message, MidiGroup, PlainTextKind, Text, flex_text_packets,
+///     BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, PlainTextKind, flex_text_packets,
 /// };
 ///
-/// let text = Text::try_from("thirteen byte").unwrap();
+/// let text = BoundedText::try_from("thirteen byte").unwrap();
 /// let mut packets =
 ///     flex_text_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// assert_eq!(packets.len(), 2);
@@ -459,9 +418,9 @@ pub fn flex_text_packets(
     group: MidiGroup,
     address: FlexAddress,
     kind: PlainTextKind,
-    text: &Text,
+    text: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
 ) -> FlexTextPackets<'_> {
-    FlexTextPackets::new(group, address, kind.into(), text.as_bytes())
+    FlexTextPackets::new(group, address, kind.into(), text.as_str().as_bytes())
 }
 
 /// The packets of one Lyric Data or Ruby Data message (sections 7.5.10 and
@@ -475,7 +434,7 @@ pub fn flex_lyric_packets(
     kind: LyricKind,
     syllable: &Syllable,
 ) -> LyricPackets {
-    let body = syllable.body.0.as_bytes();
+    let body = syllable.body.0.as_str().as_bytes();
     let end = syllable.end.text().as_bytes();
     let mut text = [0; FLEX_TEXT_MAX_LEN];
     text[..body.len()].copy_from_slice(body);

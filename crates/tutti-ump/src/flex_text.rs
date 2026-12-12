@@ -4,7 +4,9 @@
 
 use crate::flex_write::BYTES_PER_PACKET;
 use crate::lanes::LanePool;
-use crate::{Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, Ump};
+use crate::{
+    BoundedText, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, Ump,
+};
 
 /// What the assembler holds for one Group with a message open.
 #[derive(Clone, Copy, Debug)]
@@ -94,13 +96,13 @@ pub enum FlexTextStep<'a> {
 ///
 /// ```
 /// use tutti_ump::{
-///     FlexAddress, FlexTextAssembler, FlexTextStep, MidiGroup, PlainTextKind, Text,
+///     BoundedText, FlexAddress, FlexTextAssembler, FlexTextStep, MidiGroup, PlainTextKind,
 ///     flex_text_packets,
 /// };
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();
-/// let text = Text::try_from("thirty-one bytes of text, in all").unwrap();
+/// let text = BoundedText::try_from("thirty-one bytes of text, in all").unwrap();
 /// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// let mut done = None;
 /// for ump in packets {
@@ -348,7 +350,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
             Some(lane) => &self.pool.lane(lane)[..len],
         };
         match core::str::from_utf8(bytes) {
-            Ok(text) if crate::flex_write::Text::try_from(text).is_ok() => {
+            Ok(text) if BoundedText::<0, FLEX_TEXT_MAX_LEN>::try_from(text).is_ok() => {
                 FlexTextStep::Done(FlexText {
                     group,
                     address,

@@ -128,14 +128,17 @@ fn the_longest_names_are_seven_seven_and_three_packets() {
 fn a_refused_text_says_why() {
     assert_eq!(
         EndpointName::parse(&"a".repeat(99)),
-        Err(NameError::TooLong { max: 98 })
+        Err(BoundedTextError::TooLong { max: 98 })
     );
     assert_eq!(
         BlockName::parse(&"a".repeat(92)),
-        Err(NameError::TooLong { max: 91 })
+        Err(BoundedTextError::TooLong { max: 91 })
     );
-    assert_eq!(EndpointName::parse("a\0b"), Err(NameError::Nul));
-    assert_eq!(EndpointName::parse("\u{FEFF}Keys"), Err(NameError::Bom));
+    assert_eq!(EndpointName::parse("a\0b"), Err(BoundedTextError::Nul));
+    assert_eq!(
+        EndpointName::parse("\u{FEFF}Keys"),
+        Err(BoundedTextError::Bom)
+    );
     assert_eq!(
         ProductInstanceId::parse("a\0"),
         Err(InstanceIdError::NotPrintableAscii)
@@ -235,7 +238,7 @@ fn a_character_straddling_the_bound_is_refused_not_split() {
     );
     assert_eq!(
         BlockName::parse(&straddling),
-        Err(NameError::TooLong { max: 91 })
+        Err(BoundedTextError::TooLong { max: 91 })
     );
     let exact = format!("{}é", "a".repeat(89));
     assert_eq!(BlockName::new(&exact).unwrap().as_bytes().len(), 91);

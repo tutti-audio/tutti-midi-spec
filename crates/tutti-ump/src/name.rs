@@ -10,25 +10,6 @@ use core::str::FromStr;
 use crate::{BoundedText, BoundedTextError};
 use unicode_normalization::{UnicodeNormalization, is_nfc};
 
-/// Why a text is not a name ([`Name`] reads through [`FromStr`]; a MIDI-CI
-/// message text reads through the same error).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum NameError {
-    /// The text is longer than `max` bytes (for a name, composed to NFC; for a
-    /// MIDI-CI message text, escaped as it goes on the wire).
-    #[error("the text is longer than {max} bytes")]
-    TooLong {
-        /// The most bytes the type holds.
-        max: usize,
-    },
-    /// A name holds a NUL, which ends one on the wire.
-    #[error("the text holds a NUL, which ends a name on the wire")]
-    Nul,
-    /// A name starts with a Byte Order Mark (M2-104 §1.8).
-    #[error("the text starts with a Byte Order Mark")]
-    Bom,
-}
-
 /// Why a text is not a [`ProductInstanceId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum InstanceIdError {
@@ -108,27 +89,18 @@ impl<const N: usize> Name<N> {
 
     /// The composed text as a name. NFC leaves a leading U+FEFF where it is,
     /// so `BoundedText` refuses it on the composed text as on the given one.
-    fn held(text: &str) -> Result<Self, NameError> {
-        BoundedText::try_from(text)
-            .map(Self)
-            .map_err(|error| match error {
-                BoundedTextError::Nul => NameError::Nul,
-                BoundedTextError::Bom => NameError::Bom,
-                // `BoundedText<0, N>` has no minimum, so `TooShort` cannot occur.
-                BoundedTextError::TooLong { .. } | BoundedTextError::TooShort { .. } => {
-                    NameError::TooLong { max: N }
-                }
-            })
+    fn held(text: &str) -> Result<Self, BoundedTextError> {
+        BoundedText::try_from(text).map(Self)
     }
 
     /// The name, composed to NFC, or why the text is not one.
     ///
     /// # Errors
     ///
-    /// [`NameError::Bom`] for a leading Byte Order Mark, [`NameError::Nul`] for
-    /// a NUL, [`NameError::TooLong`] when the composed text is longer than `N`
+    /// [`BoundedTextError::Bom`] for a leading Byte Order Mark, [`BoundedTextError::Nul`] for
+    /// a NUL, [`BoundedTextError::TooLong`] when the composed text is longer than `N`
     /// bytes.
-    fn parse(text: &str) -> Result<Self, NameError> {
+    fn parse(text: &str) -> Result<Self, BoundedTextError> {
         Self::held(&Self::composed(text))
     }
 
@@ -143,7 +115,7 @@ impl<const N: usize> Name<N> {
     #[must_use]
     pub fn truncated(text: &str) -> Option<Self> {
         let text = Self::composed(text);
-        if let Err(NameError::Bom | NameError::Nul) = Self::held(&text) {
+        if let Err(BoundedTextError::Bom | BoundedTextError::Nul) = Self::held(&text) {
             return None;
         }
         let mut end = text.len().min(N);
@@ -191,17 +163,17 @@ impl<const N: usize> AsRef<str> for Name<N> {
 }
 
 impl<const N: usize> TryFrom<&str> for Name<N> {
-    type Error = NameError;
+    type Error = BoundedTextError;
 
-    fn try_from(text: &str) -> Result<Self, NameError> {
+    fn try_from(text: &str) -> Result<Self, BoundedTextError> {
         Self::parse(text)
     }
 }
 
 impl<const N: usize> TryFrom<String> for Name<N> {
-    type Error = NameError;
+    type Error = BoundedTextError;
 
-    fn try_from(text: String) -> Result<Self, NameError> {
+    fn try_from(text: String) -> Result<Self, BoundedTextError> {
         Self::parse(&text)
     }
 }
@@ -213,9 +185,9 @@ impl<const N: usize> From<Name<N>> for String {
 }
 
 impl<const N: usize> FromStr for Name<N> {
-    type Err = NameError;
+    type Err = BoundedTextError;
 
-    fn from_str(text: &str) -> Result<Self, NameError> {
+    fn from_str(text: &str) -> Result<Self, BoundedTextError> {
         Self::parse(text)
     }
 }

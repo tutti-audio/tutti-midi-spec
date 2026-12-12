@@ -4,8 +4,8 @@
 //! against the writer.
 
 use tutti_ump::{
-    Flex, FlexAddress, FlexTempo, FlexTextAssembler, FlexTextKind, FlexTextStep, Form, JrTicks,
-    Message, MidiGroup, PlainTextKind, System, Text, Ump, Utility, flex_text_packets,
+    BoundedText, Flex, FlexAddress, FlexTempo, FlexTextAssembler, FlexTextKind, FlexTextStep, Form,
+    JrTicks, Message, MidiGroup, PlainTextKind, System, Ump, Utility, flex_text_packets,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -51,7 +51,7 @@ fn a_written_text_reads_back_whole() {
     for len in 0..70 {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
-        let text = Text::try_from(&*original).unwrap();
+        let text = BoundedText::try_from(&*original).unwrap();
         let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
@@ -260,7 +260,7 @@ fn groups_assemble_apart_up_to_the_lanes() {
 fn a_text_over_capacity_is_dropped_whole() {
     let mut a = FlexTextAssembler::new(vec![0; 24], 24, 1);
     let long = "x".repeat(25);
-    let text = Text::try_from(&*long).unwrap();
+    let text = BoundedText::try_from(&*long).unwrap();
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
@@ -271,7 +271,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     assert!(got.is_empty());
     assert_eq!(a.dropped(), 1);
     let exact = "y".repeat(24);
-    let text = Text::try_from(&*exact).unwrap();
+    let text = BoundedText::try_from(&*exact).unwrap();
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
