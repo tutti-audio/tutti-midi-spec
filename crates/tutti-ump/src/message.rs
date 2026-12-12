@@ -8,10 +8,11 @@ use crate::field::{
     ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber, SharpsFlats,
     TicksPerQuarterNote, U4, U7, U14,
 };
+use crate::mds::{MdsChunkSize, MdsIdentity};
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, CiVersion, ControlValue, Field, FlexTempo,
-    JrTicks, ManufacturerId, MdsChunkSize, MdsIdentity, MidiChannel, MidiGroup, NoteVelocity,
-    Protocol, Reserved, Rpn, Sysex8StreamCount, Sysex8StreamId, Ump,
+    JrTicks, ManufacturerId, MidiChannel, MidiGroup, NoteVelocity, Protocol, Reserved, Rpn,
+    Sysex8StreamCount, Sysex8StreamId, Ump,
 };
 
 /// One UMP, decoded.

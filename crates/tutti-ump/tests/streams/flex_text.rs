@@ -2,12 +2,14 @@
 //! else Start, Continue, End, the last padded with zeros), and what each
 //! entry point holds a message to.
 
+use tutti_ump::flex::{
+    Entry, EntryError, FLEX_TEXT_MAX_LEN, Iso8601Date, LyricKind, PlainTextKind, Syllable,
+    SyllableBody, SyllableEnd, flex_clip_name_packets, flex_lyric_packets,
+    flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
+};
 use tutti_ump::{
-    BoundedText, BoundedTextError, Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress,
-    FlexTextAssembler, FlexTextKind, FlexTextStep, Form, Iso8601Date, LyricKind, Message,
-    MidiChannel, MidiGroup, PlainTextKind, Syllable, SyllableBody, SyllableEnd, Ump,
-    flex_clip_name_packets, flex_lyric_packets, flex_project_name_packets,
-    flex_recording_date_packets, flex_text_packets,
+    BoundedText, BoundedTextError, Flex, FlexAddress, FlexTextAssembler, FlexTextKind,
+    FlexTextStep, Form, Message, MidiChannel, MidiGroup, Ump,
 };
 
 type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;

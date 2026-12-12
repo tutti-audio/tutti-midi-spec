@@ -298,9 +298,8 @@ pub fn spans<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        ManufacturerId, MdsChunkSize, MdsIdentity, MixedDataHeader, Sysex7Packet, Sysex8Packet, U4,
-    };
+    use crate::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
+    use crate::{ManufacturerId, Sysex7Packet, Sysex8Packet, U4};
     use core::num::NonZeroU16;
 
     const G: MidiGroup = MidiGroup::FIRST;

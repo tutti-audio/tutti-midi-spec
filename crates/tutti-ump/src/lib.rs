@@ -19,13 +19,13 @@
 //! the plugin formats' wire value), and [`SysexMessage`] and [`SysexAssembler`]
 //! are a checked complete SysEx and the one SysEx7 reassembler (a stream per
 //! Group), over a buffer the caller owns, as [`Sysex8Assembler`] and
-//! [`MixedDataAssembler`] are of System Exclusive 8 (a message per Group and
+//! [`mds::MixedDataAssembler`] are of System Exclusive 8 (a message per Group and
 //! Stream ID, [`Sysex8Stream::packets`] its inverse, its Stream IDs from the
 //! receiver's [`Sysex8StreamIds`]) and Mixed Data Sets (a set
-//! per Group and MDS ID, [`MixedDataSet::packets`] its inverse);
+//! per Group and MDS ID, [`mds::MixedDataSet::packets`] its inverse);
 //! [`SysexMessage::packets`] is its inverse, the one writer of a payload as
 //! SysEx7 packets ([`Sysex7Packets::from_payload`] for a checked [`Sysex7Payload`]), as
-//! [`flex_text_packets`] is of a text as Flex Data packets. [`split_stream`]
+//! [`flex::flex_text_packets`] is of a text as Flex Data packets. [`split_stream`]
 //! cuts a buffer
 //! of concatenated packets (a native-UMP transport's) into [`Ump`]s.
 //!
@@ -49,7 +49,7 @@
 //! Set Metronome does not have ([`BarAccents::Reserved`]) and an attribute type
 //! no spec this crate types defines ([`Attribute::Reserved`]); the M2-123
 //! articulation types are [`Attribute::Articulation`], which
-//! [`NoteArticulation`] writes. A packet that cannot be framed comes back as
+//! [`articulation::NoteArticulation`] writes. A packet that cannot be framed comes back as
 //! [`Unknown`] with its words, and a consumer forwards it unchanged, never
 //! drops it. A packet
 //! re-encodes to itself when it is canonical: its reserved bits are zero, and a
@@ -88,7 +88,7 @@
 extern crate alloc;
 
 mod address;
-mod articulation;
+pub mod articulation;
 mod attribute;
 mod bar_accents;
 mod bend_value;
@@ -100,9 +100,9 @@ mod control_value;
 mod decode;
 mod encode;
 mod field;
+pub mod flex;
 mod flex_tempo;
 mod flex_text;
-mod flex_write;
 mod group_channel_index;
 mod held_controllers;
 mod held_keys;
@@ -110,6 +110,7 @@ mod iso8601;
 mod jr_ticks;
 mod lanes;
 mod manufacturer;
+pub mod mds;
 mod mds_chunk;
 mod message;
 mod messages;
@@ -136,12 +137,7 @@ mod text;
 mod ump;
 
 pub use address::Address;
-pub use articulation::{
-    Articulation, ArticulationError, Classification, ColorSound, CoreSound, CustomClassification,
-    EffectSound, GestureSound, IntervallicTrill, NoteArticulation, NoteEnding, NoteOffArticulation,
-    ReleaseTime, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
-};
-pub use attribute::{ArticulationAttribute, Attribute, ReservedAttribute};
+pub use attribute::{Attribute, ReservedAttribute};
 pub use bar_accents::{BarAccents, ReservedAccents};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
@@ -158,12 +154,6 @@ pub use field::{
 };
 pub use flex_tempo::FlexTempo;
 pub use flex_text::{FlexText, FlexTextAssembler, FlexTextStep};
-pub use flex_write::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextPackets, Iso8601Date, Iso8601DateError,
-    LyricKind, LyricPackets, MelismaEndPackets, PlainTextKind, Syllable, SyllableBody, SyllableEnd,
-    SyllableError, WordEnd, flex_clip_name_packets, flex_lyric_packets, flex_melisma_end_packets,
-    flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
-};
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
@@ -171,15 +161,14 @@ pub use jr_ticks::JrTicks;
 pub use manufacturer::{
     ManufacturerBytesError, ManufacturerId, UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME,
 };
-pub use mds_chunk::{MdsChunkSize, MdsChunkUmps, MdsIdentity};
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, Flex, FlexAddress, FlexTextKind, FlexTimeSignature, Form,
-    FunctionBlockInfo, KeySignature, Letter, Message, Metronome, Midi1Port, MixedDataHeader,
-    NotASoftwareRevision, PerNoteManagement, RegisteredPerNoteController, SoftwareRevision, Stream,
-    StreamConfig, Sysex7Packet, Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown,
-    Utility, Voice1, Voice2,
+    FunctionBlockInfo, KeySignature, Letter, Message, Metronome, Midi1Port, NotASoftwareRevision,
+    PerNoteManagement, RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig,
+    Sysex7Packet, Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1,
+    Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;
@@ -187,7 +176,6 @@ pub use midi_group::MidiGroup;
 pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};
 pub use midi_translation::{ExtremeValues, NoMidi1Form};
 pub use midi1::{Framed, Midi1Bytes, Midi1Parser, frame, parse_exact};
-pub use mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet, MixedDataStep};
 pub use mpe_zone::{MpeOverlap, MpeZoneSet, MpeZoneSpan};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,

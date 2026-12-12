@@ -16,10 +16,12 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
+use crate::articulation::ArticulationAttribute;
 use crate::field::{
     ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
     U4, U7, U14,
 };
+use crate::mds::{MdsChunkSize, MdsIdentity};
 use crate::message::{
     Accidental, Alteration, Bank, BlockFilter, ChordBass, ChordName, ChordPitch, Data128,
     DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress, FlexTextKind,
@@ -28,9 +30,9 @@ use crate::message::{
     Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 use crate::{
-    Address, ArticulationAttribute, Attribute, BarAccents, BendValue, CCNumber, ControlValue,
-    Field, ManufacturerId, MdsChunkSize, MdsIdentity, MidiChannel, MidiGroup, NoteVelocity,
-    Reserved, ReservedAttribute, Sysex8StreamCount, Sysex8StreamId, Ump,
+    Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,
+    MidiChannel, MidiGroup, NoteVelocity, Reserved, ReservedAttribute, Sysex8StreamCount,
+    Sysex8StreamId, Ump,
 };
 use crate::{FlexTempo, JrTicks};
 use core::num::NonZeroU16;

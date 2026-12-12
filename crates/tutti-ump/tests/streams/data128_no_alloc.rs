@@ -2,10 +2,8 @@
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::{
-    ManufacturerId, MdsChunkUmps, MdsIdentity, MidiGroup, MixedDataAssembler, MixedDataSet,
-    MixedDataStep, Sysex8Assembler, Sysex8Step, Sysex8StreamIds, U4,
-};
+use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet, MixedDataStep};
+use tutti_ump::{ManufacturerId, MidiGroup, Sysex8Assembler, Sysex8Step, Sysex8StreamIds, U4};
 
 #[test]
 fn sysex8_split_and_assemble_allocate_nothing() {

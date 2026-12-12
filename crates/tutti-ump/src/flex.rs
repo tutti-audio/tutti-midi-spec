@@ -83,7 +83,7 @@ impl Entry {
     /// Never: the joined bytes are whole `&str`s, so they are UTF-8.
     ///
     /// ```
-    /// use tutti_ump::Entry;
+    /// use tutti_ump::flex::Entry;
     ///
     /// let entries = ["John Lennon", "Paul McCartney"].map(|e| Entry::try_from(e).unwrap());
     /// let composers = Entry::join(&entries).unwrap();
@@ -142,7 +142,7 @@ impl core::str::FromStr for Iso8601Date {
     /// 53 in a year of 52).
     ///
     /// ```
-    /// use tutti_ump::Iso8601Date;
+    /// use tutti_ump::flex::Iso8601Date;
     ///
     /// assert!("2026-11-15T10:30:00+09:00".parse::<Iso8601Date>().is_ok());
     /// assert!("11/15/2026".parse::<Iso8601Date>().is_err());
@@ -400,9 +400,8 @@ pub fn flex_recording_date_packets(
 /// timing.
 ///
 /// ```
-/// use tutti_ump::{
-///     BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, PlainTextKind, flex_text_packets,
-/// };
+/// use tutti_ump::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup};
+/// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
 ///
 /// let text = BoundedText::try_from("thirteen byte").unwrap();
 /// let mut packets =
@@ -455,7 +454,8 @@ pub fn flex_lyric_packets(
 /// and line feed) that ends the word (M2-104 sections 7.5.10.1 and 7.5.12.1).
 ///
 /// ```
-/// use tutti_ump::{FlexAddress, LyricKind, MidiGroup, WordEnd, flex_melisma_end_packets};
+/// use tutti_ump::{FlexAddress, MidiGroup};
+/// use tutti_ump::flex::{LyricKind, WordEnd, flex_melisma_end_packets};
 ///
 /// let (group, address) = (MidiGroup::new(0).unwrap(), FlexAddress::Group);
 /// let packets: Vec<_> =

@@ -31,7 +31,7 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 /// `16 + 16n + 1`) has no data to carry.
 ///
 /// ```
-/// use tutti_ump::MdsChunkSize;
+/// use tutti_ump::mds::MdsChunkSize;
 ///
 /// let size = MdsChunkSize::from_data_len(30).unwrap();
 /// assert_eq!(size.get(), 16 + 2 * 16 + 4);
@@ -94,7 +94,7 @@ pub struct MdsIdentity {
     pub sub_id_2: u16,
 }
 
-/// How many payload UMPs a chunk of [`MixedDataPackets`](crate::MixedDataPackets) holds (`1..=4094`):
+/// How many payload UMPs a chunk of [`MixedDataPackets`](crate::mds::MixedDataPackets) holds (`1..=4094`):
 /// the most a 16-bit chunk size reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(

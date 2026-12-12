@@ -2,11 +2,15 @@
 //! against words derived by hand from Figures 1 and 2. Nothing here asks the
 //! code for an expected value.
 
+use tutti_ump::articulation::{
+    Articulation, ArticulationError, Classification, ColorSound, CoreSound,
+    CustomClassification as Cc, EffectSound, GestureSound, IntervallicTrill, NoteArticulation,
+    NoteEnding, NoteOffArticulation, ReleaseTime, RunSound, SameNoteSound, ShortSound,
+    StringAssignment, Stroke,
+};
 use tutti_ump::{
-    Address, Articulation, ArticulationError, Attribute, Classification, ColorSound, CoreSound,
-    CustomClassification as Cc, EffectSound, GestureSound, IntervallicTrill, Message, MidiChannel,
-    MidiGroup, NoteArticulation, NoteEnding, NoteNumber, NoteOffArticulation, NoteVelocity, Pitch,
-    ReleaseTime, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke, U4, Ump, Voice2,
+    Address, Attribute, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Pitch, U4, Ump,
+    Voice2,
 };
 
 fn u4(raw: u8) -> U4 {

@@ -2,11 +2,10 @@
 //! [`FlexTextAssembler`] joins the packets of a text message. The writer is
 //! in `flex_write`.
 
-use crate::flex_write::BYTES_PER_PACKET;
+use crate::flex::BYTES_PER_PACKET;
+use crate::flex::FLEX_TEXT_MAX_LEN;
 use crate::lanes::LanePool;
-use crate::{
-    BoundedText, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, Ump,
-};
+use crate::{BoundedText, Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, Ump};
 
 /// What the assembler holds for one Group with a message open.
 #[derive(Clone, Copy, Debug)]
@@ -64,7 +63,7 @@ pub enum FlexTextStep<'a> {
 }
 
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
-/// [`flex_text_packets`](crate::flex_text_packets) writes: the reader of the Flex text format, as
+/// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
 /// [`SysexAssembler`](crate::SysexAssembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
@@ -95,10 +94,8 @@ pub enum FlexTextStep<'a> {
 ///   already counted as lost) is skipped.
 ///
 /// ```
-/// use tutti_ump::{
-///     BoundedText, FlexAddress, FlexTextAssembler, FlexTextStep, MidiGroup, PlainTextKind,
-///     flex_text_packets,
-/// };
+/// use tutti_ump::{BoundedText, FlexAddress, FlexTextAssembler, FlexTextStep, MidiGroup};
+/// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();

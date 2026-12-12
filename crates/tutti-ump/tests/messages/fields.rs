@@ -5,11 +5,11 @@
 //! `serde`) refuses what `new` refuses.
 
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
+use tutti_ump::mds::{MdsChunkSize, MdsChunkUmps};
 use tutti_ump::{
     CCNumber, ChordType, CiVersion, DeltaTicks, FunctionBlockCount, FunctionBlockId,
-    GroupChannelIndex, GroupSpan, ManufacturerId, MdsChunkSize, MdsChunkUmps, MidiChannel,
-    MidiGroup, MonoChannels, MpeChannels, NoteNumber, SharpsFlats, TicksPerQuarterNote, U4, U7,
-    U14, U28,
+    GroupChannelIndex, GroupSpan, ManufacturerId, MidiChannel, MidiGroup, MonoChannels,
+    MpeChannels, NoteNumber, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28,
 };
 use tutti_units::OutOfRange;
 

@@ -5,10 +5,11 @@
 
 use core::num::NonZeroU16;
 
-use tutti_ump::{
-    Data128, ManufacturerId, MdsChunkSize, MdsChunkUmps, MdsIdentity, Message, MidiGroup,
-    MixedDataAssembler, MixedDataHeader, MixedDataSet, MixedDataStep, Sysex8StreamIds, U4, Ump,
+use tutti_ump::mds::{
+    MdsChunkSize, MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataHeader, MixedDataSet,
+    MixedDataStep,
 };
+use tutti_ump::{Data128, ManufacturerId, Message, MidiGroup, Sysex8StreamIds, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const ID: MdsIdentity = MdsIdentity {

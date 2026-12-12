@@ -6,8 +6,9 @@ use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
 use crate::lanes::{Entry, LanePool};
+use crate::mds::{MdsChunkUmps, MdsIdentity, MixedDataHeader};
 use crate::mds_chunk::PAYLOAD_BYTES;
-use crate::{Data128, MdsChunkUmps, MdsIdentity, Message, MidiGroup, MixedDataHeader, U4, Ump};
+use crate::{Data128, Message, MidiGroup, U4, Ump};
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
 ///
@@ -54,9 +55,8 @@ impl<'a> MixedDataSet<'a> {
 /// [`MixedDataAssembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{
-///     MdsChunkUmps, MdsIdentity, ManufacturerId, MidiGroup, MixedDataSet, U4,
-/// };
+/// use tutti_ump::{ManufacturerId, MidiGroup, U4};
+/// use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
@@ -205,7 +205,7 @@ impl Run {
 ///   is not the next one drops the set, counted. A header numbered 1 begins a
 ///   set, and drops an open one.
 /// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`MdsChunkSize::payload_umps`](crate::MdsChunkSize::payload_umps)). The next header before they are all in,
+///   ([`MdsChunkSize::payload_umps`](crate::mds::MdsChunkSize::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
 ///   header gives. A chunk count of zero (`None`) lets the set go on
@@ -227,9 +227,9 @@ impl Run {
 /// can exceed the sets lost.
 ///
 /// ```
-/// use tutti_ump::{
-///     ManufacturerId, MdsChunkUmps, MdsIdentity, MidiGroup, MixedDataAssembler, MixedDataSet,
-///     MixedDataStep, U4,
+/// use tutti_ump::{ManufacturerId, MidiGroup, U4};
+/// use tutti_ump::mds::{
+///     MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet, MixedDataStep,
 /// };
 ///
 /// let set = MixedDataSet {

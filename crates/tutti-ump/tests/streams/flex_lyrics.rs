@@ -4,10 +4,13 @@
 //! paragraph, and an all-zero Complete packet is a melisma. Both texts share
 //! the Flex text format, so each property is checked for both.
 
+use tutti_ump::flex::{
+    FLEX_TEXT_MAX_LEN, LyricKind, Syllable, SyllableBody, SyllableEnd, SyllableError, WordEnd,
+    flex_lyric_packets, flex_melisma_end_packets,
+};
 use tutti_ump::{
-    BoundedTextError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextKind,
-    FlexTextStep, Form, LyricKind, Message, MidiGroup, Syllable, SyllableBody, SyllableEnd,
-    SyllableError, Ump, WordEnd, flex_lyric_packets, flex_melisma_end_packets,
+    BoundedTextError, Flex, FlexAddress, FlexTextAssembler, FlexTextKind, FlexTextStep, Form,
+    Message, MidiGroup, Ump,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();

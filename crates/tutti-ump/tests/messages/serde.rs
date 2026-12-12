@@ -5,12 +5,12 @@
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
+use tutti_ump::articulation::ArticulationAttribute;
 use tutti_ump::{
-    ArticulationAttribute, BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo,
-    FunctionBlockCount, FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup,
-    MonoChannels, MpeChannels, NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute,
-    SharpsFlats, Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId,
-    TicksPerQuarterNote, Ump,
+    BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo, FunctionBlockCount,
+    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, MonoChannels,
+    MpeChannels, NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute, SharpsFlats,
+    Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
