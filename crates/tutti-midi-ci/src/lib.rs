@@ -34,11 +34,10 @@
 use std::vec::Vec;
 use tutti_units::Unit;
 
-use tutti_ump::{CiVersion, MidiChannel, MidiGroup, U7, U14, U28, Ump};
+use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, MidiGroup, U7, U14, U28, Ump};
 
 use tutti_ump::stream::ProductInstanceId;
 
-use tutti_midi_sysex::UNIVERSAL_NON_REAL_TIME;
 use tutti_ump::sysex::{Sysex7Error, Sysex7Packets, Sysex7Payload};
 
 mod action;
@@ -126,10 +125,16 @@ pub const CI_SUB_ID_1: u8 = 0x0D;
 pub fn is_property_exchange(payload: &[u8]) -> bool {
     matches!(
         payload,
-        [UNIVERSAL_NON_REAL_TIME, _, CI_SUB_ID_1, sub_id2, ..]
-            if U7::new(*sub_id2)
+        [class, _, CI_SUB_ID_1, sub_id2, ..]
+            if is_universal_non_real_time(*class) && U7::new(*sub_id2)
                 .is_some_and(|id| (SUB_ID2_PE_CAPABILITIES_INQUIRY..=SUB_ID2_PE_NOTIFY).contains(&id))
     )
+}
+
+/// Whether `byte` is the Universal Non-Real Time id (M1 p.34), the first byte of every MIDI-CI
+/// message (M2-101 section 5.2.1).
+pub(crate) fn is_universal_non_real_time(byte: u8) -> bool {
+    ManufacturerId::new(u16::from(byte)) == Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME)
 }
 
 /// Whether the SysEx7 `payload` begins a Set Profile On message: Universal
@@ -139,8 +144,8 @@ pub fn is_property_exchange(payload: &[u8]) -> bool {
 pub fn is_set_profile_on(payload: &[u8]) -> bool {
     matches!(
         payload,
-        [UNIVERSAL_NON_REAL_TIME, _, CI_SUB_ID_1, sub_id2, ..]
-            if U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
+        [class, _, CI_SUB_ID_1, sub_id2, ..]
+            if is_universal_non_real_time(*class) && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
     )
 }
 
@@ -384,7 +389,7 @@ fn encode_preamble(
     out: &mut impl Extend<u8>,
 ) {
     out.extend([
-        UNIVERSAL_NON_REAL_TIME,
+        ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
         device_id.get(),
         CI_SUB_ID_1,
         sub_id2.get(),

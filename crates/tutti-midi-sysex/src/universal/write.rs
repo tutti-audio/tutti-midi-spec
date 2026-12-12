@@ -7,10 +7,9 @@
 
 use tutti_ump::{U7, U14};
 
-use super::{UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME};
 use tutti_ump::stream::DeviceIdentity;
 
-use super::{Addressed, GeneralMidiMode, Universal};
+use super::{Addressed, GeneralMidiMode, Universal, class_of};
 use crate::tuning::{
     KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency, TuningMessage, TuningName,
 };
@@ -238,14 +237,6 @@ impl core::ops::Deref for UniversalPayload {
     }
 }
 
-/// The class byte (`7E` or `7F`) a message of `timing` opens with.
-const fn class(timing: Timing) -> u8 {
-    match timing {
-        Timing::RealTime => UNIVERSAL_REAL_TIME,
-        Timing::NonRealTime => UNIVERSAL_NON_REAL_TIME,
-    }
-}
-
 impl Addressed {
     /// The payload of the message (the bytes between `F0` and `F7`), the
     /// inverse of [`read()`](fn@super::read). It goes out as SysEx7 through
@@ -254,7 +245,7 @@ impl Addressed {
         let mut out = UniversalPayload::new();
         let device = self.destination.device_byte();
         let header = |out: &mut UniversalPayload, timing: Timing| {
-            out.put_u7s([U7::masked(class(timing)), device]);
+            out.put_u7s([class_of(timing).sysex_bytes()[0], device]);
         };
         match &self.message {
             Universal::IdentityRequest => {

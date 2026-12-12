@@ -41,7 +41,6 @@ use crate::read::{Res, u7, u14};
 use tutti_midi_set::MidiSet;
 use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14};
 
-use super::{UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME};
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
 use crate::show_control::ShowChecksum;
@@ -49,7 +48,7 @@ use crate::{file_dump, mtc_cueing, mtc_user_bits, notation, sample_dump, show_co
 
 use super::{
     Addressed, BadChecksum, Checksum, GeneralMidiMode, MtcTimeCode, Recipient, Universal,
-    UniversalRead,
+    UniversalRead, timing_of,
 };
 use crate::tuning::{
     KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency,
@@ -374,7 +373,7 @@ fn take_rest<'a>(input: &mut &'a [u8]) -> &'a [u8] {
 /// The addressed form: what it is, and the checksum byte of a dump that has one
 /// to check.
 fn addressed(input: &mut &[u8]) -> Res<(UniversalRead, Option<Checksum>)> {
-    let class = any.parse_next(input)?;
+    let class = any.verify_map(timing_of).parse_next(input)?;
     let destination = device.parse_next(input)?;
     let sent = |message| {
         UniversalRead::Universal(Addressed {
@@ -385,7 +384,7 @@ fn addressed(input: &mut &[u8]) -> Res<(UniversalRead, Option<Checksum>)> {
     let plain = |message| (sent(message), None);
     let tuned = |t: Tuned| (sent(Universal::Tuning(t.message)), t.checksum);
     let read = match class {
-        UNIVERSAL_NON_REAL_TIME => alt((
+        Timing::NonRealTime => alt((
             alt((general_information, general_midi)).map(plain),
             tuning(Timing::NonRealTime).map(tuned),
             sample_dump::parse.map(|(message, checksum)| {
@@ -403,7 +402,7 @@ fn addressed(input: &mut &[u8]) -> Res<(UniversalRead, Option<Checksum>)> {
             mtc_cueing::parse_set_up.map(|message| plain(Universal::MtcSetUp(message))),
         ))
         .parse_next(input)?,
-        UNIVERSAL_REAL_TIME => alt((
+        Timing::RealTime => alt((
             mtc_full.map(plain),
             mtc_user_bits::parse.map(|message| plain(Universal::MtcUserBits(message))),
             machine_control(destination).map(|read| (read, None)),
@@ -419,7 +418,6 @@ fn addressed(input: &mut &[u8]) -> Res<(UniversalRead, Option<Checksum>)> {
             mtc_cueing::parse_cueing.map(|message| plain(Universal::MtcCueing(message))),
         ))
         .parse_next(input)?,
-        _ => return fail.parse_next(input),
     };
     eof.parse_next(input)?;
     Ok(read)
@@ -433,37 +431,38 @@ fn reads_sub_id(payload: &[u8]) -> bool {
     let (Some(&class), Some(&first)) = (payload.first(), payload.get(2)) else {
         return true;
     };
+    let class = timing_of(class);
     let second = payload.get(3).copied();
     let pair = |reads: &[u8]| second.is_none_or(|second| reads.contains(&second));
     match (class, first) {
         // General Information: Identity Request, Reply; General MIDI: GM1 On, Off, GM2 On.
-        (UNIVERSAL_NON_REAL_TIME, 0x06) => pair(&[0x01, 0x02]),
-        (UNIVERSAL_NON_REAL_TIME, 0x09) => pair(&[0x01, 0x02, 0x03]),
+        (Some(Timing::NonRealTime), 0x06) => pair(&[0x01, 0x02]),
+        (Some(Timing::NonRealTime), 0x09) => pair(&[0x01, 0x02, 0x03]),
         // MTS, non-real-time: every form but `02`.
-        (UNIVERSAL_NON_REAL_TIME, 0x08) => {
+        (Some(Timing::NonRealTime), 0x08) => {
             pair(&[0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09])
         }
         // Sample Dump: header, packet, request, the extensions and the handshaking flags.
-        (UNIVERSAL_NON_REAL_TIME, 0x01..=0x03 | 0x05 | 0x7B..=0x7F) => {
+        (Some(Timing::NonRealTime), 0x01..=0x03 | 0x05 | 0x7B..=0x7F) => {
             sample_dump::reads(first, second)
         }
-        (UNIVERSAL_NON_REAL_TIME, 0x04) => mtc_cueing::reads_set_up(payload),
+        (Some(Timing::NonRealTime), 0x04) => mtc_cueing::reads_set_up(payload),
         // File Dump: header, data packet and request.
-        (UNIVERSAL_NON_REAL_TIME, 0x07) => file_dump::reads(second),
+        (Some(Timing::NonRealTime), 0x07) => file_dump::reads(second),
         // MTC: the Full Message and the User Bits.
-        (UNIVERSAL_REAL_TIME, 0x01) => pair(&[0x01, 0x02]),
+        (Some(Timing::RealTime), 0x01) => pair(&[0x01, 0x02]),
         // Show Control: a command_format and a command of the index lists.
-        (UNIVERSAL_REAL_TIME, 0x02) => {
+        (Some(Timing::RealTime), 0x02) => {
             second.is_none_or(|format| show_control::reads(format, payload.get(4).copied()))
         }
-        (UNIVERSAL_REAL_TIME, 0x03) => notation::reads(second),
+        (Some(Timing::RealTime), 0x03) => notation::reads(second),
         // Device Control: volume, balance, fine and coarse tuning.
-        (UNIVERSAL_REAL_TIME, 0x04) => pair(&[0x01, 0x02, 0x03, 0x04]),
-        (UNIVERSAL_REAL_TIME, 0x05) => mtc_cueing::reads_cueing(payload),
+        (Some(Timing::RealTime), 0x04) => pair(&[0x01, 0x02, 0x03, 0x04]),
+        (Some(Timing::RealTime), 0x05) => mtc_cueing::reads_cueing(payload),
         // MIDI Machine Control commands and responses: the command bytes follow.
-        (UNIVERSAL_REAL_TIME, 0x06 | 0x07) => true,
+        (Some(Timing::RealTime), 0x06 | 0x07) => true,
         // MTS, real-time: note changes and octave tuning.
-        (UNIVERSAL_REAL_TIME, 0x08) => pair(&[0x02, 0x07, 0x08, 0x09]),
+        (Some(Timing::RealTime), 0x08) => pair(&[0x02, 0x07, 0x08, 0x09]),
         _ => false,
     }
 }

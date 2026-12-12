@@ -48,6 +48,6 @@ pub use tuning::{
 pub use universal::{
     Addressed, Addressee, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST,
     MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece, Recipient, SYSEX7_MAX_PAYLOAD,
-    SysexDeviceId, UNIVERSAL_MAX_PAYLOAD, UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME, Universal,
-    UniversalPayload, UniversalRead, UniversalReader, read,
+    SysexDeviceId, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead,
+    UniversalReader, read,
 };

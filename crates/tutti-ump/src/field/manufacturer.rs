@@ -71,6 +71,18 @@ impl ManufacturerId {
     /// here.
     pub const MIDI2_NON_COMMERCIAL: Self = Self(0x007C);
 
+    /// Universal System Exclusive, Non-Real Time: `0x007E` (M1 p.34, "Special
+    /// IDs 7E and 7F are the Universal System Exclusive IDs"). The id that opens
+    /// the Universal messages of General Information, General MIDI, Sample Dump,
+    /// File Dump and MIDI Tuning, and every MIDI-CI message (M2-101 section
+    /// 5.2.1).
+    pub const UNIVERSAL_NON_REAL_TIME: Self = Self(0x007E);
+
+    /// Universal System Exclusive, Real Time: `0x007F` (M1 p.34): the id that
+    /// opens the Universal messages of MTC, Show Control, Notation Information,
+    /// Device Control, MIDI Machine Control and real-time MIDI Tuning.
+    pub const UNIVERSAL_REAL_TIME: Self = Self(0x007F);
+
     /// The three System Exclusive id bytes: `xx 00 00` for a one-byte id (what a
     /// Device Identity carries, M2-104 section 7.1.3) and `00 xx yy` for a 21-bit one.
     #[inline]
@@ -185,6 +197,30 @@ mod tests {
             ManufacturerId::try_from(bytes([0x41, 0x01, 0x00])),
             Err(ManufacturerBytesError::TrailingBytes { first: 0x41 })
         );
+    }
+
+    /// M1 p.34: "System Exclusive ID numbers 7E (Non-Real Time) and 7F (Real
+    /// Time) are Universal Exclusive IDs"; M2-104 section 7.10 carries a one-byte
+    /// id in the low half.
+    #[test]
+    fn the_universal_ids_are_seven_e_and_seven_f() {
+        assert_eq!(ManufacturerId::UNIVERSAL_NON_REAL_TIME.get(), 0x007E);
+        assert_eq!(ManufacturerId::UNIVERSAL_REAL_TIME.get(), 0x007F);
+        assert_eq!(
+            ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes(),
+            bytes([0x7E, 0, 0])
+        );
+        assert_eq!(
+            ManufacturerId::UNIVERSAL_REAL_TIME.sysex_bytes(),
+            bytes([0x7F, 0, 0])
+        );
+        for id in [
+            ManufacturerId::UNIVERSAL_NON_REAL_TIME,
+            ManufacturerId::UNIVERSAL_REAL_TIME,
+        ] {
+            assert!(!id.is_extended());
+            assert_eq!(ManufacturerId::new(id.get()), Some(id));
+        }
     }
 
     /// MIDI 1.0: `00` and `00 00 00` are unusable; Table 20 lists `0x0000` as

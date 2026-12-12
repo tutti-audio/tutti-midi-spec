@@ -58,14 +58,6 @@
 //! all ([`Addressee`]). Master Volume and Balance keep the two apart, as M1
 //! p.57 requires (a message on its own id and one on the All Call id are distinct).
 
-/// The first payload byte of a Universal System Exclusive, Non-Real Time
-/// message: `0x7E` (M1 p.34), and of every MIDI-CI message (M2-101 §5.2.1).
-pub const UNIVERSAL_NON_REAL_TIME: u8 = 0x7E;
-
-/// The first payload byte of a Universal System Exclusive, Real Time message:
-/// `0x7F` (M1 p.34).
-pub const UNIVERSAL_REAL_TIME: u8 = 0x7F;
-
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host passes a
 /// `Sysex7Assembler` as its `max_message` less the two delimiters: 64 KiB. It is this crate's
 /// cap on one message, not a limit the spec sets (M2-104 §7.7 states no maximum); an assembler
@@ -76,7 +68,30 @@ pub const SYSEX7_MAX_PAYLOAD: usize = 64 * 1024;
 /// (M1 p.40): Universal Non-Real Time, device id `7F` (every device should
 /// answer, whatever its own device id), General Information `06`, Identity
 /// Request `01`.
-pub const IDENTITY_REQUEST: [u8; 4] = [UNIVERSAL_NON_REAL_TIME, 0x7F, 0x06, 0x01];
+pub const IDENTITY_REQUEST: [u8; 4] = [
+    ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
+    0x7F,
+    0x06,
+    0x01,
+];
+
+/// The timing of the Universal id `byte` (M1 p.34): `7E` is Non-Real Time and `7F` Real Time;
+/// any other first byte is no Universal message.
+fn timing_of(byte: u8) -> Option<Timing> {
+    match ManufacturerId::new(u16::from(byte)) {
+        Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME) => Some(Timing::NonRealTime),
+        Some(ManufacturerId::UNIVERSAL_REAL_TIME) => Some(Timing::RealTime),
+        _ => None,
+    }
+}
+
+/// The Universal id that opens a message of `timing`: the inverse of [`timing_of`].
+const fn class_of(timing: Timing) -> ManufacturerId {
+    match timing {
+        Timing::RealTime => ManufacturerId::UNIVERSAL_REAL_TIME,
+        Timing::NonRealTime => ManufacturerId::UNIVERSAL_NON_REAL_TIME,
+    }
+}
 
 mod read;
 pub(crate) mod write;
@@ -89,13 +104,13 @@ use crate::notation::Notation;
 use crate::sample_dump::SampleDump;
 use crate::show_control::{ShowChecksum, ShowControl};
 use crate::smpte::{MtcRate, MtcRateError};
-use crate::tuning::TuningMessage;
+use crate::tuning::{Timing, TuningMessage};
 use alloc::boxed::Box;
 use tutti_music::SmpteTimecode;
 
 pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};
 
-use tutti_ump::{MidiGroup, Step, U4, U7, U14, Ump};
+use tutti_ump::{ManufacturerId, MidiGroup, Step, U4, U7, U14, Ump};
 
 use tutti_ump::stream::DeviceIdentity;
 
@@ -523,9 +538,9 @@ pub enum UniversalRead {
 #[must_use]
 pub fn read(message: Sysex7Message<'_>) -> UniversalRead {
     let payload = message.payload().bytes();
-    match payload.first() {
-        Some(&(UNIVERSAL_NON_REAL_TIME | UNIVERSAL_REAL_TIME)) => read::parse(payload),
-        _ => UniversalRead::Foreign,
+    match payload.first().copied().and_then(timing_of) {
+        Some(_) => read::parse(payload),
+        None => UniversalRead::Foreign,
     }
 }
 

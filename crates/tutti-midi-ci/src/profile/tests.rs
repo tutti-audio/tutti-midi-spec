@@ -88,7 +88,7 @@ fn a_profile_id_that_is_not_one_is_refused() {
     // A manufacturer with the id `7E` would read back as a Standard Profile.
     assert_eq!(
         ManufacturerProfile::new(
-            ManufacturerId::new(u16::from(UNIVERSAL_NON_REAL_TIME)).unwrap(),
+            ManufacturerId::new(u16::from(super::STANDARD_BYTE)).unwrap(),
             [U7::new(0).unwrap(); 2]
         ),
         None

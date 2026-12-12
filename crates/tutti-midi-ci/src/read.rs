@@ -44,7 +44,6 @@ use winnow::token::{any, literal, take};
 
 use tutti_ump::{ManufacturerId, U7, U14, U28};
 
-use tutti_midi_sysex::UNIVERSAL_NON_REAL_TIME;
 use tutti_midi_sysex::read::{Res, u7, u14};
 use tutti_ump::stream::{DeviceIdentity, FunctionBlockId, SoftwareRevision};
 
@@ -52,7 +51,7 @@ use super::{
     CI_SUB_ID_1, CiCategories, CiDeviceId, CiHeader, DataControl, Destination, DeviceBody,
     DiscoveryData, InquiryTarget, MaxSysexSize, MessageText, Muid, ProcessFeatures,
     ProfileChannels, ProfileFormat, ProfileId, ProfileList, ProfileLists, ReplyData, ReplyVersion2,
-    ReportScope, SevenBitData,
+    ReportScope, SevenBitData, is_universal_non_real_time,
 };
 
 use super::discovery::NO_FUNCTION_BLOCK_WIRE;
@@ -93,7 +92,7 @@ pub(super) fn preamble(bytes: &[u8]) -> Option<(Preamble, &[u8])> {
 
 fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
     seq!(Preamble {
-        _: literal(UNIVERSAL_NON_REAL_TIME),
+        _: any.verify(|&class| is_universal_non_real_time(class)),
         device_id: any,
         _: literal(CI_SUB_ID_1),
         sub_id2: any,
