@@ -11,7 +11,7 @@ fn on(ch: u8, note: u8, vel: u8) -> Message {
     )
 }
 
-fn sysex(status: SysexStatus, data: &[u8]) -> Message {
+fn sysex(status: Form, data: &[u8]) -> Message {
     Message::Sysex7(MidiGroup::FIRST, Sysex7Packet::new(status, data).unwrap())
 }
 
@@ -256,7 +256,7 @@ fn the_group_is_the_parsers() {
 /// The split points are M2-104 Table 18's: six bytes to a packet.
 #[test]
 fn sysex_comes_out_in_packets_of_six() {
-    use SysexStatus::*;
+    use Form::*;
     let msg = |n: u8| {
         let mut v = vec![0xF0];
         v.extend(1..=n);
@@ -292,14 +292,11 @@ fn sysex_comes_out_in_packets_of_six() {
 fn real_time_inside_sysex_does_not_cut_it() {
     assert_eq!(
         parse(&[0xF0, 1, 0xF8, 2, 0xF7]),
-        [
-            system(System::TimingClock),
-            sysex(SysexStatus::Complete, &[1, 2])
-        ]
+        [system(System::TimingClock), sysex(Form::Complete, &[1, 2])]
     );
     assert_eq!(
         parse(&[0xF0, 1, 0xF9, 0xFD, 2, 0xF7]),
-        [sysex(SysexStatus::Complete, &[1, 2])]
+        [sysex(Form::Complete, &[1, 2])]
     );
 }
 
@@ -314,8 +311,8 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
     assert_eq!(
         out,
         [
-            sysex(SysexStatus::Start, &[1, 2, 3, 4, 5, 6]),
-            sysex(SysexStatus::End, &[7, 8]),
+            sysex(Form::Start, &[1, 2, 3, 4, 5, 6]),
+            sysex(Form::End, &[7, 8]),
             on(0, 60, 100)
         ]
     );
@@ -324,20 +321,17 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
     let mut out: Vec<Message> = p.feed_all(&[0xF0, 1]).collect();
     out.extend(p.feed_all(&[0xFA]));
     out.extend(p.feed_all(&[2, 0xF7]));
-    assert_eq!(
-        out,
-        [system(System::Start), sysex(SysexStatus::Complete, &[1, 2])]
-    );
+    assert_eq!(out, [system(System::Start), sysex(Form::Complete, &[1, 2])]);
     assert_eq!(
         parse(&[0xF0, 1, 2, 0xF7, 0xF0, 3, 4, 0xF7]),
         [
-            sysex(SysexStatus::Complete, &[1, 2]),
-            sysex(SysexStatus::Complete, &[3, 4])
+            sysex(Form::Complete, &[1, 2]),
+            sysex(Form::Complete, &[3, 4])
         ]
     );
     assert_eq!(
         parse(&[0xF0, 1, 0xF7, 0xF0, 2]),
-        [sysex(SysexStatus::Complete, &[1])]
+        [sysex(Form::Complete, &[1])]
     );
 }
 
@@ -348,7 +342,7 @@ fn end_of_message_keeps_a_sysex_open() {
     let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 0xF0, 1]).collect();
     p.end_of_message();
     out.extend(p.feed_all(&[2, 0xF7, 61, 90]));
-    assert_eq!(out, [sysex(SysexStatus::Complete, &[1, 2])]);
+    assert_eq!(out, [sysex(Form::Complete, &[1, 2])]);
 
     let mut p = Midi1Parser::new(MidiGroup::FIRST);
     let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 100]).collect();
@@ -367,15 +361,15 @@ fn end_of_message_keeps_a_sysex_open() {
 fn a_second_f0_drops_the_open_message() {
     assert_eq!(
         parse(&[0xF0, 1, 2, 0xF0, 3, 0xF7]),
-        [sysex(SysexStatus::Complete, &[3])]
+        [sysex(Form::Complete, &[3])]
     );
     // A long one cut by an `0xF0`: its `Start` was already out, it gets no
     // `End`, and the next message is a `Complete` of its own.
     assert_eq!(
         parse(&[0xF0, 1, 2, 3, 4, 5, 6, 7, 0xF0, 9, 0xF7]),
         [
-            sysex(SysexStatus::Start, &[1, 2, 3, 4, 5, 6]),
-            sysex(SysexStatus::Complete, &[9])
+            sysex(Form::Start, &[1, 2, 3, 4, 5, 6]),
+            sysex(Form::Complete, &[9])
         ]
     );
 }
@@ -387,14 +381,11 @@ fn a_second_f0_drops_the_open_message() {
 fn a_status_byte_ends_a_sysex_without_an_end_packet() {
     assert_eq!(
         parse(&[0xF0, 1, 2, 3, 4, 5, 6, 7, 0x90, 60, 100]),
-        [
-            sysex(SysexStatus::Start, &[1, 2, 3, 4, 5, 6]),
-            on(0, 60, 100)
-        ]
+        [sysex(Form::Start, &[1, 2, 3, 4, 5, 6]), on(0, 60, 100)]
     );
     assert_eq!(
         parse(&[0xF0, 1, 2, 0x90, 60, 100, 0xF7, 0xF0, 5, 0xF7]),
-        [on(0, 60, 100), sysex(SysexStatus::Complete, &[5])]
+        [on(0, 60, 100), sysex(Form::Complete, &[5])]
     );
     assert_eq!(
         parse(&[0xF0, 1, 0xF1, 0x20, 0xF7]),
@@ -560,12 +551,12 @@ fn framing_adds_the_delimiters_and_knows_its_length() {
 
 #[test]
 fn only_a_complete_packet_has_a_framed_form() {
-    let complete = Sysex7Packet::new(SysexStatus::Complete, &[7, 8]).unwrap();
+    let complete = Sysex7Packet::new(Form::Complete, &[7, 8]).unwrap();
     assert_eq!(
         complete.framed().unwrap().collect::<Vec<_>>(),
         [0xF0, 7, 8, 0xF7]
     );
-    for s in [SysexStatus::Start, SysexStatus::Continue, SysexStatus::End] {
+    for s in [Form::Start, Form::Continue, Form::End] {
         assert!(Sysex7Packet::new(s, &[1]).unwrap().framed().is_none());
     }
 }
@@ -576,7 +567,7 @@ fn only_a_complete_packet_has_a_framed_form() {
 fn a_framed_packet_parses_back_to_itself() {
     for n in 0..=6u8 {
         let payload: Vec<u8> = (1..=n).collect();
-        let packet = Sysex7Packet::new(SysexStatus::Complete, &payload).unwrap();
+        let packet = Sysex7Packet::new(Form::Complete, &payload).unwrap();
         let wire: Vec<u8> = packet.framed().unwrap().collect();
         assert_eq!(parse(&wire), [Message::Sysex7(MidiGroup::FIRST, packet)]);
     }

@@ -3,8 +3,8 @@
 
 use crate::support::payload;
 use tutti_ump::{
-    Message, MidiGroup, Sysex7Packet, Sysex7Packets, Sysex7Payload, SysexAssembler, SysexError,
-    SysexMessage, SysexPart, SysexStatus, SysexStep, U7, Ump,
+    Form, Message, MidiGroup, Sysex7Packet, Sysex7Packets, Sysex7Payload, SysexAssembler,
+    SysexError, SysexMessage, SysexPart, SysexStep, U7, Ump,
 };
 
 /// The packets of a payload of 7-bit values, checked through `Sysex7Payload::try_from`.
@@ -20,7 +20,7 @@ fn raw(payload: &[u8]) -> Vec<u8> {
 }
 
 /// Each packet as its status and bytes, read back through `decode`.
-fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(SysexStatus, Vec<u8>)> {
+fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(Form, Vec<u8>)> {
     sysex7_packets(group, p)
         .map(|ump| {
             let Ok(Message::Sysex7(g, packet)) = ump.decode() else {
@@ -32,7 +32,7 @@ fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(SysexStatus, Vec<u8>)> {
         .collect()
 }
 
-use SysexStatus::{Complete, Continue, End, Start};
+use Form::{Complete, Continue, End, Start};
 
 /// Up to six bytes is one `Complete`; empty is one `Complete` of no bytes.
 /// Spec: m2-104/7.7#1
@@ -273,7 +273,7 @@ fn unused_bytes_of_a_packet_are_zero() {
 }
 
 /// One part of a message as its packets' status and bytes.
-fn part_packets(data: &[u8], part: SysexPart) -> Vec<(SysexStatus, Vec<u8>)> {
+fn part_packets(data: &[u8], part: SysexPart) -> Vec<(Form, Vec<u8>)> {
     let data: Vec<U7> = data.iter().map(|&b| U7::new(b).expect("7-bit")).collect();
     Sysex7Packets::part(MidiGroup::new(0).unwrap(), &data, part)
         .map(|ump| {

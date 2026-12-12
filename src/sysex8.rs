@@ -7,8 +7,8 @@ use core::iter::FusedIterator;
 
 use crate::lanes::{Entry, LanePool};
 use crate::{
-    Data128, Message, MessageType, MidiGroup, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId,
-    SysexStatus, Ump,
+    Data128, Form, Message, MessageType, MidiGroup, Sysex8Packet, Sysex8StreamCount,
+    Sysex8StreamId, Ump,
 };
 
 /// The data bytes one packet carries after the Stream ID: 13 of the 14 bytes
@@ -250,7 +250,7 @@ impl<'a> Sysex8Stream<'a> {
 /// [`Sysex8StreamIds::take_abort`] gives (section 7.8.1).
 ///
 /// ```
-/// use tutti_ump::{Data128, Message, MidiGroup, Sysex8StreamIds, SysexStatus};
+/// use tutti_ump::{Data128, Message, MidiGroup, Sysex8StreamIds, Form};
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let mut packets = ids.open().unwrap().packets(MidiGroup::new(0).unwrap(), &[0xFF; 14]);
@@ -258,7 +258,7 @@ impl<'a> Sysex8Stream<'a> {
 /// let Ok(Message::Data128(_, Data128::Sysex8(first))) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
-/// assert_eq!(first.status(), SysexStatus::Start);
+/// assert_eq!(first.status(), Form::Start);
 /// ```
 #[derive(Debug)]
 #[must_use = "packets are written by iterating; an unfinished message keeps its Stream ID"]
@@ -515,7 +515,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         let stream_id = p.stream_id();
         let bytes = p.bytes();
         match p.status() {
-            SysexStatus::Complete => {
+            Form::Complete => {
                 self.close(group, stream_id);
                 if bytes.len() > self.pool.lane_len() {
                     self.pool.count_drop();
@@ -528,7 +528,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                     payload: &self.single[..bytes.len()],
                 })
             }
-            SysexStatus::Start => {
+            Form::Start => {
                 let i = self.find(group, stream_id);
                 if let Some(i) = i {
                     self.pool.end(i);
@@ -541,7 +541,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 self.extend(i, group, stream_id, 0, bytes);
                 Sysex8Step::Held
             }
-            SysexStatus::Continue => {
+            Form::Continue => {
                 match self.find(group, stream_id) {
                     Some(i) => {
                         if let Some(Entry {
@@ -556,7 +556,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 }
                 Sysex8Step::Held
             }
-            SysexStatus::End => {
+            Form::End => {
                 let Some(i) = self.find(group, stream_id) else {
                     self.pool.count_drop();
                     return Sysex8Step::Held;

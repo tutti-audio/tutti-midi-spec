@@ -4,6 +4,7 @@
 use core::num::NonZeroU16;
 use core::str::FromStr;
 
+use crate::Form;
 use crate::field::{
     ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber, SharpsFlats,
     TicksPerQuarterNote, U4, U7, U14,
@@ -234,33 +235,15 @@ impl Voice1 {
 
 // ---- System Exclusive ------------------------------------------------------
 
-/// The role of a packet in a System Exclusive message (Tables 18 and 19).
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum SysexStatus {
-    /// The whole message.
-    Complete,
-    /// The first of several.
-    Start,
-    /// A middle one.
-    Continue,
-    /// The last of several.
-    End,
-}
-
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
-    serde(
-        try_from = "(SysexStatus, u8, [U7; 6])",
-        into = "(SysexStatus, u8, [U7; 6])"
-    )
+    serde(try_from = "(Form, u8, [U7; 6])", into = "(Form, u8, [U7; 6])")
 )]
 pub struct Sysex7Packet {
-    status: SysexStatus,
+    status: Form,
     len: u8,
     bytes: [U7; 6],
 }
@@ -268,10 +251,10 @@ pub struct Sysex7Packet {
 // The serde form of a packet is its fields as stored; a length above the
 // packet's capacity is refused on the way in.
 #[cfg(feature = "serde")]
-impl TryFrom<(SysexStatus, u8, [U7; 6])> for Sysex7Packet {
+impl TryFrom<(Form, u8, [U7; 6])> for Sysex7Packet {
     type Error = &'static str;
 
-    fn try_from((status, len, bytes): (SysexStatus, u8, [U7; 6])) -> Result<Self, Self::Error> {
+    fn try_from((status, len, bytes): (Form, u8, [U7; 6])) -> Result<Self, Self::Error> {
         if len > 6 {
             return Err("a SysEx7 packet holds at most six bytes");
         }
@@ -283,18 +266,18 @@ impl TryFrom<(SysexStatus, u8, [U7; 6])> for Sysex7Packet {
 }
 
 #[cfg(feature = "serde")]
-impl From<Sysex7Packet> for (SysexStatus, u8, [U7; 6]) {
+impl From<Sysex7Packet> for (Form, u8, [U7; 6]) {
     fn from(packet: Sysex7Packet) -> Self {
         (packet.status, packet.len, packet.bytes)
     }
 }
 
 #[cfg(feature = "serde")]
-impl TryFrom<(SysexStatus, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
+impl TryFrom<(Form, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
     type Error = &'static str;
 
     fn try_from(
-        (status, stream_id, len, bytes): (SysexStatus, Sysex8StreamId, u8, [u8; 13]),
+        (status, stream_id, len, bytes): (Form, Sysex8StreamId, u8, [u8; 13]),
     ) -> Result<Self, Self::Error> {
         if len > 13 {
             return Err("a SysEx8 packet holds at most 13 bytes");
@@ -312,30 +295,16 @@ impl TryFrom<(SysexStatus, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
 }
 
 #[cfg(feature = "serde")]
-impl From<Sysex8Packet> for (SysexStatus, Sysex8StreamId, u8, [u8; 13]) {
+impl From<Sysex8Packet> for (Form, Sysex8StreamId, u8, [u8; 13]) {
     fn from(packet: Sysex8Packet) -> Self {
         (packet.status, packet.stream_id, packet.len, packet.bytes)
-    }
-}
-
-impl SysexStatus {
-    /// The status of the next packet of a run: a first packet is a `Complete`
-    /// when nothing follows it and a `Start` otherwise, a later one an `End`
-    /// or a `Continue`.
-    pub(crate) const fn of_run(started: bool, more: bool) -> Self {
-        match (started, more) {
-            (false, false) => Self::Complete,
-            (false, true) => Self::Start,
-            (true, true) => Self::Continue,
-            (true, false) => Self::End,
-        }
     }
 }
 
 impl Sysex7Packet {
     /// The packet of `status` and up to six bytes of `data` (the rest of a
     /// longer slice is not read).
-    pub(crate) fn of_chunk(status: SysexStatus, data: &[U7]) -> Self {
+    pub(crate) fn of_chunk(status: Form, data: &[U7]) -> Self {
         let chunk = &data[..data.len().min(6)];
         let mut bytes = [U7::default(); 6];
         bytes[..chunk.len()].copy_from_slice(chunk);
@@ -348,7 +317,7 @@ impl Sysex7Packet {
 
     /// The packet, or `None` for more than 6 bytes or a byte of 128 or more.
     #[must_use]
-    pub fn new(status: SysexStatus, data: &[u8]) -> Option<Self> {
+    pub fn new(status: Form, data: &[u8]) -> Option<Self> {
         if data.len() > 6 {
             return None;
         }
@@ -366,7 +335,7 @@ impl Sysex7Packet {
     /// The packet of exactly these bytes. `N` is at most 6, checked when the
     /// call is compiled, and each byte is a `U7`, so nothing can fail.
     #[must_use]
-    pub fn from_bytes<const N: usize>(status: SysexStatus, data: [U7; N]) -> Self {
+    pub fn from_bytes<const N: usize>(status: Form, data: [U7; N]) -> Self {
         const { assert!(N <= 6, "a SysEx7 packet holds at most six bytes") };
         let mut bytes = [U7::default(); 6];
         bytes[..N].copy_from_slice(&data);
@@ -379,7 +348,7 @@ impl Sysex7Packet {
 
     /// The packet's role.
     #[must_use]
-    pub const fn status(&self) -> SysexStatus {
+    pub const fn status(&self) -> Form {
         self.status
     }
 
@@ -404,12 +373,12 @@ impl Sysex7Packet {
 #[cfg_attr(
     feature = "serde",
     serde(
-        try_from = "(SysexStatus, Sysex8StreamId, u8, [u8; 13])",
-        into = "(SysexStatus, Sysex8StreamId, u8, [u8; 13])"
+        try_from = "(Form, Sysex8StreamId, u8, [u8; 13])",
+        into = "(Form, Sysex8StreamId, u8, [u8; 13])"
     )
 )]
 pub struct Sysex8Packet {
-    status: SysexStatus,
+    status: Form,
     stream_id: Sysex8StreamId,
     len: u8,
     bytes: [u8; 13],
@@ -423,7 +392,7 @@ impl Sysex8Packet {
         let mut bytes = [0; 13];
         bytes[..chunk.len()].copy_from_slice(chunk);
         let packet = Self {
-            status: SysexStatus::of_run(started, !rest.is_empty()),
+            status: Form::of_run(started, !rest.is_empty()),
             stream_id,
             len: chunk.len() as u8,
             bytes,
@@ -435,7 +404,7 @@ impl Sysex8Packet {
     /// [`Sysex8Stream`](crate::Sysex8Stream) writes packets; the others are
     /// decoded.
     #[must_use]
-    pub(crate) fn new(status: SysexStatus, stream_id: Sysex8StreamId, data: &[u8]) -> Option<Self> {
+    pub(crate) fn new(status: Form, stream_id: Sysex8StreamId, data: &[u8]) -> Option<Self> {
         if data.len() > 13 {
             return None;
         }
@@ -451,7 +420,7 @@ impl Sysex8Packet {
 
     /// The packet's role.
     #[must_use]
-    pub const fn status(&self) -> SysexStatus {
+    pub const fn status(&self) -> Form {
         self.status
     }
 
@@ -1189,20 +1158,6 @@ pub struct ChordName {
 }
 
 // ---- UMP Stream ------------------------------------------------------------
-
-/// A packet's place in a multi-packet message (Stream and Flex Format).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Form {
-    /// The whole message.
-    Complete,
-    /// The first packet.
-    Start,
-    /// A middle packet.
-    Continue,
-    /// The last packet.
-    End,
-}
 
 /// A UMP version (Table 5).
 ///

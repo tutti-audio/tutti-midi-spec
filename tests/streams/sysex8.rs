@@ -4,8 +4,8 @@
 //! spec's fields as well as against the writer.
 
 use tutti_ump::{
-    Data128, Message, MidiChannel, MidiGroup, Sysex7Packet, Sysex8Assembler, Sysex8Step,
-    Sysex8StreamCount, Sysex8StreamIds, SysexStatus, Ump, Voice1,
+    Data128, Form, Message, MidiChannel, MidiGroup, Sysex7Packet, Sysex8Assembler, Sysex8Step,
+    Sysex8StreamCount, Sysex8StreamIds, Ump, Voice1,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -244,7 +244,7 @@ fn other_messages_inside_a_message_end_nothing() {
     ));
     let sx7 = Ump::from(Message::Sysex7(
         G0,
-        Sysex7Packet::new(SysexStatus::Complete, &[1]).unwrap(),
+        Sysex7Packet::new(Form::Complete, &[1]).unwrap(),
     ));
     let mds = Ump([0x5081_0010, 1, 0x0041_0000, 0]);
     let mut done = Vec::new();
@@ -391,7 +391,7 @@ fn only_sysex8_packets_are_taken() {
     };
     assert_eq!(
         (p.status(), p.stream_id().get(), p.bytes()),
-        (SysexStatus::Start, 0, &[1][..])
+        (Form::Start, 0, &[1][..])
     );
 }
 

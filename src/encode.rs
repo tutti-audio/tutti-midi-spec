@@ -1,12 +1,12 @@
 //! `From<Message> for Ump`: a message to its canonical words, reserved bits
 //! zero. The mirror of `decode.rs`.
 
+use crate::Form;
 use crate::field::{ChordType, FunctionBlockId, GroupSpan, U7};
 use crate::flex::FlexTextKind;
 use crate::message::{
-    Accidental, Alteration, ChordName, ChordPitch, Data128, Flex, FlexAddress, Form, KeySignature,
-    Letter, Message, Stream, StreamConfig, Sysex7Packet, SysexStatus, System, UiHint, Utility,
-    Voice1, Voice2,
+    Accidental, Alteration, ChordName, ChordPitch, Data128, Flex, FlexAddress, KeySignature,
+    Letter, Message, Stream, StreamConfig, Sysex7Packet, System, UiHint, Utility, Voice1, Voice2,
 };
 use crate::{
     Address, Attribute, Field, FunctionBlockCount, MidiGroup, RegisteredPerNoteController, Ump,
@@ -39,15 +39,6 @@ fn address(mt: u32, a: Address, opcode: u32) -> u32 {
 
 fn u7(v: U7) -> u32 {
     u32::from(v.get())
-}
-
-fn form(f: Form) -> u32 {
-    match f {
-        Form::Complete => 0,
-        Form::Start => 1,
-        Form::Continue => 2,
-        Form::End => 3,
-    }
 }
 
 /// Four bytes, most significant first, as a word.
@@ -105,15 +96,6 @@ fn voice1(a: Address, v: Voice1) -> u32 {
 
 // ---- System Exclusive ------------------------------------------------------
 
-fn sysex_status(s: SysexStatus) -> u32 {
-    match s {
-        SysexStatus::Complete => 0,
-        SysexStatus::Start => 1,
-        SysexStatus::Continue => 2,
-        SysexStatus::End => 3,
-    }
-}
-
 fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
     for (slot, v) in b.iter_mut().zip(p.bytes()) {
@@ -122,7 +104,7 @@ fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
     let n = p.bytes().len() as u32;
     [
         head(0x3, g)
-            | (sysex_status(p.status()) << 20)
+            | (p.status().bits() << 20)
             | (n << 16)
             | (u32::from(b[0]) << 8)
             | u32::from(b[1]),
@@ -141,7 +123,7 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
             // `# of bytes` counts the stream id.
             let n = p.bytes().len() as u32 + 1;
             [
-                h | (sysex_status(p.status()) << 20)
+                h | (p.status().bits() << 20)
                     | (n << 16)
                     | (u32::from(p.stream_id().get()) << 8)
                     | u32::from(b[0]),
@@ -265,7 +247,7 @@ fn flex_head(g: MidiGroup, f: Form, address: FlexAddress, bank: u32, status: u32
         FlexAddress::Group => (1, 0),
         FlexAddress::Reserved(r) => (u32::from(r.get()) & 0x3, 0),
     };
-    head(0xD, g) | (form(f) << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
+    head(0xD, g) | (f.bits() << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
 }
 
 fn letter(l: Option<Field<Letter>>) -> u32 {
@@ -379,7 +361,7 @@ fn flex(g: MidiGroup, f: Flex) -> [u32; 4] {
 // ---- UMP Stream ------------------------------------------------------------
 
 fn stream_head(f: Form, status: u32) -> u32 {
-    (0xF << 28) | (form(f) << 26) | (status << 16)
+    (0xF << 28) | (f.bits() << 26) | (status << 16)
 }
 
 fn stream_config(c: StreamConfig) -> u32 {

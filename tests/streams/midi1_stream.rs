@@ -7,8 +7,8 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::{
-    Address, CCNumber, Message, Midi1Parser, MidiChannel, MidiGroup, NoteNumber, Sysex7Packet,
-    SysexStatus, System, U7, U14, Voice1, parse_exact,
+    Address, CCNumber, Form, Message, Midi1Parser, MidiChannel, MidiGroup, NoteNumber,
+    Sysex7Packet, System, U7, U14, Voice1, parse_exact,
 };
 
 /// A small, fast generator: the same stream for the same seed.
@@ -118,7 +118,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
         assert_eq!(parser.feed(0xF0), None);
         for i in 0..(1 << 20) {
             if let Some(Message::Sysex7(_, packet)) = parser.feed((i % 128) as u8) {
-                assert_ne!(packet.status(), SysexStatus::End);
+                assert_ne!(packet.status(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
                 packets += 1;
             }
@@ -131,7 +131,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
         }
         assert!(matches!(
             after,
-            Some(Message::Sysex7(_, p)) if p.status() == SysexStatus::Complete
+            Some(Message::Sysex7(_, p)) if p.status() == Form::Complete
         ));
     });
     assert_eq!(packets, ((1 << 20) - 1) / 6);
@@ -216,9 +216,9 @@ fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
     for (i, &byte) in payload.iter().enumerate() {
         let tag = (i > 0 && i % 6 == 0).then(|| {
             let status = if sent == 0 {
-                SysexStatus::Start
+                Form::Start
             } else {
-                SysexStatus::Continue
+                Form::Continue
             };
             sent += 1;
             packet(status, &payload[i - 6..i])
@@ -226,8 +226,8 @@ fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
         out.push((byte, tag));
     }
     let (status, tail) = match sent {
-        0 => (SysexStatus::Complete, &payload[..]),
-        _ => (SysexStatus::End, &payload[6 * sent..]),
+        0 => (Form::Complete, &payload[..]),
+        _ => (Form::End, &payload[6 * sent..]),
     };
     out.push((0xF7, Some(packet(status, tail))));
 }

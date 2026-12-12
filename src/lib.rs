@@ -101,6 +101,7 @@ mod encode;
 mod field;
 pub mod flex;
 mod flex_tempo;
+mod form;
 mod group_channel_index;
 mod held_controllers;
 mod held_keys;
@@ -144,6 +145,7 @@ pub use field::{
     NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28, first_non_seven_bit,
 };
 pub use flex_tempo::FlexTempo;
+pub use form::Form;
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
@@ -152,10 +154,10 @@ pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, Flex, FlexAddress, FlexTimeSignature, Form, FunctionBlockInfo,
+    EndpointInfoNotification, Flex, FlexAddress, FlexTimeSignature, FunctionBlockInfo,
     KeySignature, Letter, Message, Metronome, Midi1Port, NotASoftwareRevision, PerNoteManagement,
     RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+    Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;

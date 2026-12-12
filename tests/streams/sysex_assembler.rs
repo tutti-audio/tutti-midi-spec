@@ -6,7 +6,7 @@
 
 use crate::support::payload;
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::{Message, MidiGroup, Sysex7Packet, SysexAssembler, SysexStatus, SysexStep, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Sysex7Packet, SysexAssembler, SysexStep, Ump};
 
 /// The plugin layer's sizes: a longest message of 64 KiB of payload and two
 /// delimiters, and a block of 256 packets.
@@ -28,7 +28,7 @@ fn assembler_with(lanes: usize) -> SysexAssembler<Vec<u8>> {
 }
 
 /// The packet of `status` carrying `chunk` (at most six bytes).
-fn packet(group: MidiGroup, status: SysexStatus, chunk: &[u8]) -> Ump {
+fn packet(group: MidiGroup, status: Form, chunk: &[u8]) -> Ump {
     Ump::from(Message::Sysex7(
         group,
         Sysex7Packet::new(status, chunk).unwrap(),
@@ -39,7 +39,7 @@ fn packet(group: MidiGroup, status: SysexStatus, chunk: &[u8]) -> Ump {
 /// empty packet), or `Start`, `Continue`*, `End`, six bytes to a packet.
 fn packets(group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
     if payload.len() <= 6 {
-        return vec![packet(group, SysexStatus::Complete, payload)];
+        return vec![packet(group, Form::Complete, payload)];
     }
     let chunks: Vec<&[u8]> = payload.chunks(6).collect();
     let last = chunks.len() - 1;
@@ -48,9 +48,9 @@ fn packets(group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
         .enumerate()
         .map(|(i, chunk)| {
             let status = match i {
-                0 => SysexStatus::Start,
-                i if i == last => SysexStatus::End,
-                _ => SysexStatus::Continue,
+                0 => Form::Start,
+                i if i == last => Form::End,
+                _ => Form::Continue,
             };
             packet(group, status, chunk)
         })

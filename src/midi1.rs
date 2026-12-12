@@ -8,8 +8,9 @@
 use core::iter::FusedIterator;
 use core::slice;
 
+use crate::Form;
 use crate::field::{U7, U14};
-use crate::message::{Bank, Message, Sysex7Packet, SysexStatus, System, Voice1};
+use crate::message::{Bank, Message, Sysex7Packet, System, Voice1};
 use crate::{Address, CCNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
 
 // ---- bytes out ---------------------------------------------------------------
@@ -250,7 +251,7 @@ impl Sysex7Packet {
     /// (`Complete`); `None` for a packet that is a part of a longer one.
     #[must_use]
     pub fn framed(&self) -> Option<Framed<'_, U7>> {
-        (self.status() == SysexStatus::Complete).then(|| frame(self.bytes()))
+        (self.status() == Form::Complete).then(|| frame(self.bytes()))
     }
 }
 
@@ -278,9 +279,9 @@ impl Run {
     fn push(&mut self, byte: u8) -> Option<Sysex7Packet> {
         let full = (self.len == 6).then(|| {
             let status = if self.started {
-                SysexStatus::Continue
+                Form::Continue
             } else {
-                SysexStatus::Start
+                Form::Start
             };
             self.started = true;
             self.len = 0;
@@ -294,9 +295,9 @@ impl Run {
     /// The last packet, at the `0xF7`.
     fn finish(self) -> Option<Sysex7Packet> {
         let status = if self.started {
-            SysexStatus::End
+            Form::End
         } else {
-            SysexStatus::Complete
+            Form::Complete
         };
         Sysex7Packet::new(status, &self.bytes[..usize::from(self.len)])
     }

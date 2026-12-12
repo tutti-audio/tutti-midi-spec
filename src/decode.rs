@@ -16,6 +16,7 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
+use crate::Form;
 use crate::field::{
     ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
     U4, U7, U14,
@@ -25,9 +26,9 @@ use crate::mds::{MdsChunkSize, MdsIdentity};
 use crate::message::{
     Accidental, Alteration, Bank, BlockFilter, ChordBass, ChordName, ChordPitch, Data128,
     DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress,
-    FlexTimeSignature, Form, FunctionBlockInfo, KeySignature, Letter, Message, Metronome,
+    FlexTimeSignature, FunctionBlockInfo, KeySignature, Letter, Message, Metronome,
     MixedDataHeader, PerNoteManagement, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+    Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,
@@ -111,12 +112,7 @@ fn flag(w: u32, bit: u32) -> bool {
 
 /// The Format field at bit `lsb`: 26 in a Stream message, 22 in Flex Data.
 fn form(w0: u32, lsb: u32) -> Form {
-    match (w0 >> lsb) & 0x3 {
-        0 => Form::Complete,
-        1 => Form::Start,
-        2 => Form::Continue,
-        _ => Form::End,
-    }
+    Form::from_bits(w0 >> lsb)
 }
 
 // ---- Utility ---------------------------------------------------------------
@@ -188,14 +184,9 @@ fn voice1(w0: u32) -> Option<Voice1> {
 
 // ---- System Exclusive 7 ----------------------------------------------------
 
-fn sysex_status(nibble: u32) -> Option<SysexStatus> {
-    match nibble {
-        0x0 => Some(SysexStatus::Complete),
-        0x1 => Some(SysexStatus::Start),
-        0x2 => Some(SysexStatus::Continue),
-        0x3 => Some(SysexStatus::End),
-        _ => None,
-    }
+/// The status nibble of a System Exclusive packet: the Format values `0..=3`.
+fn sysex_status(nibble: u32) -> Option<Form> {
+    (nibble <= 0x3).then(|| form(nibble, 0))
 }
 
 fn sysex7(w: [u32; 4]) -> Option<Sysex7Packet> {

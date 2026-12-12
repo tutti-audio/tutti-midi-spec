@@ -21,7 +21,7 @@
 use crate::flex::FlexTextKind;
 use crate::{
     Data128, Field, Flex, FlexAddress, Form, FunctionBlockId, Message, MessageType, MidiGroup,
-    Stream, Sysex8StreamId, SysexStatus, Ump,
+    Stream, Sysex8StreamId, Ump,
 };
 
 /// Which message of several packets a packet belongs to.
@@ -50,11 +50,11 @@ enum Part {
     Chunk(usize),
 }
 
-const fn sysex(status: SysexStatus, run: Run) -> Part {
+const fn sysex(status: Form, run: Run) -> Part {
     match status {
-        SysexStatus::Start => Part::Opens(run),
-        SysexStatus::Continue => Part::Inside(run),
-        SysexStatus::End => Part::Closes(run),
+        Form::Start => Part::Opens(run),
+        Form::Continue => Part::Inside(run),
+        Form::End => Part::Closes(run),
         _ => Part::Whole,
     }
 }
@@ -261,7 +261,7 @@ impl Run {
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Join, Message, Sysex7Packet, SysexStatus, Ump, spans};
+/// use tutti_ump::{Join, Message, Sysex7Packet, Form, Ump, spans};
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::Sysex7(
@@ -270,9 +270,9 @@ impl Run {
 ///     ))
 /// };
 /// let batch = [
-///     packet(SysexStatus::Start, &[1, 2, 3, 4, 5, 6]),
-///     packet(SysexStatus::End, &[7]),
-///     packet(SysexStatus::Complete, &[8]),
+///     packet(Form::Start, &[1, 2, 3, 4, 5, 6]),
+///     packet(Form::End, &[7]),
+///     packet(Form::Complete, &[8]),
 /// ];
 /// let lens: Vec<_> = spans(&batch, |ump| *ump, |_| Join::Alone)
 ///     .map(<[Ump]>::len)
@@ -305,14 +305,14 @@ mod tests {
 
     const G: MidiGroup = MidiGroup::FIRST;
 
-    fn sysex7(status: SysexStatus) -> Ump {
+    fn sysex7(status: Form) -> Ump {
         Ump::from(Message::Sysex7(
             G,
             Sysex7Packet::new(status, &[1, 2]).unwrap(),
         ))
     }
 
-    fn sysex8(status: SysexStatus, stream: u8) -> Ump {
+    fn sysex8(status: Form, stream: u8) -> Ump {
         Ump::from(Message::Data128(
             G,
             Data128::Sysex8(Sysex8Packet::new(status, Sysex8StreamId::new(stream), &[1]).unwrap()),
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_sysex7_run_from_start_to_end_is_one_message() {
-        use SysexStatus::{Continue, End, Start};
+        use Form::{Continue, End, Start};
         let batch = [
             sysex7(Start),
             sysex7(Continue),
@@ -362,32 +362,32 @@ mod tests {
 
     #[test]
     fn a_complete_packet_is_a_message_of_one() {
-        let batch = [sysex7(SysexStatus::Complete), note(), note()];
+        let batch = [sysex7(Form::Complete), note(), note()];
         assert_eq!(lens(&batch), [1, 1, 1]);
     }
 
     #[test]
     fn a_run_the_batch_ends_inside_ends_with_the_batch() {
-        use SysexStatus::{Continue, Start};
+        use Form::{Continue, Start};
         assert_eq!(lens(&[note(), sysex7(Start), sysex7(Continue)]), [1, 2]);
     }
 
     #[test]
     fn a_run_another_message_interrupts_ends_before_it() {
-        use SysexStatus::{Continue, Start};
+        use Form::{Continue, Start};
         let batch = [sysex7(Start), sysex7(Continue), note(), sysex7(Continue)];
         assert_eq!(lens(&batch), [2, 1, 1]);
     }
 
     #[test]
     fn a_continuation_or_end_with_no_start_is_a_message_of_one() {
-        use SysexStatus::{Continue, End};
+        use Form::{Continue, End};
         assert_eq!(lens(&[sysex7(Continue), sysex7(End)]), [1, 1]);
     }
 
     #[test]
     fn interleaved_sysex8_streams_are_one_message_until_both_close() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let batch = [
             sysex8(Start, 1),
             sysex8(Start, 2),
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn the_spans_iterator_clones_at_its_place() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let batch = [sysex7(Start), sysex7(End), note()];
         let mut spans = spans(&batch, |ump| *ump, |_| Join::Alone);
         assert_eq!(spans.next().map(<[Ump]>::len), Some(2));
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let clock = Ump::from(Message::System(
             MidiGroup::FIRST,
             crate::System::TimingClock,
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let elsewhere = Ump([0x4191_3C00, 0x8000_0000, 0, 0]);
         let batch = [sysex7(Start), elsewhere, sysex7(End)];
         assert_eq!(lens(&batch), [3]);
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let mtc = Ump::from(Message::System(
             MidiGroup::FIRST,
             crate::System::TimeCode(crate::U7::new(0x21).unwrap()),
@@ -444,14 +444,14 @@ mod tests {
 
     #[test]
     fn a_ump_stream_message_inside_a_run_belongs_to_it() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let stream = Ump::from(Message::Stream(Stream::StartOfClip));
         assert_eq!(lens(&[sysex7(Start), stream, sysex7(End)]), [3]);
     }
 
     #[test]
     fn a_ninth_open_run_ends_the_message_before_it() {
-        use SysexStatus::Start;
+        use Form::Start;
         let batch: Vec<_> = (0..9).map(|stream| sysex8(Start, stream)).collect();
         assert_eq!(lens(&batch), [8, 1]);
     }
@@ -477,14 +477,14 @@ mod tests {
 
     #[test]
     fn a_sysex8_run_is_closed_by_its_own_stream() {
-        use SysexStatus::{Continue, End, Start};
+        use Form::{Continue, End, Start};
         let batch = [sysex8(Start, 7), sysex8(Continue, 7), sysex8(End, 7)];
         assert_eq!(lens(&batch), [3]);
     }
 
     #[test]
     fn a_utility_packet_inside_a_run_belongs_to_it_and_one_after_it_does_not() {
-        use SysexStatus::{End, Start};
+        use Form::{End, Start};
         let stamp = Ump::from(Message::Utility(crate::Utility::JrTimestamp(
             crate::JrTicks::new(5),
         )));

@@ -16,8 +16,7 @@ use tutti_ump::{
     JrTicks, KeySignature, Letter, Message, Metronome, Midi1Port, MidiChannel, MidiGroup,
     NoteNumber, NoteVelocity, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController,
     SharpsFlats, SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount,
-    Sysex8StreamId, SysexStatus, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1,
-    Voice2,
+    Sysex8StreamId, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
@@ -178,18 +177,18 @@ fn sysex7() {
     let p = |status, data: &[u8]| Message::Sysex7(g(2), Sysex7Packet::new(status, data).unwrap());
     pin(
         [0x3203_7E7F, 0x0900_0000, 0, 0],
-        p(SysexStatus::Complete, &[0x7E, 0x7F, 0x09]),
+        p(Form::Complete, &[0x7E, 0x7F, 0x09]),
     );
-    pin([0x3200_0000, 0, 0, 0], p(SysexStatus::Complete, &[]));
+    pin([0x3200_0000, 0, 0, 0], p(Form::Complete, &[]));
     pin(
         [0x3216_0102, 0x0304_0506, 0, 0],
-        p(SysexStatus::Start, &[1, 2, 3, 4, 5, 6]),
+        p(Form::Start, &[1, 2, 3, 4, 5, 6]),
     );
     pin(
         [0x3226_0102, 0x0304_0506, 0, 0],
-        p(SysexStatus::Continue, &[1, 2, 3, 4, 5, 6]),
+        p(Form::Continue, &[1, 2, 3, 4, 5, 6]),
     );
-    pin([0x3231_7F00, 0, 0, 0], p(SysexStatus::End, &[0x7F]));
+    pin([0x3231_7F00, 0, 0, 0], p(Form::End, &[0x7F]));
 }
 
 // F.3.1, Table 31, group 4: MT 5, status in 23-20, `# of bytes` in 19-16 (it
@@ -217,23 +216,23 @@ fn sysex8() {
     // Stream 7, data AA BB: `# of bytes` = 3.
     p(
         [0x5403_07AA, 0xBB00_0000, 0, 0],
-        SysexStatus::Complete,
+        Form::Complete,
         7,
         &[0xAA, 0xBB],
     );
     // The stream id alone: `# of bytes` = 1, which §7.8.1 names for an End.
-    p([0x5431_0700, 0, 0, 0], SysexStatus::End, 7, &[]);
+    p([0x5431_0700, 0, 0, 0], Form::End, 7, &[]);
     // Thirteen data bytes fill the packet: `# of bytes` = 14.
     let full = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     p(
         [0x541E_0701, 0x0203_0405, 0x0607_0809, 0x0A0B_0C0D],
-        SysexStatus::Start,
+        Form::Start,
         7,
         &full,
     );
     p(
         [0x542E_0701, 0x0203_0405, 0x0607_0809, 0x0A0B_0C0D],
-        SysexStatus::Continue,
+        Form::Continue,
         7,
         &full,
     );

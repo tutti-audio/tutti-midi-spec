@@ -6,9 +6,9 @@
 use tutti_ump::OtherAttribute;
 use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
 use tutti_ump::{
-    Address, Attribute, Bank, CCNumber, DeltaTicks, ExtremeValues, Field, JrTicks, ManufacturerId,
-    Message, MidiChannel, MidiGroup, NoMidi1Form, NoteNumber, NoteVelocity, PerNoteManagement,
-    Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, SysexStatus, System,
+    Address, Attribute, Bank, CCNumber, DeltaTicks, ExtremeValues, Field, Form, JrTicks,
+    ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1Form, NoteNumber, NoteVelocity,
+    PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, System,
     TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue};
@@ -219,7 +219,7 @@ fn messages_without_a_midi1_form_send_nothing() {
             "{voice:?}"
         );
     }
-    let packet = Sysex7Packet::new(SysexStatus::Complete, &[1, 2]).unwrap();
+    let packet = Sysex7Packet::new(Form::Complete, &[1, 2]).unwrap();
     assert!(bytes(Message::Sysex7(MidiGroup::FIRST, packet)).is_empty());
 }
 

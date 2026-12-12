@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 
 use crate::field::first_non_seven_bit;
 use crate::lanes::LanePool;
-use crate::{Message, MessageType, MidiGroup, Sysex7Packet, SysexStatus, U7, Ump};
+use crate::{Form, Message, MessageType, MidiGroup, Sysex7Packet, U7, Ump};
 
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host
 /// passes a [`SysexAssembler`] as its `max_message` less the two delimiters:
@@ -156,12 +156,12 @@ impl<'a> SysexMessage<'a> {
 /// the caller pairs each with an offset. [`SysexAssembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, SysexStatus, Sysex7Packets, Sysex7Payload, Message};
+/// use tutti_ump::{MidiGroup, Form, Sysex7Packets, Sysex7Payload, Message};
 ///
 /// let mut packets = Sysex7Packets::from_payload(MidiGroup::new(0).unwrap(), Sysex7Payload::of(&[1; 7]));
 /// assert_eq!(packets.len(), 2);
 /// let Ok(Message::Sysex7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
-/// assert_eq!(first.status(), SysexStatus::Start);
+/// assert_eq!(first.status(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Sysex7Packets<'a> {
@@ -281,7 +281,7 @@ impl Iterator for Sysex7Packets<'_> {
             return None;
         }
         let (chunk, n, rest) = self.rest.split();
-        let status = SysexStatus::of_run(
+        let status = Form::of_run(
             !self.part.opens() || self.emitted,
             !rest.is_empty() || !self.part.closes(),
         );
@@ -558,22 +558,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> SysexAssembler<B> {
         let payload = packet.data();
         let g = group.index();
         match packet.status() {
-            SysexStatus::Complete => {
+            Form::Complete => {
                 self.pool.end(g);
                 self.single(payload)
             }
-            SysexStatus::Start => {
+            Form::Start => {
                 self.pool.end(g);
                 self.start(g, payload);
                 SysexStep::Held
             }
-            SysexStatus::Continue => {
+            Form::Continue => {
                 if let Some(Run::Assembling { lane, len }) = self.pool.slot(g) {
                     self.extend(g, lane, len, payload);
                 }
                 SysexStep::Held
             }
-            SysexStatus::End => match self.pool.slot(g) {
+            Form::End => match self.pool.slot(g) {
                 Some(Run::Assembling { lane, len }) => self.finish(g, lane, len, payload),
                 Some(Run::Discarding) => {
                     self.pool.clear(g);
