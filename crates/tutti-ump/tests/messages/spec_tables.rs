@@ -19,10 +19,10 @@ use core::num::NonZeroU8;
 use tutti_ump::FunctionBlockCount;
 use tutti_ump::{
     Accidental, Alteration, AlterationKind, BarAccents, BlockDirection, ChordBass, ChordName,
-    ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, FirstGroup, Flex,
-    FlexAddress, FlexTextKind, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter,
-    Message, Metronome, Midi1Port, MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount,
-    U4, UiHint, Ump, UmpVersion,
+    ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress,
+    FlexTextKind, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter, Message, Metronome,
+    Midi1Port, MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump,
+    UmpVersion,
 };
 
 /// Decode gives the message, and encode gives the words back.
@@ -152,7 +152,7 @@ fn function_block_fields() {
             direction,
             ui_hint,
             midi1,
-            first_group: FirstGroup::new(0).unwrap().into(),
+            first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
             max_sysex8_streams: Sysex8StreamCount::new(0),

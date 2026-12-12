@@ -14,11 +14,11 @@
 use tutti_ump::ControlValue;
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, BlockDirection, BlockSelect,
-    ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, FirstGroup, Flex, FlexAddress,
-    FlexTextKind, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, FunctionBlocks,
-    GroupSpan, KeySignature, Letter, Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber,
-    NoteVelocity, OsFunctionBlock, Pitch, Protocol, RegisteredPerNoteController, SharpsFlats,
-    Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump, Unknown, Utility, Voice2,
+    ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, Flex, FlexAddress, FlexTextKind,
+    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, FunctionBlocks, GroupSpan,
+    KeySignature, Letter, Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity,
+    OsFunctionBlock, Pitch, Protocol, RegisteredPerNoteController, SharpsFlats, Stream,
+    StreamConfig, Sysex8StreamCount, U4, UiHint, Ump, Unknown, Utility, Voice2,
     read_function_block, read_protocol,
 };
 
@@ -703,7 +703,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     direction,
                     ui_hint: UiHint::Both,
                     midi1,
-                    first_group: FirstGroup::new(0).unwrap().into(),
+                    first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
                     midi_ci_version: None,
                     max_sysex8_streams: Sysex8StreamCount::new(0),
@@ -780,7 +780,7 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     assert_eq!(defined.id, Field::Value(FunctionBlockId::new(3).unwrap()));
     assert_eq!(
         defined.first_group,
-        Field::Value(FirstGroup::new(4).unwrap())
+        Field::Value(MidiGroup::new(4).unwrap())
     );
     assert_eq!(
         defined.groups_spanned,

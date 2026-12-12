@@ -224,14 +224,6 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
 #[unit(range(min = 0, max = 31))]
 pub struct FunctionBlockId(u8);
 
-/// A Group number as a Function Block declares its first Group (`0..=15`).
-/// A reserved number read from the wire is a
-/// [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 0, max = 15))]
-pub struct FirstGroup(u8);
-
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
 /// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]

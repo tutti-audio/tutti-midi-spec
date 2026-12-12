@@ -6,10 +6,10 @@ use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 use tutti_ump::{
-    ArticulationAttribute, BendValue, CCNumber, ChordType, ControlValue, Field, FirstGroup,
-    FunctionBlockCount, FunctionBlockId, GroupSpan, Message, MidiChannel, MidiGroup, MonoChannels,
-    MpeChannels, NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute, SharpsFlats,
-    Sysex7Packet, Sysex8Packet, TicksPerQuarterNote, Ump,
+    ArticulationAttribute, BendValue, CCNumber, ChordType, ControlValue, Field, FunctionBlockCount,
+    FunctionBlockId, GroupSpan, Message, MidiChannel, MidiGroup, MonoChannels, MpeChannels,
+    NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute, SharpsFlats, Sysex7Packet,
+    Sysex8Packet, TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
@@ -126,7 +126,6 @@ where
 #[test]
 fn a_bounded_field_is_refused_one_past_either_end() {
     bounded_edges::<FunctionBlockId>(0, 31);
-    bounded_edges::<FirstGroup>(0, 15);
     bounded_edges::<GroupSpan>(1, 16);
     bounded_edges::<MpeChannels>(2, 16);
     bounded_edges::<ChordType>(0, 0x1B);

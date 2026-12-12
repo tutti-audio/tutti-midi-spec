@@ -1,7 +1,7 @@
 //! `From<Message> for Ump`: a message to its canonical words, reserved bits
 //! zero. The mirror of `decode.rs`.
 
-use crate::field::{ChordType, FirstGroup, FunctionBlockId, GroupSpan, U7};
+use crate::field::{ChordType, FunctionBlockId, GroupSpan, U7};
 use crate::message::{
     Accidental, Alteration, AlterationKind, BlockDirection, BlockSelect, ChordName, ChordPitch,
     Data128, Flex, FlexAddress, FlexTextKind, Form, FunctionBlocks, KeySignature, Letter, Message,
@@ -514,7 +514,7 @@ fn stream(s: Stream) -> [u32; 4] {
                     | (ui_hint << 4)
                     | (midi1 << 2)
                     | direction,
-                (u32::from(i.first_group.raw(FirstGroup::get)) << 24)
+                (u32::from(i.first_group.raw(MidiGroup::get)) << 24)
                     | (u32::from(i.groups_spanned.raw(GroupSpan::get)) << 16)
                     | (u32::from(crate::ci_version::raw(i.midi_ci_version)) << 8)
                     | u32::from(i.max_sysex8_streams.get()),

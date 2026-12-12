@@ -152,7 +152,7 @@ pub use channel_state::{
 pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
 pub use field::{
-    ChordType, DeltaTicks, FirstGroup, FunctionBlockCount, FunctionBlockId, GroupSpan, MpeChannels,
+    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, MpeChannels,
     NotOnMidiScale, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28,
     first_non_seven_bit,
 };

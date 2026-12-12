@@ -4,8 +4,8 @@
 use core::str::FromStr;
 
 use crate::field::{
-    ChordType, DeltaTicks, FirstGroup, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber,
-    SharpsFlats, TicksPerQuarterNote, U4, U7, U14,
+    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber, SharpsFlats,
+    TicksPerQuarterNote, U4, U7, U14,
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, CiVersion, ControlValue, Field, FlexTempo,
@@ -1537,7 +1537,7 @@ pub struct FunctionBlockInfo {
     /// MIDI 1.0 port status.
     pub midi1: Midi1Port,
     /// The first Group it spans.
-    pub first_group: Field<FirstGroup>,
+    pub first_group: Field<MidiGroup>,
     /// How many Groups it spans.
     pub groups_spanned: Field<GroupSpan>,
     /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
