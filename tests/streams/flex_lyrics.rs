@@ -214,14 +214,14 @@ fn a_message_holds_one_syllable() {
         Some(SyllableError::Text(BoundedTextError::Nul))
     );
     assert_eq!(
-        SyllableBody::from_str(&*"x".repeat(383)).err(),
+        SyllableBody::from_str(&"x".repeat(383)).err(),
         Some(SyllableError::Text(BoundedTextError::TooLong {
             max: FLEX_TEXT_MAX_LEN - 2
         }))
     );
     // The longest syllable with the longest end still fits 32 packets.
     let longest = Syllable {
-        body: SyllableBody::from_str(&*"x".repeat(382)).unwrap(),
+        body: SyllableBody::from_str(&"x".repeat(382)).unwrap(),
         end: SyllableEnd::Paragraph,
     };
     for kind in KINDS {

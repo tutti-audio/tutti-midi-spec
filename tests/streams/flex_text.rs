@@ -126,7 +126,7 @@ fn a_message_has_at_most_32_packets() {
     let umps = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
     assert_eq!(umps.len(), 32);
     assert_eq!(
-        FlexText::from_str(&*format!("{longest}x")).err(),
+        FlexText::from_str(&format!("{longest}x")).err(),
         Some(BoundedTextError::TooLong {
             max: FLEX_TEXT_MAX_LEN
         })
@@ -264,7 +264,7 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     let list = |entries: &[&str]| {
         let entries: Vec<Entry> = entries
             .iter()
-            .map(|e| Entry::from_str(*e).unwrap())
+            .map(|e| Entry::from_str(e).unwrap())
             .collect();
         Entry::join(&entries)
     };
