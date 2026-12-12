@@ -128,8 +128,6 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiChannel, MidiGroup};
-#[cfg(feature = "serde")]
-pub use field::DefinedValueError;
 pub use field::{
     Attribute, BendValue, BoundedText, BoundedTextError, CiVersion, ControlValue, ControllerNumber,
     Field, Form, JrTicks, ManufacturerBytesError, ManufacturerId, NoteNumber, NoteNumberError,

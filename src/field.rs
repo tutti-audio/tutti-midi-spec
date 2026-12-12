@@ -31,8 +31,6 @@ pub use jr_ticks::JrTicks;
 pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use note_velocity::NoteVelocity;
 pub use protocol::Protocol;
-#[cfg(feature = "serde")]
-pub use reserved::DefinedValueError;
 pub use reserved::{Field, Reserved};
 pub use rpn::{Nrpn, RegisteredData, Rpn};
 

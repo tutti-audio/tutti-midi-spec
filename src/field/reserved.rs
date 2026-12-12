@@ -118,7 +118,7 @@ impl<T> From<T> for Field<T> {
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("{0:#04x} is in the field's range, so it is no reserved raw")]
-pub struct DefinedValueError(pub u8);
+struct DefinedValueError(u8);
 
 /// The serde form of a [`Field`], read back through the table's own check.
 #[cfg(feature = "serde")]
