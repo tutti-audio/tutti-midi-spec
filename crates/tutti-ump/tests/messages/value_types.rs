@@ -74,7 +74,7 @@ fn a_block_request_names_a_number_from_0_to_31() {
     assert!(FunctionBlockId::new(0xFF).is_none());
     for n in [0u8, 17, 31] {
         let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::One(FunctionBlockId::new(n).unwrap()),
+            block: BlockSelect::One(FunctionBlockId::new(n).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
                 name: false,

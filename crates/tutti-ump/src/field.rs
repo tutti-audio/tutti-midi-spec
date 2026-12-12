@@ -248,7 +248,7 @@ pub struct ChordType(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
 /// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
-/// wire is a [`FunctionBlocks::Reserved`](crate::FunctionBlocks::Reserved),
+/// wire is a [`Field::Reserved`](crate::Field::Reserved),
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

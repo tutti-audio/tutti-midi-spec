@@ -17,22 +17,20 @@
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
 use crate::field::{
-    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, NoteNumber, Pitch, SharpsFlats,
-    TicksPerQuarterNote, U4, U7, U14,
+    ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
+    U4, U7, U14,
 };
 use crate::message::{
-    Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
-    ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, Flex, FlexAddress, FlexTextKind, FlexTimeSignature, Form,
-    FunctionBlockInfo, FunctionBlocks, KeySignature, Letter, Message, Metronome, Midi1Port,
+    Accidental, Alteration, Bank, BlockFilter, ChordBass, ChordName, ChordPitch, Data128,
+    DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress, FlexTextKind,
+    FlexTimeSignature, Form, FunctionBlockInfo, KeySignature, Letter, Message, Metronome,
     MixedDataHeader, PerNoteManagement, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
     Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 use crate::{
     Address, ArticulationAttribute, Attribute, BarAccents, BendValue, CCNumber, ControlValue,
     Field, ManufacturerId, MdsChunkSize, MdsIdentity, MidiChannel, MidiGroup, NoteVelocity,
-    Protocol, RegisteredPerNoteController, Reserved, ReservedAttribute, Sysex8StreamCount,
-    Sysex8StreamId, Ump,
+    Reserved, ReservedAttribute, Sysex8StreamCount, Sysex8StreamId, Ump,
 };
 use crate::{FlexTempo, JrTicks};
 use core::num::NonZeroU16;
@@ -292,7 +290,7 @@ fn voice2(w: [u32; 4]) -> Option<Voice2> {
     match (w0 >> 20) & 0xf {
         0x0 => Some(Voice2::RegisteredPerNote {
             note: note(w0, 1),
-            controller: RegisteredPerNoteController::wire(index),
+            controller: Field::from_raw(index),
             value: ControlValue::new(data),
         }),
         0x1 => Some(Voice2::AssignablePerNote {
@@ -366,42 +364,20 @@ fn voice2(w: [u32; 4]) -> Option<Voice2> {
 
 /// A note letter field: `None` for 0, the letter for 1 to 7, and the raw value
 /// for 8 to 15, which are reserved.
-fn letter(nibble: u32) -> Option<Letter> {
+fn letter(nibble: u32) -> Option<Field<Letter>> {
     match nibble & 0xf {
         0 => None,
-        1 => Some(Letter::A),
-        2 => Some(Letter::B),
-        3 => Some(Letter::C),
-        4 => Some(Letter::D),
-        5 => Some(Letter::E),
-        6 => Some(Letter::F),
-        7 => Some(Letter::G),
-        n => Some(Letter::Reserved(Reserved::wire(n as u8))),
+        n => Some(Field::from_raw(n as u8)),
     }
 }
 
-fn accidental(nibble: u32) -> Accidental {
-    match nibble & 0xf {
-        0x0 => Accidental::Natural,
-        0x1 => Accidental::Sharp,
-        0x2 => Accidental::DoubleSharp,
-        0xF => Accidental::Flat,
-        0xE => Accidental::DoubleFlat,
-        n => Accidental::Reserved(Reserved::wire(n as u8)),
-    }
+fn accidental(nibble: u32) -> Field<Accidental> {
+    Field::from_raw((nibble & 0xf) as u8)
 }
 
 fn alteration(nibbles: u32) -> Alteration {
-    let kind = match (nibbles >> 4) & 0xf {
-        0 => AlterationKind::None,
-        1 => AlterationKind::Add,
-        2 => AlterationKind::Subtract,
-        3 => AlterationKind::Raise,
-        4 => AlterationKind::Lower,
-        n => AlterationKind::Reserved(Reserved::wire(n as u8)),
-    };
     Alteration {
-        kind,
+        kind: Field::from_raw(((nibbles >> 4) & 0xf) as u8),
         degree: U4::masked((nibbles & 0xf) as u8),
     }
 }
@@ -549,10 +525,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x01 if complete => Some(Stream::EndpointInfo(EndpointInfoNotification {
             version,
             static_function_blocks: flag(w[1], 31),
-            function_blocks: match FunctionBlockCount::new(byte(w[1], 3) & 0x7f) {
-                Some(count) => FunctionBlocks::Count(count),
-                None => FunctionBlocks::Reserved(Reserved::wire(byte(w[1], 3) & 0x7f)),
-            },
+            function_blocks: Field::from_raw(byte(w[1], 3) & 0x7f),
             midi2: flag(w[1], 9),
             midi1: flag(w[1], 8),
             rx_jr: flag(w[1], 1),
@@ -569,13 +542,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x05 if complete => Some(Stream::StreamConfigurationRequest(stream_config(w0))),
         0x06 if complete => Some(Stream::StreamConfigurationNotification(stream_config(w0))),
         0x10 if complete => Some(Stream::FunctionBlockDiscovery {
-            block: match byte(w0, 1) {
-                0xFF => BlockSelect::All,
-                n => match FunctionBlockId::new(n) {
-                    Some(id) => BlockSelect::One(id),
-                    None => BlockSelect::Reserved(Reserved::wire(n)),
-                },
-            },
+            block: Field::from_raw(byte(w0, 1)),
             filter: BlockFilter {
                 info: flag(w0, 0),
                 name: flag(w0, 1),
@@ -605,9 +572,9 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
     FunctionBlockInfo {
         active: flag(w0, 15),
         id: Field::from_raw(byte(w0, 1) & 0x7f),
-        direction: BlockDirection::from_raw((w0 & 0x3) as u8),
+        direction: Field::from_raw((w0 & 0x3) as u8),
         ui_hint: UiHint::masked(w0 >> 4),
-        midi1: Midi1Port::from_raw(((w0 >> 2) & 0x3) as u8),
+        midi1: Field::from_raw(((w0 >> 2) & 0x3) as u8),
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
         midi_ci_version: crate::ci_version::read(byte(w1, 1)),
@@ -617,7 +584,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
 
 pub(crate) fn stream_config(w0: u32) -> StreamConfig {
     StreamConfig {
-        protocol: Protocol::from_raw(byte(w0, 1)),
+        protocol: Field::from_raw(byte(w0, 1)),
         rx_jr: flag(w0, 1),
         tx_jr: flag(w0, 0),
     }

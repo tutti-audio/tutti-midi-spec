@@ -302,18 +302,16 @@ impl Ump {
     }
 
     /// Sustain pedal up (CC 64 = 0) on `address`, in `protocol`'s channel
-    /// voice packet; `None` for a protocol with no channel voice message (a
-    /// [`Protocol::Reserved`] one).
+    /// voice packet.
     #[must_use]
-    pub const fn sustain_up(protocol: Protocol, address: Address) -> Option<Ump> {
+    pub const fn sustain_up(protocol: Protocol, address: Address) -> Ump {
         let head = ((address.group.get() as u32) << 24)
             | (0xb << 20)
             | ((address.channel.get() as u32) << 16)
             | ((CCNumber::SUSTAIN.get() as u32) << 8);
         match protocol {
-            Protocol::Midi2 => Some(Ump([0x4000_0000 | head, 0, 0, 0])),
-            Protocol::Midi1 => Some(Ump([0x2000_0000 | head, 0, 0, 0])),
-            Protocol::Reserved(_) => None,
+            Protocol::Midi2 => Ump([0x4000_0000 | head, 0, 0, 0]),
+            Protocol::Midi1 => Ump([0x2000_0000 | head, 0, 0, 0]),
         }
     }
 }

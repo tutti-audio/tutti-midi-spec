@@ -146,9 +146,7 @@ impl HeldControllers {
             }
             _ => return,
         };
-        let Some(lane) = GroupChannelIndex::at(protocol, address) else {
-            return;
-        };
+        let lane = GroupChannelIndex::at(protocol, address);
         let state = &mut self.lanes[lane.index()];
         let was = *state >> bit & 1;
         *state &= !(0x101 << bit);

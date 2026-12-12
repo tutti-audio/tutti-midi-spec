@@ -519,67 +519,66 @@ pub struct MixedDataHeader {
 // ---- MIDI 2.0 channel voice ------------------------------------------------
 
 /// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22, and
-/// M2-123 §8.2's Playing Position). A number the table leaves reserved is read
-/// as [`Reserved`](Self::Reserved), which only the decoder builds, so its
-/// message re-encodes exactly and no sender names one. [`TryFrom<u8>`] names a
-/// number the table defines and refuses a reserved one.
+/// M2-123 §8.2's Playing Position). A number the table leaves reserved is a
+/// [`Field::Reserved`] of one, which only the decoder builds, so its message
+/// re-encodes exactly and no sender names one. [`TryFrom<u8>`] names a number
+/// the table defines and refuses a reserved one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum RegisteredPerNoteController {
     /// 1: Modulation.
-    Modulation,
+    Modulation = 1,
     /// 2: Breath.
-    Breath,
+    Breath = 2,
     /// 3: Pitch 7.25 (§7.4.15.2); the value is a [`Pitch`](crate::Pitch) in Q7.25.
-    Pitch,
+    Pitch = 3,
     /// 7: Volume.
-    Volume,
+    Volume = 7,
     /// 8: Balance.
-    Balance,
+    Balance = 8,
     /// 10: Pan.
-    Pan,
+    Pan = 10,
     /// 11: Expression.
-    Expression,
+    Expression = 11,
     /// 12: Playing Position (M2-123 §8.2); the value is a
     /// [`PlayingPosition`](crate::PlayingPosition).
-    PlayingPosition,
+    PlayingPosition = 12,
     /// 70: Sound Controller 1, Sound Variation.
-    SoundVariation,
+    SoundVariation = 70,
     /// 71: Sound Controller 2, Timbre / Harmonic Intensity.
-    Timbre,
+    Timbre = 71,
     /// 72: Sound Controller 3, Release Time.
-    ReleaseTime,
+    ReleaseTime = 72,
     /// 73: Sound Controller 4, Attack Time.
-    AttackTime,
+    AttackTime = 73,
     /// 74: Sound Controller 5, Brightness.
-    Brightness,
+    Brightness = 74,
     /// 75: Sound Controller 6, Decay Time.
-    DecayTime,
+    DecayTime = 75,
     /// 76: Sound Controller 7, Vibrato Rate.
-    VibratoRate,
+    VibratoRate = 76,
     /// 77: Sound Controller 8, Vibrato Depth.
-    VibratoDepth,
+    VibratoDepth = 77,
     /// 78: Sound Controller 9, Vibrato Delay.
-    VibratoDelay,
+    VibratoDelay = 78,
     /// 79: Sound Controller 10, undefined.
-    SoundController10,
+    SoundController10 = 79,
     /// 91: Effects 1 Depth, Reverb Send Level.
-    ReverbSend,
+    ReverbSend = 91,
     /// 92: Effects 2 Depth (formerly Tremolo Depth).
-    Effects2Depth,
+    Effects2Depth = 92,
     /// 93: Effects 3 Depth, Chorus Send Level.
-    ChorusSend,
+    ChorusSend = 93,
     /// 94: Effects 4 Depth (formerly Celeste Depth).
-    Effects4Depth,
+    Effects4Depth = 94,
     /// 95: Effects 5 Depth (formerly Phaser Depth).
-    Effects5Depth,
-    /// A number the table reserves.
-    Reserved(Reserved),
+    Effects5Depth = 95,
 }
 
 impl RegisteredPerNoteController {
-    /// Every controller Appendix A defines: the variants [`wire`](Self::wire)
-    /// matches a number against.
+    /// Every controller Appendix A defines: the variants a number is matched
+    /// against.
     const NAMED: [Self; 23] = [
         Self::Modulation,
         Self::Breath,
@@ -609,45 +608,7 @@ impl RegisteredPerNoteController {
     /// The controller number on the wire.
     #[must_use]
     pub const fn number(self) -> u8 {
-        match self {
-            Self::Modulation => 1,
-            Self::Breath => 2,
-            Self::Pitch => 3,
-            Self::Volume => 7,
-            Self::Balance => 8,
-            Self::Pan => 10,
-            Self::Expression => 11,
-            Self::PlayingPosition => 12,
-            Self::SoundVariation => 70,
-            Self::Timbre => 71,
-            Self::ReleaseTime => 72,
-            Self::AttackTime => 73,
-            Self::Brightness => 74,
-            Self::DecayTime => 75,
-            Self::VibratoRate => 76,
-            Self::VibratoDepth => 77,
-            Self::VibratoDelay => 78,
-            Self::SoundController10 => 79,
-            Self::ReverbSend => 91,
-            Self::Effects2Depth => 92,
-            Self::ChorusSend => 93,
-            Self::Effects4Depth => 94,
-            Self::Effects5Depth => 95,
-            Self::Reserved(r) => r.get(),
-        }
-    }
-
-    /// The controller of a wire number: a number the table defines is named,
-    /// any other is [`Reserved`](Self::Reserved).
-    pub(crate) const fn wire(number: u8) -> Self {
-        let mut i = 0;
-        while i < Self::NAMED.len() {
-            if Self::NAMED[i].number() == number {
-                return Self::NAMED[i];
-            }
-            i += 1;
-        }
-        Self::Reserved(Reserved::wire(number))
+        self as u8
     }
 }
 
@@ -657,10 +618,10 @@ impl TryFrom<u8> for RegisteredPerNoteController {
     /// The controller Appendix A defines at `number`, or the reserved number
     /// itself.
     fn try_from(number: u8) -> Result<Self, Reserved> {
-        match Self::wire(number) {
-            Self::Reserved(r) => Err(r),
-            defined => Ok(defined),
-        }
+        Self::NAMED
+            .into_iter()
+            .find(|controller| controller.number() == number)
+            .ok_or(Reserved::wire(number))
     }
 }
 
@@ -744,7 +705,7 @@ pub enum Voice2 {
         /// The note.
         note: NoteNumber,
         /// The controller.
-        controller: RegisteredPerNoteController,
+        controller: Field<RegisteredPerNoteController>,
         /// Its value.
         value: ControlValue,
     },
@@ -986,26 +947,50 @@ pub enum FlexAddress {
 }
 
 /// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
-/// message uses it.
+/// message uses it, and `8` to `15` are reserved: a
+/// [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum Letter {
     /// A.
-    A,
+    A = 1,
     /// B.
-    B,
+    B = 2,
     /// C.
-    C,
+    C = 3,
     /// D.
-    D,
+    D = 4,
     /// E.
-    E,
+    E = 5,
     /// F.
-    F,
+    F = 6,
     /// G.
-    G,
-    /// A reserved value (8 to 15), as read.
-    Reserved(Reserved),
+    G = 7,
+}
+
+impl TryFrom<u8> for Letter {
+    type Error = Reserved;
+
+    /// The letter a field value names (`1` to `7`), or the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            1 => Ok(Self::A),
+            2 => Ok(Self::B),
+            3 => Ok(Self::C),
+            4 => Ok(Self::D),
+            5 => Ok(Self::E),
+            6 => Ok(Self::F),
+            7 => Ok(Self::G),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<Letter> for u8 {
+    fn from(value: Letter) -> u8 {
+        value as u8
+    }
 }
 
 /// Flex Data messages (M2-104 §7.5). Set Tempo, Set Time Signature and Set
@@ -1070,43 +1055,87 @@ pub struct KeySignature {
     /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
     pub sharps_flats: Option<SharpsFlats>,
     /// The tonic; `None` is unknown or non-standard.
-    pub tonic: Option<Letter>,
+    pub tonic: Option<Field<Letter>>,
 }
 
-/// An accidental on a chord note (Tables 13 and 15).
+/// An accidental on a chord note (Tables 13 and 15). A value the tables
+/// reserve is a [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum Accidental {
-    /// Two flats.
-    DoubleFlat,
-    /// One flat.
-    Flat,
-    /// Natural.
-    Natural,
-    /// One sharp.
-    Sharp,
-    /// Two sharps.
-    DoubleSharp,
-    /// A value the tables reserve, as read.
-    Reserved(Reserved),
+    /// Two flats (`0xE`).
+    DoubleFlat = 0xE,
+    /// One flat (`0xF`).
+    Flat = 0xF,
+    /// Natural (`0x0`).
+    Natural = 0x0,
+    /// One sharp (`0x1`).
+    Sharp = 0x1,
+    /// Two sharps (`0x2`).
+    DoubleSharp = 0x2,
 }
 
-/// What an alteration does to a chord degree.
+impl TryFrom<u8> for Accidental {
+    type Error = Reserved;
+
+    /// The accidental a field value names, or the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            0x0 => Ok(Self::Natural),
+            0x1 => Ok(Self::Sharp),
+            0x2 => Ok(Self::DoubleSharp),
+            0xF => Ok(Self::Flat),
+            0xE => Ok(Self::DoubleFlat),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<Accidental> for u8 {
+    fn from(value: Accidental) -> u8 {
+        value as u8
+    }
+}
+
+/// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
+/// a [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum AlterationKind {
     /// No alteration.
-    None,
+    None = 0,
     /// Add the degree.
-    Add,
+    Add = 1,
     /// Subtract the degree.
-    Subtract,
+    Subtract = 2,
     /// Raise the degree, adding it if needed.
-    Raise,
+    Raise = 3,
     /// Lower the degree, adding it if needed.
-    Lower,
-    /// A reserved type (5 to 15), as read.
-    Reserved(Reserved),
+    Lower = 4,
+}
+
+impl TryFrom<u8> for AlterationKind {
+    type Error = Reserved;
+
+    /// The kind a field value names (`0` to `4`), or the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            0 => Ok(Self::None),
+            1 => Ok(Self::Add),
+            2 => Ok(Self::Subtract),
+            3 => Ok(Self::Raise),
+            4 => Ok(Self::Lower),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<AlterationKind> for u8 {
+    fn from(value: AlterationKind) -> u8 {
+        value as u8
+    }
 }
 
 /// A chord alteration: a kind and the degree it acts on.
@@ -1114,7 +1143,7 @@ pub enum AlterationKind {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
     /// What it does.
-    pub kind: AlterationKind,
+    pub kind: Field<AlterationKind>,
     /// The degree (1 is the root, 3 the third).
     pub degree: U4,
 }
@@ -1124,9 +1153,9 @@ pub struct Alteration {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
     /// The accidental.
-    pub accidental: Accidental,
+    pub accidental: Field<Accidental>,
     /// The note letter.
-    pub letter: Letter,
+    pub letter: Field<Letter>,
 }
 
 /// A chord's bass note and the chord on it.
@@ -1147,9 +1176,9 @@ pub struct ChordBass {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordName {
     /// The tonic's accidental.
-    pub tonic_accidental: Accidental,
+    pub tonic_accidental: Field<Accidental>,
     /// The tonic; `None` is unknown (no chord).
-    pub tonic: Option<Letter>,
+    pub tonic: Option<Field<Letter>>,
     /// The chord type.
     pub chord_type: Field<ChordType>,
     /// Up to four alterations.
@@ -1249,35 +1278,6 @@ impl UmpVersion {
     }
 }
 
-/// The Function Block count of an Endpoint Info Notification: `0..=32`, or a
-/// reserved count (`33..=127`) as read from the wire, which only the decoder
-/// builds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum FunctionBlocks {
-    /// A count M2-104 defines.
-    Count(FunctionBlockCount),
-    /// A reserved count, as read.
-    Reserved(Reserved),
-}
-
-impl FunctionBlocks {
-    /// The count, or `None` for a reserved one.
-    #[must_use]
-    pub const fn count(self) -> Option<FunctionBlockCount> {
-        match self {
-            Self::Count(count) => Some(count),
-            Self::Reserved(_) => None,
-        }
-    }
-}
-
-impl From<FunctionBlockCount> for FunctionBlocks {
-    fn from(count: FunctionBlockCount) -> Self {
-        Self::Count(count)
-    }
-}
-
 /// Which notifications an Endpoint Discovery asks for (§7.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -1303,8 +1303,8 @@ pub struct EndpointInfoNotification {
     /// The Function Blocks never change.
     pub static_function_blocks: bool,
     /// How many Function Blocks: `0..=32` is defined, a `33..=127` read from
-    /// the wire is reserved and kept.
-    pub function_blocks: FunctionBlocks,
+    /// the wire is a [`Field::Reserved`].
+    pub function_blocks: Field<FunctionBlockCount>,
     /// Supports the MIDI 2.0 Protocol.
     pub midi2: bool,
     /// Supports the MIDI 1.0 Protocol.
@@ -1414,14 +1414,15 @@ impl FromStr for SoftwareRevision {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StreamConfig {
     /// The protocol.
-    pub protocol: Protocol,
+    pub protocol: Field<Protocol>,
     /// Receive JR Timestamps.
     pub rx_jr: bool,
     /// Transmit JR Timestamps.
     pub tx_jr: bool,
 }
 
-/// Which Function Block a Discovery asks about (§7.1.7).
+/// Which Function Block a Discovery asks about (§7.1.7). A number above 31
+/// other than `0xFF` is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BlockSelect {
@@ -1429,8 +1430,29 @@ pub enum BlockSelect {
     One(FunctionBlockId),
     /// All of them (`0xFF`).
     All,
-    /// A number above 31 other than `0xFF`, as read.
-    Reserved(Reserved),
+}
+
+impl TryFrom<u8> for BlockSelect {
+    type Error = Reserved;
+
+    /// The selection a byte names: a block number `0..=31`, or `0xFF` for all;
+    /// any other value is the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match (raw, FunctionBlockId::new(raw)) {
+            (0xFF, _) => Ok(Self::All),
+            (_, Some(id)) => Ok(Self::One(id)),
+            (n, None) => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<BlockSelect> for u8 {
+    fn from(select: BlockSelect) -> u8 {
+        match select {
+            BlockSelect::One(id) => id.get(),
+            BlockSelect::All => 0xFF,
+        }
+    }
 }
 
 /// Which notifications a Function Block Discovery asks for.
@@ -1444,30 +1466,37 @@ pub struct BlockFilter {
 }
 
 /// A Function Block's connection direction (§7.1.8), from the device's own side; `0b00` is
-/// reserved.
+/// reserved, a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum BlockDirection {
-    /// Receives only.
-    Input,
-    /// Transmits only.
-    Output,
-    /// Both.
-    Bidirectional,
-    /// The reserved `0b00`, as read.
-    Reserved(Reserved),
+    /// Receives only (`0b01`).
+    Input = 0b01,
+    /// Transmits only (`0b10`).
+    Output = 0b10,
+    /// Both (`0b11`).
+    Bidirectional = 0b11,
 }
 
-impl BlockDirection {
-    /// The direction a value reads as: `0b01` input, `0b10` output, `0b11`
-    /// bidirectional, any other value the reserved raw as read.
-    pub(crate) const fn from_raw(raw: u8) -> Self {
+impl TryFrom<u8> for BlockDirection {
+    type Error = Reserved;
+
+    /// The direction a value names: `0b01` input, `0b10` output, `0b11`
+    /// bidirectional, any other value the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
-            0b01 => Self::Input,
-            0b10 => Self::Output,
-            0b11 => Self::Bidirectional,
-            n => Self::Reserved(Reserved::wire(n)),
+            0b01 => Ok(Self::Input),
+            0b10 => Ok(Self::Output),
+            0b11 => Ok(Self::Bidirectional),
+            n => Err(Reserved::wire(n)),
         }
+    }
+}
+
+impl From<BlockDirection> for u8 {
+    fn from(direction: BlockDirection) -> u8 {
+        direction as u8
     }
 }
 
@@ -1499,30 +1528,37 @@ impl UiHint {
     }
 }
 
-/// Whether a Function Block is a MIDI 1.0 port; `0x03` is reserved.
+/// Whether a Function Block is a MIDI 1.0 port; `0x03` is reserved, a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum Midi1Port {
-    /// Not a MIDI 1.0 port.
-    No,
-    /// A MIDI 1.0 port, bandwidth unrestricted.
-    Unrestricted,
-    /// A MIDI 1.0 port restricted to 31.25 kbps.
-    Restricted,
-    /// The reserved `0x03`, as read.
-    Reserved(Reserved),
+    /// Not a MIDI 1.0 port (`0`).
+    No = 0,
+    /// A MIDI 1.0 port, bandwidth unrestricted (`1`).
+    Unrestricted = 1,
+    /// A MIDI 1.0 port restricted to 31.25 kbps (`2`).
+    Restricted = 2,
 }
 
-impl Midi1Port {
-    /// The port status a value reads as: `0` not a port, `1` unrestricted, `2`
-    /// restricted, any other value the reserved raw as read.
-    pub(crate) const fn from_raw(raw: u8) -> Self {
+impl TryFrom<u8> for Midi1Port {
+    type Error = Reserved;
+
+    /// The port status a value names: `0` not a port, `1` unrestricted, `2`
+    /// restricted, any other value the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
-            0 => Self::No,
-            1 => Self::Unrestricted,
-            2 => Self::Restricted,
-            n => Self::Reserved(Reserved::wire(n)),
+            0 => Ok(Self::No),
+            1 => Ok(Self::Unrestricted),
+            2 => Ok(Self::Restricted),
+            n => Err(Reserved::wire(n)),
         }
+    }
+}
+
+impl From<Midi1Port> for u8 {
+    fn from(port: Midi1Port) -> u8 {
+        port as u8
     }
 }
 
@@ -1535,11 +1571,11 @@ pub struct FunctionBlockInfo {
     /// Which block.
     pub id: Field<FunctionBlockId>,
     /// Its direction.
-    pub direction: BlockDirection,
+    pub direction: Field<BlockDirection>,
     /// Its UI hint.
     pub ui_hint: UiHint,
     /// MIDI 1.0 port status.
-    pub midi1: Midi1Port,
+    pub midi1: Field<Midi1Port>,
     /// The first Group it spans.
     pub first_group: Field<MidiGroup>,
     /// How many Groups it spans.
@@ -1579,7 +1615,7 @@ pub enum Stream {
     /// Function Block Discovery.
     FunctionBlockDiscovery {
         /// The block asked about.
-        block: BlockSelect,
+        block: Field<BlockSelect>,
         /// What it asks for.
         filter: BlockFilter,
     },
@@ -1605,12 +1641,12 @@ mod tests {
     use super::*;
 
     /// M2-104 Appendix A, Table 22 (and M2-123 §8.2, Playing Position): the
-    /// number of each defined controller, `None` for a reserved one. The
+    /// number of each defined controller. The
     /// exhaustive match makes a new variant fail to compile until it has a
     /// number here.
-    const fn table_22(controller: RegisteredPerNoteController) -> Option<u8> {
+    const fn table_22(controller: RegisteredPerNoteController) -> u8 {
         use RegisteredPerNoteController as C;
-        Some(match controller {
+        match controller {
             C::Modulation => 1,
             C::Breath => 2,
             C::Pitch => 3,
@@ -1634,27 +1670,20 @@ mod tests {
             C::ChorusSend => 93,
             C::Effects4Depth => 94,
             C::Effects5Depth => 95,
-            C::Reserved(_) => return None,
-        })
+        }
     }
 
-    // `number` and `wire` stay usable in a constant.
-    const _: () = {
-        assert!(RegisteredPerNoteController::Pan.number() == 10);
-        assert!(matches!(
-            RegisteredPerNoteController::wire(12),
-            RegisteredPerNoteController::PlayingPosition
-        ));
-    };
+    // `number` stays usable in a constant.
+    const _: () = assert!(RegisteredPerNoteController::Pan.number() == 10);
 
     #[test]
     fn every_named_controller_has_its_table_22_number_and_reads_back() {
         for controller in RegisteredPerNoteController::NAMED {
-            let number = table_22(controller).expect("a named controller is defined");
+            let number = table_22(controller);
             assert_eq!(controller.number(), number, "{controller:?}");
             assert_eq!(
-                RegisteredPerNoteController::wire(number),
-                controller,
+                RegisteredPerNoteController::try_from(number),
+                Ok(controller),
                 "{controller:?}"
             );
         }

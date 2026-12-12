@@ -8,7 +8,7 @@
 //! Amount to fully closed (§8.1.1), and the Amount alone changes it afterwards
 //! (§8.1.2).
 
-use crate::{ControlValue, NoteNumber, Rpn, Voice2};
+use crate::{ControlValue, Field, NoteNumber, Rpn, Voice2};
 
 /// A Playing Position (M2-123 §8.2, Table 20): where on the playing surface a
 /// note sounds, as the 32-bit value of the Registered Per-Note Controller
@@ -46,7 +46,7 @@ impl PlayingPosition {
     pub const fn to_voice(self, note: NoteNumber) -> Voice2 {
         Voice2::RegisteredPerNote {
             note,
-            controller: crate::RegisteredPerNoteController::PlayingPosition,
+            controller: Field::Value(crate::RegisteredPerNoteController::PlayingPosition),
             value: ControlValue::new(self.0),
         }
     }
@@ -58,7 +58,7 @@ impl PlayingPosition {
         match message {
             Voice2::RegisteredPerNote {
                 note,
-                controller: crate::RegisteredPerNoteController::PlayingPosition,
+                controller: Field::Value(crate::RegisteredPerNoteController::PlayingPosition),
                 value,
             } => Some((*note, Self(value.get()))),
             _ => None,

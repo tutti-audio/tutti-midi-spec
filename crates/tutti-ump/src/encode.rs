@@ -3,12 +3,13 @@
 
 use crate::field::{ChordType, FunctionBlockId, GroupSpan, U7};
 use crate::message::{
-    Accidental, Alteration, AlterationKind, BlockDirection, BlockSelect, ChordName, ChordPitch,
-    Data128, Flex, FlexAddress, FlexTextKind, Form, FunctionBlocks, KeySignature, Letter, Message,
-    Midi1Port, Stream, StreamConfig, Sysex7Packet, SysexStatus, System, UiHint, Utility, Voice1,
-    Voice2,
+    Accidental, Alteration, ChordName, ChordPitch, Data128, Flex, FlexAddress, FlexTextKind, Form,
+    KeySignature, Letter, Message, Stream, StreamConfig, Sysex7Packet, SysexStatus, System, UiHint,
+    Utility, Voice1, Voice2,
 };
-use crate::{Address, Attribute, MidiGroup, Protocol, Ump};
+use crate::{
+    Address, Attribute, Field, FunctionBlockCount, MidiGroup, RegisteredPerNoteController, Ump,
+};
 use core::num::NonZeroU16;
 
 impl From<Message> for Ump {
@@ -184,7 +185,7 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
         } => (
             0x0,
             u32::from(note.get()),
-            u32::from(controller.number()),
+            u32::from(controller.raw(RegisteredPerNoteController::number)),
             value.get(),
         ),
         Voice2::AssignablePerNote {
@@ -266,40 +267,16 @@ fn flex_head(g: MidiGroup, f: Form, address: FlexAddress, bank: u32, status: u32
     head(0xD, g) | (form(f) << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
 }
 
-fn letter(l: Option<Letter>) -> u32 {
-    match l {
-        None => 0,
-        Some(Letter::A) => 1,
-        Some(Letter::B) => 2,
-        Some(Letter::C) => 3,
-        Some(Letter::D) => 4,
-        Some(Letter::E) => 5,
-        Some(Letter::F) => 6,
-        Some(Letter::G) => 7,
-        Some(Letter::Reserved(r)) => u32::from(r.get()) & 0xf,
-    }
+fn letter(l: Option<Field<Letter>>) -> u32 {
+    l.map_or(0, |l| u32::from(l.raw(u8::from)) & 0xf)
 }
 
-fn accidental(a: Accidental) -> u32 {
-    match a {
-        Accidental::Natural => 0x0,
-        Accidental::Sharp => 0x1,
-        Accidental::DoubleSharp => 0x2,
-        Accidental::Flat => 0xF,
-        Accidental::DoubleFlat => 0xE,
-        Accidental::Reserved(r) => u32::from(r.get()) & 0xf,
-    }
+fn accidental(a: Field<Accidental>) -> u32 {
+    u32::from(a.raw(u8::from)) & 0xf
 }
 
 fn alteration(a: Alteration) -> u32 {
-    let kind = match a.kind {
-        AlterationKind::None => 0,
-        AlterationKind::Add => 1,
-        AlterationKind::Subtract => 2,
-        AlterationKind::Raise => 3,
-        AlterationKind::Lower => 4,
-        AlterationKind::Reserved(r) => u32::from(r.get()) & 0xf,
-    };
+    let kind = u32::from(a.kind.raw(u8::from)) & 0xf;
     (kind << 4) | u32::from(a.degree.get())
 }
 
@@ -405,11 +382,7 @@ fn stream_head(f: Form, status: u32) -> u32 {
 }
 
 fn stream_config(c: StreamConfig) -> u32 {
-    let protocol = match c.protocol {
-        Protocol::Midi1 => 0x01,
-        Protocol::Midi2 => 0x02,
-        Protocol::Reserved(r) => u32::from(r.get()),
-    };
+    let protocol = u32::from(c.protocol.raw(u8::from));
     (protocol << 8) | (u32::from(c.rx_jr) << 1) | u32::from(c.tx_jr)
 }
 
@@ -440,10 +413,7 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u32::from(e.version.major) << 8)
                 | u32::from(e.version.minor),
             (u32::from(e.static_function_blocks) << 31)
-                | (u32::from(match e.function_blocks {
-                    FunctionBlocks::Count(count) => count.get(),
-                    FunctionBlocks::Reserved(r) => r.get(),
-                }) << 24)
+                | (u32::from(e.function_blocks.raw(FunctionBlockCount::get)) << 24)
                 | (u32::from(e.midi2) << 9)
                 | (u32::from(e.midi1) << 8)
                 | (u32::from(e.rx_jr) << 1)
@@ -475,11 +445,7 @@ fn stream(s: Stream) -> [u32; 4] {
             [stream_head(done, 0x06) | stream_config(c), 0, 0, 0]
         }
         Stream::FunctionBlockDiscovery { block, filter } => {
-            let block = match block {
-                BlockSelect::One(id) => u32::from(id.get()),
-                BlockSelect::All => 0xFF,
-                BlockSelect::Reserved(r) => u32::from(r.get()),
-            };
+            let block = u32::from(block.raw(u8::from));
             [
                 stream_head(done, 0x10)
                     | (block << 8)
@@ -491,24 +457,14 @@ fn stream(s: Stream) -> [u32; 4] {
             ]
         }
         Stream::FunctionBlockInfo(i) => {
-            let direction = match i.direction {
-                BlockDirection::Input => 0b01,
-                BlockDirection::Output => 0b10,
-                BlockDirection::Bidirectional => 0b11,
-                BlockDirection::Reserved(r) => u32::from(r.get()) & 0x3,
-            };
+            let direction = u32::from(i.direction.raw(u8::from)) & 0x3;
             let ui_hint = match i.ui_hint {
                 UiHint::Unknown => 0,
                 UiHint::Receiver => 1,
                 UiHint::Sender => 2,
                 UiHint::Both => 3,
             };
-            let midi1 = match i.midi1 {
-                Midi1Port::No => 0,
-                Midi1Port::Unrestricted => 1,
-                Midi1Port::Restricted => 2,
-                Midi1Port::Reserved(r) => u32::from(r.get()) & 0x3,
-            };
+            let midi1 = u32::from(i.midi1.raw(u8::from)) & 0x3;
             [
                 stream_head(done, 0x11)
                     | (u32::from(i.active) << 15)

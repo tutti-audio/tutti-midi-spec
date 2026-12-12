@@ -3,9 +3,9 @@
 
 use MuteType::*;
 use tutti_ump::{
-    Address, ControlValue, Message, MidiChannel, MidiGroup, MuteAmount, MuteError, MuteMessage,
-    MuteState, MuteType, NoteNumber, PlayingPosition, RegisteredPerNoteController, Rpn, U7, Ump,
-    Voice2,
+    Address, ControlValue, Field, Message, MidiChannel, MidiGroup, MuteAmount, MuteError,
+    MuteMessage, MuteState, MuteType, NoteNumber, PlayingPosition, RegisteredPerNoteController,
+    Rpn, U7, Ump, Voice2,
 };
 
 fn words(voice: Voice2) -> [u32; 4] {
@@ -182,7 +182,7 @@ fn playing_position_is_registered_per_note_controller_0c() {
     assert!(matches!(
         voice,
         Voice2::RegisteredPerNote {
-            controller: RegisteredPerNoteController::PlayingPosition,
+            controller: Field::Value(RegisteredPerNoteController::PlayingPosition),
             ..
         }
     ));
@@ -193,7 +193,7 @@ fn playing_position_is_registered_per_note_controller_0c() {
     assert_eq!(
         PlayingPosition::from_voice(&Voice2::RegisteredPerNote {
             note: NoteNumber::new(60).unwrap(),
-            controller: RegisteredPerNoteController::Pan,
+            controller: Field::Value(RegisteredPerNoteController::Pan),
             value: ControlValue::new(0),
         }),
         None

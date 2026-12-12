@@ -41,11 +41,11 @@
 //! ```
 //!
 //! Decoding reads no reserved bit. A reserved value in an enumerated field is
-//! kept as a [`Reserved`], which only the decoder builds: a later revision's
+//! kept as a [`Reserved`] in a [`Field`] of the enumeration, which only the decoder builds: a later revision's
 //! message stays readable and re-encodes exactly, and no sender can name a
 //! reserved value (M2-104 section 2.1.3). The same holds for a reserved Ticks
 //! Per Quarter Note ([`Utility::ReservedTicksPerQuarterNote`]), a reserved
-//! Function Block count ([`FunctionBlocks::Reserved`]), accents of a shape
+//! Function Block count ([`Field::Reserved`]), accents of a shape
 //! Set Metronome does not have ([`BarAccents::Reserved`]) and an attribute type
 //! no spec this crate types defines ([`Attribute::Reserved`]); the M2-123
 //! articulation types are [`Attribute::Articulation`], which
@@ -176,10 +176,10 @@ pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, Flex, FlexAddress, FlexTextKind, FlexTimeSignature, Form,
-    FunctionBlockInfo, FunctionBlocks, KeySignature, Letter, Message, Metronome, Midi1Port,
-    MixedDataHeader, NotASoftwareRevision, PerNoteManagement, RegisteredPerNoteController,
-    SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8Packet, SysexStatus, System,
-    UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+    FunctionBlockInfo, KeySignature, Letter, Message, Metronome, Midi1Port, MixedDataHeader,
+    NotASoftwareRevision, PerNoteManagement, RegisteredPerNoteController, SoftwareRevision, Stream,
+    StreamConfig, Sysex7Packet, Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown,
+    Utility, Voice1, Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;

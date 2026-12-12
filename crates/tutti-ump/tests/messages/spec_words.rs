@@ -31,7 +31,7 @@ fn addr(group: u8, channel: u8) -> Address {
 }
 fn alt(kind: AlterationKind, degree: u8) -> Alteration {
     Alteration {
-        kind,
+        kind: kind.into(),
         degree: U4::new(degree).unwrap(),
     }
 }
@@ -350,7 +350,7 @@ fn midi2_per_note_and_controllers() {
         [0x4102_3C03, 0x3C00_0000, 0, 0],
         v(Voice2::RegisteredPerNote {
             note: NoteNumber::new(60).unwrap(),
-            controller: RegisteredPerNoteController::Pitch,
+            controller: RegisteredPerNoteController::Pitch.into(),
             value: ControlValue::new(0x3C00_0000),
         }),
     );
@@ -555,7 +555,7 @@ fn flex_key_and_chord() {
         [0xD610_0005, 0x5400_0000, 0, 0],
         f(Flex::SetKeySignature(
             FlexAddress::Group,
-            key(5, Some(Letter::D)),
+            key(5, Some(Letter::D.into())),
         )),
     );
     // Four flats is 0xC. Addressed to channel 3: address 0, channel nibble 3.
@@ -563,7 +563,7 @@ fn flex_key_and_chord() {
         [0xD603_0005, 0xC400_0000, 0, 0],
         f(Flex::SetKeySignature(
             FlexAddress::Channel(MidiChannel::new(3).unwrap()),
-            key(-4, Some(Letter::D)),
+            key(-4, Some(Letter::D.into())),
         )),
     );
     // -8 and tonic 0: unknown.
@@ -580,8 +580,8 @@ fn flex_key_and_chord() {
         f(Flex::SetChordName(
             FlexAddress::Group,
             ChordName {
-                tonic_accidental: Accidental::Natural,
-                tonic: Some(Letter::C),
+                tonic_accidental: Accidental::Natural.into(),
+                tonic: Some(Letter::C.into()),
                 chord_type: ChordType::new(0x01).unwrap().into(),
                 alterations: [alt(AlterationKind::Add, 9), none(), none(), none()],
                 bass: ChordBass {
@@ -599,8 +599,8 @@ fn flex_key_and_chord() {
         f(Flex::SetChordName(
             FlexAddress::Group,
             ChordName {
-                tonic_accidental: Accidental::Flat,
-                tonic: Some(Letter::E),
+                tonic_accidental: Accidental::Flat.into(),
+                tonic: Some(Letter::E.into()),
                 chord_type: ChordType::new(0x09).unwrap().into(),
                 alterations: [
                     none(),
@@ -610,8 +610,8 @@ fn flex_key_and_chord() {
                 ],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
-                        accidental: Accidental::Flat,
-                        letter: Letter::B,
+                        accidental: Accidental::Flat.into(),
+                        letter: Letter::B.into(),
                     }),
                     chord_type: ChordType::new(0x01).unwrap().into(),
                     alterations: [alt(AlterationKind::Subtract, 3), none()],
@@ -842,7 +842,7 @@ fn stream_configuration() {
     pin(
         [0xF005_0203, 0, 0, 0],
         Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
-            protocol: Protocol::Midi2,
+            protocol: Protocol::Midi2.into(),
             rx_jr: true,
             tx_jr: true,
         })),
@@ -850,7 +850,7 @@ fn stream_configuration() {
     pin(
         [0xF006_0100, 0, 0, 0],
         Message::Stream(Stream::StreamConfigurationNotification(StreamConfig {
-            protocol: Protocol::Midi1,
+            protocol: Protocol::Midi1.into(),
             rx_jr: false,
             tx_jr: false,
         })),
@@ -858,7 +858,7 @@ fn stream_configuration() {
     pin(
         [0xF005_0201, 0, 0, 0],
         Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
-            protocol: Protocol::Midi2,
+            protocol: Protocol::Midi2.into(),
             rx_jr: false,
             tx_jr: true,
         })),
@@ -872,7 +872,7 @@ fn stream_function_blocks() {
     pin(
         [0xF010_FF03, 0, 0, 0],
         Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::All,
+            block: BlockSelect::All.into(),
             filter: BlockFilter {
                 info: true,
                 name: true,
@@ -882,7 +882,7 @@ fn stream_function_blocks() {
     pin(
         [0xF010_0501, 0, 0, 0],
         Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::One(FunctionBlockId::new(5).unwrap()),
+            block: BlockSelect::One(FunctionBlockId::new(5).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
                 name: false,
@@ -897,9 +897,9 @@ fn stream_function_blocks() {
         Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
             active: true,
             id: FunctionBlockId::new(3).unwrap().into(),
-            direction: BlockDirection::Bidirectional,
+            direction: BlockDirection::Bidirectional.into(),
             ui_hint: UiHint::Both,
-            midi1: Midi1Port::Restricted,
+            midi1: Midi1Port::Restricted.into(),
             first_group: MidiGroup::new(4).unwrap().into(),
             groups_spanned: GroupSpan::new(2).unwrap().into(),
             midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
@@ -911,9 +911,9 @@ fn stream_function_blocks() {
         Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
             active: false,
             id: FunctionBlockId::new(1).unwrap().into(),
-            direction: BlockDirection::Input,
+            direction: BlockDirection::Input.into(),
             ui_hint: UiHint::Unknown,
-            midi1: Midi1Port::Unrestricted,
+            midi1: Midi1Port::Unrestricted.into(),
             first_group: MidiGroup::new(15).unwrap().into(),
             groups_spanned: GroupSpan::new(16).unwrap().into(),
             midi_ci_version: None,
@@ -943,14 +943,14 @@ fn what_the_oracle_found() {
         f(Flex::SetChordName(
             FlexAddress::Group,
             ChordName {
-                tonic_accidental: Accidental::Natural,
-                tonic: Some(Letter::C),
+                tonic_accidental: Accidental::Natural.into(),
+                tonic: Some(Letter::C.into()),
                 chord_type: ChordType::new(0x1B).unwrap().into(),
                 alterations: [none(), none(), none(), none()],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
-                        accidental: Accidental::Natural,
-                        letter: Letter::G,
+                        accidental: Accidental::Natural.into(),
+                        letter: Letter::G.into(),
                     }),
                     chord_type: ChordType::new(0x1B).unwrap().into(),
                     alterations: [none(), none()],
@@ -1031,7 +1031,7 @@ fn registered_per_note_controllers_have_their_appendix_a_numbers() {
                 addr(1, 2),
                 Voice2::RegisteredPerNote {
                     note: NoteNumber::new(60).unwrap(),
-                    controller,
+                    controller: controller.into(),
                     value: ControlValue::new(5),
                 },
             ),

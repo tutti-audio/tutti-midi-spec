@@ -11,7 +11,7 @@
 //! reserved.
 
 use crate::decode::{function_block_info, stream_config};
-use crate::{FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
+use crate::{Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
 
 /// The numbers an operating system holds of a Function Block: the fields of a
 /// Function Block Info Notification (M2-104 §7.1.8), each as the OS keeps it.
@@ -74,6 +74,6 @@ pub fn read_function_block(block: OsFunctionBlock) -> FunctionBlockInfo {
 /// The Protocol the number `raw` an operating system holds reads as: `1` MIDI
 /// 1.0, `2` MIDI 2.0, any other value the reserved raw.
 #[must_use]
-pub fn read_protocol(raw: u8) -> Protocol {
+pub fn read_protocol(raw: u8) -> Field<Protocol> {
     stream_config(0xF006_0000 | (u32::from(raw) << 8)).protocol
 }

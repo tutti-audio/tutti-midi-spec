@@ -9,7 +9,7 @@ use crate::common;
 use proptest::prelude::*;
 use tutti_ump::{
     Address, CCNumber, ControlValue, Message, MidiChannel, MidiGroup, NoteKey, NoteKeyEvent,
-    NoteNumber, NoteVelocity, Protocol, Stream, U7, Ump, Voice1, Voice2,
+    NoteNumber, NoteVelocity, Protocol, U7, Ump, Voice1, Voice2,
 };
 
 const SUSTAIN: u8 = 64;
@@ -109,7 +109,7 @@ proptest! {
         prop_assert!(off.decode().is_ok());
         let protocol = if m2 { Protocol::Midi2 } else { Protocol::Midi1 };
         let address = Address::from_index(usize::from(lane_)).unwrap();
-        let up = Ump::sustain_up(protocol, address).unwrap();
+        let up = Ump::sustain_up(protocol, address);
         prop_assert_eq!(up.note_key_event(), Some(NoteKeyEvent::Sustain { protocol, address, down: false }));
         prop_assert!(up.decode().is_ok());
     }
@@ -131,7 +131,7 @@ proptest! {
         } else {
             Message::Midi1(address, Voice1::control_change(CCNumber::SUSTAIN, U7::new(0).unwrap()))
         };
-        let up = Ump::sustain_up(protocol, address).unwrap();
+        let up = Ump::sustain_up(protocol, address);
         prop_assert_eq!(up, Ump::from(want));
         prop_assert_eq!(up.decode(), Ok(want));
     }
@@ -146,20 +146,6 @@ fn a_key_carries_its_fields() {
         (address, NoteNumber::new(0x45).unwrap())
     );
     assert_eq!(NoteKey::from_index(key.index()), key);
-}
-
-/// A reserved protocol has no channel voice message, so it closes no pedal.
-#[test]
-fn a_reserved_protocol_has_no_pedal() {
-    let a = Address::first(MidiChannel::FIRST);
-    let Ok(Message::Stream(Stream::StreamConfigurationRequest(config))) =
-        Ump([0xF005_0300, 0, 0, 0]).decode()
-    else {
-        panic!("a Stream Configuration Request")
-    };
-    let reserved = config.protocol;
-    assert!(matches!(reserved, Protocol::Reserved(_)));
-    assert_eq!(Ump::sustain_up(reserved, a), None);
 }
 
 /// A table index is group * 16 + channel, and `from_index` inverts it for

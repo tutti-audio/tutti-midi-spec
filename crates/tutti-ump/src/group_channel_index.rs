@@ -14,14 +14,12 @@ impl GroupChannelIndex {
     /// How many lanes there are: two protocols, sixteen Groups, sixteen Channels.
     pub const COUNT: usize = 512;
 
-    /// The lane of `address` in `protocol`, or `None` for a protocol that has
-    /// no channel voice message ([`Protocol::Reserved`]).
+    /// The lane of `address` in `protocol`.
     #[must_use]
-    pub const fn at(protocol: Protocol, address: Address) -> Option<Self> {
+    pub const fn at(protocol: Protocol, address: Address) -> Self {
         match protocol {
-            Protocol::Midi1 => Some(Self(address.index() as u16)),
-            Protocol::Midi2 => Some(Self(256 + address.index() as u16)),
-            Protocol::Reserved(_) => None,
+            Protocol::Midi1 => Self(address.index() as u16),
+            Protocol::Midi2 => Self(256 + address.index() as u16),
         }
     }
 

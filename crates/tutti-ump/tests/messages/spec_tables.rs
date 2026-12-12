@@ -19,7 +19,7 @@ use core::num::NonZeroU8;
 use tutti_ump::FunctionBlockCount;
 use tutti_ump::{
     Accidental, Alteration, AlterationKind, BarAccents, BlockDirection, ChordBass, ChordName,
-    ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress,
+    ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, Field, Flex, FlexAddress,
     FlexTextKind, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter, Message, Metronome,
     Midi1Port, MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump,
     UmpVersion,
@@ -97,19 +97,19 @@ fn accidentals_are_tables_13_and_15() {
         (0xE, Accidental::DoubleFlat),
     ];
     let no_alteration = Alteration {
-        kind: AlterationKind::None,
+        kind: AlterationKind::None.into(),
         degree: U4::new(0).unwrap(),
     };
     let major = ChordType::new(0x01).unwrap();
     let clear = ChordType::new(0x00).unwrap();
-    let chord = |tonic_accidental, pitch| {
+    let chord = |tonic_accidental: Accidental, pitch| {
         Message::Flex(
             MidiGroup::FIRST,
             Flex::SetChordName(
                 FlexAddress::Group,
                 ChordName {
-                    tonic_accidental,
-                    tonic: Some(Letter::C),
+                    tonic_accidental: tonic_accidental.into(),
+                    tonic: Some(Letter::C.into()),
                     chord_type: major.into(),
                     alterations: [no_alteration; 4],
                     bass: ChordBass {
@@ -133,8 +133,8 @@ fn accidentals_are_tables_13_and_15() {
             chord(
                 Accidental::Natural,
                 Some(ChordPitch {
-                    accidental,
-                    letter: Letter::C,
+                    accidental: accidental.into(),
+                    letter: Letter::C.into(),
                 }),
             ),
         );
@@ -145,13 +145,13 @@ fn accidentals_are_tables_13_and_15() {
 // Word 1 is `0xF011_0000 | ui_hint << 4 | midi1 << 2 | direction`.
 #[test]
 fn function_block_fields() {
-    let info = |direction, ui_hint, midi1| {
+    let info = |direction: BlockDirection, ui_hint, midi1: Midi1Port| {
         Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
             active: false,
             id: FunctionBlockId::new(0).unwrap().into(),
-            direction,
+            direction: direction.into(),
             ui_hint,
-            midi1,
+            midi1: midi1.into(),
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
@@ -188,7 +188,7 @@ fn function_block_fields() {
     else {
         panic!()
     };
-    assert!(matches!(zero.direction, BlockDirection::Reserved(r) if r.get() == 0));
+    assert!(matches!(zero.direction, Field::Reserved(r) if r.get() == 0));
     // MIDI 1.0: 0x00 not, 0x01 yes unrestricted, 0x02 yes restricted to
     // 31.25 kbps, 0x03 reserved.
     for (bits, port) in [
@@ -206,7 +206,7 @@ fn function_block_fields() {
     else {
         panic!()
     };
-    assert!(matches!(three.midi1, Midi1Port::Reserved(r) if r.get() == 3));
+    assert!(matches!(three.midi1, Field::Reserved(r) if r.get() == 3));
 }
 
 // §7.1.8, Figure 22: the User Interface Hint is the two bits 5-4 of the first word, so
@@ -244,7 +244,7 @@ fn the_ui_hint_is_the_two_low_bits_masked_reads() {
 fn protocols_are_figures_18_and_19() {
     for (shift, protocol) in [(0x01, Protocol::Midi1), (0x02, Protocol::Midi2)] {
         let config = StreamConfig {
-            protocol,
+            protocol: protocol.into(),
             rx_jr: false,
             tx_jr: false,
         };
@@ -419,7 +419,7 @@ fn jitter_reduction_flags_each_alone() {
         pin(
             [0xF005_0200 | bits, 0, 0, 0],
             Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
-                protocol: Protocol::Midi2,
+                protocol: Protocol::Midi2.into(),
                 rx_jr,
                 tx_jr,
             })),

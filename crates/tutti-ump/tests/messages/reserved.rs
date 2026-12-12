@@ -15,11 +15,10 @@ use tutti_ump::ControlValue;
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, BlockDirection, BlockSelect,
     ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, Flex, FlexAddress, FlexTextKind,
-    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, FunctionBlocks, GroupSpan,
-    KeySignature, Letter, Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity,
-    OsFunctionBlock, Pitch, Protocol, RegisteredPerNoteController, SharpsFlats, Stream,
-    StreamConfig, Sysex8StreamCount, U4, UiHint, Ump, Unknown, Utility, Voice2,
-    read_function_block, read_protocol,
+    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, KeySignature, Letter,
+    Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, OsFunctionBlock, Pitch,
+    Protocol, RegisteredPerNoteController, SharpsFlats, Stream, StreamConfig, Sysex8StreamCount,
+    U4, UiHint, Ump, Unknown, Utility, Voice2, read_function_block, read_protocol,
 };
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
@@ -240,29 +239,11 @@ trait Raw {
     fn raw(&self) -> Option<u8>;
 }
 
-impl Raw for Letter {
+impl<T> Raw for Field<T> {
     fn raw(&self) -> Option<u8> {
         match self {
-            Letter::Reserved(r) => Some(r.get()),
-            _ => None,
-        }
-    }
-}
-
-impl Raw for Accidental {
-    fn raw(&self) -> Option<u8> {
-        match self {
-            Accidental::Reserved(r) => Some(r.get()),
-            _ => None,
-        }
-    }
-}
-
-impl Raw for AlterationKind {
-    fn raw(&self) -> Option<u8> {
-        match self {
-            AlterationKind::Reserved(r) => Some(r.get()),
-            _ => None,
+            Field::Reserved(r) => Some(r.get()),
+            Field::Value(_) => None,
         }
     }
 }
@@ -335,17 +316,20 @@ fn reserved_values_are_kept() {
         else {
             panic!("{controller}")
         };
-        let RegisteredPerNoteController::Reserved(reserved) = read_as else {
+        let Field::Reserved(reserved) = read_as else {
             panic!("{controller} is held as {read_as:?}")
         };
         assert_eq!(u32::from(reserved.get()), controller);
-        assert_eq!(read_as.number(), reserved.get());
+        assert_eq!(read_as.raw(), Some(reserved.get()));
     }
     // Flex Address 2 and 3 are reserved (Table 10).
     let Flex::SetKeySignature(address, key) = flex_of([0xD620_0005, 0x5400_0000, 0, 0]) else {
         panic!()
     };
-    assert_eq!((address.raw(), key.tonic), (Some(2), Some(Letter::D)));
+    assert_eq!(
+        (address.raw(), key.tonic),
+        (Some(2), Some(Letter::D.into()))
+    );
     let Flex::Text { address, kind, .. } = flex_of([0xD630_0101, 0x4800_0000, 0, 0]) else {
         panic!()
     };
@@ -377,11 +361,11 @@ fn reserved_values_are_kept() {
         else {
             panic!("{count}")
         };
-        let FunctionBlocks::Reserved(reserved) = info.function_blocks else {
+        let Field::Reserved(reserved) = info.function_blocks else {
             panic!("{count} is held as {:?}", info.function_blocks)
         };
         assert_eq!(reserved.get(), count);
-        assert_eq!(info.function_blocks.count(), None);
+        assert_eq!(info.function_blocks.value(), None);
         assert!(FunctionBlockCount::new(count).is_none());
     }
     for count in [0u8, 1, 32] {
@@ -391,7 +375,7 @@ fn reserved_values_are_kept() {
             panic!("{count}")
         };
         assert_eq!(
-            info.function_blocks.count().map(FunctionBlockCount::get),
+            info.function_blocks.value().map(FunctionBlockCount::get),
             Some(count)
         );
     }
@@ -402,7 +386,7 @@ fn reserved_values_are_kept() {
         else {
             panic!("{protocol}")
         };
-        let Protocol::Reserved(reserved) = config.protocol else {
+        let Field::Reserved(reserved) = config.protocol else {
             panic!("{:?}", config.protocol)
         };
         assert_eq!(reserved.get(), protocol);
@@ -412,7 +396,7 @@ fn reserved_values_are_kept() {
     for block in [32u8, 0xFE] {
         let words = [0xF010_0003 | u32::from(block) << 8, 0, 0, 0];
         let Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::Reserved(reserved),
+            block: Field::Reserved(reserved),
             ..
         }) = read(words)
         else {
@@ -442,7 +426,7 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
     };
     assert!(!info.active);
     assert_eq!(info.id.value().map(FunctionBlockId::get), Some(5));
-    assert!(matches!(info.direction, BlockDirection::Reserved(r) if r.get() == 0));
+    assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0));
     assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0));
     assert_eq!(
         Ump::from(Message::Stream(Stream::FunctionBlockInfo(info))),
@@ -472,8 +456,8 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
             words
         );
         match check {
-            0 => assert!(matches!(info.direction, BlockDirection::Reserved(r) if r.get() == 0)),
-            1 => assert!(matches!(info.midi1, Midi1Port::Reserved(r) if r.get() == 3)),
+            0 => assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0)),
+            1 => assert!(matches!(info.midi1, Field::Reserved(r) if r.get() == 3)),
             2 => assert!(matches!(info.id, Field::Reserved(r) if r.get() == 0x23)),
             3 => assert!(matches!(info.first_group, Field::Reserved(r) if r.get() == 0x10)),
             4 => assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0)),
@@ -566,6 +550,36 @@ fn a_registered_per_note_controller_number_round_trips() {
     }
 }
 
+/// Each closed table enum names exactly the numbers its table defines and refuses the rest as the
+/// reserved raw, and a name writes the number it was read from.
+#[test]
+fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
+    fn pin<T>(defined: usize)
+    where
+        T: TryFrom<u8, Error = tutti_ump::Reserved> + Copy,
+        u8: From<T>,
+    {
+        let mut named = 0;
+        for n in 0..=255u8 {
+            match T::try_from(n) {
+                Ok(value) => {
+                    named += 1;
+                    assert_eq!(u8::from(value), n);
+                }
+                Err(reserved) => assert_eq!(reserved.get(), n),
+            }
+        }
+        assert_eq!(named, defined);
+    }
+    pin::<Protocol>(2);
+    pin::<BlockDirection>(3);
+    pin::<Midi1Port>(3);
+    pin::<BlockSelect>(33);
+    pin::<Letter>(7);
+    pin::<Accidental>(5);
+    pin::<AlterationKind>(5);
+}
+
 /// Every message a caller can construct encodes a value its table defines: the
 /// defined variants of every enum that can also hold a reserved value (which
 /// only the decoder builds, see `Reserved`) encode to packets that read back as
@@ -608,14 +622,14 @@ fn a_constructed_message_encodes_no_reserved_value() {
             address,
             Voice2::RegisteredPerNote {
                 note: NoteNumber::new(60).unwrap(),
-                controller,
+                controller: controller.into(),
                 value: ControlValue::new(7),
             },
         ));
     }
     assert_eq!(named, 23, "Table 22 names 23 controllers");
     let none = Alteration {
-        kind: AlterationKind::None,
+        kind: AlterationKind::None.into(),
         degree: U4::new(0).unwrap(),
     };
     let flex = |f| Message::Flex(g(6), f);
@@ -638,7 +652,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(-3),
-                    tonic,
+                    tonic: tonic.map(Field::Value),
                 },
             )));
         }
@@ -662,12 +676,12 @@ fn a_constructed_message_encodes_no_reserved_value() {
             round_trip(flex(Flex::SetChordName(
                 FlexAddress::Group,
                 ChordName {
-                    tonic_accidental,
-                    tonic: Some(Letter::C),
+                    tonic_accidental: tonic_accidental.into(),
+                    tonic: Some(Letter::C.into()),
                     chord_type: ChordType::new(1).unwrap().into(),
                     alterations: [
                         Alteration {
-                            kind,
+                            kind: kind.into(),
                             degree: U4::new(3).unwrap(),
                         },
                         none,
@@ -676,8 +690,8 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     ],
                     bass: ChordBass {
                         pitch: Some(ChordPitch {
-                            accidental: tonic_accidental,
-                            letter: Letter::G,
+                            accidental: tonic_accidental.into(),
+                            letter: Letter::G.into(),
                         }),
                         chord_type: ChordType::new(0).unwrap().into(),
                         alterations: [none; 2],
@@ -700,9 +714,9 @@ fn a_constructed_message_encodes_no_reserved_value() {
                 FunctionBlockInfo {
                     active: true,
                     id: FunctionBlockId::new(3).unwrap().into(),
-                    direction,
+                    direction: direction.into(),
                     ui_hint: UiHint::Both,
-                    midi1,
+                    midi1: midi1.into(),
                     first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
                     midi_ci_version: None,
@@ -714,7 +728,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
     for protocol in [Protocol::Midi1, Protocol::Midi2] {
         round_trip(Message::Stream(Stream::StreamConfigurationRequest(
             StreamConfig {
-                protocol,
+                protocol: protocol.into(),
                 rx_jr: true,
                 tx_jr: false,
             },
@@ -818,31 +832,28 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 127));
     assert!(matches!(
         read(|b| b.direction = 255).direction,
-        BlockDirection::Reserved(r) if r.get() == 0
+        Field::Reserved(r) if r.get() == 0
     ));
     assert!(matches!(
         read(|b| b.midi1 = 255).midi1,
-        Midi1Port::Reserved(r) if r.get() == 3
+        Field::Reserved(r) if r.get() == 3
     ));
     assert!(matches!(
         read(|b| b.direction = 4).direction,
-        BlockDirection::Reserved(_)
+        Field::Reserved(_)
     ));
-    assert!(matches!(
-        read(|b| b.midi1 = 4).midi1,
-        Midi1Port::Reserved(_)
-    ));
+    assert!(matches!(read(|b| b.midi1 = 4).midi1, Field::Reserved(_)));
     assert_eq!(
         read(|b| b.midi1 = 4).direction,
-        BlockDirection::Bidirectional
+        BlockDirection::Bidirectional.into()
     );
     for raw in 0..=u8::MAX {
         assert_eq!(
-            matches!(read_protocol(raw), Protocol::Reserved(_)),
+            matches!(read_protocol(raw), Field::Reserved(_)),
             !matches!(raw, 1 | 2),
             "{raw}"
         );
     }
-    assert_eq!(read_protocol(1), Protocol::Midi1);
-    assert!(matches!(read_protocol(0), Protocol::Reserved(r) if r.get() == 0));
+    assert_eq!(read_protocol(1), Protocol::Midi1.into());
+    assert!(matches!(read_protocol(0), Field::Reserved(r) if r.get() == 0));
 }
