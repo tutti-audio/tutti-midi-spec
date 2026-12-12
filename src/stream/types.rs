@@ -328,7 +328,7 @@ impl UiHint {
     /// The hint the two low bits of `raw` name (`0` unknown, `1` receiver, `2` sender, `3`
     /// both): the wire carries two bits, so the bits above them are not part of it.
     #[must_use]
-    pub const fn masked(raw: u32) -> Self {
+    pub(crate) const fn masked(raw: u32) -> Self {
         match raw & 0x3 {
             0 => Self::Unknown,
             1 => Self::Receiver,

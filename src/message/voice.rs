@@ -220,7 +220,7 @@ impl PerNoteManagement {
     /// The management a message with these flags asks for, or `None` for D=0
     /// and S=0, which has no defined function.
     #[must_use]
-    pub const fn from_flags(detach: bool, reset: bool) -> Option<Self> {
+    pub(crate) const fn from_flags(detach: bool, reset: bool) -> Option<Self> {
         match (detach, reset) {
             (true, false) => Some(Self::Detach),
             (false, true) => Some(Self::Reset),

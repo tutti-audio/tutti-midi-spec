@@ -446,15 +446,29 @@ fn midi2_per_note_and_controllers() {
 fn a_per_note_management_with_neither_flag_is_not_a_message() {
     let words = Ump([0x41F2_3C00, 0, 0, 0]);
     assert_eq!(words.decode(), Err(Unknown(words)));
-    assert_eq!(PerNoteManagement::from_flags(false, false), None);
-    for management in [
-        PerNoteManagement::Detach,
-        PerNoteManagement::Reset,
-        PerNoteManagement::DetachAndReset,
+}
+
+// M2-104 section 7.4.5: the D flag is bit 1 and the S flag bit 0 of the first word's low byte.
+#[test]
+fn a_per_note_management_is_read_from_its_d_and_s_flags() {
+    for (flags, management) in [
+        (0b10, PerNoteManagement::Detach),
+        (0b01, PerNoteManagement::Reset),
+        (0b11, PerNoteManagement::DetachAndReset),
     ] {
+        let Ok(Message::Midi2(
+            _,
+            Voice2::PerNoteManagement {
+                management: read, ..
+            },
+        )) = Ump([0x41F2_3C00 | flags, 0, 0, 0]).decode()
+        else {
+            panic!()
+        };
+        assert_eq!(read, management);
         assert_eq!(
-            PerNoteManagement::from_flags(management.detaches(), management.resets()),
-            Some(management)
+            (management.detaches(), management.resets()),
+            (flags & 0b10 != 0, flags & 0b01 != 0)
         );
     }
 }

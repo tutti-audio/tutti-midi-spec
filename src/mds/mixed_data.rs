@@ -333,17 +333,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                 self.begin(i, group, &h)
             }
             Slot::Assembling(open) => {
-                let in_order = open.umps == 0
-                    && matches!(h.chunk, Some(n) if n.get() == open.chunk.wrapping_add(1));
+                let in_order = h
+                    .chunk
+                    .filter(|n| open.umps == 0 && n.get() == open.chunk.wrapping_add(1));
                 let past_end = matches!(
                     (h.chunks, h.chunk),
                     (Some(total), Some(n)) if n > total
                 );
-                if in_order && !past_end {
-                    self.accept(i, group, &h, open)
-                } else {
-                    self.discard(i, group, &h, true);
-                    Step::Held
+                match in_order {
+                    Some(n) if !past_end => self.accept(i, group, &h, open, n),
+                    _ => {
+                        self.discard(i, group, &h, true);
+                        Step::Held
+                    }
                 }
             }
         }
@@ -359,20 +361,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             data_left: 0,
             ends: false,
         };
-        self.accept(i, group, h, open)
+        self.accept(i, group, h, open, NonZeroU16::MIN)
     }
 
-    /// Chunk `h` follows `open`'s: take its header in.
+    /// Chunk `h`, numbered `n`, follows `open`'s: take its header in.
     fn accept(
         &mut self,
         i: usize,
         group: MidiGroup,
         h: &MixedDataHeader,
         mut open: Open,
+        n: NonZeroU16,
     ) -> Step<MixedDataSet<'_>> {
-        let Some(n) = h.chunk else {
-            unreachable!("chunk 0 is never accepted")
-        };
         open.chunk = n.get();
         open.umps = h.chunk_size.payload_umps();
         open.data_left = h.chunk_size.data_len();
