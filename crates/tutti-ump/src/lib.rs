@@ -181,7 +181,7 @@ pub use message::{
     SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8Packet, SysexStatus, System,
     UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
-pub use messages::{Join, PacketSpan, Spans, spans, spans_joined};
+pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;
 pub use midi_group::MidiGroup;
 pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};

@@ -251,49 +251,16 @@ impl Run {
     }
 }
 
-/// The packets of one message of a batch: what a cut keeps together.
-#[derive(Debug, PartialEq, Eq)]
-pub struct PacketSpan<'a, T>(&'a [T]);
-
-impl<T> Clone for PacketSpan<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T> Copy for PacketSpan<'_, T> {}
-
-impl<'a, T> PacketSpan<'a, T> {
-    /// The packets, at least one.
-    #[must_use]
-    pub const fn packets(self) -> &'a [T] {
-        self.0
-    }
-
-    /// How many packets.
-    #[must_use]
-    pub const fn len(self) -> usize {
-        self.0.len()
-    }
-
-    /// Never: a span has at least one packet.
-    #[must_use]
-    pub const fn is_empty(self) -> bool {
-        self.0.is_empty()
-    }
-}
-
-/// The messages of `items`, in order, each a [`PacketSpan`] of its packets. `ump`
-/// reads the packet an item carries. A message of several packets whose last
-/// the batch never reaches ends where the batch does.
+/// The messages of `items`, in order, each the nonempty slice of its packets: what a cut keeps
+/// together. `ump` reads the packet an item carries, and `join` says whether an item goes with the
+/// one before it ([`Join`]); `|_| Join::Alone` for items that never do. A message of several
+/// packets whose last the batch never reaches ends where the batch does.
 ///
-///
-/// A message holds at most 8 runs open at once (interleaved SysEx8 streams,
-/// runs on other Groups); a ninth simultaneous opener ends the message before
-/// it.
+/// A message holds at most 8 runs open at once (interleaved SysEx8 streams, runs on other
+/// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Message, Sysex7Packet, SysexStatus, Ump, spans};
+/// use tutti_ump::{Join, Message, Sysex7Packet, SysexStatus, Ump, spans};
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::Sysex7(
@@ -306,48 +273,26 @@ impl<'a, T> PacketSpan<'a, T> {
 ///     packet(SysexStatus::End, &[7]),
 ///     packet(SysexStatus::Complete, &[8]),
 /// ];
-/// let lens: Vec<_> = spans(&batch, |ump| *ump).map(|span| span.len()).collect();
+/// let lens: Vec<_> = spans(&batch, |ump| *ump, |_| Join::Alone)
+///     .map(<[Ump]>::len)
+///     .collect();
 /// assert_eq!(lens, [2, 1]);
 /// ```
-pub fn spans<T, F: Fn(&T) -> Ump>(items: &[T], ump: F) -> Spans<'_, T, F, fn(&T) -> Join> {
-    spans_joined(items, ump, |_| Join::Alone)
-}
-
-/// [`spans`] for items that say whether they go with the one before them
-/// ([`Join`]): `join` reads it. The same limit of 8 simultaneously open runs
-/// holds: a ninth opener ends the message before it.
-pub fn spans_joined<T, F: Fn(&T) -> Ump, J: Fn(&T) -> Join>(
+pub fn spans<T>(
     items: &[T],
-    ump: F,
-    join: J,
-) -> Spans<'_, T, F, J> {
-    Spans {
-        rest: items,
-        ump,
-        join,
-    }
-}
-
-/// The iterator of [`spans`].
-#[derive(Clone, Debug)]
-pub struct Spans<'a, T, F, J> {
-    rest: &'a [T],
-    ump: F,
-    join: J,
-}
-
-impl<'a, T, F: Fn(&T) -> Ump, J: Fn(&T) -> Join> Iterator for Spans<'a, T, F, J> {
-    type Item = PacketSpan<'a, T>;
-
-    fn next(&mut self) -> Option<PacketSpan<'a, T>> {
-        let len = message_len(self.rest, &self.ump, &self.join);
+    ump: impl Fn(&T) -> Ump + Clone,
+    join: impl Fn(&T) -> Join + Clone,
+) -> impl Iterator<Item = &[T]> + Clone {
+    let mut rest = items;
+    core::iter::from_fn(move || {
+        let len = message_len(rest, &ump, &join);
         if len == 0 {
             return None;
         }
-        let (message, rest) = self.rest.split_at(len);
-        self.rest = rest;
-        Some(PacketSpan(message))
-    }
+        let (message, tail) = rest.split_at(len);
+        rest = tail;
+        Some(message)
+    })
 }
 
 #[cfg(test)]
@@ -383,7 +328,9 @@ mod tests {
     }
 
     fn lens(batch: &[Ump]) -> Vec<usize> {
-        spans(batch, |ump| *ump).map(PacketSpan::len).collect()
+        spans(batch, |ump| *ump, |_| Join::Alone)
+            .map(<[Ump]>::len)
+            .collect()
     }
 
     #[test]
@@ -407,8 +354,8 @@ mod tests {
             (note(), Join::ToPrevious),
             (note(), Join::Alone),
         ];
-        let lens: Vec<_> = spans_joined(&batch, |p| p.0, |p| p.1)
-            .map(PacketSpan::len)
+        let lens: Vec<_> = spans(&batch, |p| p.0, |p| p.1)
+            .map(<[(Ump, Join)]>::len)
             .collect();
         assert_eq!(lens, [3, 1]);
     }
@@ -451,6 +398,17 @@ mod tests {
         assert_eq!(lens(&batch), [4, 1]);
         let one_left_open = [sysex8(Start, 1), sysex8(Start, 2), sysex8(End, 2)];
         assert_eq!(lens(&one_left_open), [3], "the batch ends inside stream 1");
+    }
+
+    #[test]
+    fn the_spans_iterator_clones_at_its_place() {
+        use SysexStatus::{End, Start};
+        let batch = [sysex7(Start), sysex7(End), note()];
+        let mut spans = spans(&batch, |ump| *ump, |_| Join::Alone);
+        assert_eq!(spans.next().map(<[Ump]>::len), Some(2));
+        let rest = spans.clone();
+        assert_eq!(spans.map(<[Ump]>::len).collect::<Vec<_>>(), [1]);
+        assert_eq!(rest.map(<[Ump]>::len).collect::<Vec<_>>(), [1]);
     }
 
     #[test]
