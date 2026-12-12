@@ -7,7 +7,7 @@
 
 mod translation;
 
-pub use translation::{ExtremeValues, NoMidi1FormError};
+pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
 
 use core::iter::FusedIterator;
 use core::slice;

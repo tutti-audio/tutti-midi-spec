@@ -4,15 +4,18 @@
 
 use crate::field::scale;
 use crate::midi1::Midi1Bytes;
-use crate::{Attribute, BendValue, ControlValue, Message, NoteVelocity, U7, U14, Voice1, Voice2};
+use crate::{
+    Attribute, BendValue, ControlValue, ControllerNumber, Message, NoteVelocity, U7, U14, Voice1,
+    Voice2,
+};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
 /// Appendix D.3.1).
 const NOTE_ON_ZERO_RELEASE: NoteVelocity = NoteVelocity::new(0x8000);
 
-/// Why a MIDI 2.0 channel voice message has no single MIDI 1.0 message
-/// (the refusal of [`ExtremeValues::translate`]): the kind of message, as M2-104
-/// Appendix D.2 groups them.
+/// Why a message has no single MIDI 1.0 message (the refusal of [`ExtremeValues::translate`]
+/// and [`Message::to_midi1_bytes`]): the kind of message, as M2-104 Appendix D.2 groups the
+/// MIDI 2.0 channel voice messages, then the other message types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NoMidi1FormError {
@@ -28,7 +31,37 @@ pub enum NoMidi1FormError {
     /// Per-Note Management: MIDI 1.0 has no per-note state to manage.
     #[error("per-note management has no MIDI 1.0 message")]
     PerNoteManagement,
+    /// A Utility message: outside the UMP Format it is not used with MIDI 1.0
+    /// (D.2.9).
+    #[error("a Utility message has no MIDI 1.0 message")]
+    Utility,
+    /// A System Exclusive 7 packet: MIDI 1.0 sends a whole message between
+    /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::frame) writes.
+    #[error("a System Exclusive 7 packet is part of a message that frame writes")]
+    Sysex7,
+    /// A System Exclusive 8 or Mixed Data Set packet (D.2.9).
+    #[error("a System Exclusive 8 or Mixed Data Set packet has no MIDI 1.0 message")]
+    Data128,
+    /// A Flex Data message: MIDI 1.0 has no equivalent.
+    #[error("a Flex Data message has no MIDI 1.0 message")]
+    Flex,
+    /// A UMP Stream message: the endpoint's own conversation, not a MIDI 1.0
+    /// message.
+    #[error("a UMP Stream message has no MIDI 1.0 message")]
+    Stream,
 }
+
+/// Why a MIDI 1.0 voice message has no MIDI 2.0 message by itself: a Control Change
+/// a MIDI 2.0 Protocol receiver ignores (M2-104 section 7.4.6, which
+/// [`ControllerNumber::is_ignored_in_midi2`] names), because Bank Select, Data Entry and the
+/// RPN and NRPN selects are carried by the Program Change, Registered Controller and Assignable
+/// Controller messages, which only a translator that sees the run of Control Changes can
+/// assemble (M2-115 section 4).
+///
+/// The error is the refused controller, so a stateful translator can take the Control Change on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("Control Change {} is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
+pub struct IgnoredInMidi2Error(pub ControllerNumber);
 
 /// How a value that translates to the smallest or largest MIDI 1.0 value is
 /// translated (M2-104 D.1.5): some devices give those two values a meaning of
@@ -174,12 +207,28 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// The MIDI 2.0 message that means what the MIDI 1.0 `voice` means (M2-104
 /// Appendix D.3, M2-115 section 3). The caller keeps the [`Address`](crate::Address) unchanged.
 ///
-/// Control Changes that would need RPN or Bank Select assembly convert by value
-/// as plain Control Changes, and a Program Change has no bank.
-impl From<Voice1> for Voice2 {
+/// A Note On at velocity 0 is the Note Off at release velocity `0x8000` (D.3.1). A Program Change
+/// has no bank. A Control Change that a MIDI 2.0 Protocol receiver ignores
+/// ([`ControllerNumber::is_ignored_in_midi2`]: Bank Select, Data Entry, the RPN and NRPN
+/// selects) is refused with [`IgnoredInMidi2Error`], never converted as a plain Control Change:
+/// the run of them is a Program Change bank or a Registered or Assignable Controller, which a
+/// stateful translator builds.
+///
+/// ```
+/// use tutti_ump::midi1::IgnoredInMidi2Error;
+/// use tutti_ump::{ControllerNumber, U7, Voice1, Voice2};
+///
+/// let volume = Voice1::control_change(ControllerNumber::VOLUME, U7::new(64).unwrap());
+/// assert!(Voice2::try_from(volume).is_ok());
+/// let bank = Voice1::control_change(ControllerNumber::BANK_SELECT, U7::new(3).unwrap());
+/// assert_eq!(Voice2::try_from(bank), Err(IgnoredInMidi2Error(ControllerNumber::BANK_SELECT)));
+/// ```
+impl TryFrom<Voice1> for Voice2 {
+    type Error = IgnoredInMidi2Error;
+
     #[inline]
-    fn from(voice: Voice1) -> Self {
-        match voice {
+    fn try_from(voice: Voice1) -> Result<Self, IgnoredInMidi2Error> {
+        Ok(match voice {
             Voice1::NoteOn { note, velocity } if velocity.get() == 0 => Self::NoteOff {
                 note,
                 velocity: NOTE_ON_ZERO_RELEASE,
@@ -199,6 +248,9 @@ impl From<Voice1> for Voice2 {
                 note,
                 value: ControlValue::from(pressure),
             },
+            Voice1::ControlChange { controller, .. } if controller.is_ignored_in_midi2() => {
+                return Err(IgnoredInMidi2Error(controller));
+            }
             Voice1::ControlChange { controller, value } => Self::ControlChange {
                 controller,
                 value: ControlValue::from(value),
@@ -211,23 +263,28 @@ impl From<Voice1> for Voice2 {
                 Self::ChannelPressure(ControlValue::from(pressure))
             }
             Voice1::PitchBend(bend) => Self::PitchBend(BendValue::from(bend)),
-        }
+        })
     }
 }
 
 impl Message {
     /// This message as MIDI 2.0 when it is a MIDI 1.0 channel voice message
-    /// (`Voice2::from`, address kept); every other message as it came.
+    /// (`Voice2::try_from`, address kept); every other message as it came.
     ///
-    /// Stateless: a MIDI 1.0 RPN run becomes plain Control Changes. An edge
-    /// that can see a whole stream runs a MIDI 2.0 translator instead.
+    /// Stateless: a Control Change that is part of a Bank Select, Data Entry or RPN
+    /// or NRPN run is refused, because only a translator that sees the whole run can
+    /// make its MIDI 2.0 message.
+    ///
+    /// # Errors
+    ///
+    /// [`IgnoredInMidi2Error`] for a Control Change a MIDI 2.0 Protocol receiver
+    /// ignores.
     #[inline]
-    #[must_use]
-    pub fn to_midi2(self) -> Self {
-        match self {
-            Self::Midi1(address, voice) => Self::Midi2(address, voice.into()),
+    pub fn to_midi2(self) -> Result<Self, IgnoredInMidi2Error> {
+        Ok(match self {
+            Self::Midi1(address, voice) => Self::Midi2(address, voice.try_into()?),
             other => other,
-        }
+        })
     }
 
     /// The MIDI 1.0 messages this message stands for, as the bytes of the wire,
@@ -244,9 +301,13 @@ impl Message {
     ///   values.
     /// - A message with no MIDI 1.0 form (a per-note, registered or assignable
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
-    ///   Flex and Stream message) is none: a SysEx7 payload goes out through
+    ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
     ///   [`frame`](crate::midi1::frame), and a stream that must keep Registered and
     ///   Assignable Controllers needs a stateful translator.
+    ///
+    /// # Errors
+    ///
+    /// [`NoMidi1FormError`], naming the kind of message that has no MIDI 1.0 form.
     ///
     /// ```
     /// use tutti_ump::{Address, Bank, Message, MidiChannel, MidiGroup, U7, Voice2};
@@ -256,11 +317,12 @@ impl Message {
     /// let program = Voice2::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, program)
     ///     .to_midi1_bytes()
+    ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
     /// assert_eq!(sent, [vec![0xB5, 0, 3], vec![0xB5, 32, 4], vec![0xC5, 9]]);
     /// ```
-    pub fn to_midi1_bytes(self) -> impl Iterator<Item = Midi1Bytes> {
+    pub fn to_midi1_bytes(self) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
         let none = None;
         let slots = match self {
             Self::Midi1(..) | Self::System(..) => [self.midi1_bytes(), none, none],
@@ -276,19 +338,20 @@ impl Message {
                 [Some(msb), Some(lsb), Some(program)]
             }
             Self::Midi2(address, voice) => [
-                ExtremeValues::Scaled
-                    .translate(voice)
-                    .ok()
-                    .map(|voice| voice.bytes(address.channel)),
+                Some(
+                    ExtremeValues::Scaled
+                        .translate(voice)?
+                        .bytes(address.channel),
+                ),
                 none,
                 none,
             ],
-            Self::Utility(_)
-            | Self::Sysex7(..)
-            | Self::Data128(..)
-            | Self::Flex(..)
-            | Self::Stream(_) => [none; 3],
+            Self::Utility(_) => return Err(NoMidi1FormError::Utility),
+            Self::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
+            Self::Data128(..) => return Err(NoMidi1FormError::Data128),
+            Self::Flex(..) => return Err(NoMidi1FormError::Flex),
+            Self::Stream(_) => return Err(NoMidi1FormError::Stream),
         };
-        slots.into_iter().flatten()
+        Ok(slots.into_iter().flatten())
     }
 }

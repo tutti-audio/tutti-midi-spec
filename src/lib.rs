@@ -78,7 +78,7 @@
 //! data under type 0, bank bytes under a clear Bank Valid bit, and a chord bass
 //! accidental under bass note 0, which is -8). A MIDI 1.0 Note On at velocity
 //! 0 is a Note On here: decoding never translates. Reading it as a Note Off, and
-//! scaling between the two protocols, is `Voice2::from(voice1)`,
+//! scaling between the two protocols, is `Voice2::try_from(voice1)`,
 //! [`midi1::ExtremeValues::translate`] and [`Message::to_midi2`].
 //!
 //! # Messages are values
