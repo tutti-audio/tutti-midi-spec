@@ -6,11 +6,11 @@ use alloc::vec::Vec;
 use tutti_ump::Rpn;
 use tutti_ump::{MidiChannel, MidiGroup, Ump};
 
-use crate::{ChannelResponse, Mcm, MemberCount, MpeLayout, MpeZone, PitchBendSensitivity};
+use crate::{Mcm, MemberCount, MpeLayout, MpeZone, PitchBendSensitivity};
 
 /// One MPE 1.1 zone (RP-053 / M1-100): a side, which fixes the master at
 /// channel 1 or 16 and the way the members count, a bend range for the master
-/// and one for the members, a member count and a response. It is what an MPE
+/// and one for the members, and a member count. It is what an MPE
 /// Configuration Message declares ([`Mpe11Zones::configuration`], [`Mcm`]).
 ///
 /// The MIDI-CI MPE Profile's zone (M2-120) has no Configuration Message.
@@ -21,12 +21,11 @@ pub struct Mpe11Zone {
     member_count: MemberCount,
     master: PitchBendSensitivity,
     member: PitchBendSensitivity,
-    response: ChannelResponse,
 }
 
 impl Mpe11Zone {
     /// A zone on `side` of `member_count` members, its master channel's bend
-    /// range `master` and its members' `member`, with a polyphonic response.
+    /// range `master` and its members' `member`.
     /// A receiver of an MPE Configuration Message resets the ranges to
     /// [`PitchBendSensitivity::MPE_MASTER_DEFAULT`] and
     /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`].
@@ -44,7 +43,6 @@ impl Mpe11Zone {
             member_count,
             master,
             member,
-            response: ChannelResponse::Polyphonic,
         }
     }
 
@@ -121,23 +119,6 @@ impl Mpe11Zone {
         } else {
             self.member
         }
-    }
-
-    /// The mode the members start in: MPE 1.1's MIDI Mode 3 (polyphonic) or
-    /// Mode 4 (M1-100 section 2.2.4.3). A Mono Mode On or Poly Mode On from
-    /// the wire changes it.
-    #[inline]
-    #[must_use]
-    pub const fn response(&self) -> ChannelResponse {
-        self.response
-    }
-
-    /// The zone with `response` as the mode its members start in
-    /// ([`response`](Self::response)).
-    #[must_use]
-    pub const fn channel_response(mut self, response: ChannelResponse) -> Self {
-        self.response = response;
-        self
     }
 
     /// The zone without the member channels `claimed` takes, or `None` when it keeps none
@@ -253,7 +234,7 @@ impl Mpe11Zones {
             MpeZone::Lower => self.upper,
             MpeZone::Upper => self.lower,
         };
-        if other.is_some_and(|held| held.layout().span().overlaps(zone.layout().span())) {
+        if other.is_some_and(|held| held.layout().overlaps(&zone.layout())) {
             return None;
         }
         Some(match zone.side() {
@@ -273,12 +254,12 @@ impl Mpe11Zones {
     ///
     /// [`Mcm::Configure`] sets the zone of its side to that many Member Channels, with the
     /// default bend ranges ([`PitchBendSensitivity::MPE_MASTER_DEFAULT`],
-    /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`]) and a polyphonic response, and the
+    /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`]) and the
     /// channels it claims come off the other zone, from the end that meets it ("the most
     /// recent message shall take precedence (those MIDI Channels are reassigned to the newer
     /// Zone)"). A zone left with no Member Channels is deactivated ("If this results in a
     /// Zone having no Member Channels, that Zone shall be deactivated"), and one that keeps
-    /// some keeps its ranges and response. [`Mcm::Disable`] takes its zone out. `None` when
+    /// some keeps its ranges. [`Mcm::Disable`] takes its zone out. `None` when
     /// no zone is left, which deactivates MPE Mode.
     ///
     /// [`with`](Self::with) and the `TryFrom<Vec<Mpe11Zone>>` conversion refuse overlapping
@@ -317,7 +298,7 @@ impl Mpe11Zones {
     /// zone `want` has with Member Channels `had` has not, the lower zone's
     /// first. A zone that goes is turned off before another one is configured,
     /// so a zone that takes its channels never overlaps it. A zone that stays as
-    /// it is, whatever its ranges and response, is no message, since the
+    /// it is, whatever its ranges, is no message, since the
     /// message has neither.
     ///
     /// The message is a MIDI 2.0 Registered Controller (RPN), address

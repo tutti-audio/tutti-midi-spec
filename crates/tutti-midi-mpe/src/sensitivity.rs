@@ -38,10 +38,6 @@ impl PitchBendSensitivity {
     /// (MPE spec RP-053, M1-100 section 2.2.5).
     pub const MPE_MEMBER_DEFAULT: Self = Self::of_semitones(48);
 
-    /// The bend range a MIDI-CI MPE Profile zone starts at, for its Manager
-    /// and every Member: 48 semitones (M2-120 section 3.5).
-    pub const MPE_PROFILE_DEFAULT: Self = Self::of_semitones(48);
-
     /// A whole-semitone sensitivity (the common MPE case, e.g. 48). A seven-bit
     /// count, not `Semitones`: this is an exact integer count, and 7 integer bits is
     /// every count the word holds.

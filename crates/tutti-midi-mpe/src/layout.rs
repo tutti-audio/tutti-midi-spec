@@ -3,8 +3,6 @@
 use tutti_ump::MidiChannel;
 use tutti_units::Unit;
 
-use crate::{MpeChannels, MpeZoneSpan};
-
 /// Which of the two RP-053 zones an MPE 1.1 configuration describes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -154,17 +152,6 @@ impl MpeLayout {
         self.member_count
     }
 
-    /// How many channels the zone has, the master and its members.
-    ///
-    /// # Panics
-    ///
-    /// Never: a zone has at most 15 members, so the count is at most 16.
-    #[inline]
-    #[must_use]
-    pub const fn channel_count(&self) -> MpeChannels {
-        MpeChannels::new(self.member_count.get() + 1).unwrap()
-    }
-
     /// The lowest member channel: the first of
     /// [`member_channels`](Self::member_channels). A zone has at least one
     /// member, so it always exists.
@@ -200,15 +187,22 @@ impl MpeLayout {
     #[inline]
     #[must_use]
     pub fn handles_channel(&self, channel: MidiChannel) -> bool {
-        self.span().contains(channel)
+        let (lowest, end) = self.bounds();
+        (lowest..end).contains(&channel.get())
     }
 
-    /// The channels the zone occupies, master included, as a span from its
-    /// lowest channel.
-    pub(crate) fn span(&self) -> MpeZoneSpan {
-        let lowest = MidiChannel::masked(self.master.get().min(self.first_member.get()));
-        // `new` keeps the zone's last channel by 16.
-        MpeZoneSpan::new(lowest, self.channel_count()).expect("a zone ends by channel 16")
+    /// Whether the two layouts share a channel.
+    #[must_use]
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let (lowest, end) = self.bounds();
+        let (other_lowest, other_end) = other.bounds();
+        lowest < other_end && other_lowest < end
+    }
+
+    /// The lowest channel the zone occupies and the number above its highest.
+    fn bounds(&self) -> (u8, u8) {
+        let lowest = self.master.get().min(self.first_member.get());
+        (lowest, lowest + self.member_count.get() + 1)
     }
 }
 

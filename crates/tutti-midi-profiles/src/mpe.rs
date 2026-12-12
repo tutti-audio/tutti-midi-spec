@@ -5,12 +5,18 @@
 //! The MPE 1.1 zone layout, the Configuration Message and the bend ranges are
 //! `tutti-midi-mpe`'s.
 
+mod channels;
 mod expression;
 mod profile;
 mod profile_zone;
+mod response;
 mod span;
+mod zone_span;
 
+pub use channels::MpeChannels;
 pub use expression::MpeExpression;
 pub use profile::{ControllerSupport, MpeFeatures, PitchBendSupport};
 pub use profile_zone::{ProfileZone, ProfileZoneError, ProfileZones};
+pub use response::ChannelResponse;
 pub use span::{MpeOverlapError, MpeZoneSet};
+pub use zone_span::MpeZoneSpan;

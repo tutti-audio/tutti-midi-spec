@@ -11,9 +11,8 @@
 //! refuses what RP-053 does at its constructor, and a persisted one is read
 //! back through the same check.
 //!
-//! A zone of either kind, MPE 1.1 or a MIDI-CI MPE Profile one (M2-120), hands out the
-//! [`MpeLayout`] of its channels, and shares its [`MpeChannels`], [`MpeZoneSpan`] and
-//! [`ChannelResponse`]; the Profile zone itself is `tutti-midi-profiles`'.
+//! The MIDI-CI MPE Profile (M2-120) has its own zones, channel counts and Channel Response:
+//! they are `tutti-midi-profiles`'.
 //!
 //! These are values: the state that drives a zone from incoming MIDI (which
 //! member channel holds which note) belongs to the receiver.
@@ -28,20 +27,14 @@
 
 extern crate alloc;
 
-mod channels;
 mod layout;
 mod mcm;
 mod mpe11;
-mod response;
 mod sensitivity;
-mod span;
 #[cfg(test)]
 mod testing;
 
-pub use channels::MpeChannels;
 pub use layout::{MemberCount, MpeLayout, MpeLayoutError, MpeZone};
 pub use mcm::{Mcm, McmError};
 pub use mpe11::{Mpe11Zone, Mpe11Zones, MpeMode, MpeZonesError};
-pub use response::ChannelResponse;
 pub use sensitivity::PitchBendSensitivity;
-pub use span::MpeZoneSpan;

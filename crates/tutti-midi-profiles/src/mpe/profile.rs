@@ -54,7 +54,7 @@ pub enum PitchBendSupport {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MpeFeatures {
     /// Whether the receiver responds to the Channel Response Type
-    /// Notification ([`ChannelResponse`](tutti_midi_mpe::ChannelResponse)).
+    /// Notification ([`ChannelResponse`](crate::ChannelResponse)).
     pub channel_response_notification: bool,
     /// Pitch Bend.
     pub pitch_bend: PitchBendSupport,

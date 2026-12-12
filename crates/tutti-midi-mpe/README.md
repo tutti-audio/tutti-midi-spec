@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/tutti-midi-mpe/badge.svg)](https://docs.rs/tutti-midi-mpe)
 [![license](https://img.shields.io/crates/l/tutti-midi-mpe.svg)](#license)
 
-MIDI Polyphonic Expression over `tutti-ump`: the MPE 1.1 zone layout (RP-053, MIDI Manufacturers Association M1-100), the MPE Configuration Message that declares a zone (RPN 6), the master and member pitch bend sensitivity (`PitchBendSensitivity`, RPN 0/0 and 0/7) and the channel layout that MPE 1.1 zones and the MIDI-CI MPE Profile's zones share. The MIDI-CI MPE Profile itself (M2-120) is `tutti-midi-profiles`'.
+MIDI Polyphonic Expression over `tutti-ump`: the MPE 1.1 zone layout (RP-053, MIDI Manufacturers Association M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the manager and member pitch bend sensitivity (`PitchBendSensitivity`, RPN 0/0 and 0/7). The MIDI-CI MPE Profile (M2-120), its zones and its channel counts, is `tutti-midi-profiles`'.
 
 It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units). `no_std` with `alloc`.
 

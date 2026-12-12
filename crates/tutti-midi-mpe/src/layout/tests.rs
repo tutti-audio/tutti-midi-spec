@@ -11,7 +11,6 @@ fn a_zone_has_one_to_fifteen_members() {
     for z in [MpeZone::Lower, MpeZone::Upper] {
         for n in 1..=15 {
             assert_eq!(zone(z, n).member_count().get(), n);
-            assert_eq!(zone(z, n).layout().channel_count().get(), n + 1);
         }
     }
     assert_eq!(

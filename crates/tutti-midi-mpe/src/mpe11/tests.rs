@@ -224,19 +224,16 @@ fn disabling_the_last_zone_leaves_no_zones() {
 }
 
 /// Spec: m1-100/2.2.1, m1-100/2.2.5
-/// A zone that keeps channels keeps its ranges and response; the zone a message configures
+/// A zone that keeps channels keeps its ranges; the zone a message configures
 /// starts from the defaults of section 2.2.5 (2 and 48 semitones), the ones it replaces
 /// included.
 #[test]
 fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let wide = PitchBendSensitivity::from_semitones(U7::new(24).unwrap());
-    let old = ranged(MpeZone::Lower, 7, wide, wide).channel_response(ChannelResponse::Monophonic);
+    let old = ranged(MpeZone::Lower, 7, wide, wide);
     let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(15, 11)).unwrap();
     let lower = zones.on(MpeZone::Lower).unwrap();
-    assert_eq!(
-        (lower.master_range(), lower.member_range(), lower.response()),
-        (wide, wide, ChannelResponse::Monophonic)
-    );
+    assert_eq!((lower.master_range(), lower.member_range()), (wide, wide));
     let upper = zones.on(MpeZone::Upper).unwrap();
     assert_eq!(
         (upper.master_range(), upper.member_range()),

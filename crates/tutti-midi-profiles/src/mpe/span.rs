@@ -1,6 +1,6 @@
 //! A set of MPE Profile zones that share no channel (M2-120 §3.4).
 
-use tutti_midi_mpe::MpeZoneSpan;
+use super::MpeZoneSpan;
 use tutti_ump::MidiChannel;
 
 /// Two zones of a [`MpeZoneSet`] that share a channel (M2-120 §3.4).

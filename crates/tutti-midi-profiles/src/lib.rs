@@ -11,7 +11,7 @@
 //! [`ProfileDetails`] reads the Profile Details Reply of the Profiles here.
 //!
 //! The MIDI-CI MPE Profile (M2-120) is [`ProfileZone`], [`ProfileZones`], [`MpeFeatures`] and
-//! [`MpeExpression`] over the zone layout of `tutti-midi-mpe`; [`MpeProfileRule`] is the
+//! [`MpeExpression`] over the pitch bend sensitivity of `tutti-midi-mpe`; [`MpeProfileRule`] is the
 //! [`ProfileRule`](tutti_midi_ci::ProfileRule) that holds a device's enabled zones to share no
 //! Channel (M2-120 §3.4), and [`mpe_zones`] reads the zones a peer's table has enabled.
 //!
@@ -56,8 +56,8 @@ pub use drum_map::{
 };
 pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
 pub use mpe::{
-    ControllerSupport, MpeExpression, MpeFeatures, MpeOverlapError, MpeZoneSet, PitchBendSupport,
-    ProfileZone, ProfileZoneError, ProfileZones,
+    ChannelResponse, ControllerSupport, MpeChannels, MpeExpression, MpeFeatures, MpeOverlapError,
+    MpeZoneSet, MpeZoneSpan, PitchBendSupport, ProfileZone, ProfileZoneError, ProfileZones,
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
 pub use profile_details::ProfileDetails;

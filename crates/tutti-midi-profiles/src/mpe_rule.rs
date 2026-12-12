@@ -5,10 +5,9 @@
 use tutti_midi_ci::{
     CiDeviceId, ProfileChannels, ProfileId, ProfileRule, ProfileState, ProfileTable,
 };
-use tutti_midi_mpe::{MpeChannels, MpeZoneSpan};
 use tutti_ump::MidiChannel;
 
-use crate::{MpeOverlapError, MpeZoneSet};
+use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan};
 
 /// The MPE Profile zones a [`ProfileTable`] has enabled, and the ones it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,28 +1,16 @@
 use super::*;
 use crate::{ControllerSupport, MpeFeatures, PitchBendSupport};
-#[cfg(feature = "serde")]
-use tutti_midi_mpe::MpeLayoutError;
-use tutti_midi_mpe::{Mpe11Zone, MpeZone};
 use tutti_ump::U7;
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn zone(z: MpeZone, n: u8) -> Mpe11Zone {
-    Mpe11Zone::new(
-        z,
-        MemberCount::new(n).unwrap(),
-        PitchBendSensitivity::MPE_MASTER_DEFAULT,
-        PitchBendSensitivity::MPE_MEMBER_DEFAULT,
-    )
-}
-
 fn pzone(manager: u8, channels: u8) -> ProfileZone {
     ProfileZone::new(
         MpeZoneSpan::new(ch(manager), MpeChannels::new(channels).unwrap())
             .expect("a layout that fits"),
-        PitchBendSensitivity::MPE_PROFILE_DEFAULT,
+        ProfileZone::DEFAULT_RANGE,
     )
 }
 
@@ -42,23 +30,15 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
     assert_ne!(pzone(0, 4).mpe_features(declared), pzone(0, 4));
 }
 
-/// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every
-/// Member, where MPE 1.1 starts the Manager at 2.
+/// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.
 /// Spec: m2-120/3.5#4
 #[test]
-fn the_profile_defaults_the_manager_to_48_and_mpe_1_1_to_2() {
+fn the_profile_defaults_the_manager_and_members_to_48() {
     assert_eq!(
-        PitchBendSensitivity::MPE_PROFILE_DEFAULT,
+        ProfileZone::DEFAULT_RANGE,
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap())
     );
-    assert_eq!(
-        PitchBendSensitivity::MPE_MEMBER_DEFAULT,
-        PitchBendSensitivity::from_semitones(U7::new(48).unwrap())
-    );
-    assert_eq!(
-        PitchBendSensitivity::MPE_MASTER_DEFAULT,
-        PitchBendSensitivity::from_semitones(U7::new(2).unwrap())
-    );
+    assert_eq!(pzone(0, 4).range(), ProfileZone::DEFAULT_RANGE);
 }
 
 /// M2-120 appendix A: the Number of Channels counts the Manager and the
@@ -69,25 +49,16 @@ fn the_profile_defaults_the_manager_to_48_and_mpe_1_1_to_2() {
 #[test]
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     let z = pzone(4, 5);
-    assert_eq!(z.layout().master_channel(), ch(4));
-    assert_eq!(z.layout().channel_count().get(), 5);
-    assert_eq!(z.layout().member_count().get(), 4);
+    assert_eq!(z.manager(), ch(4));
+    assert_eq!(z.span().channels().get(), 5);
     assert_eq!(
-        z.layout()
-            .member_channels()
-            .map(MidiChannel::get)
-            .collect::<Vec<_>>(),
+        z.span().members().map(MidiChannel::get).collect::<Vec<_>>(),
         [5, 6, 7, 8]
     );
     for c in MidiChannel::all() {
         let (manager, member) = (c.get() == 4, (5..=8).contains(&c.get()));
-        assert_eq!(z.layout().is_master_channel(c), manager, "channel {c:?}");
-        assert_eq!(z.layout().is_member_channel(c), member, "channel {c:?}");
-        assert_eq!(
-            z.layout().handles_channel(c),
-            manager || member,
-            "channel {c:?}"
-        );
+        assert_eq!(z.span().contains(c), manager || member, "channel {c:?}");
+        assert_eq!(z.span().members().any(|m| m == c), member, "channel {c:?}");
     }
 }
 
@@ -159,8 +130,7 @@ fn a_profile_zone_sharing_a_channel_with_an_earlier_one_is_refused() {
     );
 }
 
-/// Both kinds keep a response for the members: the Profile's Channel Response,
-/// and the mode an MPE 1.1 zone starts in.
+/// A Profile zone starts with a polyphonic Channel Response and keeps the one it is given.
 #[test]
 fn a_zone_keeps_its_channel_response() {
     let profile = pzone(0, 4);
@@ -171,38 +141,6 @@ fn a_zone_keeps_its_channel_response() {
             .response(),
         ChannelResponse::Monophonic
     );
-    let mpe11 = zone(MpeZone::Lower, 3);
-    assert_eq!(mpe11.response(), ChannelResponse::Polyphonic);
-    assert_eq!(
-        mpe11
-            .channel_response(ChannelResponse::Monophonic)
-            .response(),
-        ChannelResponse::Monophonic
-    );
-}
-
-/// What each kind lays out, channels written 0-indexed: the lower zone's
-/// master on channel 0 over members from 1, the upper zone's on channel 15
-/// under members ending at 14, a Profile Manager under the Members above it.
-#[test]
-fn each_kind_lays_out_its_master_and_members() {
-    // (layout, master, first member, member count), channels 0-indexed.
-    let cases = [
-        (zone(MpeZone::Lower, 1).layout(), 0, 1, 1),
-        (zone(MpeZone::Lower, 15).layout(), 0, 1, 15),
-        (zone(MpeZone::Upper, 1).layout(), 15, 14, 1),
-        (zone(MpeZone::Upper, 4).layout(), 15, 11, 4),
-        (zone(MpeZone::Upper, 15).layout(), 15, 0, 15),
-        (pzone(0, 16).layout(), 0, 1, 15),
-        (pzone(4, 5).layout(), 4, 5, 4),
-        (pzone(14, 2).layout(), 14, 15, 1),
-    ];
-    for (layout, master, first, count) in cases {
-        assert_eq!(layout.master_channel(), ch(master));
-        assert_eq!(layout.first_member(), ch(first));
-        assert_eq!(layout.member_count().get(), count);
-        assert_eq!(layout.channel_count().get(), count + 1);
-    }
 }
 
 #[cfg(feature = "serde")]
@@ -233,7 +171,7 @@ mod serde_tests {
         assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
 
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
-        bad["member_count"] = 0.into();
+        bad["channels"] = 1.into();
         assert!(serde_json::from_value::<ProfileZone>(bad).is_err());
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
         bad["manager"] = 15.into();
@@ -251,31 +189,5 @@ mod serde_tests {
         let zone = serde_json::from_value::<ProfileZone>(old).unwrap();
         assert_eq!(zone, pzone(0, 4));
         assert_eq!(zone.features(), MpeFeatures::default());
-    }
-
-    /// A persisted layout is read back through its check: exactly the shapes
-    /// the two kinds produce round-trip, and a master over members anywhere
-    /// but channel 16 is refused with the layout's named error.
-    #[test]
-    fn a_persisted_layout_is_read_back_through_its_check() {
-        for layout in [
-            zone(MpeZone::Lower, 5).layout(),
-            zone(MpeZone::Upper, 5).layout(),
-            pzone(4, 5).layout(),
-        ] {
-            let json = serde_json::to_string(&layout).unwrap();
-            assert_eq!(serde_json::from_str::<MpeLayout>(&json).unwrap(), layout);
-        }
-        // Master 10 directly over members 5 to 9.
-        let json = r#"{"master":10,"first_member":5,"member_count":5}"#;
-        let err = serde_json::from_str::<MpeLayout>(json).unwrap_err();
-        assert!(
-            err.to_string().contains(&MpeLayoutError.to_string()),
-            "{err}"
-        );
-        // Master 3 beside neither end.
-        let mut bad = serde_json::to_value(zone(MpeZone::Upper, 5).layout()).unwrap();
-        bad["master"] = 3.into();
-        assert!(serde_json::from_value::<MpeLayout>(bad).is_err());
     }
 }

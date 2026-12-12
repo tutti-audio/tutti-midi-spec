@@ -1,13 +1,10 @@
 //! The zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled anywhere, the channels
 //! above it, and the zones of one Group.
 
-use tutti_midi_mpe::{
-    ChannelResponse, MemberCount, MpeChannels, MpeLayout, MpeZoneSpan, MpeZonesError,
-    PitchBendSensitivity,
-};
-use tutti_ump::MidiChannel;
+use tutti_midi_mpe::{MpeZonesError, PitchBendSensitivity};
+use tutti_ump::{MidiChannel, U7};
 
-use crate::{MpeFeatures, MpeZoneSet};
+use crate::{ChannelResponse, MpeChannels, MpeFeatures, MpeZoneSet, MpeZoneSpan};
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
 /// anywhere, the channels above it, the one bend range of the Manager and
@@ -35,7 +32,7 @@ pub struct ProfileZone {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ProfileZoneRaw {
     manager: MidiChannel,
-    member_count: MemberCount,
+    channels: MpeChannels,
     range: PitchBendSensitivity,
     response: ChannelResponse,
     #[serde(default)]
@@ -52,7 +49,7 @@ impl From<ProfileZone> for ProfileZoneRaw {
     fn from(z: ProfileZone) -> Self {
         Self {
             manager: z.manager(),
-            member_count: z.layout().member_count(),
+            channels: z.span.channels(),
             range: z.range,
             response: z.response,
             features: z.features,
@@ -65,33 +62,23 @@ impl TryFrom<ProfileZoneRaw> for ProfileZone {
     type Error = ProfileZoneError;
 
     fn try_from(raw: ProfileZoneRaw) -> Result<Self, Self::Error> {
-        Ok(Self::try_from((raw.manager, raw.member_count, raw.range))?
+        let span = MpeZoneSpan::new(raw.manager, raw.channels).ok_or(ProfileZoneError)?;
+        Ok(Self::new(span, raw.range)
             .channel_response(raw.response)
             .mpe_features(raw.features))
     }
 }
 
-impl TryFrom<(MidiChannel, MemberCount, PitchBendSensitivity)> for ProfileZone {
-    type Error = ProfileZoneError;
-
-    /// The Profile zone of `member_count` members above `manager`, with `range` as
-    /// its bend range, given as `(manager, member_count, range)`; refused when the
-    /// zone runs past channel 16. It has a polyphonic response and the default
-    /// [`MpeFeatures`], as [`ProfileZone::new`] gives.
-    fn try_from(
-        (manager, member_count, range): (MidiChannel, MemberCount, PitchBendSensitivity),
-    ) -> Result<Self, ProfileZoneError> {
-        let channels = MpeChannels::new(member_count.get() + 1).ok_or(ProfileZoneError)?;
-        let span = MpeZoneSpan::new(manager, channels).ok_or(ProfileZoneError)?;
-        Ok(Self::new(span, range))
-    }
-}
-
 impl ProfileZone {
+    /// The bend range a Profile zone starts at, for its Manager and every Member: 48 semitones
+    /// (M2-120 section 3.5).
+    pub const DEFAULT_RANGE: PitchBendSensitivity =
+        PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+
     /// A Profile zone over `span`'s channels (the Number of Channels of Set
     /// Profile On, appendix A.3), with `range` as the one bend range of the
     /// Manager and every Member (the Profile starts at
-    /// [`PitchBendSensitivity::MPE_PROFILE_DEFAULT`]), a polyphonic response,
+    /// [`ProfileZone::DEFAULT_RANGE`]), a polyphonic response,
     /// and the default [`MpeFeatures`]. Any channel can be a Manager.
     #[must_use]
     pub const fn new(span: MpeZoneSpan, range: PitchBendSensitivity) -> Self {
@@ -153,23 +140,6 @@ impl ProfileZone {
     pub const fn mpe_features(mut self, features: MpeFeatures) -> Self {
         self.features = features;
         self
-    }
-
-    /// Where the zone's channels sit: the Members count up from the Manager.
-    ///
-    /// # Panics
-    ///
-    /// Never: a span has two channels at least and at most 16, so the Members count is 1 to 15.
-    #[must_use]
-    pub const fn layout(&self) -> MpeLayout {
-        let manager = self.span.manager();
-        // A span has two channels at least, so the Manager has a Member, and
-        // it ends by channel 16.
-        MpeLayout::unchecked(
-            manager,
-            MidiChannel::masked(manager.get() + 1),
-            MemberCount::new(self.span.channels().get() - 1).unwrap(),
-        )
     }
 }
 

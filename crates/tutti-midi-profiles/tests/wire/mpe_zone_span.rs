@@ -1,8 +1,7 @@
 //! M2-120 §2.1, §3.1 and §3.4: the channels of a Profile zone, and zones that
 //! share none.
 
-use tutti_midi_mpe::{MpeChannels, MpeZoneSpan};
-use tutti_midi_profiles::{MpeOverlapError, MpeZoneSet};
+use tutti_midi_profiles::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan};
 use tutti_ump::MidiChannel;
 
 fn ch(n: u8) -> MidiChannel {
