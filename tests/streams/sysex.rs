@@ -1,6 +1,6 @@
 //! `Sysex7Message`: a borrowed, checked, complete MIDI 1.0 SysEx message.
 
-use tutti_ump::{Sysex7Error, Sysex7Message};
+use tutti_ump::sysex::{Sysex7Error, Sysex7Message};
 
 /// The least message is the two delimiters.
 #[test]

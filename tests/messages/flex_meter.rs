@@ -2,8 +2,10 @@
 //! 7.5.3 and 7.5.4).
 
 use tutti_music::TimeSignature;
-use tutti_ump::FlexTimeSignature as Wire;
-use tutti_ump::{BarAccents, FlexTempo, FlexTimeSignatureError, Metronome, TimeSignatureError};
+use tutti_ump::flex::FlexTimeSignature as Wire;
+use tutti_ump::flex::{
+    BarAccents, FlexTempo, FlexTimeSignatureError, Metronome, TimeSignatureError,
+};
 use tutti_units::Bpm;
 
 fn sig(beats: u32, value: u32) -> TimeSignature {

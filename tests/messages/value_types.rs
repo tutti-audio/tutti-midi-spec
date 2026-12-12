@@ -2,9 +2,10 @@
 //! whose whole range is the raw.
 
 use core::cmp::Ordering;
+use tutti_ump::stream::{SoftwareRevision, Stream, UmpVersion};
 use tutti_ump::{
     Address, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
-    NoteNumber, SoftwareRevision, Stream, Ump, UmpVersion, Voice2,
+    NoteNumber, Ump, Voice2,
 };
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
@@ -68,7 +69,7 @@ fn a_per_note_bend_decodes_to_a_bend() {
 /// Spec: m2-104/7.1.7#1
 #[test]
 fn a_block_request_names_a_number_from_0_to_31() {
-    use tutti_ump::{BlockFilter, BlockSelect, FunctionBlockId, Stream};
+    use tutti_ump::stream::{BlockFilter, BlockSelect, FunctionBlockId, Stream};
     assert!(FunctionBlockId::new(31).is_some());
     assert!(FunctionBlockId::new(32).is_none());
     assert!(FunctionBlockId::new(0xFF).is_none());

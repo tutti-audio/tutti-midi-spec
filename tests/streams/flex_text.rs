@@ -9,9 +9,8 @@ use tutti_ump::flex::{
     PlainTextKind, Syllable, SyllableBody, SyllableEnd, flex_clip_name_packets, flex_lyric_packets,
     flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
 };
-use tutti_ump::{
-    BoundedText, BoundedTextError, Flex, FlexAddress, Form, Message, MidiChannel, MidiGroup, Ump,
-};
+use tutti_ump::flex::{Flex, FlexAddress};
+use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiChannel, MidiGroup, Ump};
 
 type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;
 

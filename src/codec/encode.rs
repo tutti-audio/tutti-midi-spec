@@ -2,18 +2,18 @@
 //! zero. The mirror of `decode.rs`.
 
 use crate::Form;
-use crate::field::U7;
-use crate::flex::types::FlexTextKind;
-use crate::message::{
-    Data128, Message, Stream, StreamConfig, Sysex7Packet, System, UiHint, Utility, Voice1, Voice2,
+use crate::U7;
+use crate::flex::FlexTextKind;
+use crate::flex::{
+    Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, KeySignature,
+    Letter,
 };
-use crate::{
-    Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FunctionBlockId,
-    GroupSpan, KeySignature, Letter,
-};
-use crate::{
-    Address, Attribute, Field, FunctionBlockCount, MidiGroup, RegisteredPerNoteController, Ump,
-};
+use crate::stream::FunctionBlockCount;
+use crate::stream::{FunctionBlockId, GroupSpan};
+use crate::stream::{Stream, StreamConfig, UiHint};
+use crate::sysex::Sysex7Packet;
+use crate::{Address, Attribute, Field, MidiGroup, RegisteredPerNoteController, Ump};
+use crate::{Data128, Message, System, Utility, Voice1, Voice2};
 use core::num::NonZeroU16;
 
 impl From<Message> for Ump {
@@ -476,7 +476,7 @@ fn stream(s: Stream) -> [u32; 4] {
                     | direction,
                 (u32::from(i.first_group.raw(MidiGroup::get)) << 24)
                     | (u32::from(i.groups_spanned.raw(GroupSpan::get)) << 16)
-                    | (u32::from(crate::ci_version::raw(i.midi_ci_version)) << 8)
+                    | (u32::from(crate::field::ci_version::raw(i.midi_ci_version)) << 8)
                     | u32::from(i.max_sysex8_streams.get()),
                 0,
                 0,

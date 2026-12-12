@@ -377,7 +377,7 @@ fn the_shaped_generator_reaches_every_flex_text_kind() {
     use proptest::strategy::ValueTree;
     use proptest::test_runner::TestRunner;
     use std::collections::HashSet;
-    use tutti_ump::Flex;
+    use tutti_ump::flex::Flex;
     let mut runner = TestRunner::deterministic();
     let strategy = shaped();
     let mut kinds = HashSet::new();

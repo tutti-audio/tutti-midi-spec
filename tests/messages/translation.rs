@@ -5,11 +5,13 @@
 
 use tutti_ump::OtherAttribute;
 use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
+use tutti_ump::midi1::{ExtremeValues, NoMidi1FormError};
+use tutti_ump::sysex::{Sysex7Packet, Sysex8StreamIds};
 use tutti_ump::{
-    Address, Attribute, Bank, ControllerNumber, DeltaClockstamp, ExtremeValues, Field, Form,
-    JrTicks, ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1FormError, NoteNumber,
-    NoteVelocity, PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet,
-    Sysex8StreamIds, System, TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
+    Address, Attribute, Bank, ControllerNumber, DeltaClockstamp, Field, Form, JrTicks,
+    ManufacturerId, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, PerNoteManagement,
+    Pitch, RegisteredPerNoteController, System, TicksPerQuarterNote, U4, U7, U14, Utility, Voice1,
+    Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, Rpn};
 
@@ -469,9 +471,9 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 #[test]
 fn translate_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_ump::Voice2;
+    use tutti_ump::midi1::{ExtremeValues, NoMidi1FormError};
     use tutti_ump::{
-        BendValue, ControlValue, ControllerNumber, ExtremeValues, NoMidi1FormError, NoteNumber,
-        NoteVelocity, U7, U14, Voice1,
+        BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, U7, U14, Voice1,
     };
 
     let cc = |value: u32| Voice2::ControlChange {

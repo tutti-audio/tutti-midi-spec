@@ -9,8 +9,10 @@
 //! value outside a field's table is kept as [`Reserved`](crate::Reserved) as
 //! read and a value in range is never reserved.
 
-use crate::ci_version;
-use crate::{CiVersion, Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
+use crate::field::ci_version;
+use crate::stream::{FunctionBlockInfo, UiHint};
+use crate::sysex::Sysex8StreamCount;
+use crate::{CiVersion, Field, Protocol};
 
 /// The numbers an operating system holds of a Function Block: the fields of a
 /// Function Block Info Notification (M2-104 §7.1.8), each as the OS keeps it.

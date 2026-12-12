@@ -2,10 +2,11 @@
 //! `Voice1` and `Voice2` constructors, `Message::midi1` and `midi2`, and the
 //! Timing Clock rate.
 
+use tutti_ump::midi1::parse_exact;
+use tutti_ump::sysex::{Sysex7Packets, Sysex7Payload};
 use tutti_ump::{
     Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, Nrpn, Rpn, Sysex7Packets, Sysex7Payload, System, U7, U14, Ump,
-    Unknown, Voice1, Voice2, parse_exact,
+    NoteNumber, NoteVelocity, Nrpn, Rpn, System, U7, U14, Ump, Unknown, Voice1, Voice2,
 };
 use tutti_units::OutOfRange;
 

@@ -1,24 +1,37 @@
-//! The writer of Flex Data text (M2-104 sections 7.5.9 to 7.5.12): each kind
-//! of text has an entry point whose parameters are the values the
-//! specification allows, so a wrong message cannot be written. The reader is
+//! Flex Data (M2-104 section 7.5): the setup messages ([`Flex`] with its
+//! [`FlexTimeSignature`], [`Metronome`], [`KeySignature`], [`FlexTempo`] and chord
+//! types) and the text messages.
+//!
+//! The writer of text: each kind of text has an entry point whose parameters are the
+//! values the specification allows, so a wrong message cannot be written
+//! ([`flex_text_packets`], [`flex_lyric_packets`] and the others). The reader is
 //! [`FlexTextAssembler`], which joins the packets of a text message.
 
 use core::iter::FusedIterator;
 
-pub(crate) mod bar_accents;
-pub(crate) mod flex_tempo;
+mod bar_accents;
+mod flex_tempo;
+mod iso8601;
 mod reader;
-pub(crate) mod types;
+mod types;
 
-pub use types::FlexTextKind;
-
+#[cfg(feature = "serde")]
+pub use bar_accents::DefinedAccentsError;
+pub use bar_accents::{BarAccents, ReservedAccents};
+pub use flex_tempo::FlexTempo;
 pub use reader::{FlexText, FlexTextAssembler};
+pub use types::{
+    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
+    FlexAddress, FlexTextKind, FlexTimeSignature, FlexTimeSignatureError, KeySignature, Letter,
+    Metronome, SharpsFlats, TimeSignatureError,
+};
 
 use crate::{BoundedText, BoundedTextError};
 use thiserror::Error;
 
-use crate::iso8601::is_date_with_optional_time;
-use crate::{Flex, FlexAddress, Form, Message, MidiGroup, TextPackets, Ump, text_packets};
+use crate::stream::{TextPackets, text_packets};
+use crate::{Form, Message, MidiGroup, Ump};
+use iso8601::is_date_with_optional_time;
 
 /// The bytes one Flex text packet carries.
 pub(crate) const BYTES_PER_PACKET: usize = 12;
@@ -442,7 +455,8 @@ pub fn flex_recording_date_packets(
 /// timing.
 ///
 /// ```
-/// use tutti_ump::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup};
+/// use tutti_ump::{BoundedText, Form, Message, MidiGroup};
+/// use tutti_ump::flex::{Flex, FlexAddress};
 /// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
 ///
 /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
@@ -496,7 +510,8 @@ pub fn flex_lyric_packets(
 /// and line feed) that ends the word (M2-104 sections 7.5.10.1 and 7.5.12.1).
 ///
 /// ```
-/// use tutti_ump::{FlexAddress, MidiGroup};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::flex::{FlexAddress};
 /// use tutti_ump::flex::{LyricKind, WordEnd, flex_melisma_end_packets};
 ///
 /// let (group, address) = (MidiGroup::new(0).unwrap(), FlexAddress::Group);

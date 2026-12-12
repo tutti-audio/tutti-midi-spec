@@ -6,9 +6,11 @@
 //! built, not from a second parser.
 
 use assert_no_alloc::assert_no_alloc;
+use tutti_ump::midi1::{Midi1Parser, parse_exact};
+use tutti_ump::sysex::Sysex7Packet;
 use tutti_ump::{
-    Address, ControllerNumber, Form, Message, Midi1Parser, MidiChannel, MidiGroup, NoteNumber,
-    Sysex7Packet, System, U7, U14, Voice1, parse_exact,
+    Address, ControllerNumber, Form, Message, MidiChannel, MidiGroup, NoteNumber, System, U7, U14,
+    Voice1,
 };
 
 /// A small, fast generator: the same stream for the same seed.

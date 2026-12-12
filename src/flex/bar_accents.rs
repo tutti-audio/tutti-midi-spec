@@ -30,7 +30,7 @@ impl BarAccents {
     ///
     /// ```
     /// use core::num::NonZeroU8;
-    /// use tutti_ump::BarAccents;
+    /// use tutti_ump::flex::BarAccents;
     ///
     /// let part = |n| NonZeroU8::new(n).unwrap();
     /// assert_eq!(BarAccents::Three(part(4), part(4), part(1)).beats(), 9);
@@ -85,7 +85,7 @@ impl BarAccents {
 /// re-encodes exactly, and no sender writes the shape.
 ///
 /// ```compile_fail,E0423
-/// use tutti_ump::ReservedAccents;
+/// use tutti_ump::flex::ReservedAccents;
 /// let _ = ReservedAccents([3, 0, 2]);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -107,7 +107,7 @@ impl TryFrom<[u8; 3]> for ReservedAccents {
     type Error = DefinedAccentsError;
 
     fn try_from(parts: [u8; 3]) -> Result<Self, Self::Error> {
-        match crate::BarAccents::from_parts(parts) {
+        match crate::flex::BarAccents::from_parts(parts) {
             None => Ok(Self(parts)),
             Some(_) => Err(DefinedAccentsError(parts)),
         }

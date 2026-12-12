@@ -2,7 +2,8 @@
 
 use tutti_units::Normalized;
 
-use crate::{U7, U14, scale};
+use crate::field::scale;
+use crate::{U7, U14};
 
 /// The 32-bit value of a MIDI 2.0 Control Change, Channel or Polyphonic
 /// Pressure, Registered or Assignable Controller, or Per-Note Controller

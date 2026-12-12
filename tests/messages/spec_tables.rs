@@ -16,14 +16,18 @@
 //! Every other number-to-name table is held by `spec_words.rs`.
 
 use core::num::NonZeroU8;
-use tutti_ump::FunctionBlockCount;
 use tutti_ump::flex::FlexTextKind;
-use tutti_ump::{
-    Accidental, Alteration, AlterationKind, BarAccents, BlockDirection, ChordBass, ChordName,
-    ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, Field, Flex, FlexAddress,
-    Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter, Message, Metronome, Midi1Port,
-    MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump, UmpVersion,
+use tutti_ump::flex::{
+    Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
+    ChordType, Flex, FlexAddress, Letter, Metronome,
 };
+use tutti_ump::stream::FunctionBlockCount;
+use tutti_ump::stream::{
+    BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId, FunctionBlockInfo,
+    GroupSpan, Midi1Port, Stream, StreamConfig, UiHint, UmpVersion,
+};
+use tutti_ump::sysex::Sysex8StreamCount;
+use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, U4, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {

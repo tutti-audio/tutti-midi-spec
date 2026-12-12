@@ -7,19 +7,25 @@
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
 use tutti_ump::flex::FlexTextKind;
-use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
-use tutti_ump::{
-    Accidental, Address, Alteration, AlterationKind, Attribute, Bank, BarAccents, BlockDirection,
-    BlockFilter, BlockSelect, ChordBass, ChordName, ChordPitch, ChordType, CiVersion,
-    ControllerNumber, Data128, DeltaClockstamp, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, Flex, FlexAddress, FlexTempo, FlexTimeSignature, Form,
-    FunctionBlockId, FunctionBlockInfo, GroupSpan, JrTicks, KeySignature, Letter, Message,
-    Metronome, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn,
-    PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController, Rpn, SharpsFlats,
-    SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount, Sysex8StreamId,
-    System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1, Voice2,
+use tutti_ump::flex::{
+    Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
+    ChordType, Flex, FlexAddress, FlexTempo, FlexTimeSignature, KeySignature, Letter, Metronome,
+    SharpsFlats,
 };
-use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
+use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
+use tutti_ump::stream::FunctionBlockCount;
+use tutti_ump::stream::{
+    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
+    EndpointInfoNotification, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Port,
+    SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+};
+use tutti_ump::sysex::{Sysex7Packet, Sysex8StreamCount, Sysex8StreamId};
+use tutti_ump::{
+    Address, Attribute, Bank, CiVersion, ControllerNumber, Data128, DeltaClockstamp, Form, JrTicks,
+    Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, PerNoteManagement, Pitch,
+    Protocol, RegisteredPerNoteController, Rpn, System, U4, U7, U14, Ump, Utility, Voice1, Voice2,
+};
+use tutti_ump::{BendValue, ControlValue, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
 
 fn g(n: u8) -> MidiGroup {

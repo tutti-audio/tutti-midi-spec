@@ -3,9 +3,8 @@
 //! positions (Figures 70 to 72), and nothing else decodes as one.
 
 use core::num::NonZeroU8;
-use tutti_ump::{
-    BarAccents, Flex, FlexTempo, FlexTimeSignature, Message, Metronome, MidiGroup, Ump,
-};
+use tutti_ump::flex::{BarAccents, Flex, FlexTempo, FlexTimeSignature, Metronome};
+use tutti_ump::{Message, MidiGroup, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
 /// Bank 0: message type 0xD, Format 0 in bits 23-22, Address 1 in bits 21-20.

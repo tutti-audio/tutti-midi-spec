@@ -11,7 +11,8 @@ use tutti_ump::mds::{
     MixedDataAssembler, MixedDataChunkSize, MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity,
     MixedDataSet,
 };
-use tutti_ump::{Data128, ManufacturerId, Message, MidiGroup, Sysex8StreamIds, U4, Ump};
+use tutti_ump::sysex::Sysex8StreamIds;
+use tutti_ump::{Data128, ManufacturerId, Message, MidiGroup, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const ID: MixedDataIdentity = MixedDataIdentity {

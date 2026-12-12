@@ -1,0 +1,447 @@
+//! The UMP Stream messages (M2-104 section 7.1): the Endpoint and Function Block
+//! discovery and configuration messages and the values they carry.
+
+use core::str::FromStr;
+
+use crate::sysex::Sysex8StreamCount;
+use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved, U7};
+use tutti_units::Unit;
+
+/// A Function Block number (`0..=31`). A reserved number read from the
+/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
+/// this type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 0, max = 31))]
+pub struct FunctionBlockId(u8);
+
+/// How many Groups a Function Block spans (`1..=16`). A reserved count read
+/// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 1, max = 16))]
+pub struct GroupSpan(u8);
+
+/// How many Function Blocks an Endpoint Info Notification declares
+/// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
+/// wire is a [`Field::Reserved`](crate::Field::Reserved),
+/// not a value of this type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 0, max = 32))]
+pub struct FunctionBlockCount(u8);
+
+impl FunctionBlockCount {
+    /// The count of `blocks` blocks, or [`MAX`](Self::MAX) for more: an OS that
+    /// lists more than an Endpoint holds is read as one that lists them all.
+    #[must_use]
+    pub fn saturating(blocks: usize) -> Self {
+        u8::try_from(blocks)
+            .ok()
+            .and_then(Self::new)
+            .unwrap_or(Self::MAX)
+    }
+}
+
+/// A UMP version (Table 5).
+///
+/// Versions are ordered by major, then minor: a device that receives an
+/// Endpoint Discovery compares the version it carries with its own to choose
+/// how much of the message it reads (§7.1.1).
+///
+/// ```
+/// use tutti_ump::stream::UmpVersion;
+///
+/// assert!(UmpVersion::new(1, 0) < UmpVersion::V1_1);
+/// assert!(UmpVersion::new(1, 255) < UmpVersion::new(2, 0));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct UmpVersion {
+    /// Major. Declared first, so it orders before the minor.
+    pub major: u8,
+    /// Minor.
+    pub minor: u8,
+}
+
+impl UmpVersion {
+    /// UMP 1.1, the version of M2-104 v1.1 (Table 5).
+    pub const V1_1: Self = Self::new(1, 1);
+
+    /// The version `major.minor`.
+    #[must_use]
+    pub const fn new(major: u8, minor: u8) -> Self {
+        Self { major, minor }
+    }
+}
+
+/// Which notifications an Endpoint Discovery asks for (§7.1.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DiscoveryFilter {
+    /// Endpoint Info.
+    pub endpoint_info: bool,
+    /// Device Identity.
+    pub device_identity: bool,
+    /// Endpoint Name.
+    pub endpoint_name: bool,
+    /// Product Instance Id.
+    pub product_instance_id: bool,
+    /// Stream Configuration.
+    pub stream_configuration: bool,
+}
+
+/// An Endpoint Info Notification (§7.1.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct EndpointInfoNotification {
+    /// The UMP version.
+    pub version: UmpVersion,
+    /// The Function Blocks never change.
+    pub static_function_blocks: bool,
+    /// How many Function Blocks: `0..=32` is defined, a `33..=127` read from
+    /// the wire is a [`Field::Reserved`].
+    pub function_blocks: Field<FunctionBlockCount>,
+    /// Supports the MIDI 2.0 Protocol.
+    pub midi2: bool,
+    /// Supports the MIDI 1.0 Protocol.
+    pub midi1: bool,
+    /// Receives JR Timestamps.
+    pub rx_jr: bool,
+    /// Transmits JR Timestamps.
+    pub tx_jr: bool,
+}
+
+/// A device's identity, as in a Device Inquiry reply (§7.1.3). Every byte is 7-bit.
+///
+/// The serde form is the plain derive over fields that each refuse what they
+/// cannot hold (`ManufacturerId` and `U7` read back through their own checks).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DeviceIdentity {
+    /// The manufacturer's SysEx id (on the wire, three bytes: `xx 00 00` or `00 xx yy`).
+    pub manufacturer: ManufacturerId,
+    /// The family id, LSB first.
+    pub family: [U7; 2],
+    /// The model id, LSB first.
+    pub model: [U7; 2],
+    /// The software revision.
+    pub revision: SoftwareRevision,
+}
+
+/// A Device's Software Revision Level (§7.1.3): four bytes of 7 bits, "typically
+/// the version of software or firmware but may also be the version of
+/// hardware". The format is the Device's own; a product's version is
+/// `major.minor.patch` in the first three bytes and a build number in the
+/// fourth (`str::parse` reads one from an app's version text, such as
+/// `CARGO_PKG_VERSION`).
+///
+/// ```
+/// use tutti_ump::stream::SoftwareRevision;
+///
+/// let revision = "1.2.3".parse::<SoftwareRevision>().unwrap();
+/// assert_eq!(revision.get().map(|byte| byte.get()), [1, 2, 3, 0]);
+/// assert!("1.128.0".parse::<SoftwareRevision>().is_err());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "[U7; 4]", into = "[U7; 4]"))]
+pub struct SoftwareRevision([U7; 4]);
+
+impl From<[U7; 4]> for SoftwareRevision {
+    /// The four bytes as the wire carries them: a revision a peer declares in
+    /// its own format.
+    fn from(bytes: [U7; 4]) -> Self {
+        Self(bytes)
+    }
+}
+
+impl From<SoftwareRevision> for [U7; 4] {
+    fn from(revision: SoftwareRevision) -> Self {
+        revision.get()
+    }
+}
+
+/// Why a text is not a [`SoftwareRevision`] (its `FromStr`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("not a software revision: `major.minor[.patch[.build]]`, each part 0 to 127")]
+pub struct SoftwareRevisionError;
+
+impl SoftwareRevision {
+    /// The four bytes.
+    #[must_use]
+    pub const fn get(self) -> [U7; 4] {
+        self.0
+    }
+}
+
+/// `major.minor.patch`, with `.build` after it when the build number is not 0:
+/// what [`FromStr`] reads back to the same revision.
+impl core::fmt::Display for SoftwareRevision {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let [major, minor, patch, build] = self.0.map(U7::get);
+        write!(f, "{major}.{minor}.{patch}")?;
+        if build != 0 {
+            write!(f, ".{build}")?;
+        }
+        Ok(())
+    }
+}
+
+impl FromStr for SoftwareRevision {
+    type Err = SoftwareRevisionError;
+
+    /// The app-facing entry: an app's own version text
+    /// (`env!("CARGO_PKG_VERSION")`) becomes its revision. `major.minor`, `.patch` and `.build` after it
+    /// if present (a part left out is 0), each 0 to 127. A pre-release or build
+    /// suffix (`-` or `+` and what follows) is not part of the revision.
+    fn from_str(version: &str) -> Result<Self, SoftwareRevisionError> {
+        let core = version.split(['-', '+']).next().unwrap_or("");
+        let mut bytes = [U7::masked(0); 4];
+        let mut parts = core.split('.');
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            match parts.next() {
+                Some(part) if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) => {
+                    *byte = part
+                        .parse()
+                        .ok()
+                        .and_then(U7::new)
+                        .ok_or(SoftwareRevisionError)?;
+                }
+                None if i >= 2 => {}
+                _ => return Err(SoftwareRevisionError),
+            }
+        }
+        match parts.next() {
+            None => Ok(Self(bytes)),
+            Some(_) => Err(SoftwareRevisionError),
+        }
+    }
+}
+
+/// The payload of Stream Configuration Request and Notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct StreamConfig {
+    /// The protocol.
+    pub protocol: Field<Protocol>,
+    /// Receive JR Timestamps.
+    pub rx_jr: bool,
+    /// Transmit JR Timestamps.
+    pub tx_jr: bool,
+}
+
+/// Which Function Block a Discovery asks about (§7.1.7). A number above 31
+/// other than `0xFF` is a [`Field::Reserved`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum BlockSelect {
+    /// One block.
+    One(FunctionBlockId),
+    /// All of them (`0xFF`).
+    All,
+}
+
+impl TryFrom<u8> for BlockSelect {
+    type Error = Reserved;
+
+    /// The selection a byte names: a block number `0..=31`, or `0xFF` for all;
+    /// any other value is the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match (raw, FunctionBlockId::new(raw)) {
+            (0xFF, _) => Ok(Self::All),
+            (_, Some(id)) => Ok(Self::One(id)),
+            (n, None) => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<BlockSelect> for u8 {
+    fn from(select: BlockSelect) -> u8 {
+        match select {
+            BlockSelect::One(id) => id.get(),
+            BlockSelect::All => 0xFF,
+        }
+    }
+}
+
+/// Which notifications a Function Block Discovery asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BlockFilter {
+    /// Function Block Info.
+    pub info: bool,
+    /// Function Block Name.
+    pub name: bool,
+}
+
+/// A Function Block's connection direction (§7.1.8), from the device's own side; `0b00` is
+/// reserved, a [`Field::Reserved`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
+pub enum BlockDirection {
+    /// Receives only (`0b01`).
+    Input = 0b01,
+    /// Transmits only (`0b10`).
+    Output = 0b10,
+    /// Both (`0b11`).
+    Bidirectional = 0b11,
+}
+
+impl TryFrom<u8> for BlockDirection {
+    type Error = Reserved;
+
+    /// The direction a value names: `0b01` input, `0b10` output, `0b11`
+    /// bidirectional, any other value the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            0b01 => Ok(Self::Input),
+            0b10 => Ok(Self::Output),
+            0b11 => Ok(Self::Bidirectional),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<BlockDirection> for u8 {
+    fn from(direction: BlockDirection) -> u8 {
+        direction as u8
+    }
+}
+
+/// The primary role a Function Block declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum UiHint {
+    /// Unknown or undeclared.
+    Unknown,
+    /// Mainly a receiver.
+    Receiver,
+    /// Mainly a sender.
+    Sender,
+    /// Both.
+    Both,
+}
+
+impl UiHint {
+    /// The hint the two low bits of `raw` name (`0` unknown, `1` receiver, `2` sender, `3`
+    /// both): the wire carries two bits, so the bits above them are not part of it.
+    #[must_use]
+    pub const fn masked(raw: u32) -> Self {
+        match raw & 0x3 {
+            0 => Self::Unknown,
+            1 => Self::Receiver,
+            2 => Self::Sender,
+            _ => Self::Both,
+        }
+    }
+}
+
+/// Whether a Function Block is a MIDI 1.0 port; `0x03` is reserved, a [`Field::Reserved`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
+pub enum Midi1Port {
+    /// Not a MIDI 1.0 port (`0`).
+    No = 0,
+    /// A MIDI 1.0 port, bandwidth unrestricted (`1`).
+    Unrestricted = 1,
+    /// A MIDI 1.0 port restricted to 31.25 kbps (`2`).
+    Restricted = 2,
+}
+
+impl TryFrom<u8> for Midi1Port {
+    type Error = Reserved;
+
+    /// The port status a value names: `0` not a port, `1` unrestricted, `2`
+    /// restricted, any other value the reserved raw.
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            0 => Ok(Self::No),
+            1 => Ok(Self::Unrestricted),
+            2 => Ok(Self::Restricted),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<Midi1Port> for u8 {
+    fn from(port: Midi1Port) -> u8 {
+        port as u8
+    }
+}
+
+/// A Function Block Info Notification (§7.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FunctionBlockInfo {
+    /// Whether the block is active.
+    pub active: bool,
+    /// Which block.
+    pub id: Field<FunctionBlockId>,
+    /// Its direction.
+    pub direction: Field<BlockDirection>,
+    /// Its UI hint.
+    pub ui_hint: UiHint,
+    /// MIDI 1.0 port status.
+    pub midi1: Field<Midi1Port>,
+    /// The first Group it spans.
+    pub first_group: Field<MidiGroup>,
+    /// How many Groups it spans.
+    pub groups_spanned: Field<GroupSpan>,
+    /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
+    /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
+    /// back as `None`.
+    pub midi_ci_version: Option<Field<CiVersion>>,
+    /// Simultaneous SysEx 8 streams supported.
+    pub max_sysex8_streams: Sysex8StreamCount,
+}
+
+/// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have
+/// no Group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Stream {
+    /// Endpoint Discovery.
+    EndpointDiscovery {
+        /// The sender's UMP version.
+        version: UmpVersion,
+        /// What it asks for.
+        filter: DiscoveryFilter,
+    },
+    /// Endpoint Info Notification.
+    EndpointInfo(EndpointInfoNotification),
+    /// Device Identity Notification.
+    DeviceIdentity(DeviceIdentity),
+    /// Endpoint Name Notification: 14 UTF-8 bytes, zero-padded.
+    EndpointName(Form, [u8; 14]),
+    /// Product Instance Id Notification: 14 ASCII bytes, zero-padded.
+    ProductInstanceId(Form, [u8; 14]),
+    /// Stream Configuration Request.
+    StreamConfigurationRequest(StreamConfig),
+    /// Stream Configuration Notification.
+    StreamConfigurationNotification(StreamConfig),
+    /// Function Block Discovery.
+    FunctionBlockDiscovery {
+        /// The block asked about.
+        block: Field<BlockSelect>,
+        /// What it asks for.
+        filter: BlockFilter,
+    },
+    /// Function Block Info Notification.
+    FunctionBlockInfo(FunctionBlockInfo),
+    /// Function Block Name Notification: 13 UTF-8 bytes, zero-padded.
+    FunctionBlockName {
+        /// Which block.
+        block: Field<FunctionBlockId>,
+        /// The packet's place.
+        form: Form,
+        /// The bytes.
+        bytes: [u8; 13],
+    },
+    /// Start of Clip.
+    StartOfClip,
+    /// End of Clip.
+    EndOfClip,
+}

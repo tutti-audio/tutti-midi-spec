@@ -1,12 +1,12 @@
-//! The lane pool the stream assemblers share: [`Sysex7Assembler`](crate::Sysex7Assembler),
-//! [`Sysex8Assembler`](crate::Sysex8Assembler), [`FlexTextAssembler`](crate::flex::FlexTextAssembler)
+//! The lane pool the stream assemblers share: [`Sysex7Assembler`](crate::sysex::Sysex7Assembler),
+//! [`Sysex8Assembler`](crate::sysex::Sysex8Assembler), [`FlexTextAssembler`](crate::flex::FlexTextAssembler)
 //! and [`MixedDataAssembler`](crate::MixedDataAssembler).
 
 use crate::{MidiGroup, Ump};
 use tutti_units::Losses;
 
-/// What one packet did to a stream assembler ([`Sysex7Assembler`](crate::Sysex7Assembler),
-/// [`Sysex8Assembler`](crate::Sysex8Assembler),
+/// What one packet did to a stream assembler ([`Sysex7Assembler`](crate::sysex::Sysex7Assembler),
+/// [`Sysex8Assembler`](crate::sysex::Sysex8Assembler),
 /// [`FlexTextAssembler`](crate::flex::FlexTextAssembler),
 /// [`MixedDataAssembler`](crate::mds::MixedDataAssembler)): `T` is what the
 /// assembler hands on when a message completes.

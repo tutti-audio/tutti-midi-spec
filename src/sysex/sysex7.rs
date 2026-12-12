@@ -5,9 +5,9 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::field::first_non_seven_bit;
 use crate::lanes::{LanePool, Step};
-use crate::{Form, Message, MessageType, MidiGroup, Sysex7Packet, U7, Ump};
+use crate::sysex::Sysex7Packet;
+use crate::{Form, Message, MessageType, MidiGroup, U7, Ump};
 use tutti_units::Losses;
 
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host
@@ -16,6 +16,20 @@ use tutti_units::Losses;
 /// (M2-104 §7.7 states no maximum); an assembler drops and counts a message
 /// past its `max_message`.
 pub const SYSEX7_MAX_PAYLOAD: usize = 64 * 1024;
+
+/// The index of the first byte of `bytes` with its top bit set, or `None` when
+/// every byte is a 7-bit data byte.
+#[must_use]
+pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] & 0x80 != 0 {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
 
 /// The most bytes one SysEx7 packet adds to a buffer: six payload bytes and
 /// both delimiters (a `Complete`).
@@ -32,7 +46,7 @@ const BYTES_PER_PACKET: usize = 8;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{Sysex7Error, Sysex7Message};
+/// use tutti_ump::sysex::{Sysex7Error, Sysex7Message};
 ///
 /// let message = Sysex7Message::try_from(&[0xF0, 0x7E, 0x7F, 0xF7][..]).unwrap();
 /// assert_eq!(message.payload().bytes(), [0x7E, 0x7F]);
@@ -51,7 +65,7 @@ pub struct Sysex7Message<'a>(&'a [u8]);
 /// [`Sysex7Packets::from_payload`] then cannot refuse.
 ///
 /// ```
-/// use tutti_ump::{Sysex7Payload, Sysex7Error};
+/// use tutti_ump::sysex::{Sysex7Payload, Sysex7Error};
 ///
 /// assert_eq!(Sysex7Payload::of(&[1, 2]).bytes(), [1, 2]);
 /// assert_eq!(
@@ -157,7 +171,8 @@ impl<'a> Sysex7Message<'a> {
 /// the caller pairs each with an offset. [`Sysex7Assembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Form, Sysex7Packets, Sysex7Payload, Message};
+/// use tutti_ump::{MidiGroup, Form, Message};
+/// use tutti_ump::sysex::{Sysex7Packets, Sysex7Payload};
 ///
 /// let mut packets = Sysex7Packets::from_payload(MidiGroup::new(0).unwrap(), Sysex7Payload::of(&[1; 7]));
 /// assert_eq!(packets.len(), 2);

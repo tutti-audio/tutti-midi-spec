@@ -17,25 +17,29 @@
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
 use crate::Form;
-use crate::field::{NoteNumber, Pitch, U4, U7, U14};
-use crate::flex::types::FlexTextKind;
+use crate::JrTicks;
+use crate::flex::BarAccents;
+use crate::flex::FlexTempo;
+use crate::flex::FlexTextKind;
+use crate::flex::{
+    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, Flex, FlexAddress,
+    FlexTimeSignature, KeySignature, Letter, Metronome, SharpsFlats,
+};
 use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
-use crate::message::{
-    Bank, BlockFilter, Data128, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification,
-    FunctionBlockInfo, Message, PerNoteManagement, SoftwareRevision, Stream, StreamConfig,
-    Sysex7Packet, Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+use crate::stream::FunctionBlockId;
+use crate::stream::{
+    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockInfo,
+    SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
+use crate::sysex::{Sysex7Packet, Sysex8Packet};
+use crate::sysex::{Sysex8StreamCount, Sysex8StreamId};
 use crate::{
-    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, DeltaClockstamp, Flex,
-    FlexAddress, FlexTimeSignature, FunctionBlockId, KeySignature, Letter, Metronome, SharpsFlats,
-    TicksPerQuarterNote,
+    Address, Attribute, BendValue, ControlValue, ControllerNumber, Field, ManufacturerId,
+    MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn, Ump,
 };
-use crate::{
-    Address, Attribute, BarAccents, BendValue, ControlValue, ControllerNumber, Field,
-    ManufacturerId, MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn,
-    Sysex8StreamCount, Sysex8StreamId, Ump,
-};
-use crate::{FlexTempo, JrTicks};
+use crate::{Bank, Data128, Message, PerNoteManagement, System, Unknown, Utility, Voice1, Voice2};
+use crate::{DeltaClockstamp, TicksPerQuarterNote};
+use crate::{NoteNumber, Pitch, U4, U7, U14};
 use core::num::NonZeroU16;
 
 impl Ump {
@@ -558,7 +562,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
         midi1: Field::from_raw(((w0 >> 2) & 0x3) as u8),
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
-        midi_ci_version: crate::ci_version::read(byte(w1, 1)),
+        midi_ci_version: crate::field::ci_version::read(byte(w1, 1)),
         max_sysex8_streams: Sysex8StreamCount::new(byte(w1, 0)),
     }
 }

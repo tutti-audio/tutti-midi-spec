@@ -4,9 +4,10 @@
 
 use crate::flex::BYTES_PER_PACKET;
 use crate::flex::FLEX_TEXT_MAX_LEN;
-use crate::flex::types::FlexTextKind;
+use crate::flex::FlexTextKind;
+use crate::flex::{Flex, FlexAddress};
 use crate::lanes::{LanePool, Step};
-use crate::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
+use crate::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// What the assembler holds for one Group with a message open.
@@ -54,7 +55,7 @@ pub struct FlexText<'a> {
 
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
 /// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
-/// [`Sysex7Assembler`](crate::Sysex7Assembler) is of SysEx7. It holds no
+/// [`Sysex7Assembler`](crate::sysex::Sysex7Assembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
 /// # Rules (M2-104 sections 7.5.1, 7.5.2 and 7.5.9)
@@ -85,7 +86,8 @@ pub struct FlexText<'a> {
 ///
 /// ```
 /// use tutti_ump::flex::{FlexTextAssembler, PlainTextKind, flex_text_packets};
-/// use tutti_ump::{BoundedText, FlexAddress, MidiGroup, Step};
+/// use tutti_ump::{BoundedText, MidiGroup, Step};
+/// use tutti_ump::flex::{FlexAddress};
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();

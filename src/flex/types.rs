@@ -9,7 +9,8 @@ use core::num::NonZeroU8;
 
 use tutti_music::TimeSignature;
 
-use crate::{BarAccents, Field, FlexTempo, Form, MidiChannel, Reserved, System, U4};
+use crate::flex::{BarAccents, FlexTempo};
+use crate::{Field, Form, MidiChannel, Reserved, System, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -137,7 +138,7 @@ pub struct FlexTimeSignatureError(pub TimeSignature);
 ///
 /// ```
 /// use tutti_music::TimeSignature;
-/// use tutti_ump::FlexTimeSignature;
+/// use tutti_ump::flex::FlexTimeSignature;
 ///
 /// let seven_eight = FlexTimeSignature { numerator: 7, denominator: 3, thirty_seconds: 8 };
 /// assert_eq!(
@@ -168,7 +169,7 @@ impl TryFrom<FlexTimeSignature> for TimeSignature {
 ///
 /// ```
 /// use tutti_music::TimeSignature;
-/// use tutti_ump::FlexTimeSignature;
+/// use tutti_ump::flex::FlexTimeSignature;
 ///
 /// let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
 /// let wire = FlexTimeSignature::try_from(seven_eight).unwrap();
@@ -220,7 +221,7 @@ impl Metronome {
     ///
     /// ```
     /// use tutti_music::TimeSignature;
-    /// use tutti_ump::Metronome;
+    /// use tutti_ump::flex::Metronome;
     ///
     /// let six_eight = Metronome::from_time_signature(TimeSignature::from_numbers(6, 8).unwrap())
     ///     .unwrap();

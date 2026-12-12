@@ -6,7 +6,8 @@
 
 use crate::support::payload;
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::{Form, Message, MidiGroup, Step, Sysex7Assembler, Sysex7Packet, Ump};
+use tutti_ump::sysex::{Sysex7Assembler, Sysex7Packet};
+use tutti_ump::{Form, Message, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 /// The plugin layer's sizes: a longest message of 64 KiB of payload and two

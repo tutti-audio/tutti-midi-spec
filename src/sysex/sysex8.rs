@@ -5,11 +5,9 @@
 use core::cell::Cell;
 use core::iter::FusedIterator;
 
+use super::{Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use crate::lanes::{Entry, LanePool, Step};
-use crate::{
-    Data128, Form, Message, MessageType, MidiGroup, Sysex8Packet, Sysex8StreamCount,
-    Sysex8StreamId, Ump,
-};
+use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// The data bytes one packet carries after the Stream ID: 13 of the 14 bytes
@@ -63,13 +61,14 @@ pub struct Sysex8Message<'a> {
 /// merger over several threads needs its own lock.
 ///
 /// ```
-/// use tutti_ump::{Data128, Message, Sysex8StreamCount, Sysex8StreamIds};
+/// use tutti_ump::{Data128, Message};
+/// use tutti_ump::sysex::{Sysex8StreamCount, Sysex8StreamIds};
 ///
 /// let ids = Sysex8StreamIds::discovered(Sysex8StreamCount::new(2));
 /// let first = ids.open().unwrap();
 /// let second = ids.open().unwrap();
 /// assert!(ids.open().is_none());
-/// let wire = |s: tutti_ump::Sysex8Stream<'_>| {
+/// let wire = |s: tutti_ump::sysex::Sysex8Stream<'_>| {
 ///     let ump = s.packets(tutti_ump::MidiGroup::new(0).unwrap(), &[1]).next().unwrap();
 ///     let Ok(Message::Data128(_, Data128::Sysex8(p))) = ump.decode() else { unreachable!() };
 ///     p.stream_id()
@@ -83,7 +82,7 @@ pub struct Sysex8Message<'a> {
 /// use and hand the same one out twice.
 ///
 /// ```compile_fail,E0599
-/// use tutti_ump::Sysex8StreamIds;
+/// use tutti_ump::sysex::Sysex8StreamIds;
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let copy = ids.clone();
@@ -180,7 +179,8 @@ impl Sysex8StreamIds {
 /// its allocator, and [`packets`](Self::packets) consumes it.
 ///
 /// ```compile_fail,E0382
-/// use tutti_ump::{MidiGroup, Sysex8StreamIds};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::sysex::{Sysex8StreamIds};
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let stream = ids.open().unwrap();
@@ -189,7 +189,7 @@ impl Sysex8StreamIds {
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use tutti_ump::Sysex8StreamIds;
+/// use tutti_ump::sysex::Sysex8StreamIds;
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let stream = ids.open().unwrap();
@@ -197,7 +197,7 @@ impl Sysex8StreamIds {
 /// ```
 ///
 /// ```compile_fail,E0597
-/// use tutti_ump::Sysex8StreamIds;
+/// use tutti_ump::sysex::Sysex8StreamIds;
 ///
 /// let stream = {
 ///     let ids = Sysex8StreamIds::undiscovered();
@@ -251,7 +251,8 @@ impl<'a> Sysex8Stream<'a> {
 /// [`Sysex8StreamIds::take_abort`] gives (section 7.8.1).
 ///
 /// ```
-/// use tutti_ump::{Data128, Message, MidiGroup, Sysex8StreamIds, Form};
+/// use tutti_ump::{Data128, Message, MidiGroup, Form};
+/// use tutti_ump::sysex::{Sysex8StreamIds};
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let mut packets = ids.open().unwrap().packets(MidiGroup::new(0).unwrap(), &[0xFF; 14]);
@@ -397,7 +398,8 @@ impl Run {
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Sysex8Assembler, Sysex8StreamIds, Step};
+/// use tutti_ump::{MidiGroup, Step};
+/// use tutti_ump::sysex::{Sysex8Assembler, Sysex8StreamIds};
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1);

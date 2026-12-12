@@ -5,6 +5,37 @@
 //! stores one. The codec builds a bit-width field from bits it has just masked,
 //! through `masked`; a bounded value out of range it reads as a `Field::Reserved`.
 
+mod attribute;
+mod bend_value;
+mod bounded_text;
+pub(crate) mod ci_version;
+mod control_value;
+mod controller_number;
+mod form;
+mod jr_ticks;
+mod manufacturer;
+mod note_velocity;
+mod protocol;
+mod reserved;
+mod rpn;
+pub(crate) mod scale;
+
+pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
+pub use bend_value::BendValue;
+pub use bounded_text::{BoundedText, BoundedTextError};
+pub use ci_version::CiVersion;
+pub use control_value::ControlValue;
+pub use controller_number::ControllerNumber;
+pub use form::Form;
+pub use jr_ticks::JrTicks;
+pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
+pub use note_velocity::NoteVelocity;
+pub use protocol::Protocol;
+#[cfg(feature = "serde")]
+pub use reserved::DefinedValueError;
+pub use reserved::{Field, Reserved};
+pub use rpn::{Nrpn, RegisteredData, Rpn};
+
 use tutti_music::Note;
 use tutti_units::Unit;
 
@@ -181,20 +212,6 @@ impl U28 {
     }
 }
 
-/// The index of the first byte of `bytes` with its top bit set, or `None` when
-/// every byte is a 7-bit data byte.
-#[must_use]
-pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] & 0x80 != 0 {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
 /// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
 /// Attribute #3 carries it as Q7.9 (§7.4.15.3) and Registered Per-Note
@@ -253,7 +270,7 @@ impl Pitch {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pitch, U14, U28, first_non_seven_bit};
+    use super::{Pitch, U14, U28};
 
     #[test]
     fn a_u14_is_two_seven_bit_bytes_least_significant_first() {
@@ -289,13 +306,6 @@ mod tests {
         assert_eq!(U14::saturating_from_len(5).get(), 5);
         assert_eq!(U28::from_len(0x0FFF_FFFF), Some(U28::MAX));
         assert_eq!(U28::from_len(0x1000_0000), None);
-    }
-
-    #[test]
-    fn the_first_byte_with_its_top_bit_set_is_found() {
-        assert_eq!(first_non_seven_bit(&[0, 0x7F, 0x80, 0xFF]), Some(2));
-        assert_eq!(first_non_seven_bit(&[0, 0x7F]), None);
-        assert_eq!(first_non_seven_bit(&[]), None);
     }
 
     #[test]

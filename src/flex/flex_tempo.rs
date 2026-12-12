@@ -16,7 +16,7 @@ const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 /// 1.39698 bpm, and the fastest, one unit, is 6e9 bpm.
 ///
 /// ```
-/// use tutti_ump::FlexTempo;
+/// use tutti_ump::flex::FlexTempo;
 /// use tutti_units::Bpm;
 ///
 /// // 0.5 s per quarter note is 120 bpm.
@@ -58,7 +58,7 @@ impl FlexTempo {
     /// fast for a unit (over 6e9 bpm) is one unit.
     ///
     /// ```
-    /// use tutti_ump::FlexTempo;
+    /// use tutti_ump::flex::FlexTempo;
     /// use tutti_units::Bpm;
     ///
     /// let bpm = Bpm::new(120.0).unwrap();

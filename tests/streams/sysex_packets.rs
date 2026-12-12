@@ -2,10 +2,11 @@
 //! (M2-104 section 7.7), and `Sysex7Packet::data`.
 
 use crate::support::payload;
-use tutti_ump::{
-    Form, Message, MidiGroup, Step, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet,
-    Sysex7Packets, Sysex7Part, Sysex7Payload, U7, Ump,
+use tutti_ump::sysex::{
+    Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet, Sysex7Packets, Sysex7Part,
+    Sysex7Payload,
 };
+use tutti_ump::{Form, Message, MidiGroup, Step, U7, Ump};
 use tutti_units::Losses;
 
 /// The packets of a payload of 7-bit values, checked through `Sysex7Payload::try_from`.
@@ -189,7 +190,7 @@ fn data_is_bytes_as_plain_bytes() {
 /// A `Sysex7Ref` made by hand reads back its range and length.
 #[test]
 fn a_ref_made_by_hand_names_its_range() {
-    let r = tutti_ump::Sysex7Ref::new(10, 4);
+    let r = tutti_ump::sysex::Sysex7Ref::new(10, 4);
     assert_eq!(r.range(), 10..14);
     assert_eq!(r.len(), 4);
     assert!(!r.is_empty());

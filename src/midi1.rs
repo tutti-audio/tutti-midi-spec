@@ -5,13 +5,18 @@
 //! [`Voice1::bytes`] and [`System::bytes`] write it; [`Midi1Parser`] reads it
 //! one byte at a time, with bounded state and no allocation.
 
+mod translation;
+
+pub use translation::{ExtremeValues, NoMidi1FormError};
+
 use core::iter::FusedIterator;
 use core::slice;
 
 use crate::Form;
-use crate::field::{U7, U14};
-use crate::message::{Bank, Message, Sysex7Packet, System, Voice1};
+use crate::sysex::Sysex7Packet;
 use crate::{Address, ControllerNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
+use crate::{Bank, Message, System, Voice1};
+use crate::{U7, U14};
 
 // ---- bytes out ---------------------------------------------------------------
 
@@ -354,7 +359,8 @@ pub struct Midi1Parser {
 /// running status data.
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, parse_exact};
+/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::midi1::{parse_exact};
 ///
 /// assert!(matches!(parse_exact(MidiGroup::FIRST, &[0x90, 60, 100, 0]), Some(Message::Midi1(..))));
 /// assert_eq!(parse_exact(MidiGroup::FIRST, &[0x90, 60]), None);

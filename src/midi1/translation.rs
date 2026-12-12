@@ -2,10 +2,9 @@
 //! messages (M2-104 Appendix D, M2-115 section 3): `From` and `TryFrom` on the
 //! voice types, and the methods that apply them to a [`Message`] or a packet.
 
-use crate::{
-    Attribute, BendValue, ControlValue, Message, Midi1Bytes, NoteVelocity, U7, U14, Voice1, Voice2,
-    scale,
-};
+use crate::field::scale;
+use crate::midi1::Midi1Bytes;
+use crate::{Attribute, BendValue, ControlValue, Message, NoteVelocity, U7, U14, Voice1, Voice2};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
 /// Appendix D.3.1).
@@ -246,7 +245,7 @@ impl Message {
     /// - A message with no MIDI 1.0 form (a per-note, registered or assignable
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
     ///   Flex and Stream message) is none: a SysEx7 payload goes out through
-    ///   [`frame`](crate::frame), and a stream that must keep Registered and
+    ///   [`frame`](crate::midi1::frame), and a stream that must keep Registered and
     ///   Assignable Controllers needs a stateful translator.
     ///
     /// ```

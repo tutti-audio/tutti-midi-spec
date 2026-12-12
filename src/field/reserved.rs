@@ -5,12 +5,12 @@
 /// controller number Appendix A leaves open, and so on.
 ///
 /// Only the decoder builds one, and the readers of what an operating system
-/// reports ([`read_function_block`](crate::read_function_block),
-/// [`read_protocol`](crate::read_protocol)), which read it as the decoder does
+/// reports ([`read_function_block`](crate::stream::read_function_block),
+/// [`read_protocol`](crate::stream::read_protocol)), which read it as the decoder does
 /// a Function Block Info or a Stream Configuration word. A caller names a
 /// reserved value (M2-104 §2.1.3) only by reading one, with the decoder,
-/// [`read_function_block`](crate::read_function_block) or
-/// [`read_protocol`](crate::read_protocol): every message a caller constructs
+/// [`read_function_block`](crate::stream::read_function_block) or
+/// [`read_protocol`](crate::stream::read_protocol): every message a caller constructs
 /// otherwise encodes a defined value. A message read from the wire keeps its reserved value and
 /// re-encodes exactly, so a forwarder passes a later revision's message on
 /// unchanged.
@@ -39,12 +39,13 @@ impl Reserved {
 
 /// A field a table bounds, as read from the wire: a value in range, or the
 /// [`Reserved`] raw outside it. Only the decoder and the readers of an operating
-/// system's report ([`read_function_block`](crate::read_function_block)) build the
+/// system's report ([`read_function_block`](crate::stream::read_function_block)) build the
 /// second, so a caller names a reserved raw only by reading one, and a message a
 /// receiver read re-encodes exactly.
 ///
 /// ```compile_fail,E0423
-/// use tutti_ump::{Field, FunctionBlockId, Reserved};
+/// use tutti_ump::{Field, Reserved};
+/// use tutti_ump::stream::{FunctionBlockId};
 /// let _: Field<FunctionBlockId> = Field::Reserved(Reserved(40));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

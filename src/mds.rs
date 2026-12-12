@@ -2,7 +2,8 @@
 //! ([`MixedDataHeader`]) with its fields, [`MixedDataSet`] to write a set as
 //! packets and [`MixedDataAssembler`] to read one back.
 
-pub use crate::mds_chunk::{
-    MixedDataChunkSize, MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity,
-};
-pub use crate::mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet};
+mod chunk;
+mod mixed_data;
+
+pub use chunk::{MixedDataChunkSize, MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
+pub use mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet};

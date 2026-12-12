@@ -7,10 +7,11 @@ use core::iter::FusedIterator;
 
 use tutti_units::Losses;
 
-use crate::{
-    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, Field, Form, FunctionBlockId,
+use crate::stream::{
+    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, FunctionBlockId,
     INSTANCE_ID_BYTES, ProductInstanceId, Stream,
 };
+use crate::{Field, Form};
 
 /// The packets of `bytes`, `W` bytes each: one `Complete` when it fits, else a
 /// `Start`, any number of `Continue` and an `End`, the last padded with `0x00`.
@@ -20,7 +21,8 @@ use crate::{
 /// reader joins the bytes before it decodes them. Nothing is allocated.
 ///
 /// ```
-/// use tutti_ump::{Form, text_packets};
+/// use tutti_ump::{Form};
+/// use tutti_ump::stream::{text_packets};
 ///
 /// let mut packets = text_packets::<4>(b"hello");
 /// assert_eq!(packets.len(), 2);
@@ -124,7 +126,7 @@ pub enum StreamText {
 ///   answers `None`.
 ///
 /// ```
-/// use tutti_ump::{Stream, StreamText, StreamTextAssembler, text_packets};
+/// use tutti_ump::stream::{Stream, StreamText, StreamTextAssembler, text_packets};
 ///
 /// let mut assembler = StreamTextAssembler::new();
 /// let mut done = None;

@@ -13,13 +13,18 @@
 
 use tutti_ump::ControlValue;
 use tutti_ump::flex::FlexTextKind;
+use tutti_ump::flex::{
+    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
+    FlexAddress, KeySignature, Letter, SharpsFlats,
+};
+use tutti_ump::stream::{
+    BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
+    Midi1Port, OsFunctionBlock, Stream, StreamConfig, UiHint, read_function_block, read_protocol,
+};
+use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{
-    Accidental, Address, Alteration, AlterationKind, Attribute, BlockDirection, BlockSelect,
-    ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, Flex, FlexAddress,
-    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, KeySignature, Letter,
-    Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, OsFunctionBlock, Pitch,
-    Protocol, RegisteredPerNoteController, SharpsFlats, Stream, StreamConfig, Sysex8StreamCount,
-    U4, UiHint, Ump, Unknown, Utility, Voice2, read_function_block, read_protocol,
+    Address, Attribute, CiVersion, Field, Message, MidiChannel, MidiGroup, NoteNumber,
+    NoteVelocity, Pitch, Protocol, RegisteredPerNoteController, U4, Ump, Unknown, Utility, Voice2,
 };
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives

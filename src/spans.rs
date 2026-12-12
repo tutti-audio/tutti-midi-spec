@@ -18,11 +18,11 @@
 //! packet of a Group that has a run open and is not part of it ends the
 //! message before it.
 
-use crate::flex::types::FlexTextKind;
-use crate::{
-    Data128, Field, Flex, FlexAddress, Form, FunctionBlockId, Message, MessageType, MidiGroup,
-    Stream, Sysex8StreamId, Ump,
-};
+use crate::flex::FlexTextKind;
+use crate::flex::{Flex, FlexAddress};
+use crate::stream::{FunctionBlockId, Stream};
+use crate::sysex::Sysex8StreamId;
+use crate::{Data128, Field, Form, Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -261,7 +261,8 @@ impl Run {
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Join, Message, Sysex7Packet, Form, Ump, spans};
+/// use tutti_ump::{Join, Message, Form, Ump, spans};
+/// use tutti_ump::sysex::{Sysex7Packet};
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::Sysex7(
@@ -300,7 +301,8 @@ pub fn spans<T>(
 mod tests {
     use super::*;
     use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
-    use crate::{ManufacturerId, Sysex7Packet, Sysex8Packet, U4};
+    use crate::sysex::{Sysex7Packet, Sysex8Packet};
+    use crate::{ManufacturerId, U4};
     use core::num::NonZeroU16;
 
     const G: MidiGroup = MidiGroup::FIRST;

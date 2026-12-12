@@ -5,9 +5,9 @@
 use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
+use super::chunk::PAYLOAD_BYTES;
+use super::chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
 use crate::lanes::{Entry, LanePool, Step};
-use crate::mds_chunk::PAYLOAD_BYTES;
-use crate::mds_chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
 

@@ -3,10 +3,8 @@
 //! and the assembler's drop counting, checked against packets built from the
 //! spec's fields as well as against the writer.
 
-use tutti_ump::{
-    Data128, Form, Message, MidiChannel, MidiGroup, Step, Sysex7Packet, Sysex8Assembler,
-    Sysex8StreamCount, Sysex8StreamIds, Ump, Voice1,
-};
+use tutti_ump::sysex::{Sysex7Packet, Sysex8Assembler, Sysex8StreamCount, Sysex8StreamIds};
+use tutti_ump::{Data128, Form, Message, MidiChannel, MidiGroup, Step, Ump, Voice1};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -429,7 +427,7 @@ fn wire_id(ump: Ump) -> u8 {
 fn start<'a>(
     ids: &'a Sysex8StreamIds,
     payload: &'a [u8],
-) -> Option<(Ump, tutti_ump::Sysex8Packets<'a>)> {
+) -> Option<(Ump, tutti_ump::sysex::Sysex8Packets<'a>)> {
     let mut packets = ids.open()?.packets(G0, payload);
     Some((packets.next().unwrap(), packets))
 }
