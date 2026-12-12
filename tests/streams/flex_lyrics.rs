@@ -7,10 +7,10 @@
 use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
-    FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, LyricKind, Syllable, SyllableBody,
-    SyllableEnd, SyllableError, WordEnd, flex_lyric_packets, flex_melisma_end_packets,
+    FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextKind, LyricKind, Syllable,
+    SyllableBody, SyllableEnd, SyllableError, WordEnd, flex_lyric_packets,
+    flex_melisma_end_packets,
 };
-use tutti_ump::flex::{Flex, FlexAddress};
 use tutti_ump::{BoundedTextError, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 

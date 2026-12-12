@@ -5,8 +5,9 @@
 
 use core::str::FromStr;
 use tutti_ump::Step;
-use tutti_ump::flex::{Flex, FlexAddress, FlexTempo};
-use tutti_ump::flex::{FlexTextAssembler, FlexTextKind, PlainTextKind, flex_text_packets};
+use tutti_ump::flex::{
+    Flex, FlexAddress, FlexTempo, FlexTextAssembler, FlexTextKind, PlainTextKind, flex_text_packets,
+};
 use tutti_ump::{BoundedText, Form, JrTicks, Message, MidiGroup, System, Ump, Utility};
 use tutti_units::Losses;
 

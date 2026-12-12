@@ -4,7 +4,7 @@
 //! The assembler holds no `Vec`: it cannot allocate by construction, and the
 //! two tests that push through `assert_no_alloc` pin it.
 
-use crate::support::payload;
+use crate::common::payload;
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::sysex::{Sysex7Assembler, Sysex7Packet};
 use tutti_ump::{Form, Message, MidiGroup, Step, Ump};

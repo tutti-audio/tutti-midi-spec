@@ -5,11 +5,11 @@
 use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, Iso8601Date, LyricKind,
-    PlainTextKind, Syllable, SyllableBody, SyllableEnd, flex_clip_name_packets, flex_lyric_packets,
-    flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
+    Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextKind,
+    Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody, SyllableEnd,
+    flex_clip_name_packets, flex_lyric_packets, flex_project_name_packets,
+    flex_recording_date_packets, flex_text_packets,
 };
-use tutti_ump::flex::{Flex, FlexAddress};
 use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiChannel, MidiGroup, Ump};
 
 type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;

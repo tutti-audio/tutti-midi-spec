@@ -12,10 +12,9 @@
 //! the words.
 
 use tutti_ump::ControlValue;
-use tutti_ump::flex::FlexTextKind;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, KeySignature, Letter, SharpsFlats,
+    FlexAddress, FlexTextKind, KeySignature, Letter, SharpsFlats,
 };
 use tutti_ump::stream::{
     BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,

@@ -3,14 +3,11 @@
 
 use crate::Form;
 use crate::U7;
-use crate::flex::FlexTextKind;
 use crate::flex::{
-    Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, KeySignature,
-    Letter,
+    Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FlexTextKind,
+    KeySignature, Letter,
 };
-use crate::stream::FunctionBlockCount;
-use crate::stream::{FunctionBlockId, GroupSpan};
-use crate::stream::{Stream, StreamConfig, UiHint};
+use crate::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan, Stream, StreamConfig, UiHint};
 use crate::sysex::Sysex7Packet;
 use crate::{Address, Attribute, Field, MidiGroup, RegisteredPerNoteController, Ump};
 use crate::{Data128, Message, System, Utility, Voice1, Voice2};

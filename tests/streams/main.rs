@@ -1,19 +1,32 @@
-//! Streams: SysEx, SysEx8, Mixed Data Sets, Flex Data text and `split_stream`.
+//! Streams of packets, in five groups: SysEx 7 and 8, Mixed Data Sets, Flex Data
+//! text, Stream text, and the cutting of packet and byte streams.
 
 /// Inert outside `assert_no_alloc`, so every test here may also gate a
 /// closure on allocating nothing.
 #[global_allocator]
 static A: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
-mod data128_no_alloc;
-mod flex_lyrics;
-mod flex_text;
-mod flex_text_assembler;
-mod midi1_stream;
-mod mixed_data;
-mod split_stream;
-mod support;
+mod common;
+
+// System Exclusive 7 and 8.
 mod sysex;
 mod sysex8;
 mod sysex_assembler;
 mod sysex_packets;
+
+// Mixed Data Sets and the 128-bit no-alloc check.
+mod data128_no_alloc;
+mod mixed_data;
+
+// Flex Data text.
+mod flex_lyrics;
+mod flex_text;
+mod flex_text_assembler;
+
+// UMP Stream text.
+mod text_packets;
+
+// Cutting packet and byte streams into messages.
+mod midi1_stream;
+mod spans;
+mod split_stream;

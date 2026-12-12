@@ -6,18 +6,16 @@
 
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
-use tutti_ump::flex::FlexTextKind;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Flex, FlexAddress, FlexTempo, FlexTimeSignature, KeySignature, Letter, Metronome,
-    SharpsFlats,
+    ChordType, Flex, FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter,
+    Metronome, SharpsFlats,
 };
 use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
-use tutti_ump::stream::FunctionBlockCount;
 use tutti_ump::stream::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Port,
-    SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
+    Midi1Port, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::{Sysex7Packet, Sysex8StreamCount, Sysex8StreamId};
 use tutti_ump::{

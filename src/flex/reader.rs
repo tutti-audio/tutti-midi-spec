@@ -2,10 +2,7 @@
 //! [`FlexTextAssembler`] joins the packets of a text message. The writer is
 //! the rest of [`flex`](crate::flex).
 
-use crate::flex::BYTES_PER_PACKET;
-use crate::flex::FLEX_TEXT_MAX_LEN;
-use crate::flex::FlexTextKind;
-use crate::flex::{Flex, FlexAddress};
+use crate::flex::{BYTES_PER_PACKET, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind};
 use crate::lanes::{LanePool, Step};
 use crate::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;

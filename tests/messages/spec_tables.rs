@@ -8,26 +8,24 @@
 //! leaves equal or only set together (the UMP version, the Endpoint Info and
 //! Discovery flags, the Metronome bytes), where a swap would not show.
 //!
-//! Tables here: 16 (Flex text, all 18 statuses), 13 and 15 (the accidental),
+//! Tables here: 16 (Flex text, all 18 statuses), 22 (the Registered Per-Note
+//! Controller numbers), 13 and 15 (the accidental),
 //! and the Function Block Info fields of §7.1.8 (User Interface Hint, BlockDirection,
 //! MIDI 1.0) and the Protocol field of §7.1.6 (Figures 18 and 19).
-//! Tables pinned elsewhere: Registered Per-Note Controllers (Table 22,
-//! `spec_words.rs`), the MIDI 1.0 controller roster (`controller_number.rs`).
+//! Tables pinned elsewhere: the MIDI 1.0 controller roster (`controller_number.rs`).
 //! Every other number-to-name table is held by `spec_words.rs`.
 
 use core::num::NonZeroU8;
-use tutti_ump::flex::FlexTextKind;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Flex, FlexAddress, Letter, Metronome,
+    ChordType, Flex, FlexAddress, FlexTextKind, Letter, Metronome,
 };
-use tutti_ump::stream::FunctionBlockCount;
 use tutti_ump::stream::{
-    BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId, FunctionBlockInfo,
-    GroupSpan, Midi1Port, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
+    FunctionBlockInfo, GroupSpan, Midi1Port, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::Sysex8StreamCount;
-use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, U4, Ump};
+use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteController, U4, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
@@ -452,4 +450,57 @@ fn metronome_fields_in_order() {
             }),
         ),
     );
+}
+
+/// M2-104 Appendix A, Table 22 (and M2-123 §8.2, Playing Position): the
+/// number of each defined controller. The
+/// exhaustive match makes a new variant fail to compile until it has a
+/// number here.
+const fn table_22(controller: RegisteredPerNoteController) -> u8 {
+    use RegisteredPerNoteController as C;
+    match controller {
+        C::Modulation => 1,
+        C::Breath => 2,
+        C::Pitch => 3,
+        C::Volume => 7,
+        C::Balance => 8,
+        C::Pan => 10,
+        C::Expression => 11,
+        C::PlayingPosition => 12,
+        C::SoundVariation => 70,
+        C::Timbre => 71,
+        C::ReleaseTime => 72,
+        C::AttackTime => 73,
+        C::Brightness => 74,
+        C::DecayTime => 75,
+        C::VibratoRate => 76,
+        C::VibratoDepth => 77,
+        C::VibratoDelay => 78,
+        C::SoundController10 => 79,
+        C::ReverbSend => 91,
+        C::Effects2Depth => 92,
+        C::ChorusSend => 93,
+        C::Effects4Depth => 94,
+        C::Effects5Depth => 95,
+    }
+}
+
+// `number` stays usable in a constant.
+const _: () = assert!(RegisteredPerNoteController::Pan.number() == 10);
+
+/// Every number that names a controller is the number Table 22 gives it, and the
+/// table's 23 rows are all of them.
+#[test]
+fn every_named_controller_has_its_table_22_number_and_reads_back() {
+    let mut named = 0;
+    for number in 0..=u8::MAX {
+        let Ok(controller) = RegisteredPerNoteController::try_from(number) else {
+            continue;
+        };
+        named += 1;
+        assert_eq!(table_22(controller), number, "{controller:?}");
+        assert_eq!(controller.number(), number, "{controller:?}");
+        assert_eq!(u8::from(controller), number, "{controller:?}");
+    }
+    assert_eq!(named, 23);
 }

@@ -1,7 +1,7 @@
 //! `Sysex7Packets` (`Sysex7Message::packets` and `checked`): one payload as SysEx7 packets
 //! (M2-104 section 7.7), and `Sysex7Packet::data`.
 
-use crate::support::payload;
+use crate::common::payload;
 use tutti_ump::sysex::{
     Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet, Sysex7Packets, Sysex7Part,
     Sysex7Payload,

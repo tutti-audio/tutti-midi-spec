@@ -18,21 +18,17 @@
 
 use crate::Form;
 use crate::JrTicks;
-use crate::flex::BarAccents;
-use crate::flex::FlexTempo;
-use crate::flex::FlexTextKind;
 use crate::flex::{
-    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, Flex, FlexAddress,
-    FlexTimeSignature, KeySignature, Letter, Metronome, SharpsFlats,
+    Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Flex,
+    FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome,
+    SharpsFlats,
 };
 use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
-use crate::stream::FunctionBlockId;
 use crate::stream::{
-    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockInfo,
-    SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
+    FunctionBlockInfo, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
-use crate::sysex::{Sysex7Packet, Sysex8Packet};
-use crate::sysex::{Sysex8StreamCount, Sysex8StreamId};
+use crate::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use crate::{
     Address, Attribute, BendValue, ControlValue, ControllerNumber, Field, ManufacturerId,
     MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn, Ump,

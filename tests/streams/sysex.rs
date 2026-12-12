@@ -1,6 +1,6 @@
 //! `Sysex7Message`: a borrowed, checked, complete MIDI 1.0 SysEx message.
 
-use tutti_ump::sysex::{Sysex7Error, Sysex7Message};
+use tutti_ump::sysex::{Sysex7Error, Sysex7Message, first_non_seven_bit};
 
 /// The least message is the two delimiters.
 #[test]
@@ -74,4 +74,13 @@ fn a_wide_interior_byte_names_its_index() {
         );
     }
     assert!(Sysex7Message::try_from(&[0xF0, 0x7F, 0xF7][..]).is_ok());
+}
+
+/// The index of the first byte with its top bit set, or `None` when every byte is a
+/// 7-bit data byte.
+#[test]
+fn the_first_byte_with_its_top_bit_set_is_found() {
+    assert_eq!(first_non_seven_bit(&[0, 0x7F, 0x80, 0xFF]), Some(2));
+    assert_eq!(first_non_seven_bit(&[0, 0x7F]), None);
+    assert_eq!(first_non_seven_bit(&[]), None);
 }
