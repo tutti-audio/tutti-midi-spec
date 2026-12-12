@@ -29,6 +29,7 @@ extern crate alloc;
 
 mod device_id;
 pub mod file_dump;
+mod grammar;
 mod inline_list;
 pub mod machine_control;
 mod mtc;

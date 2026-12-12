@@ -44,7 +44,7 @@ use tutti_ump::{U7, U28};
 use crate::SysexDeviceId;
 use crate::inline_list::InlineList;
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The most characters of a file name this crate holds. The specification gives a name "any
 /// length" ("The filename may be any length, and may be omitted entirely"); this is the

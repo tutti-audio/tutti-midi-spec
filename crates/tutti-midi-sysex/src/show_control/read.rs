@@ -35,6 +35,8 @@ use super::{
     SHOW_CONTROL_MAX_PAYLOAD, ShowChecksum, ShowCommand, ShowCommandFormat, ShowControl, ShowCue,
     ShowCueField, ShowStatus, ShowTime,
 };
+use crate::Checksum;
+use crate::grammar::{Parsed, committed, recognised, unrecognised};
 use crate::read::{Res, u7, u14};
 
 /// The data bytes a command holds after `02 <command_format> <command>`, with the header
@@ -116,8 +118,8 @@ fn status(input: &mut &[u8]) -> Res<ShowStatus> {
 }
 
 /// The command of `code` and its data, to the end of the message.
-fn command(input: &mut &[u8], code: u8) -> Res<ShowCommand> {
-    Ok(match code {
+fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
+    Ok(Some(match code {
         0x01 => ShowCommand::Go(optional_cue.parse_next(input)?),
         0x02 => ShowCommand::Stop(optional_cue.parse_next(input)?),
         0x03 => ShowCommand::Resume(optional_cue.parse_next(input)?),
@@ -214,8 +216,8 @@ fn command(input: &mut &[u8], code: u8) -> Res<ShowCommand> {
             let (status, sequence) = (status, u14).parse_next(input)?;
             ShowCommand::Abort { status, sequence }
         }
-        _ => return fail.parse_next(input),
-    })
+        _ => return Ok(None),
+    }))
 }
 
 /// Whether a command code carries a checksum: the two-phase commit messages.
@@ -225,27 +227,26 @@ const fn has_checksum(code: u8) -> bool {
 
 /// `02 <command_format> <command> <data>`, to the end of the message, and the checksum a
 /// two-phase commit message carried, for the caller to verify.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<(ShowControl, Option<ShowChecksum>)> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ShowControl>> {
     literal(0x02_u8).parse_next(input)?;
-    let format = any.verify_map(ShowCommandFormat::new).parse_next(input)?;
-    let code = any.parse_next(input)?;
+    let format = committed(any.parse_next(input))?;
+    let Some(format) = ShowCommandFormat::new(format) else {
+        return unrecognised();
+    };
+    let code = committed(any.parse_next(input))?;
     if input.len() > MAX_DATA {
-        return fail.parse_next(input);
+        return committed(fail.parse_next(input));
     }
     let found = if has_checksum(code) {
-        Some(checksum.parse_next(input)?)
+        Some(committed(checksum.parse_next(input))?)
     } else {
         None
     };
-    let command = command(input, code)?;
     // The data fits 121 bytes, so the message does too.
-    Ok((ShowControl { format, command }, found))
-}
-
-/// Whether `format` and `command` (the bytes after `02`) are ones the grammar reads: a
-/// command_format of the index list and a command of its three tables.
-pub(crate) fn reads(format: u8, command: Option<u8>) -> bool {
-    ShowCommandFormat::new(format).is_some()
-        && command
-            .is_none_or(|code| matches!(code, 0x01..=0x0B | 0x10..=0x1E) || has_checksum(code))
+    let command = recognised(command(input, code))?;
+    let message = ShowControl { format, command };
+    Ok(match found {
+        Some(found) => Parsed::checked(message, Checksum::TwoPhase(found)),
+        None => Parsed::unchecked(message),
+    })
 }

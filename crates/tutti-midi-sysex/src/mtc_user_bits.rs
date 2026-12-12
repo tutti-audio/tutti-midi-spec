@@ -10,8 +10,7 @@
 //! bit above those is [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
 
 use winnow::Parser;
-use winnow::combinator::preceded;
-use winnow::token::{any, literal};
+use winnow::token::any;
 
 use tutti_ump::{U4, U7};
 
@@ -62,31 +61,28 @@ impl MtcUserBits {
     }
 }
 
-/// `01 02 u1 .. u8 u9`.
+/// `u1 .. u8 u9`, after the sub-IDs `01 02`.
 pub(crate) fn parse(input: &mut &[u8]) -> Res<MtcUserBits> {
     let nibble = || any.verify_map(U4::new);
-    preceded(
-        (literal(0x01_u8), literal(0x02_u8)),
+    (
         (
-            (
-                nibble(),
-                nibble(),
-                nibble(),
-                nibble(),
-                nibble(),
-                nibble(),
-                nibble(),
-                nibble(),
-            ),
-            any.verify(|&flags: &u8| flags <= 0b11),
+            nibble(),
+            nibble(),
+            nibble(),
+            nibble(),
+            nibble(),
+            nibble(),
+            nibble(),
+            nibble(),
         ),
+        any.verify(|&flags: &u8| flags <= 0b11),
     )
-    .map(|((a, b, c, d, e, f, g, h), flags)| MtcUserBits {
-        groups: [a, b, c, d, e, f, g, h],
-        flag_1: flags & 0b10 != 0,
-        flag_0: flags & 0b01 != 0,
-    })
-    .parse_next(input)
+        .map(|((a, b, c, d, e, f, g, h), flags)| MtcUserBits {
+            groups: [a, b, c, d, e, f, g, h],
+            flag_1: flags & 0b10 != 0,
+            flag_0: flags & 0b01 != 0,
+        })
+        .parse_next(input)
 }
 
 impl UniversalPayload {

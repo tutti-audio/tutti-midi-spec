@@ -32,10 +32,11 @@
 //! [`read()`](fn@super::read) says whether it was Universal at all.
 
 use winnow::Parser;
-use winnow::combinator::{alt, eof, fail, preceded, seq};
-use winnow::error::ContextError;
+use winnow::combinator::{alt, eof, fail, peek, preceded, seq};
+use winnow::error::{ContextError, ErrMode};
 use winnow::token::{any, literal, rest, take};
 
+use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
 use crate::read::{Res, u7, u14};
 use tutti_midi_set::MidiSet;
@@ -82,56 +83,70 @@ fn identity(input: &mut &[u8]) -> Res<DeviceIdentity> {
 }
 
 /// `06`, General Information (M1 p.40).
-fn general_information(input: &mut &[u8]) -> Res<Universal> {
-    preceded(
-        literal(0x06_u8),
-        alt((
-            literal(0x01_u8).value(Universal::IdentityRequest),
-            preceded(literal(0x02_u8), identity).map(Universal::IdentityReply),
-        )),
-    )
+fn general_information(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+    family(0x06, |input, sub| {
+        Ok(match sub {
+            0x01 => Some(Universal::IdentityRequest),
+            0x02 => Some(Universal::IdentityReply(identity.parse_next(input)?)),
+            _ => None,
+        }
+        .map(Parsed::unchecked))
+    })
     .parse_next(input)
 }
 
 /// `09`, General MIDI (M1 p.52).
-fn general_midi(input: &mut &[u8]) -> Res<Universal> {
-    preceded(
-        literal(0x09_u8),
-        alt((
-            literal(0x01_u8).value(GeneralMidiMode::On),
-            literal(0x02_u8).value(GeneralMidiMode::Off),
-            literal(0x03_u8).value(GeneralMidiMode::Level2On),
-        )),
-    )
-    .map(Universal::GeneralMidi)
+fn general_midi(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+    family(0x09, |_, sub| {
+        Ok(match sub {
+            0x01 => Some(GeneralMidiMode::On),
+            0x02 => Some(GeneralMidiMode::Off),
+            0x03 => Some(GeneralMidiMode::Level2On),
+            _ => None,
+        }
+        .map(|mode| Parsed::unchecked(Universal::GeneralMidi(mode))))
+    })
     .parse_next(input)
 }
 
 /// `04`, Device Control: Master Volume and Balance (M1 p.57), Master Fine and
 /// Coarse Tuning (CA-025). Coarse Tuning's data is `00 msb`, the LSB always being
 /// 0, so only the MSB is read.
-fn device_control(input: &mut &[u8]) -> Res<Universal> {
-    preceded(
-        literal(0x04_u8),
-        alt((
-            preceded(literal(0x01_u8), u14).map(Universal::MasterVolume),
-            preceded(literal(0x02_u8), u14).map(Universal::MasterBalance),
-            preceded(literal(0x03_u8), u14).map(Universal::MasterFineTuning),
-            preceded(literal(0x04_u8), preceded(u7, u7)).map(Universal::MasterCoarseTuning),
-        )),
-    )
+fn device_control(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+    family(0x04, |input, sub| {
+        Ok(match sub {
+            0x01 => Some(Universal::MasterVolume(u14.parse_next(input)?)),
+            0x02 => Some(Universal::MasterBalance(u14.parse_next(input)?)),
+            0x03 => Some(Universal::MasterFineTuning(u14.parse_next(input)?)),
+            0x04 => Some(Universal::MasterCoarseTuning(
+                preceded(u7, u7).parse_next(input)?,
+            )),
+            _ => None,
+        }
+        .map(Parsed::unchecked))
+    })
     .parse_next(input)
 }
 
-/// `01 01 hr mn sc fr`, the MTC Full Message (M1 p.53 and T-9): the position's
-/// four bytes, the hours byte carrying the rate code above the hours.
-fn mtc_full(input: &mut &[u8]) -> Res<Universal> {
-    preceded(
-        (literal(0x01_u8), literal(0x01_u8)),
-        (u7, u7, u7, u7)
-            .verify_map(|(hr, mn, sc, fr)| MtcTimeCode::from_hours_byte(hr, mn, sc, fr)),
-    )
-    .map(Universal::MtcFullMessage)
+/// `01`, MIDI Time Code: `01 hr mn sc fr`, the Full Message (M1 p.53 and T-9), the position's
+/// four bytes with the hours byte carrying the rate code above the hours, and `02`, the User Bits.
+fn mtc(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+    family(0x01, |input, sub| {
+        Ok(match sub {
+            0x01 => {
+                let (hr, mn, sc, fr) = (u7, u7, u7, u7).parse_next(input)?;
+                Some(Universal::MtcFullMessage(
+                    MtcTimeCode::from_hours_byte(hr, mn, sc, fr)
+                        .ok_or_else(|| ErrMode::Backtrack(ContextError::new()))?,
+                ))
+            }
+            0x02 => Some(Universal::MtcUserBits(
+                mtc_user_bits::parse.parse_next(input)?,
+            )),
+            _ => None,
+        }
+        .map(Parsed::unchecked))
+    })
     .parse_next(input)
 }
 
@@ -229,36 +244,24 @@ fn octave_offsets(form: OctaveForm) -> impl FnMut(&mut &[u8]) -> Res<OctaveOffse
     }
 }
 
-/// What a tuning message read, and the checksum byte it carried if the spec
-/// gives the message one to check.
-pub(super) struct Tuned {
-    pub(super) message: TuningMessage,
-    pub(super) checksum: Option<Checksum>,
-}
-
 /// `08`, the MIDI Tuning Standard, as `timing` carries it.
-fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
-    move |input: &mut &[u8]| {
-        literal(0x08_u8).parse_next(input)?;
-        let sub = any.parse_next(input)?;
-        let plain = |message| Tuned {
-            message,
-            checksum: None,
-        };
-        match (timing, sub) {
+fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
+    family(0x08, move |input, sub| {
+        let plain = |message| Parsed::unchecked(Universal::Tuning(message));
+        Ok(Some(match (timing, sub) {
             (Timing::RealTime, 0x02) => {
                 let program = u7.parse_next(input)?;
                 let changes = key_changes.parse_next(input)?;
-                Ok(plain(TuningMessage::RealTimeNoteChange {
+                plain(TuningMessage::RealTimeNoteChange {
                     bank: None,
                     program,
                     changes,
-                }))
+                })
             }
             (_, 0x07) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let changes = key_changes.parse_next(input)?;
-                Ok(plain(match timing {
+                plain(match timing {
                     Timing::RealTime => TuningMessage::RealTimeNoteChange {
                         bank: Some(bank),
                         program,
@@ -269,7 +272,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
                         program,
                         changes,
                     },
-                }))
+                })
             }
             (_, 0x08 | 0x09) => {
                 let channels = channel_mask.parse_next(input)?;
@@ -279,25 +282,25 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
                     OctaveForm::Fine
                 };
                 let offsets = octave_offsets(form).parse_next(input)?;
-                Ok(plain(TuningMessage::OctaveTuning {
+                plain(TuningMessage::OctaveTuning {
                     timing,
                     channels,
                     offsets,
-                }))
+                })
             }
             (Timing::NonRealTime, 0x00) => {
                 let program = u7.parse_next(input)?;
-                Ok(plain(TuningMessage::DumpRequest {
+                plain(TuningMessage::DumpRequest {
                     bank: None,
                     program,
-                }))
+                })
             }
             (Timing::NonRealTime, 0x03) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
-                Ok(plain(TuningMessage::DumpRequest {
+                plain(TuningMessage::DumpRequest {
                     bank: Some(bank),
                     program,
-                }))
+                })
             }
             // The spec lets receivers ignore the checksum of that message: the
             // original Bulk Tuning Dump carries none that is checked.
@@ -305,26 +308,26 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
                 let program = u7.parse_next(input)?;
                 let (name, table) = (name, key_table).parse_next(input)?;
                 u7.parse_next(input)?;
-                Ok(plain(TuningMessage::KeyDump {
+                plain(TuningMessage::KeyDump {
                     bank: None,
                     program,
                     name,
                     table,
-                }))
+                })
             }
             (Timing::NonRealTime, 0x04) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let (name, table) = (name, key_table).parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
-                Ok(Tuned {
-                    message: TuningMessage::KeyDump {
+                Parsed::checked(
+                    Universal::Tuning(TuningMessage::KeyDump {
                         bank: Some(bank),
                         program,
                         name,
                         table,
-                    },
-                    checksum: Some(Checksum::Xor(checksum)),
-                })
+                    }),
+                    Checksum::Xor(checksum),
+                )
             }
             (Timing::NonRealTime, 0x05 | 0x06) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
@@ -336,28 +339,32 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
                 };
                 let offsets = octave_offsets(form).parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
-                Ok(Tuned {
-                    message: TuningMessage::OctaveDump {
+                Parsed::checked(
+                    Universal::Tuning(TuningMessage::OctaveDump {
                         bank,
                         program,
                         name,
                         offsets,
-                    },
-                    checksum: Some(Checksum::Xor(checksum)),
-                })
+                    }),
+                    Checksum::Xor(checksum),
+                )
             }
-            _ => fail.parse_next(input),
-        }
-    }
+            _ => return Ok(None),
+        }))
+    })
 }
 
 /// `06` and its commands, or `07` and its responses from `to`, the rest of the
 /// message (RP-013 p.2).
-fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<UniversalRead> {
+fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<UniversalRead>> {
     move |input: &mut &[u8]| {
-        let sub_id = u7.parse_next(input)?.get();
+        let sub_id = peek(any).parse_next(input)?;
+        if !matches!(sub_id, 0x06 | 0x07) {
+            return unrecognised();
+        }
+        any.parse_next(input)?;
         let bytes = rest.parse_next(input)?;
-        match (sub_id, destination) {
+        let read = match (sub_id, destination) {
             (0x06, _) => machine_control::commands(bytes)
                 .map(|commands| {
                     UniversalRead::Universal(Addressed {
@@ -373,109 +380,50 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Univ
                         }
                     })
                 }),
-            (0x07, Recipient::Device(from)) => machine_control::fields(bytes)
+            (_, Recipient::Device(from)) => machine_control::fields(bytes)
                 .map(|fields| UniversalRead::MachineControlResponse { from, fields }),
             _ => None,
-        }
-        .ok_or_else(|| winnow::error::ErrMode::Backtrack(ContextError::new()))
+        };
+        committed(read.ok_or_else(|| ErrMode::Backtrack(ContextError::new())))
+            .map(Parsed::unchecked)
     }
 }
 
-/// The addressed form: what it is, and the checksum byte of a dump that has one
-/// to check.
-fn addressed(input: &mut &[u8]) -> Res<(UniversalRead, Option<Checksum>)> {
+/// The addressed form: what it is, and the checksum byte of a dump that has one to check. A
+/// sub-ID that is none of the grammar's backtracks; once one is, any failure is a cut.
+fn addressed(input: &mut &[u8]) -> Res<Parsed<UniversalRead>> {
     let class = any.verify_map(timing_of).parse_next(input)?;
-    let destination = device.parse_next(input)?;
-    let sent = |message| {
+    let destination = committed(device.parse_next(input))?;
+    // A payload that ends before its sub-ID#1 is cut short, not of another kind.
+    committed(peek(any).parse_next(input))?;
+    let sent = move |message| {
         UniversalRead::Universal(Addressed {
             destination,
             message,
         })
     };
-    let plain = |message| (sent(message), None);
-    let tuned = |t: Tuned| (sent(Universal::Tuning(t.message)), t.checksum);
     let read = match class {
         Timing::NonRealTime => alt((
-            alt((general_information, general_midi)).map(plain),
-            tuning(Timing::NonRealTime).map(tuned),
-            sample_dump::parse.map(|(message, checksum)| {
-                (
-                    sent(Universal::SampleDump(message)),
-                    checksum.map(Checksum::Xor),
-                )
-            }),
-            file_dump::parse.map(|(message, checksum)| {
-                (
-                    sent(Universal::FileDump(message)),
-                    checksum.map(Checksum::Xor),
-                )
-            }),
-            mtc_cueing::parse_set_up.map(|message| plain(Universal::MtcSetUp(message))),
+            alt((general_information, general_midi)).map(|read| read.map(sent)),
+            tuning(Timing::NonRealTime).map(|read| read.map(sent)),
+            sample_dump::parse.map(|read| read.map(|m| sent(Universal::SampleDump(m)))),
+            file_dump::parse.map(|read| read.map(|m| sent(Universal::FileDump(m)))),
+            mtc_cueing::parse_set_up.map(|read| read.map(|m| sent(Universal::MtcSetUp(m)))),
         ))
         .parse_next(input)?,
         Timing::RealTime => alt((
-            mtc_full.map(plain),
-            mtc_user_bits::parse.map(|message| plain(Universal::MtcUserBits(message))),
-            machine_control(destination).map(|read| (read, None)),
-            device_control.map(plain),
-            tuning(Timing::RealTime).map(tuned),
-            show_control::parse.map(|(message, checksum)| {
-                (
-                    sent(Universal::ShowControl(message)),
-                    checksum.map(Checksum::TwoPhase),
-                )
-            }),
-            notation::parse.map(|message| plain(Universal::Notation(message))),
-            mtc_cueing::parse_cueing.map(|message| plain(Universal::MtcCueing(message))),
+            mtc.map(|read| read.map(sent)),
+            machine_control(destination),
+            device_control.map(|read| read.map(sent)),
+            tuning(Timing::RealTime).map(|read| read.map(sent)),
+            show_control::parse.map(|read| read.map(|m| sent(Universal::ShowControl(m)))),
+            notation::parse.map(|read| read.map(|m| sent(Universal::Notation(m)))),
+            mtc_cueing::parse_cueing.map(|read| read.map(|m| sent(Universal::MtcCueing(m)))),
         ))
         .parse_next(input)?,
     };
-    eof.parse_next(input)?;
+    committed(eof.parse_next(input))?;
     Ok(read)
-}
-
-/// Whether the sub-ID of a Universal payload (class, device, sub-ID 1, sub-ID 2) is one
-/// [`addressed`] reads, whatever follows it. A payload that ends before its sub-IDs, or
-/// inside the second one of a pair, is cut short, not of another kind: it is `Malformed`
-/// when the first sub-ID is read or absent.
-fn reads_sub_id(payload: &[u8]) -> bool {
-    let (Some(&class), Some(&first)) = (payload.first(), payload.get(2)) else {
-        return true;
-    };
-    let class = timing_of(class);
-    let second = payload.get(3).copied();
-    let pair = |reads: &[u8]| second.is_none_or(|second| reads.contains(&second));
-    match (class, first) {
-        // General Information: Identity Request, Reply; General MIDI: GM1 On, Off, GM2 On.
-        (Some(Timing::NonRealTime), 0x06) => pair(&[0x01, 0x02]),
-        (Some(Timing::NonRealTime), 0x09) => pair(&[0x01, 0x02, 0x03]),
-        // MTS, non-real-time: every form but `02`.
-        (Some(Timing::NonRealTime), 0x08) => {
-            pair(&[0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09])
-        }
-        // Sample Dump: header, packet, request, the extensions and the handshaking flags.
-        (Some(Timing::NonRealTime), 0x01..=0x03 | 0x05 | 0x7B..=0x7F) => {
-            sample_dump::reads(first, second)
-        }
-        (Some(Timing::NonRealTime), 0x04) => mtc_cueing::reads_set_up(payload),
-        // File Dump: header, data packet and request.
-        (Some(Timing::NonRealTime), 0x07) => file_dump::reads(second),
-        // MTC: the Full Message and the User Bits.
-        (Some(Timing::RealTime), 0x01) => pair(&[0x01, 0x02]),
-        // Show Control: a command_format and a command of the index lists.
-        (Some(Timing::RealTime), 0x02) => {
-            second.is_none_or(|format| show_control::reads(format, payload.get(4).copied()))
-        }
-        (Some(Timing::RealTime), 0x03) => notation::reads(second),
-        // Device Control: volume, balance, fine and coarse tuning.
-        (Some(Timing::RealTime), 0x04) => pair(&[0x01, 0x02, 0x03, 0x04]),
-        (Some(Timing::RealTime), 0x05) => mtc_cueing::reads_cueing(payload),
-        // MIDI Machine Control commands and responses: the command bytes follow.
-        (Some(Timing::RealTime), 0x06 | 0x07) => true,
-        // MTS, real-time: note changes and octave tuning.
-        (Some(Timing::RealTime), 0x08) => pair(&[0x02, 0x07, 0x08, 0x09]),
-        _ => false,
-    }
 }
 
 /// The payload of a Universal SysEx message (between `F0` and `F7`) as what it
@@ -488,12 +436,13 @@ fn reads_sub_id(payload: &[u8]) -> bool {
 /// field, masked with 7F, for a tuning, Sample Dump or File Dump message.
 pub(super) fn parse(payload: &[u8]) -> UniversalRead {
     let mut input = payload;
-    let Ok((read, checksum)) = addressed.parse_next(&mut input) else {
-        return if reads_sub_id(payload) {
-            UniversalRead::Malformed
-        } else {
-            UniversalRead::Unrecognized
-        };
+    let Parsed {
+        message: read,
+        checksum,
+    } = match addressed.parse_next(&mut input) {
+        Ok(read) => read,
+        Err(ErrMode::Cut(_)) => return UniversalRead::Malformed,
+        Err(_) => return UniversalRead::Unrecognized,
     };
     // A message with a checksum is an `Addressed` one.
     if let (Some(found), UniversalRead::Universal(Addressed { destination, .. })) = (checksum, read)

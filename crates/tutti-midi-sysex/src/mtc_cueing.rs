@@ -36,7 +36,7 @@ use crate::inline_list::InlineList;
 use crate::machine_control::MmcSubframes;
 use crate::mtc::MtcTimeCode;
 
-pub(crate) use read::{parse_cueing, parse_set_up, reads_cueing, reads_set_up};
+pub(crate) use read::{parse_cueing, parse_set_up};
 
 /// The most nibbles of additional information the crate holds: 128, sixty-four bytes. The MTC
 /// text sets no maximum; a message with more is

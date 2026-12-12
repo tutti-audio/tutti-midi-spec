@@ -38,7 +38,7 @@ use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The data bytes of a Data Packet: 120 (M1 p.37).
 pub const SAMPLE_PACKET_BYTES: usize = 120;

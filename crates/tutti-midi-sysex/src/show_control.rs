@@ -52,7 +52,7 @@ use tutti_units::Unit;
 use crate::inline_list::InlineList;
 use crate::machine_control::{MmcCodeStatus, MmcTimeCode, MmcTimeTail};
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The most bytes between `F0` and `F7` of a Show Control message: 128 less the two
 /// delimiters (MSC section 2.1 note 2).
