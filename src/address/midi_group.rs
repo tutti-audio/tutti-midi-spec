@@ -28,7 +28,7 @@ pub struct MidiGroup(u8);
 impl MidiGroup {
     /// The first group — and the only one a single-cable endpoint uses.
     ///
-    /// This is the overwhelmingly common value: an engine that is not
+    /// This is the overwhelmingly common value: a host that is not
     /// multiplexing several virtual cables onto one endpoint puts everything
     /// here. There is no `Default`: a caller names the group.
     pub const FIRST: MidiGroup = MidiGroup(0);

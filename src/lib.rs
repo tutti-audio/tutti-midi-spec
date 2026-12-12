@@ -11,13 +11,17 @@
 //! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
 //! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
 //! versions always agree. `alloc` is required by `unicode-normalization`, which a [`stream::Name`]
-//! needs for NFC (M2-104 section 1.8); the crate's own allocations are
-//! `SysexAssembler::with_capacity` and a [`stream::Name`]'s text that is not in NFC yet.
+//! needs for NFC (M2-104 section 1.8). The crate's own allocations are
+//! [`sysex::Sysex7Assembler::boxed`], [`stream::ProductInstanceId::from_random`], the
+//! `String` conversions of a [`stream::Name`] and a [`stream::Name`]'s text that is
+//! not in NFC yet; everything else, the codec, the parsers and the assemblers
+//! included, allocates nothing.
 //!
 //! # Features
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types a stored [`Message`] can
-//!   contain. A range-checked field reads back through its own check.
+//!   contain, and on [`Ump`] as its four words. A range-checked field reads back
+//!   through its own check.
 //!
 //! # Overview
 //!
@@ -83,8 +87,8 @@
 //! A [`Message`] has no lifetime: it can be matched, stored or queued on any
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
-//! a whole string or SysEx message is reassembled above the codec, off the audio
-//! thread, by [`flex::FlexTextAssembler`] and [`sysex::Sysex7Assembler`]. The limits on a
+//! a whole string or SysEx message is reassembled above the codec, by
+//! [`flex::FlexTextAssembler`] and [`sysex::Sysex7Assembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
@@ -92,15 +96,14 @@
 //! the address types). A public `new` refuses an out-of-range raw (`new(raw).unwrap()`
 //! builds one from a literal or constant, in a `const` too), and `masked` is the
 //! one constructor that masks, for bits a decoder has just framed. Only the
-//! codec shifts bits: a consumer matches on [`Message`], and the graph's queues
-//! call [`Ump::is_note_off`].
+//! codec shifts bits: a consumer matches on [`Message`], and a host's queue
+//! calls [`Ump::is_note_off`].
 //!
 //! The crate is `no_std` and needs `alloc`, with no `std` feature, and does no I/O. Its
 //! dependencies are `tutti-units` and `tutti-music` (plus the crates their derives
 //! use), `bytemuck`, `libm`, `thiserror` and `unicode-normalization`, and `serde`
-//! behind the `serde` feature. The codec, the parsers and the assemblers allocate
-//! nothing, and a [`stream::Name`] allocates only to compose a text that is not
-//! in NFC yet.
+//! behind the `serde` feature. The allocations are the ones the Dependencies section
+//! lists.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

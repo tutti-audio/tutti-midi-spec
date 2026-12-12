@@ -396,8 +396,8 @@ impl Midi1Parser {
     }
 
     /// Ends the message being read and the running status, but not a SysEx in
-    /// flight: for a transport that delimits messages (a plugin's event, an AU
-    /// packet), where a short message does not continue past its delimiter.
+    /// flight: for a transport that delimits messages (a host's event, an
+    /// OS packet), where a short message does not continue past its delimiter.
     pub fn end_of_message(&mut self) {
         if matches!(self.state, State::Short { .. }) {
             self.state = State::Idle;

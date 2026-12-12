@@ -61,7 +61,7 @@ pub struct Sysex7Message<'a>(&'a [u8]);
 /// It borrows its bytes, as [`Sysex7Message`] does, so it has `try_from`, a const
 /// [`of`](Self::of) for literals and [`bytes`](Self::bytes), and no `new` or
 /// `get`: a derived range-checked type cannot cover a slice. A host that holds
-/// unchecked bytes, a plugin's for one, checks them here, and
+/// unchecked bytes, a host's event for one, checks them here, and
 /// [`Sysex7Packets::from_payload`] then cannot refuse.
 ///
 /// ```
@@ -374,9 +374,8 @@ impl Sysex7Ref {
         self.len
     }
 
-    /// Whether the range is empty: never for a message the assembler made (it
-    /// holds at least its two delimiters), true for a [`new`](Self::new) of
-    /// length 0.
+    /// Whether the range is empty: never, for a message the assembler made
+    /// holds at least its two delimiters.
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.len == 0
@@ -404,12 +403,12 @@ impl Run {
 /// messages, one stream per Group, inside a buffer the caller provides and
 /// that is never grown.
 ///
-/// A consumer that wants whole bytes (a plugin format, which reads one pointer
-/// for the whole `process` call; MIDI-CI, which parses a message) feeds each
+/// A consumer that wants whole bytes (a host that hands a message on by one
+/// pointer; MIDI-CI, which parses a message) feeds each
 /// UMP of its stream to [`push`](Self::push), **not only the SysEx7 packets**,
 /// and reads a completed message back as a [`Sysex7Message`]. The assembler
 /// allocates nothing: it owns the buffer `B` (a `Vec<u8>` or boxed slice sized
-/// off the audio thread, an array) and uses its length as its room, so a
+/// by a caller that may allocate, an array) and uses its length as its room, so a
 /// pointer into [`bytes`](Self::bytes) is stable until the next
 /// [`begin_block`](Self::begin_block). Size it with
 /// `Sysex7Assembler::room_for`.
@@ -438,12 +437,12 @@ impl Run {
 /// - **At most `lanes` messages are open at once**, one per Group. Each owns a
 ///   slot of `max_message` bytes in the buffer; a `Start` on a Group while
 ///   every slot is held by other Groups is dropped whole and counted, and its
-///   remaining packets are skipped. A host with one stream (a plugin format
+///   remaining packets are skipped. A host with one stream (a transport
 ///   with no Group, a MIDI 1.0 byte stream on its one Group) asks for one
 ///   lane; sixteen holds every Group's message at once, at sixteen messages of
 ///   room.
 /// - **A message spans blocks.** A run left open at the end of a block (of
-///   packets: a device callback, an audio block) continues in the next, so a
+///   packets: a device callback, a block of a real-time caller) continues in the next, so a
 ///   dump longer than one block's packets arrives whole.
 /// - **A gap upstream drops every open message, counted.** A queue between the
 ///   source and this assembler that overflows truncates its block's tail; its
@@ -497,7 +496,7 @@ impl Sysex7Assembler<Box<[u8]>> {
     /// An assembler over a boxed buffer of [`room_for`](Sysex7Assembler::room_for)
     /// bytes, for messages of up to `max_message` bytes and blocks of up to
     /// `packets_per_block` packets, with up to `lanes` open at once. It
-    /// allocates the buffer once, so call it off the audio thread.
+    /// allocates the buffer once, so a real-time caller builds it before it starts.
     #[must_use]
     pub fn boxed(max_message: usize, packets_per_block: usize, lanes: usize) -> Self {
         let room = Sysex7Assembler::room_for(max_message, packets_per_block, lanes);
