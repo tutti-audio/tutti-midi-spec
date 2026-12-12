@@ -832,6 +832,14 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     }
     assert!(matches!(read(|b| b.id = 200).id, Field::Reserved(r) if r.get() == 200));
     assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 128));
+    // Written, the 7-bit block number keeps to its bits: the active flag above it is not touched.
+    let wide = read(|b| {
+        b.id = 200;
+        b.active = false;
+    });
+    let word = Ump::from(Message::Stream(Stream::FunctionBlockInfo(wide))).0[0];
+    assert_eq!((word >> 8) & 0xFF, 200 & 0x7F);
+    assert_eq!(word & 0x8000, 0);
     assert!(matches!(
         read(|b| b.direction = 255).direction,
         Field::Reserved(r) if r.get() == 255

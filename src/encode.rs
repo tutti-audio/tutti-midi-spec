@@ -470,7 +470,7 @@ fn stream(s: Stream) -> [u32; 4] {
             [
                 stream_head(done, 0x11)
                     | (u32::from(i.active) << 15)
-                    | (u32::from(i.id.raw(FunctionBlockId::get)) << 8)
+                    | ((u32::from(i.id.raw(FunctionBlockId::get)) & 0x7f) << 8)
                     | (ui_hint << 4)
                     | (midi1 << 2)
                     | direction,
