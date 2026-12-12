@@ -175,7 +175,7 @@ impl RegisteredData {
 
     /// The data of a 14-bit value `MSB << 7 | LSB`.
     #[must_use]
-    pub const fn from_fourteen(value: U14) -> Self {
+    pub const fn from_u14(value: U14) -> Self {
         Self {
             msb: value.msb(),
             lsb: value.lsb(),
@@ -184,7 +184,7 @@ impl RegisteredData {
 
     /// The fields as the 14-bit value `MSB << 7 | LSB`.
     #[must_use]
-    pub const fn fourteen(self) -> U14 {
+    pub const fn to_u14(self) -> U14 {
         U14::from_halves(self.msb, self.lsb)
     }
 
@@ -240,9 +240,9 @@ mod tests {
     fn registered_data_reads_the_top_fourteen_bits() {
         let data = RegisteredData::from_word(0xFFFF_FFFF);
         assert_eq!((data.msb().get(), data.lsb().get()), (127, 127));
-        assert_eq!(data.fourteen(), U14::MAX);
+        assert_eq!(data.to_u14(), U14::MAX);
         assert_eq!(
-            RegisteredData::from_fourteen(U14::new(0x2001).unwrap()).to_word(),
+            RegisteredData::from_u14(U14::new(0x2001).unwrap()).to_word(),
             0x2001 << 18
         );
         assert_eq!(RegisteredData::from_word(0x0003_FFFF).to_word(), 0);

@@ -579,6 +579,7 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
     pin::<Protocol>(2);
     pin::<BlockDirection>(3);
     pin::<Midi1Port>(3);
+    pin::<UiHint>(4);
     pin::<BlockSelect>(33);
     pin::<Letter>(7);
     pin::<Accidental>(5);

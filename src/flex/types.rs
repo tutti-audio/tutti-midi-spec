@@ -5,12 +5,10 @@
 
 use tutti_units::Unit;
 
-use core::num::NonZeroU8;
-
 use tutti_music::TimeSignature;
 
 use crate::flex::{BarAccents, FlexTempo};
-use crate::{Field, Form, MidiChannel, Reserved, System, U4};
+use crate::{Field, Form, MidiChannel, Reserved, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -206,44 +204,6 @@ pub struct Metronome {
     pub subdivision_1: u8,
     /// Subdivision clicks, second set.
     pub subdivision_2: u8,
-}
-
-impl Metronome {
-    /// The Set Metronome fields of a metronome that clicks once on each beat of
-    /// `signature` and accents the bar's first beat: the primary click is a
-    /// beat, which is `4 * 24 / note value` MIDI clocks, the bar is undivided
-    /// (Part 1 the beats per bar, Parts 2 and 3 zero) and no subdivision clicks
-    /// sound (section 7.5.5). `None` for a note value whose beat is not a whole
-    /// number of clocks (a 64th note is a clock and a half): no Set Metronome
-    /// has that form. A whole note has one (96 clocks), though its Set Time
-    /// Signature does not ([`WholeNoteDenominatorError`]).
-    ///
-    /// ```
-    /// use tutti_music::TimeSignature;
-    /// use tutti_ump::flex::Metronome;
-    ///
-    /// let six_eight = Metronome::from_time_signature(TimeSignature::from_numbers(6, 8).unwrap())
-    ///     .unwrap();
-    /// assert_eq!(six_eight.clocks_per_click, 12);
-    /// assert_eq!(six_eight.accents.parts(), [6, 0, 0]);
-    /// assert_eq!(Metronome::from_time_signature(TimeSignature::from_numbers(4, 64).unwrap()), None);
-    /// ```
-    #[must_use]
-    pub fn from_time_signature(signature: TimeSignature) -> Option<Self> {
-        let clocks = 4 * System::TIMING_CLOCKS_PER_QUARTER;
-        let value = signature.note_value().get();
-        if !clocks.is_multiple_of(value) {
-            return None;
-        }
-        Some(Self {
-            // At most 96, for a whole note.
-            clocks_per_click: (clocks / value) as u8,
-            // A bar has 1 to 64 beats, never zero.
-            accents: BarAccents::Undivided(NonZeroU8::new(signature.beats_per_bar().get() as u8)?),
-            subdivision_1: 0,
-            subdivision_2: 0,
-        })
-    }
 }
 
 /// Set Key Signature fields (§7.5.7).

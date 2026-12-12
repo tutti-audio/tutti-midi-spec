@@ -304,18 +304,22 @@ impl From<BlockDirection> for u8 {
     }
 }
 
-/// The primary role a Function Block declares.
+/// The primary role a Function Block declares (§7.1.8, Figure 22: two bits).
+///
+/// [`TryFrom<u8>`] reads a value the field holds (`0` to `3`), and any other is the
+/// [`Reserved`] raw: the field has no reserved value of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum UiHint {
-    /// Unknown or undeclared.
-    Unknown,
-    /// Mainly a receiver.
-    Receiver,
-    /// Mainly a sender.
-    Sender,
-    /// Both.
-    Both,
+    /// Unknown or undeclared (`0`).
+    Unknown = 0,
+    /// Mainly a receiver (`1`).
+    Receiver = 1,
+    /// Mainly a sender (`2`).
+    Sender = 2,
+    /// Both (`3`).
+    Both = 3,
 }
 
 impl UiHint {
@@ -329,6 +333,28 @@ impl UiHint {
             2 => Self::Sender,
             _ => Self::Both,
         }
+    }
+}
+
+impl TryFrom<u8> for UiHint {
+    type Error = Reserved;
+
+    /// The hint a field value names: `0` unknown, `1` receiver, `2` sender, `3` both, any
+    /// other value the reserved raw (a value of the two-bit field is never one).
+    fn try_from(raw: u8) -> Result<Self, Reserved> {
+        match raw {
+            0 => Ok(Self::Unknown),
+            1 => Ok(Self::Receiver),
+            2 => Ok(Self::Sender),
+            3 => Ok(Self::Both),
+            n => Err(Reserved::wire(n)),
+        }
+    }
+}
+
+impl From<UiHint> for u8 {
+    fn from(hint: UiHint) -> u8 {
+        hint as u8
     }
 }
 

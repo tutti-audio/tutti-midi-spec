@@ -5,7 +5,7 @@ use crate::flex::{
     Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FlexTextKind,
     KeySignature, Letter,
 };
-use crate::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan, Stream, StreamConfig, UiHint};
+use crate::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan, Stream, StreamConfig};
 use crate::sysex::Sysex7Packet;
 use crate::{
     Address, Attribute, Data128, Field, Form, Message, MidiGroup, RegisteredPerNoteController,
@@ -441,12 +441,7 @@ fn stream(s: Stream) -> [u32; 4] {
         }
         Stream::FunctionBlockInfo(i) => {
             let direction = u32::from(i.direction.raw(u8::from)) & 0x3;
-            let ui_hint = match i.ui_hint {
-                UiHint::Unknown => 0,
-                UiHint::Receiver => 1,
-                UiHint::Sender => 2,
-                UiHint::Both => 3,
-            };
+            let ui_hint = u32::from(u8::from(i.ui_hint));
             let midi1 = u32::from(i.midi1.raw(u8::from)) & 0x3;
             [
                 stream_head(done, 0x11)
