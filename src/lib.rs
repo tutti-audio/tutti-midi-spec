@@ -118,6 +118,10 @@
 //!   lane then skips the rest of it silently, up to its `End` or until a `Start` begins
 //!   the next message, which is read as usual. A `Complete` is a whole message that needs no
 //!   run: it is delivered, ends no skipping, and an open message it finds is lost.
+//! - **A Stream text keeps one lane per Function Block number**, because UMP Stream messages
+//!   have no Group, may interleave (M2-104 §7.1) and each Function Block Name packet names its
+//!   block (§7.1.9); a packet touches only its own lane. SysEx7 forbids other messages
+//!   between a `Start` and `End` on a Group (§7.7), so it loses on interruption.
 //! - **One packet counts at most two messages**: the open one it ends and the new one it
 //!   cannot take. A message the assembler has no lane to remember is counted again by
 //!   each packet that reaches it.

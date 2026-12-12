@@ -91,6 +91,9 @@ impl<const W: usize> Iterator for TextPackets<'_, W> {
 impl<const W: usize> ExactSizeIterator for TextPackets<'_, W> {}
 impl<const W: usize> FusedIterator for TextPackets<'_, W> {}
 
+/// The Function Block numbers, one name lane each (`0..=31`).
+const BLOCK_LANES: usize = 32;
+
 /// A text a [`StreamTextAssembler`] finished, as the validated name type of the
 /// message it came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -110,20 +113,26 @@ pub enum StreamText {
 
 /// Reassembles the packets of the Stream texts (M2-104 sections 7.1.4, 7.1.5
 /// and 7.1.9) that [`text_packets`] writes: Endpoint Name, Product Instance Id
-/// and Function Block Name Notifications, each message's owner taken from the
-/// message (the endpoint, the instance id, or the block a name is of).
+/// and Function Block Name Notifications, the block of a name taken
+/// from the message.
 ///
-/// Each kind holds one message at a time, and a block's name belongs to its
-/// block, so the names of two blocks do not mix.
+/// UMP Stream messages have no Group and nothing forbids interleaving them
+/// (M2-104 section 7.1), and each Function Block Name Notification carries its
+/// block number (section 7.1.9). So each Function Block number (`0..=31`) is its
+/// own lane holding one name at a time, and the names of two blocks assemble
+/// side by side whatever their packets' order. Endpoint Name and Product
+/// Instance Id have one source each, so one lane each. A packet touches only
+/// its own lane.
 ///
-/// - A `Start` begins a message, and a `Complete` is one; one already open of
-///   the same kind is dropped, counted once, and a `Complete` leaves its tail
+/// - A `Start` begins a message, and a `Complete` is one; one already open in
+///   the same lane is dropped, counted once, and a `Complete` leaves its tail
 ///   skipped.
-/// - A `Continue` or `End` of another block than the open message's, or with
-///   none open, is a packet of a message the assembler holds none of: that
-///   message is lost, counted once, and the open one, if any, is lost with it
-///   (counted once, its rest skipped). See [the rules every assembler
+/// - A `Continue` or `End` with its lane idle is a packet of a message whose
+///   head was lost: counted once, the rest of a `Continue`'s message skipped.
+///   Open messages of other lanes are untouched. See [the rules every assembler
 ///   follows](crate#assemblers).
+/// - A packet of a reserved Function Block number has no lane: its message is
+///   lost, counted at its `Start` or `Complete`.
 /// - A message longer than its kind's bound is dropped whole, counted, and its
 ///   remaining packets are skipped.
 /// - The text ends at the first `0x00`, the padding, and a byte after it makes
@@ -150,7 +159,10 @@ pub enum StreamText {
 pub struct StreamTextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
     instance_id: Collector<INSTANCE_ID_BYTES>,
-    block_name: Collector<BLOCK_NAME_BYTES>,
+    /// One lane per Function Block number (`0..=31`).
+    block_names: [Collector<BLOCK_NAME_BYTES>; BLOCK_LANES],
+    /// Messages of a reserved Function Block number, which has no lane.
+    reserved_block: Losses,
     /// Finished texts the name type refused.
     refused: Losses,
 }
@@ -168,7 +180,8 @@ impl StreamTextAssembler {
         Self {
             endpoint_name: Collector::new(),
             instance_id: Collector::new(),
-            block_name: Collector::new(),
+            block_names: [Collector::new(); BLOCK_LANES],
+            reserved_block: Losses::ZERO,
             refused: Losses::ZERO,
         }
     }
@@ -178,18 +191,26 @@ impl StreamTextAssembler {
     pub fn push(&mut self, stream: Stream) -> Option<StreamText> {
         match stream {
             Stream::EndpointName(form, bytes) => {
-                let text = self.endpoint_name.feed(0, form, &bytes)?;
+                let text = self.endpoint_name.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, EndpointName::new(text))
                     .map(StreamText::EndpointName)
             }
             Stream::ProductInstanceId(form, bytes) => {
-                let text = self.instance_id.feed(0, form, &bytes)?;
+                let text = self.instance_id.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, ProductInstanceId::new(text))
                     .map(StreamText::ProductInstanceId)
             }
             Stream::FunctionBlockName { block, form, bytes } => {
-                let owner = block.raw(FunctionBlockId::get);
-                let text = self.block_name.feed(owner, form, &bytes)?;
+                let Field::Value(id) = block else {
+                    // A reserved number names no lane: its message is lost,
+                    // counted at its `Start` or `Complete`.
+                    if matches!(form, Form::Start | Form::Complete) {
+                        self.reserved_block += Losses::lost(1);
+                    }
+                    return None;
+                };
+                let lane = &mut self.block_names[usize::from(id.get())];
+                let text = lane.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, BlockName::new(text))
                     .map(|name| StreamText::BlockName { block, name })
             }
@@ -212,27 +233,29 @@ impl StreamTextAssembler {
     /// refused by their name type.
     #[must_use]
     pub fn dropped(&self) -> Losses {
-        self.endpoint_name.dropped
+        self.block_names
+            .iter()
+            .fold(Losses::ZERO, |sum, lane| sum + lane.dropped)
+            + self.endpoint_name.dropped
             + self.instance_id.dropped
-            + self.block_name.dropped
+            + self.reserved_block
             + self.refused
     }
 }
 
-/// What a [`Collector`] is doing with the messages of its kind.
+/// What a [`Collector`] is doing with the messages of its lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Run {
     /// No message open.
     Idle,
-    /// A message of this owner is being collected.
-    Open(u8),
-    /// A message of this owner was dropped and counted: its remaining packets
-    /// are skipped up to its `End`.
-    Skipping(u8),
+    /// A message is being collected.
+    Open,
+    /// A message was dropped and counted: its remaining packets are skipped up
+    /// to its `End`.
+    Skipping,
 }
 
-/// The reassembly of one kind of text of up to `N` bytes. It holds one message
-/// at a time, which belongs to the `owner` that started it.
+/// The reassembly of one lane's text of up to `N` bytes: one message at a time.
 #[derive(Clone, Copy, Debug)]
 struct Collector<const N: usize> {
     buf: [u8; N],
@@ -251,58 +274,52 @@ impl<const N: usize> Collector<N> {
         }
     }
 
-    /// A message of `owner` is dropped whole and counted: with its `End` in
-    /// hand (`form`) nothing is left to skip.
-    fn drop_message(&mut self, owner: u8, form: Form) {
+    /// A message is dropped whole and counted: with its `End` in hand
+    /// (`form`) nothing is left to skip.
+    fn drop_message(&mut self, form: Form) {
         self.dropped += Losses::lost(1);
         match form {
             // A Complete is no run: a lost message's skipping goes on.
             Form::Complete => {}
             Form::End => self.run = Run::Idle,
-            Form::Start | Form::Continue => self.run = Run::Skipping(owner),
+            Form::Start | Form::Continue => self.run = Run::Skipping,
         }
     }
 
-    /// Takes one packet of `owner`'s text; the text it completes comes back,
+    /// Takes one packet of the lane's text; the text it completes comes back,
     /// cut at the first `0x00`.
-    fn feed(&mut self, owner: u8, form: Form, bytes: &[u8]) -> Option<&str> {
+    fn feed(&mut self, form: Form, bytes: &[u8]) -> Option<&str> {
         match form {
             // A Complete is a whole message that needs no run: an open message
             // is lost, and the skipping of a lost one goes on.
             Form::Complete => {
-                if let Run::Open(open) = self.run {
+                if self.run == Run::Open {
                     self.dropped += Losses::lost(1);
-                    self.run = Run::Skipping(open);
+                    self.run = Run::Skipping;
                 }
                 self.len = 0;
             }
             Form::Start => {
-                if matches!(self.run, Run::Open(_)) {
+                if self.run == Run::Open {
                     self.dropped += Losses::lost(1);
                 }
                 self.len = 0;
-                self.run = Run::Open(owner);
+                self.run = Run::Open;
             }
             Form::Continue | Form::End => match self.run {
-                Run::Open(open) if open == owner => {}
-                Run::Skipping(skipped) if skipped == owner => {
+                Run::Open => {}
+                Run::Skipping => {
                     if form == Form::End {
                         self.run = Run::Idle;
                     }
                     return None;
                 }
-                // A packet of a message this holds none of: its head was lost,
-                // counted, and an open message of another owner is lost with
-                // it. The rest of an open message is skipped, else the rest of
-                // a `Continue`'s message.
-                _ => {
-                    if let Run::Open(open) = self.run {
-                        self.dropped += Losses::lost(1);
-                        self.run = Run::Skipping(open);
-                    }
+                // A packet of a message whose head was lost: counted once, and
+                // the rest of a `Continue`'s message is skipped.
+                Run::Idle => {
                     self.dropped += Losses::lost(1);
                     if form == Form::Continue {
-                        self.run = Run::Skipping(owner);
+                        self.run = Run::Skipping;
                     }
                     return None;
                 }
@@ -310,7 +327,7 @@ impl<const N: usize> Collector<N> {
         }
         let end = self.len + bytes.len();
         if end > N {
-            self.drop_message(owner, form);
+            self.drop_message(form);
             return None;
         }
         self.buf[self.len..end].copy_from_slice(bytes);
@@ -343,12 +360,11 @@ mod tests {
 
     fn feed_all<const N: usize>(
         assembler: &mut Collector<N>,
-        owner: u8,
         parts: &[(Form, &[u8])],
     ) -> Vec<Option<String>> {
         parts
             .iter()
-            .map(|(form, bytes)| assembler.feed(owner, *form, bytes).map(str::to_owned))
+            .map(|(form, bytes)| assembler.feed(*form, bytes).map(str::to_owned))
             .collect()
     }
 
@@ -358,7 +374,7 @@ mod tests {
             let mut assembler = Collector::<32>::new();
             let mut done = None;
             for (form, packet) in text_packets::<4>(text.as_bytes()) {
-                done = assembler.feed(0, form, &packet).map(str::to_owned).or(done);
+                done = assembler.feed(form, &packet).map(str::to_owned).or(done);
             }
             assert_eq!(done.as_deref(), Some(text), "{text:?}");
         }
@@ -370,7 +386,6 @@ mod tests {
         let mut a = Collector::<98>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"AAAAAAAAAAAAAA"),
                 (Form::End, b"BB\0\0\0\0\0\0\0\0\0\0\0\0"),
@@ -384,7 +399,6 @@ mod tests {
         let mut a = Collector::<8>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"abcd"),
                 (Form::Start, b"wxyz"),
@@ -395,20 +409,15 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
-    /// An `End` with no open message is one lost message; an `End` of another owner than the open
-    /// message's loses the open one too, and the rest of the open one is skipped, not counted again.
+    /// An `End` with no open message is one lost message, and nothing after it is lost again.
     #[test]
-    fn an_end_of_another_owner_loses_the_open_message_and_its_own_head() {
+    fn an_end_with_nothing_open_counts_one_lost_message() {
         let mut a = Collector::<8>::new();
-        assert_eq!(a.feed(0, Form::End, b"abcd"), None);
+        assert_eq!(a.feed(Form::End, b"abcd"), None);
         assert_eq!(a.dropped, Losses::lost(1));
-        assert_eq!(a.feed(1, Form::Start, b"abcd"), None);
-        assert_eq!(a.feed(2, Form::End, b"zz\0\0"), None);
-        assert_eq!(a.dropped, Losses::lost(3));
-        assert_eq!(a.feed(1, Form::End, b"ef\0\0"), None);
-        assert_eq!(a.dropped, Losses::lost(3));
-        assert_eq!(a.feed(1, Form::Complete, b"ok\0\0"), Some("ok"));
-        assert_eq!(a.dropped, Losses::lost(3));
+        assert_eq!(a.feed(Form::Start, b"abcd"), None);
+        assert_eq!(a.feed(Form::End, b"ef\0\0"), Some("abcdef"));
+        assert_eq!(a.dropped, Losses::lost(1));
     }
 
     /// A `Complete` over an open message loses it once and is delivered whole; the lost message's
@@ -418,7 +427,6 @@ mod tests {
         let mut a = Collector::<8>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"abcd"),
                 (Form::Complete, b"ok\0\0"),
@@ -438,9 +446,9 @@ mod tests {
     #[test]
     fn an_orphan_end_alone_counts_one_lost_message() {
         let mut a = Collector::<8>::new();
-        assert_eq!(a.feed(0, Form::End, b"ab\0\0"), None);
+        assert_eq!(a.feed(Form::End, b"ab\0\0"), None);
         assert_eq!(a.dropped, Losses::lost(1));
-        assert_eq!(a.feed(0, Form::Complete, b"ok\0\0"), Some("ok"));
+        assert_eq!(a.feed(Form::Complete, b"ok\0\0"), Some("ok"));
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
@@ -451,7 +459,6 @@ mod tests {
         let mut a = Collector::<8>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"abcd"),
                 (Form::Continue, b"efgh"),
@@ -472,7 +479,6 @@ mod tests {
         let mut a = Collector::<8>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"abcd"),
                 (Form::Continue, b"efgh"),
@@ -491,7 +497,6 @@ mod tests {
         let mut a = Collector::<8>::new();
         let out = feed_all(
             &mut a,
-            3,
             &[
                 (Form::Continue, b"abcd"),
                 (Form::Continue, b"efgh"),
@@ -508,16 +513,12 @@ mod tests {
     #[test]
     fn a_byte_after_the_zero_padding_makes_the_message_invalid() {
         let mut a = Collector::<8>::new();
-        assert_eq!(a.feed(0, Form::Complete, b"ab\0c"), None);
+        assert_eq!(a.feed(Form::Complete, b"ab\0c"), None);
         assert_eq!(a.dropped, Losses::lost(1));
-        let out = feed_all(
-            &mut a,
-            0,
-            &[(Form::Start, b"ab\0\0"), (Form::End, b"cd\0\0")],
-        );
+        let out = feed_all(&mut a, &[(Form::Start, b"ab\0\0"), (Form::End, b"cd\0\0")]);
         assert_eq!(out, [None, None]);
         assert_eq!(a.dropped, Losses::lost(2));
-        assert_eq!(a.feed(0, Form::Complete, b"ab\0\0"), Some("ab"));
+        assert_eq!(a.feed(Form::Complete, b"ab\0\0"), Some("ab"));
     }
 
     #[test]
@@ -525,7 +526,6 @@ mod tests {
         let mut a = Collector::<6>::new();
         let out = feed_all(
             &mut a,
-            0,
             &[
                 (Form::Start, b"abcd"),
                 (Form::Continue, b"efgh"),
@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(out, [None, None, None]);
         assert_eq!(a.dropped, Losses::lost(1));
         // The message ended: the next one is read.
-        assert_eq!(a.feed(0, Form::Complete, b"ok\0\0"), Some("ok"));
+        assert_eq!(a.feed(Form::Complete, b"ok\0\0"), Some("ok"));
     }
 
     /// A message that is not UTF-8 is dropped whole and counted, never handed
@@ -543,14 +543,10 @@ mod tests {
     #[test]
     fn a_message_that_is_not_utf8_is_dropped_and_counted() {
         let mut a = Collector::<8>::new();
-        assert_eq!(a.feed(0, Form::Complete, b"\xFF\xFEab"), None);
+        assert_eq!(a.feed(Form::Complete, b"\xFF\xFEab"), None);
         assert_eq!(a.dropped, Losses::lost(1));
         // A character split across two packets is joined before it is read.
-        let out = feed_all(
-            &mut a,
-            0,
-            &[(Form::Start, b"a\xC3"), (Form::End, b"\xA9\0\0")],
-        );
+        let out = feed_all(&mut a, &[(Form::Start, b"a\xC3"), (Form::End, b"\xA9\0\0")]);
         assert_eq!(out, [None, Some("a\u{e9}".to_owned())]);
         assert_eq!(a.dropped, Losses::lost(1));
     }
@@ -664,6 +660,142 @@ mod tests {
             None
         );
         assert_eq!(a.dropped(), Losses::lost(3));
+    }
+
+    fn full(parts: &[(char, usize)]) -> String {
+        parts
+            .iter()
+            .map(|&(c, n)| c.to_string().repeat(n))
+            .collect()
+    }
+
+    fn names(a: &mut StreamTextAssembler, packets: &[(u8, Form, &[u8])]) -> Vec<(u8, String)> {
+        packets
+            .iter()
+            .filter_map(|&(block, form, bytes)| {
+                // A one-byte token: a packet that does not end the text is full.
+                let mut b = [0u8; 13];
+                let fill = if matches!(form, Form::Start | Form::Continue) {
+                    13
+                } else {
+                    1
+                };
+                b[..fill].fill(bytes[0]);
+                let stream = Stream::FunctionBlockName {
+                    block: Field::from_raw(block),
+                    form,
+                    bytes: b,
+                };
+                match a.push(stream)? {
+                    StreamText::BlockName { block, name } => {
+                        Some((block.raw(FunctionBlockId::get), name.as_str().to_owned()))
+                    }
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    /// M2-104 7.1, 7.1.9: Stream messages may interleave and each packet names its block, so two
+    /// blocks' names assemble side by side and nothing is lost.
+    #[test]
+    fn interleaved_blocks_names_both_assemble_and_nothing_is_lost() {
+        let mut a = StreamTextAssembler::new();
+        let done = names(
+            &mut a,
+            &[
+                (0, Form::Start, b"a"),
+                (1, Form::Start, b"b"),
+                (0, Form::End, b"A"),
+                (1, Form::End, b"B"),
+            ],
+        );
+        assert_eq!(
+            done,
+            [
+                (0, full(&[('a', 13), ('A', 1)])),
+                (1, full(&[('b', 13), ('B', 1)]))
+            ]
+        );
+        let done = names(
+            &mut a,
+            &[
+                (4, Form::Start, b"a"),
+                (5, Form::Start, b"b"),
+                (4, Form::Continue, b"c"),
+                (5, Form::Continue, b"d"),
+                (5, Form::End, b"e"),
+                (4, Form::End, b"f"),
+            ],
+        );
+        assert_eq!(
+            done,
+            [
+                (5, full(&[('b', 13), ('d', 13), ('e', 1)])),
+                (4, full(&[('a', 13), ('c', 13), ('f', 1)]))
+            ]
+        );
+        assert_eq!(a.dropped(), Losses::ZERO);
+    }
+
+    /// A `Start` for a block with an open name loses that block's name only.
+    #[test]
+    fn a_start_supersedes_only_its_own_blocks_open_name() {
+        let mut a = StreamTextAssembler::new();
+        let done = names(
+            &mut a,
+            &[
+                (2, Form::Start, b"a"),
+                (3, Form::Start, b"b"),
+                (2, Form::Start, b"c"),
+                (3, Form::End, b"B"),
+                (2, Form::End, b"C"),
+            ],
+        );
+        assert_eq!(
+            done,
+            [
+                (3, full(&[('b', 13), ('B', 1)])),
+                (2, full(&[('c', 13), ('C', 1)]))
+            ]
+        );
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    /// An `End` for a block with no open name is one lost message and leaves other blocks' names
+    /// and the other kinds' open.
+    #[test]
+    fn an_orphan_end_for_an_idle_block_counts_once_and_leaves_other_lanes_open() {
+        let mut a = StreamTextAssembler::new();
+        let done = names(
+            &mut a,
+            &[
+                (1, Form::Start, b"a"),
+                (7, Form::End, b"z"),
+                (1, Form::End, b"A"),
+            ],
+        );
+        assert_eq!(done, [(1, full(&[('a', 13), ('A', 1)]))]);
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    /// A Function Block number is `0..=31`: each has its own lane, the last included, and a
+    /// reserved number has none.
+    #[test]
+    fn every_function_block_number_has_a_lane() {
+        let mut a = StreamTextAssembler::new();
+        let starts: Vec<_> = (0..32).map(|b| (b, Form::Start, &b"x"[..])).collect();
+        assert!(names(&mut a, &starts).is_empty());
+        let ends: Vec<_> = (0..32).rev().map(|b| (b, Form::End, &b"y"[..])).collect();
+        let done = names(&mut a, &ends);
+        assert_eq!(done.len(), 32);
+        assert!(
+            done.iter()
+                .all(|(_, name)| *name == full(&[('x', 13), ('y', 1)]))
+        );
+        assert_eq!(a.dropped(), Losses::ZERO);
+        assert!(names(&mut a, &[(32, Form::Complete, b"x")]).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
     }
 
     /// A Stream message that is no text packet changes nothing.
