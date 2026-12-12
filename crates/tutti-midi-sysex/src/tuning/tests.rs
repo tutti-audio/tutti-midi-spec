@@ -1,5 +1,7 @@
 use super::*;
-use tutti_units::OutOfRange;
+use tutti_music::PitchClass;
+use tutti_ump::{NoteNumber, U7, U14};
+use tutti_units::{Cents, OutOfRange, Semitones};
 
 /// The spec's examples of frequency data: `3C 00 00` is middle C, note 60,
 /// `45 00 00` is A440, `44 7F 7F` is 439.9984 Hz (one step under it).
