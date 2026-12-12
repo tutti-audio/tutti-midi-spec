@@ -39,7 +39,7 @@ use tutti_units::Unit;
 pub struct ManufacturerId(u16);
 
 /// Three System Exclusive id bytes that are no [`ManufacturerId`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum ManufacturerBytesError {
     /// `00 00 00`, which is no id (M2-104 section 7.10).
     #[error("00 00 00 is no manufacturer id")]

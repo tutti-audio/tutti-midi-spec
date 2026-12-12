@@ -17,7 +17,7 @@ use crate::{Address, CCNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
 
 /// The wire bytes of one MIDI 1.0 message: a status byte and up to two data
 /// bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Midi1Bytes {
     bytes: [u8; 3],
     len: u8,

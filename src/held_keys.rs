@@ -98,7 +98,7 @@ impl KeyBitset {
                 }
                 let b = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
-                Some(NoteKey::from_index((w * 64 + b) as u16))
+                Some(NoteKey::masked((w * 64 + b) as u16))
             })
         })
     }
@@ -114,7 +114,7 @@ impl KeyBitset {
         let mut bits = self.words[w] & (!0u64 << (from & 63));
         loop {
             if bits != 0 {
-                return Some(NoteKey::from_index(
+                return Some(NoteKey::masked(
                     (w * 64 + bits.trailing_zeros() as usize) as u16,
                 ));
             }

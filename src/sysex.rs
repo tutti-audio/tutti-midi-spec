@@ -340,7 +340,7 @@ impl<'a> From<Sysex7Message<'a>> for &'a [u8] {
 ///
 /// Valid until the assembler's next [`begin_block`](Sysex7Assembler::begin_block),
 /// and only for the assembler that returned it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sysex7Ref {
     start: usize,
     len: usize,
@@ -381,7 +381,7 @@ impl Sysex7Ref {
 }
 
 /// What one Group's SysEx7 stream is doing, when it is doing anything.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Run {
     /// A multi-packet message in lane `lane`: its bytes so far, `0xF0` first,
     /// are the first `len` bytes of the lane.

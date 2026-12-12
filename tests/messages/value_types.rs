@@ -3,8 +3,8 @@
 
 use core::cmp::Ordering;
 use tutti_ump::{
-    BendValue, CCNumber, ControlValue, Message, MidiChannel, NoteNumber, Stream, Ump, UmpVersion,
-    Voice2,
+    Address, BendValue, CCNumber, ControlValue, Message, MidiChannel, MidiGroup, NoteNumber,
+    SoftwareRevision, Stream, Ump, UmpVersion, Voice2,
 };
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
@@ -111,6 +111,59 @@ fn a_received_version_compares_with_the_receivers_own() {
             received(major, minor).cmp(&own),
             relation,
             "{major}.{minor} against 1.1"
+        );
+    }
+}
+
+/// An address is ordered by Group, then Channel, and shows both as the
+/// 1-based numbers a person reads.
+#[test]
+fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
+    let at = |group: u8, channel: u8| {
+        Address::new(
+            MidiGroup::new(group).unwrap(),
+            MidiChannel::new(channel).unwrap(),
+        )
+    };
+    assert!(at(0, 15) < at(1, 0));
+    assert!(at(2, 3) < at(2, 4));
+    assert_eq!(at(0, 9).to_string(), "1:10");
+    assert_eq!(at(15, 15).to_string(), "16:16");
+    let mut all: Vec<_> = (0..16)
+        .flat_map(|g| (0..16).map(move |c| at(g, c)))
+        .collect();
+    all.reverse();
+    all.sort();
+    assert!(all.iter().enumerate().all(|(i, a)| a.index() == i));
+}
+
+/// A packet's `Debug` is its message type's words in hex.
+#[test]
+fn a_packet_debugs_as_the_words_its_message_type_uses() {
+    assert_eq!(
+        format!("{:?}", Ump([0x4090_3C00, 0x8000_0000, 7, 7])),
+        "Ump(40903C00 80000000)"
+    );
+    assert_eq!(
+        format!("{:?}", Ump([0x2090_3C64, 0, 0, 0])),
+        "Ump(20903C64)"
+    );
+}
+
+/// A software revision's text reads back as the same revision.
+#[test]
+fn a_software_revision_shows_what_it_parses_from() {
+    for (text, shown) in [
+        ("1.2.3", "1.2.3"),
+        ("1.2", "1.2.0"),
+        ("0.0.1.9", "0.0.1.9"),
+        ("127.127.127.127", "127.127.127.127"),
+    ] {
+        let revision = text.parse::<SoftwareRevision>().unwrap();
+        assert_eq!(revision.to_string(), shown);
+        assert_eq!(
+            revision.to_string().parse::<SoftwareRevision>(),
+            Ok(revision)
         );
     }
 }

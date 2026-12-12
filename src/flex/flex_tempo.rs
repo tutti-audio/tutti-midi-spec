@@ -23,7 +23,10 @@ const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 /// assert_eq!(FlexTempo::new(50_000_000).bpm(), Bpm::new(120.0));
 /// assert_eq!(FlexTempo::new(0).bpm(), None);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+///
+/// Not ordered: a larger field is a slower tempo, so `<` on fields would read
+/// backwards; compare [`bpm`](Self::bpm).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct FlexTempo(u32);

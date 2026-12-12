@@ -12,7 +12,7 @@ use tutti_music::TimeSignature;
 use crate::{BarAccents, Field, FlexTempo, Form, MidiChannel, Reserved, System, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FlexAddress {
     /// The Channel in the packet's Group.
@@ -26,7 +26,7 @@ pub enum FlexAddress {
 /// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
 /// message uses it, and `8` to `15` are reserved: a
 /// [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Letter {
@@ -73,7 +73,7 @@ impl From<Letter> for u8 {
 /// Flex Data messages (M2-104 §7.5). Set Tempo, Set Time Signature and Set
 /// Metronome are Group messages and carry no address.
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Flex {
     /// Set Tempo.
@@ -100,7 +100,7 @@ pub enum Flex {
 }
 
 /// Flex Data Set Time Signature fields (§7.5.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FlexTimeSignature {
     /// The numerator field.
@@ -116,14 +116,14 @@ pub struct FlexTimeSignature {
 /// denominator field is 0 (non-standard, M2-104 section 7.5.4), or it names a
 /// note shorter than a 64th note ([`NoteValue`](tutti_music::NoteValue)'s
 /// ceiling).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
 pub struct TimeSignatureError(pub FlexTimeSignature);
 
 /// A meter with no Set Time Signature message: a whole-note denominator would
 /// need the exponent 0, which is non-standard (M2-104 section 7.5.4) and which
 /// [`TryFrom<FlexTimeSignature>`](TimeSignature) reads as no meter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a whole-note denominator has no Set Time Signature message")]
 pub struct FlexTimeSignatureError(pub TimeSignature);
 
@@ -195,7 +195,7 @@ impl TryFrom<TimeSignature> for FlexTimeSignature {
 }
 
 /// Set Metronome fields (§7.5.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Metronome {
     /// MIDI clocks per primary click.
@@ -247,7 +247,7 @@ impl Metronome {
 }
 
 /// Set Key Signature fields (§7.5.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeySignature {
     /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
@@ -258,7 +258,7 @@ pub struct KeySignature {
 
 /// An accidental on a chord note (Tables 13 and 15). A value the tables
 /// reserve is a [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Accidental {
@@ -298,7 +298,7 @@ impl From<Accidental> for u8 {
 
 /// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
 /// a [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AlterationKind {
@@ -337,7 +337,7 @@ impl From<AlterationKind> for u8 {
 }
 
 /// A chord alteration: a kind and the degree it acts on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
     /// What it does.
@@ -347,7 +347,7 @@ pub struct Alteration {
 }
 
 /// A chord note with its accidental.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
     /// The accidental.
@@ -357,7 +357,7 @@ pub struct ChordPitch {
 }
 
 /// A chord's bass note and the chord on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordBass {
     /// The bass note; `None` is the chord's own tonic (sharps/flats `-8`,
@@ -370,7 +370,7 @@ pub struct ChordBass {
 }
 
 /// Set Chord Name fields (§7.5.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordName {
     /// The tonic's accidental.

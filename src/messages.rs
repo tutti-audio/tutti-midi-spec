@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// Which message of several packets a packet belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Run {
     Sysex7(MidiGroup),
     Sysex8(MidiGroup, Sysex8StreamId),
@@ -36,7 +36,7 @@ enum Run {
 }
 
 /// A packet's place in what it is part of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Part {
     /// A message of one packet.
     Whole,

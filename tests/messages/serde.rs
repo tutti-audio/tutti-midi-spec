@@ -7,9 +7,9 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 use tutti_ump::{
     BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo, FunctionBlockCount,
-    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, NoteVelocity,
-    OtherAttribute, Pitch, Reserved, ReservedAccents, SharpsFlats, Sysex7Packet, Sysex8Packet,
-    Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
+    FunctionBlockId, GroupChannelIndex, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup,
+    NoteVelocity, OtherAttribute, Pitch, Reserved, ReservedAccents, SharpsFlats, Sysex7Packet,
+    Sysex8Packet, Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
@@ -260,4 +260,23 @@ fn the_whole_width_newtypes_are_the_bare_number() {
     }
     assert!(serde_json::from_str::<Sysex8StreamId>("256").is_err());
     assert!(serde_json::from_str::<Sysex8StreamCount>("-1").is_err());
+}
+
+/// A packet is its four words, whatever its message type uses; a lane index is
+/// its bare number and refuses the first number past the table.
+#[test]
+fn a_packet_is_its_four_words_and_a_lane_its_bare_number() {
+    let packet = Ump([0x4090_3C00, 0x8000_0000, 0, 0]);
+    let text = serde_json::to_string(&packet).unwrap();
+    assert_eq!(text, "[1083194368,2147483648,0,0]");
+    assert_eq!(serde_json::from_str::<Ump>(&text).unwrap(), packet);
+    assert!(serde_json::from_str::<Ump>("[1,2,3]").is_err());
+
+    let last = GroupChannelIndex::new(511).unwrap();
+    assert_eq!(serde_json::to_string(&last).unwrap(), "511");
+    assert_eq!(
+        serde_json::from_str::<GroupChannelIndex>("511").unwrap(),
+        last
+    );
+    assert!(serde_json::from_str::<GroupChannelIndex>("512").is_err());
 }

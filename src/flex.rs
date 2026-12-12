@@ -171,6 +171,42 @@ impl Iso8601Date {
     }
 }
 
+impl core::fmt::Display for Entry {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.0.as_str())
+    }
+}
+
+impl AsRef<str> for Entry {
+    fn as_ref(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl core::fmt::Display for Iso8601Date {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.0.as_str())
+    }
+}
+
+impl AsRef<str> for Iso8601Date {
+    fn as_ref(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl core::fmt::Display for SyllableBody {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.0.as_str())
+    }
+}
+
+impl AsRef<str> for SyllableBody {
+    fn as_ref(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
 /// The texts of Table 16 that are plain text: not a name sent to the Group,
 /// a date or a lyric, which have their own entry points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -20,8 +20,7 @@ use tutti_units::Unit;
 /// [`masked`](Self::masked) is the one constructor that masks. Serialized
 /// as the bare number, read back through `TryFrom<u8>`, so a document
 /// cannot carry a value the type refuses.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
 pub struct MidiGroup(u8);
@@ -31,7 +30,7 @@ impl MidiGroup {
     ///
     /// This is the overwhelmingly common value: an engine that is not
     /// multiplexing several virtual cables onto one endpoint puts everything
-    /// here, which is why [`Default`] resolves to it.
+    /// here. There is no `Default`: a caller names the group.
     pub const FIRST: MidiGroup = MidiGroup(0);
     /// The last group.
     pub const LAST: MidiGroup = MidiGroup(15);

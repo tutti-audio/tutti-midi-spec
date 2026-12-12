@@ -13,8 +13,7 @@ use tutti_units::Unit;
 /// [`masked`](Self::masked) is the one constructor that masks. Serialized
 /// as the bare number, read back through `TryFrom<u8>`, so a document
 /// cannot carry a value the type refuses.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct CCNumber(u8);

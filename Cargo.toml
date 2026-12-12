@@ -32,7 +32,7 @@ debug_assert_with_mut_call = "warn"
 default = []
 # `Serialize`/`Deserialize` on every public value type a stored `Message` can
 # contain, field newtypes included: a range-checked one reads back through its
-# own check. `Ump`, the wire storage, is the one exception.
+# own check. `Ump` is its four words.
 serde = ["dep:serde", "tutti-music/serde"]
 
 [dependencies]

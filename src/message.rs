@@ -25,7 +25,7 @@ use tutti_units::Unit;
 /// revision defined (or this crate cannot frame), so a later revision is not a
 /// new variant. A consumer that matches on it, and on the voice messages, is
 /// made to decide what a new message means when one is added here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Message {
     /// Message type `0x0`.
@@ -50,14 +50,14 @@ pub enum Message {
 /// with an undefined status, or a defined message with a reserved value in a
 /// field. The words are kept, so a later revision's message can be forwarded
 /// unchanged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no defined message in the packet {}", .0)]
 pub struct Unknown(pub Ump);
 
 // ---- Utility ---------------------------------------------------------------
 
 /// Utility messages (M2-104 §7.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Utility {
     /// No operation.
@@ -137,7 +137,7 @@ impl Message {
 // ---- System ----------------------------------------------------------------
 
 /// System Common and System Real Time messages (M2-104 §7.6).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum System {
     /// MIDI Time Code quarter frame: the byte `0nnndddd`.
@@ -175,7 +175,7 @@ impl System {
 ///
 /// Exhaustive on purpose: MIDI 1.0's channel voice set is closed, and a match
 /// that ignores one is a match that should not compile.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Voice1 {
     /// Note Off.
@@ -241,7 +241,7 @@ impl Voice1 {
 // ---- System Exclusive ------------------------------------------------------
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -389,7 +389,7 @@ impl Sysex7Packet {
 }
 
 /// One System Exclusive 8 packet: a stream id and up to 13 data bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
@@ -459,7 +459,7 @@ impl Sysex8Packet {
 }
 
 /// Message type `0x5` (M2-104 §7.8 and §7.9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Data128 {
     /// A System Exclusive 8 packet.
@@ -494,7 +494,7 @@ pub enum Data128 {
 /// [`Field::Reserved`] of one, which only the decoder builds, so its message
 /// re-encodes exactly and no sender names one. [`TryFrom<u8>`] names a number
 /// the table defines and refuses a reserved one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum RegisteredPerNoteController {
@@ -602,7 +602,7 @@ impl From<RegisteredPerNoteController> for u8 {
 }
 
 /// A Program Change's bank (§7.4.9), present when the Bank Valid bit is set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bank {
     /// Bank MSB.
@@ -667,7 +667,7 @@ impl PerNoteManagement {
 ///
 /// Exhaustive on purpose: a message added to the set should break the match of
 /// an instrument that would otherwise ignore it without anyone choosing to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Voice2 {
     /// Registered Per-Note Controller.
@@ -905,7 +905,7 @@ impl UmpVersion {
 }
 
 /// Which notifications an Endpoint Discovery asks for (§7.1.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiscoveryFilter {
     /// Endpoint Info.
@@ -921,7 +921,7 @@ pub struct DiscoveryFilter {
 }
 
 /// An Endpoint Info Notification (§7.1.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EndpointInfoNotification {
     /// The UMP version.
@@ -945,7 +945,7 @@ pub struct EndpointInfoNotification {
 ///
 /// The serde form is the plain derive over fields that each refuse what they
 /// cannot hold (`ManufacturerId` and `U7` read back through their own checks).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceIdentity {
     /// The manufacturer's SysEx id (on the wire, three bytes: `xx 00 00` or `00 xx yy`).
@@ -1004,6 +1004,19 @@ impl SoftwareRevision {
     }
 }
 
+/// `major.minor.patch`, with `.build` after it when the build number is not 0:
+/// what [`FromStr`] reads back to the same revision.
+impl core::fmt::Display for SoftwareRevision {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let [major, minor, patch, build] = self.0.map(U7::get);
+        write!(f, "{major}.{minor}.{patch}")?;
+        if build != 0 {
+            write!(f, ".{build}")?;
+        }
+        Ok(())
+    }
+}
+
 impl FromStr for SoftwareRevision {
     type Err = SoftwareRevisionError;
 
@@ -1036,7 +1049,7 @@ impl FromStr for SoftwareRevision {
 }
 
 /// The payload of Stream Configuration Request and Notification.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StreamConfig {
     /// The protocol.
@@ -1049,7 +1062,7 @@ pub struct StreamConfig {
 
 /// Which Function Block a Discovery asks about (§7.1.7). A number above 31
 /// other than `0xFF` is a [`Field::Reserved`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BlockSelect {
     /// One block.
@@ -1082,7 +1095,7 @@ impl From<BlockSelect> for u8 {
 }
 
 /// Which notifications a Function Block Discovery asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockFilter {
     /// Function Block Info.
@@ -1093,7 +1106,7 @@ pub struct BlockFilter {
 
 /// A Function Block's connection direction (§7.1.8), from the device's own side; `0b00` is
 /// reserved, a [`Field::Reserved`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum BlockDirection {
@@ -1155,7 +1168,7 @@ impl UiHint {
 }
 
 /// Whether a Function Block is a MIDI 1.0 port; `0x03` is reserved, a [`Field::Reserved`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Midi1Port {
@@ -1189,7 +1202,7 @@ impl From<Midi1Port> for u8 {
 }
 
 /// A Function Block Info Notification (§7.1.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FunctionBlockInfo {
     /// Whether the block is active.
@@ -1216,7 +1229,7 @@ pub struct FunctionBlockInfo {
 
 /// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have
 /// no Group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Stream {
     /// Endpoint Discovery.

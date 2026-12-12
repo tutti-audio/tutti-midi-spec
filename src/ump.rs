@@ -76,8 +76,14 @@ impl MessageType {
 /// [`decode`](Self::decode) and `From<Message> for Ump` on every packet.
 ///
 /// `Pod`, so a block of packets crosses a process boundary as one copy.
+///
+/// [`Debug`](core::fmt::Debug) writes the words its message type uses, in hex,
+/// as [`Display`](core::fmt::Display) does: `Ump(40903C00 80000000)`. With the
+/// `serde` feature it is its four words.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Ump(pub [u32; 4]);
 
 impl Ump {
@@ -355,6 +361,15 @@ impl core::fmt::Display for Ump {
     }
 }
 
+/// `Ump(` and the words as [`UpperHex`](core::fmt::UpperHex) writes them, `)`.
+impl core::fmt::Debug for Ump {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Ump(")?;
+        core::fmt::UpperHex::fmt(self, f)?;
+        f.write_str(")")
+    }
+}
+
 /// [`Display`](core::fmt::Display) in lower case; the `#` flag puts `0x` on
 /// each word.
 impl core::fmt::LowerHex for Ump {
@@ -411,9 +426,9 @@ impl NoteKey {
         self.0
     }
 
-    /// From the packed form; the high bit is ignored.
+    /// From the packed form; the high bit is masked off.
     #[must_use]
-    pub const fn from_index(i: u16) -> Self {
+    pub const fn masked(i: u16) -> Self {
         NoteKey(i & 0x7fff)
     }
 
@@ -431,7 +446,7 @@ impl NoteKey {
 }
 
 /// What [`Ump::note_key_event`] reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NoteKeyEvent {
     /// A note starts.
     On(NoteKey),

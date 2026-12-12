@@ -4,7 +4,7 @@ use crate::Pitch;
 
 /// A Note On or Note Off attribute (§7.4.14). An attribute type of `0x00`
 /// carries no data; types `0x04` to `0xFF` are [`OtherAttribute`]s.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Attribute {
     /// Type `0x00`.
@@ -65,7 +65,7 @@ pub struct OtherAttribute {
 
 /// A `(kind, data)` pair whose attribute type is one M2-104 defines (`0x00` to
 /// `0x03`), so it is no [`OtherAttribute`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("attribute type {0:#04x} is one M2-104 defines; an other attribute is 0x04 to 0xFF")]
 pub struct OtherAttributeError(pub u8);
 

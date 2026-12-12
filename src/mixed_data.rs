@@ -15,7 +15,7 @@ use tutti_units::Losses;
 ///
 /// A sender builds one and writes it with [`packets`](Self::packets); the
 /// [`MixedDataAssembler`] hands one back, borrowing its buffer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MixedDataSet<'a> {
     /// The Group it travels on.
     pub group: MidiGroup,

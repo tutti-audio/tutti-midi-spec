@@ -3,7 +3,9 @@
 use crate::{MidiChannel, MidiGroup};
 
 /// A Group and a Channel within it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Ordered by Group, then Channel, which is [`index`](Self::index)'s order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Address {
     /// The Group.
@@ -58,6 +60,21 @@ impl Address {
             group: MidiGroup::masked(lane >> 4),
             channel: MidiChannel::masked(lane),
         }
+    }
+}
+
+/// `group:channel`, each the 1-based number a person reads (`MidiGroup`'s and
+/// `MidiChannel`'s `Display`): group 1, channel 10 is `1:10`.
+///
+/// ```
+/// use tutti_ump::{Address, MidiChannel, MidiGroup};
+///
+/// let address = Address::new(MidiGroup::new(0).unwrap(), MidiChannel::new(9).unwrap());
+/// assert_eq!(address.to_string(), "1:10");
+/// ```
+impl core::fmt::Display for Address {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}:{}", self.group, self.channel)
     }
 }
 

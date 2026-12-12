@@ -38,7 +38,7 @@ impl Run {
 ///
 /// It borrows the assembler and is valid until the next
 /// [`push`](FlexTextAssembler::push).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FlexText<'a> {
     /// The Group it arrived on.
     pub group: MidiGroup,

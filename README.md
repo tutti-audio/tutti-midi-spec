@@ -11,7 +11,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 
 ## Features
 
-- `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain. A range-checked field reads back through its own check.
+- `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain, and on `Ump` as its four words. A range-checked field reads back through its own check.
 
 ## Fuzzing
 

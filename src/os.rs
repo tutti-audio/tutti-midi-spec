@@ -14,7 +14,7 @@ use crate::{CiVersion, Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, Ui
 
 /// The numbers an operating system holds of a Function Block: the fields of a
 /// Function Block Info Notification (M2-104 §7.1.8), each as the OS keeps it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OsFunctionBlock {
     /// Whether the block is active.
     pub active: bool,

@@ -37,14 +37,14 @@ pub struct U14(u16);
 pub struct U28(u32);
 
 /// A MIDI note number on the wire (`0..=127`), not a musical pitch.
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct NoteNumber(u8);
 
 /// The error converting a [`Note`] outside MIDI's `0..=127` note numbers to a
 /// [`NoteNumber`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("{0} has no MIDI note number")]
 pub struct NoteNumberError(pub Note);
 

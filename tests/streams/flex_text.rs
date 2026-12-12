@@ -420,3 +420,20 @@ fn a_recording_date_is_common_format_text() {
         ]
     );
 }
+
+/// A text newtype shows and borrows the text it holds.
+#[test]
+fn the_text_newtypes_display_and_borrow_their_text() {
+    let entry = Entry::from_str("John Lennon").unwrap();
+    assert_eq!(
+        (entry.to_string(), entry.as_ref()),
+        ("John Lennon".into(), "John Lennon")
+    );
+    let date = "2026-11-15".parse::<Iso8601Date>().unwrap();
+    assert_eq!(
+        (date.to_string(), date.as_ref()),
+        ("2026-11-15".into(), "2026-11-15")
+    );
+    let body = SyllableBody::from_str("la").unwrap();
+    assert_eq!((body.to_string(), body.as_ref()), ("la".into(), "la"));
+}

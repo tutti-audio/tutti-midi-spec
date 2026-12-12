@@ -123,7 +123,7 @@ impl MdsChunkUmps {
 
 /// A Mixed Data Set chunk header (§7.9): the first UMP of a chunk, which says
 /// how many payload UMPs follow it ([`MdsChunkSize::payload_umps`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MixedDataHeader {
     /// The set this chunk belongs to.

@@ -27,7 +27,7 @@ const BYTES_PER_PACKET: usize = 13;
 /// takes a [`Sysex8Stream`] from the [`Sysex8StreamIds`] of its receiver, and
 /// [`Sysex8Stream::packets`] is the only public writer of SysEx 8 message packets (`Data128::Sysex8Abort`, which a decoder returns, is the one
 /// variant that still takes a [`Sysex8StreamId`] of its own).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sysex8Message<'a> {
     /// The Group it travelled on.
     pub group: MidiGroup,

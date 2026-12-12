@@ -102,7 +102,7 @@ proptest! {
     /// the pedal-up is a pedal event, up.
     #[test]
     fn a_close_decodes_to_the_off_of_its_key(index in any::<u16>(), m2 in any::<bool>(), lane_ in any::<u8>()) {
-        let key = NoteKey::from_index(index);
+        let key = NoteKey::masked(index);
         let off = Ump::note_off(key);
         prop_assert_eq!(off.note_key_event(), Some(NoteKeyEvent::Off(key)));
         prop_assert!(off.is_note_off());
@@ -118,7 +118,7 @@ proptest! {
     /// for the same message: a velocity-0 Note Off of the key, a CC 64 of 0.
     #[test]
     fn the_closing_writers_equal_the_encoded_messages(index in any::<u16>(), m2 in any::<bool>(), lane_ in any::<u8>()) {
-        let key = NoteKey::from_index(index);
+        let key = NoteKey::masked(index);
         let (address, note) = (key.address(), key.note());
         let want = Message::Midi2(address, Voice2::note_off(note, NoteVelocity::MIN));
         prop_assert_eq!(Ump::note_off(key), Ump::from(want));
@@ -145,7 +145,7 @@ fn a_key_carries_its_fields() {
         (key.address(), key.note()),
         (address, NoteNumber::new(0x45).unwrap())
     );
-    assert_eq!(NoteKey::from_index(key.index()), key);
+    assert_eq!(NoteKey::masked(key.index()), key);
 }
 
 /// A table index is group * 16 + channel, and `from_index` inverts it for
