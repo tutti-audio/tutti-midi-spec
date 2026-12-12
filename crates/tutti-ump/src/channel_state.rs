@@ -220,7 +220,7 @@ impl ChannelEffect {
 /// (M2-104 §7.4.6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = MonoChannelsOutOfRange, what = "within 0..=16", valid = |raw| raw <= 16))]
+#[unit(range(min = 0, max = 16))]
 pub struct MonoChannels(u8);
 
 impl MonoChannels {

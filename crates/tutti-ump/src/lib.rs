@@ -145,20 +145,16 @@ pub use attribute::{ArticulationAttribute, Attribute, ReservedAttribute};
 pub use bar_accents::{BarAccents, ReservedAccents};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
-pub use cc_number::{CCNumber, CCNumberOutOfRange};
+pub use cc_number::CCNumber;
 pub use channel_state::{
-    ChannelEffect, ChannelMode, ChannelState, MonoChannels, MonoChannelsOutOfRange, ParameterKind,
-    StateValue,
+    ChannelEffect, ChannelMode, ChannelState, MonoChannels, ParameterKind, StateValue,
 };
-pub use ci_version::{CiVersion, NotAVersion};
+pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
 pub use field::{
-    ChordType, ChordTypeOutOfRange, DeltaTicks, DeltaTicksOutOfRange, FirstGroup,
-    FirstGroupOutOfRange, FunctionBlockCount, FunctionBlockCountOutOfRange, FunctionBlockId,
-    FunctionBlockIdOutOfRange, GroupSpan, GroupSpanOutOfRange, MpeChannels, MpeChannelsOutOfRange,
-    NotOnMidiScale, NoteNumber, NoteNumberOutOfRange, Pitch, SharpsFlats, SharpsFlatsOutOfRange,
-    TicksPerQuarterNote, TicksPerQuarterNoteOutOfRange, U4, U4OutOfRange, U7, U7OutOfRange, U14,
-    U14OutOfRange, U28, U28OutOfRange, first_non_seven_bit,
+    ChordType, DeltaTicks, FirstGroup, FunctionBlockCount, FunctionBlockId, GroupSpan, MpeChannels,
+    NotOnMidiScale, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28,
+    first_non_seven_bit,
 };
 pub use flex_tempo::FlexTempo;
 pub use flex_text::{FlexText, FlexTextAssembler, FlexTextStep};
@@ -169,18 +165,14 @@ pub use flex_write::{
     flex_lyric_packets, flex_melisma_end_packets, flex_project_name_packets,
     flex_recording_date_packets, flex_text_packets,
 };
-pub use group_channel_index::{GroupChannelIndex, GroupChannelIndexOutOfRange};
+pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
 pub use jr_ticks::JrTicks;
 pub use manufacturer::{
-    ManufacturerBytesError, ManufacturerId, NotManufacturerId, UNIVERSAL_NON_REAL_TIME,
-    UNIVERSAL_REAL_TIME,
+    ManufacturerBytesError, ManufacturerId, UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME,
 };
-pub use mds_chunk::{
-    MdsChunk, MdsChunkSize, MdsChunkUmps, MdsChunkUmpsOutOfRange, MdsChunks, MdsIdentity,
-    NotChunkSize,
-};
+pub use mds_chunk::{MdsChunk, MdsChunkSize, MdsChunkUmps, MdsChunks, MdsIdentity};
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
@@ -191,8 +183,8 @@ pub use message::{
     UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 pub use messages::{Join, PacketSpan, Spans, spans, spans_joined};
-pub use midi_channel::{MidiChannel, MidiChannelOutOfRange};
-pub use midi_group::{MidiGroup, MidiGroupOutOfRange};
+pub use midi_channel::MidiChannel;
+pub use midi_group::MidiGroup;
 pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};
 pub use midi_translation::{ExtremeValues, NoMidi1Form};
 pub use midi1::{Framed, Midi1Bytes, Midi1Parser, frame, parse_exact};

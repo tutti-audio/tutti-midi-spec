@@ -4,9 +4,10 @@
 
 use tutti_ump::{
     Address, Attribute, BendValue, CCNumber, ControlValue, Message, MidiChannel, MidiGroup,
-    NoteNumber, NoteNumberOutOfRange, NoteVelocity, Rpn, Sysex7Packets, Sysex7Payload, System, U7,
-    U14, Ump, Unknown, Voice1, Voice2, parse_exact,
+    NoteNumber, NoteVelocity, Rpn, Sysex7Packets, Sysex7Payload, System, U7, U14, Ump, Unknown,
+    Voice1, Voice2, parse_exact,
 };
+use tutti_units::OutOfRange;
 
 #[test]
 fn first_is_the_first_group_with_the_channel() {
@@ -400,5 +401,8 @@ fn a_sysex7_payload_of_seven_bytes_is_two_packets() {
 #[test]
 fn a_note_number_past_127_is_refused() {
     assert_eq!(NoteNumber::new(128), None);
-    assert_eq!(NoteNumber::try_from(128), Err(NoteNumberOutOfRange(128)));
+    assert_eq!(
+        NoteNumber::try_from(128),
+        Err(OutOfRange::<NoteNumber>(128))
+    );
 }

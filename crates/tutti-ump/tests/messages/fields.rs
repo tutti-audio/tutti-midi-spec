@@ -8,9 +8,10 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::{
     CCNumber, ChordType, CiVersion, DeltaTicks, FirstGroup, FunctionBlockCount, FunctionBlockId,
     GroupChannelIndex, GroupSpan, ManufacturerId, MdsChunkSize, MdsChunkUmps, MidiChannel,
-    MidiGroup, MonoChannels, MpeChannels, NoteNumber, SharpsFlats, TicksPerQuarterNote, U4,
-    U4OutOfRange, U7, U14, U28,
+    MidiGroup, MonoChannels, MpeChannels, NoteNumber, SharpsFlats, TicksPerQuarterNote, U4, U7,
+    U14, U28,
 };
+use tutti_units::OutOfRange;
 
 /// Every bit-width field: valid up to its all-ones value, refused above it.
 macro_rules! bit_field {
@@ -49,7 +50,26 @@ fn each_bit_width_field_holds_zero_to_all_bits_set() {
 
 #[test]
 fn a_bit_width_error_carries_the_refused_raw() {
-    assert_eq!(U4::try_from(16), Err(U4OutOfRange(16)));
+    assert_eq!(U4::try_from(16), Err(OutOfRange::<U4>(16)));
+}
+
+#[test]
+fn a_range_error_names_the_type_the_raw_and_the_range() {
+    assert_eq!(
+        OutOfRange::<U4>(16).to_string(),
+        "U4: 16 is not within 4 bits"
+    );
+    assert_eq!(
+        OutOfRange::<GroupSpan>(17).to_string(),
+        "GroupSpan: 17 is not within 1..=16"
+    );
+}
+
+#[test]
+fn an_integer_range_has_its_ends() {
+    assert_eq!((U7::MIN.get(), U7::MAX.get()), (0, 127));
+    assert_eq!((GroupSpan::MIN.get(), GroupSpan::MAX.get()), (1, 16));
+    assert_eq!((SharpsFlats::MIN.get(), SharpsFlats::MAX.get()), (-7, 7));
 }
 
 /// Every bounded field over its whole raw range.

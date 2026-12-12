@@ -41,7 +41,6 @@ pub const UNIVERSAL_REAL_TIME: u8 = 0x7F;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
-    error = NotManufacturerId,
     what = "a 16-bit manufacturer id",
     valid = |raw| if raw & 0x8000 == 0 { raw != 0 && raw <= 0x007F } else { raw != 0x8000 && raw & 0x0080 == 0 }
 ))]

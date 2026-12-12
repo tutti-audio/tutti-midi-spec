@@ -16,7 +16,7 @@ use tutti_units::Unit;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = CCNumberOutOfRange, bits = 7))]
+#[unit(range(bits = 7))]
 pub struct CCNumber(u8);
 
 impl CCNumber {

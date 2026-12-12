@@ -24,10 +24,10 @@ serde = ["dep:serde", "tutti-music/serde"]
 [dependencies]
 bytemuck = { version = "1.16", features = ["derive"] }
 # The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "92cf9760baed9bfba546bb84ad3f9dc357a1d6f2", version = "0.1.0", default-features = false }
 # `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
 libm = "0.2.15"
-tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1", version = "0.1.0", default-features = false }
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "92cf9760baed9bfba546bb84ad3f9dc357a1d6f2", version = "0.1.0", default-features = false }
 # `#[derive(RawEnum)]`, re-exported at the root.
 tutti-ump-derive = { version = "=0.1.0", path = "../tutti-ump-derive" }
 thiserror = { workspace = true }
@@ -41,7 +41,7 @@ assert_no_alloc = { version = "1", default-features = false }
 criterion = "0.8"
 proptest = "1.9.0"
 # The range contract every range-checked type is tested against.
-tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "11a584dff1527bff27226a03774c7ab7b4ac22b1" }
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "92cf9760baed9bfba546bb84ad3f9dc357a1d6f2" }
 
 [[bench]]
 name = "codec"

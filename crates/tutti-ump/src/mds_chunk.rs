@@ -43,7 +43,6 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
-    error = NotChunkSize,
     what = "a Mixed Data Set chunk size: at least 16, and not one byte into a payload UMP",
     valid = |raw| raw >= UMP_BYTES && (raw - UMP_BYTES) % UMP_BYTES != 1
 ))]
@@ -165,7 +164,6 @@ pub struct MdsIdentity {
 /// the most a 16-bit chunk size reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
-    error = MdsChunkUmpsOutOfRange,
     what = "within 1..=4094",
     valid = |raw| raw >= 1 && raw <= MAX_UMPS
 ))]

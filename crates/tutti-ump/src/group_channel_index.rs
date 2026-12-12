@@ -7,7 +7,7 @@ use crate::{Address, Protocol};
 /// A channel of one protocol: the position of a (protocol, Group, Channel) in a
 /// table of 512 entries, MIDI 1.0 lanes first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[unit(range(error = GroupChannelIndexOutOfRange, what = "within 0..512", valid = |raw| raw < 512))]
+#[unit(range(min = 0, max = 511))]
 pub struct GroupChannelIndex(u16);
 
 impl GroupChannelIndex {

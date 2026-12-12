@@ -14,7 +14,7 @@ use tutti_units::Unit;
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = U4OutOfRange, bits = 4))]
+#[unit(range(bits = 4))]
 pub struct U4(u8);
 
 /// A 7-bit data byte (`0..=127`): a velocity, a pressure, a program, a
@@ -24,7 +24,7 @@ pub struct U4(u8);
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = U7OutOfRange, bits = 7))]
+#[unit(range(bits = 7))]
 pub struct U7(u8);
 
 /// A 14-bit value (`0..=16383`): a MIDI 1.0 pitch bend, a song position.
@@ -33,7 +33,7 @@ pub struct U7(u8);
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = U14OutOfRange, bits = 14))]
+#[unit(range(bits = 14))]
 pub struct U14(u16);
 
 /// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
@@ -42,7 +42,7 @@ pub struct U14(u16);
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = U28OutOfRange, bits = 28))]
+#[unit(range(bits = 28))]
 pub struct U28(u32);
 
 /// A MIDI note number on the wire (`0..=127`), not a musical pitch.
@@ -51,7 +51,7 @@ pub struct U28(u32);
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = NoteNumberOutOfRange, bits = 7))]
+#[unit(range(bits = 7))]
 pub struct NoteNumber(u8);
 
 /// The error converting a [`Note`] outside MIDI's `0..=127` note numbers to a
@@ -88,7 +88,7 @@ const MIDI_C0_OFFSET: i32 = 12;
     Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
 )]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = DeltaTicksOutOfRange, bits = 20))]
+#[unit(range(bits = 20))]
 pub struct DeltaTicks(u32);
 
 impl U14 {
@@ -221,7 +221,7 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
 /// this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = FunctionBlockIdOutOfRange, what = "within 0..=31", valid = |raw| raw <= 31))]
+#[unit(range(min = 0, max = 31))]
 pub struct FunctionBlockId(u8);
 
 /// A Group number as a Function Block declares its first Group (`0..=15`).
@@ -229,25 +229,21 @@ pub struct FunctionBlockId(u8);
 /// [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = FirstGroupOutOfRange, what = "within 0..=15", valid = |raw| raw <= 15))]
+#[unit(range(min = 0, max = 15))]
 pub struct FirstGroup(u8);
 
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
 /// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = GroupSpanOutOfRange, what = "within 1..=16", valid = |raw| raw >= 1 && raw <= 16))]
+#[unit(range(min = 1, max = 16))]
 pub struct GroupSpan(u8);
 
 /// How many channels an MPE Profile zone has, its Manager Channel and one
 /// to fifteen Member Channels: `2..=16` (M2-120 §2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(
-    error = MpeChannelsOutOfRange,
-    what = "within 2..=16",
-    valid = |raw| raw >= 2 && raw <= 16
-))]
+#[unit(range(min = 2, max = 16))]
 pub struct MpeChannels(u8);
 
 /// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
@@ -255,7 +251,7 @@ pub struct MpeChannels(u8);
 /// this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = ChordTypeOutOfRange, what = "within 0..=0x1B", valid = |raw| raw <= 0x1B))]
+#[unit(range(min = 0, max = 27))]
 pub struct ChordType(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
@@ -264,13 +260,10 @@ pub struct ChordType(u8);
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = FunctionBlockCountOutOfRange, what = "within 0..=32", valid = |raw| raw <= 32))]
+#[unit(range(min = 0, max = 32))]
 pub struct FunctionBlockCount(u8);
 
 impl FunctionBlockCount {
-    /// The most blocks an Endpoint declares.
-    pub const MAX: Self = Self(32);
-
     /// The count of `blocks` blocks, or [`MAX`](Self::MAX) for more: an OS that
     /// lists more than an Endpoint holds is read as one that lists them all.
     #[must_use]
@@ -288,22 +281,13 @@ impl FunctionBlockCount {
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(error = TicksPerQuarterNoteOutOfRange, what = "within 1..=65535", valid = |raw| raw >= 1))]
+#[unit(range(min = 1, max = 65535))]
 pub struct TicksPerQuarterNote(u16);
-
-impl TicksPerQuarterNote {
-    /// The most ticks, 65535.
-    pub const MAX: Self = Self(u16::MAX);
-}
 
 /// Sharps (positive) or flats (negative) in a key signature, `-7..=7`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(
-    error = SharpsFlatsOutOfRange,
-    what = "within -7..=7",
-    valid = |raw| raw >= -7 && raw <= 7
-))]
+#[unit(range(min = -7, max = 7))]
 pub struct SharpsFlats(i8);
 
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a

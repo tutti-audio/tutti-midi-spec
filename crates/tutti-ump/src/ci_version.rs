@@ -13,7 +13,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
-    error = NotAVersion,
     what = "a MIDI-CI message format version (0x01 to 0x1F)",
     valid = |raw| raw != 0 && raw & 0xE0 == 0
 ))]
