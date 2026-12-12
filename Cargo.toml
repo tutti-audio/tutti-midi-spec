@@ -1,32 +1,65 @@
-[workspace]
-resolver = "3"
-members = ["crates/*"]
-# The fuzz crate is built by `cargo fuzz` on nightly, outside this workspace.
-exclude = ["crates/tutti-ump/fuzz"]
-
-[workspace.package]
+[package]
+name = "tutti-ump"
+version = "0.1.0"
 edition = "2024"
 # The pinned toolchain's minor (`rust-toolchain.toml`); the two move together.
 rust-version = "1.100"
+description = "MIDI 2.0's Universal MIDI Packet as Rust values, carrying both MIDI 1.0 and MIDI 2.0 messages"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tutti-audio/tutti-ump"
+readme = "README.md"
+keywords = ["midi", "ump", "audio", "real-time", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = [".github/", ".gitignore", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/**/*.proptest-regressions"]
 
-[workspace.dependencies]
-# `no_std`: the `Error` derive of the crates' error types, with core's `Error`.
-thiserror = { version = "2", default-features = false }
-
-[workspace.lints.rustdoc]
+[lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
 
 # `cfg(docsrs)` (docs.rs) is set from outside the build.
-[workspace.lints.rust]
+[lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
 missing_docs = "warn"
 missing_debug_implementations = "deny"
 unreachable_pub = "deny"
 
-[workspace.lints.clippy]
+[lints.clippy]
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 debug_assert_with_mut_call = "warn"
+
+[features]
+default = []
+# `Serialize`/`Deserialize` on every public value type a stored `Message` can
+# contain, field newtypes included: a range-checked one reads back through its
+# own check. `Ump`, the wire storage, is the one exception.
+serde = ["dep:serde", "tutti-music/serde"]
+
+[dependencies]
+bytemuck = { version = "1.16", features = ["derive"] }
+# The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e", version = "0.1.0", default-features = false }
+# `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
+libm = "0.2.15"
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e", version = "0.1.0", default-features = false }
+# `no_std`: the `Error` derive of the error types, with core's `Error`.
+thiserror = { version = "2", default-features = false }
+# M2-104 section 1.8: a name is held in NFC. Pure Rust, no `std`.
+unicode-normalization = { version = "0.1", default-features = false }
+serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
+
+[dev-dependencies]
+serde_json = "1"
+assert_no_alloc = { version = "1", default-features = false }
+criterion = "0.8"
+proptest = "1.9.0"
+# The range contract every range-checked type is tested against.
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e" }
+
+[[bench]]
+name = "codec"
+harness = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

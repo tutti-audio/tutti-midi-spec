@@ -1,21 +1,22 @@
 # tutti-ump
 
+[![crates.io](https://img.shields.io/crates/v/tutti-ump.svg)](https://crates.io/crates/tutti-ump)
+[![docs.rs](https://docs.rs/tutti-ump/badge.svg)](https://docs.rs/tutti-ump)
+[![license](https://img.shields.io/crates/l/tutti-ump.svg)](#license)
 [![CI](https://github.com/tutti-audio/tutti-ump/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-ump/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
-[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](rust-toolchain.toml)
 
-MIDI 2.0's Universal MIDI Packet as Rust values.
+This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
 
-## Crates
+It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std` (it needs `alloc`) and does no I/O. Among the tutti crates it depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), so you can use it on its own.
 
-| Crate | What it is |
-|---|---|
-| [`tutti-ump`](crates/tutti-ump) | The Universal MIDI Packet: `Ump`, `Message` and the typed fields (groups, channels, controllers), the codec for MIDI 1.0 and MIDI 2.0 messages, a MIDI 1.0 byte-stream parser, and SysEx, Flex Data and Mixed Data Set assemblers. `no_std`. |
+## Features
+
+- `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain. A range-checked field reads back through its own check.
 
 ## Fuzzing
 
-`crates/tutti-ump/fuzz` holds a `cargo fuzz` target for the decoder. It is outside the workspace:
-run `rustup run nightly cargo fuzz run decode` from `crates/tutti-ump`.
+`fuzz/` holds a `cargo fuzz` target for the decoder, in its own workspace: run
+`rustup run nightly cargo fuzz run decode` from the repository root.
 
 ## Minimum Rust version
 
@@ -23,9 +24,8 @@ Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor rele
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
-these crates by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
-without any additional terms or conditions.
+### Contribution
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this crate by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
