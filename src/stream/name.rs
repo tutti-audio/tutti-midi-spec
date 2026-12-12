@@ -75,6 +75,11 @@ pub type EndpointName = Name<ENDPOINT_NAME_BYTES>;
 pub type BlockName = Name<BLOCK_NAME_BYTES>;
 
 impl<const N: usize> Name<N> {
+    /// The empty name: a Function Block with no name is still answered with one (M2-104
+    /// §7.1.9: "one Function Block Name Notification message per Function Block"), and an
+    /// empty text is one `Complete` packet of zeros.
+    pub const EMPTY: Self = Self(BoundedText::of(""));
+
     /// The name, or `None` when the text is longer than `N` bytes, holds a NUL,
     /// starts with a Byte Order Mark or is not in NFC (§1.8). [`FromStr`] says
     /// which.

@@ -24,7 +24,8 @@
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types a stored [`Message`] can
 //!   contain, and on [`Ump`] as its four words. A range-checked field reads back
-//!   through its own check.
+//!   through its own check. A [`stream::Endpoint`] is stored as the arguments of its
+//!   builder (which allocates, once, to read it back) and read through the builder.
 //!
 //! # Overview
 //!
@@ -46,7 +47,8 @@
 //! carry. A family of its own is a module:
 //!
 //! - [`stream`]: UMP Stream and endpoint discovery (M2-104 section 7.1), with the
-//!   names and the Function Block values.
+//!   names and the Function Block values, and the [`stream::Endpoint`] that answers a
+//!   Discovery.
 //! - [`sysex`]: System Exclusive 7 and 8 (sections 7.7 and 7.8), their packets, writers
 //!   and assemblers.
 //! - [`mds`]: Mixed Data Sets (sections 7.9 and 7.10).
