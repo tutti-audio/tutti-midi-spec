@@ -1,7 +1,7 @@
 #![no_main]
 //! Any stream of packets pushed through a `FlexTextAssembler` over a small buffer must not
 //! panic, a text it completes is no longer than its capacity `N`, and `dropped` and `invalid` never
-//! decrease.
+//! decrease, and `dropped` grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::flex::FlexTextAssembler;
@@ -28,10 +28,13 @@ fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
             assert!(text.text.len() <= N);
         }
         let (now_dropped, now_invalid) = (assembler.dropped().total(), assembler.invalid().total());
-        assert!(now_dropped >= dropped && now_invalid >= invalid);
+        // A packet loses at most two messages: the open one and the new one.
+        assert!(now_dropped >= dropped && now_dropped - dropped <= 2 && now_invalid >= invalid);
         (dropped, invalid) = (now_dropped, now_invalid);
         if w[3] & 4 == 4 {
             assembler.lost_tail();
+            // `lost_tail` counts every open message at once: a new baseline.
+            dropped = assembler.dropped().total();
         }
     }
 });

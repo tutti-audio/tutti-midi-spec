@@ -58,9 +58,14 @@ pub(crate) enum Slot<A, D = ()> {
 }
 
 impl<A, D> Slot<A, D> {
-    /// Whether a message is being collected, so ending the run loses it.
-    pub(crate) const fn is_assembling(&self) -> bool {
-        matches!(self, Self::Assembling(_))
+    /// The slot once its message is lost: skipping the rest of it (`rest` says
+    /// how to find its end) if one was being collected, `None` if it was
+    /// already being skipped.
+    pub(crate) fn lost(&self, rest: fn(&A) -> D) -> Option<Self> {
+        match self {
+            Self::Assembling(a) => Some(Self::Discarding(rest(a))),
+            Self::Discarding(_) => None,
+        }
     }
 }
 
@@ -77,6 +82,18 @@ pub(crate) struct Entry<K, Q> {
     pub(crate) run: Q,
 }
 
+impl<K: Copy, A, D> Entry<K, Slot<A, D>> {
+    /// The entry once its message is lost, as [`Slot::lost`].
+    pub(crate) fn lost(&self, rest: fn(&A) -> D) -> Option<Self> {
+        let run = self.run.lost(rest)?;
+        Some(Self {
+            group: self.group,
+            key: self.key,
+            run,
+        })
+    }
+}
+
 /// A caller's buffer cut into `lanes` slots of `lane_len` bytes at its end,
 /// sixteen run slots, and the count of messages dropped whole.
 ///
@@ -90,9 +107,9 @@ pub(crate) struct LanePool<B, R> {
     lane_len: usize,
     lanes: usize,
     slots: [Option<R>; MAX_LANES],
-    /// Whether a run is collecting a message, so ending it loses the message;
-    /// a run skipping a message already dropped (and counted) is not.
-    assembling: fn(&R) -> bool,
+    /// A run once its message is lost, if it was collecting one: a run
+    /// skipping a message already counted has none.
+    lost: fn(&R) -> Option<R>,
     dropped: Losses,
 }
 
@@ -108,7 +125,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         buf: B,
         lane_len: usize,
         lanes: usize,
-        assembling: fn(&R) -> bool,
+        lost: fn(&R) -> Option<R>,
     ) -> Result<Self, LaneCountError> {
         if lanes > MAX_LANES {
             return Err(LaneCountError::TooMany {
@@ -127,7 +144,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
             lane_len,
             lanes,
             slots: [None; MAX_LANES],
-            assembling,
+            lost,
             dropped: Losses::ZERO,
         })
     }
@@ -204,6 +221,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         (0..self.lanes).find(|&i| self.slots[i].as_ref().is_some_and(&matches))
     }
 
+    /// The first slot below the lane count that is empty, else the first one
+    /// skipping a message already counted: a new message takes a lane before
+    /// the memory of a lost one does.
+    pub(crate) fn reclaimable(&self) -> Option<usize> {
+        self.free().or_else(|| {
+            (0..self.lanes).find(|&i| {
+                self.slots[i]
+                    .as_ref()
+                    .is_some_and(|r| (self.lost)(r).is_none())
+            })
+        })
+    }
+
     /// The first slot below the lane count that is empty.
     pub(crate) fn free(&self) -> Option<usize> {
         (0..self.lanes).find(|&i| self.slots[i].is_none())
@@ -221,39 +251,49 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         })
     }
 
-    /// Slot `i`'s run ends without its final packet: counted if it was
-    /// collecting a message.
-    pub(crate) fn end(&mut self, i: usize) {
-        if self.slots[i].as_ref().is_some_and(self.assembling) {
+    /// Slot `i`'s message ends without its `End` (another packet of its
+    /// Group, or a gap upstream): counted if it was being collected, and
+    /// its remaining packets are skipped silently up to its `End` or the next
+    /// message's `Start`. A run already skipping, or no run, changes nothing.
+    pub(crate) fn lose(&mut self, i: usize) {
+        if let Some(run) = self.slots[i].as_ref().and_then(self.lost) {
+            self.slots[i] = Some(run);
             self.dropped += Losses::lost(1);
         }
+    }
+
+    /// A `Start` or `Complete` begins a message in slot `i`: the run it finds
+    /// there is over, counted if it was collecting a message, and the slot is
+    /// free for the new one.
+    pub(crate) fn supersede(&mut self, i: usize) {
+        self.lose(i);
         self.slots[i] = None;
     }
 
-    /// `ump` is not a packet of the stream: it ends its Group's run, unless it
+    /// `ump` is not a packet of the stream: it loses its Group's message, unless it
     /// is a System Real Time message, which may sit inside a message (M2-104
     /// §7.7.1; a Flex text message takes a JR Clock message too, §7.5.2, which
-    /// has no Group and ends nothing here).
+    /// has no Group and loses nothing here).
     pub(crate) fn interrupt(&mut self, ump: Ump) {
         if let Some(group) = ump.group()
             && !ump.is_system_real_time()
         {
-            self.end(group.index());
+            self.lose(group.index());
         }
     }
 
-    /// Every run ends: an upstream queue dropped what followed the packets
-    /// just pushed, or the consumer was reset.
+    /// Every message being collected is lost: an upstream queue dropped what
+    /// followed the packets just pushed, or the consumer was reset.
     pub(crate) fn lost_tail(&mut self) {
         for i in 0..MAX_LANES {
-            self.end(i);
+            self.lose(i);
         }
     }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Copy, D: Copy> LanePool<B, Slot<A, D>> {
-    /// The message of slot `i` is dropped whole: counted, and the rest of it
-    /// skipped (`rest` says how to find its end).
+    /// The message of slot `i` is dropped whole: counted once, here, and the
+    /// rest of it skipped (`rest` says how to find its end).
     pub(crate) fn drop_whole(&mut self, i: usize, rest: D) {
         self.set(i, Slot::Discarding(rest));
         self.count_drop();

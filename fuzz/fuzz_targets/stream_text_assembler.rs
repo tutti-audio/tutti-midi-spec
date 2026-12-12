@@ -1,6 +1,6 @@
 #![no_main]
 //! Any stream of Stream messages pushed through a `StreamTextAssembler` must not panic, and
-//! `dropped` never decreases.
+//! `dropped` never decreases and grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::stream::StreamTextAssembler;
@@ -19,7 +19,8 @@ fuzz_target!(|packets: Vec<[u32; 4]>| {
             assembler.push(stream);
         }
         let now = assembler.dropped().total();
-        assert!(now >= dropped);
+        // A packet loses at most two messages: the open one and the new one.
+        assert!(now >= dropped && now - dropped <= 2);
         dropped = now;
     }
 });

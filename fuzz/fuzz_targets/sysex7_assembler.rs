@@ -1,7 +1,7 @@
 #![no_main]
 //! Any stream of packets pushed through a `Sysex7Assembler` over a small buffer must not panic,
 //! what it completes is a framed message no longer than `max_message`, and `dropped` never
-//! decreases.
+//! decreases and grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::sysex::Sysex7Assembler;
@@ -37,10 +37,13 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
             Step::Unrelated | Step::Held => {}
         }
         let now = assembler.dropped().total();
-        assert!(now >= dropped);
+        // A packet loses at most two messages: the open one and the new one.
+        assert!(now >= dropped && now - dropped <= 2);
         dropped = now;
         if w[3] & 4 == 4 {
             assembler.lost_tail();
+            // `lost_tail` counts every open message at once: a new baseline.
+            dropped = assembler.dropped().total();
         }
     }
     assembler.reset();

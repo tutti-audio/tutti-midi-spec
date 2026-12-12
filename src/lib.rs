@@ -111,17 +111,18 @@
 //!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
 //!   or more than sixteen (one per Group), with a [`LaneCountError`]: it never grants
 //!   fewer lanes than asked.
-//! - **A message that cannot be delivered is dropped whole and counted**, never cut: over
-//!   capacity, with no free lane, interrupted before its end, cut by a gap upstream, or
-//!   invalid. The rest of a dropped message is skipped up to its `End`, not counted again.
-//! - **A `Continue` or `End` with no open message is a loss, counted.** It is a packet of a
-//!   message the assembler holds none of, whether its `Start` was never seen or the message
-//!   was already dropped; a `Continue` also makes the assembler skip the rest of that
-//!   message, so the tail counts once. A message cut short is one loss and a tail that still
-//!   arrives another, so `dropped` can exceed the messages lost.
+//! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
+//!   open message that another packet of its Group interrupts, that outgrows its lane, or
+//!   that `lost_tail` ends; a message with no free lane; a `Continue` or `End` with nothing
+//!   open (its `Start` was missed). The message is dropped whole, never cut, and its
+//!   lane then skips the rest of it silently, up to its `End` or until a `Start` or
+//!   `Complete` begins the next message, which is read as usual.
+//! - **One packet counts at most two messages**: the open one it ends and the new one it
+//!   cannot take. A message the assembler has no lane to remember is counted again by
+//!   each packet that reaches it.
 //! - **In a text, the zero padding ends the text, and a byte after it makes the message
 //!   invalid**: [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`] drop it,
-//!   counted. A zero is data in a SysEx or Mixed Data Set, where a length says where the
+//!   counted, the first in `invalid` and never also in `dropped`, the second in `dropped`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
 //!   data ends.
 //!
 //! The crate is `no_std` and needs `alloc`, with no `std` feature, and does no I/O. Its

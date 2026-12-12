@@ -198,13 +198,14 @@ struct Skip {
 /// - **Over capacity the whole set is dropped,** never cut: more data than
 ///   `max_data` bytes, or no free lane. Its remaining UMPs are skipped.
 /// - A payload UMP, or a header that is not numbered 1, with no open set is
-///   dropped, counted once for the set: the UMPs after it are skipped until a
-///   header numbered 1 or one that ends the set.
+///   a lost set, counted once: the UMPs after it are skipped, uncounted, until
+///   a header numbered 1 or one that ends the set.
 ///
-/// At most `lanes` sets are open at once (at most sixteen); a dropped set that
-/// is still being skipped holds one of them too. When all are held, a UMP of
-/// a set with no lane is counted on its own, so [`dropped`](Self::dropped)
-/// can exceed the sets lost.
+/// At most `lanes` sets are open at once (at most sixteen); a lost set that
+/// is still being skipped holds one of them too, which a new set takes when
+/// no lane is free. When every lane holds an open set, a UMP of a set with
+/// no lane is counted on its own, so [`dropped`](Self::dropped) can exceed
+/// the sets lost.
 ///
 /// ```
 /// use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
@@ -248,7 +249,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     /// `lanes * max_data`.
     pub fn new(buf: B, max_data: usize, lanes: usize) -> Result<Self, LaneCountError> {
         let pool = LanePool::new(buf, max_data, lanes, |e: &Entry<U4, Slot<Open, Skip>>| {
-            e.run.is_assembling()
+            e.lost(|open| Skip {
+                skip: open.umps,
+                ends: open.ends,
+            })
         })?;
         Ok(Self { pool })
     }
@@ -259,16 +263,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         max_data * lanes
     }
 
-    /// Sets dropped whole since this assembler was made: over capacity, out of
-    /// order, cut short or over long in a chunk, ended unverified, cut by
-    /// [`lost_tail`](Self::lost_tail), or found no lane.
+    /// Sets lost since this assembler was made, each counted once, when it is
+    /// lost, however it broke (see [the rules every assembler
+    /// follows](crate#assemblers)): over capacity, out of order, cut short or
+    /// over long in a chunk, ended unverified, open at a
+    /// [`lost_tail`](Self::lost_tail), missing its first chunk, or found no
+    /// lane.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
     /// An upstream queue dropped UMPs after the ones just pushed, or the
-    /// consumer was reset: drop every open set, counted.
+    /// consumer was reset: drop every open set, counted once each; the rest of
+    /// each is skipped uncounted.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
@@ -313,7 +321,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
             if first {
-                if let Some(i) = self.pool.free() {
+                if let Some(i) = self.pool.reclaimable() {
                     return self.begin(i, group, &h);
                 }
                 self.pool.count_drop();

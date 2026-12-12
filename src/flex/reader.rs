@@ -62,7 +62,7 @@ pub struct FlexText<'a> {
 ///   message's own Continue packets, System Real Time messages and JR Clock
 ///   messages between its Start and End, so any other UMP of the Group, and a
 ///   Start or a packet of another message, ends the open one: it is dropped,
-///   counted. At most `lanes` Groups are open at once (each has a slot of
+///   counted once, and the rest of it is skipped uncounted. At most `lanes` Groups are open at once (each has a slot of
 ///   `N` bytes in the buffer).
 /// - **The text is UTF-8 without a Byte Order Mark,** checked when the message
 ///   is whole (a packet may end inside a character). The zero padding is the
@@ -75,8 +75,9 @@ pub struct FlexText<'a> {
 /// - **Over capacity the whole message is dropped,** never cut: past
 ///   `N` bytes, or with no free lane. Its remaining packets are skipped
 ///   up to its End, and it is counted in [`dropped`](Self::dropped).
-/// - A Continue or End with no open message is a loss, counted in
-///   [`dropped`](Self::dropped).
+/// - A Continue or End with no open message is a lost message, counted in
+///   [`dropped`](Self::dropped); a message is counted there or in
+///   [`invalid`](Self::invalid), never both.
 ///
 /// ```
 /// use tutti_ump::flex::{FlexTextAssembler, PlainTextKind, flex_text_packets};
@@ -126,7 +127,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
     /// `lanes * N`.
     pub fn new(buf: B, lanes: usize) -> Result<Self, LaneCountError> {
         Ok(Self {
-            pool: LanePool::new(buf, N, lanes, Slot::is_assembling)?,
+            pool: LanePool::new(buf, N, lanes, |s: &Slot<Open, Of>| s.lost(|open| open.of))?,
             single: [0; BYTES_PER_PACKET],
             invalid: Losses::ZERO,
         })
@@ -151,11 +152,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
         let same = |a: FlexAddress, k: FlexTextKind| a == address && k == kind;
         match form {
             Form::Complete => {
-                self.pool.end(g);
+                self.pool.supersede(g);
                 self.complete_single(group, address, kind, &bytes)
             }
             Form::Start => {
-                self.pool.end(g);
+                self.pool.supersede(g);
                 self.start(g, address, kind, &bytes);
                 Step::Held
             }
@@ -188,7 +189,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
                 // Another message's packet interrupts the open one, and is itself
                 // a packet of no message the assembler holds.
                 Some(_) => {
-                    self.pool.end(g);
+                    self.pool.lose(g);
                     self.orphan(g, address, kind, form);
                     Step::Held
                 }
@@ -201,14 +202,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
     }
 
     /// An upstream queue dropped packets after the ones just pushed, or the
-    /// consumer was reset: drop every open message, counted, so a later packet is not spliced onto one.
+    /// consumer was reset: drop every open message, counted once each and
+    /// skipped up to its End, so a later packet is not spliced onto one.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
 
-    /// Messages dropped whole since this assembler was made: longer than
-    /// `N` bytes, with no free lane, interrupted before their End, or cut by
-    /// [`lost_tail`](Self::lost_tail).
+    /// Messages lost since this assembler was made, each counted once, when it
+    /// is lost, however it broke (see [the rules every assembler
+    /// follows](crate#assemblers)): longer than `N` bytes, with no free lane,
+    /// interrupted before their End, open at a [`lost_tail`](Self::lost_tail),
+    /// or missing their Start. A message refused for its content is in
+    /// [`invalid`](Self::invalid) and never here.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()

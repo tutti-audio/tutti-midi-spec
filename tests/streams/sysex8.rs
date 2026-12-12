@@ -361,10 +361,12 @@ fn lost_tail_and_reset_drop_open_messages() {
     feed(&mut a, [pkt(START, 0, &[1]), pkt(START, 1, &[2])]);
     a.lost_tail();
     assert_eq!(a.dropped(), Losses::lost(2));
+    // The End of a lost message is skipped, not counted again.
     assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
+    assert_eq!(a.dropped(), Losses::lost(2));
     feed(&mut a, [pkt(START, 0, &[1])]);
     a.lost_tail();
-    assert_eq!(a.dropped(), Losses::lost(4));
+    assert_eq!(a.dropped(), Losses::lost(3));
 }
 
 /// UMPs that are not SysEx8 are for the caller; a SysEx8 packet is not.
@@ -448,4 +450,96 @@ fn an_early_end_is_an_end_of_one_or_f_bytes() {
     let packets = || Sysex8Packets::new(G0, Sysex8StreamId::new(0), &[0x80; 40]);
     assert_eq!(packets().end_early(), Ump([0x5031_0000, 0, 0, 0]));
     assert_eq!(packets().abort(), Ump([0x503F_0000, 0, 0, 0]));
+}
+
+/// **A message counts once, however it breaks, and the next one assembles
+/// whole.**
+mod counted_once {
+    use super::*;
+
+    fn body() -> Vec<u8> {
+        payload(40)
+    }
+
+    fn then_the_next_message_is_whole(a: &mut Sysex8Assembler<Vec<u8>>) {
+        let body = body();
+        assert_eq!(feed(a, written(4, G0, &body)), [(0, 4, body)]);
+        assert_eq!(
+            a.dropped(),
+            Losses::lost(1),
+            "the next message adds nothing"
+        );
+    }
+
+    #[test]
+    fn a_message_interrupted_by_a_new_start_on_its_stream_counts_once() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        then_the_next_message_is_whole(&mut a);
+    }
+
+    #[test]
+    fn a_message_interrupted_by_a_complete_on_its_stream_counts_once() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        assert_eq!(feed(&mut a, [pkt(COMPLETE, 4, &[7])]), [(0, 4, vec![7])]);
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_message_past_the_buffer_counts_once_and_its_tail_is_skipped() {
+        let mut a = Sysex8Assembler::new(vec![0; 16], 16, 1).unwrap();
+        assert!(feed(&mut a, written(4, G0, &body())).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(
+            feed(&mut a, written(4, G0, &[1; 10])),
+            [(0, 4, vec![1; 10])]
+        );
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_message_ended_by_lost_tail_counts_once_and_its_tail_is_skipped() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        a.lost_tail();
+        assert!(feed(&mut a, pkts[2..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a);
+    }
+
+    #[test]
+    fn a_lost_message_does_not_keep_its_lane_from_another_stream() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        a.lost_tail();
+        assert_eq!(feed(&mut a, [pkt(COMPLETE, 5, &[1])]), [(0, 5, vec![1])]);
+        assert_eq!(
+            feed(&mut a, written(6, G0, &[2; 30])),
+            [(0, 6, vec![2; 30])]
+        );
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn an_orphan_continue_and_its_end_count_one_lost_message() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[1..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a);
+    }
+
+    #[test]
+    fn an_orphan_end_alone_counts_one_lost_message() {
+        let pkts = written(4, G0, &body());
+        let mut a = assembler(1);
+        assert!(feed(&mut a, pkts[pkts.len() - 1..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a);
+    }
 }

@@ -202,16 +202,20 @@ fn real_time_and_jr_clock_do_not_interrupt() {
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
-/// 7.5.2: anything else of the Group ends the open message, counted; its End is a
-/// packet of no open message, counted too (a message cut short is one loss, and the
-/// tail that still arrives another). Another Group's traffic ends nothing.
+/// 7.5.2: anything else of the Group loses the open message, counted once; the End
+/// that still arrives is skipped, not counted again. A Complete message of the Group begins
+/// the next message, which ends the skipping: the lost message's End is then a head of its own.
+/// Another Group's traffic ends nothing.
 /// Spec: m2-104/7.5.2#2
 #[test]
 fn another_message_of_the_group_drops_the_open_one() {
-    for other in [
-        Ump::from(Message::System(G0, System::TuneRequest)),
-        Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(500_000)))),
-        packet(G0, FlexTextKind::Composer, Form::Complete, b"x"),
+    for (other, counted) in [
+        (Ump::from(Message::System(G0, System::TuneRequest)), 1),
+        (
+            Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(500_000)))),
+            1,
+        ),
+        (packet(G0, FlexTextKind::Composer, Form::Complete, b"x"), 2),
     ] {
         let mut a = assembler(1);
         let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
@@ -219,7 +223,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         let got = feed(&mut a, [start, other, end]);
         // Only the interrupting Complete text can be delivered.
         assert!(got.is_empty() || got == ["x"], "{got:?}");
-        assert_eq!(a.dropped(), Losses::lost(2), "{other:?}");
+        assert_eq!(a.dropped(), Losses::lost(counted), "{other:?}");
     }
     let mut a = assembler(1);
     let g1 = MidiGroup::new(1).unwrap();
@@ -321,10 +325,114 @@ fn a_gap_or_reset_drops_the_open_message() {
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.lost_tail();
     assert_eq!(a.dropped(), Losses::lost(1));
-    // Its End arrives with no message open: counted as the orphan it is.
+    // Its End arrives after the loss: skipped, not counted again.
     assert_eq!(text(&mut a, packet(G0, LYRICS, Form::End, b"mn")), None);
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.dropped(), Losses::lost(1));
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.lost_tail();
-    assert_eq!(a.dropped(), Losses::lost(3));
+    assert_eq!(a.dropped(), Losses::lost(2));
+}
+
+/// **A message counts once, however it breaks, and the next one assembles
+/// whole.**
+mod counted_once {
+    use super::*;
+
+    const WORDS: &str = "thirty-one bytes of text, in all";
+
+    /// Start, Continue, End.
+    fn umps() -> Vec<Ump> {
+        let text = BoundedText::from_str(WORDS).unwrap();
+        flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text).collect()
+    }
+
+    fn then_the_next_message_is_whole<const N: usize>(
+        a: &mut FlexTextAssembler<Vec<u8>, N>,
+        dropped: u64,
+    ) {
+        assert_eq!(feed(a, umps()), [WORDS]);
+        assert_eq!(
+            a.dropped(),
+            Losses::lost(dropped),
+            "the next message adds nothing"
+        );
+    }
+
+    fn long() -> FlexTextAssembler<Vec<u8>, 64> {
+        assembler(1)
+    }
+
+    #[test]
+    fn a_message_interrupted_by_another_packet_of_its_group_counts_once() {
+        let all = umps();
+        assert_eq!(all.len(), 3);
+        let mut a = long();
+        assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
+        let tempo = Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(1))));
+        assert_eq!(a.push(tempo), Step::Unrelated);
+        assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a, 1);
+    }
+
+    #[test]
+    fn a_message_interrupted_by_a_new_start_counts_once() {
+        let mut a = long();
+        assert!(feed(&mut a, umps()[..2].iter().copied()).is_empty());
+        then_the_next_message_is_whole(&mut a, 1);
+    }
+
+    #[test]
+    fn a_message_past_its_capacity_counts_once_and_its_tail_is_skipped() {
+        let mut a = FlexTextAssembler::<_, 16>::new(vec![0; 16], 1).unwrap();
+        assert!(feed(&mut a, umps()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(
+            feed(&mut a, [packet(G0, LYRICS, Form::Complete, b"ok")]),
+            ["ok"]
+        );
+        assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
+    }
+
+    #[test]
+    fn a_message_ended_by_lost_tail_counts_once_and_its_tail_is_skipped() {
+        let all = umps();
+        let mut a = long();
+        assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
+        a.lost_tail();
+        assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a, 1);
+    }
+
+    #[test]
+    fn an_orphan_continue_and_its_end_count_one_lost_message() {
+        let mut a = long();
+        assert!(feed(&mut a, umps()[1..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a, 1);
+    }
+
+    #[test]
+    fn an_orphan_end_alone_counts_one_lost_message() {
+        let mut a = long();
+        assert!(feed(&mut a, umps()[2..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a, 1);
+    }
+
+    /// A message refused as invalid is counted in `invalid` alone: its tail is
+    /// skipped, and neither `lost_tail` nor the tail adds to `dropped`.
+    #[test]
+    fn an_invalid_message_is_never_also_counted_as_dropped() {
+        let all = umps();
+        let mut a = long();
+        let copyright = FlexTextKind::Copyright;
+        assert!(feed(&mut a, [packet(G0, copyright, Form::Start, b"ab")]).is_empty());
+        assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
+        a.lost_tail();
+        assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
+        assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
+        then_the_next_message_is_whole(&mut a, 0);
+    }
 }

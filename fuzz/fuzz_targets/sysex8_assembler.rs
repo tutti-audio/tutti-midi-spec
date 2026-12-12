@@ -1,6 +1,6 @@
 #![no_main]
 //! Any stream of packets pushed through a `Sysex8Assembler` over a small buffer must not panic,
-//! what it completes is no longer than `max_payload`, and `dropped` never decreases.
+//! what it completes is no longer than `max_payload`, and `dropped` never decreases and grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::sysex::Sysex8Assembler;
@@ -28,10 +28,13 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
             assert!(message.payload.len() <= max_payload);
         }
         let now = assembler.dropped().total();
-        assert!(now >= dropped);
+        // A packet loses at most two messages: the open one and the new one.
+        assert!(now >= dropped && now - dropped <= 2);
         dropped = now;
         if w[3] & 4 == 4 {
             assembler.lost_tail();
+            // `lost_tail` counts every open message at once: a new baseline.
+            dropped = assembler.dropped().total();
         }
     }
 });

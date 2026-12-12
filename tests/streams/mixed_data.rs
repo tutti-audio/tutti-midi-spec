@@ -583,3 +583,93 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         assert_eq!(h.identity, identity);
     }
 }
+
+/// **A set counts once, however it breaks, and the next one assembles whole.**
+mod counted_once {
+    use super::*;
+
+    /// 42 bytes in three chunks of one payload UMP: six UMPs, a header then a
+    /// payload UMP, three times.
+    fn umps(bytes: &[u8]) -> Vec<Ump> {
+        set(G0, 0, bytes)
+            .packets(MixedDataChunkUmps::new(1).unwrap())
+            .unwrap()
+            .collect()
+    }
+
+    fn then_the_next_set_is_whole(a: &mut MixedDataAssembler<Vec<u8>>) {
+        let bytes = data(42);
+        assert_eq!(feed(a, umps(&bytes)), [(0, 0, ID, bytes)]);
+        assert_eq!(a.dropped(), Losses::lost(1), "the next set adds nothing");
+    }
+
+    #[test]
+    fn a_set_interrupted_by_chunk_one_counts_once() {
+        let mut a = assembler(1);
+        assert!(feed(&mut a, umps(&data(42))[..3].iter().copied()).is_empty());
+        then_the_next_set_is_whole(&mut a);
+    }
+
+    #[test]
+    fn a_set_interrupted_by_a_chunk_out_of_order_counts_once_and_its_rest_is_skipped() {
+        let all = umps(&data(42));
+        let mut a = assembler(1);
+        assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
+        assert!(feed(&mut a, all[4..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_set_is_whole(&mut a);
+    }
+
+    #[test]
+    fn a_set_past_the_buffer_counts_once_and_its_rest_is_skipped() {
+        let mut a = MixedDataAssembler::new(vec![0; 30], 30, 1).unwrap();
+        assert!(feed(&mut a, umps(&data(42))).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        let fits = data(28);
+        let again = set(G0, 0, &fits)
+            .packets(MixedDataChunkUmps::new(1).unwrap())
+            .unwrap();
+        assert_eq!(feed(&mut a, again), [(0, 0, ID, fits)]);
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_set_ended_by_lost_tail_counts_once_and_its_rest_is_skipped() {
+        let all = umps(&data(42));
+        let mut a = assembler(1);
+        assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
+        a.lost_tail();
+        assert!(feed(&mut a, all[3..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_set_is_whole(&mut a);
+    }
+
+    #[test]
+    fn a_lost_set_does_not_keep_its_lane_from_another_id() {
+        let all = umps(&data(42));
+        let mut a = assembler(1);
+        assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
+        a.lost_tail();
+        let other = [header(G0, 1, 32, 1, 1), payload(G0, 1, &[5; 14])];
+        assert_eq!(feed(&mut a, other), [(0, 1, ID, vec![5; 14])]);
+        assert_eq!(a.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn an_orphan_payload_and_the_rest_of_its_set_count_one_lost_set() {
+        let all = umps(&data(42));
+        let mut a = assembler(1);
+        assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_set_is_whole(&mut a);
+    }
+
+    #[test]
+    fn an_orphan_last_chunk_alone_counts_one_lost_set() {
+        let all = umps(&data(42));
+        let mut a = assembler(1);
+        assert!(feed(&mut a, all[4..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_set_is_whole(&mut a);
+    }
+}

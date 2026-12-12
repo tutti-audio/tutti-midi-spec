@@ -117,10 +117,12 @@ pub enum StreamText {
 /// block, so the names of two blocks do not mix.
 ///
 /// - A `Complete` or `Start` begins a message; one already open of the same
-///   kind is dropped, counted.
+///   kind is dropped, counted once.
 /// - A `Continue` or `End` of another block than the open message's, or with
-///   none open, is not part of a message the assembler holds: it is a loss,
-///   counted (see [the rules every assembler follows](crate#assemblers)).
+///   none open, is a packet of a message the assembler holds none of: that
+///   message is lost, counted once, and the open one, if any, is lost with it
+///   (counted once, its rest skipped). See [the rules every assembler
+///   follows](crate#assemblers).
 /// - A message longer than its kind's bound is dropped whole, counted, and its
 ///   remaining packets are skipped.
 /// - The text ends at the first `0x00`, the padding, and a byte after it makes
@@ -202,8 +204,10 @@ impl StreamTextAssembler {
         name
     }
 
-    /// Messages dropped whole since this assembler was made: interrupted by
-    /// another message's start, longer than their kind's bound, not UTF-8, or
+    /// Messages lost since this assembler was made, each counted once, when it
+    /// is lost, however it broke (see [the rules every assembler
+    /// follows](crate#assemblers)): interrupted by another message's packet,
+    /// longer than their kind's bound, missing their start, not UTF-8, or
     /// refused by their name type.
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -275,11 +279,17 @@ impl<const N: usize> Collector<N> {
                     }
                     return None;
                 }
-                // A packet of a message this holds none of: counted, and the rest
-                // of its message skipped when nothing else is open.
+                // A packet of a message this holds none of: its head was lost,
+                // counted, and an open message of another owner is lost with
+                // it. The rest of an open message is skipped, else the rest of
+                // a `Continue`'s message.
                 _ => {
+                    if let Run::Open(open) = self.run {
+                        self.dropped += Losses::lost(1);
+                        self.run = Run::Skipping(open);
+                    }
                     self.dropped += Losses::lost(1);
-                    if form == Form::Continue && !matches!(self.run, Run::Open(_)) {
+                    if form == Form::Continue {
                         self.run = Run::Skipping(owner);
                     }
                     return None;
@@ -371,18 +381,70 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
-    /// A `Continue` or `End` with no open message, or of another owner than the open one's, is a
-    /// loss: counted, and the open message is not disturbed.
+    /// An `End` with no open message is one lost message; an `End` of another owner than the open
+    /// message's loses the open one too, and the rest of the open one is skipped, not counted again.
     #[test]
-    fn a_continue_or_end_with_no_open_message_is_counted() {
+    fn an_end_of_another_owner_loses_the_open_message_and_its_own_head() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(0, Form::End, b"abcd"), None);
         assert_eq!(a.dropped, Losses::lost(1));
         assert_eq!(a.feed(1, Form::Start, b"abcd"), None);
         assert_eq!(a.feed(2, Form::End, b"zz\0\0"), None);
-        assert_eq!(a.dropped, Losses::lost(2));
-        assert_eq!(a.feed(1, Form::End, b"ef\0\0"), Some("abcdef"));
-        assert_eq!(a.dropped, Losses::lost(2));
+        assert_eq!(a.dropped, Losses::lost(3));
+        assert_eq!(a.feed(1, Form::End, b"ef\0\0"), None);
+        assert_eq!(a.dropped, Losses::lost(3));
+        assert_eq!(a.feed(1, Form::Complete, b"ok\0\0"), Some("ok"));
+        assert_eq!(a.dropped, Losses::lost(3));
+    }
+
+    /// An `End` with no message open is one lost message; the next message is read as usual.
+    #[test]
+    fn an_orphan_end_alone_counts_one_lost_message() {
+        let mut a = Collector::<8>::new();
+        assert_eq!(a.feed(0, Form::End, b"ab\0\0"), None);
+        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.feed(0, Form::Complete, b"ok\0\0"), Some("ok"));
+        assert_eq!(a.dropped, Losses::lost(1));
+    }
+
+    /// A message past the bound is counted once where it outgrows the buffer; the packets up to its
+    /// `End` are skipped, and the next message is read as usual.
+    #[test]
+    fn an_over_long_message_counts_once_and_its_tail_is_skipped() {
+        let mut a = Collector::<8>::new();
+        let out = feed_all(
+            &mut a,
+            0,
+            &[
+                (Form::Start, b"abcd"),
+                (Form::Continue, b"efgh"),
+                (Form::Continue, b"ijkl"),
+                (Form::Continue, b"mnop"),
+                (Form::End, b"qr\0\0"),
+                (Form::Complete, b"ok\0\0"),
+            ],
+        );
+        assert_eq!(out[5].as_deref(), Some("ok"));
+        assert!(out[..5].iter().all(Option::is_none));
+        assert_eq!(a.dropped, Losses::lost(1));
+    }
+
+    /// A `Start` over an open message counts that message once, and the new one is read whole.
+    #[test]
+    fn a_message_interrupted_by_a_start_counts_once_and_the_next_is_whole() {
+        let mut a = Collector::<8>::new();
+        let out = feed_all(
+            &mut a,
+            0,
+            &[
+                (Form::Start, b"abcd"),
+                (Form::Continue, b"efgh"),
+                (Form::Start, b"wxyz"),
+                (Form::End, b"yy\0\0"),
+            ],
+        );
+        assert_eq!(out[3].as_deref(), Some("wxyzyy"));
+        assert_eq!(a.dropped, Losses::lost(1));
     }
 
     /// An orphan `Continue` is counted once, and the packets up to its `End` are skipped, not counted

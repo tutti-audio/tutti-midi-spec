@@ -153,22 +153,25 @@ impl FusedIterator for Sysex8Packets<'_> {}
 ///   ends a message.
 /// - **A message whose stream sees a `Start` or a `Complete` before its `End`
 ///   is dropped, counted,** and the new packet is read as it stands.
-/// - **A `Continue` or `End` with no open message on its stream is dropped,
-///   counted once:** a `Continue` skips the stream's packets up to the next
-///   `End`.
+/// - **A `Continue` or `End` with no open message on its stream is a lost
+///   message, counted once:** a `Continue` skips the stream's packets up to
+///   the next `End`.
 /// - **An `End` with `# of bytes` 0xF aborts the stream's message** (section
-///   7.8.1): the open message is dropped, counted. An `End` whose `# of
+///   7.8.1): the open message is dropped, counted; an abort with nothing open
+///   counts nothing, the sender having cancelled it. An `End` whose `# of
 ///   bytes` is 1 is a normal one with no data.
 /// - **A packet whose `# of bytes` is 0, or 0xF outside an `End`,** is not a
 ///   packet (section 7.8): it is [`Step::Held`] and has no other
 ///   effect.
 /// - **Over capacity the whole message is dropped,** never cut: more than
 ///   `max_payload` bytes, or no free lane. Its remaining packets are skipped
-///   up to its `End`.
+///   up to its `End`, uncounted.
 ///
-/// At most `lanes` messages are open at once (at most sixteen); a dropped
-/// message that is still being skipped holds one too. When all are held, a
-/// packet of a message with no lane is counted on its own, so
+/// At most `lanes` messages are open at once (at most sixteen); a lost
+/// message that is still being skipped holds one too, which a new message
+/// takes when no lane is free (the skipped message's `End`, arriving after,
+/// then counts as a lost head of its own). When every lane holds an open
+/// message, a packet of a message with no lane is counted on its own, so
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
@@ -207,7 +210,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
             buf,
             max_payload,
             lanes,
-            |e: &Entry<Sysex8StreamId, Slot<usize>>| e.run.is_assembling(),
+            |e: &Entry<Sysex8StreamId, Slot<usize>>| e.lost(|_| ()),
         )?;
         Ok(Self {
             pool,
@@ -222,17 +225,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         max_payload * lanes
     }
 
-    /// Messages dropped whole since this assembler was made: over capacity,
-    /// interrupted by a new `Start` or `Complete` on their stream, aborted
-    /// (section 7.8.1), packets with no `Start`, cut by
-    /// [`lost_tail`](Self::lost_tail), or found no lane.
+    /// Messages lost since this assembler was made, each counted once, when it
+    /// is lost, however it broke (see [the rules every assembler
+    /// follows](crate#assemblers)): over capacity, interrupted by a new `Start`
+    /// or `Complete` on their stream, aborted (section 7.8.1), missing their
+    /// `Start`, open at a [`lost_tail`](Self::lost_tail), or found no lane.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
     /// An upstream queue dropped UMPs after the ones just pushed, or the
-    /// consumer was reset: drop every open message, counted.
+    /// consumer was reset: drop every open message, counted once each; the
+    /// rest of each is skipped uncounted.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
@@ -242,7 +247,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         match ump.decode() {
             Ok(Message::Data128(group, Data128::Sysex8(p))) => self.packet(group, &p),
             Ok(Message::Data128(group, Data128::Sysex8Abort { stream_id })) => {
-                self.close(group, stream_id);
+                self.abort(group, stream_id);
                 Step::Held
             }
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
@@ -261,11 +266,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         self.pool.set_key(i, group, stream_id, run);
     }
 
-    /// The stream's open message ends without its `End`: counted if it was
-    /// being collected.
-    fn close(&mut self, group: MidiGroup, stream_id: Sysex8StreamId) {
+    /// The stream's message ends with an abort `End`: counted if it was being
+    /// collected. The sender cancelled it, so an abort with nothing open
+    /// counts nothing, and the stream has nothing left to skip.
+    fn abort(&mut self, group: MidiGroup, stream_id: Sysex8StreamId) {
         if let Some(i) = self.find(group, stream_id) {
-            self.pool.end(i);
+            self.pool.supersede(i);
         }
     }
 
@@ -274,7 +280,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         let bytes = p.bytes();
         match p.status() {
             Form::Complete => {
-                self.close(group, stream_id);
+                if let Some(i) = self.find(group, stream_id) {
+                    self.pool.supersede(i);
+                }
                 if bytes.len() > self.pool.lane_len() {
                     self.pool.count_drop();
                     return Step::Held;
@@ -289,9 +297,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
             Form::Start => {
                 let i = self.find(group, stream_id);
                 if let Some(i) = i {
-                    self.pool.end(i);
+                    self.pool.supersede(i);
                 }
-                let Some(i) = i.or_else(|| self.pool.free()) else {
+                let Some(i) = i.or_else(|| self.pool.reclaimable()) else {
                     self.pool.count_drop();
                     return Step::Held;
                 };

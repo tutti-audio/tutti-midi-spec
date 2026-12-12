@@ -408,27 +408,27 @@ struct Open {
 /// - **At most `lanes` messages are open at once**, one per Group. Each owns a
 ///   slot of `max_message` bytes in the buffer; a `Start` on a Group while
 ///   every slot is held by other Groups is dropped whole and counted, and its
-///   remaining packets are skipped. A host with one stream (a transport
+///   remaining packets are skipped silently. A host with one stream (a transport
 ///   with no Group, a MIDI 1.0 byte stream on its one Group) asks for one
 ///   lane; sixteen holds every Group's message at once, at sixteen messages of
 ///   room.
 /// - **A message spans blocks.** A run left open at the end of a block (of
 ///   packets: a device callback, a block of a real-time caller) continues in the next, so a
 ///   dump longer than one block's packets arrives whole.
-/// - **A gap upstream drops every open message, counted.** A queue between the
+/// - **A gap upstream drops every open message, counted once each.** A queue between the
 ///   source and this assembler that overflows truncates its block's tail; its
 ///   owner calls [`lost_tail`](Self::lost_tail) after pushing the kept
 ///   packets, so the packets of the next block are never spliced onto a run
 ///   that lost some in between.
 /// - **Over capacity, the whole message is dropped and counted**, never
-///   truncated: its remaining packets are skipped up to its `End`. The
+///   truncated: its remaining packets are skipped, uncounted, up to its `End`. The
 ///   capacity is the `max_message` given to [`new`](Self::new) and the
 ///   buffer's room.
-/// - A `Continue` or `End` with no open message on its Group is a loss
+/// - A `Continue` or `End` with no open message on its Group is a lost message
 ///   (see [the rules every assembler follows](crate#assemblers)).
 ///
-/// Each dropped message is counted once in [`dropped`](Self::dropped).
-/// [`reset`](Self::reset) drops the open messages too.
+/// Each lost message is counted once in [`dropped`](Self::dropped), when it
+/// is lost. [`reset`](Self::reset) drops the open messages too.
 ///
 /// # Memory
 ///
@@ -496,7 +496,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// `lanes * max_message`.
     pub fn new(buf: B, max_message: usize, lanes: usize) -> Result<Self, LaneCountError> {
         Ok(Self {
-            pool: LanePool::new(buf, max_message, lanes, Slot::is_assembling)?,
+            pool: LanePool::new(buf, max_message, lanes, |s: &Slot<Open>| s.lost(|_| ()))?,
             len: 0,
         })
     }
@@ -532,11 +532,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         let g = group.index();
         match packet.status() {
             Form::Complete => {
-                self.pool.end(g);
+                self.pool.supersede(g);
                 self.single(payload)
             }
             Form::Start => {
-                self.pool.end(g);
+                self.pool.supersede(g);
                 self.start(g, payload);
                 Step::Held
             }
@@ -599,13 +599,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             .expect("a completed message is F0, 7-bit bytes, F7")
     }
 
-    /// Messages dropped whole since this assembler was made (a
-    /// [`reset`](Self::reset) does not zero it): longer than
-    /// [`max_message`](Self::max_message), ended before their `End` by a later
-    /// UMP of their Group, found no free lane, cut by an upstream overflow
-    /// ([`lost_tail`](Self::lost_tail)), open at a reset, or one that found the
-    /// buffer's room for completed messages full (more packets in one block
-    /// than it was sized for).
+    /// Messages lost since this assembler was made (a [`reset`](Self::reset)
+    /// does not zero it), each counted once, when it is lost, however it broke
+    /// (see [the rules every assembler follows](crate#assemblers)): longer than
+    /// [`max_message`](Self::max_message), interrupted by a later UMP of their
+    /// Group, found no free lane, open at a [`lost_tail`](Self::lost_tail) or a
+    /// reset, missing its `Start`, or found the buffer's room for completed
+    /// messages full (more packets in one block than it was sized for).
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()

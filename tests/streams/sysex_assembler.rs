@@ -206,8 +206,8 @@ fn another_message_on_the_group_ends_the_run() {
         );
         assert_eq!(
             asm.dropped(),
-            Losses::lost(2),
-            "{what}: the orphan tail is a loss of its own, counted once"
+            Losses::lost(1),
+            "{what}: the tail of the lost message is skipped, not counted again"
         );
         // The Group is free for the next message.
         assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)], "{what}");
@@ -474,11 +474,11 @@ fn a_lost_tail_drops_the_open_message() {
     asm.lost_tail(); // pkts[3..5] never arrive
     asm.begin_block();
     assert!(feed(&mut asm, &pkts[5..]).is_empty());
-    // The tail that arrives is the orphan of a message no run holds: counted once.
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    // The tail that arrives belongs to the message already counted: skipped.
+    assert_eq!(asm.dropped(), Losses::lost(1));
     // The next message is whole.
     assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A lost tail and a reset drop every Group's open message**, each counted.
@@ -496,10 +496,10 @@ fn a_lost_tail_and_a_reset_drop_every_groups_message() {
             asm.reset();
         }
         assert_eq!(asm.dropped(), Losses::lost(2));
-        // Each Group's tail is an orphan, counted once.
+        // Each Group's tail belongs to a message already counted: skipped.
         assert!(feed(&mut asm, &a[2..]).is_empty());
         assert!(feed(&mut asm, &b[2..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(4));
+        assert_eq!(asm.dropped(), Losses::lost(2));
     }
 }
 
@@ -515,7 +515,7 @@ fn a_reset_drops_the_open_message() {
     assert_eq!(asm.dropped(), Losses::lost(1));
     assert!(asm.bytes().is_empty());
     assert!(feed(&mut asm, &pkts[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A packet that is not a well-formed SysEx7 packet is `Held` and has no
@@ -563,4 +563,91 @@ fn a_new_block_forgets_the_completed_messages() {
     assert_eq!(asm.bytes(), framed(&[1, 2]));
     asm.begin_block();
     assert!(asm.bytes().is_empty());
+}
+
+/// **A message counts once, however it breaks, and the next one assembles
+/// whole.** The ways it breaks, each one lost message in `dropped`.
+mod counted_once {
+    use super::*;
+
+    /// A group-0 message of four packets.
+    fn body() -> Vec<u8> {
+        payload(20)
+    }
+
+    fn then_the_next_message_is_whole(asm: &mut Sysex7Assembler<Vec<u8>>) {
+        let body = body();
+        assert_eq!(
+            feed(asm, &packets(MidiGroup::MIN, &body)),
+            vec![framed(&body)]
+        );
+        assert_eq!(
+            asm.dropped(),
+            Losses::lost(1),
+            "the next message adds nothing"
+        );
+    }
+
+    #[test]
+    fn a_message_interrupted_by_another_packet_of_its_group_counts_once() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[..2]).is_empty());
+        assert_eq!(asm.push(Ump([0x2090_3C40, 0, 0, 0])), Step::Unrelated);
+        assert!(feed(&mut asm, &pkts[2..]).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut asm);
+    }
+
+    #[test]
+    fn a_message_interrupted_by_a_new_start_counts_once() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[..2]).is_empty());
+        assert_eq!(feed(&mut asm, &pkts), vec![framed(&body())]);
+        assert_eq!(asm.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_message_past_the_buffer_counts_once_and_its_tail_is_skipped() {
+        let body = body();
+        let mut asm = Sysex7Assembler::new(vec![0; 64], 16, 1).unwrap();
+        assert!(feed(&mut asm, &packets(MidiGroup::MIN, &body)).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        let fits = payload(10);
+        assert_eq!(
+            feed(&mut asm, &packets(MidiGroup::MIN, &fits)),
+            vec![framed(&fits)]
+        );
+        assert_eq!(asm.dropped(), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_message_ended_by_lost_tail_counts_once_and_its_tail_is_skipped() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[..2]).is_empty());
+        asm.lost_tail();
+        assert!(feed(&mut asm, &pkts[2..]).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut asm);
+    }
+
+    #[test]
+    fn an_orphan_continue_and_its_end_count_one_lost_message() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[1..]).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut asm);
+    }
+
+    #[test]
+    fn an_orphan_end_alone_counts_one_lost_message() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[3..]).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut asm);
+    }
 }
