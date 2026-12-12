@@ -150,7 +150,7 @@ fn a_packet_longer_than_its_capacity_is_refused() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(common::cases(20_000)))]
+    #![proptest_config(common::config(20_000))]
 
     /// Every message a packet decodes to is read back from its serde form
     /// equal to itself.

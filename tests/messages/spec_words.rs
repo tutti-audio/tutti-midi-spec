@@ -951,10 +951,11 @@ fn stream_function_blocks() {
     );
 }
 
-// Cases the former `midi2` oracle found that are about the specification, not
-// about that crate: each is pinned here with words from the figures and tables.
+// The codec frames a packet and leaves the text to the layer above: Table 14 defines chord type
+// 0x1B, a text packet may end inside a multi-byte character, and a Stream text packet keeps the
+// bytes it was sent. Each is pinned with words from the figures and tables.
 #[test]
-fn what_the_oracle_found() {
+fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     let f = |f| Message::Flex(g(6), f);
     // Table 14 defines chord type 0x1B (7 Suspended 4th), as a chord type and
     // as a bass chord type.

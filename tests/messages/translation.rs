@@ -548,3 +548,91 @@ fn translate_keeps_values_off_the_extremes_only_when_avoided() {
         Err(NoMidi1FormError::Parameter)
     );
 }
+
+/// M2-115 section 4.1: a Registered Controller whose index (RPN LSB) is 0 to 31 is zero-extended
+/// (the 14 bits shifted left 18, in every bank); any other index is scaled Min-Center-Max.
+/// Spec: m2-115/4.1
+#[test]
+fn registered_controller_data_is_zero_extended_below_index_32_and_scaled_from_32() {
+    let from = |index: u8, data: u16| {
+        ControlValue::from_registered(U7::new(index).unwrap(), U14::new(data).unwrap()).get()
+    };
+    for index in [0, 1, 31] {
+        assert_eq!(from(index, 0), 0, "index {index}");
+        assert_eq!(from(index, 1), 1 << 18, "index {index}");
+        assert_eq!(from(index, 0x2000), 0x2000 << 18, "index {index}");
+        assert_eq!(from(index, 0x3FFF), 0xFFFC_0000, "index {index}");
+    }
+    for index in [32, 33, 127] {
+        assert_eq!(from(index, 0), 0, "index {index}");
+        // The 14-bit centre is the 32-bit centre, and the maximum is the maximum.
+        assert_eq!(from(index, 0x2000), 0x8000_0000, "index {index}");
+        assert_eq!(from(index, 0x3FFF), 0xFFFF_FFFF, "index {index}");
+    }
+}
+
+/// M2-115 section 4.4.1: the data of a zero-extended Registered Controller goes back to 14 bits
+/// with `scaleDownRounding(value, 32, 14)`, which adds half the scaled range before the shift and
+/// clamps to 0x3FFF; any other index takes the top 14 bits. An avoided extreme moves only the
+/// scaled values.
+/// Spec: m2-115/4.4.1
+#[test]
+fn registered_controller_data_rounds_to_14_bits_below_index_32() {
+    let back = |mode: ExtremeValues, index: u8, value: u32| {
+        mode.registered(U7::new(index).unwrap(), ControlValue::new(value))
+            .get()
+    };
+    let scaled = ExtremeValues::Scaled;
+    // Half of the 2^18 range rounds up: 0x1_FFFF is below it and 0x2_0000 is at it.
+    assert_eq!(back(scaled, 0, 0x1_FFFF), 0);
+    assert_eq!(back(scaled, 0, 0x2_0000), 1);
+    assert_eq!(back(scaled, 0, 0xFFFC_0000), 0x3FFF);
+    // 0xFFFE_0000 rounds to 0x4000, which the clamp holds at the maximum.
+    assert_eq!(back(scaled, 0, 0xFFFE_0000), 0x3FFF);
+    assert_eq!(back(scaled, 31, u32::MAX), 0x3FFF);
+    // Index 32 and up truncates to the top 14 bits.
+    assert_eq!(back(scaled, 32, 0x2_0000), 0);
+    assert_eq!(back(scaled, 32, 0x8000_0000), 0x2000);
+    assert_eq!(back(scaled, 32, u32::MAX), 0x3FFF);
+    // D.1.5: avoiding the extremes keeps a value above 0 off 0 where the data is scaled, and
+    // leaves the zero-extended index as it was.
+    assert_eq!(back(ExtremeValues::Avoided, 32, 1), 1);
+    assert_eq!(back(ExtremeValues::Avoided, 0, 1), 0);
+}
+
+/// `Message::to_midi2` turns a MIDI 1.0 channel voice message into the MIDI 2.0 one that M2-115
+/// section 3 and M2-104 D.3.1 give (7 bits scaled Min-Center-Max, a Note On at velocity 0 a Note
+/// Off at 0x8000), keeps its address, and gives every other message back as it was.
+/// Spec: m2-115/3.1, m2-104/d.3.1
+#[test]
+fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
+    let at = address(5);
+    let note = NoteNumber::new(60).unwrap();
+    let midi1 = |voice| Message::Midi1(at, voice);
+    assert_eq!(
+        midi1(Voice1::note_on(note, U7::new(127).unwrap())).to_midi2(),
+        Message::Midi2(at, Voice2::note_on(note, NoteVelocity::new(0xFFFF)))
+    );
+    assert_eq!(
+        midi1(Voice1::note_on(note, U7::new(0).unwrap())).to_midi2(),
+        Message::Midi2(at, Voice2::note_off(note, NoteVelocity::new(0x8000)))
+    );
+    assert_eq!(
+        midi1(Voice1::control_change(
+            ControllerNumber::new(7).unwrap(),
+            U7::new(64).unwrap()
+        ))
+        .to_midi2(),
+        Message::Midi2(
+            at,
+            Voice2::control_change(ControllerNumber::new(7).unwrap(), ControlValue::CENTER)
+        )
+    );
+    for other in [
+        Message::System(MidiGroup::FIRST, System::TimingClock),
+        Message::Utility(Utility::Noop),
+        Message::Midi2(at, Voice2::note_on(note, NoteVelocity::new(0x1234))),
+    ] {
+        assert_eq!(other.to_midi2(), other);
+    }
+}

@@ -13,7 +13,7 @@
 use crate::common;
 
 use proptest::prelude::*;
-use tutti_ump::{Message, System, Ump, Unknown, Voice1, Voice2};
+use tutti_ump::{Message, System, Ump, Unknown, Utility, Voice1, Voice2};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
     any::<[u32; 4]>()
@@ -162,7 +162,7 @@ fn either() -> impl Strategy<Value = [u32; 4]> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(common::cases(20_000)))]
+    #![proptest_config(common::config(20_000))]
 
     #[test]
     fn decode_never_panics_and_an_encode_never_panics(w in either()) {
@@ -218,7 +218,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(common::cases(20_000)))]
+    #![proptest_config(common::config(20_000))]
 
     /// What canonical form clears is exactly what the figures leave undefined:
     /// a packet and its canonical form differ only outside `defined`. Where
@@ -253,10 +253,9 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(common::cases(100_000)))]
+    #![proptest_config(common::config(100_000))]
 
-    /// `Ump::is_note_off` and `decode` agree on every packet: a note-off for
-    /// the graph's queues is exactly a MIDI 1.0 Note Off, a MIDI 1.0 Note On at
+    /// `Ump::is_note_off` and `decode` agree on every packet: a note-off is exactly a MIDI 1.0 Note Off, a MIDI 1.0 Note On at
     /// velocity 0, or a MIDI 2.0 Note Off, and a MIDI 2.0 Note On at velocity 0
     /// is not one (M2-104 §7.4.2). The packets are random, with the message
     /// type forced to the two channel voice types half the time.
@@ -278,7 +277,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(common::cases(100_000)))]
+    #![proptest_config(common::config(100_000))]
 
     /// `Ump::is_system_real_time` and `decode` agree on every packet that
     /// decodes: a System message is Real Time exactly when it is Timing Clock,
@@ -303,6 +302,55 @@ proptest! {
                 )
             );
             prop_assert_eq!(Ump(w).is_system_real_time(), by_decode, "{:08x?}", w);
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(common::config(100_000))]
+
+    /// The packet readers `words`, `group`, `address`, `channel` and `is_jr` agree with M2-104
+    /// Table 4 (the size, and the Group and Channel nibbles of the types that carry them) on every
+    /// packet, and with `decode` on every packet that decodes.
+    #[test]
+    fn the_packet_readers_agree_with_the_table_and_with_decode(
+        w in either(),
+        force in 0u8..16,
+        forced in any::<bool>(),
+    ) {
+        let mut w = w;
+        if forced {
+            w[0] = u32::from(force) << 28 | (w[0] & 0x0FFF_FFFF);
+        }
+        let ump = Ump(w);
+        let kind = (w[0] >> 28) as usize;
+        // Table 4: the words of each message type.
+        const WORDS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
+        prop_assert_eq!(ump.words(), &w[..WORDS[kind]], "{:08x?}", w);
+        // Groups ride the types 0x1 to 0x5 and 0xD; a channel the types 0x2 and 0x4.
+        let group = matches!(kind, 0x1..=0x5 | 0xD).then(|| ((w[0] >> 24) & 0xF) as u8);
+        let channel = matches!(kind, 0x2 | 0x4).then(|| ((w[0] >> 16) & 0xF) as u8);
+        prop_assert_eq!(ump.group().map(|g| g.get()), group, "{:08x?}", w);
+        prop_assert_eq!(ump.channel().map(|c| c.get()), channel, "{:08x?}", w);
+        prop_assert_eq!(
+            ump.address().map(|a| (a.group.get(), a.channel.get())),
+            group.zip(channel),
+            "{:08x?}",
+            w
+        );
+        if let Ok(message) = ump.decode() {
+            let (group, address, jr) = match message {
+                Message::Utility(u) => (None, None, matches!(u, Utility::JrClock(_) | Utility::JrTimestamp(_))),
+                Message::System(g, _) | Message::Sysex7(g, _) | Message::Data128(g, _) | Message::Flex(g, _) => {
+                    (Some(g), None, false)
+                }
+                Message::Midi1(a, _) | Message::Midi2(a, _) => (Some(a.group), Some(a), false),
+                Message::Stream(_) => (None, None, false),
+            };
+            prop_assert_eq!(ump.group(), group, "{:08x?}", w);
+            prop_assert_eq!(ump.address(), address, "{:08x?}", w);
+            prop_assert_eq!(ump.channel(), address.map(|a| a.channel), "{:08x?}", w);
+            prop_assert_eq!(ump.is_jr(), jr, "{:08x?}", w);
         }
     }
 }

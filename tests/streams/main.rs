@@ -24,6 +24,7 @@ mod flex_text;
 mod flex_text_assembler;
 
 // UMP Stream text.
+mod text_no_alloc;
 mod text_packets;
 
 // Cutting packet and byte streams into messages.
