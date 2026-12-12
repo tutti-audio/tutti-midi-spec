@@ -29,9 +29,9 @@ impl PitchBendSensitivity {
         Self(Pitch::from_q7_25((semitones as u32) << Self::FRAC_BITS))
     }
 
-    /// The bend range an MPE 1.1 master channel starts at, and an MPE
+    /// The bend range an MPE 1.1 manager channel starts at, and an MPE
     /// Configuration Message resets it to: 2 semitones (M1-100 section 2.2.5).
-    pub const MPE_MASTER_DEFAULT: Self = Self::of_semitones(2);
+    pub const MPE_MANAGER_DEFAULT: Self = Self::of_semitones(2);
 
     /// The bend range an MPE 1.1 member channel starts at, and an MPE
     /// Configuration Message resets it to: the per-note default of 48 semitones

@@ -14,34 +14,44 @@ fn a_zone_has_one_to_fifteen_members() {
         }
     }
     assert_eq!(
-        Mpe11Zone::lower(MemberCount::new(7).unwrap(), MASTER, MEMBER),
-        Mpe11Zone::new(MpeZone::Lower, MemberCount::new(7).unwrap(), MASTER, MEMBER)
+        Mpe11Zone::lower(MemberCount::new(7).unwrap(), MANAGER, MEMBER),
+        Mpe11Zone::new(
+            MpeZone::Lower,
+            MemberCount::new(7).unwrap(),
+            MANAGER,
+            MEMBER
+        )
     );
     assert_eq!(
-        Mpe11Zone::upper(MemberCount::new(7).unwrap(), MASTER, MEMBER),
-        Mpe11Zone::new(MpeZone::Upper, MemberCount::new(7).unwrap(), MASTER, MEMBER)
+        Mpe11Zone::upper(MemberCount::new(7).unwrap(), MANAGER, MEMBER),
+        Mpe11Zone::new(
+            MpeZone::Upper,
+            MemberCount::new(7).unwrap(),
+            MANAGER,
+            MEMBER
+        )
     );
 }
 
-/// RP-053's channel layout for every zone shape: which channel is the master,
+/// RP-053's channel layout for every zone shape: which channel is the manager,
 /// which span the members occupy, and that the two roles never overlap.
 #[test]
-fn zone_layout_places_master_and_members_per_rp053() {
-    // (zone, members, master channel, inclusive member span)
+fn zone_layout_places_manager_and_members_per_rp053() {
+    // (zone, members, manager channel, inclusive member span)
     let cases = [
         (MpeZone::Lower, 10, 0u8, (1u8, 10u8)),
         (MpeZone::Upper, 5, 15, (10, 14)),
-        // The maximum zone: 15 members leave exactly the master channel out.
+        // The maximum zone: 15 members leave exactly the manager channel out.
         (MpeZone::Lower, 15, 0, (1, 15)),
         (MpeZone::Upper, 15, 15, (0, 14)),
         (MpeZone::Lower, 1, 0, (1, 1)),
         (MpeZone::Upper, 1, 15, (14, 14)),
     ];
-    for (z, n, master, (first, last)) in cases {
+    for (z, n, manager, (first, last)) in cases {
         let config = zone(z, n);
         let label = format!("{z:?} x{n}");
-        assert_eq!(config.master_channel(), ch(master), "master of {label}");
-        assert!(config.layout().is_master_channel(ch(master)), "{label}");
+        assert_eq!(config.manager_channel(), ch(manager), "manager of {label}");
+        assert!(config.layout().is_manager_channel(ch(manager)), "{label}");
 
         let members: Vec<u8> = config
             .layout()
@@ -58,7 +68,7 @@ fn zone_layout_places_master_and_members_per_rp053() {
             ch(first),
             "first member of {label}"
         );
-        // Every channel has exactly the role the span says, and the master is
+        // Every channel has exactly the role the span says, and the manager is
         // never a member.
         for c in 0..16 {
             let is_member = (first..=last).contains(&c);
@@ -68,13 +78,13 @@ fn zone_layout_places_master_and_members_per_rp053() {
                 "{label} ch {c}"
             );
             assert_eq!(
-                config.layout().is_master_channel(ch(c)),
-                c == master,
+                config.layout().is_manager_channel(ch(c)),
+                c == manager,
                 "{label} ch {c}"
             );
             assert_eq!(
                 config.layout().handles_channel(ch(c)),
-                is_member || c == master,
+                is_member || c == manager,
                 "{label} ch {c}"
             );
         }

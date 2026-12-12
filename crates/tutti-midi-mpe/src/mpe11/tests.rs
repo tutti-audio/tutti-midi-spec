@@ -11,7 +11,7 @@ fn the_bend_ranges_are_set_independently() {
         MEMBER,
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.master_channel()),
+        config.pitch_bend_range_for(config.manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap())
     );
     assert_eq!(
@@ -24,7 +24,7 @@ fn the_bend_ranges_are_set_independently() {
     let config = ranged(
         MpeZone::Lower,
         5,
-        MASTER,
+        MANAGER,
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap()),
     );
     assert_eq!(
@@ -32,21 +32,21 @@ fn the_bend_ranges_are_set_independently() {
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap())
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.master_channel()),
+        config.pitch_bend_range_for(config.manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(2).unwrap()),
-        "master range untouched"
+        "manager range untouched"
     );
 }
 
 /// **A zone starts at MPE's default ranges per role** (RP-053 / M1-100-UM,
-/// Pitch Bend Sensitivity: the master channel 2 semitones, every member 48,
+/// Pitch Bend Sensitivity: the manager channel 2 semitones, every member 48,
 /// what a receiver of an MCM resets to).
 #[test]
 fn zones_default_to_rp053_ranges_per_role() {
     for z in [MpeZone::Lower, MpeZone::Upper] {
         let config = zone(z, 7);
         assert_eq!(
-            config.pitch_bend_range_for(config.master_channel()),
+            config.pitch_bend_range_for(config.manager_channel()),
             PitchBendSensitivity::from_semitones(U7::new(2).unwrap())
         );
         // Resolving by channel picks the right one for every member.
@@ -60,7 +60,7 @@ fn zones_default_to_rp053_ranges_per_role() {
     }
 }
 
-/// Sixteen channels less two masters leave 14 to share: the lower zone takes
+/// Sixteen channels less two managers leave 14 to share: the lower zone takes
 /// `1..=l` and the upper `15-u..=14`, disjoint exactly when `l + u <= 14`.
 #[test]
 fn two_zones_may_not_share_a_member_channel() {
@@ -201,7 +201,7 @@ fn a_zone_left_with_no_members_is_deactivated() {
         (2..=15).collect::<Vec<_>>()
     );
 
-    // A zone that takes the other's master channel (a lower zone of 15 members reaches
+    // A zone that takes the other's manager channel (a lower zone of 15 members reaches
     // channel 16) leaves it no zone either.
     let zones = receive(&[mcm(15, 3), mcm(0, 15)]).unwrap();
     assert!(zones.on(MpeZone::Upper).is_none());
@@ -233,18 +233,18 @@ fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let old = ranged(MpeZone::Lower, 7, wide, wide);
     let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(15, 11)).unwrap();
     let lower = zones.on(MpeZone::Lower).unwrap();
-    assert_eq!((lower.master_range(), lower.member_range()), (wide, wide));
+    assert_eq!((lower.manager_range(), lower.member_range()), (wide, wide));
     let upper = zones.on(MpeZone::Upper).unwrap();
     assert_eq!(
-        (upper.master_range(), upper.member_range()),
-        (MASTER, MEMBER)
+        (upper.manager_range(), upper.member_range()),
+        (MANAGER, MEMBER)
     );
 
     let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(0, 7)).unwrap();
     let lower = zones.on(MpeZone::Lower).unwrap();
     assert_eq!(
-        (lower.master_range(), lower.member_range()),
-        (MASTER, MEMBER)
+        (lower.manager_range(), lower.member_range()),
+        (MANAGER, MEMBER)
     );
 }
 
@@ -355,16 +355,16 @@ mod serde_tests {
             Pitch::from(PitchBendSensitivity::from_semitones(U7::new(2).unwrap())).q7_25()
                 + (1 << 24),
         ));
-        let cfg = ranged(MpeZone::Lower, 4, MASTER, fractional);
+        let cfg = ranged(MpeZone::Lower, 4, MANAGER, fractional);
         let back: Mpe11Zone = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
-        let (master, member) = (ch(0), ch(1));
+        let (manager, member) = (ch(0), ch(1));
         assert_eq!(
             Pitch::from(back.pitch_bend_range_for(member)),
             Pitch::from(fractional)
         );
         assert_eq!(back, cfg);
         assert_ne!(
-            back.pitch_bend_range_for(master),
+            back.pitch_bend_range_for(manager),
             back.pitch_bend_range_for(member)
         );
     }

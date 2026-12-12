@@ -12,7 +12,7 @@ pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
         .unwrap()
 }
 
-pub(crate) const MASTER: PitchBendSensitivity = PitchBendSensitivity::MPE_MASTER_DEFAULT;
+pub(crate) const MANAGER: PitchBendSensitivity = PitchBendSensitivity::MPE_MANAGER_DEFAULT;
 pub(crate) const MEMBER: PitchBendSensitivity = PitchBendSensitivity::MPE_MEMBER_DEFAULT;
 
 pub(crate) fn ch(n: u8) -> MidiChannel {
@@ -23,7 +23,7 @@ pub(crate) fn zone(z: MpeZone, n: u8) -> Mpe11Zone {
     ranged(
         z,
         n,
-        PitchBendSensitivity::MPE_MASTER_DEFAULT,
+        PitchBendSensitivity::MPE_MANAGER_DEFAULT,
         PitchBendSensitivity::MPE_MEMBER_DEFAULT,
     )
 }
@@ -31,10 +31,10 @@ pub(crate) fn zone(z: MpeZone, n: u8) -> Mpe11Zone {
 pub(crate) fn ranged(
     z: MpeZone,
     n: u8,
-    master: PitchBendSensitivity,
+    manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
 ) -> Mpe11Zone {
-    Mpe11Zone::new(z, MemberCount::new(n).unwrap(), master, member)
+    Mpe11Zone::new(z, MemberCount::new(n).unwrap(), manager, member)
 }
 
 pub(crate) fn registered(channel: MidiChannel, rpn: Rpn, value: u32) -> Ump {

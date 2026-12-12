@@ -91,7 +91,7 @@ fn an_mcm_round_trips_and_zero_disables() {
         }
     }
     // Word values from RP-053 / M2-104 section 7.4.7: Registered Controller
-    // bank 0 index 6 on the master channel, the count in the top 7 bits.
+    // bank 0 index 6 on the manager channel, the count in the top 7 bits.
     assert_eq!(
         mcm_of(zone(MpeZone::Lower, 7)),
         Ump([0x4020_0006, 7 << 25, 0, 0])

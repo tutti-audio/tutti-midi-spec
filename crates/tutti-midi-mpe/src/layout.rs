@@ -7,9 +7,9 @@ use tutti_units::Unit;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MpeZone {
-    /// Master on channel 0, members counting up from channel 1.
+    /// Manager on channel 0, members counting up from channel 1.
     Lower,
-    /// Master on channel 15, members counting down from channel 14.
+    /// Manager on channel 15, members counting down from channel 14.
     Upper,
 }
 
@@ -22,12 +22,12 @@ impl MpeZone {
         }
     }
 
-    /// The zone's master channel: `0` for the lower zone, `15` for the upper
+    /// The zone's manager channel: `0` for the lower zone, `15` for the upper
     /// one. Zone-wide messages (bend, pressure) arrive here, and so does the
     /// zone's MPE Configuration Message.
     #[inline]
     #[must_use]
-    pub const fn master_channel(self) -> MidiChannel {
+    pub const fn manager_channel(self) -> MidiChannel {
         match self {
             Self::Lower => MidiChannel::MIN,
             Self::Upper => MidiChannel::MAX,
@@ -36,7 +36,7 @@ impl MpeZone {
 }
 
 /// How many Member Channels an MPE zone claims: `1..=15`, the sixteen
-/// channels less the zone's own master (RP-053). A count of `0` is not a
+/// channels less the zone's own manager (RP-053). A count of `0` is not a
 /// zone: in an MPE Configuration Message it disables one
 /// ([`Mcm::Disable`](crate::Mcm::Disable)). A Profile zone has at most the channels above its
 /// Manager.
@@ -45,9 +45,9 @@ impl MpeZone {
 #[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]
 pub struct MemberCount(u8);
 
-/// Where a zone's channels sit: its master (MPE 1.1's Master, the Profile's
+/// Where a zone's channels sit: its manager (MPE 1.1's Manager, the Profile's
 /// Manager) and the member channels beside it, which are the part of a zone
-/// that every kind shares. The master is the channel directly below the
+/// that every kind shares. The manager is the channel directly below the
 /// members, or on channel 16 directly above them, and the whole zone ends by
 /// channel 16.
 ///
@@ -60,7 +60,7 @@ pub struct MemberCount(u8);
     serde(try_from = "MpeLayoutRaw", into = "MpeLayoutRaw")
 )]
 pub struct MpeLayout {
-    master: MidiChannel,
+    manager: MidiChannel,
     first_member: MidiChannel,
     member_count: MemberCount,
 }
@@ -70,21 +70,21 @@ pub struct MpeLayout {
 #[cfg(feature = "serde")]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct MpeLayoutRaw {
-    master: MidiChannel,
+    manager: MidiChannel,
     first_member: MidiChannel,
     member_count: MemberCount,
 }
 
-/// A master, first member and member count that are not a layout.
+/// A manager, first member and member count that are not a layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("an MPE layout's master is directly below its members, or channel 16 directly above them")]
+#[error("an MPE layout's manager is directly below its members, or channel 16 directly above them")]
 pub struct MpeLayoutError;
 
 #[cfg(feature = "serde")]
 impl From<MpeLayout> for MpeLayoutRaw {
     fn from(l: MpeLayout) -> Self {
         Self {
-            master: l.master,
+            manager: l.manager,
             first_member: l.first_member,
             member_count: l.member_count,
         }
@@ -96,7 +96,7 @@ impl TryFrom<MpeLayoutRaw> for MpeLayout {
     type Error = MpeLayoutError;
 
     fn try_from(raw: MpeLayoutRaw) -> Result<Self, Self::Error> {
-        Self::try_from((raw.master, raw.first_member, raw.member_count))
+        Self::try_from((raw.manager, raw.first_member, raw.member_count))
     }
 }
 
@@ -104,18 +104,18 @@ impl TryFrom<(MidiChannel, MidiChannel, MemberCount)> for MpeLayout {
     type Error = MpeLayoutError;
 
     /// The layout of `member_count` members from `first_member` up with
-    /// `master` directly below the first (an MPE 1.1 lower zone, a Profile
+    /// `manager` directly below the first (an MPE 1.1 lower zone, a Profile
     /// zone) or on channel 16 directly above the last (an MPE 1.1 upper zone),
-    /// given as `(master, first_member, member_count)`; any other placement is
+    /// given as `(manager, first_member, member_count)`; any other placement is
     /// refused.
     fn try_from(
-        (master, first_member, member_count): (MidiChannel, MidiChannel, MemberCount),
+        (manager, first_member, member_count): (MidiChannel, MidiChannel, MemberCount),
     ) -> Result<Self, MpeLayoutError> {
         let end = first_member.get() + member_count.get();
-        let below = master.get() + 1 == first_member.get();
-        let above = master.get() == MidiChannel::MAX.get() && master.get() == end;
+        let below = manager.get() + 1 == first_member.get();
+        let above = manager.get() == MidiChannel::MAX.get() && manager.get() == end;
         if end <= (MidiChannel::MAX.get() + 1) && (below || above) {
-            Ok(Self::unchecked(master, first_member, member_count))
+            Ok(Self::unchecked(manager, first_member, member_count))
         } else {
             Err(MpeLayoutError)
         }
@@ -123,26 +123,26 @@ impl TryFrom<(MidiChannel, MidiChannel, MemberCount)> for MpeLayout {
 }
 
 impl MpeLayout {
-    /// A layout its caller has placed as the `TryFrom` of a master, first member and
+    /// A layout its caller has placed as the `TryFrom` of a manager, first member and
     /// member count requires.
     pub const fn unchecked(
-        master: MidiChannel,
+        manager: MidiChannel,
         first_member: MidiChannel,
         member_count: MemberCount,
     ) -> Self {
         Self {
-            master,
+            manager,
             first_member,
             member_count,
         }
     }
 
-    /// The zone's master channel. Zone-wide messages (bend, pressure) arrive
+    /// The zone's manager channel. Zone-wide messages (bend, pressure) arrive
     /// here.
     #[inline]
     #[must_use]
-    pub const fn master_channel(&self) -> MidiChannel {
-        self.master
+    pub const fn manager_channel(&self) -> MidiChannel {
+        self.manager
     }
 
     /// How many member channels the zone claims.
@@ -167,15 +167,15 @@ impl MpeLayout {
         (first..first + self.member_count.get()).filter_map(MidiChannel::new)
     }
 
-    /// Reports whether `channel` is the zone's master.
+    /// Reports whether `channel` is the zone's manager.
     #[inline]
     #[must_use]
-    pub fn is_master_channel(&self, channel: MidiChannel) -> bool {
-        channel == self.master
+    pub fn is_manager_channel(&self, channel: MidiChannel) -> bool {
+        channel == self.manager
     }
 
     /// Reports whether `channel` is one of the zone's member channels (never
-    /// the master).
+    /// the manager).
     #[inline]
     #[must_use]
     pub fn is_member_channel(&self, channel: MidiChannel) -> bool {
@@ -201,7 +201,7 @@ impl MpeLayout {
 
     /// The lowest channel the zone occupies and the number above its highest.
     fn bounds(&self) -> (u8, u8) {
-        let lowest = self.master.get().min(self.first_member.get());
+        let lowest = self.manager.get().min(self.first_member.get());
         (lowest, lowest + self.member_count.get() + 1)
     }
 }

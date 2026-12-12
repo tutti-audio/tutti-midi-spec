@@ -8,8 +8,8 @@ use tutti_ump::{MidiChannel, MidiGroup, Ump};
 
 use crate::{Mcm, MemberCount, MpeLayout, MpeZone, PitchBendSensitivity};
 
-/// One MPE 1.1 zone (RP-053 / M1-100): a side, which fixes the master at
-/// channel 1 or 16 and the way the members count, a bend range for the master
+/// One MPE 1.1 zone (RP-053 / M1-100): a side, which fixes the manager at
+/// channel 1 or 16 and the way the members count, a bend range for the manager
 /// and one for the members, and a member count. It is what an MPE
 /// Configuration Message declares ([`Mpe11Zones::configuration`], [`Mcm`]).
 ///
@@ -19,15 +19,15 @@ use crate::{Mcm, MemberCount, MpeLayout, MpeZone, PitchBendSensitivity};
 pub struct Mpe11Zone {
     side: MpeZone,
     member_count: MemberCount,
-    master: PitchBendSensitivity,
+    manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
 }
 
 impl Mpe11Zone {
-    /// A zone on `side` of `member_count` members, its master channel's bend
-    /// range `master` and its members' `member`.
+    /// A zone on `side` of `member_count` members, its manager channel's bend
+    /// range `manager` and its members' `member`.
     /// A receiver of an MPE Configuration Message resets the ranges to
-    /// [`PitchBendSensitivity::MPE_MASTER_DEFAULT`] and
+    /// [`PitchBendSensitivity::MPE_MANAGER_DEFAULT`] and
     /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`].
     ///
     /// No zone describes a disabled one ([`Mcm::Disable`]).
@@ -35,36 +35,36 @@ impl Mpe11Zone {
     pub const fn new(
         side: MpeZone,
         member_count: MemberCount,
-        master: PitchBendSensitivity,
+        manager: PitchBendSensitivity,
         member: PitchBendSensitivity,
     ) -> Self {
         Self {
             side,
             member_count,
-            master,
+            manager,
             member,
         }
     }
 
-    /// [`new`](Self::new) for the lower zone: master Ch1 (0), members from Ch2.
+    /// [`new`](Self::new) for the lower zone: manager Ch1 (0), members from Ch2.
     #[must_use]
     pub const fn lower(
         member_count: MemberCount,
-        master: PitchBendSensitivity,
+        manager: PitchBendSensitivity,
         member: PitchBendSensitivity,
     ) -> Self {
-        Self::new(MpeZone::Lower, member_count, master, member)
+        Self::new(MpeZone::Lower, member_count, manager, member)
     }
 
-    /// [`new`](Self::new) for the upper zone: master Ch16 (15), members from
+    /// [`new`](Self::new) for the upper zone: manager Ch16 (15), members from
     /// Ch15 counting down.
     #[must_use]
     pub const fn upper(
         member_count: MemberCount,
-        master: PitchBendSensitivity,
+        manager: PitchBendSensitivity,
         member: PitchBendSensitivity,
     ) -> Self {
-        Self::new(MpeZone::Upper, member_count, master, member)
+        Self::new(MpeZone::Upper, member_count, manager, member)
     }
 
     /// Which of the two zones this is, and hence which direction members count
@@ -75,11 +75,11 @@ impl Mpe11Zone {
         self.side
     }
 
-    /// The zone's master channel ([`MpeZone::master_channel`]).
+    /// The zone's manager channel ([`MpeZone::manager_channel`]).
     #[inline]
     #[must_use]
-    pub const fn master_channel(&self) -> MidiChannel {
-        self.side.master_channel()
+    pub const fn manager_channel(&self) -> MidiChannel {
+        self.side.manager_channel()
     }
 
     /// How many member channels the zone claims.
@@ -89,16 +89,16 @@ impl Mpe11Zone {
         self.member_count
     }
 
-    /// The master channel's bend range, which applies to every note in the zone
+    /// The manager channel's bend range, which applies to every note in the zone
     /// at once (RP-053 default 2 semitones).
     #[inline]
     #[must_use]
-    pub const fn master_range(&self) -> PitchBendSensitivity {
-        self.master
+    pub const fn manager_range(&self) -> PitchBendSensitivity {
+        self.manager
     }
 
     /// The members' bend range, which applies to a channel's single note
-    /// (default 48; the master's 2 would bend a per-note gesture a 24th as
+    /// (default 48; the manager's 2 would bend a per-note gesture a 24th as
     /// far).
     #[inline]
     #[must_use]
@@ -106,7 +106,7 @@ impl Mpe11Zone {
         self.member
     }
 
-    /// The bend range that applies to `channel`: the master's on the master
+    /// The bend range that applies to `channel`: the manager's on the manager
     /// channel, the members' anywhere else.
     ///
     /// Use this rather than assuming a role's range: picking the wrong one is
@@ -114,18 +114,18 @@ impl Mpe11Zone {
     #[inline]
     #[must_use]
     pub fn pitch_bend_range_for(&self, channel: MidiChannel) -> PitchBendSensitivity {
-        if channel == self.master_channel() {
-            self.master
+        if channel == self.manager_channel() {
+            self.manager
         } else {
             self.member
         }
     }
 
     /// The zone without the member channels `claimed` takes, or `None` when it keeps none
-    /// (or loses its master): the members it keeps stay next to its master (M1-100
+    /// (or loses its manager): the members it keeps stay next to its manager (M1-100
     /// section 2.2.1).
     fn without_channels_of(self, claimed: &MpeLayout) -> Option<Self> {
-        if claimed.handles_channel(self.master_channel()) {
+        if claimed.handles_channel(self.manager_channel()) {
             return None;
         }
         let kept = self
@@ -140,8 +140,8 @@ impl Mpe11Zone {
         })
     }
 
-    /// Where the zone's channels sit: `1..=n` under the master at channel 0
-    /// for the lower zone, `15-n..=14` under the master at channel 15 for the
+    /// Where the zone's channels sit: `1..=n` under the manager at channel 0
+    /// for the lower zone, `15-n..=14` under the manager at channel 15 for the
     /// upper one.
     #[must_use]
     pub const fn layout(&self) -> MpeLayout {
@@ -173,7 +173,7 @@ pub enum MpeZonesError {
 /// The MPE 1.1 zones of an instrument or of one Group: a lower zone, an upper
 /// zone or both, sharing no channel.
 ///
-/// Sixteen channels less two masters leave 14 members to share between the
+/// Sixteen channels less two managers leave 14 members to share between the
 /// lower zone's `1..=l` and the upper zone's `15-u..=14`. The zones are kept
 /// by side, so equal sets compare equal whatever order their zones were added
 /// in. There is no empty set: no zones is no `Mpe11Zones`
@@ -253,7 +253,7 @@ impl Mpe11Zones {
     /// `zones` it held (M1-100 section 2.2.1): the newer message takes precedence.
     ///
     /// [`Mcm::Configure`] sets the zone of its side to that many Member Channels, with the
-    /// default bend ranges ([`PitchBendSensitivity::MPE_MASTER_DEFAULT`],
+    /// default bend ranges ([`PitchBendSensitivity::MPE_MANAGER_DEFAULT`],
     /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`]) and the
     /// channels it claims come off the other zone, from the end that meets it ("the most
     /// recent message shall take precedence (those MIDI Channels are reassigned to the newer
@@ -272,7 +272,7 @@ impl Mpe11Zones {
                 let newer = Mpe11Zone::new(
                     zone,
                     members,
-                    PitchBendSensitivity::MPE_MASTER_DEFAULT,
+                    PitchBendSensitivity::MPE_MANAGER_DEFAULT,
                     PitchBendSensitivity::MPE_MEMBER_DEFAULT,
                 );
                 let older = zones
@@ -302,7 +302,7 @@ impl Mpe11Zones {
     /// message has neither.
     ///
     /// The message is a MIDI 2.0 Registered Controller (RPN), address
-    /// [`Rpn::MPE_CONFIGURATION`], on the zone's *master* channel (Ch1 lower /
+    /// [`Rpn::MPE_CONFIGURATION`], on the zone's *manager* channel (Ch1 lower /
     /// Ch16 upper, which is how a receiver knows the zone): the data is the
     /// member count, in the top 7 bits of the 32-bit field (MSB-aligned, the
     /// spec's 7 to 32 convention) so it round-trips with
@@ -391,7 +391,7 @@ impl Mpe11Zones {
         self.lower.iter().chain(self.upper.iter())
     }
 
-    /// The zone that owns `channel` (as its master or one of its members), if
+    /// The zone that owns `channel` (as its manager or one of its members), if
     /// any. The zones share no channel, so there is at most one.
     #[must_use]
     pub fn zone_of(&self, channel: MidiChannel) -> Option<&Mpe11Zone> {

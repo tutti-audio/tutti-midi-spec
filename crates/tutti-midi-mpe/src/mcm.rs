@@ -11,21 +11,21 @@ use crate::{MemberCount, MpeZone};
 pub enum Mcm {
     /// Configure `zone` with `members` Member Channels.
     Configure {
-        /// The zone the message addresses, by its master channel.
+        /// The zone the message addresses, by its manager channel.
         zone: MpeZone,
         /// The zone's new member count.
         members: MemberCount,
     },
     /// Disable `zone`: the message carried a count of `0`.
     Disable {
-        /// The zone the message addresses, by its master channel.
+        /// The zone the message addresses, by its manager channel.
         zone: MpeZone,
     },
 }
 
 /// The packet is no MPE Configuration Message the crate accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the packet is no MPE Configuration Message on a zone's master channel")]
+#[error("the packet is no MPE Configuration Message on a zone's manager channel")]
 pub struct McmError;
 
 impl TryFrom<&Ump> for Mcm {
@@ -33,7 +33,7 @@ impl TryFrom<&Ump> for Mcm {
 
     /// Decodes an MCM into the zone it addresses and what it asks, if `ump` is
     /// an MPE Configuration Message (RPN bank `0x00`, index `0x06`) on a zone's
-    /// master channel; [`McmError`] for any other message.
+    /// manager channel; [`McmError`] for any other message.
     ///
     /// A count of `0` is the spec's disable-this-zone value, an
     /// [`Mcm::Disable`]. A message is rejected, not clamped, when RP-053 does
@@ -51,7 +51,7 @@ impl TryFrom<&Ump> for Mcm {
         }
         let zone = [MpeZone::Lower, MpeZone::Upper]
             .into_iter()
-            .find(|z| z.master_channel() == address.channel)
+            .find(|z| z.manager_channel() == address.channel)
             .ok_or(McmError)?;
         // The member count is the top 7 bits of the 32-bit data.
         match value.to_u7().get() {
@@ -90,7 +90,7 @@ impl Mcm {
     }
 
     /// The message as a MIDI 2.0 Registered Controller (RPN), address
-    /// [`Rpn::MPE_CONFIGURATION`], on the addressed zone's *master* channel
+    /// [`Rpn::MPE_CONFIGURATION`], on the addressed zone's *manager* channel
     /// (Ch1 lower / Ch16 upper, which is how a receiver knows the zone) in
     /// `group`: the data is the member count, `0` for [`Disable`](Self::Disable).
     ///
@@ -101,7 +101,7 @@ impl Mcm {
         Message::Midi2(
             Address {
                 group,
-                channel: zone.master_channel(),
+                channel: zone.manager_channel(),
             },
             Voice2::Registered {
                 controller: Rpn::MPE_CONFIGURATION,
