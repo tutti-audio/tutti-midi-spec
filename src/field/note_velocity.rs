@@ -56,6 +56,9 @@ impl NoteVelocity {
     }
 
     /// The velocity as a [`Velocity`] on `0..=1`: `get() / 0xFFFF`.
+    ///
+    /// The map is linear over the whole field, so [`CENTER`](Self::CENTER)
+    /// (`0x8000`) is just above one half, not exactly `0.5`.
     #[inline]
     #[must_use]
     pub fn velocity(self) -> Velocity {

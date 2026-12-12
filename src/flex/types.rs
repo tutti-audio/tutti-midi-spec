@@ -129,6 +129,11 @@ pub struct WholeNoteDenominatorError(pub TimeSignature);
 /// beats per bar, the denominator field a negative power of 2 (2 is a quarter
 /// note, 3 an eighth).
 ///
+/// What the meter holds is what [`TimeSignature`] holds, not what the field's
+/// bytes could: a numerator over 64 or a note shorter than a 64th note is
+/// [`NoMeterError`], and those limits are `tutti-music`'s
+/// ([`BeatsPerBar`](tutti_music::BeatsPerBar), [`NoteValue`](tutti_music::NoteValue)).
+///
 /// The message's third field, the number of 1/32 notes in 24 MIDI Clocks, is
 /// how the sender relates a quarter note to its notation and does not change
 /// the meter; it is not read.

@@ -56,6 +56,9 @@ impl ControlValue {
     }
 
     /// The value as a position on `0..=1`: `get() / 0xFFFF_FFFF`.
+    ///
+    /// The map is linear over the whole word, so the centre `0x8000_0000` is
+    /// just above one half, not exactly `0.5`.
     #[inline]
     #[must_use]
     pub fn normalized(self) -> Normalized {

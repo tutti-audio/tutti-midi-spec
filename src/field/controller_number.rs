@@ -26,7 +26,10 @@ impl ControllerNumber {
     // the whole payoff of the newtype.
     //
     // Numbers are from the MIDI 1.0 Control Change table (and carried forward
-    // unchanged by M2-104 §7.4.6).
+    // unchanged by M2-104 §7.4.6). This is the registry the MIDI 1.0
+    // specification defines, with the names it gives: a controller it leaves
+    // undefined has no constant, and an app's own meaning for a number is the
+    // app's.
 
     // Continuous controllers (MSB).
     /// CC 0.

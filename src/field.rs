@@ -78,6 +78,12 @@ pub struct NoteNumber(u8);
 pub struct NoteNumberError(pub Note);
 
 /// MIDI's note-number encoding of a pitch: number 0 is C-1 and 69 is A4.
+///
+/// A [`Note`] is an absolute pitch (a class and a scientific-pitch octave, A4 =
+/// 440 Hz), and M2-104 section 7.4.15.2 anchors note number 69 to A = 440 in a
+/// 12-tone equal-tempered scale. The conversion is that anchor and a count of
+/// semitones, so it depends on no manufacturer's octave naming (which of C3,
+/// C4 is note 60).
 impl From<NoteNumber> for Note {
     /// Every note number names a note, so this cannot fail.
     fn from(number: NoteNumber) -> Self {
@@ -238,7 +244,8 @@ impl Pitch {
         self.0
     }
 
-    /// The Q7.9 word: the fraction below 9 bits is dropped.
+    /// The Q7.9 word: the fraction below 9 bits is truncated, not rounded, so
+    /// the word is the nearest one below the Q7.25 value.
     #[inline]
     #[must_use]
     pub const fn q7_9(self) -> u16 {
