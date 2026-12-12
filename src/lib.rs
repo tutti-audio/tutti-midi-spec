@@ -142,7 +142,8 @@ pub use flex::bar_accents::{BarAccents, ReservedAccents};
 pub use flex::flex_tempo::FlexTempo;
 pub use flex::types::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTimeSignature, KeySignature, Letter, Metronome, SharpsFlats,
+    FlexAddress, FlexTimeSignature, KeySignature, Letter, Metronome, NoFlexTimeSignature, NoMeter,
+    SharpsFlats,
 };
 pub use form::Form;
 pub use group_channel_index::GroupChannelIndex;

@@ -11,6 +11,7 @@ mod bipolar;
 mod by_value;
 mod constructors;
 mod fields;
+mod flex_meter;
 mod flex_setup;
 mod no_alloc;
 mod normalized;

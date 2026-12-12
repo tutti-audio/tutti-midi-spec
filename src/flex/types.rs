@@ -5,7 +5,11 @@
 
 use tutti_units::Unit;
 
-use crate::{BarAccents, Field, FlexTempo, Form, MidiChannel, Reserved, U4};
+use core::num::NonZeroU8;
+
+use tutti_music::TimeSignature;
+
+use crate::{BarAccents, Field, FlexTempo, Form, MidiChannel, Reserved, System, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +111,89 @@ pub struct FlexTimeSignature {
     pub thirty_seconds: u8,
 }
 
+/// A Set Time Signature message that declares no meter: the numerator is 0 or
+/// above 64 ([`BeatsPerBar`](tutti_music::BeatsPerBar)'s ceiling), the
+/// denominator field is 0 (non-standard, M2-104 section 7.5.4), or it names a
+/// note shorter than a 64th note ([`NoteValue`](tutti_music::NoteValue)'s
+/// ceiling).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
+pub struct NoMeter(pub FlexTimeSignature);
+
+/// A meter with no Set Time Signature message: a whole-note denominator would
+/// need the exponent 0, which is non-standard (M2-104 section 7.5.4) and which
+/// [`TryFrom<FlexTimeSignature>`](TimeSignature) reads as no meter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("a whole-note denominator has no Set Time Signature message")]
+pub struct NoFlexTimeSignature(pub TimeSignature);
+
+/// The meter a Set Time Signature message declares: the numerator field is the
+/// beats per bar, the denominator field a negative power of 2 (2 is a quarter
+/// note, 3 an eighth).
+///
+/// The message's third field, the number of 1/32 notes in 24 MIDI Clocks, is
+/// how the sender relates a quarter note to its notation and does not change
+/// the meter; it is not read.
+///
+/// ```
+/// use tutti_music::TimeSignature;
+/// use tutti_ump::FlexTimeSignature;
+///
+/// let seven_eight = FlexTimeSignature { numerator: 7, denominator: 3, thirty_seconds: 8 };
+/// assert_eq!(
+///     TimeSignature::try_from(seven_eight),
+///     Ok(TimeSignature::from_numbers(7, 8).unwrap())
+/// );
+/// ```
+impl TryFrom<FlexTimeSignature> for TimeSignature {
+    type Error = NoMeter;
+
+    /// Refuses what the meter cannot hold, never clamps it: see [`NoMeter`].
+    fn try_from(wire: FlexTimeSignature) -> Result<Self, NoMeter> {
+        // The field is an exponent, so a shift past the word is no note value.
+        let value = 1u32
+            .checked_shl(u32::from(wire.denominator))
+            .filter(|_| wire.denominator != 0);
+        value
+            .and_then(|value| Self::from_numbers(u32::from(wire.numerator), value))
+            .ok_or(NoMeter(wire))
+    }
+}
+
+/// The Set Time Signature fields that declare a meter: the inverse of
+/// `TimeSignature::try_from`. The numerator is the beats per bar, the
+/// denominator the exponent of the note value (a quarter note is 2, an eighth
+/// 3), and the 1/32 notes in 24 MIDI clocks is 8, the 32nds in a quarter note,
+/// which the 24-per-quarter clock fixes (section 7.5.4).
+///
+/// ```
+/// use tutti_music::TimeSignature;
+/// use tutti_ump::FlexTimeSignature;
+///
+/// let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
+/// let wire = FlexTimeSignature::try_from(seven_eight).unwrap();
+/// assert_eq!((wire.numerator, wire.denominator, wire.thirty_seconds), (7, 3, 8));
+/// assert_eq!(TimeSignature::try_from(wire), Ok(seven_eight));
+/// ```
+impl TryFrom<TimeSignature> for FlexTimeSignature {
+    type Error = NoFlexTimeSignature;
+
+    /// Refuses a whole-note denominator: see [`NoFlexTimeSignature`].
+    fn try_from(signature: TimeSignature) -> Result<Self, NoFlexTimeSignature> {
+        let denominator = signature.note_value().get().trailing_zeros() as u8;
+        if denominator == 0 {
+            return Err(NoFlexTimeSignature(signature));
+        }
+        Ok(Self {
+            // A numerator is at most 64 and a note value a power of two at
+            // most 64: both fit the wire's bytes, and the exponent is at most 6.
+            numerator: signature.beats_per_bar().get() as u8,
+            denominator,
+            thirty_seconds: 8,
+        })
+    }
+}
+
 /// Set Metronome fields (§7.5.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -119,6 +206,44 @@ pub struct Metronome {
     pub subdivision_1: u8,
     /// Subdivision clicks, second set.
     pub subdivision_2: u8,
+}
+
+impl Metronome {
+    /// The Set Metronome fields of a metronome that clicks once on each beat of
+    /// `signature` and accents the bar's first beat: the primary click is a
+    /// beat, which is `4 * 24 / note value` MIDI clocks, the bar is undivided
+    /// (Part 1 the beats per bar, Parts 2 and 3 zero) and no subdivision clicks
+    /// sound (section 7.5.5). `None` for a note value whose beat is not a whole
+    /// number of clocks (a 64th note is a clock and a half): no Set Metronome
+    /// has that form. A whole note has one (96 clocks), though its Set Time
+    /// Signature does not ([`NoFlexTimeSignature`]).
+    ///
+    /// ```
+    /// use tutti_music::TimeSignature;
+    /// use tutti_ump::Metronome;
+    ///
+    /// let six_eight = Metronome::from_time_signature(TimeSignature::from_numbers(6, 8).unwrap())
+    ///     .unwrap();
+    /// assert_eq!(six_eight.clocks_per_click, 12);
+    /// assert_eq!(six_eight.accents.parts(), [6, 0, 0]);
+    /// assert_eq!(Metronome::from_time_signature(TimeSignature::from_numbers(4, 64).unwrap()), None);
+    /// ```
+    #[must_use]
+    pub fn from_time_signature(signature: TimeSignature) -> Option<Self> {
+        let clocks = 4 * System::TIMING_CLOCKS_PER_QUARTER;
+        let value = signature.note_value().get();
+        if !clocks.is_multiple_of(value) {
+            return None;
+        }
+        Some(Self {
+            // At most 96, for a whole note.
+            clocks_per_click: (clocks / value) as u8,
+            // A bar has 1 to 64 beats, never zero.
+            accents: BarAccents::Undivided(NonZeroU8::new(signature.beats_per_bar().get() as u8)?),
+            subdivision_1: 0,
+            subdivision_2: 0,
+        })
+    }
 }
 
 /// Set Key Signature fields (§7.5.7).
