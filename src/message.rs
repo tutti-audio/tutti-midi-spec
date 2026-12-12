@@ -93,7 +93,7 @@ pub struct DeltaTicks(u32);
 
 impl Message {
     /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
-    /// a bare [`MidiChannel`] addresses the first Group.
+    /// a bare [`MidiChannel`](crate::MidiChannel) addresses the first Group.
     ///
     /// ```
     /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Voice1};
@@ -108,7 +108,7 @@ impl Message {
     }
 
     /// A MIDI 2.0 channel voice message (message type `0x4`) at `address`;
-    /// a bare [`MidiChannel`] addresses the first Group. A 7-bit value reaches
+    /// a bare [`MidiChannel`](crate::MidiChannel) addresses the first Group. A 7-bit value reaches
     /// a MIDI 2.0 field through M2-115's scaling, not by a shift.
     ///
     /// ```
