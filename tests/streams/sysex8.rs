@@ -264,16 +264,16 @@ fn a_start_inside_a_message_drops_it() {
 }
 
 /// A Complete inside an open message on its stream drops the open one,
-/// counted, and is itself delivered.
+/// counted once, and is itself delivered; the dropped message's End is skipped.
 #[test]
 fn a_complete_inside_a_message_drops_it() {
     let mut a = assembler(1);
     let done = feed(&mut a, [pkt(START, 0, &[1]), pkt(COMPLETE, 0, &[2])]);
     assert_eq!(done, [(0, 0, vec![2])]);
     assert_eq!(a.dropped(), Losses::lost(1));
-    // And nothing is left open: an End now is an orphan.
+    // The Complete ends no skipping: the dropped message's End is not counted again.
     assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// Section 7.8, Stream id: a packet belongs to the open message of its own
@@ -480,12 +480,14 @@ mod counted_once {
     }
 
     #[test]
-    fn a_message_interrupted_by_a_complete_on_its_stream_counts_once() {
+    fn a_complete_on_the_stream_is_delivered_and_the_lost_messages_end_is_skipped() {
         let pkts = written(4, G0, &body());
         let mut a = assembler(1);
         assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
         assert_eq!(feed(&mut a, [pkt(COMPLETE, 4, &[7])]), [(0, 4, vec![7])]);
+        assert!(feed(&mut a, pkts[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a);
     }
 
     #[test]

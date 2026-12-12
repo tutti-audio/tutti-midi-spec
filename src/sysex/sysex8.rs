@@ -152,7 +152,8 @@ impl FusedIterator for Sysex8Packets<'_> {}
 ///   section 7.8.1 note lifts the prohibition SysEx7 has, so no other UMP
 ///   ends a message.
 /// - **A message whose stream sees a `Start` or a `Complete` before its `End`
-///   is dropped, counted,** and the new packet is read as it stands.
+///   is dropped, counted,** and the new packet is read as it stands; a
+///   `Complete` leaves the lane skipping the dropped message's tail.
 /// - **A `Continue` or `End` with no open message on its stream is a lost
 ///   message, counted once:** a `Continue` skips the stream's packets up to
 ///   the next `End`.
@@ -281,7 +282,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         match p.status() {
             Form::Complete => {
                 if let Some(i) = self.find(group, stream_id) {
-                    self.pool.supersede(i);
+                    self.pool.lose(i);
                 }
                 if bytes.len() > self.pool.lane_len() {
                     self.pool.count_drop();

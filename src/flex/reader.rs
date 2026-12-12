@@ -152,7 +152,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
         let same = |a: FlexAddress, k: FlexTextKind| a == address && k == kind;
         match form {
             Form::Complete => {
-                self.pool.supersede(g);
+                self.pool.lose(g);
                 self.complete_single(group, address, kind, &bytes)
             }
             Form::Start => {

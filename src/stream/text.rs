@@ -116,8 +116,9 @@ pub enum StreamText {
 /// Each kind holds one message at a time, and a block's name belongs to its
 /// block, so the names of two blocks do not mix.
 ///
-/// - A `Complete` or `Start` begins a message; one already open of the same
-///   kind is dropped, counted once.
+/// - A `Start` begins a message, and a `Complete` is one; one already open of
+///   the same kind is dropped, counted once, and a `Complete` leaves its tail
+///   skipped.
 /// - A `Continue` or `End` of another block than the open message's, or with
 ///   none open, is a packet of a message the assembler holds none of: that
 ///   message is lost, counted once, and the open one, if any, is lost with it
@@ -254,17 +255,28 @@ impl<const N: usize> Collector<N> {
     /// hand (`form`) nothing is left to skip.
     fn drop_message(&mut self, owner: u8, form: Form) {
         self.dropped += Losses::lost(1);
-        self.run = match form {
-            Form::Complete | Form::End => Run::Idle,
-            Form::Start | Form::Continue => Run::Skipping(owner),
-        };
+        match form {
+            // A Complete is no run: a lost message's skipping goes on.
+            Form::Complete => {}
+            Form::End => self.run = Run::Idle,
+            Form::Start | Form::Continue => self.run = Run::Skipping(owner),
+        }
     }
 
     /// Takes one packet of `owner`'s text; the text it completes comes back,
     /// cut at the first `0x00`.
     fn feed(&mut self, owner: u8, form: Form, bytes: &[u8]) -> Option<&str> {
         match form {
-            Form::Complete | Form::Start => {
+            // A Complete is a whole message that needs no run: an open message
+            // is lost, and the skipping of a lost one goes on.
+            Form::Complete => {
+                if let Run::Open(open) = self.run {
+                    self.dropped += Losses::lost(1);
+                    self.run = Run::Skipping(open);
+                }
+                self.len = 0;
+            }
+            Form::Start => {
                 if matches!(self.run, Run::Open(_)) {
                     self.dropped += Losses::lost(1);
                 }
@@ -306,7 +318,9 @@ impl<const N: usize> Collector<N> {
         if !matches!(form, Form::Complete | Form::End) {
             return None;
         }
-        self.run = Run::Idle;
+        if form == Form::End {
+            self.run = Run::Idle;
+        }
         let text = &self.buf[..self.len];
         let cut = text.iter().position(|&b| b == 0).unwrap_or(text.len());
         // The zero padding is the end of the text: a byte after it makes the
@@ -395,6 +409,29 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(3));
         assert_eq!(a.feed(1, Form::Complete, b"ok\0\0"), Some("ok"));
         assert_eq!(a.dropped, Losses::lost(3));
+    }
+
+    /// A `Complete` over an open message loses it once and is delivered whole; the lost message's
+    /// remaining packets are skipped, not counted again.
+    #[test]
+    fn a_complete_is_delivered_and_the_lost_messages_end_is_skipped() {
+        let mut a = Collector::<8>::new();
+        let out = feed_all(
+            &mut a,
+            0,
+            &[
+                (Form::Start, b"abcd"),
+                (Form::Complete, b"ok\0\0"),
+                (Form::Continue, b"efgh"),
+                (Form::End, b"ij\0\0"),
+                (Form::Complete, b"again"),
+            ],
+        );
+        assert_eq!(out[1].as_deref(), Some("ok"));
+        assert_eq!(out[2], None);
+        assert_eq!(out[3], None);
+        assert_eq!(out[4].as_deref(), Some("again"));
+        assert_eq!(a.dropped, Losses::lost(1));
     }
 
     /// An `End` with no message open is one lost message; the next message is read as usual.

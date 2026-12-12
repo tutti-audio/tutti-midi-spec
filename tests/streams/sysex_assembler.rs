@@ -650,4 +650,16 @@ mod counted_once {
         assert_eq!(asm.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
+
+    #[test]
+    fn a_complete_of_the_group_is_delivered_and_the_lost_messages_end_is_skipped() {
+        let pkts = packets(MidiGroup::MIN, &body());
+        let mut asm = assembler();
+        assert!(feed(&mut asm, &pkts[..2]).is_empty());
+        let whole = packets(MidiGroup::MIN, &[1, 2, 3]);
+        assert_eq!(feed(&mut asm, &whole), vec![framed(&[1, 2, 3])]);
+        assert!(feed(&mut asm, &pkts[2..]).is_empty());
+        assert_eq!(asm.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut asm);
+    }
 }

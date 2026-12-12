@@ -532,7 +532,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         let g = group.index();
         match packet.status() {
             Form::Complete => {
-                self.pool.supersede(g);
+                self.pool.lose(g);
                 self.single(payload)
             }
             Form::Start => {

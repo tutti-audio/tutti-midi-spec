@@ -203,9 +203,8 @@ fn real_time_and_jr_clock_do_not_interrupt() {
 }
 
 /// 7.5.2: anything else of the Group loses the open message, counted once; the End
-/// that still arrives is skipped, not counted again. A Complete message of the Group begins
-/// the next message, which ends the skipping: the lost message's End is then a head of its own.
-/// Another Group's traffic ends nothing.
+/// that still arrives is skipped, not counted again, also after a Complete message of the
+/// Group, which is delivered whole. Another Group's traffic ends nothing.
 /// Spec: m2-104/7.5.2#2
 #[test]
 fn another_message_of_the_group_drops_the_open_one() {
@@ -215,7 +214,7 @@ fn another_message_of_the_group_drops_the_open_one() {
             Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(500_000)))),
             1,
         ),
-        (packet(G0, FlexTextKind::Composer, Form::Complete, b"x"), 2),
+        (packet(G0, FlexTextKind::Composer, Form::Complete, b"x"), 1),
     ] {
         let mut a = assembler(1);
         let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
@@ -434,5 +433,17 @@ mod counted_once {
         assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         then_the_next_message_is_whole(&mut a, 0);
+    }
+
+    #[test]
+    fn a_complete_of_the_group_is_delivered_and_the_lost_messages_end_is_skipped() {
+        let all = umps();
+        let mut a = long();
+        assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
+        let whole = packet(G0, FlexTextKind::Copyright, Form::Complete, b"x");
+        assert_eq!(feed(&mut a, [whole]), ["x"]);
+        assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
+        assert_eq!(a.dropped(), Losses::lost(1));
+        then_the_next_message_is_whole(&mut a, 1);
     }
 }

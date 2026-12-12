@@ -115,8 +115,9 @@
 //!   open message that another packet of its Group interrupts, that outgrows its lane, or
 //!   that `lost_tail` ends; a message with no free lane; a `Continue` or `End` with nothing
 //!   open (its `Start` was missed). The message is dropped whole, never cut, and its
-//!   lane then skips the rest of it silently, up to its `End` or until a `Start` or
-//!   `Complete` begins the next message, which is read as usual.
+//!   lane then skips the rest of it silently, up to its `End` or until a `Start` begins
+//!   the next message, which is read as usual. A `Complete` is a whole message that needs no
+//!   run: it is delivered, ends no skipping, and an open message it finds is lost.
 //! - **One packet counts at most two messages**: the open one it ends and the new one it
 //!   cannot take. A message the assembler has no lane to remember is counted again by
 //!   each packet that reaches it.

@@ -254,7 +254,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     /// Slot `i`'s message ends without its `End` (another packet of its
     /// Group, or a gap upstream): counted if it was being collected, and
     /// its remaining packets are skipped silently up to its `End` or the next
-    /// message's `Start`. A run already skipping, or no run, changes nothing.
+    /// message's `Start` (a `Complete` ends nothing). A run already skipping, or no run, changes nothing.
     pub(crate) fn lose(&mut self, i: usize) {
         if let Some(run) = self.slots[i].as_ref().and_then(self.lost) {
             self.slots[i] = Some(run);
@@ -262,9 +262,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         }
     }
 
-    /// A `Start` or `Complete` begins a message in slot `i`: the run it finds
-    /// there is over, counted if it was collecting a message, and the slot is
-    /// free for the new one.
+    /// A `Start` begins a message in slot `i`, or an abort `End` ends one: the
+    /// run it finds there is over, counted if it was collecting a message, and
+    /// the slot is free. A `Complete` is no run: it only `lose`s an open
+    /// message, and the skipping of a lost one goes on to its `End`.
     pub(crate) fn supersede(&mut self, i: usize) {
         self.lose(i);
         self.slots[i] = None;
