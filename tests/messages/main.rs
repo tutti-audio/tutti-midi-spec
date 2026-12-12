@@ -7,7 +7,6 @@ static A: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 mod common;
 
-mod articulation;
 mod bipolar;
 mod by_value;
 mod constructors;
@@ -18,7 +17,6 @@ mod normalized;
 mod note_key_event;
 mod note_number_pitch;
 mod note_velocity;
-mod orchestral;
 mod properties;
 mod reserved;
 mod serde;

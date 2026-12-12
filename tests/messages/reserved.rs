@@ -299,7 +299,7 @@ fn reserved_values_are_kept() {
             panic!("{voice:?}")
         };
         assert_eq!((note, on), (n(60), matches!(voice, Voice2::NoteOn { .. })));
-        let Attribute::Reserved(reserved) = attribute else {
+        let Attribute::Other(reserved) = attribute else {
             panic!("{attribute:?}")
         };
         assert_eq!((reserved.kind(), reserved.data()), (kind, data));

@@ -1,11 +1,9 @@
 //! A Note On or Note Off attribute (M2-104 section 7.4.14).
 
 use crate::Pitch;
-use crate::articulation::ArticulationAttribute;
 
 /// A Note On or Note Off attribute (§7.4.14). An attribute type of `0x00`
-/// carries no data. Types `0x10` to `0x1F` are the articulation attributes of
-/// the M2-123 Profile; the rest of `0x04` to `0xFF` are reserved.
+/// carries no data; types `0x04` to `0xFF` are [`OtherAttribute`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Attribute {
@@ -19,13 +17,10 @@ pub enum Attribute {
     /// keeps the top 16 bits of the [`Pitch`] ([`Pitch::q7_9`]); a finer
     /// fraction is dropped.
     Pitch(Pitch),
-    /// Types `0x10` to `0x1F`: an articulation of the M2-123 Profile, which
-    /// [`NoteArticulation`](crate::articulation::NoteArticulation) and
-    /// [`NoteOffArticulation`](crate::articulation::NoteOffArticulation) write.
-    Articulation(ArticulationAttribute),
-    /// A type neither M2-104 nor a Profile this crate types defines, with its
-    /// data: read from the wire, and written by no sender.
-    Reserved(ReservedAttribute),
+    /// A type `0x04` to `0xFF`: one the decoder read that no table of this
+    /// crate defines, or one a Profile writes (M2-123's articulation is `0x10`
+    /// to `0x1F`).
+    Other(OtherAttribute),
 }
 
 impl Attribute {
@@ -36,8 +31,7 @@ impl Attribute {
             Self::Manufacturer(data) => (0x01, data),
             Self::Profile(data) => (0x02, data),
             Self::Pitch(pitch) => (0x03, pitch.q7_9()),
-            Self::Reserved(r) => (r.kind(), r.data()),
-            Self::Articulation(a) => (a.kind(), a.data()),
+            Self::Other(o) => (o.kind(), o.data()),
         }
     }
 
@@ -52,49 +46,48 @@ impl Attribute {
     }
 }
 
-/// A Note On or Note Off attribute of a type that neither M2-104 (Table 8: `0x00`
-/// to `0x03`) nor a Profile this crate types (M2-123's `0x10` to `0x1F`) defines,
-/// read from the wire with its data. Only the decoder builds one.
+/// A Note On or Note Off attribute of a type M2-104 leaves to others
+/// (Table 8: `0x04` to `0xFF`), with its data: a type the decoder read, or one
+/// a Profile writes. Whether a type is reserved or a Profile's is that
+/// Profile's judgment, not the type's.
 ///
 /// ```compile_fail,E0451
-/// use tutti_ump::ReservedAttribute;
-/// let _ = ReservedAttribute { kind: 4, data: 0 };
+/// use tutti_ump::OtherAttribute;
+/// let _ = OtherAttribute { kind: 4, data: 0 };
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "(u8, u16)", into = "(u8, u16)"))]
-pub struct ReservedAttribute {
+pub struct OtherAttribute {
     kind: u8,
     data: u16,
 }
 
-// The serde form is the `(kind, data)` pair, read back only for a kind no
-// table defines.
-#[cfg(feature = "serde")]
-impl TryFrom<(u8, u16)> for ReservedAttribute {
-    type Error = &'static str;
+/// A `(kind, data)` pair whose attribute type is one M2-104 defines (`0x00` to
+/// `0x03`), so it is no [`OtherAttribute`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("attribute type {0:#04x} is one M2-104 defines; an other attribute is 0x04 to 0xFF")]
+pub struct NotAnOtherAttribute(pub u8);
 
-    fn try_from((kind, data): (u8, u16)) -> Result<Self, Self::Error> {
-        match kind {
-            0x04..=0x0F | 0x20..=0xFF => Ok(Self { kind, data }),
-            _ => Err("a reserved attribute type is 0x04 to 0x0F or 0x20 to 0xFF"),
+impl OtherAttribute {
+    /// The attribute of type `kind` and `data`, or `None` for a `kind` below
+    /// `0x04`, which M2-104 defines.
+    #[must_use]
+    pub const fn new(kind: u8, data: u16) -> Option<Self> {
+        if kind < 0x04 {
+            None
+        } else {
+            Some(Self { kind, data })
         }
     }
-}
 
-#[cfg(feature = "serde")]
-impl From<ReservedAttribute> for (u8, u16) {
-    fn from(attribute: ReservedAttribute) -> Self {
-        (attribute.kind, attribute.data)
-    }
-}
-
-impl ReservedAttribute {
+    /// A type the decoder has already matched against `0x00..=0x03`.
     pub(crate) const fn wire(kind: u8, data: u16) -> Self {
+        debug_assert!(kind >= 0x04);
         Self { kind, data }
     }
 
-    /// The attribute type: `0x04..=0x0F` or `0x20..=0xFF`.
+    /// The attribute type, `0x04..=0xFF`.
     #[must_use]
     pub const fn kind(self) -> u8 {
         self.kind
@@ -107,9 +100,40 @@ impl ReservedAttribute {
     }
 }
 
+/// The `(kind, data)` pair, the serde form.
+impl TryFrom<(u8, u16)> for OtherAttribute {
+    type Error = NotAnOtherAttribute;
+
+    fn try_from((kind, data): (u8, u16)) -> Result<Self, Self::Error> {
+        Self::new(kind, data).ok_or(NotAnOtherAttribute(kind))
+    }
+}
+
+impl From<OtherAttribute> for (u8, u16) {
+    fn from(attribute: OtherAttribute) -> Self {
+        (attribute.kind, attribute.data)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_other_attribute_is_a_type_from_four_up() {
+        for kind in 0..4 {
+            assert_eq!(OtherAttribute::new(kind, 7), None);
+            assert_eq!(
+                OtherAttribute::try_from((kind, 7)),
+                Err(NotAnOtherAttribute(kind))
+            );
+        }
+        for kind in 4..=u8::MAX {
+            let other = OtherAttribute::new(kind, 7).unwrap();
+            assert_eq!((other.kind(), other.data()), (kind, 7));
+            assert_eq!(<(u8, u16)>::from(other), (kind, 7));
+        }
+    }
 
     #[test]
     fn only_the_pitch_attribute_has_a_pitch() {
@@ -119,9 +143,6 @@ mod tests {
         );
         assert_eq!(Attribute::None.pitch(), None);
         assert_eq!(Attribute::Manufacturer(61 << 9).pitch(), None);
-        assert_eq!(
-            Attribute::Reserved(ReservedAttribute::wire(4, 1)).pitch(),
-            None
-        );
+        assert_eq!(Attribute::Other(OtherAttribute::wire(4, 1)).pitch(), None);
     }
 }

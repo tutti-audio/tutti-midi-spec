@@ -543,8 +543,7 @@ pub enum RegisteredPerNoteController {
     Pan = 10,
     /// 11: Expression.
     Expression = 11,
-    /// 12: Playing Position (M2-123 §8.2); the value is a
-    /// [`PlayingPosition`](crate::articulation::PlayingPosition).
+    /// 12: Playing Position (M2-123 §8.2).
     PlayingPosition = 12,
     /// 70: Sound Controller 1, Sound Variation.
     SoundVariation = 70,

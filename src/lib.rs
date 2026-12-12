@@ -46,9 +46,8 @@
 //! Per Quarter Note ([`Utility::ReservedTicksPerQuarterNote`]), a reserved
 //! Function Block count ([`Field::Reserved`]), accents of a shape
 //! Set Metronome does not have ([`BarAccents::Reserved`]) and an attribute type
-//! no spec this crate types defines ([`Attribute::Reserved`]); the M2-123
-//! articulation types are [`Attribute::Articulation`], which
-//! [`articulation::NoteArticulation`] writes. A packet that cannot be framed comes back as
+//! past M2-104's four ([`Attribute::Other`]), which a Profile such as M2-123's
+//! articulation reads and writes. A packet that cannot be framed comes back as
 //! [`Unknown`] with its words, and a consumer forwards it unchanged, never
 //! drops it. A packet
 //! re-encodes to itself when it is canonical: its reserved bits are zero, and a
@@ -90,7 +89,6 @@
 extern crate alloc;
 
 mod address;
-pub mod articulation;
 mod attribute;
 mod bar_accents;
 mod bend_value;
@@ -134,7 +132,7 @@ mod text;
 mod ump;
 
 pub use address::Address;
-pub use attribute::{Attribute, ReservedAttribute};
+pub use attribute::{Attribute, NotAnOtherAttribute, OtherAttribute};
 pub use bar_accents::{BarAccents, ReservedAccents};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};

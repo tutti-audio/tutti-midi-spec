@@ -16,7 +16,6 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
-use crate::articulation::ArticulationAttribute;
 use crate::field::{
     ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
     U4, U7, U14,
@@ -32,7 +31,7 @@ use crate::message::{
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,
-    MidiChannel, MidiGroup, NoteVelocity, Reserved, ReservedAttribute, Sysex8StreamCount,
+    MidiChannel, MidiGroup, NoteVelocity, OtherAttribute, Reserved, Sysex8StreamCount,
     Sysex8StreamId, Ump,
 };
 use crate::{FlexTempo, JrTicks};
@@ -282,8 +281,7 @@ fn attribute(kind: u8, data: u16) -> Attribute {
         0x01 => Attribute::Manufacturer(data),
         0x02 => Attribute::Profile(data),
         0x03 => Attribute::Pitch(Pitch::from_q7_9(data)),
-        0x10..=0x1F => Attribute::Articulation(ArticulationAttribute::wire(kind, data)),
-        _ => Attribute::Reserved(ReservedAttribute::wire(kind, data)),
+        _ => Attribute::Other(OtherAttribute::wire(kind, data)),
     }
 }
 

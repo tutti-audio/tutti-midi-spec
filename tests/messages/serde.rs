@@ -5,11 +5,10 @@
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
-use tutti_ump::articulation::ArticulationAttribute;
 use tutti_ump::{
     BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo, FunctionBlockCount,
-    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, NoteVelocity, Pitch,
-    Reserved, ReservedAccents, ReservedAttribute, SharpsFlats, Sysex7Packet, Sysex8Packet,
+    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, NoteVelocity,
+    OtherAttribute, Pitch, Reserved, ReservedAccents, SharpsFlats, Sysex7Packet, Sysex8Packet,
     Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
 };
 
@@ -148,17 +147,6 @@ fn a_packet_longer_than_its_capacity_is_refused() {
     );
 }
 
-/// An articulation attribute is of type 0x10 to 0x1F.
-#[test]
-fn an_articulation_attribute_outside_its_type_range_is_refused() {
-    let ok: ArticulationAttribute = serde_json::from_str("[16,5]").unwrap();
-    assert_eq!((ok.kind(), ok.data()), (0x10, 5));
-    assert_eq!(serde_json::to_string(&ok).unwrap(), "[16,5]");
-    for kind in [0x0Fu32, 0x20] {
-        assert!(serde_json::from_str::<ArticulationAttribute>(&format!("[{kind},0]")).is_err());
-    }
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(common::cases(20_000)))]
 
@@ -190,10 +178,11 @@ fn a_reserved_value_that_is_not_reserved_is_refused() {
     assert!(serde_json::from_str::<Field<FunctionBlockId>>(r#"{"Reserved":5}"#).is_err());
     assert!(serde_json::from_str::<Field<FunctionBlockId>>(r#"{"Value":32}"#).is_err());
 
-    let attribute: ReservedAttribute = serde_json::from_str("[4,9]").unwrap();
+    let attribute: OtherAttribute = serde_json::from_str("[4,9]").unwrap();
     assert_eq!((attribute.kind(), attribute.data()), (4, 9));
-    for kind in [0u8, 3, 0x10, 0x1F] {
-        assert!(serde_json::from_str::<ReservedAttribute>(&format!("[{kind},0]")).is_err());
+    assert_eq!(serde_json::to_string(&attribute).unwrap(), "[4,9]");
+    for kind in [0u8, 3] {
+        assert!(serde_json::from_str::<OtherAttribute>(&format!("[{kind},0]")).is_err());
     }
 
     let accents: ReservedAccents = serde_json::from_str("[0,3,0]").unwrap();
