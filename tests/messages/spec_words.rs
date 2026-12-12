@@ -14,9 +14,10 @@ use tutti_ump::{
     Data128, DeltaTicks, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex,
     FlexAddress, FlexTempo, FlexTimeSignature, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan,
     JrTicks, KeySignature, Letter, Message, Metronome, Midi1Port, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController,
-    SharpsFlats, SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount,
-    Sysex8StreamId, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1, Voice2,
+    NoteNumber, NoteVelocity, Nrpn, PerNoteManagement, Pitch, Protocol,
+    RegisteredPerNoteController, Rpn, SharpsFlats, SoftwareRevision, Stream, StreamConfig,
+    Sysex7Packet, Sysex8StreamCount, Sysex8StreamId, System, U4, U7, U14, UiHint, Ump, UmpVersion,
+    Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
@@ -367,16 +368,14 @@ fn midi2_per_note_and_controllers() {
     pin(
         [0x4122_0102, 0xDEAD_BEEF, 0, 0],
         v(Voice2::Registered {
-            bank: U7::new(1).unwrap(),
-            index: U7::new(2).unwrap(),
+            controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
     );
     pin(
         [0x4132_0102, 0xDEAD_BEEF, 0, 0],
         v(Voice2::Assignable {
-            bank: U7::new(1).unwrap(),
-            index: U7::new(2).unwrap(),
+            controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
     );
@@ -384,16 +383,14 @@ fn midi2_per_note_and_controllers() {
     pin(
         [0x4142_0102, 0xFFFF_FFFF, 0, 0],
         v(Voice2::RelativeRegistered {
-            bank: U7::new(1).unwrap(),
-            index: U7::new(2).unwrap(),
+            controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             delta: -1,
         }),
     );
     pin(
         [0x4152_0102, 0x0000_0010, 0, 0],
         v(Voice2::RelativeAssignable {
-            bank: U7::new(1).unwrap(),
-            index: U7::new(2).unwrap(),
+            controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             delta: 16,
         }),
     );

@@ -32,7 +32,7 @@ use crate::{
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,
-    MidiChannel, MidiGroup, NoteVelocity, OtherAttribute, Reserved, Sysex8StreamCount,
+    MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn, Sysex8StreamCount,
     Sysex8StreamId, Ump,
 };
 use crate::{FlexTempo, JrTicks};
@@ -291,23 +291,19 @@ fn voice2(w: [u32; 4]) -> Option<Voice2> {
             value: ControlValue::new(data),
         }),
         0x2 => Some(Voice2::Registered {
-            bank: u7(w0, 1),
-            index: u7(w0, 0),
+            controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
         0x3 => Some(Voice2::Assignable {
-            bank: u7(w0, 1),
-            index: u7(w0, 0),
+            controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
         0x4 => Some(Voice2::RelativeRegistered {
-            bank: u7(w0, 1),
-            index: u7(w0, 0),
+            controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
         0x5 => Some(Voice2::RelativeAssignable {
-            bank: u7(w0, 1),
-            index: u7(w0, 0),
+            controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
         0x6 => Some(Voice2::PerNotePitchBend {

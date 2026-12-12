@@ -11,7 +11,7 @@ use tutti_ump::{
     PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, System,
     TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
 };
-use tutti_ump::{BendValue, ControlValue};
+use tutti_ump::{BendValue, ControlValue, Rpn};
 
 fn address(channel: u8) -> Address {
     Address {
@@ -203,8 +203,7 @@ fn messages_without_a_midi1_form_send_nothing() {
             value: ControlValue::new(1),
         },
         Voice2::Registered {
-            bank: U7::new(0).unwrap(),
-            index: U7::new(0).unwrap(),
+            controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
             value: ControlValue::new(0),
         },
         Voice2::PerNoteManagement {
@@ -283,8 +282,7 @@ fn a_refusal_names_why_there_is_no_midi1_message() {
     );
     assert_eq!(
         ExtremeValues::Scaled.translate(Voice2::Registered {
-            bank: U7::new(0).unwrap(),
-            index: U7::new(0).unwrap(),
+            controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
             value: ControlValue::new(0)
         }),
         Err(NoMidi1FormError::Parameter)
@@ -540,8 +538,7 @@ fn translate_keeps_values_off_the_extremes_only_when_avoided() {
     );
 
     let parameter = Voice2::Registered {
-        bank: U7::new(0).unwrap(),
-        index: U7::new(0).unwrap(),
+        controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
         value: ControlValue::new(0),
     };
     assert_eq!(

@@ -184,14 +184,30 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
             u32::from(controller),
             value.get(),
         ),
-        Voice2::Registered { bank, index, value } => (0x2, u7(bank), u7(index), value.get()),
-        Voice2::Assignable { bank, index, value } => (0x3, u7(bank), u7(index), value.get()),
-        Voice2::RelativeRegistered { bank, index, delta } => {
-            (0x4, u7(bank), u7(index), delta as u32)
-        }
-        Voice2::RelativeAssignable { bank, index, delta } => {
-            (0x5, u7(bank), u7(index), delta as u32)
-        }
+        Voice2::Registered { controller, value } => (
+            0x2,
+            u7(controller.bank()),
+            u7(controller.index()),
+            value.get(),
+        ),
+        Voice2::Assignable { controller, value } => (
+            0x3,
+            u7(controller.bank()),
+            u7(controller.index()),
+            value.get(),
+        ),
+        Voice2::RelativeRegistered { controller, delta } => (
+            0x4,
+            u7(controller.bank()),
+            u7(controller.index()),
+            delta as u32,
+        ),
+        Voice2::RelativeAssignable { controller, delta } => (
+            0x5,
+            u7(controller.bank()),
+            u7(controller.index()),
+            delta as u32,
+        ),
         Voice2::PerNotePitchBend { note, value } => (0x6, u32::from(note.get()), 0, value.get()),
         Voice2::NoteOff {
             note,

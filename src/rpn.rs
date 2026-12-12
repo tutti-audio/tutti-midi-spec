@@ -1,9 +1,9 @@
-//! The address of a Registered Parameter Number.
+//! The addresses of a Registered and an Assignable Parameter Number.
 
 use crate::{U7, U14};
 
 /// The address of a Registered Controller (RPN): a 7-bit bank and a 7-bit
-/// index (M2-104 section 7.4.7), the two halves a
+/// index (M2-104 section 7.4.7): what a
 /// [`Voice2::Registered`](crate::Voice2::Registered) carries.
 ///
 /// The addresses of the controllers this crate types are named constants; any other address is
@@ -13,14 +13,14 @@ use crate::{U7, U14};
 /// use tutti_ump::{ControlValue, Rpn, U7, Voice2};
 ///
 /// let message = Voice2::Registered {
-///     bank: U7::new(0).unwrap(),
-///     index: U7::new(7).unwrap(),
+///     controller: Rpn::new(U7::new(0).unwrap(), U7::new(7).unwrap()),
 ///     value: ControlValue::new(24 << 25),
 /// };
-/// let Voice2::Registered { bank, index, .. } = message else { unreachable!() };
-/// assert_eq!(Rpn::new(bank, index), Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY);
+/// let Voice2::Registered { controller, .. } = message else { unreachable!() };
+/// assert_eq!(controller, Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rpn {
     bank: U7,
     index: U7,
@@ -91,6 +91,40 @@ impl Rpn {
     }
 
     /// The index (the RPN LSB).
+    #[inline]
+    #[must_use]
+    pub const fn index(self) -> U7 {
+        self.index
+    }
+}
+
+/// The address of an Assignable Controller (NRPN): a 7-bit bank and a 7-bit
+/// index (M2-104 section 7.4.7), what a
+/// [`Voice2::Assignable`](crate::Voice2::Assignable) carries. The spec gives
+/// the addresses no meaning: a device assigns them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Nrpn {
+    bank: U7,
+    index: U7,
+}
+
+impl Nrpn {
+    /// The address of `bank` and `index`.
+    #[inline]
+    #[must_use]
+    pub const fn new(bank: U7, index: U7) -> Self {
+        Self { bank, index }
+    }
+
+    /// The bank (the NRPN MSB).
+    #[inline]
+    #[must_use]
+    pub const fn bank(self) -> U7 {
+        self.bank
+    }
+
+    /// The index (the NRPN LSB).
     #[inline]
     #[must_use]
     pub const fn index(self) -> U7 {

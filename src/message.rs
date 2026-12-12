@@ -9,7 +9,7 @@ use crate::flex::types::Flex;
 use crate::mds_chunk::MixedDataHeader;
 use crate::{
     Address, Attribute, BendValue, CCNumber, CiVersion, ControlValue, Field, JrTicks,
-    ManufacturerId, MidiGroup, NoteVelocity, Protocol, Reserved, Rpn, Sysex8StreamCount,
+    ManufacturerId, MidiGroup, NoteVelocity, Nrpn, Protocol, Reserved, Rpn, Sysex8StreamCount,
     Sysex8StreamId, Ump,
 };
 use tutti_units::Unit;
@@ -228,13 +228,6 @@ impl Voice1 {
     #[must_use]
     pub const fn note_off(note: NoteNumber, velocity: U7) -> Self {
         Self::NoteOff { note, velocity }
-    }
-
-    /// Polyphonic key pressure.
-    #[inline]
-    #[must_use]
-    pub const fn poly_pressure(note: NoteNumber, pressure: U7) -> Self {
-        Self::PolyPressure { note, pressure }
     }
 
     /// A Control Change.
@@ -699,37 +692,29 @@ pub enum Voice2 {
     },
     /// Registered Controller (RPN).
     Registered {
-        /// Bank (the RPN MSB).
-        bank: U7,
-        /// Index (the RPN LSB).
-        index: U7,
+        /// Its address: bank (the RPN MSB) and index (the RPN LSB).
+        controller: Rpn,
         /// Its value.
         value: ControlValue,
     },
     /// Assignable Controller (NRPN).
     Assignable {
-        /// Bank (the NRPN MSB).
-        bank: U7,
-        /// Index (the NRPN LSB).
-        index: U7,
+        /// Its address: bank (the NRPN MSB) and index (the NRPN LSB).
+        controller: Nrpn,
         /// Its value.
         value: ControlValue,
     },
     /// Relative Registered Controller.
     RelativeRegistered {
-        /// Bank.
-        bank: U7,
-        /// Index.
-        index: U7,
+        /// Its address.
+        controller: Rpn,
         /// The two's-complement change.
         delta: i32,
     },
     /// Relative Assignable Controller.
     RelativeAssignable {
-        /// Bank.
-        bank: U7,
-        /// Index.
-        index: U7,
+        /// Its address.
+        controller: Nrpn,
         /// The two's-complement change.
         delta: i32,
     },
@@ -820,66 +805,6 @@ impl Voice2 {
     #[must_use]
     pub const fn control_change(controller: CCNumber, value: ControlValue) -> Self {
         Self::ControlChange { controller, value }
-    }
-
-    /// Polyphonic key pressure.
-    #[inline]
-    #[must_use]
-    pub const fn poly_pressure(note: NoteNumber, value: ControlValue) -> Self {
-        Self::PolyPressure { note, value }
-    }
-
-    /// A Per-Note Pitch Bend.
-    #[inline]
-    #[must_use]
-    pub const fn per_note_pitch_bend(note: NoteNumber, value: BendValue) -> Self {
-        Self::PerNotePitchBend { note, value }
-    }
-
-    /// A Program Change with no bank.
-    #[inline]
-    #[must_use]
-    pub const fn program_change(program: U7) -> Self {
-        Self::ProgramChange {
-            program,
-            bank: None,
-        }
-    }
-
-    /// A Registered Controller at the address `rpn`.
-    #[inline]
-    #[must_use]
-    pub const fn registered(rpn: Rpn, value: ControlValue) -> Self {
-        Self::Registered {
-            bank: rpn.bank(),
-            index: rpn.index(),
-            value,
-        }
-    }
-
-    /// A Relative Registered Controller at the address `rpn`.
-    #[inline]
-    #[must_use]
-    pub const fn relative_registered(rpn: Rpn, delta: i32) -> Self {
-        Self::RelativeRegistered {
-            bank: rpn.bank(),
-            index: rpn.index(),
-            delta,
-        }
-    }
-
-    /// An Assignable Controller.
-    #[inline]
-    #[must_use]
-    pub const fn assignable(bank: U7, index: U7, value: ControlValue) -> Self {
-        Self::Assignable { bank, index, value }
-    }
-
-    /// A Relative Assignable Controller.
-    #[inline]
-    #[must_use]
-    pub const fn relative_assignable(bank: U7, index: U7, delta: i32) -> Self {
-        Self::RelativeAssignable { bank, index, delta }
     }
 
     /// The note a message addresses: the one in byte 3 of a Note On or Off,

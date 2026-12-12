@@ -4,8 +4,8 @@
 
 use tutti_ump::{
     Address, Attribute, BendValue, CCNumber, ControlValue, Message, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, Rpn, Sysex7Packets, Sysex7Payload, System, U7, U14, Ump, Unknown,
-    Voice1, Voice2, parse_exact,
+    NoteNumber, NoteVelocity, Nrpn, Rpn, Sysex7Packets, Sysex7Payload, System, U7, U14, Ump,
+    Unknown, Voice1, Voice2, parse_exact,
 };
 use tutti_units::OutOfRange;
 
@@ -302,7 +302,14 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     assert_eq!(parse_exact(MidiGroup::FIRST, &[0xF0, 1, 0xF7]), None);
     // Polyphonic key pressure is status 0xA, key then pressure.
     assert_eq!(
-        words(1, Voice1::poly_pressure(note, U7::new(9).unwrap())).0[0],
+        words(
+            1,
+            Voice1::PolyPressure {
+                note,
+                pressure: U7::new(9).unwrap()
+            }
+        )
+        .0[0],
         0x20A1_3C09
     );
 }
@@ -327,11 +334,11 @@ fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
     assert_eq!(NoteVelocity::CENTER.get(), 0x8000);
 }
 
-/// M2-104 section 7.4: each MIDI 2.0 constructor is the message whose status
+/// M2-104 section 7.4: each MIDI 2.0 voice message is the one whose status
 /// nibble the section gives it, with its fields in the words the figures show.
 /// Spec: m2-104/msg/4/0, m2-104/msg/4/2, m2-104/msg/4/3, m2-104/msg/4/4, m2-104/msg/4/5, m2-104/msg/4/6, m2-104/msg/4/a, m2-104/msg/4/b, m2-104/msg/4/c
 #[test]
-fn the_midi2_constructors_are_the_section_7_4_words_for_every_status() {
+fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
     let ch = MidiChannel::new(1).unwrap();
     let note = NoteNumber::new(60).unwrap();
     let value = ControlValue::new(0x1234_5678);
@@ -344,42 +351,50 @@ fn the_midi2_constructors_are_the_section_7_4_words_for_every_status() {
         (0x40B1_0700, 0x1234_5678)
     );
     assert_eq!(
-        words(Voice2::poly_pressure(note, value)),
+        words(Voice2::PolyPressure { note, value }),
         (0x40A1_3C00, 0x1234_5678)
     );
     assert_eq!(
-        words(Voice2::per_note_pitch_bend(note, BendValue::CENTER)),
+        words(Voice2::PerNotePitchBend {
+            note,
+            value: BendValue::CENTER
+        }),
         (0x4061_3C00, 0x8000_0000)
     );
     assert_eq!(
-        words(Voice2::program_change(U7::new(5).unwrap())),
+        words(Voice2::ProgramChange {
+            program: U7::new(5).unwrap(),
+            bank: None
+        }),
         (0x40C1_0000, 0x0500_0000)
     );
     assert_eq!(
-        words(Voice2::registered(
-            Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY,
+        words(Voice2::Registered {
+            controller: Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY,
             value
-        )),
+        }),
         (0x4021_0007, 0x1234_5678)
     );
+    let nrpn = Nrpn::new(U7::new(10).unwrap(), U7::new(5).unwrap());
     assert_eq!(
-        words(Voice2::assignable(
-            U7::new(10).unwrap(),
-            U7::new(5).unwrap(),
+        words(Voice2::Assignable {
+            controller: nrpn,
             value
-        )),
+        }),
         (0x4031_0A05, 0x1234_5678)
     );
     assert_eq!(
-        words(Voice2::relative_registered(Rpn::CHANNEL_FINE_TUNING, -1)),
+        words(Voice2::RelativeRegistered {
+            controller: Rpn::CHANNEL_FINE_TUNING,
+            delta: -1
+        }),
         (0x4041_0001, 0xFFFF_FFFF)
     );
     assert_eq!(
-        words(Voice2::relative_assignable(
-            U7::new(10).unwrap(),
-            U7::new(5).unwrap(),
-            2
-        )),
+        words(Voice2::RelativeAssignable {
+            controller: nrpn,
+            delta: 2
+        }),
         (0x4051_0A05, 2)
     );
 }

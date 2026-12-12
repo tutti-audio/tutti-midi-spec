@@ -179,7 +179,7 @@ pub use protocol::Protocol;
 #[cfg(feature = "serde")]
 pub use reserved::DefinedValueError;
 pub use reserved::{Field, Reserved};
-pub use rpn::{RegisteredData, Rpn};
+pub use rpn::{Nrpn, RegisteredData, Rpn};
 pub use sysex::{
     SYSEX7_MAX_PAYLOAD, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part,
     Sysex7Payload, Sysex7Ref, SysexStep,
