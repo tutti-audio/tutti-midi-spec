@@ -436,3 +436,29 @@ fn the_text_newtypes_display_and_borrow_their_text() {
     let body = SyllableBody::from_str("la").unwrap();
     assert_eq!((body.to_string(), body.as_ref()), ("la".into(), "la"));
 }
+
+/// M2-104 7.5.9.1: an entry is text with no comma and is not empty; 7.5.10: a syllable holds no
+/// space, carriage return or line feed (and may be empty); 7.5.9.2: a date is ISO 8601. Each
+/// `new` answers a good text with the value and a bad one with `None`.
+#[test]
+fn the_flex_text_types_build_from_a_str_with_new() {
+    assert_eq!(
+        Entry::new("John Lennon").unwrap().as_ref() as &str,
+        "John Lennon"
+    );
+    for bad in ["", "a, b", "a\0"] {
+        assert!(Entry::new(bad).is_none(), "{bad:?}");
+    }
+    assert_eq!(SyllableBody::new("la").unwrap().as_str(), "la");
+    assert_eq!(SyllableBody::new("").unwrap().as_str(), "");
+    for bad in ["a b", "a\r", "a\n", "a\0"] {
+        assert!(SyllableBody::new(bad).is_none(), "{bad:?}");
+    }
+    assert_eq!(
+        Iso8601Date::new("2026-11-15").unwrap().as_str(),
+        "2026-11-15"
+    );
+    for bad in ["11/15/2026", "2026-13", ""] {
+        assert!(Iso8601Date::new(bad).is_none(), "{bad:?}");
+    }
+}

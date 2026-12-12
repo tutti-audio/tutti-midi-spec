@@ -52,6 +52,10 @@ pub enum Message {
 /// with an undefined status, or a defined message with a reserved value in a
 /// field. The words are kept, so a later revision's message can be forwarded
 /// unchanged.
+///
+/// It implements [`Error`](core::error::Error), as the `Err` of
+/// [`Ump::decode`], but it is not named `...Error`: it is a packet to forward,
+/// not a failure of the caller's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no defined message in the packet {}", .0)]
 pub struct Unknown(pub Ump);

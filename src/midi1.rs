@@ -255,7 +255,7 @@ impl Sysex7Packet {
     /// The whole message with its delimiters, for a packet that is one
     /// (`Complete`); `None` for a packet that is a part of a longer one.
     #[must_use]
-    pub fn framed(&self) -> Option<Framed<'_, U7>> {
+    pub fn framed(&self) -> Option<Framed<'_, u8>> {
         (self.status() == Form::Complete).then(|| frame(self.bytes()))
     }
 }

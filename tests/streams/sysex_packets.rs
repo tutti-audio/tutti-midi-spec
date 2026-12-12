@@ -1,10 +1,10 @@
 //! `Sysex7Packets` (`Sysex7Message::packets` and `checked`): one payload as SysEx7 packets
-//! (M2-104 section 7.7), and `Sysex7Packet::data`.
+//! (M2-104 section 7.7), and `Sysex7Packet::bytes`.
 
 use crate::common::payload;
 use tutti_ump::sysex::{
     Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet, Sysex7Packets, Sysex7Part,
-    Sysex7Payload,
+    Sysex7Payload, Sysex8Packet, Sysex8StreamId,
 };
 use tutti_ump::{Form, Message, MidiGroup, Step, U7, Ump};
 use tutti_units::Losses;
@@ -29,7 +29,7 @@ fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(Form, Vec<u8>)> {
                 panic!("not a SysEx7 packet");
             };
             assert_eq!(g, group);
-            (packet.status(), packet.data().to_vec())
+            (packet.status(), packet.bytes().to_vec())
         })
         .collect()
 }
@@ -170,21 +170,25 @@ fn the_assembler_gives_back_the_message() {
     }
 }
 
-/// `data` is the same bytes as `bytes`.
+/// A packet of up to six bytes holds exactly the bytes it was made from, no padding.
 #[test]
-fn data_is_bytes_as_plain_bytes() {
+fn a_sysex7_packet_holds_exactly_the_bytes_it_was_made_from() {
     for len in 0..=6 {
-        let p = payload(len);
-        let packet = Sysex7Packet::new(Complete, &raw(&p)).unwrap();
-        assert_eq!(packet.data().len(), len);
-        assert!(
-            packet
-                .data()
-                .iter()
-                .zip(packet.bytes())
-                .all(|(a, b)| *a == b.get())
-        );
+        let given = raw(&payload(len));
+        let packet = Sysex7Packet::new(Complete, &given).unwrap();
+        assert_eq!(packet.bytes(), given);
     }
+}
+
+/// A SysEx7 packet holds six bytes at most and each is 7-bit; a SysEx8 packet holds thirteen
+/// and every byte value.
+#[test]
+fn a_sysex_packet_refuses_more_than_its_capacity() {
+    assert!(Sysex7Packet::new(Complete, &[0; 7]).is_none());
+    assert!(Sysex7Packet::new(Complete, &[0x80]).is_none());
+    assert!(Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0xFF; 14]).is_none());
+    let full = Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0xFF; 13]).unwrap();
+    assert_eq!(full.bytes(), [0xFF; 13]);
 }
 
 /// The words of a single packet from M2-104 Table 18: type 3, group, status 0,
@@ -273,7 +277,7 @@ fn part_packets(data: &[u8], part: Sysex7Part) -> Vec<(Form, Vec<u8>)> {
             let Ok(Message::Sysex7(_, packet)) = ump.decode() else {
                 panic!("not a SysEx7 packet");
             };
-            (packet.status(), packet.data().to_vec())
+            (packet.status(), packet.bytes().to_vec())
         })
         .collect()
 }

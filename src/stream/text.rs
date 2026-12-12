@@ -141,7 +141,7 @@ pub enum StreamText {
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
 /// assert_eq!(assembler.dropped(), tutti_units::Losses::ZERO);
 /// ```
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct StreamTextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
     instance_id: Collector<INSTANCE_ID_BYTES>,

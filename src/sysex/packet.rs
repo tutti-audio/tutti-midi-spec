@@ -123,18 +123,10 @@ impl Sysex7Packet {
         self.status
     }
 
-    /// The valid data bytes.
+    /// The valid data bytes, each below 128.
     #[must_use]
-    pub fn bytes(&self) -> &[U7] {
-        self.bytes.split_at(self.len as usize).0
-    }
-
-    /// The valid data bytes as plain bytes: the same bytes as
-    /// [`bytes`](Self::bytes), viewed in place without a copy. Each is below
-    /// 128.
-    #[must_use]
-    pub fn data(&self) -> &[u8] {
-        bytemuck::cast_slice(self.bytes())
+    pub fn bytes(&self) -> &[u8] {
+        bytemuck::cast_slice(self.bytes.split_at(self.len as usize).0)
     }
 }
 
@@ -171,11 +163,9 @@ impl Sysex8Packet {
         (packet, rest)
     }
 
-    /// The packet, or `None` for more than 13 data bytes. Only a
-    /// [`Sysex8Stream`](crate::sysex::Sysex8Stream) writes packets; the others are
-    /// decoded.
+    /// The packet, or `None` for more than 13 data bytes.
     #[must_use]
-    pub(crate) fn new(status: Form, stream_id: Sysex8StreamId, data: &[u8]) -> Option<Self> {
+    pub fn new(status: Form, stream_id: Sysex8StreamId, data: &[u8]) -> Option<Self> {
         if data.len() > 13 {
             return None;
         }

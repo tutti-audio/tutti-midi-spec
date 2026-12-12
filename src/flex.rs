@@ -22,8 +22,8 @@ pub use flex_tempo::FlexTempo;
 pub use reader::{FlexText, FlexTextAssembler};
 pub use types::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTextKind, FlexTimeSignature, FlexTimeSignatureError, KeySignature, Letter,
-    Metronome, SharpsFlats, TimeSignatureError,
+    FlexAddress, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome, NoMeterError,
+    SharpsFlats, WholeNoteDenominatorError,
 };
 
 use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
@@ -90,6 +90,14 @@ impl core::str::FromStr for Entry {
 }
 
 impl Entry {
+    /// The entry `entry`, or `None` for an empty one, one with a comma, a NUL, a
+    /// leading byte order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
+    /// [`FromStr`](core::str::FromStr) says which.
+    #[must_use]
+    pub fn new(entry: &str) -> Option<Self> {
+        entry.parse().ok()
+    }
+
     /// The entries as one text, separated by a comma and a space: "John
     /// Lennon, Paul McCartney" (M2-104 section 7.5.9.1, Multiple
     /// Entities/Names).
@@ -176,6 +184,13 @@ impl core::str::FromStr for Iso8601Date {
 }
 
 impl Iso8601Date {
+    /// The date `text`, or `None` for text that is no ISO 8601 date with an
+    /// optional time ([`FromStr`](core::str::FromStr) lists the forms).
+    #[must_use]
+    pub fn new(text: &str) -> Option<Self> {
+        text.parse().ok()
+    }
+
     /// The text it was parsed from.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -334,6 +349,13 @@ impl core::str::FromStr for SyllableBody {
 }
 
 impl SyllableBody {
+    /// The syllable `body`, or `None` for one with a space, carriage return,
+    /// line feed or NUL, or too long. [`FromStr`](core::str::FromStr) says which.
+    #[must_use]
+    pub fn new(body: &str) -> Option<Self> {
+        body.parse().ok()
+    }
+
     /// The syllable.
     #[must_use]
     pub fn as_str(&self) -> &str {

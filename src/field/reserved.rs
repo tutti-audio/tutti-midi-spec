@@ -11,6 +11,10 @@
 /// re-encodes exactly, so a forwarder passes a later revision's message on
 /// unchanged.
 ///
+/// It implements [`Error`](core::error::Error) so a caller that needs a defined
+/// value can return it, but it is not named `...Error`: a reserved value is
+/// data the decoder keeps and a receiver forwards, not a failure.
+///
 /// ```compile_fail,E0423
 /// use tutti_ump::Reserved;
 /// let _ = Reserved(2);

@@ -536,7 +536,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             Err(_) if ump.message_type() == MessageType::Sysex7 => return Step::Held,
             Err(_) => return self.other(ump),
         };
-        let payload = packet.data();
+        let payload = packet.bytes();
         let g = group.index();
         match packet.status() {
             Form::Complete => {

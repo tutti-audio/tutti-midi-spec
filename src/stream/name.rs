@@ -91,6 +91,13 @@ impl<const N: usize> Name<N> {
         text.parse().map(Self)
     }
 
+    /// The name a Stream message's `bytes` hold, or `None` for bytes that are
+    /// not UTF-8 or that [`new`](Self::new) refuses.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Self::new(core::str::from_utf8(bytes).ok()?)
+    }
+
     /// The name, composed to NFC, or why the text is not one.
     ///
     /// # Errors
@@ -187,7 +194,7 @@ impl<const N: usize> FromStr for Name<N> {
 ///
 /// With the `serde` feature it is its text, read back through
 /// [`FromStr`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String", into = "String"))]
 pub struct ProductInstanceId(BoundedText<0, INSTANCE_ID_BYTES>);
@@ -257,6 +264,24 @@ impl ProductInstanceId {
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
+    }
+
+    /// The text's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_str().as_bytes()
+    }
+
+    /// Whether the Id is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.as_str().is_empty()
+    }
+}
+
+impl fmt::Debug for ProductInstanceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
     }
 }
 

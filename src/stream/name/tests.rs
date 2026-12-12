@@ -19,6 +19,28 @@ fn a_name_holds_exactly_what_its_packets_carry() {
     assert!(ProductInstanceId::new(&"a".repeat(43)).is_none());
 }
 
+/// Spec: m2-104/7.1.4, m2-104/7.1.5: the text bytes of a message are UTF-8, and an Id's are ASCII
+/// `32..=126`; the two types read them, and give them back, the same way.
+#[test]
+fn a_name_and_an_instance_id_have_one_method_set() {
+    let name = EndpointName::from_bytes(b"Pi\xC3\xA8ce").unwrap();
+    assert_eq!(
+        (name.as_str(), name.as_bytes()),
+        ("Pi\u{e8}ce", "Pi\u{e8}ce".as_bytes())
+    );
+    assert!(EndpointName::from_bytes(&[0xFF]).is_none());
+    assert!(EndpointName::from_bytes(b"a\0b").is_none());
+    let id = ProductInstanceId::from_bytes(b"SN-0001").unwrap();
+    assert_eq!(
+        (id.as_str(), id.as_bytes()),
+        ("SN-0001", b"SN-0001".as_slice())
+    );
+    assert!(ProductInstanceId::from_bytes(&[0xFF]).is_none());
+    assert!(!id.is_empty());
+    assert!(ProductInstanceId::new("").unwrap().is_empty());
+    assert_eq!(format!("{id:?}"), "\"SN-0001\"");
+}
+
 #[test]
 fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
     assert!(EndpointName::new("a\0b").is_none());

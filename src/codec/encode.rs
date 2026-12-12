@@ -106,9 +106,7 @@ fn voice1(a: Address, v: Voice1) -> u32 {
 
 fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
-    for (slot, v) in b.iter_mut().zip(p.bytes()) {
-        *slot = v.get();
-    }
+    b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
     pack(head(0x3, g) | (p.status().bits() << 20) | (n << 16), 2, b)
 }
