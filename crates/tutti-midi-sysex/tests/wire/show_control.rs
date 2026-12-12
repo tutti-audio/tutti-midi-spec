@@ -217,7 +217,7 @@ fn the_command_formats_are_the_index_list() {
             (format, ShowCommand::AllOff),
             "{code:02X}"
         );
-        assert_eq!(format.wire(), code);
+        assert_eq!(format.get(), code);
     }
 }
 

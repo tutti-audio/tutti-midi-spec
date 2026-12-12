@@ -54,12 +54,11 @@ fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
 }
 
 fn loop_type(input: &mut &[u8]) -> Res<SampleLoopType> {
-    any.verify_map(SampleLoopType::from_wire).parse_next(input)
+    any.verify_map(SampleLoopType::new).parse_next(input)
 }
 
 fn extended_loop_type(input: &mut &[u8]) -> Res<ExtendedLoopType> {
-    any.verify_map(ExtendedLoopType::from_wire)
-        .parse_next(input)
+    any.verify_map(ExtendedLoopType::new).parse_next(input)
 }
 
 /// `bb bb`: a loop number, or `7F 7F` for every loop.
@@ -106,7 +105,7 @@ fn packet(input: &mut &[u8]) -> Res<(SampleDataPacket, U7)> {
 }
 
 fn handshake(input: &mut &[u8]) -> Res<Handshake> {
-    let kind = any.verify_map(HandshakeKind::from_wire).parse_next(input)?;
+    let kind = any.verify_map(HandshakeKind::new).parse_next(input)?;
     let packet = u7.parse_next(input)?;
     Ok(Handshake { kind, packet })
 }

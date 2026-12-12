@@ -300,15 +300,12 @@ impl Addressed {
                 header(&mut out, Timing::RealTime);
                 out.put_all([0x01, 0x01]);
                 let timecode = time.timecode();
-                out.put_u7s(
-                    [
-                        time.hours_byte(),
-                        timecode.minutes(),
-                        timecode.seconds(),
-                        timecode.frames(),
-                    ]
-                    .map(U7::masked),
-                );
+                out.put_u7s([
+                    time.hours_byte(),
+                    U7::masked(timecode.minutes()),
+                    U7::masked(timecode.seconds()),
+                    U7::masked(timecode.frames()),
+                ]);
             }
             Universal::ShowControl(message) => {
                 header(&mut out, Timing::RealTime);

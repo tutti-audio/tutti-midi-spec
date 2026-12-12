@@ -4,6 +4,7 @@
 
 use tutti_midi_sysex::{MtcRate, MtcTimeCode};
 use tutti_music::SmpteTimecode;
+use tutti_ump::U7;
 use tutti_units::Unit;
 
 /// Microseconds per quarter note as a Set Tempo holds it: 24 bits,
@@ -72,10 +73,7 @@ impl SmpteOffset {
     /// range: the hour byte's top bit, an hour past 23, a minute or second past
     /// 59, a frame past the rate's count, a fraction past 99.
     pub(crate) fn from_wire([hours, minutes, seconds, frames, fraction]: [u8; 5]) -> Option<Self> {
-        if hours & 0x80 != 0 {
-            return None;
-        }
-        let (rate, hours) = MtcRate::from_hours_byte(hours);
+        let (rate, hours) = MtcRate::from_hours_byte(U7::new(hours)?);
         let time = MtcTimeCode::new(rate, hours, minutes, seconds, frames)?;
         Some(Self {
             time,
@@ -86,7 +84,7 @@ impl SmpteOffset {
     /// The five data bytes: the hour byte carries the rate's MTC code.
     pub(crate) fn to_wire(self) -> [u8; 5] {
         [
-            self.time.hours_byte(),
+            self.time.hours_byte().get(),
             self.time().minutes(),
             self.time().seconds(),
             self.time().frames(),

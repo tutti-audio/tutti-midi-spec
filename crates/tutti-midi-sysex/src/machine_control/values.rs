@@ -117,24 +117,22 @@ impl MmcTimeLabel {
     }
 
     /// The four bytes `hr mn sc fr`, the last without its final-byte flag.
-    pub(super) fn head(self) -> [u8; 4] {
+    pub(super) fn head(self) -> [U7; 4] {
         let p = self.time_code;
         [
             p.hours_byte(),
-            u8::from(self.color_frame) << 6 | p.timecode().minutes(),
-            u8::from(self.blank) << 6 | p.timecode().seconds(),
-            self.sign.wire() << 6 | p.timecode().frames(),
+            U7::masked(u8::from(self.color_frame) << 6 | p.timecode().minutes()),
+            U7::masked(u8::from(self.blank) << 6 | p.timecode().seconds()),
+            U7::masked(self.sign.get() << 6 | p.timecode().frames()),
         ]
     }
 
     /// The label of four data bytes and whether the last said status;
     /// `None` for a byte over 127, a field out of range, or a blank label with
     /// numbers in it.
-    pub(super) fn from_head(hr: u8, mn: u8, sc: u8, fr: u8) -> Option<(Self, bool)> {
-        if hr >= 0x80 || mn >= 0x80 || sc >= 0x80 || fr >= 0x80 {
-            return None;
-        }
+    pub(super) fn from_head([hr, mn, sc, fr]: [U7; 4]) -> Option<(Self, bool)> {
         let (rate, h) = MtcRate::from_hours_byte(hr);
+        let (mn, sc, fr) = (mn.get(), sc.get(), fr.get());
         let (m, s, f) = (mn & 0x3F, sc & 0x3F, fr & 0x1F);
         let label = if sc & 0x40 != 0 {
             if h | m | s | f != 0 {
@@ -142,6 +140,7 @@ impl MmcTimeLabel {
             }
             Self::blank(rate)
         } else {
+            let [m, s, f] = [m, s, f].map(U7::masked);
             Self::new(MtcTimeCode::from_hours_byte(hr, m, s, f)?)
         };
         let label = label
@@ -253,16 +252,15 @@ impl MmcTimeCode {
     /// status.
     pub(crate) fn to_wire(self) -> [u8; 5] {
         let (status, last) = self.tail.wire();
-        let mut head = self.label.head();
-        head[3] |= u8::from(status) << 5;
-        [head[0], head[1], head[2], head[3], last]
+        let [hr, mn, sc, fr] = self.label.head().map(U7::get);
+        [hr, mn, sc, fr | u8::from(status) << 5, last]
     }
 
     /// The time code of five data bytes; `None` for a byte over 127, a field out of range or
     /// a reserved bit set.
     pub(crate) fn from_wire(bytes: [u8; 5]) -> Option<Self> {
         let [hr, mn, sc, fr, last] = bytes;
-        let (label, status) = MmcTimeLabel::from_head(hr, mn, sc, fr)?;
+        let (label, status) = MmcTimeLabel::from_head(super::data_bytes([hr, mn, sc, fr])?)?;
         Some(Self {
             label,
             tail: MmcTimeTail::from_wire(status, last)?,
@@ -435,7 +433,7 @@ impl MmcSpeed {
     pub(super) const fn wire(self) -> [u8; 3] {
         let mantissa = self.mantissa.get();
         [
-            self.direction.wire() << 6 | self.shift.get() << 3 | (mantissa >> 14) as u8,
+            self.direction.get() << 6 | self.shift.get() << 3 | (mantissa >> 14) as u8,
             (mantissa >> 7) as u8 & 0x7F,
             mantissa as u8 & 0x7F,
         ]
@@ -485,7 +483,7 @@ impl MmcStep {
     }
 
     pub(super) const fn wire(self) -> u8 {
-        self.direction.wire() << 6 | self.count.get()
+        self.direction.get() << 6 | self.count.get()
     }
 
     pub(super) const fn from_wire(byte: u8) -> Option<Self> {

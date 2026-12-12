@@ -26,20 +26,63 @@ fn text_refusal(input: proc_macro2::TokenStream) -> String {
         .to_string()
 }
 
-/// A wire enum writes `from_wire` and `wire` over each variant's byte, as written.
+/// A wire enum writes `new`, `get`, `From` and `TryFrom` over each variant's byte, as written,
+/// and the `RangeChecked` text of the refusal lists the defined bytes in order.
 #[test]
-fn a_wire_enum_writes_from_wire_and_wire_over_each_byte() {
+fn a_wire_enum_writes_the_range_checked_shape_over_each_byte() {
     let out = wire_out(quote! {
-        enum Sign { #[wire(0)] Positive, #[wire(0x7F)] Negative }
+        enum Sign { #[wire(0x7F)] Negative, #[wire(0)] Positive }
     });
-    assert!(out.contains("const fn from_wire (byte : u8)"), "{out}");
-    assert!(out.contains("const fn wire (self) -> u8"), "{out}");
+    assert!(out.contains("const fn new (raw : u8)"), "{out}");
+    assert!(out.contains("const fn get (self) -> u8"), "{out}");
     assert!(
         out.contains("0 => :: core :: option :: Option :: Some (Self :: Positive)")
             && out.contains("0x7F => :: core :: option :: Option :: Some (Self :: Negative)"),
         "{out}"
     );
+    assert!(
+        out.contains("TryFrom < u8 > for Sign")
+            && out.contains("type Error = :: tutti_units :: OutOfRange < Self >")
+            && out.contains("From < Sign > for u8"),
+        "{out}"
+    );
+    assert!(out.contains("\"one of 0x00, 0x7f\""), "{out}");
     assert!(!out.contains(":: std"), "{out}");
+}
+
+/// `#[wire_enum(repr = u16)]` widens the raw to `u16`: the values may pass a byte and the range
+/// text lists four hex digits.
+#[test]
+fn a_wire_enum_with_a_u16_repr_writes_a_u16_raw() {
+    let out = wire_out(quote! {
+        #[wire_enum(repr = u16)]
+        enum Code { #[wire(1)] A, #[wire(0x0101)] B }
+    });
+    assert!(out.contains("const fn new (raw : u16)"), "{out}");
+    assert!(out.contains("From < Code > for u16"), "{out}");
+    assert!(out.contains("0x0101 =>"), "{out}");
+    assert!(out.contains("\"one of 0x0001, 0x0101\""), "{out}");
+}
+
+/// The repr is `u8` or `u16`, and a value must fit it.
+#[test]
+fn a_wire_enum_refuses_a_repr_it_does_not_have_and_a_value_past_it() {
+    let msg = wire_refusal(quote! {
+        #[wire_enum(repr = u32)]
+        enum E { #[wire(1)] A }
+    });
+    assert!(
+        msg.contains("`E`") && msg.contains("`u8` or `u16`"),
+        "{msg}"
+    );
+    let msg = wire_refusal(quote! {
+        #[wire_enum(repr = u16)]
+        enum E { #[wire(65536)] A }
+    });
+    assert!(
+        msg.contains("variant `A` has a value that is no 16-bit value"),
+        "{msg}"
+    );
 }
 
 /// Two variants with one byte could not both be read back.

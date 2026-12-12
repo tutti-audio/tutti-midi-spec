@@ -20,7 +20,7 @@ impl UniversalPayload {
                 self.put_u14_lsb_first(*sample);
             }
             SampleDump::Handshake(handshake) => {
-                self.put_u7(U7::masked(handshake.kind.wire()));
+                self.put_u7(U7::masked(handshake.kind.get()));
                 self.put_u7(handshake.packet);
             }
             SampleDump::LoopPoint(point) => self.put_loop_point(point),
@@ -64,7 +64,7 @@ impl UniversalPayload {
         self.put_u21(header.length.get());
         self.put_u21(header.loop_start.get());
         self.put_u21(header.loop_end.get());
-        self.put_u7(U7::masked(header.loop_type.wire()));
+        self.put_u7(U7::masked(header.loop_type.get()));
     }
 
     /// `02 kk <120 bytes>` and the XOR of the bytes of the message before the checksum.
@@ -79,7 +79,7 @@ impl UniversalPayload {
         self.put_all([0x05, 0x01]);
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);
-        self.put_u7(U7::masked(point.loop_type.wire()));
+        self.put_u7(U7::masked(point.loop_type.get()));
         self.put_u21(point.start.get());
         self.put_u21(point.end.get());
     }
@@ -112,7 +112,7 @@ impl UniversalPayload {
         self.put_le(header.length.get(), 5);
         self.put_le(header.loop_start.get(), 5);
         self.put_le(header.loop_end.get(), 5);
-        self.put_u7(U7::masked(header.loop_type.wire()));
+        self.put_u7(U7::masked(header.loop_type.get()));
         self.put_u7(U7::masked(header.channels.get()));
     }
 
@@ -120,7 +120,7 @@ impl UniversalPayload {
         self.put_all([0x05, 0x06]);
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);
-        self.put_u7(U7::masked(point.loop_type.wire()));
+        self.put_u7(U7::masked(point.loop_type.get()));
         self.put_le(point.start.get(), 5);
         self.put_le(point.end.get(), 5);
     }

@@ -1,4 +1,5 @@
 use super::*;
+use tutti_ump::U7;
 
 /// **MTC's two-bit code names 24, 25, 29.97 drop-frame and 30 (M1 p.53)**: the
 /// code reads back to the rate and the rate to its code, only the low two bits
@@ -13,9 +14,12 @@ fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
         (3, MtcRate::Fps30, SmpteFrameRate::Fps30, 30),
     ];
     for (code, rate, smpte, labels) in table {
-        assert_eq!(MtcRate::masked(code), rate);
-        assert_eq!(MtcRate::masked(code | 0x7C), rate);
-        assert_eq!(rate.code(), code);
+        assert_eq!(MtcRate::new(code), Some(rate));
+        assert_eq!(rate.get(), code);
+        assert_eq!(
+            MtcRate::from_hours_byte(U7::masked(code << 5 | 0x1F)).0,
+            rate
+        );
         assert_eq!(MtcRate::ALL[code as usize], rate);
         assert_eq!(SmpteFrameRate::from(rate).labels_per_second(), labels);
         assert_eq!(SmpteFrameRate::from(rate), smpte);

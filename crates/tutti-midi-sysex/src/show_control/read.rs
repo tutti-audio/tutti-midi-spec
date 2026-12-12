@@ -227,9 +227,7 @@ const fn has_checksum(code: u8) -> bool {
 /// two-phase commit message carried, for the caller to verify.
 pub(crate) fn parse(input: &mut &[u8]) -> Res<(ShowControl, Option<ShowChecksum>)> {
     literal(0x02_u8).parse_next(input)?;
-    let format = any
-        .verify_map(ShowCommandFormat::from_wire)
-        .parse_next(input)?;
+    let format = any.verify_map(ShowCommandFormat::new).parse_next(input)?;
     let code = any.parse_next(input)?;
     if input.len() > MAX_DATA {
         return fail.parse_next(input);
@@ -247,7 +245,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<(ShowControl, Option<ShowChecksum>
 /// Whether `format` and `command` (the bytes after `02`) are ones the grammar reads: a
 /// command_format of the index list and a command of its three tables.
 pub(crate) fn reads(format: u8, command: Option<u8>) -> bool {
-    ShowCommandFormat::from_wire(format).is_some()
+    ShowCommandFormat::new(format).is_some()
         && command
             .is_none_or(|code| matches!(code, 0x01..=0x0B | 0x10..=0x1E) || has_checksum(code))
 }

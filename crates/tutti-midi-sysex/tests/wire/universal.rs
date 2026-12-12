@@ -183,7 +183,7 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
         for hours in 0..24u8 {
             let time = MtcTimeCode::new(rate, hours, 0, 0, 0).unwrap();
             let spec = (code << 5) | hours;
-            assert_eq!(time.hours_byte(), spec, "{rate:?} hour {hours}");
+            assert_eq!(time.hours_byte().get(), spec, "{rate:?} hour {hours}");
             assert_eq!(full_message_payload(time)[4], spec);
             let nibbles = nibbles(time);
             assert_eq!(nibbles[6], hours & 0x0F, "hours low nibble");
@@ -1387,7 +1387,7 @@ mod machine_control {
             (0x7F, MmcErrorKind::NoErrors),
         ];
         for (code, kind) in table {
-            assert_eq!(kind.wire(), code, "{kind:?}");
+            assert_eq!(kind.get(), code, "{kind:?}");
             let [MmcInfoField::CommandError(report)] =
                 fields(1, &[0x43, 0x04, 0x00, 0x00, code, 0x00])[..]
             else {
@@ -1517,8 +1517,8 @@ mod machine_control {
     /// and of STEP's byte.
     #[test]
     fn a_direction_is_bit_six_of_a_speed_and_a_step() {
-        assert_eq!(MmcDirection::Forward.wire(), 0);
-        assert_eq!(MmcDirection::Reverse.wire(), 1);
+        assert_eq!(MmcDirection::Forward.get(), 0);
+        assert_eq!(MmcDirection::Reverse.get(), 1);
         let mut list = MmcSequence::<MmcCommand>::new();
         for direction in [MmcDirection::Forward, MmcDirection::Reverse] {
             let speed = MmcSpeed::new(
@@ -1549,8 +1549,8 @@ mod machine_control {
     /// label and in the short time code.
     #[test]
     fn a_sign_is_bit_six_of_the_frames_byte() {
-        assert_eq!(MmcSign::Positive.wire(), 0);
-        assert_eq!(MmcSign::Negative.wire(), 1);
+        assert_eq!(MmcSign::Positive.get(), 0);
+        assert_eq!(MmcSign::Negative.get(), 1);
         assert_eq!(label(1, 2, 3, 4).sign(), MmcSign::Positive);
         let negative = label(1, 2, 3, 4).with_sign(MmcSign::Negative);
         let mut list = MmcSequence::<MmcCommand>::new();
@@ -1687,7 +1687,7 @@ mod machine_control {
         );
         // The string was cancelled, so the second now has no first.
         assert_eq!(r.push(second).unwrap_err(), MmcSegmentError::MissingFirst);
-        assert_eq!(MmcErrorKind::Segmentation.wire(), 0x09);
+        assert_eq!(MmcErrorKind::Segmentation.get(), 0x09);
     }
 
     /// RP-013 p.40 (c): a later segment with no first one is refused; and a first
@@ -1914,8 +1914,8 @@ mod machine_control {
     /// RP-013 p.5: the first segment of a string carries bit 6.
     #[test]
     fn a_segment_place_is_bit_six_of_its_byte() {
-        assert_eq!(MmcSegmentPlace::Later.wire(), 0);
-        assert_eq!(MmcSegmentPlace::First.wire(), 1);
+        assert_eq!(MmcSegmentPlace::Later.get(), 0);
+        assert_eq!(MmcSegmentPlace::First.get(), 1);
     }
 
     /// A position is the label of the frame it falls in and the hundredths of

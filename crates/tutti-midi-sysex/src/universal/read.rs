@@ -128,9 +128,8 @@ fn device_control(input: &mut &[u8]) -> Res<Universal> {
 fn mtc_full(input: &mut &[u8]) -> Res<Universal> {
     preceded(
         (literal(0x01_u8), literal(0x01_u8)),
-        (u7, u7, u7, u7).verify_map(|(hr, mn, sc, fr)| {
-            MtcTimeCode::from_hours_byte(hr.get(), mn.get(), sc.get(), fr.get())
-        }),
+        (u7, u7, u7, u7)
+            .verify_map(|(hr, mn, sc, fr)| MtcTimeCode::from_hours_byte(hr, mn, sc, fr)),
     )
     .map(Universal::MtcFullMessage)
     .parse_next(input)

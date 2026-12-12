@@ -54,9 +54,20 @@ use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
+use tutti_ump::U7;
 use tutti_ump::sysex::first_non_seven_bit;
 
 use crate::universal::{Recipient, SysexDeviceId};
+
+/// The data bytes of `bytes`, or `None` when one has its top bit set: the wire's edge, where
+/// bytes become [`U7`].
+fn data_bytes<const N: usize>(bytes: [u8; N]) -> Option<[U7; N]> {
+    let mut out = [U7::MIN; N];
+    for (slot, byte) in out.iter_mut().zip(bytes) {
+        *slot = U7::new(byte)?;
+    }
+    Some(out)
+}
 
 pub use command::{
     MmcArithmetic, MmcCommand, MmcEvent, MmcGroup, MmcLocate, MmcMaskedWrite, MmcMove,

@@ -285,7 +285,7 @@ impl MtcTimeCode {
     /// rate code over the hours ([`MtcRate::hours_byte`]). The last two Quarter
     /// Frame nibbles are its halves.
     #[must_use]
-    pub fn hours_byte(self) -> u8 {
+    pub fn hours_byte(self) -> U7 {
         self.rate().hours_byte(self.0.hours())
     }
 
@@ -293,9 +293,9 @@ impl MtcTimeCode {
     /// `0rrhhhhh`: the inverse of [`hours_byte`](Self::hours_byte)
     /// ([`MtcRate::from_hours_byte`]).
     #[must_use]
-    pub(crate) fn from_hours_byte(hr: u8, mn: u8, sc: u8, fr: u8) -> Option<Self> {
+    pub(crate) fn from_hours_byte(hr: U7, mn: U7, sc: U7, fr: U7) -> Option<Self> {
         let (rate, hours) = MtcRate::from_hours_byte(hr);
-        Self::new(rate, hours, mn, sc, fr)
+        Self::new(rate, hours, mn.get(), sc.get(), fr.get())
     }
 
     /// The eight Quarter Frames that state this position, as a cycle (M1 p.53, T-9): the
@@ -304,7 +304,7 @@ impl MtcTimeCode {
     #[must_use]
     pub fn cycle(self) -> QuarterFrameCycle {
         let (m, s, f) = (self.0.minutes(), self.0.seconds(), self.0.frames());
-        let hr = self.hours_byte();
+        let hr = self.hours_byte().get();
         QuarterFrameCycle(
             [
                 f & 0x0F,
@@ -331,7 +331,8 @@ impl MtcTimeCode {
         let seconds = n[2].get() | ((n[3].get() & 0x03) << 4);
         let minutes = n[4].get() | ((n[5].get() & 0x03) << 4);
         let hours_byte = n[6].get() | ((n[7].get() & 0x07) << 4);
-        Self::from_hours_byte(hours_byte, minutes, seconds, frames)
+        let [hr, mn, sc, fr] = [hours_byte, minutes, seconds, frames].map(U7::masked);
+        Self::from_hours_byte(hr, mn, sc, fr)
     }
 }
 

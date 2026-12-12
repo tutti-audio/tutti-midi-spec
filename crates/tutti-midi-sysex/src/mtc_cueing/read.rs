@@ -25,7 +25,7 @@ fn time(input: &mut &[u8]) -> Res<MtcCueTime> {
     (u7, u7, u7, u7, any.verify_map(MmcSubframes::new))
         .verify_map(|(hr, mn, sc, fr, subframes)| {
             Some(MtcCueTime {
-                time_code: MtcTimeCode::from_hours_byte(hr.get(), mn.get(), sc.get(), fr.get())?,
+                time_code: MtcTimeCode::from_hours_byte(hr, mn, sc, fr)?,
                 subframes,
             })
         })
@@ -64,7 +64,7 @@ fn event(input: &mut &[u8], st: u8) -> Res<MtcEvent> {
 /// `sl sm` of a Special event: `sl` the code and `sm` zero.
 fn special(input: &mut &[u8]) -> Res<MtcSpecial> {
     let (code, zero): (U7, U7) = (u7, u7).parse_next(input)?;
-    match (MtcSpecial::from_wire(code.get()), zero.get()) {
+    match (MtcSpecial::new(code.get()), zero.get()) {
         (Some(special), 0) => Ok(special),
         _ => fail.parse_next(input),
     }

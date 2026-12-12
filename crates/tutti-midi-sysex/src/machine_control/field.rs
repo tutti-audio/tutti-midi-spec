@@ -66,7 +66,7 @@ pub enum MmcTimeCodeName {
 
 impl From<MmcTimeCodeName> for MmcName {
     fn from(name: MmcTimeCodeName) -> Self {
-        MmcName::of(name.wire())
+        MmcName::of(name.get())
     }
 }
 
