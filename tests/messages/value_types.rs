@@ -133,7 +133,11 @@ fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
         .collect();
     all.reverse();
     all.sort();
-    assert!(all.iter().enumerate().all(|(i, a)| a.index() == i));
+    assert!(
+        all.iter()
+            .enumerate()
+            .all(|(i, a)| *a == at((i / 16) as u8, (i % 16) as u8))
+    );
 }
 
 /// A packet's `Debug` is its message type's words in hex.

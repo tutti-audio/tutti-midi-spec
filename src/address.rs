@@ -8,7 +8,7 @@ pub use midi_group::MidiGroup;
 
 /// A Group and a Channel within it.
 ///
-/// Ordered by Group, then Channel, which is [`index`](Self::index)'s order.
+/// Ordered by Group, then Channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Address {
@@ -16,38 +16,6 @@ pub struct Address {
     pub group: MidiGroup,
     /// The Channel in that Group.
     pub channel: MidiChannel,
-}
-
-impl Address {
-    /// The Group and Channel as one table index, `0..256`: the group's
-    /// [`index`](MidiGroup::index) times sixteen, plus the channel's.
-    #[inline]
-    #[must_use]
-    pub const fn index(self) -> usize {
-        self.group.index() * (MidiChannel::MAX.index() + 1) + self.channel.index()
-    }
-
-    /// The address at table position `index` ([`index`](Self::index)'s
-    /// inverse), or `None` from 256 up.
-    #[inline]
-    #[must_use]
-    pub const fn from_index(index: usize) -> Option<Self> {
-        if index < 256 {
-            Some(Self::from_lane(index as u8))
-        } else {
-            None
-        }
-    }
-
-    /// The address of the table position `lane`: the Group in its high four
-    /// bits, the Channel in its low four.
-    #[inline]
-    pub(crate) const fn from_lane(lane: u8) -> Self {
-        Address {
-            group: MidiGroup::masked(lane >> 4),
-            channel: MidiChannel::masked(lane),
-        }
-    }
 }
 
 /// `group:channel`, each the 1-based number a person reads (`MidiGroup`'s and
