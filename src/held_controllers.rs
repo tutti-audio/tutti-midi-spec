@@ -1,8 +1,8 @@
 //! The controllers a source leaves off their normal position, per [`GroupChannelIndex`].
 
 use crate::{
-    BendValue, CCNumber, ControlValue, GroupChannelIndex, Message, MidiGroup, Protocol, U7, U14,
-    Ump, Voice1, Voice2,
+    BendValue, CCNumber, ControlValue, GroupChannelIndex, Message, MessageType, MidiGroup,
+    Protocol, U7, U14, Ump, Voice1, Voice2,
 };
 
 /// The hold controllers, in bit order: sustain, sostenuto, soft pedal, hold 2.
@@ -121,8 +121,11 @@ impl HeldControllers {
     #[inline]
     pub fn observe(&mut self, ump: Ump) {
         // Channel voice, MIDI 1.0 or 2.0, status Control Change or Pitch Bend.
-        let w = ump.0[0];
-        if !matches!(w >> 28, 0x2 | 0x4) || !matches!((w >> 20) & 0xf, 0xb | 0xe) {
+        if !matches!(
+            ump.message_type(),
+            MessageType::Midi1ChannelVoice | MessageType::Midi2ChannelVoice
+        ) || !matches!(ump.status_nibble(), 0xb | 0xe)
+        {
             return;
         }
         let (protocol, address, bit, off_normal) = match ump.decode() {

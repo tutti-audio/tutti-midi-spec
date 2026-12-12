@@ -124,6 +124,15 @@ impl Ump {
         MessageType::from_nibble((self.0[0] >> 28) as u8)
     }
 
+    /// The status nibble: bits 23 to 20 of the first word, which the types
+    /// with a status of that width (channel voice, Data 128, Flex Data, Stream)
+    /// keep there.
+    #[inline]
+    #[must_use]
+    pub(crate) const fn status_nibble(&self) -> u8 {
+        ((self.0[0] >> 20) & 0xF) as u8
+    }
+
     /// Whether this is a UMP Stream message (type `0xF`, M2-104 §7.1): the
     /// Endpoint's own conversation with its peer, not music.
     #[inline]

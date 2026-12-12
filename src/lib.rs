@@ -6,12 +6,13 @@
 //! and [`CCNumber`] are the addresses a packet carries, as newtypes so that a
 //! transposed `(group, channel)` pair does not compile. [`Message`] is one
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
-//! (and `TryFrom<Ump> for Message`) and `From<Message> for Ump` hold the bit
-//! positions of every message. The packet-level readers and writers on [`Ump`]
-//! (`words`, `message_type`, `group`, `channel`, `is_note_off`,
-//! `is_system_real_time`, `note_key_event`, `note_off`, `sustain_up`) are the only
-//! other code that shifts a packet's bits, and each agrees with `decode` and
-//! `encode` on every packet (a test holds it). MIDI 1.0 on the wire is the
+//! and `From<Message> for Ump` hold the bit positions of every message. The
+//! packet-level readers and writers on [`Ump`] (`words`, `message_type`, `group`,
+//! `channel`, `is_note_off`, `is_system_real_time`, `note_key_event`, `note_off`,
+//! `sustain_up`) are the only other code that shifts a packet's words, and each
+//! agrees with `decode` and `encode` on every packet (a test holds it); the value
+//! types shift only their own raw (a fixed-point pitch, a 14-bit value, a bitset),
+//! never a packet's. MIDI 1.0 on the wire is the
 //! other place that knows bit positions: [`Voice1::bytes`] and
 //! [`System::bytes`] write a message's bytes, [`frame`] adds a SysEx's
 //! delimiters, and [`Midi1Parser`] reads a byte stream

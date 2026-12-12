@@ -326,15 +326,9 @@ impl Sysex8Packets<'_> {
     pub fn end_early(mut self) -> Ump {
         self.rest = &[];
         self.started = true;
-        // Message type 5, status End (3), `# of bytes` 1: the Stream ID alone.
-        Ump([
-            0x5031_0000
-                | (u32::from(self.group.get()) << 24)
-                | (u32::from(self.stream.id.get()) << 8),
-            0,
-            0,
-            0,
-        ])
+        // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
+        let (packet, _) = Sysex8Packet::take(true, self.stream.id, &[]);
+        Ump::from(Message::Data128(self.group, Data128::Sysex8(packet)))
     }
 }
 
@@ -468,9 +462,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 Step::Held
             }
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
-            Err(_)
-                if ump.message_type() == MessageType::Data128 && (ump.0[0] >> 20) & 0xF <= 0x3 =>
-            {
+            Err(_) if ump.message_type() == MessageType::Data128 && ump.status_nibble() <= 0x3 => {
                 Step::Held
             }
             _ => Step::Unrelated,
