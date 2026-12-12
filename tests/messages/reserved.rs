@@ -740,8 +740,8 @@ fn a_constructed_message_encodes_no_reserved_value() {
 /// What an operating system reports reads as the decoder reads the wire: a
 /// Function Block the OS holds as numbers reads as the Function Block Info the
 /// same numbers decode to as words, so a reserved raw is kept and a value in
-/// range is never reserved; a number wider than its field is reserved, never
-/// read as another value.
+/// range is never reserved; a number wider than its field is reserved and
+/// stays its raw.
 #[test]
 fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     for direction in 0..4u8 {
@@ -830,15 +830,15 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
             "{raw:#x}"
         );
     }
-    assert!(matches!(read(|b| b.id = 200).id, Field::Reserved(r) if r.get() == 127));
-    assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 127));
+    assert!(matches!(read(|b| b.id = 200).id, Field::Reserved(r) if r.get() == 200));
+    assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 128));
     assert!(matches!(
         read(|b| b.direction = 255).direction,
-        Field::Reserved(r) if r.get() == 0
+        Field::Reserved(r) if r.get() == 255
     ));
     assert!(matches!(
         read(|b| b.midi1 = 255).midi1,
-        Field::Reserved(r) if r.get() == 3
+        Field::Reserved(r) if r.get() == 255
     ));
     assert!(matches!(
         read(|b| b.direction = 4).direction,

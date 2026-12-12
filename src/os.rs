@@ -5,12 +5,11 @@
 //! a number the spec does not define is a reserved value, as it is on the wire:
 //! the block's table fields stay numbers here because a typed value cannot hold
 //! one outside its table.
-//! The readers here put the numbers in the words the wire carries them in and
-//! read those words with the decoder, so a value outside a field's table is
-//! kept as [`Reserved`](crate::Reserved) as read and a value in range is never
-//! reserved.
+//! The readers here build each field as the decoder builds it from a byte, so a
+//! value outside a field's table is kept as [`Reserved`](crate::Reserved) as
+//! read and a value in range is never reserved.
 
-use crate::decode::{function_block_info, stream_config};
+use crate::ci_version;
 use crate::{CiVersion, Field, FunctionBlockInfo, Protocol, Sysex8StreamCount, UiHint};
 
 /// The numbers an operating system holds of a Function Block: the fields of a
@@ -39,40 +38,30 @@ pub struct OsFunctionBlock {
 }
 
 /// The Function Block Info the numbers of `block` read as. A number outside its
-/// field's table is the field's reserved raw: a direction other than `1..=3`, a
-/// MIDI 1.0 port other than `0..=2`, a block number above 31, a first Group
-/// above 15, a Group span outside `1..=16`. A number wider than its field on
-/// the wire (the block number is 7 bits, the direction and the MIDI 1.0 port
-/// two) is held as a reserved value of that field, which is not the OS's number:
-/// block number 200 is held as 127, and a direction or MIDI 1.0 port of 4 or more
-/// as `0` and `3`.
+/// field's table is the field's reserved raw, kept as the OS holds it: a
+/// direction other than `1..=3`, a MIDI 1.0 port other than `0..=2`, a block
+/// number above 31, a first Group above 15, a Group span outside `1..=16`, a
+/// MIDI-CI version above `0x1F`. A number wider than its field on the wire (the
+/// block number is 7 bits, the direction and the MIDI 1.0 port two) is still
+/// the reserved raw of its field: block number 200 stays 200.
 #[must_use]
 pub fn read_function_block(block: OsFunctionBlock) -> FunctionBlockInfo {
-    // A value wider than its field cannot be put in the word: it is the field's
-    // reserved value the wire could carry.
-    let narrow = |raw: u8, width: u8, reserved: u8| if raw > width { reserved } else { raw };
-    let ui_hint = match block.ui_hint {
-        UiHint::Unknown => 0,
-        UiHint::Receiver => 1,
-        UiHint::Sender => 2,
-        UiHint::Both => 3,
-    };
-    let w0 = 0xF011_0000
-        | (u32::from(block.active) << 15)
-        | (u32::from(narrow(block.id, 0x7f, 0x7f)) << 8)
-        | (ui_hint << 4)
-        | (u32::from(narrow(block.midi1, 3, 3)) << 2)
-        | u32::from(narrow(block.direction, 3, 0));
-    let w1 = (u32::from(block.first_group) << 24)
-        | (u32::from(block.groups_spanned) << 16)
-        | (u32::from(block.midi_ci_version.map_or(0, CiVersion::get)) << 8)
-        | u32::from(block.max_sysex8_streams.get());
-    function_block_info(w0, w1)
+    FunctionBlockInfo {
+        active: block.active,
+        id: Field::from_raw(block.id),
+        direction: Field::from_raw(block.direction),
+        ui_hint: block.ui_hint,
+        midi1: Field::from_raw(block.midi1),
+        first_group: Field::from_raw(block.first_group),
+        groups_spanned: Field::from_raw(block.groups_spanned),
+        midi_ci_version: ci_version::read(block.midi_ci_version.map_or(0, CiVersion::get)),
+        max_sysex8_streams: block.max_sysex8_streams,
+    }
 }
 
 /// The Protocol the number `raw` an operating system holds reads as: `1` MIDI
 /// 1.0, `2` MIDI 2.0, any other value the reserved raw.
 #[must_use]
 pub fn read_protocol(raw: u8) -> Field<Protocol> {
-    stream_config(0xF006_0000 | (u32::from(raw) << 8)).protocol
+    Field::from_raw(raw)
 }
