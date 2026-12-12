@@ -19,8 +19,12 @@ mod spec_tables;
 mod spec_words;
 
 // MIDI 1.0 and MIDI 2.0 value translation.
+mod midi1_bytes;
+mod midi2_translator;
 mod to_midi2;
 mod translation;
+mod translator_no_alloc;
+mod translator_properties;
 
 // The checked fields and addresses.
 mod bipolar;

@@ -274,9 +274,9 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         controller: Field::Value(RegisteredPerNoteController::Volume),
         value: ControlValue::new(1),
     };
-    let registered = Voice2::Registered {
+    let relative = Voice2::RelativeRegistered {
         controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
-        value: ControlValue::new(0),
+        delta: 1,
     };
     let management = Voice2::PerNoteManagement {
         note,
@@ -285,7 +285,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
     for (voice, kind) in [
         (per_note_bend, NoMidi1FormError::PerNote),
         (per_note_controller, NoMidi1FormError::PerNote),
-        (registered, NoMidi1FormError::Parameter),
+        (relative, NoMidi1FormError::Relative),
         (management, NoMidi1FormError::PerNoteManagement),
     ] {
         assert_eq!(
@@ -299,6 +299,16 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
             "{voice:?}"
         );
     }
+    // An absolute controller is no single message, but the run of four Control Changes.
+    let registered = Voice2::Registered {
+        controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
+        value: ControlValue::new(0),
+    };
+    assert_eq!(
+        ExtremeValues::Scaled.translate(registered),
+        Err(NoMidi1FormError::Parameter)
+    );
+    assert_eq!(refusal(Message::Midi2(address(0), registered)), None);
     let packet = Sysex7Packet::new(Form::Complete, &[1, 2]).unwrap();
     assert_eq!(
         refusal(Message::Sysex7(MidiGroup::MIN, packet)),
