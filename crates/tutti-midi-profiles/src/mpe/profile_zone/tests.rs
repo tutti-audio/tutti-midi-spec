@@ -118,7 +118,7 @@ fn a_profile_zone_sharing_a_channel_with_an_earlier_one_is_refused() {
     );
     assert_eq!(
         ProfileZones::try_from(vec![pzone(8, 4), pzone(10, 4), pzone(0, 4)]),
-        Err(MpeZonesError::Overlap)
+        Err(ProfileZonesError::Overlap)
     );
     assert_eq!(
         ProfileZones::try_from(vec![pzone(8, 4), pzone(0, 4)]),
@@ -126,7 +126,7 @@ fn a_profile_zone_sharing_a_channel_with_an_earlier_one_is_refused() {
     );
     assert_eq!(
         ProfileZones::try_from(Vec::new()),
-        Err(MpeZonesError::Empty)
+        Err(ProfileZonesError::Empty)
     );
 }
 

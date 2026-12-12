@@ -1,15 +1,20 @@
-//! The channels of an MPE 1.1 zone: its side, how many Member Channels it claims and where they sit.
+//! The channels of an MPE 1.1 zone: its side, how many Member Channels it claims and where they sit
+//! (M1-100 section 2.2.1).
 
-use tutti_ump::MidiChannel;
+use core::ops::Range;
+
+use tutti_ump::{MidiChannel, U7};
 use tutti_units::Unit;
 
-/// Which of the two RP-053 zones an MPE 1.1 configuration describes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1) a configuration describes. Channels
+/// here are [`MidiChannel`]s, 0-indexed as UMP carries them: the spec's Channel 1 is `0` and its
+/// Channel 16 is `15`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MpeZone {
-    /// Manager on channel 0, members counting up from channel 1.
+    /// The Lower Zone: Manager Channel 1, Member Channels counting up from Channel 2.
     Lower,
-    /// Manager on channel 15, members counting down from channel 14.
+    /// The Upper Zone: Manager Channel 16, Member Channels counting down from Channel 15.
     Upper,
 }
 
@@ -22,9 +27,8 @@ impl MpeZone {
         }
     }
 
-    /// The zone's manager channel: `0` for the lower zone, `15` for the upper
-    /// one. Zone-wide messages (bend, pressure) arrive here, and so does the
-    /// zone's MPE Configuration Message.
+    /// The zone's Manager Channel: `0` for the Lower Zone, `15` for the Upper one. Zone-wide
+    /// messages (bend, pressure) arrive here, and so does the zone's MPE Configuration Message.
     #[inline]
     #[must_use]
     pub const fn manager_channel(self) -> MidiChannel {
@@ -35,174 +39,110 @@ impl MpeZone {
     }
 }
 
-/// How many Member Channels an MPE zone claims: `1..=15`, the sixteen
-/// channels less the zone's own manager (RP-053). A count of `0` is not a
-/// zone: in an MPE Configuration Message it disables one
-/// ([`Mcm::Disable`](crate::Mcm::Disable)). A Profile zone has at most the channels above its
-/// Manager.
+/// How many Member Channels an MPE zone claims: `1..=15`, the sixteen channels less the zone's own
+/// Manager Channel (M1-100 section 2.2.1). A count of `0` is not a zone: in an MPE Configuration
+/// Message it disables one ([`Mcm::Disable`](crate::Mcm::Disable)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]
 pub struct MemberCount(u8);
 
-/// Where a zone's channels sit: its manager (MPE 1.1's Manager, the Profile's
-/// Manager) and the member channels beside it, which are the part of a zone
-/// that every kind shares. The manager is the channel directly below the
-/// members, or on channel 16 directly above them, and the whole zone ends by
-/// channel 16.
+impl From<MemberCount> for U7 {
+    /// The count as the data an MPE Configuration Message carries.
+    fn from(count: MemberCount) -> Self {
+        Self::masked(count.get())
+    }
+}
+
+/// Where the channels of an MPE 1.1 zone sit: the Manager Channel at the zone's end of the
+/// sixteen and the Member Channels beside it, `members` of them, counting up from Channel 2 for the
+/// Lower Zone and down from Channel 15 for the Upper one (M1-100 section 2.2.1).
 ///
-/// A zone of either kind, MPE 1.1 or a MIDI-CI MPE Profile one, hands its layout out
-/// ([`Mpe11Zone::layout`](crate::Mpe11Zone::layout) and the Profile zone's `layout`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(
-    feature = "serde",
-    serde(try_from = "MpeLayoutRaw", into = "MpeLayoutRaw")
-)]
+/// Every `(zone, members)` is a layout, so there is nothing to refuse: the zone ends by Channel 16
+/// because a zone has at most 15 members, and one zone's Manager Channel may be a Member Channel
+/// of the other's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MpeLayout {
-    manager: MidiChannel,
-    first_member: MidiChannel,
-    member_count: MemberCount,
-}
-
-/// The persisted shape of an [`MpeLayout`], checked by `TryFrom` on the way
-/// back in.
-#[cfg(feature = "serde")]
-#[derive(serde::Serialize, serde::Deserialize)]
-struct MpeLayoutRaw {
-    manager: MidiChannel,
-    first_member: MidiChannel,
-    member_count: MemberCount,
-}
-
-/// A manager, first member and member count that are not a layout.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("an MPE layout's manager is directly below its members, or channel 16 directly above them")]
-pub struct MpeLayoutError;
-
-#[cfg(feature = "serde")]
-impl From<MpeLayout> for MpeLayoutRaw {
-    fn from(l: MpeLayout) -> Self {
-        Self {
-            manager: l.manager,
-            first_member: l.first_member,
-            member_count: l.member_count,
-        }
-    }
-}
-
-#[cfg(feature = "serde")]
-impl TryFrom<MpeLayoutRaw> for MpeLayout {
-    type Error = MpeLayoutError;
-
-    fn try_from(raw: MpeLayoutRaw) -> Result<Self, Self::Error> {
-        Self::try_from((raw.manager, raw.first_member, raw.member_count))
-    }
-}
-
-impl TryFrom<(MidiChannel, MidiChannel, MemberCount)> for MpeLayout {
-    type Error = MpeLayoutError;
-
-    /// The layout of `member_count` members from `first_member` up with
-    /// `manager` directly below the first (an MPE 1.1 lower zone, a Profile
-    /// zone) or on channel 16 directly above the last (an MPE 1.1 upper zone),
-    /// given as `(manager, first_member, member_count)`; any other placement is
-    /// refused.
-    fn try_from(
-        (manager, first_member, member_count): (MidiChannel, MidiChannel, MemberCount),
-    ) -> Result<Self, MpeLayoutError> {
-        let end = first_member.get() + member_count.get();
-        let below = manager.get() + 1 == first_member.get();
-        let above = manager.get() == MidiChannel::MAX.get() && manager.get() == end;
-        if end <= (MidiChannel::MAX.get() + 1) && (below || above) {
-            Ok(Self::unchecked(manager, first_member, member_count))
-        } else {
-            Err(MpeLayoutError)
-        }
-    }
+    zone: MpeZone,
+    members: MemberCount,
 }
 
 impl MpeLayout {
-    /// A layout its caller has placed as the `TryFrom` of a manager, first member and
-    /// member count requires.
-    pub const fn unchecked(
-        manager: MidiChannel,
-        first_member: MidiChannel,
-        member_count: MemberCount,
-    ) -> Self {
-        Self {
-            manager,
-            first_member,
-            member_count,
+    /// The layout of `zone` with `members` Member Channels.
+    #[must_use]
+    pub const fn new(zone: MpeZone, members: MemberCount) -> Self {
+        Self { zone, members }
+    }
+
+    /// Which zone it is.
+    #[inline]
+    #[must_use]
+    pub const fn zone(self) -> MpeZone {
+        self.zone
+    }
+
+    /// How many Member Channels the zone claims.
+    #[inline]
+    #[must_use]
+    pub const fn member_count(self) -> MemberCount {
+        self.members
+    }
+
+    /// The zone's Manager Channel. Zone-wide messages (bend, pressure) arrive here.
+    #[inline]
+    #[must_use]
+    pub const fn manager_channel(self) -> MidiChannel {
+        self.zone.manager_channel()
+    }
+
+    /// The lowest Member Channel: the first of [`member_channels`](Self::member_channels). A zone
+    /// has at least one member, so it always exists.
+    #[must_use]
+    pub const fn first_member(self) -> MidiChannel {
+        MidiChannel::masked(self.members().start)
+    }
+
+    /// The Member Channels, in ascending order.
+    pub fn member_channels(
+        self,
+    ) -> impl ExactSizeIterator<Item = MidiChannel> + DoubleEndedIterator + Clone {
+        self.members().map(MidiChannel::masked)
+    }
+
+    /// Whether `channel` is the zone's Manager Channel.
+    #[inline]
+    #[must_use]
+    pub fn is_manager_channel(self, channel: MidiChannel) -> bool {
+        channel == self.manager_channel()
+    }
+
+    /// Whether `channel` is one of the zone's Member Channels (never the Manager Channel).
+    #[must_use]
+    pub fn is_member_channel(self, channel: MidiChannel) -> bool {
+        self.members().contains(&channel.get())
+    }
+
+    /// Whether `channel` belongs to the zone in either role.
+    #[must_use]
+    pub fn contains(self, channel: MidiChannel) -> bool {
+        self.is_manager_channel(channel) || self.is_member_channel(channel)
+    }
+
+    /// Whether the two zones share a channel.
+    #[must_use]
+    pub fn overlaps(self, other: Self) -> bool {
+        self.member_channels()
+            .chain([self.manager_channel()])
+            .any(|channel| other.contains(channel))
+    }
+
+    /// The Member Channel numbers: the one place the channel arithmetic is written.
+    const fn members(self) -> Range<u8> {
+        let count = self.members.get();
+        match self.zone {
+            MpeZone::Lower => 1..count + 1,
+            MpeZone::Upper => MidiChannel::MAX.get() - count..MidiChannel::MAX.get(),
         }
-    }
-
-    /// The zone's manager channel. Zone-wide messages (bend, pressure) arrive
-    /// here.
-    #[inline]
-    #[must_use]
-    pub const fn manager_channel(&self) -> MidiChannel {
-        self.manager
-    }
-
-    /// How many member channels the zone claims.
-    #[inline]
-    #[must_use]
-    pub const fn member_count(&self) -> MemberCount {
-        self.member_count
-    }
-
-    /// The lowest member channel: the first of
-    /// [`member_channels`](Self::member_channels). A zone has at least one
-    /// member, so it always exists.
-    #[inline]
-    #[must_use]
-    pub const fn first_member(&self) -> MidiChannel {
-        self.first_member
-    }
-
-    /// The member channels, in ascending order.
-    pub fn member_channels(&self) -> impl Iterator<Item = MidiChannel> + Clone {
-        let first = self.first_member.get();
-        (first..first + self.member_count.get()).filter_map(MidiChannel::new)
-    }
-
-    /// Reports whether `channel` is the zone's manager.
-    #[inline]
-    #[must_use]
-    pub fn is_manager_channel(&self, channel: MidiChannel) -> bool {
-        channel == self.manager
-    }
-
-    /// Reports whether `channel` is one of the zone's member channels (never
-    /// the manager).
-    #[inline]
-    #[must_use]
-    pub fn is_member_channel(&self, channel: MidiChannel) -> bool {
-        (self.first_member.get()..self.first_member.get() + self.member_count.get())
-            .contains(&channel.get())
-    }
-
-    /// Reports whether `channel` belongs to the zone in either role.
-    #[inline]
-    #[must_use]
-    pub fn handles_channel(&self, channel: MidiChannel) -> bool {
-        let (lowest, end) = self.bounds();
-        (lowest..end).contains(&channel.get())
-    }
-
-    /// Whether the two layouts share a channel.
-    #[must_use]
-    pub fn overlaps(&self, other: &Self) -> bool {
-        let (lowest, end) = self.bounds();
-        let (other_lowest, other_end) = other.bounds();
-        lowest < other_end && other_lowest < end
-    }
-
-    /// The lowest channel the zone occupies and the number above its highest.
-    fn bounds(&self) -> (u8, u8) {
-        let lowest = self.manager.get().min(self.first_member.get());
-        (lowest, lowest + self.member_count.get() + 1)
     }
 }
 

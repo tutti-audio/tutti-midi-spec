@@ -58,6 +58,7 @@ pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
 pub use mpe::{
     ChannelResponse, ControllerSupport, MpeChannels, MpeExpression, MpeFeatures, MpeOverlapError,
     MpeZoneSet, MpeZoneSpan, PitchBendSupport, ProfileZone, ProfileZoneError, ProfileZones,
+    ProfileZonesError,
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
 pub use profile_details::ProfileDetails;

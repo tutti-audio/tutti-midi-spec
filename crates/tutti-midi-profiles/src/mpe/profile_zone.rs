@@ -1,7 +1,7 @@
 //! The zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled anywhere, the channels
 //! above it, and the zones of one Group.
 
-use tutti_midi_mpe::{MpeZonesError, PitchBendSensitivity};
+use tutti_midi_mpe::PitchBendSensitivity;
 use tutti_ump::{MidiChannel, U7};
 
 use crate::{ChannelResponse, MpeChannels, MpeFeatures, MpeZoneSet, MpeZoneSpan};
@@ -143,6 +143,18 @@ impl ProfileZone {
     }
 }
 
+/// A list of Profile zones that is not a [`ProfileZones`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum ProfileZonesError {
+    /// The list holds no zone.
+    #[error("no MPE Profile zone")]
+    Empty,
+    /// Two zones share a channel.
+    #[error("MPE Profile zones share a channel")]
+    Overlap,
+}
+
 /// The MIDI-CI MPE Profile zones of one Group: at least one, in order of
 /// Manager Channel, no two sharing a channel (M2-120 section 3.4). A Manager
 /// with at least one Member each fills the sixteen channels with at most
@@ -169,14 +181,14 @@ impl From<ProfileZones> for Vec<ProfileZone> {
 }
 
 impl TryFrom<Vec<ProfileZone>> for ProfileZones {
-    type Error = MpeZonesError;
+    type Error = ProfileZonesError;
 
     fn try_from(zones: Vec<ProfileZone>) -> Result<Self, Self::Error> {
         let mut zones = zones.into_iter();
-        let first = zones.next().ok_or(MpeZonesError::Empty)?;
+        let first = zones.next().ok_or(ProfileZonesError::Empty)?;
         zones
             .try_fold(Self::single(first), |set, zone| set.with(zone))
-            .ok_or(MpeZonesError::Overlap)
+            .ok_or(ProfileZonesError::Overlap)
     }
 }
 

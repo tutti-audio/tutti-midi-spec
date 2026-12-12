@@ -11,7 +11,7 @@ fn the_bend_ranges_are_set_independently() {
         MEMBER,
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.manager_channel()),
+        config.pitch_bend_range_for(config.layout().manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap())
     );
     assert_eq!(
@@ -32,7 +32,7 @@ fn the_bend_ranges_are_set_independently() {
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap())
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.manager_channel()),
+        config.pitch_bend_range_for(config.layout().manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(2).unwrap()),
         "manager range untouched"
     );
@@ -46,7 +46,7 @@ fn zones_default_to_rp053_ranges_per_role() {
     for z in [MpeZone::Lower, MpeZone::Upper] {
         let config = zone(z, 7);
         assert_eq!(
-            config.pitch_bend_range_for(config.manager_channel()),
+            config.pitch_bend_range_for(config.layout().manager_channel()),
             PitchBendSensitivity::from_semitones(U7::new(2).unwrap())
         );
         // Resolving by channel picks the right one for every member.
@@ -67,7 +67,10 @@ fn two_zones_may_not_share_a_member_channel() {
     for l in 1..=15u8 {
         for u in 1..=15u8 {
             let zones = Mpe11Zones::single(zone(MpeZone::Lower, l)).with(zone(MpeZone::Upper, u));
-            assert_eq!(zones.is_some(), l + u <= 14, "lower {l}, upper {u}");
+            assert_eq!(zones.is_ok(), l + u <= 14, "lower {l}, upper {u}");
+            if let Err(error) = zones {
+                assert_eq!(error, MpeZonesError::Overlap);
+            }
         }
     }
 }
@@ -287,11 +290,19 @@ fn a_set_has_one_zone_per_side() {
         assert_eq!(swapped.on(MpeZone::Upper), Some(&u));
         assert_eq!(swapped.zones().count(), 2);
     }
-    assert_eq!(both.with(zone(MpeZone::Lower, 12)), None, "12 + 3 > 14");
-    assert_eq!(both.with(zone(MpeZone::Upper, 12)), None, "3 + 12 > 14");
+    assert_eq!(
+        both.with(zone(MpeZone::Lower, 12)),
+        Err(MpeZonesError::Overlap),
+        "12 + 3 > 14"
+    );
+    assert_eq!(
+        both.with(zone(MpeZone::Upper, 12)),
+        Err(MpeZonesError::Overlap),
+        "3 + 12 > 14"
+    );
     assert_eq!(
         Mpe11Zones::single(l).with(zone(MpeZone::Lower, 9)),
-        Some(Mpe11Zones::single(zone(MpeZone::Lower, 9)))
+        Ok(Mpe11Zones::single(zone(MpeZone::Lower, 9)))
     );
 }
 
@@ -330,19 +341,17 @@ mod serde_tests {
 
     /// **An MPE setup survives being written and read back.**
     #[test]
-    fn an_mpe_mode_round_trips_through_a_real_format() {
+    fn a_set_of_zones_round_trips_through_a_real_format() {
         let lower = zone(MpeZone::Lower, 10);
         let upper = zone(MpeZone::Upper, 4);
-        for mode in [
-            MpeMode::Disabled,
-            MpeMode::Zones(Mpe11Zones::single(lower)),
-            MpeMode::Zones(Mpe11Zones::single(upper)),
-            MpeMode::Zones(Mpe11Zones::single(lower).with(upper).unwrap()),
-            MpeMode::SingleChannelRotation { channel: ch(3) },
+        for zones in [
+            Mpe11Zones::single(lower),
+            Mpe11Zones::single(upper),
+            Mpe11Zones::single(lower).with(upper).unwrap(),
         ] {
-            let json = serde_json::to_string(&mode).expect("serializes");
-            let back: MpeMode = serde_json::from_str(&json).expect("deserializes");
-            assert_eq!(back, mode, "round trip changed the mode: {json}");
+            let json = serde_json::to_string(&zones).expect("serializes");
+            let back: Mpe11Zones = serde_json::from_str(&json).expect("deserializes");
+            assert_eq!(back, zones, "round trip changed the zones: {json}");
         }
     }
 
@@ -393,4 +402,76 @@ mod serde_tests {
         assert!(serde_json::from_value::<Mpe11Zones>(twice).is_err());
         assert!(serde_json::from_value::<Mpe11Zones>(zones(&[])).is_err());
     }
+}
+
+/// A list of zones names why it is no set: none, two of one side, or a shared channel.
+#[test]
+fn a_list_of_zones_that_is_no_set_is_refused_by_name() {
+    let (l, u) = (zone(MpeZone::Lower, 8), zone(MpeZone::Upper, 7));
+    assert_eq!(Mpe11Zones::try_from(Vec::new()), Err(MpeZonesError::Empty));
+    assert_eq!(
+        Mpe11Zones::try_from(vec![l, zone(MpeZone::Lower, 2)]),
+        Err(MpeZonesError::SameSide(MpeZone::Lower))
+    );
+    assert_eq!(
+        Mpe11Zones::try_from(vec![u, zone(MpeZone::Upper, 2)]),
+        Err(MpeZonesError::SameSide(MpeZone::Upper))
+    );
+    assert_eq!(
+        Mpe11Zones::try_from(vec![l, u]),
+        Err(MpeZonesError::Overlap)
+    );
+    assert_eq!(
+        Mpe11Zones::try_from(vec![u, zone(MpeZone::Lower, 7)]),
+        Ok(Mpe11Zones::single(u).with(zone(MpeZone::Lower, 7)).unwrap())
+    );
+}
+
+/// Messages that turn a zone off come before the ones that configure, so a zone that takes
+/// channels never overlaps one that still holds them, and a receiver whose zones are not known is
+/// told both.
+/// Spec: m1-100/2.2.1
+#[test]
+fn the_messages_to_a_receiver_turn_zones_off_first() {
+    let group = MidiGroup::MIN;
+    let had = Mpe11Zones::single(zone(MpeZone::Lower, 8));
+    let want = Mpe11Zones::single(zone(MpeZone::Upper, 7));
+    let sent: Vec<Mcm> = Mpe11Zones::configuration(Some(had), Some(want), group)
+        .map(|ump| Mcm::try_from(&ump).unwrap())
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            Mcm::Disable {
+                zone: MpeZone::Lower
+            },
+            Mcm::Configure {
+                zone: MpeZone::Upper,
+                members: MemberCount::new(7).unwrap()
+            }
+        ]
+    );
+    // A receiver already as wanted is sent nothing, whatever the ranges.
+    let same = Mpe11Zones::single(ranged(MpeZone::Lower, 8, MEMBER, MANAGER));
+    assert_eq!(
+        Mpe11Zones::configuration(Some(had), Some(same), group).count(),
+        0
+    );
+    // An unknown receiver is told each zone, the ones that go off first.
+    let sent: Vec<Mcm> = Mpe11Zones::full_configuration(Some(want), group)
+        .map(|ump| Mcm::try_from(&ump).unwrap())
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            Mcm::Disable {
+                zone: MpeZone::Lower
+            },
+            Mcm::Configure {
+                zone: MpeZone::Upper,
+                members: MemberCount::new(7).unwrap()
+            }
+        ]
+    );
+    assert_eq!(Mpe11Zones::full_configuration(None, group).count(), 2);
 }

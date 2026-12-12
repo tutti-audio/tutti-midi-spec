@@ -1,5 +1,6 @@
 use super::*;
-use crate::{Mpe11Zone, testing::*};
+use crate::testing::*;
+use tutti_ump::U7;
 
 /// RP-053: a zone has 1 to 15 member channels (a count of 0 in an MCM disables
 /// the zone and is not a zone), so no `MemberCount` is outside that range.
@@ -13,24 +14,6 @@ fn a_zone_has_one_to_fifteen_members() {
             assert_eq!(zone(z, n).member_count().get(), n);
         }
     }
-    assert_eq!(
-        Mpe11Zone::lower(MemberCount::new(7).unwrap(), MANAGER, MEMBER),
-        Mpe11Zone::new(
-            MpeZone::Lower,
-            MemberCount::new(7).unwrap(),
-            MANAGER,
-            MEMBER
-        )
-    );
-    assert_eq!(
-        Mpe11Zone::upper(MemberCount::new(7).unwrap(), MANAGER, MEMBER),
-        Mpe11Zone::new(
-            MpeZone::Upper,
-            MemberCount::new(7).unwrap(),
-            MANAGER,
-            MEMBER
-        )
-    );
 }
 
 /// RP-053's channel layout for every zone shape: which channel is the manager,
@@ -50,7 +33,11 @@ fn zone_layout_places_manager_and_members_per_rp053() {
     for (z, n, manager, (first, last)) in cases {
         let config = zone(z, n);
         let label = format!("{z:?} x{n}");
-        assert_eq!(config.manager_channel(), ch(manager), "manager of {label}");
+        assert_eq!(
+            config.layout().manager_channel(),
+            ch(manager),
+            "manager of {label}"
+        );
         assert!(config.layout().is_manager_channel(ch(manager)), "{label}");
 
         let members: Vec<u8> = config
@@ -83,10 +70,75 @@ fn zone_layout_places_manager_and_members_per_rp053() {
                 "{label} ch {c}"
             );
             assert_eq!(
-                config.layout().handles_channel(ch(c)),
+                config.layout().contains(ch(c)),
                 is_member || c == manager,
                 "{label} ch {c}"
             );
         }
+    }
+}
+
+/// M1-100 section 2.2.1: a zone is its Manager Channel and the Member Channels beside it, from
+/// Channel 2 up for the Lower Zone and from Channel 15 down for the Upper one, and every count of
+/// 1 to 15 fits the sixteen channels.
+/// Spec: m1-100/2.2.1
+#[test]
+fn a_zone_occupies_its_end_of_the_sixteen_channels() {
+    for n in 1..=15u8 {
+        let count = MemberCount::new(n).unwrap();
+        let lower = MpeLayout::new(MpeZone::Lower, count);
+        assert_eq!(lower.manager_channel(), ch(0));
+        assert_eq!(
+            lower
+                .member_channels()
+                .map(MidiChannel::get)
+                .collect::<Vec<_>>(),
+            (1..=n).collect::<Vec<_>>()
+        );
+        let upper = MpeLayout::new(MpeZone::Upper, count);
+        assert_eq!(upper.manager_channel(), ch(15));
+        assert_eq!(
+            upper
+                .member_channels()
+                .map(MidiChannel::get)
+                .collect::<Vec<_>>(),
+            (15 - n..=14).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (lower.zone(), upper.zone()),
+            (MpeZone::Lower, MpeZone::Upper)
+        );
+        for layout in [lower, upper] {
+            assert_eq!(layout.member_count(), count);
+            assert_eq!(layout.member_channels().len(), usize::from(n));
+            assert_eq!(layout.member_channels().next(), Some(layout.first_member()));
+            assert!(!layout.is_member_channel(layout.manager_channel()));
+        }
+    }
+}
+
+/// Two zones overlap exactly when a channel is in both, where the Lower Zone is Channels 1 to n + 1
+/// and the Upper Zone Channels 16 - m to 16 (M1-100 section 2.2.1: the Manager Channel of one
+/// zone may be a Member Channel of the other).
+/// Spec: m1-100/2.2.1
+#[test]
+fn two_zones_overlap_when_they_share_a_channel() {
+    for l in 1..=15u8 {
+        for u in 1..=15u8 {
+            let lower = MpeLayout::new(MpeZone::Lower, MemberCount::new(l).unwrap());
+            let upper = MpeLayout::new(MpeZone::Upper, MemberCount::new(u).unwrap());
+            let share = (0..=l).any(|c| c >= 15 - u);
+            assert_eq!(lower.overlaps(upper), share, "lower {l}, upper {u}");
+            assert_eq!(upper.overlaps(lower), share, "lower {l}, upper {u}");
+            assert!(lower.overlaps(lower) && upper.overlaps(upper));
+        }
+    }
+}
+
+/// A member count is the data an MPE Configuration Message carries.
+#[test]
+fn a_member_count_is_a_seven_bit_data_value() {
+    for n in 1..=15u8 {
+        assert_eq!(U7::from(MemberCount::new(n).unwrap()).get(), n);
     }
 }
