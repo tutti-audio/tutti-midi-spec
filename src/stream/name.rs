@@ -2,7 +2,6 @@
 //! Function Block Name, held without allocating.
 
 use alloc::borrow::{Cow, ToOwned};
-use alloc::format;
 use alloc::string::String;
 use core::fmt;
 use core::str::FromStr;
@@ -244,13 +243,14 @@ impl ProductInstanceId {
     /// feature) and declares the stored one next time, making one only when
     /// there is none stored.
     #[must_use]
-    #[allow(
-        clippy::missing_panics_doc,
-        reason = "32 lowercase hex digits are printable ASCII and within 42 bytes"
-    )]
     pub fn from_random(random: [u8; 16]) -> Self {
-        Self::new(&format!("{:032x}", u128::from_be_bytes(random)))
-            .expect("32 hex digits are printable ASCII and at most 42 bytes")
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut digits = [0u8; 32];
+        for (pair, byte) in digits.as_chunks_mut::<2>().0.iter_mut().zip(random) {
+            *pair = [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 0xF)]];
+        }
+        // 32 hex digits are printable ASCII within 42 bytes, so this is never the fallback.
+        Self::from_bytes(&digits).unwrap_or(Self(BoundedText::default()))
     }
 
     /// The Id a Stream message's `bytes` hold, or `None` for bytes that are

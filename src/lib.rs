@@ -12,10 +12,10 @@
 //! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
 //! versions always agree. `alloc` is required by `unicode-normalization`, which a [`stream::Name`]
 //! needs for NFC (M2-104 section 1.8). The crate's own allocations are
-//! [`sysex::Sysex7Assembler::boxed`], [`stream::ProductInstanceId::from_random`], the
-//! `String` conversions of a [`stream::Name`] and a [`stream::Name`]'s text that is
-//! not in NFC yet; everything else, the codec, the parsers and the assemblers
-//! included, allocates nothing.
+//! [`sysex::Sysex7Assembler::boxed`], the `String` conversions of a [`stream::Name`] and
+//! of a [`stream::ProductInstanceId`], and a [`stream::Name`]'s text that is not in NFC
+//! yet; everything else, the codec, the parsers and the assemblers included, allocates
+//! nothing.
 //!
 //! # Features
 //!

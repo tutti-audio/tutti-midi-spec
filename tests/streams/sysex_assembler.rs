@@ -349,7 +349,7 @@ fn the_longest_message_fits_without_allocating() {
             for p in chunk {
                 if let Step::Complete(r) = asm.push(*p) {
                     done += 1;
-                    assert_eq!(r.len(), LONGEST);
+                    assert_eq!(r.range().len(), LONGEST);
                 }
             }
         }
@@ -469,8 +469,7 @@ fn a_completed_message_is_a_sysex_message() {
         if let Step::Complete(r) = asm.push(p) {
             let message = asm.message(r);
             assert_eq!(message.payload().bytes(), body.as_slice());
-            assert_eq!(r.len(), body.len() + 2);
-            assert!(!r.is_empty());
+            assert_eq!(r.range().len(), body.len() + 2);
         }
     }
 }

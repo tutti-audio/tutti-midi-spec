@@ -62,16 +62,6 @@ impl Midi1Bytes {
     pub const fn padded(self) -> [u8; 3] {
         self.bytes
     }
-
-    /// How many bytes the message has, 1 to 3.
-    #[must_use]
-    #[allow(
-        clippy::len_without_is_empty,
-        reason = "a message has at least its status byte"
-    )]
-    pub const fn len(self) -> usize {
-        self.len as usize
-    }
 }
 
 impl Voice1 {

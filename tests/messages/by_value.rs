@@ -15,6 +15,5 @@ fn a_message_is_a_plain_value() {
 #[test]
 fn a_message_is_at_most_three_packets() {
     let size = core::mem::size_of::<Message>();
-    eprintln!("size_of::<Message>() = {size}");
     assert!(size <= 3 * core::mem::size_of::<Ump>(), "{size} bytes");
 }

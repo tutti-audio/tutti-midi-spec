@@ -367,19 +367,6 @@ impl Sysex7Ref {
     pub const fn range(self) -> core::ops::Range<usize> {
         self.start..self.start + self.len
     }
-
-    /// The message's length in bytes, delimiters included.
-    #[must_use]
-    pub const fn len(self) -> usize {
-        self.len
-    }
-
-    /// Whether the range is empty: never, for a message the assembler made
-    /// holds at least its two delimiters.
-    #[must_use]
-    pub const fn is_empty(self) -> bool {
-        self.len == 0
-    }
 }
 
 /// A multi-packet message in lane `lane`: its bytes so far, `0xF0` first, are

@@ -113,9 +113,12 @@ fn the_wire_bytes_are_the_spec_tables() {
 #[test]
 fn padded_bytes_are_zero_after_the_message() {
     let program = Voice1::ProgramChange(U7::new(9).unwrap()).bytes(MidiChannel::new(2).unwrap());
-    assert_eq!((program.padded(), program.len()), ([0xC2, 9, 0], 2));
+    assert_eq!(
+        (program.padded(), program.as_slice().len()),
+        ([0xC2, 9, 0], 2)
+    );
     let clock = System::TimingClock.bytes();
-    assert_eq!((clock.padded(), clock.len()), ([0xF8, 0, 0], 1));
+    assert_eq!((clock.padded(), clock.as_slice().len()), ([0xF8, 0, 0], 1));
 }
 
 /// M2-104 Appendix D: Bank Select MSB is CC 0 and LSB is CC 32.
