@@ -43,20 +43,6 @@ jobs:
         env:
           RUSTDOCFLAGS: --cfg docsrs -D warnings
 
-  # The declared `rust-version` is the lowest toolchain the crate builds with; `rust-toolchain.toml`
-  # pins a newer one, so this job installs the declared one and overrides the file.
-  msrv:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          rustup toolchain install "$msrv" --profile minimal
-          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
-      - run: cargo build --all-features --locked
-      - run: cargo build --no-default-features --locked
-      - run: cargo test --all-features --locked --no-run
-
   # Each dependency's declared lower bound is a version that builds: resolve every direct
   # dependency to its minimum and check all targets.
   min-versions:
@@ -128,13 +114,12 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [check, docsrs, msrv, min-versions, fuzz, big-endian, package, deny]
+    needs: [check, docsrs, min-versions, fuzz, big-endian, package, deny]
     runs-on: ubuntu-latest
     steps:
       - run: |
           test "${{ needs.check.result }}" = success
           test "${{ needs.docsrs.result }}" = success
-          test "${{ needs.msrv.result }}" = success
           test "${{ needs.min-versions.result }}" = success
           test "${{ needs.fuzz.result }}" = success
           test "${{ needs.big-endian.result }}" = success

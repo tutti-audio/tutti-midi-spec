@@ -25,7 +25,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 
 ## Minimum Rust version
 
-Rust 1.88, built and tested by the `msrv` CI job. `rust-toolchain.toml` pins a newer toolchain for development. Raising it is a minor release.
+Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
 
 ## License
 
