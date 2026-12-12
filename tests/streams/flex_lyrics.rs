@@ -4,6 +4,7 @@
 //! paragraph, and an all-zero Complete packet is a melisma. Both texts share
 //! the Flex text format, so each property is checked for both.
 
+use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
     FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, LyricKind, Syllable, SyllableBody,
@@ -26,7 +27,7 @@ fn syllable(text: &str) -> Syllable {
         other => panic!("{other:?} is no syllable end"),
     };
     Syllable {
-        body: SyllableBody::try_from(body).unwrap(),
+        body: SyllableBody::from_str(body).unwrap(),
         end,
     }
 }
@@ -199,28 +200,28 @@ fn an_all_zero_complete_packet_is_a_melisma() {
 #[test]
 fn a_message_holds_one_syllable() {
     for good in ["hel", "sixty-four", "hel-", "-", ""] {
-        assert!(SyllableBody::try_from(good).is_ok(), "{good:?}");
+        assert!(SyllableBody::from_str(good).is_ok(), "{good:?}");
     }
     for bad in ["hello world", " la", "la ", "a\rb", "a\nb", "\n"] {
         assert_eq!(
-            SyllableBody::try_from(bad).err(),
+            SyllableBody::from_str(bad).err(),
             Some(SyllableError::Separator),
             "{bad:?}"
         );
     }
     assert_eq!(
-        SyllableBody::try_from("a\0").err(),
+        SyllableBody::from_str("a\0").err(),
         Some(SyllableError::Text(BoundedTextError::Nul))
     );
     assert_eq!(
-        SyllableBody::try_from(&*"x".repeat(383)).err(),
+        SyllableBody::from_str(&*"x".repeat(383)).err(),
         Some(SyllableError::Text(BoundedTextError::TooLong {
             max: FLEX_TEXT_MAX_LEN - 2
         }))
     );
     // The longest syllable with the longest end still fits 32 packets.
     let longest = Syllable {
-        body: SyllableBody::try_from(&*"x".repeat(382)).unwrap(),
+        body: SyllableBody::from_str(&*"x".repeat(382)).unwrap(),
         end: SyllableEnd::Paragraph,
     };
     for kind in KINDS {
@@ -234,7 +235,7 @@ fn a_message_holds_one_syllable() {
         (SyllableEnd::Paragraph, "la\r\n"),
     ] {
         let la = Syllable {
-            body: SyllableBody::try_from("la").unwrap(),
+            body: SyllableBody::from_str("la").unwrap(),
             end,
         };
         for kind in KINDS {

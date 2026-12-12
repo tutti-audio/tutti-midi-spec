@@ -89,7 +89,7 @@ pub struct FlexText<'a> {
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();
-/// let text = BoundedText::try_from("thirty-one bytes of text, in all").unwrap();
+/// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
 /// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// let mut done = None;
 /// for ump in packets {
@@ -332,7 +332,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
             Some(lane) => &self.pool.lane(lane)[..len],
         };
         match core::str::from_utf8(bytes) {
-            Ok(text) if BoundedText::<0, FLEX_TEXT_MAX_LEN>::try_from(text).is_ok() => {
+            Ok(text) if text.parse::<BoundedText<0, FLEX_TEXT_MAX_LEN>>().is_ok() => {
                 Step::Complete(FlexText {
                     group,
                     address,

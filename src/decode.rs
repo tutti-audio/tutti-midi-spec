@@ -65,15 +65,6 @@ impl Ump {
     }
 }
 
-/// [`Ump::decode`], so a packet reads as `Message::try_from(ump)`.
-impl TryFrom<Ump> for Message {
-    type Error = Unknown;
-
-    fn try_from(ump: Ump) -> Result<Self, Unknown> {
-        ump.decode()
-    }
-}
-
 // The decoder reads the header of a type it already matched, so the Group and
 // Channel fields are there: masked, as `Ump::group` and `Ump::address` read them.
 fn group(w0: u32) -> MidiGroup {

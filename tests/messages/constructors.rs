@@ -254,7 +254,6 @@ fn a_constructed_message_decodes_back_to_itself() {
         ),
         Message::Midi2(ch.into(), Voice2::PitchBend(BendValue::new(u32::MAX))),
     ] {
-        assert_eq!(Message::try_from(Ump::from(m)), Ok(m));
         assert_eq!(Ump::from(m).decode(), Ok(m));
     }
 }

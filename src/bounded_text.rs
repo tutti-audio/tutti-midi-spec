@@ -2,6 +2,7 @@
 
 use core::fmt;
 use core::hash::{Hash, Hasher};
+use core::str::FromStr;
 
 /// Why a string is not a [`BoundedText`]. Lengths are in bytes, not characters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -43,13 +44,13 @@ pub enum BoundedTextError {
 /// type Name = BoundedText<1, 8>;
 ///
 /// assert_eq!(Name::new("Rosa").unwrap().as_str(), "Rosa");
-/// assert_eq!(Name::try_from(""), Err(BoundedTextError::TooShort { min: 1 }));
-/// assert_eq!(Name::try_from("123456789"), Err(BoundedTextError::TooLong { max: 8 }));
+/// assert_eq!("".parse::<Name>(), Err(BoundedTextError::TooShort { min: 1 }));
+/// assert_eq!("123456789".parse::<Name>(), Err(BoundedTextError::TooLong { max: 8 }));
 /// // "é" is two bytes, so four of them are eight and five are ten.
 /// assert!(Name::new("éééé").is_some());
 /// assert!(Name::new("ééééé").is_none());
 /// // A leading byte order mark is refused; U+FEFF inside the text is kept.
-/// assert_eq!(Name::try_from("\u{FEFF}a"), Err(BoundedTextError::Bom));
+/// assert_eq!("\u{FEFF}a".parse::<Name>(), Err(BoundedTextError::Bom));
 /// assert!(Name::new("a\u{FEFF}b").is_some());
 /// ```
 ///
@@ -167,11 +168,11 @@ impl<const MAX: usize> Default for BoundedText<0, MAX> {
     }
 }
 
-impl<const MIN: usize, const MAX: usize> TryFrom<&str> for BoundedText<MIN, MAX> {
-    type Error = BoundedTextError;
+impl<const MIN: usize, const MAX: usize> FromStr for BoundedText<MIN, MAX> {
+    type Err = BoundedTextError;
 
     /// Agrees with [`BoundedText::new`], and says why a string is refused.
-    fn try_from(text: &str) -> Result<Self, BoundedTextError> {
+    fn from_str(text: &str) -> Result<Self, BoundedTextError> {
         Self::check(text)
     }
 }
@@ -226,7 +227,7 @@ impl<'de, const MIN: usize, const MAX: usize> serde::Deserialize<'de> for Bounde
             }
 
             fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Self::Value, E> {
-                BoundedText::try_from(text).map_err(E::custom)
+                text.parse::<BoundedText<MIN, MAX>>().map_err(E::custom)
             }
         }
 
@@ -256,16 +257,16 @@ mod tests {
             "\0",
         ];
         for case in cases {
-            assert_eq!(Name::new(case), Name::try_from(case).ok(), "{case:?}");
-            assert_eq!(Name::new(case).is_none(), Name::try_from(case).is_err());
+            assert_eq!(Name::new(case), case.parse::<Name>().ok(), "{case:?}");
+            assert_eq!(Name::new(case).is_none(), case.parse::<Name>().is_err());
         }
-        assert_eq!(Name::try_from("a\0b"), Err(BoundedTextError::Nul));
+        assert_eq!("a\0b".parse::<Name>(), Err(BoundedTextError::Nul));
     }
 
     #[test]
     fn a_leading_byte_order_mark_is_refused_and_one_inside_is_kept() {
-        assert_eq!(Name::try_from("\u{FEFF}"), Err(BoundedTextError::Bom));
-        assert_eq!(Name::try_from("\u{FEFF}ab"), Err(BoundedTextError::Bom));
+        assert_eq!("\u{FEFF}".parse::<Name>(), Err(BoundedTextError::Bom));
+        assert_eq!("\u{FEFF}ab".parse::<Name>(), Err(BoundedTextError::Bom));
         assert_eq!(Name::new("\u{FEFF}ab"), None);
         assert_eq!(Name::new("a\u{FEFF}b").unwrap().as_str(), "a\u{FEFF}b");
         assert_eq!(Name::new("ab\u{FEFF}").unwrap().as_str(), "ab\u{FEFF}");
@@ -277,7 +278,7 @@ mod tests {
     #[test]
     fn empty_is_refused_under_min_and_kept_at_zero_min() {
         assert_eq!(
-            Name::try_from(""),
+            "".parse::<Name>(),
             Err(BoundedTextError::TooShort { min: 1 })
         );
         assert_eq!(BoundedText::<0, 8>::new("").unwrap().as_str(), "");
@@ -288,7 +289,7 @@ mod tests {
     fn exactly_max_bytes_fits_and_one_more_is_too_long() {
         assert_eq!(Name::new("12345678").unwrap().as_str(), "12345678");
         assert_eq!(
-            Name::try_from("123456789"),
+            "123456789".parse::<Name>(),
             Err(BoundedTextError::TooLong { max: 8 })
         );
     }
@@ -299,7 +300,7 @@ mod tests {
     fn a_multibyte_char_straddling_max_is_refused_not_split() {
         // Seven ASCII bytes plus "é" (two bytes) is nine: the "é" straddles 8.
         assert_eq!(
-            Name::try_from("1234567é"),
+            "1234567é".parse::<Name>(),
             Err(BoundedTextError::TooLong { max: 8 })
         );
         assert_eq!(Name::new("123456é").unwrap().as_str(), "123456é");
@@ -307,8 +308,8 @@ mod tests {
 
     #[test]
     fn an_interior_nul_is_refused() {
-        assert_eq!(Name::try_from("a\0b"), Err(BoundedTextError::Nul));
-        assert_eq!(Name::try_from("\0"), Err(BoundedTextError::Nul));
+        assert_eq!("a\0b".parse::<Name>(), Err(BoundedTextError::Nul));
+        assert_eq!("\0".parse::<Name>(), Err(BoundedTextError::Nul));
     }
 
     #[test]

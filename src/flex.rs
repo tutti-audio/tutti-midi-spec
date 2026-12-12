@@ -56,8 +56,8 @@ pub enum EntryError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Entry(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 
-impl TryFrom<&str> for Entry {
-    type Error = EntryError;
+impl core::str::FromStr for Entry {
+    type Err = EntryError;
 
     /// The entry `entry`.
     ///
@@ -66,14 +66,14 @@ impl TryFrom<&str> for Entry {
     /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
     /// for a comma; otherwise [`EntryError::Text`], for a NUL, a leading byte
     /// order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
-    fn try_from(entry: &str) -> Result<Self, EntryError> {
+    fn from_str(entry: &str) -> Result<Self, EntryError> {
         if entry.is_empty() {
             return Err(EntryError::Empty);
         }
         if entry.contains(',') {
             return Err(EntryError::Comma);
         }
-        Ok(BoundedText::try_from(entry).map(Self)?)
+        Ok(entry.parse().map(Self)?)
     }
 }
 
@@ -93,7 +93,7 @@ impl Entry {
     /// ```
     /// use tutti_ump::flex::Entry;
     ///
-    /// let entries = ["John Lennon", "Paul McCartney"].map(|e| Entry::try_from(e).unwrap());
+    /// let entries = ["John Lennon", "Paul McCartney"].map(|e| e.parse::<Entry>().unwrap());
     /// let composers = Entry::join(&entries).unwrap();
     /// assert_eq!(composers.as_str(), "John Lennon, Paul McCartney");
     /// ```
@@ -115,7 +115,7 @@ impl Entry {
         }
         core::str::from_utf8(&bytes[..len])
             .expect("whole strs are UTF-8")
-            .try_into()
+            .parse()
     }
 }
 
@@ -159,9 +159,7 @@ impl core::str::FromStr for Iso8601Date {
         if !is_date_with_optional_time(text) {
             return Err(Iso8601DateError);
         }
-        BoundedText::try_from(text)
-            .map(Self)
-            .map_err(|_| Iso8601DateError)
+        text.parse().map(Self).map_err(|_| Iso8601DateError)
     }
 }
 
@@ -264,8 +262,8 @@ pub enum SyllableError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SyllableBody(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 
-impl TryFrom<&str> for SyllableBody {
-    type Error = SyllableError;
+impl core::str::FromStr for SyllableBody {
+    type Err = SyllableError;
 
     /// The syllable `body`.
     ///
@@ -274,7 +272,7 @@ impl TryFrom<&str> for SyllableBody {
     /// [`SyllableError::Separator`] for a space, carriage return or line
     /// feed; otherwise [`SyllableError::Text`], for a NUL or a body past
     /// [`FLEX_TEXT_MAX_LEN`] bytes less the two of the longest end.
-    fn try_from(body: &str) -> Result<Self, SyllableError> {
+    fn from_str(body: &str) -> Result<Self, SyllableError> {
         if body.contains([' ', '\r', '\n']) {
             return Err(SyllableError::Separator);
         }
@@ -284,7 +282,7 @@ impl TryFrom<&str> for SyllableBody {
             }
             .into());
         }
-        Ok(BoundedText::try_from(body).map(Self)?)
+        Ok(body.parse().map(Self)?)
     }
 }
 
@@ -411,7 +409,7 @@ pub fn flex_recording_date_packets(
 /// use tutti_ump::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup};
 /// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
 ///
-/// let text = BoundedText::try_from("thirteen byte").unwrap();
+/// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
 /// let mut packets =
 ///     flex_text_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// assert_eq!(packets.len(), 2);

@@ -158,7 +158,7 @@ fn the_text_types_convert_display_and_parse() {
     let name: EndpointName = "Keystep".parse().unwrap();
     assert_eq!(name.to_string(), "Keystep");
     assert_eq!(name.as_ref() as &str, "Keystep");
-    assert_eq!(BlockName::try_from("Keys").unwrap().as_str(), "Keys");
+    assert_eq!("Keys".parse::<BlockName>().unwrap().as_str(), "Keys");
     let id: ProductInstanceId = "SN-0001".parse().unwrap();
     assert_eq!(
         (id.to_string(), id.as_ref() as &str),

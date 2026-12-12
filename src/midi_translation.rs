@@ -64,7 +64,7 @@ impl ExtremeValues {
     /// `downscaled`, the 7-bit downscaling of `source` (`source_bits` wide), with
     /// this mode's extremes applied.
     #[must_use]
-    pub fn seven(self, downscaled: U7, source: u32, source_bits: u32) -> U7 {
+    fn seven(self, downscaled: U7, source: u32, source_bits: u32) -> U7 {
         match self {
             Self::Scaled => downscaled,
             Self::Avoided => {
@@ -99,7 +99,7 @@ impl ExtremeValues {
     /// `downscaled`, the 14-bit downscaling of the 32-bit `source`, with this
     /// mode's extremes applied.
     #[must_use]
-    pub fn fourteen(self, downscaled: U14, source: u32) -> U14 {
+    fn fourteen(self, downscaled: U14, source: u32) -> U14 {
         match self {
             Self::Scaled => downscaled,
             Self::Avoided => U14::masked(avoid(u32::from(downscaled.get()), source, 32, 14) as u16),

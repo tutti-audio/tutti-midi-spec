@@ -87,7 +87,7 @@ impl<const N: usize> Name<N> {
     /// The composed text as a name. NFC leaves a leading U+FEFF where it is,
     /// so `BoundedText` refuses it on the composed text as on the given one.
     fn held(text: &str) -> Result<Self, BoundedTextError> {
-        BoundedText::try_from(text).map(Self)
+        text.parse().map(Self)
     }
 
     /// The name, composed to NFC, or why the text is not one.
@@ -159,14 +159,6 @@ impl<const N: usize> AsRef<str> for Name<N> {
     }
 }
 
-impl<const N: usize> TryFrom<&str> for Name<N> {
-    type Error = BoundedTextError;
-
-    fn try_from(text: &str) -> Result<Self, BoundedTextError> {
-        Self::parse(text)
-    }
-}
-
 impl<const N: usize> TryFrom<String> for Name<N> {
     type Error = BoundedTextError;
 
@@ -231,7 +223,7 @@ impl ProductInstanceId {
         if !text.bytes().all(|b| (32..=126).contains(&b)) {
             return Err(InstanceIdError::NotPrintableAscii);
         }
-        Ok(BoundedText::try_from(text).map(Self)?)
+        Ok(text.parse().map(Self)?)
     }
 
     /// An Id for a Device that has no serial number to give (§7.1.5 "should
@@ -276,14 +268,6 @@ impl fmt::Display for ProductInstanceId {
 impl AsRef<str> for ProductInstanceId {
     fn as_ref(&self) -> &str {
         self.as_str()
-    }
-}
-
-impl TryFrom<&str> for ProductInstanceId {
-    type Error = InstanceIdError;
-
-    fn try_from(text: &str) -> Result<Self, InstanceIdError> {
-        Self::parse(text)
     }
 }
 

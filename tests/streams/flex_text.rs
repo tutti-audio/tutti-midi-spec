@@ -2,6 +2,7 @@
 //! else Start, Continue, End, the last padded with zeros), and what each
 //! entry point holds a message to.
 
+use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
     Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, Iso8601Date, LyricKind,
@@ -15,7 +16,7 @@ use tutti_ump::{
 type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;
 
 fn text(s: &str) -> FlexText {
-    FlexText::try_from(s).unwrap()
+    FlexText::from_str(s).unwrap()
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
@@ -97,7 +98,7 @@ fn the_length_is_exact() {
 #[test]
 fn a_nul_is_refused() {
     assert_eq!(
-        FlexText::try_from("a\0b").err(),
+        FlexText::from_str("a\0b").err(),
         Some(BoundedTextError::Nul)
     );
 }
@@ -108,11 +109,11 @@ fn a_nul_is_refused() {
 #[test]
 fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
     assert_eq!(
-        FlexText::try_from("\u{FEFF}a").err(),
+        FlexText::from_str("\u{FEFF}a").err(),
         Some(BoundedTextError::Bom)
     );
-    assert!(FlexText::try_from("a\u{FEFF}b").is_ok());
-    assert!(Entry::try_from("\u{FEFF}a").is_err());
+    assert!(FlexText::from_str("a\u{FEFF}b").is_ok());
+    assert!(Entry::from_str("\u{FEFF}a").is_err());
 }
 
 /// A Flex Data message has at most 32 packets: a Start, 30 Continue and an
@@ -125,7 +126,7 @@ fn a_message_has_at_most_32_packets() {
     let umps = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
     assert_eq!(umps.len(), 32);
     assert_eq!(
-        FlexText::try_from(&*format!("{longest}x")).err(),
+        FlexText::from_str(&*format!("{longest}x")).err(),
         Some(BoundedTextError::TooLong {
             max: FLEX_TEXT_MAX_LEN
         })
@@ -179,7 +180,7 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
     let s = "2026-11-15T10:30:00+09:00";
     let group = MidiGroup::new(5).unwrap();
     let syllable = Syllable {
-        body: SyllableBody::try_from(s).unwrap(),
+        body: SyllableBody::from_str(s).unwrap(),
         end: SyllableEnd::None,
     };
     let date = s.parse::<Iso8601Date>().unwrap();
@@ -263,7 +264,7 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     let list = |entries: &[&str]| {
         let entries: Vec<Entry> = entries
             .iter()
-            .map(|e| Entry::try_from(*e).unwrap())
+            .map(|e| Entry::from_str(*e).unwrap())
             .collect();
         Entry::join(&entries)
     };
@@ -274,11 +275,11 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     assert_eq!(list(&["Solo"]).unwrap().as_str(), "Solo");
     assert_eq!(list(&[]).unwrap().as_str(), "");
     assert_eq!(
-        Entry::try_from("Lennon, John").err(),
+        Entry::from_str("Lennon, John").err(),
         Some(EntryError::Comma)
     );
     // An empty entry would leave two separators in a row.
-    assert_eq!(Entry::try_from("").err(), Some(EntryError::Empty));
+    assert_eq!(Entry::from_str("").err(), Some(EntryError::Empty));
     // A list past the longest text is refused.
     let long = "x".repeat(200);
     assert_eq!(
