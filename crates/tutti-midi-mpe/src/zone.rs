@@ -9,9 +9,7 @@
 //! zone's master is `0` and the upper zone's is `15`.
 
 use alloc::vec::Vec;
-use tutti_ump::{
-    Address, ControlValue, Message, MidiChannel, MidiGroup, RegisteredData, Rpn, U7, Ump, Voice2,
-};
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, RegisteredData, Rpn, U7, Ump, Voice2};
 use tutti_units::Unit;
 
 use crate::{ChannelResponse, MpeChannels, MpeZoneSpan, PitchBendSensitivity};
@@ -159,7 +157,7 @@ impl Mcm {
             },
             Voice2::Registered {
                 controller: Rpn::MPE_CONFIGURATION,
-                value: msb_value(U7::masked(members)),
+                value: RegisteredData::new(U7::masked(members), U7::MIN).into(),
             },
         )
         .into()
@@ -758,13 +756,6 @@ pub enum MpeMode {
         /// The one channel every note is sent on.
         channel: MidiChannel,
     },
-}
-
-/// The 32-bit value that carries `msb` in its top 7 bits and zero below: the form of an MPE
-/// Configuration Message's member count (M2-104 sections 7.4.6.1 and 7.4.7.1). `tutti-ump` has
-/// the word of a [`RegisteredData`] but no conversion to a [`ControlValue`].
-fn msb_value(msb: U7) -> ControlValue {
-    ControlValue::new(RegisteredData::new(msb, U7::MIN).to_word())
 }
 
 #[cfg(test)]

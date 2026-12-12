@@ -1,6 +1,6 @@
 //! The addresses of a Registered and an Assignable Parameter Number.
 
-use crate::{U7, U14};
+use crate::{ControlValue, U7, U14};
 
 /// The address of a Registered Controller (RPN): a 7-bit bank and a 7-bit
 /// index (M2-104 section 7.4.7): what a
@@ -245,6 +245,28 @@ impl RegisteredData {
     }
 }
 
+/// The data of a Registered Controller as the 32-bit value of its message
+/// (M2-104 section 7.4.7.1): the fields in the top 14 bits, [`to_word`](RegisteredData::to_word).
+///
+/// A controller whose data is the MSB alone (Coarse Tuning, Tuning Program
+/// Change, Tuning Bank Select, the MPE member count) is `RegisteredData::new(msb,
+/// U7::MIN)`: the spec has the MSB "in the most significant 7 bits" and the
+/// bits below "undefined and shall be ignored", which a sender writes as zeros.
+///
+/// ```
+/// use tutti_ump::{ControlValue, RegisteredData, U7};
+///
+/// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.
+/// let coarse = RegisteredData::new(U7::new(0x40).unwrap(), U7::MIN);
+/// assert_eq!(ControlValue::from(coarse), ControlValue::CENTER);
+/// ```
+impl From<RegisteredData> for ControlValue {
+    #[inline]
+    fn from(data: RegisteredData) -> Self {
+        Self::new(data.to_word())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,5 +331,26 @@ mod tests {
             0x2001 << 18
         );
         assert_eq!(RegisteredData::from_word(0x0003_FFFF).to_word(), 0);
+    }
+
+    /// The MSB sits in the top 7 bits and the LSB in the 7 below, the rest zero.
+    /// Spec: m2-104/7.4.7.1#2
+    #[test]
+    fn registered_data_is_a_control_value_in_the_top_fourteen_bits() {
+        let u7 = |v| U7::new(v).unwrap();
+        // Pitch Bend Range of 12 semitones: "HCUs in the most significant 7 bits".
+        assert_eq!(
+            ControlValue::from(RegisteredData::new(u7(12), U7::MIN)).get(),
+            0x1800_0000
+        );
+        // Then cents in the next 7 bits.
+        assert_eq!(
+            ControlValue::from(RegisteredData::new(u7(0), u7(1))).get(),
+            0x0004_0000
+        );
+        assert_eq!(
+            ControlValue::from(RegisteredData::new(U7::MAX, U7::MAX)).get(),
+            0xFFFC_0000
+        );
     }
 }
