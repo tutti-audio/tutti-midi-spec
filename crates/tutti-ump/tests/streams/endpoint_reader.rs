@@ -23,16 +23,6 @@ fn feed_words(reader: &mut EndpointReader, words: [u32; 4]) -> Option<Heard> {
     reader.push(stream(words))
 }
 
-fn everything() -> DiscoveryFilter {
-    DiscoveryFilter {
-        endpoint_info: true,
-        device_identity: true,
-        endpoint_name: true,
-        product_instance_id: true,
-        stream_configuration: true,
-    }
-}
-
 /// What a peer answers to a Discovery of everything.
 fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
     let all = Stream::FunctionBlockDiscovery {
@@ -44,7 +34,7 @@ fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
     };
     let asked = Stream::EndpointDiscovery {
         version: UmpVersion::V1_1,
-        filter: everything(),
+        filter: DiscoveryFilter::ALL,
     };
     let mut packets: Vec<Ump> = endpoint.respond(asked).into_iter().collect();
     packets.extend(endpoint.respond(all));

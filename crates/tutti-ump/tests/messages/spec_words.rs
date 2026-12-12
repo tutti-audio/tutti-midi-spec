@@ -754,6 +754,34 @@ fn stream_endpoint_messages() {
     pin([0xF021_0000, 0, 0, 0], s(Stream::EndOfClip));
 }
 
+/// The named all-bits and MIDI 1.0 values are the spec's words.
+/// Spec: m2-104/msg/f/0, m2-104/msg/f/5, m2-104/msg/f/10
+#[test]
+fn stream_named_values_are_the_specs_words() {
+    let s = Message::Stream;
+    // Endpoint Discovery: the five filter bits `e d n i s` are word 2 bits 4-0.
+    pin(
+        [0xF000_0101, 0x0000_001F, 0, 0],
+        s(Stream::EndpointDiscovery {
+            version: UmpVersion::V1_1,
+            filter: DiscoveryFilter::ALL,
+        }),
+    );
+    // Function Block Discovery of every block: `i` bit 0, `n` bit 1.
+    pin(
+        [0xF010_FF03, 0, 0, 0],
+        s(Stream::FunctionBlockDiscovery {
+            block: BlockSelect::All.into(),
+            filter: BlockFilter::ALL,
+        }),
+    );
+    // Stream Configuration: protocol 0x01 in bits 15-8, RXJR and TXJR clear.
+    pin(
+        [0xF005_0100, 0, 0, 0],
+        s(Stream::StreamConfigurationRequest(StreamConfig::MIDI1)),
+    );
+}
+
 /// Spec: m2-104/msg/f/1
 #[test]
 fn stream_endpoint_info() {

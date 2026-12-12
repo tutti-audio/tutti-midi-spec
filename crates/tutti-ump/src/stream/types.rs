@@ -71,6 +71,18 @@ pub struct DiscoveryFilter {
     pub stream_configuration: bool,
 }
 
+impl DiscoveryFilter {
+    /// Every notification: all five bits of the Filter bitmap set, `e`, `d`, `n`, `i` and
+    /// `s` (§7.1.1: "Each bit set will result in an individual reply").
+    pub const ALL: Self = Self {
+        endpoint_info: true,
+        device_identity: true,
+        endpoint_name: true,
+        product_instance_id: true,
+        stream_configuration: true,
+    };
+}
+
 /// An Endpoint Info Notification (§7.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -160,6 +172,16 @@ pub struct StreamConfig {
     pub tx_jr: bool,
 }
 
+impl StreamConfig {
+    /// The MIDI 1.0 Protocol with no JR Timestamps either way (§7.1.6.2: Protocol `0x01`,
+    /// RXJR and TXJR clear).
+    pub const MIDI1: Self = Self {
+        protocol: Field::Value(Protocol::Midi1),
+        rx_jr: false,
+        tx_jr: false,
+    };
+}
+
 /// Which Function Block a Discovery asks about (§7.1.7). A number above 31
 /// other than `0xFF` is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -202,6 +224,14 @@ pub struct BlockFilter {
     pub info: bool,
     /// Function Block Name.
     pub name: bool,
+}
+
+impl BlockFilter {
+    /// Both notifications: the `i` and `n` bits of the Filter bitmap set (§7.1.7).
+    pub const ALL: Self = Self {
+        info: true,
+        name: true,
+    };
 }
 
 /// A Function Block's connection direction (§7.1.8), from the device's own side; `0b00` is
