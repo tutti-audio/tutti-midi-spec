@@ -111,6 +111,26 @@ impl<T: Copy + TryFrom<u8>> Field<T> {
     }
 }
 
+impl<T: Copy> Field<T>
+where
+    u8: From<T>,
+{
+    /// The raw byte this field writes: the value's byte, or the [`Reserved`] raw
+    /// as read, so a field read with [`from_raw`](Self::from_raw) writes back
+    /// unchanged.
+    ///
+    /// ```
+    /// use tutti_ump::{Field, Protocol};
+    ///
+    /// assert_eq!(Field::Value(Protocol::Midi2).to_raw(), 2);
+    /// assert_eq!(Field::<Protocol>::from_raw(0).to_raw(), 0);
+    /// ```
+    #[must_use]
+    pub fn to_raw(self) -> u8 {
+        self.raw(u8::from)
+    }
+}
+
 impl<T> From<T> for Field<T> {
     fn from(value: T) -> Self {
         Self::Value(value)
