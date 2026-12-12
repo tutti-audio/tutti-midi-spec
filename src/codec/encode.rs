@@ -1,16 +1,16 @@
 //! `From<Message> for Ump`: a message to its canonical words, reserved bits
 //! zero. The mirror of `decode.rs`.
 
-use crate::Form;
-use crate::U7;
 use crate::flex::{
     Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FlexTextKind,
     KeySignature, Letter,
 };
 use crate::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan, Stream, StreamConfig, UiHint};
 use crate::sysex::Sysex7Packet;
-use crate::{Address, Attribute, Field, MidiGroup, RegisteredPerNoteController, Ump};
-use crate::{Data128, Message, System, Utility, Voice1, Voice2};
+use crate::{
+    Address, Attribute, Data128, Field, Form, Message, MidiGroup, RegisteredPerNoteController,
+    System, U7, Ump, Utility, Voice1, Voice2,
+};
 use core::num::NonZeroU16;
 
 impl From<Message> for Ump {

@@ -16,8 +16,6 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
-use crate::Form;
-use crate::JrTicks;
 use crate::flex::{
     Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Flex,
     FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome,
@@ -30,12 +28,11 @@ use crate::stream::{
 };
 use crate::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use crate::{
-    Address, Attribute, BendValue, ControlValue, ControllerNumber, Field, ManufacturerId,
-    MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn, Ump,
+    Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, Data128, DeltaClockstamp,
+    Field, Form, JrTicks, ManufacturerId, Message, MidiChannel, MidiGroup, NoteNumber,
+    NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement, Pitch, Reserved, Rpn, System,
+    TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility, Voice1, Voice2,
 };
-use crate::{Bank, Data128, Message, PerNoteManagement, System, Unknown, Utility, Voice1, Voice2};
-use crate::{DeltaClockstamp, TicksPerQuarterNote};
-use crate::{NoteNumber, Pitch, U4, U7, U14};
 use core::num::NonZeroU16;
 
 impl Ump {

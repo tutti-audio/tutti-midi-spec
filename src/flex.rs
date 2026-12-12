@@ -26,11 +26,10 @@ pub use types::{
     Metronome, SharpsFlats, TimeSignatureError,
 };
 
-use crate::{BoundedText, BoundedTextError};
+use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
 use thiserror::Error;
 
 use crate::stream::{TextPackets, text_packets};
-use crate::{Form, Message, MidiGroup, Ump};
 use iso8601::is_date_with_optional_time;
 
 /// The bytes one Flex text packet carries.

@@ -12,11 +12,11 @@ pub use translation::{ExtremeValues, NoMidi1FormError};
 use core::iter::FusedIterator;
 use core::slice;
 
-use crate::Form;
 use crate::sysex::Sysex7Packet;
-use crate::{Address, ControllerNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
-use crate::{Bank, Message, System, Voice1};
-use crate::{U7, U14};
+use crate::{
+    Address, Bank, ControllerNumber, Form, Message, MidiChannel, MidiGroup, NoteNumber, System, U7,
+    U14, Ump, Voice1,
+};
 
 // ---- bytes out ---------------------------------------------------------------
 
