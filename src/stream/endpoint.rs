@@ -15,12 +15,14 @@
 mod block;
 mod capabilities;
 mod change;
+mod reader;
 mod replies;
 mod respond;
 
 pub use block::{BlockError, FunctionBlock, GroupRange, Midi1Bandwidth, UiHintError};
 pub use capabilities::{Capabilities, Protocols};
 pub use change::{ChangeError, EndpointChange};
+pub use reader::{EndpointReader, Heard, NotComplete};
 pub use replies::Replies;
 pub use respond::{Configuration, Response};
 
@@ -259,14 +261,16 @@ impl EndpointBuilder {
     /// # Errors
     ///
     /// [`TooManyBlocks`] for a 33rd block (M2-104 §6.1.1: "up to 32").
-    pub fn block(mut self, block: FunctionBlock) -> Result<Self, TooManyBlocks> {
-        let slot = self
-            .blocks
-            .get_mut(usize::from(self.count))
-            .ok_or(TooManyBlocks)?;
-        *slot = block;
-        self.count += 1;
-        Ok(self)
+    pub fn block(self, block: FunctionBlock) -> Result<Self, TooManyBlocks> {
+        let id = FunctionBlockId::new(self.count).ok_or(TooManyBlocks)?;
+        Ok(self.block_at(id, block))
+    }
+
+    /// Sets block `id`, which is the next one: the blocks before it are held.
+    fn block_at(mut self, id: FunctionBlockId, block: FunctionBlock) -> Self {
+        self.blocks[usize::from(id.get())] = block;
+        self.count = id.get() + 1;
+        self
     }
 
     /// The Endpoint.

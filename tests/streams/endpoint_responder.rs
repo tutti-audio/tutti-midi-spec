@@ -2,88 +2,16 @@
 //! words written out by hand from Figures 13 to 23. Nothing here calls the codec to produce an
 //! expected value: the expected words are literals.
 
+use crate::common::endpoint::{
+    blocks, caps, fixture, group, id, identity, range, span, stream, u7s,
+};
 use tutti_ump::stream::{
     BlockDirection, BlockError, BlockFilter, BlockName, BlockSelect, Capabilities, ChangeError,
     Configuration, DeviceIdentity, DiscoveryFilter, Endpoint, EndpointChange, EndpointError,
-    EndpointName, FunctionBlock, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo,
-    GroupRange, GroupSpan, Midi1Bandwidth, Midi1Port, ProductInstanceId, Protocols, Replies,
-    Response, SoftwareRevision, Stream, UiHint, UmpVersion,
+    EndpointName, FunctionBlock, FunctionBlockCount, FunctionBlockInfo, GroupRange, Midi1Bandwidth,
+    Midi1Port, ProductInstanceId, Protocols, Replies, Response, UiHint, UmpVersion,
 };
-use tutti_ump::sysex::Sysex8StreamCount;
-use tutti_ump::{
-    CiVersion, Field, ManufacturerId, Message, MidiGroup, Protocol, Reserved, U7, Ump,
-};
-
-fn group(n: u8) -> MidiGroup {
-    MidiGroup::new(n).unwrap()
-}
-
-fn span(n: u8) -> GroupSpan {
-    GroupSpan::new(n).unwrap()
-}
-
-fn id(n: u8) -> FunctionBlockId {
-    FunctionBlockId::new(n).unwrap()
-}
-
-fn range(first: u8, n: u8) -> GroupRange {
-    GroupRange::new(group(first), span(n)).unwrap()
-}
-
-fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
-    bytes.map(|byte| U7::new(byte).unwrap())
-}
-
-fn caps() -> Capabilities {
-    Capabilities::new(Protocols::Both)
-        .receiving_jr(true)
-        .sending_jr(true)
-}
-
-/// Block 0: bidirectional over Groups 0 to 3, unnamed. Block 1: a MIDI 1.0 Port, Output, on
-/// Group 5, restricted, hint Sender, MIDI-CI 0x02, 4 SysEx 8 streams, named "Out". Block 2:
-/// Input over Groups 8 and 9, unnamed.
-fn blocks() -> [FunctionBlock; 3] {
-    [
-        FunctionBlock::new(BlockDirection::Bidirectional, range(0, 4)),
-        FunctionBlock::midi1_port(BlockDirection::Output, group(5), Midi1Bandwidth::Restricted)
-            .ui_hint(UiHint::Sender)
-            .unwrap()
-            .midi_ci(CiVersion::new(2).unwrap())
-            .max_sysex8_streams(Sysex8StreamCount::new(4))
-            .name(BlockName::new("Out").unwrap()),
-        FunctionBlock::new(BlockDirection::Input, range(8, 2)),
-    ]
-}
-
-fn identity() -> DeviceIdentity {
-    DeviceIdentity {
-        manufacturer: ManufacturerId::try_from(u7s([0x00, 0x20, 0x6B])).unwrap(),
-        family: u7s([0x01, 0x02]),
-        model: u7s([0x03, 0x04]),
-        revision: SoftwareRevision::from(u7s([0x05, 0x06, 0x07, 0x08])),
-    }
-}
-
-/// M1 and M2, RXJR and TXJR, starting in Protocol 1 with JR off, an identity, the name
-/// "Piano", the instance id "AB12" and the three blocks.
-fn fixture() -> Endpoint {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1)
-        .identity(identity())
-        .name(EndpointName::new("Piano").unwrap())
-        .instance_id(ProductInstanceId::new("AB12").unwrap());
-    for block in blocks() {
-        builder = builder.block(block).unwrap();
-    }
-    builder.build().unwrap()
-}
-
-fn stream(words: [u32; 4]) -> Stream {
-    match Ump(words).decode() {
-        Ok(Message::Stream(stream)) => stream,
-        other => panic!("{words:08x?} is no Stream message: {other:?}"),
-    }
-}
+use tutti_ump::{CiVersion, Field, Protocol, Reserved, Ump};
 
 /// The packets the Endpoint answers to the message of `words`.
 fn ask(endpoint: &mut Endpoint, words: [u32; 4]) -> Vec<Ump> {
