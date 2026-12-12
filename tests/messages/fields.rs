@@ -176,17 +176,3 @@ fn serde_refuses_what_new_refuses() {
         0xA109
     );
 }
-
-/// A count of blocks past what an Endpoint holds is the most it holds, never
-/// wrapped to a smaller count.
-#[test]
-fn a_block_count_saturates_at_the_most_an_endpoint_holds() {
-    assert_eq!(FunctionBlockCount::saturating(0).get(), 0);
-    assert_eq!(FunctionBlockCount::saturating(32).get(), 32);
-    assert_eq!(FunctionBlockCount::saturating(33), FunctionBlockCount::MAX);
-    assert_eq!(FunctionBlockCount::saturating(256), FunctionBlockCount::MAX);
-    assert_eq!(
-        FunctionBlockCount::saturating(usize::MAX),
-        FunctionBlockCount::MAX
-    );
-}

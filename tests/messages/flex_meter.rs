@@ -69,23 +69,24 @@ fn what_the_meter_cannot_hold_is_refused() {
 
 /// Section 7.5.3: the field written for a tempo is its beat period in 10 ns units, 120 bpm
 /// 50,000,000 and 60 bpm 100,000,000, and `FlexTempo::bpm` reads it back; the
-/// slowest and fastest the field holds are its two ends.
+/// slowest and fastest the field holds are its two ends, and a tempo past either end has no
+/// field.
 #[test]
 fn a_tempo_writes_its_ten_ns_units_per_quarter() {
-    assert_eq!(FlexTempo::from_bpm(bpm_of(120.0)).get(), 50_000_000);
-    assert_eq!(FlexTempo::from_bpm(bpm_of(60.0)).get(), 100_000_000);
-    assert_eq!(FlexTempo::from_bpm(bpm_of(1.0)).get(), u32::MAX);
-    assert_eq!(FlexTempo::from_bpm(bpm_of(6.0e9)).get(), 1);
-    assert_eq!(FlexTempo::from_bpm(bpm_of(1.0e12)).get(), 1);
+    let field = |bpm| FlexTempo::from_bpm(bpm_of(bpm)).map(FlexTempo::get);
+    assert_eq!(field(120.0), Some(50_000_000));
+    assert_eq!(field(60.0), Some(100_000_000));
+    assert_eq!(field(6.0e9), Some(1));
+    // 60 / 4294967295 s per quarter is the slowest tempo the field holds.
+    assert_eq!(field(60.0e8 / f64::from(u32::MAX)), Some(u32::MAX));
+    assert_eq!(field(1.0), None);
+    assert_eq!(field(1.0e12), None);
     for bpm in [20.0, 93.7, 128.0, 300.0] {
         let bpm = bpm_of(bpm);
-        let back = FlexTempo::from_bpm(bpm).bpm().unwrap().get();
+        let back = FlexTempo::from_bpm(bpm).unwrap().bpm().unwrap().get();
         assert!((back - bpm.get()).abs() < 1e-6, "{bpm:?} -> {back}");
         // The tempo read back writes the same field: within one field step.
-        assert_eq!(
-            FlexTempo::from_bpm(bpm_of(back)).get(),
-            FlexTempo::from_bpm(bpm).get()
-        );
+        assert_eq!(FlexTempo::from_bpm(bpm_of(back)), FlexTempo::from_bpm(bpm));
     }
 }
 
@@ -136,4 +137,16 @@ fn a_time_signature_writes_its_numerator_and_exponent() {
         Wire::try_from(sig(4, 1)),
         Err(WholeNoteDenominatorError(sig(4, 1)))
     );
+}
+
+/// A Standard MIDI File tempo (microseconds per quarter) is 100 units each; `0` declares no tempo
+/// and a period past the 32-bit field has no field, neither clamped.
+#[test]
+fn a_midi_file_tempo_is_a_hundred_units_per_microsecond_and_is_refused_out_of_range() {
+    let field = |micros| FlexTempo::from_micros_per_quarter(micros).map(FlexTempo::get);
+    assert_eq!(field(500_000), Some(50_000_000));
+    assert_eq!(field(1), Some(100));
+    assert_eq!(field(u32::MAX / 100), Some(u32::MAX / 100 * 100));
+    assert_eq!(field(u32::MAX / 100 + 1), None);
+    assert_eq!(field(0), None);
 }

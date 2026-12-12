@@ -45,31 +45,46 @@ impl FlexTempo {
     }
 
     /// The field of a quarter note that lasts `micros` microseconds, as a
-    /// Standard MIDI File's Set Tempo meta event (`FF 51`) holds it. A period
-    /// past the 32-bit field (over about 42.9 s) is the slowest the field holds.
+    /// Standard MIDI File's Set Tempo meta event (`FF 51`) holds it. `None` for
+    /// a period of `0`, which declares no tempo, and for one past the 32-bit
+    /// field (over about 42.9 s): nothing is clamped.
+    ///
+    /// ```
+    /// use tutti_ump::flex::FlexTempo;
+    ///
+    /// assert_eq!(FlexTempo::from_micros_per_quarter(500_000), Some(FlexTempo::new(50_000_000)));
+    /// assert_eq!(FlexTempo::from_micros_per_quarter(0), None);
+    /// assert_eq!(FlexTempo::from_micros_per_quarter(u32::MAX), None);
+    /// ```
     #[must_use]
-    pub const fn from_micros_per_quarter(micros: u32) -> Self {
-        Self(micros.saturating_mul(TEN_NS_UNITS_PER_MICRO))
+    pub const fn from_micros_per_quarter(micros: u32) -> Option<Self> {
+        match micros.checked_mul(TEN_NS_UNITS_PER_MICRO) {
+            Some(units) if units != 0 => Some(Self(units)),
+            _ => None,
+        }
     }
 
     /// The field that declares `bpm`: its beat period in 10 ns units, rounded to
-    /// the nearest unit, the inverse of [`bpm`](Self::bpm). A tempo too slow for
-    /// the field (under 1.39698 bpm) is the slowest the field holds, and one too
-    /// fast for a unit (over 6e9 bpm) is one unit.
+    /// the nearest unit, the inverse of [`bpm`](Self::bpm). `None` for a tempo
+    /// too slow for the field (under 1.39698 bpm) and one too fast for a unit
+    /// (over 6e9 bpm): nothing is clamped.
     ///
     /// ```
     /// use tutti_ump::flex::FlexTempo;
     /// use tutti_units::Bpm;
     ///
     /// let bpm = Bpm::new(120.0).unwrap();
-    /// assert_eq!(FlexTempo::from_bpm(bpm).get(), 50_000_000);
-    /// assert_eq!(FlexTempo::from_bpm(bpm).bpm(), Some(bpm));
+    /// assert_eq!(FlexTempo::from_bpm(bpm).map(FlexTempo::get), Some(50_000_000));
+    /// assert_eq!(FlexTempo::from_bpm(bpm).and_then(FlexTempo::bpm), Some(bpm));
+    /// assert_eq!(FlexTempo::from_bpm(Bpm::new(1.0).unwrap()), None);
     /// ```
     #[must_use]
-    pub fn from_bpm(bpm: Bpm) -> Self {
-        // `as` saturates the float into the field; `max(1)` keeps a field that
-        // `bpm` reads as a tempo.
-        Self((libm::round(bpm.to_beat_period().get() * TEN_NS_UNITS_PER_SECOND) as u32).max(1))
+    pub fn from_bpm(bpm: Bpm) -> Option<Self> {
+        let units = libm::round(bpm.to_beat_period().get() * TEN_NS_UNITS_PER_SECOND);
+        // A field of `1..=u32::MAX`: the range `bpm` reads back as a tempo.
+        (1.0..=f64::from(u32::MAX))
+            .contains(&units)
+            .then(|| Self(units as u32))
     }
 
     /// The tempo the field declares, `None` for `0`: no valid tempo.

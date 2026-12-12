@@ -29,18 +29,6 @@ pub struct GroupSpan(u8);
 #[unit(range(min = 0, max = 32))]
 pub struct FunctionBlockCount(u8);
 
-impl FunctionBlockCount {
-    /// The count of `blocks` blocks, or [`MAX`](Self::MAX) for more: an OS that
-    /// lists more than an Endpoint holds is read as one that lists them all.
-    #[must_use]
-    pub fn saturating(blocks: usize) -> Self {
-        u8::try_from(blocks)
-            .ok()
-            .and_then(Self::new)
-            .unwrap_or(Self::MAX)
-    }
-}
-
 /// A UMP version (Table 5).
 ///
 /// Versions are ordered by major, then minor: a device that receives an
