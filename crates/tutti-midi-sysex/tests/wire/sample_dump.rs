@@ -5,7 +5,7 @@ use tutti_midi_sysex::sample_dump::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
     LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission, SampleChannels,
     SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex, SampleLoopType,
-    SampleName, SamplePeriod, SampleRate, SampleText,
+    SampleName, SamplePeriod, SampleRate, SampleText, SampleWordError,
 };
 use tutti_midi_sysex::{
     Addressed, BadChecksum, Checksum, Recipient, SysexDeviceId, Universal, UniversalRead, read,
@@ -47,6 +47,10 @@ fn round_trips(bytes: &[u8], destination: Recipient, expected: SampleDump) {
 
 fn u7(raw: u8) -> U7 {
     U7::new(raw).unwrap()
+}
+
+fn u28(raw: u32) -> U28 {
+    U28::new(raw).unwrap()
 }
 
 fn u14(raw: u16) -> U14 {
@@ -189,13 +193,22 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
 fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     let twelve = SampleFormat::new(12).unwrap();
     let mut packet = SampleDataPacket::new(u7(0));
-    assert!(packet.set_word(twelve, 0, 0xFFF));
+    assert_eq!(packet.set_word(twelve, 0, u28(0xFFF)), Ok(()));
     assert_eq!(packet.data[0].get(), 0x7F);
     assert_eq!(packet.data[1].get(), 0x7C);
-    assert_eq!(packet.word(twelve, 0), Some(0xFFF));
+    assert_eq!(packet.word(twelve, 0), Some(u28(0xFFF)));
     // A word past the format's bits, and a word past the packet's words, are refused.
-    assert!(!packet.set_word(twelve, 0, 0x1000));
-    assert!(!packet.set_word(twelve, 60, 0));
+    assert_eq!(
+        packet.set_word(twelve, 0, u28(0x1000)),
+        Err(SampleWordError::PastFormat {
+            word: u28(0x1000),
+            format: twelve
+        })
+    );
+    assert_eq!(
+        packet.set_word(twelve, 60, u28(0)),
+        Err(SampleWordError::PastPacket { index: 60 })
+    );
     assert_eq!(packet.word(twelve, 60), None);
     for (bits, bytes, words) in [
         (8, 2, 60),
@@ -215,7 +228,7 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     // The 28-bit full positive word is `7F 7F 7F 70`, and the last word of a 3-byte format is at
     // bytes 117 to 119.
     let top = SampleFormat::new(28).unwrap();
-    assert!(packet.set_word(top, 29, 0x0FFF_FFFF));
+    assert_eq!(packet.set_word(top, 29, u28(0x0FFF_FFFF)), Ok(()));
     assert_eq!(
         packet.data[116..120]
             .iter()
@@ -224,8 +237,8 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
         [0x7F, 0x7F, 0x7F, 0x7F]
     );
     let twenty_one = SampleFormat::new(21).unwrap();
-    assert!(packet.set_word(twenty_one, 39, 0x1F_FFFF));
-    assert_eq!(packet.word(twenty_one, 39), Some(0x1F_FFFF));
+    assert_eq!(packet.set_word(twenty_one, 39, u28(0x1F_FFFF)), Ok(()));
+    assert_eq!(packet.word(twenty_one, 39), Some(u28(0x1F_FFFF)));
 }
 
 /// M1 p.37: the Loop Point Transmission is 17 bytes, `05 01 ss ss bb bb cc dd dd dd ee ee ee`,

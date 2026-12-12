@@ -28,7 +28,7 @@ use super::command::{
 };
 use super::field::*;
 use super::values::{
-    MmcExtension, MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcSelection,
+    MmcExtension, MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcSelection, MmcShortFrames,
     MmcShortTimeCode, MmcSlot, MmcSpeed, MmcStep, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
     MmcTrackBitmap, MmcUserBitFlags, MmcUserBits, sign_of,
 };
@@ -140,7 +140,11 @@ fn short_time_code(bytes: &[u8]) -> Option<MmcShortTimeCode> {
         return None;
     }
     let tail = MmcTimeTail::from_wire(fr & 0x20 != 0, last)?;
-    MmcShortTimeCode::new(fr & 0x1F, sign_of(fr), tail)
+    Some(MmcShortTimeCode::new(
+        MmcShortFrames::new(fr & 0x1F)?,
+        sign_of(fr),
+        tail,
+    ))
 }
 
 fn speed(bytes: &[u8]) -> Option<MmcSpeed> {

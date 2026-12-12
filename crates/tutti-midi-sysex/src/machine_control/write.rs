@@ -62,7 +62,7 @@ fn position(position: MmcPosition, out: Out<'_>) -> Done {
 
 fn short_time_code(code: MmcShortTimeCode, out: Out<'_>) -> Done {
     let (status, last) = code.tail().wire();
-    out.push(code.sign().get() << 6 | u8::from(status) << 5 | code.frames())?;
+    out.push(code.sign().get() << 6 | u8::from(status) << 5 | code.frames().get())?;
     out.push(last)
 }
 

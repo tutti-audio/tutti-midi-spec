@@ -90,9 +90,9 @@ pub use segmentation::{
 pub use values::{
     MMC_MAX_TRACK_BITMAP_BYTES, MMC_SEGMENT_BYTES, MmcAudioTrack, MmcCodeStatus, MmcDirection,
     MmcExtension, MmcFragment, MmcMantissa, MmcName, MmcPosition, MmcPositionError,
-    MmcSegmentBytes, MmcSelection, MmcShift, MmcShortTimeCode, MmcSign, MmcSlot, MmcSpeed, MmcStep,
-    MmcStepCount, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail, MmcTrack, MmcTrackBitmap,
-    MmcUserBitFlags, MmcUserBits,
+    MmcSegmentBytes, MmcSelection, MmcShift, MmcShortFrames, MmcShortTimeCode, MmcSign, MmcSlot,
+    MmcSpeed, MmcStep, MmcStepCount, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
+    MmcTrack, MmcTrackBitmap, MmcUserBitFlags, MmcUserBits,
 };
 
 pub(crate) use read::{commands, fields, truncated_segment};

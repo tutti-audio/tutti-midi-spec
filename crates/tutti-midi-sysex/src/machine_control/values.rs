@@ -329,29 +329,30 @@ impl TryFrom<MmcTimeCode> for MmcPosition {
     }
 }
 
+/// The frames of a short time code, `0` to `29` (RP-013 p.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "a short time code's frames (0 to 29)", valid = |raw| raw < 30))]
+pub struct MmcShortFrames(u8);
+
 /// The two-byte short time code, frames and subframes or status
 /// (RP-013 p.9): hours, minutes and seconds are left out until they change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MmcShortTimeCode {
-    frames: u8,
+    frames: MmcShortFrames,
     sign: MmcSign,
     tail: MmcTimeTail,
 }
 
 impl MmcShortTimeCode {
-    /// The short code of `frames` (0..=29) and `tail`, or `None` for 30 or more.
+    /// The short code of `frames` and `tail`.
     #[must_use]
-    pub const fn new(frames: u8, sign: MmcSign, tail: MmcTimeTail) -> Option<Self> {
-        if frames < 30 {
-            Some(Self { frames, sign, tail })
-        } else {
-            None
-        }
+    pub const fn new(frames: MmcShortFrames, sign: MmcSign, tail: MmcTimeTail) -> Self {
+        Self { frames, sign, tail }
     }
 
     /// Frames, 0..=29.
     #[must_use]
-    pub const fn frames(self) -> u8 {
+    pub const fn frames(self) -> MmcShortFrames {
         self.frames
     }
 

@@ -735,9 +735,9 @@ mod machine_control {
         MmcDirection, MmcErrorCode, MmcErrorKind, MmcEventDirection, MmcEventFlags, MmcGroup,
         MmcInfoField, MmcLocate, MmcMantissa, MmcName, MmcPosition, MmcPositionError, MmcProcedure,
         MmcReassembler, MmcSegment, MmcSegmentBytes, MmcSegmentCount, MmcSegmentError,
-        MmcSegmentPlace, MmcSegments, MmcSelection, MmcSequence, MmcShift, MmcShortTimeCode,
-        MmcSign, MmcSlot, MmcSpeed, MmcStep, MmcStepCount, MmcSubframes, MmcTimeCode,
-        MmcTimeCodeName, MmcTimeLabel, MmcTimeTail, MmcUpdate, MotionControlState,
+        MmcSegmentPlace, MmcSegments, MmcSelection, MmcSequence, MmcShift, MmcShortFrames,
+        MmcShortTimeCode, MmcSign, MmcSlot, MmcSpeed, MmcStep, MmcStepCount, MmcSubframes,
+        MmcTimeCode, MmcTimeCodeName, MmcTimeLabel, MmcTimeTail, MmcUpdate, MotionControlState,
         MotionControlTally, MotionProcess,
     };
     use tutti_midi_sysex::{MtcRate, MtcTimeCode};
@@ -1259,7 +1259,7 @@ mod machine_control {
             panic!()
         };
         assert_eq!(name, MmcTimeCodeName::SelectedTimeCode);
-        assert_eq!(short.frames(), 5);
+        assert_eq!(short.frames().get(), 5);
         assert_eq!(
             short.tail(),
             MmcTimeTail::Subframes(MmcSubframes::new(0x32).unwrap())
@@ -1583,8 +1583,12 @@ mod machine_control {
         let [MmcInfoField::ShortTimeCode(_, short)] = fields(1, &[0x21, 0x45, 0x32])[..] else {
             panic!()
         };
-        assert_eq!((short.frames(), short.sign()), (5, MmcSign::Negative));
-        let short = MmcShortTimeCode::new(5, MmcSign::Positive, short.tail()).unwrap();
+        assert_eq!((short.frames().get(), short.sign()), (5, MmcSign::Negative));
+        let short = MmcShortTimeCode::new(
+            MmcShortFrames::new(5).unwrap(),
+            MmcSign::Positive,
+            short.tail(),
+        );
         assert_eq!(short.sign(), MmcSign::Positive);
     }
 
