@@ -1,11 +1,11 @@
-//! `FlexTextAssembler`, `StreamTextAssembler`, `spans` and `split_stream` allocate nothing once
-//! their input is built.
+//! `FlexTextAssembler`, `StreamTextAssembler` and `split_stream` allocate nothing once their input is
+//! built.
 
 use assert_no_alloc::assert_no_alloc;
 use core::str::FromStr;
 use tutti_ump::flex::{FlexAddress, FlexTextAssembler, PlainTextKind, flex_text_packets};
 use tutti_ump::stream::{EndpointName, Stream, StreamText, StreamTextAssembler, text_packets};
-use tutti_ump::{BoundedText, Join, Message, MidiGroup, Step, Ump, spans, split_stream};
+use tutti_ump::{BoundedText, Message, MidiGroup, Step, Ump, split_stream};
 
 const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream forms";
 
@@ -52,7 +52,7 @@ fn stream_text_assembly_allocates_nothing() {
 }
 
 #[test]
-fn spans_and_split_stream_allocate_nothing() {
+fn split_stream_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
     let umps: Vec<Ump> = flex_text_packets(
         MidiGroup::MIN,
@@ -63,14 +63,7 @@ fn spans_and_split_stream_allocate_nothing() {
     .chain([Ump::from(Message::Stream(Stream::StartOfClip))])
     .collect();
     let words: Vec<u32> = umps.iter().flat_map(|ump| ump.words().to_vec()).collect();
-    let (mut messages, mut packets) = (0, 0);
-    assert_no_alloc(|| {
-        for message in spans(&umps, |ump| *ump, |_| Join::Alone) {
-            messages += 1;
-            assert!(!message.is_empty());
-        }
-        packets = split_stream(&words).count();
-    });
-    // The text is one message, the Start of Clip another.
-    assert_eq!((messages, packets), (2, umps.len()));
+    let mut packets = 0;
+    assert_no_alloc(|| packets = split_stream(&words).count());
+    assert_eq!(packets, umps.len());
 }

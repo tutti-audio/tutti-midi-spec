@@ -29,5 +29,4 @@ mod text_packets;
 
 // Cutting packet and byte streams into messages.
 mod midi1_stream;
-mod spans;
 mod split_stream;

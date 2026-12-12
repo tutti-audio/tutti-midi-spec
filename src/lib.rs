@@ -119,7 +119,6 @@ mod lanes;
 pub mod mds;
 mod message;
 pub mod midi1;
-mod spans;
 pub mod stream;
 pub mod sysex;
 mod ump;
@@ -139,5 +138,4 @@ pub use message::{
     Bank, Data128, DeltaClockstamp, Message, PerNoteManagement, RegisteredPerNoteController,
     System, TicksPerQuarterNote, Unknown, Utility, Voice1, Voice2,
 };
-pub use spans::{Join, spans};
 pub use ump::{MessageType, Ump, split_stream};
