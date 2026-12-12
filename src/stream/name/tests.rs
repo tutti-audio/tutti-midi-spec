@@ -49,25 +49,31 @@ fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
     assert_eq!(EndpointName::new("Pièce 5").unwrap().as_str(), "Pièce 5");
 }
 
-// M2-104 §1.8: MIDI messages carry only NFC-normalized UTF-8 text with no Byte
-// Order Mark. A name is composed
-// to NFC (at the constructor and at the wire) and a leading BOM is refused.
+/// M2-104 §1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is held as given: text in NFC
+/// is kept, text that is not is refused, never composed.
 #[test]
-fn a_name_is_held_in_nfc() {
-    // "e" and a combining acute accent compose to the one character "é".
+fn a_name_is_refused_unless_it_is_in_nfc() {
+    // "e" and a combining acute accent are not NFC: the one character "é" is.
     let decomposed = "Cafe\u{301}";
     let composed = "Caf\u{e9}";
-    assert_eq!(EndpointName::new(decomposed).unwrap().as_str(), composed);
-    assert_eq!(
-        BlockName::new(decomposed).unwrap().as_bytes(),
-        composed.as_bytes()
-    );
-    // A name that is NFC already is kept as it is.
+    assert_eq!(EndpointName::parse(decomposed), Err(NameError::NotNfc));
+    assert_eq!(BlockName::parse(decomposed), Err(NameError::NotNfc));
+    assert_eq!(EndpointName::new(decomposed), None);
+    assert_eq!(EndpointName::from_bytes(decomposed.as_bytes()), None);
     assert_eq!(EndpointName::new(composed).unwrap().as_str(), composed);
-    // The bound is on the composed bytes: 49 "e"+accent are 147 bytes as sent
-    // and 98 composed, which fits an Endpoint Name; a fiftieth does not.
-    assert!(EndpointName::new(&"e\u{301}".repeat(49)).is_some());
-    assert!(EndpointName::new(&"e\u{301}".repeat(50)).is_none());
+    // The bound is on the bytes given: 49 composed "é" are 98 bytes and fit an Endpoint Name,
+    // a fiftieth does not.
+    assert!(EndpointName::new(&"\u{e9}".repeat(49)).is_some());
+    assert_eq!(
+        EndpointName::parse(&"\u{e9}".repeat(50)),
+        Err(NameError::Text(BoundedTextError::TooLong { max: 98 }))
+    );
+    // Hangul jamo that compose into a syllable are not NFC, the syllable is.
+    assert!(EndpointName::new("\u{ac00}").is_some());
+    assert_eq!(
+        EndpointName::parse("\u{1100}\u{1161}"),
+        Err(NameError::NotNfc)
+    );
 }
 
 /// Spec: m2-104/1.8#2
@@ -151,17 +157,21 @@ fn the_longest_names_are_seven_seven_and_three_packets() {
 fn a_refused_text_says_why() {
     assert_eq!(
         EndpointName::parse(&"a".repeat(99)),
-        Err(BoundedTextError::TooLong { max: 98 })
+        Err(NameError::Text(BoundedTextError::TooLong { max: 98 }))
     );
     assert_eq!(
         BlockName::parse(&"a".repeat(92)),
-        Err(BoundedTextError::TooLong { max: 91 })
+        Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
-    assert_eq!(EndpointName::parse("a\0b"), Err(BoundedTextError::Nul));
+    assert_eq!(
+        EndpointName::parse("a\0b"),
+        Err(NameError::Text(BoundedTextError::Nul))
+    );
     assert_eq!(
         EndpointName::parse("\u{FEFF}Keys"),
-        Err(BoundedTextError::Bom)
+        Err(NameError::Text(BoundedTextError::Bom))
     );
+    assert_eq!(EndpointName::parse("Cafe\u{301}"), Err(NameError::NotNfc));
     assert_eq!(
         ProductInstanceId::parse("a\0"),
         Err(InstanceIdError::NotPrintableAscii)
@@ -190,20 +200,6 @@ fn the_text_types_convert_display_and_parse() {
     assert!("a\0".parse::<EndpointName>().is_err());
 }
 
-// §7.1.5: the Id is ASCII 32-126 and at most 42 bytes; the 128 random bits are
-// 32 lowercase hex digits, leading zeros kept.
-#[test]
-fn a_random_product_instance_id_is_32_lowercase_hex_digits() {
-    let id = |bytes| ProductInstanceId::from_random(bytes);
-    assert_eq!(id([0; 16]).as_str(), "0".repeat(32));
-    assert_eq!(id([0xAB; 16]).as_str(), "ab".repeat(16));
-    let mixed = [
-        0x00, 0x01, 0x0F, 0x10, 0x7E, 0x7F, 0x80, 0xFF, 0xDE, 0xAD, 0xBE, 0xEF, 0x09, 0xA0, 0x00,
-        0x5C,
-    ];
-    assert_eq!(id(mixed).as_str(), "00010f107e7f80ffdeadbeef09a0005c");
-}
-
 #[test]
 fn product_instance_ids_order_by_their_text() {
     let id = |text| ProductInstanceId::new(text).unwrap();
@@ -212,41 +208,6 @@ fn product_instance_ids_order_by_their_text() {
     assert!(id("") < id("a"));
     assert!(id("Z") < id("a"));
     assert_eq!(id("x").cmp(&id("x")), std::cmp::Ordering::Equal);
-}
-
-/// `truncated` keeps a name that fits whole and cuts a longer one at the last
-/// character boundary within the bound, so the cut text is valid UTF-8 and never
-/// longer than the type holds: a two-byte character that would straddle byte 91
-/// is dropped whole.
-#[test]
-fn a_truncated_name_is_cut_at_a_character_boundary() {
-    assert_eq!(BlockName::truncated("Keys").unwrap().as_str(), "Keys");
-    let fits = "a".repeat(91);
-    assert_eq!(BlockName::truncated(&fits).unwrap().as_str(), fits);
-    assert_eq!(
-        BlockName::truncated(&"a".repeat(200)).unwrap().as_str(),
-        fits
-    );
-    // 90 bytes, then an e-acute of two bytes across the bound.
-    let straddling = format!("{}é", "a".repeat(90));
-    assert_eq!(straddling.len(), 92);
-    assert_eq!(
-        BlockName::truncated(&straddling).unwrap().as_str(),
-        "a".repeat(90)
-    );
-    // 89 bytes, then the same character fits exactly.
-    let fitting = format!("{}é", "a".repeat(89));
-    assert_eq!(BlockName::truncated(&fitting).unwrap().as_str(), fitting);
-}
-
-/// What no name can hold is refused by `truncated` as by `new`: a NUL and a
-/// Byte Order Mark. Only the length is cut.
-#[test]
-fn a_truncated_name_still_refuses_a_nul_and_a_bom() {
-    assert_eq!(BlockName::truncated("a\0b"), None);
-    assert_eq!(BlockName::truncated("\u{FEFF}a"), None);
-    let long_with_nul = format!("{}\0", "a".repeat(200));
-    assert_eq!(BlockName::truncated(&long_with_nul), None);
 }
 
 /// A multibyte character that would straddle the bound is refused whole: 90
@@ -261,7 +222,7 @@ fn a_character_straddling_the_bound_is_refused_not_split() {
     );
     assert_eq!(
         BlockName::parse(&straddling),
-        Err(BoundedTextError::TooLong { max: 91 })
+        Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
     let exact = format!("{}é", "a".repeat(89));
     assert_eq!(BlockName::new(&exact).unwrap().as_bytes().len(), 91);
@@ -275,7 +236,7 @@ mod serde_text {
     /// that is not a name is refused.
     #[test]
     fn the_text_types_round_trip_as_text_and_refuse_a_bad_decode() {
-        let name = EndpointName::new("Cafe\u{301}").unwrap();
+        let name = EndpointName::new("Caf\u{e9}").unwrap();
         assert_eq!(serde_json::to_string(&name).unwrap(), "\"Caf\u{e9}\"");
         assert_eq!(
             serde_json::from_str::<EndpointName>("\"Caf\u{e9}\"").unwrap(),
@@ -289,6 +250,7 @@ mod serde_text {
         );
         assert!(serde_json::from_str::<EndpointName>(&format!("\"{}\"", "a".repeat(99))).is_err());
         assert!(serde_json::from_str::<EndpointName>("\"\\u0000\"").is_err());
+        assert!(serde_json::from_str::<EndpointName>("\"Cafe\u{301}\"").is_err());
         assert!(serde_json::from_str::<ProductInstanceId>("\"caf\u{e9}\"").is_err());
         assert!(
             serde_json::from_str::<ProductInstanceId>(&format!("\"{}\"", "a".repeat(43))).is_err()

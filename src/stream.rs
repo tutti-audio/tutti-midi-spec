@@ -15,7 +15,7 @@ mod types;
 
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
-    InstanceIdError, Name, ProductInstanceId,
+    InstanceIdError, Name, NameError, ProductInstanceId,
 };
 pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
 pub use types::{

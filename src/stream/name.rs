@@ -1,13 +1,13 @@
 //! The bounded text of a UMP Stream: Endpoint Name, Product Instance Id and
 //! Function Block Name, held without allocating.
 
-use alloc::borrow::{Cow, ToOwned};
+use alloc::borrow::ToOwned;
 use alloc::string::String;
 use core::fmt;
 use core::str::FromStr;
 
 use crate::{BoundedText, BoundedTextError};
-use unicode_normalization::{UnicodeNormalization, is_nfc};
+use unicode_normalization::is_nfc;
 
 /// Why a text is not a [`ProductInstanceId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -21,6 +21,18 @@ pub enum InstanceIdError {
     Text(#[from] BoundedTextError),
 }
 
+/// Why a text is not a [`Name`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum NameError {
+    /// The text is not in Unicode Normalization Form C (M2-104 §1.8).
+    #[error("the text is not in Unicode Normalization Form C")]
+    NotNfc,
+    /// The text holds a NUL or a leading Byte Order Mark, or is longer than the name's bound.
+    #[error(transparent)]
+    Text(#[from] BoundedTextError),
+}
+
 /// A UTF-8 name of at most `N` bytes with no NUL, held inline.
 ///
 /// A NUL ends a name on the wire (M2-104 §7.1.4: unused bytes of the last
@@ -28,13 +40,11 @@ pub enum InstanceIdError {
 /// [`BlockName`] are the two sizes.
 ///
 /// M2-104 §1.8 (Unicode in Message Fields) has MIDI messages carry only
-/// NFC-normalized UTF-8 text, with no Byte Order Mark. So a name is always held in NFC and never starts with U+FEFF:
-/// [`new`](Self::new) composes the text it is given and refuses a BOM, and a
-/// name a peer sent is read the same way (a BOM is refused, text that is not
-/// NFC is composed: §1.8 states a rule for what is sent and none for a
-/// receiver, so a receiver that composes keeps the name it displays and compares
-/// one thing, where one that refuses would lose a name a sender spelled
-/// loosely). The length bound is on the composed bytes.
+/// NFC-normalized UTF-8 text, with no Byte Order Mark. A name is held as given
+/// and never composed here: [`new`](Self::new) and [`FromStr`] refuse text that
+/// is not in NFC ([`NameError::NotNfc`]) and a leading BOM, so a name read from
+/// a peer that sent loosely spelled text is refused and a caller that wants it
+/// composes the text first. The length bound is on the bytes.
 ///
 /// With the `serde` feature it is its text, read back through [`FromStr`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -65,29 +75,12 @@ pub type EndpointName = Name<ENDPOINT_NAME_BYTES>;
 pub type BlockName = Name<BLOCK_NAME_BYTES>;
 
 impl<const N: usize> Name<N> {
-    /// The name, composed to NFC, or `None` when the composed text is longer
-    /// than `N` bytes, holds a NUL or starts with a Byte Order Mark (§1.8).
-    /// [`FromStr`] says which.
+    /// The name, or `None` when the text is longer than `N` bytes, holds a NUL,
+    /// starts with a Byte Order Mark or is not in NFC (§1.8). [`FromStr`] says
+    /// which.
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         Self::parse(text).ok()
-    }
-
-    /// The text composed to NFC when it is not already.
-    fn composed(text: &str) -> Cow<'_, str> {
-        // Composed only when it is not NFC already, so the common name does not
-        // allocate.
-        if is_nfc(text) {
-            Cow::Borrowed(text)
-        } else {
-            Cow::Owned(text.nfc().collect())
-        }
-    }
-
-    /// The composed text as a name. NFC leaves a leading U+FEFF where it is,
-    /// so `BoundedText` refuses it on the composed text as on the given one.
-    fn held(text: &str) -> Result<Self, BoundedTextError> {
-        text.parse().map(Self)
     }
 
     /// The name a Stream message's `bytes` hold, or `None` for bytes that are
@@ -97,36 +90,20 @@ impl<const N: usize> Name<N> {
         Self::new(core::str::from_utf8(bytes).ok()?)
     }
 
-    /// The name, composed to NFC, or why the text is not one.
+    /// The name, or why the text is not one.
     ///
     /// # Errors
     ///
     /// [`BoundedTextError::Bom`] for a leading Byte Order Mark, [`BoundedTextError::Nul`] for
-    /// a NUL, [`BoundedTextError::TooLong`] when the composed text is longer than `N`
-    /// bytes.
-    fn parse(text: &str) -> Result<Self, BoundedTextError> {
-        Self::held(&Self::composed(text))
-    }
-
-    /// The name for display: composed to NFC, and cut at the last character
-    /// boundary within `N` bytes when it is longer. The cut is lossy text for a
-    /// reader to show, never an identity: two longer names that share a prefix
-    /// share this name. A name a user typed or a peer sent goes through
-    /// [`FromStr`], which refuses a longer one.
-    ///
-    /// `None` for a leading Byte Order Mark or a NUL, which no name holds
-    /// ([`FromStr`] says which); never for length.
-    #[must_use]
-    pub fn truncated(text: &str) -> Option<Self> {
-        let text = Self::composed(text);
-        if let Err(BoundedTextError::Bom | BoundedTextError::Nul) = Self::held(&text) {
-            return None;
+    /// a NUL, [`BoundedTextError::TooLong`] when the text is longer than `N` bytes (each as
+    /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC.
+    fn parse(text: &str) -> Result<Self, NameError> {
+        let held = text.parse().map(Self)?;
+        if is_nfc(text) {
+            Ok(held)
+        } else {
+            Err(NameError::NotNfc)
         }
-        let mut end = text.len().min(N);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        Self::held(&text[..end]).ok()
     }
 
     /// The text.
@@ -167,9 +144,9 @@ impl<const N: usize> AsRef<str> for Name<N> {
 }
 
 impl<const N: usize> TryFrom<String> for Name<N> {
-    type Error = BoundedTextError;
+    type Error = NameError;
 
-    fn try_from(text: String) -> Result<Self, BoundedTextError> {
+    fn try_from(text: String) -> Result<Self, NameError> {
         Self::parse(&text)
     }
 }
@@ -181,9 +158,9 @@ impl<const N: usize> From<Name<N>> for String {
 }
 
 impl<const N: usize> FromStr for Name<N> {
-    type Err = BoundedTextError;
+    type Err = NameError;
 
-    fn from_str(text: &str) -> Result<Self, BoundedTextError> {
+    fn from_str(text: &str) -> Result<Self, NameError> {
         Self::parse(text)
     }
 }
@@ -231,26 +208,6 @@ impl ProductInstanceId {
             return Err(InstanceIdError::NotPrintableAscii);
         }
         Ok(text.parse().map(Self)?)
-    }
-
-    /// An Id for a Device that has no serial number to give (§7.1.5 "should
-    /// declare a Product Instance Id"): the 128 `random` bits (from an OS random
-    /// source) as 32 lowercase hex digits, so it
-    /// is unique per Manufacturer, Family and Model for every practical purpose.
-    ///
-    /// The Id re-identifies a Device after power cycling only if the Device
-    /// keeps it: the owner stores the Id (it is serde with the `serde`
-    /// feature) and declares the stored one next time, making one only when
-    /// there is none stored.
-    #[must_use]
-    pub fn from_random(random: [u8; 16]) -> Self {
-        const HEX: &[u8; 16] = b"0123456789abcdef";
-        let mut digits = [0u8; 32];
-        for (pair, byte) in digits.as_chunks_mut::<2>().0.iter_mut().zip(random) {
-            *pair = [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 0xF)]];
-        }
-        // 32 hex digits are printable ASCII within 42 bytes, so this is never the fallback.
-        Self::from_bytes(&digits).unwrap_or(Self(BoundedText::default()))
     }
 
     /// The Id a Stream message's `bytes` hold, or `None` for bytes that are

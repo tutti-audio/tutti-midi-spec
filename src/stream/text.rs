@@ -124,8 +124,8 @@ pub enum StreamText {
 ///   remaining packets are skipped.
 /// - The text ends at the first `0x00`, the padding.
 /// - A message that is not UTF-8, or whose text its name type refuses (a NUL
-///   cannot occur; a leading Byte Order Mark, a byte outside `32..=126` of an
-///   Id) is dropped whole, counted.
+///   cannot occur; a leading Byte Order Mark, text that is not in NFC, a byte
+///   outside `32..=126` of an Id) is dropped whole, counted.
 /// - Any other [`Stream`] message is not text: it changes nothing and `push`
 ///   answers `None`.
 ///
@@ -471,7 +471,15 @@ mod tests {
             ),
             None
         );
-        assert_eq!(a.dropped(), Losses::lost(2));
+        // M2-104 section 1.8: "e" and a combining accent are text that is not in NFC.
+        assert_eq!(
+            last(
+                &mut a,
+                text_stream(Stream::EndpointName, "Cafe\u{301}".as_bytes())
+            ),
+            None
+        );
+        assert_eq!(a.dropped(), Losses::lost(3));
     }
 
     /// A Stream message that is no text packet changes nothing.
