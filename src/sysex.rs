@@ -7,9 +7,7 @@ use alloc::boxed::Box;
 
 use crate::field::first_non_seven_bit;
 use crate::lanes::LanePool;
-use crate::{
-    Message, MessageType, MidiGroup, Sysex7Packet, SysexStatus, U7, UNIVERSAL_NON_REAL_TIME, Ump,
-};
+use crate::{Message, MessageType, MidiGroup, Sysex7Packet, SysexStatus, U7, Ump};
 
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host
 /// passes a [`SysexAssembler`] as its `max_message` less the two delimiters:
@@ -17,12 +15,6 @@ use crate::{
 /// (M2-104 §7.7 states no maximum); an assembler drops and counts a message
 /// past its `max_message`.
 pub const SYSEX7_MAX_PAYLOAD: usize = 64 * 1024;
-
-/// The payload of an Identity Request to every device, between `F0` and `F7`
-/// (M1 p.40): Universal Non-Real Time, device id `7F` (every device should
-/// answer, whatever its own device id), General Information `06`, Identity
-/// Request `01`.
-pub const IDENTITY_REQUEST: [u8; 4] = [UNIVERSAL_NON_REAL_TIME, 0x7F, 0x06, 0x01];
 
 /// The most bytes one SysEx7 packet adds to a buffer: six payload bytes and
 /// both delimiters (a `Complete`).

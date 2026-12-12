@@ -8,9 +8,9 @@ use std::fmt::Debug;
 use tutti_ump::articulation::ArticulationAttribute;
 use tutti_ump::{
     BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo, FunctionBlockCount,
-    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, MonoChannels,
-    MpeChannels, NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute, SharpsFlats,
-    Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
+    FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup, NoteVelocity, Pitch,
+    Reserved, ReservedAccents, ReservedAttribute, SharpsFlats, Sysex7Packet, Sysex8Packet,
+    Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
@@ -128,11 +128,9 @@ where
 fn a_bounded_field_is_refused_one_past_either_end() {
     bounded_edges::<FunctionBlockId>(0, 31);
     bounded_edges::<GroupSpan>(1, 16);
-    bounded_edges::<MpeChannels>(2, 16);
     bounded_edges::<ChordType>(0, 0x1B);
     bounded_edges::<FunctionBlockCount>(0, 32);
     bounded_edges::<TicksPerQuarterNote>(1, 65535);
-    bounded_edges::<MonoChannels>(0, 16);
     bounded_edges::<SharpsFlats>(-7, 7);
 }
 

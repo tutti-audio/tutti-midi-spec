@@ -3,14 +3,6 @@
 use crate::U7;
 use tutti_units::Unit;
 
-/// The first payload byte of a Universal System Exclusive, Non-Real Time
-/// message: `0x7E` (M1 p.34), and of every MIDI-CI message (M2-101 §5.2.1).
-pub const UNIVERSAL_NON_REAL_TIME: u8 = 0x7E;
-
-/// The first payload byte of a Universal System Exclusive, Real Time message:
-/// `0x7F` (M1 p.34).
-pub const UNIVERSAL_REAL_TIME: u8 = 0x7F;
-
 /// A manufacturer's id in the 16-bit form (MfrID) that System Exclusive 8,
 /// Mixed Data Sets and the Device Identity use (M2-104 section 7.10), and the
 /// MIDI 1.0 System Exclusive ids it encodes: a 7-bit id (one byte, which includes

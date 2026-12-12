@@ -216,13 +216,6 @@ pub struct FunctionBlockId(u8);
 #[unit(range(min = 1, max = 16))]
 pub struct GroupSpan(u8);
 
-/// How many channels an MPE Profile zone has, its Manager Channel and one
-/// to fifteen Member Channels: `2..=16` (M2-120 §2.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 2, max = 16))]
-pub struct MpeChannels(u8);
-
 /// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
 /// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
 /// this type.

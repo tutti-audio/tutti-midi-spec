@@ -15,8 +15,7 @@
 //! other place that knows bit positions: [`Voice1::bytes`] and
 //! [`System::bytes`] write a message's bytes, [`frame`] adds a SysEx's
 //! delimiters, and [`Midi1Parser`] reads a byte stream
-//! into [`Message`]s. [`NoteId`] is a note's identity (`channel * 128 + note`,
-//! the plugin formats' wire value), and [`SysexMessage`] and [`SysexAssembler`]
+//! into [`Message`]s. [`SysexMessage`] and [`SysexAssembler`]
 //! are a checked complete SysEx and the one SysEx7 reassembler (a stream per
 //! Group), over a buffer the caller owns, as [`Sysex8Assembler`] and
 //! [`mds::MixedDataAssembler`] are of System Exclusive 8 (a message per Group and
@@ -97,7 +96,6 @@ mod bar_accents;
 mod bend_value;
 mod bounded_text;
 mod cc_number;
-mod channel_state;
 mod ci_version;
 mod control_value;
 mod decode;
@@ -122,9 +120,7 @@ mod midi_group;
 mod midi_set;
 mod midi_translation;
 mod mixed_data;
-mod mpe_zone;
 mod name;
-mod note_id;
 mod note_velocity;
 mod os;
 mod protocol;
@@ -143,24 +139,18 @@ pub use bar_accents::{BarAccents, ReservedAccents};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use cc_number::CCNumber;
-pub use channel_state::{
-    ChannelEffect, ChannelMode, ChannelState, MonoChannels, ParameterKind, StateValue,
-};
 pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
 pub use field::{
-    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, MpeChannels,
-    NotOnMidiScale, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28,
-    first_non_seven_bit,
+    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NotOnMidiScale,
+    NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28, first_non_seven_bit,
 };
 pub use flex_tempo::FlexTempo;
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
 pub use jr_ticks::JrTicks;
-pub use manufacturer::{
-    ManufacturerBytesError, ManufacturerId, UNIVERSAL_NON_REAL_TIME, UNIVERSAL_REAL_TIME,
-};
+pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
@@ -175,20 +165,18 @@ pub use midi_group::MidiGroup;
 pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};
 pub use midi_translation::{ExtremeValues, NoMidi1Form};
 pub use midi1::{Framed, Midi1Bytes, Midi1Parser, frame, parse_exact};
-pub use mpe_zone::{MpeOverlap, MpeZoneSet, MpeZoneSpan};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
     InstanceIdError, Name, ProductInstanceId,
 };
-pub use note_id::NoteId;
 pub use note_velocity::NoteVelocity;
 pub use os::{OsFunctionBlock, read_function_block, read_protocol};
 pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};
 pub use rpn::{RegisteredData, Rpn};
 pub use sysex::{
-    IDENTITY_REQUEST, SYSEX7_MAX_PAYLOAD, Sysex7Packets, Sysex7Payload, SysexAssembler, SysexError,
-    SysexMessage, SysexPart, SysexRef, SysexStep,
+    SYSEX7_MAX_PAYLOAD, Sysex7Packets, Sysex7Payload, SysexAssembler, SysexError, SysexMessage,
+    SysexPart, SysexRef, SysexStep,
 };
 pub use sysex8::{
     Sysex8Assembler, Sysex8Message, Sysex8Packets, Sysex8Step, Sysex8Stream, Sysex8StreamIds,

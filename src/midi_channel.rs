@@ -1,8 +1,8 @@
 //! [`MidiChannel`]: which of a group's 16 channels a message addresses.
 //!
 //! An address, not a quantity. A channel names a voice slot (under MPE a note
-//! is addressed by `NoteId::from_channel_note(channel, note)`), so the channel
-//! of a note is part of its identity. It is a distinct type from
+//! is addressed by its channel and number), so the channel of a note is part
+//! of its identity. It is a distinct type from
 //! [`MidiGroup`](crate::MidiGroup): both are 4 bits, and a transposed
 //! `(group, channel)` pair does not compile.
 

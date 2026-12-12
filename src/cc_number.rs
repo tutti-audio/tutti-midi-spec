@@ -109,8 +109,8 @@ impl CCNumber {
     pub const OMNI_MODE_OFF: CCNumber = CCNumber(124);
     /// CC 125 — Omni Mode On.
     pub const OMNI_MODE_ON: CCNumber = CCNumber(125);
-    /// CC 126 — Mono Mode On (Omni-Off/Mono): its value is a
-    /// [`MonoChannels`](crate::MonoChannels) count.
+    /// CC 126 — Mono Mode On (Omni-Off/Mono): its value is the
+    /// number of channels (`0..=16`).
     pub const MONO_MODE_ON: CCNumber = CCNumber(126);
     /// CC 127 — Poly Mode On.
     pub const POLY_MODE_ON: CCNumber = CCNumber(127);
