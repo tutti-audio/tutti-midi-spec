@@ -6,7 +6,7 @@ use crate::{U7, U14};
 /// index (M2-104 section 7.4.7), the two halves a
 /// [`Voice2::Registered`](crate::Voice2::Registered) carries.
 ///
-/// The addresses tutti reads are named constants; any other address is
+/// The addresses of the controllers this crate types are named constants; any other address is
 /// [`new`](Self::new).
 ///
 /// ```

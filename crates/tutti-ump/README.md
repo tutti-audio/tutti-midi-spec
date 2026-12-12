@@ -6,7 +6,7 @@
 
 This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
 
-It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std` (it needs `alloc`), does no I/O, and depends only on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository) among the tutti crates, so you can use it on its own.
+It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std` (it needs `alloc`) and does no I/O. Among the tutti crates it depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), so you can use it on its own.
 
 ## Features
 

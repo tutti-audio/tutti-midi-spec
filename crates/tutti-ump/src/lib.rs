@@ -77,10 +77,13 @@
 //! codec shifts bits: a consumer matches on [`Message`], and the graph's queues
 //! call [`Ump::is_note_off`].
 //!
-//! The crate names only `tutti-units`, which has no allocation either, so the
-//! audio graph can carry packets without linking a MIDI stack. Only [`Held`]
-//! allocates, once, in `new`: it boxes the tables it keeps of what a source has
-//! started.
+//! The crate is `no_std` and needs `alloc`, with no `std` feature, and does no I/O. Its
+//! dependencies are `tutti-units` and `tutti-music` (plus the crates their derives
+//! use), `bytemuck`, `libm`, `thiserror` and `unicode-normalization`, and `serde`
+//! behind the `serde` feature. The codec, the parsers and the assemblers allocate
+//! nothing; [`Held`] allocates once, in `new`, to box the tables it keeps of what a
+//! source has started, and a [`Name`] allocates only to compose a text that is not
+//! in NFC yet.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
