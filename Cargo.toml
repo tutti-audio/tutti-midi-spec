@@ -2,15 +2,15 @@
 name = "tutti-ump"
 version = "0.1.0"
 edition = "2024"
-# The pinned toolchain's minor (`rust-toolchain.toml`); the two move together.
-rust-version = "1.100"
+# The lowest toolchain the crate builds with, measured by CI's msrv job; `rust-toolchain.toml` pins a newer one.
+rust-version = "1.88"
 description = "MIDI 2.0's Universal MIDI Packet as Rust values, carrying both MIDI 1.0 and MIDI 2.0 messages"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tutti-audio/tutti-ump"
 readme = "README.md"
 keywords = ["midi", "ump", "audio", "real-time", "no_std"]
 categories = ["multimedia::audio", "no-std"]
-exclude = [".github/", ".gitignore", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/**/*.proptest-regressions"]
+exclude = [".github/", ".gitignore", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/", "benches/"]
 
 [lints.rustdoc]
 broken_intra_doc_links = "deny"
@@ -38,23 +38,23 @@ serde = ["dep:serde", "tutti-music/serde"]
 [dependencies]
 bytemuck = { version = "1.16", features = ["derive"] }
 # The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
 # `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
 libm = "0.2.15"
-tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e", version = "0.1.0", default-features = false }
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
 # M2-104 section 1.8: a name is held in NFC. Pure Rust, no `std`.
-unicode-normalization = { version = "0.1", default-features = false }
-serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
+unicode-normalization = { version = "0.1.19", default-features = false }
+serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive", "alloc"] }
 
 [dev-dependencies]
-serde_json = "1"
-assert_no_alloc = { version = "1", default-features = false }
+serde_json = "1.0.100"
+assert_no_alloc = { version = "1.1.2", default-features = false }
 criterion = "0.8"
 proptest = "1.9.0"
 # The range contract every range-checked type is tested against.
-tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e" }
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106" }
 
 [[bench]]
 name = "codec"
