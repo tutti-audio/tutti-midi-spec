@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/tutti-ump.svg)](https://crates.io/crates/tutti-ump)
 [![docs.rs](https://docs.rs/tutti-ump/badge.svg)](https://docs.rs/tutti-ump)
 [![license](https://img.shields.io/crates/l/tutti-ump.svg)](#license)
-[![CI](https://github.com/tutti-audio/tutti-ump/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-ump/actions/workflows/ci.yml)
+[![CI](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml)
 
 This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
 
@@ -16,7 +16,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 ## Fuzzing
 
 `fuzz/` holds the `cargo fuzz` targets, in their own workspace; run one with
-`rustup run nightly cargo fuzz run <target>` from the repository root:
+`rustup run nightly cargo fuzz run <target>` from `crates/tutti-ump`:
 
 - `decode`: any 16 bytes decode without a panic, and what decodes survives an encode and a second decode.
 - `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `dropped` never decreases.

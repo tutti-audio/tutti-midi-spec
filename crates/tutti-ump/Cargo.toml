@@ -1,0 +1,46 @@
+[package]
+name = "tutti-ump"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "MIDI 2.0's Universal MIDI Packet as Rust values, carrying both MIDI 1.0 and MIDI 2.0 messages"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "ump", "audio", "real-time", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["fuzz/", "tests/", "benches/"]
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# `Serialize`/`Deserialize` on every public value type a stored `Message` can
+# contain, field newtypes included: a range-checked one reads back through its
+# own check. `Ump` is its four words.
+serde = ["dep:serde", "tutti-music/serde"]
+
+[dependencies]
+bytemuck = { workspace = true }
+tutti-units = { workspace = true }
+libm = { workspace = true }
+tutti-music = { workspace = true }
+thiserror = { workspace = true }
+unicode-normalization = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+assert_no_alloc = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+tutti-test-support = { workspace = true }
+
+[[bench]]
+name = "codec"
+harness = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

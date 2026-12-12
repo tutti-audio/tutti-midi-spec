@@ -1,65 +1,46 @@
-[package]
-name = "tutti-ump"
+[workspace]
+resolver = "3"
+members = ["crates/tutti-ump"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 # Equals the pinned development toolchain in `rust-toolchain.toml`.
 rust-version = "1.100"
-description = "MIDI 2.0's Universal MIDI Packet as Rust values, carrying both MIDI 1.0 and MIDI 2.0 messages"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/tutti-audio/tutti-ump"
-readme = "README.md"
-keywords = ["midi", "ump", "audio", "real-time", "no_std"]
-categories = ["multimedia::audio", "no-std"]
-exclude = [".github/", ".gitignore", "deny.toml", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/", "benches/"]
+repository = "https://github.com/tutti-audio/tutti-midi-spec"
 
-[lints.rustdoc]
+[workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
 
 # `cfg(docsrs)` (docs.rs) is set from outside the build.
-[lints.rust]
+[workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
 missing_docs = "warn"
 missing_debug_implementations = "deny"
 unreachable_pub = "deny"
 
-[lints.clippy]
+[workspace.lints.clippy]
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 debug_assert_with_mut_call = "warn"
 
-[features]
-default = []
-# `Serialize`/`Deserialize` on every public value type a stored `Message` can
-# contain, field newtypes included: a range-checked one reads back through its
-# own check. `Ump` is its four words.
-serde = ["dep:serde", "tutti-music/serde"]
-
-[dependencies]
-bytemuck = { version = "1.16", features = ["derive"] }
+[workspace.dependencies]
 # The range-checked fields (`#[derive(Unit)]`) and the units the messages carry.
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
+tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
+# The range contract every range-checked type is tested against.
+tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106" }
+bytemuck = { version = "1.16", features = ["derive"] }
 # `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
 libm = "0.2.15"
-tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
 # M2-104 section 1.8: a name is held in NFC. Pure Rust, no `std`.
 unicode-normalization = { version = "0.1.19", default-features = false }
-serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive", "alloc"] }
-
-[dev-dependencies]
+serde = { version = "1.0.200", default-features = false, features = ["derive", "alloc"] }
 serde_json = "1.0.100"
 assert_no_alloc = { version = "1.1.2", default-features = false }
 criterion = "0.8"
 proptest = "1.9.0"
-# The range contract every range-checked type is tested against.
-tutti-test-support = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106" }
-
-[[bench]]
-name = "codec"
-harness = false
-
-[package.metadata.docs.rs]
-all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
