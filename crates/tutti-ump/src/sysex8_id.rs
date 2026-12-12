@@ -5,23 +5,8 @@
 /// ([`Sysex8StreamIds`](crate::Sysex8StreamIds)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "u8", into = "u8"))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Sysex8StreamId(u8);
-
-// Every `u8` is one, so the serde form (the bare byte) reads back through a
-// conversion that cannot fail.
-#[cfg(feature = "serde")]
-#[allow(
-    clippy::infallible_try_from,
-    reason = "no `From<u8>`: a value enters through `new`; this is the serde form"
-)]
-impl TryFrom<u8> for Sysex8StreamId {
-    type Error = core::convert::Infallible;
-
-    fn try_from(raw: u8) -> Result<Self, Self::Error> {
-        Ok(Self(raw))
-    }
-}
 
 impl Sysex8StreamId {
     /// The Stream ID `raw`.
@@ -50,23 +35,8 @@ impl From<Sysex8StreamId> for u8 {
 /// System Exclusive 8 at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "u8", into = "u8"))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Sysex8StreamCount(u8);
-
-// Every `u8` is one, so the serde form (the bare byte) reads back through a
-// conversion that cannot fail.
-#[cfg(feature = "serde")]
-#[allow(
-    clippy::infallible_try_from,
-    reason = "no `From<u8>`: a value enters through `new`; this is the serde form"
-)]
-impl TryFrom<u8> for Sysex8StreamCount {
-    type Error = core::convert::Infallible;
-
-    fn try_from(raw: u8) -> Result<Self, Self::Error> {
-        Ok(Self(raw))
-    }
-}
 
 impl Sysex8StreamCount {
     /// The count `raw`.

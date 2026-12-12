@@ -6,10 +6,11 @@ use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 use tutti_ump::{
-    ArticulationAttribute, BendValue, CCNumber, ChordType, ControlValue, Field, FunctionBlockCount,
-    FunctionBlockId, GroupSpan, Message, MidiChannel, MidiGroup, MonoChannels, MpeChannels,
-    NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute, SharpsFlats, Sysex7Packet,
-    Sysex8Packet, TicksPerQuarterNote, Ump,
+    ArticulationAttribute, BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo,
+    FunctionBlockCount, FunctionBlockId, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup,
+    MonoChannels, MpeChannels, NoteVelocity, Pitch, Reserved, ReservedAccents, ReservedAttribute,
+    SharpsFlats, Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId,
+    TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
@@ -230,4 +231,46 @@ fn a_reserved_raw_is_the_bare_byte() {
     }
     assert!(serde_json::from_str::<Reserved>("256").is_err());
     assert!(serde_json::from_str::<Reserved>("-1").is_err());
+}
+
+/// A tempo, a tick count and the SysEx 8 stream id and count hold every raw of their width, so each
+/// is the bare number on the wire and a number past its width is refused.
+#[test]
+fn the_whole_width_newtypes_are_the_bare_number() {
+    for raw in [0u32, 1, 50_000_000, u32::MAX] {
+        let text = serde_json::to_string(&FlexTempo::new(raw)).unwrap();
+        assert_eq!(text, raw.to_string());
+        assert_eq!(
+            serde_json::from_str::<FlexTempo>(&text).unwrap(),
+            FlexTempo::new(raw)
+        );
+    }
+    assert!(serde_json::from_str::<FlexTempo>("4294967296").is_err());
+    for raw in [0u16, 1, 0xABCD, u16::MAX] {
+        let text = serde_json::to_string(&JrTicks::new(raw)).unwrap();
+        assert_eq!(text, raw.to_string());
+        assert_eq!(
+            serde_json::from_str::<JrTicks>(&text).unwrap(),
+            JrTicks::new(raw)
+        );
+    }
+    assert!(serde_json::from_str::<JrTicks>("65536").is_err());
+    for raw in [0u8, 1, 0x7F, u8::MAX] {
+        let id = serde_json::to_string(&Sysex8StreamId::new(raw)).unwrap();
+        let count = serde_json::to_string(&Sysex8StreamCount::new(raw)).unwrap();
+        assert_eq!(
+            (id.as_str(), count.as_str()),
+            (&*raw.to_string(), &*raw.to_string())
+        );
+        assert_eq!(
+            serde_json::from_str::<Sysex8StreamId>(&id).unwrap(),
+            Sysex8StreamId::new(raw)
+        );
+        assert_eq!(
+            serde_json::from_str::<Sysex8StreamCount>(&count).unwrap(),
+            Sysex8StreamCount::new(raw)
+        );
+    }
+    assert!(serde_json::from_str::<Sysex8StreamId>("256").is_err());
+    assert!(serde_json::from_str::<Sysex8StreamCount>("-1").is_err());
 }
