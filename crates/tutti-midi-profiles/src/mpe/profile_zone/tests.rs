@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ControllerSupport, MpeFeatures, PitchBendSupport};
+use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport};
 use tutti_ump::U7;
 
 fn ch(n: u8) -> MidiChannel {
