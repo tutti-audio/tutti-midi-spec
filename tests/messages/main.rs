@@ -22,4 +22,5 @@ mod reserved;
 mod serde;
 mod spec_tables;
 mod spec_words;
+mod translation;
 mod value_types;

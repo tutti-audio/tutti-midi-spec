@@ -1,0 +1,551 @@
+//! `ExtremeValues::translate` and `Message::to_midi1_bytes`: a message at MIDI 1.0.
+//!
+//! The expected bytes are written out from M2-104 Appendix D and M2-115, or
+//! follow from `Voice2::from` and the figures pinned below.
+
+use tutti_ump::OtherAttribute;
+use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
+use tutti_ump::{
+    Address, Attribute, Bank, CCNumber, DeltaTicks, ExtremeValues, Field, JrTicks, ManufacturerId,
+    Message, MidiChannel, MidiGroup, NoMidi1Form, NoteNumber, NoteVelocity, PerNoteManagement,
+    Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, SysexStatus, System,
+    TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
+};
+use tutti_ump::{BendValue, ControlValue};
+
+fn address(channel: u8) -> Address {
+    Address {
+        group: MidiGroup::FIRST,
+        channel: MidiChannel::new(channel).unwrap(),
+    }
+}
+
+fn bytes(message: Message) -> Vec<Vec<u8>> {
+    message
+        .to_midi1_bytes()
+        .map(|b| b.as_slice().to_vec())
+        .collect()
+}
+
+/// M2-104 section 7.4.2: a translated velocity that would be
+/// zero is replaced by 1. Every
+/// 16-bit velocity that downscales to 0, and 0 itself.
+/// Spec: m2-104/7.4.2#1
+#[test]
+fn a_note_on_never_translates_to_velocity_zero() {
+    for velocity in 0..=u16::MAX {
+        let Ok(Voice1::NoteOn { velocity: got, .. }) =
+            ExtremeValues::Scaled.translate(Voice2::NoteOn {
+                note: NoteNumber::new(60).unwrap(),
+                velocity: NoteVelocity::new(velocity),
+                attribute: Attribute::None,
+            })
+        else {
+            panic!("{velocity:#x}");
+        };
+        assert_eq!(
+            u16::from(got.get()),
+            (velocity >> 9).max(1),
+            "{velocity:#x}"
+        );
+    }
+}
+
+/// A Note Off at velocity 0 is a Note Off at release velocity 0: the rule is
+/// the Note On's.
+#[test]
+fn a_note_off_keeps_a_zero_velocity() {
+    for (velocity, want) in [(0, 0), (0x01FF, 0), (0x0200, 1), (0xFFFF, 127)] {
+        let off = ExtremeValues::Scaled.translate(Voice2::NoteOff {
+            note: NoteNumber::new(60).unwrap(),
+            velocity: NoteVelocity::new(velocity),
+            attribute: Attribute::None,
+        });
+        assert_eq!(
+            off,
+            Ok(Voice1::NoteOff {
+                note: NoteNumber::new(60).unwrap(),
+                velocity: U7::new(want).unwrap()
+            }),
+            "{velocity:#x}"
+        );
+    }
+}
+
+/// The attribute does not exist in MIDI 1.0: a note with one, reserved types
+/// included, still sends its bytes.
+#[test]
+fn a_note_with_any_attribute_type_sends_bytes() {
+    let attributes = [
+        Attribute::None,
+        Attribute::Manufacturer(0x1234),
+        Attribute::Profile(7),
+        Attribute::Pitch(Pitch::from_q7_9(0x3C00)),
+        Attribute::Other(OtherAttribute::new(4, 1).unwrap()),
+        Attribute::Other(OtherAttribute::new(255, 0xFFFF).unwrap()),
+    ];
+    for attribute in attributes {
+        let on = Message::Midi2(
+            address(2),
+            Voice2::NoteOn {
+                note: NoteNumber::new(60).unwrap(),
+                velocity: NoteVelocity::new(0x8000),
+                attribute,
+            },
+        );
+        assert_eq!(bytes(on), [[0x92, 60, 64]], "{attribute:?}");
+        let off = Message::Midi2(
+            address(2),
+            Voice2::NoteOff {
+                note: NoteNumber::new(60).unwrap(),
+                velocity: NoteVelocity::new(0x8000),
+                attribute,
+            },
+        );
+        assert_eq!(bytes(off), [[0x82, 60, 64]], "{attribute:?}");
+    }
+}
+
+/// M2-104 Appendix D: a Program Change with a valid bank is Bank Select MSB
+/// (CC 0), Bank Select LSB (CC 32), then the Program Change.
+#[test]
+fn a_bank_is_three_messages() {
+    let banked = Message::Midi2(
+        address(5),
+        Voice2::ProgramChange {
+            program: U7::new(9).unwrap(),
+            bank: Some(Bank {
+                msb: U7::new(3).unwrap(),
+                lsb: U7::new(4).unwrap(),
+            }),
+        },
+    );
+    assert_eq!(
+        bytes(banked),
+        [vec![0xB5, 0, 3], vec![0xB5, 32, 4], vec![0xC5, 9]]
+    );
+    let plain = Message::Midi2(
+        address(5),
+        Voice2::ProgramChange {
+            program: U7::new(9).unwrap(),
+            bank: None,
+        },
+    );
+    assert_eq!(bytes(plain), [[0xC5, 9]]);
+}
+
+/// MIDI 1.0 voice and System messages are their own bytes; a MIDI 2.0
+/// controller, pressure and bend downscale to the top bits.
+#[test]
+fn the_other_messages_are_their_bytes() {
+    let channel = MidiChannel::new(1).unwrap();
+    let cc = Voice1::ControlChange {
+        controller: CCNumber::new(7).unwrap(),
+        value: U7::new(100).unwrap(),
+    };
+    assert_eq!(
+        bytes(Message::Midi1(address(1), cc)),
+        [cc.bytes(channel).as_slice()]
+    );
+    assert_eq!(
+        bytes(Message::System(
+            MidiGroup::FIRST,
+            System::SongPosition(U14::new(0x101).unwrap())
+        )),
+        [[0xF2, 0x01, 0x02]]
+    );
+    assert_eq!(
+        bytes(Message::Midi2(
+            address(1),
+            Voice2::ControlChange {
+                controller: CCNumber::new(7).unwrap(),
+                value: ControlValue::new(0x8000_0000)
+            }
+        )),
+        [[0xB1, 7, 64]]
+    );
+    assert_eq!(
+        bytes(Message::Midi2(
+            address(1),
+            Voice2::PitchBend(BendValue::new(0x8000_0000))
+        )),
+        [[0xE1, 0x00, 0x40]]
+    );
+    assert_eq!(
+        bytes(Message::Midi2(
+            address(1),
+            Voice2::ChannelPressure(ControlValue::new(u32::MAX))
+        )),
+        [[0xD1, 127]]
+    );
+    assert_eq!(
+        bytes(Message::Midi2(
+            address(1),
+            Voice2::PolyPressure {
+                note: NoteNumber::new(60).unwrap(),
+                value: ControlValue::new(0)
+            }
+        )),
+        [[0xA1, 60, 0]]
+    );
+}
+
+#[test]
+fn messages_without_a_midi1_form_send_nothing() {
+    let none = [
+        Voice2::PerNotePitchBend {
+            note: NoteNumber::new(60).unwrap(),
+            value: BendValue::new(0x8000_0000),
+        },
+        Voice2::RegisteredPerNote {
+            note: NoteNumber::new(60).unwrap(),
+            controller: Field::Value(RegisteredPerNoteController::Volume),
+            value: ControlValue::new(1),
+        },
+        Voice2::Registered {
+            bank: U7::new(0).unwrap(),
+            index: U7::new(0).unwrap(),
+            value: ControlValue::new(0),
+        },
+        Voice2::PerNoteManagement {
+            note: NoteNumber::new(60).unwrap(),
+            management: PerNoteManagement::Detach,
+        },
+    ];
+    for voice in none {
+        assert!(ExtremeValues::Scaled.translate(voice).is_err(), "{voice:?}");
+        assert!(
+            bytes(Message::Midi2(address(0), voice)).is_empty(),
+            "{voice:?}"
+        );
+    }
+    let packet = Sysex7Packet::new(SysexStatus::Complete, &[1, 2]).unwrap();
+    assert!(bytes(Message::Sysex7(MidiGroup::FIRST, packet)).is_empty());
+}
+
+/// Translating a MIDI 1.0 voice message to MIDI 2.0 and back returns it, for
+/// every value on every channel, except the Note On at velocity 0 that
+/// `Voice2::from` turns into a Note Off (Appendix D.3.1).
+/// Spec: m2-104/d.1.1#2, m2-104/d.1.2#1
+#[test]
+fn to_midi1_returns_what_to_midi2_was_given() {
+    for d1 in 0..128u8 {
+        for d2 in 0..128u8 {
+            let (note, v) = (NoteNumber::new(d1).unwrap(), U7::new(d2).unwrap());
+            let voices = [
+                Voice1::NoteOff { note, velocity: v },
+                Voice1::PolyPressure { note, pressure: v },
+                Voice1::ControlChange {
+                    controller: CCNumber::new(d1).unwrap(),
+                    value: v,
+                },
+                Voice1::ProgramChange(U7::new(d1).unwrap()),
+                Voice1::ChannelPressure(U7::new(d1).unwrap()),
+                Voice1::PitchBend(U14::new(u16::from(d1) << 7 | u16::from(d2)).unwrap()),
+            ];
+            for voice in voices {
+                assert_eq!(
+                    ExtremeValues::Scaled.translate(Voice2::from(voice)),
+                    Ok(voice),
+                    "{voice:?}"
+                );
+            }
+            let on = Voice1::NoteOn { note, velocity: v };
+            let want = if d2 == 0 {
+                Voice1::NoteOff {
+                    note,
+                    velocity: U7::new(64).unwrap(),
+                }
+            } else {
+                on
+            };
+            assert_eq!(
+                ExtremeValues::Scaled.translate(Voice2::from(on)),
+                Ok(want),
+                "{on:?}"
+            );
+        }
+    }
+}
+
+/// M2-104 Appendix D.2.8: per-note controllers, registered and assignable
+/// controllers and per-note management have no single MIDI 1.0 message, and
+/// the refusal says which of them it was.
+#[test]
+fn a_refusal_names_why_there_is_no_midi1_message() {
+    let note = NoteNumber::new(60).unwrap();
+    assert_eq!(
+        ExtremeValues::Scaled.translate(Voice2::PerNotePitchBend {
+            note,
+            value: BendValue::new(0)
+        }),
+        Err(NoMidi1Form::PerNote)
+    );
+    assert_eq!(
+        ExtremeValues::Scaled.translate(Voice2::Registered {
+            bank: U7::new(0).unwrap(),
+            index: U7::new(0).unwrap(),
+            value: ControlValue::new(0)
+        }),
+        Err(NoMidi1Form::Parameter)
+    );
+    assert_eq!(
+        ExtremeValues::Scaled.translate(Voice2::PerNoteManagement {
+            note,
+            management: PerNoteManagement::Detach
+        }),
+        Err(NoMidi1Form::PerNoteManagement)
+    );
+}
+
+/// **SysEx 8, Mixed Data Set and Utility messages have no MIDI 1.0 bytes.**
+/// M2-104 Appendix D.2.9: outside the UMP Format these messages are not used
+/// with MIDI 1.0, so the byte stream an output writes holds none of them: every
+/// packet of a SysEx 8 message, of a Mixed Data Set of several chunks, and each
+/// Utility message is nothing.
+/// Spec: m2-104/d.2.9#1
+#[test]
+fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
+    let g = MidiGroup::FIRST;
+    let ids = Sysex8StreamIds::undiscovered();
+    let sysex8: Vec<_> = ids.open().unwrap().packets(g, &[0x80; 30]).collect();
+    assert!(sysex8.len() > 1, "a message of several packets");
+    let data = [0xAAu8; 40];
+    let set = MixedDataSet {
+        group: g,
+        mds_id: U4::new(1).unwrap(),
+        identity: MdsIdentity {
+            manufacturer: ManufacturerId::NON_COMMERCIAL,
+            device: 0xFFFF,
+            sub_id_1: 1,
+            sub_id_2: 2,
+        },
+        data: &data,
+    };
+    let mixed: Vec<_> = set
+        .packets(MdsChunkUmps::new(1).unwrap())
+        .unwrap()
+        .collect();
+    assert!(mixed.len() > 2, "a set of several chunks");
+    let utility = [
+        Utility::Noop,
+        Utility::JrClock(JrTicks::new(0x1234)),
+        Utility::JrTimestamp(JrTicks::new(0x0100)),
+        Utility::TicksPerQuarterNote(TicksPerQuarterNote::new(96).unwrap()),
+        Utility::DeltaClockstamp(DeltaTicks::masked(5)),
+    ]
+    .map(|u| tutti_ump::Ump::from(Message::Utility(u)));
+    for packet in sysex8.into_iter().chain(mixed).chain(utility) {
+        assert_eq!(
+            packet.decode().map_or(0, |m| m.to_midi1_bytes().count()),
+            0,
+            "{packet:?}"
+        );
+    }
+}
+
+/// Table 8, downscale 16 to 7 bits. `0x15FF` is not in the table: it is the
+/// value Table 10's rounding method sends to 11, which the plain shift of
+/// section 3.4 sends to 10.
+/// Spec: m2-115/2.2#2, m2-115/2.3#1
+#[test]
+fn m2_115_table_8_velocity() {
+    for (v, want) in [
+        (5120, 10),
+        (32768, 64),
+        (44730, 87),
+        (65535, 127),
+        (0x15FF, 10),
+    ] {
+        assert_eq!(NoteVelocity::new(v).to_u7().get(), want, "{v:#x}");
+    }
+}
+
+/// The centre and the extremes land on the centre and the extremes (section
+/// 3.2), at every width.
+#[test]
+fn the_extremes_and_the_centre_keep_their_places() {
+    assert_eq!(
+        [0, 0x8000, 0xFFFF].map(|v| NoteVelocity::new(v).to_u7().get()),
+        [0, 64, 127]
+    );
+    assert_eq!(
+        [0, 0x8000_0000, u32::MAX].map(|v| ControlValue::new(v).to_u7().get()),
+        [0, 64, 127]
+    );
+    assert_eq!(
+        [0, 0x8000_0000, u32::MAX].map(|v| BendValue::new(v).to_u14().get()),
+        [0, 8192, 16383]
+    );
+}
+
+/// Section 3.4 stated bit by bit: the result is the source's top bits, so the
+/// value is exact on the multiple of the step and constant over the step.
+/// Spec: m2-115/2.2#2
+#[test]
+fn the_top_bits_are_kept() {
+    for v in 0..=127u32 {
+        let step = 1u32 << 9;
+        assert_eq!(NoteVelocity::new((v * step) as u16).to_u7().get(), v as u8);
+        assert_eq!(
+            NoteVelocity::new((v * step + step - 1) as u16)
+                .to_u7()
+                .get(),
+            v as u8
+        );
+        let step = 1u32 << 25;
+        assert_eq!(ControlValue::new(v * step).to_u7().get(), v as u8);
+        assert_eq!(
+            ControlValue::new(v * step + (step - 1)).to_u7().get(),
+            v as u8
+        );
+    }
+    for v in 0..=16383u32 {
+        let step = 1u32 << 18;
+        assert_eq!(BendValue::new(v * step).to_u14().get(), v as u16);
+        assert_eq!(
+            BendValue::new(v * step + (step - 1)).to_u14().get(),
+            v as u16
+        );
+    }
+}
+
+#[test]
+fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
+    for v in 0..=127u8 {
+        let off = Voice2::from(Voice1::NoteOff {
+            note: NoteNumber::new(60).unwrap(),
+            velocity: U7::new(v).unwrap(),
+        });
+        let Voice2::NoteOff { velocity, .. } = off else {
+            panic!("{off:?}")
+        };
+        assert_eq!(velocity.to_u7(), U7::new(v).unwrap(), "velocity {v}");
+
+        let cc = Voice2::from(Voice1::ControlChange {
+            controller: CCNumber::new(7).unwrap(),
+            value: U7::new(v).unwrap(),
+        });
+        let Voice2::ControlChange { value, .. } = cc else {
+            panic!("{cc:?}")
+        };
+        assert_eq!(value.to_u7(), U7::new(v).unwrap(), "value {v}");
+    }
+}
+
+#[test]
+fn to_midi2_then_to_midi1_returns_every_fourteen_bit_bend() {
+    for v in 0..=16383u16 {
+        let bend = U14::new(v).unwrap();
+        let Voice2::PitchBend(wide) = Voice2::from(Voice1::PitchBend(bend)) else {
+            panic!("{v}")
+        };
+        assert_eq!(wide.to_u14(), bend, "bend {v}");
+    }
+}
+
+/// M2-104 section 7.4.2: a MIDI 1.0 Note On at velocity 0 is a Note Off, so a
+/// nonzero 16-bit Note On velocity never downscales to 0. Velocity 0 itself and the
+/// range at and above `0x0200` are the plain shift's.
+#[test]
+fn a_note_on_velocity_never_translates_to_a_note_off() {
+    for v in 1..0x0200 {
+        assert_eq!(NoteVelocity::new(v).to_u7().get(), 0, "{v:#x}");
+        assert_eq!(NoteVelocity::new(v).to_note_on_u7().get(), 1, "{v:#x}");
+    }
+    for v in [0x0200, 0x8000, 0xFFFF] {
+        assert_eq!(
+            NoteVelocity::new(v).to_note_on_u7(),
+            NoteVelocity::new(v).to_u7(),
+            "{v:#x}"
+        );
+    }
+}
+
+/// **`ExtremeValues::translate` applies D.1.5 to every value it translates**: with the extremes
+/// avoided a value above 0 never downscales to 0, and one below its maximum never to
+/// the maximum, at each width; the minimum and maximum downscale to themselves.
+/// Scaled is `ExtremeValues::translate`'s plain shift. A message with no MIDI 1.0 form is refused
+/// as `ExtremeValues::translate` refuses it.
+/// Spec: m2-104/d.1.5#1
+#[test]
+fn translate_keeps_values_off_the_extremes_only_when_avoided() {
+    use tutti_ump::Voice2;
+    use tutti_ump::{
+        BendValue, CCNumber, ControlValue, ExtremeValues, NoMidi1Form, NoteNumber, NoteVelocity,
+        U7, U14, Voice1,
+    };
+
+    let cc = |value: u32| Voice2::ControlChange {
+        controller: CCNumber::MOD_WHEEL,
+        value: ControlValue::new(value),
+    };
+    let cc_of = |voice| match voice {
+        Ok(Voice1::ControlChange { value, .. }) => value.get(),
+        other => panic!("{other:?}"),
+    };
+    // Just above the minimum, just below the maximum, and the extremes.
+    for (value, scaled, avoided) in [
+        (0x0000_0001, 0, 1),
+        (0xFFFF_FFFE, 127, 126),
+        (0, 0, 0),
+        (u32::MAX, 127, 127),
+    ] {
+        assert_eq!(cc_of(ExtremeValues::Scaled.translate(cc(value))), scaled);
+        assert_eq!(cc_of(ExtremeValues::Avoided.translate(cc(value))), avoided);
+        assert_eq!(cc_of(ExtremeValues::Scaled.translate(cc(value))), scaled);
+    }
+
+    let note = NoteNumber::new(60).unwrap();
+    let on = |velocity: u16| Voice2::NoteOn {
+        note,
+        velocity: NoteVelocity::new(velocity),
+        attribute: tutti_ump::Attribute::None,
+    };
+    let velocity_of = |voice| match voice {
+        Ok(Voice1::NoteOn { velocity, .. }) => velocity,
+        other => panic!("{other:?}"),
+    };
+    // A Note On velocity never downscales to 0 (D.2.1), and one below the maximum
+    // is off the maximum when avoided.
+    assert_eq!(
+        velocity_of(ExtremeValues::Avoided.translate(on(1))),
+        U7::new(1).unwrap()
+    );
+    assert_eq!(
+        velocity_of(ExtremeValues::Avoided.translate(on(0xFFFE))),
+        U7::new(126).unwrap()
+    );
+    assert_eq!(
+        velocity_of(ExtremeValues::Scaled.translate(on(0xFFFE))),
+        U7::new(127).unwrap()
+    );
+
+    let bend = |value: u32| Voice2::PitchBend(BendValue::new(value));
+    let bend_of = |voice| match voice {
+        Ok(Voice1::PitchBend(value)) => value,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        bend_of(ExtremeValues::Avoided.translate(bend(1))),
+        U14::new(1).unwrap()
+    );
+    assert_eq!(
+        bend_of(ExtremeValues::Avoided.translate(bend(u32::MAX - 1))),
+        U14::new(0x3FFE).unwrap()
+    );
+    assert_eq!(
+        bend_of(ExtremeValues::Scaled.translate(bend(1))),
+        U14::new(0).unwrap()
+    );
+
+    let parameter = Voice2::Registered {
+        bank: U7::new(0).unwrap(),
+        index: U7::new(0).unwrap(),
+        value: ControlValue::new(0),
+    };
+    assert_eq!(
+        ExtremeValues::Avoided.translate(parameter),
+        Err(NoMidi1Form::Parameter)
+    );
+}
