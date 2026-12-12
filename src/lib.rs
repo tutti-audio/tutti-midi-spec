@@ -168,7 +168,7 @@ pub use message::{
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;
 pub use midi_group::MidiGroup;
-pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};
+pub use midi_set::{FunctionBlockSet, FunctionBlockSetIter, MidiSet, MidiSetIter, MidiSlot};
 pub use midi_translation::{ExtremeValues, NoMidi1FormError};
 pub use midi1::{Framed, Midi1Bytes, Midi1Parser, frame, parse_exact};
 pub use name::{

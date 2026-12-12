@@ -29,10 +29,11 @@ impl GroupChannelIndex {
     /// ```
     /// use tutti_ump::GroupChannelIndex;
     ///
-    /// assert_eq!(GroupChannelIndex::all().count(), GroupChannelIndex::COUNT);
+    /// assert_eq!(GroupChannelIndex::all().len(), GroupChannelIndex::COUNT);
+    /// assert_eq!(GroupChannelIndex::all().next_back().map(GroupChannelIndex::index), Some(511));
     /// assert_eq!(GroupChannelIndex::all().next().map(GroupChannelIndex::index), Some(0));
     /// ```
-    pub fn all() -> impl Iterator<Item = GroupChannelIndex> {
+    pub fn all() -> impl ExactSizeIterator<Item = GroupChannelIndex> + DoubleEndedIterator + Clone {
         (0..Self::COUNT as u16).map(GroupChannelIndex)
     }
 
