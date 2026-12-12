@@ -1,7 +1,7 @@
 //! The MIDI note number encoding of a `Note`: number 0 is C-1 and 69 is A4.
 
 use tutti_music::{Note, PitchClass};
-use tutti_ump::{NotOnMidiScale, NoteNumber};
+use tutti_ump::{NoteNumber, NoteNumberError};
 
 #[test]
 fn note_number_69_is_a4_and_0_is_c_minus_1_and_127_is_g9() {
@@ -28,9 +28,9 @@ fn every_note_number_round_trips_through_a_note() {
 #[test]
 fn a_note_above_g9_or_below_c_minus_1_is_not_on_the_midi_scale() {
     let above = Note::new(PitchClass::GSharp, 9);
-    assert_eq!(NoteNumber::try_from(above), Err(NotOnMidiScale(above)));
+    assert_eq!(NoteNumber::try_from(above), Err(NoteNumberError(above)));
     let a9 = Note::new(PitchClass::A, 9);
-    assert_eq!(NoteNumber::try_from(a9), Err(NotOnMidiScale(a9)));
+    assert_eq!(NoteNumber::try_from(a9), Err(NoteNumberError(a9)));
     let below = Note::new(PitchClass::B, -2);
-    assert_eq!(NoteNumber::try_from(below), Err(NotOnMidiScale(below)));
+    assert_eq!(NoteNumber::try_from(below), Err(NoteNumberError(below)));
 }

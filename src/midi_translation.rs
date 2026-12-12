@@ -16,7 +16,7 @@ const NOTE_ON_ZERO_RELEASE: NoteVelocity = NoteVelocity::new(0x8000);
 /// Appendix D.2 groups them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum NoMidi1Form {
+pub enum NoMidi1FormError {
     /// A Registered or Assignable Per-Note Controller, or Per-Note Pitch Bend
     /// (D.2.8): MIDI 1.0 has no per-note expression.
     #[error("a per-note controller or bend has no MIDI 1.0 message")]
@@ -107,7 +107,7 @@ impl ExtremeValues {
     }
 
     /// `voice` at MIDI 1.0 resolution with this mode's extreme values (M2-104
-    /// D.1.5), or the [`NoMidi1Form`] that says why MIDI 1.0 has no single
+    /// D.1.5), or the [`NoMidi1FormError`] that says why MIDI 1.0 has no single
     /// message for it. [`Scaled`](Self::Scaled) is the Default Translation
     /// (M2-115 section 3.4); [`Message::to_midi1_bytes`] translates a whole [`Message`]
     /// with it.
@@ -120,9 +120,9 @@ impl ExtremeValues {
     ///
     /// # Errors
     ///
-    /// [`NoMidi1Form`] for a per-note message, a registered or assignable
+    /// [`NoMidi1FormError`] for a per-note message, a registered or assignable
     /// controller, or per-note management.
-    pub fn translate(self, voice: Voice2) -> Result<Voice1, NoMidi1Form> {
+    pub fn translate(self, voice: Voice2) -> Result<Voice1, NoMidi1FormError> {
         Ok(match voice {
             Voice2::NoteOn { note, velocity, .. } => Voice1::NoteOn {
                 note,
@@ -147,12 +147,12 @@ impl ExtremeValues {
             Voice2::PitchBend(bend) => Voice1::PitchBend(self.fourteen(bend.to_u14(), bend.get())),
             Voice2::RegisteredPerNote { .. }
             | Voice2::AssignablePerNote { .. }
-            | Voice2::PerNotePitchBend { .. } => return Err(NoMidi1Form::PerNote),
+            | Voice2::PerNotePitchBend { .. } => return Err(NoMidi1FormError::PerNote),
             Voice2::Registered { .. }
             | Voice2::Assignable { .. }
             | Voice2::RelativeRegistered { .. }
-            | Voice2::RelativeAssignable { .. } => return Err(NoMidi1Form::Parameter),
-            Voice2::PerNoteManagement { .. } => return Err(NoMidi1Form::PerNoteManagement),
+            | Voice2::RelativeAssignable { .. } => return Err(NoMidi1FormError::Parameter),
+            Voice2::PerNoteManagement { .. } => return Err(NoMidi1FormError::PerNoteManagement),
         })
     }
 }

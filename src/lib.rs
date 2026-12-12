@@ -15,14 +15,14 @@
 //! other place that knows bit positions: [`Voice1::bytes`] and
 //! [`System::bytes`] write a message's bytes, [`frame`] adds a SysEx's
 //! delimiters, and [`Midi1Parser`] reads a byte stream
-//! into [`Message`]s. [`SysexMessage`] and [`SysexAssembler`]
+//! into [`Message`]s. [`Sysex7Message`] and [`Sysex7Assembler`]
 //! are a checked complete SysEx and the one SysEx7 reassembler (a stream per
 //! Group), over a buffer the caller owns, as [`Sysex8Assembler`] and
 //! [`mds::MixedDataAssembler`] are of System Exclusive 8 (a message per Group and
 //! Stream ID, [`Sysex8Stream::packets`] its inverse, its Stream IDs from the
 //! receiver's [`Sysex8StreamIds`]) and Mixed Data Sets (a set
 //! per Group and MDS ID, [`mds::MixedDataSet::packets`] its inverse);
-//! [`SysexMessage::packets`] is its inverse, the one writer of a payload as
+//! [`Sysex7Message::packets`] is its inverse, the one writer of a payload as
 //! SysEx7 packets ([`Sysex7Packets::from_payload`] for a checked [`Sysex7Payload`]), as
 //! [`flex::flex_text_packets`] is of a text as Flex Data packets. [`split_stream`]
 //! cuts a buffer
@@ -64,7 +64,7 @@
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
 //! a whole string or SysEx message is reassembled above the codec, off the audio
-//! thread, by [`flex::FlexTextAssembler`] and [`SysexAssembler`]. The limits on a
+//! thread, by [`flex::FlexTextAssembler`] and [`Sysex7Assembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
@@ -131,19 +131,21 @@ mod text;
 mod ump;
 
 pub use address::Address;
-pub use attribute::{Attribute, NotAnOtherAttribute, OtherAttribute};
+pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use cc_number::CCNumber;
 pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
-pub use field::{NotOnMidiScale, NoteNumber, Pitch, U4, U7, U14, U28, first_non_seven_bit};
+pub use field::{NoteNumber, NoteNumberError, Pitch, U4, U7, U14, U28, first_non_seven_bit};
+#[cfg(feature = "serde")]
+pub use flex::bar_accents::DefinedAccentsError;
 pub use flex::bar_accents::{BarAccents, ReservedAccents};
 pub use flex::flex_tempo::FlexTempo;
 pub use flex::types::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTimeSignature, KeySignature, Letter, Metronome, NoFlexTimeSignature, NoMeter,
-    SharpsFlats,
+    FlexAddress, FlexTimeSignature, FlexTimeSignatureError, KeySignature, Letter, Metronome,
+    SharpsFlats, TimeSignatureError,
 };
 pub use form::Form;
 pub use group_channel_index::GroupChannelIndex;
@@ -151,19 +153,21 @@ pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
 pub use jr_ticks::JrTicks;
 pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
+#[cfg(feature = "serde")]
+pub use message::SysexPacketError;
 pub use message::{
     Bank, BlockDirection, BlockFilter, BlockSelect, Data128, DeltaTicks, DeviceIdentity,
     DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, Message, Midi1Port, NotASoftwareRevision, PerNoteManagement,
-    RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8Packet, System, TicksPerQuarterNote, UiHint, UmpVersion, Unknown, Utility, Voice1,
-    Voice2,
+    FunctionBlockInfo, GroupSpan, Message, Midi1Port, PerNoteManagement,
+    RegisteredPerNoteController, SoftwareRevision, SoftwareRevisionError, Stream, StreamConfig,
+    Sysex7Packet, Sysex8Packet, System, TicksPerQuarterNote, UiHint, UmpVersion, Unknown, Utility,
+    Voice1, Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;
 pub use midi_group::MidiGroup;
 pub use midi_set::{FunctionBlockSet, MidiSet, MidiSlot};
-pub use midi_translation::{ExtremeValues, NoMidi1Form};
+pub use midi_translation::{ExtremeValues, NoMidi1FormError};
 pub use midi1::{Framed, Midi1Bytes, Midi1Parser, frame, parse_exact};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
@@ -172,11 +176,13 @@ pub use name::{
 pub use note_velocity::NoteVelocity;
 pub use os::{OsFunctionBlock, read_function_block, read_protocol};
 pub use protocol::Protocol;
+#[cfg(feature = "serde")]
+pub use reserved::DefinedValueError;
 pub use reserved::{Field, Reserved};
 pub use rpn::{RegisteredData, Rpn};
 pub use sysex::{
-    SYSEX7_MAX_PAYLOAD, Sysex7Packets, Sysex7Payload, SysexAssembler, SysexError, SysexMessage,
-    SysexPart, SysexRef, SysexStep,
+    SYSEX7_MAX_PAYLOAD, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part,
+    Sysex7Payload, Sysex7Ref, SysexStep,
 };
 pub use sysex8::{
     Sysex8Assembler, Sysex8Message, Sysex8Packets, Sysex8Step, Sysex8Stream, Sysex8StreamIds,

@@ -7,7 +7,7 @@ use tutti_ump::OtherAttribute;
 use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
 use tutti_ump::{
     Address, Attribute, Bank, CCNumber, DeltaTicks, ExtremeValues, Field, Form, JrTicks,
-    ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1Form, NoteNumber, NoteVelocity,
+    ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1FormError, NoteNumber, NoteVelocity,
     PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, System,
     TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
 };
@@ -279,7 +279,7 @@ fn a_refusal_names_why_there_is_no_midi1_message() {
             note,
             value: BendValue::new(0)
         }),
-        Err(NoMidi1Form::PerNote)
+        Err(NoMidi1FormError::PerNote)
     );
     assert_eq!(
         ExtremeValues::Scaled.translate(Voice2::Registered {
@@ -287,14 +287,14 @@ fn a_refusal_names_why_there_is_no_midi1_message() {
             index: U7::new(0).unwrap(),
             value: ControlValue::new(0)
         }),
-        Err(NoMidi1Form::Parameter)
+        Err(NoMidi1FormError::Parameter)
     );
     assert_eq!(
         ExtremeValues::Scaled.translate(Voice2::PerNoteManagement {
             note,
             management: PerNoteManagement::Detach
         }),
-        Err(NoMidi1Form::PerNoteManagement)
+        Err(NoMidi1FormError::PerNoteManagement)
     );
 }
 
@@ -472,8 +472,8 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 fn translate_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_ump::Voice2;
     use tutti_ump::{
-        BendValue, CCNumber, ControlValue, ExtremeValues, NoMidi1Form, NoteNumber, NoteVelocity,
-        U7, U14, Voice1,
+        BendValue, CCNumber, ControlValue, ExtremeValues, NoMidi1FormError, NoteNumber,
+        NoteVelocity, U7, U14, Voice1,
     };
 
     let cc = |value: u32| Voice2::ControlChange {
@@ -546,6 +546,6 @@ fn translate_keeps_values_off_the_extremes_only_when_avoided() {
     };
     assert_eq!(
         ExtremeValues::Avoided.translate(parameter),
-        Err(NoMidi1Form::Parameter)
+        Err(NoMidi1FormError::Parameter)
     );
 }

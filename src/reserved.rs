@@ -19,9 +19,10 @@
 /// use tutti_ump::Reserved;
 /// let _ = Reserved(2);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
+#[error("reserved value {0:#04x}")]
 pub struct Reserved(u8);
 
 impl Reserved {
@@ -106,6 +107,13 @@ impl<T> From<T> for Field<T> {
     }
 }
 
+/// Why a serialized [`Field::Reserved`] is refused: its raw is one the field's
+/// table defines, so it is a value and no reserved raw.
+#[cfg(feature = "serde")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("{0:#04x} is in the field's range, so it is no reserved raw")]
+pub struct DefinedValueError(pub u8);
+
 /// The serde form of a [`Field`], read back through the table's own check.
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]
@@ -116,7 +124,7 @@ enum FieldRepr<T> {
 
 #[cfg(feature = "serde")]
 impl<T: TryFrom<u8>> TryFrom<FieldRepr<T>> for Field<T> {
-    type Error = &'static str;
+    type Error = DefinedValueError;
 
     fn try_from(repr: FieldRepr<T>) -> Result<Self, Self::Error> {
         match repr {
@@ -124,7 +132,7 @@ impl<T: TryFrom<u8>> TryFrom<FieldRepr<T>> for Field<T> {
             FieldRepr::Reserved(reserved) if T::try_from(reserved.get()).is_err() => {
                 Ok(Self::Reserved(reserved))
             }
-            FieldRepr::Reserved(_) => Err("a reserved raw is outside the field's range"),
+            FieldRepr::Reserved(reserved) => Err(DefinedValueError(reserved.get())),
         }
     }
 }

@@ -13,15 +13,12 @@ use unicode_normalization::{UnicodeNormalization, is_nfc};
 /// Why a text is not a [`ProductInstanceId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum InstanceIdError {
-    /// The text is longer than `max` bytes.
-    #[error("the text is longer than {max} bytes")]
-    TooLong {
-        /// The most bytes an Id holds.
-        max: usize,
-    },
     /// The text holds a character outside ASCII `32..=126` (a NUL included).
     #[error("the text holds a byte outside printable ASCII (32 to 126)")]
     NotPrintableAscii,
+    /// The text is longer than the Id's bound.
+    #[error(transparent)]
+    Text(#[from] BoundedTextError),
 }
 
 /// A UTF-8 name of at most `N` bytes with no NUL, held inline.
@@ -229,16 +226,12 @@ impl ProductInstanceId {
     /// # Errors
     ///
     /// [`InstanceIdError::NotPrintableAscii`] for any byte outside `32..=126`
-    /// (a NUL included), [`InstanceIdError::TooLong`] past 42 bytes.
+    /// (a NUL included), [`InstanceIdError::Text`] past 42 bytes.
     fn parse(text: &str) -> Result<Self, InstanceIdError> {
         if !text.bytes().all(|b| (32..=126).contains(&b)) {
             return Err(InstanceIdError::NotPrintableAscii);
         }
-        BoundedText::new(text)
-            .map(Self)
-            .ok_or(InstanceIdError::TooLong {
-                max: INSTANCE_ID_BYTES,
-            })
+        Ok(BoundedText::try_from(text).map(Self)?)
     }
 
     /// An Id for a Device that has no serial number to give (§7.1.5 "should

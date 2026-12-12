@@ -118,14 +118,14 @@ pub struct FlexTimeSignature {
 /// ceiling).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
-pub struct NoMeter(pub FlexTimeSignature);
+pub struct TimeSignatureError(pub FlexTimeSignature);
 
 /// A meter with no Set Time Signature message: a whole-note denominator would
 /// need the exponent 0, which is non-standard (M2-104 section 7.5.4) and which
 /// [`TryFrom<FlexTimeSignature>`](TimeSignature) reads as no meter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("a whole-note denominator has no Set Time Signature message")]
-pub struct NoFlexTimeSignature(pub TimeSignature);
+pub struct FlexTimeSignatureError(pub TimeSignature);
 
 /// The meter a Set Time Signature message declares: the numerator field is the
 /// beats per bar, the denominator field a negative power of 2 (2 is a quarter
@@ -146,17 +146,17 @@ pub struct NoFlexTimeSignature(pub TimeSignature);
 /// );
 /// ```
 impl TryFrom<FlexTimeSignature> for TimeSignature {
-    type Error = NoMeter;
+    type Error = TimeSignatureError;
 
-    /// Refuses what the meter cannot hold, never clamps it: see [`NoMeter`].
-    fn try_from(wire: FlexTimeSignature) -> Result<Self, NoMeter> {
+    /// Refuses what the meter cannot hold, never clamps it: see [`TimeSignatureError`].
+    fn try_from(wire: FlexTimeSignature) -> Result<Self, TimeSignatureError> {
         // The field is an exponent, so a shift past the word is no note value.
         let value = 1u32
             .checked_shl(u32::from(wire.denominator))
             .filter(|_| wire.denominator != 0);
         value
             .and_then(|value| Self::from_numbers(u32::from(wire.numerator), value))
-            .ok_or(NoMeter(wire))
+            .ok_or(TimeSignatureError(wire))
     }
 }
 
@@ -176,13 +176,13 @@ impl TryFrom<FlexTimeSignature> for TimeSignature {
 /// assert_eq!(TimeSignature::try_from(wire), Ok(seven_eight));
 /// ```
 impl TryFrom<TimeSignature> for FlexTimeSignature {
-    type Error = NoFlexTimeSignature;
+    type Error = FlexTimeSignatureError;
 
-    /// Refuses a whole-note denominator: see [`NoFlexTimeSignature`].
-    fn try_from(signature: TimeSignature) -> Result<Self, NoFlexTimeSignature> {
+    /// Refuses a whole-note denominator: see [`FlexTimeSignatureError`].
+    fn try_from(signature: TimeSignature) -> Result<Self, FlexTimeSignatureError> {
         let denominator = signature.note_value().get().trailing_zeros() as u8;
         if denominator == 0 {
-            return Err(NoFlexTimeSignature(signature));
+            return Err(FlexTimeSignatureError(signature));
         }
         Ok(Self {
             // A numerator is at most 64 and a note value a power of two at
@@ -216,7 +216,7 @@ impl Metronome {
     /// sound (section 7.5.5). `None` for a note value whose beat is not a whole
     /// number of clocks (a 64th note is a clock and a half): no Set Metronome
     /// has that form. A whole note has one (96 clocks), though its Set Time
-    /// Signature does not ([`NoFlexTimeSignature`]).
+    /// Signature does not ([`FlexTimeSignatureError`]).
     ///
     /// ```
     /// use tutti_music::TimeSignature;

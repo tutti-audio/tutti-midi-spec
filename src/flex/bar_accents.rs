@@ -93,16 +93,23 @@ impl BarAccents {
 #[cfg_attr(feature = "serde", serde(try_from = "[u8; 3]", into = "[u8; 3]"))]
 pub struct ReservedAccents([u8; 3]);
 
+/// Why serialized accents are refused as [`ReservedAccents`]: their parts are a
+/// shape M2-104 section 7.5.5 has.
+#[cfg(feature = "serde")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("accents {0:?} are a shape section 7.5.5 has, not a reserved one")]
+pub struct DefinedAccentsError(pub [u8; 3]);
+
 // The serde form is the three parts, read back only for a shape §7.5.5 does
 // not have.
 #[cfg(feature = "serde")]
 impl TryFrom<[u8; 3]> for ReservedAccents {
-    type Error = &'static str;
+    type Error = DefinedAccentsError;
 
     fn try_from(parts: [u8; 3]) -> Result<Self, Self::Error> {
         match crate::BarAccents::from_parts(parts) {
             None => Ok(Self(parts)),
-            Some(_) => Err("these accents are a shape §7.5.5 has, not a reserved one"),
+            Some(_) => Err(DefinedAccentsError(parts)),
         }
     }
 }

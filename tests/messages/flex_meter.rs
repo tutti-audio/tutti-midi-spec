@@ -3,7 +3,7 @@
 
 use tutti_music::TimeSignature;
 use tutti_ump::FlexTimeSignature as Wire;
-use tutti_ump::{BarAccents, FlexTempo, Metronome, NoFlexTimeSignature, NoMeter};
+use tutti_ump::{BarAccents, FlexTempo, FlexTimeSignatureError, Metronome, TimeSignatureError};
 use tutti_units::Bpm;
 
 fn sig(beats: u32, value: u32) -> TimeSignature {
@@ -60,7 +60,7 @@ fn what_the_meter_cannot_hold_is_refused() {
     for (n, d) in [(4, 0), (0, 2), (65, 2), (4, 7), (4, 31), (4, 32), (4, 255)] {
         assert_eq!(
             TimeSignature::try_from(wire(n, d)),
-            Err(NoMeter(wire(n, d))),
+            Err(TimeSignatureError(wire(n, d))),
             "{n}/{d}"
         );
     }
@@ -134,7 +134,7 @@ fn a_time_signature_writes_its_numerator_and_exponent() {
     // A whole-note denominator would be exponent 0, non-standard: no message.
     assert_eq!(
         Wire::try_from(sig(4, 1)),
-        Err(NoFlexTimeSignature(sig(4, 1)))
+        Err(FlexTimeSignatureError(sig(4, 1)))
     );
 }
 

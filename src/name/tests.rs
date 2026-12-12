@@ -149,7 +149,7 @@ fn a_refused_text_says_why() {
     );
     assert_eq!(
         ProductInstanceId::parse(&"a".repeat(43)),
-        Err(InstanceIdError::TooLong { max: 42 })
+        Err(InstanceIdError::Text(BoundedTextError::TooLong { max: 42 }))
     );
 }
 

@@ -260,18 +260,34 @@ pub struct Sysex7Packet {
     bytes: [U7; 6],
 }
 
+/// Why the serialized fields of a SysEx7 or SysEx8 packet are refused.
+#[cfg(feature = "serde")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum SysexPacketError {
+    /// The length is above the packet's capacity of `max` bytes.
+    #[error("a SysEx packet of this kind holds at most {max} bytes")]
+    TooLong {
+        /// The most bytes the packet holds.
+        max: u8,
+    },
+    /// A byte past the length is not zero.
+    #[error("a SysEx packet's bytes past its length are zero")]
+    NotZeroPadded,
+}
+
 // The serde form of a packet is its fields as stored; a length above the
 // packet's capacity is refused on the way in.
 #[cfg(feature = "serde")]
 impl TryFrom<(Form, u8, [U7; 6])> for Sysex7Packet {
-    type Error = &'static str;
+    type Error = SysexPacketError;
 
     fn try_from((status, len, bytes): (Form, u8, [U7; 6])) -> Result<Self, Self::Error> {
         if len > 6 {
-            return Err("a SysEx7 packet holds at most six bytes");
+            return Err(SysexPacketError::TooLong { max: 6 });
         }
         if bytes[usize::from(len)..].iter().any(|b| b.get() != 0) {
-            return Err("a SysEx7 packet's bytes past its length are zero");
+            return Err(SysexPacketError::NotZeroPadded);
         }
         Ok(Self { status, len, bytes })
     }
@@ -286,16 +302,16 @@ impl From<Sysex7Packet> for (Form, u8, [U7; 6]) {
 
 #[cfg(feature = "serde")]
 impl TryFrom<(Form, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
-    type Error = &'static str;
+    type Error = SysexPacketError;
 
     fn try_from(
         (status, stream_id, len, bytes): (Form, Sysex8StreamId, u8, [u8; 13]),
     ) -> Result<Self, Self::Error> {
         if len > 13 {
-            return Err("a SysEx8 packet holds at most 13 bytes");
+            return Err(SysexPacketError::TooLong { max: 13 });
         }
         if bytes[usize::from(len)..].iter().any(|&b| b != 0) {
-            return Err("a SysEx8 packet's bytes past its length are zero");
+            return Err(SysexPacketError::NotZeroPadded);
         }
         Ok(Self {
             status,
@@ -1053,7 +1069,7 @@ impl From<SoftwareRevision> for [U7; 4] {
 /// Why a text is not a [`SoftwareRevision`] (its `FromStr`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("not a software revision: `major.minor[.patch[.build]]`, each part 0 to 127")]
-pub struct NotASoftwareRevision;
+pub struct SoftwareRevisionError;
 
 impl SoftwareRevision {
     /// The four bytes.
@@ -1064,13 +1080,13 @@ impl SoftwareRevision {
 }
 
 impl FromStr for SoftwareRevision {
-    type Err = NotASoftwareRevision;
+    type Err = SoftwareRevisionError;
 
     /// The app-facing entry: an app's own version text
     /// (`env!("CARGO_PKG_VERSION")`) becomes its revision. `major.minor`, `.patch` and `.build` after it
     /// if present (a part left out is 0), each 0 to 127. A pre-release or build
     /// suffix (`-` or `+` and what follows) is not part of the revision.
-    fn from_str(version: &str) -> Result<Self, NotASoftwareRevision> {
+    fn from_str(version: &str) -> Result<Self, SoftwareRevisionError> {
         let core = version.split(['-', '+']).next().unwrap_or("");
         let mut bytes = [U7::masked(0); 4];
         let mut parts = core.split('.');
@@ -1081,15 +1097,15 @@ impl FromStr for SoftwareRevision {
                         .parse()
                         .ok()
                         .and_then(U7::new)
-                        .ok_or(NotASoftwareRevision)?;
+                        .ok_or(SoftwareRevisionError)?;
                 }
                 None if i >= 2 => {}
-                _ => return Err(NotASoftwareRevision),
+                _ => return Err(SoftwareRevisionError),
             }
         }
         match parts.next() {
             None => Ok(Self(bytes)),
-            Some(_) => Err(NotASoftwareRevision),
+            Some(_) => Err(SoftwareRevisionError),
         }
     }
 }

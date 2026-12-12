@@ -67,7 +67,7 @@ pub struct OtherAttribute {
 /// `0x03`), so it is no [`OtherAttribute`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("attribute type {0:#04x} is one M2-104 defines; an other attribute is 0x04 to 0xFF")]
-pub struct NotAnOtherAttribute(pub u8);
+pub struct OtherAttributeError(pub u8);
 
 impl OtherAttribute {
     /// The attribute of type `kind` and `data`, or `None` for a `kind` below
@@ -102,10 +102,10 @@ impl OtherAttribute {
 
 /// The `(kind, data)` pair, the serde form.
 impl TryFrom<(u8, u16)> for OtherAttribute {
-    type Error = NotAnOtherAttribute;
+    type Error = OtherAttributeError;
 
     fn try_from((kind, data): (u8, u16)) -> Result<Self, Self::Error> {
-        Self::new(kind, data).ok_or(NotAnOtherAttribute(kind))
+        Self::new(kind, data).ok_or(OtherAttributeError(kind))
     }
 }
 
@@ -125,7 +125,7 @@ mod tests {
             assert_eq!(OtherAttribute::new(kind, 7), None);
             assert_eq!(
                 OtherAttribute::try_from((kind, 7)),
-                Err(NotAnOtherAttribute(kind))
+                Err(OtherAttributeError(kind))
             );
         }
         for kind in 4..=u8::MAX {

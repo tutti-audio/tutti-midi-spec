@@ -1,4 +1,4 @@
-//! `SysexAssembler`: SysEx7 packets in, complete `0xF0 .. 0xF7` messages out,
+//! `Sysex7Assembler`: SysEx7 packets in, complete `0xF0 .. 0xF7` messages out,
 //! inside a buffer the caller provides.
 //!
 //! The assembler holds no `Vec`: it cannot allocate by construction, and the
@@ -6,7 +6,7 @@
 
 use crate::support::payload;
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::{Form, Message, MidiGroup, Sysex7Packet, SysexAssembler, SysexStep, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Sysex7Assembler, Sysex7Packet, SysexStep, Ump};
 
 /// The plugin layer's sizes: a longest message of 64 KiB of payload and two
 /// delimiters, and a block of 256 packets.
@@ -14,14 +14,14 @@ const MAX_PAYLOAD: usize = 64 * 1024;
 const LONGEST: usize = MAX_PAYLOAD + 2;
 const BLOCK: usize = 256;
 
-fn assembler() -> SysexAssembler<Vec<u8>> {
+fn assembler() -> Sysex7Assembler<Vec<u8>> {
     assembler_with(1)
 }
 
 /// The plugin layer's sizes with `lanes` open messages at once.
-fn assembler_with(lanes: usize) -> SysexAssembler<Vec<u8>> {
-    SysexAssembler::new(
-        vec![0; SysexAssembler::room_for(LONGEST, BLOCK, lanes)],
+fn assembler_with(lanes: usize) -> Sysex7Assembler<Vec<u8>> {
+    Sysex7Assembler::new(
+        vec![0; Sysex7Assembler::room_for(LONGEST, BLOCK, lanes)],
         LONGEST,
         lanes,
     )
@@ -66,7 +66,7 @@ fn framed(payload: &[u8]) -> Vec<u8> {
 }
 
 /// Feed `events`, collecting each completed message's bytes.
-fn feed(asm: &mut SysexAssembler<Vec<u8>>, events: &[Ump]) -> Vec<Vec<u8>> {
+fn feed(asm: &mut Sysex7Assembler<Vec<u8>>, events: &[Ump]) -> Vec<Vec<u8>> {
     let mut done = Vec::new();
     for e in events {
         if let SysexStep::Complete(r) = asm.push(*e) {
@@ -111,7 +111,7 @@ fn an_open_run_carries_across_blocks() {
 /// next message is delivered intact.
 #[test]
 fn a_message_past_capacity_is_dropped_whole_and_counted() {
-    let mut asm = SysexAssembler::new(vec![0; SysexAssembler::room_for(20, BLOCK, 1)], 20, 1);
+    let mut asm = Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(20, BLOCK, 1)], 20, 1);
     let long = payload(19); // 21 framed bytes: one past capacity
     assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &long)).is_empty());
     assert_eq!(asm.dropped(), 1);
@@ -285,7 +285,7 @@ fn sixteen_groups_assemble_at_once() {
         .enumerate()
         .map(|(g, body)| packets(MidiGroup::new(g as u8).unwrap(), body))
         .collect();
-    let mut asm = SysexAssembler::new(vec![0; SysexAssembler::room_for(64, BLOCK, 16)], 64, 16);
+    let mut asm = Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(64, BLOCK, 16)], 64, 16);
     let mut done = 0usize;
     assert_no_alloc(|| {
         let longest = per_group.iter().map(Vec::len).max().unwrap();
@@ -311,7 +311,7 @@ fn sixteen_groups_assemble_at_once() {
 #[test]
 fn an_assembler_with_no_room_drops_everything() {
     for max_message in [0, 100] {
-        let mut asm = SysexAssembler::new(Vec::<u8>::new(), max_message, 1);
+        let mut asm = Sysex7Assembler::new(Vec::<u8>::new(), max_message, 1);
         assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &[1])).is_empty());
         assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &payload(20))).is_empty());
         assert_eq!(asm.dropped(), 2, "max_message {max_message}");
@@ -449,7 +449,7 @@ fn a_malformed_packet_is_held_and_ignored() {
     assert_eq!(asm.dropped(), 0);
 }
 
-/// **A completed message is a checked `SysexMessage`**, and its payload is
+/// **A completed message is a checked `Sysex7Message`**, and its payload is
 /// the bytes between the delimiters.
 #[test]
 fn a_completed_message_is_a_sysex_message() {

@@ -46,7 +46,7 @@ pub struct NoteNumber(u8);
 /// [`NoteNumber`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("{0} has no MIDI note number")]
-pub struct NotOnMidiScale(pub Note);
+pub struct NoteNumberError(pub Note);
 
 /// MIDI's note-number encoding of a pitch: number 0 is C-1 and 69 is A4.
 impl From<NoteNumber> for Note {
@@ -57,14 +57,14 @@ impl From<NoteNumber> for Note {
 }
 
 impl TryFrom<Note> for NoteNumber {
-    type Error = NotOnMidiScale;
+    type Error = NoteNumberError;
 
     /// A note above G9 or below C-1 has no number and is refused.
     fn try_from(note: Note) -> Result<Self, Self::Error> {
         u8::try_from(note.semitones_above_c0() + MIDI_C0_OFFSET)
             .ok()
             .and_then(NoteNumber::new)
-            .ok_or(NotOnMidiScale(note))
+            .ok_or(NoteNumberError(note))
     }
 }
 

@@ -65,7 +65,7 @@ pub enum FlexTextStep<'a> {
 
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
 /// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
-/// [`SysexAssembler`](crate::SysexAssembler) is of SysEx7. It holds no
+/// [`Sysex7Assembler`](crate::Sysex7Assembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
 /// # Rules (M2-104 sections 7.5.1, 7.5.2 and 7.5.9)
