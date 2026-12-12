@@ -4,7 +4,7 @@
 use tutti_midi_mpe::PitchBendSensitivity;
 use tutti_ump::{MidiChannel, U7};
 
-use crate::{ChannelResponse, MpeChannels, MpeFeatures, MpeZoneSet, MpeZoneSpan};
+use crate::{ChannelResponse, MpeFeatures, MpeZoneSet, MpeZoneSpan};
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
 /// anywhere, the channels above it, the one bend range of the Manager and
@@ -32,7 +32,7 @@ pub struct ProfileZone {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ProfileZoneRaw {
     manager: MidiChannel,
-    channels: MpeChannels,
+    channels: crate::MpeChannels,
     range: PitchBendSensitivity,
     response: ChannelResponse,
     #[serde(default)]
