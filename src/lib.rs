@@ -90,7 +90,6 @@ extern crate alloc;
 
 mod address;
 mod attribute;
-mod bar_accents;
 mod bend_value;
 mod bounded_text;
 mod cc_number;
@@ -100,7 +99,6 @@ mod decode;
 mod encode;
 mod field;
 pub mod flex;
-mod flex_tempo;
 mod form;
 mod group_channel_index;
 mod held_controllers;
@@ -134,17 +132,18 @@ mod ump;
 
 pub use address::Address;
 pub use attribute::{Attribute, NotAnOtherAttribute, OtherAttribute};
-pub use bar_accents::{BarAccents, ReservedAccents};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use cc_number::CCNumber;
 pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
-pub use field::{
-    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NotOnMidiScale,
-    NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote, U4, U7, U14, U28, first_non_seven_bit,
+pub use field::{NotOnMidiScale, NoteNumber, Pitch, U4, U7, U14, U28, first_non_seven_bit};
+pub use flex::bar_accents::{BarAccents, ReservedAccents};
+pub use flex::flex_tempo::FlexTempo;
+pub use flex::types::{
+    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
+    FlexAddress, FlexTimeSignature, KeySignature, Letter, Metronome, SharpsFlats,
 };
-pub use flex_tempo::FlexTempo;
 pub use form::Form;
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
@@ -152,12 +151,12 @@ pub use held_keys::{Held, KeyBitset};
 pub use jr_ticks::JrTicks;
 pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use message::{
-    Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
-    ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, Flex, FlexAddress, FlexTimeSignature, FunctionBlockInfo,
-    KeySignature, Letter, Message, Metronome, Midi1Port, NotASoftwareRevision, PerNoteManagement,
+    Bank, BlockDirection, BlockFilter, BlockSelect, Data128, DeltaTicks, DeviceIdentity,
+    DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
+    FunctionBlockInfo, GroupSpan, Message, Midi1Port, NotASoftwareRevision, PerNoteManagement,
     RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+    Sysex8Packet, System, TicksPerQuarterNote, UiHint, UmpVersion, Unknown, Utility, Voice1,
+    Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;

@@ -18,7 +18,7 @@
 //! packet of a Group that has a run open and is not part of it ends the
 //! message before it.
 
-use crate::flex::FlexTextKind;
+use crate::flex::types::FlexTextKind;
 use crate::{
     Data128, Field, Flex, FlexAddress, Form, FunctionBlockId, Message, MessageType, MidiGroup,
     Stream, Sysex8StreamId, Ump,

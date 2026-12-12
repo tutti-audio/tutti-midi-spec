@@ -1,21 +1,18 @@
 //! The message catalogue: one value per defined M2-104 message, `Copy`, with
 //! no lifetime.
 
-use core::num::NonZeroU16;
 use core::str::FromStr;
 
 use crate::Form;
-use crate::field::{
-    ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber, SharpsFlats,
-    TicksPerQuarterNote, U4, U7, U14,
-};
-use crate::flex::FlexTextKind;
-use crate::mds::{MdsChunkSize, MdsIdentity};
+use crate::field::{NoteNumber, U4, U7, U14};
+use crate::flex::types::Flex;
+use crate::mds_chunk::MixedDataHeader;
 use crate::{
-    Address, Attribute, BarAccents, BendValue, CCNumber, CiVersion, ControlValue, Field, FlexTempo,
-    JrTicks, ManufacturerId, MidiChannel, MidiGroup, NoteVelocity, Protocol, Reserved, Rpn,
-    Sysex8StreamCount, Sysex8StreamId, Ump,
+    Address, Attribute, BendValue, CCNumber, CiVersion, ControlValue, Field, JrTicks,
+    ManufacturerId, MidiGroup, NoteVelocity, Protocol, Reserved, Rpn, Sysex8StreamCount,
+    Sysex8StreamId, Ump,
 };
+use tutti_units::Unit;
 
 /// One UMP, decoded.
 ///
@@ -76,6 +73,21 @@ pub enum Utility {
     /// Ticks since the last event.
     DeltaClockstamp(DeltaTicks),
 }
+
+/// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
+/// §7.2.3.1); `0` is reserved. A zero read from the wire is a
+/// [`Utility::ReservedTicksPerQuarterNote`](crate::Utility::ReservedTicksPerQuarterNote),
+/// not a value of this type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 1, max = 65535))]
+pub struct TicksPerQuarterNote(u16);
+
+/// A Delta Clockstamp: ticks since the previous event (20 bits).
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 20))]
+pub struct DeltaTicks(u32);
 
 // ---- Constructors ----------------------------------------------------------
 
@@ -464,27 +476,6 @@ pub enum Data128 {
         /// The payload.
         bytes: [u8; 14],
     },
-}
-
-/// A Mixed Data Set chunk header (§7.9): the first UMP of a chunk, which says
-/// how many payload UMPs follow it ([`MdsChunkSize::payload_umps`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct MixedDataHeader {
-    /// The set this chunk belongs to.
-    pub mds_id: U4,
-    /// The size of this chunk in bytes, header included.
-    pub chunk_size: MdsChunkSize,
-    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"), from
-    /// 1; `None` is zero on the wire, a count not known yet, as in streaming data, which the
-    /// last chunk resolves by declaring its own number.
-    pub chunks: Option<NonZeroU16>,
-    /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
-    /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
-    /// ends here with its data unverified (section 7.9.1).
-    pub chunk: Option<NonZeroU16>,
-    /// Whose data this is: the manufacturer, device and sub ids.
-    pub identity: MdsIdentity,
 }
 
 // ---- MIDI 2.0 channel voice ------------------------------------------------
@@ -902,262 +893,43 @@ impl Voice2 {
     }
 }
 
-// ---- Flex Data -------------------------------------------------------------
-
-/// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum FlexAddress {
-    /// The Channel in the packet's Group.
-    Channel(MidiChannel),
-    /// The Group.
-    Group,
-    /// A reserved address (2 or 3), as read.
-    Reserved(Reserved),
-}
-
-/// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
-/// message uses it, and `8` to `15` are reserved: a
-/// [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[repr(u8)]
-pub enum Letter {
-    /// A.
-    A = 1,
-    /// B.
-    B = 2,
-    /// C.
-    C = 3,
-    /// D.
-    D = 4,
-    /// E.
-    E = 5,
-    /// F.
-    F = 6,
-    /// G.
-    G = 7,
-}
-
-impl TryFrom<u8> for Letter {
-    type Error = Reserved;
-
-    /// The letter a field value names (`1` to `7`), or the reserved raw.
-    fn try_from(raw: u8) -> Result<Self, Reserved> {
-        match raw {
-            1 => Ok(Self::A),
-            2 => Ok(Self::B),
-            3 => Ok(Self::C),
-            4 => Ok(Self::D),
-            5 => Ok(Self::E),
-            6 => Ok(Self::F),
-            7 => Ok(Self::G),
-            n => Err(Reserved::wire(n)),
-        }
-    }
-}
-
-impl From<Letter> for u8 {
-    fn from(value: Letter) -> u8 {
-        value as u8
-    }
-}
-
-/// Flex Data messages (M2-104 §7.5). Set Tempo, Set Time Signature and Set
-/// Metronome are Group messages and carry no address.
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Flex {
-    /// Set Tempo.
-    SetTempo(FlexTempo),
-    /// Set Time Signature.
-    SetTimeSignature(FlexTimeSignature),
-    /// Set Metronome.
-    SetMetronome(Metronome),
-    /// Set Key Signature.
-    SetKeySignature(FlexAddress, KeySignature),
-    /// Set Chord Name.
-    SetChordName(FlexAddress, ChordName),
-    /// A text message: one packet's 12 bytes, zero-padded.
-    Text {
-        /// Where it goes.
-        address: FlexAddress,
-        /// Which text.
-        kind: FlexTextKind,
-        /// The packet's place in the message.
-        form: Form,
-        /// The bytes.
-        bytes: [u8; 12],
-    },
-}
-
-/// Flex Data Set Time Signature fields (§7.5.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct FlexTimeSignature {
-    /// The numerator field.
-    pub numerator: u8,
-    /// The denominator as a negative power of 2; `0` is non-standard.
-    pub denominator: u8,
-    /// 1/32 notes in 24 MIDI clocks.
-    pub thirty_seconds: u8,
-}
-
-/// Set Metronome fields (§7.5.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Metronome {
-    /// MIDI clocks per primary click.
-    pub clocks_per_click: u8,
-    /// How the bar divides, its parts adding up to the bar's beats.
-    pub accents: BarAccents,
-    /// Subdivision clicks, first set.
-    pub subdivision_1: u8,
-    /// Subdivision clicks, second set.
-    pub subdivision_2: u8,
-}
-
-/// Set Key Signature fields (§7.5.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct KeySignature {
-    /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
-    pub sharps_flats: Option<SharpsFlats>,
-    /// The tonic; `None` is unknown or non-standard.
-    pub tonic: Option<Field<Letter>>,
-}
-
-/// An accidental on a chord note (Tables 13 and 15). A value the tables
-/// reserve is a [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[repr(u8)]
-pub enum Accidental {
-    /// Two flats (`0xE`).
-    DoubleFlat = 0xE,
-    /// One flat (`0xF`).
-    Flat = 0xF,
-    /// Natural (`0x0`).
-    Natural = 0x0,
-    /// One sharp (`0x1`).
-    Sharp = 0x1,
-    /// Two sharps (`0x2`).
-    DoubleSharp = 0x2,
-}
-
-impl TryFrom<u8> for Accidental {
-    type Error = Reserved;
-
-    /// The accidental a field value names, or the reserved raw.
-    fn try_from(raw: u8) -> Result<Self, Reserved> {
-        match raw {
-            0x0 => Ok(Self::Natural),
-            0x1 => Ok(Self::Sharp),
-            0x2 => Ok(Self::DoubleSharp),
-            0xF => Ok(Self::Flat),
-            0xE => Ok(Self::DoubleFlat),
-            n => Err(Reserved::wire(n)),
-        }
-    }
-}
-
-impl From<Accidental> for u8 {
-    fn from(value: Accidental) -> u8 {
-        value as u8
-    }
-}
-
-/// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
-/// a [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[repr(u8)]
-pub enum AlterationKind {
-    /// No alteration.
-    None = 0,
-    /// Add the degree.
-    Add = 1,
-    /// Subtract the degree.
-    Subtract = 2,
-    /// Raise the degree, adding it if needed.
-    Raise = 3,
-    /// Lower the degree, adding it if needed.
-    Lower = 4,
-}
-
-impl TryFrom<u8> for AlterationKind {
-    type Error = Reserved;
-
-    /// The kind a field value names (`0` to `4`), or the reserved raw.
-    fn try_from(raw: u8) -> Result<Self, Reserved> {
-        match raw {
-            0 => Ok(Self::None),
-            1 => Ok(Self::Add),
-            2 => Ok(Self::Subtract),
-            3 => Ok(Self::Raise),
-            4 => Ok(Self::Lower),
-            n => Err(Reserved::wire(n)),
-        }
-    }
-}
-
-impl From<AlterationKind> for u8 {
-    fn from(value: AlterationKind) -> u8 {
-        value as u8
-    }
-}
-
-/// A chord alteration: a kind and the degree it acts on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Alteration {
-    /// What it does.
-    pub kind: Field<AlterationKind>,
-    /// The degree (1 is the root, 3 the third).
-    pub degree: U4,
-}
-
-/// A chord note with its accidental.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ChordPitch {
-    /// The accidental.
-    pub accidental: Field<Accidental>,
-    /// The note letter.
-    pub letter: Field<Letter>,
-}
-
-/// A chord's bass note and the chord on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ChordBass {
-    /// The bass note; `None` is the chord's own tonic (sharps/flats `-8`,
-    /// note `0`).
-    pub pitch: Option<ChordPitch>,
-    /// The bass chord type; `0` clears the bass chord.
-    pub chord_type: Field<ChordType>,
-    /// Up to two alterations of the bass chord.
-    pub alterations: [Alteration; 2],
-}
-
-/// Set Chord Name fields (§7.5.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ChordName {
-    /// The tonic's accidental.
-    pub tonic_accidental: Field<Accidental>,
-    /// The tonic; `None` is unknown (no chord).
-    pub tonic: Option<Field<Letter>>,
-    /// The chord type.
-    pub chord_type: Field<ChordType>,
-    /// Up to four alterations.
-    pub alterations: [Alteration; 4],
-    /// The bass.
-    pub bass: ChordBass,
-}
-
 // ---- UMP Stream ------------------------------------------------------------
+
+/// A Function Block number (`0..=31`). A reserved number read from the
+/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
+/// this type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 0, max = 31))]
+pub struct FunctionBlockId(u8);
+
+/// How many Groups a Function Block spans (`1..=16`). A reserved count read
+/// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 1, max = 16))]
+pub struct GroupSpan(u8);
+
+/// How many Function Blocks an Endpoint Info Notification declares
+/// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
+/// wire is a [`Field::Reserved`](crate::Field::Reserved),
+/// not a value of this type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(min = 0, max = 32))]
+pub struct FunctionBlockCount(u8);
+
+impl FunctionBlockCount {
+    /// The count of `blocks` blocks, or [`MAX`](Self::MAX) for more: an OS that
+    /// lists more than an Endpoint holds is read as one that lists them all.
+    #[must_use]
+    pub fn saturating(blocks: usize) -> Self {
+        u8::try_from(blocks)
+            .ok()
+            .and_then(Self::new)
+            .unwrap_or(Self::MAX)
+    }
+}
 
 /// A UMP version (Table 5).
 ///

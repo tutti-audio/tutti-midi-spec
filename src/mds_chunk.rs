@@ -1,8 +1,10 @@
 //! The fields of a Mixed Data Set chunk header (M2-104 section 7.9).
 
+use core::num::NonZeroU16;
+
 use tutti_units::Unit;
 
-use crate::ManufacturerId;
+use crate::{ManufacturerId, U4};
 
 /// The bytes of a Mixed Data Set UMP: a chunk's header is one UMP.
 const UMP_BYTES: u16 = 16;
@@ -117,4 +119,25 @@ impl MdsChunkUmps {
         let size = MdsChunkSize(chunk_bytes(chunk.len()) as u16);
         (chunk, size, rest)
     }
+}
+
+/// A Mixed Data Set chunk header (§7.9): the first UMP of a chunk, which says
+/// how many payload UMPs follow it ([`MdsChunkSize::payload_umps`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MixedDataHeader {
+    /// The set this chunk belongs to.
+    pub mds_id: U4,
+    /// The size of this chunk in bytes, header included.
+    pub chunk_size: MdsChunkSize,
+    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"), from
+    /// 1; `None` is zero on the wire, a count not known yet, as in streaming data, which the
+    /// last chunk resolves by declaring its own number.
+    pub chunks: Option<NonZeroU16>,
+    /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
+    /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
+    /// ends here with its data unverified (section 7.9.1).
+    pub chunk: Option<NonZeroU16>,
+    /// Whose data this is: the manufacturer, device and sub ids.
+    pub identity: MdsIdentity,
 }

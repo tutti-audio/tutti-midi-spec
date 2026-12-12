@@ -17,18 +17,18 @@
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
 use crate::Form;
-use crate::field::{
-    ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
-    U4, U7, U14,
-};
-use crate::flex::FlexTextKind;
-use crate::mds::{MdsChunkSize, MdsIdentity};
+use crate::field::{NoteNumber, Pitch, U4, U7, U14};
+use crate::flex::types::FlexTextKind;
+use crate::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
 use crate::message::{
-    Accidental, Alteration, Bank, BlockFilter, ChordBass, ChordName, ChordPitch, Data128,
-    DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress,
-    FlexTimeSignature, FunctionBlockInfo, KeySignature, Letter, Message, Metronome,
-    MixedDataHeader, PerNoteManagement, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+    Bank, BlockFilter, Data128, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification,
+    FunctionBlockInfo, Message, PerNoteManagement, SoftwareRevision, Stream, StreamConfig,
+    Sysex7Packet, Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
+};
+use crate::{
+    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, DeltaTicks, Flex,
+    FlexAddress, FlexTimeSignature, FunctionBlockId, KeySignature, Letter, Metronome, SharpsFlats,
+    TicksPerQuarterNote,
 };
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,

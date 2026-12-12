@@ -6,8 +6,8 @@ use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
 use crate::lanes::{Entry, LanePool};
-use crate::mds::{MdsChunkUmps, MdsIdentity, MixedDataHeader};
 use crate::mds_chunk::PAYLOAD_BYTES;
+use crate::mds_chunk::{MdsChunkUmps, MdsIdentity, MixedDataHeader};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.

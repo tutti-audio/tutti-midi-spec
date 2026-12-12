@@ -4,7 +4,7 @@
 
 use crate::flex::BYTES_PER_PACKET;
 use crate::flex::FLEX_TEXT_MAX_LEN;
-use crate::flex::FlexTextKind;
+use crate::flex::types::FlexTextKind;
 use crate::lanes::LanePool;
 use crate::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
 

@@ -70,12 +70,6 @@ impl TryFrom<Note> for NoteNumber {
 
 /// MIDI note 0 is C-1, twelve semitones below C0.
 const MIDI_C0_OFFSET: i32 = 12;
-/// A Delta Clockstamp: ticks since the previous event (20 bits).
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(bits = 20))]
-pub struct DeltaTicks(u32);
-
 impl U14 {
     /// `0x2000`, a pitch bend at rest (M1).
     pub const CENTER: Self = Self::new(0x2000).unwrap();
@@ -200,65 +194,6 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
     }
     None
 }
-
-/// A Function Block number (`0..=31`). A reserved number read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
-/// this type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 0, max = 31))]
-pub struct FunctionBlockId(u8);
-
-/// How many Groups a Function Block spans (`1..=16`). A reserved count read
-/// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 1, max = 16))]
-pub struct GroupSpan(u8);
-
-/// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
-/// this type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 0, max = 27))]
-pub struct ChordType(u8);
-
-/// How many Function Blocks an Endpoint Info Notification declares
-/// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved),
-/// not a value of this type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 0, max = 32))]
-pub struct FunctionBlockCount(u8);
-
-impl FunctionBlockCount {
-    /// The count of `blocks` blocks, or [`MAX`](Self::MAX) for more: an OS that
-    /// lists more than an Endpoint holds is read as one that lists them all.
-    #[must_use]
-    pub fn saturating(blocks: usize) -> Self {
-        u8::try_from(blocks)
-            .ok()
-            .and_then(Self::new)
-            .unwrap_or(Self::MAX)
-    }
-}
-
-/// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
-/// §7.2.3.1); `0` is reserved. A zero read from the wire is a
-/// [`Utility::ReservedTicksPerQuarterNote`](crate::Utility::ReservedTicksPerQuarterNote),
-/// not a value of this type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = 1, max = 65535))]
-pub struct TicksPerQuarterNote(u16);
-
-/// Sharps (positive) or flats (negative) in a key signature, `-7..=7`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(min = -7, max = 7))]
-pub struct SharpsFlats(i8);
 
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
 /// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
