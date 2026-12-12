@@ -8,8 +8,8 @@ use super::MmcBytes;
 use tutti_music::SmpteFrameRate;
 use tutti_units::{Real, TimecodeFrames, Unit};
 
-use crate::smpte::MtcRate;
-use crate::universal::MtcTimeCode;
+use crate::mtc::MtcRate;
+use crate::mtc::MtcTimeCode;
 
 /// The direction of a speed or a step (RP-013 pp.11 and 30): the `g` bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]

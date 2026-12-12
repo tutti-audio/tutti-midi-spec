@@ -11,7 +11,7 @@ use super::values::{
     MmcTimeLabel, MmcTimeTail, MmcUserBits,
 };
 use super::{MmcBytes, MmcBytesError};
-use crate::universal::Recipient;
+use crate::device_id::Recipient;
 use tutti_ump::U7;
 
 type Out<'a> = &'a mut MmcBytes;

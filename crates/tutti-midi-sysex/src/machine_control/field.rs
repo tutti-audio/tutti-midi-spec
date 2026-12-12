@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_ump::U7;
 use tutti_units::Unit;
 
-use crate::smpte::MtcRate;
+use crate::mtc::MtcRate;
 
 use super::values::{
     MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcShortTimeCode, MmcSlot, MmcSpeed,

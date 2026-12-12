@@ -27,27 +27,29 @@
 
 extern crate alloc;
 
+mod device_id;
 pub mod file_dump;
 mod inline_list;
 pub mod machine_control;
+mod mtc;
 pub mod mtc_cueing;
 pub mod mtc_user_bits;
 pub mod notation;
 pub mod read;
 pub mod sample_dump;
 pub mod show_control;
-mod smpte;
 mod tuning;
 mod universal;
 
-pub use smpte::{MtcRate, MtcRateError};
+pub use device_id::{Addressee, Recipient, SysexDeviceId};
+pub use mtc::{
+    MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece,
+};
 pub use tuning::{
     KeyChange, KeyChanges, KeyChangesError, KeyTable, KeyTableError, MAX_KEY_CHANGES,
     OctaveOffsets, Timing, TuningFrequency, TuningMessage, TuningName,
 };
 pub use universal::{
-    Addressed, Addressee, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST,
-    MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece, Recipient, SYSEX7_MAX_PAYLOAD,
-    SysexDeviceId, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead,
-    UniversalReader, read,
+    Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, SYSEX7_MAX_PAYLOAD,
+    UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead, UniversalReader, read,
 };

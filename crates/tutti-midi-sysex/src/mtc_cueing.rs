@@ -34,7 +34,7 @@ use tutti_ump::{U4, U14};
 
 use crate::inline_list::InlineList;
 use crate::machine_control::MmcSubframes;
-use crate::universal::MtcTimeCode;
+use crate::mtc::MtcTimeCode;
 
 pub(crate) use read::{parse_cueing, parse_set_up, reads_cueing, reads_set_up};
 

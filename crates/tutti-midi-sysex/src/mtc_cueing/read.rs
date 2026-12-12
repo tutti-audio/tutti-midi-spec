@@ -18,8 +18,8 @@ use tutti_ump::{U4, U7};
 
 use super::{CueInfo, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction, MtcSpecial};
 use crate::machine_control::MmcSubframes;
+use crate::mtc::MtcTimeCode;
 use crate::read::{Res, u7, u14};
-use crate::universal::MtcTimeCode;
 
 fn time(input: &mut &[u8]) -> Res<MtcCueTime> {
     (u7, u7, u7, u7, any.verify_map(MmcSubframes::new))

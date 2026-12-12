@@ -33,10 +33,10 @@ use super::values::{
     MmcTrackBitmap, MmcUserBitFlags, MmcUserBits, sign_of,
 };
 use super::{MMC_MAX_DATA, MmcBytes, MmcSequence};
+use crate::device_id::{Recipient, SysexDeviceId};
+use crate::mtc::MtcRate;
 pub(crate) use crate::read::Res;
 use crate::read::u7;
-use crate::smpte::MtcRate;
-use crate::universal::{Recipient, SysexDeviceId};
 
 fn bad<T>() -> Res<T> {
     Err(ErrMode::Backtrack(ContextError::new()))

@@ -57,7 +57,7 @@ use core::marker::PhantomData;
 use tutti_ump::U7;
 use tutti_ump::sysex::first_non_seven_bit;
 
-use crate::universal::{Recipient, SysexDeviceId};
+use crate::device_id::{Recipient, SysexDeviceId};
 
 /// The data bytes of `bytes`, or `None` when one has its top bit set: the wire's edge, where
 /// bytes become [`U7`].
