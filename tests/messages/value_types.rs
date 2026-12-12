@@ -2,7 +2,7 @@
 //! whose whole range is the raw.
 
 use core::cmp::Ordering;
-use tutti_ump::stream::{SoftwareRevision, Stream, UmpVersion};
+use tutti_ump::stream::{Stream, UmpVersion};
 use tutti_ump::{
     Address, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
     NoteNumber, Ump, Voice2,
@@ -151,22 +151,4 @@ fn a_packet_debugs_as_the_words_its_message_type_uses() {
         format!("{:?}", Ump([0x2090_3C64, 0, 0, 0])),
         "Ump(20903C64)"
     );
-}
-
-/// A software revision's text reads back as the same revision.
-#[test]
-fn a_software_revision_shows_what_it_parses_from() {
-    for (text, shown) in [
-        ("1.2.3", "1.2.3"),
-        ("1.2", "1.2.0"),
-        ("0.0.1.9", "0.0.1.9"),
-        ("127.127.127.127", "127.127.127.127"),
-    ] {
-        let revision = text.parse::<SoftwareRevision>().unwrap();
-        assert_eq!(revision.to_string(), shown);
-        assert_eq!(
-            revision.to_string().parse::<SoftwareRevision>(),
-            Ok(revision)
-        );
-    }
 }

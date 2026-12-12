@@ -1,8 +1,6 @@
 //! The UMP Stream messages (M2-104 section 7.1): the Endpoint and Function Block
 //! discovery and configuration messages and the values they carry.
 
-use core::str::FromStr;
-
 use crate::sysex::Sysex8StreamCount;
 use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved, U7};
 use tutti_units::Unit;
@@ -125,17 +123,15 @@ pub struct DeviceIdentity {
 
 /// A Device's Software Revision Level (§7.1.3): four bytes of 7 bits, "typically
 /// the version of software or firmware but may also be the version of
-/// hardware". The format is the Device's own; a product's version is
-/// `major.minor.patch` in the first three bytes and a build number in the
-/// fourth (`str::parse` reads one from an app's version text, such as
-/// `CARGO_PKG_VERSION`).
+/// hardware". The format is the Device's own, so the four bytes are all it
+/// has; how a product's version text maps onto them is the caller's.
 ///
 /// ```
+/// use tutti_ump::U7;
 /// use tutti_ump::stream::SoftwareRevision;
 ///
-/// let revision = "1.2.3".parse::<SoftwareRevision>().unwrap();
-/// assert_eq!(revision.get().map(|byte| byte.get()), [1, 2, 3, 0]);
-/// assert!("1.128.0".parse::<SoftwareRevision>().is_err());
+/// let bytes = [1, 2, 3, 0].map(|byte| U7::new(byte).unwrap());
+/// assert_eq!(SoftwareRevision::from(bytes).get(), bytes);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -156,60 +152,11 @@ impl From<SoftwareRevision> for [U7; 4] {
     }
 }
 
-/// Why a text is not a [`SoftwareRevision`] (its `FromStr`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("not a software revision: `major.minor[.patch[.build]]`, each part 0 to 127")]
-pub struct SoftwareRevisionError;
-
 impl SoftwareRevision {
     /// The four bytes.
     #[must_use]
     pub const fn get(self) -> [U7; 4] {
         self.0
-    }
-}
-
-/// `major.minor.patch`, with `.build` after it when the build number is not 0:
-/// what [`FromStr`] reads back to the same revision.
-impl core::fmt::Display for SoftwareRevision {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let [major, minor, patch, build] = self.0.map(U7::get);
-        write!(f, "{major}.{minor}.{patch}")?;
-        if build != 0 {
-            write!(f, ".{build}")?;
-        }
-        Ok(())
-    }
-}
-
-impl FromStr for SoftwareRevision {
-    type Err = SoftwareRevisionError;
-
-    /// The app-facing entry: an app's own version text
-    /// (`env!("CARGO_PKG_VERSION")`) becomes its revision. `major.minor`, `.patch` and `.build` after it
-    /// if present (a part left out is 0), each 0 to 127. A pre-release or build
-    /// suffix (`-` or `+` and what follows) is not part of the revision.
-    fn from_str(version: &str) -> Result<Self, SoftwareRevisionError> {
-        let core = version.split(['-', '+']).next().unwrap_or("");
-        let mut bytes = [U7::masked(0); 4];
-        let mut parts = core.split('.');
-        for (i, byte) in bytes.iter_mut().enumerate() {
-            match parts.next() {
-                Some(part) if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) => {
-                    *byte = part
-                        .parse()
-                        .ok()
-                        .and_then(U7::new)
-                        .ok_or(SoftwareRevisionError)?;
-                }
-                None if i >= 2 => {}
-                _ => return Err(SoftwareRevisionError),
-            }
-        }
-        match parts.next() {
-            None => Ok(Self(bytes)),
-            Some(_) => Err(SoftwareRevisionError),
-        }
     }
 }
 

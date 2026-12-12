@@ -787,29 +787,28 @@ fn stream_endpoint_info() {
 }
 
 /// The Software Revision Level is "typically the version of software or
-/// firmware" (§7.1.3, Figure 14, word 4: four 7-bit bytes), so a product's
-/// version text `1.2.3` is the bytes 01 02 03 00, and a part that no 7-bit byte
-/// holds is no revision.
+/// firmware" (§7.1.3, Figure 14, word 4: four 7-bit bytes), one to a byte of the word.
 /// Spec: m2-104/7.1.3#2
 #[test]
-fn a_revision_is_set_from_the_products_version() {
-    let identity = |version: &str| DeviceIdentity {
+fn a_revision_is_its_four_bytes_in_the_fourth_word() {
+    let identity = |bytes: [u8; 4]| DeviceIdentity {
         manufacturer: ManufacturerId::new(0xA06B).unwrap(),
         family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
         model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-        revision: version.parse::<SoftwareRevision>().unwrap(),
+        revision: SoftwareRevision::from(bytes.map(|byte| U7::new(byte).unwrap())),
     };
-    for (version, word) in [
-        ("1.2.3", 0x0102_0300),
-        ("0.1.0-alpha.2", 0x0001_0000),
-        ("127.127", 0x7F7F_0000),
-        ("1.2.3.4", 0x0102_0304),
+    for (bytes, word) in [
+        ([1, 2, 3, 0], 0x0102_0300),
+        ([0, 1, 0, 0], 0x0001_0000),
+        ([127, 127, 0, 0], 0x7F7F_0000),
+        ([1, 2, 3, 4], 0x0102_0304),
     ] {
-        let ump = Ump::from(Message::Stream(Stream::DeviceIdentity(identity(version))));
-        assert_eq!(ump.0[3], word, "{version}");
-    }
-    for refused in ["", "1", "1.128", "a.b", "1.2.3.4.5", "1..2", "-1.0"] {
-        assert!(refused.parse::<SoftwareRevision>().is_err(), "{refused:?}");
+        let ump = Ump::from(Message::Stream(Stream::DeviceIdentity(identity(bytes))));
+        assert_eq!(ump.0[3], word, "{bytes:?}");
+        let Ok(Message::Stream(Stream::DeviceIdentity(read))) = ump.decode() else {
+            panic!("{ump} is not a Device Identity");
+        };
+        assert_eq!(read.revision, identity(bytes).revision);
     }
 }
 

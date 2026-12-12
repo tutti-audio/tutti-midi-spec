@@ -21,5 +21,5 @@ pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
 pub use types::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Port, SoftwareRevision, SoftwareRevisionError, Stream, StreamConfig, UiHint, UmpVersion,
+    Midi1Port, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
