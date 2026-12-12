@@ -52,14 +52,33 @@ jobs:
           echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
       - run: cargo build --workspace --all-features --locked
 
+  # The fuzz crate is outside the workspace and nothing else builds it.
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo check --manifest-path crates/tutti-ump/fuzz/Cargo.toml
+
+  # Every combination of the crate's features builds.
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: taiki-e/install-action@cargo-hack
+      - run: cargo hack --feature-powerset check --workspace --locked
+
   # The one job a branch rule requires: it fails when any job above did not succeed.
   result:
     name: CI result
     if: always()
-    needs: [check, docsrs, msrv]
+    needs: [check, docsrs, msrv, fuzz, features]
     runs-on: ubuntu-latest
     steps:
       - run: |
           test "${{ needs.check.result }}" = success
           test "${{ needs.docsrs.result }}" = success
           test "${{ needs.msrv.result }}" = success
+          test "${{ needs.fuzz.result }}" = success
+          test "${{ needs.features.result }}" = success
