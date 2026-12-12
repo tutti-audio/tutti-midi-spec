@@ -19,7 +19,7 @@ use crate::{U7, U14};
 /// let Voice2::Registered { controller, .. } = message else { unreachable!() };
 /// assert_eq!(controller, Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rpn {
     bank: U7,
@@ -106,7 +106,7 @@ impl Rpn {
 /// index (M2-104 section 7.4.7), what a
 /// [`Voice2::Assignable`](crate::Voice2::Assignable) carries. The spec gives
 /// the addresses no meaning: a device assigns them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Nrpn {
     bank: U7,
