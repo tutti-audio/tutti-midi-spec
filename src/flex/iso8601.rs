@@ -2,7 +2,7 @@
 //! carries (M2-104 section 7.5.9.2).
 
 /// Whether `text` is an ISO 8601 date with an optional time: see
-/// [`Iso8601Date`](crate::Iso8601Date)'s `FromStr` for the forms.
+/// [`Iso8601Date`](crate::flex::Iso8601Date)'s `FromStr` for the forms.
 pub(crate) fn is_date_with_optional_time(text: &str) -> bool {
     let b = text.as_bytes();
     let Some(year) = digits(b, 0, 4) else {

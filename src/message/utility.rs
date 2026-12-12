@@ -24,7 +24,7 @@ pub enum Utility {
 
 /// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
 /// §7.2.3.1); `0` is reserved. A zero read from the wire is a
-/// [`Utility::ReservedTicksPerQuarterNote`](crate::Utility::ReservedTicksPerQuarterNote),
+/// [`Utility::ReservedTicksPerQuarterNote`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

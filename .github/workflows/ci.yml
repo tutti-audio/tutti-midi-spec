@@ -24,6 +24,10 @@ jobs:
       - run: cargo doc --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      # The private items' docs link to each other too: a broken or redundant link there fails the build.
+      - run: cargo doc --no-deps --all-features --document-private-items --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
       - run: cargo check --target wasm32-unknown-unknown --locked
       # The crate is no_std: build it for a target with no std (alloc comes with it).
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked

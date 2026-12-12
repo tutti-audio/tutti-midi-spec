@@ -8,7 +8,7 @@ use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserve
 use tutti_units::Unit;
 
 /// A Function Block number (`0..=31`). A reserved number read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
+/// wire is a [`Field::Reserved`], not a value of
 /// this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -16,7 +16,7 @@ use tutti_units::Unit;
 pub struct FunctionBlockId(u8);
 
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
-/// from the wire is a [`Field::Reserved`](crate::Field::Reserved).
+/// from the wire is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 1, max = 16))]
@@ -24,7 +24,7 @@ pub struct GroupSpan(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
 /// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved),
+/// wire is a [`Field::Reserved`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

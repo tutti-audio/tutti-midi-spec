@@ -26,7 +26,7 @@ pub enum FlexAddress {
 
 /// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
 /// message uses it, and `8` to `15` are reserved: a
-/// [`Field::Reserved`](crate::Field::Reserved).
+/// [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -258,7 +258,7 @@ pub struct KeySignature {
 }
 
 /// An accidental on a chord note (Tables 13 and 15). A value the tables
-/// reserve is a [`Field::Reserved`](crate::Field::Reserved).
+/// reserve is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -298,7 +298,7 @@ impl From<Accidental> for u8 {
 }
 
 /// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
-/// a [`Field::Reserved`](crate::Field::Reserved).
+/// a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -430,7 +430,7 @@ pub enum FlexTextKind {
 }
 
 /// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
-/// wire is a [`Field::Reserved`](crate::Field::Reserved), not a value of
+/// wire is a [`Field::Reserved`], not a value of
 /// this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

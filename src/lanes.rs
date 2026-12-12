@@ -1,6 +1,6 @@
 //! The lane pool the stream assemblers share: [`Sysex7Assembler`](crate::sysex::Sysex7Assembler),
 //! [`Sysex8Assembler`](crate::sysex::Sysex8Assembler), [`FlexTextAssembler`](crate::flex::FlexTextAssembler)
-//! and [`MixedDataAssembler`](crate::MixedDataAssembler).
+//! and [`MixedDataAssembler`](crate::mds::MixedDataAssembler).
 
 use crate::{MidiGroup, Ump};
 use tutti_units::Losses;
