@@ -8,7 +8,7 @@ This crate reads and writes MIDI files: Standard MIDI Files (.mid) and MIDI 2.0 
 
 Each kind of file is its own type, read from an `impl Read` and written to an `impl Write`, and written back without losing data, including SysEx and meta events.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 

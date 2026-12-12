@@ -8,7 +8,7 @@ This crate carries MIDI 2.0 over a local network: Universal MIDI Packets in UDP 
 
 It reads and writes the wire format and runs both ends of a Session as state machines that own no socket, no clock and no source of random bytes (a Host takes a `NonceSource`), and it names the DNS-SD service type and TXT keys a Host is published under. Running one over a UDP socket, publishing and browsing Hosts by mDNS and the operating system's random nonces are [`tutti-midi-network-udp`](https://docs.rs/tutti-midi-network-udp)'s. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 

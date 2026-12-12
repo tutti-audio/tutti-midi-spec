@@ -28,8 +28,9 @@ jobs:
       - run: cargo doc --workspace --no-deps --all-features --document-private-items --locked
         env:
           RUSTDOCFLAGS: -D warnings
-      - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-ump
-      # The crate is no_std: build it for a target with no std (alloc comes with it).
+      # Every crate builds for the web.
+      - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-ump -p tutti-midi-derive -p tutti-midi-set -p tutti-midi-sysex -p tutti-midi-mpe -p tutti-midi-ci -p tutti-midi-profiles -p tutti-midi-pe-resources -p tutti-midi-network -p tutti-midi-file
+      # tutti-ump is no_std: build it for a target with no std (alloc comes with it).
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-ump
       - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-ump
 
@@ -80,7 +81,7 @@ jobs:
         env:
           CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
 
-  # What the published crate holds: the files it names exist, and nothing of the development
+  # What each published crate holds: the files it names exist, and nothing of the development
   # tree (tests, benches, fuzz, workflows, the CI configuration) goes with it.
   package:
     runs-on: ubuntu-latest
@@ -88,17 +89,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show
       - run: |
-          files=$(cargo package -p tutti-ump --list --locked)
-          for required in Cargo.toml README.md LICENSE-MIT LICENSE-APACHE src/lib.rs; do
-            echo "$files" | grep -qx "$required" || { echo "missing from the package: $required"; exit 1; }
+          for crate in tutti-ump tutti-midi-derive tutti-midi-set tutti-midi-sysex tutti-midi-mpe tutti-midi-ci tutti-midi-profiles tutti-midi-pe-resources tutti-midi-network tutti-midi-file; do
+            files=$(cargo package -p "$crate" --list --locked)
+            for required in Cargo.toml README.md LICENSE-MIT LICENSE-APACHE src/lib.rs; do
+              echo "$files" | grep -qx "$required" || { echo "missing from the $crate package: $required"; exit 1; }
+            done
+            if echo "$files" | grep -E '^(fuzz|tests|benches|\.github)/|^(deny\.toml|release-plz\.toml|rust-toolchain\.toml)$'; then
+              echo "development files in the $crate package"; exit 1
+            fi
           done
-          if echo "$files" | grep -E '^(fuzz|tests|benches|\.github)/|^(deny\.toml|release-plz\.toml|rust-toolchain\.toml)$'; then
-            echo "development files in the package"; exit 1
-          fi
-      # Builds the packaged crate the way crates.io would. tutti-units and tutti-music are git
-      # dependencies until they are on crates.io, and `cargo package` resolves them there, so this
-      # step fails until they are: it is reported and does not fail the job.
-      - run: cargo package -p tutti-ump --locked
+      # Builds the packaged crates the way crates.io would. tutti-units, tutti-music and tutti-tempo
+      # are git dependencies until they are on crates.io, and `cargo package` resolves them there, so
+      # this step fails until they are: it is reported and does not fail the job.
+      - run: cargo package --workspace --locked
         continue-on-error: true
 
   # Licences, advisories, bans and sources of the dependency tree, from deny.toml.

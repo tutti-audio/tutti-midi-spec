@@ -12,7 +12,7 @@ It builds on [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci), [`tutti-midi-mpe`
 
 - `serde`: `Serialize` and `Deserialize` on the MPE Profile's zones and features, each checked as it is read back.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 

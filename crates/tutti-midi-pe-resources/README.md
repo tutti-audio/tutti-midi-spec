@@ -12,7 +12,7 @@ It builds on the Property Exchange core of [`tutti-midi-ci`](https://docs.rs/tut
 
 - `serde`: `Serialize` and `Deserialize` on `SavedState`, read back through its check.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 

@@ -8,7 +8,7 @@ Derive macros for the MIDI crates: wire-byte and text enums, and checked text.
 
 It is an implementation detail of [`tutti-midi-state`](https://docs.rs/tutti-midi-state) and [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci): the code it writes names those crates, so depend on them and not on this one.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 

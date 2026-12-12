@@ -12,7 +12,7 @@ It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https:
 
 - `serde`: `Serialize` and `Deserialize` on the values a project saves, each checked as it is read back.
 
-Part of [tutti-midi](https://github.com/tutti-audio/tutti-midi): MIDI 2.0 crates for Rust.
+Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License
 
