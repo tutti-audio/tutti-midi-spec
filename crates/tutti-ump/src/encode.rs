@@ -2,10 +2,11 @@
 //! zero. The mirror of `decode.rs`.
 
 use crate::field::{ChordType, FunctionBlockId, GroupSpan, U7};
+use crate::flex::FlexTextKind;
 use crate::message::{
-    Accidental, Alteration, ChordName, ChordPitch, Data128, Flex, FlexAddress, FlexTextKind, Form,
-    KeySignature, Letter, Message, Stream, StreamConfig, Sysex7Packet, SysexStatus, System, UiHint,
-    Utility, Voice1, Voice2,
+    Accidental, Alteration, ChordName, ChordPitch, Data128, Flex, FlexAddress, Form, KeySignature,
+    Letter, Message, Stream, StreamConfig, Sysex7Packet, SysexStatus, System, UiHint, Utility,
+    Voice1, Voice2,
 };
 use crate::{
     Address, Attribute, Field, FunctionBlockCount, MidiGroup, RegisteredPerNoteController, Ump,

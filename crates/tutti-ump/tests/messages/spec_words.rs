@@ -6,17 +6,18 @@
 
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
+use tutti_ump::flex::FlexTextKind;
 use tutti_ump::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, Bank, BarAccents, BlockDirection,
     BlockFilter, BlockSelect, CCNumber, ChordBass, ChordName, ChordPitch, ChordType, CiVersion,
     Data128, DeltaTicks, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex,
-    FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, Form, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, JrTicks, KeySignature, Letter, Message, Metronome, Midi1Port,
-    MidiChannel, MidiGroup, NoteNumber, NoteVelocity, PerNoteManagement, Pitch, Protocol,
-    RegisteredPerNoteController, SharpsFlats, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
-    Sysex8StreamCount, Sysex8StreamId, SysexStatus, System, U4, U7, U14, UiHint, Ump, UmpVersion,
-    Utility, Voice1, Voice2,
+    FlexAddress, FlexTempo, FlexTimeSignature, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan,
+    JrTicks, KeySignature, Letter, Message, Metronome, Midi1Port, MidiChannel, MidiGroup,
+    NoteNumber, NoteVelocity, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController,
+    SharpsFlats, SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount,
+    Sysex8StreamId, SysexStatus, System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1,
+    Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};

@@ -1,16 +1,62 @@
 //! The writer of Flex Data text (M2-104 sections 7.5.9 to 7.5.12): each kind
 //! of text has an entry point whose parameters are the values the
-//! specification allows, so a wrong message cannot be written.
+//! specification allows, so a wrong message cannot be written. The reader is
+//! [`FlexTextAssembler`], which joins the packets of a text message.
 
 use core::iter::FusedIterator;
+
+mod reader;
+
+pub use reader::{FlexText, FlexTextAssembler, FlexTextStep};
 
 use crate::{BoundedText, BoundedTextError};
 use thiserror::Error;
 
 use crate::iso8601::is_date_with_optional_time;
-use crate::{
-    Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, TextPackets, Ump, text_packets,
-};
+use crate::{Flex, FlexAddress, Form, Message, MidiGroup, TextPackets, Ump, text_packets};
+
+/// The messages that use the Flex text format (Table 16).
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum FlexTextKind {
+    /// Bank 1, status 0.
+    UnknownMetadata,
+    /// Bank 1, status 1.
+    ProjectName,
+    /// Bank 1, status 2.
+    CompositionName,
+    /// Bank 1, status 3.
+    ClipName,
+    /// Bank 1, status 4.
+    Copyright,
+    /// Bank 1, status 5.
+    Composer,
+    /// Bank 1, status 6.
+    Lyricist,
+    /// Bank 1, status 7.
+    Arranger,
+    /// Bank 1, status 8.
+    Publisher,
+    /// Bank 1, status 9.
+    PrimaryPerformer,
+    /// Bank 1, status 0xA.
+    AccompanyingPerformer,
+    /// Bank 1, status 0xB (ISO 8601).
+    RecordingDate,
+    /// Bank 1, status 0xC.
+    RecordingLocation,
+    /// Bank 2, status 0.
+    UnknownPerformance,
+    /// Bank 2, status 1.
+    Lyrics,
+    /// Bank 2, status 2.
+    LyricsLanguage,
+    /// Bank 2, status 3.
+    Ruby,
+    /// Bank 2, status 4.
+    RubyLanguage,
+}
 
 /// The bytes one Flex text packet carries.
 pub(crate) const BYTES_PER_PACKET: usize = 12;

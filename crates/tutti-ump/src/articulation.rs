@@ -10,6 +10,17 @@
 //! [`ArticulationError`]. [`NoteOffArticulation`] is the Note Off's side
 //! (§7, Figure 2). Whether the Profile is enabled is a MIDI-CI matter, not
 //! this module's.
+//!
+//! The Profile's controllers (M2-123 §8) are here too: [`MuteType`] and
+//! [`MuteAmount`], two Registered Controllers read through [`MuteMessage`],
+//! [`MuteState`] a receiver's state of them, and [`PlayingPosition`], a
+//! Registered Per-Note Controller.
+
+mod orchestral;
+
+pub use orchestral::{
+    MuteAmount, MuteError, MuteMessage, MuteState, MuteType, PlayingPosition, ReservedMuteType,
+};
 
 use crate::{Attribute, NoteNumber, NoteVelocity, U4, Voice2};
 

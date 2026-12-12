@@ -1,11 +1,12 @@
 //! The reader of Flex Data text (M2-104 sections 7.5.2 and 7.5.9): the
 //! [`FlexTextAssembler`] joins the packets of a text message. The writer is
-//! in `flex_write`.
+//! the rest of [`flex`](crate::flex).
 
 use crate::flex::BYTES_PER_PACKET;
 use crate::flex::FLEX_TEXT_MAX_LEN;
+use crate::flex::FlexTextKind;
 use crate::lanes::LanePool;
-use crate::{BoundedText, Flex, FlexAddress, FlexTextKind, Form, Message, MidiGroup, Ump};
+use crate::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
 
 /// What the assembler holds for one Group with a message open.
 #[derive(Clone, Copy, Debug)]
@@ -94,8 +95,8 @@ pub enum FlexTextStep<'a> {
 ///   already counted as lost) is skipped.
 ///
 /// ```
-/// use tutti_ump::{BoundedText, FlexAddress, FlexTextAssembler, FlexTextStep, MidiGroup};
-/// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
+/// use tutti_ump::flex::{FlexTextAssembler, FlexTextStep, PlainTextKind, flex_text_packets};
+/// use tutti_ump::{BoundedText, FlexAddress, MidiGroup};
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();

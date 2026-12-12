@@ -1,5 +1,5 @@
 //! The lane pool the stream assemblers share: [`SysexAssembler`](crate::SysexAssembler),
-//! [`Sysex8Assembler`](crate::Sysex8Assembler), [`FlexTextAssembler`](crate::FlexTextAssembler)
+//! [`Sysex8Assembler`](crate::Sysex8Assembler), [`FlexTextAssembler`](crate::flex::FlexTextAssembler)
 //! and [`MixedDataAssembler`](crate::MixedDataAssembler).
 
 use crate::{MidiGroup, Ump};

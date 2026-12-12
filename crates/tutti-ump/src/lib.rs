@@ -66,7 +66,7 @@
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
 //! a whole string or SysEx message is reassembled above the codec, off the audio
-//! thread, by [`FlexTextAssembler`] and [`SysexAssembler`]. The limits on a
+//! thread, by [`flex::FlexTextAssembler`] and [`SysexAssembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
@@ -105,7 +105,6 @@ mod encode;
 mod field;
 pub mod flex;
 mod flex_tempo;
-mod flex_text;
 mod group_channel_index;
 mod held_controllers;
 mod held_keys;
@@ -127,7 +126,6 @@ mod mpe_zone;
 mod name;
 mod note_id;
 mod note_velocity;
-mod orchestral;
 mod os;
 mod protocol;
 mod reserved;
@@ -156,7 +154,6 @@ pub use field::{
     first_non_seven_bit,
 };
 pub use flex_tempo::FlexTempo;
-pub use flex_text::{FlexText, FlexTextAssembler, FlexTextStep};
 pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
@@ -167,11 +164,10 @@ pub use manufacturer::{
 pub use message::{
     Accidental, Alteration, AlterationKind, Bank, BlockDirection, BlockFilter, BlockSelect,
     ChordBass, ChordName, ChordPitch, Data128, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, Flex, FlexAddress, FlexTextKind, FlexTimeSignature, Form,
-    FunctionBlockInfo, KeySignature, Letter, Message, Metronome, Midi1Port, NotASoftwareRevision,
-    PerNoteManagement, RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig,
-    Sysex7Packet, Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1,
-    Voice2,
+    EndpointInfoNotification, Flex, FlexAddress, FlexTimeSignature, Form, FunctionBlockInfo,
+    KeySignature, Letter, Message, Metronome, Midi1Port, NotASoftwareRevision, PerNoteManagement,
+    RegisteredPerNoteController, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
+    Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 pub use messages::{Join, spans};
 pub use midi_channel::MidiChannel;
@@ -186,9 +182,6 @@ pub use name::{
 };
 pub use note_id::NoteId;
 pub use note_velocity::NoteVelocity;
-pub use orchestral::{
-    MuteAmount, MuteError, MuteMessage, MuteState, MuteType, PlayingPosition, ReservedMuteType,
-};
 pub use os::{OsFunctionBlock, read_function_block, read_protocol};
 pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};

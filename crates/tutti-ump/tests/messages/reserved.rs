@@ -12,9 +12,10 @@
 //! the words.
 
 use tutti_ump::ControlValue;
+use tutti_ump::flex::FlexTextKind;
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, BlockDirection, BlockSelect,
-    ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, Flex, FlexAddress, FlexTextKind,
+    ChordBass, ChordName, ChordPitch, ChordType, CiVersion, Field, Flex, FlexAddress,
     FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, KeySignature, Letter,
     Message, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, OsFunctionBlock, Pitch,
     Protocol, RegisteredPerNoteController, SharpsFlats, Stream, StreamConfig, Sysex8StreamCount,

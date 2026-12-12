@@ -3,10 +3,12 @@
 //! its End), checked against packets built from the spec's fields, not only
 //! against the writer.
 
-use tutti_ump::flex::{PlainTextKind, flex_text_packets};
+use tutti_ump::flex::{
+    FlexTextAssembler, FlexTextKind, FlexTextStep, PlainTextKind, flex_text_packets,
+};
 use tutti_ump::{
-    BoundedText, Flex, FlexAddress, FlexTempo, FlexTextAssembler, FlexTextKind, FlexTextStep, Form,
-    JrTicks, Message, MidiGroup, System, Ump, Utility,
+    BoundedText, Flex, FlexAddress, FlexTempo, Form, JrTicks, Message, MidiGroup, System, Ump,
+    Utility,
 };
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();

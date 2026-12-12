@@ -2,10 +2,12 @@
 //! against Tables 19 and 20 and against words derived by hand.
 
 use MuteType::*;
+use tutti_ump::articulation::{
+    MuteAmount, MuteError, MuteMessage, MuteState, MuteType, PlayingPosition,
+};
 use tutti_ump::{
-    Address, ControlValue, Field, Message, MidiChannel, MidiGroup, MuteAmount, MuteError,
-    MuteMessage, MuteState, MuteType, NoteNumber, PlayingPosition, RegisteredPerNoteController,
-    Rpn, U7, Ump, Voice2,
+    Address, ControlValue, Field, Message, MidiChannel, MidiGroup, NoteNumber,
+    RegisteredPerNoteController, Rpn, U7, Ump, Voice2,
 };
 
 fn words(voice: Voice2) -> [u32; 4] {

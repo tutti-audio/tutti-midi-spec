@@ -5,13 +5,11 @@
 //! the Flex text format, so each property is checked for both.
 
 use tutti_ump::flex::{
-    FLEX_TEXT_MAX_LEN, LyricKind, Syllable, SyllableBody, SyllableEnd, SyllableError, WordEnd,
-    flex_lyric_packets, flex_melisma_end_packets,
+    FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, FlexTextStep, LyricKind, Syllable,
+    SyllableBody, SyllableEnd, SyllableError, WordEnd, flex_lyric_packets,
+    flex_melisma_end_packets,
 };
-use tutti_ump::{
-    BoundedTextError, Flex, FlexAddress, FlexTextAssembler, FlexTextKind, FlexTextStep, Form,
-    Message, MidiGroup, Ump,
-};
+use tutti_ump::{BoundedTextError, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const KINDS: [LyricKind; 2] = [LyricKind::Lyrics, LyricKind::Ruby];

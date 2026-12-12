@@ -8,6 +8,7 @@ use crate::field::{
     ChordType, DeltaTicks, FunctionBlockCount, FunctionBlockId, GroupSpan, NoteNumber, SharpsFlats,
     TicksPerQuarterNote, U4, U7, U14,
 };
+use crate::flex::FlexTextKind;
 use crate::mds::{MdsChunkSize, MdsIdentity};
 use crate::{
     Address, Attribute, BarAccents, BendValue, CCNumber, CiVersion, ControlValue, Field, FlexTempo,
@@ -543,7 +544,7 @@ pub enum RegisteredPerNoteController {
     /// 11: Expression.
     Expression = 11,
     /// 12: Playing Position (M2-123 §8.2); the value is a
-    /// [`PlayingPosition`](crate::PlayingPosition).
+    /// [`PlayingPosition`](crate::articulation::PlayingPosition).
     PlayingPosition = 12,
     /// 70: Sound Controller 1, Sound Variation.
     SoundVariation = 70,
@@ -1186,49 +1187,6 @@ pub struct ChordName {
     pub alterations: [Alteration; 4],
     /// The bass.
     pub bass: ChordBass,
-}
-
-/// The messages that use the Flex text format (Table 16).
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum FlexTextKind {
-    /// Bank 1, status 0.
-    UnknownMetadata,
-    /// Bank 1, status 1.
-    ProjectName,
-    /// Bank 1, status 2.
-    CompositionName,
-    /// Bank 1, status 3.
-    ClipName,
-    /// Bank 1, status 4.
-    Copyright,
-    /// Bank 1, status 5.
-    Composer,
-    /// Bank 1, status 6.
-    Lyricist,
-    /// Bank 1, status 7.
-    Arranger,
-    /// Bank 1, status 8.
-    Publisher,
-    /// Bank 1, status 9.
-    PrimaryPerformer,
-    /// Bank 1, status 0xA.
-    AccompanyingPerformer,
-    /// Bank 1, status 0xB (ISO 8601).
-    RecordingDate,
-    /// Bank 1, status 0xC.
-    RecordingLocation,
-    /// Bank 2, status 0.
-    UnknownPerformance,
-    /// Bank 2, status 1.
-    Lyrics,
-    /// Bank 2, status 2.
-    LyricsLanguage,
-    /// Bank 2, status 3.
-    Ruby,
-    /// Bank 2, status 4.
-    RubyLanguage,
 }
 
 // ---- UMP Stream ------------------------------------------------------------

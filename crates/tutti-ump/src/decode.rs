@@ -21,10 +21,11 @@ use crate::field::{
     ChordType, DeltaTicks, FunctionBlockId, NoteNumber, Pitch, SharpsFlats, TicksPerQuarterNote,
     U4, U7, U14,
 };
+use crate::flex::FlexTextKind;
 use crate::mds::{MdsChunkSize, MdsIdentity};
 use crate::message::{
     Accidental, Alteration, Bank, BlockFilter, ChordBass, ChordName, ChordPitch, Data128,
-    DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress, FlexTextKind,
+    DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex, FlexAddress,
     FlexTimeSignature, Form, FunctionBlockInfo, KeySignature, Letter, Message, Metronome,
     MixedDataHeader, PerNoteManagement, SoftwareRevision, Stream, StreamConfig, Sysex7Packet,
     Sysex8Packet, SysexStatus, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,

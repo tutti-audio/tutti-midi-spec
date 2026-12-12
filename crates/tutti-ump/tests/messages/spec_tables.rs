@@ -17,12 +17,12 @@
 
 use core::num::NonZeroU8;
 use tutti_ump::FunctionBlockCount;
+use tutti_ump::flex::FlexTextKind;
 use tutti_ump::{
     Accidental, Alteration, AlterationKind, BarAccents, BlockDirection, ChordBass, ChordName,
     ChordPitch, ChordType, DiscoveryFilter, EndpointInfoNotification, Field, Flex, FlexAddress,
-    FlexTextKind, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter, Message, Metronome,
-    Midi1Port, MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump,
-    UmpVersion,
+    Form, FunctionBlockId, FunctionBlockInfo, GroupSpan, Letter, Message, Metronome, Midi1Port,
+    MidiGroup, Protocol, Stream, StreamConfig, Sysex8StreamCount, U4, UiHint, Ump, UmpVersion,
 };
 
 /// Decode gives the message, and encode gives the words back.
