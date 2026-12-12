@@ -8,8 +8,6 @@ use core::hash::Hash;
 pub trait Word: Copy + Eq + Hash + Debug {
     /// No bit set.
     const EMPTY: Self;
-    /// Every bit set.
-    const ALL: Self;
     /// How many bits the word holds.
     const BITS: u32;
 
@@ -33,13 +31,14 @@ pub trait Word: Copy + Eq + Hash + Debug {
     fn or(self, other: Self) -> Self;
     /// The bits of both words.
     fn and(self, other: Self) -> Self;
+    /// The bits of `self` that `other` lacks.
+    fn and_not(self, other: Self) -> Self;
 }
 
 macro_rules! word_of_integer {
     ($($int:ty),*) => {$(
         impl Word for $int {
             const EMPTY: Self = 0;
-            const ALL: Self = <$int>::MAX;
             const BITS: u32 = <$int>::BITS;
 
             fn set(&mut self, slot: u8) {
@@ -72,6 +71,9 @@ macro_rules! word_of_integer {
             fn and(self, other: Self) -> Self {
                 self & other
             }
+            fn and_not(self, other: Self) -> Self {
+                self & !other
+            }
         }
     )*};
 }
@@ -81,7 +83,6 @@ word_of_integer!(u16, u32, u64, u128);
 /// 256 bits: two `u128`, the low one first.
 impl Word for [u128; 2] {
     const EMPTY: Self = [0; 2];
-    const ALL: Self = [u128::MAX; 2];
     const BITS: u32 = 256;
 
     fn set(&mut self, slot: u8) {
@@ -125,5 +126,8 @@ impl Word for [u128; 2] {
     }
     fn and(self, other: Self) -> Self {
         [self[0] & other[0], self[1] & other[1]]
+    }
+    fn and_not(self, other: Self) -> Self {
+        [self[0] & !other[0], self[1] & !other[1]]
     }
 }

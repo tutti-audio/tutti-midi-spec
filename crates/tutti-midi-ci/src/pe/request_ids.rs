@@ -8,6 +8,8 @@ use super::chunk::PeRequestId;
 impl MidiSlot for PeRequestId {
     type Word = u128;
 
+    const SLOTS: u128 = u128::MAX;
+
     fn slot(self) -> u8 {
         self.get()
     }

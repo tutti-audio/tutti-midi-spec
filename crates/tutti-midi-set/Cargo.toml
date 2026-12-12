@@ -26,3 +26,7 @@ serde = { version = "1.0.200", optional = true, default-features = false }
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[dev-dependencies]
+serde_json = "1.0.100"
+tutti-midi-set = { path = ".", features = ["serde"] }

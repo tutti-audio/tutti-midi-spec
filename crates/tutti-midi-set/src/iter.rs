@@ -4,7 +4,7 @@ use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
 use crate::{MidiSlot, word::Word};
 
-/// The members of a [`MidiSet`], lowest first.
+/// The members of a [`MidiSet`](crate::MidiSet), lowest first.
 pub struct MidiSetIter<T: MidiSlot> {
     bits: T::Word,
     slots: PhantomData<T>,

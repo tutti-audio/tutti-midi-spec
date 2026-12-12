@@ -359,6 +359,8 @@ impl DrumControl {
 impl MidiSlot for DrumInstrument {
     type Word = u64;
 
+    const SLOTS: u64 = (1 << INSTRUMENTS.len()) - 1;
+
     fn slot(self) -> u8 {
         // The discriminant is at most 61.
         self as u8
