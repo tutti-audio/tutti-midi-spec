@@ -11,7 +11,7 @@
 //! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
 //! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
 //! versions always agree. `alloc` is required by `unicode-normalization`, which a [`stream::Name`]
-//! needs for NFC (M2-104 section 1.8); the crate's own allocations are [`Held`]'s boxes,
+//! needs for NFC (M2-104 section 1.8); the crate's own allocations are
 //! `SysexAssembler::with_capacity` and a [`stream::Name`]'s text that is not in NFC yet.
 //!
 //! # Features
@@ -27,8 +27,8 @@
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
 //! and `From<Message> for Ump` hold the bit positions of every message. The
 //! packet-level readers and writers on [`Ump`] (`words`, `message_type`, `group`,
-//! `channel`, `is_note_off`, `is_system_real_time`, `note_key_event`, `note_off`,
-//! `sustain_up`) are the only other code that shifts a packet's words, and each
+//! `channel`, `is_note_off`, `is_system_real_time`) are the only other code that shifts
+//! a packet's words, and each
 //! agrees with `decode` and `encode` on every packet (a test holds it); the value
 //! types shift only their own raw (a fixed-point pitch, a 14-bit value, a bitset),
 //! never a packet's. [`split_stream`] cuts a buffer of concatenated packets (a
@@ -99,8 +99,7 @@
 //! dependencies are `tutti-units` and `tutti-music` (plus the crates their derives
 //! use), `bytemuck`, `libm`, `thiserror` and `unicode-normalization`, and `serde`
 //! behind the `serde` feature. The codec, the parsers and the assemblers allocate
-//! nothing; [`Held`] allocates once, in `new`, to box the tables it keeps of what a
-//! source has started, and a [`stream::Name`] allocates only to compose a text that is not
+//! nothing, and a [`stream::Name`] allocates only to compose a text that is not
 //! in NFC yet.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -113,7 +112,6 @@ mod address;
 mod codec;
 mod field;
 pub mod flex;
-mod held;
 mod lanes;
 pub mod mds;
 mod message;
@@ -126,9 +124,7 @@ mod ump;
 pub use tutti_music;
 pub use tutti_units;
 
-pub use address::{
-    Address, GroupChannelIndex, MidiChannel, MidiGroup, MidiSet, MidiSetIter, MidiSlot,
-};
+pub use address::{Address, MidiChannel, MidiGroup};
 #[cfg(feature = "serde")]
 pub use field::DefinedValueError;
 pub use field::{
@@ -137,11 +133,10 @@ pub use field::{
     NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch, Protocol, RegisteredData,
     Reserved, Rpn, U4, U7, U14, U28,
 };
-pub use held::{Held, HeldControllers, KeyBitset};
 pub use lanes::Step;
 pub use message::{
     Bank, Data128, DeltaClockstamp, Message, PerNoteManagement, RegisteredPerNoteController,
     System, TicksPerQuarterNote, Unknown, Utility, Voice1, Voice2,
 };
 pub use spans::{Join, spans};
-pub use ump::{MessageType, NoteKey, NoteKeyEvent, Ump, split_stream};
+pub use ump::{MessageType, Ump, split_stream};

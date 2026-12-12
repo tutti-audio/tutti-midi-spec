@@ -1,14 +1,10 @@
 //! A Group and a Channel within it.
 
-mod group_channel_index;
 mod midi_channel;
 mod midi_group;
-mod midi_set;
 
-pub use group_channel_index::GroupChannelIndex;
 pub use midi_channel::MidiChannel;
 pub use midi_group::MidiGroup;
-pub use midi_set::{MidiSet, MidiSetIter, MidiSlot};
 
 /// A Group and a Channel within it.
 ///

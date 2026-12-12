@@ -9,8 +9,8 @@ use tutti_ump::flex::{ChordType, SharpsFlats};
 use tutti_ump::mds::{MixedDataChunkSize, MixedDataChunkUmps};
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::{
-    CiVersion, ControllerNumber, DeltaClockstamp, GroupChannelIndex, ManufacturerId, MidiChannel,
-    MidiGroup, NoteNumber, TicksPerQuarterNote, U4, U7, U14, U28,
+    CiVersion, ControllerNumber, DeltaClockstamp, ManufacturerId, MidiChannel, MidiGroup,
+    NoteNumber, TicksPerQuarterNote, U4, U7, U14, U28,
 };
 use tutti_units::OutOfRange;
 
@@ -124,12 +124,6 @@ fn each_bounded_field_holds_its_stated_range() {
         get: MixedDataChunkUmps::get,
         valid: &[1, 2, 2047, 4093, 4094],
         invalid: &[0, 4095, 4096, u16::MAX],
-    });
-    check_range_contract(&RangeContract {
-        new: GroupChannelIndex::new,
-        get: GroupChannelIndex::get,
-        valid: &[0, 1, 255, 256, 511],
-        invalid: &[512, 513, 1023, u16::MAX],
     });
     // M2-104 section 7.10: `0x0001..=0x007F`, or the top bit set over two
     // 7-bit bytes; neither zero id.

@@ -11,13 +11,11 @@
 //! [`read_function_block`] and [`read_protocol`] read what an operating system reports of
 //! an endpoint as the decoder reads the wire.
 
-mod function_block_set;
 mod name;
 mod os;
 mod text;
 mod types;
 
-pub use function_block_set::{FunctionBlockSet, FunctionBlockSetIter};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
     InstanceIdError, Name, ProductInstanceId,

@@ -13,7 +13,6 @@ mod common;
 mod by_value;
 mod constructors;
 mod no_alloc;
-mod note_key_event;
 mod properties;
 mod reserved;
 mod spec_tables;

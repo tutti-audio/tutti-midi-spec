@@ -10,9 +10,8 @@ use tutti_ump::mds::MixedDataChunkUmps;
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use tutti_ump::{
-    BendValue, ControlValue, ControllerNumber, Field, GroupChannelIndex, JrTicks, Message,
-    MidiChannel, MidiGroup, NoteVelocity, OtherAttribute, Pitch, Reserved, TicksPerQuarterNote,
-    Ump,
+    BendValue, ControlValue, ControllerNumber, Field, JrTicks, Message, MidiChannel, MidiGroup,
+    NoteVelocity, OtherAttribute, Pitch, Reserved, TicksPerQuarterNote, Ump,
 };
 
 use crate::common;
@@ -265,23 +264,15 @@ fn the_whole_width_newtypes_are_the_bare_number() {
     assert!(serde_json::from_str::<Sysex8StreamCount>("-1").is_err());
 }
 
-/// A packet is its four words, whatever its message type uses; a lane index is
+/// A packet is its four words, whatever its message type uses; a chunk count is
 /// its bare number and refuses the first number past the table.
 #[test]
-fn a_packet_is_its_four_words_and_a_lane_its_bare_number() {
+fn a_packet_is_its_four_words_and_a_chunk_count_its_bare_number() {
     let packet = Ump([0x4090_3C00, 0x8000_0000, 0, 0]);
     let text = serde_json::to_string(&packet).unwrap();
     assert_eq!(text, "[1083194368,2147483648,0,0]");
     assert_eq!(serde_json::from_str::<Ump>(&text).unwrap(), packet);
     assert!(serde_json::from_str::<Ump>("[1,2,3]").is_err());
-
-    let last = GroupChannelIndex::new(511).unwrap();
-    assert_eq!(serde_json::to_string(&last).unwrap(), "511");
-    assert_eq!(
-        serde_json::from_str::<GroupChannelIndex>("511").unwrap(),
-        last
-    );
-    assert!(serde_json::from_str::<GroupChannelIndex>("512").is_err());
 
     let chunk = MixedDataChunkUmps::new(4094).unwrap();
     assert_eq!(serde_json::to_string(&chunk).unwrap(), "4094");
