@@ -20,7 +20,7 @@ use crate::{U7, U14};
 ///
 /// // Half of the 16-bit range, which is a MIDI 1.0 velocity of 64.
 /// let on = Message::Midi2(
-///     MidiChannel::FIRST.into(),
+///     MidiChannel::MIN.into(),
 ///     Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
 /// );
 /// assert!(matches!(on, Message::Midi2(..)));

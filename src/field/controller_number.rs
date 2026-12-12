@@ -19,13 +19,6 @@ use tutti_units::Unit;
 pub struct ControllerNumber(u8);
 
 impl ControllerNumber {
-    /// The first controller number. Also [`BANK_SELECT`](Self::BANK_SELECT).
-    pub const FIRST: ControllerNumber = ControllerNumber(0);
-    /// The last controller number. (Poly Mode On, in the channel-mode block.)
-    pub const LAST: ControllerNumber = ControllerNumber(127);
-    /// How many Control Change controllers the format defines.
-    pub const COUNT: u8 = 128;
-
     // --- The named roster ---------------------------------------------------
     //
     // These live on the type rather than as loose module constants so that

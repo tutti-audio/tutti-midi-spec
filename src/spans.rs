@@ -256,7 +256,7 @@ impl Run {
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::Sysex7(
-///         tutti_ump::MidiGroup::FIRST,
+///         tutti_ump::MidiGroup::MIN,
 ///         Sysex7Packet::new(status, data).unwrap(),
 ///     ))
 /// };

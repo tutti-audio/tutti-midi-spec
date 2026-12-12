@@ -251,7 +251,7 @@ impl Message {
     /// ```
     /// use tutti_ump::{Address, Bank, Message, MidiChannel, MidiGroup, U7, Voice2};
     ///
-    /// let to = Address::new(MidiGroup::FIRST, MidiChannel::new(5).unwrap());
+    /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
     /// let program = Voice2::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, program)

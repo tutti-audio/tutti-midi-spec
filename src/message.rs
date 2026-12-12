@@ -69,7 +69,7 @@ impl Message {
     /// ```
     /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Voice1};
     ///
-    /// let note = Message::midi1(MidiChannel::FIRST, Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let note = Message::midi1(MidiChannel::MIN, Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// # let _ = note;
     /// ```
     #[inline]
@@ -91,7 +91,7 @@ impl Message {
     ///     Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0xC000)),
     /// );
     /// let bend = Message::midi2(
-    ///     Address::new(MidiGroup::new(2).unwrap(), channel),
+    ///     Address { group: MidiGroup::new(2).unwrap(), channel },
     ///     Voice2::PitchBend(BendValue::CENTER),
     /// );
     /// # let _ = (note, bend);

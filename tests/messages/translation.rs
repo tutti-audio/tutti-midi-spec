@@ -17,7 +17,7 @@ use tutti_ump::{BendValue, ControlValue, Rpn};
 
 fn address(channel: u8) -> Address {
     Address {
-        group: MidiGroup::FIRST,
+        group: MidiGroup::MIN,
         channel: MidiChannel::new(channel).unwrap(),
     }
 }
@@ -151,7 +151,7 @@ fn the_other_messages_are_their_bytes() {
     );
     assert_eq!(
         bytes(Message::System(
-            MidiGroup::FIRST,
+            MidiGroup::MIN,
             System::SongPosition(U14::new(0x101).unwrap())
         )),
         [[0xF2, 0x01, 0x02]]
@@ -221,7 +221,7 @@ fn messages_without_a_midi1_form_send_nothing() {
         );
     }
     let packet = Sysex7Packet::new(Form::Complete, &[1, 2]).unwrap();
-    assert!(bytes(Message::Sysex7(MidiGroup::FIRST, packet)).is_empty());
+    assert!(bytes(Message::Sysex7(MidiGroup::MIN, packet)).is_empty());
 }
 
 /// Translating a MIDI 1.0 voice message to MIDI 2.0 and back returns it, for
@@ -306,7 +306,7 @@ fn a_refusal_names_why_there_is_no_midi1_message() {
 /// Spec: m2-104/d.2.9#1
 #[test]
 fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
-    let g = MidiGroup::FIRST;
+    let g = MidiGroup::MIN;
     let ids = Sysex8StreamIds::undiscovered();
     let sysex8: Vec<_> = ids.open().unwrap().packets(g, &[0x80; 30]).collect();
     assert!(sysex8.len() > 1, "a message of several packets");
@@ -629,7 +629,7 @@ fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
         )
     );
     for other in [
-        Message::System(MidiGroup::FIRST, System::TimingClock),
+        Message::System(MidiGroup::MIN, System::TimingClock),
         Message::Utility(Utility::Noop),
         Message::Midi2(at, Voice2::note_on(note, NoteVelocity::new(0x1234))),
     ] {

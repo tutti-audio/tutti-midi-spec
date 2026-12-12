@@ -17,7 +17,7 @@ fn the_bend_centre_is_the_middle_of_the_word() {
     assert_eq!(BendValue::MAX.get(), u32::MAX);
     let word = |bend| {
         Ump::from(Message::Midi2(
-            MidiChannel::FIRST.into(),
+            MidiChannel::MIN.into(),
             Voice2::PitchBend(bend),
         ))
         .0[1]
@@ -31,7 +31,7 @@ fn the_bend_centre_is_the_middle_of_the_word() {
 fn every_word_is_a_control_value() {
     for raw in [0, 1, 0x7FFF_FFFF, 0x8000_0000, u32::MAX] {
         let packet = Ump::from(Message::Midi2(
-            MidiChannel::FIRST.into(),
+            MidiChannel::MIN.into(),
             Voice2::ControlChange {
                 controller: ControllerNumber::VOLUME,
                 value: ControlValue::new(raw),
@@ -51,7 +51,7 @@ fn every_word_is_a_control_value() {
 #[test]
 fn a_per_note_bend_decodes_to_a_bend() {
     let packet = Ump::from(Message::Midi2(
-        MidiChannel::FIRST.into(),
+        MidiChannel::MIN.into(),
         Voice2::PerNotePitchBend {
             note: NoteNumber::new(60).unwrap(),
             value: BendValue::new(0x9000_0000),
@@ -120,11 +120,9 @@ fn a_received_version_compares_with_the_receivers_own() {
 /// 1-based numbers a person reads.
 #[test]
 fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
-    let at = |group: u8, channel: u8| {
-        Address::new(
-            MidiGroup::new(group).unwrap(),
-            MidiChannel::new(channel).unwrap(),
-        )
+    let at = |group: u8, channel: u8| Address {
+        group: MidiGroup::new(group).unwrap(),
+        channel: MidiChannel::new(channel).unwrap(),
     };
     assert!(at(0, 15) < at(1, 0));
     assert!(at(2, 3) < at(2, 4));

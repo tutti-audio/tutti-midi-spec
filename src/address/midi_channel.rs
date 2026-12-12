@@ -10,7 +10,8 @@ use tutti_units::Unit;
 
 /// One of the 16 channels within a MIDI group.
 ///
-/// Always in `0..=MAX`: [`new`](Self::new) refuses a larger number, and
+/// Always in `MIN..=MAX` (`0..=15`; `MAX` is the channel hardware shows as 16):
+/// [`new`](Self::new) refuses a larger number, and
 /// [`masked`](Self::masked) is the one constructor that masks. Serialized
 /// as the bare number, read back through `TryFrom<u8>`, so a document
 /// cannot carry a value the type refuses.
@@ -20,13 +21,6 @@ use tutti_units::Unit;
 pub struct MidiChannel(u8);
 
 impl MidiChannel {
-    /// The first channel — and the one a single-timbral instrument uses.
-    pub const FIRST: MidiChannel = MidiChannel(0);
-    /// The last channel. (Channel "16" in the 1-based numbering hardware shows.)
-    pub const LAST: MidiChannel = MidiChannel(15);
-    /// How many channels a MIDI group carries.
-    pub const COUNT: u8 = 16;
-
     /// The channel or group as an array index, `0..16`: the lane of a table
     /// with one slot for each of the channels.
     #[inline]
@@ -45,7 +39,7 @@ impl MidiChannel {
     /// ```
     #[inline]
     pub fn all() -> impl ExactSizeIterator<Item = MidiChannel> + DoubleEndedIterator + Clone {
-        (0..Self::COUNT).map(MidiChannel)
+        (Self::MIN.0..=Self::MAX.0).map(MidiChannel)
     }
 
     /// The channel a person numbers `number` (1 to 16: hardware and DAW UIs show
@@ -88,8 +82,8 @@ mod tests {
 
     #[test]
     fn the_display_number_is_one_based() {
-        assert_eq!(MidiChannel::FIRST.to_string(), "1");
-        assert_eq!(MidiChannel::LAST.to_string(), "16");
+        assert_eq!(MidiChannel::MIN.to_string(), "1");
+        assert_eq!(MidiChannel::MAX.to_string(), "16");
     }
 
     #[test]
@@ -118,7 +112,7 @@ mod tests {
     #[test]
     fn all_is_every_value_in_order_and_index_is_its_position() {
         let all: Vec<_> = MidiChannel::all().collect();
-        assert_eq!(all.len(), usize::from(MidiChannel::COUNT));
+        assert_eq!(all.len(), usize::from(MidiChannel::MAX.get()) + 1);
         for (i, v) in all.iter().enumerate() {
             assert_eq!(v.index(), i);
             assert_eq!(usize::from(v.get()), i);

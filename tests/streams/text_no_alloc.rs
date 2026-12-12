@@ -13,7 +13,7 @@ const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream 
 fn flex_text_assembly_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
     let umps: Vec<Ump> = flex_text_packets(
-        MidiGroup::FIRST,
+        MidiGroup::MIN,
         FlexAddress::Group,
         PlainTextKind::Composer,
         &text,
@@ -55,7 +55,7 @@ fn stream_text_assembly_allocates_nothing() {
 fn spans_and_split_stream_allocate_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
     let umps: Vec<Ump> = flex_text_packets(
-        MidiGroup::FIRST,
+        MidiGroup::MIN,
         FlexAddress::Group,
         PlainTextKind::Composer,
         &text,

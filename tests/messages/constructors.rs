@@ -14,7 +14,7 @@ use tutti_units::OutOfRange;
 fn first_is_the_first_group_with_the_channel() {
     for c in 0..16 {
         let channel = MidiChannel::new(c).unwrap();
-        let a = Address::first(channel);
+        let a = Address::from(channel);
         assert_eq!(a.group, MidiGroup::new(0).unwrap());
         assert_eq!(a.channel, channel);
     }
@@ -43,7 +43,7 @@ fn note_constructors_are_the_no_attribute_messages() {
         }
     );
     // On the wire: group 0, channel 3, note 60, no attribute (Table 4's words).
-    let address = Address::first(MidiChannel::new(3).unwrap());
+    let address = Address::from(MidiChannel::new(3).unwrap());
     let on = Ump::from(Message::Midi2(
         address,
         Voice2::note_on(note, NoteVelocity::new(0x8000)),
@@ -72,7 +72,7 @@ fn note_constructors_are_the_no_attribute_messages() {
 /// Spec: m2-104/7.4.14#4, m2-104/7.4.14#5
 #[test]
 fn attribute_data_that_fits_no_defined_type_is_type_one() {
-    let address = Address::first(MidiChannel::new(3).unwrap());
+    let address = Address::from(MidiChannel::new(3).unwrap());
     let note = NoteNumber::new(60).unwrap();
     let velocity = NoteVelocity::new(0x8000);
     for data in [0x0000u16, 0x0001, 0x1234, 0x8000, 0xFFFF] {
@@ -109,7 +109,10 @@ fn a_quarter_note_is_24_timing_clocks() {
 /// Group (`From<MidiChannel>`), the one a single-group sender uses.
 #[test]
 fn an_address_is_a_group_and_a_channel_and_a_bare_channel_is_in_the_first_group() {
-    let a = Address::new(MidiGroup::new(5).unwrap(), MidiChannel::new(9).unwrap());
+    let a = Address {
+        group: MidiGroup::new(5).unwrap(),
+        channel: MidiChannel::new(9).unwrap(),
+    };
     assert_eq!(
         (a.group, a.channel),
         (MidiGroup::new(5).unwrap(), MidiChannel::new(9).unwrap())
@@ -118,7 +121,10 @@ fn an_address_is_a_group_and_a_channel_and_a_bare_channel_is_in_the_first_group(
         let channel = MidiChannel::new(c).unwrap();
         assert_eq!(
             Address::from(channel),
-            Address::new(MidiGroup::new(0).unwrap(), channel)
+            Address {
+                group: MidiGroup::new(0).unwrap(),
+                channel
+            }
         );
     }
 }
@@ -163,7 +169,10 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
         0x20E2_0040
     );
     // The Group is the second nibble.
-    let g3 = Address::new(MidiGroup::new(3).unwrap(), ch);
+    let g3 = Address {
+        group: MidiGroup::new(3).unwrap(),
+        channel: ch,
+    };
     assert_eq!(
         words(Message::midi1(g3, Voice1::note_on(note, v))),
         0x2392_3C64
@@ -296,10 +305,10 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
         [0x20B2_0764, 0, 0, 0]
     );
     assert_eq!(
-        parse_exact(MidiGroup::FIRST, &[0x90, 60, 100]).map(Ump::from),
+        parse_exact(MidiGroup::MIN, &[0x90, 60, 100]).map(Ump::from),
         Some(words(0, Voice1::note_on(note, U7::new(100).unwrap())))
     );
-    assert_eq!(parse_exact(MidiGroup::FIRST, &[0xF0, 1, 0xF7]), None);
+    assert_eq!(parse_exact(MidiGroup::MIN, &[0xF0, 1, 0xF7]), None);
     // Polyphonic key pressure is status 0xA, key then pressure.
     assert_eq!(
         words(
@@ -319,7 +328,10 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
 /// Spec: m2-104/msg/4/9
 #[test]
 fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
-    let address = Address::new(MidiGroup::new(2).unwrap(), MidiChannel::new(5).unwrap());
+    let address = Address {
+        group: MidiGroup::new(2).unwrap(),
+        channel: MidiChannel::new(5).unwrap(),
+    };
     let note = NoteNumber::new(60).unwrap();
     let on = Ump::from(Message::midi2(
         address,
@@ -405,7 +417,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
 #[test]
 fn a_sysex7_payload_of_seven_bytes_is_two_packets() {
     let packets = |payload: &[u8]| {
-        Sysex7Packets::from_payload(MidiGroup::FIRST, Sysex7Payload::try_from(payload).unwrap())
+        Sysex7Packets::from_payload(MidiGroup::MIN, Sysex7Payload::try_from(payload).unwrap())
             .count()
     };
     assert_eq!(packets(&[1, 2, 3]), 1);

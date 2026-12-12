@@ -51,7 +51,7 @@ fn every_three_byte_stream_is_survived() {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
-                    let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+                    let mut parser = Midi1Parser::new(MidiGroup::MIN);
                     messages += parser.feed_all(&[a, b, c]).count() as u64;
                 }
             }
@@ -66,7 +66,7 @@ fn every_three_byte_stream_is_survived() {
 #[test]
 fn seeded_random_bytes_are_survived() {
     let mut rng = Rng(0x1234_5678_9ABC_DEF1);
-    let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+    let mut parser = Midi1Parser::new(MidiGroup::MIN);
     let mut block = vec![0u8; 1 << 20];
     let mut messages = 0u64;
     for _ in 0..16 {
@@ -78,7 +78,7 @@ fn seeded_random_bytes_are_survived() {
             parser.end_of_message();
             messages += block
                 .windows(3)
-                .filter(|w| parse_exact(MidiGroup::FIRST, w).is_some())
+                .filter(|w| parse_exact(MidiGroup::MIN, w).is_some())
                 .count() as u64;
         });
     }
@@ -102,11 +102,11 @@ fn shaped_byte(rng: &mut Rng) -> u8 {
 #[test]
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
-        let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+        let mut parser = Midi1Parser::new(MidiGroup::MIN);
         assert_eq!(parser.feed_all(&[0xF7, 1, 2]).count(), 0);
         assert_eq!(parser.feed_all(&[0x90, 60]).count(), 0);
-        assert!(parse_exact(MidiGroup::FIRST, &[0xF7, 1, 2]).is_none());
-        assert!(parse_exact(MidiGroup::FIRST, &[0x90, 60]).is_none());
+        assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
+        assert!(parse_exact(MidiGroup::MIN, &[0x90, 60]).is_none());
     });
 }
 
@@ -114,7 +114,7 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
 /// nothing, streams its packets out, and the next message is clean.
 #[test]
 fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
-    let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+    let mut parser = Midi1Parser::new(MidiGroup::MIN);
     let mut packets = 0u32;
     assert_no_alloc(|| {
         assert_eq!(parser.feed(0xF0), None);
@@ -153,7 +153,7 @@ fn u7(rng: &mut Rng) -> U7 {
 fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>) {
     let channel = MidiChannel::new(rng.byte(16)).unwrap();
     let address = Address {
-        group: MidiGroup::FIRST,
+        group: MidiGroup::MIN,
         channel,
     };
     let note = NoteNumber::new(rng.byte(128)).unwrap();
@@ -196,7 +196,7 @@ fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
     push_tagged(
         out,
         system.bytes().as_slice(),
-        Message::System(MidiGroup::FIRST, system),
+        Message::System(MidiGroup::MIN, system),
     );
 }
 
@@ -210,7 +210,7 @@ fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
 /// pushes it out: a seventh byte pushes the `Start`, then one more every six.
 fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
     let packet = |status, bytes: &[u8]| {
-        Message::Sysex7(MidiGroup::FIRST, Sysex7Packet::new(status, bytes).unwrap())
+        Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, bytes).unwrap())
     };
     let payload: Vec<u8> = (0..len).map(|_| rng.byte(128)).collect();
     out.push((0xF0, None));
@@ -249,7 +249,7 @@ fn with_real_time(rng: &mut Rng, stream: Vec<Tagged>) -> Vec<Tagged> {
     for tagged in stream {
         while rng.below(6) == 0 {
             let (byte, system) = REAL_TIME[rng.below(6) as usize];
-            out.push((byte, Some(Message::System(MidiGroup::FIRST, system))));
+            out.push((byte, Some(Message::System(MidiGroup::MIN, system))));
         }
         out.push(tagged);
     }
@@ -291,13 +291,11 @@ fn generated_streams_read_back_to_their_messages() {
             .filter(|m| matches!(m, Message::Sysex7(..)))
             .count() as u32;
 
-        let got: Vec<Message> = Midi1Parser::new(MidiGroup::FIRST)
-            .feed_all(&bytes)
-            .collect();
+        let got: Vec<Message> = Midi1Parser::new(MidiGroup::MIN).feed_all(&bytes).collect();
         assert_eq!(got, want, "{bytes:02X?}");
 
         // The same stream cut into pieces reads the same.
-        let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+        let mut parser = Midi1Parser::new(MidiGroup::MIN);
         let mut pieces = Vec::new();
         let mut rest = &bytes[..];
         while !rest.is_empty() {

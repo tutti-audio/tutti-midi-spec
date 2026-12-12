@@ -352,8 +352,8 @@ pub struct Midi1Parser {
 /// use tutti_ump::{Message, MidiGroup};
 /// use tutti_ump::midi1::{parse_exact};
 ///
-/// assert!(matches!(parse_exact(MidiGroup::FIRST, &[0x90, 60, 100, 0]), Some(Message::Midi1(..))));
-/// assert_eq!(parse_exact(MidiGroup::FIRST, &[0x90, 60]), None);
+/// assert!(matches!(parse_exact(MidiGroup::MIN, &[0x90, 60, 100, 0]), Some(Message::Midi1(..))));
+/// assert_eq!(parse_exact(MidiGroup::MIN, &[0x90, 60]), None);
 /// ```
 #[must_use]
 pub fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {

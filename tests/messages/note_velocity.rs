@@ -21,7 +21,7 @@ fn the_whole_field_is_a_velocity() {
 /// On at velocity 0 stays a Note On).
 #[test]
 fn a_velocity_survives_encode_and_decode() {
-    let address = Address::first(MidiChannel::new(5).unwrap());
+    let address = Address::from(MidiChannel::new(5).unwrap());
     let note = NoteNumber::new(64).unwrap();
     for raw in [0, 1, 0x00FF, 0x8000, 0xABCD, 0xFFFF] {
         let v = NoteVelocity::new(raw);

@@ -52,8 +52,8 @@ impl FunctionBlockCount {
 /// ```
 /// use tutti_ump::stream::UmpVersion;
 ///
-/// assert!(UmpVersion::new(1, 0) < UmpVersion::V1_1);
-/// assert!(UmpVersion::new(1, 255) < UmpVersion::new(2, 0));
+/// assert!(UmpVersion { major: 1, minor: 0 } < UmpVersion::V1_1);
+/// assert!(UmpVersion { major: 1, minor: 255 } < UmpVersion { major: 2, minor: 0 });
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -66,13 +66,7 @@ pub struct UmpVersion {
 
 impl UmpVersion {
     /// UMP 1.1, the version of M2-104 v1.1 (Table 5).
-    pub const V1_1: Self = Self::new(1, 1);
-
-    /// The version `major.minor`.
-    #[must_use]
-    pub const fn new(major: u8, minor: u8) -> Self {
-        Self { major, minor }
-    }
+    pub const V1_1: Self = Self { major: 1, minor: 1 };
 }
 
 /// Which notifications an Endpoint Discovery asks for (§7.1.1).

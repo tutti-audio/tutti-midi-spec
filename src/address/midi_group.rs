@@ -16,7 +16,10 @@ use tutti_units::Unit;
 
 /// One of the 16 groups (virtual cables) in a UMP Endpoint.
 ///
-/// Always in `0..=MAX`: [`new`](Self::new) refuses a larger number, and
+/// `MIN` is the first group, the only one a single-cable endpoint uses; there is no
+/// `Default`, a caller names the group.
+///
+/// Always in `MIN..=MAX` (`0..=15`): [`new`](Self::new) refuses a larger number, and
 /// [`masked`](Self::masked) is the one constructor that masks. Serialized
 /// as the bare number, read back through `TryFrom<u8>`, so a document
 /// cannot carry a value the type refuses.
@@ -26,17 +29,6 @@ use tutti_units::Unit;
 pub struct MidiGroup(u8);
 
 impl MidiGroup {
-    /// The first group — and the only one a single-cable endpoint uses.
-    ///
-    /// This is the overwhelmingly common value: a host that is not
-    /// multiplexing several virtual cables onto one endpoint puts everything
-    /// here. There is no `Default`: a caller names the group.
-    pub const FIRST: MidiGroup = MidiGroup(0);
-    /// The last group.
-    pub const LAST: MidiGroup = MidiGroup(15);
-    /// How many groups a UMP Endpoint carries.
-    pub const COUNT: u8 = 16;
-
     /// The channel or group as an array index, `0..16`: the lane of a table
     /// with one slot for each of the groups.
     #[inline]
@@ -55,7 +47,7 @@ impl MidiGroup {
     /// ```
     #[inline]
     pub fn all() -> impl ExactSizeIterator<Item = MidiGroup> + DoubleEndedIterator + Clone {
-        (0..Self::COUNT).map(MidiGroup)
+        (Self::MIN.0..=Self::MAX.0).map(MidiGroup)
     }
 
     /// The group a person numbers `number` (1 to 16: hardware and DAW UIs show
@@ -115,7 +107,7 @@ mod tests {
         );
         assert_eq!(MidiGroup::new(16), None);
         assert_eq!(MidiChannel::new(16), None);
-        assert_eq!(MidiGroup::COUNT, MidiChannel::COUNT);
+        assert_eq!(MidiGroup::MAX.get(), MidiChannel::MAX.get());
     }
 
     #[test]
@@ -135,7 +127,7 @@ mod tests {
     #[test]
     fn all_is_every_value_in_order_and_index_is_its_position() {
         let all: Vec<_> = MidiGroup::all().collect();
-        assert_eq!(all.len(), usize::from(MidiGroup::COUNT));
+        assert_eq!(all.len(), usize::from(MidiGroup::MAX.get()) + 1);
         for (i, v) in all.iter().enumerate() {
             assert_eq!(v.index(), i);
             assert_eq!(usize::from(v.get()), i);

@@ -19,29 +19,12 @@ pub struct Address {
 }
 
 impl Address {
-    /// `channel` in the first Group, the Group a single-group sender uses.
-    #[inline]
-    #[must_use]
-    pub const fn first(channel: MidiChannel) -> Self {
-        Address {
-            group: MidiGroup::FIRST,
-            channel,
-        }
-    }
-
-    /// `channel` in `group`.
-    #[inline]
-    #[must_use]
-    pub const fn new(group: MidiGroup, channel: MidiChannel) -> Self {
-        Address { group, channel }
-    }
-
     /// The Group and Channel as one table index, `0..256`: the group's
     /// [`index`](MidiGroup::index) times sixteen, plus the channel's.
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
-        self.group.index() * MidiChannel::COUNT as usize + self.channel.index()
+        self.group.index() * (MidiChannel::MAX.index() + 1) + self.channel.index()
     }
 
     /// The address at table position `index` ([`index`](Self::index)'s
@@ -73,7 +56,7 @@ impl Address {
 /// ```
 /// use tutti_ump::{Address, MidiChannel, MidiGroup};
 ///
-/// let address = Address::new(MidiGroup::new(0).unwrap(), MidiChannel::new(9).unwrap());
+/// let address = Address { group: MidiGroup::new(0).unwrap(), channel: MidiChannel::new(9).unwrap() };
 /// assert_eq!(address.to_string(), "1:10");
 /// ```
 impl core::fmt::Display for Address {
@@ -82,10 +65,13 @@ impl core::fmt::Display for Address {
     }
 }
 
-/// A channel in the first Group, as [`Address::first`].
+/// A channel in the first Group ([`MidiGroup::MIN`]), the Group a single-group sender uses.
 impl From<MidiChannel> for Address {
     #[inline]
     fn from(channel: MidiChannel) -> Self {
-        Address::first(channel)
+        Address {
+            group: MidiGroup::MIN,
+            channel,
+        }
     }
 }

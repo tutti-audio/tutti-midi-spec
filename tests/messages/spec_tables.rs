@@ -63,7 +63,7 @@ fn flex_text_statuses_are_table_16() {
         pin(
             [0xD010_0000 | bank_status, 0, 0, 0],
             Message::Flex(
-                MidiGroup::FIRST,
+                MidiGroup::MIN,
                 Flex::Text {
                     address: FlexAddress::Group,
                     kind,
@@ -106,7 +106,7 @@ fn accidentals_are_tables_13_and_15() {
     let clear = ChordType::new(0x00).unwrap();
     let chord = |tonic_accidental: Accidental, pitch| {
         Message::Flex(
-            MidiGroup::FIRST,
+            MidiGroup::MIN,
             Flex::SetChordName(
                 FlexAddress::Group,
                 ChordName {
@@ -431,7 +431,7 @@ fn metronome_fields_in_order() {
     pin(
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::Flex(
-            MidiGroup::FIRST,
+            MidiGroup::MIN,
             Flex::SetMetronome(Metronome {
                 clocks_per_click: 24,
                 accents: BarAccents::Three(

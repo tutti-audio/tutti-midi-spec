@@ -20,7 +20,7 @@ use crate::{U7, U14};
 ///
 /// let half = ControlValue::new(0x8000_0000);
 /// let cc = Message::Midi2(
-///     MidiChannel::FIRST.into(),
+///     MidiChannel::MIN.into(),
 ///     Voice2::ControlChange { controller: ControllerNumber::VOLUME, value: half },
 /// );
 /// assert!(matches!(cc, Message::Midi2(..)));

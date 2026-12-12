@@ -8,7 +8,7 @@ use tutti_ump::stream::Stream;
 use tutti_ump::sysex::Sysex7Packet;
 use tutti_ump::{Data128, Form, Join, ManufacturerId, Message, MidiGroup, U4, Ump, spans};
 
-const G: MidiGroup = MidiGroup::FIRST;
+const G: MidiGroup = MidiGroup::MIN;
 
 fn sysex7(status: Form) -> Ump {
     Ump::from(Message::Sysex7(
@@ -124,7 +124,7 @@ fn the_spans_iterator_clones_at_its_place() {
 fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
     use Form::{End, Start};
     let clock = Ump::from(Message::System(
-        MidiGroup::FIRST,
+        MidiGroup::MIN,
         tutti_ump::System::TimingClock,
     ));
     let batch = [sysex7(Start), clock, sysex7(End), clock];
@@ -145,7 +145,7 @@ fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
 fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
-        MidiGroup::FIRST,
+        MidiGroup::MIN,
         tutti_ump::System::TimeCode(tutti_ump::U7::new(0x21).unwrap()),
     ));
     assert_eq!(lens(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);

@@ -1,7 +1,7 @@
 use super::*;
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
-    Midi1Parser::new(MidiGroup::FIRST).feed_all(bytes).collect()
+    Midi1Parser::new(MidiGroup::MIN).feed_all(bytes).collect()
 }
 
 fn on(ch: u8, note: u8, vel: u8) -> Message {
@@ -12,11 +12,11 @@ fn on(ch: u8, note: u8, vel: u8) -> Message {
 }
 
 fn sysex(status: Form, data: &[u8]) -> Message {
-    Message::Sysex7(MidiGroup::FIRST, Sysex7Packet::new(status, data).unwrap())
+    Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, data).unwrap())
 }
 
 fn system(s: System) -> Message {
-    Message::System(MidiGroup::FIRST, s)
+    Message::System(MidiGroup::MIN, s)
 }
 
 // ---- spec-literal wire bytes ----------------------------------------------------
@@ -80,7 +80,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         assert_eq!(voice.bytes(channel).as_slice(), wire, "{voice:?}");
         let message = Message::Midi1(
             Address {
-                group: MidiGroup::FIRST,
+                group: MidiGroup::MIN,
                 channel,
             },
             voice,
@@ -307,7 +307,7 @@ fn real_time_inside_sysex_does_not_cut_it() {
 /// at a time, and two messages in one piece both come out.
 #[test]
 fn a_sysex_carries_across_calls_and_two_share_a_call() {
-    let mut p = Midi1Parser::new(MidiGroup::FIRST);
+    let mut p = Midi1Parser::new(MidiGroup::MIN);
     let mut out: Vec<Message> = p.feed_all(&[0xF0, 1, 2, 3, 4, 5, 6, 7]).collect();
     out.extend(p.feed_all(&[8, 0xF7, 0x90, 60]));
     out.extend(p.feed_all(&[100]));
@@ -320,7 +320,7 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
         ]
     );
     // A real-time byte that is a call of its own does not end the run.
-    let mut p = Midi1Parser::new(MidiGroup::FIRST);
+    let mut p = Midi1Parser::new(MidiGroup::MIN);
     let mut out: Vec<Message> = p.feed_all(&[0xF0, 1]).collect();
     out.extend(p.feed_all(&[0xFA]));
     out.extend(p.feed_all(&[2, 0xF7]));
@@ -341,13 +341,13 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
 /// `end_of_message` ends a short message and running status, not a SysEx.
 #[test]
 fn end_of_message_keeps_a_sysex_open() {
-    let mut p = Midi1Parser::new(MidiGroup::FIRST);
+    let mut p = Midi1Parser::new(MidiGroup::MIN);
     let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 0xF0, 1]).collect();
     p.end_of_message();
     out.extend(p.feed_all(&[2, 0xF7, 61, 90]));
     assert_eq!(out, [sysex(Form::Complete, &[1, 2])]);
 
-    let mut p = Midi1Parser::new(MidiGroup::FIRST);
+    let mut p = Midi1Parser::new(MidiGroup::MIN);
     let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 100]).collect();
     p.end_of_message();
     out.extend(p.feed_all(&[61, 90]));
@@ -404,13 +404,13 @@ fn message_reads_one_message_and_ignores_the_padding() {
     let program = |p| {
         Message::Midi1(
             Address {
-                group: MidiGroup::FIRST,
+                group: MidiGroup::MIN,
                 channel: MidiChannel::new(0).unwrap(),
             },
             Voice1::ProgramChange(U7::new(p).unwrap()),
         )
     };
-    let read = |bytes: &[u8]| parse_exact(MidiGroup::FIRST, bytes);
+    let read = |bytes: &[u8]| parse_exact(MidiGroup::MIN, bytes);
     assert_eq!(read(&[0xC0, 5, 0]), Some(program(5)));
     assert_eq!(read(&[0xC0, 5, 9]), Some(program(5)));
     assert_eq!(read(&[0xC0, 5]), Some(program(5)));
@@ -423,7 +423,7 @@ fn message_reads_one_message_and_ignores_the_padding() {
 /// take one data byte, `0xF2` two.
 #[test]
 fn message_takes_the_length_the_status_gives() {
-    let read = |bytes: &[u8]| parse_exact(MidiGroup::FIRST, bytes);
+    let read = |bytes: &[u8]| parse_exact(MidiGroup::MIN, bytes);
     assert_eq!(
         read(&[0xF3, 4]),
         Some(system(System::SongSelect(U7::new(4).unwrap())))
@@ -446,7 +446,7 @@ fn message_takes_the_length_the_status_gives() {
 
 #[test]
 fn message_refuses_what_is_not_one() {
-    let read = |bytes: &[u8]| parse_exact(MidiGroup::FIRST, bytes);
+    let read = |bytes: &[u8]| parse_exact(MidiGroup::MIN, bytes);
     assert_eq!(read(&[]), None);
     assert_eq!(read(&[60, 100, 0]), None, "data byte first");
     assert_eq!(read(&[0x90, 60]), None, "cut short");
@@ -476,12 +476,12 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
             "{bytes:?}"
         );
     }
-    let mut parser = Midi1Parser::new(MidiGroup::FIRST);
+    let mut parser = Midi1Parser::new(MidiGroup::MIN);
     let mut checked = 0u32;
     for c in 0..16 {
         let channel = MidiChannel::new(c).unwrap();
         let address = Address {
-            group: MidiGroup::FIRST,
+            group: MidiGroup::MIN,
             channel,
         };
         let mut voice = |v: Voice1| {
@@ -572,7 +572,7 @@ fn a_framed_packet_parses_back_to_itself() {
         let payload: Vec<u8> = (1..=n).collect();
         let packet = Sysex7Packet::new(Form::Complete, &payload).unwrap();
         let wire: Vec<u8> = packet.framed().unwrap().collect();
-        assert_eq!(parse(&wire), [Message::Sysex7(MidiGroup::FIRST, packet)]);
+        assert_eq!(parse(&wire), [Message::Sysex7(MidiGroup::MIN, packet)]);
     }
 }
 
