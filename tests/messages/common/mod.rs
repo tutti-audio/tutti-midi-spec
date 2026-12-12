@@ -5,6 +5,27 @@
 #![allow(dead_code)]
 
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
+use tutti_ump::{Address, ControllerNumber, Message, MidiChannel, MidiGroup, U7, Ump, Voice1};
+
+/// Group 0, channel 0.
+pub(crate) const A: Address = Address {
+    group: MidiGroup::MIN,
+    channel: MidiChannel::MIN,
+};
+
+/// The MIDI 1.0 Control Change of `controller` at `value` on `address`, as a packet.
+pub(crate) fn cc_on(address: Address, controller: ControllerNumber, value: u8) -> Ump {
+    Message::midi1(
+        address,
+        Voice1::control_change(controller, U7::new(value).unwrap()),
+    )
+    .into()
+}
+
+/// [`cc_on`] at [`A`].
+pub(crate) fn cc(controller: ControllerNumber, value: u8) -> Ump {
+    cc_on(A, controller, value)
+}
 
 /// `w` pushed into the valid range of the family `sel` selects.
 pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {

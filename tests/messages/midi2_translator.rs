@@ -7,29 +7,14 @@
 //! MIDI 2.0 packet it drops is the Control Change of a controller the Protocol
 //! ignores.
 
+use crate::common::{A, cc, cc_on};
 use tutti_ump::ControlValue;
 use tutti_ump::midi1::Midi2Translator;
 use tutti_ump::{
     Address, Attribute, Bank, ControllerNumber, Message, MidiChannel, MidiGroup, NoteNumber,
     NoteVelocity, Nrpn, Rpn, U7, Ump, Voice1, Voice2,
 };
-
-const A: Address = Address {
-    group: MidiGroup::MIN,
-    channel: MidiChannel::MIN,
-};
-
-fn cc_on(address: Address, controller: ControllerNumber, value: u8) -> Ump {
-    Message::midi1(
-        address,
-        Voice1::control_change(controller, U7::new(value).unwrap()),
-    )
-    .into()
-}
-
-fn cc(controller: ControllerNumber, value: u8) -> Ump {
-    cc_on(A, controller, value)
-}
+use tutti_units::Losses;
 
 /// What each input became, one entry per input: a run's controller is sent
 /// on the trigger that ends it, so the position says which input sent it.
@@ -37,7 +22,7 @@ fn run(t: &mut Midi2Translator, input: &[Ump]) -> Vec<Vec<Message>> {
     input
         .iter()
         .map(|&ump| {
-            t.translate(ump)
+            t.push(ump)
                 .map(|u| u.decode().expect("the translator sends defined packets"))
                 .into_iter()
                 .collect()
@@ -353,7 +338,7 @@ fn other_controllers_are_scaled_min_center_max() {
         let number = |t: &mut Midi2Translator| {
             let mut n = (0, 0);
             for &s in &selects {
-                let _ = t.translate(s);
+                let _ = t.push(s);
                 let Ok(Message::Midi1(_, Voice1::ControlChange { controller, value })) = s.decode()
                 else {
                     unreachable!()
@@ -395,7 +380,7 @@ fn the_group_and_channel_are_kept() {
         cc_on(a, ControllerNumber::DATA_ENTRY, 2),
         cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0),
     ] {
-        out.extend(t.translate(ump).map(|u| u.decode().unwrap()));
+        out.extend(t.push(ump).map(|u| u.decode().unwrap()));
     }
     assert_eq!(
         out,
@@ -435,7 +420,7 @@ fn groups_keep_their_own_runs() {
         cc_on(g0, ControllerNumber::DATA_ENTRY_LSB, 0),
         cc_on(g1, ControllerNumber::DATA_ENTRY_LSB, 0),
     ] {
-        out.extend(t.translate(ump).map(|u| u.decode().unwrap()));
+        out.extend(t.push(ump).map(|u| u.decode().unwrap()));
     }
     assert_eq!(
         out,
@@ -640,7 +625,7 @@ fn midi_2_packets_pass_through_unchanged() {
     // A reserved message type (0xE) no definition covers.
     let reserved = Ump([0xE000_0000, 1, 2, 3]);
     for ump in [on0, reserved] {
-        assert_eq!(t.translate(ump), Some(ump));
+        assert_eq!(t.push(ump), Some(ump));
     }
 }
 
@@ -668,7 +653,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
         let ump = native(controller);
         let ignored = matches!(controller, 0 | 6 | 32 | 38 | 98..=101);
         assert_eq!(
-            t.translate(ump),
+            t.push(ump),
             (!ignored).then_some(ump),
             "controller {controller}"
         );
@@ -687,7 +672,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
                 ),
             )
             .into();
-            t.translate(ump)
+            t.push(ump)
         })
         .collect();
     assert_eq!(out, [None; 4]);
@@ -924,19 +909,10 @@ fn flush_sends_a_lone_cc_6_once() {
         ],
     );
     let mut sent = Vec::new();
-    t.flush(|address, ump| sent.push((address, ump.decode().unwrap())));
-    assert_eq!(
-        sent,
-        [(
-            Address {
-                group: MidiGroup::new(0).unwrap(),
-                channel: MidiChannel::new(0).unwrap()
-            },
-            registered(0, 0, zx(12, 0))
-        )]
-    );
+    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
     let mut again = 0;
-    t.flush(|_, _| again += 1);
+    t.flush(|_| again += 1);
     assert_eq!(again, 0);
 }
 
@@ -954,17 +930,20 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
         cc_on(a, ControllerNumber::NRPN_LSB, 2),
         cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 9),
     ] {
-        let _ = t.translate(ump);
+        let _ = t.push(ump);
     }
     let mut sent = Vec::new();
-    t.flush(|address, ump| sent.push((address, ump.decode().unwrap())));
-    let Message::Midi2(_, Voice2::Assignable { controller, .. }) = sent[0].1 else {
-        panic!("an Assignable Controller, got {:?}", sent[0].1);
+    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    let Message::Midi2(_, Voice2::Assignable { controller, .. }) = sent[0] else {
+        panic!("an Assignable Controller, got {:?}", sent[0]);
     };
     assert_eq!(
         (
             sent.len(),
-            sent[0].0,
+            match sent[0] {
+                Message::Midi2(address, _) => address,
+                other => panic!("{other:?}"),
+            },
             controller.bank().get(),
             controller.index().get()
         ),
@@ -1015,13 +994,13 @@ fn reset_group_forgets_that_groups_selection_alone() {
         },
     );
     for a in [g1, g2] {
-        t.translate(cc_on(a, ControllerNumber::RPN_MSB, 0));
-        t.translate(cc_on(a, ControllerNumber::RPN_LSB, 0));
+        let _ = t.push(cc_on(a, ControllerNumber::RPN_MSB, 0));
+        let _ = t.push(cc_on(a, ControllerNumber::RPN_LSB, 0));
     }
     t.reset_group(MidiGroup::new(1).unwrap());
     let entry = |t: &mut Midi2Translator, a: Address| {
-        t.translate(cc_on(a, ControllerNumber::DATA_ENTRY, 12));
-        t.translate(cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0))
+        let _ = t.push(cc_on(a, ControllerNumber::DATA_ENTRY, 12));
+        t.push(cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0))
     };
     let kept = entry(&mut t, g1).map(|u| u.decode());
     assert!(
@@ -1084,7 +1063,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
             A,
             Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(velocity).unwrap()),
         );
-        let out = t.translate(on).and_then(|u| u.decode().ok());
+        let out = t.push(on.into()).and_then(|u| u.decode().ok());
         assert!(
             matches!(out, Some(Message::Midi2(_, Voice2::NoteOn { velocity, .. })) if velocity.get() == wide),
             "{velocity}: {out:?}"
@@ -1138,7 +1117,7 @@ fn a_cc_38_with_no_cc_6_yet_waits_for_one() {
 /// sends what still waits and nothing else.
 /// Spec: m2-104/d.3.3#5, m2-104/d.3.4#1
 #[test]
-fn reset_forgets_every_group_and_finish_sends_what_waits() {
+fn reset_forgets_every_group_and_flush_sends_what_waits() {
     let other = Address {
         group: MidiGroup::new(9).unwrap(),
         channel: MidiChannel::new(2).unwrap(),
@@ -1150,19 +1129,19 @@ fn reset_forgets_every_group_and_finish_sends_what_waits() {
             cc(ControllerNumber::DATA_ENTRY, 12),
             cc_on(other, ControllerNumber::BANK_SELECT, 1),
         ] {
-            assert_eq!(t.translate(ump), None);
+            assert_eq!(t.push(ump), None);
         }
     };
     let mut t = Midi2Translator::new();
     feed(&mut t);
     t.reset();
     let mut sent = 0;
-    t.flush(|_, _| sent += 1);
+    t.flush(|_| sent += 1);
     assert_eq!(sent, 0, "reset drops the waiting CC 6");
     // The Bank Select is forgotten too: the Program Change carries no bank.
-    let program = Message::midi1(other, Voice1::ProgramChange(U7::new(3).unwrap()));
+    let program: Ump = Message::midi1(other, Voice1::ProgramChange(U7::new(3).unwrap())).into();
     assert_eq!(
-        t.translate(program).unwrap().decode().unwrap(),
+        t.push(program).unwrap().decode().unwrap(),
         Message::Midi2(
             other,
             Voice2::ProgramChange {
@@ -1175,8 +1154,8 @@ fn reset_forgets_every_group_and_finish_sends_what_waits() {
     let mut t = Midi2Translator::new();
     feed(&mut t);
     let mut sent = Vec::new();
-    t.finish(|address, ump| sent.push((address, ump.decode().unwrap())));
-    assert_eq!(sent, [(A, registered(0, 0, zx(12, 0)))]);
+    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
 }
 
 /// **A call sends at most one packet, and a Control Change the translation does not absorb
@@ -1214,10 +1193,10 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
             for value in [0, 63, 64, 127] {
                 let mut t = Midi2Translator::new();
                 for &(c, v) in state {
-                    let _ = t.translate(cc(c, v));
+                    let _ = t.push(cc(c, v));
                 }
                 let controller = ControllerNumber::new(controller).unwrap();
-                let sent = t.translate(cc(controller, value));
+                let sent = t.push(cc(controller, value));
                 // A controller no run, bank or prefix absorbs comes out as the Control Change
                 // of the same controller; an absorbed one is a Control Change in no state.
                 let absorbed = [0, 6, 32, 38, 88, 98, 99, 100, 101].contains(&controller.get());
@@ -1245,4 +1224,71 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
             }
         }
     }
+}
+
+/// **A CC 6 or a CC 38 that a reset or a Reset All Controllers discards is counted once in
+/// `dropped`**, and `reset` keeps the count. A run that was sent, a select with no Data Entry
+/// and a Data Entry the Null Function leaves untranslated (D.3.3) are no loss.
+/// Spec: m2-104/d.3.3#1
+#[test]
+fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
+    let other = Address {
+        group: MidiGroup::new(9).unwrap(),
+        channel: MidiChannel::new(2).unwrap(),
+    };
+    let select = |t: &mut Midi2Translator, at| {
+        for (controller, value) in [
+            (ControllerNumber::RPN_MSB, 0),
+            (ControllerNumber::RPN_LSB, 0),
+        ] {
+            assert_eq!(t.push(cc_on(at, controller, value)), None);
+        }
+    };
+    let mut t = Midi2Translator::new();
+    assert_eq!(t.dropped(), Losses::ZERO);
+
+    // A select alone, and a Data Entry the Null Function leaves untranslated.
+    select(&mut t, A);
+    for (controller, value) in [
+        (ControllerNumber::RPN_MSB, 127),
+        (ControllerNumber::RPN_LSB, 127),
+    ] {
+        assert_eq!(t.push(cc_on(A, controller, value)), None);
+    }
+    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY, 5)), None);
+    t.reset();
+    assert_eq!(t.dropped(), Losses::ZERO);
+
+    // A CC 6 waiting on one channel and a CC 38 waiting on another.
+    select(&mut t, A);
+    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY, 5)), None);
+    select(&mut t, other);
+    assert_eq!(
+        t.push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 5)),
+        None
+    );
+    t.reset_group(other.group);
+    assert_eq!(t.dropped(), Losses::lost(1));
+    t.reset();
+    assert_eq!(t.dropped(), Losses::lost(2), "reset keeps the count");
+
+    // A run already sent is not waiting.
+    select(&mut t, A);
+    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY, 5)), None);
+    assert!(t.push(cc(ControllerNumber::DATA_ENTRY_LSB, 5)).is_some());
+    t.reset();
+    assert_eq!(t.dropped(), Losses::lost(2));
+
+    // Reset All Controllers discards the waiting CC 6 and passes on as a Control Change.
+    select(&mut t, A);
+    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY, 5)), None);
+    let passed = t.push(cc(ControllerNumber::RESET_ALL, 0)).unwrap();
+    assert!(matches!(
+        passed.decode(),
+        Ok(Message::Midi2(_, Voice2::ControlChange { .. }))
+    ));
+    assert_eq!(t.dropped(), Losses::lost(3));
+    let mut waiting = 0;
+    t.flush(|_| waiting += 1);
+    assert_eq!(waiting, 0);
 }

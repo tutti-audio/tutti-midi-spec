@@ -3,7 +3,7 @@
 use crate::common;
 
 use proptest::prelude::*;
-use tutti_ump::midi1::{Midi2Translator, parse_exact};
+use tutti_ump::midi1::{ExtremeValues, Midi2Translator, parse_exact};
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// A packet of any bits, or a channel voice packet of either protocol with the status, the
@@ -47,7 +47,7 @@ proptest! {
     ) {
         let mut translator = Midi2Translator::new();
         for ump in input {
-            let sent = translator.translate(ump);
+            let sent = translator.push(ump);
             if let Some(out) = sent {
                 // A packet no definition covers is passed on as it came; every other output
                 // decodes.
@@ -63,11 +63,11 @@ proptest! {
             }
         }
         let mut flushed = 0;
-        translator.flush(|_, out| {
+        translator.flush(|out| {
             flushed += usize::from(matches!(out.decode(), Ok(Message::Midi2(..))));
         });
         let mut waiting = 0;
-        translator.flush(|_, _| waiting += 1);
+        translator.flush(|_| waiting += 1);
         prop_assert_eq!(waiting, 0);
         // At most one run per channel waits: 256 channels.
         prop_assert!(flushed <= 256);
@@ -80,7 +80,7 @@ proptest! {
     #[test]
     fn to_midi1_bytes_sends_at_most_four_messages_of_twelve_bytes(ump in packet()) {
         let Ok(message) = ump.decode() else { return Ok(()); };
-        let Ok(sent) = message.to_midi1_bytes() else { return Ok(()); };
+        let Ok(sent) = message.to_midi1_bytes(ExtremeValues::Scaled) else { return Ok(()); };
         let (mut messages, mut bytes) = (0, 0);
         for sent in sent {
             messages += 1;

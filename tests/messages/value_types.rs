@@ -152,3 +152,27 @@ fn a_packet_debugs_as_the_words_its_message_type_uses() {
         "Ump(20903C64)"
     );
 }
+
+/// `with_bank` replaces the RPN or NRPN MSB and keeps the LSB, and `with_index` the reverse
+/// (M2-104 section 7.4.7: the address is a bank and an index).
+#[test]
+fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
+    use tutti_ump::{Nrpn, Rpn, U7};
+    let u7 = |v| U7::new(v).unwrap();
+    assert_eq!(
+        Rpn::new(u7(1), u7(2)).with_bank(u7(9)),
+        Rpn::new(u7(9), u7(2))
+    );
+    assert_eq!(
+        Rpn::new(u7(1), u7(2)).with_index(u7(9)),
+        Rpn::new(u7(1), u7(9))
+    );
+    assert_eq!(
+        Nrpn::new(u7(1), u7(2)).with_bank(u7(9)),
+        Nrpn::new(u7(9), u7(2))
+    );
+    assert_eq!(
+        Nrpn::new(u7(1), u7(2)).with_index(u7(9)),
+        Nrpn::new(u7(1), u7(9))
+    );
+}

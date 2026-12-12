@@ -1,26 +1,14 @@
 //! The translators' guarantee that they allocate nothing, run under `assert_no_alloc`
 //! (which aborts the test on an allocation), with the packet counts the spec's rules give.
 
+use crate::common::{A, cc};
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::midi1::Midi2Translator;
+use tutti_ump::midi1::{ExtremeValues, Midi2Translator};
 use tutti_ump::sysex::Sysex7Packet;
 use tutti_ump::{
-    Address, Bank, BendValue, ControlValue, ControllerNumber, Form, Message, MidiChannel,
-    MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, U7, Ump, Voice1, Voice2,
+    Bank, BendValue, ControlValue, ControllerNumber, Form, Message, MidiGroup, NoteNumber,
+    NoteVelocity, Nrpn, Rpn, U7, Voice1, Voice2,
 };
-
-const A: Address = Address {
-    group: MidiGroup::MIN,
-    channel: MidiChannel::MIN,
-};
-
-fn cc(controller: ControllerNumber, value: u8) -> Ump {
-    Message::midi1(
-        A,
-        Voice1::control_change(controller, U7::new(value).unwrap()),
-    )
-    .into()
-}
 
 fn note() -> NoteNumber {
     NoteNumber::new(60).unwrap()
@@ -69,9 +57,9 @@ fn the_midi_2_translator_allocates_nothing() {
     let mut flushed = 0;
     assert_no_alloc(|| {
         for ump in input {
-            translated += usize::from(translator.translate(ump).is_some());
+            translated += usize::from(translator.push(ump).is_some());
         }
-        translator.flush(|_, _| flushed += 1);
+        translator.flush(|_| flushed += 1);
         translator.reset_group(MidiGroup::MIN);
         translator.reset();
     });
@@ -126,7 +114,7 @@ fn to_midi1_bytes_allocates_nothing() {
     let mut bytes = 0;
     assert_no_alloc(|| {
         for message in input {
-            if let Ok(sent) = message.to_midi1_bytes() {
+            if let Ok(sent) = message.to_midi1_bytes(ExtremeValues::Scaled) {
                 for sent in sent {
                     messages += 1;
                     bytes += sent.as_slice().len();

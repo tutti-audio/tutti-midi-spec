@@ -1,139 +1,261 @@
 //! The stateful MIDI 1.0 to MIDI 2.0 translation of M2-104 Appendix D.3: the
-//! [`Midi2Translator`] an input edge runs once.
+//! [`Midi2Translator`].
 
-use core::ops::Range;
+use tutti_units::Losses;
 
 use crate::{
     Address, Attribute, Bank, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
     NoteVelocity, Nrpn, Rpn, U7, U14, Ump, Voice1, Voice2,
 };
 
-/// How many addresses there are: sixteen Groups of sixteen Channels.
-const ADDRESSES: usize = (MidiGroup::MAX.index() + 1) * CHANNELS;
-
-/// The Channels of one Group.
-const CHANNELS: usize = MidiChannel::MAX.index() + 1;
-
-/// The position of `address` in a table of every address: its Group's index
-/// times sixteen, plus its Channel's.
-const fn address_index(address: Address) -> usize {
-    address.group.index() * CHANNELS + address.channel.index()
-}
-
-/// The positions of `group`'s Channels in a table indexed by [`address_index`].
-const fn group_range(group: MidiGroup) -> Range<usize> {
-    let first = group.index() * CHANNELS;
-    first..first + CHANNELS
-}
-
-/// Every address, in [`address_index`] order.
-fn addresses() -> impl Iterator<Item = Address> {
-    MidiGroup::all()
-        .flat_map(|group| MidiChannel::all().map(move |channel| Address { group, channel }))
-}
-
-/// Which kind of parameter the channel last selected.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Kind {
-    /// None selected, or the Null Function.
-    #[default]
+/// Which parameter number a channel's Data Entry belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Selected {
+    /// None selected, or the Null Function (D.3.3): Data Entry is not translated.
     None,
     Registered,
     Assignable,
 }
 
-/// One channel's assembly state.
+/// The Data Entry of a channel's selected parameter, held until a trigger sends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    /// No Data Entry MSB, and no LSB waiting for one.
+    Empty,
+    /// A CC 38 that arrived before any CC 6: it waits for the CC 6.
+    EarlyLsb(U7),
+    /// A CC 6 not sent yet.
+    Waiting(U7),
+    /// A CC 6 that was sent: a later CC 38 sends again with it.
+    Sent(U7),
+}
+
+/// One channel's state.
 #[derive(Clone, Copy, Debug)]
 struct Channel {
     /// The registered and the assignable number, each kept whole: a select of
     /// one half keeps the other half as last selected.
     rpn: Rpn,
     nrpn: Nrpn,
-    kind: Kind,
-    /// The Data Entry MSB of the selected parameter, once one has arrived.
-    msb: Option<U7>,
-    /// A Data Entry MSB that has not been sent yet.
-    pending: bool,
-    /// A Data Entry LSB that arrived before any MSB of this parameter.
-    early_lsb: Option<U7>,
-    /// The Bank Select halves as last sent.
-    bank_msb: U7,
-    bank_lsb: U7,
-    /// Whether a Bank Select has arrived since [`new`](Midi2Translator::new) or
-    /// the last reset: the bank is valid from then on (D.3.4).
-    bank_set: bool,
+    selected: Selected,
+    entry: Entry,
+    /// The Bank Select as last sent, once one has arrived: the bank is valid
+    /// from then on (D.3.4).
+    bank: Option<Bank>,
     /// The low 7 bits a High Resolution Velocity Prefix (CC 88) gave the next
     /// Note On or Note Off on this channel.
     velocity_low: Option<U7>,
 }
 
-/// MIDI 1.0 in, MIDI 2.0 out: the translation an input edge runs once, so
-/// what follows it carries MIDI 2.0 channel voice messages only.
+impl Channel {
+    const EMPTY: Self = Self {
+        rpn: Rpn::new(U7::MIN, U7::MIN),
+        nrpn: Nrpn::new(U7::MIN, U7::MIN),
+        selected: Selected::None,
+        entry: Entry::Empty,
+        bank: None,
+        velocity_low: None,
+    };
+
+    /// The Data Entry that is still waiting for a trigger, as one lost message.
+    const fn waiting(&self) -> Losses {
+        match self.entry {
+            Entry::Waiting(_) | Entry::EarlyLsb(_) => Losses::lost(1),
+            Entry::Empty | Entry::Sent(_) => Losses::ZERO,
+        }
+    }
+
+    /// The 16-bit velocity of a Note On or Off whose 7 high bits are `high`:
+    /// with a pending High Resolution Velocity Prefix the 14-bit velocity
+    /// (`high << 7 | prefix`) scaled Min-Center-Max; the prefix is then
+    /// cleared (CA-031: the low 7 bits of the receiver's velocity register
+    /// are cleared once the Note On or Note Off is parsed).
+    fn velocity(&mut self, high: U7) -> NoteVelocity {
+        match self.velocity_low.take() {
+            Some(low) => NoteVelocity::from(U14::from_halves(high, low)),
+            None => NoteVelocity::from(high),
+        }
+    }
+
+    /// A Control Change on this channel: absorbed into a run or a bank, or
+    /// translated. The Control Change that sends a run sends it and is itself
+    /// absorbed.
+    fn control_change(&mut self, controller: ControllerNumber, value: U7) -> Option<Voice2> {
+        match controller {
+            ControllerNumber::RPN_MSB
+            | ControllerNumber::RPN_LSB
+            | ControllerNumber::NRPN_MSB
+            | ControllerNumber::NRPN_LSB => {
+                let sent = self.flush();
+                let is_msb = matches!(
+                    controller,
+                    ControllerNumber::RPN_MSB | ControllerNumber::NRPN_MSB
+                );
+                let (selected, null) = if matches!(
+                    controller,
+                    ControllerNumber::RPN_MSB | ControllerNumber::RPN_LSB
+                ) {
+                    self.rpn = if is_msb {
+                        self.rpn.with_bank(value)
+                    } else {
+                        self.rpn.with_index(value)
+                    };
+                    (Selected::Registered, self.rpn.is_null())
+                } else {
+                    self.nrpn = if is_msb {
+                        self.nrpn.with_bank(value)
+                    } else {
+                        self.nrpn.with_index(value)
+                    };
+                    (Selected::Assignable, self.nrpn.is_null())
+                };
+                self.selected = if null { Selected::None } else { selected };
+                sent
+            }
+            ControllerNumber::DATA_ENTRY => self.data_msb(value),
+            ControllerNumber::DATA_ENTRY_LSB => self.data_lsb(value),
+            // CA-031: Bn 58 vv is the lower 7 bits of the next Note On or Note Off's
+            // velocity on this channel. It is the MIDI 1.0 spelling of what the
+            // 16-bit velocity carries, so it is absorbed (M2-104 section 7.4.6: CC 88
+            // is not used for High Resolution Velocity in the MIDI 2.0 Protocol).
+            ControllerNumber::VELOCITY_PREFIX => {
+                self.velocity_low = Some(value);
+                None
+            }
+            ControllerNumber::BANK_SELECT => {
+                let lsb = self.bank.map_or(U7::MIN, |bank| bank.lsb);
+                self.bank = Some(Bank { msb: value, lsb });
+                None
+            }
+            ControllerNumber::BANK_SELECT_LSB => {
+                let msb = self.bank.map_or(U7::MIN, |bank| bank.msb);
+                self.bank = Some(Bank { msb, lsb: value });
+                None
+            }
+            _ => plain(Voice1::ControlChange { controller, value }),
+        }
+    }
+
+    /// A Data Entry MSB: a CC 6 still waiting is sent first (a later CC 6 ends
+    /// the run before it, with LSB 0), and this one waits for its LSB, or is
+    /// sent at once with a CC 38 that came first. With nothing selected, or
+    /// after the Null Function, it is not translated (D.3.3).
+    fn data_msb(&mut self, msb: U7) -> Option<Voice2> {
+        if self.selected == Selected::None {
+            return None;
+        }
+        match self.entry {
+            Entry::Empty | Entry::Sent(_) => {
+                self.entry = Entry::Waiting(msb);
+                None
+            }
+            Entry::Waiting(held) => {
+                self.entry = Entry::Waiting(msb);
+                self.controller(held, U7::MIN)
+            }
+            Entry::EarlyLsb(lsb) => {
+                self.entry = Entry::Sent(msb);
+                self.controller(msb, lsb)
+            }
+        }
+    }
+
+    /// A Data Entry LSB: it sends the run with the held CC 6, or waits for one.
+    fn data_lsb(&mut self, lsb: U7) -> Option<Voice2> {
+        if self.selected == Selected::None {
+            return None;
+        }
+        match self.entry {
+            Entry::Empty | Entry::EarlyLsb(_) => {
+                self.entry = Entry::EarlyLsb(lsb);
+                None
+            }
+            Entry::Waiting(msb) | Entry::Sent(msb) => {
+                self.entry = Entry::Sent(msb);
+                self.controller(msb, lsb)
+            }
+        }
+    }
+
+    /// Sends what a run that is ending has not sent: a CC 6 with no CC 38 after
+    /// it (LSB 0), or a CC 38 that never had a CC 6 (MSB 0).
+    fn flush(&mut self) -> Option<Voice2> {
+        match self.entry {
+            Entry::Waiting(msb) => {
+                self.entry = Entry::Sent(msb);
+                self.controller(msb, U7::MIN)
+            }
+            Entry::EarlyLsb(lsb) => {
+                self.entry = Entry::Empty;
+                self.controller(U7::MIN, lsb)
+            }
+            Entry::Empty | Entry::Sent(_) => None,
+        }
+    }
+
+    /// RP-015: Reset All Controllers sets the RPN and NRPN to null and forgets the
+    /// held CC 6. What a run had not sent goes with it (sending it as well would make
+    /// two packets of one), and the count of it lost is returned.
+    fn reset_all(&mut self) -> Losses {
+        let lost = self.waiting();
+        self.rpn = Rpn::NULL;
+        self.nrpn = Nrpn::NULL;
+        self.selected = Selected::None;
+        self.entry = Entry::Empty;
+        lost
+    }
+
+    /// The selected parameter at 14-bit data of `msb` and `lsb`.
+    fn controller(&self, msb: U7, lsb: U7) -> Option<Voice2> {
+        let data = U14::from_halves(msb, lsb);
+        match self.selected {
+            Selected::None => None,
+            Selected::Registered => Some(Voice2::Registered {
+                controller: self.rpn,
+                value: ControlValue::from_registered(self.rpn.index(), data),
+            }),
+            Selected::Assignable => Some(Voice2::Assignable {
+                controller: self.nrpn,
+                value: ControlValue::from(data),
+            }),
+        }
+    }
+}
+
+/// The MIDI 2.0 message a MIDI 1.0 voice message that needs no state means. A Control
+/// Change a MIDI 2.0 receiver ignores is absorbed into a run or a bank before it reaches
+/// here, so the conversion never refuses.
+fn plain(voice: Voice1) -> Option<Voice2> {
+    Voice2::try_from(voice).ok()
+}
+
+/// MIDI 1.0 in, MIDI 2.0 out: the stateful Default Translation of M2-104 Appendix D.3.
 ///
-/// State is kept per group and channel, and the group is kept. What it does
-/// (M2-104 Appendix D.3):
+/// State is kept per Group and Channel, and the Group is kept. A MIDI 1.0 channel
+/// voice message becomes the MIDI 2.0 channel voice message it means, by
+/// `Voice2::try_from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
+/// messages around it:
 ///
-/// - **A stateless message** is converted by `Voice2::try_from`: velocity, pressure, Control
-///   Change and Pitch Bend values scaled Min-Center-Max (M2-115 section 3),
-///   and a Note On at velocity 0 is a Note Off at release velocity `0x8000`.
-/// - **An RPN or NRPN run** (CC 101 and 100, or 99 and 98, then Data Entry CC
-///   6 and 38) is one Registered or Assignable Controller. The parameter
-///   selects and the Data Entry are absorbed; the controller is sent on the
-///   triggers of D.3.3 only: a CC 38, a later CC 6, or a new parameter select.
-///   The latest CC 6 is held across selects (D.3.3: the translation "shall hold
-///   the latest values for controllers CC 6, 98, 99, 100, and 101"), so a CC 38
-///   after a new select pairs with it. A CC 6 waits for a trigger, with an LSB of 0
-///   if none follows; a CC 38 before any CC 6 has arrived waits for the CC 6 and is
-///   sent with it. The data is the
-///   14-bit `MSB << 7 | LSB`, zero-extended to 32 bits for registered
-///   controllers of any bank whose index is 0 to 31 (M2-115 section 4.1: their
-///   halves are two fields, pitch bend sensitivity's semitones and cents for
-///   one) and scaled Min-Center-Max for every other. A select of one half keeps the
-///   other half as last selected, separately for RPN and NRPN. The Null
-///   Function (`7F 7F`) ends the run and is not translated: Data Entry after
-///   it is dropped. So does Reset All Controllers (CC 121, RP-015), which
-///   passes on as a Control Change, drops what the run had not sent and the held CC 6, and sets
-///   both halves of both numbers to null (127), so a later select of one half
-///   pairs with a null other.
-/// - **A High Resolution Velocity Prefix** (CC 88, CA-031) is absorbed and
-///   becomes the low 7 bits of the next Note On or Note Off's 14-bit velocity
-///   on that channel (the Note's byte is the high 7), scaled Min-Center-Max to
-///   the 16 bits; the prefix is then cleared. A Note On at velocity 0 is the
-///   Note Off it always was, and the prefix has no effect on it. M2-104 section
-///   7.4.6 forbids CC 88 as a High Resolution Velocity prefix in the
-///   MIDI 2.0 Protocol: this is the MIDI 1.0 input edge, which is the one
-///   place a prefix can arrive, so the fold is here and a CC 88 never reaches
-///   a receiver.
-/// - **Bank Select** (CC 0 and 32) is absorbed and rides on the channel's next
-///   Program Change as its bank. The halves are kept across Program Changes,
-///   so a lone CC 32 pairs with the CC 0 last sent (0 if never). The bank is
-///   valid from the first Bank Select on (D.3.4: the Program Change includes
-///   "the current valid Bank Select values"): every later Program Change
-///   carries it until a Bank Select changes it, and one before any carries no
-///   bank.
-/// - **A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101** is
-///   dropped, and returns `None`: the MIDI 2.0 Protocol has the Program Change,
-///   Registered Controller and Assignable Controller messages for what they
-///   carry, and a receiver ignores them (M2-104 section 7.4.6).
-/// - **Every other packet** passes through unchanged: a MIDI 2.0 message (a
-///   Note On at velocity 0 stays a Note On), system, SysEx, Flex Data, UMP
-///   Stream, utility, and a packet no definition covers. Data Increment and
-///   Decrement (CC 96 and 97) stay Control Changes: M2-104 D.3.3 has
-///   them translated to Control Change messages in the MIDI 2.0 Protocol, with
-///   no RPN/NRPN function there and no translation to Relative Registered
-///   Controller or Relative Assignable Controller messages. (RP-018's rule, that a MIDI 1.0
-///   receiver applies them to the selected parameter, is not applied: the
-///   output is for MIDI 2.0 receivers.)
+/// - Registered and Assignable Controllers: a select (CC 101 and 100, or 99 and 98)
+///   and its Data Entry (CC 6 and 38) are one message, sent on a CC 38, a later CC
+///   6 or a new select (D.3.3). The Null Function is not translated.
+/// - Program Change: it carries the channel's Bank Select, once one has arrived
+///   (D.3.4).
+/// - Note On and Note Off: a High Resolution Velocity Prefix (CC 88, CA-031) gives
+///   the low 7 bits of the velocity (D.2.1).
+/// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter.
 ///
-/// A CC 6 with no CC 38 after it waits for a trigger, which a stream that ends
-/// never sends: [`flush`](Self::flush) sends what is still waiting. An offline
-/// reader calls it once the stream is read, so a file that sets a range with a CC
-/// 6 alone and nothing after keeps it. A live input has no end, and the
-/// short timeout after a CC 6 that D.3.3 allows translators is not built: it
-/// would need a clock here, and a caller that has one can call `flush` itself.
+/// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
+/// section 7.4.6, [`ControllerNumber::is_ignored_in_midi2`]), and every other packet
+/// passes through unchanged. Each packet in gives at most one packet out.
 ///
-/// It allocates nothing and holds no clock. One translator serves one input
-/// stream for its life: two streams through one would interleave their runs.
+/// A CC 6 with no CC 38 after it waits for a trigger, which a stream that ends never
+/// sends: [`flush`](Self::flush) sends what is still waiting. D.3.3's short timeout
+/// after a CC 6 is not built, since the translator reads no clock. A
+/// [`reset_group`](Self::reset_group) is for a transport that delimits the stream of
+/// one Group.
+///
+/// It allocates nothing and holds no clock.
 ///
 /// ```
 /// use tutti_ump::midi1::Midi2Translator;
@@ -150,7 +272,7 @@ struct Channel {
 /// let mut out = Vec::new();
 /// // Pitch bend sensitivity, 12 semitones: RPN 0/0, Data Entry 12 then 0.
 /// for ump in [cc(101, 0), cc(100, 0), cc(6, 12), cc(38, 0)] {
-///     out.extend(translator.translate(ump));
+///     out.extend(translator.push(ump));
 /// }
 /// assert_eq!(out.len(), 1);
 /// let Ok(Message::Midi2(_, Voice2::Registered { value, .. })) = out[0].decode() else {
@@ -161,7 +283,8 @@ struct Channel {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Midi2Translator {
-    channels: [Channel; ADDRESSES],
+    channels: [[Channel; 16]; 16],
+    dropped: Losses,
 }
 
 impl Default for Midi2Translator {
@@ -174,70 +297,64 @@ impl Midi2Translator {
     /// A translator with nothing selected on any channel.
     #[must_use]
     pub const fn new() -> Self {
-        const ZERO: U7 = U7::new(0).unwrap();
-        const EMPTY: Channel = Channel {
-            rpn: Rpn::new(ZERO, ZERO),
-            nrpn: Nrpn::new(ZERO, ZERO),
-            kind: Kind::None,
-            msb: None,
-            pending: false,
-            early_lsb: None,
-            bank_msb: ZERO,
-            bank_lsb: ZERO,
-            bank_set: false,
-            velocity_low: None,
-        };
         Self {
-            channels: [EMPTY; ADDRESSES],
+            channels: [[Channel::EMPTY; 16]; 16],
+            dropped: Losses::ZERO,
         }
     }
 
     /// Forgets every selection, Data Entry and Bank Select, as at
-    /// [`new`](Self::new). Nothing pending is sent.
+    /// [`new`](Self::new). Nothing waiting is sent: each Data Entry it discards
+    /// is counted in [`dropped`](Self::dropped), which it keeps.
     pub fn reset(&mut self) {
-        *self = Self::new();
-    }
-
-    /// [`reset`](Self::reset) for the sixteen channels of `group` alone: a
-    /// Group is a channel space of its own (M2-104 section 2.1.2), so a
-    /// source's reset of one cable leaves the runs of the others as they were.
-    pub fn reset_group(&mut self, group: MidiGroup) {
-        let fresh = Self::new();
-        let range = group_range(group);
-        self.channels[range.clone()].copy_from_slice(&fresh.channels[range]);
-    }
-
-    /// Sends every run still waiting for a trigger, as its select, CC 6 or CC
-    /// 38 would have, calling `out` with the channel's address and the packet
-    /// (a CC 6 with no CC 38 is sent at LSB 0, a CC 38 with no CC 6 at MSB 0).
-    /// Nothing else changes: the selections stay.
-    pub fn flush(&mut self, mut out: impl FnMut(Address, Ump)) {
-        for (address, channel) in addresses().zip(self.channels.iter_mut()) {
-            flush(channel, &mut |voice| {
-                out(address, Message::Midi2(address, voice).into());
-            });
+        for group in MidiGroup::all() {
+            self.reset_group(group);
         }
     }
 
-    /// The end of the stream: [`flush`](Self::flush), then the translator is
-    /// gone. The offline caller's door (a reader of a whole stream, which has no
-    /// later packet to trigger a waiting run).
-    pub fn finish(mut self, out: impl FnMut(Address, Ump)) {
-        self.flush(out);
+    /// [`reset`](Self::reset) for the sixteen channels of `group` alone: a Group
+    /// is a channel space of its own (M2-104 section 2.1.2), so the runs of the
+    /// others stay as they were.
+    pub fn reset_group(&mut self, group: MidiGroup) {
+        for channel in &mut self.channels[group.index()] {
+            self.dropped += channel.waiting();
+            *channel = Channel::EMPTY;
+        }
     }
 
-    /// Translates one packet: `None` for an absorbed select, Data Entry or
-    /// Bank Select that ends no run, or a MIDI 2.0 Control Change the Protocol
-    /// ignores, and the packet it becomes otherwise (a
-    /// select or a CC 6 that ends a run sends that run's controller, and is
-    /// itself absorbed). Never more than one packet, so the result can take its source's place. A `Message` is accepted as its packet.
-    pub fn translate(&mut self, packet: impl Into<Ump>) -> Option<Ump> {
-        let ump = packet.into();
+    /// Data Entry messages lost since this translator was made (a
+    /// [`reset`](Self::reset) does not zero it), each counted once, when it is lost:
+    /// a CC 6 or a CC 38 still waiting for a trigger when a reset or a Reset All
+    /// Controllers discards it. A Data Entry after the Null Function or with
+    /// nothing selected is not a loss: D.3.3 does not translate it.
+    #[must_use]
+    pub const fn dropped(&self) -> Losses {
+        self.dropped
+    }
+
+    /// Sends every run still waiting for a trigger, as its CC 6 or CC 38 would
+    /// have (a CC 6 with no CC 38 is sent at LSB 0, a CC 38 with no CC 6 at MSB 0),
+    /// calling `out` with each packet. Nothing else changes: the selections stay.
+    pub fn flush(&mut self, mut out: impl FnMut(Ump)) {
+        for (group, row) in MidiGroup::all().zip(&mut self.channels) {
+            for (channel, state) in MidiChannel::all().zip(row) {
+                if let Some(voice) = state.flush() {
+                    out(Message::Midi2(Address { group, channel }, voice).into());
+                }
+            }
+        }
+    }
+
+    /// Takes in one packet: `None` for an absorbed select, Data Entry or Bank
+    /// Select that ends no run, or a MIDI 2.0 Control Change the Protocol
+    /// ignores, and the packet it becomes otherwise (a select or a CC 6 that ends
+    /// a run sends that run's controller, and is itself absorbed).
+    #[must_use = "the translation is the returned packet"]
+    pub fn push(&mut self, ump: Ump) -> Option<Ump> {
         let (address, voice) = match ump.decode() {
             Ok(Message::Midi1(address, voice)) => (address, voice),
             // The MIDI 2.0 Protocol has messages of its own for what these
-            // controllers carry, and a receiver ignores them as Control Change
-            // (M2-104 section 7.4.6).
+            // controllers carry, and a receiver ignores them as Control Change.
             Ok(Message::Midi2(_, Voice2::ControlChange { controller, .. }))
                 if controller.is_ignored_in_midi2() =>
             {
@@ -245,30 +362,31 @@ impl Midi2Translator {
             }
             _ => return Some(ump),
         };
-        let channel = &mut self.channels[address_index(address)];
-        let mut sent = None;
-        let mut send = |voice: Voice2| {
-            let first = sent.is_none();
-            debug_assert!(first, "a translation sent a second packet");
-            sent = Some(Message::Midi2(address, voice).into());
-        };
-        match voice {
+        let channel = &mut self.channels[address.group.index()][address.channel.index()];
+        let voice = match voice {
+            Voice1::ControlChange {
+                controller: ControllerNumber::RESET_ALL,
+                value,
+            } => {
+                self.dropped += channel.reset_all();
+                plain(Voice1::ControlChange {
+                    controller: ControllerNumber::RESET_ALL,
+                    value,
+                })
+            }
             Voice1::ControlChange { controller, value } => {
-                controller_change(channel, controller, value, &mut send);
+                channel.control_change(controller, value)
             }
-            Voice1::ProgramChange(program) => {
-                let bank = channel.bank_set.then_some(Bank {
-                    msb: channel.bank_msb,
-                    lsb: channel.bank_lsb,
-                });
-                send(Voice2::ProgramChange { program, bank });
-            }
-            Voice1::NoteOn { note, velocity } if velocity.get() != 0 => send(Voice2::NoteOn {
+            Voice1::ProgramChange(program) => Some(Voice2::ProgramChange {
+                program,
+                bank: channel.bank,
+            }),
+            Voice1::NoteOn { note, velocity } if velocity.get() != 0 => Some(Voice2::NoteOn {
                 note,
                 velocity: channel.velocity(velocity),
                 attribute: Attribute::None,
             }),
-            Voice1::NoteOff { note, velocity } => send(Voice2::NoteOff {
+            Voice1::NoteOff { note, velocity } => Some(Voice2::NoteOff {
                 note,
                 velocity: channel.velocity(velocity),
                 attribute: Attribute::None,
@@ -279,170 +397,9 @@ impl Midi2Translator {
                 if matches!(other, Voice1::NoteOn { .. }) {
                     channel.velocity_low = None;
                 }
-                send_plain(other, &mut send);
+                plain(other)
             }
-        }
-        sent
+        };
+        voice.map(|voice| Message::Midi2(address, voice).into())
     }
-}
-
-impl Channel {
-    /// The 16-bit velocity of a Note On or Off whose 7 high bits are `high`:
-    /// with a pending High Resolution Velocity Prefix the 14-bit velocity
-    /// (`high << 7 | prefix`) scaled Min-Center-Max; the prefix is then
-    /// cleared (CA-031: the low 7 bits of the receiver's velocity register
-    /// are cleared once the Note On or Note Off is parsed).
-    fn velocity(&mut self, high: U7) -> NoteVelocity {
-        match self.velocity_low.take() {
-            Some(low) => NoteVelocity::from(U14::from_halves(high, low)),
-            None => NoteVelocity::from(high),
-        }
-    }
-}
-
-/// A Control Change on `channel`: absorbed into a run or a bank, or translated.
-fn controller_change(
-    channel: &mut Channel,
-    controller: ControllerNumber,
-    value: U7,
-    send: &mut impl FnMut(Voice2),
-) {
-    match controller {
-        ControllerNumber::RPN_MSB
-        | ControllerNumber::RPN_LSB
-        | ControllerNumber::NRPN_MSB
-        | ControllerNumber::NRPN_LSB => {
-            flush(channel, send);
-            let is_msb = matches!(
-                controller,
-                ControllerNumber::RPN_MSB | ControllerNumber::NRPN_MSB
-            );
-            if matches!(
-                controller,
-                ControllerNumber::RPN_MSB | ControllerNumber::RPN_LSB
-            ) {
-                let rpn = &mut channel.rpn;
-                *rpn = if is_msb {
-                    Rpn::new(value, rpn.index())
-                } else {
-                    Rpn::new(rpn.bank(), value)
-                };
-                channel.kind = if rpn.is_null() {
-                    Kind::None
-                } else {
-                    Kind::Registered
-                };
-            } else {
-                let nrpn = &mut channel.nrpn;
-                *nrpn = if is_msb {
-                    Nrpn::new(value, nrpn.index())
-                } else {
-                    Nrpn::new(nrpn.bank(), value)
-                };
-                channel.kind = if nrpn.is_null() {
-                    Kind::None
-                } else {
-                    Kind::Assignable
-                };
-            }
-            channel.pending = false;
-            channel.early_lsb = None;
-        }
-        ControllerNumber::DATA_ENTRY if channel.kind != Kind::None => {
-            // A later CC 6 ends the run before it.
-            if channel.pending {
-                emit(channel, None, send);
-            }
-            channel.msb = Some(value);
-            match channel.early_lsb.take() {
-                Some(lsb) => emit(channel, Some(lsb), send),
-                None => channel.pending = true,
-            }
-        }
-        ControllerNumber::DATA_ENTRY_LSB if channel.kind != Kind::None => {
-            if channel.msb.is_some() {
-                emit(channel, Some(value), send);
-            } else {
-                channel.early_lsb = Some(value);
-            }
-        }
-        // Data Entry with nothing selected, or after the Null Function.
-        ControllerNumber::DATA_ENTRY | ControllerNumber::DATA_ENTRY_LSB => {}
-        // RP-015: Reset All Controllers sets the RPN and NRPN to null. What a
-        // run had not sent is dropped with it (sending it as well would make
-        // two packets of one); the message itself goes on.
-        ControllerNumber::RESET_ALL => {
-            channel.rpn = Rpn::NULL;
-            channel.nrpn = Nrpn::NULL;
-            channel.kind = Kind::None;
-            channel.msb = None;
-            channel.pending = false;
-            channel.early_lsb = None;
-            send_plain(Voice1::ControlChange { controller, value }, send);
-        }
-        // CA-031: Bn 58 vv is the lower 7 bits of the next Note On or Note Off's
-        // velocity on this channel. It is the MIDI 1.0 spelling of what the
-        // 16-bit velocity carries, so it is absorbed (M2-104 section 7.4.6: CC 88 is not
-        // used for High Resolution Velocity in the MIDI 2.0 Protocol).
-        ControllerNumber::VELOCITY_PREFIX => channel.velocity_low = Some(value),
-        ControllerNumber::BANK_SELECT => {
-            channel.bank_msb = value;
-            channel.bank_set = true;
-        }
-        ControllerNumber::BANK_SELECT_LSB => {
-            channel.bank_lsb = value;
-            channel.bank_set = true;
-        }
-        _ => send_plain(Voice1::ControlChange { controller, value }, send),
-    }
-}
-
-/// Sends what a run that is ending has not sent: a CC 6 with no CC 38 after
-/// it (LSB 0), or a CC 38 that never had a CC 6 (MSB 0).
-fn flush(channel: &mut Channel, send: &mut impl FnMut(Voice2)) {
-    if channel.kind == Kind::None {
-        return;
-    }
-    if channel.pending {
-        emit(channel, None, send);
-    } else if let Some(lsb) = channel.early_lsb.take() {
-        emit(channel, Some(lsb), send);
-    }
-}
-
-/// Sends the MIDI 2.0 message a MIDI 1.0 voice message that needs no state means. A Control
-/// Change a MIDI 2.0 receiver ignores is absorbed into a run or a bank before it reaches here,
-/// so the conversion never refuses.
-fn send_plain(voice: Voice1, send: &mut impl FnMut(Voice2)) {
-    let converted = Voice2::try_from(voice);
-    debug_assert!(
-        converted.is_ok(),
-        "an ignored Control Change reached send_plain"
-    );
-    if let Ok(voice) = converted {
-        send(voice);
-    }
-}
-
-/// Sends the selected parameter at the channel's held MSB (0 if none has arrived) and `lsb`
-/// (0 if none).
-fn emit(channel: &mut Channel, lsb: Option<U7>, send: &mut impl FnMut(Voice2)) {
-    channel.pending = false;
-    let half = |v: Option<U7>| v.unwrap_or(U7::MIN);
-    let data = U14::from_halves(half(channel.msb), half(lsb));
-    let voice = match channel.kind {
-        Kind::None => return,
-        Kind::Registered => {
-            let controller = channel.rpn;
-            Voice2::Registered {
-                controller,
-                value: ControlValue::from_registered(controller.index(), data),
-            }
-        }
-        Kind::Assignable => Voice2::Assignable {
-            controller: channel.nrpn,
-            value: ControlValue::from(data),
-        },
-    };
-    send(voice);
 }

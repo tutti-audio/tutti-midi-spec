@@ -5,16 +5,15 @@
 use crate::field::scale;
 use crate::midi1::Midi1Bytes;
 use crate::{
-    Attribute, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, NoteVelocity, U7,
-    U14, Voice1, Voice2,
+    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MidiChannel,
+    NoteVelocity, U7, U14, Voice1, Voice2,
 };
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
 /// Appendix D.3.1).
 const NOTE_ON_ZERO_RELEASE: NoteVelocity = NoteVelocity::new(0x8000);
 
-/// Why a message has no single MIDI 1.0 message (the refusal of [`ExtremeValues::translate`]
-/// and [`Message::to_midi1_bytes`]): the kind of message, as M2-104 Appendix D.2 groups the
+/// Why a message has no MIDI 1.0 message (the refusal of [`Message::to_midi1_bytes`]): the kind of message, as M2-104 Appendix D.2 groups the
 /// MIDI 2.0 channel voice messages, then the other message types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -23,12 +22,6 @@ pub enum NoMidi1FormError {
     /// (D.2.8): MIDI 1.0 has no per-note expression.
     #[error("a per-note controller or bend has no MIDI 1.0 message")]
     PerNote,
-    /// A Registered or Assignable Controller as one [`Voice1`]
-    /// ([`ExtremeValues::translate`] writes one message): MIDI 1.0 sends it as
-    /// the run of four Control Changes of D.2.3, which
-    /// [`Message::to_midi1_bytes`] writes.
-    #[error("a registered or assignable controller is four MIDI 1.0 messages")]
-    Parameter,
     /// A Relative Registered or Relative Assignable Controller (D.2.8): there
     /// is no translation to the MIDI 1.0 Protocol.
     #[error("a relative registered or assignable controller has no MIDI 1.0 message")]
@@ -143,52 +136,73 @@ impl ExtremeValues {
         }
     }
 
-    /// `voice` at MIDI 1.0 resolution with this mode's extreme values (M2-104
-    /// D.1.5), or the [`NoMidi1FormError`] that says why MIDI 1.0 has no single
-    /// message for it. [`Scaled`](Self::Scaled) is the Default Translation
-    /// (M2-115 section 3.4); [`Message::to_midi1_bytes`] translates a whole [`Message`]
-    /// with it.
-    ///
-    /// A Note On whose velocity translates to 0 becomes velocity 1, because a
-    /// MIDI 1.0 Note On at velocity 0 is a Note Off (M2-104 section 7.4.2). A
-    /// Program Change keeps its program and loses its bank
-    /// ([`Message::to_midi1_bytes`] sends the bank as Bank Select). A reserved attribute
-    /// type is not read: MIDI 1.0 has no attribute.
-    ///
-    /// # Errors
-    ///
-    /// [`NoMidi1FormError`] for a per-note message, a registered or assignable
-    /// controller ([`Parameter`](NoMidi1FormError::Parameter): it is four
-    /// messages, not one), a relative one, or per-note management.
-    pub fn translate(self, voice: Voice2) -> Result<Voice1, NoMidi1FormError> {
+    /// The MIDI 1.0 messages of the MIDI 2.0 `voice` on `address`, with this mode's
+    /// extremes (D.1.5): one for a plain voice message, three for a Program Change
+    /// with a bank, four for a Registered or Assignable Controller (D.2.3).
+    fn voice(
+        self,
+        address: Address,
+        voice: Voice2,
+    ) -> Result<[Option<Midi1Bytes>; 4], NoMidi1FormError> {
+        let channel = address.channel;
+        let none = None;
+        let one = |voice: Voice1| [Some(voice.bytes(channel)), none, none, none];
         Ok(match voice {
-            Voice2::NoteOn { note, velocity, .. } => Voice1::NoteOn {
+            Voice2::NoteOn { note, velocity, .. } => one(Voice1::NoteOn {
                 note,
                 velocity: self.seven(velocity.to_note_on_u7(), u32::from(velocity.get()), 16),
-            },
-            Voice2::NoteOff { note, velocity, .. } => Voice1::NoteOff {
+            }),
+            Voice2::NoteOff { note, velocity, .. } => one(Voice1::NoteOff {
                 note,
                 velocity: self.seven(velocity.to_u7(), u32::from(velocity.get()), 16),
-            },
-            Voice2::PolyPressure { note, value } => Voice1::PolyPressure {
+            }),
+            Voice2::PolyPressure { note, value } => one(Voice1::PolyPressure {
                 note,
                 pressure: self.seven(value.to_u7(), value.get(), 32),
-            },
-            Voice2::ControlChange { controller, value } => Voice1::ControlChange {
+            }),
+            Voice2::ControlChange { controller, value } => one(Voice1::ControlChange {
                 controller,
                 value: self.seven(value.to_u7(), value.get(), 32),
-            },
-            Voice2::ProgramChange { program, .. } => Voice1::ProgramChange(program),
-            Voice2::ChannelPressure(value) => {
-                Voice1::ChannelPressure(self.seven(value.to_u7(), value.get(), 32))
+            }),
+            Voice2::ProgramChange {
+                program,
+                bank: Some(bank),
+            } => {
+                let [msb, lsb] = bank.bytes(channel);
+                [
+                    Some(msb),
+                    Some(lsb),
+                    Some(Voice1::ProgramChange(program).bytes(channel)),
+                    none,
+                ]
             }
-            Voice2::PitchBend(bend) => Voice1::PitchBend(self.fourteen(bend.to_u14(), bend.get())),
+            Voice2::ProgramChange {
+                program,
+                bank: None,
+            } => one(Voice1::ProgramChange(program)),
+            Voice2::ChannelPressure(value) => one(Voice1::ChannelPressure(self.seven(
+                value.to_u7(),
+                value.get(),
+                32,
+            ))),
+            Voice2::PitchBend(bend) => {
+                one(Voice1::PitchBend(self.fourteen(bend.to_u14(), bend.get())))
+            }
+            Voice2::Registered { controller, value } => parameter_run(
+                channel,
+                (ControllerNumber::RPN_MSB, controller.bank()),
+                (ControllerNumber::RPN_LSB, controller.index()),
+                self.registered(controller.index(), value),
+            ),
+            Voice2::Assignable { controller, value } => parameter_run(
+                channel,
+                (ControllerNumber::NRPN_MSB, controller.bank()),
+                (ControllerNumber::NRPN_LSB, controller.index()),
+                self.assignable(value),
+            ),
             Voice2::RegisteredPerNote { .. }
             | Voice2::AssignablePerNote { .. }
             | Voice2::PerNotePitchBend { .. } => return Err(NoMidi1FormError::PerNote),
-            Voice2::Registered { .. } | Voice2::Assignable { .. } => {
-                return Err(NoMidi1FormError::Parameter);
-            }
             Voice2::RelativeRegistered { .. } | Voice2::RelativeAssignable { .. } => {
                 return Err(NoMidi1FormError::Relative);
             }
@@ -213,7 +227,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 }
 
 /// The MIDI 2.0 message that means what the MIDI 1.0 `voice` means (M2-104
-/// Appendix D.3, M2-115 section 3). The caller keeps the [`Address`](crate::Address) unchanged.
+/// Appendix D.3, M2-115 section 3). The caller keeps the [`Address`] unchanged.
 ///
 /// A Note On at velocity 0 is the Note Off at release velocity `0x8000` (D.3.1). A Program Change
 /// has no bank. A Control Change that a MIDI 2.0 Protocol receiver ignores
@@ -296,10 +310,10 @@ impl Message {
     }
 
     /// The MIDI 1.0 messages this message stands for, as the bytes of the wire,
-    /// in the order to send them: the Default Translation (M2-115 section 3.4,
-    /// M2-104 Appendix D.2), [`ExtremeValues::Scaled`]. Stateless, so it fits an
-    /// output that speaks MIDI 1.0 and keeps no state: [`ExtremeValues::to_midi1_bytes`]
-    /// takes the other mode.
+    /// in the order to send them (M2-104 Appendix D.2). Stateless, so it fits an
+    /// output that speaks MIDI 1.0 and keeps no state. `extremes` is how a value
+    /// that translates to the smallest or largest MIDI 1.0 value is written (D.1.5);
+    /// [`ExtremeValues::Scaled`] is the Default Translation (M2-115 section 3.4).
     ///
     /// - A MIDI 1.0 channel voice or System message is its own bytes.
     /// - A MIDI 2.0 Registered or Assignable Controller is four Control Changes
@@ -312,8 +326,10 @@ impl Message {
     /// - A MIDI 2.0 Program Change with a bank is three messages: Bank Select
     ///   MSB (CC 0), Bank Select LSB (CC 32), then the Program Change
     ///   (D.2.4); without a bank, the Program Change alone.
-    /// - Any other MIDI 2.0 channel voice message is one, as
-    ///   [`ExtremeValues::translate`] writes it.
+    /// - Any other MIDI 2.0 channel voice message is one message of its own kind. A
+    ///   Note On whose velocity translates to 0 is velocity 1, because a MIDI 1.0
+    ///   Note On at velocity 0 is a Note Off (M2-104 section 7.4.2); the MIDI 2.0
+    ///   attribute is not written, MIDI 1.0 having none.
     /// - A message with no MIDI 1.0 form (a per-note controller, a relative
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
     ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
@@ -326,13 +342,14 @@ impl Message {
     /// [`NoMidi1FormError`], naming the kind of message that has no MIDI 1.0 form.
     ///
     /// ```
+    /// use tutti_ump::midi1::ExtremeValues;
     /// use tutti_ump::{Address, Bank, Message, MidiChannel, MidiGroup, U7, Voice2};
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
     /// let program = Voice2::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, program)
-    ///     .to_midi1_bytes()
+    ///     .to_midi1_bytes(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -343,6 +360,7 @@ impl Message {
     /// zero-extended):
     ///
     /// ```
+    /// use tutti_ump::midi1::ExtremeValues;
     /// use tutti_ump::{Address, ControlValue, Message, MidiChannel, MidiGroup, Rpn, Voice2};
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
@@ -351,7 +369,7 @@ impl Message {
     ///     value: ControlValue::new(12 << 25),
     /// };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, bend_range)
-    ///     .to_midi1_bytes()
+    ///     .to_midi1_bytes(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -359,8 +377,21 @@ impl Message {
     /// assert_eq!(sent, [[0xB0, 101, 0], [0xB0, 100, 0], [0xB0, 6, 12], [0xB0, 38, 0]]);
     /// ```
     #[must_use = "the translation is the returned messages"]
-    pub fn to_midi1_bytes(self) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
-        ExtremeValues::Scaled.to_midi1_bytes(self)
+    pub fn to_midi1_bytes(
+        self,
+        extremes: ExtremeValues,
+    ) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
+        let none = None;
+        let slots = match self {
+            Self::Midi1(..) | Self::System(..) => [self.midi1_bytes(), none, none, none],
+            Self::Midi2(address, voice) => extremes.voice(address, voice)?,
+            Self::Utility(_) => return Err(NoMidi1FormError::Utility),
+            Self::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
+            Self::Data128(..) => return Err(NoMidi1FormError::Data128),
+            Self::Flex(..) => return Err(NoMidi1FormError::Flex),
+            Self::Stream(_) => return Err(NoMidi1FormError::Stream),
+        };
+        Ok(slots.into_iter().flatten())
     }
 
     /// The most MIDI 1.0 messages one [`to_midi1_bytes`](Self::to_midi1_bytes) yields: a
@@ -370,62 +401,6 @@ impl Message {
     /// The most bytes one [`to_midi1_bytes`](Self::to_midi1_bytes) yields: four 3-byte
     /// messages.
     pub const MIDI1_BYTES: usize = 12;
-}
-
-impl ExtremeValues {
-    /// [`Message::to_midi1_bytes`] with this mode's extremes (M2-104 D.1.5): the
-    /// data of a Registered or Assignable Controller and the values of every other
-    /// message translate by [`translate`](Self::translate)'s rule.
-    ///
-    /// # Errors
-    ///
-    /// [`NoMidi1FormError`], as [`Message::to_midi1_bytes`]: it never returns
-    /// [`Parameter`](NoMidi1FormError::Parameter), the controller being its run.
-    #[must_use = "the translation is the returned messages"]
-    pub fn to_midi1_bytes(
-        self,
-        message: Message,
-    ) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
-        let none = None;
-        let slots = match message {
-            Message::Midi1(..) | Message::System(..) => [message.midi1_bytes(), none, none, none],
-            Message::Midi2(address, Voice2::Registered { controller, value }) => parameter_run(
-                address.channel,
-                (ControllerNumber::RPN_MSB, controller.bank()),
-                (ControllerNumber::RPN_LSB, controller.index()),
-                self.registered(controller.index(), value),
-            ),
-            Message::Midi2(address, Voice2::Assignable { controller, value }) => parameter_run(
-                address.channel,
-                (ControllerNumber::NRPN_MSB, controller.bank()),
-                (ControllerNumber::NRPN_LSB, controller.index()),
-                self.assignable(value),
-            ),
-            Message::Midi2(
-                address,
-                Voice2::ProgramChange {
-                    program,
-                    bank: Some(bank),
-                },
-            ) => {
-                let [msb, lsb] = bank.bytes(address.channel);
-                let program = Voice1::ProgramChange(program).bytes(address.channel);
-                [Some(msb), Some(lsb), Some(program), none]
-            }
-            Message::Midi2(address, voice) => [
-                Some(self.translate(voice)?.bytes(address.channel)),
-                none,
-                none,
-                none,
-            ],
-            Message::Utility(_) => return Err(NoMidi1FormError::Utility),
-            Message::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
-            Message::Data128(..) => return Err(NoMidi1FormError::Data128),
-            Message::Flex(..) => return Err(NoMidi1FormError::Flex),
-            Message::Stream(_) => return Err(NoMidi1FormError::Stream),
-        };
-        Ok(slots.into_iter().flatten())
-    }
 }
 
 /// One controller as D.2.3's four Control Changes: the two selects, then the

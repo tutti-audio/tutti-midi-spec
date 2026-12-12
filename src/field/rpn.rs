@@ -100,6 +100,20 @@ impl Rpn {
     pub const fn index(self) -> U7 {
         self.index
     }
+
+    /// This address with `bank` as its bank (the RPN MSB) and the index kept.
+    #[inline]
+    #[must_use]
+    pub const fn with_bank(self, bank: U7) -> Self {
+        Self::new(bank, self.index)
+    }
+
+    /// This address with `index` as its index (the RPN LSB) and the bank kept.
+    #[inline]
+    #[must_use]
+    pub const fn with_index(self, index: U7) -> Self {
+        Self::new(self.bank, index)
+    }
 }
 
 /// The address of an Assignable Controller (NRPN): a 7-bit bank and a 7-bit
@@ -145,6 +159,20 @@ impl Nrpn {
     #[must_use]
     pub const fn index(self) -> U7 {
         self.index
+    }
+
+    /// This address with `bank` as its bank (the NRPN MSB) and the index kept.
+    #[inline]
+    #[must_use]
+    pub const fn with_bank(self, bank: U7) -> Self {
+        Self::new(bank, self.index)
+    }
+
+    /// This address with `index` as its index (the NRPN LSB) and the bank kept.
+    #[inline]
+    #[must_use]
+    pub const fn with_index(self, index: U7) -> Self {
+        Self::new(self.bank, index)
     }
 }
 

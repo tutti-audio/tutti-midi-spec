@@ -1,28 +1,20 @@
-//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1_bytes`, `ExtremeValues::to_midi1_bytes`) against M2-104 Appendix D.2 and M2-115, with figures written
+//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1_bytes`) against M2-104 Appendix D.2 and M2-115, with figures written
 //! here from the spec, never read from the code under test.
 
+use crate::common::{A, cc};
 use tutti_ump::midi1::{ExtremeValues, Midi2Translator, NoMidi1FormError};
 use tutti_ump::{
     Address, Bank, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, Nrpn, Rpn, U7, Ump, Voice1, Voice2,
-};
-
-const A: Address = Address {
-    group: MidiGroup::MIN,
-    channel: MidiChannel::MIN,
+    NoteNumber, NoteVelocity, Nrpn, Rpn, U7, Voice1, Voice2,
 };
 
 /// The MIDI 1.0 messages `message` is under `mode`.
-fn feed(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
-    mode.to_midi1_bytes(message)
+fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
+    message
+        .to_midi1_bytes(mode)
         .expect("a message with a MIDI 1.0 form")
         .map(|b| b.as_slice().to_vec())
         .collect()
-}
-
-/// The Default Translation.
-fn scaled() -> ExtremeValues {
-    ExtremeValues::Scaled
 }
 
 fn rpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
@@ -51,10 +43,10 @@ fn nrpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
 /// Spec: m2-104/6.2#4
 #[test]
 fn a_registered_controller_is_four_control_changes() {
-    let n = scaled();
+    let n = ExtremeValues::Scaled;
     // RPN 0/0 is zero-extended: 14-bit 0x1234 (MSB 0x24, LSB 0x34) in the top bits.
     assert_eq!(
-        feed(n, rpn(A, 0, 0, 0x1234 << 18)),
+        bytes_of(n, rpn(A, 0, 0, 0x1234 << 18)),
         [
             vec![0xB0, 101, 0],
             vec![0xB0, 100, 0],
@@ -67,8 +59,8 @@ fn a_registered_controller_is_four_control_changes() {
 /// **D.2.3: an Assignable Controller selects with CC 99 and CC 98.**
 #[test]
 fn an_assignable_controller_selects_with_nrpn_controllers() {
-    let n = scaled();
-    let out = feed(
+    let n = ExtremeValues::Scaled;
+    let out = bytes_of(
         n,
         nrpn(
             Address {
@@ -98,28 +90,28 @@ fn an_assignable_controller_selects_with_nrpn_controllers() {
 /// another one, for the other kind and on any channel or group.
 #[test]
 fn every_controller_is_the_full_sequence_of_four() {
-    let n = scaled();
+    let n = ExtremeValues::Scaled;
     let again = [
         vec![0xB0, 101, 0],
         vec![0xB0, 100, 0],
         vec![0xB0, 6, 1],
         vec![0xB0, 38, 0],
     ];
-    assert_eq!(feed(n, rpn(A, 0, 0, 0))[..2], again[..2]);
-    assert_eq!(feed(n, rpn(A, 0, 0, 1 << 25)), again, "same RPN again");
-    assert_eq!(feed(n, rpn(A, 0, 0, 1 << 25)), again, "and again");
-    assert_eq!(feed(n, rpn(A, 0, 1, 0)).len(), 4, "another index");
+    assert_eq!(bytes_of(n, rpn(A, 0, 0, 0))[..2], again[..2]);
+    assert_eq!(bytes_of(n, rpn(A, 0, 0, 1 << 25)), again, "same RPN again");
+    assert_eq!(bytes_of(n, rpn(A, 0, 0, 1 << 25)), again, "and again");
+    assert_eq!(bytes_of(n, rpn(A, 0, 1, 0)).len(), 4, "another index");
     let nrpn_seq = [
         vec![0xB0, 99, 0],
         vec![0xB0, 98, 1],
         vec![0xB0, 6, 0],
         vec![0xB0, 38, 0],
     ];
-    assert_eq!(feed(n, nrpn(A, 0, 1, 0)), nrpn_seq, "other kind");
-    assert_eq!(feed(n, nrpn(A, 0, 1, 0)), nrpn_seq, "NRPN again");
-    assert_eq!(feed(n, rpn(A, 0, 1, 0)).len(), 4, "back to the RPN");
+    assert_eq!(bytes_of(n, nrpn(A, 0, 1, 0)), nrpn_seq, "other kind");
+    assert_eq!(bytes_of(n, nrpn(A, 0, 1, 0)), nrpn_seq, "NRPN again");
+    assert_eq!(bytes_of(n, rpn(A, 0, 1, 0)).len(), 4, "back to the RPN");
     assert_eq!(
-        feed(
+        bytes_of(
             n,
             rpn(
                 Address {
@@ -136,7 +128,7 @@ fn every_controller_is_the_full_sequence_of_four() {
         "another channel"
     );
     assert_eq!(
-        feed(
+        bytes_of(
             n,
             rpn(
                 Address {
@@ -167,9 +159,9 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
         ]
     };
     for moved in [ControllerNumber::RPN_LSB, ControllerNumber::RESET_ALL] {
-        let n = scaled();
-        feed(n, rpn(A, 0, 0, 0));
-        feed(
+        let n = ExtremeValues::Scaled;
+        bytes_of(n, rpn(A, 0, 0, 0));
+        bytes_of(
             n,
             Message::Midi1(
                 A,
@@ -179,7 +171,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
                 },
             ),
         );
-        assert_eq!(feed(n, rpn(A, 0, 0, 0)), full());
+        assert_eq!(bytes_of(n, rpn(A, 0, 0, 0)), full());
     }
 }
 
@@ -193,8 +185,8 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
 fn rpn_0_to_31_translates_with_rounding() {
     for (bank, index) in [(0, 7), (0, 31), (1, 0), (1, 31), (127, 7)] {
         let data = |value| {
-            let n = scaled();
-            let out = feed(n, rpn(A, bank, index, value));
+            let n = ExtremeValues::Scaled;
+            let out = bytes_of(n, rpn(A, bank, index, value));
             (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
         };
         assert_eq!(data(0x0001_FFFF), 0, "bank {bank} index {index}");
@@ -211,8 +203,8 @@ fn rpn_0_to_31_translates_with_rounding() {
 #[test]
 fn other_controllers_translate_by_shift() {
     let data = |message: Message| {
-        let n = scaled();
-        let out = feed(n, message);
+        let n = ExtremeValues::Scaled;
+        let out = bytes_of(n, message);
         (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
     };
     for message in [
@@ -245,19 +237,19 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
             },
         )
     };
-    let n = scaled();
+    let n = ExtremeValues::Scaled;
     assert_eq!(
-        feed(n, pc(5, Some((1, 2)))),
+        bytes_of(n, pc(5, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 5]]
     );
     assert_eq!(
-        feed(n, pc(6, Some((1, 2)))),
+        bytes_of(n, pc(6, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 6]],
         "the same bank again"
     );
-    assert_eq!(feed(n, pc(7, None)), [vec![0xC0, 7]]);
+    assert_eq!(bytes_of(n, pc(7, None)), [vec![0xC0, 7]]);
     assert_eq!(
-        feed(n, pc(8, Some((1, 3)))),
+        bytes_of(n, pc(8, Some((1, 3)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 3], vec![0xC0, 8]]
     );
 }
@@ -266,7 +258,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
 /// stateless messages pass as `midi1()` sends them.
 #[test]
 fn a_quiet_note_on_is_velocity_1() {
-    let n = scaled();
+    let n = ExtremeValues::Scaled;
     let on = Message::Midi2(
         A,
         Voice2::NoteOn {
@@ -275,7 +267,7 @@ fn a_quiet_note_on_is_velocity_1() {
             attribute: tutti_ump::Attribute::None,
         },
     );
-    assert_eq!(feed(n, on), [vec![0x90, 60, 1]]);
+    assert_eq!(bytes_of(n, on), [vec![0x90, 60, 1]]);
 }
 
 /// **D.2.8: the relative controllers have no MIDI 1.0 form**, and the refusal says
@@ -300,32 +292,25 @@ fn relative_controllers_have_no_midi_1_form() {
     );
     for message in [registered, assignable] {
         assert!(matches!(
-            message.to_midi1_bytes(),
+            message.to_midi1_bytes(ExtremeValues::Scaled),
             Err(NoMidi1FormError::Relative)
         ));
         assert!(matches!(
-            avoiding().to_midi1_bytes(message),
+            message.to_midi1_bytes(ExtremeValues::Avoided),
             Err(NoMidi1FormError::Relative)
         ));
     }
 }
 
 /// **The absolute controllers are the run of four, never an error**, in either mode
-/// (the single-message `ExtremeValues::translate` is the one that refuses them).
+/// and `NoMidi1FormError` has no variant for them.
 /// Spec: m2-104/d.2.3#1
 #[test]
-fn a_controller_is_never_refused_as_a_parameter() {
+fn a_controller_is_never_refused() {
     for message in [rpn(A, 0, 0, 0), nrpn(A, 0, 0, 0)] {
         for mode in [ExtremeValues::Scaled, ExtremeValues::Avoided] {
-            assert_eq!(feed(mode, message).len(), 4);
+            assert_eq!(bytes_of(mode, message).len(), 4);
         }
-        assert!(matches!(
-            match message {
-                Message::Midi2(_, voice) => ExtremeValues::Scaled.translate(voice),
-                _ => unreachable!(),
-            },
-            Err(NoMidi1FormError::Parameter)
-        ));
     }
 }
 
@@ -335,19 +320,6 @@ fn a_controller_is_never_refused_as_a_parameter() {
 /// (every 14-bit value of an NRPN and of RPN 0/40).
 #[test]
 fn the_round_trip_returns_the_controller_sequence() {
-    let cc = |n: u8, c: ControllerNumber, v: u8| -> Ump {
-        Message::Midi1(
-            Address {
-                group: MidiGroup::new(0).unwrap(),
-                channel: MidiChannel::new(n).unwrap(),
-            },
-            Voice1::ControlChange {
-                controller: c,
-                value: U7::new(v).unwrap(),
-            },
-        )
-        .into()
-    };
     let selects = [
         (ControllerNumber::RPN_MSB, 0, ControllerNumber::RPN_LSB, 0),
         (ControllerNumber::RPN_MSB, 0, ControllerNumber::RPN_LSB, 40),
@@ -357,16 +329,16 @@ fn the_round_trip_returns_the_controller_sequence() {
         for data in (0..=0x3FFFu16).step_by(7).chain([0x3FFF]) {
             let (msb, lsb) = ((data >> 7) as u8, (data & 0x7F) as u8);
             let sent = [
-                cc(0, hi, hv),
-                cc(0, lo, lv),
-                cc(0, ControllerNumber::DATA_ENTRY, msb),
-                cc(0, ControllerNumber::DATA_ENTRY_LSB, lsb),
+                cc(hi, hv),
+                cc(lo, lv),
+                cc(ControllerNumber::DATA_ENTRY, msb),
+                cc(ControllerNumber::DATA_ENTRY_LSB, lsb),
             ];
             let mut t = Midi2Translator::new();
             let mut back = Vec::new();
             for ump in sent {
-                if let Some(u) = t.translate(ump) {
-                    back.extend(feed(scaled(), u.decode().unwrap()));
+                if let Some(u) = t.push(ump) {
+                    back.extend(bytes_of(ExtremeValues::Scaled, u.decode().unwrap()));
                 }
             }
             let want: Vec<Vec<u8>> = [
@@ -381,10 +353,6 @@ fn the_round_trip_returns_the_controller_sequence() {
             assert_eq!(back, want, "{hi:?} {data:#x}");
         }
     }
-}
-
-fn avoiding() -> ExtremeValues {
-    ExtremeValues::Avoided
 }
 
 fn cc_value(value: u32) -> Message {
@@ -427,8 +395,8 @@ fn note(on: bool, velocity: u16) -> Message {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
-    let default = scaled();
-    let avoided = avoiding();
+    let default = ExtremeValues::Scaled;
+    let avoided = ExtremeValues::Avoided;
     for (value, scaled, kept) in [
         (0x0000_0000, 0, 0),
         (0x0000_0001, 0, 1),
@@ -440,12 +408,12 @@ fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
         (0xFFFF_FFFF, 127, 127),
     ] {
         assert_eq!(
-            feed(default, cc_value(value)),
+            bytes_of(default, cc_value(value)),
             [vec![0xB0, 7, scaled]],
             "{value:#x}"
         );
         assert_eq!(
-            feed(avoided, cc_value(value)),
+            bytes_of(avoided, cc_value(value)),
             [vec![0xB0, 7, kept]],
             "{value:#x}"
         );
@@ -458,21 +426,21 @@ fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_cover_velocity_bend_pressure_and_controller_data() {
-    let n = avoiding();
-    assert_eq!(feed(n, note(false, 0x0001)), [vec![0x80, 60, 1]]);
-    assert_eq!(feed(n, note(false, 0x0000)), [vec![0x80, 60, 0]]);
-    assert_eq!(feed(n, note(true, 0xFFFE)), [vec![0x90, 60, 126]]);
-    assert_eq!(feed(n, note(true, 0xFFFF)), [vec![0x90, 60, 127]]);
+    let n = ExtremeValues::Avoided;
+    assert_eq!(bytes_of(n, note(false, 0x0001)), [vec![0x80, 60, 1]]);
+    assert_eq!(bytes_of(n, note(false, 0x0000)), [vec![0x80, 60, 0]]);
+    assert_eq!(bytes_of(n, note(true, 0xFFFE)), [vec![0x90, 60, 126]]);
+    assert_eq!(bytes_of(n, note(true, 0xFFFF)), [vec![0x90, 60, 127]]);
     let bend = |v: u32| Message::Midi2(A, Voice2::PitchBend(BendValue::new(v)));
-    assert_eq!(feed(n, bend(0x0000_0001)), [vec![0xE0, 0x01, 0x00]]);
-    assert_eq!(feed(n, bend(0xFFFF_FFFE)), [vec![0xE0, 0x7E, 0x7F]]);
-    assert_eq!(feed(n, bend(0xFFFF_FFFF)), [vec![0xE0, 0x7F, 0x7F]]);
+    assert_eq!(bytes_of(n, bend(0x0000_0001)), [vec![0xE0, 0x01, 0x00]]);
+    assert_eq!(bytes_of(n, bend(0xFFFF_FFFE)), [vec![0xE0, 0x7E, 0x7F]]);
+    assert_eq!(bytes_of(n, bend(0xFFFF_FFFF)), [vec![0xE0, 0x7F, 0x7F]]);
     let pressure = Message::Midi2(A, Voice2::ChannelPressure(ControlValue::new(1)));
-    assert_eq!(feed(n, pressure), [vec![0xD0, 1]]);
+    assert_eq!(bytes_of(n, pressure), [vec![0xD0, 1]]);
     // NRPN 0/0 at 0xFFFF_FFFE: 14 bits of 0x3FFF is the maximum, so 0x3FFE:
     // MSB 0x7F, LSB 0x7E.
     assert_eq!(
-        feed(n, nrpn(A, 0, 0, 0xFFFF_FFFE)),
+        bytes_of(n, nrpn(A, 0, 0, 0xFFFF_FFFE)),
         [
             vec![0xB0, 99, 0],
             vec![0xB0, 98, 0],
@@ -495,8 +463,16 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
             vec![0xB0, 6, msb],
             vec![0xB0, 38, lsb],
         ];
-        assert_eq!(feed(avoiding(), rpn(A, 0, 0, value)), want, "{value:#x}");
-        assert_eq!(feed(scaled(), rpn(A, 0, 0, value)), want, "{value:#x}");
+        assert_eq!(
+            bytes_of(ExtremeValues::Avoided, rpn(A, 0, 0, value)),
+            want,
+            "{value:#x}"
+        );
+        assert_eq!(
+            bytes_of(ExtremeValues::Scaled, rpn(A, 0, 0, value)),
+            want,
+            "{value:#x}"
+        );
     }
 }
 
@@ -504,7 +480,7 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
 /// Changes of three bytes, is `MIDI1_MESSAGES` and `MIDI1_BYTES`.
 #[test]
 fn a_controllers_sequence_is_the_longest() {
-    let sent = feed(scaled(), rpn(A, 0, 0, 12 << 25));
+    let sent = bytes_of(ExtremeValues::Scaled, rpn(A, 0, 0, 12 << 25));
     assert_eq!(sent.len(), Message::MIDI1_MESSAGES);
     let bytes: usize = sent.iter().map(Vec::len).sum();
     assert_eq!(bytes, Message::MIDI1_BYTES);
@@ -516,7 +492,7 @@ fn a_controllers_sequence_is_the_longest() {
 #[test]
 fn message_to_midi1_bytes_is_the_default_translation() {
     let sent: Vec<Vec<u8>> = rpn(A, 0, 0, 12 << 25)
-        .to_midi1_bytes()
+        .to_midi1_bytes(ExtremeValues::Scaled)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect();
