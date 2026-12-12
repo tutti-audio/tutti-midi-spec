@@ -1030,18 +1030,8 @@ dependencies = [
  "thiserror",
  "tutti-music",
  "tutti-test-support",
- "tutti-ump-derive",
  "tutti-units",
  "unicode-normalization",
-]
-
-[[package]]
-name = "tutti-ump-derive"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

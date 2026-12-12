@@ -29,6 +29,61 @@ fn pin_table<T: Copy + PartialEq + std::fmt::Debug>(
     }
 }
 
+/// A Subclass is 4 bits: each table lists at most 16 sounds, and a sound's Subclass reads back as
+/// the sound (the wire values are pinned by the tables below).
+fn pin_all<T: Copy + PartialEq + std::fmt::Debug>(
+    all: &[T],
+    from: fn(U4) -> Option<T>,
+    to: fn(T) -> U4,
+) {
+    assert!(all.len() <= 16);
+    for (index, sound) in all.iter().enumerate() {
+        assert_eq!(usize::from(to(*sound).get()), index, "{sound:?}");
+        assert_eq!(from(to(*sound)), Some(*sound), "{sound:?}");
+    }
+}
+
+/// M2-123 5.2: Tables 8 to 15 hold subclasses `0x0..` in order.
+#[test]
+fn every_subclass_table_fits_4_bits_and_round_trips() {
+    pin_all(
+        CoreSound::ALL,
+        CoreSound::from_subclass,
+        CoreSound::subclass,
+    );
+    pin_all(
+        ShortSound::ALL,
+        ShortSound::from_subclass,
+        ShortSound::subclass,
+    );
+    pin_all(
+        SameNoteSound::ALL,
+        SameNoteSound::from_subclass,
+        SameNoteSound::subclass,
+    );
+    pin_all(
+        IntervallicTrill::ALL,
+        IntervallicTrill::from_subclass,
+        IntervallicTrill::subclass,
+    );
+    pin_all(
+        ColorSound::ALL,
+        ColorSound::from_subclass,
+        ColorSound::subclass,
+    );
+    pin_all(
+        GestureSound::ALL,
+        GestureSound::from_subclass,
+        GestureSound::subclass,
+    );
+    pin_all(RunSound::ALL, RunSound::from_subclass, RunSound::subclass);
+    pin_all(
+        EffectSound::ALL,
+        EffectSound::from_subclass,
+        EffectSound::subclass,
+    );
+}
+
 /// M2-123 5.2.1/table-8.
 #[test]
 fn table_8_core_sounds() {

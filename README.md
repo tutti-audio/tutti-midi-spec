@@ -11,7 +11,6 @@ MIDI 2.0's Universal MIDI Packet as Rust values.
 | Crate | What it is |
 |---|---|
 | [`tutti-ump`](crates/tutti-ump) | The Universal MIDI Packet: `Ump`, `Message` and the typed fields (groups, channels, controllers), the codec for MIDI 1.0 and MIDI 2.0 messages, a MIDI 1.0 byte-stream parser, and SysEx, Flex Data and Mixed Data Set assemblers. `no_std`. |
-| [`tutti-ump-derive`](crates/tutti-ump-derive) | `#[derive(RawEnum)]`, re-exported by `tutti-ump`: a fieldless enum whose variants are values of a range-checked type. |
 
 ## Fuzzing
 

@@ -28,8 +28,6 @@ tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "92cf9
 # `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.
 libm = "0.2.15"
 tutti-music = { git = "https://github.com/tutti-audio/tutti-units", rev = "92cf9760baed9bfba546bb84ad3f9dc357a1d6f2", version = "0.1.0", default-features = false }
-# `#[derive(RawEnum)]`, re-exported at the root.
-tutti-ump-derive = { version = "=0.1.0", path = "../tutti-ump-derive" }
 thiserror = { workspace = true }
 # M2-104 section 1.8: a name is held in NFC. Pure Rust, no `std`.
 unicode-normalization = { version = "0.1", default-features = false }

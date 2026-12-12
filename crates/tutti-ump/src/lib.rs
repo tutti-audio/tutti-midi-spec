@@ -212,5 +212,4 @@ pub use sysex8::{
 };
 pub use sysex8_id::{Sysex8StreamCount, Sysex8StreamId};
 pub use text::{StreamTextAssembler, TextPackets, text_packets};
-pub use tutti_ump_derive::RawEnum;
 pub use ump::{MessageType, NoteKey, NoteKeyEvent, Ump, split_stream};
