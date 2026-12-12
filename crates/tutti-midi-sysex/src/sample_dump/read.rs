@@ -29,7 +29,7 @@ use super::{
     SampleChannels, SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex,
     SampleLoopType, SampleName, SamplePeriod, SampleRate, SampleText,
 };
-use crate::read::{Res, u7, u14};
+use crate::read::{Res, u7, u14, u21};
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
 fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
@@ -45,8 +45,7 @@ fn format(input: &mut &[u8]) -> Res<SampleFormat> {
 }
 
 fn index(input: &mut &[u8]) -> Res<SampleIndex> {
-    le::<3>
-        .verify_map(|value| SampleIndex::new(u32::try_from(value).ok()?))
+    u21.verify_map(|value| SampleIndex::new(value.get()))
         .parse_next(input)
 }
 
@@ -79,7 +78,7 @@ fn header(input: &mut &[u8]) -> Res<SampleDumpHeader> {
     let (sample, format, period) = (
         u14,
         format,
-        le::<3>.verify_map(|value| SamplePeriod::new(u32::try_from(value).ok()?)),
+        u21.verify_map(|value| SamplePeriod::new(value.get())),
     )
         .parse_next(input)?;
     let (length, loop_start, loop_end, loop_type) =

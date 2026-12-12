@@ -169,7 +169,7 @@ pub use field::{
     Attribute, BendValue, BoundedText, BoundedTextError, CiVersion, ControlValue, ControllerNumber,
     Field, Form, JrTicks, ManufacturerBytesError, ManufacturerId, NoteNumber, NoteNumberError,
     NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch, Protocol, RegisteredData,
-    Reserved, Rpn, U4, U7, U14, U28,
+    Reserved, Rpn, U4, U7, U14, U21, U28,
 };
 pub use lanes::{LaneCountError, Step};
 pub use message::{

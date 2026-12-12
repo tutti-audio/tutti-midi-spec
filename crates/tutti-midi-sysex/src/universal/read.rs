@@ -34,12 +34,12 @@
 use winnow::Parser;
 use winnow::combinator::{alt, eof, fail, preceded, seq};
 use winnow::error::ContextError;
-use winnow::token::{any, literal};
+use winnow::token::{any, literal, take};
 
 use crate::machine_control;
 use crate::read::{Res, u7, u14};
 use tutti_midi_set::MidiSet;
-use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14};
+use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14, U21};
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
@@ -203,10 +203,10 @@ fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
 /// 16 in the low two bits of `ff`, 8 to 14 in `gg` and 1 to 7 in `hh`. The
 /// five other bits of `ff` are reserved and must be 0, so a message with one set does not match.
 fn channel_mask(input: &mut &[u8]) -> Res<MidiSet<MidiChannel>> {
-    (any.verify(|&f| f <= 0b11), u7, u7)
-        .map(|(f, g, h)| {
-            MidiSet::from_bits(u16::from(f) << 14 | u16::from(g.get()) << 7 | u16::from(h.get()))
-        })
+    take(3usize)
+        .verify_map(|bytes: &[u8]| U21::from_be7([bytes[0], bytes[1], bytes[2]]))
+        .verify_map(|word| u16::try_from(word.get()).ok())
+        .map(MidiSet::from_bits)
         .parse_next(input)
 }
 

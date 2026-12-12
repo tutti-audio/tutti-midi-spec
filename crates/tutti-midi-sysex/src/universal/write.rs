@@ -5,7 +5,7 @@
 //! the rest is written here, field for field the grammar of the reader. The payload is held inline, so writing one allocates
 //! nothing.
 
-use tutti_ump::{U7, U14};
+use tutti_ump::{U7, U14, U21};
 
 use tutti_ump::stream::DeviceIdentity;
 
@@ -212,7 +212,7 @@ impl UniversalPayload {
                 };
                 self.put_all([0x08, sub]);
                 // The channels as `ff gg hh`: 15 and 16, then 8 to 14, then 1 to 7.
-                self.put_u7s([bits >> 14, bits >> 7, bits].map(|part| U7::masked(part as u8)));
+                self.put_all(U21::masked(u32::from(bits)).to_be7());
                 self.put_offsets(offsets);
             }
         }

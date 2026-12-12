@@ -14,7 +14,7 @@ use winnow::Parser;
 use winnow::combinator::{alt, fail, preceded};
 use winnow::token::{any, literal, take_while};
 
-use tutti_ump::{U7, U28};
+use tutti_ump::U7;
 
 use super::{
     FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES, FileDataPacket, FileDump, FileHeader, FileName,
@@ -22,7 +22,7 @@ use super::{
 };
 use crate::SysexDeviceId;
 use crate::inline_list::InlineList;
-use crate::read::{Res, u7};
+use crate::read::{Res, u7, u28};
 
 /// The source device id: any but the all-call.
 fn source(input: &mut &[u8]) -> Res<SysexDeviceId> {
@@ -44,22 +44,8 @@ fn name(input: &mut &[u8]) -> Res<FileName> {
     .parse_next(input)
 }
 
-/// Four data bytes as a length, least significant first.
-fn length(input: &mut &[u8]) -> Res<U28> {
-    (u7, u7, u7, u7)
-        .verify_map(|(a, b, c, d)| {
-            U28::new(
-                u32::from(a.get())
-                    | u32::from(b.get()) << 7
-                    | u32::from(c.get()) << 14
-                    | u32::from(d.get()) << 21,
-            )
-        })
-        .parse_next(input)
-}
-
 fn header(input: &mut &[u8]) -> Res<FileHeader> {
-    let (source, file_type, length, name) = (source, file_type, length, name).parse_next(input)?;
+    let (source, file_type, length, name) = (source, file_type, u28, name).parse_next(input)?;
     Ok(FileHeader {
         source,
         file_type,

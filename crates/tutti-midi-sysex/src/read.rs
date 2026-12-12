@@ -1,12 +1,12 @@
 //! The field readers every Universal System Exclusive grammar is built from, over a message's
-//! payload bytes: a 7-bit data byte and a 14-bit value sent least significant byte first
-//! (M1 p.40, p.57), as [`winnow`] parsers.
+//! payload bytes: a 7-bit data byte, and a 14-bit, a 21-bit and a 28-bit value sent least significant byte
+//! first (M1 p.40, p.57; p.36), as [`winnow`] parsers.
 
 use winnow::Parser;
 use winnow::error::ContextError;
-use winnow::token::any;
+use winnow::token::{any, take};
 
-use tutti_ump::{U7, U14};
+use tutti_ump::{U7, U14, U21, U28};
 
 /// The result of a field reader: the value, or a failed read that [`winnow`] backtracks over.
 pub type Res<T> = winnow::ModalResult<T, ContextError>;
@@ -28,5 +28,27 @@ pub fn u7(input: &mut &[u8]) -> Res<U7> {
 pub fn u14(input: &mut &[u8]) -> Res<U14> {
     (u7, u7)
         .map(|(lsb, msb)| U14::from_halves(msb, lsb))
+        .parse_next(input)
+}
+
+/// A 21-bit value sent least significant byte first (M1 p.36, Sample Dump `ff ff ff`).
+///
+/// # Errors
+///
+/// A failed read, backtracking, when a byte is missing or has its top bit set.
+pub fn u21(input: &mut &[u8]) -> Res<U21> {
+    take(3usize)
+        .verify_map(|bytes: &[u8]| U21::from_le7([bytes[0], bytes[1], bytes[2]]))
+        .parse_next(input)
+}
+
+/// A 28-bit value sent least significant byte first (M1 p.46, File Dump lengths).
+///
+/// # Errors
+///
+/// A failed read, backtracking, when a byte is missing or has its top bit set.
+pub fn u28(input: &mut &[u8]) -> Res<U28> {
+    take(4usize)
+        .verify_map(|bytes: &[u8]| U28::from_le7([bytes[0], bytes[1], bytes[2], bytes[3]]))
         .parse_next(input)
 }

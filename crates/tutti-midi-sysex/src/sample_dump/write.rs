@@ -1,7 +1,7 @@
 //! The Sample Dump writer: a [`SampleDump`] as the bytes after the Non-Real Time header, the
 //! inverse of the reader field for field.
 
-use tutti_ump::{U7, U14};
+use tutti_ump::{U7, U14, U21};
 
 use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,
@@ -43,6 +43,11 @@ impl UniversalPayload {
         }
     }
 
+    /// `value` as three data bytes, least significant first (M1 p.36).
+    fn put_u21(&mut self, value: u32) {
+        self.put_all(U21::masked(value).to_le7());
+    }
+
     fn put_target(&mut self, target: LoopTarget) {
         let raw = match target {
             LoopTarget::Loop(number) => U14::masked(number.get()),
@@ -55,10 +60,10 @@ impl UniversalPayload {
         self.put_all([0x01]);
         self.put_u14_lsb_first(header.sample);
         self.put_u7(U7::masked(header.format.get()));
-        self.put_le(u64::from(header.period.get()), 3);
-        self.put_le(u64::from(header.length.get()), 3);
-        self.put_le(u64::from(header.loop_start.get()), 3);
-        self.put_le(u64::from(header.loop_end.get()), 3);
+        self.put_u21(header.period.get());
+        self.put_u21(header.length.get());
+        self.put_u21(header.loop_start.get());
+        self.put_u21(header.loop_end.get());
         self.put_u7(U7::masked(header.loop_type.wire()));
     }
 
@@ -75,8 +80,8 @@ impl UniversalPayload {
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);
         self.put_u7(U7::masked(point.loop_type.wire()));
-        self.put_le(u64::from(point.start.get()), 3);
-        self.put_le(u64::from(point.end.get()), 3);
+        self.put_u21(point.start.get());
+        self.put_u21(point.end.get());
     }
 
     fn put_loop_request(&mut self, sub: u8, request: &LoopRequest) {
