@@ -98,6 +98,7 @@ impl FileType {
 
 /// Why a file name is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum FileNameError {
     /// A character outside printable ASCII, `20` to `7E`.
     #[error("a file name holds printable ASCII (20 to 7E) only")]
@@ -177,6 +178,7 @@ pub struct FileRequest {
 
 /// Why the bytes of a file are not a data packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum FileDataPacketError {
     /// No bytes: "one would never need to send zero bytes".
     #[error("a data packet holds at least one byte")]

@@ -34,7 +34,7 @@
 use winnow::Parser;
 use winnow::combinator::{alt, eof, fail, preceded, seq};
 use winnow::error::ContextError;
-use winnow::token::{any, literal, take};
+use winnow::token::{any, literal, rest, take};
 
 use crate::machine_control;
 use crate::read::{Res, u7, u14};
@@ -209,17 +209,21 @@ fn channel_mask(input: &mut &[u8]) -> Res<MidiSet<MidiChannel>> {
         .parse_next(input)
 }
 
-fn octave_offsets(form: u8) -> impl FnMut(&mut &[u8]) -> Res<OctaveOffsets> {
-    move |input: &mut &[u8]| {
-        if form == 0x08 {
-            array::<_, 12, _>(u7)
-                .map(OctaveOffsets::Cents)
-                .parse_next(input)
-        } else {
-            array::<_, 12, _>(u14_msb_first)
-                .map(OctaveOffsets::Fine)
-                .parse_next(input)
-        }
+/// The two forms of octave offsets (MTS): one byte of cents or two bytes of fine steps.
+#[derive(Clone, Copy)]
+enum OctaveForm {
+    Cents,
+    Fine,
+}
+
+fn octave_offsets(form: OctaveForm) -> impl FnMut(&mut &[u8]) -> Res<OctaveOffsets> {
+    move |input: &mut &[u8]| match form {
+        OctaveForm::Cents => array::<_, 12, _>(u7)
+            .map(OctaveOffsets::Cents)
+            .parse_next(input),
+        OctaveForm::Fine => array::<_, 12, _>(u14_msb_first)
+            .map(OctaveOffsets::Fine)
+            .parse_next(input),
     }
 }
 
@@ -267,7 +271,12 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
             }
             (_, 0x08 | 0x09) => {
                 let channels = channel_mask.parse_next(input)?;
-                let offsets = octave_offsets(sub).parse_next(input)?;
+                let form = if sub == 0x08 {
+                    OctaveForm::Cents
+                } else {
+                    OctaveForm::Fine
+                };
+                let offsets = octave_offsets(form).parse_next(input)?;
                 Ok(plain(TuningMessage::OctaveTuning {
                     timing,
                     channels,
@@ -318,7 +327,12 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
             (Timing::NonRealTime, 0x05 | 0x06) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let name = name.parse_next(input)?;
-                let offsets = octave_offsets(sub + 3).parse_next(input)?;
+                let form = if sub == 0x05 {
+                    OctaveForm::Cents
+                } else {
+                    OctaveForm::Fine
+                };
+                let offsets = octave_offsets(form).parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Ok(Tuned {
                     message: TuningMessage::OctaveDump {
@@ -340,9 +354,9 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Tuned> {
 fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<UniversalRead> {
     move |input: &mut &[u8]| {
         let sub_id = u7.parse_next(input)?.get();
-        let rest = take_rest(input);
+        let bytes = rest.parse_next(input)?;
         match (sub_id, destination) {
-            (0x06, _) => machine_control::commands(rest)
+            (0x06, _) => machine_control::commands(bytes)
                 .map(|commands| {
                     UniversalRead::Universal(Addressed {
                         destination,
@@ -350,23 +364,19 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Univ
                     })
                 })
                 .or_else(|| {
-                    machine_control::truncated_segment(rest).map(|before| {
+                    machine_control::truncated_segment(bytes).map(|before| {
                         UniversalRead::MachineControlTruncated {
                             destination,
                             before,
                         }
                     })
                 }),
-            (0x07, Recipient::Device(from)) => machine_control::fields(rest)
+            (0x07, Recipient::Device(from)) => machine_control::fields(bytes)
                 .map(|fields| UniversalRead::MachineControlResponse { from, fields }),
             _ => None,
         }
         .ok_or_else(|| winnow::error::ErrMode::Backtrack(ContextError::new()))
     }
-}
-
-fn take_rest<'a>(input: &mut &'a [u8]) -> &'a [u8] {
-    core::mem::take(input)
 }
 
 /// The addressed form: what it is, and the checksum byte of a dump that has one
@@ -471,8 +481,9 @@ fn reads_sub_id(payload: &[u8]) -> bool {
 /// makes, a dump that fails its checksum, a sub-ID this crate does not read
 /// (`Unrecognized`), or a read sub-ID whose body does not parse (`Malformed`).
 ///
-/// MTS's checksum: the XOR of the bytes of the message, leaving out the F0, F7
-/// and the checksum field, masked with 7F.
+/// A checksum the message carries is checked against the one its kind computes (see
+/// [`Checksum`]): the XOR of the bytes of the message, leaving out the F0, F7 and the checksum
+/// field, masked with 7F, for a tuning, Sample Dump or File Dump message.
 pub(super) fn parse(payload: &[u8]) -> UniversalRead {
     let mut input = payload;
     let Ok((read, checksum)) = addressed.parse_next(&mut input) else {

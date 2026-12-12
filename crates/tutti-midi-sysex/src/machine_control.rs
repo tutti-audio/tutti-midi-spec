@@ -102,6 +102,7 @@ pub const MMC_MAX_DATA: usize = 48;
 
 /// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum MmcBytesError {
     /// More bytes than the message or string holds: [`MMC_MAX_DATA`] for a message,
     /// [`MMC_MAX_SEGMENTED`] for a segmented string.

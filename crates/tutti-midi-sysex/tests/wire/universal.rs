@@ -491,7 +491,7 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
     let mut r = reader(0);
     let cut = [umps[0], note].into_iter().chain(umps[1..].iter().copied());
     assert!(feed(&mut r, cut).is_empty());
-    assert_eq!(r.losses(), Losses::lost(1));
+    assert_eq!(r.dropped(), Losses::lost(1));
     let mut r = reader(0);
     let kept = [umps[0], other_group_note]
         .into_iter()
@@ -510,7 +510,7 @@ fn an_overlong_message_is_dropped_counted_and_the_next_is_read() {
     long.push(0xF7);
     let mut r = reader(0);
     assert!(feed(&mut r, packets(0, &long)).is_empty());
-    assert_eq!(r.losses(), Losses::lost(1));
+    assert_eq!(r.dropped(), Losses::lost(1));
     assert_eq!(feed(&mut r, packets(0, &VOLUME)).len(), 1);
 }
 
@@ -541,17 +541,17 @@ fn a_tuning_dump_crosses_the_reader_and_a_corrupt_one_is_counted() {
     let heard = feed(&mut r, packets(0, &framed));
     assert_eq!(heard.len(), 1);
     assert!(matches!(heard[0].message, Universal::Tuning(_)));
-    assert_eq!(r.losses(), Losses::ZERO);
+    assert_eq!(r.dropped(), Losses::ZERO);
 
     // The checksum is wrong, for all devices: counted, not passed on.
     let n = framed.len();
     framed[n - 2] ^= 0x01;
     assert!(feed(&mut r, packets(0, &framed)).is_empty());
-    assert_eq!(r.losses(), Losses::lost(1));
+    assert_eq!(r.dropped(), Losses::lost(1));
     // For another device it is none of this reader's business.
     framed[2] = 9;
     assert!(feed(&mut r, packets(0, &framed)).is_empty());
-    assert_eq!(r.losses(), Losses::lost(1));
+    assert_eq!(r.dropped(), Losses::lost(1));
 }
 
 /// The reader allocates nothing after `new` (its documented guarantee): a full-size dump, a
@@ -579,7 +579,7 @@ fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_ch
         r.reset();
     });
     assert_eq!(heard, 1);
-    assert_eq!(r.losses(), Losses::lost(2));
+    assert_eq!(r.dropped(), Losses::lost(2));
 }
 
 /// **A message the reader cannot deliver and that is for it is counted once**: a Universal
@@ -596,7 +596,7 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
     let lost = |bytes: &[u8]| {
         let mut r = reader(own);
         assert!(feed(&mut r, packets(0, bytes)).is_empty(), "{bytes:02X?}");
-        r.losses()
+        r.dropped()
     };
     let cut_volume = |device: u8| [0xF0, 0x7F, device, 0x04, 0x01, 0x7F, 0xF7];
     assert_eq!(lost(&cut_volume(0x7F)), Losses::lost(1), "to all");
@@ -619,7 +619,7 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
         1,
         "GM System On is read and delivered"
     );
-    assert_eq!(r.losses(), Losses::ZERO);
+    assert_eq!(r.dropped(), Losses::ZERO);
     assert_eq!(
         lost(&[0xF0, 0x7F, 0x7F, 0x08, 0x02, 0x00, 0xF7]),
         Losses::lost(1),
@@ -658,7 +658,27 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
     for bytes in [&cut_volume(0x7F)[..], &trailing, &[0xF0, 0x7F, 0xF7]] {
         assert!(feed(&mut r, packets(0, bytes)).is_empty());
     }
-    assert_eq!(r.losses(), Losses::lost(3));
+    assert_eq!(r.dropped(), Losses::lost(3));
+}
+
+/// **`lost_tail` drops the open message, counted once**, as the assembler's does (M2-104 7.7:
+/// a gap upstream must not splice a later block's packets onto it): the packets after the gap
+/// start nothing and the next whole message is read.
+#[test]
+fn a_lost_tail_drops_the_open_message_and_the_next_one_is_read() {
+    let umps = packets(0, &REPLY);
+    let (first, rest) = umps.split_first().unwrap();
+    let mut r = reader(0);
+    assert!(r.push(*first).is_none());
+    r.lost_tail();
+    assert_eq!(r.dropped(), Losses::lost(1));
+    assert!(feed(&mut r, rest.iter().copied()).is_empty());
+    assert_eq!(
+        r.dropped(),
+        Losses::lost(1),
+        "the rest of it is skipped, not counted again"
+    );
+    assert_eq!(feed(&mut r, packets(0, &REPLY)).len(), 1);
 }
 
 /// **`reset` forgets an open message, which is a loss**, and the reader then reads the next
@@ -671,7 +691,7 @@ fn a_reset_mid_message_is_a_loss_and_a_clone_starts_between_messages() {
     let mut r = reader(0);
     assert!(r.push(*first).is_none());
     r.reset();
-    assert_eq!(r.losses(), Losses::lost(1));
+    assert_eq!(r.dropped(), Losses::lost(1));
     // The rest of the old message is no message: its Continue and End packets start nothing.
     assert!(feed(&mut r, rest.iter().copied()).is_empty());
     assert_eq!(feed(&mut r, packets(0, &REPLY)).len(), 1);
@@ -680,7 +700,7 @@ fn a_reset_mid_message_is_a_loss_and_a_clone_starts_between_messages() {
     assert!(open.push(*first).is_none());
     let mut clone = open.clone();
     assert_eq!(clone.device(), open.device());
-    assert_eq!(clone.losses(), Losses::ZERO);
+    assert_eq!(clone.dropped(), Losses::ZERO);
     // The clone has nothing open: the tail of the message alone is not heard, and a whole one is.
     assert!(feed(&mut clone, rest.iter().copied()).is_empty());
     assert_eq!(feed(&mut clone, packets(0, &REPLY)).len(), 1);

@@ -510,7 +510,7 @@ pub enum UniversalRead {
     /// Control two-phase commit message (MSC section 6.5). A tuning dump's spec says nothing of
     /// what a receiver does with one; a Sample Dump or File Dump receiver sends a NAK (M1 p.39),
     /// and a Show Control device an ABORT with [`ShowStatus::CHECKSUM_ERROR`](crate::show_control::ShowStatus::CHECKSUM_ERROR). An instrument does
-    /// not apply it ([`UniversalReader`] counts it, [`losses`](UniversalReader::losses)).
+    /// not apply it ([`UniversalReader`] counts it, [`dropped`](UniversalReader::dropped)).
     BadChecksum(BadChecksum),
     /// Universal (`7E` or `7F`) with a sub-ID this crate does not read: MIDI-CI (`0D`), an MSC
     /// command format or command the specification leaves undefined and the rest. A receiver that does not recognise the
@@ -572,11 +572,17 @@ const MAX_MESSAGE: usize = 528;
 const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 
 /// An instrument's edge for Universal System Exclusive: one Group's UMPs in,
-/// the messages addressed to the instrument out.
+/// the messages addressed to the instrument out. It has the shape of ump's assemblers:
+/// [`push`](Self::push) takes one UMP, [`dropped`](Self::dropped) counts the messages lost,
+/// [`lost_tail`](Self::lost_tail) and [`reset`](Self::reset) end the open ones.
 ///
 /// It owns its reassembly buffer, sized once, and allocates nothing after
 /// [`new`](Self::new). A message longer than it reads is dropped whole and
-/// counted ([`losses`](Self::losses)), as `Sysex7Assembler` does.
+/// counted ([`dropped`](Self::dropped)), as `Sysex7Assembler` does.
+///
+/// Unlike the assembler it has no `begin_block`: what [`push`](Self::push) returns is a
+/// [`Heard`] that holds its values and borrows nothing from the buffer, so each UMP is its
+/// own block and the reader starts it itself.
 #[derive(Debug)]
 pub struct UniversalReader {
     group: MidiGroup,
@@ -613,7 +619,7 @@ impl UniversalReader {
     /// Returns the Universal message that UMP completed, if it was addressed to
     /// this device or to all: a sendable [`Universal`] message, never a Machine
     /// Control Response or a truncated command. A message it cannot deliver is counted
-    /// ([`losses`](Self::losses)).
+    /// ([`dropped`](Self::dropped)).
     pub fn push(&mut self, ump: Ump) -> Option<Heard> {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
@@ -697,11 +703,18 @@ impl UniversalReader {
     /// ([`Universal`] holds only what an app sends), so it is refused by type rather than
     /// lost.
     #[must_use]
-    pub fn losses(&self) -> Losses {
+    pub fn dropped(&self) -> Losses {
         self.assembler.dropped() + self.undelivered
     }
 
-    /// Forgets an open message.
+    /// An upstream queue dropped UMPs after the ones just pushed: the open message is dropped,
+    /// counted, so a later UMP is not spliced onto it (`Sysex7Assembler::lost_tail`).
+    pub fn lost_tail(&mut self) {
+        self.assembler.lost_tail();
+    }
+
+    /// The consumer was reset: the open message is dropped, counted
+    /// (`Sysex7Assembler::reset`).
     pub fn reset(&mut self) {
         self.assembler.reset();
     }

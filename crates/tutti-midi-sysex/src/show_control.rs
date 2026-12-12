@@ -248,6 +248,7 @@ pub enum ShowCommandFormat {
 
 /// Why a cue field is not one (MSC section 3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ShowCueError {
     /// A field with no characters: a number, list or path that is sent has some.
     #[error("a cue number, list or path has at least one character")]
@@ -740,6 +741,7 @@ pub struct ShowControl {
 
 /// Why a [`ShowControl`] is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ShowControlError {
     /// The message is more than 128 bytes with `F0` and `F7` (section 2.1 note 2).
     #[error("a Show Control message is at most 128 bytes with F0 and F7, this one is {length}")]
