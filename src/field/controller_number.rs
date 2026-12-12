@@ -83,6 +83,8 @@ impl ControllerNumber {
     pub const SOFT_PEDAL: ControllerNumber = ControllerNumber(67);
     /// CC 68 — Legato Footswitch.
     pub const LEGATO: ControllerNumber = ControllerNumber(68);
+    /// CC 69 — Hold 2 (MIDI 1.0 Detailed Specification, Table III).
+    pub const HOLD_2: ControllerNumber = ControllerNumber(69);
 
     /// CC 84 — Portamento Control: the source key of the next note's glide.
     pub const PORTAMENTO_CONTROL: ControllerNumber = ControllerNumber(84);
@@ -205,6 +207,7 @@ mod tests {
         assert_eq!(ControllerNumber::SOSTENUTO.get(), 66);
         assert_eq!(ControllerNumber::SOFT_PEDAL.get(), 67);
         assert_eq!(ControllerNumber::LEGATO.get(), 68);
+        assert_eq!(ControllerNumber::HOLD_2.get(), 69);
         assert_eq!(ControllerNumber::PORTAMENTO_CONTROL.get(), 84);
         assert_eq!(ControllerNumber::VELOCITY_PREFIX.get(), 88);
 

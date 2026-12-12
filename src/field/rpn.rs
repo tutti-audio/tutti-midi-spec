@@ -68,11 +68,23 @@ impl Rpn {
     /// note number on the channel.
     pub const PER_NOTE_PITCH_BEND_SENSITIVITY: Self = registered(0, 7);
 
+    /// The RPN Null Function, bank and index both `0x7F`: the number that selects no
+    /// parameter, which a MIDI 2.0 Protocol translation does not carry (M2-104 Appendix
+    /// D.3.3).
+    pub const NULL: Self = Self::new(U7::new(0x7F).unwrap(), U7::new(0x7F).unwrap());
+
     /// The address of `bank` and `index`.
     #[inline]
     #[must_use]
     pub const fn new(bank: U7, index: U7) -> Self {
         Self { bank, index }
+    }
+
+    /// Whether this is the Null Function, [`NULL`](Self::NULL).
+    #[inline]
+    #[must_use]
+    pub const fn is_null(self) -> bool {
+        self.bank.get() == 0x7F && self.index.get() == 0x7F
     }
 
     /// The bank (the RPN MSB).
@@ -102,11 +114,23 @@ pub struct Nrpn {
 }
 
 impl Nrpn {
+    /// The NRPN Null Function, bank and index both `0x7F`: the number that selects no
+    /// parameter, which a MIDI 2.0 Protocol translation does not carry (M2-104 Appendix
+    /// D.3.3).
+    pub const NULL: Self = Self::new(U7::new(0x7F).unwrap(), U7::new(0x7F).unwrap());
+
     /// The address of `bank` and `index`.
     #[inline]
     #[must_use]
     pub const fn new(bank: U7, index: U7) -> Self {
         Self { bank, index }
+    }
+
+    /// Whether this is the Null Function, [`NULL`](Self::NULL).
+    #[inline]
+    #[must_use]
+    pub const fn is_null(self) -> bool {
+        self.bank.get() == 0x7F && self.index.get() == 0x7F
     }
 
     /// The bank (the NRPN MSB).
@@ -214,6 +238,25 @@ mod tests {
         for (rpn, bank, index) in table {
             assert_eq!((rpn.bank().get(), rpn.index().get()), (bank, index));
         }
+    }
+
+    /// Spec: m2-104/d.3.3
+    #[test]
+    fn the_null_function_is_seven_f_seven_f() {
+        assert_eq!(
+            (Rpn::NULL.bank().get(), Rpn::NULL.index().get()),
+            (0x7F, 0x7F)
+        );
+        assert_eq!(
+            (Nrpn::NULL.bank().get(), Nrpn::NULL.index().get()),
+            (0x7F, 0x7F)
+        );
+        assert!(Rpn::NULL.is_null() && Nrpn::NULL.is_null());
+        let u7 = |v| U7::new(v).unwrap();
+        assert!(!Rpn::new(u7(0x7F), u7(0x7E)).is_null());
+        assert!(!Rpn::new(u7(0x7E), u7(0x7F)).is_null());
+        assert!(!Nrpn::new(u7(0), u7(0x7F)).is_null());
+        assert!(!Rpn::PITCH_BEND_SENSITIVITY.is_null());
     }
 
     #[test]
