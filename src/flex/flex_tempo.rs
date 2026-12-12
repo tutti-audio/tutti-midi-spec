@@ -84,7 +84,7 @@ impl FlexTempo {
         // A field of `1..=u32::MAX`: the range `bpm` reads back as a tempo.
         (1.0..=f64::from(u32::MAX))
             .contains(&units)
-            .then(|| Self(units as u32))
+            .then_some(Self(units as u32))
     }
 
     /// The tempo the field declares, `None` for `0`: no valid tempo.
