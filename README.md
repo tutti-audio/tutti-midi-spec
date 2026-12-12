@@ -15,8 +15,13 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 
 ## Fuzzing
 
-`fuzz/` holds a `cargo fuzz` target for the decoder, in its own workspace: run
-`rustup run nightly cargo fuzz run decode` from the repository root.
+`fuzz/` holds the `cargo fuzz` targets, in their own workspace; run one with
+`rustup run nightly cargo fuzz run <target>` from the repository root:
+
+- `decode`: any 16 bytes decode without a panic, and what decodes survives an encode and a second decode.
+- `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `dropped` never decreases.
+- `midi1_parser`: arbitrary bytes through `Midi1Parser` never panic, and every message it yields reads back from its packet unchanged.
+- `split_stream`: arbitrary words are cut into the packets their message types give, in order, with no panic.
 
 ## Minimum Rust version
 

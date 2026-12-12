@@ -1,0 +1,33 @@
+#![no_main]
+//! Any stream of packets pushed through a `Sysex8Assembler` over a small buffer must not panic,
+//! what it completes is no longer than `max_payload`, and `dropped` never decreases.
+
+use libfuzzer_sys::fuzz_target;
+use tutti_ump::sysex::Sysex8Assembler;
+use tutti_ump::{Step, Ump};
+
+fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
+    let (room, max_payload, lanes, packets) = input;
+    let max_payload = usize::from(max_payload % 40);
+    let mut assembler = Sysex8Assembler::new(
+        vec![0u8; usize::from(room % 600)],
+        max_payload,
+        usize::from(lanes % 17),
+    );
+    let mut dropped = assembler.dropped().total();
+    for mut w in packets {
+        // Half the packets are Data 128 with a SysEx8 status, so the assembler is reached.
+        if w[3] & 1 == 1 {
+            w[0] = 0x5000_0000 | (w[0] & 0x0F0F_FFFF);
+        }
+        if let Step::Complete(message) = assembler.push(Ump(w)) {
+            assert!(message.payload.len() <= max_payload);
+        }
+        let now = assembler.dropped().total();
+        assert!(now >= dropped);
+        dropped = now;
+        if w[3] & 4 == 4 {
+            assembler.lost_tail();
+        }
+    }
+});

@@ -10,7 +10,7 @@ repository = "https://github.com/tutti-audio/tutti-ump"
 readme = "README.md"
 keywords = ["midi", "ump", "audio", "real-time", "no_std"]
 categories = ["multimedia::audio", "no-std"]
-exclude = [".github/", ".gitignore", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/", "benches/"]
+exclude = [".github/", ".gitignore", "deny.toml", "release-plz.toml", "rust-toolchain.toml", "fuzz/", "tests/", "benches/"]
 
 [lints.rustdoc]
 broken_intra_doc_links = "deny"

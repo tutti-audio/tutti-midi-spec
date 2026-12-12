@@ -1,0 +1,33 @@
+#![no_main]
+//! Any stream of packets pushed through a `MixedDataAssembler` over a small buffer must not
+//! panic, a set it completes is no longer than `max_data`, and `dropped` never decreases.
+
+use libfuzzer_sys::fuzz_target;
+use tutti_ump::mds::MixedDataAssembler;
+use tutti_ump::{Step, Ump};
+
+fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
+    let (room, max_data, lanes, packets) = input;
+    let max_data = usize::from(max_data);
+    let mut assembler = MixedDataAssembler::new(
+        vec![0u8; usize::from(room % 600)],
+        max_data,
+        usize::from(lanes % 17),
+    );
+    let mut dropped = assembler.dropped().total();
+    for mut w in packets {
+        // Half the packets are Data 128 with a Mixed Data Set status (8 or 9).
+        if w[3] & 1 == 1 {
+            w[0] = 0x5000_0000 | (w[0] & 0x0F0F_FFFF) | (8 + (w[3] >> 1 & 1)) << 20;
+        }
+        if let Step::Complete(set) = assembler.push(Ump(w)) {
+            assert!(set.data.len() <= max_data);
+        }
+        let now = assembler.dropped().total();
+        assert!(now >= dropped);
+        dropped = now;
+        if w[3] & 4 == 4 {
+            assembler.lost_tail();
+        }
+    }
+});

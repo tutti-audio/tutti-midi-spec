@@ -94,11 +94,41 @@ jobs:
         env:
           CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
 
+  # What the published crate holds: the files it names exist, and nothing of the development
+  # tree (tests, benches, fuzz, workflows, the CI configuration) goes with it.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: |
+          files=$(cargo package --list --locked)
+          for required in Cargo.toml README.md LICENSE-MIT LICENSE-APACHE src/lib.rs; do
+            echo "$files" | grep -qx "$required" || { echo "missing from the package: $required"; exit 1; }
+          done
+          if echo "$files" | grep -E '^(fuzz|tests|benches|\.github)/|^(deny\.toml|release-plz\.toml|rust-toolchain\.toml)$'; then
+            echo "development files in the package"; exit 1
+          fi
+      # Builds the packaged crate the way crates.io would. tutti-units and tutti-music are git
+      # dependencies until they are on crates.io, and `cargo package` resolves them there, so this
+      # step fails until they are: it is reported and does not fail the job.
+      - run: cargo package --locked
+        continue-on-error: true
+
+  # Licences, advisories, bans and sources of the dependency tree, from deny.toml.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
   # The one job a branch rule requires: it fails when any job above did not succeed.
   result:
     name: CI result
     if: always()
-    needs: [check, docsrs, msrv, min-versions, fuzz, big-endian]
+    needs: [check, docsrs, msrv, min-versions, fuzz, big-endian, package, deny]
     runs-on: ubuntu-latest
     steps:
       - run: |
@@ -108,3 +138,5 @@ jobs:
           test "${{ needs.min-versions.result }}" = success
           test "${{ needs.fuzz.result }}" = success
           test "${{ needs.big-endian.result }}" = success
+          test "${{ needs.package.result }}" = success
+          test "${{ needs.deny.result }}" = success

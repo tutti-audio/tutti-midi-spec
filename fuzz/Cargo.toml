@@ -18,6 +18,55 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "sysex7_assembler"
+path = "fuzz_targets/sysex7_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sysex8_assembler"
+path = "fuzz_targets/sysex8_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mixed_data_assembler"
+path = "fuzz_targets/mixed_data_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "flex_text_assembler"
+path = "fuzz_targets/flex_text_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream_text_assembler"
+path = "fuzz_targets/stream_text_assembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "midi1_parser"
+path = "fuzz_targets/midi1_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "split_stream"
+path = "fuzz_targets/split_stream.rs"
+test = false
+doc = false
+bench = false
+
 # Its own workspace, apart from the crate: `cargo fuzz` builds it with the
 # sanitizer flags on a nightly toolchain, which the pinned stable does not take.
 # Run it as `rustup run nightly cargo fuzz run decode` from the repository root.
