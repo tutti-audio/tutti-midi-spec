@@ -18,7 +18,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::stream::{
     BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Port, OsFunctionBlock, Stream, StreamConfig, UiHint, read_function_block, read_protocol,
+    Midi1Port, Stream, StreamConfig, UiHint,
 };
 use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{
@@ -741,26 +741,53 @@ fn a_constructed_message_encodes_no_reserved_value() {
     }
 }
 
-/// What an operating system reports reads as the decoder reads the wire: a
-/// Function Block the OS holds as numbers reads as the Function Block Info the
-/// same numbers decode to as words, so a reserved raw is kept and a value in
-/// range is never reserved; a number wider than its field is reserved and
-/// stays its raw.
+/// The numbers a host outside the wire holds of a Function Block (an operating
+/// system's record, say), read through `Field::from_raw`.
+#[derive(Clone, Copy, Debug)]
+struct RawBlock {
+    active: bool,
+    id: u8,
+    direction: u8,
+    midi1: u8,
+    first_group: u8,
+    groups_spanned: u8,
+    midi_ci_version: u8,
+}
+
+impl RawBlock {
+    fn info(self) -> FunctionBlockInfo {
+        FunctionBlockInfo {
+            active: self.active,
+            id: Field::from_raw(self.id),
+            direction: Field::from_raw(self.direction),
+            ui_hint: UiHint::Sender,
+            midi1: Field::from_raw(self.midi1),
+            first_group: Field::from_raw(self.first_group),
+            groups_spanned: Field::from_raw(self.groups_spanned),
+            midi_ci_version: (self.midi_ci_version != 0)
+                .then(|| Field::from_raw(self.midi_ci_version)),
+            max_sysex8_streams: Sysex8StreamCount::new(9),
+        }
+    }
+}
+
+/// A raw read from outside a packet reads as the decoder reads the wire: a
+/// Function Block held as numbers is the Function Block Info the same numbers
+/// decode to as words, so a reserved raw is kept and a value in range is never
+/// reserved; a number wider than its field is reserved and stays its raw.
 #[test]
-fn an_os_value_reads_as_the_decoder_reads_the_wire() {
+fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     for direction in 0..4u8 {
         for midi1 in 0..4u8 {
             for id in [0u8, 31, 32, 127] {
-                let block = OsFunctionBlock {
+                let block = RawBlock {
                     active: true,
                     id,
                     direction,
-                    ui_hint: UiHint::Sender,
                     midi1,
                     first_group: 16,
                     groups_spanned: 0,
-                    midi_ci_version: CiVersion::new(7),
-                    max_sysex8_streams: Sysex8StreamCount::new(9),
+                    midi_ci_version: 7,
                 };
                 let words = [
                     0xF011_8000
@@ -776,24 +803,22 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
                 else {
                     panic!("{words:08x?}");
                 };
-                assert_eq!(read_function_block(block), decoded, "{block:?}");
+                assert_eq!(block.info(), decoded, "{block:?}");
             }
         }
     }
-    let read = |edit: fn(&mut OsFunctionBlock)| {
-        let mut block = OsFunctionBlock {
+    let read = |edit: fn(&mut RawBlock)| {
+        let mut block = RawBlock {
             active: true,
             id: 3,
             direction: 3,
-            ui_hint: UiHint::Both,
             midi1: 0,
             first_group: 4,
             groups_spanned: 2,
-            midi_ci_version: None,
-            max_sysex8_streams: Sysex8StreamCount::new(0),
+            midi_ci_version: 0,
         };
         edit(&mut block);
-        read_function_block(block)
+        block.info()
     };
     let defined = read(|_| {});
     assert_eq!(defined.id, Field::Value(FunctionBlockId::new(3).unwrap()));
@@ -816,7 +841,7 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     );
     assert_eq!(defined.midi_ci_version, None);
     assert_eq!(
-        read(|b| b.midi_ci_version = CiVersion::new(0x1F)).midi_ci_version,
+        read(|b| b.midi_ci_version = 0x1F).midi_ci_version,
         Some(Field::Value(CiVersion::new(0x1F).unwrap()))
     );
     // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
@@ -863,11 +888,11 @@ fn an_os_value_reads_as_the_decoder_reads_the_wire() {
     );
     for raw in 0..=u8::MAX {
         assert_eq!(
-            matches!(read_protocol(raw), Field::Reserved(_)),
+            matches!(Field::<Protocol>::from_raw(raw), Field::Reserved(_)),
             !matches!(raw, 1 | 2),
             "{raw}"
         );
     }
-    assert_eq!(read_protocol(1), Protocol::Midi1.into());
-    assert!(matches!(read_protocol(0), Field::Reserved(r) if r.get() == 0));
+    assert_eq!(Field::<Protocol>::from_raw(1), Protocol::Midi1.into());
+    assert!(matches!(Field::<Protocol>::from_raw(0), Field::Reserved(r) if r.get() == 0));
 }

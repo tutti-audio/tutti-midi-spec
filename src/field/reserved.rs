@@ -4,13 +4,9 @@
 /// of 2 or 3, a key letter of 8 to 15, a Function Block direction of 0, a
 /// controller number Appendix A leaves open, and so on.
 ///
-/// Only the decoder builds one, and the readers of what an operating system
-/// reports ([`read_function_block`](crate::stream::read_function_block),
-/// [`read_protocol`](crate::stream::read_protocol)), which read it as the decoder does
-/// a Function Block Info or a Stream Configuration word. A caller names a
-/// reserved value (M2-104 §2.1.3) only by reading one, with the decoder,
-/// [`read_function_block`](crate::stream::read_function_block) or
-/// [`read_protocol`](crate::stream::read_protocol): every message a caller constructs
+/// Only the decoder and [`Field::from_raw`] build one. A caller names a
+/// reserved value (M2-104 §2.1.3) only by reading one, with the decoder or
+/// [`Field::from_raw`]: every message a caller constructs
 /// otherwise encodes a defined value. A message read from the wire keeps its reserved value and
 /// re-encodes exactly, so a forwarder passes a later revision's message on
 /// unchanged.
@@ -38,8 +34,7 @@ impl Reserved {
 }
 
 /// A field a table bounds, as read from the wire: a value in range, or the
-/// [`Reserved`] raw outside it. Only the decoder and the readers of an operating
-/// system's report ([`read_function_block`](crate::stream::read_function_block)) build the
+/// [`Reserved`] raw outside it. Only the decoder and [`Field::from_raw`] build the
 /// second, so a caller names a reserved raw only by reading one, and a message a
 /// receiver read re-encodes exactly.
 ///
@@ -92,9 +87,19 @@ impl<T: Copy> Field<T> {
 }
 
 impl<T: Copy + TryFrom<u8>> Field<T> {
-    /// The field a byte reads as: the value when it is in range, else the
-    /// reserved raw as read.
-    pub(crate) fn from_raw(raw: u8) -> Self {
+    /// The field of a raw read from somewhere other than a packet (a number an
+    /// operating system holds, say): the value when it is in range, else the
+    /// [`Reserved`] raw as read. A raw the table does not define is kept as
+    /// [`Reserved`], never refused, so it writes back unchanged.
+    ///
+    /// ```
+    /// use tutti_ump::{Field, Protocol};
+    ///
+    /// assert_eq!(Field::<Protocol>::from_raw(2), Field::Value(Protocol::Midi2));
+    /// assert!(matches!(Field::<Protocol>::from_raw(0), Field::Reserved(r) if r.get() == 0));
+    /// ```
+    #[must_use]
+    pub fn from_raw(raw: u8) -> Self {
         match T::try_from(raw) {
             Ok(value) => Self::Value(value),
             Err(_) => Self::Reserved(Reserved::wire(raw)),
