@@ -20,6 +20,13 @@ use crate::{Field, Form};
 /// is still answered. A packet may end inside a multi-byte character: the
 /// reader joins the bytes before it decodes them. Nothing is allocated.
 ///
+/// `W` is at least 1: a text cut into packets of no bytes would never end, so
+/// `text_packets::<0>` does not build.
+///
+/// ```compile_fail
+/// let _ = tutti_ump::stream::text_packets::<0>(b"hello");
+/// ```
+///
 /// ```
 /// use tutti_ump::{Form};
 /// use tutti_ump::stream::{text_packets};
@@ -32,6 +39,7 @@ use crate::{Field, Form};
 /// ```
 #[must_use]
 pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
+    const { assert!(W > 0) };
     TextPackets {
         rest: bytes,
         started: false,
@@ -50,6 +58,7 @@ impl<'a, const W: usize> TextPackets<'a, W> {
     /// The packets of `rest`, which is what is left of a text once `started`
     /// says whether its first packet is out.
     pub(crate) const fn resume(rest: &'a [u8], started: bool) -> Self {
+        const { assert!(W > 0) };
         Self { rest, started }
     }
 }
