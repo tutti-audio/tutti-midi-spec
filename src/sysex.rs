@@ -18,7 +18,7 @@ mod sysex8;
 pub use packet::SysexPacketError;
 pub use packet::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 pub use sysex7::{
-    SYSEX7_MAX_PAYLOAD, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part,
-    Sysex7Payload, Sysex7Ref, first_non_seven_bit,
+    Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part, Sysex7Payload,
+    Sysex7Ref, first_non_seven_bit,
 };
 pub use sysex8::{Sysex8Assembler, Sysex8Message, Sysex8Packets};
