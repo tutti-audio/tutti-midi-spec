@@ -3,4 +3,4 @@
 //! packets and [`MixedDataAssembler`] to read one back.
 
 pub use crate::mds_chunk::{MdsChunkSize, MdsChunkUmps, MdsIdentity, MixedDataHeader};
-pub use crate::mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet, MixedDataStep};
+pub use crate::mixed_data::{MixedDataAssembler, MixedDataPackets, MixedDataSet};

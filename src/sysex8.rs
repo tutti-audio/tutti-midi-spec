@@ -5,11 +5,12 @@
 use core::cell::Cell;
 use core::iter::FusedIterator;
 
-use crate::lanes::{Entry, LanePool};
+use crate::lanes::{Entry, LanePool, Step};
 use crate::{
     Data128, Form, Message, MessageType, MidiGroup, Sysex8Packet, Sysex8StreamCount,
     Sysex8StreamId, Ump,
 };
+use tutti_units::Losses;
 
 /// The data bytes one packet carries after the Stream ID: 13 of the 14 bytes
 /// `# of bytes` counts.
@@ -351,19 +352,6 @@ impl Drop for Sysex8Packets<'_> {
 impl ExactSizeIterator for Sysex8Packets<'_> {}
 impl FusedIterator for Sysex8Packets<'_> {}
 
-/// What one UMP did to a [`Sysex8Assembler`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sysex8Step<'a> {
-    /// Not a System Exclusive 8 UMP: for the caller to read as usual.
-    NotSysex8,
-    /// A System Exclusive 8 UMP, taken in with no message to hand on yet: a
-    /// part of one, a part of one that was dropped (and counted), or a UMP
-    /// that is not a well-formed packet.
-    Held,
-    /// A message completed.
-    Complete(Sysex8Message<'a>),
-}
-
 #[derive(Clone, Copy, Debug)]
 enum Run {
     /// A message being collected: `len` bytes so far in the entry's lane.
@@ -384,7 +372,7 @@ impl Run {
 ///
 /// A consumer feeds every UMP of its stream to [`push`](Self::push). The
 /// assembler reads the System Exclusive 8 packets and answers
-/// [`Sysex8Step::NotSysex8`] to the rest (a Mixed Data Set UMP included). A
+/// [`Step::Unrelated`] to the rest (a Mixed Data Set UMP included). A
 /// completed message borrows the assembler until the next `push`.
 ///
 /// # Rules (section 7.8 and 7.8.1)
@@ -403,7 +391,7 @@ impl Run {
 ///   7.8.1): the open message is dropped, counted. An `End` whose `# of
 ///   bytes` is 1 is a normal one with no data.
 /// - **A packet whose `# of bytes` is 0, or 0xF outside an `End`,** is not a
-///   packet (section 7.8): it is [`Sysex8Step::Held`] and has no other
+///   packet (section 7.8): it is [`Step::Held`] and has no other
 ///   effect.
 /// - **Over capacity the whole message is dropped,** never cut: more than
 ///   `max_payload` bytes, or no free lane. Its remaining packets are skipped
@@ -415,13 +403,13 @@ impl Run {
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Sysex8Assembler, Sysex8StreamIds, Sysex8Step};
+/// use tutti_ump::{MidiGroup, Sysex8Assembler, Sysex8StreamIds, Step};
 ///
 /// let ids = Sysex8StreamIds::undiscovered();
 /// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1);
 /// let mut done = 0;
 /// for ump in ids.open().unwrap().packets(MidiGroup::new(0).unwrap(), &[0x80; 40]) {
-///     if let Sysex8Step::Complete(whole) = assembler.push(ump) {
+///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!((whole.stream_id.get(), whole.payload), (0, &[0x80; 40][..]));
 ///         done += 1;
 ///     }
@@ -459,39 +447,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     /// Messages dropped whole since this assembler was made: over capacity,
     /// interrupted by a new `Start` or `Complete` on their stream, aborted
     /// (section 7.8.1), packets with no `Start`, cut by
-    /// [`lost_tail`](Self::lost_tail), open at a [`reset`](Self::reset), or
-    /// found no lane.
+    /// [`lost_tail`](Self::lost_tail), or found no lane.
     #[must_use]
-    pub fn dropped(&self) -> u64 {
+    pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
-    /// An upstream queue dropped UMPs after the ones just pushed: drop every
-    /// open message, counted.
+    /// An upstream queue dropped UMPs after the ones just pushed, or the
+    /// consumer was reset: drop every open message, counted.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
 
-    /// The consumer was reset: drop the open messages (counted).
-    pub fn reset(&mut self) {
-        self.lost_tail();
-    }
-
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> Sysex8Step<'_> {
+    pub fn push(&mut self, ump: Ump) -> Step<Sysex8Message<'_>> {
         match ump.decode() {
             Ok(Message::Data128(group, Data128::Sysex8(p))) => self.packet(group, &p),
             Ok(Message::Data128(group, Data128::Sysex8Abort { stream_id })) => {
                 self.close(group, stream_id);
-                Sysex8Step::Held
+                Step::Held
             }
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
             Err(_)
                 if ump.message_type() == MessageType::Data128 && (ump.0[0] >> 20) & 0xF <= 0x3 =>
             {
-                Sysex8Step::Held
+                Step::Held
             }
-            _ => Sysex8Step::NotSysex8,
+            _ => Step::Unrelated,
         }
     }
 
@@ -511,7 +493,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         }
     }
 
-    fn packet(&mut self, group: MidiGroup, p: &Sysex8Packet) -> Sysex8Step<'_> {
+    fn packet(&mut self, group: MidiGroup, p: &Sysex8Packet) -> Step<Sysex8Message<'_>> {
         let stream_id = p.stream_id();
         let bytes = p.bytes();
         match p.status() {
@@ -519,10 +501,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 self.close(group, stream_id);
                 if bytes.len() > self.pool.lane_len() {
                     self.pool.count_drop();
-                    return Sysex8Step::Held;
+                    return Step::Held;
                 }
                 self.single[..bytes.len()].copy_from_slice(bytes);
-                Sysex8Step::Complete(Sysex8Message {
+                Step::Complete(Sysex8Message {
                     group,
                     stream_id,
                     payload: &self.single[..bytes.len()],
@@ -535,11 +517,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 }
                 let Some(i) = i.or_else(|| self.pool.free()) else {
                     self.pool.count_drop();
-                    return Sysex8Step::Held;
+                    return Step::Held;
                 };
                 self.set(i, group, stream_id, Run::Assembling { len: 0 });
                 self.extend(i, group, stream_id, 0, bytes);
-                Sysex8Step::Held
+                Step::Held
             }
             Form::Continue => {
                 match self.find(group, stream_id) {
@@ -554,12 +536,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                     }
                     None => self.orphan(group, stream_id),
                 }
-                Sysex8Step::Held
+                Step::Held
             }
             Form::End => {
                 let Some(i) = self.find(group, stream_id) else {
                     self.pool.count_drop();
-                    return Sysex8Step::Held;
+                    return Step::Held;
                 };
                 match self.pool.slot(i) {
                     Some(Entry {
@@ -573,10 +555,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                         }) = self.pool.slot(i)
                         else {
                             self.pool.clear(i);
-                            return Sysex8Step::Held;
+                            return Step::Held;
                         };
                         self.pool.clear(i);
-                        Sysex8Step::Complete(Sysex8Message {
+                        Step::Complete(Sysex8Message {
                             group,
                             stream_id,
                             payload: &self.pool.lane(i)[..len],
@@ -584,7 +566,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                     }
                     _ => {
                         self.pool.clear(i);
-                        Sysex8Step::Held
+                        Step::Held
                     }
                 }
             }

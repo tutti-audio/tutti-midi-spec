@@ -3,13 +3,13 @@
 //! its End), checked against packets built from the spec's fields, not only
 //! against the writer.
 
-use tutti_ump::flex::{
-    FlexTextAssembler, FlexTextKind, FlexTextStep, PlainTextKind, flex_text_packets,
-};
+use tutti_ump::Step;
+use tutti_ump::flex::{FlexTextAssembler, FlexTextKind, PlainTextKind, flex_text_packets};
 use tutti_ump::{
     BoundedText, Flex, FlexAddress, FlexTempo, Form, JrTicks, Message, MidiGroup, System, Ump,
     Utility,
 };
+use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 
@@ -36,7 +36,7 @@ fn assembler(lanes: usize) -> FlexTextAssembler<Vec<u8>> {
 /// The text a push completes, if it does.
 fn text(a: &mut FlexTextAssembler<Vec<u8>>, ump: Ump) -> Option<String> {
     match a.push(ump) {
-        FlexTextStep::Done(t) => Some(t.text.to_owned()),
+        Step::Complete(t) => Some(t.text.to_owned()),
         _ => None,
     }
 }
@@ -58,7 +58,7 @@ fn a_written_text_reads_back_whole() {
         let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
-    assert_eq!((a.dropped(), a.invalid()), (0, 0));
+    assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
 }
 
 /// The message carries its Group, address and kind.
@@ -75,7 +75,7 @@ fn a_message_names_where_it_came_from() {
             bytes: *b"Bach\0\0\0\0\0\0\0\0",
         },
     ));
-    let FlexTextStep::Done(t) = a.push(ump) else {
+    let Step::Complete(t) = a.push(ump) else {
         panic!("not done")
     };
     assert_eq!(
@@ -97,7 +97,7 @@ fn an_all_zero_complete_packet_is_an_empty_text() {
         text(&mut a, packet(G0, LYRICS, Form::Complete, b"")),
         Some(String::new())
     );
-    assert_eq!(a.invalid(), 0);
+    assert_eq!(a.invalid(), Losses::ZERO);
 }
 
 /// 7.5.9: zero may occur only in an End or Complete packet; the text of a
@@ -115,7 +115,11 @@ fn a_zero_in_a_start_or_continue_refuses_the_message() {
         umps.push(packet(G0, LYRICS, bad_form, b"abcdef"));
         umps.push(packet(G0, LYRICS, Form::End, b"tail"));
         assert_eq!(feed(&mut a, umps), Vec::<String>::new(), "{bad_form:?}");
-        assert_eq!((a.invalid(), a.dropped()), (1, 0), "{bad_form:?}");
+        assert_eq!(
+            (a.invalid(), a.dropped()),
+            (Losses::lost(1), Losses::ZERO),
+            "{bad_form:?}"
+        );
         let ok = packet(G0, LYRICS, Form::Complete, b"fine");
         assert_eq!(text(&mut a, ok).as_deref(), Some("fine"));
     }
@@ -151,7 +155,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     ));
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
-    assert_eq!((a.invalid(), a.dropped()), (2, 0));
+    assert_eq!((a.invalid(), a.dropped()), (Losses::lost(2), Losses::ZERO));
 }
 
 /// 7.5.9: UTF-8 without a Byte Order Mark. A text that is not UTF-8, a
@@ -171,7 +175,7 @@ fn text_must_be_utf8_without_a_bom() {
             "{bad:?}"
         );
     }
-    assert_eq!(a.invalid(), 3);
+    assert_eq!(a.invalid(), Losses::lost(3));
     // A character split over the join is valid.
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijk\xC3");
     let end = packet(G0, LYRICS, Form::End, b"\xA9z");
@@ -192,7 +196,7 @@ fn real_time_and_jr_clock_do_not_interrupt() {
     let jr = Ump::from(Message::Utility(Utility::JrClock(JrTicks::new(7))));
     let end = packet(G0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, clock, jr, end]), ["abcdefghijklmn"]);
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// 7.5.2: anything else of the Group ends the open message, once, counted;
@@ -211,7 +215,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         let got = feed(&mut a, [start, other, end]);
         // Only the interrupting Complete text can be delivered.
         assert!(got.is_empty() || got == ["x"], "{got:?}");
-        assert_eq!(a.dropped(), 1, "{other:?}");
+        assert_eq!(a.dropped(), Losses::lost(1), "{other:?}");
     }
     let mut a = assembler(1);
     let g1 = MidiGroup::new(1).unwrap();
@@ -229,7 +233,7 @@ fn a_packet_of_another_kind_is_not_spliced_on() {
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
     let end = packet(G0, FlexTextKind::Ruby, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// Two Groups assemble at once when there are lanes for them; with one lane a
@@ -254,7 +258,7 @@ fn groups_assemble_apart_up_to_the_lanes() {
     );
     let mut a = assembler(1);
     assert_eq!(feed(&mut a, [x[0], y[0], x[1], y[1]]), ["aaaaaaaaaaaa1"]);
-    assert_eq!((a.dropped(), a.invalid()), (1, 0));
+    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
 }
 
 /// A text past `max_text` is dropped whole, counted once, skipped to its End;
@@ -267,23 +271,23 @@ fn a_text_over_capacity_is_dropped_whole() {
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
-        if let FlexTextStep::Done(t) = a.push(u) {
+        if let Step::Complete(t) = a.push(u) {
             got.push(t.text.to_owned());
         }
     }
     assert!(got.is_empty());
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     let exact = "y".repeat(24);
     let text = BoundedText::try_from(&*exact).unwrap();
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
-        if let FlexTextStep::Done(t) = a.push(u) {
+        if let Step::Complete(t) = a.push(u) {
             got.push(t.text.to_owned());
         }
     }
     assert_eq!(got, [exact]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// A Continue or End with no open message is skipped and costs nothing; a
@@ -293,11 +297,11 @@ fn orphans_are_skipped_and_other_umps_pass() {
     let mut a = assembler(1);
     for form in [Form::Continue, Form::End] {
         let step = a.push(packet(G0, LYRICS, form, b"abcdefghijkl"));
-        assert_eq!(step, FlexTextStep::Held);
+        assert_eq!(step, Step::Held);
     }
-    assert_eq!((a.dropped(), a.invalid()), (0, 0));
+    assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
     let tempo = Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(1))));
-    assert_eq!(a.push(tempo), FlexTextStep::NotText);
+    assert_eq!(a.push(tempo), Step::Unrelated);
 }
 
 /// An upstream gap and a reset drop the open message, once each, so the rest
@@ -307,9 +311,9 @@ fn a_gap_or_reset_drops_the_open_message() {
     let mut a = assembler(1);
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.lost_tail();
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     assert_eq!(text(&mut a, packet(G0, LYRICS, Form::End, b"mn")), None);
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
-    a.reset();
-    assert_eq!(a.dropped(), 2);
+    a.lost_tail();
+    assert_eq!(a.dropped(), Losses::lost(2));
 }

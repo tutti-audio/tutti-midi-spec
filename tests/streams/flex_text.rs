@@ -2,11 +2,11 @@
 //! else Start, Continue, End, the last padded with zeros), and what each
 //! entry point holds a message to.
 
+use tutti_ump::Step;
 use tutti_ump::flex::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, FlexTextStep,
-    Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody, SyllableEnd,
-    flex_clip_name_packets, flex_lyric_packets, flex_project_name_packets,
-    flex_recording_date_packets, flex_text_packets,
+    Entry, EntryError, FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, Iso8601Date, LyricKind,
+    PlainTextKind, Syllable, SyllableBody, SyllableEnd, flex_clip_name_packets, flex_lyric_packets,
+    flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
 };
 use tutti_ump::{
     BoundedText, BoundedTextError, Flex, FlexAddress, Form, Message, MidiChannel, MidiGroup, Ump,
@@ -387,7 +387,7 @@ fn a_recording_date_keeps_its_text() {
     let mut assembler = FlexTextAssembler::new(vec![0; 64], 64, 1);
     let mut read = None;
     for ump in flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date) {
-        if let FlexTextStep::Done(t) = assembler.push(ump) {
+        if let Step::Complete(t) = assembler.push(ump) {
             read = Some(t.text.to_owned());
         }
     }

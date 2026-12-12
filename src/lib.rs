@@ -152,6 +152,7 @@ pub use group_channel_index::GroupChannelIndex;
 pub use held_controllers::HeldControllers;
 pub use held_keys::{Held, KeyBitset};
 pub use jr_ticks::JrTicks;
+pub use lanes::Step;
 pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 #[cfg(feature = "serde")]
 pub use message::SysexPacketError;
@@ -182,11 +183,9 @@ pub use reserved::{Field, Reserved};
 pub use rpn::{Nrpn, RegisteredData, Rpn};
 pub use sysex::{
     SYSEX7_MAX_PAYLOAD, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part,
-    Sysex7Payload, Sysex7Ref, SysexStep,
+    Sysex7Payload, Sysex7Ref,
 };
-pub use sysex8::{
-    Sysex8Assembler, Sysex8Message, Sysex8Packets, Sysex8Step, Sysex8Stream, Sysex8StreamIds,
-};
+pub use sysex8::{Sysex8Assembler, Sysex8Message, Sysex8Packets, Sysex8Stream, Sysex8StreamIds};
 pub use sysex8_id::{Sysex8StreamCount, Sysex8StreamId};
-pub use text::{StreamTextAssembler, TextPackets, text_packets};
+pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
 pub use ump::{MessageType, NoteKey, NoteKeyEvent, Ump, split_stream};

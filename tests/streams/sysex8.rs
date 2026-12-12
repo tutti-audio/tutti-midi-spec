@@ -4,9 +4,10 @@
 //! spec's fields as well as against the writer.
 
 use tutti_ump::{
-    Data128, Form, Message, MidiChannel, MidiGroup, Sysex7Packet, Sysex8Assembler, Sysex8Step,
+    Data128, Form, Message, MidiChannel, MidiGroup, Step, Sysex7Packet, Sysex8Assembler,
     Sysex8StreamCount, Sysex8StreamIds, Ump, Voice1,
 };
+use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 
@@ -62,7 +63,7 @@ fn feed(
 ) -> Vec<(u8, u8, Vec<u8>)> {
     umps.into_iter()
         .filter_map(|u| match a.push(u) {
-            Sysex8Step::Complete(m) => Some((m.group.get(), m.stream_id.get(), m.payload.to_vec())),
+            Step::Complete(m) => Some((m.group.get(), m.stream_id.get(), m.payload.to_vec())),
             _ => None,
         })
         .collect()
@@ -126,7 +127,7 @@ fn a_written_message_reads_back_whole() {
             "{len}"
         );
     }
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// Section 7.8: Start and Continue with fewer than 14 bytes are not a message
@@ -155,7 +156,7 @@ fn an_end_of_one_byte_closes_a_valid_message() {
     let mut a = assembler(1);
     let done = feed(&mut a, [pkt(START, 0, &[9; 13]), raw(0, END, 1, 0, &[])]);
     assert_eq!(done, [(0, 0, vec![9; 13])]);
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// Section 7.8.1: an End with `# of bytes` 0xF aborts the stream's message:
@@ -173,11 +174,11 @@ fn an_end_of_fifteen_aborts_the_message_and_counts_it() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     assert_eq!(feed(&mut a, [pkt(COMPLETE, 4, &[7])]), [(0, 4, vec![7])]);
     // An abort of a stream with nothing open has nothing to drop.
     feed(&mut a, [raw(0, END, 0xF, 4, &[])]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// Section 7.8: `# of bytes` is 1 to 14 (the Stream ID is mandatory), 0xF only
@@ -191,7 +192,7 @@ fn a_packet_with_an_invalid_byte_count_is_ignored() {
     umps.push(raw(0, COMPLETE, 0, 0, &[]));
     umps.push(pkt(END, 0, &[2]));
     assert_eq!(feed(&mut a, umps), [(0, 0, vec![1, 2])]);
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// Section 7.8, Stream id: streams of one Group interleave, each its own
@@ -223,7 +224,7 @@ fn streams_and_groups_are_independent() {
             (0, 1, vec![10, 11, 12])
         ]
     );
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// Section 7.8.1, note: SysEx8 may be interspersed with other UMPs, unlike
@@ -250,12 +251,12 @@ fn other_messages_inside_a_message_end_nothing() {
     let mut done = Vec::new();
     for ump in [pkt(START, 0, &[1]), note, sx7, mds, pkt(END, 0, &[2])] {
         match a.push(ump) {
-            Sysex8Step::Complete(m) => done.push(m.payload.to_vec()),
-            Sysex8Step::NotSysex8 | Sysex8Step::Held => {}
+            Step::Complete(m) => done.push(m.payload.to_vec()),
+            Step::Unrelated | Step::Held => {}
         }
     }
     assert_eq!(done, [vec![1, 2]]);
-    assert_eq!(a.dropped(), 0);
+    assert_eq!(a.dropped(), Losses::ZERO);
 }
 
 /// Section 7.8: a message is a Complete, or a Start through an End. A Start
@@ -268,7 +269,7 @@ fn a_start_inside_a_message_drops_it() {
         [pkt(START, 0, &[1]), pkt(START, 0, &[2]), pkt(END, 0, &[3])],
     );
     assert_eq!(done, [(0, 0, vec![2, 3])]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// A Complete inside an open message on its stream drops the open one,
@@ -278,10 +279,10 @@ fn a_complete_inside_a_message_drops_it() {
     let mut a = assembler(1);
     let done = feed(&mut a, [pkt(START, 0, &[1]), pkt(COMPLETE, 0, &[2])]);
     assert_eq!(done, [(0, 0, vec![2])]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     // And nothing is left open: an End now is an orphan.
     assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
-    assert_eq!(a.dropped(), 2);
+    assert_eq!(a.dropped(), Losses::lost(2));
 }
 
 /// Section 7.8, Stream id: a packet belongs to the open message of its own
@@ -302,7 +303,7 @@ fn a_packet_joins_only_the_message_of_its_stream_id() {
         ],
     );
     assert_eq!(done, [(0, 3, vec![1, 2])]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// Section 7.8: a message begins with a Start. A Continue or End with none
@@ -319,9 +320,9 @@ fn packets_with_no_start_are_dropped_and_counted_once() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     assert!(feed(&mut a, [pkt(END, 0, &[4])]).is_empty());
-    assert_eq!(a.dropped(), 2);
+    assert_eq!(a.dropped(), Losses::lost(2));
     assert_eq!(feed(&mut a, [pkt(COMPLETE, 0, &[5])]), [(0, 0, vec![5])]);
 }
 
@@ -333,7 +334,7 @@ fn an_over_long_message_is_dropped_whole_and_counted_once() {
     let data = payload(21);
     let (group, id, data) = (G0, 0, &data);
     assert!(feed_any(&mut a, written(id, group, data)).is_empty());
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
     // The limit itself fits.
     let fits = payload(20);
     let (group, id, data) = (G0, 0, &fits);
@@ -341,7 +342,7 @@ fn an_over_long_message_is_dropped_whole_and_counted_once() {
         feed_any(&mut a, written(id, group, data)),
         std::slice::from_ref(&fits)
     );
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 fn feed_any(a: &mut Sysex8Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Vec<u8>> {
@@ -358,7 +359,7 @@ fn a_start_with_no_free_lane_is_dropped_and_counted() {
         [pkt(START, 0, &[1]), pkt(START, 1, &[9]), pkt(END, 0, &[2])],
     );
     assert_eq!(done, [(0, 0, vec![1, 2])]);
-    assert_eq!(a.dropped(), 1);
+    assert_eq!(a.dropped(), Losses::lost(1));
 }
 
 /// A message open at `lost_tail` or `reset` is dropped, counted; nothing is
@@ -368,23 +369,23 @@ fn lost_tail_and_reset_drop_open_messages() {
     let mut a = assembler(2);
     feed(&mut a, [pkt(START, 0, &[1]), pkt(START, 1, &[2])]);
     a.lost_tail();
-    assert_eq!(a.dropped(), 2);
+    assert_eq!(a.dropped(), Losses::lost(2));
     assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
     feed(&mut a, [pkt(START, 0, &[1])]);
-    a.reset();
-    assert_eq!(a.dropped(), 4);
+    a.lost_tail();
+    assert_eq!(a.dropped(), Losses::lost(4));
 }
 
 /// UMPs that are not SysEx8 are for the caller; a SysEx8 packet is not.
 #[test]
 fn only_sysex8_packets_are_taken() {
     let mut a = assembler(1);
-    assert_eq!(a.push(Ump([0x0000_0000; 4])), Sysex8Step::NotSysex8);
+    assert_eq!(a.push(Ump([0x0000_0000; 4])), Step::Unrelated);
     assert_eq!(
         a.push(Ump([0x5081_0010, 1, 0x0041_0000, 0])),
-        Sysex8Step::NotSysex8
+        Step::Unrelated
     );
-    assert_eq!(a.push(pkt(START, 0, &[1])), Sysex8Step::Held);
+    assert_eq!(a.push(pkt(START, 0, &[1])), Step::Held);
     // Round trips through `Message` agree with the raw builder.
     let Ok(Message::Data128(_, Data128::Sysex8(p))) = pkt(START, 0, &[1]).decode() else {
         unreachable!()

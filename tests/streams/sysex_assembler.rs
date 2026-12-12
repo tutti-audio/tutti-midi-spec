@@ -6,7 +6,8 @@
 
 use crate::support::payload;
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::{Form, Message, MidiGroup, Sysex7Assembler, Sysex7Packet, SysexStep, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Step, Sysex7Assembler, Sysex7Packet, Ump};
+use tutti_units::Losses;
 
 /// The plugin layer's sizes: a longest message of 64 KiB of payload and two
 /// delimiters, and a block of 256 packets.
@@ -69,7 +70,7 @@ fn framed(payload: &[u8]) -> Vec<u8> {
 fn feed(asm: &mut Sysex7Assembler<Vec<u8>>, events: &[Ump]) -> Vec<Vec<u8>> {
     let mut done = Vec::new();
     for e in events {
-        if let SysexStep::Complete(r) = asm.push(*e) {
+        if let Step::Complete(r) = asm.push(*e) {
             done.push(asm.message(r).bytes().to_vec());
         }
     }
@@ -86,7 +87,7 @@ fn a_multi_packet_message_completes_on_its_end() {
     assert!(pkts.len() > 2, "START, CONTINUE…, END");
     let done = feed(&mut asm, &pkts);
     assert_eq!(done, vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **A message spans a block boundary**: an open run survives
@@ -104,7 +105,7 @@ fn an_open_run_carries_across_blocks() {
     assert!(feed(&mut asm, first).is_empty());
     asm.begin_block();
     assert_eq!(feed(&mut asm, rest), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **A message past capacity is dropped whole and counted once**; the
@@ -114,13 +115,13 @@ fn a_message_past_capacity_is_dropped_whole_and_counted() {
     let mut asm = Sysex7Assembler::new(vec![0; Sysex7Assembler::room_for(20, BLOCK, 1)], 20, 1);
     let long = payload(19); // 21 framed bytes: one past capacity
     assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &long)).is_empty());
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     let fits = payload(18); // exactly 20 framed bytes
     assert_eq!(
         feed(&mut asm, &packets(MidiGroup::FIRST, &fits)),
         vec![framed(&fits)]
     );
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     assert!(asm.bytes().len() <= 20);
 }
 
@@ -136,10 +137,10 @@ fn a_start_before_the_open_runs_end_drops_it() {
     // A's START and a CONTINUE, then B whole.
     assert!(feed(&mut asm, &pa[..2]).is_empty());
     assert_eq!(feed(&mut asm, &pb), vec![framed(&b)]);
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     // A's tail is an orphan now: skipped, not counted again.
     assert!(feed(&mut asm, &pa[2..]).is_empty());
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A `SINGLE` on another group completes beside an open run without
@@ -156,7 +157,7 @@ fn a_single_beside_an_open_run() {
         vec![framed(&[9, 8, 7])]
     );
     assert_eq!(feed(&mut asm, &pkts[2..]), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 
     // On the run's own group a SINGLE ends the run.
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
@@ -164,7 +165,7 @@ fn a_single_beside_an_open_run() {
         feed(&mut asm, &packets(MidiGroup::FIRST, &[5])),
         vec![framed(&[5])]
     );
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A UMP of the open message's Group ends it (M2-104 §7.7.1)**, dropped and
@@ -190,13 +191,21 @@ fn another_message_on_the_group_ends_the_run() {
     for (what, other) in on_the_group {
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
-        assert_eq!(asm.push(other), SysexStep::NotSysex, "{what}");
-        assert_eq!(asm.dropped(), 1, "{what} ends the message, counted");
+        assert_eq!(asm.push(other), Step::Unrelated, "{what}");
+        assert_eq!(
+            asm.dropped(),
+            Losses::lost(1),
+            "{what} ends the message, counted"
+        );
         assert!(
             feed(&mut asm, &pkts[2..]).is_empty(),
             "{what}: the tail is an orphan"
         );
-        assert_eq!(asm.dropped(), 1, "{what}: the orphan is not counted again");
+        assert_eq!(
+            asm.dropped(),
+            Losses::lost(1),
+            "{what}: the orphan is not counted again"
+        );
         // The Group is free for the next message.
         assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)], "{what}");
     }
@@ -224,10 +233,10 @@ fn what_may_be_interspersed_does_not_end_the_run() {
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     for (what, other) in interspersed {
-        assert_eq!(asm.push(other), SysexStep::NotSysex, "{what}");
+        assert_eq!(asm.push(other), Step::Unrelated, "{what}");
     }
     assert_eq!(feed(&mut asm, &pkts[2..]), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **Two Groups' messages interleave** (M2-104 §2.1.2, §7.7.1), each
@@ -252,7 +261,7 @@ fn groups_interleave_their_messages() {
     done.extend(feed(&mut asm, &longer[common..]));
     // B is the shorter, so it completes first.
     assert_eq!(done, vec![framed(&b), framed(&a)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **A `Start` with every lane held by another Group is dropped whole and
@@ -268,11 +277,11 @@ fn a_start_with_no_free_lane_is_dropped() {
     let mut asm = assembler_with(1);
     assert!(feed(&mut asm, &pa[..2]).is_empty());
     assert!(feed(&mut asm, &pb).is_empty(), "no lane for Group 3");
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     assert_eq!(feed(&mut asm, &pa[2..]), vec![framed(&a)]);
     // The lane is free again.
     assert_eq!(feed(&mut asm, &pb), vec![framed(&b)]);
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **Every Group can hold a message at once** with sixteen lanes, without
@@ -292,7 +301,7 @@ fn sixteen_groups_assemble_at_once() {
         for i in 0..longest {
             for packets in &per_group {
                 if let Some(p) = packets.get(i)
-                    && let SysexStep::Complete(r) = asm.push(*p)
+                    && let Step::Complete(r) = asm.push(*p)
                 {
                     let g = packets[0].group().unwrap().get() as usize;
                     assert_eq!(asm.message(r).payload().bytes(), bodies[g].as_slice());
@@ -302,7 +311,7 @@ fn sixteen_groups_assemble_at_once() {
         }
     });
     assert_eq!(done, 16);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **An assembler with no room drops (and counts) every message**, rather
@@ -314,7 +323,7 @@ fn an_assembler_with_no_room_drops_everything() {
         let mut asm = Sysex7Assembler::new(Vec::<u8>::new(), max_message, 1);
         assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &[1])).is_empty());
         assert!(feed(&mut asm, &packets(MidiGroup::FIRST, &payload(20))).is_empty());
-        assert_eq!(asm.dropped(), 2, "max_message {max_message}");
+        assert_eq!(asm.dropped(), Losses::lost(2), "max_message {max_message}");
         assert_eq!(asm.bytes().len(), 0);
     }
 }
@@ -337,19 +346,19 @@ fn the_longest_message_fits_without_allocating() {
         for chunk in pkts.chunks(BLOCK - 1) {
             asm.begin_block();
             for p in chunk {
-                if let SysexStep::Complete(r) = asm.push(*p) {
+                if let Step::Complete(r) = asm.push(*p) {
                     done += 1;
                     assert_eq!(r.len(), LONGEST);
                 }
             }
         }
         for s in &singles[..BLOCK / 2] {
-            if let SysexStep::Complete(_) = asm.push(*s) {
+            if let Step::Complete(_) = asm.push(*s) {
                 done += 1;
             }
         }
     });
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
     assert_eq!(done, 1 + BLOCK / 2);
     assert_eq!(asm.bytes().as_ptr(), base, "the buffer never moved");
 }
@@ -369,13 +378,13 @@ fn more_packets_than_room_drop_without_allocating() {
     assert_no_alloc(|| {
         asm.begin_block();
         for p in longest.iter().chain(&next) {
-            if let SysexStep::Complete(_) = asm.push(*p) {
+            if let Step::Complete(_) = asm.push(*p) {
                 done += 1;
             }
         }
     });
     assert_eq!(done, 1, "the longest message, not the one past the room");
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A tail lost upstream drops the open message, counted, and the rest
@@ -389,10 +398,10 @@ fn a_lost_tail_drops_the_open_message() {
     asm.lost_tail(); // pkts[3..5] never arrive
     asm.begin_block();
     assert!(feed(&mut asm, &pkts[5..]).is_empty());
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     // The next message is whole.
     assert_eq!(feed(&mut asm, &pkts), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A lost tail and a reset drop every Group's open message**, each counted.
@@ -409,10 +418,10 @@ fn a_lost_tail_and_a_reset_drop_every_groups_message() {
         } else {
             asm.reset();
         }
-        assert_eq!(asm.dropped(), 2);
+        assert_eq!(asm.dropped(), Losses::lost(2));
         assert!(feed(&mut asm, &a[2..]).is_empty());
         assert!(feed(&mut asm, &b[2..]).is_empty());
-        assert_eq!(asm.dropped(), 2);
+        assert_eq!(asm.dropped(), Losses::lost(2));
     }
 }
 
@@ -425,10 +434,10 @@ fn a_reset_drops_the_open_message() {
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     asm.reset();
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
     assert!(asm.bytes().is_empty());
     assert!(feed(&mut asm, &pkts[2..]).is_empty());
-    assert_eq!(asm.dropped(), 1);
+    assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
 /// **A packet that is not a well-formed SysEx7 packet is `Held` and has no
@@ -440,13 +449,13 @@ fn a_malformed_packet_is_held_and_ignored() {
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     // Seven bytes claimed (a packet holds six), then a data byte of 0x80.
-    assert_eq!(asm.push(Ump([0x3017_0000, 0, 0, 0])), SysexStep::Held);
-    assert_eq!(asm.push(Ump([0x3021_8000, 0, 0, 0])), SysexStep::Held);
+    assert_eq!(asm.push(Ump([0x3017_0000, 0, 0, 0])), Step::Held);
+    assert_eq!(asm.push(Ump([0x3021_8000, 0, 0, 0])), Step::Held);
     // A reserved status.
-    assert_eq!(asm.push(Ump([0x3051_0000, 0, 0, 0])), SysexStep::Held);
-    assert_eq!(asm.push(Ump([0x0000_0000, 0, 0, 0])), SysexStep::NotSysex);
+    assert_eq!(asm.push(Ump([0x3051_0000, 0, 0, 0])), Step::Held);
+    assert_eq!(asm.push(Ump([0x0000_0000, 0, 0, 0])), Step::Unrelated);
     assert_eq!(feed(&mut asm, &pkts[2..]), vec![framed(&body)]);
-    assert_eq!(asm.dropped(), 0);
+    assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
 /// **A completed message is a checked `Sysex7Message`**, and its payload is
@@ -456,7 +465,7 @@ fn a_completed_message_is_a_sysex_message() {
     let body = payload(40);
     let mut asm = assembler();
     for p in packets(MidiGroup::FIRST, &body) {
-        if let SysexStep::Complete(r) = asm.push(p) {
+        if let Step::Complete(r) = asm.push(p) {
             let message = asm.message(r);
             assert_eq!(message.payload().bytes(), body.as_slice());
             assert_eq!(r.len(), body.len() + 2);

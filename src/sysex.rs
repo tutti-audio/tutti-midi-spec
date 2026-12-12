@@ -6,8 +6,9 @@ use core::iter::FusedIterator;
 use alloc::boxed::Box;
 
 use crate::field::first_non_seven_bit;
-use crate::lanes::LanePool;
+use crate::lanes::{LanePool, Step};
 use crate::{Form, Message, MessageType, MidiGroup, Sysex7Packet, U7, Ump};
+use tutti_units::Losses;
 
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host
 /// passes a [`Sysex7Assembler`] as its `max_message` less the two delimiters:
@@ -348,7 +349,7 @@ pub struct Sysex7Ref {
 impl Sysex7Ref {
     /// The message at `start..start + len` of a buffer the caller owns: a
     /// host that copies a SysEx into its own byte arena names it with the
-    /// type [`SysexStep::Complete`] hands out.
+    /// type [`Step::Complete`] hands out.
     ///
     /// The range is the caller's to keep valid. [`Sysex7Assembler::message`]
     /// reads only refs that assembler made itself, so a ref built here is
@@ -377,19 +378,6 @@ impl Sysex7Ref {
     pub const fn is_empty(self) -> bool {
         self.len == 0
     }
-}
-
-/// What one packet did to a [`Sysex7Assembler`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SysexStep {
-    /// Not a SysEx7 packet: the caller converts it as usual.
-    NotSysex,
-    /// A packet taken in with no message to hand on yet: the start or middle
-    /// of a message, a packet of one that is being dropped, or one that is not
-    /// a well-formed SysEx7 packet.
-    Held,
-    /// A message completed: its bytes are in the buffer at this place.
-    Complete(Sysex7Ref),
 }
 
 /// What one Group's SysEx7 stream is doing, when it is doing anything.
@@ -544,15 +532,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     ///
     /// A SysEx7 packet extends or completes its Group's message. Any other UMP
-    /// is [`SysexStep::NotSysex`], for the caller to convert as usual, and ends
+    /// is [`Step::Unrelated`], for the caller to convert as usual, and ends
     /// its Group's open message unless it is a System Real Time message (see
     /// the type's rule). A malformed SysEx7 packet (a length past six, a data
-    /// byte of 128 or more) is [`SysexStep::Held`] and has no effect.
-    pub fn push(&mut self, ump: Ump) -> SysexStep {
+    /// byte of 128 or more) is [`Step::Held`] and has no effect.
+    pub fn push(&mut self, ump: Ump) -> Step<Sysex7Ref> {
         let (group, packet) = match ump.decode() {
             Ok(Message::Sysex7(group, packet)) => (group, packet),
             Ok(_) => return self.other(ump),
-            Err(_) if ump.message_type() == MessageType::Sysex7 => return SysexStep::Held,
+            Err(_) if ump.message_type() == MessageType::Sysex7 => return Step::Held,
             Err(_) => return self.other(ump),
         };
         let payload = packet.data();
@@ -565,21 +553,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             Form::Start => {
                 self.pool.end(g);
                 self.start(g, payload);
-                SysexStep::Held
+                Step::Held
             }
             Form::Continue => {
                 if let Some(Run::Assembling { lane, len }) = self.pool.slot(g) {
                     self.extend(g, lane, len, payload);
                 }
-                SysexStep::Held
+                Step::Held
             }
             Form::End => match self.pool.slot(g) {
                 Some(Run::Assembling { lane, len }) => self.finish(g, lane, len, payload),
                 Some(Run::Discarding) => {
                     self.pool.clear(g);
-                    SysexStep::Held
+                    Step::Held
                 }
-                None => SysexStep::Held,
+                None => Step::Held,
             },
         }
     }
@@ -626,14 +614,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// buffer's room for completed messages full (more packets in one block
     /// than it was sized for).
     #[must_use]
-    pub fn dropped(&self) -> u64 {
+    pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
     /// A UMP that is not a well-formed SysEx7 packet.
-    fn other(&mut self, ump: Ump) -> SysexStep {
+    fn other(&mut self, ump: Ump) -> Step<Sysex7Ref> {
         self.pool.interrupt(ump);
-        SysexStep::NotSysex
+        Step::Unrelated
     }
 
     /// Open a message on Group `g`: `0xF0`, then `payload`, in a free lane.
@@ -669,18 +657,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
 
     /// Close Group `g`'s message with `payload` and `0xF7`, and move it into
     /// the completed messages.
-    fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> SysexStep {
+    fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> Step<Sysex7Ref> {
         self.extend(g, lane, len, payload);
         let Some(Run::Assembling { len, .. }) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
             self.pool.clear(g);
-            return SysexStep::Held;
+            return Step::Held;
         };
         self.pool.clear(g);
         let size = len + 1;
         if self.len + size > self.pool.base() {
             self.pool.count_drop();
-            return SysexStep::Held;
+            return Step::Held;
         }
         let base = self.pool.lane_start(lane);
         let at = self.len;
@@ -688,18 +676,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         buf[base + len] = 0xF7;
         buf.copy_within(base..base + size, at);
         self.len += size;
-        SysexStep::Complete(Sysex7Ref {
+        Step::Complete(Sysex7Ref {
             start: at,
             len: size,
         })
     }
 
     /// Complete a one-packet message.
-    fn single(&mut self, payload: &[u8]) -> SysexStep {
+    fn single(&mut self, payload: &[u8]) -> Step<Sysex7Ref> {
         let size = payload.len() + 2;
         if size > self.max_message() || self.len + size > self.pool.base() {
             self.pool.count_drop();
-            return SysexStep::Held;
+            return Step::Held;
         }
         let start = self.len;
         let buf = self.pool.buf_mut();
@@ -707,6 +695,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         buf[start + 1..start + 1 + payload.len()].copy_from_slice(payload);
         buf[start + size - 1] = 0xF7;
         self.len += size;
-        SysexStep::Complete(Sysex7Ref { start, len: size })
+        Step::Complete(Sysex7Ref { start, len: size })
     }
 }

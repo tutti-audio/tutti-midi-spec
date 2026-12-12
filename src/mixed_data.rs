@@ -5,10 +5,11 @@
 use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
-use crate::lanes::{Entry, LanePool};
+use crate::lanes::{Entry, LanePool, Step};
 use crate::mds_chunk::PAYLOAD_BYTES;
 use crate::mds_chunk::{MdsChunkUmps, MdsIdentity, MixedDataHeader};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
+use tutti_units::Losses;
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
 ///
@@ -139,18 +140,6 @@ impl Iterator for MixedDataPackets<'_> {
 impl ExactSizeIterator for MixedDataPackets<'_> {}
 impl FusedIterator for MixedDataPackets<'_> {}
 
-/// What one UMP did to a [`MixedDataAssembler`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MixedDataStep<'a> {
-    /// Not a Mixed Data Set UMP: for the caller to read as usual.
-    NotMixedData,
-    /// A Mixed Data Set UMP, taken in with no set to hand on yet: a part of
-    /// one, or of one that was dropped (and counted).
-    Held,
-    /// A set completed.
-    Complete(MixedDataSet<'a>),
-}
-
 /// The state of one open set.
 #[derive(Clone, Copy, Debug)]
 enum Run {
@@ -192,7 +181,7 @@ impl Run {
 ///
 /// A consumer feeds every UMP of its stream to [`push`](Self::push). The
 /// assembler reads the Mixed Data Set UMPs of message type `0x5` and
-/// answers [`MixedDataStep::NotMixedData`] to the rest (a System Exclusive 8
+/// answers [`Step::Unrelated`] to the rest (a System Exclusive 8
 /// packet included). A completed set borrows the assembler until the next
 /// `push`.
 ///
@@ -227,10 +216,8 @@ impl Run {
 /// can exceed the sets lost.
 ///
 /// ```
-/// use tutti_ump::{ManufacturerId, MidiGroup, U4};
-/// use tutti_ump::mds::{
-///     MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet, MixedDataStep,
-/// };
+/// use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
+/// use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
@@ -246,7 +233,7 @@ impl Run {
 /// let mut assembler = MixedDataAssembler::new([0u8; 64], 64, 1);
 /// let mut done = 0;
 /// for ump in set.packets(MdsChunkUmps::new(1).unwrap()).unwrap() {
-///     if let MixedDataStep::Complete(whole) = assembler.push(ump) {
+///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!(whole, set);
 ///         done += 1;
 ///     }
@@ -278,32 +265,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
 
     /// Sets dropped whole since this assembler was made: over capacity, out of
     /// order, cut short or over long in a chunk, ended unverified, cut by
-    /// [`lost_tail`](Self::lost_tail), open at a [`reset`](Self::reset), or
-    /// found no lane.
+    /// [`lost_tail`](Self::lost_tail), or found no lane.
     #[must_use]
-    pub fn dropped(&self) -> u64 {
+    pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
-    /// An upstream queue dropped UMPs after the ones just pushed: drop every
-    /// open set, counted.
+    /// An upstream queue dropped UMPs after the ones just pushed, or the
+    /// consumer was reset: drop every open set, counted.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
 
-    /// The consumer was reset: drop the open sets (counted).
-    pub fn reset(&mut self) {
-        self.lost_tail();
-    }
-
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> MixedDataStep<'_> {
+    pub fn push(&mut self, ump: Ump) -> Step<MixedDataSet<'_>> {
         match ump.decode() {
             Ok(Message::Data128(group, Data128::MixedDataHeader(h))) => self.header(group, h),
             Ok(Message::Data128(group, Data128::MixedDataPayload { mds_id, bytes })) => {
                 self.payload(group, mds_id, &bytes)
             }
-            _ => MixedDataStep::NotMixedData,
+            _ => Step::Unrelated,
         }
     }
 
@@ -331,7 +312,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         }
     }
 
-    fn header(&mut self, group: MidiGroup, h: MixedDataHeader) -> MixedDataStep<'_> {
+    fn header(&mut self, group: MidiGroup, h: MixedDataHeader) -> Step<MixedDataSet<'_>> {
         let first = h.chunk == Some(NonZeroU16::MIN);
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
@@ -345,16 +326,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             } else if h.chunk.is_some() {
                 self.pool.count_drop();
             }
-            return MixedDataStep::Held;
+            return Step::Held;
         };
         let Some(Entry { run, .. }) = self.pool.slot(i) else {
-            return MixedDataStep::Held;
+            return Step::Held;
         };
         match run {
             Run::Discarding { .. } if first => self.begin(i, group, &h),
             Run::Discarding { .. } => {
                 self.discard(i, group, &h, false);
-                MixedDataStep::Held
+                Step::Held
             }
             Run::Assembling(_) if first => {
                 self.pool.count_drop();
@@ -371,14 +352,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                     self.accept(i, group, &h, open)
                 } else {
                     self.discard(i, group, &h, true);
-                    MixedDataStep::Held
+                    Step::Held
                 }
             }
         }
     }
 
     /// A set begins with chunk 1 in free entry `i`.
-    fn begin(&mut self, i: usize, group: MidiGroup, h: &MixedDataHeader) -> MixedDataStep<'_> {
+    fn begin(&mut self, i: usize, group: MidiGroup, h: &MixedDataHeader) -> Step<MixedDataSet<'_>> {
         let open = Open {
             identity: h.identity,
             chunk: 0,
@@ -397,7 +378,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         group: MidiGroup,
         h: &MixedDataHeader,
         mut open: Open,
-    ) -> MixedDataStep<'_> {
+    ) -> Step<MixedDataSet<'_>> {
         let Some(n) = h.chunk else {
             unreachable!("chunk 0 is never accepted")
         };
@@ -409,10 +390,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         if open.umps == 0 && open.ends {
             return self.deliver(i);
         }
-        MixedDataStep::Held
+        Step::Held
     }
 
-    fn payload(&mut self, group: MidiGroup, mds_id: U4, bytes: &[u8; 14]) -> MixedDataStep<'_> {
+    fn payload(
+        &mut self,
+        group: MidiGroup,
+        mds_id: U4,
+        bytes: &[u8; 14],
+    ) -> Step<MixedDataSet<'_>> {
         let Some(i) = self.find(group, mds_id) else {
             // A payload UMP with no header before it.
             self.pool.count_drop();
@@ -427,15 +413,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                     },
                 );
             }
-            return MixedDataStep::Held;
+            return Step::Held;
         };
         let Some(Entry { run, .. }) = self.pool.slot(i) else {
-            return MixedDataStep::Held;
+            return Step::Held;
         };
         match run {
             Run::Discarding { skip, ends } => {
                 self.skip(i, group, mds_id, skip.saturating_sub(1), ends);
-                MixedDataStep::Held
+                Step::Held
             }
             Run::Assembling(mut open) => {
                 let take = usize::from(open.data_left).min(PAYLOAD_BYTES);
@@ -444,7 +430,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                     self.pool.count_drop();
                     let skip = open.umps.saturating_sub(1);
                     self.skip(i, group, mds_id, skip, open.ends && open.umps != 0);
-                    return MixedDataStep::Held;
+                    return Step::Held;
                 }
                 let len = open.len;
                 self.pool.lane_mut(i)[len..len + take].copy_from_slice(&bytes[..take]);
@@ -455,23 +441,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                 if open.umps == 0 && open.ends {
                     return self.deliver(i);
                 }
-                MixedDataStep::Held
+                Step::Held
             }
         }
     }
 
     /// Entry `i`'s set is whole: free it and hand it on.
-    fn deliver(&mut self, i: usize) -> MixedDataStep<'_> {
+    fn deliver(&mut self, i: usize) -> Step<MixedDataSet<'_>> {
         let Some(Entry {
             group,
             key: mds_id,
             run: Run::Assembling(open),
         }) = self.pool.take(i)
         else {
-            return MixedDataStep::Held;
+            return Step::Held;
         };
         let data = &self.pool.lane(i)[..open.len];
-        MixedDataStep::Complete(MixedDataSet {
+        Step::Complete(MixedDataSet {
             group,
             mds_id,
             identity: open.identity,

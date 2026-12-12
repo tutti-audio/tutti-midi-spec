@@ -3,6 +3,24 @@
 //! and [`MixedDataAssembler`](crate::MixedDataAssembler).
 
 use crate::{MidiGroup, Ump};
+use tutti_units::Losses;
+
+/// What one packet did to a stream assembler ([`Sysex7Assembler`](crate::Sysex7Assembler),
+/// [`Sysex8Assembler`](crate::Sysex8Assembler),
+/// [`FlexTextAssembler`](crate::flex::FlexTextAssembler),
+/// [`MixedDataAssembler`](crate::mds::MixedDataAssembler)): `T` is what the
+/// assembler hands on when a message completes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Step<T> {
+    /// The packet is not of this assembler's kind: the caller reads it as usual.
+    Unrelated,
+    /// A packet of this assembler's kind, taken in with no message to hand on
+    /// yet: the start or middle of one, a packet of one that is being dropped
+    /// (and counted), or one that is not a well-formed packet.
+    Held,
+    /// A message completed.
+    Complete(T),
+}
 
 /// The most Groups a UMP stream has (M2-104 §2.1.2), so the most slots a pool
 /// has and the most lanes it lends.
@@ -33,7 +51,7 @@ pub(crate) struct LanePool<B, R> {
     /// Whether a run is collecting a message, so ending it loses the message;
     /// a run skipping a message already dropped (and counted) is not.
     assembling: fn(&R) -> bool,
-    dropped: u64,
+    dropped: Losses,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
@@ -50,7 +68,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
             lanes,
             slots: [None; MAX_LANES],
             assembling,
-            dropped: 0,
+            dropped: Losses::ZERO,
         }
     }
 
@@ -77,11 +95,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
 
     /// A message was dropped whole.
     pub(crate) fn count_drop(&mut self) {
-        self.dropped += 1;
+        self.dropped += Losses::lost(1);
     }
 
     /// Messages dropped whole.
-    pub(crate) const fn dropped(&self) -> u64 {
+    pub(crate) const fn dropped(&self) -> Losses {
         self.dropped
     }
 
@@ -147,7 +165,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     /// collecting a message.
     pub(crate) fn end(&mut self, i: usize) {
         if self.slots[i].as_ref().is_some_and(self.assembling) {
-            self.dropped += 1;
+            self.dropped += Losses::lost(1);
         }
         self.slots[i] = None;
     }

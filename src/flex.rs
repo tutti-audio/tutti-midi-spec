@@ -12,7 +12,7 @@ pub(crate) mod types;
 
 pub use types::FlexTextKind;
 
-pub use reader::{FlexText, FlexTextAssembler, FlexTextStep};
+pub use reader::{FlexText, FlexTextAssembler};
 
 use crate::{BoundedText, BoundedTextError};
 use thiserror::Error;

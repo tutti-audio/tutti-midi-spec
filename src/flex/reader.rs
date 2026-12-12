@@ -5,8 +5,9 @@
 use crate::flex::BYTES_PER_PACKET;
 use crate::flex::FLEX_TEXT_MAX_LEN;
 use crate::flex::types::FlexTextKind;
-use crate::lanes::LanePool;
+use crate::lanes::{LanePool, Step};
 use crate::{BoundedText, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
+use tutti_units::Losses;
 
 /// What the assembler holds for one Group with a message open.
 #[derive(Clone, Copy, Debug)]
@@ -51,18 +52,6 @@ pub struct FlexText<'a> {
     pub text: &'a str,
 }
 
-/// What [`FlexTextAssembler::push`] made of one UMP.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FlexTextStep<'a> {
-    /// Not a Flex text packet: for the caller to read as usual.
-    NotText,
-    /// A Flex text packet, taken in; the message is not complete (or was
-    /// dropped, and counted).
-    Held,
-    /// A message completed.
-    Done(FlexText<'a>),
-}
-
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
 /// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
 /// [`Sysex7Assembler`](crate::Sysex7Assembler) is of SysEx7. It holds no
@@ -95,8 +84,8 @@ pub enum FlexTextStep<'a> {
 ///   already counted as lost) is skipped.
 ///
 /// ```
-/// use tutti_ump::flex::{FlexTextAssembler, FlexTextStep, PlainTextKind, flex_text_packets};
-/// use tutti_ump::{BoundedText, FlexAddress, MidiGroup};
+/// use tutti_ump::flex::{FlexTextAssembler, PlainTextKind, flex_text_packets};
+/// use tutti_ump::{BoundedText, FlexAddress, MidiGroup, Step};
 ///
 /// let mut assembler = FlexTextAssembler::new([0u8; 64], 64, 1);
 /// let group = MidiGroup::new(0).unwrap();
@@ -104,7 +93,7 @@ pub enum FlexTextStep<'a> {
 /// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// let mut done = None;
 /// for ump in packets {
-///     if let FlexTextStep::Done(text) = assembler.push(ump) {
+///     if let Step::Complete(text) = assembler.push(ump) {
 ///         done = Some(text.text.to_owned());
 ///     }
 /// }
@@ -116,7 +105,7 @@ pub struct FlexTextAssembler<B> {
     pool: LanePool<B, Run>,
     /// A Complete packet's text, which has no lane.
     single: [u8; BYTES_PER_PACKET],
-    invalid: u64,
+    invalid: Losses,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
@@ -129,7 +118,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
         Self {
             pool: LanePool::new(buf, max_text, lanes, Run::is_assembling),
             single: [0; BYTES_PER_PACKET],
-            invalid: 0,
+            invalid: Losses::ZERO,
         }
     }
 
@@ -140,7 +129,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> FlexTextStep<'_> {
+    pub fn push(&mut self, ump: Ump) -> Step<FlexText<'_>> {
         let Ok(Message::Flex(
             group,
             Flex::Text {
@@ -152,7 +141,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
         )) = ump.decode()
         else {
             self.pool.interrupt(ump);
-            return FlexTextStep::NotText;
+            return Step::Unrelated;
         };
         let g = group.index();
         let same = |a: FlexAddress, k: FlexTextKind| a == address && k == kind;
@@ -164,7 +153,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
             Form::Start => {
                 self.pool.end(g);
                 self.start(g, address, kind, &bytes);
-                FlexTextStep::Held
+                Step::Held
             }
             Form::Continue | Form::End => match self.pool.slot(g) {
                 Some(Run::Assembling {
@@ -175,7 +164,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
                 }) if same(a, k) => {
                     if form == Form::Continue {
                         self.extend(g, lane, len, &bytes, false);
-                        FlexTextStep::Held
+                        Step::Held
                     } else {
                         self.finish(group, lane, len, &bytes)
                     }
@@ -187,34 +176,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
                     if form == Form::End {
                         self.pool.clear(g);
                     }
-                    FlexTextStep::Held
+                    Step::Held
                 }
                 // Another message's packet interrupts the open one.
                 Some(_) => {
                     self.pool.end(g);
-                    FlexTextStep::Held
+                    Step::Held
                 }
-                None => FlexTextStep::Held,
+                None => Step::Held,
             },
         }
     }
 
-    /// An upstream queue dropped packets after the ones just pushed: drop
-    /// every open message, counted, so a later packet is not spliced onto one.
+    /// An upstream queue dropped packets after the ones just pushed, or the
+    /// consumer was reset: drop every open message, counted, so a later packet is not spliced onto one.
     pub fn lost_tail(&mut self) {
         self.pool.lost_tail();
     }
 
-    /// The consumer was reset: drop the open messages (counted).
-    pub fn reset(&mut self) {
-        self.lost_tail();
-    }
-
     /// Messages dropped whole since this assembler was made: longer than
-    /// `max_text`, with no free lane, interrupted before their End, cut by
-    /// [`lost_tail`](Self::lost_tail) or open at a [`reset`](Self::reset).
+    /// `max_text`, with no free lane, interrupted before their End, or cut by
+    /// [`lost_tail`](Self::lost_tail).
     #[must_use]
-    pub fn dropped(&self) -> u64 {
+    pub fn dropped(&self) -> Losses {
         self.pool.dropped()
     }
 
@@ -223,14 +207,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
     /// began, text that is not UTF-8, or one that begins with a Byte Order
     /// Mark.
     #[must_use]
-    pub fn invalid(&self) -> u64 {
+    pub fn invalid(&self) -> Losses {
         self.invalid
     }
 
     fn start(&mut self, g: usize, address: FlexAddress, kind: FlexTextKind, bytes: &[u8; 12]) {
         if bytes.contains(&0) {
             // Zero is the padding, and only an End or a Complete has any.
-            self.invalid += 1;
+            self.invalid += Losses::lost(1);
             self.pool.set(g, Run::Discarding { address, kind });
             return;
         }
@@ -263,7 +247,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
             return false;
         };
         if !last && bytes.contains(&0) {
-            self.invalid += 1;
+            self.invalid += Losses::lost(1);
             self.pool.set(g, Run::Discarding { address, kind });
             return false;
         }
@@ -297,20 +281,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
         lane: usize,
         len: usize,
         bytes: &[u8; 12],
-    ) -> FlexTextStep<'_> {
+    ) -> Step<FlexText<'_>> {
         let g = group.index();
         let Some(Run::Assembling { address, kind, .. }) = self.pool.slot(g) else {
-            return FlexTextStep::Held;
+            return Step::Held;
         };
         let Some(tail) = Self::padded(bytes) else {
-            self.invalid += 1;
+            self.invalid += Losses::lost(1);
             self.pool.clear(g);
-            return FlexTextStep::Held;
+            return Step::Held;
         };
         let tail = tail.len();
         if !self.extend(g, lane, len, &bytes[..tail], true) {
             self.pool.clear(g);
-            return FlexTextStep::Held;
+            return Step::Held;
         }
         self.pool.clear(g);
         let total = len + tail;
@@ -323,10 +307,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
         address: FlexAddress,
         kind: FlexTextKind,
         bytes: &[u8; 12],
-    ) -> FlexTextStep<'_> {
+    ) -> Step<FlexText<'_>> {
         let Some(text) = Self::padded(bytes) else {
-            self.invalid += 1;
-            return FlexTextStep::Held;
+            self.invalid += Losses::lost(1);
+            return Step::Held;
         };
         let len = text.len();
         self.single[..len].copy_from_slice(text);
@@ -342,14 +326,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
         kind: FlexTextKind,
         lane: Option<usize>,
         len: usize,
-    ) -> FlexTextStep<'_> {
+    ) -> Step<FlexText<'_>> {
         let bytes = match lane {
             None => &self.single[..len],
             Some(lane) => &self.pool.lane(lane)[..len],
         };
         match core::str::from_utf8(bytes) {
             Ok(text) if BoundedText::<0, FLEX_TEXT_MAX_LEN>::try_from(text).is_ok() => {
-                FlexTextStep::Done(FlexText {
+                Step::Complete(FlexText {
                     group,
                     address,
                     kind,
@@ -357,8 +341,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> FlexTextAssembler<B> {
                 })
             }
             _ => {
-                self.invalid += 1;
-                FlexTextStep::Held
+                self.invalid += Losses::lost(1);
+                Step::Held
             }
         }
     }

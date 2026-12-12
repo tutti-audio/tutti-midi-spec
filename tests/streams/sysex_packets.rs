@@ -3,9 +3,10 @@
 
 use crate::support::payload;
 use tutti_ump::{
-    Form, Message, MidiGroup, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet,
-    Sysex7Packets, Sysex7Part, Sysex7Payload, SysexStep, U7, Ump,
+    Form, Message, MidiGroup, Step, Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packet,
+    Sysex7Packets, Sysex7Part, Sysex7Payload, U7, Ump,
 };
+use tutti_units::Losses;
 
 /// The packets of a payload of 7-bit values, checked through `Sysex7Payload::try_from`.
 fn sysex7_packets(group: MidiGroup, payload: &[u8]) -> Sysex7Packets<'_> {
@@ -157,12 +158,12 @@ fn the_assembler_gives_back_the_message() {
         asm.begin_block();
         let mut out = None;
         for ump in message.packets(group) {
-            if let SysexStep::Complete(r) = asm.push(ump) {
+            if let Step::Complete(r) = asm.push(ump) {
                 assert!(out.replace(asm.message(r).bytes().to_vec()).is_none());
             }
         }
         assert_eq!(out.as_deref(), Some(framed.as_slice()), "length {len}");
-        assert_eq!(asm.dropped(), 0);
+        assert_eq!(asm.dropped(), Losses::ZERO);
         // The two entry points agree.
         assert!(message.packets(group).eq(sysex7_packets(group, &p)));
     }

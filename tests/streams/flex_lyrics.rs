@@ -4,12 +4,13 @@
 //! paragraph, and an all-zero Complete packet is a melisma. Both texts share
 //! the Flex text format, so each property is checked for both.
 
+use tutti_ump::Step;
 use tutti_ump::flex::{
-    FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, FlexTextStep, LyricKind, Syllable,
-    SyllableBody, SyllableEnd, SyllableError, WordEnd, flex_lyric_packets,
-    flex_melisma_end_packets,
+    FLEX_TEXT_MAX_LEN, FlexTextAssembler, FlexTextKind, LyricKind, Syllable, SyllableBody,
+    SyllableEnd, SyllableError, WordEnd, flex_lyric_packets, flex_melisma_end_packets,
 };
 use tutti_ump::{BoundedTextError, Flex, FlexAddress, Form, Message, MidiGroup, Ump};
+use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const KINDS: [LyricKind; 2] = [LyricKind::Lyrics, LyricKind::Ruby];
@@ -55,7 +56,7 @@ fn read_all(packets: impl Iterator<Item = Ump>) -> Vec<String> {
     let mut a = FlexTextAssembler::new(vec![0; 512], 512, 1);
     let mut got = vec![];
     for ump in packets {
-        if let FlexTextStep::Done(t) = a.push(ump) {
+        if let Step::Complete(t) = a.push(ump) {
             got.push(t.text.to_owned());
         }
     }
@@ -138,8 +139,8 @@ fn a_start_packet_never_holds_a_zero() {
         start[7] = 0;
         a.push(packet(kind.into(), Form::Start, start));
         let done = a.push(packet(kind.into(), Form::End, [b'b'; 12]));
-        assert!(!matches!(done, FlexTextStep::Done(_)), "{kind:?}");
-        assert_eq!(a.invalid(), 1, "{kind:?}");
+        assert!(!matches!(done, Step::Complete(_)), "{kind:?}");
+        assert_eq!(a.invalid(), Losses::lost(1), "{kind:?}");
     }
 }
 
@@ -175,8 +176,7 @@ fn a_trailing_space_cr_or_cr_lf_is_kept() {
 fn an_all_zero_complete_packet_is_a_melisma() {
     for kind in KINDS {
         let mut a = FlexTextAssembler::new(vec![0; 64], 64, 1);
-        let FlexTextStep::Done(melisma) = a.push(packet(kind.into(), Form::Complete, [0; 12]))
-        else {
+        let Step::Complete(melisma) = a.push(packet(kind.into(), Form::Complete, [0; 12])) else {
             panic!("{kind:?}");
         };
         assert_eq!((melisma.kind, melisma.text), (FlexTextKind::from(kind), ""));
