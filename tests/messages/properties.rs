@@ -13,7 +13,7 @@
 use crate::common;
 
 use proptest::prelude::*;
-use tutti_ump::{CCNumber, Message, System, Ump, Unknown, Voice1, Voice2};
+use tutti_ump::{ControllerNumber, Message, System, Ump, Unknown, Voice1, Voice2};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
     any::<[u32; 4]>()
@@ -329,8 +329,8 @@ proptest! {
             _ => {}
         }
         if let Ok(message) = Ump(w).decode() {
-            let panic = |controller: CCNumber| {
-                controller == CCNumber::ALL_SOUND_OFF || controller.get() >= CCNumber::ALL_NOTES_OFF.get()
+            let panic = |controller: ControllerNumber| {
+                controller == ControllerNumber::ALL_SOUND_OFF || controller.get() >= ControllerNumber::ALL_NOTES_OFF.get()
             };
             let by_decode = match message {
                 Message::Midi1(_, Voice1::ControlChange { controller, .. })

@@ -1,13 +1,13 @@
-//! The bit-width fields (`U4`, `U7`, `U14`, `U28`, `NoteNumber`, `DeltaTicks`) and the
+//! The bit-width fields (`U4`, `U7`, `U14`, `U28`, `NoteNumber`, `DeltaClockstamp`) and the
 //! bounded ones keep the range-checked contract: `new` and `TryFrom` refuse
 //! outside the range and agree, `get` and `From` give the
 //! raw back, `masked` keeps the low bits of a bit-width field, and serde (feature
 //! `serde`) refuses what `new` refuses.
 
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::mds::{MdsChunkSize, MdsChunkUmps};
+use tutti_ump::mds::{MixedDataChunkSize, MixedDataChunkUmps};
 use tutti_ump::{
-    CCNumber, ChordType, CiVersion, DeltaTicks, FunctionBlockCount, FunctionBlockId,
+    ChordType, CiVersion, ControllerNumber, DeltaClockstamp, FunctionBlockCount, FunctionBlockId,
     GroupChannelIndex, GroupSpan, ManufacturerId, MidiChannel, MidiGroup, NoteNumber, SharpsFlats,
     TicksPerQuarterNote, U4, U7, U14, U28,
 };
@@ -42,10 +42,10 @@ fn each_bit_width_field_holds_zero_to_all_bits_set() {
     bit_field!(U14, u16, 14);
     bit_field!(U28, u32, 28);
     bit_field!(NoteNumber, u8, 7);
-    bit_field!(DeltaTicks, u32, 20);
+    bit_field!(DeltaClockstamp, u32, 20);
     bit_field!(MidiChannel, u8, 4);
     bit_field!(MidiGroup, u8, 4);
-    bit_field!(CCNumber, u8, 7);
+    bit_field!(ControllerNumber, u8, 7);
 }
 
 #[test]
@@ -113,14 +113,14 @@ fn each_bounded_field_holds_its_stated_range() {
     // payload UMPs, the last padded, and a size one byte into a payload UMP's
     // prefix has no data. The 4094 payload UMPs the 16 bits reach.
     check_range_contract(&RangeContract {
-        new: MdsChunkSize::new,
-        get: MdsChunkSize::get,
+        new: MixedDataChunkSize::new,
+        get: MixedDataChunkSize::get,
         valid: &[16, 18, 32, 34, 48, u16::MAX],
         invalid: &[0, 15, 17, 33, 16 + 16 * 5 + 1, 16 + 16 * 4094 + 1],
     });
     check_range_contract(&RangeContract {
-        new: MdsChunkUmps::new,
-        get: MdsChunkUmps::get,
+        new: MixedDataChunkUmps::new,
+        get: MixedDataChunkUmps::get,
         valid: &[1, 2, 2047, 4093, 4094],
         invalid: &[0, 4095, 4096, u16::MAX],
     });
@@ -164,11 +164,13 @@ fn serde_refuses_what_new_refuses() {
     assert_eq!(serde_json::from_str::<U14>("16383").unwrap(), U14::MAX);
     assert!(serde_json::from_str::<U14>("16384").is_err());
     assert!(serde_json::from_str::<NoteNumber>("200").is_err());
-    assert!(serde_json::from_str::<DeltaTicks>("1048576").is_err());
+    assert!(serde_json::from_str::<DeltaClockstamp>("1048576").is_err());
     assert!(serde_json::from_str::<U4>("16").is_err());
-    assert!(serde_json::from_str::<MdsChunkSize>("33").is_err());
+    assert!(serde_json::from_str::<MixedDataChunkSize>("33").is_err());
     assert_eq!(
-        serde_json::from_str::<MdsChunkSize>("34").unwrap().get(),
+        serde_json::from_str::<MixedDataChunkSize>("34")
+            .unwrap()
+            .get(),
         34
     );
     assert!(serde_json::from_str::<ManufacturerId>("128").is_err());

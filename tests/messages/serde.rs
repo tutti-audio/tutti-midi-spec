@@ -5,8 +5,9 @@
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
+use tutti_ump::mds::MixedDataChunkUmps;
 use tutti_ump::{
-    BendValue, CCNumber, ChordType, ControlValue, Field, FlexTempo, FunctionBlockCount,
+    BendValue, ChordType, ControlValue, ControllerNumber, Field, FlexTempo, FunctionBlockCount,
     FunctionBlockId, GroupChannelIndex, GroupSpan, JrTicks, Message, MidiChannel, MidiGroup,
     NoteVelocity, OtherAttribute, Pitch, Reserved, ReservedAccents, SharpsFlats, Sysex7Packet,
     Sysex8Packet, Sysex8StreamCount, Sysex8StreamId, TicksPerQuarterNote, Ump,
@@ -46,7 +47,7 @@ where
 fn a_number_above_the_range_is_refused() {
     check("within 4 bits", 15, MidiChannel::new, |v| v.get());
     check("within 4 bits", 15, MidiGroup::new, |v| v.get());
-    check("within 7 bits", 127, CCNumber::new, |v| v.get());
+    check("within 7 bits", 127, ControllerNumber::new, |v| v.get());
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn the_bytes_are_the_bare_number() {
         "15"
     );
     assert_eq!(
-        serde_json::to_string(&CCNumber::new(74).unwrap()).unwrap(),
+        serde_json::to_string(&ControllerNumber::new(74).unwrap()).unwrap(),
         "74"
     );
     assert_eq!(
@@ -279,4 +280,13 @@ fn a_packet_is_its_four_words_and_a_lane_its_bare_number() {
         last
     );
     assert!(serde_json::from_str::<GroupChannelIndex>("512").is_err());
+
+    let chunk = MixedDataChunkUmps::new(4094).unwrap();
+    assert_eq!(serde_json::to_string(&chunk).unwrap(), "4094");
+    assert_eq!(
+        serde_json::from_str::<MixedDataChunkUmps>("4094").unwrap(),
+        chunk
+    );
+    assert!(serde_json::from_str::<MixedDataChunkUmps>("0").is_err());
+    assert!(serde_json::from_str::<MixedDataChunkUmps>("4095").is_err());
 }

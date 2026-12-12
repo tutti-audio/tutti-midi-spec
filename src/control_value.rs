@@ -15,12 +15,12 @@ use crate::{U7, U14, scale};
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{CCNumber, ControlValue, Message, MidiChannel, Voice2};
+/// use tutti_ump::{ControllerNumber, ControlValue, Message, MidiChannel, Voice2};
 ///
 /// let half = ControlValue::new(0x8000_0000);
 /// let cc = Message::Midi2(
 ///     MidiChannel::FIRST.into(),
-///     Voice2::ControlChange { controller: CCNumber::VOLUME, value: half },
+///     Voice2::ControlChange { controller: ControllerNumber::VOLUME, value: half },
 /// );
 /// assert!(matches!(cc, Message::Midi2(..)));
 /// assert_eq!(ControlValue::MAX.get(), u32::MAX);

@@ -8,7 +8,7 @@ use crate::field::{NoteNumber, U4, U7, U14};
 use crate::flex::types::Flex;
 use crate::mds_chunk::MixedDataHeader;
 use crate::{
-    Address, Attribute, BendValue, CCNumber, CiVersion, ControlValue, Field, JrTicks,
+    Address, Attribute, BendValue, CiVersion, ControlValue, ControllerNumber, Field, JrTicks,
     ManufacturerId, MidiGroup, NoteVelocity, Nrpn, Protocol, Reserved, Rpn, Sysex8StreamCount,
     Sysex8StreamId, Ump,
 };
@@ -71,7 +71,7 @@ pub enum Utility {
     /// A Ticks Per Quarter Note of the reserved `0`, as read from the wire.
     ReservedTicksPerQuarterNote(Reserved),
     /// Ticks since the last event.
-    DeltaClockstamp(DeltaTicks),
+    DeltaClockstamp(DeltaClockstamp),
 }
 
 /// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
@@ -87,7 +87,7 @@ pub struct TicksPerQuarterNote(u16);
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 20))]
-pub struct DeltaTicks(u32);
+pub struct DeltaClockstamp(u32);
 
 // ---- Constructors ----------------------------------------------------------
 
@@ -202,7 +202,7 @@ pub enum Voice1 {
     /// Control Change.
     ControlChange {
         /// The controller.
-        controller: CCNumber,
+        controller: ControllerNumber,
         /// Its value.
         value: U7,
     },
@@ -233,7 +233,7 @@ impl Voice1 {
     /// A Control Change.
     #[inline]
     #[must_use]
-    pub const fn control_change(controller: CCNumber, value: U7) -> Self {
+    pub const fn control_change(controller: ControllerNumber, value: U7) -> Self {
         Self::ControlChange { controller, value }
     }
 }
@@ -683,9 +683,9 @@ pub enum Voice2 {
     AssignablePerNote {
         /// The note.
         note: NoteNumber,
-        /// The controller, `0..=255`. Not a [`CCNumber`]: a Control Change
+        /// The controller, `0..=255`. Not a [`ControllerNumber`]: a Control Change
         /// index is 7 bits, and this field is a full byte with 256
-        /// controllers (§7.4.4), so a `CCNumber` could not hold one above 127.
+        /// controllers (§7.4.4), so a `ControllerNumber` could not hold one above 127.
         controller: u8,
         /// Its value.
         value: ControlValue,
@@ -753,7 +753,7 @@ pub enum Voice2 {
     /// Control Change.
     ControlChange {
         /// The controller.
-        controller: CCNumber,
+        controller: ControllerNumber,
         /// Its value.
         value: ControlValue,
     },
@@ -803,7 +803,7 @@ impl Voice2 {
     /// A Control Change.
     #[inline]
     #[must_use]
-    pub const fn control_change(controller: CCNumber, value: ControlValue) -> Self {
+    pub const fn control_change(controller: ControllerNumber, value: ControlValue) -> Self {
         Self::ControlChange { controller, value }
     }
 

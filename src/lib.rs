@@ -3,7 +3,7 @@
 //! messages.
 //!
 //! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`]
-//! and [`CCNumber`] are the addresses a packet carries, as newtypes so that a
+//! and [`ControllerNumber`] are the addresses a packet carries, as newtypes so that a
 //! transposed `(group, channel)` pair does not compile. [`Message`] is one
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
 //! and `From<Message> for Ump` hold the bit positions of every message. The
@@ -93,9 +93,9 @@ mod address;
 mod attribute;
 mod bend_value;
 mod bounded_text;
-mod cc_number;
 mod ci_version;
 mod control_value;
+mod controller_number;
 mod decode;
 mod encode;
 mod field;
@@ -135,9 +135,9 @@ pub use address::Address;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use bend_value::BendValue;
 pub use bounded_text::{BoundedText, BoundedTextError};
-pub use cc_number::CCNumber;
 pub use ci_version::CiVersion;
 pub use control_value::ControlValue;
+pub use controller_number::ControllerNumber;
 pub use field::{NoteNumber, NoteNumberError, Pitch, U4, U7, U14, U28, first_non_seven_bit};
 #[cfg(feature = "serde")]
 pub use flex::bar_accents::DefinedAccentsError;
@@ -158,7 +158,7 @@ pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 #[cfg(feature = "serde")]
 pub use message::SysexPacketError;
 pub use message::{
-    Bank, BlockDirection, BlockFilter, BlockSelect, Data128, DeltaTicks, DeviceIdentity,
+    Bank, BlockDirection, BlockFilter, BlockSelect, Data128, DeltaClockstamp, DeviceIdentity,
     DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
     FunctionBlockInfo, GroupSpan, Message, Midi1Port, PerNoteManagement,
     RegisteredPerNoteController, SoftwareRevision, SoftwareRevisionError, Stream, StreamConfig,

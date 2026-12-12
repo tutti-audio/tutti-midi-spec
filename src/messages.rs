@@ -299,7 +299,7 @@ pub fn spans<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
+    use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
     use crate::{ManufacturerId, Sysex7Packet, Sysex8Packet, U4};
     use core::num::NonZeroU16;
 
@@ -528,10 +528,10 @@ mod tests {
             G,
             Data128::MixedDataHeader(MixedDataHeader {
                 mds_id: U4::new(3).unwrap(),
-                chunk_size: MdsChunkSize::from_data_len(30).unwrap(),
+                chunk_size: MixedDataChunkSize::from_data_len(30).unwrap(),
                 chunks: NonZeroU16::new(1),
                 chunk: NonZeroU16::new(1),
-                identity: MdsIdentity {
+                identity: MixedDataIdentity {
                     manufacturer: ManufacturerId::new(0x41).unwrap(),
                     device: 0,
                     sub_id_1: 0,

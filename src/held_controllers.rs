@@ -1,16 +1,16 @@
 //! The controllers a source leaves off their normal position, per [`GroupChannelIndex`].
 
 use crate::{
-    BendValue, CCNumber, ControlValue, GroupChannelIndex, Message, MessageType, MidiGroup,
+    BendValue, ControlValue, ControllerNumber, GroupChannelIndex, Message, MessageType, MidiGroup,
     Protocol, U7, U14, Ump, Voice1, Voice2,
 };
 
 /// The hold controllers, in bit order: sustain, sostenuto, soft pedal, hold 2.
-const PEDALS: [CCNumber; 4] = [
-    CCNumber::new(64).unwrap(),
-    CCNumber::new(66).unwrap(),
-    CCNumber::new(67).unwrap(),
-    CCNumber::new(69).unwrap(),
+const PEDALS: [ControllerNumber; 4] = [
+    ControllerNumber::new(64).unwrap(),
+    ControllerNumber::new(66).unwrap(),
+    ControllerNumber::new(67).unwrap(),
+    ControllerNumber::new(69).unwrap(),
 ];
 /// The bit of the pitch bend in a lane's state; the pedals are bits 0 to 3.
 const BEND: u8 = 4;
@@ -34,13 +34,13 @@ const HELD: u16 = 0x1f;
 /// until [`pay`](Self::pay) takes it; a new value for it forgets the mark.
 ///
 /// ```
-/// use tutti_ump::{CCNumber, HeldControllers, Message, MidiChannel, U7, Ump, Voice1};
+/// use tutti_ump::{ControllerNumber, HeldControllers, Message, MidiChannel, U7, Ump, Voice1};
 ///
 /// let ch = MidiChannel::new(2).unwrap();
 /// let mut held = HeldControllers::new();
 /// held.observe(Ump::from(Message::midi1(
 ///     ch,
-///     Voice1::control_change(CCNumber::SUSTAIN, U7::new(127).unwrap()),
+///     Voice1::control_change(ControllerNumber::SUSTAIN, U7::new(127).unwrap()),
 /// )));
 /// assert_eq!(held.closes().count(), 1);
 /// ```
@@ -303,7 +303,7 @@ impl HeldControllers {
     }
 }
 
-fn pedal_bit(controller: CCNumber) -> Option<u8> {
+fn pedal_bit(controller: ControllerNumber) -> Option<u8> {
     PEDALS
         .iter()
         .position(|&p| p == controller)

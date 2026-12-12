@@ -33,12 +33,12 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 /// `16 + 16n + 1`) has no data to carry.
 ///
 /// ```
-/// use tutti_ump::mds::MdsChunkSize;
+/// use tutti_ump::mds::MixedDataChunkSize;
 ///
-/// let size = MdsChunkSize::from_data_len(30).unwrap();
+/// let size = MixedDataChunkSize::from_data_len(30).unwrap();
 /// assert_eq!(size.get(), 16 + 2 * 16 + 4);
 /// assert_eq!((size.payload_umps(), size.data_len()), (3, 30));
-/// assert_eq!(MdsChunkSize::new(15), None);
+/// assert_eq!(MixedDataChunkSize::new(15), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -46,9 +46,9 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
     what = "a Mixed Data Set chunk size: at least 16, and not one byte into a payload UMP",
     valid = |raw| raw >= UMP_BYTES && (raw - UMP_BYTES) % UMP_BYTES != 1
 ))]
-pub struct MdsChunkSize(u16);
+pub struct MixedDataChunkSize(u16);
 
-impl MdsChunkSize {
+impl MixedDataChunkSize {
     /// A chunk of a header and no payload: 16 bytes.
     pub const HEADER_ONLY: Self = Self(UMP_BYTES);
 
@@ -85,7 +85,7 @@ impl MdsChunkSize {
 /// with a manufacturer's own they are the manufacturer's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct MdsIdentity {
+pub struct MixedDataIdentity {
     /// The 16-bit manufacturer id (section 7.10).
     pub manufacturer: ManufacturerId,
     /// The device id; `0xFFFF` calls every device.
@@ -99,13 +99,14 @@ pub struct MdsIdentity {
 /// How many payload UMPs a chunk of [`MixedDataPackets`](crate::mds::MixedDataPackets) holds (`1..=4094`):
 /// the most a 16-bit chunk size reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
     what = "within 1..=4094",
     valid = |raw| raw >= 1 && raw <= MAX_UMPS
 ))]
-pub struct MdsChunkUmps(u16);
+pub struct MixedDataChunkUmps(u16);
 
-impl MdsChunkUmps {
+impl MixedDataChunkUmps {
     /// The most data bytes such a chunk carries.
     pub(crate) const fn data_len(self) -> usize {
         self.0 as usize * PAYLOAD_BYTES
@@ -114,22 +115,22 @@ impl MdsChunkUmps {
     /// The first chunk of `data`: its bytes (at most [`data_len`](Self::data_len)),
     /// its size and the bytes after it. A chunk of at most 4094 payload UMPs
     /// is at most `16 + 16 * 4094` bytes, which fits 16 bits.
-    pub(crate) fn take(self, data: &[u8]) -> (&[u8], MdsChunkSize, &[u8]) {
+    pub(crate) fn take(self, data: &[u8]) -> (&[u8], MixedDataChunkSize, &[u8]) {
         let (chunk, rest) = data.split_at(data.len().min(self.data_len()));
-        let size = MdsChunkSize(chunk_bytes(chunk.len()) as u16);
+        let size = MixedDataChunkSize(chunk_bytes(chunk.len()) as u16);
         (chunk, size, rest)
     }
 }
 
 /// A Mixed Data Set chunk header (§7.9): the first UMP of a chunk, which says
-/// how many payload UMPs follow it ([`MdsChunkSize::payload_umps`]).
+/// how many payload UMPs follow it ([`MixedDataChunkSize::payload_umps`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MixedDataHeader {
     /// The set this chunk belongs to.
     pub mds_id: U4,
     /// The size of this chunk in bytes, header included.
-    pub chunk_size: MdsChunkSize,
+    pub chunk_size: MixedDataChunkSize,
     /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"), from
     /// 1; `None` is zero on the wire, a count not known yet, as in streaming data, which the
     /// last chunk resolves by declaring its own number.
@@ -139,5 +140,5 @@ pub struct MixedDataHeader {
     /// ends here with its data unverified (section 7.9.1).
     pub chunk: Option<NonZeroU16>,
     /// Whose data this is: the manufacturer, device and sub ids.
-    pub identity: MdsIdentity,
+    pub identity: MixedDataIdentity,
 }

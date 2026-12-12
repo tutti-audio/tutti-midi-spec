@@ -4,12 +4,12 @@
 //! follow from `Voice2::from` and the figures pinned below.
 
 use tutti_ump::OtherAttribute;
-use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
+use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
 use tutti_ump::{
-    Address, Attribute, Bank, CCNumber, DeltaTicks, ExtremeValues, Field, Form, JrTicks,
-    ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1FormError, NoteNumber, NoteVelocity,
-    PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet, Sysex8StreamIds, System,
-    TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
+    Address, Attribute, Bank, ControllerNumber, DeltaClockstamp, ExtremeValues, Field, Form,
+    JrTicks, ManufacturerId, Message, MidiChannel, MidiGroup, NoMidi1FormError, NoteNumber,
+    NoteVelocity, PerNoteManagement, Pitch, RegisteredPerNoteController, Sysex7Packet,
+    Sysex8StreamIds, System, TicksPerQuarterNote, U4, U7, U14, Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, Rpn};
 
@@ -140,7 +140,7 @@ fn a_bank_is_three_messages() {
 fn the_other_messages_are_their_bytes() {
     let channel = MidiChannel::new(1).unwrap();
     let cc = Voice1::ControlChange {
-        controller: CCNumber::new(7).unwrap(),
+        controller: ControllerNumber::new(7).unwrap(),
         value: U7::new(100).unwrap(),
     };
     assert_eq!(
@@ -158,7 +158,7 @@ fn the_other_messages_are_their_bytes() {
         bytes(Message::Midi2(
             address(1),
             Voice2::ControlChange {
-                controller: CCNumber::new(7).unwrap(),
+                controller: ControllerNumber::new(7).unwrap(),
                 value: ControlValue::new(0x8000_0000)
             }
         )),
@@ -235,7 +235,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 Voice1::NoteOff { note, velocity: v },
                 Voice1::PolyPressure { note, pressure: v },
                 Voice1::ControlChange {
-                    controller: CCNumber::new(d1).unwrap(),
+                    controller: ControllerNumber::new(d1).unwrap(),
                     value: v,
                 },
                 Voice1::ProgramChange(U7::new(d1).unwrap()),
@@ -312,7 +312,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
     let set = MixedDataSet {
         group: g,
         mds_id: U4::new(1).unwrap(),
-        identity: MdsIdentity {
+        identity: MixedDataIdentity {
             manufacturer: ManufacturerId::NON_COMMERCIAL,
             device: 0xFFFF,
             sub_id_1: 1,
@@ -321,7 +321,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         data: &data,
     };
     let mixed: Vec<_> = set
-        .packets(MdsChunkUmps::new(1).unwrap())
+        .packets(MixedDataChunkUmps::new(1).unwrap())
         .unwrap()
         .collect();
     assert!(mixed.len() > 2, "a set of several chunks");
@@ -330,7 +330,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         Utility::JrClock(JrTicks::new(0x1234)),
         Utility::JrTimestamp(JrTicks::new(0x0100)),
         Utility::TicksPerQuarterNote(TicksPerQuarterNote::new(96).unwrap()),
-        Utility::DeltaClockstamp(DeltaTicks::masked(5)),
+        Utility::DeltaClockstamp(DeltaClockstamp::masked(5)),
     ]
     .map(|u| tutti_ump::Ump::from(Message::Utility(u)));
     for packet in sysex8.into_iter().chain(mixed).chain(utility) {
@@ -421,7 +421,7 @@ fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
         assert_eq!(velocity.to_u7(), U7::new(v).unwrap(), "velocity {v}");
 
         let cc = Voice2::from(Voice1::ControlChange {
-            controller: CCNumber::new(7).unwrap(),
+            controller: ControllerNumber::new(7).unwrap(),
             value: U7::new(v).unwrap(),
         });
         let Voice2::ControlChange { value, .. } = cc else {
@@ -470,12 +470,12 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 fn translate_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_ump::Voice2;
     use tutti_ump::{
-        BendValue, CCNumber, ControlValue, ExtremeValues, NoMidi1FormError, NoteNumber,
+        BendValue, ControlValue, ControllerNumber, ExtremeValues, NoMidi1FormError, NoteNumber,
         NoteVelocity, U7, U14, Voice1,
     };
 
     let cc = |value: u32| Voice2::ControlChange {
-        controller: CCNumber::MOD_WHEEL,
+        controller: ControllerNumber::MOD_WHEEL,
         value: ControlValue::new(value),
     };
     let cc_of = |voice| match voice {

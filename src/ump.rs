@@ -2,7 +2,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Address, CCNumber, MidiChannel, MidiGroup, NoteNumber, Protocol, Reserved};
+use crate::{Address, ControllerNumber, MidiChannel, MidiGroup, NoteNumber, Protocol, Reserved};
 
 /// A UMP message type, the top nibble of a packet's first word (M2-104 Table
 /// 4).
@@ -246,8 +246,8 @@ impl Ump {
                 let status = (w >> 20) & 0xf;
                 let controller = ((w >> 8) & 0x7f) as u8;
                 status == 0xb
-                    && (controller == CCNumber::ALL_SOUND_OFF.get()
-                        || controller >= CCNumber::ALL_NOTES_OFF.get())
+                    && (controller == ControllerNumber::ALL_SOUND_OFF.get()
+                        || controller >= ControllerNumber::ALL_NOTES_OFF.get())
             }
             _ => false,
         }
@@ -288,7 +288,7 @@ impl Ump {
                     Some(NoteKeyEvent::On(key))
                 }
             }
-            0xb if (w >> 8) & 0x7f == CCNumber::SUSTAIN.get() as u32 => {
+            0xb if (w >> 8) & 0x7f == ControllerNumber::SUSTAIN.get() as u32 => {
                 let down = if m2 {
                     self.0[1] >= 0x8000_0000
                 } else {
@@ -323,7 +323,7 @@ impl Ump {
         let head = ((address.group.get() as u32) << 24)
             | (0xb << 20)
             | ((address.channel.get() as u32) << 16)
-            | ((CCNumber::SUSTAIN.get() as u32) << 8);
+            | ((ControllerNumber::SUSTAIN.get() as u32) << 8);
         match protocol {
             Protocol::Midi2 => Ump([0x4000_0000 | head, 0, 0, 0]),
             Protocol::Midi1 => Ump([0x2000_0000 | head, 0, 0, 0]),

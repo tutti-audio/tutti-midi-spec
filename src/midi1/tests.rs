@@ -28,7 +28,7 @@ fn system(s: System) -> Message {
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
     let cc = |c, v| Voice1::ControlChange {
-        controller: CCNumber::new(c).unwrap(),
+        controller: ControllerNumber::new(c).unwrap(),
         value: U7::new(v).unwrap(),
     };
     let note = |n| NoteNumber::new(n).unwrap();
@@ -495,7 +495,7 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
                 voice(Voice1::NoteOn { note, velocity: v });
                 voice(Voice1::PolyPressure { note, pressure: v });
                 voice(Voice1::ControlChange {
-                    controller: CCNumber::new(d1).unwrap(),
+                    controller: ControllerNumber::new(d1).unwrap(),
                     value: v,
                 });
                 voice(Voice1::PitchBend(

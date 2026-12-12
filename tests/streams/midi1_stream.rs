@@ -7,7 +7,7 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::{
-    Address, CCNumber, Form, Message, Midi1Parser, MidiChannel, MidiGroup, NoteNumber,
+    Address, ControllerNumber, Form, Message, Midi1Parser, MidiChannel, MidiGroup, NoteNumber,
     Sysex7Packet, System, U7, U14, Voice1, parse_exact,
 };
 
@@ -169,7 +169,7 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
             pressure: u7(rng),
         },
         3 => Voice1::ControlChange {
-            controller: CCNumber::new(rng.byte(128)).unwrap(),
+            controller: ControllerNumber::new(rng.byte(128)).unwrap(),
             value: u7(rng),
         },
         4 => Voice1::ProgramChange(u7(rng)),

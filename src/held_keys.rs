@@ -280,8 +280,8 @@ impl Held {
 mod tests {
     use super::*;
     use crate::{
-        Address, BendValue, CCNumber, ControlValue, Message, MidiChannel, NoteNumber, NoteVelocity,
-        U7, U14, Voice1, Voice2,
+        Address, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, NoteNumber,
+        NoteVelocity, U7, U14, Voice1, Voice2,
     };
 
     fn key(index: usize, note: u8) -> NoteKey {
@@ -428,7 +428,7 @@ mod tests {
         held.observe(on(G1, 0, 61));
         held.observe(Message::midi1(
             Address::new(G1, MidiChannel::new(0).unwrap()),
-            Voice1::control_change(CCNumber::SUSTAIN, U7::new(127).unwrap()),
+            Voice1::control_change(ControllerNumber::SUSTAIN, U7::new(127).unwrap()),
         ));
         let sent = drain(&mut held, Some(G1));
         assert_eq!(sent.len(), 2, "{sent:?}");
@@ -469,7 +469,7 @@ mod tests {
         let address = Address::new(MidiGroup::new(3).unwrap(), MidiChannel::new(6).unwrap());
         let mut held = Held::new();
         for cc in [64, 66, 67, 69] {
-            let cc = CCNumber::new(cc).unwrap();
+            let cc = ControllerNumber::new(cc).unwrap();
             held.observe(Message::midi1(
                 address,
                 Voice1::control_change(cc, U7::new(127).unwrap()),
@@ -521,13 +521,13 @@ mod tests {
         let cc = |v: u8| {
             Message::midi1(
                 address,
-                Voice1::control_change(CCNumber::SUSTAIN, U7::new(v).unwrap()),
+                Voice1::control_change(ControllerNumber::SUSTAIN, U7::new(v).unwrap()),
             )
         };
         let cc2 = |v: u32| {
             Message::midi2(
                 address,
-                Voice2::control_change(CCNumber::SUSTAIN, ControlValue::new(v)),
+                Voice2::control_change(ControllerNumber::SUSTAIN, ControlValue::new(v)),
             )
         };
         let mut held = HeldControllers::new();
@@ -563,7 +563,10 @@ mod tests {
             held.observe(
                 Message::midi1(
                     address,
-                    Voice1::control_change(CCNumber::new(cc).unwrap(), U7::new(127).unwrap()),
+                    Voice1::control_change(
+                        ControllerNumber::new(cc).unwrap(),
+                        U7::new(127).unwrap(),
+                    ),
                 )
                 .into(),
             );
@@ -586,7 +589,7 @@ mod tests {
         held.observe(
             Message::midi1(
                 address,
-                Voice1::control_change(CCNumber::new(67).unwrap(), U7::new(0).unwrap()),
+                Voice1::control_change(ControllerNumber::new(67).unwrap(), U7::new(0).unwrap()),
             )
             .into(),
         );
@@ -602,7 +605,7 @@ mod tests {
         held.observe(on(G0, 0, 60));
         held.observe(Message::midi1(
             Address::first(MidiChannel::new(0).unwrap()),
-            Voice1::control_change(CCNumber::SUSTAIN, U7::new(127).unwrap()),
+            Voice1::control_change(ControllerNumber::SUSTAIN, U7::new(127).unwrap()),
         ));
         assert_eq!(format!("{held:?}"), "Held { notes: 1, controllers: 1 }");
     }
@@ -615,7 +618,7 @@ mod tests {
         let down = |cc: u8| {
             Ump::from(Message::midi1(
                 address,
-                Voice1::control_change(CCNumber::new(cc).unwrap(), U7::new(127).unwrap()),
+                Voice1::control_change(ControllerNumber::new(cc).unwrap(), U7::new(127).unwrap()),
             ))
         };
         let (mut a, mut b) = (HeldControllers::new(), HeldControllers::new());

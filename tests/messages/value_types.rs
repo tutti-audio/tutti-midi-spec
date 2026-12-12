@@ -3,8 +3,8 @@
 
 use core::cmp::Ordering;
 use tutti_ump::{
-    Address, BendValue, CCNumber, ControlValue, Message, MidiChannel, MidiGroup, NoteNumber,
-    SoftwareRevision, Stream, Ump, UmpVersion, Voice2,
+    Address, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
+    NoteNumber, SoftwareRevision, Stream, Ump, UmpVersion, Voice2,
 };
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
@@ -32,7 +32,7 @@ fn every_word_is_a_control_value() {
         let packet = Ump::from(Message::Midi2(
             MidiChannel::FIRST.into(),
             Voice2::ControlChange {
-                controller: CCNumber::VOLUME,
+                controller: ControllerNumber::VOLUME,
                 value: ControlValue::new(raw),
             },
         ));

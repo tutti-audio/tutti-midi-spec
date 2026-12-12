@@ -2,7 +2,7 @@
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet};
+use tutti_ump::mds::{MixedDataAssembler, MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
 use tutti_ump::{ManufacturerId, MidiGroup, Step, Sysex8Assembler, Sysex8StreamIds, U4};
 
 #[test]
@@ -34,7 +34,7 @@ fn mixed_data_split_and_assemble_allocate_nothing() {
         let set = MixedDataSet {
             group: MidiGroup::new(0).unwrap(),
             mds_id: U4::new(1).unwrap(),
-            identity: MdsIdentity {
+            identity: MixedDataIdentity {
                 manufacturer: ManufacturerId::NON_COMMERCIAL,
                 device: 0,
                 sub_id_1: 0,
@@ -42,7 +42,7 @@ fn mixed_data_split_and_assemble_allocate_nothing() {
             },
             data: &data,
         };
-        for ump in set.packets(MdsChunkUmps::new(2).unwrap()).unwrap() {
+        for ump in set.packets(MixedDataChunkUmps::new(2).unwrap()).unwrap() {
             if let Step::Complete(s) = assembler.push(ump) {
                 done += s.data.len();
             }

@@ -11,7 +11,7 @@ use core::slice;
 use crate::Form;
 use crate::field::{U7, U14};
 use crate::message::{Bank, Message, Sysex7Packet, System, Voice1};
-use crate::{Address, CCNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
+use crate::{Address, ControllerNumber, MidiChannel, MidiGroup, NoteNumber, Ump};
 
 // ---- bytes out ---------------------------------------------------------------
 
@@ -507,7 +507,7 @@ fn short(group: MidiGroup, status: u8, d1: u8, d2: u8) -> Option<Message> {
             pressure: u7(d2)?,
         },
         0xB => Voice1::ControlChange {
-            controller: CCNumber::new(d1)?,
+            controller: ControllerNumber::new(d1)?,
             value: u7(d2)?,
         },
         0xC => Voice1::ProgramChange(u7(d1)?),

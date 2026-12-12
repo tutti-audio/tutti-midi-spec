@@ -3,7 +3,7 @@
 //! Timing Clock rate.
 
 use tutti_ump::{
-    Address, Attribute, BendValue, CCNumber, ControlValue, Message, MidiChannel, MidiGroup,
+    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
     NoteNumber, NoteVelocity, Nrpn, Rpn, Sysex7Packets, Sysex7Payload, System, U7, U14, Ump,
     Unknown, Voice1, Voice2, parse_exact,
 };
@@ -129,7 +129,7 @@ fn an_address_is_a_group_and_a_channel_and_a_bare_channel_is_in_the_first_group(
 fn the_midi1_constructors_are_the_section_7_3_words() {
     let ch = MidiChannel::new(2).unwrap();
     let (note, v) = (NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-    let cc = CCNumber::new(7).unwrap();
+    let cc = ControllerNumber::new(7).unwrap();
     let words = |m: Message| Ump::from(m).0[0];
     assert_eq!(
         words(Message::midi1(ch, Voice1::note_on(note, v))),
@@ -175,7 +175,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
 fn the_midi2_constructors_are_the_section_7_4_words() {
     let ch = MidiChannel::new(2).unwrap();
     let note = NoteNumber::new(60).unwrap();
-    let cc = CCNumber::new(7).unwrap();
+    let cc = ControllerNumber::new(7).unwrap();
     let words = |m: Message| {
         let w = Ump::from(m).0;
         (w[0], w[1])
@@ -229,7 +229,7 @@ fn the_midi2_constructors_are_the_section_7_4_words() {
 fn a_constructed_message_decodes_back_to_itself() {
     let ch = MidiChannel::new(15).unwrap();
     let (note, v) = (NoteNumber::new(127).unwrap(), U7::new(127).unwrap());
-    let cc = CCNumber::new(64).unwrap();
+    let cc = ControllerNumber::new(64).unwrap();
     for m in [
         Message::midi1(ch, Voice1::note_on(note, v)),
         Message::midi1(ch, Voice1::note_off(note, v)),
@@ -289,7 +289,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     assert_eq!(
         words(
             2,
-            Voice1::control_change(CCNumber::VOLUME, U7::new(100).unwrap())
+            Voice1::control_change(ControllerNumber::VOLUME, U7::new(100).unwrap())
         )
         .0,
         [0x20B2_0764, 0, 0, 0]
@@ -346,7 +346,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
         (w[0], w[1])
     };
     assert_eq!(
-        words(Voice2::control_change(CCNumber::VOLUME, value)),
+        words(Voice2::control_change(ControllerNumber::VOLUME, value)),
         (0x40B1_0700, 0x1234_5678)
     );
     assert_eq!(

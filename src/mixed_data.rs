@@ -7,7 +7,7 @@ use core::num::NonZeroU16;
 
 use crate::lanes::{Entry, LanePool, Step};
 use crate::mds_chunk::PAYLOAD_BYTES;
-use crate::mds_chunk::{MdsChunkUmps, MdsIdentity, MixedDataHeader};
+use crate::mds_chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
 
@@ -22,7 +22,7 @@ pub struct MixedDataSet<'a> {
     /// Which of the Group's 16 simultaneous sets it is.
     pub mds_id: U4,
     /// Whose data it is.
-    pub identity: MdsIdentity,
+    pub identity: MixedDataIdentity,
     /// The data: the payload of every chunk, joined, without padding.
     pub data: &'a [u8],
 }
@@ -32,7 +32,7 @@ impl<'a> MixedDataSet<'a> {
     /// [`MixedDataPackets`]. `None` when the set would need more than 65535
     /// chunks, the most a 16-bit chunk count names.
     #[must_use]
-    pub fn packets(self, chunk: MdsChunkUmps) -> Option<MixedDataPackets<'a>> {
+    pub fn packets(self, chunk: MixedDataChunkUmps) -> Option<MixedDataPackets<'a>> {
         let total = u16::try_from(self.data.len().div_ceil(chunk.data_len()).max(1)).ok()?;
         Some(MixedDataPackets {
             set: self,
@@ -57,12 +57,12 @@ impl<'a> MixedDataSet<'a> {
 ///
 /// ```
 /// use tutti_ump::{ManufacturerId, MidiGroup, U4};
-/// use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataSet};
+/// use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(3).unwrap(),
-///     identity: MdsIdentity {
+///     identity: MixedDataIdentity {
 ///         manufacturer: ManufacturerId::NON_COMMERCIAL,
 ///         device: 0xFFFF,
 ///         sub_id_1: 0,
@@ -71,15 +71,15 @@ impl<'a> MixedDataSet<'a> {
 ///     data: &[7; 30],
 /// };
 /// // Fourteen bytes to a payload UMP: three UMPs and a header, in one chunk.
-/// assert_eq!(set.packets(MdsChunkUmps::new(8).unwrap()).unwrap().len(), 4);
+/// assert_eq!(set.packets(MixedDataChunkUmps::new(8).unwrap()).unwrap().len(), 4);
 /// // Two payload UMPs to a chunk: two chunks, five UMPs.
-/// assert_eq!(set.packets(MdsChunkUmps::new(2).unwrap()).unwrap().len(), 5);
+/// assert_eq!(set.packets(MixedDataChunkUmps::new(2).unwrap()).unwrap().len(), 5);
 /// ```
 #[derive(Clone, Debug)]
 pub struct MixedDataPackets<'a> {
     set: MixedDataSet<'a>,
     /// The most payload UMPs of a chunk.
-    chunk_umps: MdsChunkUmps,
+    chunk_umps: MixedDataChunkUmps,
     total: u16,
     /// The number of the chunk whose header was last written; 0 before any.
     chunk: u16,
@@ -156,7 +156,7 @@ enum Run {
 
 #[derive(Clone, Copy, Debug)]
 struct Open {
-    identity: MdsIdentity,
+    identity: MixedDataIdentity,
     /// The number of the chunk last accepted.
     chunk: u16,
     /// Data bytes held in the lane.
@@ -194,7 +194,7 @@ impl Run {
 ///   is not the next one drops the set, counted. A header numbered 1 begins a
 ///   set, and drops an open one.
 /// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`MdsChunkSize::payload_umps`](crate::mds::MdsChunkSize::payload_umps)). The next header before they are all in,
+///   ([`MixedDataChunkSize::payload_umps`](crate::mds::MixedDataChunkSize::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
 ///   header gives. A chunk count of zero (`None`) lets the set go on
@@ -217,12 +217,12 @@ impl Run {
 ///
 /// ```
 /// use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
-/// use tutti_ump::mds::{MdsChunkUmps, MdsIdentity, MixedDataAssembler, MixedDataSet};
+/// use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataAssembler, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(1).unwrap(),
-///     identity: MdsIdentity {
+///     identity: MixedDataIdentity {
 ///         manufacturer: ManufacturerId::NON_COMMERCIAL,
 ///         device: 0xFFFF,
 ///         sub_id_1: 1,
@@ -232,7 +232,7 @@ impl Run {
 /// };
 /// let mut assembler = MixedDataAssembler::new([0u8; 64], 64, 1);
 /// let mut done = 0;
-/// for ump in set.packets(MdsChunkUmps::new(1).unwrap()).unwrap() {
+/// for ump in set.packets(MixedDataChunkUmps::new(1).unwrap()).unwrap() {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!(whole, set);
 ///         done += 1;

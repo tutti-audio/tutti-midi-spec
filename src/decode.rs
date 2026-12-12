@@ -19,21 +19,21 @@
 use crate::Form;
 use crate::field::{NoteNumber, Pitch, U4, U7, U14};
 use crate::flex::types::FlexTextKind;
-use crate::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
+use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
 use crate::message::{
     Bank, BlockFilter, Data128, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification,
     FunctionBlockInfo, Message, PerNoteManagement, SoftwareRevision, Stream, StreamConfig,
     Sysex7Packet, Sysex8Packet, System, UiHint, UmpVersion, Unknown, Utility, Voice1, Voice2,
 };
 use crate::{
-    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, DeltaTicks, Flex,
+    Accidental, Alteration, ChordBass, ChordName, ChordPitch, ChordType, DeltaClockstamp, Flex,
     FlexAddress, FlexTimeSignature, FunctionBlockId, KeySignature, Letter, Metronome, SharpsFlats,
     TicksPerQuarterNote,
 };
 use crate::{
-    Address, Attribute, BarAccents, BendValue, CCNumber, ControlValue, Field, ManufacturerId,
-    MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn, Sysex8StreamCount,
-    Sysex8StreamId, Ump,
+    Address, Attribute, BarAccents, BendValue, ControlValue, ControllerNumber, Field,
+    ManufacturerId, MidiChannel, MidiGroup, NoteVelocity, Nrpn, OtherAttribute, Reserved, Rpn,
+    Sysex8StreamCount, Sysex8StreamId, Ump,
 };
 use crate::{FlexTempo, JrTicks};
 use core::num::NonZeroU16;
@@ -118,7 +118,9 @@ fn utility(w0: u32) -> Option<Utility> {
             Some(ticks) => Utility::TicksPerQuarterNote(ticks),
             None => Utility::ReservedTicksPerQuarterNote(Reserved::wire(0)),
         }),
-        0x4 => Some(Utility::DeltaClockstamp(DeltaTicks::masked(w0 & 0xf_ffff))),
+        0x4 => Some(Utility::DeltaClockstamp(DeltaClockstamp::masked(
+            w0 & 0xf_ffff,
+        ))),
         _ => None,
     }
 }
@@ -163,7 +165,7 @@ fn voice1(w0: u32) -> Option<Voice1> {
             pressure: d2,
         }),
         0xB => Some(Voice1::ControlChange {
-            controller: CCNumber::masked(d1.get()),
+            controller: ControllerNumber::masked(d1.get()),
             value: d2,
         }),
         0xC => Some(Voice1::ProgramChange(d1)),
@@ -229,10 +231,10 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
         }
         0x8 => Some(Data128::MixedDataHeader(MixedDataHeader {
             mds_id: U4::masked(low),
-            chunk_size: MdsChunkSize::new(w[0] as u16)?,
+            chunk_size: MixedDataChunkSize::new(w[0] as u16)?,
             chunks: NonZeroU16::new((w[1] >> 16) as u16),
             chunk: NonZeroU16::new(w[1] as u16),
-            identity: MdsIdentity {
+            identity: MixedDataIdentity {
                 manufacturer: ManufacturerId::new((w[2] >> 16) as u16)?,
                 device: w[2] as u16,
                 sub_id_1: (w[3] >> 16) as u16,
@@ -316,7 +318,7 @@ fn voice2(w: [u32; 4]) -> Option<Voice2> {
             value: ControlValue::new(data),
         }),
         0xB => Some(Voice2::ControlChange {
-            controller: CCNumber::masked(byte(w0, 1)),
+            controller: ControllerNumber::masked(byte(w0, 1)),
             value: ControlValue::new(data),
         }),
         0xC => Some(Voice2::ProgramChange {

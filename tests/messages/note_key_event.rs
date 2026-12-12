@@ -8,8 +8,8 @@ use crate::common;
 
 use proptest::prelude::*;
 use tutti_ump::{
-    Address, CCNumber, ControlValue, Message, MidiChannel, MidiGroup, NoteKey, NoteKeyEvent,
-    NoteNumber, NoteVelocity, Protocol, U7, Ump, Voice1, Voice2,
+    Address, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup, NoteKey,
+    NoteKeyEvent, NoteNumber, NoteVelocity, Protocol, U7, Ump, Voice1, Voice2,
 };
 
 const SUSTAIN: u8 = 64;
@@ -127,9 +127,9 @@ proptest! {
         let protocol = if m2 { Protocol::Midi2 } else { Protocol::Midi1 };
         let address = Address::from_index(usize::from(lane_)).unwrap();
         let want = if m2 {
-            Message::Midi2(address, Voice2::control_change(CCNumber::SUSTAIN, ControlValue::new(0)))
+            Message::Midi2(address, Voice2::control_change(ControllerNumber::SUSTAIN, ControlValue::new(0)))
         } else {
-            Message::Midi1(address, Voice1::control_change(CCNumber::SUSTAIN, U7::new(0).unwrap()))
+            Message::Midi1(address, Voice1::control_change(ControllerNumber::SUSTAIN, U7::new(0).unwrap()))
         };
         let up = Ump::sustain_up(protocol, address);
         prop_assert_eq!(up, Ump::from(want));

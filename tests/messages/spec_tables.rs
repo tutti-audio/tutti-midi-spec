@@ -12,7 +12,7 @@
 //! and the Function Block Info fields of §7.1.8 (User Interface Hint, BlockDirection,
 //! MIDI 1.0) and the Protocol field of §7.1.6 (Figures 18 and 19).
 //! Tables pinned elsewhere: Registered Per-Note Controllers (Table 22,
-//! `spec_words.rs`), the MIDI 1.0 controller roster (`cc_number.rs`).
+//! `spec_words.rs`), the MIDI 1.0 controller roster (`controller_number.rs`).
 //! Every other number-to-name table is held by `spec_words.rs`.
 
 use core::num::NonZeroU8;

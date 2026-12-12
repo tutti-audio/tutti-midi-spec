@@ -7,17 +7,17 @@
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
 use tutti_ump::flex::FlexTextKind;
-use tutti_ump::mds::{MdsChunkSize, MdsIdentity, MixedDataHeader};
+use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
 use tutti_ump::{
     Accidental, Address, Alteration, AlterationKind, Attribute, Bank, BarAccents, BlockDirection,
-    BlockFilter, BlockSelect, CCNumber, ChordBass, ChordName, ChordPitch, ChordType, CiVersion,
-    Data128, DeltaTicks, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, Flex,
-    FlexAddress, FlexTempo, FlexTimeSignature, Form, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    JrTicks, KeySignature, Letter, Message, Metronome, Midi1Port, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, Nrpn, PerNoteManagement, Pitch, Protocol,
-    RegisteredPerNoteController, Rpn, SharpsFlats, SoftwareRevision, Stream, StreamConfig,
-    Sysex7Packet, Sysex8StreamCount, Sysex8StreamId, System, U4, U7, U14, UiHint, Ump, UmpVersion,
-    Utility, Voice1, Voice2,
+    BlockFilter, BlockSelect, ChordBass, ChordName, ChordPitch, ChordType, CiVersion,
+    ControllerNumber, Data128, DeltaClockstamp, DeviceIdentity, DiscoveryFilter,
+    EndpointInfoNotification, Flex, FlexAddress, FlexTempo, FlexTimeSignature, Form,
+    FunctionBlockId, FunctionBlockInfo, GroupSpan, JrTicks, KeySignature, Letter, Message,
+    Metronome, Midi1Port, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn,
+    PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController, Rpn, SharpsFlats,
+    SoftwareRevision, Stream, StreamConfig, Sysex7Packet, Sysex8StreamCount, Sysex8StreamId,
+    System, U4, U7, U14, UiHint, Ump, UmpVersion, Utility, Voice1, Voice2,
 };
 use tutti_ump::{BendValue, ControlValue, FunctionBlockCount, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
@@ -72,11 +72,15 @@ fn utility() {
     // Delta Clockstamp: status 4, 20 bits in 19-0.
     pin(
         [0x0041_2345, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(DeltaTicks::new(0x1_2345).unwrap())),
+        Message::Utility(Utility::DeltaClockstamp(
+            DeltaClockstamp::new(0x1_2345).unwrap(),
+        )),
     );
     pin(
         [0x004F_FFFF, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(DeltaTicks::new(0xF_FFFF).unwrap())),
+        Message::Utility(Utility::DeltaClockstamp(
+            DeltaClockstamp::new(0xF_FFFF).unwrap(),
+        )),
     );
 }
 
@@ -147,7 +151,7 @@ fn midi1_channel_voice() {
     pin(
         [0x23B5_4A20, 0, 0, 0],
         v(Voice1::ControlChange {
-            controller: CCNumber::new(74).unwrap(),
+            controller: ControllerNumber::new(74).unwrap(),
             value: U7::new(0x20).unwrap(),
         }),
     );
@@ -261,10 +265,10 @@ fn mixed_data_set() {
             g(4),
             Data128::MixedDataHeader(MixedDataHeader {
                 mds_id: U4::new(5).unwrap(),
-                chunk_size: MdsChunkSize::new(0x20).unwrap(),
+                chunk_size: MixedDataChunkSize::new(0x20).unwrap(),
                 chunks: NonZeroU16::new(2),
                 chunk: NonZeroU16::new(1),
-                identity: MdsIdentity {
+                identity: MixedDataIdentity {
                     manufacturer: ManufacturerId::new(0x8213).unwrap(),
                     device: 0xFFFF,
                     sub_id_1: 0x0102,
@@ -397,7 +401,7 @@ fn midi2_per_note_and_controllers() {
     pin(
         [0x41B2_0700, 0x1122_3344, 0, 0],
         v(Voice2::ControlChange {
-            controller: CCNumber::new(7).unwrap(),
+            controller: ControllerNumber::new(7).unwrap(),
             value: ControlValue::new(0x1122_3344),
         }),
     );
