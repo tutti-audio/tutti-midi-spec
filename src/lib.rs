@@ -1,4 +1,26 @@
-#![doc = include_str!("../README.md")]
+//! Stores and reads MIDI 2.0's Universal MIDI Packet (M2-104), the 32-bit-word format
+//! that carries both MIDI 1.0 and MIDI 2.0 messages.
+//!
+//! It has typed values for groups, channels and controller numbers, decodes and encodes
+//! messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std`, needs `alloc`
+//! and does no I/O.
+//!
+//! # Dependencies
+//!
+//! The units and musical types in this crate's signatures (`Bpm`, `Seconds`, `Note` and
+//! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
+//! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
+//! versions always agree. `alloc` is required by `unicode-normalization`, which a [`Name`]
+//! needs for NFC (M2-104 section 1.8); the crate's own allocations are [`Held`]'s boxes,
+//! `SysexAssembler::with_capacity` and a [`Name`]'s text that is not in NFC yet.
+//!
+//! # Features
+//!
+//! - `serde`: `Serialize` and `Deserialize` on the value types a stored [`Message`] can
+//!   contain. A range-checked field reads back through its own check.
+//!
+//! # Overview
+//!
 //! The Universal MIDI Packet (M2-104): its storage, its addresses and its
 //! messages.
 //!
@@ -84,6 +106,7 @@
 //! source has started, and a [`Name`] allocates only to compose a text that is not
 //! in NFC yet.
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
@@ -130,6 +153,9 @@ mod sysex8;
 mod sysex8_id;
 mod text;
 mod ump;
+
+pub use tutti_music;
+pub use tutti_units;
 
 pub use address::Address;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};

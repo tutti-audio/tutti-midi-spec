@@ -26,8 +26,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo check --target wasm32-unknown-unknown --locked
       # The crate is no_std: build it for a target with no std (alloc comes with it).
-      - run: cargo build -p tutti-ump --no-default-features --target x86_64-unknown-none --locked
-      - run: cargo build -p tutti-ump --all-features --target x86_64-unknown-none --locked
+      - run: cargo build --no-default-features --target x86_64-unknown-none --locked
+      - run: cargo build --all-features --target x86_64-unknown-none --locked
 
   # `cfg(docsrs)` is how docs.rs builds the docs: it needs nightly (`feature(doc_cfg)`).
   docsrs:
@@ -39,9 +39,8 @@ jobs:
         env:
           RUSTDOCFLAGS: --cfg docsrs -D warnings
 
-  # The declared `rust-version` is the pinned toolchain's minor (`rust-toolchain.toml`), so this
-  # builds with the same compiler; the job is the check that the manifests' value still builds when
-  # the two are moved apart.
+  # The declared `rust-version` is the lowest toolchain the crate builds with; `rust-toolchain.toml`
+  # pins a newer one, so this job installs the declared one and overrides the file.
   msrv:
     runs-on: ubuntu-latest
     steps:
@@ -51,6 +50,20 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
       - run: cargo build --all-features --locked
+      - run: cargo build --no-default-features --locked
+      - run: cargo test --all-features --locked --no-run
+
+  # Each dependency's declared lower bound is a version that builds: resolve every direct
+  # dependency to its minimum and check all targets.
+  min-versions:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: nightly
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo update -Zdirect-minimal-versions
+      - run: cargo check --all-features --all-targets
 
   # The fuzz crate is outside the workspace and nothing else builds it.
   fuzz:
@@ -60,25 +73,34 @@ jobs:
       - run: rustup show
       - run: cargo check --manifest-path fuzz/Cargo.toml
 
-  # Every combination of the crate's features builds.
-  features:
+  # `Ump` is `Pod` and crosses a process boundary as one native-endian copy, and the MIDI 1.0
+  # byte forms are big-endian: run the unit tests on a big-endian target under miri (for its
+  # target, not as a check for undefined behaviour: the crate forbids `unsafe`).
+  big-endian:
     runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: nightly
     steps:
       - uses: actions/checkout@v4
-      - run: rustup show
-      - uses: taiki-e/install-action@cargo-hack
-      - run: cargo hack --feature-powerset check --locked
+      - run: rustup toolchain install nightly --profile minimal --component miri
+      # criterion's `alloca` compiles a C file for the target in its build script.
+      - run: sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross
+      # The exhaustive round trip over every MIDI 1.0 message is too slow to interpret, and holds no byte order.
+      - run: cargo miri test --target s390x-unknown-linux-gnu --lib --all-features --locked -- --skip bytes_round_trip_through_the_parser_for_every_value
+        env:
+          CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
 
   # The one job a branch rule requires: it fails when any job above did not succeed.
   result:
     name: CI result
     if: always()
-    needs: [check, docsrs, msrv, fuzz, features]
+    needs: [check, docsrs, msrv, min-versions, fuzz, big-endian]
     runs-on: ubuntu-latest
     steps:
       - run: |
           test "${{ needs.check.result }}" = success
           test "${{ needs.docsrs.result }}" = success
           test "${{ needs.msrv.result }}" = success
+          test "${{ needs.min-versions.result }}" = success
           test "${{ needs.fuzz.result }}" = success
-          test "${{ needs.features.result }}" = success
+          test "${{ needs.big-endian.result }}" = success

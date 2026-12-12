@@ -7,7 +7,7 @@
 
 This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
 
-It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std` (it needs `alloc`) and does no I/O. Among the tutti crates it depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), so you can use it on its own.
+It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams and handles SysEx. It is `no_std` (it needs `alloc`) and does no I/O. Among the tutti crates it depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), and their types appear in its signatures (`FlexTempo::from_bpm(Bpm)`, `Note`, `Seconds`). It re-exports both at its root as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so use those and the versions agree; a `tutti-units` of your own must match this crate's.
 
 ## Features
 
@@ -20,7 +20,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 
 ## Minimum Rust version
 
-Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
+Rust 1.88, built and tested by the `msrv` CI job. `rust-toolchain.toml` pins a newer toolchain for development. Raising it is a minor release.
 
 ## License
 
