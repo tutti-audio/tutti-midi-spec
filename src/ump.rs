@@ -124,7 +124,7 @@ impl Ump {
     /// The message type: the top nibble of the first word (M2-104 Table 4).
     #[inline]
     #[must_use]
-    pub const fn message_type(&self) -> MessageType {
+    pub const fn message_type(self) -> MessageType {
         MessageType::from_nibble((self.0[0] >> 28) as u8)
     }
 
@@ -133,7 +133,7 @@ impl Ump {
     /// keep there.
     #[inline]
     #[must_use]
-    pub(crate) const fn status_nibble(&self) -> u8 {
+    pub(crate) const fn status_nibble(self) -> u8 {
         ((self.0[0] >> 20) & 0xF) as u8
     }
 
@@ -141,7 +141,7 @@ impl Ump {
     /// Endpoint's own conversation with its peer, not music.
     #[inline]
     #[must_use]
-    pub const fn is_stream(&self) -> bool {
+    pub const fn is_stream(self) -> bool {
         matches!(self.message_type(), MessageType::Stream)
     }
 
@@ -149,7 +149,7 @@ impl Ump {
     /// `0x2`, M2-104 §7.2.2): a sender's notion of time, not music.
     #[inline]
     #[must_use]
-    pub const fn is_jr(&self) -> bool {
+    pub const fn is_jr(self) -> bool {
         matches!(self.message_type(), MessageType::Utility)
             && matches!((self.0[0] >> 20) & 0xF, 1 | 2)
     }
@@ -159,7 +159,7 @@ impl Ump {
     /// of another message.
     #[inline]
     #[must_use]
-    pub const fn is_system_real_time(&self) -> bool {
+    pub const fn is_system_real_time(self) -> bool {
         matches!(self.message_type(), MessageType::System) && (self.0[0] >> 16) & 0xFF >= 0xF8
     }
 
@@ -169,7 +169,7 @@ impl Ump {
     /// (`0xF`), which are groupless, and for a reserved type.
     #[inline]
     #[must_use]
-    pub const fn group(&self) -> Option<MidiGroup> {
+    pub const fn group(self) -> Option<MidiGroup> {
         match self.message_type() {
             MessageType::System
             | MessageType::Midi1ChannelVoice
@@ -185,7 +185,7 @@ impl Ump {
     /// MIDI 2.0, `0x4`); `None` for any other type.
     #[inline]
     #[must_use]
-    pub const fn address(&self) -> Option<Address> {
+    pub const fn address(self) -> Option<Address> {
         match self.message_type() {
             MessageType::Midi1ChannelVoice | MessageType::Midi2ChannelVoice => Some(Address {
                 group: MidiGroup::masked((self.0[0] >> 24) as u8),
@@ -198,7 +198,7 @@ impl Ump {
     /// The Channel of a channel voice message ([`address`](Self::address)'s).
     #[inline]
     #[must_use]
-    pub const fn channel(&self) -> Option<MidiChannel> {
+    pub const fn channel(self) -> Option<MidiChannel> {
         match self.address() {
             Some(a) => Some(a.channel),
             None => None,
@@ -212,7 +212,7 @@ impl Ump {
     /// A MIDI 2.0 Note On at velocity 0 is a note-on (M2-104 §7.4.2).
     #[inline]
     #[must_use]
-    pub const fn is_note_off(&self) -> bool {
+    pub const fn is_note_off(self) -> bool {
         let w = self.0[0];
         let status = (w >> 20) & 0xf;
         match w >> 28 {
