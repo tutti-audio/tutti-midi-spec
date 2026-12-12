@@ -41,9 +41,17 @@ fn u7(v: U7) -> u32 {
     u32::from(v.get())
 }
 
-/// Four bytes, most significant first, as a word.
-fn word(b: [u8; 4]) -> u32 {
-    u32::from_be_bytes(b)
+/// The packet whose first word is `head` and whose bytes from byte `at` on are
+/// `bytes`, most significant first: the words are big-endian.
+fn pack<const N: usize>(head: u32, at: usize, bytes: [u8; N]) -> [u32; 4] {
+    let mut all = [0u8; 16];
+    all[at..at + N].copy_from_slice(&bytes);
+    let mut w = [0u32; 4];
+    for (word, chunk) in w.iter_mut().zip(all.as_chunks::<4>().0) {
+        *word = u32::from_be_bytes(*chunk);
+    }
+    w[0] |= head;
+    w
 }
 
 // ---- Utility ---------------------------------------------------------------
@@ -102,16 +110,7 @@ fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
         *slot = v.get();
     }
     let n = p.bytes().len() as u32;
-    [
-        head(0x3, g)
-            | (p.status().bits() << 20)
-            | (n << 16)
-            | (u32::from(b[0]) << 8)
-            | u32::from(b[1]),
-        word([b[2], b[3], b[4], b[5]]),
-        0,
-        0,
-    ]
+    pack(head(0x3, g) | (p.status().bits() << 20) | (n << 16), 2, b)
 }
 
 fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
@@ -122,15 +121,11 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
             b[..p.bytes().len()].copy_from_slice(p.bytes());
             // `# of bytes` counts the stream id.
             let n = p.bytes().len() as u32 + 1;
-            [
-                h | (p.status().bits() << 20)
-                    | (n << 16)
-                    | (u32::from(p.stream_id().get()) << 8)
-                    | u32::from(b[0]),
-                word([b[1], b[2], b[3], b[4]]),
-                word([b[5], b[6], b[7], b[8]]),
-                word([b[9], b[10], b[11], b[12]]),
-            ]
+            pack(
+                h | (p.status().bits() << 20) | (n << 16) | (u32::from(p.stream_id().get()) << 8),
+                3,
+                b,
+            )
         }
         Data128::Sysex8Abort { stream_id } => [
             h | (0x3 << 20) | (0xF << 16) | (u32::from(stream_id.get()) << 8),
@@ -146,7 +141,7 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
             (u32::from(m.identity.sub_id_1) << 16) | u32::from(m.identity.sub_id_2),
         ],
         Data128::MixedDataPayload { mds_id, bytes } => {
-            bytes14(h | (0x9 << 20) | (u32::from(mds_id.get()) << 16), bytes)
+            pack(h | (0x9 << 20) | (u32::from(mds_id.get()) << 16), 2, bytes)
         }
     }
 }
@@ -336,20 +331,25 @@ fn flex(g: MidiGroup, f: Flex) -> [u32; 4] {
     let complete = |address, bank, status| flex_head(g, Form::Complete, address, bank, status);
     match f {
         Flex::SetTempo(t) => [complete(FlexAddress::Group, 0, 0x00), t.get(), 0, 0],
-        Flex::SetTimeSignature(t) => [
+        Flex::SetTimeSignature(t) => pack(
             complete(FlexAddress::Group, 0, 0x01),
-            word([t.numerator, t.denominator, t.thirty_seconds, 0]),
-            0,
-            0,
-        ],
+            4,
+            [t.numerator, t.denominator, t.thirty_seconds],
+        ),
         Flex::SetMetronome(m) => {
             let [a, b, c] = m.accents.parts();
-            [
+            pack(
                 complete(FlexAddress::Group, 0, 0x02),
-                word([m.clocks_per_click, a, b, c]),
-                word([m.subdivision_1, m.subdivision_2, 0, 0]),
-                0,
-            ]
+                4,
+                [
+                    m.clocks_per_click,
+                    a,
+                    b,
+                    c,
+                    m.subdivision_1,
+                    m.subdivision_2,
+                ],
+            )
         }
         Flex::SetKeySignature(a, k) => [complete(a, 0, 0x05), key_signature(k), 0, 0],
         Flex::SetChordName(a, c) => {
@@ -361,15 +361,10 @@ fn flex(g: MidiGroup, f: Flex) -> [u32; 4] {
             address,
             kind,
             form,
-            bytes: b,
+            bytes,
         } => {
             let (bank, status) = flex_text_kind(kind);
-            [
-                flex_head(g, form, address, bank, status),
-                word([b[0], b[1], b[2], b[3]]),
-                word([b[4], b[5], b[6], b[7]]),
-                word([b[8], b[9], b[10], b[11]]),
-            ]
+            pack(flex_head(g, form, address, bank, status), 4, bytes)
         }
     }
 }
@@ -383,15 +378,6 @@ fn stream_head(f: Form, status: u32) -> u32 {
 fn stream_config(c: StreamConfig) -> u32 {
     let protocol = u32::from(c.protocol.raw(u8::from));
     (protocol << 8) | (u32::from(c.rx_jr) << 1) | u32::from(c.tx_jr)
-}
-
-fn bytes14(h: u32, b: [u8; 14]) -> [u32; 4] {
-    [
-        h | (u32::from(b[0]) << 8) | u32::from(b[1]),
-        word([b[2], b[3], b[4], b[5]]),
-        word([b[6], b[7], b[8], b[9]]),
-        word([b[10], b[11], b[12], b[13]]),
-    ]
 }
 
 fn stream(s: Stream) -> [u32; 4] {
@@ -435,8 +421,8 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u7(d.revision.get()[2]) << 8)
                 | u7(d.revision.get()[3]),
         ],
-        Stream::EndpointName(f, b) => bytes14(stream_head(f, 0x03), b),
-        Stream::ProductInstanceId(f, b) => bytes14(stream_head(f, 0x04), b),
+        Stream::EndpointName(f, b) => pack(stream_head(f, 0x03), 2, b),
+        Stream::ProductInstanceId(f, b) => pack(stream_head(f, 0x04), 2, b),
         Stream::StreamConfigurationRequest(c) => {
             [stream_head(done, 0x05) | stream_config(c), 0, 0, 0]
         }
@@ -479,18 +465,11 @@ fn stream(s: Stream) -> [u32; 4] {
                 0,
             ]
         }
-        Stream::FunctionBlockName {
-            block,
-            form,
-            bytes: b,
-        } => [
-            stream_head(form, 0x12)
-                | (u32::from(block.raw(FunctionBlockId::get)) << 8)
-                | u32::from(b[0]),
-            word([b[1], b[2], b[3], b[4]]),
-            word([b[5], b[6], b[7], b[8]]),
-            word([b[9], b[10], b[11], b[12]]),
-        ],
+        Stream::FunctionBlockName { block, form, bytes } => pack(
+            stream_head(form, 0x12) | (u32::from(block.raw(FunctionBlockId::get)) << 8),
+            3,
+            bytes,
+        ),
         Stream::StartOfClip => [stream_head(done, 0x20), 0, 0, 0],
         Stream::EndOfClip => [stream_head(done, 0x21), 0, 0, 0],
     }

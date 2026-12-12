@@ -22,6 +22,25 @@ pub enum Step<T> {
     Complete(T),
 }
 
+/// What one run of an assembler is doing: collecting a message (`A`), or
+/// skipping the rest of one already dropped and counted (`D`, what it needs to
+/// know to find the message's end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Slot<A, D = ()> {
+    /// A message being collected.
+    Assembling(A),
+    /// A message dropped and counted: its remaining packets are skipped up to
+    /// its `End`.
+    Discarding(D),
+}
+
+impl<A, D> Slot<A, D> {
+    /// Whether a message is being collected, so ending the run loses it.
+    pub(crate) const fn is_assembling(&self) -> bool {
+        matches!(self, Self::Assembling(_))
+    }
+}
+
 /// The most Groups a UMP stream has (M2-104 §2.1.2), so the most slots a pool
 /// has and the most lanes it lends.
 pub(crate) const MAX_LANES: usize = 16;
@@ -188,6 +207,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         for i in 0..MAX_LANES {
             self.end(i);
         }
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Copy, D: Copy> LanePool<B, Slot<A, D>> {
+    /// The message of slot `i` is dropped whole: counted, and the rest of it
+    /// skipped (`rest` says how to find its end).
+    pub(crate) fn drop_whole(&mut self, i: usize, rest: D) {
+        self.set(i, Slot::Discarding(rest));
+        self.count_drop();
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, A: Copy, D: Copy>
+    LanePool<B, Entry<K, Slot<A, D>>>
+{
+    /// The message of the stream `key` of `group` in slot `i` is dropped whole:
+    /// counted, and the rest of it skipped (`rest` says how to find its end).
+    pub(crate) fn drop_whole_key(&mut self, i: usize, group: MidiGroup, key: K, rest: D) {
+        self.set_key(i, group, key, Slot::Discarding(rest));
+        self.count_drop();
     }
 }
 

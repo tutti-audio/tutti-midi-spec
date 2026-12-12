@@ -6,7 +6,7 @@ use core::cell::Cell;
 use core::iter::FusedIterator;
 
 use super::{Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
-use crate::lanes::{Entry, LanePool, Step};
+use crate::lanes::{Entry, LanePool, Slot, Step};
 use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -347,20 +347,6 @@ impl Drop for Sysex8Packets<'_> {
 impl ExactSizeIterator for Sysex8Packets<'_> {}
 impl FusedIterator for Sysex8Packets<'_> {}
 
-#[derive(Clone, Copy, Debug)]
-enum Run {
-    /// A message being collected: `len` bytes so far in the entry's lane.
-    Assembling { len: usize },
-    /// A message dropped and counted: its packets are skipped up to its `End`.
-    Discarding,
-}
-
-impl Run {
-    const fn is_assembling(&self) -> bool {
-        matches!(self, Self::Assembling { .. })
-    }
-}
-
 /// Reassembles System Exclusive 8 packets (section 7.8) that
 /// [`Sysex8Packets`] writes into whole messages, in a buffer the caller owns
 /// and that is never grown. It allocates nothing.
@@ -415,7 +401,7 @@ impl Run {
 #[derive(Debug)]
 pub struct Sysex8Assembler<B> {
     /// One lane per open stream, the lane's slot naming the stream.
-    pool: LanePool<B, Entry<Sysex8StreamId, Run>>,
+    pool: LanePool<B, Entry<Sysex8StreamId, Slot<usize>>>,
     /// A `Complete` packet's bytes, which have no lane.
     single: [u8; BYTES_PER_PACKET],
 }
@@ -475,7 +461,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         self.pool.find_key(group, stream_id)
     }
 
-    fn set(&mut self, i: usize, group: MidiGroup, stream_id: Sysex8StreamId, run: Run) {
+    fn set(&mut self, i: usize, group: MidiGroup, stream_id: Sysex8StreamId, run: Slot<usize>) {
         self.pool.set_key(i, group, stream_id, run);
     }
 
@@ -513,7 +499,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                     self.pool.count_drop();
                     return Step::Held;
                 };
-                self.set(i, group, stream_id, Run::Assembling { len: 0 });
+                self.set(i, group, stream_id, Slot::Assembling(0));
                 self.extend(i, group, stream_id, 0, bytes);
                 Step::Held
             }
@@ -521,7 +507,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 match self.find(group, stream_id) {
                     Some(i) => {
                         if let Some(Entry {
-                            run: Run::Assembling { len },
+                            run: Slot::Assembling(len),
                             ..
                         }) = self.pool.slot(i)
                         {
@@ -539,12 +525,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                 };
                 match self.pool.slot(i) {
                     Some(Entry {
-                        run: Run::Assembling { len },
+                        run: Slot::Assembling(len),
                         ..
                     }) => {
                         self.extend(i, group, stream_id, len, bytes);
                         let Some(Entry {
-                            run: Run::Assembling { len },
+                            run: Slot::Assembling(len),
                             ..
                         }) = self.pool.slot(i)
                         else {
@@ -572,7 +558,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     fn orphan(&mut self, group: MidiGroup, stream_id: Sysex8StreamId) {
         self.pool.count_drop();
         if let Some(i) = self.pool.free() {
-            self.set(i, group, stream_id, Run::Discarding);
+            self.set(i, group, stream_id, Slot::Discarding(()));
         }
     }
 
@@ -587,18 +573,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         bytes: &[u8],
     ) {
         if len + bytes.len() > self.pool.lane_len() {
-            self.pool.count_drop();
-            self.set(i, group, stream_id, Run::Discarding);
+            self.pool.drop_whole_key(i, group, stream_id, ());
             return;
         }
         self.pool.lane_mut(i)[len..len + bytes.len()].copy_from_slice(bytes);
-        self.set(
-            i,
-            group,
-            stream_id,
-            Run::Assembling {
-                len: len + bytes.len(),
-            },
-        );
+        self.set(i, group, stream_id, Slot::Assembling(len + bytes.len()));
     }
 }

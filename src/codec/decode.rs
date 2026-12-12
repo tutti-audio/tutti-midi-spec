@@ -94,6 +94,18 @@ fn note(w: u32, n: u32) -> NoteNumber {
     NoteNumber::masked(byte(w, n))
 }
 
+/// The `N` bytes of the packet's sixteen that start at byte `at`, most
+/// significant first: the words are big-endian.
+fn bytes_at<const N: usize>(w: [u32; 4], at: usize) -> [u8; N] {
+    let mut all = [0u8; 16];
+    for (chunk, word) in all.as_chunks_mut::<4>().0.iter_mut().zip(w) {
+        *chunk = word.to_be_bytes();
+    }
+    let mut bytes = [0u8; N];
+    bytes.copy_from_slice(&all[at..at + N]);
+    bytes
+}
+
 fn flag(w: u32, bit: u32) -> bool {
     (w >> bit) & 1 == 1
 }
@@ -185,14 +197,7 @@ fn sysex7(w: [u32; 4]) -> Option<Sysex7Packet> {
     if len > 6 {
         return None;
     }
-    let bytes = [
-        byte(w[0], 1),
-        byte(w[0], 0),
-        byte(w[1], 3),
-        byte(w[1], 2),
-        byte(w[1], 1),
-        byte(w[1], 0),
-    ];
+    let bytes = bytes_at::<6>(w, 2);
     // Bytes past `# of bytes` are reserved; those within it are data.
     Sysex7Packet::new(status, &bytes[..usize::from(len)])
 }
@@ -214,11 +219,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             if !(1..=14).contains(&low) {
                 return None;
             }
-            let mut bytes = [0u8; 13];
-            bytes[0] = byte(w[0], 0);
-            for (i, word) in w[1..].iter().enumerate() {
-                bytes[1 + 4 * i..5 + 4 * i].copy_from_slice(&word.to_be_bytes());
-            }
+            let bytes = bytes_at::<13>(w, 3);
             let p = Sysex8Packet::new(
                 sysex_status(status)?,
                 stream_id,
@@ -238,17 +239,10 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
                 sub_id_2: w[3] as u16,
             },
         })),
-        0x9 => {
-            let mut bytes = [0u8; 14];
-            bytes[..2].copy_from_slice(&(w[0] as u16).to_be_bytes());
-            for (i, word) in w[1..].iter().enumerate() {
-                bytes[2 + 4 * i..6 + 4 * i].copy_from_slice(&word.to_be_bytes());
-            }
-            Some(Data128::MixedDataPayload {
-                mds_id: U4::masked(low),
-                bytes,
-            })
-        }
+        0x9 => Some(Data128::MixedDataPayload {
+            mds_id: U4::masked(low),
+            bytes: bytes_at(w, 2),
+        }),
         _ => None,
     }
 }
@@ -429,15 +423,11 @@ fn flex(w: [u32; 4]) -> Option<Flex> {
         (0x00, 0x06) if complete => Some(Flex::SetChordName(address, chord_name(w))),
         (0x01 | 0x02, _) => {
             let kind = flex_text_kind(bank, status)?;
-            let mut bytes = [0u8; 12];
-            for (i, word) in w[1..].iter().enumerate() {
-                bytes[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
-            }
             Some(Flex::Text {
                 address,
                 kind,
                 form: form(w0, 22),
-                bytes,
+                bytes: bytes_at(w, 4),
             })
         }
         _ => None,
@@ -470,17 +460,6 @@ fn chord_name(w: [u32; 4]) -> ChordName {
 }
 
 // ---- UMP Stream ------------------------------------------------------------
-
-/// The 14 text bytes of an Endpoint Name or Product Instance Id packet: the
-/// low two bytes of word 0, then words 1 to 3.
-fn text14(w: [u32; 4]) -> [u8; 14] {
-    let mut bytes = [0u8; 14];
-    bytes[..2].copy_from_slice(&(w[0] as u16).to_be_bytes());
-    for (i, word) in w[1..].iter().enumerate() {
-        bytes[2 + 4 * i..6 + 4 * i].copy_from_slice(&word.to_be_bytes());
-    }
-    bytes
-}
 
 fn stream(w: [u32; 4]) -> Option<Stream> {
     let w0 = w[0];
@@ -515,8 +494,8 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             model: [u7(w[2], 1), u7(w[2], 0)],
             revision: SoftwareRevision::from([u7(w[3], 3), u7(w[3], 2), u7(w[3], 1), u7(w[3], 0)]),
         })),
-        0x03 => Some(Stream::EndpointName(form(w0, 26), text14(w))),
-        0x04 => Some(Stream::ProductInstanceId(form(w0, 26), text14(w))),
+        0x03 => Some(Stream::EndpointName(form(w0, 26), bytes_at(w, 2))),
+        0x04 => Some(Stream::ProductInstanceId(form(w0, 26), bytes_at(w, 2))),
         0x05 if complete => Some(Stream::StreamConfigurationRequest(stream_config(w0))),
         0x06 if complete => Some(Stream::StreamConfigurationNotification(stream_config(w0))),
         0x10 if complete => Some(Stream::FunctionBlockDiscovery {
@@ -530,14 +509,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x12 => Some(Stream::FunctionBlockName {
             block: Field::read(FunctionBlockId::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
-            bytes: {
-                let mut b = [0u8; 13];
-                b[0] = byte(w0, 0);
-                for (i, word) in w[1..].iter().enumerate() {
-                    b[1 + 4 * i..5 + 4 * i].copy_from_slice(&word.to_be_bytes());
-                }
-                b
-            },
+            bytes: bytes_at(w, 3),
         }),
         0x20 if complete => Some(Stream::StartOfClip),
         0x21 if complete => Some(Stream::EndOfClip),

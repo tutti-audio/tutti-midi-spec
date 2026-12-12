@@ -5,7 +5,7 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::lanes::{LanePool, Step};
+use crate::lanes::{LanePool, Slot, Step};
 use crate::sysex::Sysex7Packet;
 use crate::{Form, Message, MessageType, MidiGroup, U7, Ump};
 use tutti_units::Losses;
@@ -382,21 +382,12 @@ impl Sysex7Ref {
     }
 }
 
-/// What one Group's SysEx7 stream is doing, when it is doing anything.
+/// A multi-packet message in lane `lane`: its bytes so far, `0xF0` first, are
+/// the first `len` bytes of the lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Run {
-    /// A multi-packet message in lane `lane`: its bytes so far, `0xF0` first,
-    /// are the first `len` bytes of the lane.
-    Assembling { lane: usize, len: usize },
-    /// Dropped and already counted: its remaining packets are skipped up to
-    /// its `End`.
-    Discarding,
-}
-
-impl Run {
-    const fn is_assembling(&self) -> bool {
-        matches!(self, Self::Assembling { .. })
-    }
+struct Open {
+    lane: usize,
+    len: usize,
 }
 
 /// Reassembles SysEx7 packets (M2-104 §7.7) into complete `0xF0 .. 0xF7`
@@ -473,7 +464,7 @@ impl Run {
 pub struct Sysex7Assembler<B> {
     /// The completed messages of this block in the buffer before the lanes,
     /// one run slot per Group.
-    pool: LanePool<B, Run>,
+    pool: LanePool<B, Slot<Open>>,
     /// Completed messages of this block: `buf[..len]`, within `buf[..pool.base()]`.
     len: usize,
 }
@@ -513,7 +504,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     #[must_use]
     pub fn new(buf: B, max_message: usize, lanes: usize) -> Self {
         Self {
-            pool: LanePool::new(buf, max_message, lanes, Run::is_assembling),
+            pool: LanePool::new(buf, max_message, lanes, Slot::is_assembling),
             len: 0,
         }
     }
@@ -558,14 +549,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
                 Step::Held
             }
             Form::Continue => {
-                if let Some(Run::Assembling { lane, len }) = self.pool.slot(g) {
+                if let Some(Slot::Assembling(Open { lane, len })) = self.pool.slot(g) {
                     self.extend(g, lane, len, payload);
                 }
                 Step::Held
             }
             Form::End => match self.pool.slot(g) {
-                Some(Run::Assembling { lane, len }) => self.finish(g, lane, len, payload),
-                Some(Run::Discarding) => {
+                Some(Slot::Assembling(Open { lane, len })) => self.finish(g, lane, len, payload),
+                Some(Slot::Discarding(())) => {
                     self.pool.clear(g);
                     Step::Held
                 }
@@ -629,12 +620,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// Open a message on Group `g`: `0xF0`, then `payload`, in a free lane.
     fn start(&mut self, g: usize, payload: &[u8]) {
         let free = self.pool.free_lane(|run| match run {
-            Run::Assembling { lane, .. } => Some(*lane),
-            Run::Discarding => None,
+            Slot::Assembling(open) => Some(open.lane),
+            Slot::Discarding(()) => None,
         });
         let Some(lane) = free else {
-            self.pool.set(g, Run::Discarding);
-            self.pool.count_drop();
+            self.pool.drop_whole(g, ());
             return;
         };
         let base = self.pool.lane_start(lane);
@@ -648,20 +638,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     fn extend(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) {
         let new_len = len + payload.len();
         if new_len + 1 > self.max_message() {
-            self.pool.set(g, Run::Discarding);
-            self.pool.count_drop();
+            self.pool.drop_whole(g, ());
             return;
         }
         let at = self.pool.lane_start(lane) + len;
         self.pool.buf_mut()[at..at + payload.len()].copy_from_slice(payload);
-        self.pool.set(g, Run::Assembling { lane, len: new_len });
+        self.pool
+            .set(g, Slot::Assembling(Open { lane, len: new_len }));
     }
 
     /// Close Group `g`'s message with `payload` and `0xF7`, and move it into
     /// the completed messages.
     fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> Step<Sysex7Ref> {
         self.extend(g, lane, len, payload);
-        let Some(Run::Assembling { len, .. }) = self.pool.slot(g) else {
+        let Some(Slot::Assembling(Open { len, .. })) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
             self.pool.clear(g);
             return Step::Held;

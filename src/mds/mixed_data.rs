@@ -7,7 +7,7 @@ use core::num::NonZeroU16;
 
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
-use crate::lanes::{Entry, LanePool, Step};
+use crate::lanes::{Entry, LanePool, Slot, Step};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
 
@@ -140,20 +140,7 @@ impl Iterator for MixedDataPackets<'_> {
 impl ExactSizeIterator for MixedDataPackets<'_> {}
 impl FusedIterator for MixedDataPackets<'_> {}
 
-/// The state of one open set.
-#[derive(Clone, Copy, Debug)]
-enum Run {
-    /// A set that is being collected, its data in the entry's lane.
-    Assembling(Open),
-    /// A set that was dropped and counted: its remaining UMPs are skipped.
-    Discarding {
-        /// Payload UMPs of the current chunk still to come.
-        skip: u16,
-        /// Whether the current chunk is the set's last.
-        ends: bool,
-    },
-}
-
+/// A set that is being collected, its data in the entry's lane.
 #[derive(Clone, Copy, Debug)]
 struct Open {
     identity: MixedDataIdentity,
@@ -169,10 +156,14 @@ struct Open {
     ends: bool,
 }
 
-impl Run {
-    const fn is_assembling(&self) -> bool {
-        matches!(self, Self::Assembling(_))
-    }
+/// What is left of a set that was dropped and counted: its remaining UMPs are
+/// skipped.
+#[derive(Clone, Copy, Debug)]
+struct Skip {
+    /// Payload UMPs of the current chunk still to come.
+    skip: u16,
+    /// Whether the current chunk is the set's last.
+    ends: bool,
 }
 
 /// Reassembles Mixed Data Sets (section 7.9) that [`MixedDataPackets`] writes
@@ -243,7 +234,7 @@ impl Run {
 #[derive(Debug)]
 pub struct MixedDataAssembler<B> {
     /// One lane per open set, the lane's slot naming the set.
-    pool: LanePool<B, Entry<U4, Run>>,
+    pool: LanePool<B, Entry<U4, Slot<Open, Skip>>>,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
@@ -308,7 +299,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             self.pool.clear(i);
         } else {
             self.pool
-                .set_key(i, group, mds_id, Run::Discarding { skip, ends });
+                .set_key(i, group, mds_id, Slot::Discarding(Skip { skip, ends }));
         }
     }
 
@@ -332,16 +323,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             return Step::Held;
         };
         match run {
-            Run::Discarding { .. } if first => self.begin(i, group, &h),
-            Run::Discarding { .. } => {
+            Slot::Discarding(_) if first => self.begin(i, group, &h),
+            Slot::Discarding(_) => {
                 self.discard(i, group, &h, false);
                 Step::Held
             }
-            Run::Assembling(_) if first => {
+            Slot::Assembling(_) if first => {
                 self.pool.count_drop();
                 self.begin(i, group, &h)
             }
-            Run::Assembling(open) => {
+            Slot::Assembling(open) => {
                 let in_order = open.umps == 0
                     && matches!(h.chunk, Some(n) if n.get() == open.chunk.wrapping_add(1));
                 let past_end = matches!(
@@ -386,7 +377,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         open.umps = h.chunk_size.payload_umps();
         open.data_left = h.chunk_size.data_len();
         open.ends = ends(h);
-        self.pool.set_key(i, group, h.mds_id, Run::Assembling(open));
+        self.pool
+            .set_key(i, group, h.mds_id, Slot::Assembling(open));
         if open.umps == 0 && open.ends {
             return self.deliver(i);
         }
@@ -407,10 +399,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                     i,
                     group,
                     mds_id,
-                    Run::Discarding {
+                    Slot::Discarding(Skip {
                         skip: 0,
                         ends: false,
-                    },
+                    }),
                 );
             }
             return Step::Held;
@@ -419,11 +411,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
             return Step::Held;
         };
         match run {
-            Run::Discarding { skip, ends } => {
+            Slot::Discarding(Skip { skip, ends }) => {
                 self.skip(i, group, mds_id, skip.saturating_sub(1), ends);
                 Step::Held
             }
-            Run::Assembling(mut open) => {
+            Slot::Assembling(mut open) => {
                 let take = usize::from(open.data_left).min(PAYLOAD_BYTES);
                 if open.umps == 0 || open.len + take > self.pool.lane_len() {
                     // Past the chunk's payload, or past the buffer.
@@ -437,7 +429,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
                 open.len += take;
                 open.umps -= 1;
                 open.data_left -= take as u16;
-                self.pool.set_key(i, group, mds_id, Run::Assembling(open));
+                self.pool.set_key(i, group, mds_id, Slot::Assembling(open));
                 if open.umps == 0 && open.ends {
                     return self.deliver(i);
                 }
@@ -451,7 +443,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         let Some(Entry {
             group,
             key: mds_id,
-            run: Run::Assembling(open),
+            run: Slot::Assembling(open),
         }) = self.pool.take(i)
         else {
             return Step::Held;

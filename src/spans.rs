@@ -49,15 +49,6 @@ enum Part {
     Chunk(usize),
 }
 
-const fn sysex(status: Form, run: Run) -> Part {
-    match status {
-        Form::Start => Part::Opens(run),
-        Form::Continue => Part::Inside(run),
-        Form::End => Part::Closes(run),
-        _ => Part::Whole,
-    }
-}
-
 const fn form(form: Form, run: Run) -> Part {
     match form {
         Form::Complete => Part::Whole,
@@ -69,9 +60,9 @@ const fn form(form: Form, run: Run) -> Part {
 
 fn part(ump: Ump) -> Part {
     match ump.decode() {
-        Ok(Message::Sysex7(group, packet)) => sysex(packet.status(), Run::Sysex7(group)),
+        Ok(Message::Sysex7(group, packet)) => form(packet.status(), Run::Sysex7(group)),
         Ok(Message::Data128(group, Data128::Sysex8(packet))) => {
-            sysex(packet.status(), Run::Sysex8(group, packet.stream_id()))
+            form(packet.status(), Run::Sysex8(group, packet.stream_id()))
         }
         Ok(Message::Data128(group, Data128::Sysex8Abort { stream_id })) => {
             Part::Closes(Run::Sysex8(group, stream_id))
