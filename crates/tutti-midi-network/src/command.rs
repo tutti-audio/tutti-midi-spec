@@ -1,7 +1,10 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
-use tutti_ump::stream::{EndpointName, InstanceIdError, NameError, ProductInstanceId};
+use tutti_ump::stream::{
+    ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES, InstanceIdError, NameError,
+    ProductInstanceId,
+};
 use tutti_ump::{Ump, split_stream};
 
 use tutti_ump::{BoundedText, BoundedTextError};
@@ -32,10 +35,10 @@ pub(crate) mod code {
 /// The most 32-bit words a UMP Data Command carries (M2-124 Table 29).
 pub const MAX_UMP_DATA_WORDS: usize = 64;
 
-/// The most words an Endpoint Name takes in a command: 98 bytes.
-const NAME_WORDS_MAX: usize = 25;
-/// The most words a Product Instance Id takes in a command: 42 bytes.
-const ID_WORDS_MAX: usize = 11;
+/// The most words an Endpoint Name takes in a command: its bytes padded to words.
+const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
+/// The most words a Product Instance Id takes in a command: its bytes padded to words.
+const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
 
 /// The first word of a Command Packet: the Command Code, the payload length in
 /// 32-bit words and 16 bits of command-specific data (M2-124 Table 7).
