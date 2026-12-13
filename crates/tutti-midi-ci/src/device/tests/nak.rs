@@ -40,20 +40,20 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
 #[test]
 fn a_notify_to_us_is_not_nakked() {
     let (mut device, _, now) = device([OURS]);
-    let notify = message::Message::PropertyExchange(property_exchange::Message {
-        header: Header::new(Muid::new(PEER).unwrap()),
-        destination: Muid::new(OURS).unwrap(),
-        message: PeCiMessage::Notify(
-            PeChunk::new(
-                PeRequestId::new(3).unwrap(),
-                ChunkTotal::Known(ChunkNo::FIRST),
+    let notify = message::Message::PropertyExchange(property_exchange::Message::Notify(
+        property_exchange::Notify {
+            header: Header::new(Muid::new(PEER).unwrap()),
+            destination: Muid::new(OURS).unwrap(),
+            chunk: Chunk::new(
+                RequestId::new(3).unwrap(),
+                Some(ChunkNo::FIRST),
                 ChunkPosition::Number(ChunkNo::FIRST),
                 br#"{"status":144}"#.to_vec(),
                 vec![],
             )
             .unwrap(),
-        ),
-    });
+        },
+    ));
     let decoded = message::Message::decode(payload(&notify.encode()));
     assert_eq!(decoded, Decoded::Message(notify));
     assert!(collected(|out| device.on_message(&decoded, now, out)).is_empty());

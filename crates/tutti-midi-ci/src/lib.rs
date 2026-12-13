@@ -78,10 +78,9 @@ pub use endpoint::{EndpointInfo, EndpointStatus};
 
 pub use inquiry::InquiryError;
 pub use pe::{
-    ChunkNo, ChunkPosition, ChunkTotal, MESSAGE_OVERHEAD, NoChunkZero, PE_MAX_CHUNK_DATA_LEN,
-    PE_MAX_HEADER_LEN, PeCapabilities, PeChunk, PeChunkError, PeCiMessage, PeMessageKind,
-    PeRequestId, PeTransaction, PeVersion, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,
-    SUB_ID2_PE_CAPABILITIES_REPLY, SUB_ID2_PE_NOTIFY, SimultaneousRequests,
+    ChunkNo, ChunkNoError, ChunkPosition, MESSAGE_OVERHEAD, PE_MAX_CHUNK_DATA_LEN,
+    PE_MAX_HEADER_LEN, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_CAPABILITIES_REPLY,
+    SUB_ID2_PE_NOTIFY, SimultaneousRequests,
 };
 pub use process::{
     ChannelControllers, DataControl, NoteData, ProcessFeatures, ReportScope,
@@ -101,7 +100,7 @@ pub use profile::{
 pub use profile_responder::OfferError;
 pub use profile_rule::AdmitAll;
 pub use seven_bit::{LengthField, SevenBitData};
-pub use status::{AckStatus, NakStatus, PeTerminator, StatusCode, StatusDetails, StatusMessage};
+pub use status::{AckStatus, NakStatus, StatusCode, StatusDetails, StatusMessage};
 pub use text::MessageText;
 pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait};
 pub(crate) use wait::{deadline_passed, sooner};

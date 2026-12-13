@@ -7,29 +7,29 @@ use super::*;
 #[test]
 fn the_kinds_are_the_sub_ids_of_section_8() {
     for (sub, kind, transaction, reply) in [
-        (0x34, PeMessageKind::GET_INQUIRY, PeTransaction::Get, false),
-        (0x35, PeMessageKind::GET_REPLY, PeTransaction::Get, true),
-        (0x36, PeMessageKind::SET_INQUIRY, PeTransaction::Set, false),
-        (0x37, PeMessageKind::SET_REPLY, PeTransaction::Set, true),
+        (0x34, MessageKind::GET_INQUIRY, Transaction::Get, false),
+        (0x35, MessageKind::GET_REPLY, Transaction::Get, true),
+        (0x36, MessageKind::SET_INQUIRY, Transaction::Set, false),
+        (0x37, MessageKind::SET_REPLY, Transaction::Set, true),
         (
             0x38,
-            PeMessageKind::SUBSCRIPTION_INQUIRY,
-            PeTransaction::Subscription,
+            MessageKind::SUBSCRIPTION_INQUIRY,
+            Transaction::Subscription,
             false,
         ),
         (
             0x39,
-            PeMessageKind::SUBSCRIPTION_REPLY,
-            PeTransaction::Subscription,
+            MessageKind::SUBSCRIPTION_REPLY,
+            Transaction::Subscription,
             true,
         ),
     ] {
         let sub = U7::new(sub).unwrap();
-        assert_eq!(PeMessageKind::from_sub_id2(sub), Some(kind));
+        assert_eq!(MessageKind::from_sub_id2(sub), Some(kind));
         assert_eq!(kind.sub_id2(), sub);
         assert_eq!(kind.transaction, transaction);
         assert_eq!(kind.reply, reply);
     }
-    assert_eq!(PeMessageKind::from_sub_id2(U7::new(0x3F).unwrap()), None);
-    assert_eq!(PeMessageKind::from_sub_id2(U7::new(0x30).unwrap()), None);
+    assert_eq!(MessageKind::from_sub_id2(U7::new(0x3F).unwrap()), None);
+    assert_eq!(MessageKind::from_sub_id2(U7::new(0x30).unwrap()), None);
 }

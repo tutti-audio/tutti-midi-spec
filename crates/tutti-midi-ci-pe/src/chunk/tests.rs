@@ -10,7 +10,7 @@ use crate::header::{self, ResourceName};
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi1::U14;
 
-const KIND: PeMessageKind = PeMessageKind::SET_INQUIRY;
+const KIND: MessageKind = MessageKind::SET_INQUIRY;
 
 /// The message of Request ID `n` from Muid 1.
 fn key(n: u8) -> Key {
@@ -22,8 +22,8 @@ fn key(n: u8) -> Key {
 }
 const SECOND: Duration = Duration::from_secs(1);
 
-fn id(n: u8) -> PeRequestId {
-    PeRequestId::new(n).unwrap()
+fn id(n: u8) -> RequestId {
+    RequestId::new(n).unwrap()
 }
 
 fn limits(streams: u8, bytes: usize) -> ReassemblyLimits {
@@ -45,15 +45,15 @@ fn request_bytes() -> Vec<u8> {
     request().encode(MaxSysexSize::new(512).unwrap()).unwrap()
 }
 
-fn chunk(request_id: u8, total: u16, position: u16, data: &[u8]) -> PeChunk {
+fn chunk(request_id: u8, total: u16, position: u16, data: &[u8]) -> Chunk {
     let header = if position == 1 {
         request_bytes()
     } else {
         vec![]
     };
-    PeChunk::new(
+    Chunk::new(
         id(request_id),
-        ChunkTotal::from(U14::new(total).unwrap()),
+        ChunkNo::total_from_wire(U14::new(total).unwrap()),
         ChunkPosition::from(U14::new(position).unwrap()),
         header,
         data.to_vec(),
@@ -68,8 +68,8 @@ fn body(len: usize) -> Vec<u8> {
 /// Pushes without Flow Control at `now`.
 fn push(
     r: &mut Reassembler,
-    kind: PeMessageKind,
-    c: PeChunk,
+    kind: MessageKind,
+    c: Chunk,
     now: Instant,
 ) -> Result<Step, RefusedError> {
     r.push(Muid::new(1).unwrap(), kind, c, FlowControl::Off, now)
@@ -307,12 +307,7 @@ fn an_id_is_unique_to_a_peer_and_a_direction() {
     };
     pending(on(&mut r, 1, KIND, chunk(1, 2, 1, b"aa")));
     pending(on(&mut r, 2, KIND, chunk(1, 2, 1, b"bb")));
-    pending(on(
-        &mut r,
-        1,
-        PeMessageKind::SET_REPLY,
-        chunk(1, 2, 1, b"cc"),
-    ));
+    pending(on(&mut r, 1, MessageKind::SET_REPLY, chunk(1, 2, 1, b"cc")));
     assert_eq!(r.buffered().streams, 3);
     assert_eq!(
         complete(on(&mut r, 2, KIND, chunk(1, 2, 2, b"yy"))).body,
@@ -323,13 +318,7 @@ fn an_id_is_unique_to_a_peer_and_a_direction() {
         b"aaxx"
     );
     assert_eq!(
-        complete(on(
-            &mut r,
-            1,
-            PeMessageKind::SET_REPLY,
-            chunk(1, 2, 2, b"zz")
-        ))
-        .body,
+        complete(on(&mut r, 1, MessageKind::SET_REPLY, chunk(1, 2, 2, b"zz"))).body,
         b"cczz"
     );
 }
@@ -487,19 +476,19 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: PeTerminator::Responder
+            by: Party::Responder
         })
     );
     assert_eq!(r.buffered(), Buffered::default());
     // A reply's receiver is the Initiator.
-    let reply = PeMessageKind::GET_REPLY;
+    let reply = MessageKind::GET_REPLY;
     pending(push(&mut r, reply, chunk(1, 3, 1, b"abcd"), now));
     let e = refused(push(&mut r, reply, chunk(1, 3, 2, b"e"), now));
     assert_eq!(
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: PeTerminator::Initiator
+            by: Party::Initiator
         })
     );
     // Exactly at the cap, a message completes.
@@ -527,10 +516,10 @@ fn flow_request(flow: FlowControl) -> Vec<u8> {
         .unwrap()
 }
 
-fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> PeChunk {
-    PeChunk::new(
+fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk {
+    Chunk::new(
         id(1),
-        ChunkTotal::from(U14::new(total).unwrap()),
+        ChunkNo::total_from_wire(U14::new(total).unwrap()),
         ChunkPosition::from(U14::new(position).unwrap()),
         if position == 1 { header } else { vec![] },
         data.to_vec(),
@@ -576,7 +565,7 @@ fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
 fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
     let now = Instant::now();
     let mut r = reassembler();
-    let kind = PeMessageKind::GET_REPLY;
+    let kind = MessageKind::GET_REPLY;
     let reply = header::Data::Reply(crate::header::Reply::new(crate::status::Code::Ok))
         .encode(MaxSysexSize::new(512).unwrap())
         .unwrap();
@@ -632,9 +621,9 @@ fn a_resend_request_names_the_last_good_chunk() {
 #[test]
 fn a_first_chunk_with_a_bad_header_is_malformed() {
     let mut r = reassembler();
-    let bad = PeChunk::new(
+    let bad = Chunk::new(
         id(1),
-        ChunkTotal::Known(ChunkNo::new(2).unwrap()),
+        Some(ChunkNo::new(2).unwrap()),
         ChunkPosition::Number(ChunkNo::FIRST),
         b"{oops".to_vec(),
         b"ab".to_vec(),

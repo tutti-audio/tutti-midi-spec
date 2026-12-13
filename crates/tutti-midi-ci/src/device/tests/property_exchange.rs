@@ -1,21 +1,23 @@
 use super::*;
+use crate::property_exchange::MessageKind;
 use crate::{management, property_exchange};
 
-fn pe_message(kind: PeMessageKind) -> Decoded {
-    let chunk = PeChunk::new(
-        PeRequestId::new(1).unwrap(),
-        ChunkTotal::Known(ChunkNo::FIRST),
+fn pe_message(kind: MessageKind) -> Decoded {
+    let chunk = Chunk::new(
+        RequestId::new(1).unwrap(),
+        Some(ChunkNo::FIRST),
         ChunkPosition::Number(ChunkNo::FIRST),
         vec![],
         vec![],
     )
     .unwrap();
     Decoded::Message(message::Message::PropertyExchange(
-        property_exchange::Message {
-            header: header_from(PEER, DeviceId::FunctionBlock),
-            destination: Muid::new(OURS).unwrap(),
-            message: PeCiMessage::Chunk { kind, chunk },
-        },
+        property_exchange::Message::from_chunk(
+            kind,
+            header_from(PEER, DeviceId::FunctionBlock),
+            Muid::new(OURS).unwrap(),
+            chunk,
+        ),
     ))
 }
 
@@ -26,18 +28,16 @@ fn pe_message(kind: PeMessageKind) -> Decoded {
 fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator() {
     let (mut device, _, now) = device([OURS]);
     let inquiry = Decoded::Message(message::Message::PropertyExchange(
-        property_exchange::Message {
+        property_exchange::Message::CapabilitiesInquiry(property_exchange::CapabilitiesInquiry {
             header: header_from(PEER, DeviceId::FunctionBlock),
             destination: Muid::new(OURS).unwrap(),
-            message: PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(
-                SimultaneousRequests::ONE,
-            )),
-        },
+            capabilities: Capabilities::new(SimultaneousRequests::ONE),
+        }),
     ));
     for (message, sub_id2) in [
         (inquiry, 0x30),
-        (pe_message(PeMessageKind::GET_INQUIRY), 0x34),
-        (pe_message(PeMessageKind::SET_INQUIRY), 0x36),
+        (pe_message(MessageKind::GET_INQUIRY), 0x34),
+        (pe_message(MessageKind::SET_INQUIRY), 0x36),
     ] {
         let actions = collected(|out| device.on_message(&message, now, out));
         let [
@@ -55,10 +55,10 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
         assert_eq!(nak.status, NakStatus::MessageNotSupported);
     }
     for kind in [
-        PeMessageKind::GET_REPLY,
-        PeMessageKind::SET_REPLY,
-        PeMessageKind::SUBSCRIPTION_INQUIRY,
-        PeMessageKind::SUBSCRIPTION_REPLY,
+        MessageKind::GET_REPLY,
+        MessageKind::SET_REPLY,
+        MessageKind::SUBSCRIPTION_INQUIRY,
+        MessageKind::SUBSCRIPTION_REPLY,
     ] {
         assert!(
             collected(|out| device.on_message(&pe_message(kind), now, out)).is_empty(),
@@ -85,7 +85,7 @@ fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
             now,
             &mut Vec::new(),
         );
-    for kind in [PeMessageKind::GET_INQUIRY, PeMessageKind::SET_INQUIRY] {
+    for kind in [MessageKind::GET_INQUIRY, MessageKind::SET_INQUIRY] {
         assert!(collected(|out| device.on_message(&pe_message(kind), now, out)).is_empty());
     }
 }
@@ -97,9 +97,9 @@ fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
 fn an_inquiry_a_responder_did_not_accept_is_refused_with_a_nak() {
     let (device, _, _) = device([OURS]);
     for (kind, sub_id2) in [
-        (PeMessageKind::GET_INQUIRY, 0x34),
-        (PeMessageKind::SET_INQUIRY, 0x36),
-        (PeMessageKind::SUBSCRIPTION_INQUIRY, 0x38),
+        (MessageKind::GET_INQUIRY, 0x34),
+        (MessageKind::SET_INQUIRY, 0x36),
+        (MessageKind::SUBSCRIPTION_INQUIRY, 0x38),
     ] {
         let Some(message::Message::Management(management::Message::Nak(management::Nak {
             destination,
@@ -115,7 +115,7 @@ fn an_inquiry_a_responder_did_not_accept_is_refused_with_a_nak() {
     }
     assert!(
         device
-            .refuse_property_exchange(&pe_message(PeMessageKind::GET_REPLY))
+            .refuse_property_exchange(&pe_message(MessageKind::GET_REPLY))
             .is_none()
     );
 }

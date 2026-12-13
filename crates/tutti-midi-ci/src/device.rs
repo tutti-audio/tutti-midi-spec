@@ -102,8 +102,8 @@ use crate::profile_responder::ProfileResponder;
 use {
     super::{
         CI_VERSION, Decoded, Destination, DeviceBody, DiscoveryData, EndpointInfo, EndpointStatus,
-        MaxSysexSize, Muid, NakStatus, PeCiMessage, PeMessageKind, ProcessFeatures, ReplyData,
-        ReportScope, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
+        MaxSysexSize, Muid, NakStatus, ProcessFeatures, ReplyData, ReportScope,
+        SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
     },
     crate::{
         discovery::Categories,
@@ -563,18 +563,14 @@ impl<R: FnMut() -> u32> Device<R> {
             // that declares none refuses the inquiries one would answer, and one
             // that declares it leaves them to its Responder. The rest is the
             // Initiator's.
-            message::Message::PropertyExchange(property_exchange::Message {
-                header,
-                destination,
-                message,
-            }) => {
-                if *destination == self.muid
+            message::Message::PropertyExchange(message) => {
+                if message.destination() == self.muid
                     && !self.own.categories.contains(Categories::PROPERTY_EXCHANGE)
                     && is_property_inquiry(message)
                 {
                     out.extend([self.nak(
                         DeviceId::FunctionBlock,
-                        header.source,
+                        message.header().source,
                         message.sub_id2(),
                         NakStatus::MessageNotSupported,
                     )]);
@@ -766,30 +762,21 @@ impl<R: FnMut() -> u32> Device<R> {
     /// the ones the Responder did not accept, a Subscription Start among them.
     #[must_use]
     pub fn refuse_property_exchange(&self, decoded: &Decoded) -> Option<message::Message> {
-        let Decoded::Message(message::Message::PropertyExchange(property_exchange::Message {
-            header,
-            destination,
-            message,
-        })) = decoded
-        else {
+        let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {
             return None;
         };
-        let subscription = matches!(
-            message,
-            PeCiMessage::Chunk {
-                kind: PeMessageKind::SUBSCRIPTION_INQUIRY,
-                ..
-            }
-        );
-        (*destination == self.muid && (is_property_inquiry(message) || subscription)).then(|| {
-            nak_message(
-                self.header(),
-                header.source,
-                message.sub_id2(),
-                NakStatus::MessageNotSupported,
-                None,
-            )
-        })
+        let subscription = matches!(message, property_exchange::Message::SubscriptionInquiry(_));
+        (message.destination() == self.muid && (is_property_inquiry(message) || subscription)).then(
+            || {
+                nak_message(
+                    self.header(),
+                    message.header().source,
+                    message.sub_id2(),
+                    NakStatus::MessageNotSupported,
+                    None,
+                )
+            },
+        )
     }
 
     /// A NAK of `original` to `destination`, on `address`.
@@ -811,14 +798,12 @@ impl<R: FnMut() -> u32> Device<R> {
 }
 
 /// Whether `message` is an inquiry a Property Exchange Responder answers.
-fn is_property_inquiry(message: &PeCiMessage) -> bool {
+fn is_property_inquiry(message: &property_exchange::Message) -> bool {
     matches!(
         message,
-        PeCiMessage::CapabilitiesInquiry(_)
-            | PeCiMessage::Chunk {
-                kind: PeMessageKind::GET_INQUIRY | PeMessageKind::SET_INQUIRY,
-                ..
-            }
+        property_exchange::Message::CapabilitiesInquiry(_)
+            | property_exchange::Message::GetInquiry(_)
+            | property_exchange::Message::SetInquiry(_)
     )
 }
 

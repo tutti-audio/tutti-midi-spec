@@ -14,15 +14,15 @@ fn header() -> header::Data {
 /// The bytes of [`header`]: `{"resource":"State"}`.
 const HEADER_LEN: usize = 20;
 
-fn id() -> PeRequestId {
-    PeRequestId::new(5).unwrap()
+fn id() -> RequestId {
+    RequestId::new(5).unwrap()
 }
 
 fn body(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i % 128) as u8).collect()
 }
 
-fn joined(chunks: &[PeChunk]) -> Vec<u8> {
+fn joined(chunks: &[Chunk]) -> Vec<u8> {
     chunks.iter().flat_map(|c| c.data().to_vec()).collect()
 }
 
@@ -39,10 +39,7 @@ fn a_body_that_fits_exactly_is_one_chunk() {
     let chunks = split_message(id(), &header(), &body(FIRST_ROOM), SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].sysex_len(), 128);
-    assert_eq!(
-        chunks[0].total(),
-        ChunkTotal::Known(ChunkNo::new(1).unwrap())
-    );
+    assert_eq!(chunks[0].total(), Some(ChunkNo::new(1).unwrap()));
     assert_eq!(chunks[0].position(), ChunkPosition::Number(ChunkNo::FIRST));
 }
 
@@ -55,7 +52,7 @@ fn a_body_one_byte_over_is_two_chunks() {
     let chunks = split_message(id(), &header(), &body, SMALLEST).unwrap();
     assert_eq!(chunks.len(), 2);
     for (i, chunk) in chunks.iter().enumerate() {
-        assert_eq!(chunk.total(), ChunkTotal::Known(ChunkNo::new(2).unwrap()));
+        assert_eq!(chunk.total(), Some(ChunkNo::new(2).unwrap()));
         assert_eq!(
             chunk.position(),
             ChunkPosition::Number(ChunkNo::new(i as u16 + 1).unwrap())
@@ -88,7 +85,7 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
     assert_eq!(chunks.len(), 10);
     for (i, chunk) in chunks.iter().enumerate() {
         assert!(chunk.sysex_len() <= 128);
-        assert_eq!(chunk.total(), ChunkTotal::Known(ChunkNo::new(10).unwrap()));
+        assert_eq!(chunk.total(), Some(ChunkNo::new(10).unwrap()));
         assert_eq!(
             chunk.position(),
             ChunkPosition::Number(ChunkNo::new(i as u16 + 1).unwrap())
@@ -103,7 +100,7 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
 fn a_message_without_data_is_not_chunked() {
     let chunks = split_message(id(), &header(), &[], SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].total(), ChunkTotal::Known(ChunkNo::FIRST));
+    assert_eq!(chunks[0].total(), Some(ChunkNo::FIRST));
     assert_eq!(chunks[0].position(), ChunkPosition::Number(ChunkNo::FIRST));
     assert!(chunks[0].data().is_empty());
 }
@@ -137,7 +134,7 @@ fn the_fields_take_the_bytes_the_tables_lay_out() {
         let fields = chunk.encode_fields();
         // F0, 13 bytes of preamble up to the destination MUID, then F7.
         assert_eq!(fields.len() + 15, chunk.sysex_len());
-        assert_eq!(PeChunk::try_from(fields.as_slice()).as_ref(), Ok(chunk));
+        assert_eq!(Chunk::try_from(fields.as_slice()).as_ref(), Ok(chunk));
     }
     let first = chunks[0].encode_fields();
     assert_eq!(first[0], 5);
@@ -173,14 +170,8 @@ fn a_chunk_holds_at_most_16383_data_bytes() {
     let chunks = split_message(id(), &header(), &body(16384), huge).unwrap();
     assert_eq!(chunks.len(), 2);
     assert_eq!(chunks[1].data().len(), 1);
-    let wire = PeChunk::new(
-        id(),
-        ChunkTotal::Unknown,
-        ChunkPosition::Abandoned,
-        vec![],
-        vec![0; 16384],
-    );
-    assert_eq!(wire, Err(PeChunkError::DataTooLong { len: 16384 }));
+    let wire = Chunk::new(id(), None, ChunkPosition::Abandoned, vec![], vec![0; 16384]);
+    assert_eq!(wire, Err(ChunkError::DataTooLong { len: 16384 }));
 }
 
 // M2-101 §8.3.2: a header is not chunked, so it has to fit the maximum on its own.
@@ -201,6 +192,6 @@ fn a_header_past_the_maximum_is_refused() {
 fn a_body_with_a_top_bit_is_refused() {
     assert_eq!(
         split_message(id(), &header(), &[1, 2, 0x80], SMALLEST),
-        Err(SplitError::Chunk(PeChunkError::NotSevenBit { at: 2 }))
+        Err(SplitError::Chunk(ChunkError::NotSevenBit { at: 2 }))
     );
 }

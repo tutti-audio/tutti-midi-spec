@@ -1,6 +1,8 @@
 use super::super::testing::{DST, header};
 use super::super::*;
 use crate::management;
+use crate::property_exchange::Party;
+use crate::property_exchange::RequestId;
 use crate::{NakStatus, StatusMessage};
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
@@ -102,8 +104,8 @@ fn the_statuses_are_the_tables_codes_and_data() {
         (NakStatus::NotInUse, 0x03, 0x00),
         (NakStatus::ProfileNotSupported, 0x04, 0x00),
         (NakStatus::ResendLastChunk, 0x12, 0x00),
-        (NakStatus::Terminate(PeTerminator::Responder), 0x20, 0x00),
-        (NakStatus::Terminate(PeTerminator::Initiator), 0x20, 0x01),
+        (NakStatus::Terminate(Party::Responder), 0x20, 0x00),
+        (NakStatus::Terminate(Party::Initiator), 0x20, 0x01),
         (NakStatus::ChunksOutOfSequence, 0x21, 0x00),
         (NakStatus::Retry, 0x40, 0x00),
         (NakStatus::Malformed, 0x41, 0x00),
@@ -324,7 +326,7 @@ fn an_ack_body_is_table_13_and_both_kinds_display_their_status() {
 // reserved bytes; any other five bytes are held as they came.
 #[test]
 fn the_details_of_a_property_exchange_transaction_hold_its_request_id_and_chunk() {
-    let request_id = PeRequestId::new(0x2A).unwrap();
+    let request_id = RequestId::new(0x2A).unwrap();
     let chunk = ChunkNo::new(0x102);
     let details = StatusDetails::property_exchange(request_id, chunk);
     assert_eq!(details.get().map(U7::get), [0x2A, 0x02, 0x02, 0, 0]);

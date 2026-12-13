@@ -25,14 +25,12 @@ use std::collections::VecDeque;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PeCapabilities;
-use tutti_midi_ci::PeChunk;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeRequestId;
-use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::header::Header;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::RequestId;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -49,3 +47,19 @@ pub(crate) use test_fixtures::*;
 pub(crate) use test_link::*;
 pub(crate) use test_probes::*;
 pub(crate) use test_script::*;
+
+/// The kind and the chunk of a message that is one of the six chunked Property Exchange rows.
+pub(crate) fn chunk_of(message: &tutti_midi_ci::message::Message) -> Option<(MessageKind, &Chunk)> {
+    match message {
+        tutti_midi_ci::message::Message::PropertyExchange(row) => row.chunk(),
+        _ => None,
+    }
+}
+
+/// [`chunk_of`] for the message a Responder sends, `None` for any other action.
+pub(crate) fn sent_chunk(action: &ResponderAction) -> Option<(MessageKind, &Chunk)> {
+    match action {
+        ResponderAction::Send(message) => chunk_of(message),
+        _ => None,
+    }
+}

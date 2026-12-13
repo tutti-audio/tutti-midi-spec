@@ -1,6 +1,7 @@
 use crate::Action;
 use crate::header::DeviceId;
 use crate::process_inquiry;
+use crate::property_exchange::Party;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use web_time::Instant;
@@ -271,10 +272,7 @@ fn an_end_before_the_reply_does_not_end_the_report() {
 #[test]
 fn a_nak_ends_the_report_without_an_end() {
     // §9.8.1.
-    for status in [
-        NakStatus::Terminate(PeTerminator::Responder),
-        NakStatus::Retry,
-    ] {
+    for status in [NakStatus::Terminate(Party::Responder), NakStatus::Retry] {
         let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
         collected(|out| initiator.report(function_block(), now, out))
             .map(|((), v)| v)

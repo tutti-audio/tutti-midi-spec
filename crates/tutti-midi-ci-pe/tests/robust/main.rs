@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    MaxSysexSize, Muid, PeCapabilities, SimultaneousRequests, device::Device,
-    discovery::Categories, message as ci_message, profile_initiator as ci_profile_initiator,
+    MaxSysexSize, Muid, SimultaneousRequests, device::Device, discovery::Categories,
+    message as ci_message, profile_initiator as ci_profile_initiator,
+    property_exchange::Capabilities,
 };
 
 use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual};
@@ -48,7 +49,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let peer = Muid::new(PEER).unwrap();
     let mut profiles = ci_profile_initiator::Initiator::new(own, peer, t0, &mut Vec::new());
     let settings = exchange::Settings {
-        capabilities: PeCapabilities::new(SimultaneousRequests::new(2).unwrap()),
+        capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
         peer_max_sysex: MaxSysexSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
@@ -57,7 +58,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let mut responder = ResourceResponder::new(
         own,
         ResponderSettings {
-            capabilities: PeCapabilities::new(SimultaneousRequests::new(2).unwrap()),
+            capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
             reassembly: reassembly(),
             body_limit: BodyLimit::new(1 << 12).unwrap(),
         },

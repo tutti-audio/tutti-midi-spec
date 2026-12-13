@@ -5,10 +5,7 @@ mod data;
 use crate::header;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::message as ci_message;
-use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_testing::collected;
 
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
@@ -203,11 +200,10 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     let sent: Vec<_> = link
         .wire
         .iter()
-        .filter_map(|(to_resp, m)| match m {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            }) if *to_resp && *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
+        .filter_map(|(to_resp, m)| match chunk_of(m) {
+            Some((kind, chunk))
+                if *to_resp && kind == MessageKind::SET_INQUIRY && !chunk.header().is_empty() =>
+            {
                 match header::Data::try_from(chunk.header()) {
                     Ok(header::Data::Request(request)) => Some(request),
                     _ => None,

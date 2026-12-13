@@ -28,7 +28,7 @@
 //!
 //! ```
 //! use std::time::Instant;
-//! use tutti_midi_ci::{MaxSysexSize, Muid, PeMessageKind, PeRequestId};
+//! use tutti_midi_ci::{MaxSysexSize, Muid, property_exchange::{MessageKind, RequestId}};
 //! use tutti_midi_ci_pe::chunk::{self, BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, split_message};
 //! use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
 //! use tutti_midi_ci_pe::header::{self, ResourceName};
@@ -37,7 +37,7 @@
 //! let body: Vec<u8> = (0..=255).cycle().take(400).collect();
 //! let wire = encode_body(Mutual::Mcoded7, &body).unwrap();
 //! let chunks =
-//!     split_message(PeRequestId::new(1).unwrap(), &header, &wire, MaxSysexSize::new(128).unwrap()).unwrap();
+//!     split_message(RequestId::new(1).unwrap(), &header, &wire, MaxSysexSize::new(128).unwrap()).unwrap();
 //! assert!(chunks.len() > 1);
 //!
 //! let mut inbox = Reassembler::new(ReassemblyLimits {
@@ -47,7 +47,7 @@
 //! let (peer, now) = (Muid::new(7).unwrap(), Instant::now());
 //! let mut done = None;
 //! for chunk in chunks {
-//!     let step = inbox.push(peer, PeMessageKind::SET_INQUIRY, chunk, FlowControl::Off, now);
+//!     let step = inbox.push(peer, MessageKind::SET_INQUIRY, chunk, FlowControl::Off, now);
 //!     if let Ok(chunk::Step::Complete { message, .. }) = step {
 //!         done = Some(message);
 //!     }

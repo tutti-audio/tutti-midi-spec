@@ -26,7 +26,7 @@ pub const PE_MAX_CHUNK_DATA_LEN: usize = 0x3FFF;
 /// transactions between one Initiator and one Responder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(what = "a request id (0 to 127)", valid = |raw| raw <= 127))]
-pub struct PeRequestId(u8);
+pub struct RequestId(u8);
 
 /// The number of a chunk, or a count of chunks: 1 to 16383, since the
 /// count starts from 1 and is a 14-bit value (M2-101 §8.3, Table 33).
@@ -37,8 +37,8 @@ pub struct PeRequestId(u8);
 ))]
 pub struct ChunkNo(u16);
 
-impl From<PeRequestId> for U7 {
-    fn from(id: PeRequestId) -> Self {
+impl From<RequestId> for U7 {
+    fn from(id: RequestId) -> Self {
         // The range is 0 to 127: nothing is masked off.
         U7::masked(id.get())
     }
@@ -54,13 +54,13 @@ impl From<ChunkNo> for U14 {
 /// A wire value of zero is no chunk number: chunks count from 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a chunk number is at least 1")]
-pub struct NoChunkZero;
+pub struct ChunkNoError;
 
 impl TryFrom<U14> for ChunkNo {
-    type Error = NoChunkZero;
+    type Error = ChunkNoError;
 
-    fn try_from(wire: U14) -> Result<Self, NoChunkZero> {
-        Self::new(wire.get()).ok_or(NoChunkZero)
+    fn try_from(wire: U14) -> Result<Self, ChunkNoError> {
+        Self::new(wire.get()).ok_or(ChunkNoError)
     }
 }
 
@@ -71,36 +71,23 @@ impl ChunkNo {
     /// The first chunk.
     pub const FIRST: Self = Self::new(1).unwrap();
 
+    /// The Number of Chunks in Message (M2-101 §8.3) a wire value names: `None` for 0, where the
+    /// sender does not know the count in advance and the final chunk declares it.
+    #[must_use]
+    pub fn total_from_wire(wire: U14) -> Option<Self> {
+        Self::try_from(wire).ok()
+    }
+
+    /// The wire value of a Number of Chunks in Message: 0 for `None`.
+    #[must_use]
+    pub fn total_to_wire(total: Option<Self>) -> U14 {
+        total.map_or(U14::MIN, U14::from)
+    }
+
     /// The number after this one, or `None` past the 14-bit limit.
     #[must_use]
     pub const fn next(self) -> Option<Self> {
         Self::new(self.get() + 1)
-    }
-}
-
-/// The Number of Chunks in Message (M2-101 §8.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ChunkTotal {
-    /// The wire value 0: the sender does not know the count in advance, and
-    /// the final chunk declares it.
-    Unknown,
-    /// The count.
-    Known(ChunkNo),
-}
-
-impl From<U14> for ChunkTotal {
-    /// The total a wire value names: 0 is [`Unknown`](Self::Unknown).
-    fn from(wire: U14) -> Self {
-        ChunkNo::try_from(wire).map_or(Self::Unknown, Self::Known)
-    }
-}
-
-impl From<ChunkTotal> for U14 {
-    fn from(total: ChunkTotal) -> Self {
-        match total {
-            ChunkTotal::Unknown => U14::MIN,
-            ChunkTotal::Known(n) => n.into(),
-        }
     }
 }
 
@@ -133,7 +120,7 @@ impl From<ChunkPosition> for U14 {
 /// A chunk that cannot be, or a message that cannot be split.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum PeChunkError {
+pub enum ChunkError {
     /// Header Data in a chunk other than the first (M2-101 §8.3.1).
     #[error("only the first chunk carries Header Data")]
     HeaderNotInFirst,
@@ -166,9 +153,9 @@ pub enum PeChunkError {
 /// Its fields are private: a chunk carries Header Data only in the first
 /// (§8.3.1), and a field is at most 14 bits long, and each constructor holds both.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PeChunk {
-    request_id: PeRequestId,
-    total: ChunkTotal,
+pub struct Chunk {
+    request_id: RequestId,
+    total: Option<ChunkNo>,
     position: ChunkPosition,
     header: Vec<u8>,
     header_len: U14,
@@ -176,24 +163,24 @@ pub struct PeChunk {
     data_len: U14,
 }
 
-fn seven_bit(bytes: &[u8]) -> Result<(), PeChunkError> {
+fn seven_bit(bytes: &[u8]) -> Result<(), ChunkError> {
     match first_non_seven_bit(bytes) {
-        Some(at) => Err(PeChunkError::NotSevenBit { at }),
+        Some(at) => Err(ChunkError::NotSevenBit { at }),
         None => Ok(()),
     }
 }
 
-impl TryFrom<&[u8]> for PeChunk {
-    type Error = PeChunkError;
+impl TryFrom<&[u8]> for Chunk {
+    type Error = ChunkError;
 
     /// Reads the fields [`encode_fields`](Self::encode_fields) writes.
     ///
     /// # Errors
     ///
-    /// [`PeChunkError::Length`] when the declared lengths do not fill `bytes`,
+    /// [`ChunkError::Length`] when the declared lengths do not fill `bytes`,
     /// and those of [`new`](Self::new), including for a Request ID or a count
     /// past 7 bits.
-    fn try_from(bytes: &[u8]) -> Result<Self, PeChunkError> {
+    fn try_from(bytes: &[u8]) -> Result<Self, ChunkError> {
         let mut cursor = Cursor(bytes);
         let request_id = cursor.byte()?;
         let header_len = cursor.pair()?;
@@ -203,11 +190,11 @@ impl TryFrom<&[u8]> for PeChunk {
         let data_len = cursor.pair()?;
         let data = cursor.take(usize::from(data_len.get()))?.to_vec();
         if !cursor.0.is_empty() {
-            return Err(PeChunkError::Length);
+            return Err(ChunkError::Length);
         }
         Self::new(
-            PeRequestId::new(request_id).ok_or(PeChunkError::NotSevenBit { at: 0 })?,
-            total.into(),
+            RequestId::new(request_id).ok_or(ChunkError::NotSevenBit { at: 0 })?,
+            ChunkNo::total_from_wire(total),
             position.into(),
             header,
             data,
@@ -215,31 +202,31 @@ impl TryFrom<&[u8]> for PeChunk {
     }
 }
 
-impl PeChunk {
+impl Chunk {
     /// A chunk.
     ///
     /// # Errors
     ///
-    /// [`PeChunkError::HeaderNotInFirst`] for a `header` that is not empty
-    /// unless `position` is chunk 1, [`PeChunkError::HeaderTooLong`] and
-    /// [`PeChunkError::DataTooLong`] for a field past its 14-bit length, and
-    /// [`PeChunkError::NotSevenBit`] for a byte with its top bit set.
+    /// [`ChunkError::HeaderNotInFirst`] for a `header` that is not empty
+    /// unless `position` is chunk 1, [`ChunkError::HeaderTooLong`] and
+    /// [`ChunkError::DataTooLong`] for a field past its 14-bit length, and
+    /// [`ChunkError::NotSevenBit`] for a byte with its top bit set.
     pub fn new(
-        request_id: PeRequestId,
-        total: ChunkTotal,
+        request_id: RequestId,
+        total: Option<ChunkNo>,
         position: ChunkPosition,
         header: Vec<u8>,
         data: Vec<u8>,
-    ) -> Result<Self, PeChunkError> {
+    ) -> Result<Self, ChunkError> {
         if !header.is_empty() && position != ChunkPosition::Number(ChunkNo::FIRST) {
-            return Err(PeChunkError::HeaderNotInFirst);
+            return Err(ChunkError::HeaderNotInFirst);
         }
         let header_len = U14::from_len(header.len())
             .filter(|len| usize::from(len.get()) <= PE_MAX_HEADER_LEN)
-            .ok_or(PeChunkError::HeaderTooLong { len: header.len() })?;
+            .ok_or(ChunkError::HeaderTooLong { len: header.len() })?;
         let data_len = U14::from_len(data.len())
             .filter(|len| usize::from(len.get()) <= PE_MAX_CHUNK_DATA_LEN)
-            .ok_or(PeChunkError::DataTooLong { len: data.len() })?;
+            .ok_or(ChunkError::DataTooLong { len: data.len() })?;
         seven_bit(&header)?;
         seven_bit(&data)?;
         Ok(Self {
@@ -255,13 +242,13 @@ impl PeChunk {
 
     /// The Request ID.
     #[must_use]
-    pub const fn request_id(&self) -> PeRequestId {
+    pub const fn request_id(&self) -> RequestId {
         self.request_id
     }
 
     /// The Number of Chunks in Message.
     #[must_use]
-    pub const fn total(&self) -> ChunkTotal {
+    pub const fn total(&self) -> Option<ChunkNo> {
         self.total
     }
 
@@ -298,7 +285,7 @@ impl PeChunk {
         out.push(self.request_id.get());
         out.extend(self.header_len.to_le7());
         out.extend(&self.header);
-        out.extend(U14::from(self.total).to_le7());
+        out.extend(ChunkNo::total_to_wire(self.total).to_le7());
         out.extend(U14::from(self.position).to_le7());
         out.extend(self.data_len.to_le7());
         out.extend(&self.data);
@@ -310,23 +297,23 @@ impl PeChunk {
 struct Cursor<'a>(&'a [u8]);
 
 impl<'a> Cursor<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], PeChunkError> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], ChunkError> {
         if self.0.len() < n {
-            return Err(PeChunkError::Length);
+            return Err(ChunkError::Length);
         }
         let (head, rest) = self.0.split_at(n);
         self.0 = rest;
         Ok(head)
     }
 
-    fn byte(&mut self) -> Result<u8, PeChunkError> {
+    fn byte(&mut self) -> Result<u8, ChunkError> {
         Ok(self.take(1)?[0])
     }
 
     /// A 14-bit value of two bytes, least significant first.
-    fn pair(&mut self) -> Result<U14, PeChunkError> {
+    fn pair(&mut self) -> Result<U14, ChunkError> {
         let two = self.take(2)?;
-        U14::from_le7([two[0], two[1]]).ok_or(PeChunkError::NotSevenBit { at: 0 })
+        U14::from_le7([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { at: 0 })
     }
 }
 

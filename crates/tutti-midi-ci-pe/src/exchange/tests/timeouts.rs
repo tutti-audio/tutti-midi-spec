@@ -1,6 +1,7 @@
 use super::*;
 use tutti_midi_ci::management;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
 
 // M2-103 §12.2: the time between chunks is under 3 seconds, from each chunk.
 /// Spec: m2-103/12.2#2
@@ -30,9 +31,9 @@ fn the_time_between_chunks_counts_from_each_chunk() {
     );
 }
 
-fn timeout_wait(request: PeRequestId, tenths: u8) -> Decoded {
+fn timeout_wait(request: RequestId, tenths: u8) -> Decoded {
     signal_message(
-        PeTransaction::Get,
+        ci_property_exchange::Transaction::Get,
         Signal::TimeoutWait {
             request_id: request,
             wait: TimeoutWait::new(tenths).unwrap(),
@@ -75,7 +76,7 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     collected(|out| i.on_message(&timeout_wait(id(request.get() ^ 1), 0x7F), now, out));
     let set_wait = signal_message(
-        PeTransaction::Set,
+        ci_property_exchange::Transaction::Set,
         Signal::TimeoutWait {
             request_id: request,
             wait: TimeoutWait::new(0x7F).unwrap(),
@@ -128,19 +129,16 @@ fn a_terminate_nak_ends_the_request() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let terminate = signal_message(
-        PeTransaction::Get,
+        ci_property_exchange::Transaction::Get,
         Signal::Terminate {
             request_id: request,
-            by: PeTerminator::Responder,
+            by: Party::Responder,
         },
     );
     let actions = collected(|out| i.on_message(&terminate, now, out));
     assert_eq!(
         one_finished(&actions),
-        (
-            request,
-            Err(TransactionError::Terminated(PeTerminator::Responder))
-        )
+        (request, Err(TransactionError::Terminated(Party::Responder)))
     );
     assert!(sent(&actions).is_empty());
     assert_eq!(i.in_flight(), 0);
@@ -159,8 +157,13 @@ fn the_other_chunk_naks_end_the_request_with_their_signal() {
         let (mut i, now) = ready(1);
         let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
         assert_eq!(request, id(0));
-        let actions =
-            collected(|out| i.on_message(&signal_message(PeTransaction::Get, signal), now, out));
+        let actions = collected(|out| {
+            i.on_message(
+                &signal_message(ci_property_exchange::Transaction::Get, signal),
+                now,
+                out,
+            )
+        });
         assert_eq!(
             one_finished(&actions).1,
             Err(TransactionError::Refused(signal))

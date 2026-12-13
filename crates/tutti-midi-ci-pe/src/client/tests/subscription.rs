@@ -2,17 +2,14 @@
 
 use crate::encoding::Mutual;
 use crate::header;
-use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::UpdateCommand;
 use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::message as ci_message;
-use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_testing::collected;
 
 // M2-103 §11.1: a `full` update of a Simple Property Resource is the value, which is
@@ -42,11 +39,8 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     script.events.clear();
     let gets = sent_gets(&script);
     let replied_with = |script: &Script| {
-        script.sent.iter().rev().find_map(|m| match m {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            }) if *kind == PeMessageKind::SUBSCRIPTION_REPLY => {
+        script.sent.iter().rev().find_map(|m| match chunk_of(m) {
+            Some((kind, chunk)) if kind == MessageKind::SUBSCRIPTION_REPLY => {
                 match header::Data::try_from(chunk.header()) {
                     Ok(header::Data::Reply(r)) => Some(r.status),
                     _ => None,
@@ -195,7 +189,7 @@ fn the_initiator_ends_a_subscription() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Unsubscribed {
-            by: EndedBy::Initiator,
+            by: Party::Initiator,
             ..
         })
     ));

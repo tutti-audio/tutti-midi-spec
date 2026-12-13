@@ -4,7 +4,6 @@ use crate::chunk::FlowControl;
 use crate::chunk::split_message;
 use crate::exchange;
 use crate::header;
-use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::ResourceName;
@@ -17,11 +16,11 @@ use crate::*;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::header::Header;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -180,13 +179,8 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     .map(|((), v)| v)
     .unwrap();
     // The Subscription message the Responder sent is a `notify`, with no data.
-    let notify = actions.iter().find_map(|a| match a {
-        ResponderAction::Send(ci_message::Message::PropertyExchange(
-            property_exchange::Message {
-                message: PeCiMessage::Chunk { chunk, .. },
-                ..
-            },
-        )) => header::Data::try_from(chunk.header()).ok(),
+    let notify = actions.iter().find_map(|a| match sent_chunk(a) {
+        Some((_, chunk)) => header::Data::try_from(chunk.header()).ok(),
         _ => None,
     });
     assert!(matches!(
@@ -225,11 +219,8 @@ fn the_responder_ends_a_subscription() {
     )));
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_eq!(link.resp.subscriptions().count(), 0);
-    let end = link.wire.iter().find_map(|(to_resp, m)| match m {
-        ci_message::Message::PropertyExchange(property_exchange::Message {
-            message: PeCiMessage::Chunk { chunk, .. },
-            ..
-        }) if !to_resp => match header::Data::try_from(chunk.header()) {
+    let end = link.wire.iter().find_map(|(to_resp, m)| match chunk_of(m) {
+        Some((_, chunk)) if !to_resp => match header::Data::try_from(chunk.header()) {
             Ok(header::Data::Subscription(header::Subscription::End { ended_by, .. })) => {
                 Some(ended_by)
             }
@@ -237,7 +228,7 @@ fn the_responder_ends_a_subscription() {
         },
         _ => None,
     });
-    assert_eq!(end, Some(Some(EndedBy::Responder)));
+    assert_eq!(end, Some(Some(Party::Responder)));
 }
 
 // M2-103 §14.2: a Subscription to a Resource that is not `canSubscribe` is refused.
@@ -262,11 +253,8 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
         update(UpdateCommand::Full, &SubscribeId::new("zz").unwrap()),
         b"true",
     );
-    let reply = script.sent.iter().rev().find_map(|m| match m {
-        ci_message::Message::PropertyExchange(property_exchange::Message {
-            message: PeCiMessage::Chunk { kind, chunk },
-            ..
-        }) if *kind == PeMessageKind::SUBSCRIPTION_REPLY => {
+    let reply = script.sent.iter().rev().find_map(|m| match chunk_of(m) {
+        Some((kind, chunk)) if kind == MessageKind::SUBSCRIPTION_REPLY => {
             match header::Data::try_from(chunk.header()) {
                 Ok(header::Data::Reply(r)) => Some(r.status),
                 _ => None,
@@ -302,13 +290,8 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     .unwrap();
     let request_id = actions
         .iter()
-        .find_map(|a| match a {
-            ResponderAction::Send(ci_message::Message::PropertyExchange(
-                property_exchange::Message {
-                    message: PeCiMessage::Chunk { chunk, .. },
-                    ..
-                },
-            )) => Some(chunk.request_id()),
+        .find_map(|a| match sent_chunk(a) {
+            Some((_, chunk)) => Some(chunk.request_id()),
             _ => None,
         })
         .unwrap();
@@ -323,14 +306,13 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        let message = ci_message::Message::PropertyExchange(property_exchange::Message {
-            header: Header::new(Muid::new(OURS).unwrap()),
-            destination: Muid::new(PEER).unwrap(),
-            message: PeCiMessage::Chunk {
-                kind: PeMessageKind::SUBSCRIPTION_REPLY,
+        let message =
+            ci_message::Message::PropertyExchange(property_exchange::Message::from_chunk(
+                MessageKind::SUBSCRIPTION_REPLY,
+                Header::new(Muid::new(OURS).unwrap()),
+                Muid::new(PEER).unwrap(),
                 chunk,
-            },
-        });
+            ));
         out.extend(collected(|out| {
             link.resp
                 .on_message(&mut link.store, &Decoded::Message(message), link.now, out)
@@ -340,7 +322,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     assert!(out.iter().any(|a| matches!(
         a,
         ResponderAction::Event(ResponderEvent::Unsubscribed {
-            by: EndedBy::Responder,
+            by: Party::Responder,
             ..
         })
     )));

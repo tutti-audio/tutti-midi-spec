@@ -37,7 +37,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
     let actions = collected(|out| i.on_message(&caps_reply(3), now, out));
     assert_eq!(
         actions,
-        [Action::Event(Event::Capabilities(Ok(PeCapabilities::new(
+        [Action::Event(Event::Capabilities(Ok(Capabilities::new(
             SimultaneousRequests::new(3).unwrap()
         ))))]
     );
@@ -56,11 +56,11 @@ fn a_version_1_capabilities_reply_is_enough() {
         now,
         &mut Vec::new(),
     );
-    let reply = PeCapabilities {
+    let reply = Capabilities {
         requests: SimultaneousRequests::ONE,
         version: None,
     };
-    collected(|out| i.on_message(&from_peer(PeCiMessage::CapabilitiesReply(reply)), now, out));
+    collected(|out| i.on_message(&caps_reply_from_peer(reply), now, out));
     assert_eq!(i.capabilities(), Some(&reply));
 }
 

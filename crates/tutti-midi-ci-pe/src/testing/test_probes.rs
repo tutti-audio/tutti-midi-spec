@@ -3,6 +3,7 @@ use crate::exchange::TransactionError;
 use crate::resource::resource_list;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi_ci::property_exchange;
 
 pub(crate) fn paginating_list() -> resource_list::List {
@@ -38,7 +39,7 @@ pub(crate) fn subscribed_script() -> (Script, SubscribeId) {
     let mut reply = header::Reply::new(status::Code::Ok);
     let subscribe_id = SubscribeId::new("s1").unwrap();
     reply.subscribe_id = Some(subscribe_id.clone());
-    script.reply_with(start, PeMessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
+    script.reply_with(start, MessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
     let seed = script.last_request_id();
     script.reply(seed, status::Code::Ok, None, &header::Json::Bool(false));
     (script, subscribe_id)
@@ -60,11 +61,8 @@ pub(crate) fn sent_gets(script: &Script) -> usize {
         .iter()
         .filter(|m| {
             matches!(
-                m,
-                ci_message::Message::PropertyExchange(property_exchange::Message {
-                    message: PeCiMessage::Chunk { kind, .. },
-                    ..
-                }) if *kind == PeMessageKind::GET_INQUIRY
+                chunk_of(m),
+                Some((kind, _))if kind == MessageKind::GET_INQUIRY
             )
         })
         .count()
@@ -75,26 +73,25 @@ pub(crate) fn from_initiator(message: ci_message::Message) -> Decoded {
 }
 
 /// A message from the Initiator to the Responder.
-pub(crate) fn pe_message(message: PeCiMessage) -> Decoded {
-    from_initiator(ci_message::Message::PropertyExchange(
-        property_exchange::Message {
-            header: Header::new(Muid::new(OURS).unwrap()),
-            destination: Muid::new(PEER).unwrap(),
-            message,
-        },
-    ))
+pub(crate) fn pe_message(
+    message: impl FnOnce(Header, Muid) -> property_exchange::Message,
+) -> Decoded {
+    from_initiator(ci_message::Message::PropertyExchange(message(
+        Header::new(Muid::new(OURS).unwrap()),
+        Muid::new(PEER).unwrap(),
+    )))
 }
 
 /// An inquiry from the Initiator, all its chunks, and what the Responder did.
 pub(crate) fn inquire(
     link: &mut Link,
-    kind: PeMessageKind,
+    kind: MessageKind,
     id: u8,
     header: header::Data,
     body: &[u8],
 ) -> Vec<ResponderAction> {
     let chunks = split_message(
-        PeRequestId::new(id).unwrap(),
+        RequestId::new(id).unwrap(),
         &header,
         body,
         MaxSysexSize::new(512).unwrap(),
@@ -105,7 +102,9 @@ pub(crate) fn inquire(
         out.extend(collected(|out| {
             link.resp.on_message(
                 &mut link.store,
-                &pe_message(PeCiMessage::Chunk { kind, chunk }),
+                &pe_message(|header, destination| {
+                    property_exchange::Message::from_chunk(kind, header, destination, chunk)
+                }),
                 link.now,
                 out,
             )
@@ -114,22 +113,17 @@ pub(crate) fn inquire(
     out
 }
 
-pub(crate) fn chunks_of(actions: &[ResponderAction]) -> Vec<(PeMessageKind, PeChunk)> {
+pub(crate) fn chunks_of(actions: &[ResponderAction]) -> Vec<(MessageKind, Chunk)> {
     actions
         .iter()
-        .filter_map(|a| match a {
-            ResponderAction::Send(ci_message::Message::PropertyExchange(
-                property_exchange::Message {
-                    message: PeCiMessage::Chunk { kind, chunk },
-                    ..
-                },
-            )) => Some((*kind, chunk.clone())),
+        .filter_map(|a| match sent_chunk(a) {
+            Some((kind, chunk)) => Some((kind, chunk.clone())),
             _ => None,
         })
         .collect()
 }
 
-pub(crate) fn header_of(chunk: &PeChunk) -> header::Data {
+pub(crate) fn header_of(chunk: &Chunk) -> header::Data {
     header::Data::try_from(chunk.header()).unwrap()
 }
 
@@ -137,7 +131,7 @@ pub(crate) fn channels(n: u16) -> data::Property {
     data::Property::ChannelList(EntryList::new(vec![channel(n, "Changing")]))
 }
 
-pub(crate) fn request_id(actions: &[ResponderAction]) -> PeRequestId {
+pub(crate) fn request_id(actions: &[ResponderAction]) -> RequestId {
     chunks_of(actions)[0].1.request_id()
 }
 
@@ -302,7 +296,10 @@ pub(crate) fn entry_id_of(resource: &kind::Resource) -> Option<&'static str> {
 }
 
 /// A signal of the Initiator about a transaction of the Responder's.
-pub(crate) fn signal_message(transaction: PeTransaction, signal: Signal) -> Decoded {
+pub(crate) fn signal_message(
+    transaction: ci_property_exchange::Transaction,
+    signal: Signal,
+) -> Decoded {
     let header = Header::new(Muid::new(OURS).unwrap());
     let destination = Muid::new(PEER).unwrap();
     from_initiator(signal.message(transaction, header, destination))
@@ -312,7 +309,7 @@ pub(crate) fn signal_message(transaction: PeTransaction, signal: Signal) -> Deco
 pub(crate) fn updates_of(actions: &[ResponderAction]) -> Vec<(header::Subscription, Vec<u8>)> {
     chunks_of(actions)
         .into_iter()
-        .filter(|(kind, _)| *kind == PeMessageKind::SUBSCRIPTION_INQUIRY)
+        .filter(|(kind, _)| *kind == MessageKind::SUBSCRIPTION_INQUIRY)
         .filter_map(|(_, chunk)| match header_of(&chunk) {
             header::Data::Subscription(s) => Some((s, chunk.data().to_vec())),
             _ => None,
@@ -371,7 +368,7 @@ pub(crate) fn assert_one_table(link: &Link) {
 /// A reply of the Initiator to a Subscription message of the Responder's.
 pub(crate) fn reply_to_update(
     link: &mut Link,
-    id: PeRequestId,
+    id: RequestId,
     status: status::Code,
 ) -> Vec<ResponderAction> {
     let chunks = split_message(
@@ -386,9 +383,13 @@ pub(crate) fn reply_to_update(
         out.extend(collected(|out| {
             link.resp.on_message(
                 &mut link.store,
-                &pe_message(PeCiMessage::Chunk {
-                    kind: PeMessageKind::SUBSCRIPTION_REPLY,
-                    chunk,
+                &pe_message(|header, destination| {
+                    property_exchange::Message::from_chunk(
+                        MessageKind::SUBSCRIPTION_REPLY,
+                        header,
+                        destination,
+                        chunk,
+                    )
                 }),
                 link.now,
                 out,

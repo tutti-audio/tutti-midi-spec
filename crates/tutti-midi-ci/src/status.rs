@@ -4,16 +4,10 @@
 
 use tutti_midi1::{U7, U14};
 
-use super::{ChunkNo, MessageText, PeRequestId, ProfileId, TimeoutWait};
-
-/// Which device ends a transaction with a Terminate NAK (M2-103 §12.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeTerminator {
-    /// The Responder: status data 0 (§12.1.1).
-    Responder,
-    /// The Initiator: status data 1 (§12.1.2).
-    Initiator,
-}
+use {
+    super::{ChunkNo, MessageText, ProfileId, TimeoutWait},
+    crate::property_exchange::{Party, RequestId},
+};
 
 mod sealed {
     pub trait Sealed {}
@@ -78,7 +72,7 @@ impl StatusDetails {
     /// The Details of a Property Exchange transaction: its Request ID, the 14-bit
     /// number of the Chunk the message is about (0 for none), and two reserved bytes.
     #[must_use]
-    pub fn property_exchange(request_id: PeRequestId, chunk: Option<ChunkNo>) -> Self {
+    pub fn property_exchange(request_id: RequestId, chunk: Option<ChunkNo>) -> Self {
         let chunk = chunk.map_or(U14::MIN, U14::from);
         Self([
             U7::from(request_id),
@@ -98,9 +92,9 @@ impl StatusDetails {
     /// The Request ID and Chunk number of a Property Exchange transaction, or `None`
     /// when the first byte is no Request ID or the Chunk number is no 14-bit value.
     #[must_use]
-    pub fn as_property_exchange(self) -> Option<(PeRequestId, Option<ChunkNo>)> {
+    pub fn as_property_exchange(self) -> Option<(RequestId, Option<ChunkNo>)> {
         let [request_id, lsb, msb, ..] = self.0;
-        let request_id = PeRequestId::new(request_id.get())?;
+        let request_id = RequestId::new(request_id.get())?;
         let chunk = U14::from_le7([lsb.get(), msb.get()])?;
         Some((request_id, ChunkNo::new(chunk.get())))
     }
@@ -276,7 +270,7 @@ pub enum NakStatus {
     ResendLastChunk,
     /// `0x20`: the responder (status data 0) or the initiator (status data 1)
     /// terminates the transaction.
-    Terminate(PeTerminator),
+    Terminate(Party),
     /// `0x21`: Property Exchange Chunks are out of sequence and cannot be
     /// recovered.
     ChunksOutOfSequence,
@@ -311,8 +305,8 @@ impl StatusCode for NakStatus {
             (0x03, 0x00) => Self::NotInUse,
             (0x04, 0x00) => Self::ProfileNotSupported,
             (0x12, 0x00) => Self::ResendLastChunk,
-            (0x20, 0x00) => Self::Terminate(PeTerminator::Responder),
-            (0x20, 0x01) => Self::Terminate(PeTerminator::Initiator),
+            (0x20, 0x00) => Self::Terminate(Party::Responder),
+            (0x20, 0x01) => Self::Terminate(Party::Initiator),
             (0x21, 0x00) => Self::ChunksOutOfSequence,
             (0x40, 0x00) => Self::Retry,
             (0x41, 0x00) => Self::Malformed,
@@ -342,7 +336,7 @@ impl StatusCode for NakStatus {
 
     fn data(self) -> U7 {
         match self {
-            Self::Terminate(PeTerminator::Initiator) => U7::masked(0x01),
+            Self::Terminate(Party::Initiator) => U7::masked(0x01),
             Self::Busy(wait) => U7::masked(wait.get()),
             Self::Other { data, .. } => data,
             _ => U7::masked(0x00),

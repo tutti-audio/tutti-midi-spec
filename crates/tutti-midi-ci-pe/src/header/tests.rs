@@ -431,8 +431,8 @@ fn subscription_messages_read() {
         assert_eq!(mutual_encoding, Some(Mutual::Mcoded7));
     }
     for (text, want) in [
-        ("initiator", Some(EndedBy::Initiator)),
-        ("responder", Some(EndedBy::Responder)),
+        ("initiator", Some(Party::Initiator)),
+        ("responder", Some(Party::Responder)),
     ] {
         let got = parse(&format!(
             r#"{{"command":"end","subscribeId":"s1","endedBy":"{text}"}}"#
@@ -529,7 +529,7 @@ fn everything() -> Vec<Data> {
         }),
         Data::Subscription(Subscription::End {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
-            ended_by: Some(EndedBy::Responder),
+            ended_by: Some(Party::Responder),
             extra: Extra::default(),
         }),
     ]

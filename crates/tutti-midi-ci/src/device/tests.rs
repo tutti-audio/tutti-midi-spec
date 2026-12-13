@@ -1,10 +1,5 @@
 use super::super::StatusMessage;
 use super::super::testing::{OTHER, OURS, PEER, header_from, sent, target_at};
-use super::super::{
-    ChunkNo, ChunkPosition, ChunkTotal, DataControl, PeCapabilities, PeChunk, PeRequestId,
-    ProcessFeatures, ReportScope, SUB_ID2_MESSAGE_REPORT_INQUIRY,
-    SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SimultaneousRequests,
-};
 use super::super::{Unread, UnreadReason};
 use super::*;
 use crate::Action;
@@ -16,6 +11,13 @@ use tutti_midi_testing::payload;
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
+use {
+    super::super::{
+        ChunkNo, ChunkPosition, DataControl, ProcessFeatures, ReportScope,
+        SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SimultaneousRequests,
+    },
+    crate::property_exchange::{Capabilities, Chunk, RequestId},
+};
 use {
     super::super::{InquiryTarget, ProfileId, SevenBitData},
     crate::profile::{Lists, SpecificData},

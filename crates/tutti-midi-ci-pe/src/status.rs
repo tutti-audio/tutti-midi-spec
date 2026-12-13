@@ -7,15 +7,17 @@
 //! here sends.
 
 use std::time::Duration;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use crate::header;
 
 use tutti_midi_ci::{
-    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, Muid, NakStatus, PeChunk, PeRequestId,
-    PeTerminator, PeTransaction, StatusDetails, StatusMessage, TimeoutWait, header::Header,
+    AckStatus, ChunkNo, ChunkPosition, Muid, NakStatus, StatusDetails, StatusMessage, TimeoutWait,
+    header::Header,
     management, message as ci_message,
+    property_exchange::{self as ci_property_exchange, Chunk, RequestId},
 };
 
 /// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
@@ -125,11 +127,11 @@ pub enum Class {
 ///
 /// Never: the header is a few bytes, which a chunk holds.
 #[must_use]
-pub fn notify(request_id: PeRequestId, status: Code) -> PeChunk {
+pub fn notify(request_id: RequestId, status: Code) -> Chunk {
     let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
-    PeChunk::new(
+    Chunk::new(
         request_id,
-        ChunkTotal::Known(ChunkNo::FIRST),
+        Some(ChunkNo::FIRST),
         ChunkPosition::Number(ChunkNo::FIRST),
         header,
         Vec::new(),
@@ -140,7 +142,7 @@ pub fn notify(request_id: PeRequestId, status: Code) -> PeChunk {
 /// The status a chunk's Header Data gives, as a Notify message carries it, or
 /// `None` when the Header Data is not a header with a status the spec lists.
 #[must_use]
-pub fn notified(chunk: &PeChunk) -> Option<Code> {
+pub fn notified(chunk: &Chunk) -> Option<Code> {
     match header::Data::try_from(chunk.header()) {
         Ok(header::Data::Reply(reply)) => Some(reply.status),
         _ => None,
@@ -163,7 +165,7 @@ pub enum Signal {
     /// and asks to keep the transaction open for `wait` longer (M2-103 §12.2.1).
     TimeoutWait {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
         /// The extra time.
         wait: TimeoutWait,
         /// The chunk number field, or `None` for the 0 of a transaction that has
@@ -174,7 +176,7 @@ pub enum Signal {
     /// next (M2-103 §15.1).
     SendNext {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
         /// The chunk acknowledged.
         chunk: ChunkNo,
     },
@@ -182,7 +184,7 @@ pub enum Signal {
     /// is the last chunk received intact, `None` for none (M2-103 §15.4).
     Resend {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
         /// The last successful chunk.
         last_good: Option<ChunkNo>,
     },
@@ -190,31 +192,31 @@ pub enum Signal {
     /// concluded (M2-103 §12.1).
     Terminate {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
         /// The device that ends it.
-        by: PeTerminator,
+        by: Party,
     },
     /// NAK `0x21`: the chunks are out of sequence and cannot be recovered.
     OutOfSequence {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
     },
     /// NAK `0x41`: the message is malformed.
     Malformed {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
     },
     /// NAK `0x42`: a timeout has occurred (M2-103 §12.2.3).
     TimedOut {
         /// The transaction.
-        request_id: PeRequestId,
+        request_id: RequestId,
     },
 }
 
 impl Signal {
     /// The Request ID of the transaction it is about.
     #[must_use]
-    pub const fn request_id(self) -> PeRequestId {
+    pub const fn request_id(self) -> RequestId {
         match self {
             Self::TimeoutWait { request_id, .. }
             | Self::SendNext { request_id, .. }
@@ -231,7 +233,7 @@ impl Signal {
     #[must_use]
     pub fn message(
         self,
-        transaction: PeTransaction,
+        transaction: ci_property_exchange::Transaction,
         header: Header,
         destination: Muid,
     ) -> ci_message::Message {
@@ -266,8 +268,10 @@ impl Signal {
     /// The signal an ACK carries and the transaction it names, or `None` for an
     /// ACK that is not one of Property Exchange's.
     #[must_use]
-    pub fn from_ack(ack: &StatusMessage<AckStatus>) -> Option<(PeTransaction, Self)> {
-        let transaction = PeTransaction::new(ack.original_sub_id2.get())?;
+    pub fn from_ack(
+        ack: &StatusMessage<AckStatus>,
+    ) -> Option<(ci_property_exchange::Transaction, Self)> {
+        let transaction = ci_property_exchange::Transaction::new(ack.original_sub_id2.get())?;
         let (request_id, chunk) = ack.details.as_property_exchange()?;
         let signal = match ack.status {
             AckStatus::TimeoutWait(wait) => Self::TimeoutWait {
@@ -287,8 +291,10 @@ impl Signal {
     /// The signal a NAK carries and the transaction it names, or `None` for a
     /// NAK that is not one of Property Exchange's.
     #[must_use]
-    pub fn from_nak(nak: &StatusMessage<NakStatus>) -> Option<(PeTransaction, Self)> {
-        let transaction = PeTransaction::new(nak.original_sub_id2.get())?;
+    pub fn from_nak(
+        nak: &StatusMessage<NakStatus>,
+    ) -> Option<(ci_property_exchange::Transaction, Self)> {
+        let transaction = ci_property_exchange::Transaction::new(nak.original_sub_id2.get())?;
         let (request_id, chunk) = nak.details.as_property_exchange()?;
         let signal = match nak.status {
             NakStatus::ResendLastChunk => Self::Resend {

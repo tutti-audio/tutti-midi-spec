@@ -11,10 +11,7 @@ use crate::header::SetScope;
 use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::message as ci_message;
-use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6, Table 12: the data comes back in the encoding the Get named, ASCII,
@@ -83,12 +80,9 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         let mut header = None;
         let mut wire = Vec::new();
         for (to_resp, message) in &link.wire[mark..] {
-            if let ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            }) = message
+            if let Some((kind, chunk)) = chunk_of(message)
                 && !to_resp
-                && *kind == PeMessageKind::GET_REPLY
+                && kind == MessageKind::GET_REPLY
             {
                 if !chunk.header().is_empty() {
                     header = header::Data::try_from(chunk.header()).ok();
@@ -122,11 +116,8 @@ fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::Reply> {
     link.wire
         .iter()
         .filter(|(destination, _)| *destination != to_initiator)
-        .filter_map(|(_, m)| match m {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { chunk, .. },
-                ..
-            }) => match header::Data::try_from(chunk.header()) {
+        .filter_map(|(_, m)| match chunk_of(m) {
+            Some((_, chunk)) => match header::Data::try_from(chunk.header()) {
                 Ok(header::Data::Reply(r)) => Some(r),
                 _ => None,
             },
@@ -179,11 +170,10 @@ fn a_set_of_binary_data_carries_its_media_type() {
         .wire
         .iter()
         .filter(|(destination, _)| *destination)
-        .filter_map(|(_, m)| match m {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            }) if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
+        .filter_map(|(_, m)| match chunk_of(m) {
+            Some((kind, chunk))
+                if kind == MessageKind::SET_INQUIRY && !chunk.header().is_empty() =>
+            {
                 Some(header_of(chunk))
             }
             _ => None,

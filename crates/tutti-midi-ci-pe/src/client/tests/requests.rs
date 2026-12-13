@@ -8,15 +8,15 @@ use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeRequestId;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::RequestId;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
 use tutti_midi1::channel_mode::ChannelMode;
 use web_time::Instant;
 
-fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {
+fn one_get(script: &mut Script, resource: StandardResource) -> RequestId {
     let actions = collected(|out| script.init.get(&get(resource), script.now, out)).unwrap();
     script.take(actions.1);
     script.last_request_id()
@@ -37,7 +37,7 @@ fn a_reply_body_that_is_no_json_ends_the_get_with_a_json_fault() {
     let id = one_get(&mut script, StandardResource::LocalOn);
     script.reply_with(
         id,
-        PeMessageKind::GET_REPLY,
+        MessageKind::GET_REPLY,
         header::Reply::new(status::Code::Ok),
         b"{".to_vec(),
     );

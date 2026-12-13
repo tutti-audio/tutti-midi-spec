@@ -1,6 +1,6 @@
 //! The Request IDs one device has in use toward one peer (M2-103 §5.3).
 
-use tutti_midi_ci::{PeRequestId, RequestIds, SimultaneousRequests};
+use tutti_midi_ci::{RequestIds, SimultaneousRequests, property_exchange::RequestId};
 
 // M2-103 §5.3: there are 128 Request IDs, 0 to 127, each given to one request at
 // a time; a peer takes at most 127 at once (M2-101 §8.5), so at the largest count
@@ -18,8 +18,8 @@ fn the_pool_gives_distinct_ids_up_to_the_largest_count_and_refuses_the_next() {
     }
     assert_eq!(given.len(), 127);
     assert_eq!(ids.allocate(most), None);
-    ids.release(PeRequestId::new(77).unwrap());
-    assert_eq!(ids.allocate(most), PeRequestId::new(127));
+    ids.release(RequestId::new(77).unwrap());
+    assert_eq!(ids.allocate(most), RequestId::new(127));
     assert_eq!(ids.allocate(most), None);
 }
 

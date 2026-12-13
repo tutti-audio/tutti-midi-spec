@@ -2,7 +2,6 @@
 
 use crate::encoding::Mutual;
 use crate::header;
-use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::UpdateCommand;
@@ -13,10 +12,10 @@ use crate::testing::*;
 use crate::*;
 use std::time::Duration;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PeTerminator;
-use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::TimeoutWait;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_testing::collected;
 
@@ -244,7 +243,7 @@ fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
         updates.as_slice(),
         [(
             header::Subscription::End {
-                ended_by: Some(EndedBy::Responder),
+                ended_by: Some(Party::Responder),
                 ..
             },
             _
@@ -272,7 +271,7 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
     collected(|out| {
         link.resp.on_message(
             &mut link.store,
-            &signal_message(PeTransaction::Subscription, signal),
+            &signal_message(ci_property_exchange::Transaction::Subscription, signal),
             link.now,
             out,
         )
@@ -301,12 +300,12 @@ fn a_terminate_of_an_update_frees_its_request_id() {
     .unwrap();
     let signal = Signal::Terminate {
         request_id: request_id(&sent),
-        by: PeTerminator::Initiator,
+        by: Party::Initiator,
     };
     let after = collected(|out| {
         link.resp.on_message(
             &mut link.store,
-            &signal_message(PeTransaction::Subscription, signal),
+            &signal_message(ci_property_exchange::Transaction::Subscription, signal),
             link.now,
             out,
         )

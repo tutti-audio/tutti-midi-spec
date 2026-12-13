@@ -1,10 +1,12 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
+use crate::testing::chunk_of;
+
 use crate::exchange::TransactionError;
 use crate::resource::state::Body;
 use crate::resource::state::Entry;
 use std::num::NonZeroU32;
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::management;
 use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,10 +25,9 @@ use crate::status;
 use crate::status::Signal;
 use crate::testing::{Link, octets, target};
 use crate::*;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::Party;
 
 fn json(text: &str) -> header::Json {
     header::Json::try_from(text.as_bytes()).unwrap()
@@ -280,7 +281,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
         panic!("{:?}", link.events);
     };
     assert_eq!(got, original);
-    let chunks_to_initiator = chunks(&link, false, PeMessageKind::GET_REPLY);
+    let chunks_to_initiator = chunks(&link, false, MessageKind::GET_REPLY);
     assert!(chunks_to_initiator > 10, "{chunks_to_initiator} chunks");
 
     // The responder's copy is changed, then the Initiator restores what it saved.
@@ -302,7 +303,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
-    let chunks_to_responder = chunks(&link, true, PeMessageKind::SET_INQUIRY);
+    let chunks_to_responder = chunks(&link, true, MessageKind::SET_INQUIRY);
     assert!(chunks_to_responder > 10, "{chunks_to_responder} chunks");
     let held = link
         .store
@@ -325,17 +326,14 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     ));
 }
 
-fn chunks(link: &Link, to_responder: bool, kind: PeMessageKind) -> usize {
+fn chunks(link: &Link, to_responder: bool, kind: MessageKind) -> usize {
     link.wire
         .iter()
         .filter(|(destination, message)| {
             *destination == to_responder
                 && matches!(
-                    message,
-                    ci_message::Message::PropertyExchange(property_exchange::Message {
-                        message: PeCiMessage::Chunk { kind: k, .. },
-                        ..
-                    }) if *k == kind
+                    chunk_of(message),
+                    Some((k, _))if k == kind
                 )
         })
         .count()
@@ -351,13 +349,11 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
     let reply = link
         .wire
         .iter()
-        .find_map(|(destination, message)| match message {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            }) if !*destination
-                && *kind == PeMessageKind::GET_REPLY
-                && !chunk.header().is_empty() =>
+        .find_map(|(destination, message)| match chunk_of(message) {
+            Some((kind, chunk))
+                if !*destination
+                    && kind == MessageKind::GET_REPLY
+                    && !chunk.header().is_empty() =>
             {
                 match header::Data::try_from(chunk.header()) {
                     Ok(header::Data::Reply(reply)) if reply.media_type.is_some() => Some(reply),
@@ -763,17 +759,14 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     device.refuse_prefix_from = Some(40);
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
-    let sent = chunks(&link, true, PeMessageKind::SET_INQUIRY);
+    let sent = chunks(&link, true, MessageKind::SET_INQUIRY);
     let call = restore(&mut link, Body::octet_stream(bytes(3000)));
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(
-        *outcome,
-        TransactionError::Terminated(PeTerminator::Responder)
-    );
+    assert_eq!(*outcome, TransactionError::Terminated(Party::Responder));
     assert!(terminates(&link, false));
-    let used = chunks(&link, true, PeMessageKind::SET_INQUIRY) - sent;
+    let used = chunks(&link, true, MessageKind::SET_INQUIRY) - sent;
     assert!(used < 5, "{used} chunks of the body were sent");
     assert!(locked(&asked).iter().all(|(_, whole)| !whole));
     assert_eq!(stored_state(&link, "buffer"), before);
@@ -843,7 +836,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
         let mut other = big_link(None);
         let call = fetch(&mut other, "buffer", 1 << 20);
         assert!(other.got(call).is_ok());
-        chunks(&other, false, PeMessageKind::GET_REPLY)
+        chunks(&other, false, MessageKind::GET_REPLY)
     };
     let call = fetch(&mut link, "buffer", 1000);
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
@@ -854,7 +847,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
         TransactionError::TooLarge(BodyLimit::new(1000).unwrap())
     );
     assert!(terminates(&link, true));
-    let got = chunks(&link, false, PeMessageKind::GET_REPLY);
+    let got = chunks(&link, false, MessageKind::GET_REPLY);
     assert!(got < whole / 2, "{got} of {whole} chunks came");
 }
 

@@ -14,14 +14,12 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     let (kind, chunk) = reply_chunks(request, ok(status::Code::Ok), b"").remove(0);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(ci_message::Message::PropertyExchange(
-            property_exchange::Message {
-                header: Header::new(Muid::new(source).unwrap()),
-                destination: Muid::new(destination).unwrap(),
-                message: PeCiMessage::Chunk {
-                    kind,
-                    chunk: chunk.clone(),
-                },
-            },
+            property_exchange::Message::from_chunk(
+                kind,
+                Header::new(Muid::new(source).unwrap()),
+                Muid::new(destination).unwrap(),
+                chunk.clone(),
+            ),
         ));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }
@@ -53,8 +51,8 @@ fn every_message_is_addressed_to_the_function_block_from_us_to_the_peer() {
     }
 }
 
-fn notify(request: PeRequestId, status: status::Code) -> Decoded {
-    from_peer(PeCiMessage::Notify(crate::status::notify(request, status)))
+fn notify(request: RequestId, status: status::Code) -> Decoded {
+    notify_from_peer(crate::status::notify(request, status))
 }
 
 // M2-103 §12.1.3: a receiver terminates the request a Notify with status 144
@@ -68,19 +66,13 @@ fn a_notify_terminate_ends_a_get_and_a_set_by_request_id() {
     let actions = collected(|out| i.on_message(&notify(set_id, status::Code::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (
-            set_id,
-            Err(TransactionError::Terminated(PeTerminator::Responder))
-        )
+        (set_id, Err(TransactionError::Terminated(Party::Responder)))
     );
     assert!(sent(&actions).is_empty());
     let actions = collected(|out| i.on_message(&notify(get_id, status::Code::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (
-            get_id,
-            Err(TransactionError::Terminated(PeTerminator::Responder))
-        )
+        (get_id, Err(TransactionError::Terminated(Party::Responder)))
     );
     assert_eq!(i.in_flight(), 0);
     // Both IDs are free again.
@@ -167,11 +159,11 @@ fn a_notify_that_is_not_for_a_request_in_flight_changes_nothing() {
     let chunk = crate::status::notify(request, status::Code::Terminate);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(ci_message::Message::PropertyExchange(
-            property_exchange::Message {
+            property_exchange::Message::Notify(property_exchange::Notify {
                 header: Header::new(Muid::new(source).unwrap()),
                 destination: Muid::new(destination).unwrap(),
-                message: PeCiMessage::Notify(chunk.clone()),
-            },
+                chunk: chunk.clone(),
+            }),
         ));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }

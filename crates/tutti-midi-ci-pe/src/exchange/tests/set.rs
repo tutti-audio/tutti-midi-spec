@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
 
 fn set_body() -> Vec<u8> {
     (0..=255u8).cycle().take(300).collect()
@@ -23,7 +24,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
     let sent_chunks = chunks(&actions);
     assert!(sent_chunks.len() > 2);
     for (n, (kind, chunk)) in sent_chunks.iter().enumerate() {
-        assert_eq!(*kind, PeMessageKind::SET_INQUIRY);
+        assert_eq!(*kind, MessageKind::SET_INQUIRY);
         assert_eq!(chunk.request_id(), request);
         assert!(chunk.sysex_len() <= MAX as usize);
         assert_eq!(chunk.header().is_empty(), n > 0);
@@ -47,7 +48,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
     );
     // The reply is the whole answer: the status of a Set (§7.4).
     let reply = reply_chunks(request, ok(status::Code::Accepted), b"");
-    let actions = deliver(&mut i, with_kind(reply, PeMessageKind::SET_REPLY), now);
+    let actions = deliver(&mut i, with_kind(reply, MessageKind::SET_REPLY), now);
     let (_, outcome) = one_finished(&actions);
     assert_eq!(success(outcome).status(), status::Code::Accepted);
 }
@@ -68,9 +69,9 @@ fn a_partial_set_says_so() {
     assert_eq!(message.body, br#"{"a":1}"#);
 }
 
-fn ack_next(request: PeRequestId, chunk: u16) -> Decoded {
+fn ack_next(request: RequestId, chunk: u16) -> Decoded {
     signal_message(
-        PeTransaction::Set,
+        ci_property_exchange::Transaction::Set,
         Signal::SendNext {
             request_id: request,
             chunk: ChunkNo::new(chunk).unwrap(),
@@ -78,9 +79,9 @@ fn ack_next(request: PeRequestId, chunk: u16) -> Decoded {
     )
 }
 
-fn resend_nak(request: PeRequestId, last_good: Option<u16>) -> Decoded {
+fn resend_nak(request: RequestId, last_good: Option<u16>) -> Decoded {
     signal_message(
-        PeTransaction::Set,
+        ci_property_exchange::Transaction::Set,
         Signal::Resend {
             request_id: request,
             last_good: last_good.map(|raw| ChunkNo::new(raw).unwrap()),
@@ -100,8 +101,8 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
     let first = chunks(&actions);
     assert_eq!(first.len(), 1, "only chunk 1 until it is acknowledged");
     let total = match first[0].1.total() {
-        ChunkTotal::Known(n) => n.get(),
-        ChunkTotal::Unknown => panic!("unknown count"),
+        Some(n) => n.get(),
+        None => panic!("unknown count"),
     };
     assert!(total >= 3);
     let mut all = first;
@@ -133,7 +134,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
         set_body()
     );
     let reply = reply_chunks(request, ok(status::Code::Ok), b"");
-    let actions = deliver(&mut i, with_kind(reply, PeMessageKind::SET_REPLY), now);
+    let actions = deliver(&mut i, with_kind(reply, MessageKind::SET_REPLY), now);
     assert_eq!(success(one_finished(&actions).1).status(), status::Code::Ok);
 }
 
@@ -158,11 +159,11 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
+    assert_eq!(nak.status, NakStatus::Terminate(Party::Initiator));
     assert_eq!(nak.original_sub_id2.get(), 0x36);
     assert_eq!(
         one_finished(&actions).1,
-        Err(TransactionError::Terminated(PeTerminator::Initiator))
+        Err(TransactionError::Terminated(Party::Initiator))
     );
     assert_eq!(i.in_flight(), 0);
 }
@@ -208,7 +209,7 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
+    assert_eq!(nak.status, NakStatus::Terminate(Party::Initiator));
     assert_eq!(
         one_finished(&actions),
         (request, Err(TransactionError::TimedOut))
@@ -224,7 +225,7 @@ fn a_timeout_wait_holds_a_chunk_that_waits_for_its_ack() {
     collected(|out| {
         i.on_message(
             &signal_message(
-                PeTransaction::Set,
+                ci_property_exchange::Transaction::Set,
                 Signal::TimeoutWait {
                     request_id: request,
                     wait: TimeoutWait::new(0x1E).unwrap(),

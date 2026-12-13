@@ -1,5 +1,6 @@
 use super::*;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi_ci::property_exchange;
 
 impl ResourceResponder {
@@ -9,14 +10,14 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         peer: Muid,
-        transaction: PeTransaction,
+        transaction: ci_property_exchange::Transaction,
         signal: Signal,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
         let id = signal.request_id();
         match transaction {
-            PeTransaction::Get => {
+            ci_property_exchange::Transaction::Get => {
                 let Some(at) = self
                     .streams
                     .iter()
@@ -42,7 +43,7 @@ impl ResourceResponder {
                         s.sent += 1;
                         s.resends = 0;
                         s.wait = now.checked_add(PE_TIMEOUT);
-                        self.send_chunks(peer, PeMessageKind::GET_REPLY, vec![next], out);
+                        self.send_chunks(peer, MessageKind::GET_REPLY, vec![next], out);
                     }
                     Signal::Resend { .. } => {
                         if self.streams[at].resends < MAX_RESENDS {
@@ -51,9 +52,9 @@ impl ResourceResponder {
                             self.streams.remove(at);
                             let terminate = Signal::Terminate {
                                 request_id: id,
-                                by: PeTerminator::Responder,
+                                by: Party::Responder,
                             };
-                            out.extend([self.signal(peer, PeMessageKind::GET_INQUIRY, terminate)]);
+                            out.extend([self.signal(peer, MessageKind::GET_INQUIRY, terminate)]);
                         }
                     }
                     Signal::Terminate { .. }
@@ -64,7 +65,7 @@ impl ResourceResponder {
                     }
                 }
             }
-            PeTransaction::Subscription => {
+            ci_property_exchange::Transaction::Subscription => {
                 let Some(at) = self
                     .outgoing
                     .iter()
@@ -87,7 +88,7 @@ impl ResourceResponder {
                     }
                 }
             }
-            PeTransaction::Set => {
+            ci_property_exchange::Transaction::Set => {
                 // The Responder is the side that expects a Set's chunks: a Terminate
                 // ends the reassembly, and the transaction is concluded with no reply.
                 if matches!(signal, Signal::Terminate { .. }) {
@@ -101,16 +102,16 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         peer: Muid,
-        kind: PeMessageKind,
-        chunk: PeChunk,
+        kind: MessageKind,
+        chunk: Chunk,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
         let inquiry = [
-            PeMessageKind::GET_INQUIRY,
-            PeMessageKind::SET_INQUIRY,
-            PeMessageKind::SUBSCRIPTION_INQUIRY,
-            PeMessageKind::SUBSCRIPTION_REPLY,
+            MessageKind::GET_INQUIRY,
+            MessageKind::SET_INQUIRY,
+            MessageKind::SUBSCRIPTION_INQUIRY,
+            MessageKind::SUBSCRIPTION_REPLY,
         ];
         if !inquiry.contains(&kind) {
             return;
@@ -121,7 +122,7 @@ impl ResourceResponder {
             .push(peer, kind, chunk, FlowControl::Off, now)
         {
             Ok(chunk::Step::Pending { send }) => {
-                if kind == PeMessageKind::SET_INQUIRY
+                if kind == MessageKind::SET_INQUIRY
                     && self.state_refused_midway(peer, request_id, out)
                 {
                     return;
@@ -143,7 +144,7 @@ impl ResourceResponder {
     pub(super) fn state_refused_midway(
         &mut self,
         peer: Muid,
-        request_id: PeRequestId,
+        request_id: RequestId,
         out: &mut impl Extend<ResponderAction>,
     ) -> bool {
         let Some(device) = self.device.as_mut() else {
@@ -182,9 +183,9 @@ impl ResourceResponder {
         self.reassembler.terminate(set_stream(peer, request_id));
         let terminate = Signal::Terminate {
             request_id,
-            by: PeTerminator::Responder,
+            by: Party::Responder,
         };
-        out.extend([self.signal(peer, PeMessageKind::SET_INQUIRY, terminate)]);
+        out.extend([self.signal(peer, MessageKind::SET_INQUIRY, terminate)]);
         out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
             peer,
             state_id: id,
@@ -193,12 +194,7 @@ impl ResourceResponder {
         true
     }
 
-    pub(super) fn signal(
-        &self,
-        peer: Muid,
-        kind: PeMessageKind,
-        signal: Signal,
-    ) -> ResponderAction {
+    pub(super) fn signal(&self, peer: Muid, kind: MessageKind, signal: Signal) -> ResponderAction {
         ResponderAction::Send(signal.message(kind.transaction, self.header(), peer))
     }
 
@@ -211,16 +207,16 @@ impl ResourceResponder {
     ) {
         let (peer, kind, request_id) = (received.peer, received.kind, received.request_id);
         let answer = match (&received.header, kind) {
-            (header::Data::Request(request), k) if k == PeMessageKind::GET_INQUIRY => {
+            (header::Data::Request(request), k) if k == MessageKind::GET_INQUIRY => {
                 self.get(store, request)
             }
-            (header::Data::Request(request), k) if k == PeMessageKind::SET_INQUIRY => {
+            (header::Data::Request(request), k) if k == MessageKind::SET_INQUIRY => {
                 self.set(store, peer, request, &received.body, now, out)
             }
-            (header::Data::Subscription(sub), k) if k == PeMessageKind::SUBSCRIPTION_INQUIRY => {
+            (header::Data::Subscription(sub), k) if k == MessageKind::SUBSCRIPTION_INQUIRY => {
                 self.subscription(store, peer, sub, out)
             }
-            (header::Data::Reply(reply), k) if k == PeMessageKind::SUBSCRIPTION_REPLY => {
+            (header::Data::Reply(reply), k) if k == MessageKind::SUBSCRIPTION_REPLY => {
                 self.update_replied(store, peer, request_id, reply, now, out);
                 return;
             }
@@ -229,7 +225,7 @@ impl ResourceResponder {
                 "not the header of this kind of message",
             )),
         };
-        let reply_kind = PeMessageKind {
+        let reply_kind = MessageKind {
             transaction: kind.transaction,
             reply: true,
         };
@@ -270,8 +266,8 @@ impl ResourceResponder {
     pub(super) fn reply(
         &mut self,
         peer: Muid,
-        kind: PeMessageKind,
-        id: PeRequestId,
+        kind: MessageKind,
+        id: RequestId,
         reply: header::Reply,
         body: &[u8],
         flow: bool,
@@ -309,17 +305,18 @@ impl ResourceResponder {
     pub(super) fn send_chunks(
         &self,
         peer: Muid,
-        kind: PeMessageKind,
-        chunks: Vec<PeChunk>,
+        kind: MessageKind,
+        chunks: Vec<Chunk>,
         out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
             out.extend([ResponderAction::Send(
-                ci_message::Message::PropertyExchange(property_exchange::Message {
-                    header: self.header(),
-                    destination: peer,
-                    message: PeCiMessage::Chunk { kind, chunk },
-                }),
+                ci_message::Message::PropertyExchange(property_exchange::Message::from_chunk(
+                    kind,
+                    self.header(),
+                    peer,
+                    chunk,
+                )),
             )]);
         }
     }

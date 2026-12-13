@@ -8,7 +8,7 @@ use crate::status;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
-use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::property_exchange::MessageKind;
 
 // M2-103 §8.6.2 Tables 19 to 22: a page is `limit` entries from `offset`, and the reply
 // gives the `totalCount` of the list.
@@ -112,7 +112,7 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
         });
         let actions = inquire(
             &mut link,
-            PeMessageKind::SET_INQUIRY,
+            MessageKind::SET_INQUIRY,
             id,
             header::Data::Request(request),
             b"[3]",

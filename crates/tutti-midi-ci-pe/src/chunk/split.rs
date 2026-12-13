@@ -2,8 +2,8 @@
 //! §8.3, M2-103 §5.2).
 
 use tutti_midi_ci::{
-    ChunkNo, ChunkPosition, ChunkTotal, MESSAGE_OVERHEAD, MaxSysexSize, PE_MAX_CHUNK_DATA_LEN,
-    PeChunk, PeChunkError, PeRequestId,
+    ChunkNo, ChunkPosition, MESSAGE_OVERHEAD, MaxSysexSize, PE_MAX_CHUNK_DATA_LEN,
+    property_exchange::{Chunk, ChunkError, RequestId},
 };
 
 use crate::header;
@@ -17,7 +17,7 @@ pub enum SplitError {
     Header(#[from] header::SizeError),
     /// A chunk cannot be made of the pieces.
     #[error(transparent)]
-    Chunk(#[from] PeChunkError),
+    Chunk(#[from] ChunkError),
     /// The message needs more chunks than the 14-bit count holds.
     #[error(
         "the message needs {needed} chunks and a count holds at most {}",
@@ -44,13 +44,13 @@ pub enum SplitError {
 /// [`SplitError::Chunk`] for a body byte with its top bit set and
 /// [`SplitError::TooManyChunks`] for a body past 16383 chunks.
 pub fn split_message(
-    request_id: PeRequestId,
+    request_id: RequestId,
     header: &header::Data,
     body: &[u8],
     max: MaxSysexSize,
-) -> Result<Vec<PeChunk>, SplitError> {
+) -> Result<Vec<Chunk>, SplitError> {
     if let Some(at) = tutti_ump::sysex7::first_non_seven_bit(body) {
-        return Err(PeChunkError::NotSevenBit { at }.into());
+        return Err(ChunkError::NotSevenBit { at }.into());
     }
     let header = header.encode(max)?;
     let room = (max.get() as usize).saturating_sub(MESSAGE_OVERHEAD);
@@ -63,9 +63,9 @@ pub fn split_message(
         .ok()
         .and_then(ChunkNo::new)
         .ok_or(SplitError::TooManyChunks { needed })?;
-    let total = ChunkTotal::Known(count);
+    let total = Some(count);
     let mut chunks = Vec::with_capacity(needed);
-    chunks.push(PeChunk::new(
+    chunks.push(Chunk::new(
         request_id,
         total,
         ChunkPosition::Number(ChunkNo::FIRST),
@@ -75,7 +75,7 @@ pub fn split_message(
     let mut number = ChunkNo::FIRST;
     for data in rest.chunks(next_room) {
         number = number.next().ok_or(SplitError::TooManyChunks { needed })?;
-        chunks.push(PeChunk::new(
+        chunks.push(Chunk::new(
             request_id,
             total,
             ChunkPosition::Number(number),

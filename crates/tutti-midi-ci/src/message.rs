@@ -4,10 +4,10 @@ use crate::payload::Payload;
 use crate::read;
 use crate::{
     AckStatus, Decoded, Destination, DiscoveryData, EndpointInfo, EndpointStatus, NakStatus,
-    PeCiMessage, ReplyData, SUB_ID2_ACK, SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY,
-    SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY, SUB_ID2_INVALIDATE_MUID,
-    SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY,
-    SUB_ID2_NAK, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY,
+    ReplyData, SUB_ID2_ACK, SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY,
+    SUB_ID2_ENDPOINT_REPLY, SUB_ID2_INVALIDATE_MUID, SUB_ID2_MESSAGE_REPORT_END,
+    SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY, SUB_ID2_NAK,
+    SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY,
     SUB_ID2_PROFILE_ADDED, SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY,
     SUB_ID2_PROFILE_DISABLED, SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY,
     SUB_ID2_PROFILE_REMOVED, SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA,
@@ -148,8 +148,8 @@ impl Message {
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                 profile_configuration::DetailsReply { header, .. },
-            ))
-            | Message::PropertyExchange(property_exchange::Message { header, .. }) => *header,
+            )) => *header,
+            Message::PropertyExchange(message) => message.header(),
             Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
                 specific,
             )) => specific.header(),
@@ -230,10 +230,8 @@ impl Message {
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                 profile_configuration::DetailsReply { destination, .. },
-            ))
-            | Message::PropertyExchange(property_exchange::Message { destination, .. }) => {
-                Destination::Muid(*destination)
-            }
+            )) => Destination::Muid(*destination),
+            Message::PropertyExchange(message) => Destination::Muid(message.destination()),
         }
     }
 
@@ -303,9 +301,7 @@ impl Message {
             Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                 profile_configuration::DetailsReply { .. },
             )) => SUB_ID2_PROFILE_DETAILS_REPLY,
-            Message::PropertyExchange(property_exchange::Message { message, .. }) => {
-                message.sub_id2()
-            }
+            Message::PropertyExchange(message) => message.sub_id2(),
             Message::ProfileConfiguration(profile_configuration::Message::SpecificData(_)) => {
                 SUB_ID2_PROFILE_SPECIFIC_DATA
             }
@@ -430,9 +426,7 @@ impl Message {
                 out.extend(data.wire_len().to_le7());
                 out.extend(data.as_bytes().iter().copied());
             }
-            Message::PropertyExchange(property_exchange::Message { message, .. }) => {
-                message.encode_body(out)
-            }
+            Message::PropertyExchange(message) => message.encode_body(out),
             Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
                 specific,
             )) => {
@@ -731,14 +725,9 @@ impl Message {
                     ))
                 })
             }
-            (id, Some(destination)) if PeCiMessage::is_sub_id2(id) => {
-                PeCiMessage::decode(sub_id2, body).map(|message| {
-                    Message::PropertyExchange(property_exchange::Message {
-                        header,
-                        destination,
-                        message,
-                    })
-                })
+            (id, Some(destination)) if property_exchange::Message::is_sub_id2(id) => {
+                property_exchange::Message::decode(header, destination, sub_id2, body)
+                    .map(Message::PropertyExchange)
             }
             (SUB_ID2_ACK, Some(destination)) => {
                 StatusMessage::<AckStatus>::decode_body(body).map(|ack| {
@@ -786,7 +775,7 @@ impl Message {
                 | SUB_ID2_PROFILE_DETAILS_REPLY,
                 _,
             ) => return unread(UnreadReason::WrongDestination),
-            (id, _) if PeCiMessage::is_sub_id2(id) => {
+            (id, _) if property_exchange::Message::is_sub_id2(id) => {
                 return unread(UnreadReason::WrongDestination);
             }
             _ => return unread(UnreadReason::UnsupportedMessage),

@@ -3,9 +3,9 @@
 use tutti_midi_set::{Set, Slot};
 
 use super::capabilities::SimultaneousRequests;
-use super::chunk::PeRequestId;
+use super::chunk::RequestId;
 
-impl Slot for PeRequestId {
+impl Slot for RequestId {
     type Bits = u128;
 
     const SLOTS: u128 = u128::MAX;
@@ -23,7 +23,7 @@ impl Slot for PeRequestId {
 /// next search starts.
 #[derive(Clone, Debug, Default)]
 pub struct RequestIds {
-    used: Set<PeRequestId>,
+    used: Set<RequestId>,
     next: u8,
 }
 
@@ -32,12 +32,12 @@ impl RequestIds {
 
     /// An ID not in use, searching on from the one after the last given, unless
     /// `limit` IDs are in use already.
-    pub fn allocate(&mut self, limit: SimultaneousRequests) -> Option<PeRequestId> {
+    pub fn allocate(&mut self, limit: SimultaneousRequests) -> Option<RequestId> {
         if self.used.len() >= usize::from(limit.get()) {
             return None;
         }
         (0..Self::COUNT)
-            .filter_map(|step| PeRequestId::new((self.next + step) % Self::COUNT))
+            .filter_map(|step| RequestId::new((self.next + step) % Self::COUNT))
             .find(|id| !self.used.contains(*id))
             .inspect(|id| {
                 self.used.insert(*id);
@@ -46,7 +46,7 @@ impl RequestIds {
     }
 
     /// Gives `id` back, so it can be allocated again.
-    pub fn release(&mut self, id: PeRequestId) {
+    pub fn release(&mut self, id: RequestId) {
         self.used.remove(id);
     }
 }

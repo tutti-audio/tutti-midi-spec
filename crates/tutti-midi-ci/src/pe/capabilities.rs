@@ -10,9 +10,6 @@ use tutti_units::Unit;
 
 use tutti_midi1::U7;
 
-use super::chunk::PeChunk;
-use super::flow::PeMessageKind;
-
 /// Sub-ID#2: Inquiry: Property Exchange Capabilities (M2-101 §8.5).
 pub const SUB_ID2_PE_CAPABILITIES_INQUIRY: U7 = U7::new(0x30).unwrap();
 /// Sub-ID#2: Reply to Property Exchange Capabilities (M2-101 §8.6).
@@ -53,14 +50,14 @@ impl fmt::Display for SimultaneousRequests {
 /// follows: the Property Exchange Major and Minor Version fields (M2-101 §8.5,
 /// Table 31). Both are 7-bit bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeVersion {
+pub struct Version {
     /// The Major Version.
     pub major: U7,
     /// The Minor Version.
     pub minor: U7,
 }
 
-impl PeVersion {
+impl Version {
     /// Common Rules versions 1.0 and 1.1, which Table 31 gives `0x00` and `0x00`.
     pub const COMMON_RULES_1_1: Self = Self {
         major: U7::MIN,
@@ -75,26 +72,26 @@ impl PeVersion {
 /// version fields were added in Message Format Version 2, so `version` is
 /// `None` for such a device, and a device writes the fields it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeCapabilities {
+pub struct Capabilities {
     /// How many requests the sender takes at once.
     pub requests: SimultaneousRequests,
     /// The Property Exchange version the sender follows, absent from a Message
     /// Format Version 1 message.
-    pub version: Option<PeVersion>,
+    pub version: Option<Version>,
 }
 
-impl PeCapabilities {
+impl Capabilities {
     /// A device that takes `requests` at once and follows Common Rules 1.1,
     /// in the form of Message Format Version 2.
     #[must_use]
     pub const fn new(requests: SimultaneousRequests) -> Self {
         Self {
             requests,
-            version: Some(PeVersion::COMMON_RULES_1_1),
+            version: Some(Version::COMMON_RULES_1_1),
         }
     }
 
-    fn encode_body(&self, out: &mut impl Extend<u8>) {
+    pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
         out.extend([self.requests.get()]);
         if let Some(version) = self.version {
             out.extend([version.major.get(), version.minor.get()]);
@@ -104,12 +101,12 @@ impl PeCapabilities {
     /// The fields of a body, or `None` for a count of 0, a byte with its top bit
     /// set, or one version byte without the other. Bytes after the version are
     /// the fields of a later Message Format Version and are ignored (M2-101 §5.3).
-    fn decode_body(body: &[u8]) -> Option<Self> {
+    pub(crate) fn decode_body(body: &[u8]) -> Option<Self> {
         let (requests, version) = match body {
             [requests] => (*requests, None),
             [requests, major, minor, ..] => (
                 *requests,
-                Some(PeVersion {
+                Some(Version {
                     major: U7::new(*major)?,
                     minor: U7::new(*minor)?,
                 }),
@@ -120,75 +117,6 @@ impl PeCapabilities {
             requests: SimultaneousRequests::new(requests)?,
             version,
         })
-    }
-}
-
-/// A Property Exchange message of MIDI-CI: the Capabilities pair, one chunk
-/// of an inquiry or a reply, or the superseded Notify (M2-101 §8.1, §8.13).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum PeCiMessage {
-    /// Inquiry: Property Exchange Capabilities, `0x30`.
-    CapabilitiesInquiry(PeCapabilities),
-    /// Reply to Property Exchange Capabilities, `0x31`.
-    CapabilitiesReply(PeCapabilities),
-    /// One chunk of Get, Set or Subscription, or of its reply, `0x34` to `0x39`.
-    Chunk {
-        /// Which of the six messages.
-        kind: PeMessageKind,
-        /// The chunk.
-        chunk: PeChunk,
-    },
-    /// Notify, `0x3F`: the status of a transaction, by Request ID, in the
-    /// fields of a chunk (M2-101 Table 39). A device should not send one
-    /// (§8.13); one received is read as M2-103 §12 says
-    /// (`tutti-midi-ci-pe`'s Initiator does), with its status in the
-    /// Header Data (M2-103 §12).
-    Notify(PeChunk),
-}
-
-impl PeCiMessage {
-    /// The sub-ID#2.
-    #[must_use]
-    pub const fn sub_id2(&self) -> U7 {
-        match self {
-            Self::CapabilitiesInquiry(_) => SUB_ID2_PE_CAPABILITIES_INQUIRY,
-            Self::CapabilitiesReply(_) => SUB_ID2_PE_CAPABILITIES_REPLY,
-            Self::Chunk { kind, .. } => kind.sub_id2(),
-            Self::Notify(_) => SUB_ID2_PE_NOTIFY,
-        }
-    }
-
-    pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
-        match self {
-            Self::CapabilitiesInquiry(caps) | Self::CapabilitiesReply(caps) => {
-                caps.encode_body(out);
-            }
-            Self::Chunk { chunk, .. } | Self::Notify(chunk) => out.extend(chunk.encode_fields()),
-        }
-    }
-
-    /// Whether `sub_id2` is a Property Exchange message's: `0x30`, `0x31`,
-    /// `0x34` to `0x39` or `0x3F` (M2-101 Appendix E).
-    pub(crate) fn is_sub_id2(sub_id2: U7) -> bool {
-        matches!(sub_id2.get(), 0x30 | 0x31 | 0x34..=0x39 | 0x3F)
-    }
-
-    /// The message of sub-ID#2 `sub_id2` (`0x30`, `0x31`, `0x34` to `0x39` or `0x3F`) with
-    /// body `body`, or `None` when the body is malformed.
-    pub(crate) fn decode(sub_id2: U7, body: &[u8]) -> Option<Self> {
-        match sub_id2 {
-            SUB_ID2_PE_CAPABILITIES_INQUIRY => {
-                PeCapabilities::decode_body(body).map(Self::CapabilitiesInquiry)
-            }
-            SUB_ID2_PE_CAPABILITIES_REPLY => {
-                PeCapabilities::decode_body(body).map(Self::CapabilitiesReply)
-            }
-            SUB_ID2_PE_NOTIFY => PeChunk::try_from(body).ok().map(Self::Notify),
-            _ => Some(Self::Chunk {
-                kind: PeMessageKind::from_sub_id2(sub_id2)?,
-                chunk: PeChunk::try_from(body).ok()?,
-            }),
-        }
     }
 }
 

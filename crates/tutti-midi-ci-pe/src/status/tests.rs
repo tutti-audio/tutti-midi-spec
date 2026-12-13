@@ -2,28 +2,29 @@
 //! §12 and §15). Each test names the property of the spec it holds.
 
 use super::*;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi_ci::{
     AckStatus, Muid, NakStatus, StatusCode, StatusMessage, header::Header, management,
     message as ci_message,
 };
 
-fn id() -> PeRequestId {
-    PeRequestId::new(0x2A).unwrap()
+fn id() -> RequestId {
+    RequestId::new(0x2A).unwrap()
 }
 
-fn message(signal: Signal, transaction: PeTransaction) -> ci_message::Message {
+fn message(signal: Signal, transaction: ci_property_exchange::Transaction) -> ci_message::Message {
     let header = Header::new(Muid::new(1).unwrap());
     signal.message(transaction, header, Muid::new(2).unwrap())
 }
 
 fn ack(signal: Signal) -> StatusMessage<AckStatus> {
-    match message(signal, PeTransaction::Get) {
+    match message(signal, ci_property_exchange::Transaction::Get) {
         ci_message::Message::Management(management::Message::Ack(ack)) => ack.ack,
         other => panic!("not an ACK: {other:?}"),
     }
 }
 
-fn nak(signal: Signal, transaction: PeTransaction) -> StatusMessage<NakStatus> {
+fn nak(signal: Signal, transaction: ci_property_exchange::Transaction) -> StatusMessage<NakStatus> {
     match message(signal, transaction) {
         ci_message::Message::Management(management::Message::Nak(nak)) => nak.nak,
         other => panic!("not a NAK: {other:?}"),
@@ -98,7 +99,7 @@ fn a_resend_nak_lays_out_table_97() {
             request_id: id(),
             last_good: Some(ChunkNo::new(7).unwrap()),
         },
-        PeTransaction::Set,
+        ci_property_exchange::Transaction::Set,
     );
     assert_eq!(resend.original_sub_id2.get(), 0x36);
     assert_eq!(resend.status.code().get(), 0x12);
@@ -116,12 +117,12 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
                 request_id: id(),
                 by,
             },
-            PeTransaction::Get,
+            ci_property_exchange::Transaction::Get,
         )
     };
-    assert_eq!(by(PeTerminator::Responder).status.code().get(), 0x20);
-    assert_eq!(by(PeTerminator::Responder).status.data().get(), 0);
-    assert_eq!(by(PeTerminator::Initiator).status.data().get(), 1);
+    assert_eq!(by(Party::Responder).status.code().get(), 0x20);
+    assert_eq!(by(Party::Responder).status.data().get(), 0);
+    assert_eq!(by(Party::Initiator).status.data().get(), 1);
 }
 
 // M2-101 Table 16 and M2-103 §12.2.3: 0x21 out of sequence, 0x41 malformed and
@@ -134,7 +135,7 @@ fn the_failure_naks_carry_their_codes() {
         (Signal::Malformed { request_id: id() }, 0x41),
         (Signal::TimedOut { request_id: id() }, 0x42),
     ] {
-        let n = nak(signal, PeTransaction::Subscription);
+        let n = nak(signal, ci_property_exchange::Transaction::Subscription);
         assert_eq!(n.original_sub_id2.get(), 0x38);
         assert_eq!(n.status.code().get(), code);
         assert_eq!(n.status.data().get(), 0);
@@ -146,9 +147,9 @@ fn the_failure_naks_carry_their_codes() {
 #[test]
 fn every_signal_reads_back_from_its_message() {
     for transaction in [
-        PeTransaction::Get,
-        PeTransaction::Set,
-        PeTransaction::Subscription,
+        ci_property_exchange::Transaction::Get,
+        ci_property_exchange::Transaction::Set,
+        ci_property_exchange::Transaction::Subscription,
     ] {
         for signal in [
             Signal::TimeoutWait {
@@ -166,7 +167,7 @@ fn every_signal_reads_back_from_its_message() {
             },
             Signal::Terminate {
                 request_id: id(),
-                by: PeTerminator::Initiator,
+                by: Party::Initiator,
             },
             Signal::OutOfSequence { request_id: id() },
             Signal::Malformed { request_id: id() },
@@ -210,13 +211,13 @@ fn other_acks_and_naks_are_not_signals() {
 fn a_notify_status_is_read_back_from_its_header_data() {
     for status in [Code::TimeoutWait, Code::Terminate, Code::TimedOut] {
         assert_eq!(
-            notified(&notify(PeRequestId::new(0).unwrap(), status)),
+            notified(&notify(RequestId::new(0).unwrap(), status)),
             Some(status)
         );
     }
-    let junk = PeChunk::new(
-        PeRequestId::new(0).unwrap(),
-        ChunkTotal::Known(ChunkNo::FIRST),
+    let junk = Chunk::new(
+        RequestId::new(0).unwrap(),
+        Some(ChunkNo::FIRST),
         ChunkPosition::Number(ChunkNo::FIRST),
         br#"{"status":777}"#.to_vec(),
         vec![],

@@ -28,6 +28,7 @@ use crate::chunk::FlowControl;
 use crate::encoding::Mutual;
 use crate::status;
 use tutti_midi_ci::MaxSysexSize;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN};
 use write::ObjectWriter;
 
@@ -99,7 +100,7 @@ impl Request {
             (None, None) => None,
             (Some(offset), Some(limit)) => Some(Page {
                 offset,
-                limit: NonZeroU32::new(limit).ok_or(Error::InvalidValueError("limit"))?,
+                limit: NonZeroU32::new(limit).ok_or(Error::InvalidValue("limit"))?,
             }),
             (Some(_), None) => return Err(Error::Missing("limit")),
             (None, Some(_)) => return Err(Error::Missing("offset")),
@@ -211,7 +212,7 @@ impl Reply {
             status: u16::try_from(status)
                 .ok()
                 .and_then(status::Code::new)
-                .ok_or(Error::InvalidValueError("status"))?,
+                .ok_or(Error::InvalidValue("status"))?,
             message: props.string("message", Message::new)?,
             mutual_encoding: props.string("mutualEncoding", Mutual::new)?,
             cache_time: props.unsigned("cacheTime")?.map(CacheTime::from_secs),
@@ -258,18 +259,6 @@ pub enum UpdateCommand {
     Notify,
 }
 
-/// Who ends a Subscription (§11.1, Table 39, `endedBy`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
-pub enum EndedBy {
-    /// The Initiator.
-    #[text("initiator")]
-    Initiator,
-    /// The Responder.
-    #[text("responder")]
-    Responder,
-}
-
 /// A Subscription message header (§11.1, Table 39): the `command` property comes
 /// first, and it decides which others the message has.
 #[derive(Clone, Debug, PartialEq)]
@@ -295,7 +284,7 @@ pub enum Subscription {
         /// The Subscription that ends.
         subscribe_id: SubscribeId,
         /// Which device ends it.
-        ended_by: Option<EndedBy>,
+        ended_by: Option<Party>,
         /// The properties this type does not name.
         extra: Extra,
     },
@@ -355,7 +344,7 @@ pub enum Error {
     Missing(&'static str),
     /// A property has a value of the wrong type, or past its limit.
     #[error("the property {0:?} has an invalid value")]
-    InvalidValueError(&'static str),
+    InvalidValue(&'static str),
     /// A property that belongs to another shape of header.
     #[error("the property {0:?} does not belong in this header")]
     Misplaced(String),
@@ -400,8 +389,8 @@ impl Props {
     ) -> Result<Option<T>, Error> {
         match self.take(key) {
             None => Ok(None),
-            Some(Json::String(s)) => new(&s).map(Some).ok_or(Error::InvalidValueError(key)),
-            Some(_) => Err(Error::InvalidValueError(key)),
+            Some(Json::String(s)) => new(&s).map(Some).ok_or(Error::InvalidValue(key)),
+            Some(_) => Err(Error::InvalidValue(key)),
         }
     }
 
@@ -411,8 +400,8 @@ impl Props {
             None => Ok(None),
             Some(Json::Integer(n)) => u32::try_from(n)
                 .map(Some)
-                .map_err(|_| Error::InvalidValueError(key)),
-            Some(_) => Err(Error::InvalidValueError(key)),
+                .map_err(|_| Error::InvalidValue(key)),
+            Some(_) => Err(Error::InvalidValue(key)),
         }
     }
 
@@ -420,7 +409,7 @@ impl Props {
         match self.take(key) {
             None => Ok(None),
             Some(Json::Bool(b)) => Ok(Some(b)),
-            Some(_) => Err(Error::InvalidValueError(key)),
+            Some(_) => Err(Error::InvalidValue(key)),
         }
     }
 
@@ -573,7 +562,7 @@ impl Subscription {
                 Ok(Self::Start(request))
             }
             "partial" | "full" | "notify" => Ok(Self::Update {
-                command: UpdateCommand::new(&command).ok_or(Error::InvalidValueError("command"))?,
+                command: UpdateCommand::new(&command).ok_or(Error::InvalidValue("command"))?,
                 subscribe_id: subscribe_id(&mut props)?,
                 mutual_encoding: props.string("mutualEncoding", Mutual::new)?,
                 media_type: props.string("mediaType", MediaType::new)?,
@@ -581,10 +570,10 @@ impl Subscription {
             }),
             "end" => Ok(Self::End {
                 subscribe_id: subscribe_id(&mut props)?,
-                ended_by: props.string("endedBy", EndedBy::new)?,
+                ended_by: props.string("endedBy", Party::new)?,
                 extra: props.extra()?,
             }),
-            _ => Err(Error::InvalidValueError("command")),
+            _ => Err(Error::InvalidValue("command")),
         }
     }
 }

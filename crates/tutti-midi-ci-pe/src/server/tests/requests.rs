@@ -15,12 +15,11 @@ use crate::*;
 use std::num::NonZeroU32;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PeCapabilities;
-use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::header::Header;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::Capabilities;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -187,13 +186,13 @@ fn a_partial_set_changes_what_a_later_get_returns() {
 #[test]
 fn a_responder_serves_only_the_peers_it_accepted() {
     let mut link = Link::new(store(), 256);
-    let stranger = ci_message::Message::PropertyExchange(property_exchange::Message {
-        header: Header::new(Muid::new(0x0400_0004).unwrap()),
-        destination: Muid::new(PEER).unwrap(),
-        message: PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(
-            SimultaneousRequests::new(1).unwrap(),
-        )),
-    });
+    let stranger = ci_message::Message::PropertyExchange(
+        property_exchange::Message::CapabilitiesInquiry(property_exchange::CapabilitiesInquiry {
+            header: Header::new(Muid::new(0x0400_0004).unwrap()),
+            destination: Muid::new(PEER).unwrap(),
+            capabilities: Capabilities::new(SimultaneousRequests::new(1).unwrap()),
+        }),
+    );
     assert!(
         collected(|out| link.resp.on_message(
             &mut link.store,

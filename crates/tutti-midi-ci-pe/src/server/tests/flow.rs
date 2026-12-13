@@ -1,5 +1,7 @@
 //! Tests of the server flow.
 
+use tutti_midi_ci::property_exchange;
+
 use crate::chunk::FlowControl;
 use crate::chunk::split_message;
 use crate::encoding::Mutual;
@@ -15,15 +17,14 @@ use crate::*;
 use std::time::Duration;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::PeChunk;
-use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeRequestId;
-use tutti_midi_ci::PeTerminator;
-use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::management;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::RequestId;
 use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -106,11 +107,11 @@ fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
 }
 
 /// The first chunk of a flow-controlled Get of the long ChannelList, and the link.
-fn started_stream() -> (Link, PeChunk) {
+fn started_stream() -> (Link, Chunk) {
     let mut link = long_channel_link();
     let sent = inquire(
         &mut link,
-        PeMessageKind::GET_INQUIRY,
+        MessageKind::GET_INQUIRY,
         9,
         flow_get("ChannelList"),
         &[],
@@ -128,9 +129,9 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     let (mut link, first) = started_stream();
     let resend = || {
         signal_message(
-            PeTransaction::Get,
+            ci_property_exchange::Transaction::Get,
             Signal::Resend {
-                request_id: PeRequestId::new(9).unwrap(),
+                request_id: RequestId::new(9).unwrap(),
                 last_good: None,
             },
         )
@@ -152,7 +153,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: PeTerminator::Responder,
+            by: Party::Responder,
             ..
         }]
     ));
@@ -178,7 +179,7 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: PeTerminator::Responder,
+            by: Party::Responder,
             ..
         }]
     ));
@@ -192,9 +193,9 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
     let (mut link, _) = started_stream();
     let ack = |n: u16| {
         signal_message(
-            PeTransaction::Get,
+            ci_property_exchange::Transaction::Get,
             Signal::SendNext {
-                request_id: PeRequestId::new(9).unwrap(),
+                request_id: RequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
             },
         )
@@ -378,24 +379,24 @@ fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
     );
 }
 
-fn terminate_message(transaction: PeTransaction, id: u8) -> Decoded {
+fn terminate_message(transaction: ci_property_exchange::Transaction, id: u8) -> Decoded {
     signal_message(
         transaction,
         Signal::Terminate {
-            request_id: PeRequestId::new(id).unwrap(),
-            by: PeTerminator::Initiator,
+            request_id: RequestId::new(id).unwrap(),
+            by: Party::Initiator,
         },
     )
 }
 
 /// The chunks of a Set of X-Blob, of three or more chunks, from the Initiator.
-fn blob_set_chunks() -> Vec<PeChunk> {
+fn blob_set_chunks() -> Vec<Chunk> {
     let mut request = crate::header::Request::new(ResourceName::new("X-Blob").unwrap());
     request.mutual_encoding = Some(Mutual::Mcoded7);
     request.media_type = Some(octets());
     let body = crate::encoding::mcoded7::encode_vec(&blob_bytes(400));
     let chunks = split_message(
-        PeRequestId::new(5).unwrap(),
+        RequestId::new(5).unwrap(),
         &header::Data::Request(request),
         &body,
         MaxSysexSize::new(192).unwrap(),
@@ -405,15 +406,19 @@ fn blob_set_chunks() -> Vec<PeChunk> {
     chunks
 }
 
-fn send_set_chunks(link: &mut Link, chunks: &[PeChunk]) -> Vec<ResponderAction> {
+fn send_set_chunks(link: &mut Link, chunks: &[Chunk]) -> Vec<ResponderAction> {
     let mut out = Vec::new();
     for chunk in chunks {
         out.extend(collected(|out| {
             link.resp.on_message(
                 &mut link.store,
-                &pe_message(PeCiMessage::Chunk {
-                    kind: PeMessageKind::SET_INQUIRY,
-                    chunk: chunk.clone(),
+                &pe_message(|header, destination| {
+                    property_exchange::Message::from_chunk(
+                        MessageKind::SET_INQUIRY,
+                        header,
+                        destination,
+                        chunk.clone(),
+                    )
                 }),
                 link.now,
                 out,
@@ -442,7 +447,7 @@ fn a_terminate_nak_of_a_set_stops_the_responder_expecting_chunks() {
     let answer = collected(|out| {
         link.resp.on_message(
             &mut link.store,
-            &terminate_message(PeTransaction::Set, 5),
+            &terminate_message(ci_property_exchange::Transaction::Set, 5),
             link.now,
             out,
         )
@@ -464,9 +469,9 @@ fn a_terminate_nak_of_a_set_stops_the_responder_expecting_chunks() {
 fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     let next = |n: u16| {
         signal_message(
-            PeTransaction::Get,
+            ci_property_exchange::Transaction::Get,
             Signal::SendNext {
-                request_id: PeRequestId::new(9).unwrap(),
+                request_id: RequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
             },
         )
@@ -485,18 +490,18 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     );
     for signal in [
         Signal::Terminate {
-            request_id: PeRequestId::new(9).unwrap(),
-            by: PeTerminator::Initiator,
+            request_id: RequestId::new(9).unwrap(),
+            by: Party::Initiator,
         },
         Signal::TimedOut {
-            request_id: PeRequestId::new(9).unwrap(),
+            request_id: RequestId::new(9).unwrap(),
         },
     ] {
         let (mut link, _) = started_stream();
         let answer = collected(|out| {
             link.resp.on_message(
                 &mut link.store,
-                &signal_message(PeTransaction::Get, signal),
+                &signal_message(ci_property_exchange::Transaction::Get, signal),
                 link.now,
                 out,
             )

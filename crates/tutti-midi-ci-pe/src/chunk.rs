@@ -7,9 +7,10 @@
 //! says to send comes back as a [`Signal`].
 
 use crate::deadline::{passed as deadline_passed, sooner};
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{
-    ChunkNo, ChunkPosition, ChunkTotal, Muid, PeChunk, PeMessageKind, PeRequestId, PeTerminator,
-    TimeoutWait,
+    ChunkNo, ChunkPosition, Muid, TimeoutWait,
+    property_exchange::{Chunk, MessageKind, RequestId},
 };
 use tutti_units::Unit;
 use web_time::Instant;
@@ -75,9 +76,9 @@ pub struct Received {
     /// The device that sent it.
     pub peer: Muid,
     /// Which message it is.
-    pub kind: PeMessageKind,
+    pub kind: MessageKind,
     /// Its Request ID.
-    pub request_id: PeRequestId,
+    pub request_id: RequestId,
     /// The Header Data, read.
     pub header: header::Data,
     /// The Property Data of all chunks, in order, still in the header's encoding.
@@ -112,11 +113,11 @@ pub enum ReassemblyError {
     /// A first chunk for a Request ID whose message is still being received
     /// (M2-103 §5.3: an ID is reused only after its transaction is complete).
     #[error("request id {} is in use", .0.get())]
-    RequestIdInUse(PeRequestId),
+    RequestIdInUse(RequestId),
     /// A chunk after the first, or an abandoning one, for a message that was
     /// never started or has ended.
     #[error("no message of request id {} is being received", .0.get())]
-    NoMessage(PeRequestId),
+    NoMessage(RequestId),
     /// A chunk that is neither the next nor a repeat of the last.
     #[error("chunk {} arrived where {} was due", .got.get(), .expected.get())]
     OutOfSequence {
@@ -168,7 +169,7 @@ impl RefusedError {
 
     /// A chunk of message `request_id` refused for `error`, which the receiver
     /// answers as out of sequence (M2-103 §12.2.2).
-    const fn out_of_sequence(error: ReassemblyError, request_id: PeRequestId) -> Self {
+    const fn out_of_sequence(error: ReassemblyError, request_id: RequestId) -> Self {
         Self::answered(error, Signal::OutOfSequence { request_id })
     }
 }
@@ -179,7 +180,7 @@ pub struct Expired {
     /// The device sending it.
     pub peer: Muid,
     /// Which message it is.
-    pub kind: PeMessageKind,
+    pub kind: MessageKind,
     /// What to send: [`Signal::TimedOut`], NAK `0x42` (§12.2.3). The message
     /// is dropped, the transaction concluded.
     pub send: Signal,
@@ -195,7 +196,7 @@ pub struct Held<'a> {
     pub data: &'a [u8],
 }
 
-/// Which message a chunk belongs to: the peer's MUID, the [`PeMessageKind`] and the Request
+/// Which message a chunk belongs to: the peer's MUID, the [`MessageKind`] and the Request
 /// ID. The two directions of a transaction use the Request ID independently, so an inquiry
 /// and a reply of the same ID are different messages (M2-103 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -203,9 +204,9 @@ pub struct Key {
     /// The device sending the message.
     pub peer: Muid,
     /// Which message it is.
-    pub kind: PeMessageKind,
+    pub kind: MessageKind,
     /// Its Request ID.
-    pub request_id: PeRequestId,
+    pub request_id: RequestId,
 }
 
 /// A message being received.
@@ -217,7 +218,7 @@ struct Stream {
     data: Vec<u8>,
     header_len: usize,
     /// The total the first chunk declared.
-    declared: ChunkTotal,
+    declared: Option<ChunkNo>,
     /// The number of the last chunk taken.
     last: ChunkNo,
     wait: Option<Instant>,
@@ -234,7 +235,7 @@ impl Stream {
 /// its chunks (M2-101 §8.3, M2-103 §5.2).
 ///
 /// A message is keyed by the peer's MUID, its Request ID and its
-/// [`PeMessageKind`]: the two directions of a transaction use the Request ID
+/// [`MessageKind`]: the two directions of a transaction use the Request ID
 /// independently, so an inquiry and a reply of the same ID are different
 /// messages (M2-103 §5.3).
 ///
@@ -306,8 +307,8 @@ impl Reassembler {
     pub fn push(
         &mut self,
         peer: Muid,
-        kind: PeMessageKind,
-        chunk: PeChunk,
+        kind: MessageKind,
+        chunk: Chunk,
         reply_flow: FlowControl,
         now: Instant,
     ) -> Result<Step, RefusedError> {
@@ -379,8 +380,8 @@ impl Reassembler {
     fn open(
         &mut self,
         peer: Muid,
-        kind: PeMessageKind,
-        chunk: &PeChunk,
+        kind: MessageKind,
+        chunk: &Chunk,
         reply_flow: FlowControl,
         now: Instant,
     ) -> Result<usize, RefusedError> {
@@ -433,7 +434,7 @@ impl Reassembler {
         &mut self,
         at: usize,
         number: ChunkNo,
-        chunk: &PeChunk,
+        chunk: &Chunk,
         now: Instant,
     ) -> Result<Step, RefusedError> {
         let id = chunk.request_id();
@@ -445,9 +446,9 @@ impl Reassembler {
         // The chunk is final when it names itself as the last; otherwise it
         // repeats the count the message began with.
         let last = match chunk.total() {
-            ChunkTotal::Known(total) if total == number => true,
-            ChunkTotal::Known(total) if total > number && stream.declared == chunk.total() => false,
-            ChunkTotal::Unknown if stream.declared == ChunkTotal::Unknown => false,
+            Some(total) if total == number => true,
+            Some(total) if total > number && stream.declared == chunk.total() => false,
+            None if stream.declared.is_none() => false,
             _ => {
                 return drop_with(
                     self,
@@ -466,9 +467,9 @@ impl Reassembler {
         let new_len = stream.bytes() + chunk.header().len() + chunk.data().len();
         if others + new_len > self.limits.bytes.get() {
             let by = if stream.key.kind.reply {
-                PeTerminator::Initiator
+                Party::Initiator
             } else {
-                PeTerminator::Responder
+                Party::Responder
             };
             return drop_with(
                 self,
@@ -483,8 +484,8 @@ impl Reassembler {
         stream.data.extend_from_slice(chunk.data());
         stream.last = number;
         stream.wait = now.checked_add(PE_TIMEOUT);
-        let acknowledge = stream.flow == FlowControl::On
-            && (!last || stream.key.kind == PeMessageKind::GET_REPLY);
+        let acknowledge =
+            stream.flow == FlowControl::On && (!last || stream.key.kind == MessageKind::GET_REPLY);
         let send = acknowledge.then_some(Signal::SendNext {
             request_id: id,
             chunk: number,

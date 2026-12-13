@@ -60,7 +60,7 @@ impl ResourceResponder {
                 out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
-                    by: EndedBy::Initiator,
+                    by: Party::Initiator,
                 })]);
                 Ok(Answer::Reply(
                     header::Reply::new(status::Code::Ok),
@@ -91,7 +91,7 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         peer: Muid,
-        id: PeRequestId,
+        id: RequestId,
         reply: &header::Reply,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
@@ -133,7 +133,7 @@ impl ResourceResponder {
         out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
-            by: EndedBy::Responder,
+            by: Party::Responder,
         })]);
     }
 
@@ -256,7 +256,7 @@ impl ResourceResponder {
     }
 
     /// Gives `id` of `peer` back to its pool.
-    pub(super) fn release(&mut self, peer: Muid, id: PeRequestId) {
+    pub(super) fn release(&mut self, peer: Muid, id: RequestId) {
         if let Some(p) = self.peers.iter_mut().find(|p| p.muid == peer) {
             p.ids.release(id);
         }
@@ -266,7 +266,7 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         peer: Muid,
-        id: PeRequestId,
+        id: RequestId,
         sub: &SubscribeId,
         pending: Pending,
         now: Instant,
@@ -289,7 +289,7 @@ impl ResourceResponder {
         if pending == Pending::End {
             let header = header::Data::Subscription(header::Subscription::End {
                 subscribe_id: sub.clone(),
-                ended_by: Some(EndedBy::Responder),
+                ended_by: Some(Party::Responder),
                 extra: Default::default(),
             });
             if let Some(chunks) = self.sendable(peer, id, split(&header, &[])) {
@@ -311,7 +311,7 @@ impl ResourceResponder {
         };
         // The message, split under its Request ID: a `partial` as it was queued, a
         // `full` of the data as it is, and a `notify` when neither fits a chunk.
-        let mut message: Option<Vec<PeChunk>> = None;
+        let mut message: Option<Vec<Chunk>> = None;
         if let Pending::Partial(changes) = &pending {
             let header = update(UpdateCommand::Partial, encoding, None);
             if let Ok(body) = encode_body(encoding, &changes.to_json().encode()) {
@@ -348,9 +348,9 @@ impl ResourceResponder {
     pub(super) fn sendable(
         &mut self,
         peer: Muid,
-        id: PeRequestId,
-        split: Result<Vec<PeChunk>, SplitError>,
-    ) -> Option<Vec<PeChunk>> {
+        id: RequestId,
+        split: Result<Vec<Chunk>, SplitError>,
+    ) -> Option<Vec<Chunk>> {
         let chunks = split.ok();
         debug_assert!(chunks.is_some(), "a Subscription message always splits");
         if chunks.is_none() {
@@ -363,9 +363,9 @@ impl ResourceResponder {
     pub(super) fn send_update(
         &mut self,
         peer: Muid,
-        id: PeRequestId,
+        id: RequestId,
         sub: &SubscribeId,
-        chunks: Vec<PeChunk>,
+        chunks: Vec<Chunk>,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
@@ -375,6 +375,6 @@ impl ResourceResponder {
             sub: sub.clone(),
             wait: now.checked_add(PE_TIMEOUT),
         });
-        self.send_chunks(peer, PeMessageKind::SUBSCRIPTION_INQUIRY, chunks, out);
+        self.send_chunks(peer, MessageKind::SUBSCRIPTION_INQUIRY, chunks, out);
     }
 }

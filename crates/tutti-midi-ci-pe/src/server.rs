@@ -2,6 +2,7 @@
 //! Resources of a [`ResourceStore`] (M2-103 §5 to §12, §14, §15).
 
 use std::borrow::Cow;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{management, property_exchange};
 
 use crate::deadline::passed;
@@ -17,7 +18,7 @@ use crate::encoding::Mutual;
 use crate::encoding::{BodyLimit, decode_body, encode_body};
 use crate::fields;
 use crate::header::SubscribeId;
-use crate::header::{self, EndedBy, SetScope, UpdateCommand};
+use crate::header::{self, SetScope, UpdateCommand};
 use crate::header::{JsonPointer, PartialError, PartialUpdate};
 use crate::kind::{self, StandardResource};
 use crate::request::{
@@ -28,14 +29,13 @@ use crate::resource::state::{self, Arrival, RefusedAt, StateDevice, StateId, Sta
 use crate::status;
 use crate::status::{PE_TIMEOUT, Signal};
 use crate::store::{ResourceStore, StoreError};
-use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::{Chunk, RequestId};
 use tutti_midi_ci::{
     Decoded, Destination, MaxSysexSize, Muid, TimeoutWait, header::Header, message as ci_message,
 };
-use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
-use tutti_midi_ci::{PeChunk, PeRequestId};
-use tutti_midi_ci::{PeMessageKind, PeTransaction};
+use tutti_midi_ci::{SimultaneousRequests, property_exchange::Capabilities};
 
 mod inquiry;
 mod subscription;
@@ -58,7 +58,7 @@ pub const DEFAULT_MAX_SUBSCRIPTIONS: usize = 256;
 pub struct ResponderSettings {
     /// What this device reports in the Capabilities Reply: how many requests of
     /// the peer's it takes at once (M2-103 §5.3).
-    pub capabilities: PeCapabilities,
+    pub capabilities: Capabilities,
     /// What the inquiries being received may buffer.
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be.
@@ -95,7 +95,7 @@ pub enum ResponderEvent {
         /// The Subscription.
         subscribe_id: SubscribeId,
         /// Which device ended it.
-        by: EndedBy,
+        by: Party,
     },
     /// The device refused the body of a state an Initiator was setting.
     StateRefused {
@@ -188,7 +188,7 @@ struct Served {
 #[derive(Debug)]
 struct Outgoing {
     peer: Muid,
-    id: PeRequestId,
+    id: RequestId,
     sub: SubscribeId,
     wait: Option<Instant>,
 }
@@ -217,8 +217,8 @@ struct Queued {
 #[derive(Debug)]
 struct Stream {
     peer: Muid,
-    id: PeRequestId,
-    chunks: Vec<PeChunk>,
+    id: RequestId,
+    chunks: Vec<Chunk>,
     /// How many chunks have been sent: the last is the one waiting for its ACK.
     sent: usize,
     resends: u8,
@@ -372,10 +372,10 @@ pub(super) fn merged(old: &PartialUpdate, new: &PartialUpdate) -> Option<Partial
 }
 
 /// The Set `request_id` of `peer` is sending.
-fn set_stream(peer: Muid, request_id: PeRequestId) -> Key {
+fn set_stream(peer: Muid, request_id: RequestId) -> Key {
     Key {
         peer,
-        kind: PeMessageKind::SET_INQUIRY,
+        kind: MessageKind::SET_INQUIRY,
         request_id,
     }
 }
@@ -584,9 +584,9 @@ impl ResourceResponder {
                 let s = self.streams.remove(at);
                 let signal = Signal::Terminate {
                     request_id: s.id,
-                    by: PeTerminator::Responder,
+                    by: Party::Responder,
                 };
-                out.extend([self.signal(s.peer, PeMessageKind::GET_INQUIRY, signal)]);
+                out.extend([self.signal(s.peer, MessageKind::GET_INQUIRY, signal)]);
             }
         }
     }
@@ -596,7 +596,7 @@ impl ResourceResponder {
         s.resends += 1;
         s.wait = now.checked_add(PE_TIMEOUT);
         let (peer, chunk) = (s.peer, s.chunks[s.sent - 1].clone());
-        self.send_chunks(peer, PeMessageKind::GET_REPLY, vec![chunk], out);
+        self.send_chunks(peer, MessageKind::GET_REPLY, vec![chunk], out);
     }
 
     /// A CI message of the connection's Group arrived.
@@ -615,26 +615,31 @@ impl ResourceResponder {
             return;
         }
         match message {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message, ..
-            }) => match message {
-                PeCiMessage::CapabilitiesInquiry(capabilities) => {
+            ci_message::Message::PropertyExchange(message) => match message {
+                property_exchange::Message::CapabilitiesInquiry(inquiry) => {
                     if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
-                        peer.takes = capabilities.requests;
+                        peer.takes = inquiry.capabilities.requests;
                     }
                     out.extend([ResponderAction::Send(
-                        ci_message::Message::PropertyExchange(property_exchange::Message {
-                            header: self.header(),
-                            destination: source,
-                            message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
-                        }),
+                        ci_message::Message::PropertyExchange(
+                            property_exchange::Message::CapabilitiesReply(
+                                property_exchange::CapabilitiesReply {
+                                    header: self.header(),
+                                    destination: source,
+                                    capabilities: self.settings.capabilities,
+                                },
+                            ),
+                        ),
                     )]);
                     self.drain(store, source, now, out);
                 }
-                PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(store, source, *kind, chunk.clone(), now, out);
+                property_exchange::Message::CapabilitiesReply(_)
+                | property_exchange::Message::Notify(_) => {}
+                chunked => {
+                    if let Some((kind, chunk)) = chunked.chunk() {
+                        self.on_chunk(store, source, kind, chunk.clone(), now, out);
+                    }
                 }
-                PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {
                 ack,

@@ -4,6 +4,7 @@ use crate::discovery::Categories;
 use crate::header::DeviceId;
 use crate::header::Header;
 use crate::management;
+use crate::property_exchange::RequestId;
 use tutti_midi_testing::payload;
 use tutti_midi1::identity::DeviceIdentity;
 use tutti_midi1::identity::SoftwareRevision;
@@ -480,8 +481,8 @@ fn the_ci_ranged_values_keep_the_range_contract() {
         invalid: &[128, 255],
     });
     check_range_contract(&RangeContract {
-        new: PeRequestId::new,
-        get: PeRequestId::get,
+        new: RequestId::new,
+        get: RequestId::get,
         valid: &[0, 127],
         invalid: &[128, 255],
     });

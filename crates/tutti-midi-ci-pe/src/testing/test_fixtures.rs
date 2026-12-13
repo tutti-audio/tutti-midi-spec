@@ -197,7 +197,7 @@ pub(crate) fn initiator_settings(max: u32) -> exchange::Settings {
 /// Settings of an Initiator that takes `requests` Subscription messages at once.
 pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Settings {
     exchange::Settings {
-        capabilities: PeCapabilities::new(SimultaneousRequests::new(requests).unwrap()),
+        capabilities: Capabilities::new(SimultaneousRequests::new(requests).unwrap()),
         peer_max_sysex: MaxSysexSize::new(max).unwrap(),
         reassembly: ReassemblyLimits {
             streams: Simultaneous::new(8).unwrap(),
@@ -209,7 +209,7 @@ pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Set
 
 pub(crate) fn responder_settings() -> ResponderSettings {
     ResponderSettings {
-        capabilities: PeCapabilities::new(SimultaneousRequests::new(4).unwrap()),
+        capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
         reassembly: ReassemblyLimits {
             streams: Simultaneous::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),

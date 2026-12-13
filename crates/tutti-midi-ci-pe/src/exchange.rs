@@ -65,14 +65,19 @@
 //! out.
 
 use std::iter;
+use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{Action, InquiryError};
 use tutti_midi_ci::{management, property_exchange};
 use web_time::Instant;
 
 use tutti_midi_ci::{
-    ChunkNo, Decoded, MaxSysexSize, Muid, PeCapabilities, PeChunk, PeCiMessage, PeMessageKind,
-    PeRequestId, PeTerminator, PeTransaction, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,
-    SimultaneousRequests, TimeoutWait, header::Header, message as ci_message,
+    ChunkNo, Decoded, MaxSysexSize, Muid, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,
+    SimultaneousRequests, TimeoutWait,
+    header::Header,
+    message as ci_message,
+    property_exchange::{
+        self as ci_property_exchange, Capabilities, Chunk, MessageKind, RequestId,
+    },
 };
 
 use crate::chunk::{
@@ -82,7 +87,7 @@ use crate::chunk::{
 use crate::deadline::{passed as deadline_passed, sooner};
 use crate::encoding::{BodyError, BodyLimit, Mutual, decode_body, encode_body};
 use crate::header::{
-    self, EndedBy, MediaType, ResourceId, ResourceName, SetScope, SubscribeId, UpdateCommand,
+    self, MediaType, ResourceId, ResourceName, SetScope, SubscribeId, UpdateCommand,
 };
 use crate::status::{self, PE_TIMEOUT, Signal};
 use tutti_midi_ci::handshake::Handshake;
@@ -102,7 +107,7 @@ const NOTIFY_WAIT: TimeoutWait = TimeoutWait::new(30).unwrap();
 pub struct Settings {
     /// What this device reports to the peer in the Capabilities Inquiry: how
     /// many requests of the peer's it takes at once (M2-103 §5.3).
-    pub capabilities: PeCapabilities,
+    pub capabilities: Capabilities,
     /// The peer's Receivable Maximum SysEx Message Size, from its Discovery
     /// Reply: every chunk sent fits it (M2-101 §8.3).
     pub peer_max_sysex: MaxSysexSize,
@@ -304,7 +309,7 @@ pub enum TransactionError {
     /// The peer ended the request with a NAK that terminates it (§12.1), or this
     /// Initiator did after a chunk it could not get acknowledged.
     #[error("the transaction was terminated by the {0:?}")]
-    Terminated(PeTerminator),
+    Terminated(Party),
     /// The reply's Property Data grew past the limit the request set, and this
     /// Initiator told the Responder to stop (§10.2).
     #[error("the reply is over the body limit")]
@@ -384,12 +389,12 @@ pub enum Notification {
 pub enum Event {
     /// The Capabilities exchange ended: the peer's Capabilities arrived and requests may be
     /// made, the peer NAKed the Inquiry, or no Reply came within [`PE_TIMEOUT`].
-    Capabilities(Result<PeCapabilities, InquiryError>),
+    Capabilities(Result<Capabilities, InquiryError>),
     /// A request ended.
     Finished {
         /// Its Request ID, which [`start`](Initiator::start) returned and which
         /// may be given to another request now.
-        request_id: PeRequestId,
+        request_id: RequestId,
         /// How it ended.
         result: Result<Response, TransactionError>,
     },
@@ -404,7 +409,7 @@ enum Work {
         limit: Option<BodyLimit>,
     },
     Set {
-        chunks: Vec<PeChunk>,
+        chunks: Vec<Chunk>,
         /// How many chunks have been sent: the last is the one in flight.
         sent: usize,
         flow: FlowControl,
@@ -419,16 +424,18 @@ enum Work {
 }
 
 impl Work {
-    fn transaction(&self) -> PeTransaction {
+    fn transaction(&self) -> ci_property_exchange::Transaction {
         match self {
-            Self::Get { .. } => PeTransaction::Get,
-            Self::Set { .. } => PeTransaction::Set,
-            Self::Subscribe { .. } | Self::Unsubscribe => PeTransaction::Subscription,
+            Self::Get { .. } => ci_property_exchange::Transaction::Get,
+            Self::Set { .. } => ci_property_exchange::Transaction::Set,
+            Self::Subscribe { .. } | Self::Unsubscribe => {
+                ci_property_exchange::Transaction::Subscription
+            }
         }
     }
 
-    fn reply_kind(&self) -> PeMessageKind {
-        PeMessageKind {
+    fn reply_kind(&self) -> MessageKind {
+        MessageKind {
             transaction: self.transaction(),
             reply: true,
         }
@@ -444,7 +451,7 @@ impl Work {
 
 #[derive(Clone, Debug)]
 struct InFlight {
-    id: PeRequestId,
+    id: RequestId,
     work: Work,
     wait: Option<Instant>,
 }
@@ -455,7 +462,7 @@ pub struct Initiator {
     link: Link,
     settings: Settings,
     /// The Capabilities Inquiry: waiting, or answered with what the peer reported.
-    phase: Handshake<PeCapabilities>,
+    phase: Handshake<Capabilities>,
     ids: RequestIds,
     pending: Vec<InFlight>,
     reassembler: Reassembler,
@@ -499,7 +506,7 @@ impl Initiator {
 
     /// What the peer reported, once its Reply has come.
     #[must_use]
-    pub fn capabilities(&self) -> Option<&PeCapabilities> {
+    pub fn capabilities(&self) -> Option<&Capabilities> {
         self.phase.answer()
     }
 
@@ -519,11 +526,13 @@ impl Initiator {
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.phase.ask(now, PE_TIMEOUT, ());
         out.extend([Action::Send(ci_message::Message::PropertyExchange(
-            property_exchange::Message {
-                header: self.header(),
-                destination: self.link.peer,
-                message: PeCiMessage::CapabilitiesInquiry(self.settings.capabilities),
-            },
+            property_exchange::Message::CapabilitiesInquiry(
+                property_exchange::CapabilitiesInquiry {
+                    header: self.header(),
+                    destination: self.link.peer,
+                    capabilities: self.settings.capabilities,
+                },
+            ),
         ))]);
     }
 
@@ -543,7 +552,7 @@ impl Initiator {
         call: Call,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
-    ) -> Result<PeRequestId, Error> {
+    ) -> Result<RequestId, Error> {
         let capabilities = match self.phase {
             Handshake::Answered(capabilities) => capabilities,
             Handshake::Asking { .. } => return Err(Error::CapabilitiesPending),
@@ -574,7 +583,7 @@ impl Initiator {
         if let Some(at) = unsubscribed {
             self.subscriptions.remove(at);
         }
-        let kind = PeMessageKind {
+        let kind = MessageKind {
             transaction: work.transaction(),
             reply: false,
         };
@@ -593,7 +602,7 @@ impl Initiator {
 
     /// The work of a call and the chunks of its inquiry to send now: all of them,
     /// or the first of a Set under Flow Control, whose work holds the rest.
-    fn build(&self, id: PeRequestId, call: Call) -> Result<(Work, Vec<PeChunk>), Error> {
+    fn build(&self, id: RequestId, call: Call) -> Result<(Work, Vec<Chunk>), Error> {
         let split = |header: header::Data, body: &[u8]| {
             split_message(id, &header, body, self.settings.peer_max_sysex)
         };
@@ -635,7 +644,7 @@ impl Initiator {
             Call::Unsubscribe(subscribe_id) => {
                 let end = header::Subscription::End {
                     subscribe_id,
-                    ended_by: Some(EndedBy::Initiator),
+                    ended_by: Some(Party::Initiator),
                     extra: Default::default(),
                 };
                 (
@@ -708,12 +717,12 @@ impl Initiator {
                 *resends += 1;
                 let chunk = chunks[*sent - 1].clone();
                 self.pending[at].wait = now.checked_add(PE_TIMEOUT);
-                let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
+                let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
                 out.extend([action]);
             } else {
                 let signal = Signal::Terminate {
                     request_id: id,
-                    by: PeTerminator::Initiator,
+                    by: Party::Initiator,
                 };
                 out.extend([self.signal_action(transaction, signal)]);
                 self.conclude(at, Err(TransactionError::TimedOut), out);
@@ -739,18 +748,18 @@ impl Initiator {
             return;
         }
         match message {
-            ci_message::Message::PropertyExchange(property_exchange::Message {
-                message, ..
-            }) => match message {
-                PeCiMessage::CapabilitiesReply(capabilities) => {
-                    self.phase = Handshake::Answered(*capabilities);
-                    out.extend([Action::Event(Event::Capabilities(Ok(*capabilities)))]);
+            ci_message::Message::PropertyExchange(message) => match message {
+                property_exchange::Message::CapabilitiesReply(reply) => {
+                    self.phase = Handshake::Answered(reply.capabilities);
+                    out.extend([Action::Event(Event::Capabilities(Ok(reply.capabilities)))]);
                 }
-                PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(*kind, chunk.clone(), now, out);
+                property_exchange::Message::Notify(notify) => self.on_notify(&notify.chunk, out),
+                property_exchange::Message::CapabilitiesInquiry(_) => {}
+                chunked => {
+                    if let Some((kind, chunk)) = chunked.chunk() {
+                        self.on_chunk(kind, chunk.clone(), now, out);
+                    }
                 }
-                PeCiMessage::Notify(chunk) => self.on_notify(chunk, out),
-                PeCiMessage::CapabilitiesInquiry(_) => {}
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {
                 ack,
@@ -782,7 +791,7 @@ impl Initiator {
     /// transaction by Request ID alone, so it is read as it would be for any
     /// transaction of that ID, this Initiator's request or a Subscription message
     /// the peer is sending, and no NAK answers it.
-    fn on_notify(&mut self, chunk: &PeChunk, out: &mut impl Extend<Action<Event>>) {
+    fn on_notify(&mut self, chunk: &Chunk, out: &mut impl Extend<Action<Event>>) {
         let id = chunk.request_id();
         let Some(status) = crate::status::notified(chunk) else {
             return;
@@ -799,19 +808,15 @@ impl Initiator {
             }
             // As a NAK that terminates; the peer is the Responder.
             status::Code::Terminate => {
-                let key = self.stream(PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                let key = self.stream(MessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
-                    self.conclude(
-                        at,
-                        Err(TransactionError::Terminated(PeTerminator::Responder)),
-                        out,
-                    );
+                    self.conclude(at, Err(TransactionError::Terminated(Party::Responder)), out);
                 }
             }
             // As a NAK that says a timeout occurred.
             status::Code::TimedOut => {
-                let key = self.stream(PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                let key = self.stream(MessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
                     let signal = Signal::TimedOut { request_id: id };
@@ -839,8 +844,8 @@ impl Initiator {
 
     fn on_chunk(
         &mut self,
-        kind: PeMessageKind,
-        chunk: PeChunk,
+        kind: MessageKind,
+        chunk: Chunk,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) {
@@ -851,7 +856,7 @@ impl Initiator {
                 // A reply to nothing in flight: late, or never ours.
                 None => return,
             }
-        } else if kind == PeMessageKind::SUBSCRIPTION_INQUIRY {
+        } else if kind == MessageKind::SUBSCRIPTION_INQUIRY {
             FlowControl::Off
         } else {
             // A Get or a Set inquiry is a Responder's to read.
@@ -916,8 +921,8 @@ impl Initiator {
     /// `zlib+Mcoded7` reply is judged by the decoder's own limit.
     fn stop_if_too_large(
         &mut self,
-        id: PeRequestId,
-        kind: PeMessageKind,
+        id: RequestId,
+        kind: MessageKind,
         whole: Option<&chunk::Received>,
         out: &mut impl Extend<Action<Event>>,
     ) -> bool {
@@ -951,10 +956,10 @@ impl Initiator {
         }
         let signal = Signal::Terminate {
             request_id: id,
-            by: PeTerminator::Initiator,
+            by: Party::Initiator,
         };
         if whole.is_none() {
-            out.extend([self.signal_action(PeTransaction::Get, signal)]);
+            out.extend([self.signal_action(ci_property_exchange::Transaction::Get, signal)]);
         }
         self.conclude(at, Err(TransactionError::TooLarge(limit)), out);
         true
@@ -1094,14 +1099,14 @@ impl Initiator {
             self.settings.peer_max_sysex,
         ) {
             for chunk in chunks {
-                out.extend([self.send_chunk(PeMessageKind::SUBSCRIPTION_REPLY, chunk)]);
+                out.extend([self.send_chunk(MessageKind::SUBSCRIPTION_REPLY, chunk)]);
             }
         }
     }
 
     fn on_signal(
         &mut self,
-        transaction: PeTransaction,
+        transaction: ci_property_exchange::Transaction,
         signal: Signal,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
@@ -1157,7 +1162,7 @@ impl Initiator {
         *sent += 1;
         *resends = 0;
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
-        let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
+        let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
         out.extend([action]);
     }
 
@@ -1176,27 +1181,23 @@ impl Initiator {
         if *resends >= MAX_RESENDS {
             let signal = Signal::Terminate {
                 request_id: id,
-                by: PeTerminator::Initiator,
+                by: Party::Initiator,
             };
-            out.extend([self.signal_action(PeTransaction::Set, signal)]);
-            self.conclude(
-                at,
-                Err(TransactionError::Terminated(PeTerminator::Initiator)),
-                out,
-            );
+            out.extend([self.signal_action(ci_property_exchange::Transaction::Set, signal)]);
+            self.conclude(at, Err(TransactionError::Terminated(Party::Initiator)), out);
             return;
         }
         *resends += 1;
         let chunk = chunks[*sent - 1].clone();
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
-        let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
+        let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
         out.extend([action]);
     }
 
     /// Ends the request at `at`: its ID is free and its reply, if half received,
     /// is dropped.
     /// The message of `kind` and Request ID `id` the peer sends.
-    fn stream(&self, kind: PeMessageKind, id: PeRequestId) -> Key {
+    fn stream(&self, kind: MessageKind, id: RequestId) -> Key {
         Key {
             peer: self.link.peer,
             kind,
@@ -1220,7 +1221,7 @@ impl Initiator {
         })]);
     }
 
-    fn find(&self, id: PeRequestId, reply_kind: PeMessageKind) -> Option<usize> {
+    fn find(&self, id: RequestId, reply_kind: MessageKind) -> Option<usize> {
         self.pending
             .iter()
             .position(|p| p.id == id && p.work.reply_kind() == reply_kind)
@@ -1230,17 +1231,17 @@ impl Initiator {
         Header::new(self.link.own)
     }
 
-    fn send_chunk(&self, kind: PeMessageKind, chunk: PeChunk) -> Action<Event> {
+    fn send_chunk(&self, kind: MessageKind, chunk: Chunk) -> Action<Event> {
         Action::Send(ci_message::Message::PropertyExchange(
-            property_exchange::Message {
-                header: self.header(),
-                destination: self.link.peer,
-                message: PeCiMessage::Chunk { kind, chunk },
-            },
+            property_exchange::Message::from_chunk(kind, self.header(), self.link.peer, chunk),
         ))
     }
 
-    fn signal_action(&self, transaction: PeTransaction, signal: Signal) -> Action<Event> {
+    fn signal_action(
+        &self,
+        transaction: ci_property_exchange::Transaction,
+        signal: Signal,
+    ) -> Action<Event> {
         Action::Send(signal.message(transaction, self.header(), self.link.peer))
     }
 }

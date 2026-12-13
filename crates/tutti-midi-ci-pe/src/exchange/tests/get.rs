@@ -249,7 +249,7 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let [nak] = naks(&ended)[..] else {
         panic!("one NAK, got {ended:?}");
     };
-    assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
+    assert_eq!(nak.status, NakStatus::Terminate(Party::Initiator));
     assert!(matches!(
         one_finished(&ended).1,
         Err(TransactionError::TooLarge(_))

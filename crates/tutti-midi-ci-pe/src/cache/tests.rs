@@ -18,8 +18,8 @@ use crate::{
     data::{self, Opaque},
     resource::resource_list,
 };
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeRequestId;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::RequestId;
 
 fn page(offset: u32) -> ResourceGet {
     ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).paged(header::Page {
@@ -29,10 +29,10 @@ fn page(offset: u32) -> ResourceGet {
 }
 
 /// The reply of the peer to request `id`, carrying `cache_time` seconds when given.
-fn answer(script: &mut Script, id: PeRequestId, cache_time: Option<u32>, body: &header::Json) {
+fn answer(script: &mut Script, id: RequestId, cache_time: Option<u32>, body: &header::Json) {
     let mut header = header::Reply::new(status::Code::Ok);
     header.cache_time = cache_time.map(CacheTime::from_secs);
-    script.reply_with(id, PeMessageKind::GET_REPLY, header, body.encode());
+    script.reply_with(id, MessageKind::GET_REPLY, header, body.encode());
 }
 
 /// Gets `request` at `at` seconds after the script began, and answers it with
@@ -129,7 +129,7 @@ fn a_subscription_update_overrides_the_cache_time() {
     let request = script.last_get_id();
     let mut header = header::Reply::new(status::Code::Ok);
     header.cache_time = Some(CacheTime::from_secs(100));
-    script.reply_with(request, PeMessageKind::GET_REPLY, header, b"false".to_vec());
+    script.reply_with(request, MessageKind::GET_REPLY, header, b"false".to_vec());
     assert_eq!(sent_gets(&script), sent + 1);
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
@@ -161,7 +161,7 @@ fn a_set_drops_what_a_get_held() {
             let id = script.last_get_id();
             let mut header = header::Reply::new(status::Code::Ok);
             header.cache_time = Some(CacheTime::from_secs(100));
-            script.reply_with(id, PeMessageKind::GET_REPLY, header, b"false".to_vec());
+            script.reply_with(id, MessageKind::GET_REPLY, header, b"false".to_vec());
         }
         went
     };
@@ -176,7 +176,7 @@ fn a_set_drops_what_a_get_held() {
         let id = script.last_request_id();
         script.reply_with(
             id,
-            PeMessageKind::SET_REPLY,
+            MessageKind::SET_REPLY,
             header::Reply::new(status),
             Vec::new(),
         );
@@ -202,7 +202,7 @@ fn a_reply_overtaken_by_a_subscription_update_is_not_cached() {
     script.subscription(5, update(UpdateCommand::Full, &id), b"true");
     let mut header = header::Reply::new(status::Code::Ok);
     header.cache_time = Some(CacheTime::from_secs(100));
-    script.reply_with(request, PeMessageKind::GET_REPLY, header, b"false".to_vec());
+    script.reply_with(request, MessageKind::GET_REPLY, header, b"false".to_vec());
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 2);
@@ -216,7 +216,7 @@ fn answer_page(script: &mut Script, offset: u8, cache_time: Option<u32>) {
     header.cache_time = cache_time.map(CacheTime::from_secs);
     header.total_count = Some(6);
     let body = program_page(offset, offset + 3);
-    script.reply_with(id, PeMessageKind::GET_REPLY, header, body.encode());
+    script.reply_with(id, MessageKind::GET_REPLY, header, body.encode());
 }
 
 /// Walks the ProgramList at `at` seconds in, answering each page the walk asks for
@@ -320,7 +320,7 @@ fn subscribed_list() -> (Script, crate::header::SubscribeId) {
     let mut reply = header::Reply::new(status::Code::Ok);
     let id = crate::header::SubscribeId::new("s1").unwrap();
     reply.subscribe_id = Some(id.clone());
-    script.reply_with(start, PeMessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
+    script.reply_with(start, MessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
     let seed = script.last_request_id();
     script.reply(seed, status::Code::Ok, None, &program_page(0, 6));
     (script, id)
@@ -376,7 +376,7 @@ fn a_set_drops_every_page_a_get_held() {
             let id = script.last_get_id();
             let mut header = header::Reply::new(status::Code::Ok);
             header.cache_time = Some(CacheTime::from_secs(100));
-            script.reply_with(id, PeMessageKind::GET_REPLY, header, b"[1,2,3]".to_vec());
+            script.reply_with(id, MessageKind::GET_REPLY, header, b"[1,2,3]".to_vec());
         }
         went
     };
@@ -396,7 +396,7 @@ fn a_set_drops_every_page_a_get_held() {
     let id = script.last_request_id();
     script.reply_with(
         id,
-        PeMessageKind::SET_REPLY,
+        MessageKind::SET_REPLY,
         header::Reply::new(status::Code::Ok),
         Vec::new(),
     );
@@ -517,7 +517,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
             o.insert("x-tag", header::Json::Integer(7));
             o.insert("unknown", header::Json::Integer(1));
         }
-        script.reply_with(id, PeMessageKind::GET_REPLY, header, page.encode());
+        script.reply_with(id, MessageKind::GET_REPLY, header, page.encode());
     };
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
     let size = NonZeroU32::new(3).unwrap();
@@ -598,7 +598,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     let set_id = script.last_request_id();
     script.reply_with(
         set_id,
-        PeMessageKind::SET_REPLY,
+        MessageKind::SET_REPLY,
         header::Reply::new(status::Code::Ok),
         Vec::new(),
     );
@@ -606,7 +606,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
         let mut header = header::Reply::new(status::Code::Ok);
         header.cache_time = Some(CacheTime::from_secs(100));
         header.total_count = Some(6);
-        script.reply_with(id, PeMessageKind::GET_REPLY, header, b"[1,2,3]".to_vec());
+        script.reply_with(id, MessageKind::GET_REPLY, header, b"[1,2,3]".to_vec());
     };
     reply(&mut script, walk_id);
     let second = script.last_get_id();
@@ -642,12 +642,7 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
         let mut header = header::Reply::new(status::Code::Ok);
         header.cache_time = Some(CacheTime::from_secs(100));
         header.total_count = Some(4);
-        script.reply_with(
-            id,
-            PeMessageKind::GET_REPLY,
-            header,
-            body.as_bytes().to_vec(),
-        );
+        script.reply_with(id, MessageKind::GET_REPLY, header, body.as_bytes().to_vec());
     }
     assert_eq!(sent_gets(&script), 2);
     let sent_json = json(r#"[{"n":1,"x":[1.5]},"a",{"n":2},null]"#);

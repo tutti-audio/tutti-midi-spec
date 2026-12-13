@@ -1,12 +1,12 @@
 use super::*;
 use tutti_midi_ci::Action;
 
-fn subscribe_reply(request: PeRequestId, id_text: &str) -> Vec<(PeMessageKind, PeChunk)> {
+fn subscribe_reply(request: RequestId, id_text: &str) -> Vec<(MessageKind, Chunk)> {
     let mut reply = ok(status::Code::Ok);
     reply.subscribe_id = SubscribeId::new(id_text);
     with_kind(
         reply_chunks(request, reply, b""),
-        PeMessageKind::SUBSCRIPTION_REPLY,
+        MessageKind::SUBSCRIPTION_REPLY,
     )
 }
 
@@ -21,7 +21,7 @@ pub(super) fn update_chunks(
     request: u8,
     header: header::Subscription,
     wire: &[u8],
-) -> Vec<(PeMessageKind, PeChunk)> {
+) -> Vec<(MessageKind, Chunk)> {
     split_message(
         id(request),
         &header::Data::Subscription(header),
@@ -30,7 +30,7 @@ pub(super) fn update_chunks(
     )
     .unwrap()
     .into_iter()
-    .map(|c| (PeMessageKind::SUBSCRIPTION_INQUIRY, c))
+    .map(|c| (MessageKind::SUBSCRIPTION_INQUIRY, c))
     .collect()
 }
 
@@ -48,10 +48,10 @@ pub(super) fn update(
     }
 }
 
-fn reply_status(actions: &[Action<Event>]) -> (PeRequestId, header::Reply) {
+fn reply_status(actions: &[Action<Event>]) -> (RequestId, header::Reply) {
     let chunks: Vec<_> = chunks(actions)
         .into_iter()
-        .filter(|(kind, _)| *kind == PeMessageKind::SUBSCRIPTION_REPLY)
+        .filter(|(kind, _)| *kind == MessageKind::SUBSCRIPTION_REPLY)
         .collect();
     let [(_, chunk)] = &chunks[..] else {
         panic!("one reply to the subscription message, got {actions:?}");
@@ -74,7 +74,7 @@ fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     let [(kind, chunk)] = &chunks(&actions)[..] else {
         panic!("one chunk");
     };
-    assert_eq!(*kind, PeMessageKind::SUBSCRIPTION_INQUIRY);
+    assert_eq!(*kind, MessageKind::SUBSCRIPTION_INQUIRY);
     assert_eq!(
         chunk.header(),
         br#"{"command":"start","resource":"ChannelList"}"#
@@ -102,7 +102,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let no_id = with_kind(
         reply_chunks(request, ok(status::Code::Ok), b""),
-        PeMessageKind::SUBSCRIPTION_REPLY,
+        MessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, no_id, now)).1;
     assert_eq!(
@@ -113,7 +113,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let refused = with_kind(
         reply_chunks(request, ok(status::Code::NotFound), b""),
-        PeMessageKind::SUBSCRIPTION_REPLY,
+        MessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, refused, now)).1;
     assert!(matches!(outcome, Err(TransactionError::Failed(_))));
@@ -230,7 +230,7 @@ fn the_responder_ends_a_subscription() {
     subscribed(&mut i, now, "State", "sub2");
     let end = header::Subscription::End {
         subscribe_id: SubscribeId::new("sub1").unwrap(),
-        ended_by: Some(EndedBy::Responder),
+        ended_by: Some(Party::Responder),
         extra: Extra::default(),
     };
     let actions = deliver(&mut i, update_chunks(3, end, b""), now);
@@ -268,7 +268,7 @@ fn the_initiator_ends_a_subscription() {
     let [(kind, chunk)] = &chunks(&actions)[..] else {
         panic!("one chunk");
     };
-    assert_eq!(*kind, PeMessageKind::SUBSCRIPTION_INQUIRY);
+    assert_eq!(*kind, MessageKind::SUBSCRIPTION_INQUIRY);
     assert_eq!(
         chunk.header(),
         br#"{"command":"end","subscribeId":"sub1","endedBy":"initiator"}"#
@@ -276,7 +276,7 @@ fn the_initiator_ends_a_subscription() {
     assert_eq!(i.subscriptions().count(), 0);
     let reply = with_kind(
         reply_chunks(request, ok(status::Code::Ok), b""),
-        PeMessageKind::SUBSCRIPTION_REPLY,
+        MessageKind::SUBSCRIPTION_REPLY,
     );
     let (finished_id, outcome) = one_finished(&deliver(&mut i, reply, now));
     assert_eq!(finished_id, request);

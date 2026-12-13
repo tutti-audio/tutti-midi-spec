@@ -46,7 +46,7 @@ impl ResourceInitiator {
 
     pub(super) fn finished(
         &mut self,
-        id: PeRequestId,
+        id: RequestId,
         result: Result<exchange::Response, TransactionError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,

@@ -9,12 +9,12 @@ mod flow;
 mod request_ids;
 
 pub use capabilities::{
-    PeCapabilities, PeCiMessage, PeVersion, SUB_ID2_PE_CAPABILITIES_INQUIRY,
-    SUB_ID2_PE_CAPABILITIES_REPLY, SUB_ID2_PE_NOTIFY, SimultaneousRequests,
+    Capabilities, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_CAPABILITIES_REPLY,
+    SUB_ID2_PE_NOTIFY, SimultaneousRequests, Version,
 };
 pub use chunk::{
-    ChunkNo, ChunkPosition, ChunkTotal, MESSAGE_OVERHEAD, NoChunkZero, PE_MAX_CHUNK_DATA_LEN,
-    PE_MAX_HEADER_LEN, PeChunk, PeChunkError, PeRequestId,
+    Chunk, ChunkError, ChunkNo, ChunkNoError, ChunkPosition, MESSAGE_OVERHEAD,
+    PE_MAX_CHUNK_DATA_LEN, PE_MAX_HEADER_LEN, RequestId,
 };
-pub use flow::{PeMessageKind, PeTransaction};
+pub use flow::{MessageKind, Transaction};
 pub use request_ids::RequestIds;

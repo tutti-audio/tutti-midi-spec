@@ -23,8 +23,8 @@ use crate::request::{
 use crate::resource::resource_list::{self, ResourceEntry};
 use crate::resource::state::StateStamp;
 use crate::status;
-use tutti_midi_ci::PeCapabilities;
-use tutti_midi_ci::PeRequestId;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci::property_exchange::RequestId;
 use tutti_midi_ci::{Action, InquiryError};
 use tutti_midi_ci::{Decoded, Muid, message as ci_message};
 
@@ -128,7 +128,7 @@ pub enum UpdateKind {
 #[non_exhaustive]
 pub enum ResourceEvent {
     /// The peer's Capabilities arrived and the ResourceList is being got.
-    Ready(PeCapabilities),
+    Ready(Capabilities),
     /// The Capabilities exchange failed.
     CapabilitiesFailed(InquiryError),
     /// The ResourceList arrived. Calls are checked against it from now on.
@@ -342,7 +342,7 @@ struct Sub {
 pub struct ResourceInitiator {
     pe: exchange::Initiator,
     list: Option<resource_list::List>,
-    ops: Vec<(PeRequestId, Op)>,
+    ops: Vec<(RequestId, Op)>,
     /// The typed target and the data of each Subscription the transaction layer
     /// answers for: opened and ended at the same events as its table of Ids.
     subs: Vec<Sub>,
