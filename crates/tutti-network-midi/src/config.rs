@@ -4,8 +4,8 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use tutti_units::Unit;
 
-/// The shortest a timer is set: no interval or timeout is zero, so no endpoint
-/// asks its driver for the clock in a loop.
+/// The shortest a timer is set: no interval or timeout is zero, so a caller
+/// that waits until [`deadline`](crate::Client::deadline) never spins.
 const TIMER_MIN: Duration = Duration::from_millis(1);
 /// The longest a timer is set. An `Instant` plus a duration that overflows
 /// panics; an hour is far past any session timer and far inside every
@@ -18,8 +18,7 @@ const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 /// Whether `raw` is a session timer's length: from 1 ms to 1 h.
 ///
 /// The bounds are this crate's, not the specification's (M2-124 section 6.13 and the other
-/// timers give no bound): no timer is zero, so no endpoint asks its driver for the clock in a
-/// loop, and none is past an hour, so an `Instant` plus a timer never overflows.
+/// timers give no bound): no timer is zero, so a caller waiting until the deadline never spins, and none is past an hour, so an `Instant` plus a timer never overflows.
 const fn timer_in_range(raw: Duration) -> bool {
     raw.as_nanos() >= TIMER_MIN.as_nanos() && raw.as_nanos() <= TIMER_MAX.as_nanos()
 }
@@ -37,24 +36,24 @@ pub struct IdleInterval(Duration);
 /// How long a missing sequence number is waited for before a Retransmit Request asks for
 /// it (M2-124 section 7.2.3 suggests about 10 ms).
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct ReorderWait(Duration);
 
 /// How long a peer is silent before a Ping is sent.
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct PingInterval(Duration);
 
 /// How long a peer is silent before the Session is ended with a Bye for timeout.
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct LivenessTimeout(Duration);
@@ -62,8 +61,8 @@ pub struct LivenessTimeout(Duration);
 /// The delay between the repeats of an Invitation, Session Reset or Bye (M2-124 section
 /// 6.2 recommends 300 ms to 2 s).
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct RepeatInterval(Duration);
@@ -71,8 +70,8 @@ pub struct RepeatInterval(Duration);
 /// How long a repeated command is repeated before the endpoint gives up and ends the
 /// Session with a Bye.
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct CommandTimeout(Duration);
@@ -80,8 +79,8 @@ pub struct CommandTimeout(Duration);
 /// How long a Client waits for an Invitation Reply: Accepted after the Host said it was
 /// Pending, and how long a Host holds a challenge or a confirmation open.
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct PendingTimeout(Duration);
@@ -90,24 +89,25 @@ pub struct PendingTimeout(Duration);
 /// each doubling from the [`IdleInterval`] (M2-124 section 7.2.1 leaves the stop to the
 /// Sender).
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct IdleStop(Duration);
 
-/// How long a Host waits to answer the first failed authentication; the next waits twice
-/// as long, and on (M2-124 section 6.7 suggests starting at 100 ms).
+/// How long a Host waits before answering the first failed authentication; each later failure
+/// waits twice as long as the one before (M2-124 section 6.7 suggests starting at 100 ms).
 ///
-/// A timer of 1 ms to 1 h, a type of its own so that two timers of different roles cannot be
-/// swapped.
+/// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
+/// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct AuthDelay(Duration);
 
-/// Forward error correction (M2-124 section 7.2.2), an optional mechanism: each
-/// new command follows this many earlier ones. A Session without it holds
-/// `None` where a `Fec` goes.
+/// The number of earlier UMP Data Commands that each new one repeats, for forward error
+/// correction (M2-124 section 7.2.2). A lost datagram can then be rebuilt from the next one.
+///
+/// Pass `None` for [`SessionConfig::fec`] to turn this off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Fec(NonZeroU8);
 
@@ -125,10 +125,11 @@ impl Fec {
     }
 }
 
-/// Serving Retransmit Requests (M2-124 section 7.2.3), an optional mechanism:
-/// the last this many sent UMP Data Commands are kept to be sent again. A
-/// Session that does not implement it holds `None` where a `Retransmit` goes,
-/// and answers a request with a NAK.
+/// How many sent UMP Data Commands are kept so they can be sent again when the peer asks for
+/// them (M2-124 section 7.2.3).
+///
+/// Pass `None` for [`SessionConfig::retransmit`] to turn this off; a request from the peer is
+/// then answered with a NAK.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Retransmit(NonZeroUsize);
 
@@ -146,9 +147,10 @@ impl Retransmit {
     }
 }
 
-/// Asking for missing commands with Retransmit Requests: a gap is asked for up
-/// to this many times. A Session that never asks holds `None` where a
-/// `Requests` goes, and gives a gap up as lost.
+/// The most times a Retransmit Request is sent for one missing UMP Data Command before it is
+/// given up as lost.
+///
+/// Pass `None` for [`SessionConfig::requests`] to never ask; a gap is then given up at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Requests(NonZeroU8);
 
@@ -166,12 +168,12 @@ impl Requests {
     }
 }
 
-/// How a Session sends, repeats, probes and recovers.
+/// The timers and limits of a Session.
 ///
-/// Every figure is the application's to choose: M2-124 states bounds for a few
-/// (the first Zero Length UMP Data Command within 300 ms, a repeat delay of 300
-/// ms to 2 s, two forward error correction repeats, a Retransmit Request after a
-/// delay of about 10 ms) and none for the rest, so this crate has no default.
+/// M2-124 gives a value for only a few of them (the first Zero Length UMP Data Command within
+/// 300 ms, a repeat delay of 300 ms to 2 s, two forward error correction repeats, a Retransmit
+/// Request after a delay of about 10 ms), so there is no `Default`: choose the values that
+/// suit your network.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SessionConfig {
     pub(crate) fec: Option<Fec>,
@@ -202,9 +204,9 @@ pub struct AuthThrottle {
 }
 
 impl AuthThrottle {
-    /// Ends the Invitation at the `max_failures`th failed authentication, and
-    /// answers the first failure after `first_delay`, the next after twice that
-    /// and on.
+    /// Creates a throttle that waits `first_delay` before answering the first failed attempt,
+    /// twice that for the second, and so on, and refuses the Invitation after `max_failures`
+    /// failed attempts.
     #[must_use]
     pub const fn new(max_failures: NonZeroU8, first_delay: AuthDelay) -> Self {
         Self {
@@ -240,7 +242,9 @@ impl SessionConfig {
         self.requests.map_or(0, |requests| requests.get().get())
     }
 
-    /// A Session that sends, repeats, probes and recovers as these choices say.
+    /// Creates a configuration from every setting. Each timer is its own type
+    /// ([`ReorderWait`], [`PingInterval`] and the rest), so two cannot be swapped; each is also
+    /// set by the method of the same name.
     ///
     /// `repeat_interval` is the delay between the repeats of an Invitation,
     /// Session Reset or Bye (M2-124 section 6.2 recommends 300 ms to 2 s),
@@ -255,9 +259,7 @@ impl SessionConfig {
     /// ahead of the expected one a command may be and still wait for the
     /// commands between; past it the gap is given up at once. `outstanding_pings`
     /// is how many Pings may be unanswered before the oldest is forgotten, so a
-    /// late Ping Reply to a forgotten one is not matched. Each timer is its own
-    /// type ([`ReorderWait`], [`PingInterval`] and the rest), so two cannot be
-    /// swapped; each value is also a setter of the same type, which replaces it.
+    /// late Ping Reply to a forgotten one is not matched.
     #[must_use]
     pub const fn new(
         fec: Option<Fec>,

@@ -23,9 +23,8 @@ pub(crate) type NakText = AdvisoryText<1016>;
 /// A user name for an Invitation with User Authentication: 1 to 988 bytes, the
 /// payload that is left beside the 32-byte digest.
 ///
-/// It is held exactly as given and never NFC-normalised: the digest hashes the
-/// peer's bytes, so a normalised name would hash differently from the one the
-/// peer sent.
+/// The name is not changed in any way (it is not Unicode-normalised), because the digest is
+/// calculated over the exact bytes.
 pub type Username = BoundedText<1, 988>;
 
 /// The message of a Bye or a NAK (M2-124 Tables 24 and 26): up to `MAX` bytes of

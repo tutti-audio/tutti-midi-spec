@@ -26,12 +26,26 @@ pub struct EndpointIdentity {
 }
 
 impl EndpointIdentity {
-    /// The identity of an Endpoint called `name` whose Product Instance Id is
+    /// Creates the identity of an Endpoint called `name` whose Product Instance Id is
     /// `instance_id`.
     ///
     /// # Errors
     ///
     /// [`IdentityError`] naming the one that is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
+    /// use tutti_network_midi::EndpointIdentity;
+    ///
+    /// let identity = EndpointIdentity::new(
+    ///     EndpointName::new("Laptop").unwrap(),
+    ///     ProductInstanceId::new("CLIENT-1").unwrap(),
+    /// )
+    /// .unwrap();
+    /// assert_eq!(identity.name().as_str(), "Laptop");
+    /// ```
     pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Result<Self, IdentityError> {
         if name.is_empty() {
             return Err(IdentityError::EmptyName);

@@ -10,6 +10,15 @@ use crate::{AuthMethods, Username};
 ///
 /// A Client that holds none cannot answer one, and advertises no
 /// authentication method in its Invitation.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::{AuthMethods, Credentials};
+///
+/// let credentials = Credentials::none().secret("1234");
+/// assert_eq!(credentials.methods(), AuthMethods::SHARED_SECRET);
+/// ```
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Credentials {
     pub(crate) secret: Option<String>,
@@ -17,20 +26,20 @@ pub struct Credentials {
 }
 
 impl Credentials {
-    /// No secrets.
+    /// Creates credentials that hold no secret.
     #[must_use]
     pub fn none() -> Self {
         Self::default()
     }
 
-    /// Adds a shared secret, such as a 4-digit code.
+    /// Sets the shared secret, such as a 4-digit code, used to answer a challenge.
     #[must_use]
     pub fn secret(mut self, secret: impl Into<String>) -> Self {
         self.secret = Some(secret.into());
         self
     }
 
-    /// Adds a user name and its password.
+    /// Sets the user name and password used to answer a user authentication challenge.
     #[must_use]
     pub fn user(mut self, username: Username, password: impl Into<String>) -> Self {
         self.user = Some((username, password.into()));
@@ -62,13 +71,15 @@ impl fmt::Debug for Credentials {
     }
 }
 
-/// How a Host decides whether an Invitation becomes a Session.
+/// How a Host decides whether an Invitation becomes a Session: it accepts every one, asks you, or
+/// checks a password.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Admission {
     /// Every Invitation is accepted.
     Open,
-    /// The application decides for each Invitation: the Host answers Pending
-    /// and reports an [`Event::Confirm`](crate::Event::Confirm).
+    /// The application decides for each Invitation: the Host tells the Client to wait and
+    /// reports an [`Event::Confirm`](crate::Event::Confirm). Answer with
+    /// [`Host::accept`](crate::Host::accept) or [`Host::decline`](crate::Host::decline).
     Confirm,
     /// A Client must answer a challenge with this shared secret.
     SharedSecret(Arc<str>),
