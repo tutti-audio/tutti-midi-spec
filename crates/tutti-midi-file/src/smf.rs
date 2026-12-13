@@ -29,15 +29,17 @@
 //!
 //! A chunk that runs past the end of the file, fewer track chunks than the
 //! header declares, or a track that ends mid-event is a
-//! [`SmfReadError::Parse`](crate::SmfReadError::Parse) whose cause is one of the
+//! [`SmfReadError::Parse`] whose cause is one of the
 //! [`SmfParseError`] cut-off variants, with the track
 //! and byte offset it was found at. A write the fields cannot hold is
-//! [`TracksError::TooLarge`](crate::TracksError::TooLarge), refused when the
+//! [`TracksError::TooLarge`], refused when the
 //! file is built.
 
 mod check;
 mod defaults;
+mod error;
 mod event;
+mod fault;
 mod format;
 mod layout;
 mod lead;
@@ -54,7 +56,9 @@ mod timeline;
 mod to_clip;
 mod track;
 
+pub use error::{SmfReadError, TracksError};
 pub use event::{SmfEvent, SysEx};
+pub use fault::SmfParseError;
 pub use format::{OtherSmfFormat, SmfFormat};
 pub use layout::{Layout, LeadTrack, Pattern};
 pub use lead::{Lead, LeadRepair, ReadRepair};
@@ -114,8 +118,6 @@ use tutti_midi_derive::WireEnum;
 use tutti_music::SmpteFrameRate;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Unit;
-
-use crate::SmfParseError;
 
 /// A metrical division in ticks per quarter note, `1..=0x7FFF`: the
 /// header's division word has 15 bits for it, and its top bit says SMPTE

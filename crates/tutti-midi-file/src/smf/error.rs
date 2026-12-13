@@ -1,9 +1,35 @@
-//! What a track list can be refused for: [`TracksError`], and the order a
-//! builder holds ([`OutOfOrderError`]).
+//! What building or reading a Standard MIDI File refused: [`SmfReadError`]
+//! and [`TracksError`].
 
 use thiserror::Error;
 
-use crate::{Tick, TooLargeError};
+use crate::{SmfParseError, Tick, TooLargeError};
+
+/// Why a Standard MIDI File could not be read
+/// ([`StandardMidiFile::from_bytes`](crate::StandardMidiFile::from_bytes)).
+#[derive(Error, Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SmfReadError {
+    /// The bytes are not a well-formed SMF, or are cut off.
+    #[error("SMF{} at byte {offset}: {cause}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
+    Parse {
+        /// The track chunk (counted from 0, alien chunks not counted) the
+        /// event is in; `None` for the header and the chunk framing.
+        track: Option<usize>,
+        /// The byte offset in the file where the header, chunk or event that
+        /// was refused starts; for a file with fewer tracks than its header
+        /// declares, the length of the file.
+        offset: usize,
+        /// What was wrong.
+        cause: SmfParseError,
+    },
+
+    /// The decoded tracks are refused as the constructor refuses them: tempo
+    /// events that do not make a tempo map, or a file past the format's
+    /// length fields.
+    #[error(transparent)]
+    Tracks(#[from] TracksError),
+}
 
 /// Why the tracks cannot make a Standard MIDI File
 /// ([`StandardMidiFile::new`](crate::StandardMidiFile::new), and a read): each
@@ -90,14 +116,5 @@ pub enum TracksError {
     Tempo(#[from] tutti_tempo::TempoError),
 }
 
-/// An event pushed before the last one of a track, a header or a sequence
-/// ([`Track::push`](crate::Track::push), [`ClipSequence::push`](crate::ClipSequence::push)):
-/// events do not go back in time.
-#[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
-#[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
-pub struct OutOfOrderError {
-    /// The tick of the last event of the track.
-    pub last: Tick,
-    /// The earlier tick pushed.
-    pub at: Tick,
-}
+#[cfg(test)]
+mod tests;

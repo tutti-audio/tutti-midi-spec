@@ -23,12 +23,12 @@ use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::ordered::Ordered;
 use crate::smf::{Stated, meter_of, pair_notes, tempo_map_of};
-use crate::{
-    ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, OutOfOrderError, PairedNote,
-    RefusedTimeSignature, Tick, TooLargeError,
-};
+use crate::{OutOfOrderError, PairedNote, RefusedTimeSignature, Tick, TooLargeError};
 
+mod error;
 pub(crate) mod wire;
+
+pub use error::{ClipBuildError, ClipPart, ClipReadError, ClipRefusalError};
 pub use wire::ClipFileError;
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.

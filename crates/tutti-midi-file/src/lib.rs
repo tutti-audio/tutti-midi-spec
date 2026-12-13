@@ -241,28 +241,26 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod clip;
-mod config;
 mod error;
-mod fault;
 mod kind;
 mod midi_file;
 mod ordered;
 pub mod smf;
 
-pub use clip::{ClipFile, ClipFileError, ClipHeader, ClipSequence, ClipTimeline};
-pub use config::{OutOfOrderError, TracksError};
-pub use error::{
-    ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, ReadError, SmfReadError,
-    TooLargeError,
+pub use clip::{
+    ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipRefusalError,
+    ClipSequence, ClipTimeline,
 };
-pub use fault::SmfParseError;
+pub use error::{ReadError, TooLargeError};
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;
+pub use ordered::OutOfOrderError;
 pub use smf::{
     Altered, Clock, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack,
     LyricChange, MalformedMeta, Meta, Metrical, MicrosPerQuarter, Moved, OtherMetaKind,
     OtherSmfFormat, PairedNote, Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared,
-    SmfEvent, SmfFormat, SmfPart, SmfTimeline, Smpte, SmpteFractionalFrames, SmpteOffset,
+    SmfDivision, SmfEvent, SmfFormat, SmfFrameRate, SmfParseError, SmfPart, SmfReadError,
+    SmfTicksPerFrame, SmfTicksPerQuarter, SmfTimeline, Smpte, SmpteFractionalFrames, SmpteOffset,
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TimelineDrop, ToClipError, Track,
+    TracksError,
 };
-pub use smf::{SmfDivision, SmfFrameRate, SmfTicksPerFrame, SmfTicksPerQuarter};

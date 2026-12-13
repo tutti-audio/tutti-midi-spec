@@ -1,7 +1,9 @@
 //! [`Ordered`]: the run of `(Tick, event)` pairs every file part holds, in tick
 //! order, with the tick it ends at.
 
-use crate::{OutOfOrderError, Tick};
+use thiserror::Error;
+
+use crate::Tick;
 
 /// Events in tick order, each at an absolute [`Tick`], and where the run ends.
 /// The run is the body of a Standard MIDI File's track, of a Clip File's
@@ -109,4 +111,16 @@ impl<E> Ordered<E> {
             self.end = self.end.max(last);
         }
     }
+}
+
+/// An event pushed before the last one of a track, a header or a sequence
+/// ([`Track::push`](crate::Track::push), [`ClipSequence::push`](crate::ClipSequence::push)):
+/// events do not go back in time.
+#[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
+#[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
+pub struct OutOfOrderError {
+    /// The tick of the last event of the track.
+    pub last: Tick,
+    /// The earlier tick pushed.
+    pub at: Tick,
 }
