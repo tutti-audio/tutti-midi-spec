@@ -6,5 +6,5 @@ mod fuzz;
 mod midi;
 
 pub use collect::{Collected, collected};
-pub use fuzz::{Rng, ci_payload};
+pub use fuzz::{Rng, ci_payload, fixed_seed};
 pub use midi::{device_identity_one_byte_manufacturer, ms, note_off, note_on, payload};

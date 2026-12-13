@@ -14,3 +14,4 @@ workspace = true
 [dependencies]
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
+proptest = { workspace = true }
