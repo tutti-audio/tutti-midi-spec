@@ -133,15 +133,15 @@ fn a_clip_reads_at_absolute_ticks() {
         MidiFileKind::from_bytes(&encoded_clip(&file)),
         Some(MidiFileKind::Clip)
     );
-    assert_eq!(file.ticks_per_quarter(), DIVISION);
+    assert_eq!(file.dctpq(), DIVISION);
     let events = &file.sequence().events();
     assert_eq!(events.len(), 2, "structure is not an event");
     assert_eq!(events[0].0, Tick::new(0));
     assert_eq!(events[1].0, Tick::new(96));
     assert_eq!(events[0].1, on(60, 0xABCD));
-    assert_eq!(events[1].0.beats(file.ticks_per_quarter()), Beat::new(1.0));
+    assert_eq!(events[1].0.beats(file.dctpq()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
-    assert_eq!(file.end().beats(file.ticks_per_quarter()), Beat::new(2.0));
+    assert_eq!(file.end().beats(file.dctpq()), Beat::new(2.0));
     // And a clip's notes keep all 16 bits.
     let notes: Vec<_> = file.sequence().notes();
     assert_eq!(notes.len(), 1);

@@ -57,7 +57,7 @@ fn a_dctpq_is_1_to_65535_and_zero_is_refused() {
     for ticks in [1, u16::MAX] {
         parts[1] = dctpq(ticks);
         let file = read_clip(clip(&parts)).unwrap();
-        assert_eq!(file.ticks_per_quarter().get(), ticks);
+        assert_eq!(file.dctpq().get(), ticks);
     }
 }
 

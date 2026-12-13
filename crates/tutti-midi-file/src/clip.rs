@@ -466,7 +466,7 @@ impl Clip {
 
     /// The division: ticks per quarter note (the DCTPQ).
     #[must_use]
-    pub fn ticks_per_quarter(&self) -> TicksPerQuarterNote {
+    pub fn dctpq(&self) -> TicksPerQuarterNote {
         self.ticks_per_quarter
     }
 

@@ -434,7 +434,7 @@ fn the_division_and_the_end_carry_over() {
     )
     .unwrap();
     let clip = smf.to_clip().unwrap().clip;
-    assert_eq!(clip.ticks_per_quarter().get(), 96);
+    assert_eq!(clip.dctpq().get(), 96);
     assert_eq!(clip.end(), Tick::new(400));
     assert!(clip.header().messages().is_empty());
 }

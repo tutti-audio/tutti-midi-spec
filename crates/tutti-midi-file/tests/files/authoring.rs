@@ -581,3 +581,34 @@ fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
         Bpm::new(60.0).unwrap()
     );
 }
+
+/// `format()` is the value `Smf::new` takes: a file rebuilt from its own
+/// division and format is the file, in each of the three formats and for a
+/// format word above 2, which stays in `Format2`'s `undefined`.
+#[test]
+fn a_files_format_rebuilds_the_file() {
+    let built = [
+        common::format0(smf::Division::per_quarter(96), Track::new()).unwrap(),
+        common::format1(
+            smf::Division::per_quarter(96),
+            vec![Track::new(), Track::new()],
+        )
+        .unwrap(),
+        common::format2(
+            smf::Division::per_quarter(96),
+            vec![Track::new(), Track::new()],
+        )
+        .unwrap(),
+        read_bytes(build_smf(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
+    ];
+    for file in built {
+        let rebuilt = Smf::new(file.division(), file.format()).unwrap();
+        assert_eq!(rebuilt, file);
+        assert_eq!(encoded(&rebuilt), encoded(&file));
+    }
+    let undefined = read_bytes(build_smf(7, Division::Metrical(96), &[vec![]])).unwrap();
+    let Format::Format2 { undefined, .. } = undefined.format() else {
+        panic!("a format word above 2 is read as format 2");
+    };
+    assert_eq!(undefined.map(|word| word.get()), Some(7));
+}
