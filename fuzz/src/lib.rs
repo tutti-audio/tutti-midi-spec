@@ -5,7 +5,6 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 
 use tutti_network_midi::tutti_ump::Instant;
-use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
 use tutti_network_midi::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
 use tutti_network_midi::config::{
     AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout,
@@ -34,11 +33,7 @@ fn session_config() -> SessionConfig {
 }
 
 fn identity(name: &str, id: &str) -> EndpointIdentity {
-    EndpointIdentity::new(
-        EndpointName::new(name).unwrap(),
-        ProductInstanceId::new(id).unwrap(),
-    )
-    .unwrap()
+    EndpointIdentity::new(name, id).unwrap()
 }
 
 fn nonce() -> Result<CryptoNonce, CryptoNonceError> {

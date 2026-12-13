@@ -15,7 +15,6 @@ use crate::udp_payload::Commands;
 use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 use crate::{Client, Command, EndpointIdentity, Event, Host, HostConfig, SessionConfig, Transmit};
 use tutti_ump::Ump;
-use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
 /// The session figures the tests run under: two forward error correction
 /// repeats, a 256-command retransmit buffer, five Retransmit Requests per gap,
@@ -79,11 +78,7 @@ pub(crate) fn host_config_admitting(
 }
 
 pub(crate) fn identity(name: &str, id: &str) -> EndpointIdentity {
-    EndpointIdentity::new(
-        EndpointName::new(name).unwrap(),
-        ProductInstanceId::new(id).unwrap(),
-    )
-    .unwrap()
+    EndpointIdentity::new(name, id).unwrap()
 }
 
 pub(crate) fn host_addr() -> SocketAddr {

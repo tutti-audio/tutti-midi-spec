@@ -13,7 +13,6 @@ use crate::{
     UserAuthentication, bye, nak,
 };
 use std::num::{NonZeroU16, NonZeroUsize};
-use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
 use tutti_ump::Ump;
 use tutti_ump::reserved::MaybeReserved;
@@ -586,19 +585,53 @@ fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
         ParseError::Identity(IdentityError::EmptyProductInstanceId)
     );
     assert_eq!(
-        EndpointIdentity::new(
-            EndpointName::new("Laptop").unwrap(),
-            ProductInstanceId::new("").unwrap()
-        ),
+        EndpointIdentity::new("Laptop", ""),
         Err(IdentityError::EmptyProductInstanceId)
     );
     assert_eq!(
-        EndpointIdentity::new(
-            EndpointName::new("").unwrap(),
-            ProductInstanceId::new("CLIENT-1").unwrap()
-        ),
+        EndpointIdentity::new("", "CLIENT-1"),
         Err(IdentityError::EmptyEndpointName)
     );
+}
+
+/// An Endpoint Name holds at most 98 bytes (M2-104 section 7.1.4).
+/// Spec: m2-124/6.4#18
+#[test]
+fn an_endpoint_name_one_byte_over_its_limit_is_refused() {
+    assert!(EndpointIdentity::new(&"n".repeat(98), "id").is_ok());
+    let error = EndpointIdentity::new(&"n".repeat(99), "id").unwrap_err();
+    assert!(matches!(
+        error,
+        IdentityError::EndpointNameTooLong { max: 98, .. }
+    ));
+    assert!(std::error::Error::source(&error).is_some());
+}
+
+/// A Product Instance Id holds at most 42 bytes (M2-104 section 7.1.5).
+/// Spec: m2-124/6.4#18
+#[test]
+fn a_product_instance_id_one_byte_over_its_limit_is_refused() {
+    assert!(EndpointIdentity::new("name", &"i".repeat(42)).is_ok());
+    let error = EndpointIdentity::new("name", &"i".repeat(43)).unwrap_err();
+    assert!(matches!(
+        error,
+        IdentityError::ProductInstanceIdTooLong { max: 42, .. }
+    ));
+    assert!(std::error::Error::source(&error).is_some());
+}
+
+/// A NUL ends a name on the wire, and an Id is printable ASCII.
+/// Spec: m2-124/6.4#18
+#[test]
+fn an_identity_with_an_invalid_character_is_refused_naming_its_half() {
+    assert!(matches!(
+        EndpointIdentity::new("a\0b", "id"),
+        Err(IdentityError::InvalidEndpointName(_))
+    ));
+    assert!(matches!(
+        EndpointIdentity::new("name", "caf\u{e9}"),
+        Err(IdentityError::InvalidProductInstanceId(_))
+    ));
 }
 
 /// Spec: m2-124/5.3#1, m2-124/6.4#14

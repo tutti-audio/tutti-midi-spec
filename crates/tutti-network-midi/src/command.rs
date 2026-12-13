@@ -311,7 +311,7 @@ fn read_identity(
     let id = std::str::from_utf8(&id).map_err(ParseError::Utf8)?;
     let name = name.parse().map_err(ParseError::Name)?;
     let id = id.parse().map_err(ParseError::InstanceId)?;
-    Ok(EndpointIdentity::new(name, id)?)
+    Ok(EndpointIdentity::from_parts(name, id)?)
 }
 
 /// The advisory text of a Bye or a NAK. The text is for the user and changes

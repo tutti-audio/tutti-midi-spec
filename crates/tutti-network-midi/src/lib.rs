@@ -15,7 +15,6 @@
 //! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
 //! use tutti_ump::{Instant, Ump};
-//! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_network_midi::authentication::{
 //!     Admission, Credentials, CryptoNonce, CryptoNonceError,
 //! };
@@ -53,8 +52,7 @@
 //! }
 //!
 //! let identity = |name: &str, id: &str| {
-//!     EndpointIdentity::new(EndpointName::new(name).unwrap(), ProductInstanceId::new(id).unwrap())
-//!         .unwrap()
+//!     EndpointIdentity::new(name, id).unwrap()
 //! };
 //! let (host_addr, client_addr): (SocketAddr, SocketAddr) =
 //!     ("127.0.0.1:5673".parse().unwrap(), "127.0.0.1:50000".parse().unwrap());
