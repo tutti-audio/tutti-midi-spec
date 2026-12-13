@@ -1145,7 +1145,6 @@ dependencies = [
  "thiserror",
  "tutti-midi-ci",
  "tutti-midi-derive",
- "tutti-midi-mpe",
  "tutti-midi-profiles",
  "tutti-midi-set",
  "tutti-midi-sysex",

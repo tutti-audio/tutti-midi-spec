@@ -9,8 +9,8 @@ use tutti_ump::flex::{ChordType, SharpsFlats};
 use tutti_ump::mds::{MixedDataChunkSize, MixedDataChunkUmps};
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::{
-    CiVersion, ControllerNumber, DeltaClockstamp, ManufacturerId, MidiChannel, MidiGroup,
-    NoteNumber, TicksPerQuarterNote, U4, U7, U14, U28,
+    BendCents, CiVersion, ControllerNumber, DeltaClockstamp, ManufacturerId, MidiChannel,
+    MidiGroup, NoteNumber, TicksPerQuarterNote, U4, U7, U14, U28,
 };
 use tutti_units::OutOfRange;
 
@@ -175,4 +175,17 @@ fn serde_refuses_what_new_refuses() {
             .get(),
         0xA109
     );
+}
+
+/// **The cents of a bend range are `0..=99`** (M2-104 section 7.4.7.1): the type holds exactly
+/// that range.
+/// Spec: m2-104/7.4.7.1#1
+#[test]
+fn bend_cents_keep_the_range_contract() {
+    check_range_contract(&RangeContract {
+        new: BendCents::new,
+        get: BendCents::get,
+        valid: &[0, 50, 99],
+        invalid: &[100, 127, 255],
+    });
 }

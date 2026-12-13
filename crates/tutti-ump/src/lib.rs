@@ -167,10 +167,10 @@ pub use tutti_units;
 
 pub use address::{Address, MidiChannel, MidiGroup};
 pub use field::{
-    Attribute, BendValue, BoundedText, BoundedTextError, CiVersion, ControlValue, ControllerNumber,
-    Field, Form, JrTicks, ManufacturerBytesError, ManufacturerId, MonoChannels, NoteNumber,
-    NoteNumberError, NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch, Protocol,
-    RegisteredData, Reserved, Rpn, U4, U7, U14, U21, U28,
+    Attribute, BendCents, BendValue, BoundedText, BoundedTextError, CiVersion, ControlValue,
+    ControllerNumber, Field, Form, JrTicks, ManufacturerBytesError, ManufacturerId, MonoChannels,
+    NoteNumber, NoteNumberError, NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch,
+    PitchBendSensitivity, Protocol, RegisteredData, Reserved, Rpn, U4, U7, U14, U21, U28,
 };
 pub use lanes::{LaneCountError, Step};
 pub use message::{

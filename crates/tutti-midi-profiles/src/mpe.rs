@@ -2,7 +2,7 @@
 //! [`ZoneSet`], with the Profile's Specific Data value ([`MpeFeatures`]) and the
 //! expression controllers it names ([`MpeExpression`]).
 //!
-//! The MPE 1.1 zone layout, the Configuration Message and the bend ranges are
+//! The MPE 1.1 zone layout and the Configuration Message are
 //! `tutti-midi-mpe`'s.
 
 mod channels;

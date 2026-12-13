@@ -2,8 +2,8 @@
 //! above it, and the zones of one Group.
 
 use tutti_midi_ci::ProfileId;
-use tutti_midi_mpe::PitchBendSensitivity;
-use tutti_ump::{BendValue, MidiChannel, U7};
+
+use tutti_ump::{BendValue, MidiChannel, PitchBendSensitivity, U7};
 use tutti_units::Semitones;
 
 use crate::profile::level_one;
