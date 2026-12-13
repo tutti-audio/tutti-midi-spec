@@ -11,13 +11,13 @@ fn a_reply_after_settling_is_ignored() {
     c.elapsed(at(t0, 1000));
     c.elapsed(at(t0, 2000));
     c.elapsed(at(t0, 3000));
-    let before = learned(&c).clone();
     let mut peer = device();
     for r in answers(&mut peer, first) {
-        assert_eq!(c.heard(msg(r), at(t0, 3100)), None);
+        assert_eq!(c.receives(msg(r), at(t0, 3100)), None);
     }
-    assert_eq!(learned(&c).clone(), before);
-    assert_eq!(c.ending(), Some(Ending::Midi1Fallback));
+    assert_eq!(c.heard().info(), None);
+    assert_eq!(c.heard().configuration(), None);
+    assert_eq!(c.ending(), Some(Ending::Unanswered));
 }
 
 // §7.1.6.1 step 3: the Protocol and JR Timestamps in use are what the last
@@ -32,18 +32,18 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
     let (end, _) = run(&mut c, &mut peer, first, t0);
     assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
     assert_eq!(
-        learned(&c).configuration().protocol,
+        c.heard().configuration().unwrap().protocol,
         Field::Value(Protocol::Midi1)
     );
     assert_eq!(
-        c.heard(notification(Protocol::Midi2, true, false), t0),
+        c.receives(notification(Protocol::Midi2, true, false), t0),
         Some(Action::Changed)
     );
-    let active = learned(&c).configuration();
+    let active = c.heard().configuration().unwrap();
     assert_eq!(active.protocol, Field::Value(Protocol::Midi2));
     assert!(active.rx_jr && !active.tx_jr);
     assert_eq!(
-        c.heard(notification(Protocol::Midi2, true, false), t0),
+        c.receives(notification(Protocol::Midi2, true, false), t0),
         None
     );
 }
@@ -53,10 +53,10 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
 fn ended_with_blocks(t0: Duration, n: u8, is_static: bool) -> Initiator {
     let mut c = in_blocks_declaring(t0, n, is_static);
     for i in 0..n {
-        c.heard(info_of(i), t0);
+        c.receives(info_of(i), t0);
     }
     for i in 0..n {
-        c.heard(block_name_packet(i, Form::Complete, b"old"), t0);
+        c.receives(block_name_packet(i, Form::Complete, b"old"), t0);
     }
     assert_eq!(c.ending(), Some(Ending::Negotiated));
     c
@@ -77,13 +77,13 @@ fn info_moved(n: u8, first_group: u8) -> Message {
 fn static_function_blocks_ignore_a_later_info_and_name() {
     let t0 = Duration::ZERO;
     let mut c = ended_with_blocks(t0, 2, true);
-    let before = learned(&c).clone();
-    assert_eq!(c.heard(info_moved(1, 9), at(t0, 50)), None);
+    let before = learned(&c);
+    assert_eq!(c.receives(info_moved(1, 9), at(t0, 50)), None);
     assert_eq!(
-        c.heard(block_name_packet(1, Form::Complete, b"new"), at(t0, 50)),
+        c.receives(block_name_packet(1, Form::Complete, b"new"), at(t0, 50)),
         None
     );
-    assert_eq!(learned(&c).clone(), before);
+    assert_eq!(learned(&c), before);
 }
 
 // §7.1.8 and §7.1.9: an Endpoint that has not declared its blocks static sends
@@ -93,17 +93,22 @@ fn static_function_blocks_ignore_a_later_info_and_name() {
 fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
     let t0 = Duration::ZERO;
     let mut c = ended_with_blocks(t0, 2, false);
-    assert_eq!(c.heard(info_moved(1, 9), at(t0, 50)), Some(Action::Changed));
-    let moved = learned(&c).block(id(1)).unwrap();
+    assert_eq!(
+        c.receives(info_moved(1, 9), at(t0, 50)),
+        Some(Action::Changed)
+    );
+    let endpoint = learned(&c);
+    let moved = endpoint.block(id(1)).unwrap();
     assert_eq!(moved.groups().first().get(), 9);
     // The Info carries no name: the one held stays.
     assert_eq!(moved.name().as_str(), "old");
     // The same Info again changes nothing.
-    assert_eq!(c.heard(info_moved(1, 9), at(t0, 60)), None);
+    assert_eq!(c.receives(info_moved(1, 9), at(t0, 60)), None);
     assert_eq!(
-        c.heard(block_name_packet(1, Form::Complete, b"new"), at(t0, 70)),
+        c.receives(block_name_packet(1, Form::Complete, b"new"), at(t0, 70)),
         Some(Action::Changed)
     );
-    assert_eq!(learned(&c).block(id(1)).unwrap().name().as_str(), "new");
-    assert_eq!(learned(&c).block(id(0)).unwrap().groups().first().get(), 0);
+    let endpoint = learned(&c);
+    assert_eq!(endpoint.block(id(1)).unwrap().name().as_str(), "new");
+    assert_eq!(endpoint.block(id(0)).unwrap().groups().first().get(), 0);
 }

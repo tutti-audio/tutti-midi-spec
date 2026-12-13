@@ -2,10 +2,11 @@
 
 use super::*;
 
-// No reply at all: sent again at each STEP_TIMEOUT, three attempts in all, then a
-// MIDI 1.0 device with its one inferred block. Time is passed as values.
+// No reply at all: sent again at each step timeout, three attempts in all, then the peer has
+// not answered. Nothing is made up for it: the initiator heard nothing. Time is passed as
+// values.
 #[test]
-fn a_silent_peer_ends_as_midi1_after_the_retries() {
+fn a_silent_peer_ends_unanswered_after_the_retries() {
     let t0 = Duration::ZERO;
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
@@ -17,22 +18,11 @@ fn a_silent_peer_ends_as_midi1_after_the_retries() {
     assert_eq!(c.elapsed(at(t0, 2999)), None);
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Midi1Fallback))
+        Some(Action::Ended(Ending::Unanswered))
     );
-    assert_eq!(c.ending(), Some(Ending::Midi1Fallback));
-
-    let e = learned(&c);
-    assert_eq!(e.configuration().protocol, Field::Value(Protocol::Midi1));
-    assert!(!e.configuration().rx_jr && !e.configuration().tx_jr);
-    assert_eq!(
-        e.capabilities(),
-        discovery::Capabilities::new(discovery::Protocols::Midi1)
-    );
-    assert_eq!(e.blocks().len(), 1);
-    assert_eq!(
-        e.block(id(0)).unwrap().midi1(),
-        Some(function_block::Midi1Bandwidth::Unrestricted)
-    );
+    assert_eq!(c.ending(), Some(Ending::Unanswered));
+    assert_eq!(c.heard().info(), None);
+    assert_eq!(c.heard().configuration(), None);
     assert_eq!(c.elapsed(at(t0, 9000)), None);
 }
 
@@ -51,37 +41,35 @@ fn a_retry_that_is_answered_goes_on() {
     assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
 }
 
-// A peer that told us something but never its Stream Configuration is not one
-// we know the protocol of: MIDI 1.0, keeping what it did say.
+// A peer that told us something but never its Stream Configuration has not answered the
+// step: the initiator ends unanswered, and reports what the peer did say and no
+// configuration.
 #[test]
-fn a_peer_that_never_notifies_its_configuration_is_midi1() {
+fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
     let t0 = Duration::ZERO;
     let (mut c, _) = begin(t0);
     let mut peer = device();
     let replies = ask(&mut peer, discovery_asking(true, false));
     for r in replies {
-        assert_eq!(c.heard(msg(r), t0), None);
+        assert_eq!(c.receives(msg(r), t0), None);
     }
     c.elapsed(at(t0, 1000));
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Midi1Fallback))
+        Some(Action::Ended(Ending::Unanswered))
     );
+    assert_eq!(c.heard().configuration(), None);
     assert_eq!(
-        learned(&c).configuration().protocol,
-        Field::Value(Protocol::Midi1)
-    );
-    assert_eq!(
-        learned(&c).name().unwrap().as_str(),
+        c.heard().name().unwrap().as_str(),
         "A long endpoint name of 40 characters!"
     );
 }
 
-// A Request nobody answers is also a MIDI 1.0 device, though the peer's
-// capabilities say MIDI 2.0.
+// A Request nobody answers ends unanswered, though the peer's capabilities say MIDI 2.0: they
+// stay as the peer declared them.
 #[test]
-fn an_unanswered_request_falls_back_to_midi1() {
+fn an_unanswered_request_ends_unanswered() {
     let t0 = Duration::ZERO;
     let mut c = requested(t0);
     assert_eq!(
@@ -91,18 +79,37 @@ fn an_unanswered_request_falls_back_to_midi1() {
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Midi1Fallback))
+        Some(Action::Ended(Ending::Unanswered))
     );
+    let info = c.heard().info().unwrap();
+    assert_eq!(info.protocols, Some(discovery::Protocols::Both));
     assert_eq!(
-        learned(&c).configuration().protocol,
+        c.heard().configuration().unwrap().protocol,
         Field::Value(Protocol::Midi1)
     );
-    assert!(
-        learned(&c)
-            .capabilities()
-            .protocols()
-            .contains(Protocol::Midi2)
+}
+
+// M2-104 §7.1.2: an Endpoint Info that declares neither Protocol leaves nothing to request.
+// The initiator ends with that case named, and reports the Info as received.
+#[test]
+fn an_endpoint_info_with_no_protocol_ends_with_no_protocol() {
+    let t0 = Duration::ZERO;
+    let (mut c, _) = begin(t0);
+    let info = stream(Stream::EndpointInfo(stream::EndpointInfo {
+        version: UmpVersion::V1_1,
+        static_function_blocks: false,
+        function_blocks: function_block::Count::new(0).unwrap().into(),
+        protocols: None,
+        rx_jr: false,
+        tx_jr: false,
+    }));
+    assert_eq!(c.receives(info, t0), None);
+    assert_eq!(
+        c.receives(notification(Protocol::Midi1, false, false), t0),
+        Some(Action::Ended(Ending::NoProtocol))
     );
+    assert_eq!(c.heard().info().unwrap().protocols, None);
+    assert_eq!(c.deadline(), None);
 }
 
 // M2-104 gives no timeout, number of sends or grace: the caller's `Timing` is what the
@@ -124,6 +131,6 @@ fn the_waits_are_the_callers_figures() {
     ));
     assert_eq!(
         c.elapsed(Duration::from_secs(4)),
-        Some(Action::Ended(Ending::Midi1Fallback))
+        Some(Action::Ended(Ending::Unanswered))
     );
 }

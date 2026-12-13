@@ -166,7 +166,7 @@ fn a_peer_already_configured_is_not_asked() {
 fn a_notification_of_another_protocol_is_reported_as_it_is() {
     let t0 = Duration::ZERO;
     let mut c = requested(t0);
-    let a = c.heard(notification(Protocol::Midi1, false, true), at(t0, 5));
+    let a = c.receives(notification(Protocol::Midi1, false, true), at(t0, 5));
     assert_eq!(a, Some(Action::Ended(Ending::Negotiated)));
     assert_eq!(
         learned(&c).configuration(),
@@ -178,14 +178,16 @@ fn a_notification_of_another_protocol_is_reported_as_it_is() {
     );
 }
 
+// A reserved Protocol in a Notification (§7.1.6.3 reserves every value but 1 and 2) is reported as
+// received: the initiator does not read it as another Protocol.
 #[test]
-fn a_reserved_protocol_in_a_notification_is_midi1() {
+fn a_reserved_protocol_in_a_notification_is_reported_as_received() {
     let t0 = Duration::ZERO;
     let mut c = requested(t0);
-    c.heard(notification(Field::from_raw(9), true, true), t0);
+    c.receives(notification(Field::from_raw(9), true, true), t0);
     assert_eq!(
-        learned(&c).configuration().protocol,
-        Field::Value(Protocol::Midi1)
+        c.heard().configuration().unwrap().protocol,
+        Field::from_raw(9)
     );
 }
 
@@ -195,9 +197,9 @@ fn a_reserved_protocol_in_a_notification_is_midi1() {
 fn another_message_does_not_answer_the_request() {
     let t0 = Duration::ZERO;
     let mut c = requested(t0);
-    assert_eq!(c.heard(stream(Stream::StartOfClip), t0), None);
+    assert_eq!(c.receives(stream(Stream::StartOfClip), t0), None);
     assert_eq!(
-        c.heard(Message::Utility(tutti_ump::utility::Utility::Noop), t0),
+        c.receives(Message::Utility(tutti_ump::utility::Utility::Noop), t0),
         None
     );
     assert_eq!(c.ending(), None);

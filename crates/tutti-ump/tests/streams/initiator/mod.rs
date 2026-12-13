@@ -147,9 +147,13 @@ fn stream(s: Stream) -> Message {
     Message::Stream(s)
 }
 
-/// The Endpoint a discovery that has ended learned.
-fn learned(discovery: &Initiator) -> &discovery::Endpoint {
-    discovery.endpoint().expect("the discovery ended")
+/// The Endpoint the strict reader builds from what the peer declared, for a declaration that
+/// holds together.
+fn learned(discovery: &Initiator) -> discovery::Endpoint {
+    discovery
+        .heard()
+        .endpoint()
+        .expect("the peer declared a whole Endpoint")
 }
 
 /// A new discovery and the Endpoint Discovery it says to send.
@@ -173,12 +177,12 @@ fn only(mut out: Vec<Action>) -> Action {
 
 /// The one action a discovery takes on a call, or `None` when it takes none.
 trait Drive {
-    fn heard(&mut self, message: Message, now: Duration) -> Option<Action>;
+    fn receives(&mut self, message: Message, now: Duration) -> Option<Action>;
     fn elapsed(&mut self, now: Duration) -> Option<Action>;
 }
 
 impl Drive for Initiator {
-    fn heard(&mut self, message: Message, now: Duration) -> Option<Action> {
+    fn receives(&mut self, message: Message, now: Duration) -> Option<Action> {
         let mut out = Vec::new();
         self.on_message(message, now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
@@ -213,7 +217,7 @@ fn run(
     loop {
         let mut next = None;
         for reply in answers(peer, packet) {
-            match connection.heard(msg(reply), now) {
+            match connection.receives(msg(reply), now) {
                 Some(Action::Send(p)) => {
                     sent.push(p);
                     next = Some(p);
@@ -267,7 +271,10 @@ fn requested(t0: Duration) -> Initiator {
         .build()
         .unwrap();
     let replies = ask(&mut peer, discovery_asking(false, true));
-    let actions: Vec<Option<Action>> = replies.into_iter().map(|r| c.heard(msg(r), t0)).collect();
+    let actions: Vec<Option<Action>> = replies
+        .into_iter()
+        .map(|r| c.receives(msg(r), t0))
+        .collect();
     assert_eq!(
         actions[1],
         Some(Action::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
@@ -289,7 +296,7 @@ fn in_blocks_declaring(t0: Duration, n: u8, is_static: bool) -> Initiator {
         tx_jr: false,
     };
     let (mut c, _) = begin_wanted(wanted, t0);
-    c.heard(
+    c.receives(
         stream(Stream::EndpointInfo(tutti_ump::stream::EndpointInfo {
             version: UmpVersion::V1_1,
             static_function_blocks: is_static,
@@ -300,7 +307,7 @@ fn in_blocks_declaring(t0: Duration, n: u8, is_static: bool) -> Initiator {
         })),
         t0,
     );
-    let a = c.heard(notification(Protocol::Midi1, false, false), t0);
+    let a = c.receives(notification(Protocol::Midi1, false, false), t0);
     assert_eq!(a, Some(Action::Send(Ump::masked([0xF010_FF03, 0, 0, 0]))));
     c
 }
@@ -327,15 +334,6 @@ fn block_name_packet(n: u8, form: Form, text: &[u8]) -> Message {
         form,
         bytes,
     }))
-}
-
-/// Block 0 of the Endpoint a connection learned when the peer, declaring `n` blocks, sent
-/// `info` for it and then its (empty) name.
-fn read_block(mut c: Initiator, t0: Duration, info: Message) -> function_block::Block {
-    c.heard(info, t0);
-    let ended = c.heard(block_name_packet(0, Form::Complete, b""), t0);
-    assert_eq!(ended, Some(Action::Ended(Ending::Negotiated)));
-    *learned(&c).block(id(0)).unwrap()
 }
 
 fn name_packet(form: Form, text: &[u8]) -> Message {

@@ -15,14 +15,18 @@
 //!    wanted, narrowed to what the Endpoint supports, send a Stream
 //!    Configuration Request and wait for the Notification, which is then the
 //!    truth (§7.1.6.1 step 3: the Receiver may refuse any part).
-//! 3. **Function Blocks Discovery** (step 4): ask for every block's Info and Name. The
-//!    [`Endpoint`] is built when the steps end, since its Function Block count is fixed
-//!    when it is built (§7.1.2).
+//! 3. **Function Blocks Discovery** (step 4): ask for every block's Info and Name.
+//!
+//! The initiator reports what the peer declared and nothing it infers: [`Initiator::heard`]
+//! is the [`Reader`] of the replies, as received (a reserved Protocol stays reserved, a
+//! block that never came stays absent), and [`Reader::endpoint`] builds the strict
+//! [`Endpoint`](super::Endpoint) from it when the declaration holds together. What to make
+//! of one that does not is the caller's.
 //!
 //! The spec gives no timeout, number of sends or wait for names, so [`Timing`] takes them. A
 //! step that gets no answer within [`Timing::step`] is sent again, up to
 //! [`Timing::attempts`] times in all. Then Endpoint Discovery and Select Protocol give up
-//! and the peer is a MIDI 1.0 device ([`Ending::Midi1Fallback`]); Function Blocks
+//! and the peer has not answered ([`Ending::Unanswered`]); Function Blocks
 //! Discovery is complete with the blocks that arrived. Once every block's Info is in,
 //! the Names have [`Timing::name_grace`] to follow, since a block with no name sends
 //! none (a conforming peer answers one Name per block, an empty one included, §7.1.9).
@@ -37,11 +41,7 @@ use crate::retry::Schedule;
 use crate::stream::{self, BlockFilter, BlockSelect, DiscoveryFilter, Stream, UmpVersion};
 use crate::{Message, Ump, function_block};
 
-use super::{Endpoint, Reader};
-
-mod peer;
-
-use peer::{declared_capabilities, midi1_fallback, peer_endpoint, settle_protocol};
+use super::{Capabilities, Reader};
 
 /// The figures M2-104 does not give for the initiator's waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,15 +86,17 @@ impl Timing {
 /// How an Endpoint Discovery ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
-    /// The steps ran: the Endpoint's active configuration is what its last
-    /// Stream Configuration Notification reported, whether or not that is what
-    /// was wanted. The Function Blocks are those that were reported, and a block
-    /// that was not or could not be read is an inactive placeholder.
+    /// The steps ran. [`Initiator::heard`] holds what the peer declared and its last Stream
+    /// Configuration Notification, whether or not that is what was wanted; a Function Block
+    /// whose Info or Name never arrived is absent from it.
     Negotiated,
-    /// A step went unanswered: the peer is treated as a MIDI 1.0 device,
-    /// whatever it had said (MIDI 1.0 Protocol, no JR Timestamps, and the one
-    /// inferred Function Block).
-    Midi1Fallback,
+    /// A step went unanswered after every send: nothing more than what [`Initiator::heard`]
+    /// holds is known of the peer.
+    Unanswered,
+    /// The peer's Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol
+    /// (M2-104 §7.1.2 gives such an Endpoint none to be in), so there is no Protocol to
+    /// request. The Endpoint Info is in [`Initiator::heard`].
+    NoProtocol,
 }
 
 /// What the driver does next.
@@ -102,13 +104,12 @@ pub enum Ending {
 pub enum Action {
     /// Send this packet to the peer.
     Send(Ump),
-    /// The discovery is over; read [`Initiator::endpoint`].
+    /// The discovery is over; read [`Initiator::heard`].
     Ended(Ending),
-    /// After a [`Negotiated`](Ending::Negotiated) ending, the peer told
-    /// something that changes what [`Initiator::endpoint`] holds: a Stream
-    /// Configuration Notification that moves the Protocol or JR Timestamps in
-    /// use, or (when the Endpoint did not declare its Function Blocks static)
-    /// a Function Block Info or Name that differs from what is held.
+    /// After a [`Negotiated`](Ending::Negotiated) ending, the peer told something that
+    /// changes what [`Initiator::heard`] holds: a Stream Configuration Notification that
+    /// differs from the last, or (when the Endpoint did not declare its Function Blocks
+    /// static) a Function Block Info or Name that differs from what is held.
     Changed,
 }
 
@@ -130,9 +131,8 @@ enum Phase {
 /// The initiating side of one UMP Endpoint.
 ///
 /// Named for the side of Endpoint Discovery (M2-104 §7.1.1) that asks, as
-/// [`Endpoint::respond`] is the side that answers. Its end result is a described
-/// [`Endpoint`]: the Stream Configuration exchange of step 3 is part of that discovery,
-/// not a process of its own that leaves anything else behind.
+/// [`Endpoint::respond`](super::Endpoint::respond) is the side that answers. The Stream
+/// Configuration exchange of step 3 is part of that discovery.
 #[derive(Clone, Debug)]
 pub struct Initiator {
     wanted: stream::Configuration,
@@ -140,9 +140,6 @@ pub struct Initiator {
     retry: Schedule,
     timing: Timing,
     reader: Reader,
-    /// The configuration in use as the peer last said, or as [`adopt`](Self::adopt) took it.
-    active: stream::Configuration,
-    endpoint: Option<Endpoint>,
 }
 
 impl Initiator {
@@ -164,18 +161,17 @@ impl Initiator {
             retry: Schedule::first(now, timing.step, timing.attempts),
             timing,
             reader: Reader::new(),
-            active: stream::Configuration::MIDI1,
-            endpoint: None,
         };
         out.extend([Action::Send(connection.packet_for_step())]);
         connection
     }
 
-    /// The Endpoint the discovery learned: `None` until it [ends](Self::ending), since an
-    /// Endpoint's Function Block count is fixed when it is built.
+    /// What the peer declared, as received: the Endpoint Info, Device Identity, names, the
+    /// last Stream Configuration Notification and the Function Block Infos and Names that
+    /// arrived. Nothing is inferred or repaired.
     #[must_use]
-    pub const fn endpoint(&self) -> Option<&Endpoint> {
-        self.endpoint.as_ref()
+    pub const fn heard(&self) -> &Reader {
+        &self.reader
     }
 
     /// What the peer sent that the discovery refused or lost: a name that lost a packet, an
@@ -206,33 +202,17 @@ impl Initiator {
         }
     }
 
-    /// Takes `active` as the Protocol and JR Timestamps in use, for a
-    /// configuration changed by the peer's own Stream Configuration Request
-    /// that the owner granted: the peer's Notification that follows reads as
-    /// no change. After a [`Midi1Fallback`](Ending::Midi1Fallback)
-    /// ending the peer is a MIDI 1.0 device and the Endpoint stays so.
-    pub fn adopt(&mut self, active: stream::Configuration) {
-        self.active = active;
-        if self.ending() == Some(Ending::Negotiated) {
-            self.endpoint = peer_endpoint(&self.reader, self.active);
-        }
-    }
-
     /// Folds one message from the peer into `out`. One that is not a UMP Stream message,
     /// and one the step does not wait for, are ignored.
     ///
-    /// After a [`Negotiated`](Ending::Negotiated) ending the peer may still
-    /// change what it said, and the connection follows it, answering
-    /// [`Action::Changed`]: a Stream Configuration Notification is the
-    /// Protocol and JR Timestamps in use whenever it comes (§7.1.6.1 step 3),
-    /// but a Function Block Info or Name is read only when the Endpoint did
-    /// not declare its Function Blocks static (§6.1.1: a static Endpoint's
-    /// blocks never change after discovery, and §7.1.8 and §7.1.9 send
-    /// change Notifications only from an Endpoint that has not declared that).
-    /// A Function Block outside the count Endpoint Info declared is never read,
-    /// and the count never changes (§7.1.2). After a
-    /// [`Midi1Fallback`](Ending::Midi1Fallback) ending everything is
-    /// ignored: the peer is a MIDI 1.0 device.
+    /// After a [`Negotiated`](Ending::Negotiated) ending the peer may still change what it
+    /// said, and the initiator follows it, answering [`Action::Changed`]: a Stream
+    /// Configuration Notification is the Protocol and JR Timestamps in use whenever it comes
+    /// (§7.1.6.1 step 3), but a Function Block Info or Name is read only when the Endpoint
+    /// did not declare its Function Blocks static (§6.1.1: a static Endpoint's blocks never
+    /// change after discovery, and §7.1.8 and §7.1.9 send change Notifications only from an
+    /// Endpoint that has not declared that). A Function Block outside the count Endpoint Info
+    /// declared is never read (§7.1.2). After any other ending everything is ignored.
     pub fn on_message(&mut self, message: Message, now: Duration, out: &mut impl Extend<Action>) {
         out.extend(self.hear(message, now));
     }
@@ -243,11 +223,12 @@ impl Initiator {
         };
         match self.phase {
             Phase::Done(Ending::Negotiated) => self.follow(stream),
-            Phase::Done(Ending::Midi1Fallback) => None,
+            Phase::Done(Ending::Unanswered | Ending::NoProtocol) => None,
             Phase::Discover => self.discover(stream, now),
             Phase::Request(_) => match stream {
                 Stream::StreamConfigurationNotification(config) => {
-                    self.hear_configuration(config);
+                    self.reader
+                        .push(Stream::StreamConfigurationNotification(config));
                     self.start_blocks(now)
                 }
                 _ => None,
@@ -281,15 +262,8 @@ impl Initiator {
         }
         Some(match self.phase {
             Phase::Infos => self.end(Ending::Negotiated),
-            _ => self.end(Ending::Midi1Fallback),
+            _ => self.end(Ending::Unanswered),
         })
-    }
-
-    /// Reads a Stream Configuration Notification: it is the configuration in use.
-    fn hear_configuration(&mut self, config: stream::Configuration) {
-        self.active = settle_protocol(config);
-        self.reader
-            .push(Stream::StreamConfigurationNotification(config));
     }
 
     fn discover(&mut self, stream: Stream, now: Duration) -> Option<Action> {
@@ -297,19 +271,22 @@ impl Initiator {
             Stream::EndpointInfo(_)
             | Stream::DeviceIdentity(_)
             | Stream::EndpointName(_)
-            | Stream::ProductInstanceId(_) => {
+            | Stream::ProductInstanceId(_)
+            | Stream::StreamConfigurationNotification(_) => {
                 self.reader.push(stream);
             }
-            Stream::StreamConfigurationNotification(config) => self.hear_configuration(config),
             _ => {}
         }
         // An Endpoint Info with a reserved count is refused by the reader, so it is never
         // heard and the step ends as a silent peer's does.
-        let (Some(info), Some(_)) = (self.reader.info(), self.reader.configuration()) else {
+        let (Some(info), Some(active)) = (self.reader.info(), self.reader.configuration()) else {
             return None;
         };
-        let wanted = self.wanted.within(declared_capabilities(info));
-        if wanted == self.active {
+        let Some(capabilities) = Capabilities::declared(info) else {
+            return Some(self.end(Ending::NoProtocol));
+        };
+        let wanted = self.wanted.within(capabilities);
+        if wanted == active {
             return self.start_blocks(now);
         }
         self.phase = Phase::Request(wanted);
@@ -326,10 +303,11 @@ impl Initiator {
 
     fn blocks(&mut self, stream: Stream, now: Duration) -> Option<Action> {
         match stream {
-            Stream::FunctionBlockInfo(_) | Stream::FunctionBlockName(_) => {
+            Stream::FunctionBlockInfo(_)
+            | Stream::FunctionBlockName(_)
+            | Stream::StreamConfigurationNotification(_) => {
                 self.reader.push(stream);
             }
-            Stream::StreamConfigurationNotification(config) => self.hear_configuration(config),
             _ => {}
         }
         if !self
@@ -353,23 +331,27 @@ impl Initiator {
 
     /// A message after a negotiated ending (see [`on_message`](Self::on_message)).
     fn follow(&mut self, stream: Stream) -> Option<Action> {
+        let before = self.reader.clone();
         match stream {
-            Stream::StreamConfigurationNotification(config) => {
-                self.hear_configuration(config);
+            Stream::StreamConfigurationNotification(_) => {
+                self.reader.push(stream);
+                (self.reader.configuration() != before.configuration()).then_some(Action::Changed)
             }
             Stream::FunctionBlockInfo(_) | Stream::FunctionBlockName(_)
-                if !self.endpoint.as_ref().is_some_and(Endpoint::static_blocks) =>
+                if !self
+                    .reader
+                    .info()
+                    .is_some_and(|info| info.static_function_blocks) =>
             {
                 self.reader.push(stream);
+                let changed = self.declared().any(|id| {
+                    self.reader.block_info(id) != before.block_info(id)
+                        || self.reader.block_name(id) != before.block_name(id)
+                });
+                changed.then_some(Action::Changed)
             }
-            _ => return None,
+            _ => None,
         }
-        let next = peer_endpoint(&self.reader, self.active);
-        if next == self.endpoint {
-            return None;
-        }
-        self.endpoint = next;
-        Some(Action::Changed)
     }
 
     /// The numbers of the Function Blocks the Endpoint Info declared.
@@ -383,10 +365,6 @@ impl Initiator {
     }
 
     fn end(&mut self, ending: Ending) -> Action {
-        self.endpoint = match ending {
-            Ending::Negotiated => peer_endpoint(&self.reader, self.active),
-            Ending::Midi1Fallback => Some(midi1_fallback(&self.reader)),
-        };
         self.phase = Phase::Done(ending);
         Action::Ended(ending)
     }
