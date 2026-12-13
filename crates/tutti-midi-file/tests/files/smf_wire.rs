@@ -107,7 +107,7 @@ fn a_five_byte_quantity_is_refused() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: smf::ParseError::VariableLengthQuantity
+            error: smf::ParseError::VariableLengthQuantity
         })
     ));
     // And one cut off mid-quantity.
@@ -157,7 +157,7 @@ fn a_meta_event_cancels_running_status() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 31,
-            cause: smf::ParseError::NoRunningStatus
+            error: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -178,7 +178,7 @@ fn a_sysex_cancels_running_status() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 32,
-            cause: smf::ParseError::NoRunningStatus
+            error: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -192,7 +192,7 @@ fn a_first_event_needs_a_status() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: smf::ParseError::NoRunningStatus
+            error: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -218,7 +218,7 @@ fn system_statuses_are_refused() {
                 Err(smf::ReadError::Parse {
                     track: Some(0),
                     offset: 22,
-                    cause: smf::ParseError::SystemStatus
+                    error: smf::ParseError::SystemStatus
                 })
             ),
             "{status:#x}"
@@ -234,7 +234,7 @@ fn a_high_data_byte_is_malformed() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: smf::ParseError::ChannelData
+            error: smf::ParseError::ChannelData
         })
     ));
 }
@@ -265,7 +265,7 @@ fn more_tracks_than_declared_is_malformed() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 26,
-            cause: smf::ParseError::ExtraTracks
+            error: smf::ParseError::ExtraTracks
         })
     ));
     assert!(read_bytes(&two).is_ok());
@@ -364,7 +364,7 @@ fn an_end_of_track_that_is_not_last_is_refused() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: smf::ParseError::EndOfTrackNotLast
+            error: smf::ParseError::EndOfTrackNotLast
         })
     ));
 }
@@ -547,7 +547,7 @@ fn a_second_header_chunk_is_refused_where_it_starts() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: smf::ParseError::SecondHeader
+            error: smf::ParseError::SecondHeader
         })
     ));
 }
@@ -562,7 +562,7 @@ fn a_header_shorter_than_six_bytes_is_refused() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: smf::ParseError::ShortHeader
+            error: smf::ParseError::ShortHeader
         })
     ));
 }
@@ -577,7 +577,7 @@ fn a_format_0_header_with_two_tracks_is_refused_at_the_header() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: smf::ParseError::FormatZeroTracks
+            error: smf::ParseError::FormatZeroTracks
         })
     ));
 }

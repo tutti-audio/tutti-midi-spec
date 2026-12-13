@@ -328,7 +328,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestWrong
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -633,7 +633,7 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::UserNotFound
+        failure: AuthFailure::UserNotFound
     }));
 }
 
@@ -691,7 +691,7 @@ fn a_wrong_password_is_told_the_digest_is_wrong() {
     sim.advance(ms(150));
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestWrong
     }));
 }
 

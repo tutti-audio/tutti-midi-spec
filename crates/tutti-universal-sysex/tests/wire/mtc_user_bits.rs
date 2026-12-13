@@ -110,7 +110,7 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
             parse(&bytes),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                cause: Malformation::Field,
+                malformation: Malformation::Field,
             },
             "u{}",
             at - 4
@@ -122,14 +122,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         parse(&flags),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     let mut long = good.to_vec();
@@ -138,14 +138,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         parse(&long),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::TrailingBytes,
+            malformation: Malformation::TrailingBytes,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Truncated,
+            malformation: Malformation::Truncated,
         }
     );
 }

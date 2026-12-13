@@ -138,7 +138,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         Clip::from_bytes(b"SMF2CLI"),
         Err(clip::ReadError::Parse {
             word: 0,
-            cause: clip::ParseError::BadMagic,
+            error: clip::ParseError::BadMagic,
         })
     );
     // And the Standard MIDI File's reader names what it did not find: its header
@@ -148,14 +148,14 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: smf::ParseError::MissingHeader,
+            error: smf::ParseError::MissingHeader,
         })
     );
     assert_eq!(
         Clip::from_bytes(b"MThd\0\0\0\x06\0\0\0\x01\0\x60"),
         Err(clip::ReadError::Parse {
             word: 0,
-            cause: clip::ParseError::BadMagic,
+            error: clip::ParseError::BadMagic,
         })
     );
     let mut odd = good.clone();
@@ -165,7 +165,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         // The word the stray byte starts.
         Err(clip::ReadError::Parse {
             word,
-            cause: clip::ParseError::Unaligned,
+            error: clip::ParseError::Unaligned,
         }) if word == (good.len() - 8) / 4
     ));
     // End of Clip is a 128-bit message: cut it to one word.
@@ -175,7 +175,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         // The one word of the cut packet is past the whole packets.
         Err(clip::ReadError::Parse {
             word,
-            cause: clip::ParseError::MessageCutOff,
+            error: clip::ParseError::MessageCutOff,
         }) if word == (cut.len() - 8) / 4 - 1
     ));
 }

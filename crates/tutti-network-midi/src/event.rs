@@ -108,7 +108,7 @@ pub enum Event {
         /// The peer's address.
         peer: SocketAddr,
         /// Why.
-        cause: AuthFailure,
+        failure: AuthFailure,
     },
     /// The peer refused a command with a NAK.
     Nak {

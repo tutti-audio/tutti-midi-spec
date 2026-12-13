@@ -12,7 +12,7 @@ use crate::{Tick, TooLargeError};
 #[non_exhaustive]
 pub enum ReadError {
     /// The bytes are not a well-formed SMF, or are cut off.
-    #[error("SMF{} at byte {offset}: {cause}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
+    #[error("SMF{} at byte {offset}: {error}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
     Parse {
         /// The track chunk (counted from 0, alien chunks not counted) the
         /// event is in; `None` for the header and the chunk framing.
@@ -22,7 +22,7 @@ pub enum ReadError {
         /// declares, the length of the file.
         offset: usize,
         /// What was wrong.
-        cause: ParseError,
+        error: ParseError,
     },
 
     /// The decoded tracks are refused as the constructor refuses them: tempo

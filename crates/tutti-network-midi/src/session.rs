@@ -547,10 +547,10 @@ impl<R: Role> Core<R> {
         }
     }
 
-    fn authentication_failed(&mut self, now: Instant, cause: AuthFailure) {
+    fn authentication_failed(&mut self, now: Instant, failure: AuthFailure) {
         self.events.push(Event::AuthenticationFailed {
             peer: self.peer,
-            cause,
+            failure,
         });
         self.close(now, ByeReason::InvitationCanceled);
     }

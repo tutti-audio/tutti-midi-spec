@@ -85,7 +85,7 @@ fn a_division_word_with_its_top_bit_clear_is_ticks_per_quarter() {
 /// Spec: smf/header-chunk#15
 #[test]
 fn a_division_with_a_foreign_frame_rate_or_no_resolution_is_refused() {
-    for (fps, ticks_per_frame, cause) in [
+    for (fps, ticks_per_frame, error) in [
         (-23, 40, smf::ParseError::InvalidFrameRate),
         (-26, 40, smf::ParseError::InvalidFrameRate),
         (-28, 40, smf::ParseError::InvalidFrameRate),
@@ -100,7 +100,7 @@ fn a_division_with_a_foreign_frame_rate_or_no_resolution_is_refused() {
         assert!(
             matches!(
                 read_bytes(&bytes),
-                Err(smf::ReadError::Parse { track: None, offset: 0, cause: c }) if c == cause
+                Err(smf::ReadError::Parse { track: None, offset: 0, error: c }) if c == error
             ),
             "{fps} x {ticks_per_frame}"
         );

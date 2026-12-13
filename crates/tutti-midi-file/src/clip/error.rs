@@ -12,7 +12,7 @@ use crate::{Tick, TooLargeError};
 #[non_exhaustive]
 pub enum ReadError {
     /// The bytes are not a well-formed Clip File, or are cut off.
-    #[error("clip file at word {word}: {cause}")]
+    #[error("clip file at word {word}: {error}")]
     Parse {
         /// The index of the 32-bit word (after the magic) where the rule that
         /// refused began to match: the Delta Clockstamps before a message
@@ -20,7 +20,7 @@ pub enum ReadError {
         /// at the word the input had reached.
         word: usize,
         /// The rule broken.
-        cause: ParseError,
+        error: ParseError,
     },
 
     /// The decoded messages are refused as the constructor refuses them: tempo

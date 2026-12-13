@@ -287,14 +287,14 @@ fn reserved_and_undefined_codes_are_unrecognized() {
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
 }
@@ -462,7 +462,7 @@ fn the_general_and_sound_commands_carry_their_data() {
         parse(&framed_message(0x1B, &[])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     // SET is 4 or 9 data bytes.
@@ -470,7 +470,7 @@ fn the_general_and_sound_commands_carry_their_data() {
         parse(&framed_message(0x06, &[0, 4, 0x7F, 1, 0x61])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Truncated,
+            malformation: Malformation::Truncated,
         }
     );
 }
@@ -555,7 +555,7 @@ fn the_standard_time_has_flags_subframes_and_status() {
             parse(&bad),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                cause: Malformation::Field,
+                malformation: Malformation::Field,
             },
             "{bad:02X?}"
         );
@@ -698,14 +698,14 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
         parse(&framed_message(0x20, &[0x00, 0x00, 7, 0, 0, 0, 0, 0])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&framed_message(0x26, &[0x00, 0x00, 0x10, 0x40, 7, 0, 0])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::TrailingBytes,
+            malformation: Malformation::TrailingBytes,
         }
     );
 }
@@ -894,7 +894,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
         parse(&go),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
     // A STANDBY of 114 bytes of cue is 129 bytes, malformed as read.
@@ -910,7 +910,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
         parse(&standby),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            cause: Malformation::Field,
+            malformation: Malformation::Field,
         }
     );
 }

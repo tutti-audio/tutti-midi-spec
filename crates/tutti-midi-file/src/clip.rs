@@ -443,7 +443,7 @@ impl Clip {
         let Some(body) = bytes.strip_prefix(&wire::CLIP_FILE_MAGIC) else {
             return Err(ReadError::Parse {
                 word: 0,
-                cause: ParseError::BadMagic,
+                error: ParseError::BadMagic,
             });
         };
         let parsed = wire::parse(body)?;

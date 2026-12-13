@@ -539,10 +539,10 @@ fn absolute(timed: &[Timed]) -> Vec<(Tick, Ump)> {
         .collect()
 }
 
-/// The refusal of `cause`, found `at` packets into `packets`.
-fn refusal(packets: &[Packet], at: usize, cause: ParseError) -> ReadError {
+/// The refusal of `error`, found `at` packets into `packets`.
+fn refusal(packets: &[Packet], at: usize, error: ParseError) -> ReadError {
     let word = packets[..at].iter().map(|p| p.ump.words().len()).sum();
-    ReadError::Parse { word, cause }
+    ReadError::Parse { word, error }
 }
 
 /// Parses a Clip File's `body`, the bytes after its magic.
@@ -555,7 +555,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
         let word = body.len() / 4;
         return Err(ReadError::Parse {
             word,
-            cause: ParseError::Unaligned,
+            error: ParseError::Unaligned,
         });
     };
     // `packets` ends at a truncated packet without saying so: the words
@@ -566,19 +566,19 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
 
     let mut input = &packets[..];
     let clip = clip.parse_next(&mut input).map_err(|e| {
-        let (cause, remaining) = error_of(&e, torn);
+        let (error, remaining) = error_of(&e, torn);
         // A cut-off packet stands past the last whole one.
-        let at = if cause == ParseError::MessageCutOff {
+        let at = if error == ParseError::MessageCutOff {
             packets.len()
         } else {
             packets.len() - remaining
         };
-        refusal(&packets, at, cause)
+        refusal(&packets, at, error)
     })?;
     if torn {
         return Err(ReadError::Parse {
             word: taken,
-            cause: ParseError::TrailingData,
+            error: ParseError::TrailingData,
         });
     }
 

@@ -103,7 +103,7 @@ fn valid() -> Vec<Ump> {
 /// first word is the word the error names, and the rule broken.
 fn clip_error(parts: &[Ump]) -> (usize, clip::ParseError) {
     match read_clip(clip(parts)) {
-        Err(clip::ReadError::Parse { word, cause }) => {
+        Err(clip::ReadError::Parse { word, error }) => {
             let mut at = 0;
             let packet = parts
                 .iter()
@@ -115,7 +115,7 @@ fn clip_error(parts: &[Ump]) -> (usize, clip::ParseError) {
                 // A word past the last packet is the end of the stream.
                 .or((at == word).then_some(parts.len()))
                 .unwrap_or_else(|| panic!("word {word} is inside a packet"));
-            (packet, cause)
+            (packet, error)
         }
         other => panic!("expected a clip error, got {other:?}"),
     }

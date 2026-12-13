@@ -113,7 +113,7 @@ fn division(input: &mut &[u8]) -> Res<Division> {
     let word = be_u16.parse_next(input)?;
     match Division::from_word(word) {
         Ok(division) => Ok(division),
-        Err(cause) => refuse(cause).parse_next(input),
+        Err(error) => refuse(error).parse_next(input),
     }
 }
 
@@ -582,7 +582,7 @@ fn refused(track: Option<usize>, offset: usize, faults: &[ParseError]) -> ReadEr
     ReadError::Parse {
         track,
         offset,
-        cause: faults.first().copied().unwrap_or(ParseError::EventCutOff),
+        error: faults.first().copied().unwrap_or(ParseError::EventCutOff),
     }
 }
 
@@ -596,10 +596,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let declared = usize::from(header.tracks);
     // Fewer than declared is a cut file; more, or a format 0 with other
     // than one, disagrees with its own header.
-    let smf_error = |offset, cause| ReadError::Parse {
+    let smf_error = |offset, error| ReadError::Parse {
         track: None,
         offset,
-        cause,
+        error,
     };
     if chunks.len() < declared {
         return Err(smf_error(bytes.len(), ParseError::TracksCutOff));
