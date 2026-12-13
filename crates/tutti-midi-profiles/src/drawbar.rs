@@ -16,8 +16,9 @@ use tutti_units::Unit;
 use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
-use crate::ProfileLevel;
+use crate::data::Bitmap;
 use crate::profile::standard;
+use crate::{DataError, ProfileLevel};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
@@ -353,32 +354,35 @@ impl OrganFeatures {
     /// The Inquiry Target of the Optional Features Details message (§4.2.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
+    /// `D0` to `D4`; `D5` to `D7` are reserved.
+    const DEFINED: u64 = 0b1_1111;
+
     /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
     #[must_use]
-    pub const fn to_data(self) -> [u8; 1] {
-        [self.soft_pedal as u8
-            | (self.vibrato_chorus as u8) << 1
-            | (self.percussion as u8) << 2
-            | (self.key_click as u8) << 3
-            | (self.crosstalk as u8) << 4]
+    pub fn to_data(self) -> [u8; 1] {
+        Bitmap::of_flags([
+            self.soft_pedal,
+            self.vibrato_chorus,
+            self.percussion,
+            self.key_click,
+            self.crosstalk,
+        ])
+        .to_bytes()
     }
 
-    /// Reads the Inquiry Target Data, or `None` for anything but one byte
-    /// with the reserved bits clear.
-    #[must_use]
-    pub const fn from_data(data: &[u8]) -> Option<Self> {
-        let [byte] = *data else {
-            return None;
-        };
-        if byte > 0b1_1111 {
-            return None;
-        }
-        Some(Self {
-            soft_pedal: byte & 1 == 1,
-            vibrato_chorus: byte >> 1 & 1 == 1,
-            percussion: byte >> 2 & 1 == 1,
-            key_click: byte >> 3 & 1 == 1,
-            crosstalk: byte >> 4 & 1 == 1,
+    /// Reads the Inquiry Target Data.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError`] for anything but one byte with the reserved bits clear.
+    pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
+        let bitmap = Bitmap::read::<1>(data, Self::DEFINED)?;
+        Ok(Self {
+            soft_pedal: bitmap.flag(0),
+            vibrato_chorus: bitmap.flag(1),
+            percussion: bitmap.flag(2),
+            key_click: bitmap.flag(3),
+            crosstalk: bitmap.flag(4),
         })
     }
 }

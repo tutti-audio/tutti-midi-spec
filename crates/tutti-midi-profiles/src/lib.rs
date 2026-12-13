@@ -22,6 +22,7 @@
 
 mod articulation;
 mod curve;
+mod data;
 mod default_cc;
 mod drawbar;
 mod drum_map;
@@ -43,14 +44,14 @@ pub use articulation::{
     VariationCount,
 };
 pub use curve::{send_level, volume_gain};
+pub use data::DataError;
 pub use default_cc::{CcFunction, CcPart, CcReset, CcValue, DefaultCcLevel, SuggestedCc};
 pub use drawbar::{
     Drawbar, DrawbarSetting, ORGAN_HIGHEST_NOTE, ORGAN_LOWEST_NOTE, ORGAN_REFERENCE_NOTE,
     OrganFeatures, OrganLevel, OrganOption, OrganValue, VibratoChorus,
 };
 pub use drum_map::{
-    BitmapPosition, DrumControl, DrumFeatures, DrumInstrument, DrumNoteMapLevel,
-    MutuallyExclusiveSet,
+    DrumControl, DrumFeatures, DrumInstrument, DrumNoteMapLevel, MutuallyExclusiveSet,
 };
 pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
 pub use mpe::{
@@ -60,6 +61,6 @@ pub use mpe::{
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
 pub use profile::{ProfileLevel, ProfileSpec};
-pub use profile_details::ProfileDetails;
+pub use profile_details::{ProfileDetails, ProfileDetailsError};
 pub use rotary::{RotaryControl, RotarySpeaker, RotaryValue};
 pub use two_state::{SwitchMeaning, TwoState};

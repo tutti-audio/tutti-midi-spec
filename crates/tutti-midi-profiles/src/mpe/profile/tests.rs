@@ -1,3 +1,5 @@
+use tutti_ump::U7;
+
 use super::*;
 
 /// M2-120 Table 8: the four bytes are a bitmap, a Pitch Bend enumeration and
@@ -6,7 +8,7 @@ use super::*;
 fn the_features_read_as_table_8_lays_them_out() {
     assert_eq!(
         MpeFeatures::from_data(&[0x01, 0x01, 0x02, 0x01]),
-        Some(MpeFeatures {
+        Ok(MpeFeatures {
             channel_response_notification: true,
             pitch_bend: PitchBendSupport::Supported,
             channel_pressure: ControllerSupport::Bipolar,
@@ -15,14 +17,14 @@ fn the_features_read_as_table_8_lays_them_out() {
     );
     assert_eq!(
         MpeFeatures::from_data(&[0x00, 0x00, 0x00, 0x00]),
-        Some(MpeFeatures {
+        Ok(MpeFeatures {
             channel_response_notification: false,
             pitch_bend: PitchBendSupport::Unsupported,
             channel_pressure: ControllerSupport::Unsupported,
             third_dimension: ControllerSupport::Unsupported,
         })
     );
-    assert_eq!(MpeFeatures::INQUIRY_TARGET, 0x01);
+    assert_eq!(MpeFeatures::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
 }
 
 /// A reserved bit of the bitmap, an undefined enumerator and a wrong length
@@ -30,21 +32,33 @@ fn the_features_read_as_table_8_lays_them_out() {
 /// writes back as it was read.
 #[test]
 fn the_features_refuse_what_table_8_does_not_define() {
+    for (data, bit) in [([0x02, 0, 0, 0], 0x02), ([0x40, 0, 0, 0], 0x40)] {
+        assert_eq!(
+            MpeFeatures::from_data(&data),
+            Err(DataError::ReservedBits { bits: bit }),
+            "reserved bit {bit:#x}"
+        );
+    }
     assert_eq!(
-        MpeFeatures::from_data(&[0x02, 0, 0, 0]),
-        None,
-        "reserved bit D1"
+        MpeFeatures::from_data(&[0x80, 0, 0, 0]),
+        Err(DataError::NotSevenBit { index: 0 })
     );
-    assert_eq!(
-        MpeFeatures::from_data(&[0x40, 0, 0, 0]),
-        None,
-        "reserved bit D6"
-    );
-    assert_eq!(MpeFeatures::from_data(&[0, 0x02, 0, 0]), None);
-    assert_eq!(MpeFeatures::from_data(&[0, 0, 0x03, 0]), None);
-    assert_eq!(MpeFeatures::from_data(&[0, 0, 0, 0x03]), None);
-    assert_eq!(MpeFeatures::from_data(&[0, 0, 0]), None);
-    assert_eq!(MpeFeatures::from_data(&[0, 0, 0, 0, 0]), None);
+    for (data, index, value) in [
+        ([0, 0x02, 0, 0], 1, 0x02),
+        ([0, 0, 0x03, 0], 2, 0x03),
+        ([0, 0, 0, 0x03], 3, 0x03),
+    ] {
+        assert_eq!(
+            MpeFeatures::from_data(&data),
+            Err(DataError::Undefined { index, value })
+        );
+    }
+    for (data, got) in [(&[0, 0, 0][..], 3), (&[0, 0, 0, 0, 0][..], 5)] {
+        assert_eq!(
+            MpeFeatures::from_data(data),
+            Err(DataError::Length { expected: 4, got })
+        );
+    }
     for flags in 0..=1u8 {
         for bend in 0..=1u8 {
             for pressure in 0..=2u8 {

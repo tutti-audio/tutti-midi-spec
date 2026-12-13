@@ -4,46 +4,39 @@
 //! The zone the Profile enables is a [`ProfileZone`](crate::ProfileZone), and a
 //! Group's zones together [`ProfileZones`](crate::ProfileZones).
 
+use tutti_midi_ci::InquiryTarget;
+use tutti_midi_derive::WireEnum;
+use tutti_ump::U7;
+
+use crate::DataError;
+use crate::data::Bitmap;
+
 /// What a receiver supports of one of the two controls MPE can send at higher
 /// resolution (M2-120 Table 8): Channel Pressure or the Third Dimension of
 /// Control.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ControllerSupport {
     /// The control is not used.
+    #[wire(0x00)]
     Unsupported,
     /// The Control Change form only: Channel Pressure, or Control Change 74.
+    #[wire(0x01)]
     ControlChange,
     /// The bipolar Registered Controller form (M2-120 section 4.8).
+    #[wire(0x02)]
     Bipolar,
 }
 
-impl ControllerSupport {
-    const fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0x00 => Some(Self::Unsupported),
-            0x01 => Some(Self::ControlChange),
-            0x02 => Some(Self::Bipolar),
-            _ => None,
-        }
-    }
-
-    const fn to_byte(self) -> u8 {
-        match self {
-            Self::Unsupported => 0x00,
-            Self::ControlChange => 0x01,
-            Self::Bipolar => 0x02,
-        }
-    }
-}
-
 /// What a receiver supports of Pitch Bend (M2-120 Table 8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PitchBendSupport {
     /// Pitch Bend is not used.
+    #[wire(0x00)]
     Unsupported,
     /// Pitch Bend is used.
+    #[wire(0x01)]
     Supported,
 }
 
@@ -83,36 +76,32 @@ impl MpeFeatures {
         third_dimension: ControllerSupport::ControlChange,
     };
 
-    /// The Inquiry Target of the Optional Features Details message.
-    pub const INQUIRY_TARGET: u8 = 0x01;
+    /// The Inquiry Target of the Optional Features Details message (M2-120 Table 8).
+    pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
-    /// Reads the Inquiry Target Data, or `None` for anything but four bytes
-    /// of defined values: a reserved bit in the bitmap or an undefined
-    /// enumerator is refused, not read as the nearest feature.
-    #[must_use]
-    pub const fn from_data(data: &[u8]) -> Option<Self> {
+    /// `D0` of byte 1, the Channel Response Type Notification; the others are reserved.
+    const FLAG_BITS: u64 = 0b1;
+
+    /// Reads the Inquiry Target Data.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError`] for anything but four bytes of defined values: a reserved bit in the
+    /// bitmap or an undefined enumerator is refused, not read as the nearest feature.
+    pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let [flags, pitch_bend, pressure, third] = *data else {
-            return None;
+            return Err(DataError::Length {
+                expected: 4,
+                got: data.len(),
+            });
         };
-        if flags > 0x01 {
-            return None;
-        }
-        let pitch_bend = match pitch_bend {
-            0x00 => PitchBendSupport::Unsupported,
-            0x01 => PitchBendSupport::Supported,
-            _ => return None,
-        };
-        let (Some(channel_pressure), Some(third_dimension)) = (
-            ControllerSupport::from_byte(pressure),
-            ControllerSupport::from_byte(third),
-        ) else {
-            return None;
-        };
-        Some(Self {
-            channel_response_notification: flags == 0x01,
-            pitch_bend,
-            channel_pressure,
-            third_dimension,
+        let flags = Bitmap::read::<1>(&[flags], Self::FLAG_BITS)?;
+        let undefined = |index, value| DataError::Undefined { index, value };
+        Ok(Self {
+            channel_response_notification: flags.flag(0),
+            pitch_bend: PitchBendSupport::new(pitch_bend).ok_or(undefined(1, pitch_bend))?,
+            channel_pressure: ControllerSupport::new(pressure).ok_or(undefined(2, pressure))?,
+            third_dimension: ControllerSupport::new(third).ok_or(undefined(3, third))?,
         })
     }
 }
@@ -120,14 +109,12 @@ impl MpeFeatures {
 impl From<MpeFeatures> for [u8; 4] {
     /// The four bytes of the Inquiry Target Data.
     fn from(features: MpeFeatures) -> Self {
+        let [flags] = Bitmap::of_flags([features.channel_response_notification]).to_bytes();
         [
-            u8::from(features.channel_response_notification),
-            match features.pitch_bend {
-                PitchBendSupport::Unsupported => 0x00,
-                PitchBendSupport::Supported => 0x01,
-            },
-            features.channel_pressure.to_byte(),
-            features.third_dimension.to_byte(),
+            flags,
+            features.pitch_bend.get(),
+            features.channel_pressure.get(),
+            features.third_dimension.get(),
         ]
     }
 }

@@ -105,14 +105,14 @@ fn each_instrument_matches_its_row_of_table_5() {
             Pan::new(f64::from(pan) / 100.0).expect("a table pan is within -1..=1"),
             "{name}"
         );
-        assert_eq!(
-            (
-                instrument.bitmap_position().byte(),
-                instrument.bitmap_position().bit()
-            ),
-            (byte, bit),
-            "{name}"
-        );
+        // The instrument alone sets the bit Table 5 gives it, counted from data byte 1.
+        let alone = DrumFeatures {
+            sounds: [instrument].into(),
+            ..Default::default()
+        };
+        let mut expected = [0; DrumFeatures::DATA_LEN];
+        expected[usize::from(byte) - 1] = 1 << bit;
+        assert_eq!(alone.to_data(), expected, "{name}");
     }
 }
 
@@ -146,17 +146,6 @@ fn the_mutually_exclusive_sets_are_the_seven_of_section_4_1() {
         let members: Vec<u8> = set.members().map(|i| i.note().get()).collect();
         assert_eq!(members, notes, "MES {number}");
     }
-}
-
-#[test]
-fn a_bitmap_position_is_a_bit_of_data_bytes_2_to_10() {
-    // Table 11: nine data bytes of seven bits.
-    check_range_contract(&RangeContract {
-        valid: &[0, 61, 62],
-        invalid: &[63, 255],
-        new: BitmapPosition::new,
-        get: BitmapPosition::get,
-    });
 }
 
 #[test]
@@ -260,27 +249,38 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
             .into_iter()
             .collect(),
     };
-    assert_eq!(DrumFeatures::from_data(&some.to_data()), Some(some));
+    assert_eq!(DrumFeatures::from_data(&some.to_data()), Ok(some));
     let base = some.to_data();
-    // Byte 1 D2 to D6, byte 10 D6: reserved.
-    for (at, bit) in [(0, 2), (0, 6), (9, 6)] {
+    // Byte 1 D2 to D6, byte 10 D6: reserved. The bits are numbered in the features byte, then
+    // in the nine sound bytes.
+    for (at, bit, bits) in [(0, 2, 1 << 2), (0, 6, 1 << 6), (9, 6, 1 << 62)] {
         let mut data = base;
         data[at] |= 1 << bit;
         assert_eq!(
             DrumFeatures::from_data(&data),
-            None,
+            Err(DataError::ReservedBits { bits }),
             "byte {} D{bit}",
             at + 1
         );
     }
     let mut high = base;
     high[3] |= 0x80;
-    assert_eq!(DrumFeatures::from_data(&high), None);
-    assert_eq!(DrumFeatures::from_data(&base[..9]), None);
     assert_eq!(
-        DrumFeatures::from_data(&[base.as_slice(), &[0]].concat()),
-        None
+        DrumFeatures::from_data(&high),
+        Err(DataError::NotSevenBit { index: 3 })
     );
+    for (data, got) in [
+        (base[..9].to_vec(), 9),
+        ([base.as_slice(), &[0]].concat(), 11),
+    ] {
+        assert_eq!(
+            DrumFeatures::from_data(&data),
+            Err(DataError::Length {
+                expected: DrumFeatures::DATA_LEN,
+                got
+            })
+        );
+    }
 }
 
 #[test]

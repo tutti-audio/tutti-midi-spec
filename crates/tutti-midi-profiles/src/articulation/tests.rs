@@ -152,7 +152,10 @@ fn a_reserved_feature_bit_is_refused() {
         let data = SevenBitData::<U14>::try_from(standard_bytes(bytes)).unwrap();
         assert_eq!(
             ArticulationDetails::try_from(&data),
-            Err(ArticulationDetailsError::ReservedFeatures(bits))
+            Err(DataError::ReservedBits {
+                bits: u64::from(bits)
+            }
+            .into())
         );
     }
 }
@@ -188,10 +191,11 @@ fn a_details_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     let short = SevenBitData::<U14>::try_from(vec![0; 129]).unwrap();
     assert_eq!(
         ArticulationDetails::try_from(&short),
-        Err(ArticulationDetailsError::Length {
+        Err(DataError::Length {
             expected: 130,
             got: 129
-        })
+        }
+        .into())
     );
     // Byte 2 + 16 + 3 is Subclass 3 of Classification 0x11.
     let mut bytes = standard_bytes([0, 0]);
@@ -233,10 +237,11 @@ fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
 fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     assert_eq!(
         CustomSounds::try_from(&SevenBitData::<U14>::try_from(vec![0; 130]).unwrap()),
-        Err(ArticulationDetailsError::Length {
+        Err(DataError::Length {
             expected: 96,
             got: 130
-        })
+        }
+        .into())
     );
     let mut bytes = vec![0u8; 96];
     bytes[40] = 100;

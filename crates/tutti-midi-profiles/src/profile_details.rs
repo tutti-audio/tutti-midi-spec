@@ -8,7 +8,8 @@
 use crate::{MpeFeatures, NoteArticulation, ProfileLevel, ProfileSpec, ProfileZone};
 
 use super::{
-    ArticulationDetails, CustomSounds, DrumFeatures, DrumNoteMapLevel, OrganFeatures, OrganLevel,
+    ArticulationDetails, ArticulationDetailsError, CustomSounds, DataError, DrumFeatures,
+    DrumNoteMapLevel, OrganFeatures, OrganLevel,
 };
 use tutti_midi_ci::{ChannelsDetail, InquiryTarget, ProfileId, SevenBitData};
 use tutti_ump::U14;
@@ -34,49 +35,67 @@ pub enum ProfileDetails {
     Mpe(MpeFeatures),
 }
 
+/// Why the data of a Profile Details reply is not typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum ProfileDetailsError {
+    /// The Inquiry Target of the Profile has no typed data here.
+    #[error("Inquiry Target {target:?} of Profile {profile:?} has no typed data")]
+    Untyped {
+        /// The Profile Id of the reply.
+        profile: ProfileId,
+        /// The Inquiry Target of the reply.
+        target: InquiryTarget,
+    },
+    /// The data is not what the Profile defines for the Inquiry Target.
+    #[error(transparent)]
+    Data(#[from] DataError),
+    /// The data is not what the Articulation Profile defines for the Inquiry Target.
+    #[error(transparent)]
+    Articulation(#[from] ArticulationDetailsError),
+}
+
 impl ProfileDetails {
-    /// The data of a reply to an inquiry for `target` of `profile`, typed, or
-    /// `None` when the pair names no typed data here or the data is not
-    /// well-formed for it.
+    /// The data of a reply to an inquiry for `target` of `profile`, typed.
     ///
     /// It covers the Registered Target `Number of MIDI Channels` of any Profile,
     /// the Drawbar Organ (M2-121), Default Drum Note Map (M2-125) and Note On
     /// Orchestral Articulation (M2-123) Profiles, and the MPE Profile's
     /// Optional Features (M2-120).
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileDetailsError::Untyped`] when the pair names no typed data here, and the
+    /// Profile's own error when the data is not well-formed for it.
     pub fn decode(
         data: &SevenBitData<U14>,
         profile: ProfileId,
         target: InquiryTarget,
-    ) -> Option<Self> {
+    ) -> Result<Self, ProfileDetailsError> {
         if target == InquiryTarget::NUMBER_OF_CHANNELS {
-            return data.as_channels().map(Self::Channels);
+            return data.as_channels().map(Self::Channels).ok_or_else(|| {
+                DataError::Length {
+                    expected: 4,
+                    got: data.as_bytes().len(),
+                }
+                .into()
+            });
         }
         let bytes = data.as_bytes();
         if OrganLevel::of_profile(profile).is_some() && target == OrganFeatures::INQUIRY_TARGET {
-            OrganFeatures::from_data(bytes).map(Self::Organ)
+            Ok(Self::Organ(OrganFeatures::from_data(bytes)?))
         } else if DrumNoteMapLevel::of_profile(profile).is_some()
             && target == DrumFeatures::INQUIRY_TARGET
         {
-            DrumFeatures::from_data(bytes).map(Self::Drum)
-        } else if profile == ProfileZone::PROFILE
-            && target.get().get() == MpeFeatures::INQUIRY_TARGET
-        {
-            MpeFeatures::from_data(bytes).map(Self::Mpe)
-        } else if profile == NoteArticulation::PROFILE {
-            if target == ArticulationDetails::TARGET {
-                ArticulationDetails::try_from(data)
-                    .ok()
-                    .map(Self::Articulation)
-            } else if target == CustomSounds::TARGET {
-                CustomSounds::try_from(data)
-                    .ok()
-                    .map(Self::ArticulationCustom)
-            } else {
-                None
-            }
+            Ok(Self::Drum(DrumFeatures::from_data(bytes)?))
+        } else if profile == ProfileZone::PROFILE && target == MpeFeatures::INQUIRY_TARGET {
+            Ok(Self::Mpe(MpeFeatures::from_data(bytes)?))
+        } else if profile == NoteArticulation::PROFILE && target == ArticulationDetails::TARGET {
+            Ok(Self::Articulation(ArticulationDetails::try_from(data)?))
+        } else if profile == NoteArticulation::PROFILE && target == CustomSounds::TARGET {
+            Ok(Self::ArticulationCustom(CustomSounds::try_from(data)?))
         } else {
-            None
+            Err(ProfileDetailsError::Untyped { profile, target })
         }
     }
 }

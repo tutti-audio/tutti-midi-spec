@@ -15,8 +15,9 @@ use tutti_ump::sysex::first_non_seven_bit;
 use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, RegisteredPerNoteController, U7};
 use tutti_units::{Pan, Unit};
 
-use crate::ProfileLevel;
+use crate::data::Bitmap;
 use crate::profile::standard;
+use crate::{DataError, ProfileLevel};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-125 §3.1, Table 4, the
@@ -211,39 +212,6 @@ impl DrumInstrument {
     pub fn recommended_pan(self) -> Pan {
         Pan::clamped(f64::from(PANS[self.index()]) / 100.0)
     }
-
-    /// The bit that declares a sound on this Note Number in the Profile
-    /// Details Reply (Table 5, Table 11).
-    #[must_use]
-    pub const fn bitmap_position(self) -> BitmapPosition {
-        // The index is at most 61, inside the position's range.
-        match BitmapPosition::new(self.index() as u8) {
-            Some(position) => position,
-            None => unreachable!(),
-        }
-    }
-}
-
-/// Where a bit sits in the Inquiry Target Data (M2-125 Table 5 and Table 11):
-/// the bit's index counted from `D0` of data byte 2, seven bits to a byte, so
-/// `0..=62` (data bytes 2 to 10). The data byte, counted from 1, and the bit
-/// in it, `D0` to `D6`, are [`byte`](Self::byte) and [`bit`](Self::bit).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
-#[unit(range(what = "a bit index within 0..=62", valid = |raw| raw <= 62))]
-pub struct BitmapPosition(u8);
-
-impl BitmapPosition {
-    /// The data byte, `2..=10`.
-    #[must_use]
-    pub const fn byte(self) -> u8 {
-        2 + self.get() / 7
-    }
-
-    /// The bit in the data byte, `0..=6`.
-    #[must_use]
-    pub const fn bit(self) -> u8 {
-        self.get() % 7
-    }
 }
 
 /// A control the Profile responds to on a Note Number or a Channel (M2-125 §5
@@ -370,36 +338,48 @@ impl DrumFeatures {
     /// nine bytes of sounds (Table 11).
     pub const DATA_LEN: usize = 10;
 
+    /// The data bytes of the sounds: nine bytes of seven bits, bit `n` the sound of the `n`th Note
+    /// Number from 27 (Table 11).
+    const SOUND_BYTES: usize = Self::DATA_LEN - 1;
+
+    /// `D0` and `D1` of byte 1; the others are reserved.
+    const FEATURE_BITS: u64 = 0b11;
+
     /// The Inquiry Target Data. The reserved bits are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
-        let mut data = [0u8; Self::DATA_LEN];
-        data[0] = u8::from(self.per_note_controllers) | u8::from(self.key_based_controllers) << 1;
-        for instrument in self.sounds.iter() {
-            let at = instrument.bitmap_position();
-            data[usize::from(at.byte()) - 1] |= 1 << at.bit();
-        }
+        let [features] =
+            Bitmap::of_flags([self.per_note_controllers, self.key_based_controllers]).to_bytes();
+        let sounds = Bitmap::new(self.sounds.bits()).to_bytes::<{ Self::SOUND_BYTES }>();
+        let mut data = [features; Self::DATA_LEN];
+        // Byte 1 is the features; the sounds fill the rest.
+        data[1..].copy_from_slice(&sounds);
         data
     }
 
-    /// Reads the Inquiry Target Data, or `None` for anything but ten bytes with
-    /// the reserved bits clear: a reserved bit is refused, not ignored.
-    #[must_use]
-    pub fn from_data(data: &[u8]) -> Option<Self> {
-        let data: &[u8; Self::DATA_LEN] = data.try_into().ok()?;
-        if data[0] > 0b11 || data[9] > 0b0011_1111 || first_non_seven_bit(data).is_some() {
-            return None;
+    /// Reads the Inquiry Target Data.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError`] for anything but ten bytes with the reserved bits clear: a reserved bit is
+    /// refused, not ignored.
+    pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
+        let (features, sounds) = data
+            .split_first()
+            .filter(|_| data.len() == Self::DATA_LEN)
+            .ok_or(DataError::Length {
+                expected: Self::DATA_LEN,
+                got: data.len(),
+            })?;
+        if let Some(index) = first_non_seven_bit(data) {
+            return Err(DataError::NotSevenBit { index });
         }
-        let sounds = DrumInstrument::all()
-            .filter(|i| {
-                let at = i.bitmap_position();
-                data[usize::from(at.byte()) - 1] >> at.bit() & 1 == 1
-            })
-            .collect();
-        Some(Self {
-            per_note_controllers: data[0] & 1 == 1,
-            key_based_controllers: data[0] >> 1 & 1 == 1,
-            sounds,
+        let features = Bitmap::read::<1>(&[*features], Self::FEATURE_BITS)?;
+        let sounds = Bitmap::read::<{ Self::SOUND_BYTES }>(sounds, DrumInstrument::SLOTS)?;
+        Ok(Self {
+            per_note_controllers: features.flag(0),
+            key_based_controllers: features.flag(1),
+            sounds: MidiSet::from_bits(sounds.bits()),
         })
     }
 }
