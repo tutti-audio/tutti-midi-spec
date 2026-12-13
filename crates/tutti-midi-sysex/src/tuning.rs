@@ -24,7 +24,7 @@ mod message;
 
 pub use error::TuningListError;
 pub use frequency::TuningFrequency;
-pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES, Timing};
+pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, TuningName};
 pub use message::{OctaveOffsets, TuningMessage};
 

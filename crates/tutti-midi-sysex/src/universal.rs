@@ -75,6 +75,21 @@ pub const IDENTITY_REQUEST: [u8; 4] = [
     0x01,
 ];
 
+/// Which Universal id a message opens with: `7E` Non-Real Time or `7F` Real Time (M1 p.34).
+///
+/// The specification has no noun for this pair, only the two names "Universal Non-Real Time" and
+/// "Universal Real Time" of the ids; this is the name of what they differ in. For a tuning
+/// message it is also the property CA-020 names: whether sounding notes follow the change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Timing {
+    /// Universal Real Time (`7F`): sounding notes follow at once.
+    RealTime,
+    /// Universal Non-Real Time (`7E`): a setup message; sounding notes are
+    /// left, the next Note On has it.
+    NonRealTime,
+}
+
 /// The timing of the Universal id `byte` (M1 p.34): `7E` is Non-Real Time and `7F` Real Time;
 /// any other first byte is no Universal message.
 fn timing_of(byte: u8) -> Option<Timing> {
@@ -106,7 +121,7 @@ use crate::mtc_user_bits::MtcUserBits;
 use crate::notation::Notation;
 use crate::sample_dump::SampleDump;
 use crate::show_control::{ShowChecksum, ShowControl};
-use crate::tuning::{Timing, TuningMessage};
+use crate::tuning::TuningMessage;
 
 pub use reader::{Heard, UniversalReader};
 pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};

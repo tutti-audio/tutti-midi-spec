@@ -48,10 +48,11 @@ pub use mtc::{
     MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece,
 };
 pub use tuning::{
-    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency,
+    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
     TuningListError, TuningMessage, TuningName,
 };
 pub use universal::{
     Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, SYSEX7_MAX_PAYLOAD,
-    UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead, UniversalReader, read,
+    Timing, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead, UniversalReader,
+    read,
 };

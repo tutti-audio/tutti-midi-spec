@@ -6,19 +6,6 @@ use tutti_ump::NoteNumber;
 use super::{TuningFrequency, TuningListError};
 use crate::inline_list::InlineList;
 
-/// When a tuning change takes hold of a note that sounds: the real-time
-/// messages affect currently sounding notes, the non-real-time ones
-/// do not update them (CA-020).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Timing {
-    /// Universal Real Time (`7F`): sounding notes follow at once.
-    RealTime,
-    /// Universal Non-Real Time (`7E`): a setup message; sounding notes are
-    /// left, the next Note On has it.
-    NonRealTime,
-}
-
 /// One change of a Single Note Tuning Change: a key and its new word
 /// (`kk xx yy zz`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

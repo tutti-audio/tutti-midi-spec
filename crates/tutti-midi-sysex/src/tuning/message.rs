@@ -6,7 +6,8 @@ use tutti_ump::{MidiChannel, U7, U14};
 use tutti_units::Cents;
 
 use super::frequency::FRACTION_STEPS;
-use super::{KeyChanges, KeyTable, Timing, TuningName};
+use super::{KeyChanges, KeyTable, TuningName};
+use crate::universal::Timing;
 
 /// The twelve offsets of a Scale/Octave Tuning message, C to B, in the form the
 /// wire gave them (CA-021: a single octave calibrated in small fractions of an

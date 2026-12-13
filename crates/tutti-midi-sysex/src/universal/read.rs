@@ -48,11 +48,11 @@ use crate::show_control::ShowChecksum;
 use crate::{file_dump, mtc_cueing, mtc_user_bits, notation, sample_dump, show_control};
 
 use super::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, MtcTimeCode, Recipient, Universal,
+    Addressed, BadChecksum, Checksum, GeneralMidiMode, MtcTimeCode, Recipient, Timing, Universal,
     UniversalRead, timing_of,
 };
 use crate::tuning::{
-    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency,
+    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
     TuningMessage, TuningName,
 };
 

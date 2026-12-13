@@ -9,9 +9,9 @@ use tutti_ump::{U7, U14, U21};
 
 use tutti_ump::stream::DeviceIdentity;
 
-use super::{Addressed, GeneralMidiMode, Universal, class_of};
+use super::{Addressed, GeneralMidiMode, Timing, Universal, class_of};
 use crate::tuning::{
-    KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency, TuningMessage, TuningName,
+    KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
 };
 
 /// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
