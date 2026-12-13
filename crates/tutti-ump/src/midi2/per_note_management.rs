@@ -16,6 +16,7 @@
 
 use alloc::boxed::Box;
 
+use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 
 use super::{ChannelVoice, PerNoteManagement};
@@ -24,33 +25,13 @@ use crate::Address;
 /// Sixteen Groups of sixteen Channels.
 const ADDRESSES: usize = 256;
 
-/// A set of the 128 Note Numbers.
-#[derive(Clone, Copy, Debug, Default)]
-struct Notes(u128);
-
-impl Notes {
-    fn contains(self, note: NoteNumber) -> bool {
-        self.0 >> note.get() & 1 == 1
-    }
-
-    fn insert(&mut self, note: NoteNumber) -> bool {
-        let new = !self.contains(note);
-        self.0 |= 1 << note.get();
-        new
-    }
-
-    fn remove(&mut self, note: NoteNumber) {
-        self.0 &= !(1 << note.get());
-    }
-}
-
 /// The keys of one channel, a member per Note Number.
 #[derive(Clone, Copy, Debug, Default)]
 struct Keys {
     /// A Note On with no Note Off since.
-    sounding: Notes,
+    sounding: Set<NoteNumber>,
     /// Managed since the last strike: the next note's setup has begun.
-    managed: Notes,
+    managed: Set<NoteNumber>,
 }
 
 /// Decides, message by message, when a Per-Note Management message is owed: before the
