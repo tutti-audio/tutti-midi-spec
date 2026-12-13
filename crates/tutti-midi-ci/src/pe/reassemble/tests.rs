@@ -10,6 +10,15 @@ use crate::pe::{PeRequest, ResourceName, split_message};
 use tutti_ump::U14;
 
 const KIND: PeMessageKind = PeMessageKind::SET_INQUIRY;
+
+/// The message of Request ID `n` from Muid 1.
+fn key(n: u8) -> PeStreamKey {
+    PeStreamKey {
+        peer: Muid::new(1).unwrap(),
+        kind: KIND,
+        request_id: id(n),
+    }
+}
 const SECOND: Duration = Duration::from_secs(1);
 
 fn id(n: u8) -> PeRequestId {
@@ -414,20 +423,10 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
     let t0 = Instant::now();
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert!(r.extend(
-        Muid::new(1).unwrap(),
-        KIND,
-        id(1),
-        TimeoutWait::new(0x3C).unwrap()
-    ));
+    assert!(r.extend(key(1), TimeoutWait::new(0x3C).unwrap()));
     assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_nanos(1), out)).is_empty());
     assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
-    assert!(!r.extend(
-        Muid::new(1).unwrap(),
-        KIND,
-        id(1),
-        TimeoutWait::new(1).unwrap()
-    ));
+    assert!(!r.extend(key(1), TimeoutWait::new(1).unwrap()));
 }
 
 // M2-103 §12.1: a Terminate NAK concludes the transaction at once.
@@ -436,8 +435,8 @@ fn a_terminate_drops_the_message() {
     let now = Instant::now();
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
-    assert!(r.terminate(Muid::new(1).unwrap(), KIND, id(1)));
-    assert!(!r.terminate(Muid::new(1).unwrap(), KIND, id(1)));
+    assert!(r.terminate(key(1)));
+    assert!(!r.terminate(key(1)));
     assert_eq!(r.buffered(), PeBuffered::default());
 }
 
@@ -621,11 +620,11 @@ fn no_flow_control_means_no_acknowledgement() {
 fn a_resend_request_names_the_last_good_chunk() {
     let now = Instant::now();
     let mut r = reassembler();
-    assert_eq!(r.resend_request(Muid::new(1).unwrap(), KIND, id(1)), None);
+    assert_eq!(r.resend_request(key(1)), None);
     pending(push(&mut r, KIND, chunk(1, 4, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 4, 2, b"cd"), now));
     assert_eq!(
-        r.resend_request(Muid::new(1).unwrap(), KIND, id(1)),
+        r.resend_request(key(1)),
         Some(PeSignal::Resend {
             request_id: id(1),
             last_good: Some(ChunkNo::new(2).unwrap())

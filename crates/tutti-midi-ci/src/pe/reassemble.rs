@@ -170,12 +170,23 @@ pub struct PeHeld<'a> {
     pub data: &'a [u8],
 }
 
+/// Which message a chunk belongs to: the peer's MUID, the [`PeMessageKind`] and the Request
+/// ID. The two directions of a transaction use the Request ID independently, so an inquiry
+/// and a reply of the same ID are different messages (M2-103 §5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PeStreamKey {
+    /// The device sending the message.
+    pub peer: Muid,
+    /// Which message it is.
+    pub kind: PeMessageKind,
+    /// Its Request ID.
+    pub request_id: PeRequestId,
+}
+
 /// A message being received.
 #[derive(Debug)]
 struct Stream {
-    peer: Muid,
-    kind: PeMessageKind,
-    request_id: PeRequestId,
+    key: PeStreamKey,
     /// The Header Data, read from the first chunk.
     header: PeHeader,
     data: Vec<u8>,
@@ -189,10 +200,6 @@ struct Stream {
 }
 
 impl Stream {
-    fn is(&self, peer: Muid, kind: PeMessageKind, request_id: PeRequestId) -> bool {
-        self.peer == peer && self.kind == kind && self.request_id == request_id
-    }
-
     fn bytes(&self) -> usize {
         self.header_len + self.data.len()
     }
@@ -280,9 +287,14 @@ impl PeReassembler {
         now: Instant,
     ) -> Result<PeStep, PeRefusedError> {
         let id = chunk.request_id();
+        let key = PeStreamKey {
+            peer,
+            kind,
+            request_id: id,
+        };
         self.streams
-            .retain(|s| !(s.is(peer, kind, id) && deadline_passed(s.wait, now)));
-        let at = self.streams.iter().position(|s| s.is(peer, kind, id));
+            .retain(|s| !(s.key == key && deadline_passed(s.wait, now)));
+        let at = self.streams.iter().position(|s| s.key == key);
         let refuse = |error, send| Err(PeRefusedError { error, send });
         let number = match chunk.position() {
             ChunkPosition::Abandoned => {
@@ -366,9 +378,11 @@ impl PeReassembler {
             _ => PeFlowControl::Off,
         };
         self.streams.push(Stream {
-            peer,
-            kind,
-            request_id: id,
+            key: PeStreamKey {
+                peer,
+                kind,
+                request_id: id,
+            },
             header,
             data: Vec::new(),
             header_len: 0,
@@ -388,7 +402,7 @@ impl PeReassembler {
     fn repeat(stream: &Stream) -> PeStep {
         PeStep::Pending {
             send: (stream.flow == PeFlowControl::On).then_some(PeSignal::SendNext {
-                request_id: stream.request_id,
+                request_id: stream.key.request_id,
                 chunk: stream.last,
             }),
         }
@@ -432,7 +446,7 @@ impl PeReassembler {
         let stream = &self.streams[at];
         let new_len = stream.bytes() + chunk.header().len() + chunk.data().len();
         if others + new_len > self.limits.bytes.get() {
-            let by = if stream.kind.reply {
+            let by = if stream.key.kind.reply {
                 PeTerminator::Initiator
             } else {
                 PeTerminator::Responder
@@ -448,8 +462,8 @@ impl PeReassembler {
         stream.data.extend_from_slice(chunk.data());
         stream.last = number;
         stream.wait = now.checked_add(PE_TIMEOUT);
-        let acknowledge =
-            stream.flow == PeFlowControl::On && (!last || stream.kind == PeMessageKind::GET_REPLY);
+        let acknowledge = stream.flow == PeFlowControl::On
+            && (!last || stream.key.kind == PeMessageKind::GET_REPLY);
         let send = acknowledge.then_some(PeSignal::SendNext {
             request_id: id,
             chunk: number,
@@ -460,9 +474,9 @@ impl PeReassembler {
         let stream = self.streams.remove(at);
         Ok(PeStep::Complete {
             message: Box::new(PeReceived {
-                peer: stream.peer,
-                kind: stream.kind,
-                request_id: stream.request_id,
+                peer: stream.key.peer,
+                kind: stream.key.kind,
+                request_id: stream.key.request_id,
                 header: stream.header,
                 body: stream.data,
             }),
@@ -481,10 +495,10 @@ impl PeReassembler {
             let due = deadline_passed(s.wait, now);
             if due {
                 out.extend([PeExpired {
-                    peer: s.peer,
-                    kind: s.kind,
+                    peer: s.key.peer,
+                    kind: s.key.kind,
                     send: PeSignal::TimedOut {
-                        request_id: s.request_id,
+                        request_id: s.key.request_id,
                     },
                 }]);
             }
@@ -495,14 +509,8 @@ impl PeReassembler {
     /// Extends the timeout of a message by the wait its sender asked for in a
     /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
     /// whether the message is held.
-    pub fn extend(
-        &mut self,
-        peer: Muid,
-        kind: PeMessageKind,
-        request_id: PeRequestId,
-        wait: TimeoutWait,
-    ) -> bool {
-        match self.find(peer, kind, request_id) {
+    pub fn extend(&mut self, key: PeStreamKey, wait: TimeoutWait) -> bool {
+        match self.find(key) {
             Some(stream) => {
                 stream.wait = wait.extended(stream.wait);
                 true
@@ -514,26 +522,18 @@ impl PeReassembler {
     /// What has come of a message still being received: its Header Data and the
     /// Property Data so far, as sent. `None` when no such message is held.
     #[must_use]
-    pub fn held(
-        &self,
-        peer: Muid,
-        kind: PeMessageKind,
-        request_id: PeRequestId,
-    ) -> Option<PeHeld<'_>> {
-        self.streams
-            .iter()
-            .find(|s| s.is(peer, kind, request_id))
-            .map(|s| PeHeld {
-                header: &s.header,
-                data: &s.data,
-            })
+    pub fn held(&self, key: PeStreamKey) -> Option<PeHeld<'_>> {
+        self.streams.iter().find(|s| s.key == key).map(|s| PeHeld {
+            header: &s.header,
+            data: &s.data,
+        })
     }
 
     /// Drops a message its sender ended with a Terminate NAK (M2-103 §12.1).
     /// Returns whether it was held.
-    pub fn terminate(&mut self, peer: Muid, kind: PeMessageKind, request_id: PeRequestId) -> bool {
+    pub fn terminate(&mut self, key: PeStreamKey) -> bool {
         let before = self.streams.len();
-        self.streams.retain(|s| !s.is(peer, kind, request_id));
+        self.streams.retain(|s| s.key != key);
         self.streams.len() != before
     }
 
@@ -541,28 +541,16 @@ impl PeReassembler {
     /// the caller could not read; it names the last chunk this message took
     /// (M2-103 §15.4). `None` when no such message is held.
     #[must_use]
-    pub fn resend_request(
-        &self,
-        peer: Muid,
-        kind: PeMessageKind,
-        request_id: PeRequestId,
-    ) -> Option<PeSignal> {
-        let stream = self.streams.iter().find(|s| s.is(peer, kind, request_id))?;
+    pub fn resend_request(&self, key: PeStreamKey) -> Option<PeSignal> {
+        let stream = self.streams.iter().find(|s| s.key == key)?;
         Some(PeSignal::Resend {
-            request_id,
+            request_id: key.request_id,
             last_good: Some(stream.last),
         })
     }
 
-    fn find(
-        &mut self,
-        peer: Muid,
-        kind: PeMessageKind,
-        request_id: PeRequestId,
-    ) -> Option<&mut Stream> {
-        self.streams
-            .iter_mut()
-            .find(|s| s.is(peer, kind, request_id))
+    fn find(&mut self, key: PeStreamKey) -> Option<&mut Stream> {
+        self.streams.iter_mut().find(|s| s.key == key)
     }
 }
 

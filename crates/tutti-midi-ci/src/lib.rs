@@ -80,9 +80,9 @@ pub use pe::{
     PeInitiator, PeJson, PeJsonError, PeMessage, PeMessageKind, PeNotification, PeObject,
     PeOutcome, PePage, PeReassembler, PeReassemblyError, PeReassemblyLimits, PeReceived,
     PeRefusedError, PeReply, PeReplyError, PeRequest, PeRequestId, PeResponse, PeSet, PeSetScope,
-    PeSettings, PeSignal, PeStatus, PeStatusClass, PeStep, PeSubscribed, PeSubscription,
-    PeTextError, PeTransaction, PeUpdateCommand, PeVersion, PropertyName, PropertyNameError,
-    RequestIds, ResourceId, ResourceName, SUB_ID2_PE_CAPABILITIES_INQUIRY,
+    PeSettings, PeSignal, PeStatus, PeStatusClass, PeStep, PeStreamKey, PeSubscribed,
+    PeSubscription, PeTextError, PeTransaction, PeUpdateCommand, PeVersion, PropertyName,
+    PropertyNameError, RequestIds, ResourceId, ResourceName, SUB_ID2_PE_CAPABILITIES_INQUIRY,
     SUB_ID2_PE_CAPABILITIES_REPLY, SUB_ID2_PE_NOTIFY, SimultaneousRequests, StreamLimit,
     SubscribeId, UnlistedTextError, decode_body, encode_body, mcoded7, split_message,
 };

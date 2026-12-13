@@ -103,15 +103,6 @@ impl PeObject {
     }
 }
 
-impl<'a> IntoIterator for &'a PeObject {
-    type Item = (&'a String, &'a PeJson);
-    type IntoIter = Pairs<'a, String, PeJson>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 impl IntoIterator for PeObject {
     type Item = (String, PeJson);
     type IntoIter = std::vec::IntoIter<(String, PeJson)>;

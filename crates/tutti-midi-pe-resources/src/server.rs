@@ -22,7 +22,7 @@ use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
 use tutti_midi_ci::{BodyLimit, decode_body, encode_body};
 use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Destination, MaxSysexSize, Muid, TimeoutWait};
-use tutti_midi_ci::{Emit, PeExpired};
+use tutti_midi_ci::{Emit, PeExpired, PeStreamKey};
 use tutti_midi_ci::{JsonPointer, PartialError, PartialUpdate};
 use tutti_midi_ci::{PE_TIMEOUT, PeAnswer, PeMessageKind, PeSignal, PeTransaction};
 use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
@@ -363,6 +363,15 @@ pub(super) fn merged(old: &PartialUpdate, new: &PartialUpdate) -> Option<Partial
         all = all.with(pointer.clone(), value.clone());
     }
     (all.iter().count() <= MAX_QUEUED_CHANGES).then_some(all)
+}
+
+/// The Set `request_id` of `peer` is sending.
+fn set_stream(peer: Muid, request_id: PeRequestId) -> PeStreamKey {
+    PeStreamKey {
+        peer,
+        kind: PeMessageKind::SET_INQUIRY,
+        request_id,
+    }
 }
 
 impl ResourceResponder {
@@ -719,8 +728,7 @@ impl ResourceResponder {
                 // The Responder is the side that expects a Set's chunks: a Terminate
                 // ends the reassembly, and the transaction is concluded with no reply.
                 if matches!(signal, PeSignal::Terminate { .. }) {
-                    self.reassembler
-                        .terminate(peer, PeMessageKind::SET_INQUIRY, id);
+                    self.reassembler.terminate(set_stream(peer, id));
                 }
             }
         }
@@ -778,10 +786,7 @@ impl ResourceResponder {
         let Some(device) = self.device.as_mut() else {
             return false;
         };
-        let Some(held) = self
-            .reassembler
-            .held(peer, PeMessageKind::SET_INQUIRY, request_id)
-        else {
+        let Some(held) = self.reassembler.held(set_stream(peer, request_id)) else {
             return false;
         };
         let PeHeader::Request(request) = held.header else {
@@ -811,8 +816,7 @@ impl ResourceResponder {
         if device.judge(&id, Arrival::Prefix(&prefix)) != StateVerdict::Refuse {
             return false;
         }
-        self.reassembler
-            .terminate(peer, PeMessageKind::SET_INQUIRY, request_id);
+        self.reassembler.terminate(set_stream(peer, request_id));
         let terminate = PeSignal::Terminate {
             request_id,
             by: PeTerminator::Responder,

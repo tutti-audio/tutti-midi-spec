@@ -42,15 +42,6 @@ pub enum PeExtraError {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PeExtra(Vec<(PropertyName, PeJson)>);
 
-impl<'a> IntoIterator for &'a PeExtra {
-    type Item = (&'a PropertyName, &'a PeJson);
-    type IntoIter = Pairs<'a, PropertyName, PeJson>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 impl PeExtra {
     /// Adds a property, replacing the value of one with the same name.
     ///

@@ -144,15 +144,6 @@ impl TryFrom<&PeJson> for PartialUpdate {
     }
 }
 
-impl<'a> IntoIterator for &'a PartialUpdate {
-    type Item = (&'a JsonPointer, &'a PartialValue);
-    type IntoIter = Pairs<'a, JsonPointer, PartialValue>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 impl PartialUpdate {
     /// No change.
     #[must_use]

@@ -64,7 +64,7 @@
 //! A chunk that could not be read never reaches the machine, and its request times
 //! out.
 
-use crate::{Emit, PeExpired, deadline_passed, sooner};
+use crate::{Emit, PeExpired, PeStreamKey, deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
 
@@ -778,21 +778,21 @@ impl PeInitiator {
                 let Some(at) = at else { return };
                 self.pending[at].wait = NOTIFY_WAIT.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
-                self.reassembler
-                    .extend(self.link.peer, kind, id, NOTIFY_WAIT);
+                let key = self.stream(kind, id);
+                self.reassembler.extend(key, NOTIFY_WAIT);
             }
             // As a NAK that terminates; the peer is the Responder.
             PeStatus::Terminate => {
-                self.reassembler
-                    .terminate(self.link.peer, PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                let key = self.stream(PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                self.reassembler.terminate(key);
                 if let Some(at) = at {
                     self.conclude(at, PeOutcome::Terminated(PeTerminator::Responder), out);
                 }
             }
             // As a NAK that says a timeout occurred.
             PeStatus::TimedOut => {
-                self.reassembler
-                    .terminate(self.link.peer, PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                let key = self.stream(PeMessageKind::SUBSCRIPTION_INQUIRY, id);
+                self.reassembler.terminate(key);
                 if let Some(at) = at {
                     let signal = PeSignal::TimedOut { request_id: id };
                     self.conclude(at, PeOutcome::Refused(signal), out);
@@ -906,7 +906,7 @@ impl PeInitiator {
         };
         let (header, sent) = match whole {
             Some(received) => (Some(&received.header), received.body.len()),
-            None => match self.reassembler.held(self.link.peer, kind, id) {
+            None => match self.reassembler.held(self.stream(kind, id)) {
                 Some(held) => (Some(held.header), held.data.len()),
                 None => (None, 0),
             },
@@ -1086,7 +1086,8 @@ impl PeInitiator {
             PeSignal::TimeoutWait { wait, .. } => {
                 self.pending[at].wait = wait.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
-                self.reassembler.extend(self.link.peer, kind, id, wait);
+                let key = self.stream(kind, id);
+                self.reassembler.extend(key, wait);
             }
             PeSignal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, out),
             PeSignal::Resend { .. } => self.on_resend(at, now, out),
@@ -1158,11 +1159,20 @@ impl PeInitiator {
 
     /// Ends the request at `at`: its ID is free and its reply, if half received,
     /// is dropped.
+    /// The message of `kind` and Request ID `id` the peer sends.
+    fn stream(&self, kind: PeMessageKind, id: PeRequestId) -> PeStreamKey {
+        PeStreamKey {
+            peer: self.link.peer,
+            kind,
+            request_id: id,
+        }
+    }
+
     fn conclude(&mut self, at: usize, outcome: PeOutcome, out: &mut impl Extend<PeAction>) {
         let pending = self.pending.remove(at);
         self.ids.release(pending.id);
-        self.reassembler
-            .terminate(self.link.peer, pending.work.reply_kind(), pending.id);
+        let key = self.stream(pending.work.reply_kind(), pending.id);
+        self.reassembler.terminate(key);
         out.emit(PeAction::Finished {
             request_id: pending.id,
             outcome,

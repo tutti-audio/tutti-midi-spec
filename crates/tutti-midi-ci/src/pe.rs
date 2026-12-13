@@ -49,7 +49,7 @@
 //! use web_time::Instant;
 //! use tutti_midi_ci::{
 //!     BufferLimit, MaxSysexSize, Muid, PeEncoding, PeFlowControl, PeHeader, PeMessageKind,
-//!     PeReassembler, PeReassemblyLimits, PeRequest, PeRequestId, PeStep, ResourceName,
+//!     PeReassembler, PeStreamKey, PeReassemblyLimits, PeRequest, PeRequestId, PeStep, ResourceName,
 //!     StreamLimit, BodyLimit, decode_body, encode_body, split_message,
 //! };
 //!
@@ -124,7 +124,7 @@ pub use pairs::Pairs;
 pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, PartialValue};
 pub use reassemble::{
     BufferLimit, PeBuffered, PeExpired, PeFlowControl, PeHeld, PeReassembler, PeReassemblyError,
-    PeReassemblyLimits, PeReceived, PeRefusedError, PeStep, StreamLimit,
+    PeReassemblyLimits, PeReceived, PeRefusedError, PeStep, PeStreamKey, StreamLimit,
 };
 pub use request_ids::RequestIds;
 pub use tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeJsonError, PeObject};
