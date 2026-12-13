@@ -7,7 +7,7 @@ use tutti_midi1::MidiChannel;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText,
+    Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText, Name,
     PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
 use tutti_ump::sysex7::Form;
@@ -77,8 +77,7 @@ fn the_length_is_exact() {
         ("0123456789ab0123456789ab", 2),
     ] {
         let name = text(s);
-        let it = MetadataText::ProjectName(name)
-            .packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
+        let it = Name::Project(name).packets(MidiGroup::new(0).unwrap());
         assert_eq!(it.len(), n, "{s}");
         assert_eq!(it.count(), n, "{s}");
     }
@@ -110,8 +109,7 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
 fn a_message_has_at_most_32_packets() {
     let longest = "x".repeat(flex::TEXT_MAX_LEN);
     let name = text(&longest);
-    let umps =
-        MetadataText::ProjectName(name).packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
+    let umps = Name::Project(name).packets(MidiGroup::new(0).unwrap());
     assert_eq!(umps.len(), 32);
     assert_eq!(
         Text::from_str(&format!("{longest}x")).err(),
@@ -199,8 +197,14 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
             performance(PerformanceStatus::Ruby, PerformanceText::Ruby(syllable)),
         ];
         if address == flex::Address::Group {
-            all.push(metadata(M::ProjectName, T::ProjectName(text(s))));
-            all.push(metadata(M::ClipName, T::ClipName(text(s))));
+            let name = |status, value: Name| {
+                (
+                    Status::Metadata(status),
+                    value.packets(group).collect::<Vec<_>>(),
+                )
+            };
+            all.push(name(M::ProjectName, Name::Project(text(s))));
+            all.push(name(M::ClipName, Name::MidiClip(text(s))));
         }
         for (kind, packets) in all {
             let want: Seen = [Form::Start, Form::Continue, Form::End]
@@ -213,15 +217,14 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
 }
 
 /// Table 16: the Project Name and the MIDI Clip Name have their Address field
-/// set to 1 (Group), whatever address they are asked to be written at.
+/// set to 1 (Group): a `Name` takes no address.
 /// Spec: m2-104/7.5.9.1#1, m2-104/7.5.9.1#2
 #[test]
 fn project_and_clip_names_are_addressed_to_the_group() {
     let group = MidiGroup::new(2).unwrap();
-    let channel = flex::Address::Channel(MidiChannel::new(4).unwrap());
     let name = text("Demo");
     assert_eq!(
-        seen(MetadataText::ProjectName(name).packets(group, channel)),
+        seen(Name::Project(name).packets(group)),
         [(
             group,
             flex::Address::Group,
@@ -230,7 +233,7 @@ fn project_and_clip_names_are_addressed_to_the_group() {
         )]
     );
     assert_eq!(
-        seen(MetadataText::ClipName(name).packets(group, channel)),
+        seen(Name::MidiClip(name).packets(group)),
         [(
             group,
             flex::Address::Group,

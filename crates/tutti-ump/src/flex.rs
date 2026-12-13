@@ -2,7 +2,7 @@
 //! [`SetTimeSignature`], [`Metronome`], [`KeySignature`], [`SetTempo`] and chord
 //! types) and the text messages.
 //!
-//! The writer of text: a [`MetadataText`] or a [`PerformanceText`] holds the payload its
+//! The writer of text: a [`MetadataText`], a [`Name`] or a [`PerformanceText`] holds the payload its
 //! Status takes, so a wrong message cannot be written, and writes its own
 //! [`packets`](MetadataText::packets). The reader is [`TextAssembler`], which joins the
 //! packets of a text message.
@@ -416,18 +416,15 @@ pub enum Lyric {
     WordEnd(WordEnd),
 }
 
-/// A Metadata Text message (Status Bank 1, Table 16), each Status with the payload it
-/// takes. The Project Name and the MIDI Clip Name are sent to the Group.
+/// A Metadata Text message (Status Bank 1, Table 16) whose Address field a sender
+/// chooses, each Status with the payload it takes. The Project Name and the MIDI Clip
+/// Name, whose Address Table 16 fixes to the Group, are a [`Name`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MetadataText {
     /// Unknown Metadata Text.
     Unknown(BoundedText<0, TEXT_MAX_LEN>),
-    /// Project Name.
-    ProjectName(BoundedText<0, TEXT_MAX_LEN>),
     /// Composition (Song) Name.
     CompositionName(BoundedText<0, TEXT_MAX_LEN>),
-    /// MIDI Clip Name.
-    ClipName(BoundedText<0, TEXT_MAX_LEN>),
     /// Copyright Notice.
     Copyright(BoundedText<0, TEXT_MAX_LEN>),
     /// Composer Name.
@@ -446,6 +443,16 @@ pub enum MetadataText {
     RecordingDate(Iso8601Date),
     /// Recording/Concert Location.
     RecordingLocation(BoundedText<0, TEXT_MAX_LEN>),
+}
+
+/// A Metadata Text message whose Address field Table 16 sets to 1 (Group): the Project
+/// Name or the MIDI Clip Name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Name {
+    /// Project Name.
+    Project(BoundedText<0, TEXT_MAX_LEN>),
+    /// MIDI Clip Name.
+    MidiClip(BoundedText<0, TEXT_MAX_LEN>),
 }
 
 /// A Performance Text message (Status Bank 2, Table 16), each Status with the payload it
@@ -499,9 +506,6 @@ impl MetadataText {
     /// but the last, which carries one to 12 and is padded with zeros. Nothing is
     /// allocated, and the packets carry no timing.
     ///
-    /// A Project Name and a MIDI Clip Name are sent to the Group (Table 16): `address` is
-    /// not read for them.
-    ///
     /// ```
     /// use tutti_ump::{Message, MidiGroup};
     /// use tutti_ump::unicode::BoundedText;
@@ -521,22 +525,34 @@ impl MetadataText {
     #[must_use]
     pub fn packets(&self, group: MidiGroup, address: Address) -> Packets {
         use MetadataStatus as S;
-        let (status, (text, len), address) = match self {
-            Self::Unknown(t) => (S::Unknown, plain(t), address),
-            Self::ProjectName(t) => (S::ProjectName, plain(t), Address::Group),
-            Self::CompositionName(t) => (S::CompositionName, plain(t), address),
-            Self::ClipName(t) => (S::ClipName, plain(t), Address::Group),
-            Self::Copyright(t) => (S::Copyright, plain(t), address),
-            Self::Composer(t) => (S::Composer, plain(t), address),
-            Self::Lyricist(t) => (S::Lyricist, plain(t), address),
-            Self::Arranger(t) => (S::Arranger, plain(t), address),
-            Self::Publisher(t) => (S::Publisher, plain(t), address),
-            Self::PrimaryPerformer(t) => (S::PrimaryPerformer, plain(t), address),
-            Self::AccompanyingPerformer(t) => (S::AccompanyingPerformer, plain(t), address),
-            Self::RecordingDate(d) => (S::RecordingDate, plain(&d.0), address),
-            Self::RecordingLocation(t) => (S::RecordingLocation, plain(t), address),
+        let (status, (text, len)) = match self {
+            Self::Unknown(t) => (S::Unknown, plain(t)),
+            Self::CompositionName(t) => (S::CompositionName, plain(t)),
+            Self::Copyright(t) => (S::Copyright, plain(t)),
+            Self::Composer(t) => (S::Composer, plain(t)),
+            Self::Lyricist(t) => (S::Lyricist, plain(t)),
+            Self::Arranger(t) => (S::Arranger, plain(t)),
+            Self::Publisher(t) => (S::Publisher, plain(t)),
+            Self::PrimaryPerformer(t) => (S::PrimaryPerformer, plain(t)),
+            Self::AccompanyingPerformer(t) => (S::AccompanyingPerformer, plain(t)),
+            Self::RecordingDate(d) => (S::RecordingDate, plain(&d.0)),
+            Self::RecordingLocation(t) => (S::RecordingLocation, plain(t)),
         };
         Packets::new(group, address, Status::Metadata(status), text, len)
+    }
+}
+
+impl Name {
+    /// The packets of this message, addressed to the Group (Table 16), framed as
+    /// [`MetadataText::packets`] frames them.
+    #[must_use]
+    pub fn packets(&self, group: MidiGroup) -> Packets {
+        use MetadataStatus as S;
+        let (status, (text, len)) = match self {
+            Self::Project(t) => (S::ProjectName, plain(t)),
+            Self::MidiClip(t) => (S::ClipName, plain(t)),
+        };
+        Packets::new(group, Address::Group, Status::Metadata(status), text, len)
     }
 }
 
@@ -568,8 +584,8 @@ impl PerformanceText {
     }
 }
 
-/// The packets of one text message; see [`MetadataText::packets`] and
-/// [`PerformanceText::packets`]. It holds a copy of the text.
+/// The packets of one text message; see [`MetadataText::packets`],
+/// [`Name::packets`] and [`PerformanceText::packets`]. It holds a copy of the text.
 #[derive(Clone, Debug)]
 pub struct Packets {
     group: MidiGroup,
