@@ -140,7 +140,8 @@ impl Endpoint {
                     if self.static_blocks {
                         return Err(ChangeError::StaticBlocks);
                     }
-                    plan.block_info = held.info(id) != block.info(id);
+                    plan.block_info = function_block::Info::from((id, &held))
+                        != function_block::Info::from((id, &block));
                     plan.block_name = held.name() != block.name();
                     plan.first = id.get();
                     plan.end = id.get() + 1;

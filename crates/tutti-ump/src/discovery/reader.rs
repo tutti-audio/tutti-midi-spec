@@ -302,7 +302,7 @@ impl discovery::Reader {
         for id in (0..count.get()).filter_map(function_block::Id::new) {
             let slot = usize::from(id.get());
             let held = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
-            let (_, block) = function_block::Block::from_info(&held)
+            let (_, block) = <(function_block::Id, function_block::Block)>::try_from(held)
                 .map_err(|source| NotComplete::InvalidBlock { id, source })?;
             let name = self.names[slot].unwrap_or(BlockName::EMPTY);
             builder = builder.block_at(id, function_block::Builder::from(block).name(name));

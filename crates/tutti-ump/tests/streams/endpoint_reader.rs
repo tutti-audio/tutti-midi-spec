@@ -280,7 +280,7 @@ fn a_block_read_back_is_the_block_written() {
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF011_812A, 0x0501_0204, 0, 0]);
     let held = reader.block_info(id(1)).unwrap();
-    let (number, block) = function_block::Block::from_info(held).unwrap();
+    let (number, block) = <(function_block::Id, function_block::Block)>::try_from(*held).unwrap();
     assert_eq!(number, id(1));
     assert_eq!(block.direction(), function_block::Direction::Output);
     assert_eq!(block, named(blocks()[1], stream::BlockName::EMPTY));

@@ -417,59 +417,6 @@ impl Block {
         &self.name
     }
 
-    /// The Function Block Info Notification of this block as number `id` (§7.1.8).
-    #[must_use]
-    pub fn info(&self, id: Id) -> Info {
-        Info {
-            active: self.active,
-            id: Field::Value(id),
-            direction: Field::Value(self.direction),
-            ui_hint: self.ui_hint,
-            midi1: self.midi1.map(Field::Value),
-            first_group: Field::Value(self.groups.first),
-            groups_spanned: Field::Value(self.groups.span),
-            midi_ci_version: self.midi_ci.map_or(MidiCi::None, MidiCi::Version),
-            max_sysex8_streams: self.max_sysex8_streams,
-        }
-    }
-
-    /// The block and number a Function Block Info Notification declares, with an empty name
-    /// (the name is its own notification, §7.1.9).
-    ///
-    /// # Errors
-    ///
-    /// A [`Error`] naming the field that holds a reserved value, the Groups that run
-    /// past Group 16, a MIDI 1.0 Port that spans more than one Group, or a User Interface
-    /// Hint that conflicts with the Direction.
-    pub fn from_info(info: &Info) -> Result<(Id, Self), Error> {
-        let id = value(info.id, Error::ReservedId)?;
-        let direction = value(info.direction, Error::ReservedDirection)?;
-        let midi1 = info
-            .midi1
-            .map(|port| value(port, Error::ReservedMidi1))
-            .transpose()?;
-        let first = value(info.first_group, Error::ReservedFirstGroup)?;
-        let span = value(info.groups_spanned, Error::ReservedGroupsSpanned)?;
-        let midi_ci = match info.midi_ci_version {
-            MidiCi::None => None,
-            MidiCi::Version(version) => Some(version),
-            MidiCi::Reserved(reserved) => return Err(Error::ReservedCiVersion(reserved)),
-        };
-        let groups = GroupRange::new(first, span).ok_or(Error::PastGroup16)?;
-        let block = Self {
-            direction,
-            groups,
-            midi1,
-            active: info.active,
-            ui_hint: info.ui_hint,
-            midi_ci,
-            max_sysex8_streams: info.max_sysex8_streams,
-            name: BlockName::EMPTY,
-        };
-        block.checked()?;
-        Ok((id, block))
-    }
-
     /// Whether the fields agree with each other: a MIDI 1.0 Port spans one Group and the
     /// hint fits the direction.
     fn checked(&self) -> Result<(), Error> {
@@ -488,6 +435,64 @@ fn value<T: Copy>(field: Field<T>, error: fn(Reserved) -> Error) -> Result<T, Er
     match field {
         Field::Value(value) => Ok(value),
         Field::Reserved(reserved) => Err(error(reserved)),
+    }
+}
+
+impl From<(Id, &Block)> for Info {
+    /// The Function Block Info Notification of a block as number `id` (§7.1.8).
+    fn from((id, block): (Id, &Block)) -> Self {
+        Self {
+            active: block.active,
+            id: Field::Value(id),
+            direction: Field::Value(block.direction),
+            ui_hint: block.ui_hint,
+            midi1: block.midi1.map(Field::Value),
+            first_group: Field::Value(block.groups.first),
+            groups_spanned: Field::Value(block.groups.span),
+            midi_ci_version: block.midi_ci.map_or(MidiCi::None, MidiCi::Version),
+            max_sysex8_streams: block.max_sysex8_streams,
+        }
+    }
+}
+
+impl TryFrom<Info> for (Id, Block) {
+    type Error = Error;
+
+    /// The block and number a Function Block Info Notification declares, with an empty name
+    /// (the name is its own notification, §7.1.9).
+    ///
+    /// # Errors
+    ///
+    /// A [`Error`] naming the field that holds a reserved value, the Groups that run
+    /// past Group 16, a MIDI 1.0 Port that spans more than one Group, or a User Interface
+    /// Hint that conflicts with the Direction.
+    fn try_from(info: Info) -> Result<Self, Error> {
+        let id = value(info.id, Error::ReservedId)?;
+        let direction = value(info.direction, Error::ReservedDirection)?;
+        let midi1 = info
+            .midi1
+            .map(|port| value(port, Error::ReservedMidi1))
+            .transpose()?;
+        let first = value(info.first_group, Error::ReservedFirstGroup)?;
+        let span = value(info.groups_spanned, Error::ReservedGroupsSpanned)?;
+        let midi_ci = match info.midi_ci_version {
+            MidiCi::None => None,
+            MidiCi::Version(version) => Some(version),
+            MidiCi::Reserved(reserved) => return Err(Error::ReservedCiVersion(reserved)),
+        };
+        let groups = GroupRange::new(first, span).ok_or(Error::PastGroup16)?;
+        let block = Block {
+            direction,
+            groups,
+            midi1,
+            active: info.active,
+            ui_hint: info.ui_hint,
+            midi_ci,
+            max_sysex8_streams: info.max_sysex8_streams,
+            name: BlockName::EMPTY,
+        };
+        block.checked()?;
+        Ok((id, block))
     }
 }
 

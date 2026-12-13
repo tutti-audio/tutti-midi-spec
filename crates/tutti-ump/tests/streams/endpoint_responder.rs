@@ -682,10 +682,13 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
-    let (_, block) = function_block::Block::from_info(&blocks()[1].info(id(1))).unwrap();
+    let (_, block) = <(function_block::Id, function_block::Block)>::try_from(
+        function_block::Info::from((id(1), &blocks()[1])),
+    )
+    .unwrap();
     assert_eq!(block, named(blocks()[1], BlockName::EMPTY));
 
-    let valid = blocks()[1].info(id(1));
+    let valid = function_block::Info::from((id(1), &blocks()[1]));
     let bad_id = function_block::Info {
         id: Field::from_raw(40),
         ..valid
@@ -746,14 +749,17 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         (wide_port, function_block::Error::PortSpansGroups(2)),
     ];
     for (info, error) in cases {
-        assert_eq!(function_block::Block::from_info(&info).unwrap_err(), error);
+        assert_eq!(
+            <(function_block::Id, function_block::Block)>::try_from(info).unwrap_err(),
+            error
+        );
     }
     let conflict = function_block::Info {
         ui_hint: UiHint::Receiver,
         ..valid
     };
     assert!(matches!(
-        function_block::Block::from_info(&conflict),
+        <(function_block::Id, function_block::Block)>::try_from(conflict),
         Err(function_block::Error::UiHint(_))
     ));
 }

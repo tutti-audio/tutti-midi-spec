@@ -230,7 +230,9 @@ impl<'a> Replies<'a> {
             BLOCK_INFO => {
                 let id = function_block::Id::new(self.block)?;
                 let block = endpoint.block(id)?;
-                Some(Stream::FunctionBlockInfo(block.info(id)))
+                Some(Stream::FunctionBlockInfo(function_block::Info::from((
+                    id, block,
+                ))))
             }
             BLOCK_NAME => {
                 let id = function_block::Id::new(self.block)?;
