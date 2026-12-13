@@ -12,7 +12,8 @@
 //! [`Universal::MobilePhone`](crate::Universal::MobilePhone).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{Field, ManufacturerId, MidiChannel, NoteNumber, U7};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{Field, ManufacturerId, MidiChannel, U7};
 
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};

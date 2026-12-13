@@ -1,4 +1,5 @@
-use tutti_ump::{Message, Midi1ChannelVoice, MidiChannel, U7, Ump};
+use tutti_ump::midi1;
+use tutti_ump::{Message, MidiChannel, U7, Ump};
 
 use super::Meta;
 #[cfg(doc)]
@@ -69,7 +70,7 @@ pub enum SmfEvent {
         /// The channel the status byte names.
         channel: MidiChannel,
         /// The message.
-        message: Midi1ChannelVoice,
+        message: midi1::ChannelVoice,
     },
     /// An SMF `F0` System Exclusive event: a whole message or the first packet
     /// of a divided one. Any length, unlike a packet.
@@ -90,6 +91,6 @@ impl From<Meta> for SmfEvent {
 }
 
 /// The MIDI 1.0 packet of `message` on `channel` of the first Group.
-pub(crate) fn channel_packet(channel: MidiChannel, message: Midi1ChannelVoice) -> Ump {
+pub(crate) fn channel_packet(channel: MidiChannel, message: midi1::ChannelVoice) -> Ump {
     Message::midi1(channel, message).into()
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use tutti_tempo::{TempoMap, TempoPoint, Transition};
-use tutti_ump::TicksPerQuarterNote;
+use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Bpm;
 
 use super::{Meta, ReadRepair, SmfEvent, SmfFormat, Tick, Track};

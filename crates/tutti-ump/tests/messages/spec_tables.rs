@@ -10,22 +10,25 @@
 //!
 //! Tables here: 16 (Flex text, all 18 statuses), 22 (the Registered Per-Note
 //! Controller numbers), 13 and 15 (the accidental),
-//! and the Function Block Info fields of §7.1.8 (User Interface Hint, BlockDirection,
+//! and the Function Block Info fields of §7.1.8 (User Interface Hint, tutti_ump::function_block::Direction,
 //! MIDI 1.0) and the Protocol field of §7.1.6 (Figures 18 and 19).
 //! Tables pinned elsewhere: the MIDI 1.0 controller roster (`controller_number.rs`).
 //! Every other number-to-name table is held by `spec_words.rs`.
 
 use core::num::NonZeroU8;
+use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Flex, FlexAddress, FlexTextKind, Letter, Metronome,
+    ChordType, Data, Letter, Metronome,
 };
-use tutti_ump::stream::{
-    BlockDirection, DiscoveryFilter, EndpointInfo, FunctionBlockCount, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, Midi1Bandwidth, Stream, StreamConfiguration, UiHint, UmpVersion,
-};
-use tutti_ump::sysex::SysEx8StreamCount;
-use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteController, U4, Ump};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::stream;
+use tutti_ump::stream::{DiscoveryFilter, EndpointInfo, FunctionBlockInfo, Stream, UmpVersion};
+use tutti_ump::sysex8;
+
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, U4, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
@@ -42,7 +45,7 @@ fn pin(words: [u32; 4], message: Message) {
 /// Spec: m2-104/msg/d/01.00, m2-104/msg/d/01.01, m2-104/msg/d/01.02, m2-104/msg/d/01.03, m2-104/msg/d/01.04, m2-104/msg/d/01.05, m2-104/msg/d/01.06, m2-104/msg/d/01.07, m2-104/msg/d/01.08, m2-104/msg/d/01.09, m2-104/msg/d/01.0a, m2-104/msg/d/01.0b, m2-104/msg/d/01.0c, m2-104/msg/d/02.00, m2-104/msg/d/02.01, m2-104/msg/d/02.02, m2-104/msg/d/02.03, m2-104/msg/d/02.04
 #[test]
 fn flex_text_statuses_are_table_16() {
-    use FlexTextKind as K;
+    use tutti_ump::flex::TextKind as K;
     let table: [(u32, K); 18] = [
         (0x0100, K::UnknownMetadata),
         (0x0101, K::ProjectName),
@@ -68,8 +71,8 @@ fn flex_text_statuses_are_table_16() {
             [0xD010_0000 | bank_status, 0, 0, 0],
             Message::FlexData(
                 MidiGroup::MIN,
-                Flex::Text {
-                    address: FlexAddress::Group,
+                Data::Text {
+                    address: flex::Address::Group,
                     kind,
                     form: Form::Complete,
                     bytes: [0; 12],
@@ -114,8 +117,8 @@ fn accidentals_are_tables_13_and_15() {
     let chord = |tonic_accidental: Accidental, pitch| {
         Message::FlexData(
             MidiGroup::MIN,
-            Flex::SetChordName(
-                FlexAddress::Group,
+            Data::SetChordName(
+                flex::Address::Group,
                 ChordName {
                     tonic_accidental: tonic_accidental.into(),
                     tonic: Some(Letter::C.into()),
@@ -154,17 +157,17 @@ fn accidentals_are_tables_13_and_15() {
 // Word 1 is `0xF011_0000 | ui_hint << 4 | midi1 << 2 | direction`.
 #[test]
 fn function_block_fields() {
-    let info = |direction: BlockDirection, ui_hint, midi1: Option<Midi1Bandwidth>| {
+    let info = |direction: function_block::Direction, ui_hint, midi1: Option<Midi1Bandwidth>| {
         Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
             active: false,
-            id: FunctionBlockId::new(0).unwrap().into(),
+            id: function_block::Id::new(0).unwrap().into(),
             direction: direction.into(),
             ui_hint,
             midi1: midi1.map(Into::into),
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
-            max_sysex8_streams: SysEx8StreamCount::new(0),
+            max_sysex8_streams: sysex8::StreamCount::new(0),
         }))
     };
     let word2 = 0x0001_0000;
@@ -177,14 +180,14 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0001 | bits << 4, word2, 0, 0],
-            info(BlockDirection::Input, hint, None),
+            info(function_block::Direction::Input, hint, None),
         );
     }
-    // BlockDirection: 0b01 input, 0b10 output, 0b11 bidirectional (0b00 reserved).
+    // tutti_ump::function_block::Direction: 0b01 input, 0b10 output, 0b11 bidirectional (0b00 reserved).
     for (bits, direction) in [
-        (0b01, BlockDirection::Input),
-        (0b10, BlockDirection::Output),
-        (0b11, BlockDirection::Bidirectional),
+        (0b01, function_block::Direction::Input),
+        (0b10, function_block::Direction::Output),
+        (0b11, function_block::Direction::Bidirectional),
     ] {
         pin(
             [0xF011_0000 | bits, word2, 0, 0],
@@ -207,7 +210,7 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0001 | bits << 2, word2, 0, 0],
-            info(BlockDirection::Input, UiHint::Unknown, port),
+            info(function_block::Direction::Input, UiHint::Unknown, port),
         );
     }
     let Ok(Message::Stream(Stream::FunctionBlockInfo(three))) =
@@ -246,7 +249,7 @@ fn the_ui_hint_is_bits_5_to_4_of_the_first_word() {
 #[test]
 fn protocols_are_figures_18_and_19() {
     for (shift, protocol) in [(0x01, Protocol::Midi1), (0x02, Protocol::Midi2)] {
-        let config = StreamConfiguration {
+        let config = stream::Configuration {
             protocol: protocol.into(),
             rx_jr: false,
             tx_jr: false,
@@ -286,7 +289,7 @@ fn the_version_is_major_then_minor() {
         Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: false,
-            function_blocks: FunctionBlockCount::new(0).unwrap().into(),
+            function_blocks: function_block::Count::new(0).unwrap().into(),
             midi2: false,
             midi1: false,
             rx_jr: false,
@@ -302,7 +305,7 @@ fn endpoint_info_flags_each_alone() {
     let none = EndpointInfo {
         version: UmpVersion { major: 1, minor: 1 },
         static_function_blocks: false,
-        function_blocks: FunctionBlockCount::new(0).unwrap().into(),
+        function_blocks: function_block::Count::new(0).unwrap().into(),
         midi2: false,
         midi1: false,
         rx_jr: false,
@@ -324,7 +327,7 @@ fn endpoint_info_flags_each_alone() {
     case(
         0x0500_0000,
         EndpointInfo {
-            function_blocks: FunctionBlockCount::new(5).unwrap().into(),
+            function_blocks: function_block::Count::new(5).unwrap().into(),
             ..none
         },
     );
@@ -421,7 +424,7 @@ fn jitter_reduction_flags_each_alone() {
     for (bits, rx_jr, tx_jr) in [(0b10, true, false), (0b01, false, true)] {
         pin(
             [0xF005_0200 | bits, 0, 0, 0],
-            Message::Stream(Stream::StreamConfigurationRequest(StreamConfiguration {
+            Message::Stream(Stream::StreamConfigurationRequest(stream::Configuration {
                 protocol: Protocol::Midi2.into(),
                 rx_jr,
                 tx_jr,
@@ -439,7 +442,7 @@ fn metronome_fields_in_order() {
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::FlexData(
             MidiGroup::MIN,
-            Flex::SetMetronome(Metronome {
+            Data::SetMetronome(Metronome {
                 clocks_per_click: 24,
                 accents: BarAccents::Three(
                     NonZeroU8::new(3).unwrap(),

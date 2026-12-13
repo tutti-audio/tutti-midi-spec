@@ -7,16 +7,18 @@
 //! silently.
 
 use core::num::NonZeroU8;
+use tutti_ump::flex;
+use tutti_ump::sysex7;
 
 use tutti_midi_ci::is_property_exchange;
+use tutti_ump::byte_stream::frame;
 use tutti_ump::flex::{
-    BarAccents, Flex, FlexAddress, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
-    SharpsFlats,
+    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
 };
-use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, PlainTextKind, SyllableError, flex_text_packets};
-use tutti_ump::midi1::frame;
-use tutti_ump::sysex::{SysEx7Message, SysEx7Payload};
-use tutti_ump::{BoundedText, Field, Message, MidiGroup, TicksPerQuarterNote, Ump};
+use tutti_ump::flex::{PlainTextKind, SyllableError};
+
+use tutti_ump::utility::TicksPerQuarterNote;
+use tutti_ump::{BoundedText, Field, Message, MidiGroup, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -268,7 +270,7 @@ enum Rank {
     Other,
 }
 
-fn flex(flex: Flex) -> Ump {
+fn flex(flex: Data) -> Ump {
     Message::FlexData(MidiGroup::MIN, flex).into()
 }
 
@@ -276,7 +278,7 @@ fn flex(flex: Flex) -> Ump {
 /// no tempo.
 fn tempo(micros_per_quarter: MicrosPerQuarter) -> Option<Ump> {
     SetTempo::from_micros_per_quarter(micros_per_quarter.get())
-        .map(|tempo| flex(Flex::SetTempo(tempo)))
+        .map(|tempo| flex(Data::SetTempo(tempo)))
 }
 
 /// The 120 bpm tempo a file with none has.
@@ -292,7 +294,7 @@ fn signature(
     clocks_per_click: u8,
 ) -> [Ump; 2] {
     [
-        flex(Flex::SetTimeSignature(SetTimeSignature {
+        flex(Data::SetTimeSignature(SetTimeSignature {
             numerator: numerator.get(),
             denominator,
             thirty_seconds,
@@ -301,7 +303,7 @@ fn signature(
         // An undivided bar has Bar Accent Part 1 equal to the beats in the
         // bar and Parts 2 and 3 zero, and a Subdivision Clicks value of 0
         // means none (M2-104 section 7.5.5).
-        flex(Flex::SetMetronome(Metronome {
+        flex(Data::SetMetronome(Metronome {
             clocks_per_click,
             accents: BarAccents::Undivided(numerator),
             subdivision_1: 0,
@@ -356,9 +358,9 @@ fn message_text(bytes: &[u8]) -> std::result::Result<String, DropReason> {
 /// A text as its Flex packets, or why it has none.
 fn text(kind: PlainTextKind, bytes: &[u8]) -> std::result::Result<Vec<Ump>, DropReason> {
     let text = message_text(bytes)?
-        .parse::<BoundedText<0, FLEX_TEXT_MAX_LEN>>()
+        .parse::<BoundedText<0, { flex::TEXT_MAX_LEN }>>()
         .map_err(|e| DropReason::Text(e.into()))?;
-    let packets = flex_text_packets(MidiGroup::MIN, FlexAddress::Group, kind, &text);
+    let packets = flex::text_packets(MidiGroup::MIN, flex::Address::Group, kind, &text);
     Ok(packets.collect())
 }
 
@@ -390,7 +392,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
         SmfEvent::SysEx(SysEx::Start(_)) => Err(DropReason::SysexNotComplete),
         SmfEvent::SysEx(SysEx::Complete(body)) => {
             let body: Vec<u8> = body.iter().map(|b| b.get()).collect();
-            let Ok(payload) = SysEx7Payload::try_from(&body[..]) else {
+            let Ok(payload) = sysex7::Payload::try_from(&body[..]) else {
                 return Err(DropReason::SysexNotComplete);
             };
             if is_property_exchange(payload) {
@@ -398,7 +400,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             }
             let whole: Vec<u8> = frame(&body).collect();
             let message =
-                SysEx7Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
+                sysex7::Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())
         }
         SmfEvent::Escape(_) => Err(DropReason::NoSuccessor),
@@ -433,7 +435,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             Meta::KeySignature { sharps, minor, .. } => {
                 let key =
                     key_signature(*sharps, *minor).ok_or(DropReason::KeySignatureOutOfRange)?;
-                other(vec![flex(Flex::SetKeySignature(FlexAddress::Group, key))])
+                other(vec![flex(Data::SetKeySignature(flex::Address::Group, key))])
             }
             Meta::Text { kind, bytes } => {
                 let kind = match kind {
@@ -486,7 +488,7 @@ impl Shared<'_> {
     /// | divisions per quarter | the DCTPQ, and ticks carry over |
     /// | End of Track | End of Clip, at the longest track's end |
     ///
-    /// Texts are split over Flex packets by [`tutti_ump::flex::flex_text_packets`].
+    /// Texts are split over Flex packets by [`tutti_ump::flex::text_packets`].
     ///
     /// A lyric's text is read as karaoke text and written as Lyric Data
     /// (M2-104 section 7.5.10: a syllable a message, and a space, a carriage
@@ -650,7 +652,7 @@ impl Shared<'_> {
             placed.push((
                 Tick::new(0),
                 Rank::Tempo,
-                flex(Flex::SetTempo(DEFAULT_TEMPO)),
+                flex(Data::SetTempo(DEFAULT_TEMPO)),
             ));
         }
         if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {

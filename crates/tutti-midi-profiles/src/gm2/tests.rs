@@ -1,5 +1,5 @@
 use tutti_ump::MidiChannel;
-use tutti_ump::stream::GroupSpan;
+use tutti_ump::function_block::GroupSpan;
 
 use super::super::*;
 use tutti_midi_ci::testing::{channel, profile_table};

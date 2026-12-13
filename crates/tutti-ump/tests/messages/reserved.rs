@@ -11,20 +11,24 @@
 //! and a `0ddddddd` data byte with its top bit set are `Unknown`, which keeps
 //! the words.
 
-use tutti_ump::ControlValue;
+use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::flex;
 use tutti_ump::flex::{
-    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTextKind, KeySignature, Letter, SharpsFlats,
+    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Data,
+    KeySignature, Letter, SharpsFlats,
 };
-use tutti_ump::stream::{
-    BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Bandwidth, Stream, StreamConfiguration, UiHint,
-};
-use tutti_ump::sysex::SysEx8StreamCount;
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::midi2;
+use tutti_ump::stream;
+use tutti_ump::stream::{BlockSelect, FunctionBlockInfo, Stream};
+use tutti_ump::sysex8;
+
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
+use tutti_ump::utility::Utility;
 use tutti_ump::{
-    Address, Attribute, CiVersion, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, Pitch, Protocol, RegisteredPerNoteController, U4, Ump, Unknown,
-    Utility,
+    Address, CiVersion, Field, Message, MidiChannel, MidiGroup, Protocol, U4, Ump, Unknown,
 };
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
@@ -233,7 +237,7 @@ fn read(words: [u32; 4]) -> Message {
     message
 }
 
-fn flex_of(words: [u32; 4]) -> Flex {
+fn flex_of(words: [u32; 4]) -> flex::Data {
     match read(words) {
         Message::FlexData(_, flex) => flex,
         other => panic!("{other:?}"),
@@ -242,7 +246,7 @@ fn flex_of(words: [u32; 4]) -> Flex {
 
 fn chord_of(words: [u32; 4]) -> ChordName {
     match flex_of(words) {
-        Flex::SetChordName(_, chord) => chord,
+        Data::SetChordName(_, chord) => chord,
         other => panic!("{other:?}"),
     }
 }
@@ -262,10 +266,10 @@ impl<T> Raw for Field<T> {
     }
 }
 
-impl Raw for FlexAddress {
+impl Raw for flex::Address {
     fn raw(&self) -> Option<u8> {
         match self {
-            FlexAddress::Reserved(r) => Some(r.get()),
+            flex::Address::Reserved(r) => Some(r.get()),
             _ => None,
         }
     }
@@ -302,10 +306,10 @@ fn reserved_values_are_kept() {
                 channel: ch(2)
             }
         );
-        let (Midi2ChannelVoice::NoteOn {
+        let (midi2::ChannelVoice::NoteOn {
             note, attribute, ..
         }
-        | Midi2ChannelVoice::NoteOff {
+        | midi2::ChannelVoice::NoteOff {
             note, attribute, ..
         }) = voice
         else {
@@ -313,7 +317,7 @@ fn reserved_values_are_kept() {
         };
         assert_eq!(
             (note, on),
-            (n(60), matches!(voice, Midi2ChannelVoice::NoteOn { .. }))
+            (n(60), matches!(voice, midi2::ChannelVoice::NoteOn { .. }))
         );
         let Attribute::Other(reserved) = attribute else {
             panic!("{attribute:?}")
@@ -326,7 +330,7 @@ fn reserved_values_are_kept() {
     for controller in [0u32, 4, 9, 12, 13, 69, 80, 96, 255] {
         let Message::Midi2ChannelVoice(
             _,
-            Midi2ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNote {
                 controller: read_as,
                 ..
             },
@@ -341,19 +345,22 @@ fn reserved_values_are_kept() {
         assert_eq!(read_as.raw(), Some(reserved.get()));
     }
     // Flex Address 2 and 3 are reserved (Table 10).
-    let Flex::SetKeySignature(address, key) = flex_of([0xD620_0005, 0x5400_0000, 0, 0]) else {
+    let Data::SetKeySignature(address, key) = flex_of([0xD620_0005, 0x5400_0000, 0, 0]) else {
         panic!()
     };
     assert_eq!(
         (address.raw(), key.tonic),
         (Some(2), Some(Letter::D.into()))
     );
-    let Flex::Text { address, kind, .. } = flex_of([0xD630_0101, 0x4800_0000, 0, 0]) else {
+    let Data::Text { address, kind, .. } = flex_of([0xD630_0101, 0x4800_0000, 0, 0]) else {
         panic!()
     };
-    assert_eq!((address.raw(), kind), (Some(3), FlexTextKind::ProjectName));
+    assert_eq!(
+        (address.raw(), kind),
+        (Some(3), flex::TextKind::ProjectName)
+    );
     // Key Signature tonic 8 to 15 is reserved.
-    let Flex::SetKeySignature(_, key) = flex_of([0xD610_0005, 0x5800_0000, 0, 0]) else {
+    let Data::SetKeySignature(_, key) = flex_of([0xD610_0005, 0x5800_0000, 0, 0]) else {
         panic!()
     };
     assert_eq!(key.tonic.and_then(|t| t.raw()), Some(8));
@@ -384,7 +391,7 @@ fn reserved_values_are_kept() {
         };
         assert_eq!(reserved.get(), count);
         assert_eq!(info.function_blocks.value(), None);
-        assert!(FunctionBlockCount::new(count).is_none());
+        assert!(function_block::Count::new(count).is_none());
     }
     for count in [0u8, 1, 32] {
         let Message::Stream(Stream::EndpointInfo(info)) =
@@ -393,7 +400,7 @@ fn reserved_values_are_kept() {
             panic!("{count}")
         };
         assert_eq!(
-            info.function_blocks.value().map(FunctionBlockCount::get),
+            info.function_blocks.value().map(function_block::Count::get),
             Some(count)
         );
     }
@@ -444,7 +451,7 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
         panic!("a Function Block Info with zeroed fields is a Function Block Info");
     };
     assert!(!info.active);
-    assert_eq!(info.id.value().map(FunctionBlockId::get), Some(5));
+    assert_eq!(info.id.value().map(function_block::Id::get), Some(5));
     assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0));
     assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0));
     assert_eq!(
@@ -455,7 +462,7 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
 
 #[test]
 fn a_later_revisions_reserved_codes_leave_the_message_readable() {
-    // BlockDirection 0, MIDI 1.0 value 3, a block id above 31, a first group above
+    // tutti_ump::function_block::Direction 0, MIDI 1.0 value 3, a block id above 31, a first group above
     // 15 and a span of 0 or above 16, one at a time.
     for (words, check) in [
         ([0xF011_8300u32, 0x0402_0110u32], 0),
@@ -595,7 +602,7 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
         assert_eq!(named, defined);
     }
     pin::<Protocol>(2);
-    pin::<BlockDirection>(3);
+    pin::<function_block::Direction>(3);
     pin::<Midi1Bandwidth>(2);
     pin::<UiHint>(4);
     pin::<BlockSelect>(33);
@@ -633,7 +640,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
     ] {
         round_trip(Message::Midi2ChannelVoice(
             address,
-            Midi2ChannelVoice::NoteOn {
+            midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(0x8000),
                 attribute,
@@ -649,7 +656,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
         named += 1;
         round_trip(Message::Midi2ChannelVoice(
             address,
-            Midi2ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNote {
                 note: NoteNumber::new(60).unwrap(),
                 controller: controller.into(),
                 value: ControlValue::new(7),
@@ -673,11 +680,11 @@ fn a_constructed_message_encodes_no_reserved_value() {
         Some(Letter::G),
     ];
     for address in [
-        FlexAddress::Channel(MidiChannel::new(9).unwrap()),
-        FlexAddress::Group,
+        flex::Address::Channel(MidiChannel::new(9).unwrap()),
+        flex::Address::Group,
     ] {
         for tonic in letters {
-            round_trip(flex(Flex::SetKeySignature(
+            round_trip(flex(Data::SetKeySignature(
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(-3),
@@ -702,8 +709,8 @@ fn a_constructed_message_encodes_no_reserved_value() {
     ];
     for tonic_accidental in accidentals {
         for kind in kinds {
-            round_trip(flex(Flex::SetChordName(
-                FlexAddress::Group,
+            round_trip(flex(Data::SetChordName(
+                flex::Address::Group,
                 ChordName {
                     tonic_accidental: tonic_accidental.into(),
                     tonic: Some(Letter::C.into()),
@@ -730,9 +737,9 @@ fn a_constructed_message_encodes_no_reserved_value() {
         }
     }
     for direction in [
-        BlockDirection::Input,
-        BlockDirection::Output,
-        BlockDirection::Bidirectional,
+        function_block::Direction::Input,
+        function_block::Direction::Output,
+        function_block::Direction::Bidirectional,
     ] {
         for midi1 in [
             None,
@@ -742,21 +749,21 @@ fn a_constructed_message_encodes_no_reserved_value() {
             round_trip(Message::Stream(Stream::FunctionBlockInfo(
                 FunctionBlockInfo {
                     active: true,
-                    id: FunctionBlockId::new(3).unwrap().into(),
+                    id: function_block::Id::new(3).unwrap().into(),
                     direction: direction.into(),
                     ui_hint: UiHint::Both,
                     midi1: midi1.map(Into::into),
                     first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
                     midi_ci_version: None,
-                    max_sysex8_streams: SysEx8StreamCount::new(0),
+                    max_sysex8_streams: sysex8::StreamCount::new(0),
                 },
             )));
         }
     }
     for protocol in [Protocol::Midi1, Protocol::Midi2] {
         round_trip(Message::Stream(Stream::StreamConfigurationRequest(
-            StreamConfiguration {
+            stream::Configuration {
                 protocol: protocol.into(),
                 rx_jr: true,
                 tx_jr: false,
@@ -790,7 +797,7 @@ impl RawBlock {
             groups_spanned: Field::from_raw(self.groups_spanned),
             midi_ci_version: (self.midi_ci_version != 0)
                 .then(|| Field::from_raw(self.midi_ci_version)),
-            max_sysex8_streams: SysEx8StreamCount::new(9),
+            max_sysex8_streams: sysex8::StreamCount::new(9),
         }
     }
 }
@@ -846,7 +853,10 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
         block.info()
     };
     let defined = read(|_| {});
-    assert_eq!(defined.id, Field::Value(FunctionBlockId::new(3).unwrap()));
+    assert_eq!(
+        defined.id,
+        Field::Value(function_block::Id::new(3).unwrap())
+    );
     assert_eq!(
         defined.first_group,
         Field::Value(MidiGroup::new(4).unwrap())
@@ -913,7 +923,7 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     ));
     assert_eq!(
         read(|b| b.midi1 = 4).direction,
-        BlockDirection::Bidirectional.into()
+        function_block::Direction::Bidirectional.into()
     );
     for raw in 0..=u8::MAX {
         assert_eq!(

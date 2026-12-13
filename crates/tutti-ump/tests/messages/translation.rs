@@ -1,21 +1,28 @@
 //! `Message::to_midi1`: a message at MIDI 1.0.
 //!
 //! The expected bytes are written out from M2-104 Appendix D and M2-115, or
-//! follow from `Midi2ChannelVoice::try_from` and the figures pinned below.
+//! follow from `tutti_ump::midi2::ChannelVoice::try_from` and the figures pinned below.
 
-use tutti_ump::OtherAttribute;
-use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
+use tutti_ump::byte_stream;
+use tutti_ump::byte_stream::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
+use tutti_ump::flex;
+use tutti_ump::flex::Data;
 use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
-use tutti_ump::midi1::{ExtremeValues, IgnoredInMidi2Error, Midi1Parser, NoMidi1FormError};
+use tutti_ump::midi1;
+use tutti_ump::midi2;
+use tutti_ump::midi2::OtherAttribute;
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex::{SysEx7Packet, SysEx8Packets, SysEx8StreamId};
+use tutti_ump::sysex7;
+use tutti_ump::sysex8;
+
+use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity};
+use tutti_ump::channel_voice::{BendValue, ControlValue, Rpn};
+use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
+use tutti_ump::system::System;
+use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
 use tutti_ump::{
-    Address, Attribute, Bank, ControllerNumber, DeltaClockstamp, Field, Form, JrTicks,
-    ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel, MidiGroup,
-    NoteNumber, NoteVelocity, PerNoteManagement, Pitch, RegisteredPerNoteController, System,
-    TicksPerQuarterNote, U4, U7, U14, Utility,
+    Address, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, U4, U7, U14,
 };
-use tutti_ump::{BendValue, ControlValue, Rpn};
 
 fn address(channel: u8) -> Address {
     Address {
@@ -40,12 +47,12 @@ fn refusal(message: Message) -> Option<NoMidi1FormError> {
 /// The one MIDI 1.0 voice message `voice` is under `mode`, read back from its bytes.
 fn voice1(
     mode: ExtremeValues,
-    voice: Midi2ChannelVoice,
-) -> Result<Midi1ChannelVoice, NoMidi1FormError> {
+    voice: midi2::ChannelVoice,
+) -> Result<midi1::ChannelVoice, NoMidi1FormError> {
     let mut sent = Message::Midi2ChannelVoice(address(0), voice).to_midi1(mode)?;
     let bytes = sent.next().expect("one MIDI 1.0 message");
     assert!(sent.next().is_none(), "{voice:?}");
-    let mut parser = Midi1Parser::new(MidiGroup::MIN);
+    let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
     let mut read = bytes.as_slice().iter().filter_map(|&b| parser.push(b));
     let Some(Message::Midi1ChannelVoice(_, voice)) = read.next() else {
         panic!("{bytes:?} is not a channel voice message");
@@ -60,9 +67,9 @@ fn voice1(
 #[test]
 fn a_note_on_never_translates_to_velocity_zero() {
     for velocity in 0..=u16::MAX {
-        let Ok(Midi1ChannelVoice::NoteOn { velocity: got, .. }) = voice1(
+        let Ok(midi1::ChannelVoice::NoteOn { velocity: got, .. }) = voice1(
             ExtremeValues::Scaled,
-            Midi2ChannelVoice::NoteOn {
+            midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(velocity),
                 attribute: Attribute::None,
@@ -85,7 +92,7 @@ fn a_note_off_keeps_a_zero_velocity() {
     for (velocity, want) in [(0, 0), (0x01FF, 0), (0x0200, 1), (0xFFFF, 127)] {
         let off = voice1(
             ExtremeValues::Scaled,
-            Midi2ChannelVoice::NoteOff {
+            midi2::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(velocity),
                 attribute: Attribute::None,
@@ -93,7 +100,7 @@ fn a_note_off_keeps_a_zero_velocity() {
         );
         assert_eq!(
             off,
-            Ok(Midi1ChannelVoice::NoteOff {
+            Ok(midi1::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(want).unwrap()
             }),
@@ -117,7 +124,7 @@ fn a_note_with_any_attribute_type_sends_bytes() {
     for attribute in attributes {
         let on = Message::Midi2ChannelVoice(
             address(2),
-            Midi2ChannelVoice::NoteOn {
+            midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(0x8000),
                 attribute,
@@ -126,7 +133,7 @@ fn a_note_with_any_attribute_type_sends_bytes() {
         assert_eq!(bytes(on), [[0x92, 60, 64]], "{attribute:?}");
         let off = Message::Midi2ChannelVoice(
             address(2),
-            Midi2ChannelVoice::NoteOff {
+            midi2::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(0x8000),
                 attribute,
@@ -142,7 +149,7 @@ fn a_note_with_any_attribute_type_sends_bytes() {
 fn a_bank_is_three_messages() {
     let banked = Message::Midi2ChannelVoice(
         address(5),
-        Midi2ChannelVoice::ProgramChange {
+        midi2::ChannelVoice::ProgramChange {
             program: U7::new(9).unwrap(),
             bank: Some(Bank {
                 msb: U7::new(3).unwrap(),
@@ -156,7 +163,7 @@ fn a_bank_is_three_messages() {
     );
     let plain = Message::Midi2ChannelVoice(
         address(5),
-        Midi2ChannelVoice::ProgramChange {
+        midi2::ChannelVoice::ProgramChange {
             program: U7::new(9).unwrap(),
             bank: None,
         },
@@ -169,7 +176,7 @@ fn a_bank_is_three_messages() {
 #[test]
 fn the_other_messages_are_their_bytes() {
     let channel = MidiChannel::new(1).unwrap();
-    let cc = Midi1ChannelVoice::ControlChange {
+    let cc = midi1::ChannelVoice::ControlChange {
         controller: ControllerNumber::new(7).unwrap(),
         value: U7::new(100).unwrap(),
     };
@@ -187,7 +194,7 @@ fn the_other_messages_are_their_bytes() {
     assert_eq!(
         bytes(Message::Midi2ChannelVoice(
             address(1),
-            Midi2ChannelVoice::ControlChange {
+            midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::new(7).unwrap(),
                 value: ControlValue::new(0x8000_0000)
             }
@@ -197,21 +204,21 @@ fn the_other_messages_are_their_bytes() {
     assert_eq!(
         bytes(Message::Midi2ChannelVoice(
             address(1),
-            Midi2ChannelVoice::PitchBend(BendValue::new(0x8000_0000))
+            midi2::ChannelVoice::PitchBend(BendValue::new(0x8000_0000))
         )),
         [[0xE1, 0x00, 0x40]]
     );
     assert_eq!(
         bytes(Message::Midi2ChannelVoice(
             address(1),
-            Midi2ChannelVoice::ChannelPressure(ControlValue::new(u32::MAX))
+            midi2::ChannelVoice::ChannelPressure(ControlValue::new(u32::MAX))
         )),
         [[0xD1, 127]]
     );
     assert_eq!(
         bytes(Message::Midi2ChannelVoice(
             address(1),
-            Midi2ChannelVoice::PolyPressure {
+            midi2::ChannelVoice::PolyPressure {
                 note: NoteNumber::new(60).unwrap(),
                 value: ControlValue::new(0)
             }
@@ -222,7 +229,7 @@ fn the_other_messages_are_their_bytes() {
 
 /// Translating a MIDI 1.0 voice message to MIDI 2.0 and back returns it, for
 /// every value on every channel, except the Note On at velocity 0 that
-/// `Midi2ChannelVoice::try_from` turns into a Note Off (Appendix D.3.1), and the Control Changes a MIDI 2.0
+/// `tutti_ump::midi2::ChannelVoice::try_from` turns into a Note Off (Appendix D.3.1), and the Control Changes a MIDI 2.0
 /// receiver ignores, which it refuses.
 /// Spec: m2-104/d.1.1#2, m2-104/d.1.2#1
 #[test]
@@ -231,21 +238,23 @@ fn to_midi1_returns_what_to_midi2_was_given() {
         for d2 in 0..128u8 {
             let (note, v) = (NoteNumber::new(d1).unwrap(), U7::new(d2).unwrap());
             let voices = [
-                Midi1ChannelVoice::NoteOff { note, velocity: v },
-                Midi1ChannelVoice::PolyPressure { note, pressure: v },
-                Midi1ChannelVoice::ProgramChange(U7::new(d1).unwrap()),
-                Midi1ChannelVoice::ChannelPressure(U7::new(d1).unwrap()),
-                Midi1ChannelVoice::PitchBend(U14::new(u16::from(d1) << 7 | u16::from(d2)).unwrap()),
+                midi1::ChannelVoice::NoteOff { note, velocity: v },
+                midi1::ChannelVoice::PolyPressure { note, pressure: v },
+                midi1::ChannelVoice::ProgramChange(U7::new(d1).unwrap()),
+                midi1::ChannelVoice::ChannelPressure(U7::new(d1).unwrap()),
+                midi1::ChannelVoice::PitchBend(
+                    U14::new(u16::from(d1) << 7 | u16::from(d2)).unwrap(),
+                ),
             ];
             for voice in voices {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, Midi2ChannelVoice::from(voice)),
+                    voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(voice)),
                     Ok(voice),
                     "{voice:?}"
                 );
             }
             let controller = ControllerNumber::new(d1).unwrap();
-            let change = Midi1ChannelVoice::ControlChange {
+            let change = midi1::ChannelVoice::ControlChange {
                 controller,
                 value: v,
             };
@@ -257,14 +266,14 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 );
             } else {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, Midi2ChannelVoice::from(change)),
+                    voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(change)),
                     Ok(change),
                     "{change:?}"
                 );
             }
-            let on = Midi1ChannelVoice::NoteOn { note, velocity: v };
+            let on = midi1::ChannelVoice::NoteOn { note, velocity: v };
             let want = if d2 == 0 {
-                Midi1ChannelVoice::NoteOff {
+                midi1::ChannelVoice::NoteOff {
                     note,
                     velocity: U7::new(64).unwrap(),
                 }
@@ -272,7 +281,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 on
             };
             assert_eq!(
-                voice1(ExtremeValues::Scaled, Midi2ChannelVoice::from(on)),
+                voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(on)),
                 Ok(want),
                 "{on:?}"
             );
@@ -285,20 +294,20 @@ fn to_midi1_returns_what_to_midi2_was_given() {
 #[test]
 fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
     let note = NoteNumber::new(60).unwrap();
-    let per_note_bend = Midi2ChannelVoice::PerNotePitchBend {
+    let per_note_bend = midi2::ChannelVoice::PerNotePitchBend {
         note,
         value: BendValue::new(0x8000_0000),
     };
-    let per_note_controller = Midi2ChannelVoice::RegisteredPerNote {
+    let per_note_controller = midi2::ChannelVoice::RegisteredPerNote {
         note,
         controller: Field::Value(RegisteredPerNoteController::Volume),
         value: ControlValue::new(1),
     };
-    let relative = Midi2ChannelVoice::RelativeRegistered {
+    let relative = midi2::ChannelVoice::RelativeRegistered {
         controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
         delta: 1,
     };
-    let management = Midi2ChannelVoice::PerNoteManagement {
+    let management = midi2::ChannelVoice::PerNoteManagement {
         note,
         management: PerNoteManagement::Detach,
     };
@@ -316,7 +325,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         );
     }
     // An absolute controller is no single message, but the run of four Control Changes.
-    let registered = Midi2ChannelVoice::Registered {
+    let registered = midi2::ChannelVoice::Registered {
         controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
         value: ControlValue::new(0),
     };
@@ -324,7 +333,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         refusal(Message::Midi2ChannelVoice(address(0), registered)),
         None
     );
-    let packet = SysEx7Packet::new(Form::Complete, &[1, 2]).unwrap();
+    let packet = sysex7::Packet::new(Form::Complete, &[1, 2]).unwrap();
     assert_eq!(
         refusal(Message::SysEx7(MidiGroup::MIN, packet)),
         Some(NoMidi1FormError::SysEx7)
@@ -337,9 +346,9 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         refusal(Message::Stream(Stream::StartOfClip)),
         Some(NoMidi1FormError::Stream)
     );
-    let text = Flex::Text {
-        address: FlexAddress::Group,
-        kind: FlexTextKind::Lyrics,
+    let text = Data::Text {
+        address: flex::Address::Group,
+        kind: flex::TextKind::Lyrics,
         form: Form::Complete,
         bytes: [b'a'; 12],
     };
@@ -358,7 +367,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
 #[test]
 fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
     let g = MidiGroup::MIN;
-    let sysex8: Vec<_> = SysEx8Packets::new(g, SysEx8StreamId::new(0), &[0x80; 30]).collect();
+    let sysex8: Vec<_> = sysex8::Packets::new(g, sysex8::StreamId::new(0), &[0x80; 30]).collect();
     assert!(sysex8.len() > 1, "a message of several packets");
     let data = [0xAAu8; 40];
     let set = MixedDataSet {
@@ -470,20 +479,20 @@ fn the_top_bits_are_kept() {
 #[test]
 fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
     for v in 0..=127u8 {
-        let off = Midi2ChannelVoice::from(Midi1ChannelVoice::NoteOff {
+        let off = midi2::ChannelVoice::from(midi1::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(v).unwrap(),
         });
-        let Midi2ChannelVoice::NoteOff { velocity, .. } = off else {
+        let midi2::ChannelVoice::NoteOff { velocity, .. } = off else {
             panic!("{off:?}")
         };
         assert_eq!(velocity.to_u7(), U7::new(v).unwrap(), "velocity {v}");
 
-        let cc = Midi2ChannelVoice::from(Midi1ChannelVoice::ControlChange {
+        let cc = midi2::ChannelVoice::from(midi1::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),
             value: U7::new(v).unwrap(),
         });
-        let Midi2ChannelVoice::ControlChange { value, .. } = cc else {
+        let midi2::ChannelVoice::ControlChange { value, .. } = cc else {
             panic!("{cc:?}")
         };
         assert_eq!(value.to_u7(), U7::new(v).unwrap(), "value {v}");
@@ -494,8 +503,8 @@ fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
 fn to_midi2_then_to_midi1_returns_every_fourteen_bit_bend() {
     for v in 0..=16383u16 {
         let bend = U14::new(v).unwrap();
-        let Midi2ChannelVoice::PitchBend(wide) =
-            Midi2ChannelVoice::from(Midi1ChannelVoice::PitchBend(bend))
+        let midi2::ChannelVoice::PitchBend(wide) =
+            midi2::ChannelVoice::from(midi1::ChannelVoice::PitchBend(bend))
         else {
             panic!("{v}")
         };
@@ -528,19 +537,18 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
-    use tutti_ump::Midi2ChannelVoice;
-    use tutti_ump::midi1::ExtremeValues;
-    use tutti_ump::{
-        BendValue, ControlValue, ControllerNumber, Midi1ChannelVoice, NoteNumber, NoteVelocity, U7,
-        U14,
+    use tutti_ump::byte_stream::ExtremeValues;
+    use tutti_ump::channel_voice::{
+        BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity,
     };
+    use tutti_ump::{U7, U14};
 
-    let cc = |value: u32| Midi2ChannelVoice::ControlChange {
+    let cc = |value: u32| midi2::ChannelVoice::ControlChange {
         controller: ControllerNumber::MOD_WHEEL,
         value: ControlValue::new(value),
     };
     let cc_of = |voice| match voice {
-        Ok(Midi1ChannelVoice::ControlChange { value, .. }) => value.get(),
+        Ok(midi1::ChannelVoice::ControlChange { value, .. }) => value.get(),
         other => panic!("{other:?}"),
     };
     // Just above the minimum, just below the maximum, and the extremes.
@@ -556,13 +564,13 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     }
 
     let note = NoteNumber::new(60).unwrap();
-    let on = |velocity: u16| Midi2ChannelVoice::NoteOn {
+    let on = |velocity: u16| midi2::ChannelVoice::NoteOn {
         note,
         velocity: NoteVelocity::new(velocity),
-        attribute: tutti_ump::Attribute::None,
+        attribute: midi2::Attribute::None,
     };
     let velocity_of = |voice| match voice {
-        Ok(Midi1ChannelVoice::NoteOn { velocity, .. }) => velocity,
+        Ok(midi1::ChannelVoice::NoteOn { velocity, .. }) => velocity,
         other => panic!("{other:?}"),
     };
     // A Note On velocity never downscales to 0 (D.2.1), and one below the maximum
@@ -580,9 +588,9 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         U7::new(127).unwrap()
     );
 
-    let bend = |value: u32| Midi2ChannelVoice::PitchBend(BendValue::new(value));
+    let bend = |value: u32| midi2::ChannelVoice::PitchBend(BendValue::new(value));
     let bend_of = |voice| match voice {
-        Ok(Midi1ChannelVoice::PitchBend(value)) => value,
+        Ok(midi1::ChannelVoice::PitchBend(value)) => value,
         other => panic!("{other:?}"),
     };
     assert_eq!(
@@ -660,28 +668,28 @@ fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
     let note = NoteNumber::new(60).unwrap();
     let midi1 = |voice| Message::Midi1ChannelVoice(at, voice);
     assert_eq!(
-        midi1(Midi1ChannelVoice::note_on(note, U7::new(127).unwrap())).to_midi2(),
+        midi1(midi1::ChannelVoice::note_on(note, U7::new(127).unwrap())).to_midi2(),
         Ok(Message::Midi2ChannelVoice(
             at,
-            Midi2ChannelVoice::note_on(note, NoteVelocity::new(0xFFFF))
+            midi2::ChannelVoice::note_on(note, NoteVelocity::new(0xFFFF))
         ))
     );
     assert_eq!(
-        midi1(Midi1ChannelVoice::note_on(note, U7::new(0).unwrap())).to_midi2(),
+        midi1(midi1::ChannelVoice::note_on(note, U7::new(0).unwrap())).to_midi2(),
         Ok(Message::Midi2ChannelVoice(
             at,
-            Midi2ChannelVoice::note_off(note, NoteVelocity::new(0x8000))
+            midi2::ChannelVoice::note_off(note, NoteVelocity::new(0x8000))
         ))
     );
     assert_eq!(
-        midi1(Midi1ChannelVoice::control_change(
+        midi1(midi1::ChannelVoice::control_change(
             ControllerNumber::new(7).unwrap(),
             U7::new(64).unwrap()
         ))
         .to_midi2(),
         Ok(Message::Midi2ChannelVoice(
             at,
-            Midi2ChannelVoice::control_change(
+            midi2::ChannelVoice::control_change(
                 ControllerNumber::new(7).unwrap(),
                 ControlValue::CENTER
             )
@@ -692,7 +700,7 @@ fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
         Message::Utility(Utility::Noop),
         Message::Midi2ChannelVoice(
             at,
-            Midi2ChannelVoice::note_on(note, NoteVelocity::new(0x1234)),
+            midi2::ChannelVoice::note_on(note, NoteVelocity::new(0x1234)),
         ),
     ] {
         assert_eq!(other.to_midi2(), Ok(other));
@@ -709,13 +717,13 @@ fn a_control_change_a_midi2_receiver_ignores_is_refused_not_converted() {
     let mut refused = Vec::new();
     for number in 0..=127u8 {
         let controller = ControllerNumber::new(number).unwrap();
-        let change = Midi1ChannelVoice::control_change(controller, U7::new(9).unwrap());
+        let change = midi1::ChannelVoice::control_change(controller, U7::new(9).unwrap());
         match Message::Midi1ChannelVoice(at, change).to_midi2() {
             Ok(message) => assert_eq!(
                 message,
                 Message::Midi2ChannelVoice(
                     at,
-                    Midi2ChannelVoice::control_change(
+                    midi2::ChannelVoice::control_change(
                         controller,
                         ControlValue::from(U7::new(9).unwrap())
                     )

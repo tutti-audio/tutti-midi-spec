@@ -1,4 +1,5 @@
 use super::*;
+use tutti_ump::flex;
 
 fn tempo_event(micros: u32) -> SmfEvent {
     meta(Meta::Tempo {
@@ -26,13 +27,13 @@ fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
 }
 
 fn is_tempo(e: &Ump) -> bool {
-    matches!(message(e), Some(Message::FlexData(_, Flex::SetTempo(_))))
+    matches!(message(e), Some(Message::FlexData(_, Data::SetTempo(_))))
 }
 
 fn is_signature(e: &Ump) -> bool {
     matches!(
         message(e),
-        Some(Message::FlexData(_, Flex::SetTimeSignature(_)))
+        Some(Message::FlexData(_, Data::SetTimeSignature(_)))
     )
 }
 
@@ -173,7 +174,7 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
         is_signature(e)
             || matches!(
                 message(e),
-                Some(Message::FlexData(_, Flex::SetMetronome(_)))
+                Some(Message::FlexData(_, Data::SetMetronome(_)))
             )
     });
     let [default_sig, default_metronome] = signature_events(4, 2, 8, 24);
@@ -216,8 +217,8 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
-            (0, flex(Flex::SetTempo(DEFAULT_TEMPO))),
-            (20, flex(Flex::SetTempo(SetTempo::new(30_000_000))))
+            (0, flex(Data::SetTempo(DEFAULT_TEMPO))),
+            (20, flex(Data::SetTempo(SetTempo::new(30_000_000))))
         ]
     );
     let dropped: Vec<_> = done
@@ -245,8 +246,8 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
-            (0, flex(Flex::SetTempo(DEFAULT_TEMPO))),
-            (480, flex(Flex::SetTempo(SetTempo::new(25_000_000)))),
+            (0, flex(Data::SetTempo(DEFAULT_TEMPO))),
+            (480, flex(Data::SetTempo(SetTempo::new(25_000_000)))),
         ]
     );
     let dropped: Vec<_> = done
@@ -272,7 +273,7 @@ fn a_tempo_that_snaps_to_tick_zero_is_the_only_one_there() {
     assert_eq!(again, clip);
     assert_eq!(
         flex_events(&again, is_tempo),
-        [(0, flex(Flex::SetTempo(SetTempo::new(100_000_000))))]
+        [(0, flex(Data::SetTempo(SetTempo::new(100_000_000))))]
     );
 }
 
@@ -355,8 +356,8 @@ fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
         .filter_map(|(tick, e)| match message(e) {
             Some(Message::FlexData(
                 _,
-                Flex::Text {
-                    kind: FlexTextKind::Lyrics,
+                Data::Text {
+                    kind: flex::TextKind::Lyrics,
                     bytes,
                     ..
                 },
@@ -427,7 +428,7 @@ fn a_lyric_that_cannot_be_a_message_is_reported() {
         [
             DropReason::Text(
                 BoundedTextError::TooLong {
-                    max: FLEX_TEXT_MAX_LEN
+                    max: flex::TEXT_MAX_LEN
                 }
                 .into()
             ),
@@ -436,7 +437,7 @@ fn a_lyric_that_cannot_be_a_message_is_reported() {
             DropReason::Text(
                 BoundedTextError::TooLong {
                     // A syllable keeps room for the longest end, CR LF.
-                    max: FLEX_TEXT_MAX_LEN - 2
+                    max: flex::TEXT_MAX_LEN - 2
                 }
                 .into()
             ),

@@ -4,30 +4,30 @@
 
 use core::str::FromStr;
 use tutti_ump::Step;
+use tutti_ump::flex;
 use tutti_ump::flex::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind, Iso8601Date, LyricKind,
-    PlainTextKind, Syllable, SyllableBody, SyllableEnd, TextAssembler, flex_clip_name_packets,
-    flex_lyric_packets, flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
+    Data, Entry, EntryError, Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody,
+    SyllableEnd, TextAssembler,
 };
 use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiChannel, MidiGroup, Ump};
 
-type Text = BoundedText<0, FLEX_TEXT_MAX_LEN>;
+type Text = BoundedText<0, { flex::TEXT_MAX_LEN }>;
 
 fn text(s: &str) -> Text {
     Text::from_str(s).unwrap()
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
-    flex_text_packets(
+    flex::text_packets(
         MidiGroup::new(3).unwrap(),
-        FlexAddress::Group,
+        flex::Address::Group,
         PlainTextKind::Composer,
         &text(s),
     )
     .map(|ump| {
         let Ok(Message::FlexData(
             group,
-            Flex::Text {
+            Data::Text {
                 address,
                 kind,
                 form,
@@ -38,8 +38,8 @@ fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
             panic!("not Flex text");
         };
         assert_eq!(group, MidiGroup::new(3).unwrap());
-        assert_eq!(address, FlexAddress::Group);
-        assert_eq!(kind, FlexTextKind::Composer);
+        assert_eq!(address, flex::Address::Group);
+        assert_eq!(kind, flex::TextKind::Composer);
         (form, bytes)
     })
     .collect()
@@ -86,7 +86,7 @@ fn the_length_is_exact() {
         ("0123456789ab0123456789ab", 2),
     ] {
         let name = text(s);
-        let it = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
+        let it = flex::project_name_packets(MidiGroup::new(0).unwrap(), &name);
         assert_eq!(it.len(), n, "{s}");
         assert_eq!(it.count(), n, "{s}");
     }
@@ -116,26 +116,26 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
 /// Spec: m2-104/7.5.1#4
 #[test]
 fn a_message_has_at_most_32_packets() {
-    let longest = "x".repeat(FLEX_TEXT_MAX_LEN);
+    let longest = "x".repeat(flex::TEXT_MAX_LEN);
     let name = text(&longest);
-    let umps = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
+    let umps = flex::project_name_packets(MidiGroup::new(0).unwrap(), &name);
     assert_eq!(umps.len(), 32);
     assert_eq!(
         Text::from_str(&format!("{longest}x")).err(),
         Some(BoundedTextError::TooLong {
-            max: FLEX_TEXT_MAX_LEN
+            max: flex::TEXT_MAX_LEN
         })
     );
 }
 
-type Seen = Vec<(MidiGroup, FlexAddress, FlexTextKind, Form)>;
+type Seen = Vec<(MidiGroup, flex::Address, flex::TextKind, Form)>;
 
 fn seen(packets: impl Iterator<Item = Ump>) -> Seen {
     packets
         .map(|ump| match ump.decode() {
             Ok(Message::FlexData(
                 group,
-                Flex::Text {
+                Data::Text {
                     address,
                     kind,
                     form,
@@ -180,36 +180,36 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
     };
     let date = s.parse::<Iso8601Date>().unwrap();
     for address in [
-        FlexAddress::Group,
-        FlexAddress::Channel(MidiChannel::new(9).unwrap()),
+        flex::Address::Group,
+        flex::Address::Channel(MidiChannel::new(9).unwrap()),
     ] {
-        let mut all: Vec<(FlexTextKind, Vec<Ump>)> = PLAIN
+        let mut all: Vec<(flex::TextKind, Vec<Ump>)> = PLAIN
             .iter()
             .map(|&k| {
                 (
                     k.into(),
-                    flex_text_packets(group, address, k, &text(s)).collect(),
+                    flex::text_packets(group, address, k, &text(s)).collect(),
                 )
             })
             .collect();
         all.push((
-            FlexTextKind::RecordingDate,
-            flex_recording_date_packets(group, address, &date).collect(),
+            flex::TextKind::RecordingDate,
+            flex::recording_date_packets(group, address, &date).collect(),
         ));
         for k in [LyricKind::Lyrics, LyricKind::Ruby] {
             all.push((
                 k.into(),
-                flex_lyric_packets(group, address, k, &syllable).collect(),
+                flex::lyric_packets(group, address, k, &syllable).collect(),
             ));
         }
-        if address == FlexAddress::Group {
+        if address == flex::Address::Group {
             all.push((
-                FlexTextKind::ProjectName,
-                flex_project_name_packets(group, &text(s)).collect(),
+                flex::TextKind::ProjectName,
+                flex::project_name_packets(group, &text(s)).collect(),
             ));
             all.push((
-                FlexTextKind::ClipName,
-                flex_clip_name_packets(group, &text(s)).collect(),
+                flex::TextKind::ClipName,
+                flex::clip_name_packets(group, &text(s)).collect(),
             ));
         }
         for (kind, packets) in all {
@@ -231,20 +231,20 @@ fn project_and_clip_names_are_addressed_to_the_group() {
     let group = MidiGroup::new(2).unwrap();
     let name = text("Demo");
     assert_eq!(
-        seen(flex_project_name_packets(group, &name)),
+        seen(flex::project_name_packets(group, &name)),
         [(
             group,
-            FlexAddress::Group,
-            FlexTextKind::ProjectName,
+            flex::Address::Group,
+            flex::TextKind::ProjectName,
             Form::Complete
         )]
     );
     assert_eq!(
-        seen(flex_clip_name_packets(group, &name)),
+        seen(flex::clip_name_packets(group, &name)),
         [(
             group,
-            FlexAddress::Group,
-            FlexTextKind::ClipName,
+            flex::Address::Group,
+            flex::TextKind::ClipName,
             Form::Complete
         )]
     );
@@ -280,7 +280,7 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     assert_eq!(
         list(&[&long, &long]).err(),
         Some(BoundedTextError::TooLong {
-            max: FLEX_TEXT_MAX_LEN
+            max: flex::TEXT_MAX_LEN
         })
     );
 }
@@ -382,7 +382,8 @@ fn a_recording_date_keeps_its_text() {
     let date = written.parse::<Iso8601Date>().unwrap();
     let mut assembler = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
-    for ump in flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date) {
+    for ump in flex::recording_date_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, &date)
+    {
         if let Step::Complete(t) = assembler.push(ump) {
             read = Some(t.text.to_owned());
         }
@@ -398,7 +399,7 @@ fn a_recording_date_keeps_its_text() {
 fn a_recording_date_is_common_format_text() {
     let words = |date: &str| -> Vec<[u32; 4]> {
         let date = date.parse::<Iso8601Date>().unwrap();
-        flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date)
+        flex::recording_date_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, &date)
             .map(<[u32; 4]>::from)
             .collect()
     };

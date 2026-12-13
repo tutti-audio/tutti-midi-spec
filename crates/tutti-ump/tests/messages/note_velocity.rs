@@ -1,7 +1,9 @@
 //! `NoteVelocity`: the whole 16-bit field of a MIDI 2.0 Note On or Note Off,
 //! zero included (M2-104 section 7.4.2).
 
-use tutti_ump::{Address, Message, Midi2ChannelVoice, MidiChannel, NoteNumber, NoteVelocity, Ump};
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2;
+use tutti_ump::{Address, Message, MidiChannel, Ump};
 
 /// Every `u16` is a velocity: `new` keeps it and `get` gives it back, and the
 /// bounds are the field's ends.
@@ -26,8 +28,8 @@ fn a_velocity_survives_encode_and_decode() {
     for raw in [0, 1, 0x00FF, 0x8000, 0xABCD, 0xFFFF] {
         let v = NoteVelocity::new(raw);
         for voice in [
-            Midi2ChannelVoice::note_on(note, v),
-            Midi2ChannelVoice::note_off(note, v),
+            midi2::ChannelVoice::note_on(note, v),
+            midi2::ChannelVoice::note_off(note, v),
         ] {
             let ump = Ump::from(Message::Midi2ChannelVoice(address, voice));
             assert_eq!(ump.words()[1], u32::from(raw) << 16, "{raw:#06x}");

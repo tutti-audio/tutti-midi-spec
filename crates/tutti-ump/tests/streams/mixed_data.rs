@@ -4,13 +4,14 @@
 //! against the writer.
 
 use core::num::NonZeroU16;
+use tutti_ump::sysex8;
 use tutti_units::Losses;
 
 use tutti_ump::Step;
 use tutti_ump::mds::{
     Assembler, ChunkSize, ChunkUmps, Header, Identity, MixedDataSet, Packet, Payload,
 };
-use tutti_ump::sysex::{SysEx8Packets, SysEx8StreamId};
+
 use tutti_ump::{ManufacturerId, Message, MidiGroup, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -219,7 +220,7 @@ fn mds_ids_and_groups_are_independent() {
 fn other_messages_inside_a_set_end_nothing() {
     let mut a = assembler(1);
     let bytes = data(20);
-    let sx8 = SysEx8Packets::new(G0, SysEx8StreamId::new(0), &[1])
+    let sx8 = sysex8::Packets::new(G0, sysex8::StreamId::new(0), &[1])
         .next()
         .unwrap();
     let mut umps: Vec<Ump> = set(G0, 0, &bytes)

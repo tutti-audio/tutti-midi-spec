@@ -3,16 +3,16 @@
 #![cfg(feature = "serde")]
 
 use serde_json::{Value, json};
-use tutti_ump::stream::{
-    BlockDirection, BlockName, Capabilities, Endpoint, EndpointName, FunctionBlock,
-    FunctionBlockBuilder, GroupRange, GroupSpan, Midi1Bandwidth, Protocols, UiHint,
-};
+use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::stream::{BlockName, EndpointName};
 use tutti_ump::{CiVersion, MidiGroup, Protocol};
 
 fn endpoint() -> Endpoint {
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
-    let port = FunctionBlockBuilder::midi1_port(
-        BlockDirection::Output,
+    let port = function_block::Builder::midi1_port(
+        function_block::Direction::Output,
         MidiGroup::new(5).unwrap(),
         Midi1Bandwidth::Restricted,
     )
@@ -24,7 +24,10 @@ fn endpoint() -> Endpoint {
         Protocol::Midi2,
     )
     .name(EndpointName::new("Piano").unwrap())
-    .block(FunctionBlock::new(BlockDirection::Input, groups))
+    .block(function_block::Block::new(
+        function_block::Direction::Input,
+        groups,
+    ))
     .block(port)
     .build()
     .unwrap()

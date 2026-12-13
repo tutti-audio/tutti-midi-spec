@@ -16,7 +16,7 @@
 //! on or off by them reports the change with Profile Enabled or Disabled
 //! (M2-118 §3.2.1): [`Gm2FunctionBlock::state_after`] is the state it reports.
 
-use tutti_ump::stream::GroupSpan;
+use tutti_ump::function_block::GroupSpan;
 
 use tutti_midi_ci::{CiDeviceId, ProfileChannels, ProfileId, ProfileState, ProfileTable};
 use tutti_midi_sysex::GeneralMidiMode;

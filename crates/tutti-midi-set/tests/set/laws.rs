@@ -2,7 +2,8 @@
 //! iteration, over channels, Function Blocks and a range of an implementor's own.
 
 use tutti_midi_set::{MidiSet, MidiSlot};
-use tutti_ump::{MidiChannel, stream::FunctionBlockId};
+use tutti_ump::MidiChannel;
+use tutti_ump::function_block;
 
 use crate::partial_range::Slot62;
 
@@ -127,7 +128,7 @@ fn the_algebra_obeys_the_laws_of_sets() {
 /// compares and hashes by its members.
 #[test]
 fn every_way_to_build_a_set_gives_the_same_set() {
-    let id = |raw| FunctionBlockId::new(raw).unwrap();
+    let id = |raw| function_block::Id::new(raw).unwrap();
     let from_array = MidiSet::from([id(31), id(0), id(7), id(7)]);
     let collected: MidiSet<_> = [id(7), id(0), id(31)].into_iter().collect();
     let mut extended = MidiSet::default();

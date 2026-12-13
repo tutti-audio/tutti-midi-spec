@@ -4,6 +4,9 @@
 
 use crate::common;
 use crate::common::{encoded, encoded_clip, read_bytes, read_clip};
+use tutti_ump::flex;
+use tutti_ump::midi1;
+use tutti_ump::sysex7;
 
 use tutti_midi_ci::{
     ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget, SetProfileOnError,
@@ -15,13 +18,12 @@ use tutti_midi_file::{
 };
 use tutti_midi_test_support::{note_off, note_on};
 use tutti_music::{BarNumber, TimeSignature};
-use tutti_ump::ControlValue;
-use tutti_ump::flex::{Flex, SetTempo};
+use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::flex::{Data, SetTempo};
 use tutti_ump::stream::Stream;
-use tutti_ump::{
-    Address, DeltaClockstamp, JrTicks, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel,
-    MidiGroup, NoteNumber, NoteVelocity, TicksPerQuarterNote, U7, Ump, Utility,
-};
+use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 
 mod building;
@@ -61,7 +63,7 @@ fn off(note: u8) -> Ump {
 fn set_tempo(bpm: f64) -> Ump {
     Message::FlexData(
         MidiGroup::MIN,
-        Flex::SetTempo(SetTempo::new((6.0e9 / bpm) as u32)),
+        Data::SetTempo(SetTempo::new((6.0e9 / bpm) as u32)),
     )
     .into()
 }
@@ -382,11 +384,7 @@ fn a_clip_of_one_note_is_these_bytes() {
 
 // ---- shared by the parts above ---------------------------------------------
 fn sysex7(status: tutti_ump::Form, data: &[u8]) -> Ump {
-    Message::SysEx7(
-        MidiGroup::MIN,
-        tutti_ump::sysex::SysEx7Packet::new(status, data).unwrap(),
-    )
-    .into()
+    Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, data).unwrap()).into()
 }
 
 /// A Set Profile On (M2-101 section 7.8) as the packets it is cut into: Universal
@@ -398,9 +396,9 @@ fn profile_payload(device: u8, version: u8, profile: [u8; 5], channels: &[u8]) -
     payload.extend([0x7F; 8]);
     payload.extend(profile);
     payload.extend(channels);
-    tutti_ump::sysex::SysEx7Packets::from_payload(
+    sysex7::Packets::from_payload(
         MidiGroup::MIN,
-        tutti_ump::sysex::SysEx7Payload::try_from(&payload[..]).unwrap(),
+        sysex7::Payload::try_from(&payload[..]).unwrap(),
     )
     .collect()
 }
@@ -435,7 +433,7 @@ fn then(parts: &[&[Ump]]) -> Vec<Ump> {
 fn program_change() -> Ump {
     Message::Midi1ChannelVoice(
         Address::from(MidiChannel::MIN),
-        Midi1ChannelVoice::ProgramChange(U7::new(5).unwrap()),
+        midi1::ChannelVoice::ProgramChange(U7::new(5).unwrap()),
     )
     .into()
 }
@@ -445,7 +443,7 @@ fn program_change() -> Ump {
 fn signature(numerator: u8, denominator: u8) -> Ump {
     Message::FlexData(
         MidiGroup::MIN,
-        Flex::SetTimeSignature(tutti_ump::flex::SetTimeSignature {
+        Data::SetTimeSignature(flex::SetTimeSignature {
             numerator,
             denominator,
             thirty_seconds: 8,

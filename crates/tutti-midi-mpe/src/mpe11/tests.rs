@@ -1,6 +1,7 @@
 use super::*;
 use crate::testing::*;
-use tutti_ump::{BendCents, Rpn, U7};
+use tutti_ump::U7;
+use tutti_ump::channel_voice::{BendCents, Rpn};
 
 #[test]
 fn the_bend_ranges_are_set_independently() {

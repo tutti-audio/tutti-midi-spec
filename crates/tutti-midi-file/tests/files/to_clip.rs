@@ -18,15 +18,15 @@ use tutti_midi_file::{
     StandardMidiFile, TextKind, Tick, Track,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
+use tutti_ump::flex;
 use tutti_ump::flex::{
-    BarAccents, Flex, FlexAddress, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
-    SharpsFlats,
+    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
 };
-use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, FlexTextKind};
+
 use tutti_ump::stream::Stream;
+use tutti_ump::utility::Utility;
 use tutti_ump::{
-    BoundedTextError, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Ump, Utility,
-    packets,
+    BoundedTextError, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Ump, packets,
 };
 use tutti_units::{Beat, Seconds};
 
@@ -45,7 +45,7 @@ fn text(kind: TextKind, s: &str) -> SmfEvent {
     meta(Meta::text(kind, s))
 }
 
-fn flex(f: Flex) -> Ump {
+fn flex(f: Data) -> Ump {
     Message::FlexData(MidiGroup::MIN, f).into()
 }
 
@@ -82,7 +82,7 @@ const DEFAULT_TEMPO: SetTempo = SetTempo::new(50_000_000);
 
 fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
     [
-        flex(Flex::SetTimeSignature(SetTimeSignature {
+        flex(Data::SetTimeSignature(SetTimeSignature {
             numerator: n,
             denominator: d,
             thirty_seconds: bb,
@@ -90,7 +90,7 @@ fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
         // M2-104 section 7.5.5: an undivided bar's Bar Accent Part 1 is
         // the number of beats in the bar, the other two zero; a
         // Subdivision Clicks value of 0 means none.
-        flex(Flex::SetMetronome(Metronome {
+        flex(Data::SetMetronome(Metronome {
             clocks_per_click: cc,
             accents: BarAccents::Undivided(NonZeroU8::new(n).unwrap()),
             subdivision_1: 0,
@@ -100,13 +100,13 @@ fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
 }
 
 /// The Flex text of each packet, with its place in the message.
-fn flex_texts(file: &ClipFile) -> Vec<(FlexTextKind, Form, Vec<u8>)> {
+fn flex_texts(file: &ClipFile) -> Vec<(flex::TextKind, Form, Vec<u8>)> {
     events_of(file)
         .iter()
         .filter_map(|(_, e)| match message(e) {
             Some(Message::FlexData(
                 _,
-                Flex::Text {
+                Data::Text {
                     kind, form, bytes, ..
                 },
             )) => Some((kind, form, bytes.to_vec())),

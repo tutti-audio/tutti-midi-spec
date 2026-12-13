@@ -1,9 +1,10 @@
 use super::*;
 use crate::{ClipFile, ClipHeader, ClipSequence, MidiFile, StandardMidiFile};
+use tutti_ump::utility;
 
 fn empty_clip() -> ClipFile {
     ClipFile::new(
-        tutti_ump::TicksPerQuarterNote::new(96).unwrap(),
+        utility::TicksPerQuarterNote::new(96).unwrap(),
         ClipHeader::new(),
         ClipSequence::new(),
     )

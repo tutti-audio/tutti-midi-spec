@@ -1,7 +1,8 @@
 use super::*;
+use tutti_ump::midi2;
 
-fn rc(expression: MpeExpression, data: u32) -> Midi2ChannelVoice {
-    Midi2ChannelVoice::Registered {
+fn rc(expression: MpeExpression, data: u32) -> midi2::ChannelVoice {
+    midi2::ChannelVoice::Registered {
         controller: expression.bipolar_rpn(),
         value: ControlValue::new(data),
     }
@@ -89,7 +90,7 @@ fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
             control.control_change(read)
         );
     }
-    let other = Midi2ChannelVoice::Registered {
+    let other = midi2::ChannelVoice::Registered {
         controller: Rpn::PITCH_BEND_SENSITIVITY,
         value,
     };

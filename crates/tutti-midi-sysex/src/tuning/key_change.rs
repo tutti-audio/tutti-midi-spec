@@ -1,7 +1,7 @@
 //! [`KeyChange`] and [`KeyChanges`]: the changes of a Single Note Tuning Change, and when it takes hold.
 
 use alloc::vec::Vec;
-use tutti_ump::NoteNumber;
+use tutti_ump::channel_voice::NoteNumber;
 
 use super::{TuningFrequency, TuningListError};
 use crate::inline_list::InlineList;

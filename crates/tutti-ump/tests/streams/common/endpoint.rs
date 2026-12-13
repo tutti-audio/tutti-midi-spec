@@ -1,11 +1,13 @@
 //! The Endpoint the Endpoint tests share.
 
+use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::stream::{
-    BlockDirection, BlockName, Capabilities, DeviceIdentity, Endpoint, EndpointName, FunctionBlock,
-    FunctionBlockBuilder, FunctionBlockId, GroupRange, GroupSpan, Midi1Bandwidth,
-    ProductInstanceId, Protocols, SoftwareRevision, Stream, UiHint,
+    BlockName, DeviceIdentity, EndpointName, ProductInstanceId, SoftwareRevision, Stream,
 };
-use tutti_ump::sysex::SysEx8StreamCount;
+use tutti_ump::sysex8;
+
 use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, U7, Ump};
 
 pub(crate) fn group(n: u8) -> MidiGroup {
@@ -16,8 +18,8 @@ pub(crate) fn span(n: u8) -> GroupSpan {
     GroupSpan::new(n).unwrap()
 }
 
-pub(crate) fn id(n: u8) -> FunctionBlockId {
-    FunctionBlockId::new(n).unwrap()
+pub(crate) fn id(n: u8) -> function_block::Id {
+    function_block::Id::new(n).unwrap()
 }
 
 pub(crate) fn range(first: u8, n: u8) -> GroupRange {
@@ -37,27 +39,27 @@ pub(crate) fn caps() -> Capabilities {
 /// Block 0: bidirectional over Groups 0 to 3, unnamed. Block 1: a MIDI 1.0 Port, Output, on
 /// Group 5, restricted, hint Sender, MIDI-CI 0x02, 4 SysEx 8 streams, named "Out". Block 2:
 /// Input over Groups 8 and 9, unnamed.
-pub(crate) fn blocks() -> [FunctionBlock; 3] {
+pub(crate) fn blocks() -> [function_block::Block; 3] {
     [
-        FunctionBlock::new(BlockDirection::Bidirectional, range(0, 4)),
-        FunctionBlockBuilder::midi1_port(
-            BlockDirection::Output,
+        function_block::Block::new(function_block::Direction::Bidirectional, range(0, 4)),
+        function_block::Builder::midi1_port(
+            function_block::Direction::Output,
             group(5),
             Midi1Bandwidth::Restricted,
         )
         .ui_hint(UiHint::Sender)
         .midi_ci(CiVersion::new(2).unwrap())
-        .max_sysex8_streams(SysEx8StreamCount::new(4))
+        .max_sysex8_streams(sysex8::StreamCount::new(4))
         .name(BlockName::new("Out").unwrap())
         .build()
         .unwrap(),
-        FunctionBlock::new(BlockDirection::Input, range(8, 2)),
+        function_block::Block::new(function_block::Direction::Input, range(8, 2)),
     ]
 }
 
 /// `block` named `name`.
-pub(crate) fn named(block: FunctionBlock, name: BlockName) -> FunctionBlock {
-    FunctionBlockBuilder::from(block)
+pub(crate) fn named(block: function_block::Block, name: BlockName) -> function_block::Block {
+    function_block::Builder::from(block)
         .name(name)
         .build()
         .unwrap()

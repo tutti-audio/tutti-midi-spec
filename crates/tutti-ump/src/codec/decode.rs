@@ -16,22 +16,33 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
+use crate::flex;
 use crate::flex::{
-    Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTextKind, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
-    SharpsFlats,
+    Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Data,
+    KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
 };
+use crate::function_block;
+use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
+use crate::midi1;
+use crate::midi2;
+use crate::stream;
 use crate::stream::{
-    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfo, FunctionBlockId, FunctionBlockInfo,
-    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfiguration, UiHint, UmpVersion,
+    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfo, FunctionBlockInfo,
+    SoftwareRevision, Stream, UmpVersion,
 };
-use crate::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
+use crate::sysex7;
+use crate::sysex8;
+
+use crate::channel_voice::{
+    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
+};
+use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
+use crate::system::System;
+use crate::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
 use crate::{
-    Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, DeltaClockstamp, Field,
-    Form, JrTicks, ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel,
-    MidiGroup, NoteNumber, NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement, Pitch, Reserved,
-    Rpn, System, TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility,
+    Address, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Reserved, U4, U7, U14,
+    Ump, Unknown,
 };
 use core::num::NonZeroU16;
 
@@ -166,29 +177,29 @@ fn system(w0: u32) -> Option<System> {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(w0: u32) -> Option<Midi1ChannelVoice> {
+fn voice1(w0: u32) -> Option<midi1::ChannelVoice> {
     let d1 = u7(w0, 1);
     let d2 = u7(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x8 => Some(Midi1ChannelVoice::NoteOff {
+        0x8 => Some(midi1::ChannelVoice::NoteOff {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0x9 => Some(Midi1ChannelVoice::NoteOn {
+        0x9 => Some(midi1::ChannelVoice::NoteOn {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0xA => Some(Midi1ChannelVoice::PolyPressure {
+        0xA => Some(midi1::ChannelVoice::PolyPressure {
             note: note(w0, 1),
             pressure: d2,
         }),
-        0xB => Some(Midi1ChannelVoice::ControlChange {
+        0xB => Some(midi1::ChannelVoice::ControlChange {
             controller: ControllerNumber::masked(d1.get()),
             value: d2,
         }),
-        0xC => Some(Midi1ChannelVoice::ProgramChange(d1)),
-        0xD => Some(Midi1ChannelVoice::ChannelPressure(d1)),
-        0xE => Some(Midi1ChannelVoice::PitchBend(U14::from_halves(d2, d1))),
+        0xC => Some(midi1::ChannelVoice::ProgramChange(d1)),
+        0xD => Some(midi1::ChannelVoice::ChannelPressure(d1)),
+        0xE => Some(midi1::ChannelVoice::PitchBend(U14::from_halves(d2, d1))),
         _ => None,
     }
 }
@@ -200,7 +211,7 @@ fn sysex_status(nibble: u32) -> Option<Form> {
     (nibble <= 0x3).then(|| form(nibble, 0))
 }
 
-fn sysex7(w: [u32; 4]) -> Option<SysEx7Packet> {
+fn sysex7(w: [u32; 4]) -> Option<sysex7::Packet> {
     let status = sysex_status((w[0] >> 20) & 0xf)?;
     let len = ((w[0] >> 16) & 0xf) as u8;
     if len > 6 {
@@ -208,7 +219,7 @@ fn sysex7(w: [u32; 4]) -> Option<SysEx7Packet> {
     }
     let bytes = bytes_at::<6>(w, 2);
     // Bytes past `# of bytes` are reserved; those within it are data.
-    SysEx7Packet::new(status, &bytes[..usize::from(len)]).ok()
+    sysex7::Packet::new(status, &bytes[..usize::from(len)]).ok()
 }
 
 // ---- Data 128 --------------------------------------------------------------
@@ -216,7 +227,7 @@ fn sysex7(w: [u32; 4]) -> Option<SysEx7Packet> {
 // Message type 0x5 holds two messages, System Exclusive 8 and Mixed Data Set;
 // this is the decoder's pick between them, not a public layer.
 enum Data128 {
-    SysEx8(SysEx8Packet),
+    SysEx8(sysex8::Packet),
     Mds(Packet),
 }
 
@@ -233,19 +244,19 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
     let low = ((w[0] >> 16) & 0xf) as u8;
     match (w[0] >> 20) & 0xf {
         status @ 0x0..=0x3 => {
-            let stream_id = SysEx8StreamId::new(byte(w[0], 1));
+            let stream_id = sysex8::StreamId::new(byte(w[0], 1));
             // §7.8.1 says an End with `# of bytes` 0xF aborts and has all data
             // bytes zero, and is silent on the stream id. Keeping the id (byte 3)
             // is an inference: a sender that zeroes it aborts stream 0.
             if status == 0x3 && low == 0xF {
-                return Some(Data128::SysEx8(SysEx8Packet::abort(stream_id)));
+                return Some(Data128::SysEx8(sysex8::Packet::abort(stream_id)));
             }
             // `# of bytes` counts the stream id: 1 to 14.
             if !(1..=14).contains(&low) {
                 return None;
             }
             let bytes = bytes_at::<13>(w, 3);
-            let p = SysEx8Packet::new(
+            let p = sysex8::Packet::new(
                 sysex_status(status)?,
                 stream_id,
                 &bytes[..usize::from(low) - 1],
@@ -286,70 +297,72 @@ fn attribute(kind: u8, data: u16) -> Attribute {
     }
 }
 
-fn voice2(w: [u32; 4]) -> Option<Midi2ChannelVoice> {
+fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
     let (w0, data) = (w[0], w[1]);
     let index = byte(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x0 => Some(Midi2ChannelVoice::RegisteredPerNote {
+        0x0 => Some(midi2::ChannelVoice::RegisteredPerNote {
             note: note(w0, 1),
             controller: Field::from_raw(index),
             value: ControlValue::new(data),
         }),
-        0x1 => Some(Midi2ChannelVoice::AssignablePerNote {
+        0x1 => Some(midi2::ChannelVoice::AssignablePerNote {
             note: note(w0, 1),
             controller: index,
             value: ControlValue::new(data),
         }),
-        0x2 => Some(Midi2ChannelVoice::Registered {
+        0x2 => Some(midi2::ChannelVoice::Registered {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x3 => Some(Midi2ChannelVoice::Assignable {
+        0x3 => Some(midi2::ChannelVoice::Assignable {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x4 => Some(Midi2ChannelVoice::RelativeRegistered {
+        0x4 => Some(midi2::ChannelVoice::RelativeRegistered {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
-        0x5 => Some(Midi2ChannelVoice::RelativeAssignable {
+        0x5 => Some(midi2::ChannelVoice::RelativeAssignable {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
-        0x6 => Some(Midi2ChannelVoice::PerNotePitchBend {
+        0x6 => Some(midi2::ChannelVoice::PerNotePitchBend {
             note: note(w0, 1),
             value: BendValue::new(data),
         }),
-        0x8 => Some(Midi2ChannelVoice::NoteOff {
+        0x8 => Some(midi2::ChannelVoice::NoteOff {
             note: note(w0, 1),
             velocity: NoteVelocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
-        0x9 => Some(Midi2ChannelVoice::NoteOn {
+        0x9 => Some(midi2::ChannelVoice::NoteOn {
             note: note(w0, 1),
             velocity: NoteVelocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
-        0xA => Some(Midi2ChannelVoice::PolyPressure {
+        0xA => Some(midi2::ChannelVoice::PolyPressure {
             note: note(w0, 1),
             value: ControlValue::new(data),
         }),
-        0xB => Some(Midi2ChannelVoice::ControlChange {
+        0xB => Some(midi2::ChannelVoice::ControlChange {
             controller: ControllerNumber::masked(byte(w0, 1)),
             value: ControlValue::new(data),
         }),
-        0xC => Some(Midi2ChannelVoice::ProgramChange {
+        0xC => Some(midi2::ChannelVoice::ProgramChange {
             program: u7(data, 3),
             bank: flag(w0, 0).then(|| Bank {
                 msb: u7(data, 1),
                 lsb: u7(data, 0),
             }),
         }),
-        0xD => Some(Midi2ChannelVoice::ChannelPressure(ControlValue::new(data))),
-        0xE => Some(Midi2ChannelVoice::PitchBend(BendValue::new(data))),
+        0xD => Some(midi2::ChannelVoice::ChannelPressure(ControlValue::new(
+            data,
+        ))),
+        0xE => Some(midi2::ChannelVoice::PitchBend(BendValue::new(data))),
         // D=0 and S=0 has no defined function: it is not a message.
         0xF => PerNoteManagement::from_flags(flag(w0, 1), flag(w0, 0)).map(|management| {
-            Midi2ChannelVoice::PerNoteManagement {
+            midi2::ChannelVoice::PerNoteManagement {
                 note: note(w0, 1),
                 management,
             }
@@ -380,8 +393,8 @@ fn alteration(nibbles: u32) -> Alteration {
     }
 }
 
-fn flex_text_kind(bank: u8, status: u8) -> Option<FlexTextKind> {
-    use FlexTextKind as K;
+fn flex_text_kind(bank: u8, status: u8) -> Option<flex::TextKind> {
+    use crate::flex::TextKind as K;
     match (bank, status) {
         (1, 0x00) => Some(K::UnknownMetadata),
         (1, 0x01) => Some(K::ProjectName),
@@ -405,30 +418,30 @@ fn flex_text_kind(bank: u8, status: u8) -> Option<FlexTextKind> {
     }
 }
 
-fn flex(w: [u32; 4]) -> Option<Flex> {
+fn flex(w: [u32; 4]) -> Option<Data> {
     let w0 = w[0];
     let (bank, status) = (byte(w0, 1), byte(w0, 0));
     let address = match (w0 >> 20) & 0x3 {
-        0 => FlexAddress::Channel(MidiChannel::masked(((w0 >> 16) & 0xf) as u8)),
-        1 => FlexAddress::Group,
-        n => FlexAddress::Reserved(Reserved::wire(n as u8)),
+        0 => flex::Address::Channel(MidiChannel::masked(((w0 >> 16) & 0xf) as u8)),
+        1 => flex::Address::Group,
+        n => flex::Address::Reserved(Reserved::wire(n as u8)),
     };
     // The setup messages are Complete, and the first three Group messages.
     let complete = form(w0, 22) == Form::Complete;
     match (bank, status) {
-        (0x00, 0x00) if complete && address == FlexAddress::Group => {
-            Some(Flex::SetTempo(SetTempo::new(w[1])))
+        (0x00, 0x00) if complete && address == flex::Address::Group => {
+            Some(Data::SetTempo(SetTempo::new(w[1])))
         }
-        (0x00, 0x01) if complete && address == FlexAddress::Group => {
-            Some(Flex::SetTimeSignature(SetTimeSignature {
+        (0x00, 0x01) if complete && address == flex::Address::Group => {
+            Some(Data::SetTimeSignature(SetTimeSignature {
                 numerator: byte(w[1], 3),
                 denominator: byte(w[1], 2),
                 thirty_seconds: byte(w[1], 1),
             }))
         }
-        (0x00, 0x02) if complete && address == FlexAddress::Group => {
+        (0x00, 0x02) if complete && address == flex::Address::Group => {
             let accents = BarAccents::wire([byte(w[1], 2), byte(w[1], 1), byte(w[1], 0)]);
-            Some(Flex::SetMetronome(Metronome {
+            Some(Data::SetMetronome(Metronome {
                 clocks_per_click: byte(w[1], 3),
                 accents,
                 subdivision_1: byte(w[2], 3),
@@ -438,7 +451,7 @@ fn flex(w: [u32; 4]) -> Option<Flex> {
         (0x00, 0x05) if complete => {
             // A signed nibble: `-8` is unknown or non-standard.
             let sharps_flats = ((w[1] >> 28) as i8) << 4 >> 4;
-            Some(Flex::SetKeySignature(
+            Some(Data::SetKeySignature(
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(sharps_flats),
@@ -446,10 +459,10 @@ fn flex(w: [u32; 4]) -> Option<Flex> {
                 },
             ))
         }
-        (0x00, 0x06) if complete => Some(Flex::SetChordName(address, chord_name(w))),
+        (0x00, 0x06) if complete => Some(Data::SetChordName(address, chord_name(w))),
         (0x01 | 0x02, _) => {
             let kind = flex_text_kind(bank, status)?;
-            Some(Flex::Text {
+            Some(Data::Text {
                 address,
                 kind,
                 form: form(w0, 22),
@@ -533,7 +546,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         }),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
         0x12 => Some(Stream::FunctionBlockName {
-            block: Field::read(FunctionBlockId::new(byte(w0, 1)), byte(w0, 1)),
+            block: Field::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
             bytes: bytes_at(w, 3),
         }),
@@ -554,12 +567,12 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
         midi_ci_version: crate::field::ci_version::read(byte(w1, 1)),
-        max_sysex8_streams: SysEx8StreamCount::new(byte(w1, 0)),
+        max_sysex8_streams: sysex8::StreamCount::new(byte(w1, 0)),
     }
 }
 
-pub(crate) fn stream_config(w0: u32) -> StreamConfiguration {
-    StreamConfiguration {
+pub(crate) fn stream_config(w0: u32) -> stream::Configuration {
+    stream::Configuration {
         protocol: Field::from_raw(byte(w0, 1)),
         rx_jr: flag(w0, 1),
         tx_jr: flag(w0, 0),

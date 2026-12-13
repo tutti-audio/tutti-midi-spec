@@ -3,7 +3,8 @@
 
 use tutti_midi_ci::ProfileId;
 
-use tutti_ump::{BendValue, MidiChannel, PitchBendSensitivity, U7};
+use tutti_ump::channel_voice::{BendValue, PitchBendSensitivity};
+use tutti_ump::{MidiChannel, U7};
 use tutti_units::Semitones;
 
 use crate::profile::level_one;

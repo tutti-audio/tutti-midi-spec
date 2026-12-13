@@ -6,10 +6,9 @@
 
 use core::str::FromStr;
 use tutti_ump::Step;
+use tutti_ump::flex;
 use tutti_ump::flex::{
-    FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind, LyricKind, Syllable, SyllableBody,
-    SyllableEnd, SyllableError, TextAssembler, WordEnd, flex_lyric_packets,
-    flex_melisma_end_packets,
+    Data, LyricKind, Syllable, SyllableBody, SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
 use tutti_ump::{BoundedTextError, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -34,19 +33,19 @@ fn syllable(text: &str) -> Syllable {
 }
 
 fn parts(kind: LyricKind, text: &str) -> Vec<(Form, [u8; 12])> {
-    flex_lyric_packets(G0, FlexAddress::Group, kind, &syllable(text))
+    flex::lyric_packets(G0, flex::Address::Group, kind, &syllable(text))
         .map(|ump| match ump.decode() {
-            Ok(Message::FlexData(_, Flex::Text { form, bytes, .. })) => (form, bytes),
+            Ok(Message::FlexData(_, Data::Text { form, bytes, .. })) => (form, bytes),
             other => panic!("not Flex text: {other:?}"),
         })
         .collect()
 }
 
-fn packet(kind: FlexTextKind, form: Form, bytes: [u8; 12]) -> Ump {
+fn packet(kind: flex::TextKind, form: Form, bytes: [u8; 12]) -> Ump {
     Ump::from(Message::FlexData(
         G0,
-        Flex::Text {
-            address: FlexAddress::Group,
+        Data::Text {
+            address: flex::Address::Group,
             kind,
             form,
             bytes,
@@ -66,9 +65,9 @@ fn read_all(packets: impl Iterator<Item = Ump>) -> Vec<String> {
 }
 
 fn read(kind: LyricKind, text: &str) -> String {
-    let got = read_all(flex_lyric_packets(
+    let got = read_all(flex::lyric_packets(
         G0,
-        FlexAddress::Group,
+        flex::Address::Group,
         kind,
         &syllable(text),
     ));
@@ -181,11 +180,14 @@ fn an_all_zero_complete_packet_is_a_melisma() {
         let Step::Complete(melisma) = a.push(packet(kind.into(), Form::Complete, [0; 12])) else {
             panic!("{kind:?}");
         };
-        assert_eq!((melisma.kind, melisma.text), (FlexTextKind::from(kind), ""));
+        assert_eq!(
+            (melisma.kind, melisma.text),
+            (flex::TextKind::from(kind), "")
+        );
         assert_eq!(read(kind, ""), "");
-        let word_end = read_all(flex_melisma_end_packets(
+        let word_end = read_all(flex::melisma_end_packets(
             G0,
-            FlexAddress::Group,
+            flex::Address::Group,
             kind,
             WordEnd::Paragraph,
         ));
@@ -217,7 +219,7 @@ fn a_message_holds_one_syllable() {
     assert_eq!(
         SyllableBody::from_str(&"x".repeat(383)).err(),
         Some(SyllableError::Text(BoundedTextError::TooLong {
-            max: FLEX_TEXT_MAX_LEN - 2
+            max: flex::TEXT_MAX_LEN - 2
         }))
     );
     // The longest syllable with the longest end still fits 32 packets.
@@ -226,7 +228,7 @@ fn a_message_holds_one_syllable() {
         end: SyllableEnd::Paragraph,
     };
     for kind in KINDS {
-        let packets = flex_lyric_packets(G0, FlexAddress::Group, kind, &longest);
+        let packets = flex::lyric_packets(G0, flex::Address::Group, kind, &longest);
         assert_eq!(packets.len(), 32);
     }
     for (end, text) in [
@@ -241,7 +243,7 @@ fn a_message_holds_one_syllable() {
         };
         for kind in KINDS {
             assert_eq!(
-                read_all(flex_lyric_packets(G0, FlexAddress::Group, kind, &la)),
+                read_all(flex::lyric_packets(G0, flex::Address::Group, kind, &la)),
                 [text]
             );
         }
@@ -262,7 +264,7 @@ fn a_melisma_that_ends_a_word_is_followed_by_a_space() {
             (WordEnd::Paragraph, " \r\n"),
         ] {
             let got: Vec<Ump> =
-                flex_melisma_end_packets(G0, FlexAddress::Group, kind, end).collect();
+                flex::melisma_end_packets(G0, flex::Address::Group, kind, end).collect();
             assert_eq!(got.len(), 2);
             assert_eq!(got[0], packet(kind.into(), Form::Complete, [0; 12]));
             let mut padded = [0; 12];

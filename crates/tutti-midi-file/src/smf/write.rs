@@ -10,9 +10,8 @@
 //! runs the same encoding and the same fold as [`write()`] and keeps only the
 //! lengths.
 
-use tutti_ump::midi1::Midi1Bytes;
-
-use tutti_ump::midi1::frame;
+use tutti_ump::byte_stream;
+use tutti_ump::byte_stream::frame;
 
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
 use crate::file::with_extra;
@@ -35,7 +34,7 @@ fn vlq(n: u64) -> impl Iterator<Item = u8> {
 /// An event's bytes, status byte first.
 enum Encoded {
     /// A channel message: the only kind running status applies to.
-    Channel(Midi1Bytes),
+    Channel(byte_stream::Bytes),
     /// Sysex, escape or meta: its bytes, and how many of them are the data its
     /// length counts.
     Other { bytes: Vec<u8>, data_len: usize },

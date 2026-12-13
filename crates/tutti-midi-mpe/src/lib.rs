@@ -5,7 +5,7 @@
 //! MPE spreads one instrument's notes across several MIDI 1.0 channels so each note gets its own
 //! pitch bend, pressure and timbre, the expression MIDI 1.0 otherwise only has per *channel*. A
 //! [`Mpe11Zone`] is one zone (a Lower or an Upper one, [`MpeZone`]) with its Manager Channel's and
-//! its Member Channels' bend ranges ([`PitchBendSensitivity`](tutti_ump::PitchBendSensitivity)), [`Mpe11Zones`] the one or two an
+//! its Member Channels' bend ranges ([`PitchBendSensitivity`](tutti_ump::channel_voice::PitchBendSensitivity)), [`Mpe11Zones`] the one or two an
 //! instrument occupies, [`MpeLayout`] where a zone's channels sit, and [`Mcm`] the MPE
 //! Configuration Message (RPN 0/6) that configures or disables a zone. A zone has 1 to 15 Member
 //! Channels ([`MemberCount`]); the types admit nothing else, and a persisted zone is read back
@@ -17,7 +17,7 @@
 //! These are values: the state that drives a zone from incoming MIDI (which member channel holds
 //! which note) belongs to the receiver.
 //!
-//! A zone's bend ranges are `tutti_ump`'s [`PitchBendSensitivity`](tutti_ump::PitchBendSensitivity)
+//! A zone's bend ranges are `tutti_ump`'s [`PitchBendSensitivity`](tutti_ump::channel_voice::PitchBendSensitivity)
 //! (RPN #00/00); the MPE defaults, 2 and 48 semitones, are [`Mpe11Zone::MANAGER_DEFAULT`] and
 //! [`Mpe11Zone::MEMBER_DEFAULT`].
 

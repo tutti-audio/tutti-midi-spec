@@ -1,15 +1,16 @@
-//! The EndpointReader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
+//! The tutti_ump::discovery::Reader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
 //! Endpoint that wrote them, and counts what it refuses.
 
 use crate::common::endpoint::{blocks, caps, fixture, id, identity, named, stream};
-use tutti_ump::stream::{
-    BlockDirection, DiscoveryFilter, Endpoint, EndpointError, EndpointReader, FunctionBlock,
-    NotComplete, Replies, Stream, UmpVersion,
-};
+use tutti_ump::discovery;
+use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
+use tutti_ump::function_block;
+use tutti_ump::stream;
+use tutti_ump::stream::{DiscoveryFilter, Stream, UmpVersion};
 use tutti_ump::{Field, Message, Protocol, Ump};
 use tutti_units::Losses;
 
-fn feed(reader: &mut EndpointReader, packets: impl IntoIterator<Item = Ump>) {
+fn feed(reader: &mut discovery::Reader, packets: impl IntoIterator<Item = Ump>) {
     for packet in packets {
         match packet.decode() {
             Ok(Message::Stream(stream)) => reader.push(stream),
@@ -18,7 +19,7 @@ fn feed(reader: &mut EndpointReader, packets: impl IntoIterator<Item = Ump>) {
     }
 }
 
-fn feed_words(reader: &mut EndpointReader, words: [u32; 4]) {
+fn feed_words(reader: &mut discovery::Reader, words: [u32; 4]) {
     reader.push(stream(words));
 }
 
@@ -26,7 +27,7 @@ fn feed_words(reader: &mut EndpointReader, words: [u32; 4]) {
 fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
     let all = Stream::FunctionBlockDiscovery {
         block: Field::from_raw(0xFF),
-        filter: tutti_ump::stream::BlockFilter {
+        filter: stream::BlockFilter {
             info: true,
             name: true,
         },
@@ -46,7 +47,7 @@ fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
 #[test]
 fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
     let mut endpoint = fixture();
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed(&mut reader, answers(&mut endpoint));
     assert_eq!(reader.endpoint().unwrap(), endpoint);
     assert_eq!(reader.dropped(), Losses::ZERO);
@@ -56,17 +57,17 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
         .rx_jr(true)
         .tx_jr(true)
         .static_blocks()
-        .name(tutti_ump::stream::EndpointName::new(&"p".repeat(98)).unwrap())
-        .instance_id(tutti_ump::stream::ProductInstanceId::new(&"7".repeat(42)).unwrap())
+        .name(stream::EndpointName::new(&"p".repeat(98)).unwrap())
+        .instance_id(stream::ProductInstanceId::new(&"7".repeat(42)).unwrap())
         .identity(identity())
         .block(named(
             blocks()[0],
-            tutti_ump::stream::BlockName::new(&"b".repeat(91)).unwrap(),
+            stream::BlockName::new(&"b".repeat(91)).unwrap(),
         ))
         .block(blocks()[1])
         .build()
         .unwrap();
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed(&mut reader, answers(&mut endpoint));
     assert_eq!(reader.endpoint().unwrap(), endpoint);
 }
@@ -75,7 +76,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
 /// Spec: m2-104/6.1.1#2
 #[test]
 fn an_endpoint_of_32_named_blocks_reads_back() {
-    let name = tutti_ump::stream::BlockName::new(&"k".repeat(91)).unwrap();
+    let name = stream::BlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(blocks()[0], name));
@@ -83,7 +84,7 @@ fn an_endpoint_of_32_named_blocks_reads_back() {
     let mut endpoint = builder.build().unwrap();
     let packets = answers(&mut endpoint);
     assert_eq!(packets.len(), 2 + 256);
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed(&mut reader, packets);
     assert_eq!(reader.endpoint().unwrap(), endpoint);
 }
@@ -92,7 +93,7 @@ fn an_endpoint_of_32_named_blocks_reads_back() {
 /// Spec: m2-104/7.1.2#1
 #[test]
 fn a_notification_replaces_its_reading() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF001_0101, 0x0300_0301, 0, 0]);
@@ -118,7 +119,7 @@ fn a_notification_replaces_its_reading() {
 /// Spec: m2-104/7.1.2#2
 #[test]
 fn a_reserved_block_count_is_refused_and_counted() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x2100_0303, 0, 0]);
     assert_eq!(reader.info(), None);
     assert_eq!(reader.dropped(), Losses::lost(1));
@@ -130,7 +131,7 @@ fn a_reserved_block_count_is_refused_and_counted() {
 /// Spec: m2-104/7.1.2#2
 #[test]
 fn a_block_past_the_declared_count_is_refused_and_counted() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Block 3 of 3, block 40 (reserved).
     feed_words(&mut reader, [0xF011_8303, 0x0004_0000, 0, 0]);
@@ -150,7 +151,7 @@ fn a_block_past_the_declared_count_is_refused_and_counted() {
 /// Spec: m2-104/7.1.2#2
 #[test]
 fn an_info_heard_late_discards_the_blocks_past_its_count() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     for number in 0..5u32 {
         let info = [0xF011_8001 | (number << 8), 0x0001_0000, 0, 0];
         feed_words(&mut reader, info);
@@ -172,7 +173,7 @@ fn an_info_heard_late_discards_the_blocks_past_its_count() {
 /// Spec: m2-104/7.1.9#1
 #[test]
 fn the_names_of_two_blocks_interleaved_read_independently() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Block 0: 13 'a' in the Start, "cd" in the End. Block 1: 13 'w', then "yz".
     for words in [
@@ -198,14 +199,14 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
 /// Spec: m2-104/7.1.4#4
 #[test]
 fn a_name_that_lost_its_start_is_counted() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xFC03_6162, 0, 0, 0]);
     assert_eq!(reader.dropped(), Losses::lost(1));
     assert_eq!(reader.name(), None);
 }
 
-fn read(info: [u32; 4], configuration: [u32; 4]) -> EndpointReader {
-    let mut reader = EndpointReader::new();
+fn read(info: [u32; 4], configuration: [u32; 4]) -> discovery::Reader {
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, info);
     feed_words(&mut reader, configuration);
     reader
@@ -220,10 +221,10 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     let block = [0xF011_8003, 0x0004_0000, 0, 0];
 
     assert_eq!(
-        EndpointReader::new().endpoint().unwrap_err(),
+        discovery::Reader::new().endpoint().unwrap_err(),
         NotComplete::MissingInfo
     );
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, info);
     assert_eq!(
         reader.endpoint().unwrap_err(),
@@ -262,12 +263,12 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     feed_words(&mut reader, [0xF011_0003, 0x0004_0000, 0, 0]);
     assert_eq!(
         reader.endpoint().unwrap_err(),
-        NotComplete::Invalid(EndpointError::InactiveInStatic(id(0)))
+        NotComplete::Invalid(discovery::Error::InactiveInStatic(id(0)))
     );
     let reader = read([0xF001_0101, 0x0000_0100, 0, 0], [0xF006_0200, 0, 0, 0]);
     assert_eq!(
         reader.endpoint().unwrap_err(),
-        NotComplete::Invalid(EndpointError::ProtocolNotSupported(Protocol::Midi2))
+        NotComplete::Invalid(discovery::Error::ProtocolNotSupported(Protocol::Midi2))
     );
 }
 
@@ -275,16 +276,13 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_block_read_back_is_the_block_written() {
-    let mut reader = EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF011_812A, 0x0501_0204, 0, 0]);
     let held = reader.block_info(id(1)).unwrap();
-    let (number, block) = FunctionBlock::from_info(held).unwrap();
+    let (number, block) = function_block::Block::from_info(held).unwrap();
     assert_eq!(number, id(1));
-    assert_eq!(block.direction(), BlockDirection::Output);
-    assert_eq!(
-        block,
-        named(blocks()[1], tutti_ump::stream::BlockName::EMPTY)
-    );
+    assert_eq!(block.direction(), function_block::Direction::Output);
+    assert_eq!(block, named(blocks()[1], stream::BlockName::EMPTY));
     assert_eq!(Replies::MAX, 256);
 }

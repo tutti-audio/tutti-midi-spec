@@ -1,0 +1,45 @@
+//! The MIDI note number (M2-104 section 7.4.15.2) and its conversion with a musical note.
+
+use tutti_music::Note;
+use tutti_units::Unit;
+
+/// A MIDI note number on the wire (`0..=127`), not a musical pitch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 7))]
+pub struct NoteNumber(u8);
+
+/// The error converting a [`Note`] outside MIDI's `0..=127` note numbers to a
+/// [`NoteNumber`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("{0} has no MIDI note number")]
+pub struct NoteNumberError(pub Note);
+
+/// MIDI's note-number encoding of a pitch: number 0 is C-1 and 69 is A4.
+///
+/// A [`Note`] is an absolute pitch (a class and a scientific-pitch octave, A4 =
+/// 440 Hz), and M2-104 section 7.4.15.2 anchors note number 69 to A = 440 in a
+/// 12-tone equal-tempered scale. The conversion is that anchor and a count of
+/// semitones, so it depends on no manufacturer's octave naming (which of C3,
+/// C4 is note 60).
+impl From<NoteNumber> for Note {
+    /// Every note number names a note, so this cannot fail.
+    fn from(number: NoteNumber) -> Self {
+        Note::from_semitones_above_c0(i32::from(number.get()) - MIDI_C0_OFFSET)
+    }
+}
+
+impl TryFrom<Note> for NoteNumber {
+    type Error = NoteNumberError;
+
+    /// A note above G9 or below C-1 has no number and is refused.
+    fn try_from(note: Note) -> Result<Self, Self::Error> {
+        u8::try_from(note.semitones_above_c0() + MIDI_C0_OFFSET)
+            .ok()
+            .and_then(NoteNumber::new)
+            .ok_or(NoteNumberError(note))
+    }
+}
+
+/// MIDI note 0 is C-1, twelve semitones below C0.
+const MIDI_C0_OFFSET: i32 = 12;

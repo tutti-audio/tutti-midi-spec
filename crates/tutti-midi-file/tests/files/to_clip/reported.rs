@@ -1,4 +1,5 @@
 use super::*;
+use tutti_ump::flex;
 
 /// Each event with no UMP form, with its tick and reason, in clip order.
 #[test]
@@ -113,7 +114,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         .filter(|(_, e)| {
             matches!(
                 message(e),
-                Some(Message::FlexData(_, Flex::SetTimeSignature(_)))
+                Some(Message::FlexData(_, Data::SetTimeSignature(_)))
             )
         })
         .map(|(t, _)| t.get())
@@ -135,7 +136,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     assert_eq!(
         flex_texts(&converted.clip),
         [(
-            FlexTextKind::CompositionName,
+            flex::TextKind::CompositionName,
             Form::Complete,
             b"Sonata\0\0\0\0\0\0".to_vec()
         )]
@@ -147,7 +148,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     let zero = format0_track(Track::new().named("Solo"));
     assert_eq!(
         flex_texts(&shared(&zero).to_clip().unwrap().clip)[0].0,
-        FlexTextKind::CompositionName
+        flex::TextKind::CompositionName
     );
 }
 
@@ -208,7 +209,7 @@ fn text_that_flex_cannot_carry_is_reported() {
     assert_eq!(
         flex_texts(&converted.clip),
         [(
-            FlexTextKind::UnknownMetadata,
+            flex::TextKind::UnknownMetadata,
             Form::Complete,
             b"remark\0\0\0\0\0\0".to_vec()
         )]
@@ -230,12 +231,12 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
         flex_texts(&converted.clip),
         [
             (
-                FlexTextKind::Copyright,
+                flex::TextKind::Copyright,
                 Form::Complete,
                 b"me\0\0\0\0\0\0\0\0\0\0".to_vec()
             ),
             (
-                FlexTextKind::Lyrics,
+                flex::TextKind::Lyrics,
                 Form::Complete,
                 b"caf\xC3\xA9\0\0\0\0\0\0\0".to_vec()
             ),

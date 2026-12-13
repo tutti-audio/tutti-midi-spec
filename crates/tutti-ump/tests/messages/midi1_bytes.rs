@@ -2,11 +2,14 @@
 //! here from the spec, never read from the code under test.
 
 use crate::common::{A, cc};
-use tutti_ump::midi1::{ExtremeValues, Midi2Translator, NoMidi1FormError};
-use tutti_ump::{
-    Address, Bank, BendValue, ControlValue, ControllerNumber, Message, Midi1ChannelVoice,
-    Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, U7,
+use tutti_ump::byte_stream;
+use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
+use tutti_ump::channel_voice::{
+    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
 };
+use tutti_ump::midi1;
+use tutti_ump::midi2;
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7};
 
 /// The MIDI 1.0 messages `message` is under `mode`.
 fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
@@ -20,7 +23,7 @@ fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
 fn rpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         address,
-        Midi2ChannelVoice::Registered {
+        midi2::ChannelVoice::Registered {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -30,7 +33,7 @@ fn rpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
 fn nrpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         address,
-        Midi2ChannelVoice::Assignable {
+        midi2::ChannelVoice::Assignable {
             controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -165,7 +168,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
             n,
             Message::Midi1ChannelVoice(
                 A,
-                Midi1ChannelVoice::ControlChange {
+                midi1::ChannelVoice::ControlChange {
                     controller: moved,
                     value: U7::new(9).unwrap(),
                 },
@@ -228,7 +231,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
     let pc = |program: u8, bank: Option<(u8, u8)>| {
         Message::Midi2ChannelVoice(
             A,
-            Midi2ChannelVoice::ProgramChange {
+            midi2::ChannelVoice::ProgramChange {
                 program: U7::new(program).unwrap(),
                 bank: bank.map(|(msb, lsb)| Bank {
                     msb: U7::new(msb).unwrap(),
@@ -261,10 +264,10 @@ fn a_quiet_note_on_is_velocity_1() {
     let n = ExtremeValues::Scaled;
     let on = Message::Midi2ChannelVoice(
         A,
-        Midi2ChannelVoice::NoteOn {
+        midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x0100),
-            attribute: tutti_ump::Attribute::None,
+            attribute: midi2::Attribute::None,
         },
     );
     assert_eq!(bytes_of(n, on), [vec![0x90, 60, 1]]);
@@ -278,14 +281,14 @@ fn relative_controllers_have_no_midi_1_form() {
     let index = U7::new(0).unwrap();
     let registered = Message::Midi2ChannelVoice(
         A,
-        Midi2ChannelVoice::RelativeRegistered {
+        midi2::ChannelVoice::RelativeRegistered {
             controller: Rpn::new(index, index),
             delta: 5,
         },
     );
     let assignable = Message::Midi2ChannelVoice(
         A,
-        Midi2ChannelVoice::RelativeAssignable {
+        midi2::ChannelVoice::RelativeAssignable {
             controller: Nrpn::new(index, index),
             delta: -5,
         },
@@ -314,7 +317,7 @@ fn a_controller_is_never_refused() {
     }
 }
 
-/// **Midi2Translator then to_midi1 returns the CC sequence a MIDI 1.0 sender
+/// **tutti_ump::byte_stream::Translator then to_midi1 returns the CC sequence a MIDI 1.0 sender
 /// wrote** (D.3.3 then D.2.3), for the zero-extended RPNs (every 14-bit value
 /// of RPN 0/0, which the rounding must not disturb) and for the scaled ones
 /// (every 14-bit value of an NRPN and of RPN 0/40).
@@ -334,7 +337,7 @@ fn the_round_trip_returns_the_controller_sequence() {
                 cc(ControllerNumber::DATA_ENTRY, msb),
                 cc(ControllerNumber::DATA_ENTRY_LSB, lsb),
             ];
-            let mut t = Midi2Translator::new();
+            let mut t = byte_stream::Translator::new();
             let mut back = Vec::new();
             for ump in sent {
                 if let Some(u) = t.push(ump) {
@@ -358,7 +361,7 @@ fn the_round_trip_returns_the_controller_sequence() {
 fn cc_value(value: u32) -> Message {
     Message::Midi2ChannelVoice(
         A,
-        Midi2ChannelVoice::ControlChange {
+        midi2::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),
             value: ControlValue::new(value),
         },
@@ -369,18 +372,18 @@ fn note(on: bool, velocity: u16) -> Message {
     let (note, velocity, attribute) = (
         NoteNumber::new(60).unwrap(),
         NoteVelocity::new(velocity),
-        tutti_ump::Attribute::None,
+        midi2::Attribute::None,
     );
     Message::Midi2ChannelVoice(
         A,
         if on {
-            Midi2ChannelVoice::NoteOn {
+            midi2::ChannelVoice::NoteOn {
                 note,
                 velocity,
                 attribute,
             }
         } else {
-            Midi2ChannelVoice::NoteOff {
+            midi2::ChannelVoice::NoteOff {
                 note,
                 velocity,
                 attribute,
@@ -432,12 +435,14 @@ fn avoided_extremes_cover_velocity_bend_pressure_and_controller_data() {
     assert_eq!(bytes_of(n, note(true, 0xFFFE)), [vec![0x90, 60, 126]]);
     assert_eq!(bytes_of(n, note(true, 0xFFFF)), [vec![0x90, 60, 127]]);
     let bend =
-        |v: u32| Message::Midi2ChannelVoice(A, Midi2ChannelVoice::PitchBend(BendValue::new(v)));
+        |v: u32| Message::Midi2ChannelVoice(A, midi2::ChannelVoice::PitchBend(BendValue::new(v)));
     assert_eq!(bytes_of(n, bend(0x0000_0001)), [vec![0xE0, 0x01, 0x00]]);
     assert_eq!(bytes_of(n, bend(0xFFFF_FFFE)), [vec![0xE0, 0x7E, 0x7F]]);
     assert_eq!(bytes_of(n, bend(0xFFFF_FFFF)), [vec![0xE0, 0x7F, 0x7F]]);
-    let pressure =
-        Message::Midi2ChannelVoice(A, Midi2ChannelVoice::ChannelPressure(ControlValue::new(1)));
+    let pressure = Message::Midi2ChannelVoice(
+        A,
+        midi2::ChannelVoice::ChannelPressure(ControlValue::new(1)),
+    );
     assert_eq!(bytes_of(n, pressure), [vec![0xD0, 1]]);
     // NRPN 0/0 at 0xFFFF_FFFE: 14 bits of 0x3FFF is the maximum, so 0x3FFE:
     // MSB 0x7F, LSB 0x7E.

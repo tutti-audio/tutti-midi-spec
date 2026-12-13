@@ -1,10 +1,11 @@
 #![no_main]
-//! Any stream of packets pushed through a `SysEx7Assembler` over a small buffer must not panic,
+//! Any stream of packets pushed through a `tutti_ump::sysex7::Assembler` over a small buffer must not panic,
 //! what it completes is a framed message no longer than `max_message`, and `dropped` never
 //! decreases and grows by at most two a packet.
 
+use tutti_ump::sysex7;
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::sysex::SysEx7Assembler;
+
 use tutti_ump::{Step, Ump};
 
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
@@ -12,7 +13,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let max_message = usize::from(max_message % 40);
     // The buffer holds the lanes and a little more, as a constructor needs.
     let lanes = usize::from(lanes % 17);
-    let Ok(mut assembler) = SysEx7Assembler::new(
+    let Ok(mut assembler) = sysex7::Assembler::new(
         vec![0u8; usize::from(room % 200) + lanes * max_message],
         max_message,
         lanes,

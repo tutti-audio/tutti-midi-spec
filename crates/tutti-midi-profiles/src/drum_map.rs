@@ -11,8 +11,10 @@
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_set::{MidiSet, MidiSlot};
-use tutti_ump::sysex::first_non_seven_bit;
-use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, RegisteredPerNoteController, U7};
+use tutti_ump::U7;
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, NoteNumber};
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::{Pan, Unit};
 
 use crate::data::Bitmap;

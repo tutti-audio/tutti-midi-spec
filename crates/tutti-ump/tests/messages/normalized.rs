@@ -1,7 +1,7 @@
 //! A velocity and a controller value as a position on `0..=1`: `get / MAX`, and
 //! `round(n * MAX)` back.
 
-use tutti_ump::{ControlValue, NoteVelocity};
+use tutti_ump::channel_voice::{ControlValue, NoteVelocity};
 use tutti_units::{Normalized, Velocity};
 
 fn controller_samples() -> impl Iterator<Item = u32> {

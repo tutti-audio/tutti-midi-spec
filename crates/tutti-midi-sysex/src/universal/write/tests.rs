@@ -10,8 +10,9 @@ use crate::sample_dump::SampleDump;
 use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
 use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
 use tutti_ump::ManufacturerId;
+use tutti_ump::channel_voice;
 use tutti_ump::stream::SoftwareRevision;
-use tutti_ump::sysex::SysEx7Message;
+use tutti_ump::sysex7;
 
 /// A distinct index for each variant: the match is exhaustive here, so a
 /// variant added to `Universal` fails to compile until it has a sample.
@@ -139,7 +140,7 @@ fn every_universal_message_is_written_and_read_back() {
         ),
         Universal::KeyBasedControl(crate::key_based::KeyBasedControl::new(
             tutti_ump::MidiChannel::new(9).unwrap(),
-            tutti_ump::NoteNumber::new(36).unwrap(),
+            channel_voice::NoteNumber::new(36).unwrap(),
         )),
         Universal::ScalablePolyphony(crate::scalable_polyphony::MipTable::new()),
         Universal::MobilePhone(crate::mobile_phone::MobilePhoneControl {
@@ -165,7 +166,7 @@ fn every_universal_message_is_written_and_read_back() {
             let mut framed = alloc::vec![0xF0];
             framed.extend(payload.as_slice().iter().map(|b| b.get()));
             framed.push(0xF7);
-            let read = read(SysEx7Message::try_from(&framed[..]).unwrap());
+            let read = read(sysex7::Message::try_from(&framed[..]).unwrap());
             assert_eq!(
                 read,
                 UniversalRead::Universal(Addressed {

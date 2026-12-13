@@ -4,11 +4,11 @@
 //! Stream or of Flex Data are several packets. A batch of packets cut inside one of them leaves
 //! its receiver with a message that never ends, so a cut falls only between messages.
 //! [`messages`] splits a batch there, with the framing rules the assemblers
-//! ([`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
-//! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler),
+//! ([`sysex7::Assembler`](crate::sysex7::Assembler),
+//! [`sysex8::Assembler`],
 //! [`Assembler`](crate::mds::Assembler),
 //! [`TextAssembler`](crate::flex::TextAssembler) and
-//! [`StreamTextAssembler`](crate::stream::StreamTextAssembler)) read a stream by, without
+//! [`stream::TextAssembler`](crate::stream::TextAssembler)) read a stream by, without
 //! assembling a message.
 //!
 //! A packet that is not a message of several is a message on its own, as is a continuation or an
@@ -22,21 +22,24 @@
 //! is not part of it ends the message before it (§7.7.1: it "shall terminate the System
 //! Exclusive Message").
 
-use crate::flex::{Flex, FlexAddress, FlexTextKind};
+use crate::flex;
+use crate::flex::Data;
+use crate::function_block;
 use crate::mds::{Packet, Payload};
-use crate::stream::{FunctionBlockId, Stream};
-use crate::sysex::SysEx8StreamId;
+use crate::stream::Stream;
+use crate::sysex8;
+
 use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Run {
     SysEx7(MidiGroup),
-    SysEx8(MidiGroup, SysEx8StreamId),
-    Text(MidiGroup, FlexAddress, FlexTextKind),
+    SysEx8(MidiGroup, sysex8::StreamId),
+    Text(MidiGroup, flex::Address, flex::TextKind),
     EndpointName,
     ProductInstanceId,
-    BlockName(Field<FunctionBlockId>),
+    BlockName(Field<function_block::Id>),
 }
 
 /// A packet's place in what it is part of.
@@ -74,7 +77,7 @@ fn part(ump: Ump) -> Part {
         }
         Ok(Message::FlexData(
             group,
-            Flex::Text {
+            Data::Text {
                 address,
                 kind,
                 form: at,
@@ -99,10 +102,9 @@ fn part(ump: Ump) -> Part {
 ///
 /// ```
 /// use tutti_ump::{Form, Message, MidiGroup, Ump, message_len};
-/// use tutti_ump::sysex::SysEx7Packet;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [packet(Form::Start, &[1, 2, 3, 4, 5, 6]), packet(Form::End, &[7])];
 /// assert_eq!(message_len(&batch, |ump| *ump), 2);
@@ -241,10 +243,9 @@ impl Run {
 ///
 /// ```
 /// use tutti_ump::{Form, Message, MidiGroup, Ump, messages};
-/// use tutti_ump::sysex::SysEx7Packet;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [
 ///     packet(Form::Start, &[1, 2, 3, 4, 5, 6]),

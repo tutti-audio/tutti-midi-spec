@@ -15,7 +15,7 @@
 //! needs to check NFC (M2-104 section 1.8): its check is allocation-free for text it can decide
 //! from a quick look, and its full check buffers combining marks in a four-character inline
 //! buffer that moves to the heap past four. The crate's own allocations are
-//! [`sysex::SysEx7Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
+//! [`crate::sysex7::Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
 //! of a [`stream::ProductInstanceId`]; everything else, the codec, the parsers and the
 //! assemblers included, allocates nothing, bar the NFC check of a [`stream::Name`] just
 //! described.
@@ -24,13 +24,13 @@
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types a stored [`Message`] can
 //!   contain, and on [`Ump`] as its four words. A range-checked field reads back
-//!   through its own check. A [`stream::Endpoint`] is stored as the arguments of its
+//!   through its own check. A [`crate::discovery::Endpoint`] is stored as the arguments of its
 //!   builder (which allocates, once, to read it back) and read through the builder.
 //!
 //! # Overview
 //!
 //! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`]
-//! and [`ControllerNumber`] are the addresses a packet carries, as newtypes so that a
+//! and [`channel_voice::ControllerNumber`] are the addresses a packet carries, as newtypes so that a
 //! transposed `(group, channel)` pair does not compile. [`Message`] is one
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
 //! and `From<Message> for Ump` hold the bit positions of every message. The
@@ -42,31 +42,33 @@
 //! never a packet's. [`packets`] cuts a buffer of concatenated packets (a
 //! native-UMP transport's) into [`Ump`]s.
 //!
-//! The root holds what most programs write: the packet, the messages of the
-//! voice, utility and system families, and the typed fields and addresses they
-//! carry. A family of its own is a module:
+//! The root holds the entry points: the packet ([`Ump`]), its decoded form
+//! ([`Message`]), the addresses and the typed fields every message carries. Each
+//! family of messages is a module named for the part of M2-104 it follows, and
+//! an item never repeats its module's name:
 //!
-//! - [`stream`]: UMP Stream and endpoint discovery (M2-104 section 7.1), with the
-//!   names and the Function Block values, and the [`stream::Endpoint`] that answers a
-//!   Discovery.
-//! - [`sysex`]: System Exclusive 7 and 8 (sections 7.7 and 7.8), their packets, writers
-//!   and assemblers.
-//! - [`mds`]: Mixed Data Sets (sections 7.9 and 7.10).
-//! - [`flex`]: Flex Data (section 7.5), the setup messages and the text writer and
-//!   reader.
-//! - [`midi1`]: MIDI 1.0 on the byte wire, the parser, the framing and the translation
-//!   between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless conversions
-//!   (`Midi2ChannelVoice::from(voice1)`, [`Message::to_midi2`]), the stateful
-//!   [`midi1::Midi2Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
-//!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2,
-//!   with the run of four Control Changes of a Registered or Assignable Controller).
+//! - [`utility`] (section 7.2), [`system`] (7.6), [`midi1`] and [`midi2`] (7.3, 7.4):
+//!   the message families, with [`channel_voice`] for the values the two Channel
+//!   Voice families share.
+//! - [`sysex7`] and [`sysex8`] (7.7, 7.8), [`mds`] (7.9): the data messages, their
+//!   packets, writers and assemblers.
+//! - [`flex`]: Flex Data (7.5).
+//! - [`stream`]: the UMP Stream messages (7.1); [`discovery`]: the Endpoint that
+//!   answers them and the reader of a peer's (section 5); [`function_block`]
+//!   (section 6).
+//! - [`byte_stream`]: MIDI 1.0 on the byte wire, the parser, the framing and the
+//!   translation between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless
+//!   conversions ([`Message::to_midi2`]), the stateful [`byte_stream::Translator`]
+//!   (D.3: RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and
+//!   Reset All Controllers) and [`Message::to_midi1`] (D.2, with the run of four
+//!   Control Changes of a Registered or Assignable Controller).
 //!
 //! ```
-//! use tutti_ump::{Message, Ump, Midi2ChannelVoice};
+//! use tutti_ump::{Message, Ump};
 //!
 //! // MIDI 2.0 Note On: group 0, channel 0, note 60, 16-bit velocity 0x8000.
 //! let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
-//! let Ok(Message::Midi2ChannelVoice(address, Midi2ChannelVoice::NoteOn { note, velocity, .. })) = packet.decode() else {
+//! let Ok(Message::Midi2ChannelVoice(address, tutti_ump::midi2::ChannelVoice::NoteOn { note, velocity, .. })) = packet.decode() else {
 //!     unreachable!()
 //! };
 //! assert_eq!((address.channel.get(), note.get(), velocity.get()), (0, 60, 0x8000));
@@ -76,10 +78,10 @@
 //! kept as a [`Reserved`] in a [`Field`] of the enumeration, which only the decoder builds: a later revision's
 //! message stays readable and re-encodes exactly, and no sender can name a
 //! reserved value (M2-104 section 2.1.3). The same holds for a reserved Ticks
-//! Per Quarter Note ([`Utility::ReservedTicksPerQuarterNote`]), a reserved
+//! Per Quarter Note ([`utility::Utility::ReservedTicksPerQuarterNote`]), a reserved
 //! Function Block count ([`Field::Reserved`]), accents of a shape
 //! Set Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type
-//! past M2-104's four ([`Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as
+//! past M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as
 //! [`Unknown`] with its words, and a consumer forwards it unchanged, never
 //! drops it. A packet
 //! re-encodes to itself when it is canonical: its reserved bits are zero, and a
@@ -87,7 +89,7 @@
 //! data under type 0, bank bytes under a clear Bank Valid bit, and a chord bass
 //! accidental under bass note 0, which is -8). A MIDI 1.0 Note On at velocity
 //! 0 is a Note On here: decoding never translates. Reading it as a Note Off, and
-//! scaling between the two protocols, is `Midi2ChannelVoice::from(voice1)`,
+//! scaling between the two protocols, is `crate::midi2::ChannelVoice::from(voice1)`,
 //! [`Message::to_midi1`] and [`Message::to_midi2`].
 //!
 //! # Messages are values
@@ -96,11 +98,11 @@
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
 //! a whole string or SysEx message is reassembled above the codec, by
-//! [`flex::TextAssembler`] and [`sysex::SysEx7Assembler`]. The limits on a
+//! [`flex::TextAssembler`] and [`crate::sysex7::Assembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
-//! The fields are typed ([`NoteNumber`], [`U4`], [`U7`], [`U14`], [`Pitch`] and
+//! The fields are typed ([`channel_voice::NoteNumber`], [`U4`], [`U7`], [`U14`], [`midi2::Pitch`] and
 //! the address types). A public `new` refuses an out-of-range raw (`new(raw).unwrap()`
 //! builds one from a literal or constant, in a `const` too), and `masked` is the
 //! one constructor that masks, for bits a decoder has just framed. Only the
@@ -110,8 +112,8 @@
 //! # Assemblers
 //!
 //! A message of several packets is read back by one of five assemblers:
-//! [`sysex::SysEx7Assembler`], [`sysex::SysEx8Assembler`], [`mds::Assembler`],
-//! [`flex::TextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
+//! [`crate::sysex7::Assembler`], [`crate::sysex8::Assembler`], [`mds::Assembler`],
+//! [`flex::TextAssembler`] and [`crate::stream::TextAssembler`]. They share these rules,
 //! and each adds its own to its documentation:
 //!
 //! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
@@ -133,7 +135,7 @@
 //!   cannot take. A message the assembler has no lane to remember is counted again by
 //!   each packet that reaches it.
 //! - **In a text, the zero padding ends the text, and a byte after it makes the message
-//!   invalid**: [`flex::TextAssembler`] and [`stream::StreamTextAssembler`] drop it,
+//!   invalid**: [`flex::TextAssembler`] and [`crate::stream::TextAssembler`] drop it,
 //!   counted, the first in `invalid` and never also in `dropped`, the second in `dropped`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
 //!   data ends.
 //!
@@ -150,34 +152,36 @@
 extern crate alloc;
 
 mod address;
+pub mod byte_stream;
+pub mod channel_voice;
 mod codec;
+pub mod discovery;
 mod field;
 pub mod flex;
+pub mod function_block;
 mod lanes;
 pub mod mds;
 mod message;
 pub mod midi1;
+pub mod midi2;
 mod spans;
 pub mod stream;
-pub mod sysex;
+pub mod sysex7;
+pub mod sysex8;
+pub mod system;
 mod ump;
+pub mod utility;
 
 pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiChannel, MidiGroup};
 pub use field::{
-    Attribute, BendCents, BendValue, BoundedText, BoundedTextError, CiVersion, ControlValue,
-    ControllerNumber, ControllerReset, Field, Form, JrTicks, ManufacturerBytesError,
-    ManufacturerId, MonoChannels, NoteNumber, NoteNumberError, NoteVelocity, Nrpn, OtherAttribute,
-    OtherAttributeError, Pitch, PitchBendSensitivity, Protocol, RegisteredData, Reserved,
-    ResetAllControllers, Rpn, U4, U7, U14, U21, U28, fits_in_septets, le7_bytes, le7_value,
-    pack_word, unpack_word,
+    BoundedText, BoundedTextError, CiVersion, Field, Form, ManufacturerBytesError, ManufacturerId,
+    Protocol, Reserved, U4, U7, U14, U21, U28, fits_in_septets, le7_bytes, le7_value, pack_word,
+    unpack_word,
 };
 pub use lanes::{LaneCountError, Step};
-pub use message::{
-    Bank, DeltaClockstamp, Message, Midi1ChannelVoice, Midi2ChannelVoice, PerNoteManagement,
-    RegisteredPerNoteController, System, TicksPerQuarterNote, Unknown, Utility,
-};
+pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};
 pub use ump::{MessageType, Packets, Ump, UmpWordsError, packets};

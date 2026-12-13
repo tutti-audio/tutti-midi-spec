@@ -1,4 +1,4 @@
-use tutti_ump::TicksPerQuarterNote;
+use tutti_ump::utility::TicksPerQuarterNote;
 
 use super::{bar_step, snap, whole_tick_step};
 

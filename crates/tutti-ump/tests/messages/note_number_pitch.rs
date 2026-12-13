@@ -1,7 +1,7 @@
 //! The MIDI note number encoding of a `Note`: number 0 is C-1 and 69 is A4.
 
 use tutti_music::{Note, PitchClass};
-use tutti_ump::{NoteNumber, NoteNumberError};
+use tutti_ump::channel_voice::{NoteNumber, NoteNumberError};
 
 #[test]
 fn note_number_69_is_a4_and_0_is_c_minus_1_and_127_is_g9() {

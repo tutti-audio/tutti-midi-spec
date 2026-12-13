@@ -1,4 +1,5 @@
 use super::*;
+use tutti_ump::midi1;
 
 // ---- building a clip ------------------------------------------------------
 
@@ -114,9 +115,9 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let message = |on: bool| {
         let (note, velocity) = (NoteNumber::new(64).unwrap(), U7::new(90).unwrap());
         if on {
-            Midi1ChannelVoice::NoteOn { note, velocity }
+            midi1::ChannelVoice::NoteOn { note, velocity }
         } else {
-            Midi1ChannelVoice::NoteOff { note, velocity }
+            midi1::ChannelVoice::NoteOff { note, velocity }
         }
     };
     let smf_event = |on| SmfEvent::Channel {

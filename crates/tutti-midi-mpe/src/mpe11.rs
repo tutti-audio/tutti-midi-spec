@@ -2,7 +2,8 @@
 //! Group.
 
 use alloc::vec::Vec;
-use tutti_ump::{MidiChannel, PitchBendSensitivity, U7};
+use tutti_ump::channel_voice::PitchBendSensitivity;
+use tutti_ump::{MidiChannel, U7};
 
 use crate::{Mcm, MemberCount, MpeLayout, MpeZone};
 

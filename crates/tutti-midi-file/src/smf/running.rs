@@ -3,7 +3,7 @@
 //!
 //! A channel message may leave out its status byte when it equals the previous
 //! event's; a sysex or meta event cancels the running status. The rule is a
-//! file's own: `tutti_ump::midi1::Midi1Parser` reads a stream, in which the
+//! file's own: `tutti_ump::byte_stream::Parser` reads a stream, in which the
 //! status survives real-time bytes, and a track chunk has none (`F1` to `F6` and
 //! `F8` to `FE` are undefined there).
 

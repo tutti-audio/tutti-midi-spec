@@ -1,4 +1,6 @@
 use super::*;
+use tutti_ump::flex;
+use tutti_ump::midi2;
 
 /// The header of a clip made of `leading`, the DCTPQ and nothing else, read.
 fn read_with_leading(leading: &[Ump]) -> Result<ClipFile, ClipReadError> {
@@ -206,7 +208,7 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
     let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
     let known: Ump = Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        tutti_ump::Midi2ChannelVoice::ChannelPressure(ControlValue::MIN),
+        midi2::ChannelVoice::ChannelPressure(ControlValue::MIN),
     )
     .into();
     let clip = ClipFile::new(
@@ -234,7 +236,7 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
 fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
     let note: Ump = Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        tutti_ump::Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
+        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
     )
     .into();
     let header = ClipHeader::new().profile_on(ProfileOnRequest {
@@ -255,12 +257,12 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
 #[test]
 fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     let zero_tempo: Ump =
-        Message::FlexData(MidiGroup::MIN, Flex::SetTempo(SetTempo::new(0))).into();
+        Message::FlexData(MidiGroup::MIN, Data::SetTempo(SetTempo::new(0))).into();
     let metronome: Ump = Message::FlexData(
         MidiGroup::MIN,
-        Flex::SetMetronome(tutti_ump::flex::Metronome {
+        Data::SetMetronome(flex::Metronome {
             clocks_per_click: 24,
-            accents: tutti_ump::flex::BarAccents::Undivided(std::num::NonZeroU8::new(3).unwrap()),
+            accents: flex::BarAccents::Undivided(std::num::NonZeroU8::new(3).unwrap()),
             subdivision_1: 0,
             subdivision_2: 0,
         }),

@@ -5,29 +5,29 @@
 //! `serde`) refuses what `new` refuses.
 
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
+use tutti_ump::channel_voice::{BendCents, ControllerNumber, NoteNumber};
 use tutti_ump::flex::{ChordType, SharpsFlats};
+use tutti_ump::function_block;
+use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mds::{ChunkSize, ChunkUmps};
-use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
-use tutti_ump::{
-    BendCents, CiVersion, ControllerNumber, DeltaClockstamp, ManufacturerId, MidiChannel,
-    MidiGroup, NoteNumber, TicksPerQuarterNote, U4, U7, U14, U28,
-};
+use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote};
+use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, MidiGroup, U4, U7, U14, U28};
 use tutti_units::OutOfRange;
 
 /// Every bit-width field: valid up to its all-ones value, refused above it.
 macro_rules! bit_field {
-    ($ty:ident, $repr:ty, $width:expr) => {{
+    ($ty:ty, $repr:ty, $width:expr) => {{
         let max: $repr = (1 << $width) - 1;
         check_range_contract(&RangeContract {
-            new: $ty::new,
-            get: $ty::get,
+            new: <$ty>::new,
+            get: <$ty>::get,
             valid: &[0, 1, max / 2, max],
             invalid: &[max + 1, <$repr>::MAX],
         });
-        assert_eq!($ty::MAX.get(), max);
+        assert_eq!(<$ty>::MAX.get(), max);
         for raw in [0, 1, max, max + 1, <$repr>::MAX] {
             assert_eq!(
-                $ty::masked(raw).get(),
+                <$ty>::masked(raw).get(),
                 raw & max,
                 "{} masks {raw}",
                 stringify!($ty)
@@ -75,7 +75,7 @@ fn an_integer_range_has_its_ends() {
 
 /// Every bounded field over its whole raw range.
 macro_rules! bounded {
-    ($ty:ident, $repr:ty, $range:expr) => {{
+    ($ty:ty, $repr:ty, $range:expr) => {{
         let range: core::ops::RangeInclusive<$repr> = $range;
         let (lo, hi) = (*range.start(), *range.end());
         let valid: Vec<$repr> = range.collect();
@@ -83,8 +83,8 @@ macro_rules! bounded {
             .filter(|raw| !(lo..=hi).contains(raw))
             .collect();
         check_range_contract(&RangeContract {
-            new: $ty::new,
-            get: $ty::get,
+            new: <$ty>::new,
+            get: <$ty>::get,
             valid: &valid,
             invalid: &invalid,
         });
@@ -93,10 +93,10 @@ macro_rules! bounded {
 
 #[test]
 fn each_bounded_field_holds_its_stated_range() {
-    bounded!(FunctionBlockId, u8, 0..=31);
+    bounded!(function_block::Id, u8, 0..=31);
     bounded!(GroupSpan, u8, 1..=16);
     bounded!(ChordType, u8, 0..=0x1B);
-    bounded!(FunctionBlockCount, u8, 0..=32);
+    bounded!(function_block::Count, u8, 0..=32);
     bounded!(SharpsFlats, i8, -7..=7);
     check_range_contract(&RangeContract {
         new: CiVersion::new,

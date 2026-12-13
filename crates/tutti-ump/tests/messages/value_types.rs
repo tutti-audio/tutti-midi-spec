@@ -2,11 +2,11 @@
 //! whose whole range is the raw.
 
 use core::cmp::Ordering;
+use tutti_ump::channel_voice::{BendValue, ControlValue, ControllerNumber, NoteNumber};
+use tutti_ump::function_block;
+use tutti_ump::midi2;
 use tutti_ump::stream::{Stream, UmpVersion};
-use tutti_ump::{
-    Address, BendValue, ControlValue, ControllerNumber, Message, Midi2ChannelVoice, MidiChannel,
-    MidiGroup, NoteNumber, Ump,
-};
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, Ump};
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
 /// 7.4.11), the lowest bend is 0 and the highest is `0xFFFF_FFFF`.
@@ -18,7 +18,7 @@ fn the_bend_centre_is_the_middle_of_the_word() {
     let word = |bend| {
         Ump::from(Message::Midi2ChannelVoice(
             MidiChannel::MIN.into(),
-            Midi2ChannelVoice::PitchBend(bend),
+            midi2::ChannelVoice::PitchBend(bend),
         ))
         .words()[1]
     };
@@ -32,13 +32,13 @@ fn every_word_is_a_control_value() {
     for raw in [0, 1, 0x7FFF_FFFF, 0x8000_0000, u32::MAX] {
         let packet = Ump::from(Message::Midi2ChannelVoice(
             MidiChannel::MIN.into(),
-            Midi2ChannelVoice::ControlChange {
+            midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::VOLUME,
                 value: ControlValue::new(raw),
             },
         ));
         assert_eq!(packet.words()[1], raw);
-        let Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::ControlChange { value, .. })) =
+        let Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::ControlChange { value, .. })) =
             packet.decode()
         else {
             panic!("a Control Change decodes as one");
@@ -54,12 +54,12 @@ fn every_word_is_a_control_value() {
 fn a_per_note_bend_decodes_to_a_bend() {
     let packet = Ump::from(Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        Midi2ChannelVoice::PerNotePitchBend {
+        midi2::ChannelVoice::PerNotePitchBend {
             note: NoteNumber::new(60).unwrap(),
             value: BendValue::new(0x9000_0000),
         },
     ));
-    let Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::PerNotePitchBend { value, .. })) =
+    let Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::PerNotePitchBend { value, .. })) =
         packet.decode()
     else {
         panic!("a Per-Note Pitch Bend decodes as one");
@@ -73,13 +73,13 @@ fn a_per_note_bend_decodes_to_a_bend() {
 /// Spec: m2-104/7.1.7#1
 #[test]
 fn a_block_request_names_a_number_from_0_to_31() {
-    use tutti_ump::stream::{BlockFilter, BlockSelect, FunctionBlockId, Stream};
-    assert!(FunctionBlockId::new(31).is_some());
-    assert!(FunctionBlockId::new(32).is_none());
-    assert!(FunctionBlockId::new(0xFF).is_none());
+    use tutti_ump::stream::{BlockFilter, BlockSelect, Stream};
+    assert!(function_block::Id::new(31).is_some());
+    assert!(function_block::Id::new(32).is_none());
+    assert!(function_block::Id::new(0xFF).is_none());
     for n in [0u8, 17, 31] {
         let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::One(FunctionBlockId::new(n).unwrap()).into(),
+            block: BlockSelect::One(function_block::Id::new(n).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
                 name: false,
@@ -163,7 +163,8 @@ fn a_packet_debugs_as_the_words_its_message_type_uses() {
 /// (M2-104 section 7.4.7: the address is a bank and an index).
 #[test]
 fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
-    use tutti_ump::{Nrpn, Rpn, U7};
+    use tutti_ump::U7;
+    use tutti_ump::channel_voice::{Nrpn, Rpn};
     let u7 = |v| U7::new(v).unwrap();
     assert_eq!(
         Rpn::new(u7(1), u7(2)).with_bank(u7(9)),

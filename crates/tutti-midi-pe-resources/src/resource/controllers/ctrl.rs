@@ -1,7 +1,8 @@
-use tutti_ump::{
-    ControlValue, ControllerNumber, Field, Message, Midi1ChannelVoice, Midi2ChannelVoice, Nrpn,
-    RegisteredPerNoteController, Rpn, U7,
-};
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, Nrpn, Rpn};
+use tutti_ump::midi1;
+use tutti_ump::midi2;
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::{Field, Message, U7};
 
 use crate::Conflict;
 use crate::ExpectedJson;
@@ -91,38 +92,38 @@ impl PeController {
         };
         match message {
             Message::Midi1ChannelVoice(_, voice) => match *voice {
-                Midi1ChannelVoice::ControlChange { controller, .. } => cc(controller),
-                Midi1ChannelVoice::PolyPressure { .. } => self == Self::PolyPressure,
-                Midi1ChannelVoice::ChannelPressure(_) => self == Self::ChannelPressure,
-                Midi1ChannelVoice::PitchBend(_) => self == Self::PitchBend,
-                Midi1ChannelVoice::NoteOff { .. }
-                | Midi1ChannelVoice::NoteOn { .. }
-                | Midi1ChannelVoice::ProgramChange(_) => false,
+                midi1::ChannelVoice::ControlChange { controller, .. } => cc(controller),
+                midi1::ChannelVoice::PolyPressure { .. } => self == Self::PolyPressure,
+                midi1::ChannelVoice::ChannelPressure(_) => self == Self::ChannelPressure,
+                midi1::ChannelVoice::PitchBend(_) => self == Self::PitchBend,
+                midi1::ChannelVoice::NoteOff { .. }
+                | midi1::ChannelVoice::NoteOn { .. }
+                | midi1::ChannelVoice::ProgramChange(_) => false,
             },
             Message::Midi2ChannelVoice(_, voice) => match *voice {
-                Midi2ChannelVoice::ControlChange { controller, .. } => cc(controller),
-                Midi2ChannelVoice::Registered { controller, .. }
-                | Midi2ChannelVoice::RelativeRegistered { controller, .. } => {
+                midi2::ChannelVoice::ControlChange { controller, .. } => cc(controller),
+                midi2::ChannelVoice::Registered { controller, .. }
+                | midi2::ChannelVoice::RelativeRegistered { controller, .. } => {
                     self == Self::Rpn(controller)
                 }
-                Midi2ChannelVoice::Assignable { controller, .. }
-                | Midi2ChannelVoice::RelativeAssignable { controller, .. } => {
+                midi2::ChannelVoice::Assignable { controller, .. }
+                | midi2::ChannelVoice::RelativeAssignable { controller, .. } => {
                     self == Self::Nrpn(controller)
                 }
-                Midi2ChannelVoice::RegisteredPerNote { controller, .. } => {
+                midi2::ChannelVoice::RegisteredPerNote { controller, .. } => {
                     self == Self::PerNoteRegistered(controller)
                 }
-                Midi2ChannelVoice::AssignablePerNote { controller, .. } => {
+                midi2::ChannelVoice::AssignablePerNote { controller, .. } => {
                     self == Self::PerNoteAssignable(controller)
                 }
-                Midi2ChannelVoice::PerNotePitchBend { .. } => self == Self::PerNotePitchBend,
-                Midi2ChannelVoice::PolyPressure { .. } => self == Self::PolyPressure,
-                Midi2ChannelVoice::ChannelPressure(_) => self == Self::ChannelPressure,
-                Midi2ChannelVoice::PitchBend(_) => self == Self::PitchBend,
-                Midi2ChannelVoice::NoteOff { .. }
-                | Midi2ChannelVoice::NoteOn { .. }
-                | Midi2ChannelVoice::ProgramChange { .. }
-                | Midi2ChannelVoice::PerNoteManagement { .. } => false,
+                midi2::ChannelVoice::PerNotePitchBend { .. } => self == Self::PerNotePitchBend,
+                midi2::ChannelVoice::PolyPressure { .. } => self == Self::PolyPressure,
+                midi2::ChannelVoice::ChannelPressure(_) => self == Self::ChannelPressure,
+                midi2::ChannelVoice::PitchBend(_) => self == Self::PitchBend,
+                midi2::ChannelVoice::NoteOff { .. }
+                | midi2::ChannelVoice::NoteOn { .. }
+                | midi2::ChannelVoice::ProgramChange { .. }
+                | midi2::ChannelVoice::PerNoteManagement { .. } => false,
             },
             _ => false,
         }

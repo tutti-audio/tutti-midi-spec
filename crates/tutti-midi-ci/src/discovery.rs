@@ -6,7 +6,8 @@
 //! shares the Discovery *body* format, so [`DeviceBody`] serves both.
 
 use bitflags::bitflags;
-use tutti_ump::stream::{DeviceIdentity, FunctionBlockId};
+use tutti_ump::function_block;
+use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::{CiVersion, U7, U28};
 use tutti_units::Unit;
 
@@ -211,7 +212,7 @@ pub struct ReplyVersion2 {
     /// The **Function Block** this responder represents, or `None` (wire `0x7F`)
     /// if it represents none (§5.6.2). A number the spec does not give a
     /// Function Block (32 to 126) is malformed.
-    pub function_block: Option<FunctionBlockId>,
+    pub function_block: Option<function_block::Id>,
 }
 
 impl ReplyData {
@@ -245,7 +246,7 @@ impl ReplyData {
     /// The Function Block the responder represents, `None` for none (`0x7F`) or
     /// from a Version 1 body.
     #[must_use]
-    pub fn function_block(&self) -> Option<FunctionBlockId> {
+    pub fn function_block(&self) -> Option<function_block::Id> {
         self.version_2.and_then(|v2| v2.function_block)
     }
 
@@ -260,7 +261,7 @@ impl ReplyData {
             out.extend([
                 v2.output_path_id.get(),
                 v2.function_block
-                    .map_or(NO_FUNCTION_BLOCK_WIRE, FunctionBlockId::get),
+                    .map_or(NO_FUNCTION_BLOCK_WIRE, function_block::Id::get),
             ]);
         }
     }

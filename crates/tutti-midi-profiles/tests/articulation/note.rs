@@ -7,10 +7,10 @@ use tutti_midi_profiles::{
     CustomClassification as Cc, EffectSound, GestureSound, IntervallicTrill, NoteArticulation,
     NoteEnding, NoteOffArticulation, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
 };
-use tutti_ump::{
-    Address, Attribute, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
-    NoteVelocity, Pitch, U4, Ump,
-};
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2;
+use tutti_ump::midi2::{Attribute, Pitch};
+use tutti_ump::{Address, Field, Message, MidiChannel, MidiGroup, U4, Ump};
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()
@@ -414,7 +414,7 @@ fn table_17_note_off_subclasses() {
     }
 }
 
-fn word_of(voice: Midi2ChannelVoice) -> [u32; 4] {
+fn word_of(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
@@ -627,12 +627,12 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
         NoteArticulation::try_from(attr(0x20, 0)),
         Err(ArticulationError::NotAnArticulation(0x20))
     );
-    let off = Midi2ChannelVoice::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let off = midi2::ChannelVoice::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteArticulation::try_from(&off),
         Err(ArticulationError::NotANoteOn)
     );
-    let on = Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let on = midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteOffArticulation::from_note_off(&on),
         Err(ArticulationError::NotANoteOff)
@@ -705,7 +705,9 @@ fn attr(kind: u8, data: u16) -> Attribute {
         0,
     ]);
     match packet.decode() {
-        Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::NoteOn { attribute, .. })) => attribute,
+        Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOn { attribute, .. })) => {
+            attribute
+        }
         other => panic!("{other:?}"),
     }
 }

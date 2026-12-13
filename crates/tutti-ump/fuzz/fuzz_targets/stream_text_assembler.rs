@@ -1,13 +1,14 @@
 #![no_main]
-//! Any stream of Stream messages pushed through a `StreamTextAssembler` must not panic, and
+//! Any stream of Stream messages pushed through a `tutti_ump::stream::TextAssembler` must not panic, and
 //! `dropped` never decreases and grows by at most two a packet.
 
+use tutti_ump::stream;
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::stream::StreamTextAssembler;
+
 use tutti_ump::{Message, Ump};
 
 fuzz_target!(|packets: Vec<[u32; 4]>| {
-    let mut assembler = StreamTextAssembler::new();
+    let mut assembler = stream::TextAssembler::new();
     let mut dropped = assembler.dropped().total();
     for mut w in packets {
         // Half the packets are UMP Stream, with a text status (3, 4 or 0x12).

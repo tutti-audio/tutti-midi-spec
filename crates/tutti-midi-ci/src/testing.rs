@@ -6,7 +6,7 @@
     reason = "a fixture panics on a value its test got wrong"
 )]
 
-use tutti_ump::sysex::SysEx7Payload;
+use tutti_ump::sysex7;
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
@@ -77,7 +77,7 @@ pub fn channel(n: u8) -> CiDeviceId {
 }
 
 /// The message `payload` decodes to.
-pub fn decoded(payload: SysEx7Payload<'_>) -> CiMessage {
+pub fn decoded(payload: sysex7::Payload<'_>) -> CiMessage {
     match CiMessage::decode(payload) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
@@ -85,7 +85,7 @@ pub fn decoded(payload: SysEx7Payload<'_>) -> CiMessage {
 }
 
 /// The [`Unread`] `payload` decodes to.
-pub fn unread(payload: SysEx7Payload<'_>) -> Unread {
+pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
     match CiMessage::decode(payload) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),

@@ -2,10 +2,12 @@
 //! section 7.1 allows.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::stream::{
-    BlockDirection, BlockName, Capabilities, Endpoint, EndpointChange, FunctionBlockBuilder,
-    GroupRange, GroupSpan, Protocols, Replies, Response, Stream,
-};
+use tutti_ump::discovery;
+use tutti_ump::discovery::{Capabilities, Endpoint, Protocols, Replies, Response};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupRange, GroupSpan};
+use tutti_ump::stream;
+use tutti_ump::stream::{BlockName, Stream};
 use tutti_ump::{Message, MidiGroup, Protocol, Ump};
 
 fn largest() -> Endpoint {
@@ -13,8 +15,9 @@ fn largest() -> Endpoint {
     let name = BlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi1);
     for _ in 0..32 {
-        builder =
-            builder.block(FunctionBlockBuilder::new(BlockDirection::Input, groups).name(name));
+        builder = builder.block(
+            function_block::Builder::new(function_block::Direction::Input, groups).name(name),
+        );
     }
     builder.build().unwrap()
 }
@@ -48,14 +51,16 @@ fn the_largest_answer_allocates_nothing() {
 fn a_change_allocates_nothing() {
     let mut endpoint = largest();
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::MIN).unwrap();
-    let block = FunctionBlockBuilder::new(BlockDirection::Output, groups)
+    let block = function_block::Builder::new(function_block::Direction::Output, groups)
         .name(BlockName::new(&"z".repeat(91)).unwrap())
         .build()
         .unwrap();
-    let id = tutti_ump::stream::FunctionBlockId::new(31).unwrap();
+    let id = function_block::Id::new(31).unwrap();
     let mut packets = 0;
     assert_no_alloc(|| {
-        let replies = endpoint.change(EndpointChange::Block(id, block)).unwrap();
+        let replies = endpoint
+            .change(discovery::Change::Block(id, block))
+            .unwrap();
         packets = replies.count();
     });
     // The Info and the 7 packets of the name.
@@ -66,8 +71,8 @@ fn a_change_allocates_nothing() {
 fn reading_the_largest_endpoint_allocates_nothing() {
     let mut endpoint = largest();
     let all = Stream::EndpointDiscovery {
-        version: tutti_ump::stream::UmpVersion::V1_1,
-        filter: tutti_ump::stream::DiscoveryFilter {
+        version: stream::UmpVersion::V1_1,
+        filter: stream::DiscoveryFilter {
             endpoint_info: true,
             device_identity: false,
             endpoint_name: false,
@@ -84,7 +89,7 @@ fn reading_the_largest_endpoint_allocates_nothing() {
             _ => unreachable!(),
         })
         .collect();
-    let mut reader = tutti_ump::stream::EndpointReader::new();
+    let mut reader = discovery::Reader::new();
     assert_no_alloc(|| {
         for stream in &streams {
             reader.push(*stream);

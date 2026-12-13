@@ -44,8 +44,7 @@ impl Reserved {
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::{Field, Reserved};
-/// use tutti_ump::stream::{FunctionBlockId};
-/// let _: Field<FunctionBlockId> = Field::Reserved(Reserved(40));
+/// let _: Field<tutti_ump::function_block::Id> = Field::Reserved(Reserved(40));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

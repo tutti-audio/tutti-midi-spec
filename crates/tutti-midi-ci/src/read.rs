@@ -38,12 +38,12 @@
 //! there is read in full: a byte with its top bit set, or a text that runs past
 //! the message, is malformed. Bytes after the last field are ignored.
 
+use tutti_ump::sysex7;
 use winnow::Parser;
 use winnow::combinator::{alt, eof, seq};
 use winnow::token::{any, literal};
 
 use tutti_ump::U7;
-use tutti_ump::sysex::SysEx7Payload;
 
 use field::{Res, u7};
 
@@ -77,7 +77,7 @@ pub(super) fn u7_or_default(input: &mut &[u8]) -> Res<U7> {
 
 /// `7E device_id 0D sub_id2 version source destination`: `None` for a message
 /// that is not MIDI-CI, or too short to hold the preamble.
-pub(super) fn preamble(payload: SysEx7Payload<'_>) -> Option<(Preamble, &[u8])> {
+pub(super) fn preamble(payload: sysex7::Payload<'_>) -> Option<(Preamble, &[u8])> {
     let mut input = payload.bytes();
     let preamble = preamble_fields(&mut input).ok()?;
     Some((preamble, input))

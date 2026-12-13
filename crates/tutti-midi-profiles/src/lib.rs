@@ -42,7 +42,7 @@
 //!
 //! A reader here refuses a reserved Classification, Subclass, bit or controller number instead of
 //! keeping it (a reserved stroke is kept, as a [`Field`](tutti_ump::Field)): a forwarder holds the
-//! original `Attribute` or `Midi2ChannelVoice` it read from.
+//! original `Attribute` or `tutti_ump::midi2::ChannelVoice` it read from.
 //!
 //! Where a Profile differs, and why:
 //!

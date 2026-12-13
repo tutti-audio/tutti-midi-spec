@@ -1,7 +1,7 @@
 //! The amplitude curves of the drum map and drawbar organ Profiles, as
 //! functions from a 32-bit controller value to a gain.
 
-use tutti_ump::ControlValue;
+use tutti_ump::channel_voice::ControlValue;
 use tutti_units::{Amplitude, Db};
 
 /// The gain a volume controller value sets: `40 * log10(value / 0xFFFFFFFF)`

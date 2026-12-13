@@ -39,9 +39,10 @@ use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};
 use winnow::error::{ContextError, ModalResult};
 use winnow::token::any;
 
-use tutti_ump::{Form, Message, MessageType, TicksPerQuarterNote, Ump, Utility, packets};
+use tutti_ump::utility::{TicksPerQuarterNote, Utility};
+use tutti_ump::{Form, Message, MessageType, Ump, packets};
 
-use tutti_ump::flex::Flex;
+use tutti_ump::flex::Data;
 
 use tutti_ump::stream::Stream;
 
@@ -313,12 +314,12 @@ fn dctpq(input: &mut Input<'_>) -> Res<TicksPerQuarterNote> {
 
 // ---- the configuration header ----------------------------------------------
 
-fn is_set_tempo(flex: &Flex) -> bool {
-    matches!(flex, Flex::SetTempo(_))
+fn is_set_tempo(flex: &Data) -> bool {
+    matches!(flex, Data::SetTempo(_))
 }
 
-fn is_set_time_signature(flex: &Flex) -> bool {
-    matches!(flex, Flex::SetTimeSignature(_))
+fn is_set_time_signature(flex: &Data) -> bool {
+    matches!(flex, Data::SetTimeSignature(_))
 }
 
 /// A Flex message of the kind `is`, at delta 0: M2-116 section 6.1.1 says the
@@ -326,7 +327,7 @@ fn is_set_time_signature(flex: &Flex) -> bool {
 /// or a DCS of 0, and section 6.1.2 says the Set Time Signature uses the
 /// Delta Clockstamp that precedes the DCTPQ or a preceding one of 0 ticks.
 fn flex_at_zero<'a>(
-    is: fn(&Flex) -> bool,
+    is: fn(&Data) -> bool,
 ) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<Cause>>> {
     (gap, any).verify_map(move |(before, p): (Gap, Packet)| match p.kind {
         Kind::Message(Message::FlexData(_, ref flex)) if is(flex) && before.ticks() == 0 => {

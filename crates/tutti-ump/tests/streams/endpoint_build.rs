@@ -1,14 +1,13 @@
 //! What an Endpoint builder offers that cannot refuse: blocks declared by count, the
 //! widened build, and the Protocol an Endpoint is in (M2-104 section 7.1.2).
 
-use tutti_ump::stream::{
-    BlockDirection, Capabilities, Endpoint, FunctionBlock, FunctionBlockCount, FunctionBlockId,
-    GroupRange, GroupSpan, Protocols,
-};
+use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupRange, GroupSpan};
 use tutti_ump::{Field, MidiGroup, Protocol};
 
-fn block(direction: BlockDirection) -> FunctionBlock {
-    FunctionBlock::new(direction, GroupRange::single(MidiGroup::MIN))
+fn block(direction: function_block::Direction) -> function_block::Block {
+    function_block::Block::new(direction, GroupRange::single(MidiGroup::MIN))
 }
 
 /// An Endpoint is in one Protocol, M1 or M2 (§7.1.6.2), and reports it as the Notification.
@@ -30,16 +29,16 @@ fn an_endpoint_reports_the_protocol_it_started_in() {
 #[test]
 fn blocks_by_count_number_each_block_by_position_up_to_the_most() {
     let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
-        .blocks(FunctionBlockCount::MAX, |id| {
+        .blocks(function_block::Count::MAX, |id| {
             let group = MidiGroup::new(id.get() % 16).unwrap();
-            FunctionBlock::new(BlockDirection::Input, GroupRange::single(group))
+            function_block::Block::new(function_block::Direction::Input, GroupRange::single(group))
         })
         .build()
         .unwrap();
-    assert_eq!(endpoint.block_count(), FunctionBlockCount::MAX);
+    assert_eq!(endpoint.block_count(), function_block::Count::MAX);
     assert_eq!(endpoint.blocks().len(), 32);
     for index in 0..32 {
-        let id = FunctionBlockId::new(index).unwrap();
+        let id = function_block::Id::new(index).unwrap();
         let group = endpoint.block(id).unwrap().groups().first();
         assert_eq!(group.get(), index % 16, "block {index}");
     }
@@ -50,17 +49,24 @@ fn blocks_by_count_number_each_block_by_position_up_to_the_most() {
 #[test]
 fn blocks_by_count_replace_the_appended_ones() {
     let endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
-        .block(block(BlockDirection::Input))
-        .block(block(BlockDirection::Input))
-        .blocks(FunctionBlockCount::ONE, |_| block(BlockDirection::Output))
+        .block(block(function_block::Direction::Input))
+        .block(block(function_block::Direction::Input))
+        .blocks(function_block::Count::ONE, |_| {
+            block(function_block::Direction::Output)
+        })
         .build()
         .unwrap();
     assert_eq!(endpoint.block_count().get(), 1);
-    assert_eq!(endpoint.blocks(), [block(BlockDirection::Output)]);
+    assert_eq!(
+        endpoint.blocks(),
+        [block(function_block::Direction::Output)]
+    );
 
     let none = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
-        .block(block(BlockDirection::Input))
-        .blocks(FunctionBlockCount::MIN, |_| block(BlockDirection::Input))
+        .block(block(function_block::Direction::Input))
+        .blocks(function_block::Count::MIN, |_| {
+            block(function_block::Direction::Input)
+        })
         .build()
         .unwrap();
     assert_eq!(none.block_count().get(), 0);

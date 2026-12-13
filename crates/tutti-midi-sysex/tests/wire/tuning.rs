@@ -8,14 +8,17 @@ use tutti_midi_sysex::{
     TuningMessage, Universal, UniversalRead, read,
 };
 use tutti_music::PitchClass;
-use tutti_ump::sysex::SysEx7Message;
-use tutti_ump::{MidiChannel, NoteNumber, U7, U14};
+use tutti_ump::channel_voice;
+use tutti_ump::sysex7;
+
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{MidiChannel, U7, U14};
 
 fn parse(payload: &[u8]) -> UniversalRead {
     let mut framed = vec![0xF0];
     framed.extend_from_slice(payload);
     framed.push(0xF7);
-    read(SysEx7Message::try_from(&framed[..]).expect("a framed message"))
+    read(sysex7::Message::try_from(&framed[..]).expect("a framed message"))
 }
 
 fn tuning(payload: &[u8]) -> TuningMessage {
@@ -489,9 +492,9 @@ fn frequency_data_keeps_the_range_contract() {
 #[test]
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     let change = tutti_midi_sysex::KeyChange {
-        key: tutti_ump::NoteNumber::new(60).unwrap(),
+        key: channel_voice::NoteNumber::new(60).unwrap(),
         frequency: tutti_midi_sysex::TuningFrequency::equal(
-            tutti_ump::NoteNumber::new(60).unwrap(),
+            channel_voice::NoteNumber::new(60).unwrap(),
         ),
     };
     let mut changes = tutti_midi_sysex::KeyChanges::new();

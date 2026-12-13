@@ -14,7 +14,8 @@ use core::ops::RangeInclusive;
 use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{ControlValue, ControllerNumber, Rpn, U7};
+use tutti_ump::U7;
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, Rpn};
 
 use super::SwitchMeaning;
 use crate::data::Bitmap;

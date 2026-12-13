@@ -1,16 +1,15 @@
 //! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
 
-use tutti_ump::{
-    Address, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, RegisteredData, Rpn, U7, Ump,
-    Unknown,
-};
+use tutti_ump::channel_voice::{RegisteredData, Rpn};
+use tutti_ump::midi2;
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump, Unknown};
 
 use crate::{MemberCount, MpeZone};
 
 /// An MPE Configuration Message (M1-100 section 2.2.1): the Registered Parameter Number 0/6 sent
 /// on a zone's Manager Channel, whose data MSB is the zone's Number of Member Channels. It is the
 /// MIDI 2.0 Registered Controller [`Rpn::MPE_CONFIGURATION`] in a UMP; a MIDI 1.0 stream of it
-/// (CC 101, CC 100, CC 6) reaches this form through `tutti_ump::midi1::Midi2Translator`.
+/// (CC 101, CC 100, CC 6) reaches this form through `tutti_ump::byte_stream::Translator`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mcm {
     /// Configure `zone` with `members` Member Channels.
@@ -64,7 +63,7 @@ impl TryFrom<&Ump> for Mcm {
     fn try_from(ump: &Ump) -> Result<Self, McmError> {
         let Message::Midi2ChannelVoice(
             address,
-            Midi2ChannelVoice::Registered { controller, value },
+            midi2::ChannelVoice::Registered { controller, value },
         ) = ump.decode().map_err(McmError::Undefined)?
         else {
             return Err(McmError::NotRegisteredController);
@@ -111,7 +110,7 @@ impl Mcm {
                 group,
                 channel: self.zone().manager_channel(),
             },
-            Midi2ChannelVoice::Registered {
+            midi2::ChannelVoice::Registered {
                 controller: Rpn::MPE_CONFIGURATION,
                 value: RegisteredData::new(members, U7::MIN).into(),
             },

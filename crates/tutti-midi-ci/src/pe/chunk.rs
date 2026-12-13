@@ -4,7 +4,7 @@
 
 use super::header::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN, PeHeader, PeHeaderSizeError, PeStatus};
 use crate::MaxSysexSize;
-use tutti_ump::sysex::first_non_seven_bit;
+use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_ump::{U7, U14};
 use tutti_units::Unit;
 

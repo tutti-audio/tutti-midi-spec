@@ -1,7 +1,9 @@
 //! The latest value of each MPE expression control on each Channel of a zone, kept whether or not
 //! a note is playing (M2-120 §4.3, §4.4, §4.5).
 
-use tutti_ump::{BendValue, ControlValue, Midi2ChannelVoice, MidiChannel};
+use tutti_ump::MidiChannel;
+use tutti_ump::channel_voice::{BendValue, ControlValue};
+use tutti_ump::midi2;
 use tutti_units::Semitones;
 
 use crate::{MpeExpression, ProfileZone};
@@ -63,11 +65,11 @@ impl MpeControlTracker {
     /// (or a bipolar Registered Controller of either) replaces the Channel's value, on the Manager
     /// Channel and on a Member Channel alike. Returns whether `voice` was one of them on a Channel
     /// of the zone.
-    pub fn record(&mut self, channel: MidiChannel, voice: Midi2ChannelVoice) -> bool {
+    pub fn record(&mut self, channel: MidiChannel, voice: midi2::ChannelVoice) -> bool {
         let Some(values) = self.slot(channel) else {
             return false;
         };
-        if let Midi2ChannelVoice::PitchBend(bend) = voice {
+        if let midi2::ChannelVoice::PitchBend(bend) = voice {
             values.pitch_bend = Some(bend);
             return true;
         }

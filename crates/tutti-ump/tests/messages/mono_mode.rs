@@ -1,9 +1,9 @@
 //! Mono Mode On, Control Change 126: its channel count (M2-104 §7.4.6.1, and
 //! the MIDI 1.0 Detailed Specification's Omni-Off/Mono).
 
-use tutti_ump::{
-    ControlValue, ControllerNumber, Message, Midi2ChannelVoice, MonoChannels, U7, Ump,
-};
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, MonoChannels};
+use tutti_ump::midi2;
+use tutti_ump::{Message, U7, Ump};
 
 /// The value of the MIDI 2.0 Control Change 126 packet `words` carry.
 fn cc126_value(value: u32) -> ControlValue {
@@ -11,7 +11,7 @@ fn cc126_value(value: u32) -> ControlValue {
     match packet.decode() {
         Ok(Message::Midi2ChannelVoice(
             _,
-            Midi2ChannelVoice::ControlChange { controller, value },
+            midi2::ChannelVoice::ControlChange { controller, value },
         )) if controller == ControllerNumber::MONO_MODE_ON => value,
         other => panic!("{other:?}"),
     }

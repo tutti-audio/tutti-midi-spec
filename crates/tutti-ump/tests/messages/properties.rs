@@ -11,9 +11,13 @@
 //! range. The shaping only biases the search; no expected value comes from it.
 
 use crate::common;
+use tutti_ump::midi1;
+use tutti_ump::midi2;
 
 use proptest::prelude::*;
-use tutti_ump::{Message, Midi1ChannelVoice, Midi2ChannelVoice, System, Ump, Utility};
+use tutti_ump::system::System;
+use tutti_ump::utility::Utility;
+use tutti_ump::{Message, Ump};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
     any::<[u32; 4]>()
@@ -267,9 +271,9 @@ proptest! {
             _ => {}
         }
         let by_decode = match Ump::masked(w).decode() {
-            Ok(Message::Midi1ChannelVoice(_, Midi1ChannelVoice::NoteOff { .. })) => true,
-            Ok(Message::Midi1ChannelVoice(_, Midi1ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
-            Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, midi1::ChannelVoice::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, midi1::ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
+            Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOff { .. })) => true,
             _ => false,
         };
         prop_assert_eq!(Ump::masked(w).is_note_off(), by_decode, "{:08x?}", w);
@@ -390,13 +394,13 @@ fn the_shaped_generator_reaches_every_flex_text_kind() {
     use proptest::strategy::ValueTree;
     use proptest::test_runner::TestRunner;
     use std::collections::HashSet;
-    use tutti_ump::flex::Flex;
+    use tutti_ump::flex::Data;
     let mut runner = TestRunner::deterministic();
     let strategy = shaped();
     let mut kinds = HashSet::new();
     for _ in 0..20_000 {
         let w = strategy.new_tree(&mut runner).unwrap().current();
-        if let Ok(Message::FlexData(_, Flex::Text { kind, .. })) = Ump::masked(w).decode() {
+        if let Ok(Message::FlexData(_, Data::Text { kind, .. })) = Ump::masked(w).decode() {
             kinds.insert(format!("{kind:?}"));
         }
     }

@@ -18,9 +18,10 @@
 //! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{
-    Attribute, Field, Midi2ChannelVoice, NoteNumber, NoteVelocity, OtherAttribute, U4,
-};
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2;
+use tutti_ump::midi2::{Attribute, OtherAttribute};
+use tutti_ump::{Field, U4};
 
 use super::{
     ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
@@ -469,17 +470,17 @@ impl NoteArticulation {
     /// A Note On of `note` carrying this articulation.
     ///
     /// ```
-    /// use tutti_ump::{NoteNumber, NoteVelocity, Midi2ChannelVoice};
+    /// use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
     /// use tutti_midi_profiles::{Articulation, NoteArticulation, ShortSound};
     ///
     /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
     /// let note_on = articulation.note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
     /// assert_eq!(NoteArticulation::try_from(&note_on), Ok(articulation));
-    /// assert!(matches!(note_on, Midi2ChannelVoice::NoteOn { .. }));
+    /// assert!(matches!(note_on, tutti_ump::midi2::ChannelVoice::NoteOn { .. }));
     /// ```
     #[must_use]
-    pub const fn note_on(self, note: NoteNumber, velocity: NoteVelocity) -> Midi2ChannelVoice {
-        Midi2ChannelVoice::NoteOn {
+    pub const fn note_on(self, note: NoteNumber, velocity: NoteVelocity) -> midi2::ChannelVoice {
+        midi2::ChannelVoice::NoteOn {
             note,
             velocity,
             attribute: self.to_attribute(),
@@ -551,7 +552,7 @@ impl TryFrom<Attribute> for NoteArticulation {
     }
 }
 
-impl TryFrom<&Midi2ChannelVoice> for NoteArticulation {
+impl TryFrom<&midi2::ChannelVoice> for NoteArticulation {
     type Error = ArticulationError;
 
     /// The articulation of a Note On.
@@ -560,9 +561,9 @@ impl TryFrom<&Midi2ChannelVoice> for NoteArticulation {
     ///
     /// [`ArticulationError::NotANoteOn`] for a message that is not a Note On,
     /// and the errors of `NoteArticulation`'s `TryFrom<Attribute>`.
-    fn try_from(message: &Midi2ChannelVoice) -> Result<Self, ArticulationError> {
+    fn try_from(message: &midi2::ChannelVoice) -> Result<Self, ArticulationError> {
         match message {
-            Midi2ChannelVoice::NoteOn { attribute, .. } => Self::try_from(*attribute),
+            midi2::ChannelVoice::NoteOn { attribute, .. } => Self::try_from(*attribute),
             _ => Err(ArticulationError::NotANoteOn),
         }
     }
@@ -607,8 +608,8 @@ impl NoteOffArticulation {
 
     /// A Note Off of `note` with release time `release` carrying this articulation.
     #[must_use]
-    pub const fn note_off(self, note: NoteNumber, release: NoteVelocity) -> Midi2ChannelVoice {
-        Midi2ChannelVoice::NoteOff {
+    pub const fn note_off(self, note: NoteNumber, release: NoteVelocity) -> midi2::ChannelVoice {
+        midi2::ChannelVoice::NoteOff {
             note,
             velocity: release,
             attribute: self.to_attribute(),
@@ -622,10 +623,10 @@ impl NoteOffArticulation {
     /// [`ArticulationError::NotANoteOff`] for a message that is not a Note Off,
     /// and the errors of `NoteOffArticulation`'s `TryFrom<Attribute>`.
     pub fn from_note_off(
-        message: &Midi2ChannelVoice,
+        message: &midi2::ChannelVoice,
     ) -> Result<(Self, NoteVelocity), ArticulationError> {
         match message {
-            Midi2ChannelVoice::NoteOff {
+            midi2::ChannelVoice::NoteOff {
                 velocity,
                 attribute,
                 ..

@@ -6,7 +6,8 @@
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
 //! `mode_response`.
 
-use tutti_ump::{ControlValue, ControllerNumber, Midi2ChannelVoice, ResetAllControllers};
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, ResetAllControllers};
+use tutti_ump::midi2;
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.
@@ -62,9 +63,11 @@ impl ModeMessage {
 
     /// The Mode message `voice` is, or `None` for any other message.
     #[must_use]
-    pub fn of_voice(voice: Midi2ChannelVoice) -> Option<Self> {
+    pub fn of_voice(voice: midi2::ChannelVoice) -> Option<Self> {
         match voice {
-            Midi2ChannelVoice::ControlChange { controller, .. } => Self::of_controller(controller),
+            midi2::ChannelVoice::ControlChange { controller, .. } => {
+                Self::of_controller(controller)
+            }
             _ => None,
         }
     }
@@ -124,8 +127,8 @@ pub enum ModeResponse {
 /// ([`ResetAllControllers`]) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
-/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_ump::ResetAllControllers::CHANNEL_PRESSURE) and
-/// [`PITCH_BEND`](tutti_ump::ResetAllControllers::PITCH_BEND).
+/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_ump::channel_voice::ResetAllControllers::CHANNEL_PRESSURE) and
+/// [`PITCH_BEND`](tutti_ump::channel_voice::ResetAllControllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ProfileReset;
 
@@ -141,12 +144,12 @@ impl ProfileReset {
 
     /// Whether a reset leaves the state `voice` sets as it is: a Program Change, and a Control
     /// Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
-    /// ([`KEPT_BY_NAME`](tutti_ump::ResetAllControllers::KEPT_BY_NAME)).
+    /// ([`KEPT_BY_NAME`](tutti_ump::channel_voice::ResetAllControllers::KEPT_BY_NAME)).
     #[must_use]
-    pub fn keeps(voice: Midi2ChannelVoice) -> bool {
+    pub fn keeps(voice: midi2::ChannelVoice) -> bool {
         match voice {
-            Midi2ChannelVoice::ProgramChange { .. } => true,
-            Midi2ChannelVoice::ControlChange { controller, .. } => {
+            midi2::ChannelVoice::ProgramChange { .. } => true,
+            midi2::ChannelVoice::ControlChange { controller, .. } => {
                 controller == ControllerNumber::EXPRESSION
                     || ResetAllControllers::KEPT_BY_NAME.contains(&controller)
             }

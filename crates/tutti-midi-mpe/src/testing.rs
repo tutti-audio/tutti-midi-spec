@@ -1,9 +1,8 @@
 //! Helpers the tests of the zone types share.
 
-use tutti_ump::{
-    Address, ControlValue, Message, Midi2ChannelVoice, MidiChannel, MidiGroup,
-    PitchBendSensitivity, Rpn, Ump,
-};
+use tutti_ump::channel_voice::{ControlValue, PitchBendSensitivity, Rpn};
+use tutti_ump::midi2;
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, Ump};
 
 use crate::{Mcm, MemberCount, Mpe11Zone, MpeZone};
 
@@ -44,7 +43,7 @@ pub(crate) fn registered(channel: MidiChannel, rpn: Rpn, value: u32) -> Ump {
             group: MidiGroup::MIN,
             channel,
         },
-        Midi2ChannelVoice::Registered {
+        midi2::ChannelVoice::Registered {
             controller: rpn,
             value: ControlValue::new(value),
         },

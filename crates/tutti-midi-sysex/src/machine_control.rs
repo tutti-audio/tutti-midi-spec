@@ -32,7 +32,7 @@
 //! # Writing
 //!
 //! [`MmcSequence::<MmcCommand>::payload`] and [`MmcSequence::<MmcInfoField>::payload`] build the payload of a message,
-//! the bytes between `F0` and `F7`, which tutti-ump's `SysEx7Packets` packs.
+//! the bytes between `F0` and `F7`, which tutti-ump's `tutti_ump::sysex7::Packets` packs.
 //!
 //! ```
 //! use tutti_midi_sysex::Recipient;
@@ -56,7 +56,7 @@ use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
 use tutti_ump::U7;
-use tutti_ump::sysex::first_non_seven_bit;
+use tutti_ump::sysex7::first_non_seven_bit;
 
 use crate::device_id::{Recipient, SysexDeviceId};
 
@@ -427,7 +427,7 @@ impl MmcSequence<MmcCommand> {
 
     /// The payload of the Command message to `to`: a device, a group or all
     /// (`7F device 06 commands`), the bytes between `F0` and `F7`. It goes out
-    /// as SysEx7 through [`SysEx7Packets::from_payload`](tutti_ump::sysex::SysEx7Packets::from_payload).
+    /// as SysEx7 through [`tutti_ump::sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
     #[must_use]
     pub fn payload(&self, destination: Recipient) -> MmcPayload {
         MmcPayload::framed(destination.device_byte().get(), 0x06, &self.bytes)

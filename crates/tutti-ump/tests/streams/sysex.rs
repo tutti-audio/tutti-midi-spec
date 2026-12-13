@@ -1,11 +1,12 @@
-//! `SysEx7Message`: a borrowed, checked, complete MIDI 1.0 SysEx message.
+//! `tutti_ump::sysex7::Message`: a borrowed, checked, complete MIDI 1.0 SysEx message.
 
-use tutti_ump::sysex::{SysEx7Error, SysEx7Message, first_non_seven_bit};
+use tutti_ump::sysex7;
+use tutti_ump::sysex7::first_non_seven_bit;
 
 /// The least message is the two delimiters.
 #[test]
 fn the_minimum_message_is_f0_f7() {
-    let message = SysEx7Message::try_from(&[0xF0, 0xF7][..]).unwrap();
+    let message = sysex7::Message::try_from(&[0xF0, 0xF7][..]).unwrap();
     assert_eq!(message.bytes(), [0xF0, 0xF7]);
     assert_eq!(message.payload().bytes(), [] as [u8; 0]);
 }
@@ -14,7 +15,7 @@ fn the_minimum_message_is_f0_f7() {
 #[test]
 fn bytes_and_payload() {
     let raw = [0xF0, 0x7E, 0x7F, 0x00, 0xF7];
-    let message = SysEx7Message::try_from(&raw[..]).unwrap();
+    let message = sysex7::Message::try_from(&raw[..]).unwrap();
     assert_eq!(message.bytes(), raw);
     assert_eq!(message.payload().bytes(), [0x7E, 0x7F, 0x00]);
     assert_eq!(<&[u8]>::from(message), raw);
@@ -32,12 +33,12 @@ fn no_f0_is_missing_start() {
         &[0x80, 0xF7],
     ] {
         assert_eq!(
-            SysEx7Message::try_from(raw),
-            Err(SysEx7Error::MissingStart),
+            sysex7::Message::try_from(raw),
+            Err(sysex7::Error::MissingStart),
             "{raw:x?}"
         );
     }
-    let why = SysEx7Message::try_from(&[1u8, 2][..])
+    let why = sysex7::Message::try_from(&[1u8, 2][..])
         .unwrap_err()
         .to_string();
     assert!(why.contains("0xF0"), "{why}");
@@ -55,8 +56,8 @@ fn no_f7_is_missing_end() {
         &[0xF0, 0x01, 0xFF],
     ] {
         assert_eq!(
-            SysEx7Message::try_from(raw),
-            Err(SysEx7Error::MissingEnd),
+            sysex7::Message::try_from(raw),
+            Err(sysex7::Error::MissingEnd),
             "{raw:x?}"
         );
     }
@@ -68,12 +69,12 @@ fn no_f7_is_missing_end() {
 fn a_wide_interior_byte_names_its_index() {
     for bad in [0x80, 0x90, 0xF0, 0xF7, 0xFF] {
         assert_eq!(
-            SysEx7Message::try_from(&[0xF0, 0x01, bad, 0x02, 0xF7][..]),
-            Err(SysEx7Error::NotSevenBit { index: 2 }),
+            sysex7::Message::try_from(&[0xF0, 0x01, bad, 0x02, 0xF7][..]),
+            Err(sysex7::Error::NotSevenBit { index: 2 }),
             "{bad:#x}"
         );
     }
-    assert!(SysEx7Message::try_from(&[0xF0, 0x7F, 0xF7][..]).is_ok());
+    assert!(sysex7::Message::try_from(&[0xF0, 0x7F, 0xF7][..]).is_ok());
 }
 
 /// The index of the first byte with its top bit set, or `None` when every byte is a

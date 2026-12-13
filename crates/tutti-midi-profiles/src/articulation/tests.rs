@@ -2,7 +2,9 @@ use crate::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
     NoteArticulation, ShortSound,
 };
-use tutti_ump::{Midi2ChannelVoice, MidiChannel, NoteNumber, NoteVelocity, U4, U14};
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2;
+use tutti_ump::{MidiChannel, U4, U14};
 
 use super::super::*;
 use tutti_midi_ci::testing::{self, channel, header_on};
@@ -67,7 +69,8 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
             ShortSound::Pizzicato
         ))))
     );
-    let plain = Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
+    let plain =
+        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
     assert_eq!(
         NoteArticulation::read(&table(channel(5), true), ch, &plain),
         Some(Err(crate::ArticulationError::NotAnArticulation(0x00)))

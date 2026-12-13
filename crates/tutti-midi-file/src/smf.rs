@@ -8,7 +8,7 @@
 //! # Everything here is 7-bit
 //!
 //! An SMF cannot express MIDI 2.0 resolution: a channel message is a
-//! [`Midi1ChannelVoice`](tutti_ump::Midi1ChannelVoice) on a channel, with no Group, and the MIDI 2.0 side of the
+//! [`midi1::ChannelVoice`](tutti_ump::midi1::ChannelVoice) on a channel, with no Group, and the MIDI 2.0 side of the
 //! crate (the Clip File) is a *different format*, not a wider encoding of
 //! this one.
 //!
@@ -49,7 +49,7 @@ pub(crate) use write::{Measured, measure, write};
 
 use tutti_midi_derive::WireEnum;
 use tutti_music::SmpteFrameRate;
-use tutti_ump::TicksPerQuarterNote;
+use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Unit;
 
 use crate::SmfParseError;

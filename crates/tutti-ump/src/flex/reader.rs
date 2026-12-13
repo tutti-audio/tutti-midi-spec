@@ -1,8 +1,9 @@
 //! The reader of Flex Data text (M2-104 sections 7.5.2 and 7.5.9): the
 //! [`TextAssembler`] joins the packets of a text message. The writer is
-//! the rest of [`flex`](crate::flex).
+//! the rest of [`flex`].
 
-use crate::flex::{BYTES_PER_PACKET, Flex, FlexAddress, FlexTextKind};
+use crate::flex;
+use crate::flex::{BYTES_PER_PACKET, Data};
 use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 use crate::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -20,8 +21,8 @@ struct Open {
 /// up to its `End`.
 #[derive(Clone, Copy, Debug)]
 struct Of {
-    address: FlexAddress,
-    kind: FlexTextKind,
+    address: flex::Address,
+    kind: flex::TextKind,
 }
 
 /// A text message the [`TextAssembler`] completed: where it came from and
@@ -34,9 +35,9 @@ pub struct Text<'a> {
     /// The Group it arrived on.
     pub group: MidiGroup,
     /// The Channel or Group it is addressed to.
-    pub address: FlexAddress,
+    pub address: flex::Address,
     /// Which text it is.
-    pub kind: FlexTextKind,
+    pub kind: flex::TextKind,
     /// The text: UTF-8, with no Byte Order Mark. An empty one is the
     /// all-zero Complete message that Lyrics and Ruby use as a melisma
     /// (M2-104 sections 7.5.10.1 and 7.5.12.1).
@@ -44,13 +45,13 @@ pub struct Text<'a> {
 }
 
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
-/// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
-/// [`SysEx7Assembler`](crate::sysex::SysEx7Assembler) is of SysEx7. It holds no
+/// [`flex::text_packets`] writes: the reader of the Flex text format, as
+/// [`sysex7::Assembler`](crate::sysex7::Assembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
 /// `N` is the most bytes of text a message may have, which is also the length of a
 /// lane in the buffer: the type has no other bound on a text. A Flex Data message has
-/// at most 32 packets of 12 bytes (section 7.5.1, [`FLEX_TEXT_MAX_LEN`](crate::flex::FLEX_TEXT_MAX_LEN)
+/// at most 32 packets of 12 bytes (section 7.5.1, [`flex::TEXT_MAX_LEN`]
 /// bytes), so a larger `N` is never reached.
 ///
 /// # Rules (M2-104 sections 7.5.1, 7.5.2 and 7.5.9)
@@ -80,14 +81,13 @@ pub struct Text<'a> {
 ///   [`invalid`](Self::invalid), never both.
 ///
 /// ```
-/// use tutti_ump::flex::{TextAssembler, PlainTextKind, flex_text_packets};
+/// use tutti_ump::flex::{PlainTextKind, TextAssembler};
 /// use tutti_ump::{BoundedText, MidiGroup, Step};
-/// use tutti_ump::flex::{FlexAddress};
 ///
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
 /// let group = MidiGroup::new(0).unwrap();
 /// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
-/// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
+/// let packets = tutti_ump::flex::text_packets(group, tutti_ump::flex::Address::Group, PlainTextKind::Copyright, &text);
 /// let mut done = None;
 /// for ump in packets {
 ///     if let Step::Complete(text) = assembler.push(ump) {
@@ -137,7 +137,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     pub fn push(&mut self, ump: Ump) -> Step<Text<'_>> {
         let Ok(Message::FlexData(
             group,
-            Flex::Text {
+            Data::Text {
                 address,
                 kind,
                 form,
@@ -149,7 +149,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             return Step::Unrelated;
         };
         let g = group.index();
-        let same = |a: FlexAddress, k: FlexTextKind| a == address && k == kind;
+        let same = |a: flex::Address, k: flex::TextKind| a == address && k == kind;
         match form {
             Form::Complete => {
                 self.pool.lose(g);
@@ -230,7 +230,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
 
     /// A Continue or End of a message the assembler holds none of: counted, and
     /// the rest of a Continue's message skipped up to its End.
-    fn orphan(&mut self, g: usize, address: FlexAddress, kind: FlexTextKind, form: Form) {
+    fn orphan(&mut self, g: usize, address: flex::Address, kind: flex::TextKind, form: Form) {
         if form == Form::Continue {
             self.pool.drop_whole(g, Of { address, kind });
         } else {
@@ -238,7 +238,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         }
     }
 
-    fn start(&mut self, g: usize, address: FlexAddress, kind: FlexTextKind, bytes: &[u8; 12]) {
+    fn start(&mut self, g: usize, address: flex::Address, kind: flex::TextKind, bytes: &[u8; 12]) {
         if bytes.contains(&0) {
             // Zero is the padding, and only an End or a Complete has any.
             self.invalid += Losses::lost(1);
@@ -320,8 +320,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     fn complete_single(
         &mut self,
         group: MidiGroup,
-        address: FlexAddress,
-        kind: FlexTextKind,
+        address: flex::Address,
+        kind: flex::TextKind,
         bytes: &[u8; 12],
     ) -> Step<Text<'_>> {
         let Some(text) = Self::padded(bytes) else {
@@ -338,8 +338,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     fn deliver(
         &mut self,
         group: MidiGroup,
-        address: FlexAddress,
-        kind: FlexTextKind,
+        address: flex::Address,
+        kind: flex::TextKind,
         lane: Option<usize>,
         len: usize,
     ) -> Step<Text<'_>> {

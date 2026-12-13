@@ -26,9 +26,9 @@
 //! # What decodes a message
 //!
 //! The combinators frame the file; a channel message is `tutti-ump`'s: its
-//! data-byte count is `Midi1ChannelVoice::data_len` and the status and data bytes become
+//! data-byte count is `tutti_ump::midi1::ChannelVoice::data_len` and the status and data bytes become
 //! a message through `parse_exact`, the one-message decode. Track
-//! bytes are never fed to `Midi1Parser::feed` as a stream: in a file the delta
+//! bytes are never fed to `tutti_ump::byte_stream::Parser::feed` as a stream: in a file the delta
 //! bytes would read as running-status data and `FF` (meta) as a real-time
 //! Reset, so the streaming parser is wrong for file framing.
 //!
@@ -45,6 +45,7 @@
 //! event in the track).
 
 use std::iter::successors;
+use tutti_ump::midi1;
 
 use winnow::Parser;
 use winnow::binary::{be_u16, be_u32, length_take, u8 as byte};
@@ -52,9 +53,9 @@ use winnow::combinator::{alt, dispatch, eof, fail, peek, repeat};
 use winnow::error::ContextError;
 use winnow::token::{literal, take};
 
-use tutti_ump::{ManufacturerId, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, U7};
+use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7};
 
-use tutti_ump::midi1::parse_exact;
+use tutti_ump::byte_stream::parse_exact;
 
 use super::{
     ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts, Source,
@@ -181,10 +182,10 @@ fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), SmfReadError> {
 
 // ---- events ----------------------------------------------------------------
 
-/// The data bytes of a channel status (how many is `Midi1ChannelVoice::data_len`'s) as a
+/// The data bytes of a channel status (how many is `tutti_ump::midi1::ChannelVoice::data_len`'s) as a
 /// channel message. `parse_exact` owns the status bit layout.
 fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfParseError>> {
-    let count = Midi1ChannelVoice::data_len(status).map_or(0, usize::from);
+    let count = midi1::ChannelVoice::data_len(status).map_or(0, usize::from);
     take(count)
         .verify_map(move |data: &[u8]| {
             let bytes = match *data {

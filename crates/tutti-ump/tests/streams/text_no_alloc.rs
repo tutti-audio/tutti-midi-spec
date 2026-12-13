@@ -1,10 +1,12 @@
-//! `TextAssembler`, `StreamTextAssembler` and `packets` allocate nothing once their input is
+//! `TextAssembler`, `tutti_ump::stream::TextAssembler` and `packets` allocate nothing once their input is
 //! built.
 
 use assert_no_alloc::assert_no_alloc;
 use core::str::FromStr;
-use tutti_ump::flex::{FlexAddress, PlainTextKind, TextAssembler, flex_text_packets};
-use tutti_ump::stream::{EndpointName, Stream, StreamText, StreamTextAssembler, text_packets};
+use tutti_ump::flex;
+use tutti_ump::flex::{PlainTextKind, TextAssembler};
+use tutti_ump::stream;
+use tutti_ump::stream::{EndpointName, Stream, text_packets};
 use tutti_ump::{BoundedText, Message, MidiGroup, Step, Ump, packets};
 
 const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream forms";
@@ -12,9 +14,9 @@ const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream 
 #[test]
 fn flex_text_assembly_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
-    let umps: Vec<Ump> = flex_text_packets(
+    let umps: Vec<Ump> = flex::text_packets(
         MidiGroup::MIN,
-        FlexAddress::Group,
+        flex::Address::Group,
         PlainTextKind::Composer,
         &text,
     )
@@ -38,7 +40,7 @@ fn stream_text_assembly_allocates_nothing() {
         .map(|(form, bytes)| Stream::EndpointName(form, bytes))
         .collect();
     assert!(streams.len() > 2);
-    let mut assembler = StreamTextAssembler::new();
+    let mut assembler = stream::TextAssembler::new();
     let mut done = None;
     assert_no_alloc(|| {
         for stream in &streams {
@@ -47,16 +49,16 @@ fn stream_text_assembly_allocates_nothing() {
     });
     assert_eq!(
         done,
-        Some(StreamText::EndpointName(EndpointName::new(TEXT).unwrap()))
+        Some(stream::Text::EndpointName(EndpointName::new(TEXT).unwrap()))
     );
 }
 
 #[test]
 fn packets_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
-    let umps: Vec<Ump> = flex_text_packets(
+    let umps: Vec<Ump> = flex::text_packets(
         MidiGroup::MIN,
-        FlexAddress::Group,
+        flex::Address::Group,
         PlainTextKind::Composer,
         &text,
     )

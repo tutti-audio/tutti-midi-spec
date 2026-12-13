@@ -1,6 +1,6 @@
 //! The two-state reading of a 32-bit controller value.
 
-use tutti_ump::ControlValue;
+use tutti_ump::channel_voice::ControlValue;
 
 /// A controller value read as a switch: the lower half of the range is one
 /// state, the upper half the other (M2-121 §6.1.1, §6.1.2; M2-122 Table 5,

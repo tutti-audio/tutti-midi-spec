@@ -4,7 +4,7 @@
 //! (M2-121 Table 5, M2-123 Table 21, M2-125 Table 11), so a bitmap of `N` bytes is a number of
 //! `7 * N` bits. [`Bitmap`] is the one place a bit position becomes a byte and a shift.
 
-use tutti_ump::sysex::first_non_seven_bit;
+use tutti_ump::sysex7::first_non_seven_bit;
 
 /// The data bits of one byte of a Details bitmap.
 const BITS_PER_BYTE: u32 = 7;

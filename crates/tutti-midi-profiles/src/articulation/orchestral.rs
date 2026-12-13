@@ -9,9 +9,10 @@
 //! (§8.1.2).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{
-    ControlValue, Field, Midi2ChannelVoice, NoteNumber, RegisteredPerNoteController, Rpn, U7,
-};
+use tutti_ump::channel_voice::{ControlValue, NoteNumber, Rpn};
+use tutti_ump::midi2;
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::{Field, U7};
 
 /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123 §8.1.1):
 /// the subrange of the value selects the mute.
@@ -64,8 +65,8 @@ impl PlayingPosition {
     /// The Registered Per-Note Controller message that sets the position of
     /// `note`.
     #[must_use]
-    pub fn to_voice(self, note: NoteNumber) -> Midi2ChannelVoice {
-        Midi2ChannelVoice::RegisteredPerNote {
+    pub fn to_voice(self, note: NoteNumber) -> midi2::ChannelVoice {
+        midi2::ChannelVoice::RegisteredPerNote {
             note,
             controller: Field::<RegisteredPerNoteController>::from_raw(PLAYING_POSITION),
             value: self.0,
@@ -75,9 +76,9 @@ impl PlayingPosition {
     /// The position a Registered Per-Note Controller message sets, or `None`
     /// for any other message.
     #[must_use]
-    pub const fn from_voice(message: &Midi2ChannelVoice) -> Option<(NoteNumber, Self)> {
+    pub const fn from_voice(message: &midi2::ChannelVoice) -> Option<(NoteNumber, Self)> {
         match message {
-            Midi2ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNote {
                 note,
                 controller: Field::Reserved(controller),
                 value,
@@ -280,19 +281,19 @@ pub enum MuteMessage {
 impl MuteMessage {
     /// The Registered Controller message.
     #[must_use]
-    pub const fn to_voice(self) -> Midi2ChannelVoice {
+    pub const fn to_voice(self) -> midi2::ChannelVoice {
         let (rc, value) = match self {
             Self::Type(kind) => (ORCHESTRAL_MUTE_TYPE, kind.value()),
             Self::Amount(amount) => (ORCHESTRAL_MUTE_AMOUNT, amount.get()),
         };
-        Midi2ChannelVoice::Registered {
+        midi2::ChannelVoice::Registered {
             controller: rc,
             value,
         }
     }
 }
 
-impl TryFrom<&Midi2ChannelVoice> for MuteMessage {
+impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
     type Error = MuteError;
 
     /// The mute message a Registered Controller carries.
@@ -303,8 +304,8 @@ impl TryFrom<&Midi2ChannelVoice> for MuteMessage {
     /// [`MuteError::Reserved`] for a Mute Type whose value is in a reserved
     /// subrange; a caller that applies messages to a [`MuteState`] leaves it
     /// unchanged on either.
-    fn try_from(message: &Midi2ChannelVoice) -> Result<Self, MuteError> {
-        let Midi2ChannelVoice::Registered { controller, value } = message else {
+    fn try_from(message: &midi2::ChannelVoice) -> Result<Self, MuteError> {
+        let midi2::ChannelVoice::Registered { controller, value } = message else {
             return Err(MuteError::NotAMuteMessage);
         };
         if controller.bank() != ORCHESTRAL_MUTE_TYPE.bank() {

@@ -1,19 +1,24 @@
 //! `From<Message> for Ump`: a message to its canonical words, reserved bits
 //! zero. The mirror of `decode.rs`.
 
+use crate::flex;
 use crate::flex::{
-    Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FlexTextKind,
-    KeySignature, Letter,
+    Accidental, Alteration, ChordName, ChordPitch, ChordType, Data, KeySignature, Letter,
 };
+use crate::function_block;
+use crate::function_block::{GroupSpan, Midi1Bandwidth};
 use crate::mds::{Packet, Payload};
-use crate::stream::{
-    FunctionBlockCount, FunctionBlockId, GroupSpan, Midi1Bandwidth, Stream, StreamConfiguration,
-};
-use crate::sysex::{SysEx7Packet, SysEx8Packet};
-use crate::{
-    Address, Attribute, Field, Form, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiGroup,
-    RegisteredPerNoteController, System, U7, Ump, Utility,
-};
+use crate::midi1;
+use crate::midi2;
+use crate::stream;
+use crate::stream::Stream;
+use crate::sysex7;
+use crate::sysex8;
+
+use crate::midi2::{Attribute, RegisteredPerNoteController};
+use crate::system::System;
+use crate::utility::Utility;
+use crate::{Address, Field, Form, Message, MidiGroup, U7, Ump};
 use core::num::NonZeroU16;
 
 impl From<Stream> for Ump {
@@ -97,33 +102,37 @@ fn system(g: MidiGroup, s: System) -> u32 {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(a: Address, v: Midi1ChannelVoice) -> u32 {
+fn voice1(a: Address, v: midi1::ChannelVoice) -> u32 {
     let (opcode, d1, d2) = match v {
-        Midi1ChannelVoice::NoteOff { note, velocity } => (0x8, u32::from(note.get()), u7(velocity)),
-        Midi1ChannelVoice::NoteOn { note, velocity } => (0x9, u32::from(note.get()), u7(velocity)),
-        Midi1ChannelVoice::PolyPressure { note, pressure } => {
+        midi1::ChannelVoice::NoteOff { note, velocity } => {
+            (0x8, u32::from(note.get()), u7(velocity))
+        }
+        midi1::ChannelVoice::NoteOn { note, velocity } => {
+            (0x9, u32::from(note.get()), u7(velocity))
+        }
+        midi1::ChannelVoice::PolyPressure { note, pressure } => {
             (0xA, u32::from(note.get()), u7(pressure))
         }
-        Midi1ChannelVoice::ControlChange { controller, value } => {
+        midi1::ChannelVoice::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), u7(value))
         }
-        Midi1ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
-        Midi1ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
-        Midi1ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
+        midi1::ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
+        midi1::ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
+        midi1::ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
     };
     address(0x2, a, opcode) | (d1 << 8) | d2
 }
 
 // ---- System Exclusive ------------------------------------------------------
 
-fn sysex7(g: MidiGroup, p: SysEx7Packet) -> [u32; 4] {
+fn sysex7(g: MidiGroup, p: sysex7::Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
     pack(head(0x3, g) | (p.status().bits() << 20) | (n << 16), 2, b)
 }
 
-fn sysex8(g: MidiGroup, p: SysEx8Packet) -> [u32; 4] {
+fn sysex8(g: MidiGroup, p: sysex8::Packet) -> [u32; 4] {
     let h = head(0x5, g);
     if p.is_abort() {
         return [
@@ -167,10 +176,10 @@ fn attribute(a: Attribute) -> (u32, u32) {
     (u32::from(kind), u32::from(data))
 }
 
-fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
+fn voice2(a: Address, v: midi2::ChannelVoice) -> [u32; 4] {
     // (opcode, byte 3, byte 4, data word)
     let (opcode, b3, b4, data) = match v {
-        Midi2ChannelVoice::RegisteredPerNote {
+        midi2::ChannelVoice::RegisteredPerNote {
             note,
             controller,
             value,
@@ -180,7 +189,7 @@ fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
             u32::from(controller.raw(RegisteredPerNoteController::number)),
             value.get(),
         ),
-        Midi2ChannelVoice::AssignablePerNote {
+        midi2::ChannelVoice::AssignablePerNote {
             note,
             controller,
             value,
@@ -190,34 +199,34 @@ fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
             u32::from(controller),
             value.get(),
         ),
-        Midi2ChannelVoice::Registered { controller, value } => (
+        midi2::ChannelVoice::Registered { controller, value } => (
             0x2,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        Midi2ChannelVoice::Assignable { controller, value } => (
+        midi2::ChannelVoice::Assignable { controller, value } => (
             0x3,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        Midi2ChannelVoice::RelativeRegistered { controller, delta } => (
+        midi2::ChannelVoice::RelativeRegistered { controller, delta } => (
             0x4,
             u7(controller.bank()),
             u7(controller.index()),
             delta as u32,
         ),
-        Midi2ChannelVoice::RelativeAssignable { controller, delta } => (
+        midi2::ChannelVoice::RelativeAssignable { controller, delta } => (
             0x5,
             u7(controller.bank()),
             u7(controller.index()),
             delta as u32,
         ),
-        Midi2ChannelVoice::PerNotePitchBend { note, value } => {
+        midi2::ChannelVoice::PerNotePitchBend { note, value } => {
             (0x6, u32::from(note.get()), 0, value.get())
         }
-        Midi2ChannelVoice::NoteOff {
+        midi2::ChannelVoice::NoteOff {
             note,
             velocity,
             attribute: at,
@@ -230,7 +239,7 @@ fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
                 (u32::from(velocity.get()) << 16) | d,
             )
         }
-        Midi2ChannelVoice::NoteOn {
+        midi2::ChannelVoice::NoteOn {
             note,
             velocity,
             attribute: at,
@@ -243,22 +252,22 @@ fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
                 (u32::from(velocity.get()) << 16) | d,
             )
         }
-        Midi2ChannelVoice::PolyPressure { note, value } => {
+        midi2::ChannelVoice::PolyPressure { note, value } => {
             (0xA, u32::from(note.get()), 0, value.get())
         }
-        Midi2ChannelVoice::ControlChange { controller, value } => {
+        midi2::ChannelVoice::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), 0, value.get())
         }
-        Midi2ChannelVoice::ProgramChange { program, bank } => {
+        midi2::ChannelVoice::ProgramChange { program, bank } => {
             let (valid, msb, lsb) = match bank {
                 Some(b) => (1, u7(b.msb), u7(b.lsb)),
                 None => (0, 0, 0),
             };
             (0xC, 0, valid, (u7(program) << 24) | (msb << 8) | lsb)
         }
-        Midi2ChannelVoice::ChannelPressure(value) => (0xD, 0, 0, value.get()),
-        Midi2ChannelVoice::PitchBend(value) => (0xE, 0, 0, value.get()),
-        Midi2ChannelVoice::PerNoteManagement { note, management } => (
+        midi2::ChannelVoice::ChannelPressure(value) => (0xD, 0, 0, value.get()),
+        midi2::ChannelVoice::PitchBend(value) => (0xE, 0, 0, value.get()),
+        midi2::ChannelVoice::PerNoteManagement { note, management } => (
             0xF,
             u32::from(note.get()),
             (u32::from(management.detaches()) << 1) | u32::from(management.resets()),
@@ -270,11 +279,11 @@ fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
 
 // ---- Flex Data -------------------------------------------------------------
 
-fn flex_head(g: MidiGroup, f: Form, address: FlexAddress, bank: u32, status: u32) -> u32 {
+fn flex_head(g: MidiGroup, f: Form, address: flex::Address, bank: u32, status: u32) -> u32 {
     let (addr, channel) = match address {
-        FlexAddress::Channel(c) => (0, u32::from(c.get())),
-        FlexAddress::Group => (1, 0),
-        FlexAddress::Reserved(r) => (u32::from(r.get()) & 0x3, 0),
+        flex::Address::Channel(c) => (0, u32::from(c.get())),
+        flex::Address::Group => (1, 0),
+        flex::Address::Reserved(r) => (u32::from(r.get()) & 0x3, 0),
     };
     head(0xD, g) | (f.bits() << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
 }
@@ -321,8 +330,8 @@ fn chord_name(c: ChordName) -> [u32; 4] {
     ]
 }
 
-fn flex_text_kind(k: FlexTextKind) -> (u32, u32) {
-    use FlexTextKind as K;
+fn flex_text_kind(k: flex::TextKind) -> (u32, u32) {
+    use crate::flex::TextKind as K;
     match k {
         K::UnknownMetadata => (1, 0x00),
         K::ProjectName => (1, 0x01),
@@ -345,19 +354,19 @@ fn flex_text_kind(k: FlexTextKind) -> (u32, u32) {
     }
 }
 
-fn flex(g: MidiGroup, f: Flex) -> [u32; 4] {
+fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
     let complete = |address, bank, status| flex_head(g, Form::Complete, address, bank, status);
     match f {
-        Flex::SetTempo(t) => [complete(FlexAddress::Group, 0, 0x00), t.get(), 0, 0],
-        Flex::SetTimeSignature(t) => pack(
-            complete(FlexAddress::Group, 0, 0x01),
+        Data::SetTempo(t) => [complete(flex::Address::Group, 0, 0x00), t.get(), 0, 0],
+        Data::SetTimeSignature(t) => pack(
+            complete(flex::Address::Group, 0, 0x01),
             4,
             [t.numerator, t.denominator, t.thirty_seconds],
         ),
-        Flex::SetMetronome(m) => {
+        Data::SetMetronome(m) => {
             let [a, b, c] = m.accents.parts();
             pack(
-                complete(FlexAddress::Group, 0, 0x02),
+                complete(flex::Address::Group, 0, 0x02),
                 4,
                 [
                     m.clocks_per_click,
@@ -369,13 +378,13 @@ fn flex(g: MidiGroup, f: Flex) -> [u32; 4] {
                 ],
             )
         }
-        Flex::SetKeySignature(a, k) => [complete(a, 0, 0x05), key_signature(k), 0, 0],
-        Flex::SetChordName(a, c) => {
+        Data::SetKeySignature(a, k) => [complete(a, 0, 0x05), key_signature(k), 0, 0],
+        Data::SetChordName(a, c) => {
             let mut w = chord_name(c);
             w[0] = complete(a, 0, 0x06);
             w
         }
-        Flex::Text {
+        Data::Text {
             address,
             kind,
             form,
@@ -393,7 +402,7 @@ fn stream_head(f: Form, status: u32) -> u32 {
     (0xF << 28) | (f.bits() << 26) | (status << 16)
 }
 
-fn stream_config(c: StreamConfiguration) -> u32 {
+fn stream_config(c: stream::Configuration) -> u32 {
     let protocol = u32::from(c.protocol.raw(u8::from));
     (protocol << 8) | (u32::from(c.rx_jr) << 1) | u32::from(c.tx_jr)
 }
@@ -416,7 +425,7 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u32::from(e.version.major) << 8)
                 | u32::from(e.version.minor),
             (u32::from(e.static_function_blocks) << 31)
-                | (u32::from(e.function_blocks.raw(FunctionBlockCount::get)) << 24)
+                | (u32::from(e.function_blocks.raw(function_block::Count::get)) << 24)
                 | (u32::from(e.midi2) << 9)
                 | (u32::from(e.midi1) << 8)
                 | (u32::from(e.rx_jr) << 1)
@@ -466,7 +475,7 @@ fn stream(s: Stream) -> [u32; 4] {
             [
                 stream_head(done, 0x11)
                     | (u32::from(i.active) << 15)
-                    | ((u32::from(i.id.raw(FunctionBlockId::get)) & 0x7f) << 8)
+                    | ((u32::from(i.id.raw(function_block::Id::get)) & 0x7f) << 8)
                     | (ui_hint << 4)
                     | (midi1 << 2)
                     | direction,
@@ -479,7 +488,7 @@ fn stream(s: Stream) -> [u32; 4] {
             ]
         }
         Stream::FunctionBlockName { block, form, bytes } => pack(
-            stream_head(form, 0x12) | (u32::from(block.raw(FunctionBlockId::get)) << 8),
+            stream_head(form, 0x12) | (u32::from(block.raw(function_block::Id::get)) << 8),
             3,
             bytes,
         ),

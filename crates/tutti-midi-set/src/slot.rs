@@ -1,15 +1,16 @@
 //! The slot of a member of a small numbered range.
 
 use crate::word::Word;
-use tutti_ump::{
-    MidiChannel, MidiGroup, NoteNumber, stream::FunctionBlockId, sysex::SysEx8StreamId,
-};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::function_block;
+use tutti_ump::sysex8;
+use tutti_ump::{MidiChannel, MidiGroup};
 
 /// A value that is one slot of a small numbered range, so that a [`MidiSet`](crate::MidiSet) of
 /// it is one bit per slot.
 ///
-/// `tutti-ump` implements it for [`MidiChannel`], [`MidiGroup`], [`FunctionBlockId`],
-/// [`NoteNumber`] and [`SysEx8StreamId`]; a type of another crate implements it for a range of
+/// `tutti-ump` implements it for [`MidiChannel`], [`MidiGroup`], [`tutti_ump::function_block::Id`],
+/// [`NoteNumber`] and [`tutti_ump::sysex8::StreamId`]; a type of another crate implements it for a range of
 /// its own, over the narrowest `Word` that holds it (`u16`, `u32`, `u64`, `u128` or
 /// `[u128; 2]`).
 pub trait MidiSlot: Copy {
@@ -55,7 +56,7 @@ impl MidiSlot for MidiGroup {
     }
 }
 
-impl MidiSlot for FunctionBlockId {
+impl MidiSlot for function_block::Id {
     type Word = u32;
 
     const SLOTS: u32 = u32::MAX;
@@ -65,7 +66,7 @@ impl MidiSlot for FunctionBlockId {
     }
 
     fn from_slot(slot: u8) -> Option<Self> {
-        FunctionBlockId::new(slot)
+        function_block::Id::new(slot)
     }
 }
 
@@ -83,7 +84,7 @@ impl MidiSlot for NoteNumber {
     }
 }
 
-impl MidiSlot for SysEx8StreamId {
+impl MidiSlot for sysex8::StreamId {
     type Word = [u128; 2];
 
     const SLOTS: [u128; 2] = [u128::MAX; 2];
@@ -93,6 +94,6 @@ impl MidiSlot for SysEx8StreamId {
     }
 
     fn from_slot(slot: u8) -> Option<Self> {
-        Some(SysEx8StreamId::new(slot))
+        Some(sysex8::StreamId::new(slot))
     }
 }

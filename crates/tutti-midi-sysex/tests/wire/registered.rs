@@ -25,11 +25,13 @@ use tutti_midi_sysex::visual_control::{
     VisualControl,
 };
 use tutti_midi_sysex::{Addressed, Malformation, Recipient, Universal, UniversalRead, read};
-use tutti_ump::sysex::SysEx7Message;
-use tutti_ump::{Field, MidiChannel, NoteNumber, U7, U14, U28};
+use tutti_ump::sysex7;
+
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{Field, MidiChannel, U7, U14, U28};
 
 fn parse(bytes: &[u8]) -> UniversalRead {
-    read(SysEx7Message::try_from(bytes).expect("a framed message"))
+    read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
 fn written(destination: Recipient, message: Universal) -> Vec<u8> {

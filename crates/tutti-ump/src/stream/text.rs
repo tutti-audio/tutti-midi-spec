@@ -3,13 +3,15 @@
 //! Data text of section 7.5.9, the Stream names of sections 7.1.4, 7.1.5 and
 //! 7.1.9), and the Stream text's reader.
 
+use crate::function_block;
+use crate::stream;
 use core::iter::FusedIterator;
 
 use tutti_units::Losses;
 
 use crate::stream::{
-    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, FunctionBlockId,
-    INSTANCE_ID_BYTES, ProductInstanceId, Stream,
+    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
+    ProductInstanceId, Stream,
 };
 use crate::{Field, Form};
 
@@ -37,6 +39,7 @@ use crate::{Field, Form};
 /// assert_eq!(packets.next(), Some((Form::End, [b'o', 0, 0, 0])));
 /// assert_eq!(text_packets::<4>(b"").next(), Some((Form::Complete, [0; 4])));
 /// ```
+/// use tutti_ump::function_block;
 #[must_use]
 pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
     const { assert!(W > 0) };
@@ -94,10 +97,10 @@ impl<const W: usize> FusedIterator for TextPackets<'_, W> {}
 /// The Function Block numbers, one name lane each (`0..=31`).
 const BLOCK_LANES: usize = 32;
 
-/// A text a [`StreamTextAssembler`] finished, as the validated name type of the
+/// A text a [`crate::stream::TextAssembler`] finished, as the validated name type of the
 /// message it came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum StreamText {
+pub enum Text {
     /// An Endpoint Name Notification (M2-104 section 7.1.4).
     EndpointName(EndpointName),
     /// A Product Instance Id Notification (section 7.1.5).
@@ -105,7 +108,7 @@ pub enum StreamText {
     /// A Function Block Name Notification (section 7.1.9).
     BlockName {
         /// The block the name is of.
-        block: Field<FunctionBlockId>,
+        block: Field<function_block::Id>,
         /// Its name.
         name: BlockName,
     },
@@ -144,19 +147,19 @@ pub enum StreamText {
 ///   answers `None`.
 ///
 /// ```
-/// use tutti_ump::stream::{Stream, StreamText, StreamTextAssembler, text_packets};
+/// use tutti_ump::stream::{Stream, text_packets};
 ///
-/// let mut assembler = StreamTextAssembler::new();
+/// let mut assembler = tutti_ump::stream::TextAssembler::new();
 /// let mut done = None;
 /// for (form, bytes) in text_packets::<14>(b"a name that is longer than one packet") {
 ///     done = assembler.push(Stream::EndpointName(form, bytes)).or(done);
 /// }
-/// let Some(StreamText::EndpointName(name)) = done else { unreachable!() };
+/// let Some(tutti_ump::stream::Text::EndpointName(name)) = done else { unreachable!() };
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
 /// assert_eq!(assembler.dropped(), tutti_units::Losses::ZERO);
 /// ```
 #[derive(Clone, Debug)]
-pub struct StreamTextAssembler {
+pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
     instance_id: Collector<INSTANCE_ID_BYTES>,
     /// One lane per Function Block number (`0..=31`).
@@ -167,13 +170,13 @@ pub struct StreamTextAssembler {
     refused: Losses,
 }
 
-impl Default for StreamTextAssembler {
+impl Default for stream::TextAssembler {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl StreamTextAssembler {
+impl stream::TextAssembler {
     /// An assembler with no message open.
     #[must_use]
     pub const fn new() -> Self {
@@ -188,17 +191,17 @@ impl StreamTextAssembler {
 
     /// Takes one Stream message; the text it completes comes back, cut at the
     /// first `0x00`. A Stream message that is no text packet gives `None`.
-    pub fn push(&mut self, stream: Stream) -> Option<StreamText> {
+    pub fn push(&mut self, stream: Stream) -> Option<stream::Text> {
         match stream {
             Stream::EndpointName(form, bytes) => {
                 let text = self.endpoint_name.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, EndpointName::new(text))
-                    .map(StreamText::EndpointName)
+                    .map(stream::Text::EndpointName)
             }
             Stream::ProductInstanceId(form, bytes) => {
                 let text = self.instance_id.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, ProductInstanceId::new(text))
-                    .map(StreamText::ProductInstanceId)
+                    .map(stream::Text::ProductInstanceId)
             }
             Stream::FunctionBlockName { block, form, bytes } => {
                 let Field::Value(id) = block else {
@@ -212,7 +215,7 @@ impl StreamTextAssembler {
                 let lane = &mut self.block_names[usize::from(id.get())];
                 let text = lane.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, BlockName::new(text))
-                    .map(|name| StreamText::BlockName { block, name })
+                    .map(|name| stream::Text::BlockName { block, name })
             }
             _ => None,
         }
@@ -588,9 +591,9 @@ mod tests {
     }
 
     fn last(
-        assembler: &mut StreamTextAssembler,
+        assembler: &mut stream::TextAssembler,
         stream: impl Iterator<Item = Stream>,
-    ) -> Option<StreamText> {
+    ) -> Option<stream::Text> {
         let mut done = None;
         for message in stream {
             done = assembler.push(message).or(done);
@@ -602,24 +605,26 @@ mod tests {
     /// validated name type, the block name with its block.
     #[test]
     fn each_stream_text_comes_back_as_its_name_type() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let name = "x".repeat(98);
         assert_eq!(
             last(&mut a, text_stream(Stream::EndpointName, name.as_bytes())),
-            Some(StreamText::EndpointName(EndpointName::new(&name).unwrap()))
+            Some(stream::Text::EndpointName(
+                EndpointName::new(&name).unwrap()
+            ))
         );
         assert_eq!(
             last(
                 &mut a,
                 text_stream(Stream::ProductInstanceId, b"serial-0042")
             ),
-            Some(StreamText::ProductInstanceId(
+            Some(stream::Text::ProductInstanceId(
                 ProductInstanceId::new("serial-0042").unwrap()
             ))
         );
         assert_eq!(
             last(&mut a, block_stream(3, "b".repeat(91).as_bytes())),
-            Some(StreamText::BlockName {
+            Some(stream::Text::BlockName {
                 block: Field::from_raw(3),
                 name: BlockName::new(&"b".repeat(91)).unwrap()
             })
@@ -631,7 +636,7 @@ mod tests {
     /// messages: none breaks another.
     #[test]
     fn the_kinds_and_the_blocks_assemble_side_by_side() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let long = |c: char| c.to_string().repeat(20);
         let streams = [
             block_stream(1, long('a').as_bytes()).collect::<Vec<_>>(),
@@ -650,7 +655,7 @@ mod tests {
     /// A message longer than the bound of its kind is dropped whole and counted.
     #[test]
     fn a_stream_text_past_its_bound_is_dropped_and_counted() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let done = last(&mut a, text_stream(Stream::ProductInstanceId, &[b'a'; 43]));
         assert_eq!(done, None);
         assert_eq!(a.dropped(), Losses::lost(1));
@@ -659,7 +664,7 @@ mod tests {
     /// A text its name type refuses is dropped and counted, never handed on.
     #[test]
     fn a_text_the_name_type_refuses_is_dropped_and_counted() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let bom = "\u{feff}name";
         assert_eq!(
             last(&mut a, text_stream(Stream::EndpointName, bom.as_bytes())),
@@ -690,7 +695,7 @@ mod tests {
             .collect()
     }
 
-    fn names(a: &mut StreamTextAssembler, packets: &[(u8, Form, &[u8])]) -> Vec<(u8, String)> {
+    fn names(a: &mut stream::TextAssembler, packets: &[(u8, Form, &[u8])]) -> Vec<(u8, String)> {
         packets
             .iter()
             .filter_map(|&(block, form, bytes)| {
@@ -708,8 +713,8 @@ mod tests {
                     bytes: b,
                 };
                 match a.push(stream)? {
-                    StreamText::BlockName { block, name } => {
-                        Some((block.raw(FunctionBlockId::get), name.as_str().to_owned()))
+                    stream::Text::BlockName { block, name } => {
+                        Some((block.raw(function_block::Id::get), name.as_str().to_owned()))
                     }
                     _ => None,
                 }
@@ -721,7 +726,7 @@ mod tests {
     /// blocks' names assemble side by side and nothing is lost.
     #[test]
     fn interleaved_blocks_names_both_assemble_and_nothing_is_lost() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let done = names(
             &mut a,
             &[
@@ -762,7 +767,7 @@ mod tests {
     /// A `Start` for a block with an open name loses that block's name only.
     #[test]
     fn a_start_supersedes_only_its_own_blocks_open_name() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let done = names(
             &mut a,
             &[
@@ -787,7 +792,7 @@ mod tests {
     /// and the other kinds' open.
     #[test]
     fn an_orphan_end_for_an_idle_block_counts_once_and_leaves_other_lanes_open() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let done = names(
             &mut a,
             &[
@@ -804,7 +809,7 @@ mod tests {
     /// reserved number has none.
     #[test]
     fn every_function_block_number_has_a_lane() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         let starts: Vec<_> = (0..32).map(|b| (b, Form::Start, &b"x"[..])).collect();
         assert!(names(&mut a, &starts).is_empty());
         let ends: Vec<_> = (0..32).rev().map(|b| (b, Form::End, &b"y"[..])).collect();
@@ -822,7 +827,7 @@ mod tests {
     /// A Stream message that is no text packet changes nothing.
     #[test]
     fn a_stream_message_that_is_no_text_is_none() {
-        let mut a = StreamTextAssembler::new();
+        let mut a = stream::TextAssembler::new();
         assert_eq!(a.push(Stream::StartOfClip), None);
         assert_eq!(a.dropped(), Losses::ZERO);
     }

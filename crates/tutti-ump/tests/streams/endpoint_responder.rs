@@ -5,12 +5,15 @@
 use crate::common::endpoint::{
     blocks, caps, fixture, group, id, identity, named, range, span, stream, u7s,
 };
+use tutti_ump::discovery;
+use tutti_ump::discovery::{
+    Capabilities, ChangeError, Endpoint, Outcome, Protocols, Replies, Response,
+};
+use tutti_ump::function_block;
+use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
 use tutti_ump::stream::{
-    BlockDirection, BlockError, BlockFilter, BlockName, BlockSelect, Capabilities, ChangeError,
-    Configuration, DeviceIdentity, DiscoveryFilter, Endpoint, EndpointChange, EndpointError,
-    EndpointName, FunctionBlock, FunctionBlockBuilder, FunctionBlockCount, FunctionBlockInfo,
-    GroupRange, Midi1Bandwidth, ProductInstanceId, Protocols, Replies, Response, UiHint,
-    UmpVersion,
+    BlockFilter, BlockName, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointName,
+    FunctionBlockInfo, ProductInstanceId, UmpVersion,
 };
 use tutti_ump::{CiVersion, Field, Protocol, Reserved, Ump};
 
@@ -233,7 +236,7 @@ fn a_product_instance_id_is_complete_or_start_continue_end() {
 fn a_block_name_is_complete_or_start_continue_end() {
     let name = "b".repeat(91);
     let block = named(
-        FunctionBlock::new(BlockDirection::Input, range(0, 1)),
+        function_block::Block::new(function_block::Direction::Input, range(0, 1)),
         BlockName::new(&name).unwrap(),
     );
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
@@ -330,7 +333,7 @@ fn the_endpoints_own_info_says_version_1_1() {
 
 // ---- Stream Configuration (7.1.6.1 to 7.1.6.3) ----------------------------------------------
 
-fn configured(response: Response<'_>) -> (Configuration, Vec<Ump>) {
+fn configured(response: Response<'_>) -> (Outcome, Vec<Ump>) {
     let Response::Configured { outcome, replies } = response else {
         panic!("not a Stream Configuration answer");
     };
@@ -345,7 +348,7 @@ fn configured(response: Response<'_>) -> (Configuration, Vec<Ump>) {
 fn a_supported_configuration_is_granted() {
     let mut endpoint = fixture();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
-    assert!(matches!(outcome, Configuration::Granted(asked) if asked == endpoint.active()));
+    assert!(matches!(outcome, Outcome::Granted(asked) if asked == endpoint.active()));
     assert_eq!(replies, [Ump::masked([0xF006_0203, 0, 0, 0])]);
     assert_eq!(endpoint.active().protocol, Field::Value(Protocol::Midi2));
     assert!(endpoint.active().rx_jr && endpoint.active().tx_jr);
@@ -360,7 +363,7 @@ fn an_unsupported_protocol_keeps_the_current_one() {
     let caps = Capabilities::new(Protocols::Midi1);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
-    let Configuration::Reduced { asked, active } = outcome else {
+    let Outcome::Reduced { asked, active } = outcome else {
         panic!("granted");
     };
     assert_eq!(asked.protocol, Field::Value(Protocol::Midi2));
@@ -378,7 +381,7 @@ fn each_part_of_a_request_is_taken_or_kept() {
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     // Protocol 2, RXJR and TXJR.
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
-    assert!(matches!(outcome, Configuration::Reduced { .. }));
+    assert!(matches!(outcome, Outcome::Reduced { .. }));
     // Protocol 2 granted, RXJR not, TXJR granted.
     assert_eq!(replies, [Ump::masked([0xF006_0201, 0, 0, 0])]);
 }
@@ -390,7 +393,7 @@ fn turning_jr_off_is_always_granted() {
     let mut endpoint = fixture();
     let _ = ask(&mut endpoint, [0xF005_0203, 0, 0, 0]);
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
-    assert!(matches!(outcome, Configuration::Granted(_)));
+    assert!(matches!(outcome, Outcome::Granted(_)));
     assert_eq!(replies, [Ump::masked([0xF006_0200, 0, 0, 0])]);
 }
 
@@ -403,7 +406,7 @@ fn turning_jr_off_is_always_granted() {
 fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
     let mut endpoint = fixture();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0300, 0, 0, 0])));
-    assert!(matches!(outcome, Configuration::Reduced { .. }));
+    assert!(matches!(outcome, Outcome::Reduced { .. }));
     assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
@@ -494,7 +497,7 @@ fn the_largest_answer_is_256_packets() {
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(
-            FunctionBlock::new(BlockDirection::Input, range(0, 1)),
+            function_block::Block::new(function_block::Direction::Input, range(0, 1)),
             name,
         ));
     }
@@ -590,13 +593,17 @@ fn a_static_endpoint_has_only_active_blocks() {
         [0xF011_8003, 0xF011_812A, 0xF011_8201]
     );
 
-    let inactive = FunctionBlockBuilder::new(BlockDirection::Input, range(0, 1)).active(false);
+    let inactive =
+        function_block::Builder::new(function_block::Direction::Input, range(0, 1)).active(false);
     let built = Endpoint::builder(caps(), Protocol::Midi1)
         .static_blocks()
         .block(blocks()[0])
         .block(inactive)
         .build();
-    assert_eq!(built.unwrap_err(), EndpointError::InactiveInStatic(id(1)));
+    assert_eq!(
+        built.unwrap_err(),
+        discovery::Error::InactiveInStatic(id(1))
+    );
 }
 
 /// "A UMP Endpoint may declare up to 32 Function Blocks." (6.1.1) The 33rd is refused.
@@ -610,7 +617,7 @@ fn a_33rd_block_is_refused() {
     }
     assert_eq!(
         builder.clone().block(block).build().unwrap_err(),
-        EndpointError::TooManyBlocks
+        discovery::Error::TooManyBlocks
     );
     assert!(builder.build().is_ok());
 }
@@ -621,8 +628,8 @@ fn a_33rd_block_is_refused() {
 /// Spec: m2-104/7.1.8#6
 #[test]
 fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
-    let port = FunctionBlockBuilder::midi1_port(
-        BlockDirection::Bidirectional,
+    let port = function_block::Builder::midi1_port(
+        function_block::Direction::Bidirectional,
         group(15),
         Midi1Bandwidth::Unrestricted,
     )
@@ -641,13 +648,13 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
 /// Spec: m2-104/7.1.8#13
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
-    let output = FunctionBlockBuilder::new(BlockDirection::Output, range(0, 1));
+    let output = function_block::Builder::new(function_block::Direction::Output, range(0, 1));
     let refused = output.ui_hint(UiHint::Receiver).build().unwrap_err();
     assert_eq!(
         (refused.direction, refused.hint),
-        (BlockDirection::Output, UiHint::Receiver)
+        (function_block::Direction::Output, UiHint::Receiver)
     );
-    let input = FunctionBlockBuilder::new(BlockDirection::Input, range(0, 1));
+    let input = function_block::Builder::new(function_block::Direction::Input, range(0, 1));
     assert!(input.ui_hint(UiHint::Sender).build().is_err());
     assert!(input.ui_hint(UiHint::Receiver).build().is_ok());
     assert!(output.ui_hint(UiHint::Both).build().is_ok());
@@ -658,7 +665,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
         .build();
     assert_eq!(
         built.unwrap_err(),
-        EndpointError::UiHint {
+        discovery::Error::UiHint {
             block: id(1),
             source: refused
         }
@@ -671,7 +678,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
-    let (_, block) = FunctionBlock::from_info(&blocks()[1].info(id(1))).unwrap();
+    let (_, block) = function_block::Block::from_info(&blocks()[1].info(id(1))).unwrap();
     assert_eq!(block, named(blocks()[1], BlockName::EMPTY));
 
     let valid = blocks()[1].info(id(1));
@@ -710,40 +717,40 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ..valid
     };
     let cases = [
-        (bad_id, BlockError::ReservedId(res(bad_id.id))),
+        (bad_id, function_block::Error::ReservedId(res(bad_id.id))),
         (
             bad_direction,
-            BlockError::ReservedDirection(res(bad_direction.direction)),
+            function_block::Error::ReservedDirection(res(bad_direction.direction)),
         ),
         (
             bad_midi1,
-            BlockError::ReservedMidi1(res(bad_midi1.midi1.unwrap())),
+            function_block::Error::ReservedMidi1(res(bad_midi1.midi1.unwrap())),
         ),
         (
             bad_first,
-            BlockError::ReservedFirstGroup(res(bad_first.first_group)),
+            function_block::Error::ReservedFirstGroup(res(bad_first.first_group)),
         ),
         (
             bad_span,
-            BlockError::ReservedGroupsSpanned(res(bad_span.groups_spanned)),
+            function_block::Error::ReservedGroupsSpanned(res(bad_span.groups_spanned)),
         ),
         (
             bad_ci,
-            BlockError::ReservedCiVersion(res(bad_ci.midi_ci_version.unwrap())),
+            function_block::Error::ReservedCiVersion(res(bad_ci.midi_ci_version.unwrap())),
         ),
-        (past, BlockError::PastGroup16),
-        (wide_port, BlockError::PortSpansGroups(2)),
+        (past, function_block::Error::PastGroup16),
+        (wide_port, function_block::Error::PortSpansGroups(2)),
     ];
     for (info, error) in cases {
-        assert_eq!(FunctionBlock::from_info(&info).unwrap_err(), error);
+        assert_eq!(function_block::Block::from_info(&info).unwrap_err(), error);
     }
     let conflict = FunctionBlockInfo {
         ui_hint: UiHint::Receiver,
         ..valid
     };
     assert!(matches!(
-        FunctionBlock::from_info(&conflict),
-        Err(BlockError::UiHint(_))
+        function_block::Block::from_info(&conflict),
+        Err(function_block::Error::UiHint(_))
     ));
 }
 
@@ -778,14 +785,14 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
         Endpoint::builder(midi1, Protocol::Midi2)
             .build()
             .unwrap_err(),
-        EndpointError::ProtocolNotSupported(Protocol::Midi2)
+        discovery::Error::ProtocolNotSupported(Protocol::Midi2)
     );
     assert_eq!(
         Endpoint::builder(midi1, Protocol::Midi1)
             .rx_jr(true)
             .build()
             .unwrap_err(),
-        EndpointError::JrNotSupported {
+        discovery::Error::JrNotSupported {
             rx: true,
             tx: false
         }
@@ -796,7 +803,7 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
             .tx_jr(true)
             .build()
             .unwrap_err(),
-        EndpointError::JrNotSupported {
+        discovery::Error::JrNotSupported {
             rx: false,
             tx: true
         }
@@ -805,7 +812,7 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
 
 // ---- Changes (7.1.2, 7.1.6.3, 7.1.8, 7.1.9, 6.1.2) ----------------------------------------
 
-fn changed(endpoint: &mut Endpoint, change: EndpointChange) -> Vec<Ump> {
+fn changed(endpoint: &mut Endpoint, change: discovery::Change) -> Vec<Ump> {
     endpoint.change(change).unwrap().collect()
 }
 
@@ -820,7 +827,7 @@ fn losing_the_active_protocol_notifies_info_then_configuration() {
     let _ = ask(&mut endpoint, [0xF005_0203, 0, 0, 0]);
     let midi1 = Capabilities::new(Protocols::Midi1);
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::Capabilities(midi1)),
+        changed(&mut endpoint, discovery::Change::Capabilities(midi1)),
         [
             Ump::masked([0xF001_0101, 0x0300_0100, 0, 0]),
             Ump::masked([0xF006_0100, 0, 0, 0])
@@ -834,30 +841,30 @@ fn losing_the_active_protocol_notifies_info_then_configuration() {
 #[test]
 fn a_change_to_the_held_value_notifies_nothing() {
     let mut endpoint = fixture();
-    assert!(changed(&mut endpoint, EndpointChange::Capabilities(caps())).is_empty());
+    assert!(changed(&mut endpoint, discovery::Change::Capabilities(caps())).is_empty());
     assert!(
         changed(
             &mut endpoint,
-            EndpointChange::Active(Protocol::Midi1, false, false)
+            discovery::Change::Active(Protocol::Midi1, false, false)
         )
         .is_empty()
     );
-    assert!(changed(&mut endpoint, EndpointChange::Identity(identity())).is_empty());
+    assert!(changed(&mut endpoint, discovery::Change::Identity(identity())).is_empty());
     assert!(
         changed(
             &mut endpoint,
-            EndpointChange::Name(EndpointName::new("Piano").unwrap())
+            discovery::Change::Name(EndpointName::new("Piano").unwrap())
         )
         .is_empty()
     );
     assert!(
         changed(
             &mut endpoint,
-            EndpointChange::InstanceId(ProductInstanceId::new("AB12").unwrap())
+            discovery::Change::InstanceId(ProductInstanceId::new("AB12").unwrap())
         )
         .is_empty()
     );
-    assert!(changed(&mut endpoint, EndpointChange::Block(id(1), blocks()[1])).is_empty());
+    assert!(changed(&mut endpoint, discovery::Change::Block(id(1), blocks()[1])).is_empty());
 }
 
 /// "shall send a Stream Configuration Notification ... as a notification when any property in this
@@ -870,7 +877,7 @@ fn an_active_change_notifies_the_configuration() {
     assert_eq!(
         changed(
             &mut endpoint,
-            EndpointChange::Active(Protocol::Midi2, true, false)
+            discovery::Change::Active(Protocol::Midi2, true, false)
         ),
         [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
@@ -879,13 +886,13 @@ fn an_active_change_notifies_the_configuration() {
     let before = endpoint.clone();
     assert_eq!(
         endpoint
-            .change(EndpointChange::Active(Protocol::Midi2, false, false))
+            .change(discovery::Change::Active(Protocol::Midi2, false, false))
             .unwrap_err(),
         ChangeError::ProtocolNotSupported(Protocol::Midi2)
     );
     assert_eq!(
         endpoint
-            .change(EndpointChange::Active(Protocol::Midi1, true, true))
+            .change(discovery::Change::Active(Protocol::Midi1, true, true))
             .unwrap_err(),
         ChangeError::JrNotSupported {
             rx: false,
@@ -903,12 +910,12 @@ fn a_new_identity_name_or_instance_id_is_notified() {
     let mut endpoint = fixture();
     let name = EndpointName::new("Organ").unwrap();
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::Name(name)),
+        changed(&mut endpoint, discovery::Change::Name(name)),
         [Ump::masked([0xF003_4F72, 0x6761_6E00, 0, 0])]
     );
     let id = ProductInstanceId::new("Z9").unwrap();
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::InstanceId(id)),
+        changed(&mut endpoint, discovery::Change::InstanceId(id)),
         [Ump::masked([0xF004_5A39, 0, 0, 0])]
     );
     let other = DeviceIdentity {
@@ -916,7 +923,7 @@ fn a_new_identity_name_or_instance_id_is_notified() {
         ..identity()
     };
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::Identity(other)),
+        changed(&mut endpoint, discovery::Change::Identity(other)),
         [Ump::masked([
             0xF002_0000,
             0x0000_206B,
@@ -937,27 +944,27 @@ fn a_new_identity_name_or_instance_id_is_notified() {
 fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let mut endpoint = fixture();
     // The hint changes: Info only.
-    let both = FunctionBlockBuilder::from(blocks()[1])
+    let both = function_block::Builder::from(blocks()[1])
         .ui_hint(UiHint::Both)
         .build()
         .unwrap();
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::Block(id(1), both)),
+        changed(&mut endpoint, discovery::Change::Block(id(1), both)),
         [Ump::masked([0xF011_813A, 0x0501_0204, 0, 0])]
     );
     // The name changes: Name only.
     let renamed = named(both, BlockName::new("In").unwrap());
     assert_eq!(
-        changed(&mut endpoint, EndpointChange::Block(id(1), renamed)),
+        changed(&mut endpoint, discovery::Change::Block(id(1), renamed)),
         [Ump::masked([0xF012_0149, 0x6E00_0000, 0, 0])]
     );
     // The block goes inactive: Info with the active bit low.
     assert_eq!(
         changed(
             &mut endpoint,
-            EndpointChange::Block(
+            discovery::Change::Block(
                 id(1),
-                FunctionBlockBuilder::from(renamed)
+                function_block::Builder::from(renamed)
                     .active(false)
                     .build()
                     .unwrap()
@@ -968,11 +975,14 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     // A block that is not there.
     assert_eq!(
         endpoint
-            .change(EndpointChange::Block(id(3), blocks()[0]))
+            .change(discovery::Change::Block(id(3), blocks()[0]))
             .unwrap_err(),
         ChangeError::NoSuchBlock(id(3))
     );
-    assert_eq!(endpoint.block_count(), FunctionBlockCount::new(3).unwrap());
+    assert_eq!(
+        endpoint.block_count(),
+        function_block::Count::new(3).unwrap()
+    );
 }
 
 /// "If this bit is set high, the UMP Endpoint shall not change any of the properties of its
@@ -989,12 +999,12 @@ fn a_static_endpoint_refuses_a_block_change() {
     let before = endpoint.clone();
     assert_eq!(
         endpoint
-            .change(EndpointChange::Block(id(0), blocks()[2]))
+            .change(discovery::Change::Block(id(0), blocks()[2]))
             .unwrap_err(),
         ChangeError::StaticBlocks
     );
     assert_eq!(endpoint, before);
-    assert!(changed(&mut endpoint, EndpointChange::Block(id(2), blocks()[2])).is_empty());
+    assert!(changed(&mut endpoint, discovery::Change::Block(id(2), blocks()[2])).is_empty());
 }
 
 /// Announcing sends what a Discovery would ask for without one: the Function Block Info "at any

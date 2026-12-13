@@ -1,7 +1,8 @@
 //! Membership of the slot types of ump.
 
 use tutti_midi_set::MidiSet;
-use tutti_ump::{MidiChannel, MidiGroup, stream::FunctionBlockId};
+use tutti_ump::function_block;
+use tutti_ump::{MidiChannel, MidiGroup};
 
 #[test]
 fn a_set_holds_each_member_once_and_iterates_them_in_order() {
@@ -29,17 +30,17 @@ fn a_set_holds_each_member_once_and_iterates_them_in_order() {
 /// A Function Block set collects, removes and iterates from either end.
 #[test]
 fn a_function_block_set_has_the_same_set_operations() {
-    let id = |raw| FunctionBlockId::new(raw).unwrap();
-    let mut set: MidiSet<FunctionBlockId> = [31, 0, 7, 7].map(id).into_iter().collect();
+    let id = |raw| function_block::Id::new(raw).unwrap();
+    let mut set: MidiSet<function_block::Id> = [31, 0, 7, 7].map(id).into_iter().collect();
     assert_eq!(
-        set.iter().map(FunctionBlockId::get).collect::<Vec<_>>(),
+        set.iter().map(function_block::Id::get).collect::<Vec<_>>(),
         [0, 7, 31]
     );
     assert_eq!(
         (&set)
             .into_iter()
             .rev()
-            .map(FunctionBlockId::get)
+            .map(function_block::Id::get)
             .collect::<Vec<_>>(),
         [31, 7, 0]
     );

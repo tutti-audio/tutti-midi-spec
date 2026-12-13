@@ -1,16 +1,17 @@
 //! What an Endpoint Info declares, and a request reduced to it.
 
-use tutti_ump::stream::{
-    BlockDirection, Capabilities, EndpointInfo, FunctionBlock, FunctionBlockCount, GroupRange,
-    Protocols, StreamConfiguration, UmpVersion,
-};
+use tutti_ump::discovery::{Capabilities, Protocols};
+use tutti_ump::function_block;
+use tutti_ump::function_block::GroupRange;
+use tutti_ump::stream;
+use tutti_ump::stream::{EndpointInfo, UmpVersion};
 use tutti_ump::{Field, MidiGroup, Protocol};
 
 fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
     EndpointInfo {
         version: UmpVersion::V1_1,
         static_function_blocks: true,
-        function_blocks: Field::Value(FunctionBlockCount::ONE),
+        function_blocks: Field::Value(function_block::Count::ONE),
         midi2,
         midi1,
         rx_jr,
@@ -18,8 +19,8 @@ fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
     }
 }
 
-fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> StreamConfiguration {
-    StreamConfiguration {
+fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> stream::Configuration {
+    stream::Configuration {
         protocol: Field::Value(protocol),
         rx_jr,
         tx_jr,
@@ -81,10 +82,13 @@ fn a_request_is_reduced_to_the_protocols_and_jr_directions_declared() {
 fn a_block_receives_by_direction() {
     let groups = GroupRange::single(MidiGroup::MIN);
     for (direction, receives) in [
-        (BlockDirection::Input, true),
-        (BlockDirection::Bidirectional, true),
-        (BlockDirection::Output, false),
+        (function_block::Direction::Input, true),
+        (function_block::Direction::Bidirectional, true),
+        (function_block::Direction::Output, false),
     ] {
-        assert_eq!(FunctionBlock::new(direction, groups).receives(), receives);
+        assert_eq!(
+            function_block::Block::new(direction, groups).receives(),
+            receives
+        );
     }
 }

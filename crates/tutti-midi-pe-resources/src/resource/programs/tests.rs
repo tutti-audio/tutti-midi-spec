@@ -2,6 +2,8 @@
 
 use crate::testing::*;
 use crate::*;
+use tutti_ump::channel_voice;
+use tutti_ump::midi1;
 
 // M2-107 §2.2: ProgramList entries have a title, the Bank Select and Program Change
 // that recall the Program, its categories and its tags.
@@ -144,8 +146,8 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         panic!("not ProgramList");
     };
     let u7 = |n| tutti_ump::U7::new(n).unwrap();
-    let cc = |n, value| tutti_ump::Midi1ChannelVoice::ControlChange {
-        controller: tutti_ump::ControllerNumber::new(n).unwrap(),
+    let cc = |n, value| midi1::ChannelVoice::ControlChange {
+        controller: channel_voice::ControllerNumber::new(n).unwrap(),
         value: u7(value),
     };
     assert_eq!(
@@ -153,7 +155,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         [
             cc(0, 121),
             cc(32, 2),
-            tutti_ump::Midi1ChannelVoice::ProgramChange(u7(49))
+            midi1::ChannelVoice::ProgramChange(u7(49))
         ]
     );
 }

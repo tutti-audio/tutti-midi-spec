@@ -1,6 +1,6 @@
 #[cfg(doc)]
 use super::Metrical;
-use tutti_ump::TicksPerQuarterNote;
+use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
 /// A position in a file, in ticks of its division: whole numbers, so a file
@@ -33,7 +33,7 @@ impl Tick {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_ump::TicksPerQuarterNote;
+    /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
     /// assert_eq!(Tick::quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(1_920)));
     /// assert_eq!(Tick::quarters(u64::MAX, TicksPerQuarterNote::new(2).unwrap()), None);
@@ -85,7 +85,7 @@ impl Tick {
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_units::Beat;
-    /// use tutti_ump::TicksPerQuarterNote;
+    /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
     /// assert_eq!(Tick::new(720).beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
     /// ```
@@ -106,7 +106,7 @@ impl Tick {
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_units::Beat;
-    /// use tutti_ump::TicksPerQuarterNote;
+    /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
     /// assert_eq!(Tick::from_beat(Beat::new(1.5), TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(720)));
     /// // 0.5 tick at 128 ticks per quarter rounds up.

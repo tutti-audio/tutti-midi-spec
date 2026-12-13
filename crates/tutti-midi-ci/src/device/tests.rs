@@ -17,7 +17,8 @@ use tutti_midi_test_support::collected;
 use tutti_midi_test_support::payload;
 use tutti_ump::ManufacturerId;
 use tutti_ump::U7;
-use tutti_ump::stream::FunctionBlockId;
+use tutti_ump::function_block;
+
 use tutti_ump::stream::SoftwareRevision;
 use tutti_ump::{U14, U28};
 use tutti_units::Losses;
@@ -83,7 +84,7 @@ fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
             body: body(),
             version_2: Some(ReplyVersion2 {
                 output_path_id: U7::new(0).unwrap(),
-                function_block: block.map(|b| FunctionBlockId::new(b).unwrap()),
+                function_block: block.map(|b| function_block::Id::new(b).unwrap()),
             }),
         },
     })

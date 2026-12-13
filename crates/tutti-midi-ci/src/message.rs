@@ -16,7 +16,8 @@ use crate::{
     StatusMessage, Unread, UnreadReason,
 };
 use tutti_ump::stream::ProductInstanceId;
-use tutti_ump::sysex::SysEx7Payload;
+use tutti_ump::sysex7;
+
 use tutti_ump::{CiVersion, U7, U14};
 
 /// A decoded MIDI-CI message: its [`CiHeader`] plus a typed body. Non-exhaustive:
@@ -495,9 +496,9 @@ impl CiMessage {
     }
 
     /// Decodes a CI byte payload (as [`encode`](Self::encode) produces, or a
-    /// `tutti_ump::sysex::SysEx7Assembler` completed) into a typed message, or into
+    /// `tutti_ump::sysex7::Assembler` completed) into a typed message, or into
     /// what could be read of one that is not ([`Decoded`]).
-    pub fn decode(payload: SysEx7Payload<'_>) -> Decoded {
+    pub fn decode(payload: sysex7::Payload<'_>) -> Decoded {
         // Not a CI message at all, or too short to hold the preamble: there is
         // no header to keep, and no sender a NAK could be addressed to.
         let Some((preamble, body)) = read::preamble(payload) else {

@@ -44,14 +44,16 @@
 //! over it.
 
 use std::vec::Vec;
+use tutti_ump::flex;
 
 use crate::Tick;
 use crate::ordered::Ordered;
 
 use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
-use tutti_ump::flex::{Flex, FlexTextKind};
+use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
-use tutti_ump::{DeltaClockstamp, Form, Message, TicksPerQuarterNote, Ump, Utility};
+use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
+use tutti_ump::{Form, Message, Ump};
 
 mod profile;
 mod read;
@@ -312,8 +314,8 @@ impl Lead {
             _ => None,
         };
         let (rides, next) = match (*self, flex) {
-            (Self::Tempo, Some(Flex::SetTempo(_))) => (true, Self::Signature),
-            (Self::Tempo | Self::Signature, Some(Flex::SetTimeSignature(_))) => (true, Self::Done),
+            (Self::Tempo, Some(Data::SetTempo(_))) => (true, Self::Signature),
+            (Self::Tempo | Self::Signature, Some(Data::SetTimeSignature(_))) => (true, Self::Done),
             _ => (false, Self::Done),
         };
         *self = next;
@@ -328,7 +330,7 @@ fn continues_text(previous: Ump, next: Ump) -> bool {
     let (
         Ok(Message::FlexData(
             group_p,
-            Flex::Text {
+            Data::Text {
                 address: addr_p,
                 kind: kind_p,
                 form: form_p,
@@ -337,7 +339,7 @@ fn continues_text(previous: Ump, next: Ump) -> bool {
         )),
         Ok(Message::FlexData(
             group_n,
-            Flex::Text {
+            Data::Text {
                 address: addr_n,
                 kind: kind_n,
                 form: form_n,
@@ -348,7 +350,7 @@ fn continues_text(previous: Ump, next: Ump) -> bool {
     else {
         return false;
     };
-    matches!(kind_p, FlexTextKind::Lyrics | FlexTextKind::Ruby)
+    matches!(kind_p, flex::TextKind::Lyrics | flex::TextKind::Ruby)
         && (group_p, addr_p, kind_p) == (group_n, addr_n, kind_n)
         && matches!(form_p, Form::Start | Form::Continue)
         && matches!(form_n, Form::Continue | Form::End)

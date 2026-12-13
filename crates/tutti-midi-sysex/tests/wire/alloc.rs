@@ -2,6 +2,7 @@
 //! `assert_no_alloc`, which aborts the test on an allocation.
 
 use assert_no_alloc::assert_no_alloc;
+use tutti_ump::sysex7;
 
 /// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, Notation, MTC cueing, File Dump and MTC User Bits messages allocates
 /// nothing: a payload is inline and a parse builds values on the stack.
@@ -10,7 +11,6 @@ use assert_no_alloc::assert_no_alloc;
 #[test]
 fn universal_capability_messages_read_and_write_allocating_nothing() {
     use tutti_midi_sysex::{Addressed, Recipient, UniversalRead, read};
-    use tutti_ump::sysex::SysEx7Message;
 
     let inputs: [&[u8]; 9] = [
         &[
@@ -41,9 +41,9 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
             0xF7,
         ],
     ];
-    let messages: Vec<SysEx7Message> = inputs
+    let messages: Vec<sysex7::Message> = inputs
         .iter()
-        .map(|bytes| SysEx7Message::try_from(*bytes).unwrap())
+        .map(|bytes| sysex7::Message::try_from(*bytes).unwrap())
         .collect();
     let mut written = 0;
     assert_no_alloc(|| {

@@ -134,7 +134,8 @@
 //! ```rust
 //! use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
 //! use tutti_units::{Bpm, Seconds};
-//! use tutti_ump::{MidiChannel, NoteNumber, U7};
+//! use tutti_ump::{MidiChannel, U7};
+//! use tutti_ump::channel_voice::NoteNumber;
 //!
 //! // 120 BPM, then 60 from beat 4, at 480 ticks per quarter.
 //! let four_quarters = Tick::new(4 * 480);
@@ -202,7 +203,7 @@
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence};
-//! use tutti_ump::TicksPerQuarterNote;
+//! use tutti_ump::utility::TicksPerQuarterNote;
 //!
 //! let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), ClipSequence::new())
 //!     .unwrap();
@@ -213,7 +214,7 @@
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence};
-//! use tutti_ump::TicksPerQuarterNote;
+//! use tutti_ump::utility::TicksPerQuarterNote;
 //!
 //! let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), ClipSequence::new())
 //!     .unwrap();

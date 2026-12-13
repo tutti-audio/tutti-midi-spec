@@ -1,7 +1,7 @@
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::{
-    ControlValue, ControllerNumber, MidiChannel, NoteNumber, RegisteredPerNoteController, U7, U14,
-};
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber, NoteNumber};
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::{MidiChannel, U7, U14};
 use tutti_units::Pan;
 
 use super::super::*;

@@ -9,7 +9,8 @@
 //! [`DefaultCcLevel::enabled_on`] says whether a peer has the Profile enabled
 //! on a channel.
 
-use tutti_ump::{ControllerNumber, U7};
+use tutti_ump::U7;
+use tutti_ump::channel_voice::ControllerNumber;
 
 use crate::ProfileLevel;
 use crate::profile::standard;

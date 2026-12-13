@@ -1,14 +1,18 @@
 //! The constructors that spell a packet's parts: `Address::first`, the
-//! `Midi1ChannelVoice` and `Midi2ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
+//! `tutti_ump::midi1::ChannelVoice` and `tutti_ump::midi2::ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
 //! Timing Clock rate.
 
-use tutti_ump::midi1::parse_exact;
-use tutti_ump::sysex::{SysEx7Packets, SysEx7Payload};
-use tutti_ump::{
-    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, Midi1ChannelVoice,
-    Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, System, U7,
-    U14, Ump, Unknown,
+use tutti_ump::byte_stream::parse_exact;
+use tutti_ump::midi1;
+use tutti_ump::midi2;
+use tutti_ump::sysex7;
+
+use tutti_ump::channel_voice::{
+    BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
 };
+use tutti_ump::midi2::Attribute;
+use tutti_ump::system::System;
+use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, U14, Ump, Unknown};
 use tutti_units::OutOfRange;
 
 #[test]
@@ -28,16 +32,16 @@ fn first_is_the_first_group_with_the_channel() {
 fn note_constructors_are_the_no_attribute_messages() {
     let note = NoteNumber::new(60).unwrap();
     assert_eq!(
-        Midi2ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
-        Midi2ChannelVoice::NoteOn {
+        midi2::ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
+        midi2::ChannelVoice::NoteOn {
             note,
             velocity: NoteVelocity::new(0x8000),
             attribute: Attribute::None
         }
     );
     assert_eq!(
-        Midi2ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
-        Midi2ChannelVoice::NoteOff {
+        midi2::ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
+        midi2::ChannelVoice::NoteOff {
             note,
             velocity: NoteVelocity::new(0x1234),
             attribute: Attribute::None
@@ -47,19 +51,19 @@ fn note_constructors_are_the_no_attribute_messages() {
     let address = Address::from(MidiChannel::new(3).unwrap());
     let on = Ump::from(Message::Midi2ChannelVoice(
         address,
-        Midi2ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
+        midi2::ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
     ));
     assert_eq!(on, Ump::masked([0x4093_3C00, 0x8000_0000, 0, 0]));
     let off = Ump::from(Message::Midi2ChannelVoice(
         address,
-        Midi2ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
+        midi2::ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
     ));
     assert_eq!(off, Ump::masked([0x4083_3C00, 0x1234_0000, 0, 0]));
     assert!(matches!(
         on.decode(),
         Ok(Message::Midi2ChannelVoice(
             _,
-            Midi2ChannelVoice::NoteOn { velocity, .. }
+            midi2::ChannelVoice::NoteOn { velocity, .. }
         )) if velocity == NoteVelocity::new(0x8000)
     ));
 }
@@ -80,7 +84,7 @@ fn attribute_data_that_fits_no_defined_type_is_type_one() {
         let attribute = Attribute::Manufacturer(data);
         let on = Ump::from(Message::Midi2ChannelVoice(
             address,
-            Midi2ChannelVoice::NoteOn {
+            midi2::ChannelVoice::NoteOn {
                 note,
                 velocity,
                 attribute,
@@ -88,7 +92,7 @@ fn attribute_data_that_fits_no_defined_type_is_type_one() {
         ));
         let off = Ump::from(Message::Midi2ChannelVoice(
             address,
-            Midi2ChannelVoice::NoteOff {
+            midi2::ChannelVoice::NoteOff {
                 note,
                 velocity,
                 attribute,
@@ -140,24 +144,27 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     let cc = ControllerNumber::new(7).unwrap();
     let words = |m: Message| Ump::from(m).words()[0];
     assert_eq!(
-        words(Message::midi1(ch, Midi1ChannelVoice::note_on(note, v))),
+        words(Message::midi1(ch, midi1::ChannelVoice::note_on(note, v))),
         0x2092_3C64
     );
     assert_eq!(
         words(Message::midi1(
             ch,
-            Midi1ChannelVoice::note_off(note, U7::new(64).unwrap())
+            midi1::ChannelVoice::note_off(note, U7::new(64).unwrap())
         )),
         0x2082_3C40
     );
     assert_eq!(
-        words(Message::midi1(ch, Midi1ChannelVoice::control_change(cc, v))),
+        words(Message::midi1(
+            ch,
+            midi1::ChannelVoice::control_change(cc, v)
+        )),
         0x20B2_0764
     );
     assert_eq!(
         words(Message::midi1(
             ch,
-            Midi1ChannelVoice::ProgramChange(U7::new(5).unwrap())
+            midi1::ChannelVoice::ProgramChange(U7::new(5).unwrap())
         )),
         0x20C2_0500
     );
@@ -165,7 +172,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     assert_eq!(
         words(Message::midi1(
             ch,
-            Midi1ChannelVoice::PitchBend(U14::new(0x2000).unwrap())
+            midi1::ChannelVoice::PitchBend(U14::new(0x2000).unwrap())
         )),
         0x20E2_0040
     );
@@ -175,7 +182,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
         channel: ch,
     };
     assert_eq!(
-        words(Message::midi1(g3, Midi1ChannelVoice::note_on(note, v))),
+        words(Message::midi1(g3, midi1::ChannelVoice::note_on(note, v))),
         0x2392_3C64
     );
 }
@@ -194,21 +201,21 @@ fn the_midi2_constructors_are_the_section_7_4_words() {
     assert_eq!(
         words(Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::note_on(note, NoteVelocity::new(0x8000))
+            midi2::ChannelVoice::note_on(note, NoteVelocity::new(0x8000))
         )),
         (0x4092_3C00, 0x8000_0000)
     );
     assert_eq!(
         words(Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::note_off(note, NoteVelocity::new(0x1234))
+            midi2::ChannelVoice::note_off(note, NoteVelocity::new(0x1234))
         )),
         (0x4082_3C00, 0x1234_0000)
     );
     assert_eq!(
         words(Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::ControlChange {
+            midi2::ChannelVoice::ControlChange {
                 controller: cc,
                 value: ControlValue::new(0xDEAD_BEEF)
             }
@@ -219,7 +226,7 @@ fn the_midi2_constructors_are_the_section_7_4_words() {
     assert_eq!(
         words(Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::ProgramChange {
+            midi2::ChannelVoice::ProgramChange {
                 program: U7::new(5).unwrap(),
                 bank: None
             }
@@ -229,7 +236,7 @@ fn the_midi2_constructors_are_the_section_7_4_words() {
     assert_eq!(
         words(Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::PitchBend(BendValue::new(0x8000_0000))
+            midi2::ChannelVoice::PitchBend(BendValue::new(0x8000_0000))
         )),
         (0x40E2_0000, 0x8000_0000)
     );
@@ -242,36 +249,36 @@ fn a_constructed_message_decodes_back_to_itself() {
     let (note, v) = (NoteNumber::new(127).unwrap(), U7::new(127).unwrap());
     let cc = ControllerNumber::new(64).unwrap();
     for m in [
-        Message::midi1(ch, Midi1ChannelVoice::note_on(note, v)),
-        Message::midi1(ch, Midi1ChannelVoice::note_off(note, v)),
-        Message::midi1(ch, Midi1ChannelVoice::control_change(cc, v)),
-        Message::midi1(ch, Midi1ChannelVoice::ProgramChange(v)),
-        Message::midi1(ch, Midi1ChannelVoice::PitchBend(U14::MAX)),
+        Message::midi1(ch, midi1::ChannelVoice::note_on(note, v)),
+        Message::midi1(ch, midi1::ChannelVoice::note_off(note, v)),
+        Message::midi1(ch, midi1::ChannelVoice::control_change(cc, v)),
+        Message::midi1(ch, midi1::ChannelVoice::ProgramChange(v)),
+        Message::midi1(ch, midi1::ChannelVoice::PitchBend(U14::MAX)),
         Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::note_on(note, NoteVelocity::new(0xFFFF)),
+            midi2::ChannelVoice::note_on(note, NoteVelocity::new(0xFFFF)),
         ),
         Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::note_off(note, NoteVelocity::MIN),
+            midi2::ChannelVoice::note_off(note, NoteVelocity::MIN),
         ),
         Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::ControlChange {
+            midi2::ChannelVoice::ControlChange {
                 controller: cc,
                 value: ControlValue::new(u32::MAX),
             },
         ),
         Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::ProgramChange {
+            midi2::ChannelVoice::ProgramChange {
                 program: v,
                 bank: None,
             },
         ),
         Message::Midi2ChannelVoice(
             ch.into(),
-            Midi2ChannelVoice::PitchBend(BendValue::new(u32::MAX)),
+            midi2::ChannelVoice::PitchBend(BendValue::new(u32::MAX)),
         ),
     ] {
         assert_eq!(Ump::from(m).decode(), Ok(m));
@@ -295,27 +302,27 @@ fn an_unknown_packet_says_which_words_it_could_not_read() {
 #[test]
 fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     let note = NoteNumber::new(60).unwrap();
-    let words = |channel: u8, voice: Midi1ChannelVoice| {
+    let words = |channel: u8, voice: midi1::ChannelVoice| {
         Ump::from(Message::midi1(MidiChannel::new(channel).unwrap(), voice))
     };
     assert_eq!(
         <[u32; 4]>::from(words(
             0,
-            Midi1ChannelVoice::note_on(note, U7::new(100).unwrap())
+            midi1::ChannelVoice::note_on(note, U7::new(100).unwrap())
         )),
         [0x2090_3C64, 0, 0, 0]
     );
     assert_eq!(
         <[u32; 4]>::from(words(
             3,
-            Midi1ChannelVoice::note_off(note, U7::new(0).unwrap())
+            midi1::ChannelVoice::note_off(note, U7::new(0).unwrap())
         )),
         [0x2083_3C00, 0, 0, 0]
     );
     assert_eq!(
         <[u32; 4]>::from(words(
             2,
-            Midi1ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(100).unwrap())
+            midi1::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(100).unwrap())
         )),
         [0x20B2_0764, 0, 0, 0]
     );
@@ -323,7 +330,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
         parse_exact(MidiGroup::MIN, &[0x90, 60, 100]).map(Ump::from),
         Some(words(
             0,
-            Midi1ChannelVoice::note_on(note, U7::new(100).unwrap())
+            midi1::ChannelVoice::note_on(note, U7::new(100).unwrap())
         ))
     );
     assert_eq!(parse_exact(MidiGroup::MIN, &[0xF0, 1, 0xF7]), None);
@@ -331,7 +338,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     assert_eq!(
         words(
             1,
-            Midi1ChannelVoice::PolyPressure {
+            midi1::ChannelVoice::PolyPressure {
                 note,
                 pressure: U7::new(9).unwrap()
             }
@@ -353,11 +360,11 @@ fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
     let note = NoteNumber::new(60).unwrap();
     let on = Ump::from(Message::midi2(
         address,
-        Midi2ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
+        midi2::ChannelVoice::note_on(note, NoteVelocity::new(0x8000)),
     ));
     let off = Ump::from(Message::midi2(
         address,
-        Midi2ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
+        midi2::ChannelVoice::note_off(note, NoteVelocity::new(0x1234)),
     ));
     assert_eq!(<[u32; 4]>::from(on), [0x4295_3C00, 0x8000_0000, 0, 0]);
     assert_eq!(<[u32; 4]>::from(off), [0x4285_3C00, 0x1234_0000, 0, 0]);
@@ -372,37 +379,37 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
     let ch = MidiChannel::new(1).unwrap();
     let note = NoteNumber::new(60).unwrap();
     let value = ControlValue::new(0x1234_5678);
-    let words = |voice: Midi2ChannelVoice| {
+    let words = |voice: midi2::ChannelVoice| {
         let w = <[u32; 4]>::from(Ump::from(Message::midi2(ch, voice)));
         (w[0], w[1])
     };
     assert_eq!(
-        words(Midi2ChannelVoice::control_change(
+        words(midi2::ChannelVoice::control_change(
             ControllerNumber::VOLUME,
             value
         )),
         (0x40B1_0700, 0x1234_5678)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::PolyPressure { note, value }),
+        words(midi2::ChannelVoice::PolyPressure { note, value }),
         (0x40A1_3C00, 0x1234_5678)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::PerNotePitchBend {
+        words(midi2::ChannelVoice::PerNotePitchBend {
             note,
             value: BendValue::CENTER
         }),
         (0x4061_3C00, 0x8000_0000)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::ProgramChange {
+        words(midi2::ChannelVoice::ProgramChange {
             program: U7::new(5).unwrap(),
             bank: None
         }),
         (0x40C1_0000, 0x0500_0000)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::Registered {
+        words(midi2::ChannelVoice::Registered {
             controller: Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY,
             value
         }),
@@ -410,21 +417,21 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
     );
     let nrpn = Nrpn::new(U7::new(10).unwrap(), U7::new(5).unwrap());
     assert_eq!(
-        words(Midi2ChannelVoice::Assignable {
+        words(midi2::ChannelVoice::Assignable {
             controller: nrpn,
             value
         }),
         (0x4031_0A05, 0x1234_5678)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::RelativeRegistered {
+        words(midi2::ChannelVoice::RelativeRegistered {
             controller: Rpn::CHANNEL_FINE_TUNING,
             delta: -1
         }),
         (0x4041_0001, 0xFFFF_FFFF)
     );
     assert_eq!(
-        words(Midi2ChannelVoice::RelativeAssignable {
+        words(midi2::ChannelVoice::RelativeAssignable {
             controller: nrpn,
             delta: 2
         }),
@@ -438,7 +445,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
 #[test]
 fn a_sysex7_payload_of_seven_bytes_is_two_packets() {
     let packets = |payload: &[u8]| {
-        SysEx7Packets::from_payload(MidiGroup::MIN, SysEx7Payload::try_from(payload).unwrap())
+        sysex7::Packets::from_payload(MidiGroup::MIN, sysex7::Payload::try_from(payload).unwrap())
             .count()
     };
     assert_eq!(packets(&[1, 2, 3]), 1);

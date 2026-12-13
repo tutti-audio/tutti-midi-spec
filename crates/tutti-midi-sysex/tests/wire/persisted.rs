@@ -8,7 +8,8 @@ use tutti_midi_sysex::{
     TuningListError, TuningName,
 };
 use tutti_music::SmpteFrameRate;
-use tutti_ump::{MidiChannel, NoteNumber, U7, U14};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{MidiChannel, U7, U14};
 
 fn round_trip<T>(value: &T) -> T
 where

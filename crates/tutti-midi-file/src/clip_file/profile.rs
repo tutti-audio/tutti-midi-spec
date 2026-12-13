@@ -3,7 +3,8 @@
 //! [`ProfileOnRequest`]'s.
 
 use tutti_midi_ci::{ProfileOnRequest, SetProfileOnError};
-use tutti_ump::sysex::SysEx7Payload;
+use tutti_ump::sysex7;
+
 use tutti_ump::{Form, Message, Ump};
 
 /// The Set Profile On messages in `packets`, the leading packets of a header
@@ -25,7 +26,7 @@ pub(crate) fn profiles(
             let done = matches!(packet.status(), Form::Complete | Form::End);
             Some(done.then(|| {
                 ProfileOnRequest::try_from(
-                    SysEx7Payload::try_from(payload.as_slice())
+                    sysex7::Payload::try_from(payload.as_slice())
                         .expect("a SysEx7 packet holds 7-bit bytes"),
                 )
             }))

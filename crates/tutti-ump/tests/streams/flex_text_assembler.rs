@@ -5,21 +5,22 @@
 
 use core::str::FromStr;
 use tutti_ump::Step;
-use tutti_ump::flex::{
-    Flex, FlexAddress, FlexTextKind, PlainTextKind, SetTempo, TextAssembler, flex_text_packets,
-};
-use tutti_ump::{BoundedText, Form, JrTicks, Message, MidiGroup, System, Ump, Utility};
+use tutti_ump::flex;
+use tutti_ump::flex::{Data, PlainTextKind, SetTempo, TextAssembler};
+use tutti_ump::system::System;
+use tutti_ump::utility::{JrTicks, Utility};
+use tutti_ump::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 
-fn packet(group: MidiGroup, kind: FlexTextKind, form: Form, bytes: &[u8]) -> Ump {
+fn packet(group: MidiGroup, kind: flex::TextKind, form: Form, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 12];
     padded[..bytes.len()].copy_from_slice(bytes);
     Ump::from(Message::FlexData(
         group,
-        Flex::Text {
-            address: FlexAddress::Group,
+        Data::Text {
+            address: flex::Address::Group,
             kind,
             form,
             bytes: padded,
@@ -27,7 +28,7 @@ fn packet(group: MidiGroup, kind: FlexTextKind, form: Form, bytes: &[u8]) -> Ump
     ))
 }
 
-const LYRICS: FlexTextKind = FlexTextKind::Lyrics;
+const LYRICS: flex::TextKind = flex::TextKind::Lyrics;
 
 fn assembler(lanes: usize) -> TextAssembler<Vec<u8>, 64> {
     TextAssembler::new(vec![0; 64 * lanes], lanes).unwrap()
@@ -58,7 +59,7 @@ fn a_written_text_reads_back_whole() {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
         let text = BoundedText::from_str(&original).unwrap();
-        let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
+        let packets = flex::text_packets(G0, flex::Address::Group, PlainTextKind::Copyright, &text);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
     assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
@@ -71,9 +72,9 @@ fn a_message_names_where_it_came_from() {
     let g = MidiGroup::new(5).unwrap();
     let ump = Ump::from(Message::FlexData(
         g,
-        Flex::Text {
-            address: FlexAddress::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
-            kind: FlexTextKind::Composer,
+        Data::Text {
+            address: flex::Address::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
+            kind: flex::TextKind::Composer,
             form: Form::Complete,
             bytes: *b"Bach\0\0\0\0\0\0\0\0",
         },
@@ -85,8 +86,8 @@ fn a_message_names_where_it_came_from() {
         (t.group, t.address, t.kind, t.text),
         (
             g,
-            FlexAddress::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
-            FlexTextKind::Composer,
+            flex::Address::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
+            flex::TextKind::Composer,
             "Bach"
         )
     );
@@ -139,8 +140,8 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     bytes[5] = b'z';
     let complete = Ump::from(Message::FlexData(
         G0,
-        Flex::Text {
-            address: FlexAddress::Group,
+        Data::Text {
+            address: flex::Address::Group,
             kind: LYRICS,
             form: Form::Complete,
             bytes,
@@ -149,8 +150,8 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     assert_eq!(text(&mut a, complete), None);
     let end = Ump::from(Message::FlexData(
         G0,
-        Flex::Text {
-            address: FlexAddress::Group,
+        Data::Text {
+            address: flex::Address::Group,
             kind: LYRICS,
             form: Form::End,
             bytes,
@@ -213,11 +214,14 @@ fn another_message_of_the_group_drops_the_open_one() {
         (
             Ump::from(Message::FlexData(
                 G0,
-                Flex::SetTempo(SetTempo::new(500_000)),
+                Data::SetTempo(SetTempo::new(500_000)),
             )),
             1,
         ),
-        (packet(G0, FlexTextKind::Composer, Form::Complete, b"x"), 1),
+        (
+            packet(G0, flex::TextKind::Composer, Form::Complete, b"x"),
+            1,
+        ),
     ] {
         let mut a = assembler(1);
         let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
@@ -242,7 +246,7 @@ fn another_message_of_the_group_drops_the_open_one() {
 fn a_packet_of_another_kind_is_not_spliced_on() {
     let mut a = assembler(1);
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
-    let end = packet(G0, FlexTextKind::Ruby, Form::End, b"mn");
+    let end = packet(G0, flex::TextKind::Ruby, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
     assert_eq!(a.dropped(), Losses::lost(2));
 }
@@ -279,7 +283,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     let mut a = TextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
     let long = "x".repeat(25);
     let text = BoundedText::from_str(&long).unwrap();
-    let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
+    let packets = flex::text_packets(G0, flex::Address::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -290,7 +294,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     assert_eq!(a.dropped(), Losses::lost(1));
     let exact = "y".repeat(24);
     let text = BoundedText::from_str(&exact).unwrap();
-    let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
+    let packets = flex::text_packets(G0, flex::Address::Group, PlainTextKind::Copyright, &text);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -315,7 +319,7 @@ fn orphans_are_counted_and_other_umps_pass() {
     let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
     assert_eq!(step, Step::Held);
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
-    let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(SetTempo::new(1))));
+    let tempo = Ump::from(Message::FlexData(G0, Data::SetTempo(SetTempo::new(1))));
     assert_eq!(a.push(tempo), Step::Unrelated);
 }
 
@@ -345,7 +349,7 @@ mod counted_once {
     /// Start, Continue, End.
     fn umps() -> Vec<Ump> {
         let text = BoundedText::from_str(WORDS).unwrap();
-        flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text).collect()
+        flex::text_packets(G0, flex::Address::Group, PlainTextKind::Copyright, &text).collect()
     }
 
     fn then_the_next_message_is_whole<const N: usize>(
@@ -370,7 +374,7 @@ mod counted_once {
         assert_eq!(all.len(), 3);
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
-        let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(SetTempo::new(1))));
+        let tempo = Ump::from(Message::FlexData(G0, Data::SetTempo(SetTempo::new(1))));
         assert_eq!(a.push(tempo), Step::Unrelated);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
@@ -429,7 +433,7 @@ mod counted_once {
     fn an_invalid_message_is_never_also_counted_as_dropped() {
         let all = umps();
         let mut a = long();
-        let copyright = FlexTextKind::Copyright;
+        let copyright = flex::TextKind::Copyright;
         assert!(feed(&mut a, [packet(G0, copyright, Form::Start, b"ab")]).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         a.reset();
@@ -443,7 +447,7 @@ mod counted_once {
         let all = umps();
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
-        let whole = packet(G0, FlexTextKind::Copyright, Form::Complete, b"x");
+        let whole = packet(G0, flex::TextKind::Copyright, Form::Complete, b"x");
         assert_eq!(feed(&mut a, [whole]), ["x"]);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));

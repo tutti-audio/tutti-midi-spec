@@ -1,0 +1,189 @@
+//! The Endpoint's answers to the Stream messages it receives (M2-104 sections 7.1.1,
+//! 7.1.6 to 7.1.9).
+
+use super::replies::{Plan, Replies};
+use crate::discovery::Endpoint;
+use crate::stream;
+use crate::stream::{BlockFilter, BlockSelect, DiscoveryFilter, Stream, UmpVersion};
+use crate::{Field, Message, Ump};
+
+/// What a Stream Configuration Request changed (M2-104 §7.1.6.1 step 3): "the Receiver
+/// replies with a Stream Configuration Notification message to confirm the requested
+/// configuration. If the Receiver is unable to change some or all parts of the
+/// configuration, the Receiver replies with its current configuration."
+///
+/// A part the Endpoint is able to take is one its Capabilities declare (§7.1.2's `M1`,
+/// `M2`, `RXJR` and `TXJR`): a Protocol it supports, a JR direction it supports, or any JR
+/// direction turned off. A part it cannot take keeps its value.
+///
+/// The owner switches its transport when it sees a configuration: §7.1.6.2 has an Endpoint
+/// that was asked to transmit JR Timestamps "prefix all messages with JR Timestamps", and
+/// the Endpoint that asked to receive them send none "until after a Stream Configuration
+/// Notification" arrives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Outcome {
+    /// Every part asked for is now active.
+    Granted(stream::Configuration),
+    /// Some part could not be taken: `asked` is what was asked, `active` what the Endpoint
+    /// is in.
+    Reduced {
+        /// The request.
+        asked: stream::Configuration,
+        /// The configuration the Endpoint is in, which the Notification reports.
+        active: stream::Configuration,
+    },
+}
+
+impl Outcome {
+    /// The configuration the Endpoint is in after the request.
+    #[must_use]
+    pub const fn active(self) -> stream::Configuration {
+        match self {
+            Self::Granted(active) | Self::Reduced { active, .. } => active,
+        }
+    }
+}
+
+/// The Endpoint's answer to one Stream message: see [`Endpoint::respond`].
+///
+/// It iterates as the [`Replies`] it holds, so `queue.extend(endpoint.respond(stream))`
+/// sends them.
+#[derive(Clone, Debug)]
+#[must_use = "the replies are the answer"]
+pub enum Response<'a> {
+    /// A message an Endpoint does not answer: a notification, a Clip message, or an
+    /// Endpoint Discovery of a UMP version below 1.1 (§7.1.1).
+    Ignored,
+    /// A Discovery, answered with as many packets as it asks for and the Endpoint has,
+    /// possibly none.
+    Answered(Replies<'a>),
+    /// A Stream Configuration Request: what became active, and its Notification (§7.1.6.3:
+    /// an Endpoint "shall send a Stream Configuration Notification ... as a reply to a
+    /// Stream Configuration Request message").
+    Configured {
+        /// What the request changed.
+        outcome: Outcome,
+        /// The Notification.
+        replies: Replies<'a>,
+    },
+}
+
+impl<'a> IntoIterator for Response<'a> {
+    type Item = crate::Ump;
+    type IntoIter = Replies<'a>;
+
+    fn into_iter(self) -> Replies<'a> {
+        match self {
+            Self::Ignored => Replies::empty(),
+            Self::Answered(replies) | Self::Configured { replies, .. } => replies,
+        }
+    }
+}
+
+impl Endpoint {
+    /// The answer to one received Stream message, applying a Stream Configuration Request's
+    /// effect to [`active`](Self::active).
+    ///
+    /// - **Endpoint Discovery** (§7.1.1): each Filter bit set gets its own reply, the Endpoint
+    ///   Info (§7.1.2), Device Identity (§7.1.3), Endpoint Name (§7.1.4), Product Instance Id
+    ///   (§7.1.5) and Stream Configuration (§7.1.6.3), the three optional ones when the
+    ///   Endpoint holds the part. The Discovery of a version below 1.1 is [`Response::Ignored`]:
+    ///   UMP 1.0 defines no Stream message, so "only the fields, values, and bits defined in
+    ///   the received version" are none. A higher version is answered by the 1.1 fields.
+    /// - **Function Block Discovery** (§7.1.7 to §7.1.9): the Info of the block asked for, and
+    ///   its Name; `0xFF` is one of each per Function Block. A number the Endpoint does not
+    ///   have, and a reserved one, is answered with nothing: the spec has no negative reply.
+    /// - **Stream Configuration Request** (§7.1.6.1): see [`Outcome`]. The Notification
+    ///   is always sent.
+    /// - Anything else, a packet that is no Stream message too, is [`Response::Ignored`].
+    ///
+    /// The `packet` is a [`Ump`] or a [`Stream`] (which converts to one).
+    ///
+    /// The Endpoint's own version in an Endpoint Info is always [`Endpoint::VERSION`].
+    ///
+    /// ```
+    /// use tutti_ump::{Protocol, Ump};
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+    /// use tutti_ump::stream::{DiscoveryFilter, Stream, UmpVersion};
+    ///
+    /// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
+    ///     .build()
+    ///     .unwrap();
+    /// let ask = Stream::EndpointDiscovery {
+    ///     version: UmpVersion::V1_1,
+    ///     filter: DiscoveryFilter {
+    ///         endpoint_info: true,
+    ///         device_identity: false,
+    ///         endpoint_name: false,
+    ///         product_instance_id: false,
+    ///         stream_configuration: false,
+    ///     },
+    /// };
+    /// let replies: Vec<Ump> = endpoint.respond(ask).into_iter().collect();
+    /// // UMP 1.1, no Function Blocks, MIDI 1.0 only, no JR Timestamps.
+    /// assert_eq!(replies, [Ump::masked([0xF001_0101, 0x0000_0100, 0, 0])]);
+    /// ```
+    pub fn respond(&mut self, packet: impl Into<Ump>) -> Response<'_> {
+        let Ok(Message::Stream(stream)) = packet.into().decode() else {
+            return Response::Ignored;
+        };
+        match stream {
+            Stream::EndpointDiscovery { version, filter } if version >= UmpVersion::V1_1 => {
+                Response::Answered(Replies::new(self, Plan::endpoint(filter)))
+            }
+            Stream::FunctionBlockDiscovery {
+                block: Field::Value(select),
+                filter,
+            } => {
+                let plan = Plan::NONE.blocks(select, filter, self.count);
+                Response::Answered(Replies::new(self, plan))
+            }
+            Stream::FunctionBlockDiscovery {
+                block: Field::Reserved(_),
+                ..
+            } => Response::Answered(Replies::empty()),
+            Stream::StreamConfigurationRequest(asked) => {
+                let outcome = self.configure(asked);
+                Response::Configured {
+                    outcome,
+                    replies: Replies::new(self, Plan::configuration()),
+                }
+            }
+            _ => Response::Ignored,
+        }
+    }
+
+    /// What a Discovery would ask for, without the Discovery: §7.1.3 to §7.1.5 let an
+    /// Endpoint send its Device Identity, Name and Instance Id "at any time", §7.1.8 and
+    /// §7.1.9 its Function Block Info and Name. `endpoint` is the Endpoint Discovery's
+    /// Filter bitmap and `blocks` the Function Block Discovery's block and Filter.
+    pub fn announce(
+        &self,
+        endpoint: DiscoveryFilter,
+        blocks: Option<(BlockSelect, BlockFilter)>,
+    ) -> Replies<'_> {
+        let plan = Plan::endpoint(endpoint);
+        let plan = match blocks {
+            Some((select, filter)) => plan.blocks(select, filter, self.count),
+            None => plan,
+        };
+        Replies::new(self, plan)
+    }
+
+    /// Takes the parts of `asked` the Capabilities allow.
+    fn configure(&mut self, asked: stream::Configuration) -> Outcome {
+        if let Field::Value(protocol) = asked.protocol
+            && self.capabilities.protocols().contains(protocol)
+        {
+            self.protocol = protocol;
+        }
+        self.rx_jr = asked.rx_jr && self.capabilities.receives_jr();
+        self.tx_jr = asked.tx_jr && self.capabilities.sends_jr();
+        let active = self.active();
+        if active == asked {
+            Outcome::Granted(asked)
+        } else {
+            Outcome::Reduced { asked, active }
+        }
+    }
+}

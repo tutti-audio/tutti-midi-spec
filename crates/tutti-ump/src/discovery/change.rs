@@ -1,0 +1,152 @@
+//! Changes to a live Endpoint and the notifications they owe (M2-104 sections 7.1.2 to
+//! 7.1.9).
+
+use super::Capabilities;
+use super::replies::{Plan, Replies};
+use crate::Protocol;
+use crate::discovery;
+use crate::discovery::Endpoint;
+use crate::function_block;
+use crate::stream::{DeviceIdentity, EndpointName, ProductInstanceId};
+
+/// One change of an [`Endpoint`], applied by [`Endpoint::change`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Change {
+    /// The Endpoint now supports `Capabilities`. The configuration it is in falls to what
+    /// remains: the Protocol that is still supported, and no JR direction that is not.
+    Capabilities(Capabilities),
+    /// The Endpoint is now in this Protocol, receiving JR Timestamps, sending JR Timestamps:
+    /// §7.1.6 says that "Some devices, interfaces, APIs, or transports might have additional
+    /// means for discovering or selecting Protocols and JR Timestamps" than a Request.
+    Active(Protocol, bool, bool),
+    /// A new Device Identity.
+    Identity(DeviceIdentity),
+    /// A new Endpoint Name.
+    Name(EndpointName),
+    /// A new Product Instance Id.
+    InstanceId(ProductInstanceId),
+    /// The Function Block of that number is now this one. The number of blocks is fixed.
+    Block(function_block::Id, function_block::Block),
+}
+
+/// Why an [`Endpoint`] refuses a change; nothing is changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum ChangeError {
+    /// The Function Blocks are static (§7.1.2's `S` bit: the Endpoint "shall not change any
+    /// of the properties of its Function Blocks after initial discovery").
+    #[error("the Endpoint's Function Blocks are static")]
+    StaticBlocks,
+    /// The Endpoint has no Function Block of that number (§7.1.2: "The number of Function
+    /// Blocks on a UMP Endpoint shall not change").
+    #[error("the Endpoint has no Function Block {0:?}")]
+    NoSuchBlock(function_block::Id),
+    /// The Protocol is not one the Capabilities support.
+    #[error("the Protocol {0:?} is not one the Endpoint supports")]
+    ProtocolNotSupported(Protocol),
+    /// A JR direction is on that the Capabilities do not support.
+    #[error(
+        "JR Timestamps are on for a direction the Endpoint does not support (receive: {rx}, transmit: {tx})"
+    )]
+    JrNotSupported {
+        /// Receiving JR Timestamps is asked for and not supported.
+        rx: bool,
+        /// Sending JR Timestamps is asked for and not supported.
+        tx: bool,
+    },
+}
+
+impl Endpoint {
+    /// Applies `change` and returns the notifications the spec asks for or allows, in the
+    /// order of a Discovery, for the caller to send. A change that leaves the value as it
+    /// was returns none.
+    ///
+    /// - Capabilities: the Endpoint Info (§7.1.2: "should send ... when any property in this
+    ///   message has changed"), and the Stream Configuration when the configuration fell.
+    /// - Active: the Stream Configuration (§7.1.6.3: "shall send ... as a notification when
+    ///   any property in this message has changed").
+    /// - Identity, Name, Instance Id: the notification, which §7.1.3 to §7.1.5 let an Endpoint
+    ///   send "at any time".
+    /// - Block: the Function Block Info when its properties changed (§7.1.8, §6.1.2), and the
+    ///   Function Block Name when the name did (§7.1.9). A block may become inactive: §7.1.2
+    ///   lets an Endpoint "change the number of active Function Blocks".
+    ///
+    /// ```
+    /// use tutti_ump::Protocol;
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+    ///
+    /// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
+    ///     .build()
+    ///     .unwrap();
+    /// let same = tutti_ump::discovery::Change::Capabilities(Capabilities::new(Protocols::Both));
+    /// assert_eq!(endpoint.change(same).unwrap().len(), 0);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// A [`ChangeError`], with nothing changed, for a block of a static Endpoint, a block
+    /// number the Endpoint does not have, or a configuration beyond the Capabilities.
+    #[must_use = "the notifications are the spec's change notices"]
+    pub fn change(&mut self, change: discovery::Change) -> Result<Replies<'_>, ChangeError> {
+        let mut plan = Plan::NONE;
+        match change {
+            discovery::Change::Capabilities(capabilities) => {
+                if capabilities != self.capabilities {
+                    plan.info = true;
+                    let before = self.active();
+                    self.capabilities = capabilities;
+                    self.protocol = capabilities.protocols().keeping(self.protocol);
+                    self.rx_jr &= capabilities.receives_jr();
+                    self.tx_jr &= capabilities.sends_jr();
+                    plan.configuration = self.active() != before;
+                }
+            }
+            discovery::Change::Active(protocol, rx_jr, tx_jr) => {
+                let rx = rx_jr && !self.capabilities.receives_jr();
+                let tx = tx_jr && !self.capabilities.sends_jr();
+                if !self.capabilities.protocols().contains(protocol) {
+                    return Err(ChangeError::ProtocolNotSupported(protocol));
+                }
+                if rx || tx {
+                    return Err(ChangeError::JrNotSupported { rx, tx });
+                }
+                let before = self.active();
+                self.protocol = protocol;
+                self.rx_jr = rx_jr;
+                self.tx_jr = tx_jr;
+                plan.configuration = self.active() != before;
+            }
+            discovery::Change::Identity(identity) => {
+                plan.identity = self.identity != Some(identity);
+                self.identity = Some(identity);
+            }
+            discovery::Change::Name(name) => {
+                plan.name = self.name != Some(name);
+                self.name = Some(name);
+            }
+            discovery::Change::InstanceId(id) => {
+                plan.instance_id = self.instance_id != Some(id);
+                self.instance_id = Some(id);
+            }
+            discovery::Change::Block(id, block) => {
+                let slot = usize::from(id.get());
+                if id.get() >= self.count.get() {
+                    return Err(ChangeError::NoSuchBlock(id));
+                }
+                let held = self.blocks[slot];
+                if held != block {
+                    if self.static_blocks {
+                        return Err(ChangeError::StaticBlocks);
+                    }
+                    plan.block_info = held.info(id) != block.info(id);
+                    plan.block_name = held.name() != block.name();
+                    plan.first = id.get();
+                    plan.end = id.get() + 1;
+                    self.blocks[slot] = block;
+                }
+            }
+        }
+        Ok(Replies::new(self, plan))
+    }
+}

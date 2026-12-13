@@ -4,32 +4,25 @@
 //! notification, a configuration, a name or a product instance id. [`DiscoveryFilter`]
 //! and [`BlockFilter`] say what a discovery asks for, [`EndpointInfo`],
 //! [`DeviceIdentity`] and [`FunctionBlockInfo`] are what answers it, and
-//! [`StreamConfiguration`] sets the protocol.
+//! [`Configuration`] sets the protocol.
 //!
-//! An [`Endpoint`] is the device's side of it: the Capabilities, Function Blocks and names it
-//! declares, which [`Endpoint::respond`] answers a Discovery or a Stream Configuration Request
-//! from, as [`Replies`] that allocate nothing, and an [`EndpointReader`] reads a peer's back into one.
+//! An [`Endpoint`](crate::discovery::Endpoint) is the device's side of it: the Capabilities, Function Blocks and names it
+//! declares, which [`Endpoint::respond`](crate::discovery::Endpoint::respond) answers a Discovery or a Stream Configuration Request
+//! from, as [`Replies`](crate::discovery::Replies) that allocate nothing, and an [`crate::discovery::Reader`] reads a peer's back into one.
 //!
 //! A name is a checked [`Name`] ([`EndpointName`], [`BlockName`], [`ProductInstanceId`]),
-//! cut into packets by [`text_packets`] and read back by [`StreamTextAssembler`].
+//! cut into packets by [`text_packets`] and read back by [`TextAssembler`].
 
-mod endpoint;
 mod name;
 mod text;
 mod types;
 
-pub use endpoint::{
-    BlockError, Capabilities, ChangeError, Configuration, Endpoint, EndpointBuilder,
-    EndpointChange, EndpointError, EndpointReader, FunctionBlock, FunctionBlockBuilder, GroupRange,
-    NotComplete, Protocols, Replies, Response, UiHintError,
-};
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
     InstanceIdError, Name, NameError, ProductInstanceId,
 };
-pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
+pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
-    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointInfo,
-    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Bandwidth,
-    SoftwareRevision, Stream, StreamConfiguration, UiHint, UmpVersion,
+    BlockFilter, BlockSelect, Configuration, DeviceIdentity, DiscoveryFilter, EndpointInfo,
+    FunctionBlockInfo, SoftwareRevision, Stream, UmpVersion,
 };

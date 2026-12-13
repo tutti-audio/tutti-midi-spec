@@ -2,13 +2,16 @@
 
 use crate::testing::*;
 use crate::*;
-use tutti_ump::ControlValue;
-use tutti_ump::ControllerNumber;
 use tutti_ump::Field;
-use tutti_ump::Nrpn;
-use tutti_ump::RegisteredPerNoteController;
-use tutti_ump::Rpn;
 use tutti_ump::U7;
+use tutti_ump::channel_voice;
+use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::channel_voice::ControllerNumber;
+use tutti_ump::channel_voice::Nrpn;
+use tutti_ump::channel_voice::Rpn;
+use tutti_ump::midi1;
+use tutti_ump::midi2;
+use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::OutOfRange;
 
 const ALL_CTRL: &str = r#"[
@@ -424,7 +427,7 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     );
 }
 
-fn midi2(group: u8, channel: u8, voice: tutti_ump::Midi2ChannelVoice) -> tutti_ump::Message {
+fn midi2(group: u8, channel: u8, voice: midi2::ChannelVoice) -> tutti_ump::Message {
     tutti_ump::Message::Midi2ChannelVoice(
         tutti_ump::Address {
             group: tutti_ump::MidiGroup::new(group).unwrap(),
@@ -434,11 +437,8 @@ fn midi2(group: u8, channel: u8, voice: tutti_ump::Midi2ChannelVoice) -> tutti_u
     )
 }
 
-fn cc2(number: u8) -> tutti_ump::Midi2ChannelVoice {
-    tutti_ump::Midi2ChannelVoice::control_change(
-        ControllerNumber::new(number).unwrap(),
-        ControlValue::MAX,
-    )
+fn cc2(number: u8) -> midi2::ChannelVoice {
+    midi2::ChannelVoice::control_change(ControllerNumber::new(number).unwrap(), ControlValue::MAX)
 }
 
 fn titles<'a>(entries: impl Iterator<Item = &'a PeAllCtrlEntry>) -> Vec<&'a str> {
@@ -476,7 +476,7 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
     );
     // Another type of the same numbers: Filter Cutoff is the NRPN of bank 0, index 55
     // of Channel 2, which a Control Change of that number is not.
-    let nrpn = |bank, index| tutti_ump::Midi2ChannelVoice::Assignable {
+    let nrpn = |bank, index| midi2::ChannelVoice::Assignable {
         controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
         value: ControlValue::MAX,
     };
@@ -552,16 +552,16 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         titles(&midi2(
             0,
             5,
-            tutti_ump::Midi2ChannelVoice::ChannelPressure(ControlValue::MAX)
+            midi2::ChannelVoice::ChannelPressure(ControlValue::MAX)
         )),
         ["Aftertouch"]
     );
-    let note = tutti_ump::NoteNumber::new(60).unwrap();
+    let note = channel_voice::NoteNumber::new(60).unwrap();
     assert_eq!(
         titles(&midi2(
             0,
             5,
-            tutti_ump::Midi2ChannelVoice::AssignablePerNote {
+            midi2::ChannelVoice::AssignablePerNote {
                 note,
                 controller: 74,
                 value: ControlValue::MAX
@@ -573,7 +573,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         titles(&midi2(
             0,
             5,
-            tutti_ump::Midi2ChannelVoice::AssignablePerNote {
+            midi2::ChannelVoice::AssignablePerNote {
                 note,
                 controller: 75,
                 value: ControlValue::MAX
@@ -585,20 +585,20 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
     // matches none.
     let midi1 = |voice| tutti_ump::Message::midi1(tutti_ump::MidiChannel::new(5).unwrap(), voice);
     assert_eq!(
-        titles(&midi1(tutti_ump::Midi1ChannelVoice::ControlChange {
+        titles(&midi1(midi1::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),
             value: U7::new(1).unwrap()
         })),
         ["Volume"]
     );
     assert_eq!(
-        titles(&midi1(tutti_ump::Midi1ChannelVoice::ChannelPressure(
+        titles(&midi1(midi1::ChannelVoice::ChannelPressure(
             U7::new(1).unwrap()
         ))),
         ["Aftertouch"]
     );
     assert!(
-        titles(&midi1(tutti_ump::Midi1ChannelVoice::note_on(
+        titles(&midi1(midi1::ChannelVoice::note_on(
             note,
             U7::new(1).unwrap()
         )))

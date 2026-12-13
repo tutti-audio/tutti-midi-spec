@@ -7,7 +7,8 @@
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{ControlValue, Rpn, U7};
+use tutti_ump::U7;
+use tutti_ump::channel_voice::{ControlValue, Rpn};
 
 use super::SwitchMeaning;
 use crate::ProfileSpec;

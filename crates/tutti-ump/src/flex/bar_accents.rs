@@ -1,5 +1,6 @@
 //! The Bar Accent fields of Set Metronome (M2-104 section 7.5.5).
 
+use crate::flex;
 use core::num::NonZeroU8;
 
 /// The Bar Accent fields of Set Metronome (§7.5.5): how a bar divides.
@@ -107,7 +108,7 @@ impl TryFrom<[u8; 3]> for ReservedAccents {
     type Error = DefinedAccentsError;
 
     fn try_from(parts: [u8; 3]) -> Result<Self, Self::Error> {
-        match crate::flex::BarAccents::from_parts(parts) {
+        match flex::BarAccents::from_parts(parts) {
             None => Ok(Self(parts)),
             Some(_) => Err(DefinedAccentsError(parts)),
         }

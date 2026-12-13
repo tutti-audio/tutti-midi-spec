@@ -1,9 +1,10 @@
 #![no_main]
-//! Any stream of packets pushed through a `SysEx8Assembler` over a small buffer must not panic,
+//! Any stream of packets pushed through a `tutti_ump::sysex8::Assembler` over a small buffer must not panic,
 //! what it completes is no longer than `max_payload`, and `dropped` never decreases and grows by at most two a packet.
 
+use tutti_ump::sysex8;
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::sysex::SysEx8Assembler;
+
 use tutti_ump::{Step, Ump};
 
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
@@ -11,7 +12,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let max_payload = usize::from(max_payload % 40);
     // The buffer holds the lanes and a little more, as a constructor needs.
     let lanes = usize::from(lanes % 17);
-    let Ok(mut assembler) = SysEx8Assembler::new(
+    let Ok(mut assembler) = sysex8::Assembler::new(
         vec![0u8; usize::from(room % 200) + lanes * max_payload],
         max_payload,
         lanes,

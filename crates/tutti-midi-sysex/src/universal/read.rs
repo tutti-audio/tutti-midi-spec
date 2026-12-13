@@ -1,5 +1,5 @@
 //! The Universal System Exclusive grammar: the payload bytes of a checked
-//! [`SysEx7Message`](tutti_ump::sysex::SysEx7Message) into a [`Universal`], built from
+//! [`sysex7::Message`](tutti_ump::sysex7::Message) into a [`Universal`], built from
 //! `winnow` combinators.
 //!
 //! ```text
@@ -26,7 +26,7 @@
 //! ```
 //!
 //! Every parser is `fn(&mut &[u8]) -> Res<T>`. A data byte is 7-bit before it
-//! gets here (`SysEx7Message` checked it), and a field is read as the unit type
+//! gets here (`tutti_ump::sysex7::Message` checked it), and a field is read as the unit type
 //! that holds it, so no rule masks or shifts a byte. A message that matches no
 //! rule is not an error to the caller: [`parse`] returns `None`, and
 //! [`read()`](fn@super::read) says whether it was Universal at all.
@@ -41,7 +41,8 @@ use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
 use crate::read::{ENDED, Res, u7, u14};
 use tutti_midi_set::MidiSet;
-use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14, U21};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{ManufacturerId, MidiChannel, U7, U14, U21};
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 

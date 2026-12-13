@@ -3,7 +3,7 @@
 
 use crate::common::{metrical, track};
 use tutti_midi_file::{SmfDivision, StandardMidiFile, Tick};
-use tutti_ump::TicksPerQuarterNote;
+use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
 fn tpq(ticks: u16) -> TicksPerQuarterNote {

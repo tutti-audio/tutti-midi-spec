@@ -9,17 +9,18 @@ use tutti_midi_sysex::{
     UniversalReader, read,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::Midi1ChannelVoice;
+use tutti_ump::midi1;
+use tutti_ump::sysex7;
+
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
-use tutti_ump::sysex::{SysEx7Message, SysEx7Packets, SysEx7Payload};
-use tutti_ump::{
-    Address, ManufacturerId, Message, MidiChannel, MidiGroup, NoteNumber, U4, U7, Ump,
-};
+
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{Address, ManufacturerId, Message, MidiChannel, MidiGroup, U4, U7, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 
 fn parse(bytes: &[u8]) -> UniversalRead {
-    read(SysEx7Message::try_from(bytes).expect("a framed message"))
+    read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
 fn heard(bytes: &[u8]) -> Addressed {
@@ -358,9 +359,9 @@ fn an_mtc_full_message_is_a_start_and_an_end_packet() {
     )
     .unwrap();
     let bytes = full_message_payload(at);
-    let payload = SysEx7Payload::try_from(&bytes[..]).unwrap();
+    let payload = sysex7::Payload::try_from(&bytes[..]).unwrap();
     let packets: Vec<Ump> =
-        SysEx7Packets::from_payload(tutti_ump::MidiGroup::new(6).unwrap(), payload).collect();
+        sysex7::Packets::from_payload(tutti_ump::MidiGroup::new(6).unwrap(), payload).collect();
     assert_eq!(
         packets
             .iter()
@@ -599,7 +600,7 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
 }
 
 fn packets(group: u8, bytes: &[u8]) -> Vec<Ump> {
-    SysEx7Message::try_from(bytes)
+    sysex7::Message::try_from(bytes)
         .unwrap()
         .packets(MidiGroup::new(group).unwrap())
         .collect()
@@ -670,14 +671,14 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
             group: MidiGroup::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
     ));
     let other_group_note = Ump::from(Message::midi1(
         Address {
             group: MidiGroup::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
     ));
     let umps = packets(0, &REPLY);
     let mut r = reader(0);
@@ -1503,9 +1504,9 @@ mod machine_control {
         .unwrap();
         let payload = list.payload(Recipient::Device(SysexDeviceId::new(1).unwrap()));
         assert_eq!(payload.len(), 11);
-        let packets: Vec<Ump> = SysEx7Packets::from_payload(
+        let packets: Vec<Ump> = sysex7::Packets::from_payload(
             MidiGroup::MIN,
-            SysEx7Payload::try_from(&payload[..]).unwrap(),
+            sysex7::Payload::try_from(&payload[..]).unwrap(),
         )
         .collect();
         assert_eq!(packets.len(), 2, "eleven bytes: a start and an end");
@@ -2135,14 +2136,13 @@ mod machine_control {
     /// Spec: rp-013/p.2#7
     #[test]
     fn a_top_bit_byte_in_an_mmc_message_is_refused_at_the_sysex_edge() {
-        use tutti_ump::sysex::SysEx7Error;
         assert_eq!(
-            SysEx7Message::try_from(&framed(0x7F, 0x06, &[0x02, 0x80])[..]),
-            Err(SysEx7Error::NotSevenBit { index: 5 })
+            sysex7::Message::try_from(&framed(0x7F, 0x06, &[0x02, 0x80])[..]),
+            Err(sysex7::Error::NotSevenBit { index: 5 })
         );
         assert_eq!(
-            SysEx7Message::try_from(&framed(1, 0x07, &[0x4F, 0x01, 0x80])[..]),
-            Err(SysEx7Error::NotSevenBit { index: 6 })
+            sysex7::Message::try_from(&framed(1, 0x07, &[0x4F, 0x01, 0x80])[..]),
+            Err(sysex7::Error::NotSevenBit { index: 6 })
         );
     }
 
@@ -2838,7 +2838,7 @@ mod properties {
         /// Spec: m1/p.34#8
         #[test]
         fn what_the_reader_takes_the_writer_writes_back(bytes in framed_message()) {
-            let message = SysEx7Message::try_from(&bytes[..]).unwrap();
+            let message = sysex7::Message::try_from(&bytes[..]).unwrap();
             if let UniversalRead::Universal(heard) = read(message) {
                 let payload: Vec<u8> = heard.payload().iter().map(|b| b.get()).collect();
                 let mut again = vec![0xF0];

@@ -1,10 +1,10 @@
-//! Flex Data (M2-104 section 7.5): the setup messages ([`Flex`] with its
+//! Flex Data (M2-104 section 7.5): the setup messages ([`Data`] with its
 //! [`SetTimeSignature`], [`Metronome`], [`KeySignature`], [`SetTempo`] and chord
 //! types) and the text messages.
 //!
 //! The writer of text: each kind of text has an entry point whose parameters are the
 //! values the specification allows, so a wrong message cannot be written
-//! ([`flex_text_packets`], [`flex_lyric_packets`] and the others). The reader is
+//! ([`text_packets`], [`lyric_packets`] and the others). The reader is
 //! [`TextAssembler`], which joins the packets of a text message.
 
 use core::iter::FusedIterator;
@@ -21,15 +21,15 @@ pub use bar_accents::{BarAccents, ReservedAccents};
 pub use flex_tempo::SetTempo;
 pub use reader::{Text, TextAssembler};
 pub use types::{
-    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTextKind, KeySignature, Letter, Metronome, NoMeterError, NoWholeClocksError,
-    SetTimeSignature, SharpsFlats, WholeNoteDenominatorError,
+    Accidental, Address, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType,
+    Data, KeySignature, Letter, Metronome, NoMeterError, NoWholeClocksError, SetTimeSignature,
+    SharpsFlats, TextKind, WholeNoteDenominatorError,
 };
 
 use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
 use thiserror::Error;
 
-use crate::stream::{TextPackets, text_packets};
+use crate::stream;
 use iso8601::is_date_with_optional_time;
 
 /// The bytes one Flex text packet carries.
@@ -40,7 +40,7 @@ const MAX_PACKETS: usize = 32;
 
 /// The longest text one Flex Data message carries: a `Start`, 30 `Continue`
 /// and an `End` of 12 bytes each.
-pub const FLEX_TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
+pub const TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
 /// Why an [`Entry`] cannot be made.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,7 +53,7 @@ pub enum EntryError {
     #[error("an entry of a list is not empty")]
     Empty,
     /// The entry is not a Flex text: a NUL, a leading byte order mark or more than
-    /// [`FLEX_TEXT_MAX_LEN`] bytes.
+    /// [`TEXT_MAX_LEN`] bytes.
     #[error(transparent)]
     Text(#[from] BoundedTextError),
 }
@@ -62,11 +62,11 @@ pub enum EntryError {
 /// message: a Flex text with no comma, as the comma separates the entities
 /// (M2-104 section 7.5.9.1). A list is [`Entry::join`].
 ///
-/// A Flex text is a `BoundedText<0, FLEX_TEXT_MAX_LEN>`: UTF-8 with no NUL, no
-/// leading byte order mark and at most [`FLEX_TEXT_MAX_LEN`] bytes (M2-104
+/// A Flex text is a `BoundedText<0, TEXT_MAX_LEN>`: UTF-8 with no NUL, no
+/// leading byte order mark and at most [`TEXT_MAX_LEN`] bytes (M2-104
 /// sections 7.5.1 and 7.5.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Entry(BoundedText<0, FLEX_TEXT_MAX_LEN>);
+pub struct Entry(BoundedText<0, TEXT_MAX_LEN>);
 
 impl core::str::FromStr for Entry {
     type Err = EntryError;
@@ -83,7 +83,7 @@ impl Entry {
     ///
     /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
     /// for a comma; otherwise [`EntryError::Text`], for a NUL, a leading byte
-    /// order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
+    /// order mark or more than [`TEXT_MAX_LEN`] bytes.
     pub fn new(entry: &str) -> Result<Self, EntryError> {
         if entry.is_empty() {
             return Err(EntryError::Empty);
@@ -100,7 +100,7 @@ impl Entry {
     ///
     /// # Errors
     ///
-    /// [`BoundedTextError::TooLong`] past [`FLEX_TEXT_MAX_LEN`] bytes.
+    /// [`BoundedTextError::TooLong`] past [`TEXT_MAX_LEN`] bytes.
     ///
     /// # Panics
     ///
@@ -113,11 +113,9 @@ impl Entry {
     /// let composers = Entry::join(&entries).unwrap();
     /// assert_eq!(composers.as_str(), "John Lennon, Paul McCartney");
     /// ```
-    pub fn join(entries: &[Self]) -> Result<BoundedText<0, FLEX_TEXT_MAX_LEN>, BoundedTextError> {
-        let too_long = BoundedTextError::TooLong {
-            max: FLEX_TEXT_MAX_LEN,
-        };
-        let mut bytes = [0; FLEX_TEXT_MAX_LEN];
+    pub fn join(entries: &[Self]) -> Result<BoundedText<0, TEXT_MAX_LEN>, BoundedTextError> {
+        let too_long = BoundedTextError::TooLong { max: TEXT_MAX_LEN };
+        let mut bytes = [0; TEXT_MAX_LEN];
         let mut len = 0;
         for (i, entry) in entries.iter().enumerate() {
             for part in [if i > 0 { ", " } else { "" }, entry.0.as_str()] {
@@ -138,7 +136,7 @@ impl Entry {
 /// An ISO 8601 date with an optional time, as a Recording/Concert Date holds
 /// it (M2-104 section 7.5.9.2). It keeps the text it was parsed from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Iso8601Date(BoundedText<0, FLEX_TEXT_MAX_LEN>);
+pub struct Iso8601Date(BoundedText<0, TEXT_MAX_LEN>);
 
 /// A text that is not an ISO 8601 date with an optional time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -259,7 +257,7 @@ pub enum PlainTextKind {
     RubyLanguage,
 }
 
-impl From<PlainTextKind> for FlexTextKind {
+impl From<PlainTextKind> for TextKind {
     fn from(kind: PlainTextKind) -> Self {
         match kind {
             PlainTextKind::UnknownMetadata => Self::UnknownMetadata,
@@ -288,7 +286,7 @@ pub enum LyricKind {
     Ruby,
 }
 
-impl From<LyricKind> for FlexTextKind {
+impl From<LyricKind> for TextKind {
     fn from(kind: LyricKind) -> Self {
         match kind {
             LyricKind::Lyrics => Self::Lyrics,
@@ -315,7 +313,7 @@ pub enum SyllableError {
 /// carriage return, line feed or NUL (M2-104 sections 7.5.10 and 7.5.12). It
 /// may be empty, for a message that only ends a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SyllableBody(BoundedText<0, FLEX_TEXT_MAX_LEN>);
+pub struct SyllableBody(BoundedText<0, TEXT_MAX_LEN>);
 
 impl core::str::FromStr for SyllableBody {
     type Err = SyllableError;
@@ -332,14 +330,14 @@ impl SyllableBody {
     ///
     /// [`SyllableError::Separator`] for a space, carriage return or line
     /// feed; otherwise [`SyllableError::Text`], for a NUL or a body past
-    /// [`FLEX_TEXT_MAX_LEN`] bytes less the two of the longest end.
+    /// [`TEXT_MAX_LEN`] bytes less the two of the longest end.
     pub fn new(body: &str) -> Result<Self, SyllableError> {
         if body.contains([' ', '\r', '\n']) {
             return Err(SyllableError::Separator);
         }
-        if body.len() > FLEX_TEXT_MAX_LEN - 2 {
+        if body.len() > TEXT_MAX_LEN - 2 {
             return Err(BoundedTextError::TooLong {
-                max: FLEX_TEXT_MAX_LEN - 2,
+                max: TEXT_MAX_LEN - 2,
             }
             .into());
         }
@@ -389,7 +387,7 @@ pub struct Syllable {
     pub end: SyllableEnd,
 }
 
-/// What follows a melisma that ends a word (see [`flex_melisma_end_packets`]).
+/// What follows a melisma that ends a word (see [`melisma_end_packets`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WordEnd {
     /// A space: the word ends.
@@ -414,14 +412,14 @@ impl WordEnd {
 /// The packets of the Project Name `name`, addressed to the Group (Table 16:
 /// the address field should be 1).
 #[must_use]
-pub fn flex_project_name_packets(
+pub fn project_name_packets(
     group: MidiGroup,
-    name: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
-) -> FlexTextPackets<'_> {
-    FlexTextPackets::new(
+    name: &BoundedText<0, TEXT_MAX_LEN>,
+) -> TextPackets<'_> {
+    TextPackets::new(
         group,
-        FlexAddress::Group,
-        FlexTextKind::ProjectName,
+        Address::Group,
+        TextKind::ProjectName,
         name.as_str().as_bytes(),
     )
 }
@@ -429,29 +427,26 @@ pub fn flex_project_name_packets(
 /// The packets of the MIDI Clip Name `name`, addressed to the Group (Table
 /// 16: the address field should be 1).
 #[must_use]
-pub fn flex_clip_name_packets(
-    group: MidiGroup,
-    name: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
-) -> FlexTextPackets<'_> {
-    FlexTextPackets::new(
+pub fn clip_name_packets(group: MidiGroup, name: &BoundedText<0, TEXT_MAX_LEN>) -> TextPackets<'_> {
+    TextPackets::new(
         group,
-        FlexAddress::Group,
-        FlexTextKind::ClipName,
+        Address::Group,
+        TextKind::ClipName,
         name.as_str().as_bytes(),
     )
 }
 
 /// The packets of the Recording/Concert Date `date` (section 7.5.9.2).
 #[must_use]
-pub fn flex_recording_date_packets(
+pub fn recording_date_packets(
     group: MidiGroup,
-    address: FlexAddress,
+    address: Address,
     date: &Iso8601Date,
-) -> FlexTextPackets<'_> {
-    FlexTextPackets::new(
+) -> TextPackets<'_> {
+    TextPackets::new(
         group,
         address,
-        FlexTextKind::RecordingDate,
+        TextKind::RecordingDate,
         date.0.as_str().as_bytes(),
     )
 }
@@ -466,26 +461,25 @@ pub fn flex_recording_date_packets(
 ///
 /// ```
 /// use tutti_ump::{BoundedText, Form, Message, MidiGroup};
-/// use tutti_ump::flex::{Flex, FlexAddress};
-/// use tutti_ump::flex::{PlainTextKind, flex_text_packets};
+/// use tutti_ump::flex::{self, Data, PlainTextKind};
 ///
 /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
 /// let mut packets =
-///     flex_text_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, PlainTextKind::Copyright, &text);
+///     flex::text_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, PlainTextKind::Copyright, &text);
 /// assert_eq!(packets.len(), 2);
-/// let Ok(Message::FlexData(_, Flex::Text { form, .. })) = packets.next().unwrap().decode() else {
+/// let Ok(Message::FlexData(_, Data::Text { form, .. })) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(form, Form::Start);
 /// ```
 #[must_use]
-pub fn flex_text_packets(
+pub fn text_packets(
     group: MidiGroup,
-    address: FlexAddress,
+    address: Address,
     kind: PlainTextKind,
-    text: &BoundedText<0, FLEX_TEXT_MAX_LEN>,
-) -> FlexTextPackets<'_> {
-    FlexTextPackets::new(group, address, kind.into(), text.as_str().as_bytes())
+    text: &BoundedText<0, TEXT_MAX_LEN>,
+) -> TextPackets<'_> {
+    TextPackets::new(group, address, kind.into(), text.as_str().as_bytes())
 }
 
 /// The packets of one Lyric Data or Ruby Data message (sections 7.5.10 and
@@ -493,15 +487,15 @@ pub fn flex_text_packets(
 /// and line feed that ends it, in one `Complete` packet or a run ending in
 /// `End`, the bytes after the end zero.
 #[must_use]
-pub fn flex_lyric_packets(
+pub fn lyric_packets(
     group: MidiGroup,
-    address: FlexAddress,
+    address: Address,
     kind: LyricKind,
     syllable: &Syllable,
 ) -> LyricPackets {
     let body = syllable.body.0.as_str().as_bytes();
     let end = syllable.end.text().as_bytes();
-    let mut text = [0; FLEX_TEXT_MAX_LEN];
+    let mut text = [0; TEXT_MAX_LEN];
     text[..body.len()].copy_from_slice(body);
     text[body.len()..body.len() + end.len()].copy_from_slice(end);
     LyricPackets {
@@ -520,19 +514,18 @@ pub fn flex_lyric_packets(
 /// and line feed) that ends the word (M2-104 sections 7.5.10.1 and 7.5.12.1).
 ///
 /// ```
-/// use tutti_ump::{MidiGroup};
-/// use tutti_ump::flex::{FlexAddress};
-/// use tutti_ump::flex::{LyricKind, WordEnd, flex_melisma_end_packets};
+/// use tutti_ump::MidiGroup;
+/// use tutti_ump::flex::{self, LyricKind, WordEnd};
 ///
-/// let (group, address) = (MidiGroup::new(0).unwrap(), FlexAddress::Group);
+/// let (group, address) = (MidiGroup::new(0).unwrap(), tutti_ump::flex::Address::Group);
 /// let packets: Vec<_> =
-///     flex_melisma_end_packets(group, address, LyricKind::Lyrics, WordEnd::Word).collect();
+///     flex::melisma_end_packets(group, address, LyricKind::Lyrics, WordEnd::Word).collect();
 /// assert_eq!(packets.len(), 2);
 /// ```
 #[must_use]
-pub fn flex_melisma_end_packets(
+pub fn melisma_end_packets(
     group: MidiGroup,
-    address: FlexAddress,
+    address: Address,
     kind: LyricKind,
     end: WordEnd,
 ) -> MelismaEndPackets {
@@ -541,20 +534,20 @@ pub fn flex_melisma_end_packets(
         address,
         kind: kind.into(),
         melisma: true,
-        word_end: text_packets(end.text().as_bytes()),
+        word_end: stream::text_packets(end.text().as_bytes()),
     }
 }
 
 /// The Ump of one packet of a text message.
 fn flex_ump(
     group: MidiGroup,
-    address: FlexAddress,
-    kind: FlexTextKind,
+    address: Address,
+    kind: TextKind,
     (form, bytes): (Form, [u8; BYTES_PER_PACKET]),
 ) -> Ump {
     Ump::from(Message::FlexData(
         group,
-        Flex::Text {
+        Data::Text {
             address,
             kind,
             form,
@@ -563,27 +556,27 @@ fn flex_ump(
     ))
 }
 
-/// The packets of one text; see [`flex_text_packets`].
+/// The packets of one text; see [`text_packets`].
 #[derive(Clone, Debug)]
-pub struct FlexTextPackets<'a> {
+pub struct TextPackets<'a> {
     group: MidiGroup,
-    address: FlexAddress,
-    kind: FlexTextKind,
-    packets: TextPackets<'a, BYTES_PER_PACKET>,
+    address: Address,
+    kind: TextKind,
+    packets: stream::TextPackets<'a, BYTES_PER_PACKET>,
 }
 
-impl<'a> FlexTextPackets<'a> {
-    fn new(group: MidiGroup, address: FlexAddress, kind: FlexTextKind, bytes: &'a [u8]) -> Self {
+impl<'a> TextPackets<'a> {
+    fn new(group: MidiGroup, address: Address, kind: TextKind, bytes: &'a [u8]) -> Self {
         Self {
             group,
             address,
             kind,
-            packets: text_packets(bytes),
+            packets: stream::text_packets(bytes),
         }
     }
 }
 
-impl Iterator for FlexTextPackets<'_> {
+impl Iterator for TextPackets<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
@@ -596,18 +589,18 @@ impl Iterator for FlexTextPackets<'_> {
     }
 }
 
-impl ExactSizeIterator for FlexTextPackets<'_> {}
-impl FusedIterator for FlexTextPackets<'_> {}
+impl ExactSizeIterator for TextPackets<'_> {}
+impl FusedIterator for TextPackets<'_> {}
 
-/// The packets of one lyric message; see [`flex_lyric_packets`]. It holds
+/// The packets of one lyric message; see [`lyric_packets`]. It holds
 /// the syllable joined to its end, which the framing of [`text_packets`]
 /// reads from.
 #[derive(Clone, Debug)]
 pub struct LyricPackets {
     group: MidiGroup,
-    address: FlexAddress,
-    kind: FlexTextKind,
-    text: [u8; FLEX_TEXT_MAX_LEN],
+    address: Address,
+    kind: TextKind,
+    text: [u8; TEXT_MAX_LEN],
     len: usize,
     at: usize,
     started: bool,
@@ -615,8 +608,8 @@ pub struct LyricPackets {
 
 impl LyricPackets {
     /// The packets still to come.
-    fn rest(&self) -> TextPackets<'_, BYTES_PER_PACKET> {
-        TextPackets::resume(&self.text[self.at..self.len], self.started)
+    fn rest(&self) -> stream::TextPackets<'_, BYTES_PER_PACKET> {
+        stream::TextPackets::resume(&self.text[self.at..self.len], self.started)
     }
 }
 
@@ -639,15 +632,15 @@ impl ExactSizeIterator for LyricPackets {}
 impl FusedIterator for LyricPackets {}
 
 /// The packets of a melisma that ends a word: see
-/// [`flex_melisma_end_packets`].
+/// [`melisma_end_packets`].
 #[derive(Clone, Debug)]
 pub struct MelismaEndPackets {
     group: MidiGroup,
-    address: FlexAddress,
-    kind: FlexTextKind,
+    address: Address,
+    kind: TextKind,
     /// Whether the melisma, the all-zero `Complete` packet, is still to come.
     melisma: bool,
-    word_end: TextPackets<'static, BYTES_PER_PACKET>,
+    word_end: stream::TextPackets<'static, BYTES_PER_PACKET>,
 }
 
 impl Iterator for MelismaEndPackets {

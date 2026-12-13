@@ -2,11 +2,15 @@
 //! together (M2-104 §7.7.1 and the assemblers' framing).
 
 use core::num::NonZeroU16;
+use tutti_ump::flex;
+use tutti_ump::sysex7;
+use tutti_ump::system;
+use tutti_ump::utility;
 
-use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
+use tutti_ump::flex::Data;
 use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex::SysEx7Packet;
+
 use tutti_ump::{Form, ManufacturerId, Message, MidiGroup, U4, Ump, message_len, messages};
 
 const G: MidiGroup = MidiGroup::MIN;
@@ -14,7 +18,7 @@ const G: MidiGroup = MidiGroup::MIN;
 fn sysex7(status: Form) -> Ump {
     Ump::from(Message::SysEx7(
         G,
-        SysEx7Packet::new(status, &[1, 2]).unwrap(),
+        sysex7::Packet::new(status, &[1, 2]).unwrap(),
     ))
 }
 
@@ -111,10 +115,7 @@ fn the_messages_iterator_clones_at_its_place() {
 #[test]
 fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
     use Form::{End, Start};
-    let clock = Ump::from(Message::System(
-        MidiGroup::MIN,
-        tutti_ump::System::TimingClock,
-    ));
+    let clock = Ump::from(Message::System(MidiGroup::MIN, system::System::TimingClock));
     let batch = [sysex7(Start), clock, sysex7(End), clock];
     assert_eq!(lens(&batch), [3, 1]);
 }
@@ -136,7 +137,7 @@ fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
         MidiGroup::MIN,
-        tutti_ump::System::TimeCode(tutti_ump::U7::new(0x21).unwrap()),
+        system::System::TimeCode(tutti_ump::U7::new(0x21).unwrap()),
     ));
     assert_eq!(lens(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);
 }
@@ -160,16 +161,16 @@ fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
     let text = |form| {
         Ump::from(Message::FlexData(
             G,
-            Flex::Text {
-                address: FlexAddress::Group,
-                kind: FlexTextKind::Lyrics,
+            Data::Text {
+                address: flex::Address::Group,
+                kind: flex::TextKind::Lyrics,
                 form,
                 bytes: [b'a'; 12],
             },
         ))
     };
-    let clock = Ump::from(Message::Utility(tutti_ump::Utility::JrClock(
-        tutti_ump::JrTicks::new(9),
+    let clock = Ump::from(Message::Utility(utility::Utility::JrClock(
+        utility::JrTicks::new(9),
     )));
     assert_eq!(lens(&[text(Form::Start), clock, text(Form::End)]), [3]);
 }
@@ -184,8 +185,8 @@ fn a_sysex8_run_is_closed_by_its_own_stream() {
 #[test]
 fn a_utility_packet_inside_a_run_belongs_to_it_and_one_after_it_does_not() {
     use Form::{End, Start};
-    let stamp = Ump::from(Message::Utility(tutti_ump::Utility::JrTimestamp(
-        tutti_ump::JrTicks::new(5),
+    let stamp = Ump::from(Message::Utility(utility::Utility::JrTimestamp(
+        utility::JrTicks::new(5),
     )));
     let batch = [sysex7(Start), stamp, sysex7(End), stamp, note()];
     assert_eq!(lens(&batch), [3, 1, 1]);
@@ -207,9 +208,9 @@ fn a_flex_text_is_one_message_from_start_to_end() {
     let text = |form| {
         Ump::from(Message::FlexData(
             G,
-            Flex::Text {
-                address: FlexAddress::Group,
-                kind: FlexTextKind::Lyrics,
+            Data::Text {
+                address: flex::Address::Group,
+                kind: flex::TextKind::Lyrics,
                 form,
                 bytes: [b'a'; 12],
             },

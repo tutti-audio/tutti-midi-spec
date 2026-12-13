@@ -1,5 +1,6 @@
 //! The bodies of Discovery, its reply, Inquiry: Endpoint, ACK, NAK and Invalidate MUID.
 
+use tutti_ump::function_block;
 use winnow::Parser;
 use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
@@ -7,7 +8,7 @@ use winnow::token::{any, literal, take};
 use tutti_ump::{ManufacturerId, U7, U28};
 
 use super::field::{Res, u7, u14};
-use tutti_ump::stream::{DeviceIdentity, FunctionBlockId, SoftwareRevision};
+use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
 use super::{u7_or_default, u7_or_none, wire4};
 use crate::{
@@ -49,10 +50,10 @@ fn max_sysex_size(input: &mut &[u8]) -> Res<MaxSysexSize> {
 }
 
 /// A reply's Function Block: `7F` is `None`; 0 to 31 a block; anything else malformed (§5.6.2).
-fn function_block(input: &mut &[u8]) -> Res<Option<FunctionBlockId>> {
+fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Id>> {
     alt((
         literal(NO_FUNCTION_BLOCK_WIRE).value(None),
-        any.verify_map(FunctionBlockId::new).map(Some),
+        any.verify_map(function_block::Id::new).map(Some),
     ))
     .parse_next(input)
 }

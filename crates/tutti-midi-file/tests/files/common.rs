@@ -6,7 +6,9 @@ use tutti_midi_file::{
     Sequence, Shared, SmfDivision, SmfEvent, SmfReadError, SmfTimeline, StandardMidiFile, SysEx,
     Tick, Timebase, Track, TracksError,
 };
-use tutti_ump::{Midi1ChannelVoice, MidiChannel, NoteNumber, U7};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::midi1;
+use tutti_ump::{MidiChannel, U7};
 use tutti_units::Beat;
 
 /// A track of `events`, in tick order, ending at the last of them.
@@ -18,7 +20,7 @@ pub(crate) fn track(events: Vec<(u64, SmfEvent)>) -> Track {
 pub(crate) fn note(channel: u8, key: u8) -> SmfEvent {
     SmfEvent::Channel {
         channel: MidiChannel::new(channel).unwrap(),
-        message: Midi1ChannelVoice::note_on(NoteNumber::new(key).unwrap(), U7::new(100).unwrap()),
+        message: midi1::ChannelVoice::note_on(NoteNumber::new(key).unwrap(), U7::new(100).unwrap()),
     }
 }
 

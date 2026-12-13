@@ -1,8 +1,9 @@
 //! The Flex Data values (M2-104 section 7.5): the wire's integers and enums of
 //! Set Tempo, Time Signature, Metronome, Key Signature, Chord Name and the text
-//! kinds. [`Message`](crate::Message) holds a [`Flex`]; the writer and the
+//! kinds. [`Message`](crate::Message) holds a [`Data`]; the writer and the
 //! reader of the text sit above both.
 
+use crate::flex;
 use core::num::NonZeroU8;
 
 use tutti_units::Unit;
@@ -10,12 +11,13 @@ use tutti_units::Unit;
 use tutti_music::TimeSignature;
 
 use crate::flex::{BarAccents, SetTempo};
-use crate::{Field, Form, MidiChannel, Reserved, System, U4};
+use crate::system::System;
+use crate::{Field, Form, MidiChannel, Reserved, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum FlexAddress {
+pub enum Address {
     /// The Channel in the packet's Group.
     Channel(MidiChannel),
     /// The Group.
@@ -75,7 +77,7 @@ impl From<Letter> for u8 {
 /// Metronome are Group messages and carry no address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Flex {
+pub enum Data {
     /// Set Tempo.
     SetTempo(SetTempo),
     /// Set Time Signature.
@@ -83,15 +85,15 @@ pub enum Flex {
     /// Set Metronome.
     SetMetronome(Metronome),
     /// Set Key Signature.
-    SetKeySignature(FlexAddress, KeySignature),
+    SetKeySignature(flex::Address, KeySignature),
     /// Set Chord Name.
-    SetChordName(FlexAddress, ChordName),
+    SetChordName(flex::Address, ChordName),
     /// A text message: one packet's 12 bytes, zero-padded.
     Text {
         /// Where it goes.
-        address: FlexAddress,
+        address: flex::Address,
         /// Which text.
-        kind: FlexTextKind,
+        kind: flex::TextKind,
         /// The packet's place in the message.
         form: Form,
         /// The bytes.
@@ -401,7 +403,7 @@ pub struct ChordName {
 /// The messages that use the Flex text format (Table 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum FlexTextKind {
+pub enum TextKind {
     /// Bank 1, status 0.
     UnknownMetadata,
     /// Bank 1, status 1.

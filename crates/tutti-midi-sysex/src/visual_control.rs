@@ -17,7 +17,8 @@
 //! [`Universal::VisualControl`](crate::Universal::VisualControl).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{Field, MidiChannel, NoteNumber, U4, U7};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{Field, MidiChannel, U4, U7};
 use tutti_units::Unit;
 
 use crate::Checksum;

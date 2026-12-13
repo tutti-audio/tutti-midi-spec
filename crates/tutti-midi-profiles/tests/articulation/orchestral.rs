@@ -6,12 +6,13 @@ use tutti_midi_profiles::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, ORCHESTRAL_MUTE_AMOUNT,
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
-use tutti_ump::{
-    Address, ControlValue, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
-    RegisteredPerNoteController, Rpn, U7, Ump,
-};
+use tutti_ump::channel_voice;
+use tutti_ump::channel_voice::{ControlValue, NoteNumber, Rpn};
+use tutti_ump::midi2;
+use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::{Address, Field, Message, MidiChannel, MidiGroup, U7, Ump};
 
-fn words(voice: Midi2ChannelVoice) -> [u32; 4] {
+fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
@@ -106,7 +107,7 @@ fn the_mute_controls_are_registered_controllers_20_22_and_20_23() {
 fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
     // M2-123 Table 19: 0x80000000 to 0xCFFFFFFF are reserved.
     for value in [0x8000_0000, 0xCFFF_FFFF] {
-        let voice = Midi2ChannelVoice::Registered {
+        let voice = midi2::ChannelVoice::Registered {
             controller: ORCHESTRAL_MUTE_TYPE,
             value: ControlValue::new(value),
         };
@@ -115,7 +116,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
         };
         assert_eq!(reserved.value().get(), value);
     }
-    let amount = Midi2ChannelVoice::Registered {
+    let amount = midi2::ChannelVoice::Registered {
         controller: ORCHESTRAL_MUTE_AMOUNT,
         value: ControlValue::new(0x1234_5678),
     };
@@ -130,7 +131,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
 #[test]
 fn another_registered_controller_is_not_a_mute_message() {
     for (bank, index) in [(0, 7), (0x20, 0x21), (0x20, 0x24), (0x21, 0x22)] {
-        let voice = Midi2ChannelVoice::Registered {
+        let voice = midi2::ChannelVoice::Registered {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(0),
         };
@@ -141,9 +142,9 @@ fn another_registered_controller_is_not_a_mute_message() {
         );
     }
     assert_eq!(
-        MuteMessage::try_from(&Midi2ChannelVoice::note_on(
+        MuteMessage::try_from(&midi2::ChannelVoice::note_on(
             NoteNumber::new(60).unwrap(),
-            tutti_ump::NoteVelocity::new(0)
+            channel_voice::NoteVelocity::new(0)
         )),
         Err(MuteError::NotAMuteMessage)
     );
@@ -207,13 +208,13 @@ fn playing_position_is_registered_per_note_controller_0c() {
     );
     assert!(matches!(
         voice,
-        Midi2ChannelVoice::RegisteredPerNote {
+        midi2::ChannelVoice::RegisteredPerNote {
             controller: Field::Reserved(controller),
             ..
         } if controller.get() == 0x0C
     ));
     assert_eq!(
-        PlayingPosition::from_voice(&Midi2ChannelVoice::RegisteredPerNote {
+        PlayingPosition::from_voice(&midi2::ChannelVoice::RegisteredPerNote {
             note: NoteNumber::new(60).unwrap(),
             controller: Field::Value(RegisteredPerNoteController::Pan),
             value: ControlValue::new(0),

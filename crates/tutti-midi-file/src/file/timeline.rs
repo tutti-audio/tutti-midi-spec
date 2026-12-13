@@ -1,4 +1,5 @@
-use tutti_ump::sysex::{SysEx7Packets, SysEx7Part};
+use tutti_ump::sysex7;
+use tutti_ump::sysex7::SysEx7Part;
 use tutti_ump::{MidiGroup, U7, Ump};
 use tutti_units::Beat;
 
@@ -112,7 +113,7 @@ impl SmfTimeline {
                 i if i == last => SysEx7Part::Last,
                 _ => SysEx7Part::Middle,
             };
-            for packet in SysEx7Packets::part(MidiGroup::MIN, bytes, part) {
+            for packet in sysex7::Packets::part(MidiGroup::MIN, bytes, part) {
                 self.packets.push((*beat, packet));
             }
         }

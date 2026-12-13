@@ -5,17 +5,19 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use tutti_ump::flex;
+use tutti_ump::midi1;
 
 use tutti_midi_ci::ProfileOnRequest;
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;
-use tutti_ump::flex::FlexTextKind;
-use tutti_ump::flex::{Flex, FlexAddress};
+
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
-use tutti_ump::{
-    Address, Form, Message, Midi1ChannelVoice, MidiGroup, NoteNumber, System, TicksPerQuarterNote,
-    U7, Ump, Unknown,
-};
+use tutti_ump::system::System;
+use tutti_ump::utility::TicksPerQuarterNote;
+use tutti_ump::{Address, Form, Message, MidiGroup, U7, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};
@@ -178,7 +180,8 @@ impl ClipSequence {
     ///
     /// ```
     /// use tutti_midi_file::{ClipSequence, Tick};
-    /// use tutti_ump::{MidiChannel, NoteNumber, U7};
+    /// use tutti_ump::{MidiChannel, U7};
+    /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let sequence = ClipSequence::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
@@ -218,11 +221,15 @@ impl ClipSequence {
         let address = address.into();
         self.run.place(
             start,
-            Message::midi1(address, Midi1ChannelVoice::note_on(note, velocity)).into(),
+            Message::midi1(address, midi1::ChannelVoice::note_on(note, velocity)).into(),
         );
         self.run.place(
             end.max(start),
-            Message::midi1(address, Midi1ChannelVoice::note_off(note, RELEASE_VELOCITY)).into(),
+            Message::midi1(
+                address,
+                midi1::ChannelVoice::note_off(note, RELEASE_VELOCITY),
+            )
+            .into(),
         );
         self
     }
@@ -306,7 +313,9 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 ///
 /// ```
 /// use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence, Tick};
-/// use tutti_ump::{MidiChannel, NoteNumber, TicksPerQuarterNote, U7};
+/// use tutti_ump::{MidiChannel, U7};
+/// use tutti_ump::channel_voice::NoteNumber;
+/// use tutti_ump::utility::TicksPerQuarterNote;
 ///
 /// let sequence = ClipSequence::new()
 ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
@@ -577,10 +586,10 @@ pub(crate) enum Statement {
 impl Statement {
     pub(crate) fn of(ump: Ump) -> Self {
         match ump.decode() {
-            Ok(Message::FlexData(_, Flex::SetTempo(field))) => {
+            Ok(Message::FlexData(_, Data::SetTempo(field))) => {
                 field.bpm().map_or(Self::Unused, Self::Tempo)
             }
-            Ok(Message::FlexData(_, Flex::SetTimeSignature(field))) => {
+            Ok(Message::FlexData(_, Data::SetTimeSignature(field))) => {
                 Self::Meter(Stated::flex(&field))
             }
             _ => Self::Unused,
@@ -661,7 +670,7 @@ fn tempo_map(
 /// with a message open that is not one of those, or a Continue or End with no
 /// message of its own open, or of the last event if a message is left open.
 fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
-    let mut open: HashMap<MidiGroup, (FlexAddress, FlexTextKind)> = HashMap::new();
+    let mut open: HashMap<MidiGroup, (flex::Address, flex::TextKind)> = HashMap::new();
     for &(tick, ump) in events {
         let Some(group) = ump.group() else {
             continue;
@@ -669,7 +678,7 @@ fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
         match ump.decode() {
             Ok(Message::FlexData(
                 _,
-                Flex::Text {
+                Data::Text {
                     address,
                     kind,
                     form,

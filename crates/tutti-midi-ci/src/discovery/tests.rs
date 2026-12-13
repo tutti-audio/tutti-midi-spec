@@ -3,6 +3,7 @@ use super::super::*;
 use super::*;
 use tutti_midi_test_support::payload;
 use tutti_ump::ManufacturerId;
+use tutti_ump::function_block;
 use tutti_ump::stream::SoftwareRevision;
 
 fn is_malformed(body: &[u8], is_reply: bool) -> bool {
@@ -38,7 +39,7 @@ fn sample_reply() -> ReplyData {
         body: sample_body(),
         version_2: Some(ReplyVersion2 {
             output_path_id: U7::new(0x05).unwrap(),
-            function_block: FunctionBlockId::new(3),
+            function_block: function_block::Id::new(3),
         }),
     }
 }
@@ -309,7 +310,7 @@ fn the_function_block_of_a_reply_is_0_to_31_or_none() {
         body[at] = raw;
         let got = ReplyData::decode_body(&body).unwrap();
         assert_eq!(
-            got.function_block().map(FunctionBlockId::get),
+            got.function_block().map(function_block::Id::get),
             expected,
             "{raw}"
         );

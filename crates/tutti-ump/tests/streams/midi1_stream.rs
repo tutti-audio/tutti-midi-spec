@@ -1,4 +1,4 @@
-//! `Midi1Parser` on streams: hostile bytes under `assert_no_alloc`, a long
+//! `tutti_ump::byte_stream::Parser` on streams: hostile bytes under `assert_no_alloc`, a long
 //! SysEx in flight, and generated streams (running status, real-time bytes
 //! anywhere, SysEx of every length) read back to the messages that made them.
 //!
@@ -6,12 +6,14 @@
 //! built, not from a second parser.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::midi1::{Midi1Parser, parse_exact};
-use tutti_ump::sysex::SysEx7Packet;
-use tutti_ump::{
-    Address, ControllerNumber, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup,
-    NoteNumber, System, U7, U14,
-};
+use tutti_ump::byte_stream;
+use tutti_ump::byte_stream::parse_exact;
+use tutti_ump::midi1;
+use tutti_ump::sysex7;
+
+use tutti_ump::channel_voice::{ControllerNumber, NoteNumber};
+use tutti_ump::system::System;
+use tutti_ump::{Address, Form, Message, MidiChannel, MidiGroup, U7, U14};
 
 /// A small, fast generator: the same stream for the same seed.
 struct Rng(u64);
@@ -36,9 +38,9 @@ impl Rng {
 #[test]
 fn the_state_is_small() {
     assert!(
-        size_of::<Midi1Parser>() <= 32,
+        size_of::<byte_stream::Parser>() <= 32,
         "{}",
-        size_of::<Midi1Parser>()
+        size_of::<byte_stream::Parser>()
     );
 }
 
@@ -51,7 +53,7 @@ fn every_three_byte_stream_is_survived() {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
-                    let mut parser = Midi1Parser::new(MidiGroup::MIN);
+                    let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
                     messages += parser.push_all(&[a, b, c]).count() as u64;
                 }
             }
@@ -66,7 +68,7 @@ fn every_three_byte_stream_is_survived() {
 #[test]
 fn seeded_random_bytes_are_survived() {
     let mut rng = Rng(0x1234_5678_9ABC_DEF1);
-    let mut parser = Midi1Parser::new(MidiGroup::MIN);
+    let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
     let mut block = vec![0u8; 1 << 20];
     let mut messages = 0u64;
     for _ in 0..16 {
@@ -102,7 +104,7 @@ fn shaped_byte(rng: &mut Rng) -> u8 {
 #[test]
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
-        let mut parser = Midi1Parser::new(MidiGroup::MIN);
+        let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
         assert_eq!(parser.push_all(&[0xF7, 1, 2]).count(), 0);
         assert_eq!(parser.push_all(&[0x90, 60]).count(), 0);
         assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
@@ -114,7 +116,7 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
 /// nothing, streams its packets out, and the next message is clean.
 #[test]
 fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
-    let mut parser = Midi1Parser::new(MidiGroup::MIN);
+    let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
     let mut packets = 0u32;
     assert_no_alloc(|| {
         assert_eq!(parser.push(0xF0), None);
@@ -158,25 +160,25 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
     };
     let note = NoteNumber::new(rng.byte(128)).unwrap();
     let voice = match rng.below(7) {
-        0 => Midi1ChannelVoice::NoteOff {
+        0 => midi1::ChannelVoice::NoteOff {
             note,
             velocity: u7(rng),
         },
-        1 => Midi1ChannelVoice::NoteOn {
+        1 => midi1::ChannelVoice::NoteOn {
             note,
             velocity: u7(rng),
         },
-        2 => Midi1ChannelVoice::PolyPressure {
+        2 => midi1::ChannelVoice::PolyPressure {
             note,
             pressure: u7(rng),
         },
-        3 => Midi1ChannelVoice::ControlChange {
+        3 => midi1::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(rng.byte(128)).unwrap(),
             value: u7(rng),
         },
-        4 => Midi1ChannelVoice::ProgramChange(u7(rng)),
-        5 => Midi1ChannelVoice::ChannelPressure(u7(rng)),
-        _ => Midi1ChannelVoice::PitchBend(
+        4 => midi1::ChannelVoice::ProgramChange(u7(rng)),
+        5 => midi1::ChannelVoice::ChannelPressure(u7(rng)),
+        _ => midi1::ChannelVoice::PitchBend(
             U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
         ),
     };
@@ -212,7 +214,7 @@ fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
 /// pushes it out: a seventh byte pushes the `Start`, then one more every six.
 fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
     let packet = |status, bytes: &[u8]| {
-        Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, bytes).unwrap())
+        Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, bytes).unwrap())
     };
     let payload: Vec<u8> = (0..len).map(|_| rng.byte(128)).collect();
     out.push((0xF0, None));
@@ -293,11 +295,13 @@ fn generated_streams_read_back_to_their_messages() {
             .filter(|m| matches!(m, Message::SysEx7(..)))
             .count() as u32;
 
-        let got: Vec<Message> = Midi1Parser::new(MidiGroup::MIN).push_all(&bytes).collect();
+        let got: Vec<Message> = byte_stream::Parser::new(MidiGroup::MIN)
+            .push_all(&bytes)
+            .collect();
         assert_eq!(got, want, "{bytes:02X?}");
 
         // The same stream cut into pieces reads the same.
-        let mut parser = Midi1Parser::new(MidiGroup::MIN);
+        let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
         let mut pieces = Vec::new();
         let mut rest = &bytes[..];
         while !rest.is_empty() {
@@ -312,12 +316,11 @@ fn generated_streams_read_back_to_their_messages() {
     assert!(sysex_packets > 10_000, "{sysex_packets}");
 }
 
-/// `Midi1ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
+/// `tutti_ump::midi1::ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
 /// Pressure take one data byte, the other channel voice statuses two, and
 /// nothing else has a count.
 #[test]
 fn a_channel_status_says_how_many_data_bytes_follow() {
-    use tutti_ump::Midi1ChannelVoice;
     for status in 0..=255u8 {
         let expected = match status {
             0x80..=0xBF | 0xE0..=0xEF => Some(2),
@@ -325,7 +328,7 @@ fn a_channel_status_says_how_many_data_bytes_follow() {
             _ => None,
         };
         assert_eq!(
-            Midi1ChannelVoice::data_len(status),
+            midi1::ChannelVoice::data_len(status),
             expected,
             "status {status:#04x}"
         );

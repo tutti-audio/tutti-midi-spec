@@ -3,7 +3,7 @@
 //! positions (Figures 70 to 72), and nothing else decodes as one.
 
 use core::num::NonZeroU8;
-use tutti_ump::flex::{BarAccents, Flex, Metronome, SetTempo, SetTimeSignature};
+use tutti_ump::flex::{BarAccents, Data, Metronome, SetTempo, SetTimeSignature};
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
@@ -12,7 +12,7 @@ fn head(group: u32, status: u32) -> u32 {
     0xD010_0000 | group << 24 | status
 }
 
-fn setup(flex: Flex) -> Ump {
+fn setup(flex: Data) -> Ump {
     Ump::from(Message::FlexData(MidiGroup::new(2).unwrap(), flex))
 }
 
@@ -21,12 +21,12 @@ fn setup(flex: Flex) -> Ump {
 /// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
 #[test]
 fn setup_messages_are_complete_and_group_addressed() {
-    let tempo = setup(Flex::SetTempo(SetTempo::new(0x0262_5A00)));
+    let tempo = setup(Data::SetTempo(SetTempo::new(0x0262_5A00)));
     assert_eq!(
         <[u32; 4]>::from(tempo),
         [head(2, 0x0000), 0x0262_5A00, 0, 0]
     );
-    let signature = setup(Flex::SetTimeSignature(SetTimeSignature {
+    let signature = setup(Data::SetTimeSignature(SetTimeSignature {
         numerator: 7,
         denominator: 3,
         thirty_seconds: 8,
@@ -35,7 +35,7 @@ fn setup_messages_are_complete_and_group_addressed() {
         <[u32; 4]>::from(signature),
         [head(2, 0x0001), 0x0703_0800, 0, 0]
     );
-    let metronome = setup(Flex::SetMetronome(Metronome {
+    let metronome = setup(Data::SetMetronome(Metronome {
         clocks_per_click: 24,
         accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
         subdivision_1: 2,
@@ -58,7 +58,7 @@ fn other_formats_and_addresses_are_not_setup_messages() {
             valid.decode(),
             Ok(Message::FlexData(
                 _,
-                Flex::SetTempo(_) | Flex::SetTimeSignature(_) | Flex::SetMetronome(_)
+                Data::SetTempo(_) | Data::SetTimeSignature(_) | Data::SetMetronome(_)
             ))
         ));
         for form in 1..=3u32 {
@@ -78,7 +78,7 @@ fn other_formats_and_addresses_are_not_setup_messages() {
                     bad.decode(),
                     Ok(Message::FlexData(
                         _,
-                        Flex::SetTempo(_) | Flex::SetTimeSignature(_) | Flex::SetMetronome(_)
+                        Data::SetTempo(_) | Data::SetTimeSignature(_) | Data::SetMetronome(_)
                     ))
                 ),
                 "{status:#x} address {address}"
@@ -102,7 +102,7 @@ fn part(n: u8) -> NonZeroU8 {
 fn the_bar_accents_are_the_parts_of_the_bar() {
     let word = |a: u8, b: u8, c: u8| [head(2, 0x0002), u32::from_be_bytes([24, a, b, c]), 0, 0];
     let accents = |a: u8, b: u8, c: u8| match Ump::masked(word(a, b, c)).decode() {
-        Ok(Message::FlexData(_, Flex::SetMetronome(m))) => {
+        Ok(Message::FlexData(_, Data::SetMetronome(m))) => {
             assert_eq!(m.clocks_per_click, 24);
             m.accents
         }
@@ -128,7 +128,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
             subdivision_2: 0,
         };
         assert_eq!(
-            setup(Flex::SetMetronome(metronome)).words()[1],
+            setup(Data::SetMetronome(metronome)).words()[1],
             u32::from_be_bytes([24, a, b, c])
         );
     }
@@ -140,7 +140,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         // The clocks and the subdivisions are still there, and the packet
         // re-encodes to the words it came from.
         let packet = Ump::masked([word(a, b, c)[0], word(a, b, c)[1], 0x0200_0000, 0]);
-        let Ok(message @ Message::FlexData(_, Flex::SetMetronome(m))) = packet.decode() else {
+        let Ok(message @ Message::FlexData(_, Data::SetMetronome(m))) = packet.decode() else {
             panic!("{a} {b} {c}")
         };
         assert_eq!((m.clocks_per_click, m.subdivision_1), (24, 2));

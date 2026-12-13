@@ -4,7 +4,9 @@
 //! a [`Requirement`]. [`MpeRouting`] is the zone's table of them, and [`MpeReach`] is which notes
 //! a message a receiver answers affects.
 
-use tutti_ump::{ControllerNumber, Midi2ChannelVoice, MidiChannel, Rpn, U7};
+use tutti_ump::channel_voice::{ControllerNumber, Rpn};
+use tutti_ump::midi2;
+use tutti_ump::{MidiChannel, U7};
 
 use crate::{ChannelResponse, ModeMessage, MpeExpression, MpeZoneSpan};
 
@@ -63,23 +65,23 @@ pub enum MpeMessage {
 impl MpeMessage {
     /// The row of the Table `voice` is.
     #[must_use]
-    pub fn of(voice: Midi2ChannelVoice) -> Self {
+    pub fn of(voice: midi2::ChannelVoice) -> Self {
         if let Some((expression, _)) = MpeExpression::read(voice) {
             return Self::Expression(expression);
         }
         match voice {
-            Midi2ChannelVoice::PitchBend(_) => Self::PitchBend,
-            Midi2ChannelVoice::Registered { controller, .. } => Self::of_registered(controller),
-            Midi2ChannelVoice::ControlChange { controller, .. } => {
+            midi2::ChannelVoice::PitchBend(_) => Self::PitchBend,
+            midi2::ChannelVoice::Registered { controller, .. } => Self::of_registered(controller),
+            midi2::ChannelVoice::ControlChange { controller, .. } => {
                 Self::of_control_change(controller)
             }
-            Midi2ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
-            Midi2ChannelVoice::NoteOn { .. } | Midi2ChannelVoice::NoteOff { .. } => Self::Note,
-            Midi2ChannelVoice::PolyPressure { .. } => Self::PolyKeyPressure,
-            Midi2ChannelVoice::RegisteredPerNote { .. }
-            | Midi2ChannelVoice::AssignablePerNote { .. }
-            | Midi2ChannelVoice::PerNotePitchBend { .. }
-            | Midi2ChannelVoice::PerNoteManagement { .. } => Self::PerNote,
+            midi2::ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
+            midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => Self::Note,
+            midi2::ChannelVoice::PolyPressure { .. } => Self::PolyKeyPressure,
+            midi2::ChannelVoice::RegisteredPerNote { .. }
+            | midi2::ChannelVoice::AssignablePerNote { .. }
+            | midi2::ChannelVoice::PerNotePitchBend { .. }
+            | midi2::ChannelVoice::PerNoteManagement { .. } => Self::PerNote,
             _ => Self::Other,
         }
     }
@@ -255,7 +257,7 @@ impl MpeRouting {
     /// What the Profile asks of a sender that transmits `voice` on `channel`, or `None` for a
     /// Channel outside the zone.
     #[must_use]
-    pub fn sending(&self, channel: MidiChannel, voice: Midi2ChannelVoice) -> Option<Requirement> {
+    pub fn sending(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Requirement> {
         self.role(channel)
             .map(|role| self.requirement(role, MpeDirection::Send, MpeMessage::of(voice)))
     }
@@ -264,7 +266,7 @@ impl MpeRouting {
     /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
     /// message one a receiver should not, shall not or need not answer ([`Requirement::answers`]).
     #[must_use]
-    pub fn receive(&self, channel: MidiChannel, voice: Midi2ChannelVoice) -> Option<MpeReach> {
+    pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<MpeReach> {
         let role = self.role(channel)?;
         self.requirement(role, MpeDirection::Receive, MpeMessage::of(voice))
             .answers()

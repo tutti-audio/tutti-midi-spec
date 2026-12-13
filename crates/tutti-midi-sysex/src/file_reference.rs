@@ -24,7 +24,8 @@
 //! [`Universal::FileReference`](crate::Universal::FileReference).
 
 use bytemuck::cast_slice;
-use tutti_ump::{NoteNumber, U7, U14};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{U7, U14};
 
 use crate::bits::{Bits, count_byte};
 use crate::cursor::{Cursor, run};

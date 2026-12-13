@@ -9,15 +9,15 @@ use crate::common::{self, metrical, sequences, timeline};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
+use tutti_ump::midi1;
 
 use tutti_midi_file::{
     Meta, MidiFile, OutOfOrderError, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind,
     Tick, Timebase, TimelineDrop, Track, TracksError,
 };
-use tutti_ump::{
-    Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7,
-    Ump,
-};
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::utility::TicksPerQuarterNote;
+use tutti_ump::{Form, Message, MidiChannel, MidiGroup, U7, Ump};
 use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;
@@ -29,7 +29,7 @@ fn on(tick: u64, key: u8) -> (Tick, SmfEvent) {
         Tick::new(tick),
         SmfEvent::Channel {
             channel: MidiChannel::MIN,
-            message: Midi1ChannelVoice::note_on(
+            message: midi1::ChannelVoice::note_on(
                 NoteNumber::new(key).unwrap(),
                 U7::new(100).unwrap(),
             ),
@@ -104,12 +104,12 @@ fn a_note_is_an_on_at_its_start_and_an_off_at_its_end() {
     assert_eq!((*t0, *t1), (Tick::new(100), Tick::new(150)));
     assert!(matches!(
         e0,
-        SmfEvent::Channel { channel, message: Midi1ChannelVoice::NoteOn { note, velocity } }
+        SmfEvent::Channel { channel, message: midi1::ChannelVoice::NoteOn { note, velocity } }
             if *channel == ch && note.get() == 60 && velocity.get() == 90
     ));
     assert!(matches!(
         e1,
-        SmfEvent::Channel { channel, message: Midi1ChannelVoice::NoteOff { note, .. } }
+        SmfEvent::Channel { channel, message: midi1::ChannelVoice::NoteOff { note, .. } }
             if *channel == ch && note.get() == 60
     ));
     assert_eq!(track.end(), Tick::new(150));
@@ -198,7 +198,7 @@ fn push_refuses_an_event_before_the_last() {
             Tick::new(10),
             SmfEvent::Channel {
                 channel: MidiChannel::MIN,
-                message: Midi1ChannelVoice::note_on(
+                message: midi1::ChannelVoice::note_on(
                     NoteNumber::new(60).unwrap(),
                     U7::new(1).unwrap(),
                 ),

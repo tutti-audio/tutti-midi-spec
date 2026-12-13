@@ -21,7 +21,7 @@ fn tempo_changes_on_ticks_that_share_a_beat_are_not_a_tempo_map() {
     use super::tempo_map_of;
     use crate::Tick;
     use tutti_tempo::TempoError;
-    use tutti_ump::TicksPerQuarterNote;
+    use tutti_ump::utility::TicksPerQuarterNote;
     use tutti_units::Bpm;
 
     let tpq = TicksPerQuarterNote::new(1).unwrap();

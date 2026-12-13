@@ -1,19 +1,18 @@
-//! `SysEx7Packets` (`SysEx7Message::packets` and `checked`): one payload as SysEx7 packets
-//! (M2-104 section 7.7), and `SysEx7Packet::bytes`.
+//! `tutti_ump::sysex7::Packets` (`tutti_ump::sysex7::Message::packets` and `checked`): one payload as SysEx7 packets
+//! (M2-104 section 7.7), and `tutti_ump::sysex7::Packet::bytes`.
 
 use crate::common::payload;
-use tutti_ump::sysex::{
-    SysEx7Assembler, SysEx7Error, SysEx7Message, SysEx7Packet, SysEx7Packets, SysEx7Part,
-    SysEx7Payload, SysEx8Packet, SysEx8StreamId,
-};
+use tutti_ump::sysex7;
+use tutti_ump::sysex7::SysEx7Part;
+use tutti_ump::sysex8;
 use tutti_ump::{Form, Message, MidiGroup, Step, U7, Ump};
 use tutti_units::Losses;
 
-/// The packets of a payload of 7-bit values, checked through `SysEx7Payload::try_from`.
-fn sysex7_packets(group: MidiGroup, payload: &[u8]) -> SysEx7Packets<'_> {
-    SysEx7Packets::from_payload(
+/// The packets of a payload of 7-bit values, checked through `tutti_ump::sysex7::Payload::try_from`.
+fn sysex7_packets(group: MidiGroup, payload: &[u8]) -> sysex7::Packets<'_> {
+    sysex7::Packets::from_payload(
         group,
-        SysEx7Payload::try_from(payload).expect("7-bit bytes"),
+        sysex7::Payload::try_from(payload).expect("7-bit bytes"),
     )
 }
 
@@ -144,7 +143,7 @@ fn the_group_is_on_every_packet() {
 }
 
 /// The writer's packets assemble back into the framed message, for every
-/// length, through `SysEx7Message::packets`.
+/// length, through `tutti_ump::sysex7::Message::packets`.
 #[test]
 fn the_assembler_gives_back_the_message() {
     for len in 0..=40 {
@@ -152,10 +151,10 @@ fn the_assembler_gives_back_the_message() {
         let mut framed = vec![0xF0];
         framed.extend(raw(&p));
         framed.push(0xF7);
-        let message = SysEx7Message::try_from(&framed[..]).unwrap();
+        let message = sysex7::Message::try_from(&framed[..]).unwrap();
         let group = MidiGroup::new(3).unwrap();
 
-        let mut asm = SysEx7Assembler::new(vec![0u8; 128], 64, 1).unwrap();
+        let mut asm = sysex7::Assembler::new(vec![0u8; 128], 64, 1).unwrap();
         let mut out = None;
         for ump in message.packets(group) {
             if let Step::Complete(done) = asm.push(ump) {
@@ -174,7 +173,7 @@ fn the_assembler_gives_back_the_message() {
 fn a_sysex7_packet_holds_exactly_the_bytes_it_was_made_from() {
     for len in 0..=6 {
         let given = raw(&payload(len));
-        let packet = SysEx7Packet::new(Complete, &given).unwrap();
+        let packet = sysex7::Packet::new(Complete, &given).unwrap();
         assert_eq!(packet.bytes(), given);
     }
 }
@@ -183,10 +182,10 @@ fn a_sysex7_packet_holds_exactly_the_bytes_it_was_made_from() {
 /// and every byte value.
 #[test]
 fn a_sysex_packet_refuses_more_than_its_capacity() {
-    assert!(SysEx7Packet::new(Complete, &[0; 7]).is_err());
-    assert!(SysEx7Packet::new(Complete, &[0x80]).is_err());
-    assert!(SysEx8Packet::new(Complete, SysEx8StreamId::new(0), &[0xFF; 14]).is_err());
-    let full = SysEx8Packet::new(Complete, SysEx8StreamId::new(0), &[0xFF; 13]).unwrap();
+    assert!(sysex7::Packet::new(Complete, &[0; 7]).is_err());
+    assert!(sysex7::Packet::new(Complete, &[0x80]).is_err());
+    assert!(sysex8::Packet::new(Complete, sysex8::StreamId::new(0), &[0xFF; 14]).is_err());
+    let full = sysex8::Packet::new(Complete, sysex8::StreamId::new(0), &[0xFF; 13]).unwrap();
     assert_eq!(full.bytes(), [0xFF; 13]);
 }
 
@@ -208,36 +207,36 @@ fn a_single_packet_is_the_spec_words() {
     assert_eq!(words(15, &[1, 2, 3, 4, 5, 6]), [0x3F06_0102, 0x0304_0506]);
 }
 
-/// `SysEx7Payload` refuses a byte of 128 or more instead of masking it, naming its
+/// `tutti_ump::sysex7::Payload` refuses a byte of 128 or more instead of masking it, naming its
 /// index, and accepts every 7-bit payload (M2-104 section 7.7).
 #[test]
 fn a_high_bit_is_refused_not_masked() {
     assert_eq!(
-        SysEx7Payload::try_from(&[1, 0x80, 2][..]),
-        Err(SysEx7Error::NotSevenBit { index: 1 })
+        sysex7::Payload::try_from(&[1, 0x80, 2][..]),
+        Err(sysex7::Error::NotSevenBit { index: 1 })
     );
     assert_eq!(
-        SysEx7Payload::try_from(&[0xF7][..]),
-        Err(SysEx7Error::NotSevenBit { index: 0 })
+        sysex7::Payload::try_from(&[0xF7][..]),
+        Err(sysex7::Error::NotSevenBit { index: 0 })
     );
-    assert!(SysEx7Payload::try_from(&[0x7F][..]).is_ok());
-    assert!(SysEx7Payload::try_from(&[][..]).is_ok());
+    assert!(sysex7::Payload::try_from(&[0x7F][..]).is_ok());
+    assert!(sysex7::Payload::try_from(&[][..]).is_ok());
     for len in 0..=20 {
-        assert!(SysEx7Payload::try_from(&raw(&payload(len))[..]).is_ok());
+        assert!(sysex7::Payload::try_from(&raw(&payload(len))[..]).is_ok());
     }
 }
 
-/// `SysEx7Payload::of` keeps a 7-bit literal as it is.
+/// `tutti_ump::sysex7::Payload::of` keeps a 7-bit literal as it is.
 #[test]
 fn of_keeps_a_seven_bit_literal() {
-    assert_eq!(SysEx7Payload::of(&[1, 0x7F]).bytes(), [1, 0x7F]);
+    assert_eq!(sysex7::Payload::of(&[1, 0x7F]).bytes(), [1, 0x7F]);
 }
 
-/// `SysEx7Payload::of` panics on a byte of 128 or more.
+/// `tutti_ump::sysex7::Payload::of` panics on a byte of 128 or more.
 #[test]
 #[should_panic(expected = "below 128")]
 fn of_panics_on_a_high_bit() {
-    let _ = SysEx7Payload::of(&[1, 0x80]);
+    let _ = sysex7::Payload::of(&[1, 0x80]);
 }
 
 /// Section 7.7, `# of bytes`: the bytes after the valid ones are zero, and a
@@ -271,7 +270,7 @@ fn unused_bytes_of_a_packet_are_zero() {
 /// One part of a message as its packets' status and bytes.
 fn part_packets(data: &[u8], part: SysEx7Part) -> Vec<(Form, Vec<u8>)> {
     let data: Vec<U7> = data.iter().map(|&b| U7::new(b).expect("7-bit")).collect();
-    SysEx7Packets::part(MidiGroup::new(0).unwrap(), &data, part)
+    sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, part)
         .map(|ump| {
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
                 panic!("not a SysEx7 packet");
@@ -348,15 +347,15 @@ fn an_empty_part_is_one_packet_of_no_bytes() {
 #[test]
 fn a_part_reports_its_packet_count() {
     let data: Vec<U7> = (0..13).map(|raw| U7::new(raw).unwrap()).collect();
-    let mut it = SysEx7Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::Middle);
+    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::Middle);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);
-    let mut it = SysEx7Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::First);
+    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::First);
     assert_eq!(it.len(), 3);
     it.by_ref().for_each(drop);
     assert_eq!(it.len(), 0);
-    let mut it = SysEx7Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::Only);
+    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, SysEx7Part::Only);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);
@@ -401,18 +400,16 @@ fn a_twelve_byte_part_is_two_full_packets() {
 /// The refusal of a packet names its cause, not only that there is one.
 #[test]
 fn a_refused_sysex_packet_names_its_cause() {
-    use tutti_ump::sysex::{SysEx7PacketError, SysEx8PacketTooLong};
-
     assert_eq!(
-        SysEx7Packet::new(Complete, &[0; 7]),
-        Err(SysEx7PacketError::TooLong)
+        sysex7::Packet::new(Complete, &[0; 7]),
+        Err(sysex7::PacketError::TooLong)
     );
     assert_eq!(
-        SysEx7Packet::new(Complete, &[0x80]),
-        Err(SysEx7PacketError::NotSevenBit)
+        sysex7::Packet::new(Complete, &[0x80]),
+        Err(sysex7::PacketError::NotSevenBit)
     );
     assert_eq!(
-        SysEx8Packet::new(Complete, SysEx8StreamId::new(0), &[0; 14]),
-        Err(SysEx8PacketTooLong)
+        sysex8::Packet::new(Complete, sysex8::StreamId::new(0), &[0; 14]),
+        Err(sysex8::PacketTooLong)
     );
 }

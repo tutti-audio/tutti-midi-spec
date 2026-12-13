@@ -1,4 +1,6 @@
-use tutti_ump::{ControlValue, ControllerNumber, Midi2ChannelVoice};
+use tutti_ump::channel_voice;
+use tutti_ump::channel_voice::{ControlValue, ControllerNumber};
+use tutti_ump::midi2;
 
 use super::*;
 
@@ -15,13 +17,13 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
     );
     assert_eq!(ModeMessage::of_controller(ControllerNumber::VOLUME), None);
     let message =
-        Midi2ChannelVoice::control_change(ControllerNumber::ALL_NOTES_OFF, ControlValue::MIN);
+        midi2::ChannelVoice::control_change(ControllerNumber::ALL_NOTES_OFF, ControlValue::MIN);
     assert_eq!(
         ModeMessage::of_voice(message),
         Some(ModeMessage::AllNotesOff)
     );
     assert_eq!(
-        ModeMessage::of_voice(Midi2ChannelVoice::ChannelPressure(ControlValue::MIN)),
+        ModeMessage::of_voice(midi2::ChannelVoice::ChannelPressure(ControlValue::MIN)),
         None
     );
 }
@@ -34,14 +36,17 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
 fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression() {
     assert!(ProfileReset::applies(ControlValue::new(0)));
     assert!(!ProfileReset::applies(ControlValue::new(1)));
-    assert_eq!(tutti_ump::ResetAllControllers::CHANNEL_PRESSURE.get(), 0);
     assert_eq!(
-        tutti_ump::ResetAllControllers::PITCH_BEND.get(),
+        channel_voice::ResetAllControllers::CHANNEL_PRESSURE.get(),
+        0
+    );
+    assert_eq!(
+        channel_voice::ResetAllControllers::PITCH_BEND.get(),
         0x8000_0000
     );
     let kept: Vec<u8> = (0..=127)
         .filter(|&n| {
-            let voice = Midi2ChannelVoice::control_change(
+            let voice = midi2::ChannelVoice::control_change(
                 ControllerNumber::new(n).unwrap(),
                 ControlValue::MAX,
             );
@@ -49,12 +54,12 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         })
         .collect();
     assert_eq!(kept, [0, 7, 10, 11, 32]);
-    let program = Midi2ChannelVoice::ProgramChange {
+    let program = midi2::ChannelVoice::ProgramChange {
         program: tutti_ump::U7::MIN,
         bank: None,
     };
     assert!(ProfileReset::keeps(program));
-    assert!(!ProfileReset::keeps(Midi2ChannelVoice::ChannelPressure(
+    assert!(!ProfileReset::keeps(midi2::ChannelVoice::ChannelPressure(
         ControlValue::MAX
     )));
 }
