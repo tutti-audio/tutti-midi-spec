@@ -4,6 +4,7 @@ use super::{PeState, RestoreError, StateId, UnixSeconds};
 use tutti_ump::stream::DeviceIdentity;
 
 use crate::data::PeData;
+#[cfg(feature = "serde")]
 use crate::fields::PeDataError;
 use crate::kind::StandardResource;
 use crate::request::{ResourceSet, ResourceTarget};
