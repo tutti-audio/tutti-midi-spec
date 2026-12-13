@@ -2,15 +2,17 @@
 //! correction, the retransmit buffer, reordering and the idle declaration.
 
 use std::collections::VecDeque;
+use std::num::NonZeroU16;
 use std::time::Duration;
 use web_time::Instant;
 
 use tutti_ump::Ump;
+use tutti_units::Losses;
 
 use crate::config::TIMER_MAX;
 use crate::{
-    Command, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SequenceNumber,
-    SessionConfig, UmpData,
+    Command, RetransmitCount, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest,
+    SequenceNumber, SessionConfig, UmpData,
 };
 
 /// How far ahead of the expected number a command may be and still wait for
@@ -21,10 +23,26 @@ const REORDER_WINDOW: i16 = 256;
 const IDLE_INTERVAL_STOP: Duration = Duration::from_secs(2);
 
 /// A run of UMP Data Commands that never arrived and will not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Loss {
     pub(crate) first: SequenceNumber,
-    pub(crate) count: u16,
+    /// The commands in the run, [lost](Losses::lost).
+    pub(crate) count: Losses,
+}
+
+/// What the link hands up from a received command or a timeout: the UMPs it
+/// delivers in order and the runs of commands it gives up.
+#[derive(Debug, Default)]
+pub(crate) struct Received {
+    pub(crate) delivered: Vec<Ump>,
+    pub(crate) lost: Vec<Loss>,
+}
+
+impl Received {
+    /// The commands the runs give up.
+    pub(crate) fn dropped(&self) -> Losses {
+        self.lost.iter().map(|run| run.count).sum()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,7 +119,7 @@ impl Link {
 
     /// The commands a new one is sent behind: the last FEC repeat count sent, in
     /// the order sent.
-    fn fec_prefix(&self, cfg: &SessionConfig, out: &mut Vec<Command>) {
+    fn fec_prefix(&self, cfg: &SessionConfig, out: &mut impl Extend<Command>) {
         let skip = self
             .history
             .len()
@@ -122,7 +140,7 @@ impl Link {
         now: Instant,
         cfg: &SessionConfig,
         packets: &[Ump],
-        out: &mut Vec<Command>,
+        out: &mut impl Extend<Command>,
     ) {
         let commands = UmpData::chunks(self.next_sequence, packets.iter().copied());
         if commands.is_empty() {
@@ -131,7 +149,7 @@ impl Link {
         self.fec_prefix(cfg, out);
         for command in commands {
             self.next_sequence = command.sequence().next();
-            out.push(Command::UmpData(command.clone()));
+            out.extend([Command::UmpData(command.clone())]);
             self.remember(cfg, command);
         }
         self.idle = Idle::Quiet {
@@ -149,7 +167,12 @@ impl Link {
     }
 
     /// Sends the Zero Length command that is due.
-    pub(crate) fn on_idle(&mut self, now: Instant, cfg: &SessionConfig, out: &mut Vec<Command>) {
+    pub(crate) fn on_idle(
+        &mut self,
+        now: Instant,
+        cfg: &SessionConfig,
+        out: &mut impl Extend<Command>,
+    ) {
         let Idle::Quiet {
             next,
             interval,
@@ -164,7 +187,7 @@ impl Link {
         self.fec_prefix(cfg, out);
         let command = UmpData::idle(self.next_sequence);
         self.next_sequence = self.next_sequence.next();
-        out.push(Command::UmpData(command.clone()));
+        out.extend([Command::UmpData(command.clone())]);
         self.remember(cfg, command);
         self.idle = if fec_left > 0 {
             Idle::Quiet {
@@ -185,12 +208,12 @@ impl Link {
 
     /// Answers a Retransmit Request from the commands kept: all of those asked
     /// for, or one Retransmit Error when the first is not kept.
-    pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut Vec<Command>) {
+    pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut impl Extend<Command>) {
         let Some(oldest) = self.history.front().map(UmpData::sequence) else {
-            out.push(Command::RetransmitError(RetransmitRefusal {
+            out.extend([Command::RetransmitError(RetransmitRefusal {
                 reason: RetransmitErrorReason::BufferMiss.into(),
                 first: self.next_sequence,
-            }));
+            })]);
             return;
         };
         let offset = request.first.distance_from(oldest);
@@ -198,16 +221,15 @@ impl Link {
             .ok()
             .filter(|&n| n < self.history.len())
         else {
-            out.push(Command::RetransmitError(RetransmitRefusal {
+            out.extend([Command::RetransmitError(RetransmitRefusal {
                 reason: RetransmitErrorReason::BufferMiss.into(),
                 first: oldest,
-            }));
+            })]);
             return;
         };
-        let take = if request.count == 0 {
-            usize::MAX
-        } else {
-            usize::from(request.count)
+        let take = match request.count {
+            RetransmitCount::All => usize::MAX,
+            RetransmitCount::Commands(n) => usize::from(n.get()),
         };
         out.extend(
             self.history
@@ -222,47 +244,42 @@ impl Link {
     /// Takes a received UMP Data Command: delivers it and any it unblocks in
     /// order, holds it when numbers are missing before it, drops it when it
     /// repeats one delivered.
-    pub(crate) fn receive(
-        &mut self,
-        now: Instant,
-        cfg: &SessionConfig,
-        data: UmpData,
-        delivered: &mut Vec<Ump>,
-        lost: &mut Vec<Loss>,
-    ) {
+    pub(crate) fn receive(&mut self, now: Instant, cfg: &SessionConfig, data: UmpData) -> Received {
+        let mut received = Received::default();
         let ahead = data.sequence().distance_from(self.expected);
         if ahead < 0 {
-            return;
+            return received;
         }
         if ahead > 0 {
             if self.held.iter().any(|h| h.sequence() == data.sequence()) {
-                return;
+                return received;
             }
             if ahead > REORDER_WINDOW {
-                self.skip_to(data.sequence(), delivered, lost);
+                self.skip_to(data.sequence(), &mut received);
             } else {
                 self.held.push(data);
                 self.gap.get_or_insert(Gap {
                     requests: 0,
                     next_request: now + cfg.reorder_wait.get(),
                 });
-                return;
+                return received;
             }
         }
-        self.accept(&data, delivered);
-        self.drain(delivered);
+        self.accept(&data, &mut received);
+        self.drain(&mut received);
+        received
     }
 
-    fn accept(&mut self, data: &UmpData, delivered: &mut Vec<Ump>) {
+    fn accept(&mut self, data: &UmpData, received: &mut Received) {
         self.expected = data.sequence().next();
-        delivered.extend(data.packets().iter().copied());
+        received.delivered.extend(data.packets().iter().copied());
     }
 
     /// Delivers the held commands that follow `expected` without a gap.
-    fn drain(&mut self, delivered: &mut Vec<Ump>) {
+    fn drain(&mut self, received: &mut Received) {
         while let Some(at) = self.held.iter().position(|h| h.sequence() == self.expected) {
             let data = self.held.swap_remove(at);
-            self.accept(&data, delivered);
+            self.accept(&data, received);
         }
         if self.held.is_empty() {
             self.gap = None;
@@ -278,21 +295,21 @@ impl Link {
     }
 
     /// Gives up the numbers from `expected` up to `target`.
-    fn skip_to(&mut self, target: SequenceNumber, delivered: &mut Vec<Ump>, lost: &mut Vec<Loss>) {
+    fn skip_to(&mut self, target: SequenceNumber, received: &mut Received) {
         let count = target.distance_from(self.expected);
         if let Ok(count) = u16::try_from(count)
             && count > 0
         {
-            lost.push(Loss {
+            received.lost.push(Loss {
                 first: self.expected,
-                count,
+                count: Losses::lost(u64::from(count)),
             });
             self.expected = target;
         }
         let expected = self.expected;
         self.held
             .retain(|h| h.sequence().distance_from(expected) >= 0);
-        self.drain(delivered);
+        self.drain(received);
     }
 
     pub(crate) fn rx_deadline(&self) -> Option<Instant> {
@@ -305,24 +322,25 @@ impl Link {
         &mut self,
         now: Instant,
         cfg: &SessionConfig,
-        out: &mut Vec<Command>,
-        delivered: &mut Vec<Ump>,
-        lost: &mut Vec<Loss>,
-    ) {
-        let Some(gap) = self.gap else { return };
+        out: &mut impl Extend<Command>,
+    ) -> Received {
+        let mut received = Received::default();
+        let Some(gap) = self.gap else {
+            return received;
+        };
         if now < gap.next_request {
-            return;
+            return received;
         }
         let Some(nearest) = self.nearest_held() else {
             self.gap = None;
-            return;
+            return received;
         };
         if self.peer_retransmit == PeerRetransmit::Presumed && gap.requests < cfg.requests.limit() {
             let missing = u16::try_from(nearest.distance_from(self.expected)).unwrap_or(u16::MAX);
-            out.push(Command::RetransmitRequest(RetransmitRequest {
+            out.extend([Command::RetransmitRequest(RetransmitRequest {
                 first: self.expected,
-                count: missing,
-            }));
+                count: NonZeroU16::new(missing).into(),
+            })]);
             let requests = gap.requests + 1;
             let wait = cfg
                 .reorder_wait
@@ -334,20 +352,17 @@ impl Link {
                 next_request: now + wait,
             });
         } else {
-            self.skip_to(nearest, delivered, lost);
+            self.skip_to(nearest, &mut received);
         }
+        received
     }
 
     /// The peer cannot retransmit the numbers from `expected` to
     /// `error.first`: they are lost.
-    pub(crate) fn on_retransmit_error(
-        &mut self,
-        error: RetransmitRefusal,
-        delivered: &mut Vec<Ump>,
-        lost: &mut Vec<Loss>,
-    ) {
+    pub(crate) fn on_retransmit_error(&mut self, error: RetransmitRefusal) -> Received {
+        let mut received = Received::default();
         let Some(nearest) = self.nearest_held() else {
-            return;
+            return received;
         };
         let target = if error.first.distance_from(self.expected) > 0
             && error.first.distance_from(nearest) < 0
@@ -356,7 +371,8 @@ impl Link {
         } else {
             nearest
         };
-        self.skip_to(target, delivered, lost);
+        self.skip_to(target, &mut received);
+        received
     }
 
     /// The peer answered a Retransmit Request with a NAK for an unsupported

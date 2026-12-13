@@ -11,13 +11,14 @@ mod host;
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
+use std::num::NonZeroUsize;
 use web_time::Instant;
 
 use tutti_ump::Ump;
 use tutti_units::Losses;
 
 use crate::CommandCode;
-use crate::link::{Link, Loss};
+use crate::link::{Link, Received};
 use crate::{
     AuthChallenge, AuthFailure, Bye, ByeReason, Command, Digest, EndedBy, EndpointIdentity, Event,
     Header, Invitation, Nak, NakReason, PingId, Retransmit, RetransmitRefusal, RetransmitRequest,
@@ -419,16 +420,19 @@ impl<R: Role> Core<R> {
         }
     }
 
-    fn report(&mut self, delivered: Vec<Ump>, lost: Vec<Loss>) {
+    /// Reports what the link handed up: the runs it gave up, then the UMPs.
+    fn report(&mut self, received: Received) {
         let peer = self.peer;
+        self.losses += received.dropped();
         self.events
-            .extend(lost.into_iter().map(|l| Event::DataLost {
+            .extend(received.lost.into_iter().map(|run| Event::DataLost {
                 peer,
-                first: l.first,
-                count: l.count,
+                first: run.first,
+                count: run.count,
             }));
         self.events.extend(
-            delivered
+            received
+                .delivered
                 .into_iter()
                 .map(|packet| Event::Ump { peer, packet }),
         );
@@ -445,11 +449,8 @@ impl<R: Role> Core<R> {
     fn on_ump_data(&mut self, now: Instant, data: UmpData) {
         match self.phase {
             Phase::Established => {
-                let mut delivered = Vec::new();
-                let mut lost = Vec::new();
-                self.link
-                    .receive(now, &self.cfg, data, &mut delivered, &mut lost);
-                self.report(delivered, lost);
+                let received = self.link.receive(now, &self.cfg, data);
+                self.report(received);
             }
             Phase::Resetting(_) => {}
             _ => self.not_established(now),
@@ -472,11 +473,8 @@ impl<R: Role> Core<R> {
     fn on_retransmit_error(&mut self, now: Instant, error: RetransmitRefusal) {
         match self.phase {
             Phase::Established => {
-                let mut delivered = Vec::new();
-                let mut lost = Vec::new();
-                self.link
-                    .on_retransmit_error(error, &mut delivered, &mut lost);
-                self.report(delivered, lost);
+                let received = self.link.on_retransmit_error(error);
+                self.report(received);
             }
             Phase::Resetting(_) => {}
             _ => self.not_established(now),
@@ -507,7 +505,7 @@ impl<R: Role> Core<R> {
     }
 
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
-        self.count_cut_text(nak.text_cut);
+        self.count_cut_text(nak.text.cut());
         if nak.reason == Field::Value(NakReason::NotSupported)
             && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
@@ -522,14 +520,14 @@ impl<R: Role> Core<R> {
     }
 
     /// Counts a command whose advisory text a peer sent partly unreadable.
-    fn count_cut_text(&mut self, cut: usize) {
-        if cut > 0 {
+    fn count_cut_text(&mut self, cut: Option<NonZeroUsize>) {
+        if cut.is_some() {
             self.losses += Losses::lost(1);
         }
     }
 
     fn on_bye(&mut self, bye: &Bye) {
-        self.count_cut_text(bye.text_cut);
+        self.count_cut_text(bye.text.cut());
         // Every Bye is answered, repeated ones and ones from a peer that is
         // in no Session with this endpoint included.
         self.out.push(Command::ByeReply);
@@ -572,10 +570,7 @@ impl<R: Role> Core<R> {
             self.out.push(Command::Ping(id));
         }
         self.link.on_idle(now, &cfg, &mut self.out);
-        let mut delivered = Vec::new();
-        let mut lost = Vec::new();
-        self.link
-            .on_rx_timeout(now, &cfg, &mut self.out, &mut delivered, &mut lost);
-        self.report(delivered, lost);
+        let received = self.link.on_rx_timeout(now, &cfg, &mut self.out);
+        self.report(received);
     }
 }

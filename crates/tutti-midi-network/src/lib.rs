@@ -87,7 +87,7 @@ mod ump_data;
 
 pub use auth::{Digest, Nonce, NonceSource, NonceUnavailable};
 pub use command::{
-    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId,
+    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitCount,
     RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
 pub use config::{Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
@@ -105,5 +105,5 @@ pub use identity::EndpointIdentity;
 pub use policy::{Admission, Credentials};
 pub use reason::{AuthState, ByeReason, NakReason, RetransmitErrorReason, UserAuthState};
 pub use sequence::SequenceNumber;
-pub use text::{ByeText, NakText, Username};
+pub use text::{AdvisoryText, ByeText, NakText, Username};
 pub use ump_data::{MAX_UMP_DATA_WORDS, UmpData, UmpDataError};

@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 
 use tutti_ump::{Field, Ump};
+use tutti_units::Losses;
 
 use crate::{ByeReason, EndpointIdentity, Header, NakReason, NonceUnavailable, SequenceNumber};
 
@@ -75,8 +76,8 @@ pub enum Event {
         peer: SocketAddr,
         /// The first sequence number that was lost.
         first: SequenceNumber,
-        /// How many consecutive numbers.
-        count: u16,
+        /// How many consecutive numbers, [lost](Losses::lost).
+        count: Losses,
     },
     /// Both ends reset the sequence numbers and flushed their buffers; the
     /// application may release notes that were left sounding.

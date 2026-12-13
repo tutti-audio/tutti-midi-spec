@@ -1,6 +1,8 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
+use std::num::NonZeroU16;
+
 use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
 
 use tutti_ump::{BoundedText, BoundedTextError, Field, Reserved};
@@ -12,9 +14,9 @@ const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
 use crate::header::data_of;
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
-    AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header, NakReason,
-    NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError, UserAuthState,
-    Username,
+    AdvisoryText, AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header,
+    NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError,
+    UserAuthState, Username,
 };
 
 /// The authentication methods a Client can answer (M2-124 Table 11): a set of
@@ -125,9 +127,35 @@ impl PingId {
 pub struct RetransmitRequest {
     /// The first UMP Data Command asked for.
     pub first: SequenceNumber,
-    /// How many commands are asked for; `0` asks for every one sent since
-    /// `first`.
-    pub count: u16,
+    /// How many commands are asked for.
+    pub count: RetransmitCount,
+}
+
+/// How many UMP Data Commands a Retransmit Request asks for (M2-124 Table 30):
+/// the wire says `0x0000` for every one sent since the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RetransmitCount {
+    /// Every command still held, from the first one asked for.
+    All,
+    /// This many commands, from the first one asked for.
+    Commands(NonZeroU16),
+}
+
+impl RetransmitCount {
+    /// The count the wire carries: `0` for [`All`](Self::All).
+    pub(crate) const fn wire(self) -> u16 {
+        match self {
+            Self::All => 0,
+            Self::Commands(n) => n.get(),
+        }
+    }
+}
+
+impl From<Option<NonZeroU16>> for RetransmitCount {
+    /// `None` asks for every command.
+    fn from(count: Option<NonZeroU16>) -> Self {
+        count.map_or(Self::All, Self::Commands)
+    }
 }
 
 /// A Retransmit Error (M2-124 section 7.2.4): the sender cannot resend what
@@ -153,10 +181,6 @@ pub struct Nak {
     /// read up to the last whole character before the bad byte, and the NAK is
     /// still read.
     pub text: NakText,
-    /// How many bytes of the text a peer sent were not read (0 for a NAK built
-    /// here, and for text that is whole). A receiver counts a NAK whose text
-    /// was cut as [lost](tutti_units::Losses::lost).
-    pub text_cut: usize,
 }
 
 /// A Bye (M2-124 section 6.16): the sender ends the Session, or an Invitation
@@ -169,10 +193,6 @@ pub struct Bye {
     /// read up to the last whole character before the bad byte, and the Bye
     /// still ends the Session.
     pub text: ByeText,
-    /// How many bytes of the text a peer sent were not read (0 for a Bye built
-    /// here, and for text that is whole). A receiver counts a Bye whose text
-    /// was cut as [lost](tutti_units::Losses::lost).
-    pub text_cut: usize,
 }
 
 impl Nak {
@@ -183,7 +203,6 @@ impl Nak {
             reason: Field::Value(reason),
             refused,
             text: NakText::default(),
-            text_cut: 0,
         }
     }
 }
@@ -195,7 +214,6 @@ impl Bye {
         Self {
             reason: Field::Value(reason),
             text: ByeText::default(),
-            text_cut: 0,
         }
     }
 }
@@ -358,13 +376,13 @@ fn read_identity(
 /// over-long one cannot occur (the field is the payload, which `MAX` covers).
 /// Constructors of the text types stay strict; only this wire reader is lenient.
 /// The bytes after the cut are counted, so a receiver knows the text is partial.
-fn read_advisory_text<const MAX: usize>(words: &[u32]) -> (BoundedText<0, MAX>, usize) {
+fn read_advisory_text<const MAX: usize>(words: &[u32]) -> AdvisoryText<MAX> {
     let field = text_bytes(words);
     let valid = match std::str::from_utf8(&field) {
         Ok(text) => text,
         Err(e) => std::str::from_utf8(&field[..e.valid_up_to()]).unwrap_or_default(),
     };
-    (
+    AdvisoryText::read(
         BoundedText::new(valid).unwrap_or_default(),
         field.len() - valid.len(),
     )
@@ -471,7 +489,7 @@ impl Command {
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
             Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
-            Self::RetransmitRequest(req) => out.extend([u32::from(req.count) << 16]),
+            Self::RetransmitRequest(req) => out.extend([u32::from(req.count.wire()) << 16]),
             Self::RetransmitError(err) => out.extend([u32::from(err.first.get()) << 16]),
             Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}
             Self::Nak(nak) => {
@@ -561,7 +579,7 @@ impl Command {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitRequest(RetransmitRequest {
                     first: SequenceNumber::new(header.data()),
-                    count: (word >> 16) as u16,
+                    count: NonZeroU16::new((word >> 16) as u16).into(),
                 }))
             }
             CommandCode::RetransmitError => {
@@ -575,20 +593,18 @@ impl Command {
             CommandCode::SessionResetReply => Ok(Self::SessionResetReply),
             CommandCode::Nak => {
                 let (refused, text) = payload.split_first().ok_or_else(bad_length)?;
-                let (text, text_cut) = read_advisory_text(text);
+                let text = read_advisory_text(text);
                 Ok(Self::Nak(Box::new(Nak {
                     reason: Field::from_raw(header.data1()),
                     refused: Header::from_word(*refused),
                     text,
-                    text_cut,
                 })))
             }
             CommandCode::Bye => {
-                let (text, text_cut) = read_advisory_text(payload);
+                let text = read_advisory_text(payload);
                 Ok(Self::Bye(Box::new(Bye {
                     reason: Field::from_raw(header.data1()),
                     text,
-                    text_cut,
                 })))
             }
             CommandCode::ByeReply => Ok(Self::ByeReply),

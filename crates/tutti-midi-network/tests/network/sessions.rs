@@ -1,6 +1,7 @@
 //! A Client and a Host over a simulated network: Session establishment and
 //! authentication, data transfer with loss, keep-alive, reset and Bye.
 
+use std::num::NonZeroU16;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tutti_midi_test_support::ms;
@@ -12,9 +13,9 @@ use tutti_midi_network::{
     Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, Bye, ByeReason, Client, Command,
     CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host, HostConfig,
     IdleInterval, Invitation, MAX_QUEUED_EVENTS, NakReason, NetworkEndpoint, Nonce,
-    NonceUnavailable, PingId, Requests, Retransmit, RetransmitErrorReason, RetransmitRefusal,
-    RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState, Timer, UmpData,
-    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    NonceUnavailable, PingId, Requests, Retransmit, RetransmitCount, RetransmitErrorReason,
+    RetransmitRefusal, RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState,
+    Timer, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
 use crate::sim::{
@@ -821,7 +822,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
         sim.commands(Direction::HostToClient)
             .contains(&Command::RetransmitRequest(RetransmitRequest {
                 first: SequenceNumber::new(1),
-                count: 1
+                count: RetransmitCount::Commands(NonZeroU16::MIN)
             }))
     );
     assert!(
@@ -877,13 +878,18 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
             Event::DataLost {
                 peer: client_addr(),
                 first: SequenceNumber::new(1),
-                count: 2
+                count: Losses::lost(2)
             },
             Event::Ump {
                 peer: client_addr(),
                 packet: notes[3]
             },
         ]
+    );
+    assert_eq!(
+        sim.host.losses(),
+        Losses::lost(2),
+        "the two commands given up are counted beside their event"
     );
 }
 
@@ -908,7 +914,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
     assert!(sim.host_events.contains(&Event::DataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
-        count: 1
+        count: Losses::lost(1)
     }));
     assert_eq!(Sim::umps(&sim.host_events), vec![notes[0], notes[2]]);
     // No second request after the refusal.
@@ -966,7 +972,7 @@ fn a_gap_that_is_never_filled_is_given_up_after_the_requests_are_spent() {
     assert!(sim.host_events.contains(&Event::DataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
-        count: 1
+        count: Losses::lost(1)
     }));
     assert_eq!(Sim::umps(&sim.host_events), vec![notes[0], notes[2]]);
 }
@@ -1580,7 +1586,7 @@ fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
     // commands it sent before the reset with an Error and no data.
     let request = datagram(&Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::ZERO,
-        count: 0,
+        count: RetransmitCount::All,
     }));
     sim.client.on_message(host_addr(), &request, sim.now);
     sim.host.on_message(client_addr(), &request, sim.now);
@@ -1806,7 +1812,7 @@ fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     assert!(sim.host_events.contains(&Event::DataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
-        count: 1
+        count: Losses::lost(1)
     }));
     assert!(
         !sim.commands(Direction::HostToClient)
@@ -2012,7 +2018,7 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
         Command::SessionResetReply,
         Command::RetransmitRequest(RetransmitRequest {
             first: SequenceNumber::ZERO,
-            count: 1,
+            count: RetransmitCount::Commands(NonZeroU16::MIN),
         }),
         Command::RetransmitError(RetransmitRefusal {
             reason: Field::Value(RetransmitErrorReason::BufferMiss),

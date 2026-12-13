@@ -44,7 +44,8 @@ pub trait NetworkEndpoint {
     /// displaced is [evicted](Losses::evicted); an application that polls
     /// events never sees these counts rise. A Bye or NAK whose advisory text a
     /// peer sent partly unreadable is [lost](Losses::lost) too, though the
-    /// command is acted on.
+    /// command is acted on, and so is each UMP Data Command given up as lost
+    /// (an [`Event::DataLost`] reports the run).
     fn losses(&self) -> Losses;
 
     /// When [`on_timeout`](Self::on_timeout) next has work, if ever.

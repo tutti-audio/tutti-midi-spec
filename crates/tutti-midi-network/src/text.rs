@@ -1,17 +1,20 @@
 //! The UTF-8 strings a command carries outside the endpoint names:
-//! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message) and [`Username`].
-//! Each is a [`tutti_ump::BoundedText`], whose bounds are in bytes.
+//! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message, an [`AdvisoryText`])
+//! and [`Username`]. Each holds a [`tutti_ump::BoundedText`], whose bounds are in
+//! bytes.
+
+use std::num::NonZeroUsize;
 
 use tutti_ump::BoundedText;
 
 /// A Bye message: up to 1020 bytes, the most a Bye's payload of 255 words
 /// holds (M2-124 Table 26). A string ends at the first NUL or at the end of
 /// the command (M2-124 section 5.3), so a NUL cannot be part of one.
-pub type ByeText = BoundedText<0, 1020>;
+pub type ByeText = AdvisoryText<1020>;
 
 /// A NAK message: up to 1016 bytes, the most 255 payload words hold beside the
 /// refused command's header word (M2-124 Table 24).
-pub type NakText = BoundedText<0, 1016>;
+pub type NakText = AdvisoryText<1016>;
 
 /// A user name for an Invitation with User Authentication: 1 to 988 bytes, the
 /// payload that is left beside the 32-byte digest.
@@ -20,3 +23,50 @@ pub type NakText = BoundedText<0, 1016>;
 /// peer's bytes, so a normalised name would hash differently from the one the
 /// peer sent.
 pub type Username = BoundedText<1, 988>;
+
+/// The message of a Bye or a NAK (M2-124 Tables 24 and 26): up to `MAX` bytes of
+/// UTF-8 for the user, and how many bytes of the text a peer sent were not read.
+///
+/// A message is advisory: it changes nothing the session does, so a receiver
+/// keeps what it can read. Text a peer sent that is not UTF-8 is read up to the
+/// last whole character before the bad byte, and [`cut`](Self::cut) counts the
+/// bytes after it. A message built here is whole.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct AdvisoryText<const MAX: usize> {
+    text: BoundedText<0, MAX>,
+    cut: Option<NonZeroUsize>,
+}
+
+impl<const MAX: usize> AdvisoryText<MAX> {
+    /// The whole message `text`, or `None` when it is longer than `MAX` bytes or
+    /// holds a NUL.
+    #[must_use]
+    pub fn new(text: &str) -> Option<Self> {
+        Some(Self {
+            text: BoundedText::new(text)?,
+            cut: None,
+        })
+    }
+
+    /// The message a peer sent: `text` is what was read and `cut` the bytes of
+    /// the field that were not.
+    pub(crate) fn read(text: BoundedText<0, MAX>, cut: usize) -> Self {
+        Self {
+            text,
+            cut: NonZeroUsize::new(cut),
+        }
+    }
+
+    /// The message.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.text.as_str()
+    }
+
+    /// How many bytes of the message a peer sent were not read, or `None` when
+    /// it is whole.
+    #[must_use]
+    pub const fn cut(&self) -> Option<NonZeroUsize> {
+        self.cut
+    }
+}

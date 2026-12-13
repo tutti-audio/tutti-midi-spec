@@ -7,6 +7,8 @@ use std::time::Duration;
 use web_time::Instant;
 
 use proptest::prelude::*;
+use std::num::NonZeroU16;
+
 use tutti_midi_network::{
     Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
     Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, HostConfig,
@@ -90,14 +92,12 @@ fn command() -> impl Strategy<Value = Command> {
                 reason,
                 refused: Header::from_word(refused),
                 text: NakText::new(&text).unwrap(),
-                text_cut: 0,
             }))
         });
     let bye = (field::<ByeReason>(), "[a-z ]{0,60}").prop_map(|(reason, text)| {
         Command::Bye(Box::new(Bye {
             reason,
             text: ByeText::new(&text).unwrap(),
-            text_cut: 0,
         }))
     });
     let data = (sequence(), packets()).prop_map(|(seq, packets)| {
@@ -114,7 +114,10 @@ fn command() -> impl Strategy<Value = Command> {
         any::<u32>().prop_map(|id| Command::Ping(PingId::new(id))),
         any::<u32>().prop_map(|id| Command::PingReply(PingId::new(id))),
         (sequence(), any::<u16>()).prop_map(|(first, count)| {
-            Command::RetransmitRequest(RetransmitRequest { first, count })
+            Command::RetransmitRequest(RetransmitRequest {
+                first,
+                count: NonZeroU16::new(count).into(),
+            })
         }),
         (field::<RetransmitErrorReason>(), sequence()).prop_map(|(reason, first)| {
             Command::RetransmitError(RetransmitRefusal { reason, first })
@@ -202,11 +205,11 @@ fn signed(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// `command` as it reads back from its own datagram: the text a peer sent cut
-/// is written whole, so its count of cut bytes reads 0.
+/// is written whole, so its count of cut bytes reads none.
 fn written_whole(mut command: Command) -> Command {
     match &mut command {
-        Command::Nak(nak) => nak.text_cut = 0,
-        Command::Bye(bye) => bye.text_cut = 0,
+        Command::Nak(nak) => nak.text = NakText::new(nak.text.as_str()).unwrap(),
+        Command::Bye(bye) => bye.text = ByeText::new(bye.text.as_str()).unwrap(),
         _ => {}
     }
     command

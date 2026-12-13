@@ -1,14 +1,16 @@
 //! The wire format: byte layouts from the specification's tables and
 //! examples, the refusals, and sequence numbers.
 
+use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_midi_network::{
     AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
     DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak, NakReason, NakText, Nonce,
-    ParseError, PingId, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SIGNATURE,
-    SequenceNumber, SignatureError, UmpData, UmpDataError, UserAuthChallenge, UserAuthState,
-    UserAuthentication, Username,
+    ParseError, PingId, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
+    RetransmitRequest, SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError,
+    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
+
 use tutti_ump::{Field, Reserved, Ump};
 
 use crate::sim::identity;
@@ -148,7 +150,7 @@ fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
 fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_payload() {
     let req = Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::new(0xFFFE),
-        count: 3,
+        count: RetransmitCount::Commands(NonZeroU16::new(3).unwrap()),
     });
     assert_eq!(cmd_bytes(&req), [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]);
     assert_eq!(one(&cmd_bytes(&req)).unwrap(), req);
@@ -171,7 +173,6 @@ fn nak_carries_the_refused_header_then_padded_text() {
         reason: Field::Value(NakReason::NotSupported),
         refused: Header::from_word(0xAB00_0000),
         text: NakText::new("hello").unwrap(),
-        text_cut: 0,
     }));
     assert_eq!(
         cmd_bytes(&nak),
@@ -184,7 +185,6 @@ fn nak_carries_the_refused_header_then_padded_text() {
         reason: Field::Value(NakReason::Malformed),
         refused: Header::from_word(0x2001_0000),
         text: NakText::default(),
-        text_cut: 0,
     }));
     assert_eq!(
         cmd_bytes(&bare)[1],
@@ -201,7 +201,6 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
     let worded = Command::Bye(Box::new(Bye {
         reason: Field::Value(ByeReason::UserTerminated),
         text: ByeText::new("bye").unwrap(),
-        text_cut: 0,
     }));
     assert_eq!(
         cmd_bytes(&worded),
@@ -418,7 +417,7 @@ fn every_command_round_trips() {
         Command::PingReply(PingId::new(u32::MAX)),
         Command::RetransmitRequest(RetransmitRequest {
             first: SequenceNumber::new(65535),
-            count: 0,
+            count: RetransmitCount::All,
         }),
         Command::RetransmitError(RetransmitRefusal {
             reason: Field::from_raw(9),
@@ -430,12 +429,10 @@ fn every_command_round_trips() {
             reason: Field::from_raw(0x55),
             refused: Header::from_word(0x0102_0304),
             text: NakText::new("why").unwrap(),
-            text_cut: 0,
         })),
         Command::Bye(Box::new(Bye {
             reason: Field::from_raw(0x99),
             text: ByeText::new("é").unwrap(),
-            text_cut: 0,
         })),
         Command::ByeReply,
         Command::UmpData(UmpData::new(SequenceNumber::new(5), packets.iter().copied()).unwrap()),
@@ -740,29 +737,28 @@ fn texts_refuse_a_nul_and_overlong_input() {
 /// Spec: m2-124/6.15#2, m2-124/6.16#5
 #[test]
 fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
-    let bye = one(&[
+    let Ok(Command::Bye(bye)) = one(&[
         0xF0, 0x02, 0x01, 0x00, b'o', b'k', 0xFF, 0xFE, b't', b'a', b'i', b'l',
-    ])
-    .unwrap();
+    ]) else {
+        panic!("a Bye")
+    };
+    assert_eq!(bye.reason, Field::Value(ByeReason::UserTerminated));
     assert_eq!(
-        bye,
-        Command::Bye(Box::new(Bye {
-            reason: Field::Value(ByeReason::UserTerminated),
-            text: ByeText::new("ok").unwrap(),
-            text_cut: 6,
-        }))
+        (bye.text.as_str(), bye.text.cut()),
+        ("ok", NonZeroUsize::new(6))
     );
     // A multi-byte character cut in half is dropped whole.
-    let nak = one(&[0x8F, 0x02, 0x03, 0x00, 0x20, 1, 0, 0, b'a', 0xC3, 0, 0]).unwrap();
+    let Ok(Command::Nak(nak)) = one(&[0x8F, 0x02, 0x03, 0x00, 0x20, 1, 0, 0, b'a', 0xC3, 0, 0])
+    else {
+        panic!("a NAK")
+    };
+    assert_eq!(nak.refused, Header::from_word(0x2001_0000));
     assert_eq!(
-        nak,
-        Command::Nak(Box::new(Nak {
-            reason: Field::Value(NakReason::Malformed),
-            refused: Header::from_word(0x2001_0000),
-            text: NakText::new("a").unwrap(),
-            text_cut: 1,
-        }))
+        (nak.text.as_str(), nak.text.cut()),
+        ("a", NonZeroUsize::new(1))
     );
+    // Text built here and text read whole have no cut.
+    assert_eq!(NakText::new("a").unwrap().cut(), None);
 }
 
 // ---- Sequence numbers ----
@@ -929,12 +925,10 @@ fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
         reason: Field::Value(NakReason::Other),
         refused: Header::from_word(0),
         text: NakText::new(&"n".repeat(1016)).unwrap(),
-        text_cut: 0,
     }));
     let bye = Command::Bye(Box::new(Bye {
         reason: Field::Value(ByeReason::Unknown),
         text: ByeText::new(&"b".repeat(1020)).unwrap(),
-        text_cut: 0,
     }));
     let user = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
         digest: Digest::new([7; 32]),
