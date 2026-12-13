@@ -113,14 +113,15 @@ impl<E> Ordered<E> {
     }
 }
 
-/// An event pushed before the last one of a track, a header or a sequence
-/// ([`Track::push`](crate::smf::Track::push), [`crate::clip::Sequence::push`]):
-/// events do not go back in time.
+/// Returned when an event is added at a tick earlier than the last event
+/// already in a track, header or sequence
+/// ([`Track::push`](crate::smf::Track::push),
+/// [`clip::Sequence::push`](crate::clip::Sequence::push)).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
 pub struct OutOfOrderError {
-    /// The tick of the last event of the track.
+    /// The tick of the last event.
     pub last: Tick,
-    /// The earlier tick pushed.
+    /// The earlier tick you tried to add.
     pub at: Tick,
 }

@@ -3,13 +3,13 @@ use super::Metrical;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
-/// A position in a file, in ticks of its division: whole numbers, so a file
-/// written back lands every event on the tick it was read at.
+/// A time in a MIDI file, counted in whole ticks from the start.
 ///
-/// A tick is a count, and the whole of `u64` is in range. Arithmetic is
-/// checked: [`checked_add`](Tick::checked_add), [`ticks_since`](Tick::ticks_since)
-/// and [`quarters`](Tick::quarters) answer `None` where `u64` would wrap.
-/// [`Metrical::beat_at`] is the conversion to a [`Beat`].
+/// What a tick lasts depends on the file's division: a fraction of a quarter
+/// note or of a second. Whole ticks mean a file that is written and read again
+/// puts every event on the tick it was read at. Arithmetic is checked: methods
+/// return `None` instead of overflowing. [`Metrical::beat_at`] converts a
+/// tick to a [`Beat`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(u64);
 
@@ -28,8 +28,8 @@ impl Tick {
         self.0
     }
 
-    /// `count` quarter notes in a file of division `ticks_per_quarter`, `None`
-    /// when the tick is past `u64::MAX`.
+    /// Returns the tick that is `count` quarter notes into a file with
+    /// `ticks_per_quarter` ticks per quarter note, or `None` on overflow.
     ///
     /// ```
     /// use tutti_midi_file::Tick;
@@ -64,8 +64,8 @@ impl Tick {
         }
     }
 
-    /// The ticks from `earlier` to this tick, `None` when `earlier` is after
-    /// it.
+    /// Returns the number of ticks from `earlier` to `self`, or `None` if
+    /// `earlier` is later.
     ///
     /// ```
     /// use tutti_midi_file::Tick;
@@ -79,8 +79,9 @@ impl Tick {
         self.0.checked_sub(earlier.0)
     }
 
-    /// This tick in quarter notes: the tick over the division
-    /// (`ticks_per_quarter`, [`Metrical::ticks_per_quarter`]).
+    /// Converts to a position in quarter notes (beats) for a file with
+    /// `ticks_per_quarter` ticks per quarter note
+    /// ([`Metrical::ticks_per_quarter`]).
     ///
     /// ```
     /// use tutti_midi_file::Tick;

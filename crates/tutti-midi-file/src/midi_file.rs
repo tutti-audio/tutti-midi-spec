@@ -5,14 +5,13 @@ use crate::clip::Clip;
 use crate::smf::Smf;
 use crate::{MidiFileKind, ReadError};
 
-/// A MIDI file of the kind its bytes say: a [`Smf`] or a
-/// [`Clip`].
+/// A MIDI file that is either a Standard MIDI File or a MIDI 2.0 Clip File.
 ///
-/// `.mid` is worn by both kinds alike, so the kind is decided by the leading
-/// bytes ([`MidiFileKind::from_bytes`]), never by the name. This is the one place
-/// that does not know the kind; the app matches it and holds the kind's own
-/// type from there. A caller who knows the kind reads it as that type
-/// ([`Smf::from_bytes`], [`Clip::from_bytes`]).
+/// Use it when you do not know which one you have.
+/// [`from_bytes`](Self::from_bytes) looks at the first bytes of the data, not
+/// the file name, because both kinds are found under `.mid`. Match on the
+/// result to get an [`Smf`] or a [`Clip`]. If you know the kind, read it as
+/// that type with [`Smf::from_bytes`] or [`Clip::from_bytes`].
 ///
 /// ```
 /// use tutti_midi_file::MidiFile;
@@ -29,8 +28,8 @@ use crate::{MidiFileKind, ReadError};
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
-/// A `match` on it is exhaustive over the two kinds of MIDI file and takes no
-/// wildcard arm.
+/// The enum is not `#[non_exhaustive]`, so a `match` over the two variants
+/// needs no wildcard arm; adding a third kind would be a breaking change.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MidiFile {
     /// A Standard MIDI File, whose bytes begin with the header chunk id.
@@ -52,16 +51,15 @@ impl From<Clip> for MidiFile {
 }
 
 impl MidiFile {
-    /// The extensions a MIDI file of either kind is found under.
+    /// The file extensions MIDI files use: `mid` and `midi` for Standard MIDI
+    /// Files and `midi2` for Clip Files (M2-116 section 4.1).
     ///
-    /// `.mid` and `.midi` are the Standard MIDI File's; a Clip File "shall use
-    /// the file extension .midi2" (M2-116 section 4.1). A reader handles all
-    /// three the same way, detecting rather than trusting any of them.
+    /// [`from_bytes`](Self::from_bytes) ignores the name, since files do not
+    /// always use the extension for their kind.
     pub const EXTENSIONS: &'static [&'static str] = &["mid", "midi", "midi2"];
 
-    /// Decodes a complete MIDI file from `bytes`, detecting the kind from its
-    /// magic: the header chunk id for a Standard MIDI File, `SMF2CLIP` for a
-    /// Clip File.
+    /// Reads a MIDI file from `bytes`, detecting the kind from its first
+    /// bytes: `MThd` for a Standard MIDI File, `SMF2CLIP` for a Clip File.
     ///
     /// # Errors
     ///
@@ -83,7 +81,8 @@ impl MidiFile {
         }
     }
 
-    /// The file as bytes, as its kind writes them.
+    /// Returns the file as the bytes to store; see [`Smf::to_bytes`] and
+    /// [`Clip::to_bytes`].
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
@@ -92,7 +91,7 @@ impl MidiFile {
         }
     }
 
-    /// Which kind of file this is.
+    /// Returns whether this is a Standard MIDI File or a Clip File.
     #[must_use]
     pub fn kind(&self) -> MidiFileKind {
         match self {

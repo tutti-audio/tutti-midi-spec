@@ -10,24 +10,22 @@ use crate::smf::{Division, Measured, SmfParts, Source};
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
-/// A Standard MIDI File (SMF 1.0, RP-001), with every event it holds.
+/// A Standard MIDI File held in memory (SMF 1.0, RP-001).
 ///
-/// Fields are private and the tempo map is derived from the tracks (their
-/// Set Tempo events), so the two never disagree; [`tracks`](Self::tracks) and
-/// the accessors read it, and [`new`](Self::new) builds one and checks what
-/// the format can hold.
+/// Create one with [`Smf::new`] or read one with [`Smf::from_bytes`], and
+/// write it with [`Smf::to_bytes`]. A file has a *format* that says how its
+/// tracks relate: format 0 is one track, format 1 is several tracks played
+/// together, format 2 is several independent patterns. Read events with
+/// [`tracks`](Self::tracks) and time with [`sequences`](Self::sequences): a
+/// format 0 or 1 file has one sequence, a format 2 file one per track. The
+/// tempo map is derived from the tracks' Set Tempo events, so the two never
+/// disagree.
 ///
-/// Format 2 files keep their sequences apart, and so do those of a format above
-/// 2: a format 0 or 1 file shares one timeline and a format 2 file has one per
-/// track, so [`sequences`](Self::sequences) gives one [`Sequence`] over all the
-/// tracks for the first and one a track for the second; only a file of one
-/// timeline converts to a clip ([`to_clip`](Self::to_clip)).
-///
-/// A file in SMPTE time ([`Division::Smpte`]) counts its ticks in fractions
-/// of a second and has no beat grid: a [`Sequence`]'s division says which a
-/// file is, and only a metrical one has a tempo map of its own and a clip; an
-/// SMPTE file's seconds are placed on beats over a tempo map the caller gives
-/// ([`Sequence::timelines`]).
+/// A file whose division counts SMPTE frames ([`Division::Smpte`]) has no
+/// beats and no tempo map of its own: its seconds are placed on beats over a
+/// tempo map you give ([`Sequence::timelines`]). Only a file whose tracks share
+/// one timeline and whose division is ticks per quarter note can be converted
+/// with [`to_clip`](Self::to_clip).
 ///
 /// ```
 /// use tutti_midi_file::Tick;
@@ -236,9 +234,10 @@ impl Smf {
         )
     }
 
-    /// The format and the tracks the file holds, as [`new`](Self::new) takes
-    /// them: `Smf::new(file.division(), file.format())` is equal to `file`.
-    /// It copies the tracks.
+    /// Returns a [`Format`] holding the file's format and a copy of its tracks.
+    ///
+    /// Change it and pass it to [`Smf::new`] with [`division`](Self::division)
+    /// to build a modified file.
     #[must_use]
     pub fn format(&self) -> Format {
         Format::new(
@@ -249,15 +248,18 @@ impl Smf {
         )
     }
 
-    /// The division word.
+    /// Returns the file's [`Division`]: ticks per quarter note, or an SMPTE
+    /// frame rate and ticks per frame.
     #[must_use]
     pub fn division(&self) -> Division {
         self.division
     }
 
-    /// The file's timelines: one [`Sequence`] over all the tracks of a format
-    /// 0 or 1 file, which share one, and one per track of a format 2 file (or
-    /// of a format above 2), each with a tempo map of its own.
+    /// Returns the file's timelines.
+    ///
+    /// A format 0 or 1 file has one [`Sequence`] covering all its tracks,
+    /// because they play together. A format 2 file has one per track, each with
+    /// its own tempo map.
     pub fn sequences(&self) -> impl ExactSizeIterator<Item = Sequence<'_>> {
         let shared = self.kind.shares_timeline();
         self.clocks
@@ -274,7 +276,7 @@ impl Smf {
             })
     }
 
-    /// The tracks, as the file has them.
+    /// Returns the tracks in file order.
     #[must_use]
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
@@ -330,26 +332,28 @@ impl Smf {
         &self.repairs
     }
 
-    /// The file's copyright notice as the file stores it (no encoding is
-    /// declared), if it has one: the first event of the first track (SMF 1.0
-    /// section 3.3).
+    /// Returns the copyright notice as raw bytes (the format does not name a
+    /// text encoding), or `None` if the file has none.
     #[must_use]
     pub fn copyright_notice(&self) -> Option<&[u8]> {
         self.copyright.as_deref()
     }
 
-    /// The Sequence Number of track `track`, if it has one: the lead's in a
-    /// file of one timeline, a pattern's otherwise. `None` for no such track
-    /// or number; the sequence views number a track with none by its place.
+    /// Returns the Sequence Number of track `track` (counting from 0), or
+    /// `None` if there is no such track or it has none.
+    ///
+    /// In a format 0 or 1 file only the first track can have one.
     #[must_use]
     pub fn sequence_number(&self, track: usize) -> Option<u16> {
         self.openings.get(track)?.number
     }
 
-    /// The SMPTE time track `track` starts at: its SMPTE Offset. A file of one
-    /// timeline holds only the lead's: in a format 1 file the offset is stored
-    /// with the tempo map and "has no meaning in any of the other tracks"
-    /// (SMF 1.0 section 3.3). `None` for no such track or offset.
+    /// Returns the SMPTE time at which track `track` starts, or `None` if
+    /// there is no such track or it has no SMPTE Offset.
+    ///
+    /// In a format 1 file only the first track can have one: it is stored with
+    /// the tempo map and "has no meaning in any of the other tracks" (SMF 1.0
+    /// section 3.3).
     #[must_use]
     pub fn smpte_offset(&self, track: usize) -> Option<SmpteOffset> {
         self.openings.get(track)?.smpte_start
