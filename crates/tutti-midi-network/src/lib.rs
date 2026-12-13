@@ -75,18 +75,20 @@ mod datagram;
 mod discovery;
 mod endpoint;
 mod event;
+mod header;
+mod identity;
 mod link;
 mod policy;
+mod reason;
 mod sequence;
 mod session;
 mod text;
+mod ump_data;
 
 pub use auth::{Digest, Nonce, NonceSource, NonceUnavailable};
 pub use command::{
-    AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, Command, EndpointIdentity, Header,
-    Invitation, MAX_UMP_DATA_WORDS, Nak, NakReason, ParseError, PingId, RetransmitErrorReason,
-    RetransmitRefusal, RetransmitRequest, UmpData, UmpDataError, UserAuthChallenge, UserAuthState,
-    UserAuthentication,
+    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId,
+    RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
 pub use config::{Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
 pub use datagram::{
@@ -98,6 +100,10 @@ pub use discovery::{
 };
 pub use endpoint::{Client, Host, HostConfig, MAX_QUEUED_EVENTS, NetworkEndpoint};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
+pub use header::Header;
+pub use identity::EndpointIdentity;
 pub use policy::{Admission, Credentials};
+pub use reason::{AuthState, ByeReason, NakReason, RetransmitErrorReason, UserAuthState};
 pub use sequence::SequenceNumber;
 pub use text::{ByeText, NakText, Username};
+pub use ump_data::{MAX_UMP_DATA_WORDS, UmpData, UmpDataError};

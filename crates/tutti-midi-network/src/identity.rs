@@ -1,0 +1,38 @@
+//! [`EndpointIdentity`]: the name and Product Instance Id an endpoint presents.
+
+use tutti_ump::stream::{EndpointName, ProductInstanceId};
+
+/// The name and Product Instance Id an endpoint presents to its peer in an
+/// Invitation and in every reply to one, and a Host publishes in its TXT
+/// record (M2-124 sections 4.4, 6.4 and 8): neither is empty. A device that is
+/// both a Host and a Client, or a Host for each of its Endpoints, builds one
+/// per UMP Endpoint and hands it to every role that represents it (section 9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EndpointIdentity {
+    name: EndpointName,
+    instance_id: ProductInstanceId,
+}
+
+impl EndpointIdentity {
+    /// The identity of an Endpoint called `name` whose Product Instance Id is
+    /// `instance_id`, or `None` when either is empty.
+    #[must_use]
+    pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Option<Self> {
+        if name.is_empty() || instance_id.as_str().is_empty() {
+            return None;
+        }
+        Some(Self { name, instance_id })
+    }
+
+    /// The UMP Endpoint Name.
+    #[must_use]
+    pub const fn name(&self) -> &EndpointName {
+        &self.name
+    }
+
+    /// The Product Instance Id.
+    #[must_use]
+    pub const fn instance_id(&self) -> &ProductInstanceId {
+        &self.instance_id
+    }
+}

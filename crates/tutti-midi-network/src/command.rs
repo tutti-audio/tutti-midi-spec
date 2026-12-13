@@ -1,127 +1,21 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
-use tutti_ump::stream::{
-    ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES, InstanceIdError, NameError,
-    ProductInstanceId,
-};
-use tutti_ump::{Ump, split_stream};
+use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
 
 use tutti_ump::{BoundedText, BoundedTextError};
-
-use crate::{ByeText, Digest, NakText, Nonce, SequenceNumber, Username};
-
-/// Command Codes (M2-124 Table 8).
-pub(crate) mod code {
-    pub(crate) const INVITATION: u8 = 0x01;
-    pub(crate) const INVITATION_AUTH: u8 = 0x02;
-    pub(crate) const INVITATION_USER_AUTH: u8 = 0x03;
-    pub(crate) const ACCEPTED: u8 = 0x10;
-    pub(crate) const PENDING: u8 = 0x11;
-    pub(crate) const AUTH_REQUIRED: u8 = 0x12;
-    pub(crate) const USER_AUTH_REQUIRED: u8 = 0x13;
-    pub(crate) const PING: u8 = 0x20;
-    pub(crate) const PING_REPLY: u8 = 0x21;
-    pub(crate) const RETRANSMIT_REQUEST: u8 = 0x80;
-    pub(crate) const RETRANSMIT_ERROR: u8 = 0x81;
-    pub(crate) const SESSION_RESET: u8 = 0x82;
-    pub(crate) const SESSION_RESET_REPLY: u8 = 0x83;
-    pub(crate) const NAK: u8 = 0x8F;
-    pub(crate) const BYE: u8 = 0xF0;
-    pub(crate) const BYE_REPLY: u8 = 0xF1;
-    pub(crate) const UMP_DATA: u8 = 0xFF;
-}
-
-/// The most 32-bit words a UMP Data Command carries (M2-124 Table 29).
-pub const MAX_UMP_DATA_WORDS: usize = 64;
 
 /// The most words an Endpoint Name takes in a command: its bytes padded to words.
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
 const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
-
-/// The first word of a Command Packet: the Command Code, the payload length in
-/// 32-bit words and 16 bits of command-specific data (M2-124 Table 7).
-///
-/// A NAK carries the header of the command it refuses, so the header is a
-/// value of its own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Header(u32);
-
-impl Header {
-    /// The header read from its word.
-    #[must_use]
-    pub const fn from_word(word: u32) -> Self {
-        Self(word)
-    }
-
-    /// The header's word.
-    #[must_use]
-    pub const fn word(self) -> u32 {
-        self.0
-    }
-
-    /// The Command Code.
-    #[must_use]
-    pub const fn code(self) -> u8 {
-        (self.0 >> 24) as u8
-    }
-
-    /// The payload length in 32-bit words.
-    #[must_use]
-    pub const fn payload_words(self) -> u8 {
-        (self.0 >> 16) as u8
-    }
-
-    /// The 16-bit command-specific data.
-    #[must_use]
-    pub const fn data(self) -> u16 {
-        self.0 as u16
-    }
-
-    const fn data1(self) -> u8 {
-        (self.0 >> 8) as u8
-    }
-
-    const fn data2(self) -> u8 {
-        self.0 as u8
-    }
-}
-
-/// The name and Product Instance Id an endpoint presents to its peer in an
-/// Invitation and in every reply to one, and a Host publishes in its TXT
-/// record (M2-124 sections 4.4, 6.4 and 8): neither is empty. A device that is
-/// both a Host and a Client, or a Host for each of its Endpoints, builds one
-/// per UMP Endpoint and hands it to every role that represents it (section 9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct EndpointIdentity {
-    name: EndpointName,
-    instance_id: ProductInstanceId,
-}
-
-impl EndpointIdentity {
-    /// The identity of an Endpoint called `name` whose Product Instance Id is
-    /// `instance_id`, or `None` when either is empty.
-    #[must_use]
-    pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Option<Self> {
-        if name.is_empty() || instance_id.as_str().is_empty() {
-            return None;
-        }
-        Some(Self { name, instance_id })
-    }
-
-    /// The UMP Endpoint Name.
-    #[must_use]
-    pub const fn name(&self) -> &EndpointName {
-        &self.name
-    }
-
-    /// The Product Instance Id.
-    #[must_use]
-    pub const fn instance_id(&self) -> &ProductInstanceId {
-        &self.instance_id
-    }
-}
+use crate::header::code;
+use crate::reason::{auth_state_code, user_auth_state_code};
+use crate::ump_data::MAX_UMP_DATA_WORDS;
+use crate::{
+    AuthState, ByeReason, ByeText, Digest, EndpointIdentity, Header, NakReason, NakText, Nonce,
+    RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError, UserAuthState, Username,
+};
 
 /// The authentication methods a Client can answer (M2-124 Table 11): a set of
 /// [`SHARED_SECRET`](Self::SHARED_SECRET) and [`USER`](Self::USER).
@@ -168,27 +62,6 @@ pub struct Invitation {
     pub methods: AuthMethods,
     /// Who the Client is.
     pub identity: EndpointIdentity,
-}
-
-/// Why a Host asks for the shared secret again (M2-124 Table 15).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum AuthState {
-    /// The first challenge, in answer to an Invitation.
-    First,
-    /// The digest in the last Invitation with Authentication was wrong.
-    DigestWrong,
-}
-
-/// Why a Host asks for a user name and password again (M2-124 Table 17).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum UserAuthState {
-    /// The first challenge, in answer to an Invitation.
-    First,
-    /// The digest in the last Invitation with User Authentication was wrong.
-    DigestWrong,
-    /// The user name in the last Invitation with User Authentication is not
-    /// one the Host knows.
-    UserNotFound,
 }
 
 /// An Invitation Reply: Authentication Required (M2-124 section 6.7).
@@ -257,35 +130,6 @@ pub struct RetransmitRequest {
     pub count: u16,
 }
 
-/// Why a Retransmit Error (M2-124 Table 32).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RetransmitErrorReason {
-    /// Unknown.
-    Unknown,
-    /// The sender's transmit buffer no longer holds a requested command.
-    BufferMiss,
-    /// A reserved value, kept as sent.
-    Reserved(u8),
-}
-
-impl RetransmitErrorReason {
-    const fn code(self) -> u8 {
-        match self {
-            Self::Unknown => 0,
-            Self::BufferMiss => 1,
-            Self::Reserved(code) => code,
-        }
-    }
-
-    const fn from_code(code: u8) -> Self {
-        match code {
-            0 => Self::Unknown,
-            1 => Self::BufferMiss,
-            code => Self::Reserved(code),
-        }
-    }
-}
-
 /// A Retransmit Error (M2-124 section 7.2.4): the sender cannot resend what
 /// was asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -295,47 +139,6 @@ pub struct RetransmitRefusal {
     /// The oldest UMP Data Command the sender still holds: every earlier
     /// number asked for is lost.
     pub first: SequenceNumber,
-}
-
-/// Why a NAK (M2-124 Table 25).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NakReason {
-    /// Another reason; the text says which.
-    Other,
-    /// The receiver does not implement the command.
-    NotSupported,
-    /// The receiver implements the command but did not expect it now.
-    NotExpected,
-    /// The command's payload is missing or holds a value that cannot be used.
-    Malformed,
-    /// A Ping Reply carried an Id that was not sent.
-    BadPingReply,
-    /// A reserved value, kept as sent.
-    Reserved(u8),
-}
-
-impl NakReason {
-    const fn code(self) -> u8 {
-        match self {
-            Self::Other => 0x00,
-            Self::NotSupported => 0x01,
-            Self::NotExpected => 0x02,
-            Self::Malformed => 0x03,
-            Self::BadPingReply => 0x20,
-            Self::Reserved(code) => code,
-        }
-    }
-
-    const fn from_code(code: u8) -> Self {
-        match code {
-            0x00 => Self::Other,
-            0x01 => Self::NotSupported,
-            0x02 => Self::NotExpected,
-            0x03 => Self::Malformed,
-            0x20 => Self::BadPingReply,
-            code => Self::Reserved(code),
-        }
-    }
 }
 
 /// A NAK (M2-124 section 6.15): a report that a received command could not be
@@ -354,93 +157,6 @@ pub struct Nak {
     /// here, and for text that is whole). A receiver counts a NAK whose text
     /// was cut as [lost](tutti_units::Losses::lost).
     pub text_cut: usize,
-}
-
-/// Why a Session ends (M2-124 Table 27).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ByeReason {
-    /// Unknown or undefined.
-    Unknown,
-    /// The user ended the Session.
-    UserTerminated,
-    /// The sender is powering down.
-    PowerDown,
-    /// Missing UMP Data Commands cannot be recovered.
-    TooManyMissingPackets,
-    /// The peer stopped answering.
-    Timeout,
-    /// The sender is in no Established Session with the peer.
-    SessionNotEstablished,
-    /// A reply arrived to an Invitation that was never sent.
-    NoPendingInvitation,
-    /// A command broke the protocol, such as an Invitation without a name.
-    ProtocolError,
-    /// The Host has as many Sessions as it serves (Host to Client).
-    TooManySessions,
-    /// An authenticated Invitation came with no Invitation before it (Host to
-    /// Client).
-    NoPriorInvitation,
-    /// The user at the Host did not accept the Session (Host to Client).
-    UserDeclined,
-    /// The digest was wrong (Host to Client).
-    AuthenticationFailed,
-    /// The user name is unknown (Host to Client).
-    UsernameNotFound,
-    /// The Host and the Client share no authentication method (Host to
-    /// Client).
-    NoMatchingAuthentication,
-    /// The Client gave up on its Invitation (Client to Host).
-    InvitationCanceled,
-    /// A reserved value, kept as sent.
-    Reserved(u8),
-}
-
-impl ByeReason {
-    /// The Bye Reason code.
-    #[must_use]
-    pub const fn code(self) -> u8 {
-        match self {
-            Self::Unknown => 0x00,
-            Self::UserTerminated => 0x01,
-            Self::PowerDown => 0x02,
-            Self::TooManyMissingPackets => 0x03,
-            Self::Timeout => 0x04,
-            Self::SessionNotEstablished => 0x05,
-            Self::NoPendingInvitation => 0x06,
-            Self::ProtocolError => 0x07,
-            Self::TooManySessions => 0x40,
-            Self::NoPriorInvitation => 0x41,
-            Self::UserDeclined => 0x42,
-            Self::AuthenticationFailed => 0x43,
-            Self::UsernameNotFound => 0x44,
-            Self::NoMatchingAuthentication => 0x45,
-            Self::InvitationCanceled => 0x80,
-            Self::Reserved(code) => code,
-        }
-    }
-
-    /// The reason a Bye Reason code names.
-    #[must_use]
-    pub const fn from_code(code: u8) -> Self {
-        match code {
-            0x00 => Self::Unknown,
-            0x01 => Self::UserTerminated,
-            0x02 => Self::PowerDown,
-            0x03 => Self::TooManyMissingPackets,
-            0x04 => Self::Timeout,
-            0x05 => Self::SessionNotEstablished,
-            0x06 => Self::NoPendingInvitation,
-            0x07 => Self::ProtocolError,
-            0x40 => Self::TooManySessions,
-            0x41 => Self::NoPriorInvitation,
-            0x42 => Self::UserDeclined,
-            0x43 => Self::AuthenticationFailed,
-            0x44 => Self::UsernameNotFound,
-            0x45 => Self::NoMatchingAuthentication,
-            0x80 => Self::InvitationCanceled,
-            code => Self::Reserved(code),
-        }
-    }
 }
 
 /// A Bye (M2-124 section 6.16): the sender ends the Session, or an Invitation
@@ -468,118 +184,6 @@ impl Bye {
             text: ByeText::default(),
             text_cut: 0,
         }
-    }
-}
-
-/// A UMP Data Command (M2-124 section 7.1): zero or more whole UMPs under one
-/// sequence number. No UMP is split across commands, so the words always
-/// divide into packets.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct UmpData {
-    sequence: SequenceNumber,
-    words: Vec<u32>,
-}
-
-/// Why a UMP Data Command cannot be built or read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum UmpDataError {
-    /// The packets take more than 64 words.
-    #[error("the packets take {words} words, and a UMP Data Command carries at most 64")]
-    TooLong {
-        /// The words the packets take.
-        words: usize,
-    },
-    /// The words end inside a packet.
-    #[error("the words end inside a UMP")]
-    EndsInsidePacket,
-}
-
-impl UmpData {
-    /// A command carrying `packets` under `sequence`; empty `packets` make the
-    /// zero-length command that declares an idle period.
-    ///
-    /// # Errors
-    ///
-    /// [`UmpDataError::TooLong`] when the packets take more than 64 words.
-    pub fn new(sequence: SequenceNumber, packets: &[Ump]) -> Result<Self, UmpDataError> {
-        let words: usize = packets.iter().map(|p| p.words().len()).sum();
-        if words > MAX_UMP_DATA_WORDS {
-            return Err(UmpDataError::TooLong { words });
-        }
-        Ok(Self {
-            sequence,
-            words: packets
-                .iter()
-                .flat_map(|p| p.words().iter().copied())
-                .collect(),
-        })
-    }
-
-    /// The zero-length command that declares an idle period (M2-124 section
-    /// 7.2.1).
-    #[must_use]
-    pub const fn idle(sequence: SequenceNumber) -> Self {
-        Self {
-            sequence,
-            words: Vec::new(),
-        }
-    }
-
-    /// `packets` cut into commands of at most 64 words, none splitting a UMP,
-    /// numbered `first`, `first + 1` and on.
-    #[must_use]
-    pub fn chunks(first: SequenceNumber, packets: &[Ump]) -> Vec<Self> {
-        let mut out: Vec<Self> = Vec::new();
-        let mut sequence = first;
-        let mut current: Vec<u32> = Vec::new();
-        for packet in packets {
-            let words = packet.words();
-            if current.len() + words.len() > MAX_UMP_DATA_WORDS {
-                out.push(Self {
-                    sequence,
-                    words: std::mem::take(&mut current),
-                });
-                sequence = sequence.next();
-            }
-            current.extend_from_slice(words);
-        }
-        if !current.is_empty() {
-            out.push(Self {
-                sequence,
-                words: current,
-            });
-        }
-        out
-    }
-
-    /// A command read from its payload words.
-    fn from_words(sequence: SequenceNumber, words: Vec<u32>) -> Result<Self, UmpDataError> {
-        // A payload ends on a packet boundary, or its last packet is cut.
-        let whole: usize = split_stream(&words).map(|p| p.words().len()).sum();
-        if whole != words.len() {
-            return Err(UmpDataError::EndsInsidePacket);
-        }
-        if words.len() > MAX_UMP_DATA_WORDS {
-            return Err(UmpDataError::TooLong { words: words.len() });
-        }
-        Ok(Self { sequence, words })
-    }
-
-    /// The sequence number.
-    #[must_use]
-    pub const fn sequence(&self) -> SequenceNumber {
-        self.sequence
-    }
-
-    /// The payload words.
-    #[must_use]
-    pub fn words(&self) -> &[u32] {
-        &self.words
-    }
-
-    /// The packets, in the order sent.
-    pub fn packets(&self) -> impl Iterator<Item = Ump> + '_ {
-        split_stream(&self.words)
     }
 }
 
@@ -1030,19 +634,4 @@ fn read_digest(bytes: &[u8]) -> Digest {
     let mut digest = [0u8; 32];
     digest.copy_from_slice(&bytes[..32]);
     Digest::new(digest)
-}
-
-const fn auth_state_code(state: AuthState) -> u8 {
-    match state {
-        AuthState::First => 0,
-        AuthState::DigestWrong => 1,
-    }
-}
-
-const fn user_auth_state_code(state: UserAuthState) -> u8 {
-    match state {
-        UserAuthState::First => 0,
-        UserAuthState::DigestWrong => 1,
-        UserAuthState::UserNotFound => 2,
-    }
 }

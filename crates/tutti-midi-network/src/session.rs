@@ -16,7 +16,7 @@ use web_time::Instant;
 use tutti_ump::Ump;
 use tutti_units::Losses;
 
-use crate::command::code;
+use crate::header::code;
 use crate::link::{Link, Loss};
 use crate::{
     AuthChallenge, AuthFailure, Bye, ByeReason, Command, Digest, EndedBy, EndpointIdentity, Event,
