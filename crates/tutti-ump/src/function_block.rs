@@ -4,6 +4,47 @@ mod types;
 
 pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
 
+/// The MIDI-CI message version a Function Block Info declares (M2-104 §7.1.8): `0` is no
+/// MIDI-CI, and a value above `0x1F` is reserved, as read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum MidiCi {
+    /// `0`: the block declares no MIDI-CI.
+    None,
+    /// A MIDI-CI message format version.
+    Version(CiVersion),
+    /// A value that is no version, as read.
+    Reserved(Reserved),
+}
+
+impl MidiCi {
+    /// The declaration a Function Block Info byte reads as.
+    #[must_use]
+    pub fn from_raw(raw: u8) -> Self {
+        match (raw, Field::<CiVersion>::from_raw(raw)) {
+            (0, _) => Self::None,
+            (_, Field::Value(version)) => Self::Version(version),
+            (_, Field::Reserved(reserved)) => Self::Reserved(reserved),
+        }
+    }
+
+    /// The Function Block Info byte of the declaration.
+    #[must_use]
+    pub fn to_raw(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Version(version) => version.get(),
+            Self::Reserved(reserved) => reserved.get(),
+        }
+    }
+}
+
+impl From<CiVersion> for MidiCi {
+    fn from(version: CiVersion) -> Self {
+        Self::Version(version)
+    }
+}
+
 use crate::stream::BlockName;
 use crate::sysex8;
 
@@ -27,10 +68,8 @@ pub struct Info {
     pub first_group: Field<MidiGroup>,
     /// How many Groups it spans.
     pub groups_spanned: Field<GroupSpan>,
-    /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
-    /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
-    /// back as `None`.
-    pub midi_ci_version: Option<Field<CiVersion>>,
+    /// The MIDI-CI message version it declares.
+    pub midi_ci_version: MidiCi,
     /// Simultaneous SysEx 8 streams supported.
     pub max_sysex8_streams: sysex8::MaxStreams,
 }
@@ -389,7 +428,7 @@ impl Block {
             midi1: self.midi1.map(Field::Value),
             first_group: Field::Value(self.groups.first),
             groups_spanned: Field::Value(self.groups.span),
-            midi_ci_version: self.midi_ci.map(Field::Value),
+            midi_ci_version: self.midi_ci.map_or(MidiCi::None, MidiCi::Version),
             max_sysex8_streams: self.max_sysex8_streams,
         }
     }
@@ -411,10 +450,11 @@ impl Block {
             .transpose()?;
         let first = value(info.first_group, Error::ReservedFirstGroup)?;
         let span = value(info.groups_spanned, Error::ReservedGroupsSpanned)?;
-        let midi_ci = info
-            .midi_ci_version
-            .map(|version| value(version, Error::ReservedCiVersion))
-            .transpose()?;
+        let midi_ci = match info.midi_ci_version {
+            MidiCi::None => None,
+            MidiCi::Version(version) => Some(version),
+            MidiCi::Reserved(reserved) => return Err(Error::ReservedCiVersion(reserved)),
+        };
         let groups = GroupRange::new(first, span).ok_or(Error::PastGroup16)?;
         let block = Self {
             direction,

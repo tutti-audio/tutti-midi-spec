@@ -707,7 +707,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ..valid
     };
     let bad_ci = function_block::Info {
-        midi_ci_version: Some(Field::from_raw(0x40)),
+        midi_ci_version: function_block::MidiCi::from_raw(0x40),
         ..valid
     };
     let past = function_block::Info {
@@ -740,7 +740,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ),
         (
             bad_ci,
-            function_block::Error::ReservedCiVersion(res(bad_ci.midi_ci_version.unwrap())),
+            function_block::Error::ReservedCiVersion(res(Field::<CiVersion>::from_raw(0x40))),
         ),
         (past, function_block::Error::PastGroup16),
         (wide_port, function_block::Error::PortSpansGroups(2)),

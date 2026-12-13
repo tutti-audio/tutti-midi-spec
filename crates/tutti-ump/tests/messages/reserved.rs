@@ -758,7 +758,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     midi1: midi1.map(Into::into),
                     first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
-                    midi_ci_version: None,
+                    midi_ci_version: function_block::MidiCi::None,
                     max_sysex8_streams: sysex8::MaxStreams::new(0),
                 },
             )));
@@ -798,8 +798,7 @@ impl RawBlock {
             midi1: (self.midi1 != 0).then(|| Field::from_raw(self.midi1)),
             first_group: Field::from_raw(self.first_group),
             groups_spanned: Field::from_raw(self.groups_spanned),
-            midi_ci_version: (self.midi_ci_version != 0)
-                .then(|| Field::from_raw(self.midi_ci_version)),
+            midi_ci_version: function_block::MidiCi::from_raw(self.midi_ci_version),
             max_sysex8_streams: sysex8::MaxStreams::new(9),
         }
     }
@@ -877,10 +876,10 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     assert!(
         matches!(read(|b| b.groups_spanned = 0).groups_spanned, Field::Reserved(r) if r.get() == 0)
     );
-    assert_eq!(defined.midi_ci_version, None);
+    assert_eq!(defined.midi_ci_version, function_block::MidiCi::None);
     assert_eq!(
         read(|b| b.midi_ci_version = 0x1F).midi_ci_version,
-        Some(Field::Value(CiVersion::new(0x1F).unwrap()))
+        function_block::MidiCi::Version(CiVersion::new(0x1F).unwrap())
     );
     // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
     for raw in [0x20u32, 0xFF] {
@@ -894,7 +893,7 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
             words
         );
         assert!(
-            matches!(block.midi_ci_version, Some(Field::Reserved(r)) if u32::from(r.get()) == raw),
+            matches!(block.midi_ci_version, function_block::MidiCi::Reserved(r) if u32::from(r.get()) == raw),
             "{raw:#x}"
         );
     }
