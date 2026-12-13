@@ -96,21 +96,42 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     for at in 5..13 {
         let mut bytes = good;
         bytes[at] |= 0x10;
-        assert_eq!(parse(&bytes), UniversalRead::Malformed, "u{}", at - 4);
+        assert_eq!(
+            parse(&bytes),
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
+            "u{}",
+            at - 4
+        );
     }
     let mut flags = good;
     flags[13] = 0x04;
-    assert_eq!(parse(&flags), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&flags),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     let mut long = good.to_vec();
     long.insert(14, 0x00);
-    assert_eq!(parse(&long), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&long),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 

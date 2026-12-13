@@ -362,7 +362,9 @@ fn an_mtc_full_message_out_of_range_is_unread() {
     ] {
         assert_eq!(
             parse(&bytes(hr, mn, sc, fr)),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "{hr} {mn} {sc} {fr}"
         );
     }
@@ -397,16 +399,19 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
             "{unrecognized:02X?}"
         );
     }
+    // A header that ends before the Device ID names no one.
+    assert_eq!(parse(&[0xF0, 0x7E, 0xF7]), UniversalRead::HeaderTruncated);
     for malformed in [
         &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7][..],
         &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0x01, 0xF7],
         &[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7],
         &[0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0x01, 0xF7],
-        &[0xF0, 0x7E, 0xF7],
     ] {
         assert_eq!(
             parse(malformed),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "{malformed:02X?}"
         );
     }
@@ -927,32 +932,44 @@ mod machine_control {
         ));
         assert_eq!(
             locate(0x18, 0, 0, 0, 0),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "hour 24"
         );
         assert_eq!(
             locate(0x00, 60, 0, 0, 0),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "minute 60"
         );
         assert_eq!(
             locate(0x00, 0, 0, 24, 0),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "frame 24 at 24 fps"
         );
         assert_eq!(
             locate(0x00, 0, 0, 0, 100),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "subframes 100"
         );
         assert_eq!(
             locate(0x00, 0, 0x40, 1, 0),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "blank with a frame"
         );
         assert_eq!(
             locate(0x00, 0, 0, 0x20, 0),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "status where subframes are due"
         );
     }
@@ -1026,7 +1043,9 @@ mod machine_control {
         assert_eq!(names.iter().collect::<Vec<_>>(), [MmcName::of(0x7F)]);
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "an UPDATE sub-command other than 00 and 01"
         );
     }
@@ -1083,7 +1102,9 @@ mod machine_control {
         assert_eq!(devices.iter().collect::<Vec<_>>(), [Recipient::AllCall]);
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 0x7F, 0x01])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "7F is no group's number"
         );
     }
@@ -1112,7 +1133,9 @@ mod machine_control {
         );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x50, 0x02, 0x03, 0x7F])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "7F is reserved, not a name to execute"
         );
         let MmcCommand::Event(event) = one_command(&[
@@ -1167,7 +1190,9 @@ mod machine_control {
         assert_eq!(commands[3], MmcCommand::Play);
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x00, 0x00, 0x00])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "a third extension level"
         );
     }
@@ -1179,10 +1204,17 @@ mod machine_control {
         assert_eq!(MMC_MAX_DATA, 48);
         let long = |n: usize| framed(0x7F, 0x06, &vec![0x01; n]);
         assert!(matches!(parse(&long(48)), UniversalRead::Universal(_)));
-        assert_eq!(parse(&long(49)), UniversalRead::Malformed);
+        assert_eq!(
+            parse(&long(49)),
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            }
+        );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
             "no command"
         );
         let mut list = MmcSequence::<MmcCommand>::new();
@@ -1224,7 +1256,9 @@ mod machine_control {
         assert_eq!(response(5, &[0x7C]).0, SysexDeviceId::new(5).unwrap());
         assert_eq!(
             parse(&framed(0x7F, 0x07, &[0x7C])),
-            UniversalRead::Malformed
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            }
         );
     }
 
@@ -1292,7 +1326,9 @@ mod machine_control {
         assert_eq!(done.process_success, McpSuccess::Complete);
         assert_eq!(
             parse(&framed(1, 0x07, &[0x48, 0x03, 0x01, 0x44, 0x07])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+            },
             "success code 7 is undefined"
         );
     }
@@ -1419,7 +1455,9 @@ mod machine_control {
         for code in [0x0A, 0x1F, 0x27, 0x4A, 0x5F, 0x64, 0x7E] {
             assert_eq!(
                 parse(&framed(1, 0x07, &[0x43, 0x04, 0x00, 0x00, code, 0x00])),
-                UniversalRead::Malformed,
+                UniversalRead::Malformed {
+                    destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+                },
                 "{code:#04x}"
             );
         }
@@ -1442,7 +1480,9 @@ mod machine_control {
         ));
         assert_eq!(
             parse(&framed(1, 0x07, &[0x01, 0x60, 0, 0, 0x20, 0b0000_0001])),
-            UniversalRead::Malformed
+            UniversalRead::Malformed {
+                destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+            }
         );
     }
 

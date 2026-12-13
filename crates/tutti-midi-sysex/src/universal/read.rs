@@ -441,7 +441,14 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
         checksum,
     } = match addressed.parse_next(&mut input) {
         Ok(read) => read,
-        Err(ErrMode::Cut(_)) => return UniversalRead::Malformed,
+        Err(ErrMode::Cut(_)) => {
+            return match payload.get(1).and_then(|&device| U7::new(device)) {
+                Some(device) => UniversalRead::Malformed {
+                    destination: Recipient::from(device),
+                },
+                None => UniversalRead::HeaderTruncated,
+            };
+        }
         Err(_) => return UniversalRead::Unrecognized,
     };
     // A message with a checksum is an `Addressed` one.

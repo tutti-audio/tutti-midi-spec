@@ -269,7 +269,12 @@ pub enum UniversalRead {
     /// Universal (`7E` or `7F`) with a sub-ID this crate reads, whose body does not parse:
     /// cut short, with bytes after its end, or a field out of range. A message that ends
     /// before its sub-ID is malformed too.
-    Malformed,
+    Malformed {
+        /// The recipient in the header: whose message it was.
+        destination: Recipient,
+    },
+    /// Universal (`7E` or `7F`) that ends before its Device ID, so no one is named.
+    HeaderTruncated,
     /// Not Universal: a manufacturer's System Exclusive.
     Foreign,
 }

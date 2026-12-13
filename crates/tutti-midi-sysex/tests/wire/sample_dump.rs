@@ -79,11 +79,15 @@ fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
     // The packet number is a data byte; the message has nothing else.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0x00, 0x00, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
     );
 }
 
@@ -142,12 +146,19 @@ fn a_header_out_of_range_is_malformed() {
             "{format} {loop_type}"
         );
         if !ok {
-            assert_eq!(read, UniversalRead::Malformed);
+            assert_eq!(
+                read,
+                UniversalRead::Malformed {
+                    destination: Recipient::AllCall
+                }
+            );
         }
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x01, 0, 0, 16, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -181,10 +192,20 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     // 119 or 121 data bytes are not a packet.
     let mut short = bytes.clone();
     short.remove(10);
-    assert_eq!(parse(&short), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&short),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     let mut long = bytes;
     long.insert(10, 0x00);
-    assert_eq!(parse(&long), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&long),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// M1 p.39: "the sample word FFFH would be sent as 01111111B 01111100B": a 12-bit word is two
@@ -338,7 +359,9 @@ fn the_sample_name_messages_follow_the_ca19_examples() {
     // The name is as long as its length byte says.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x01, 0x05, 0x03, 0, 0, 0, 0x02, b'a', 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: to_one
+        }
     );
 }
 
@@ -373,7 +396,12 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     // "If the number of audio channels is 0 this should be considered an error condition."
     let mut no_channels = bytes.clone();
     no_channels[bytes.len() - 2] = 0;
-    assert_eq!(parse(&no_channels), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&no_channels),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     assert!(LongSampleIndex::new(1 << 35).is_none());
 }
 
@@ -424,7 +452,12 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
             target: LoopTarget::All,
         }),
     );
-    assert_eq!(parse(&extended_loop(0x04)), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&extended_loop(0x04)),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 /// What the Sample Dump family does not read: the sub-ID#2 of `05` past `07`, MIDI-CI (`0D`),
@@ -441,11 +474,15 @@ fn what_the_family_does_not_read_is_unrecognized() {
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x05, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 

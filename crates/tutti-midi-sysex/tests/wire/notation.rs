@@ -171,7 +171,13 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
         &[0xF0, 0x7F, 0x7F, 0x03, 0x01, 0x00, 0x40, 0x00, 0xF7],
         &[0xF0, 0x7F, 0x7F, 0x03, 0xF7],
     ] {
-        assert_eq!(parse(bytes), UniversalRead::Malformed, "{bytes:02X?}");
+        assert_eq!(
+            parse(bytes),
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
+            "{bytes:02X?}"
+        );
     }
     for bytes in [
         &[0xF0, 0x7F, 0x7F, 0x03, 0x03, 0x00, 0xF7][..],

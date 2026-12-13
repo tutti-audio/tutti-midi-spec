@@ -3,7 +3,7 @@
 use alloc::boxed::Box;
 
 use tutti_ump::sysex::Sysex7Assembler;
-use tutti_ump::{MidiGroup, Step, U7, Ump};
+use tutti_ump::{MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 use super::{Addressed, BadChecksum, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalRead, read};
@@ -84,29 +84,20 @@ impl UniversalReader {
             return None;
         };
         let message = self.assembler.message(done);
-        // The Device ID of a Universal header, when the message got that far.
-        let header = message
-            .payload()
-            .bytes()
-            .get(1)
-            .and_then(|&byte| U7::new(byte))
-            .map(Recipient::from);
         let (recipient, message) = match read(message) {
             UniversalRead::Universal(Addressed {
                 destination,
                 message,
             }) => (destination, message),
             UniversalRead::BadChecksum(BadChecksum { destination, .. })
-            | UniversalRead::MachineControlTruncated { destination, .. } => {
+            | UniversalRead::MachineControlTruncated { destination, .. }
+            | UniversalRead::Malformed { destination } => {
                 self.lose_if_for_us(destination);
                 return None;
             }
-            // A message of a kind it reads that does not parse: a header that names no one
-            // is counted, as it may be ours.
-            UniversalRead::Malformed => {
-                if header.is_none_or(|destination| self.is_for_us(destination).is_some()) {
-                    self.undelivered += Losses::lost(1);
-                }
+            // A header that names no one is counted, as the message may be ours.
+            UniversalRead::HeaderTruncated => {
+                self.undelivered += Losses::lost(1);
                 return None;
             }
             // A response comes from a device and is no one's to receive; a manufacturer's
@@ -147,7 +138,8 @@ impl UniversalReader {
     ///   delivered: a dump that failed its checksum ([`UniversalRead::BadChecksum`]), a
     ///   truncated Machine Control command ([`UniversalRead::MachineControlTruncated`]), and
     ///   a Universal message of a kind the reader reads that does not parse
-    ///   ([`UniversalRead::Malformed`]; one whose header is cut before its Device ID counts too).
+    ///   ([`UniversalRead::Malformed`]; one whose header is cut before its Device ID,
+    ///   [`UniversalRead::HeaderTruncated`], counts too).
     ///
     /// Not losses: a message addressed to another device, a Universal message whose sub-ID the
     /// reader does not read ([`UniversalRead::Unrecognized`]: MIDI-CI, File Dump, ...;
