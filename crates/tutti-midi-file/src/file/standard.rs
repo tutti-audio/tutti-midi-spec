@@ -36,8 +36,8 @@ use tutti_tempo::TempoMap;
 /// use tutti_ump::{MidiChannel, NoteNumber, U7};
 ///
 /// let track = Track::new()
-///     .meta(Tick(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
-///     .note(Tick(0), Tick(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+///     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
+///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 ///
 /// let mut bytes = Vec::new();
@@ -45,7 +45,7 @@ use tutti_tempo::TempoMap;
 /// let again = StandardMidiFile::from_bytes(&bytes)?;
 /// assert_eq!(again, file);
 /// let Timebase::Shared(shared) = again.timebase() else { panic!("one timeline") };
-/// assert_eq!(shared.sequence().seconds_at(Tick(480)), Seconds::new(0.5));
+/// assert_eq!(shared.sequence().seconds_at(Tick::new(480)), Seconds::new(0.5));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]

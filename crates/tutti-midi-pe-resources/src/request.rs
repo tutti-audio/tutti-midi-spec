@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use crate::data::PeData;
+use crate::data::{PeBinary, PeData};
 use crate::fields::PeDataError;
 use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
 use crate::resource::link::{LinkRole, PeLink};
@@ -21,11 +21,12 @@ use tutti_midi_ci::{PeEncoding, PeSetScope};
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RequestRefusedError {
-    /// The Resource has entries, and an inquiry for it names one with `resId`
-    /// (M2-103 §8.5).
+    /// The Resource has entries, or its ResourceList entry says `requireResId`,
+    /// and an inquiry for it names none with `resId` (M2-103 §8.5).
     #[error("{0} needs a resId")]
     ResIdRequired(PeResource),
-    /// The Resource has no entries, so an inquiry for it carries no `resId`.
+    /// The Resource has no entries, or its ResourceList entry says `requireResId`
+    /// is false, so an inquiry for it carries no `resId`.
     #[error("{0} takes no resId")]
     ResIdUnused(PeResource),
     /// Only a List Resource is paginated (M2-103 §8.6).
@@ -60,12 +61,12 @@ pub enum RequestRefusedError {
     #[error("{0} does not paginate")]
     NotDeclaredPaginable(PeResource),
     /// The entry does not declare the encoding.
-    #[error("{resource} does not take {encoding}")]
+    #[error("{resource} does not take {}", encoding.as_str())]
     EncodingNotDeclared {
         /// The Resource.
         resource: PeResource,
         /// The encoding.
-        encoding: &'static str,
+        encoding: PeEncoding,
     },
     /// The entry does not declare Flow Control for Get.
     #[error("{0} does not use Flow Control on Get")]
@@ -77,14 +78,6 @@ pub enum RequestRefusedError {
         resource: PeResource,
         /// The media type.
         media_type: MediaType,
-    },
-    /// The entry says whether `resId` is used, and the inquiry differs.
-    #[error("the entry of {resource} says requireResId is {required}")]
-    ResIdDisagrees {
-        /// The Resource.
-        resource: PeResource,
-        /// What the entry says.
-        required: bool,
     },
 }
 
@@ -178,13 +171,11 @@ impl ResourceTarget {
 
     /// Whether the target follows what the ResourceList entry says of `resId`.
     fn agrees_with(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
-        if entry.require_res_id() != self.res_id.is_some() {
-            return Err(RequestRefusedError::ResIdDisagrees {
-                resource: self.resource.clone(),
-                required: entry.require_res_id(),
-            });
+        match (entry.require_res_id(), self.res_id.is_some()) {
+            (true, false) => Err(RequestRefusedError::ResIdRequired(self.resource.clone())),
+            (false, true) => Err(RequestRefusedError::ResIdUnused(self.resource.clone())),
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 
@@ -321,7 +312,7 @@ impl ResourceGet {
         if !entry.encodings().contains(&self.encoding) {
             return Err(RequestRefusedError::EncodingNotDeclared {
                 resource: name(),
-                encoding: self.encoding.as_str(),
+                encoding: self.encoding,
             });
         }
         if self.flow == PeFlowControl::On && !entry.fc_on_get() {
@@ -434,7 +425,10 @@ impl ResourceSet {
     /// The [`RequestRefusedError`] that names what the entry does not allow.
     pub fn check(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
         let (scope, media_type) = match &self.body {
-            SetBody::Full(data) => (PeSetScope::Whole, data.media_type()),
+            SetBody::Full(data) => (
+                PeSetScope::Whole,
+                data.to_json().err().map(PeBinary::media_type),
+            ),
             SetBody::Partial(_) => (PeSetScope::Partial, None),
         };
         SetHeader {
@@ -497,7 +491,7 @@ impl SetHeader<'_> {
         if !entry.encodings().contains(&self.encoding) {
             return Err(RequestRefusedError::EncodingNotDeclared {
                 resource: name(),
-                encoding: self.encoding.as_str(),
+                encoding: self.encoding,
             });
         }
         let media_type = self.media_type.unwrap_or(&MediaType::JSON);

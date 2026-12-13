@@ -48,11 +48,28 @@ fn a_resource_without_a_type_is_opaque_json() {
     let PeData::Opaque(opaque) = &data else {
         panic!("not opaque");
     };
-    assert!(opaque.body().json().unwrap().as_object().is_some());
+    let OpaqueBody::Json(body) = opaque.body() else {
+        panic!("not JSON");
+    };
+    assert!(body.as_object().is_some());
     let state = PeResource::from_name(&tutti_midi_ci::ResourceName::new("TuningList").unwrap());
     assert!(matches!(
         state,
         PeResource::Untyped(UntypedResource::Unmodelled(_))
     ));
     assert!(matches!(ok(state, "[]"), PeData::Opaque(_)));
+}
+
+/// Property Data that is not JSON answers `to_json` with its binary data, whose media type
+/// the header declares (M2-103 §6.1.5), and a typed Resource's data is always JSON.
+#[test]
+fn data_that_is_not_json_is_its_binary_in_place_of_json() {
+    let binary = PeBinary::octet_stream(vec![1, 2, 3]);
+    let data = PeData::Opaque(PeOpaque::binary(custom_name("X-Blob"), binary.clone()));
+    assert_eq!(data.to_json(), Err(&binary));
+    assert_eq!(
+        data.to_wire(),
+        (Some(MediaType::OCTET_STREAM), vec![1, 2, 3])
+    );
+    assert!(PeData::LocalOn(true).to_json().is_ok());
 }

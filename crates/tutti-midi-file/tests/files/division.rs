@@ -119,17 +119,17 @@ fn an_smpte_tick_is_a_fixed_fraction_of_a_second() {
             fps,
             ticks_per_frame,
         }));
-        assert_eq!(smpte(&file).seconds_at(Tick(0)), Seconds::ZERO);
+        assert_eq!(smpte(&file).seconds_at(Tick::new(0)), Seconds::ZERO);
         assert_eq!(
-            smpte(&file).seconds_at(Tick(ticks_per_second)),
+            smpte(&file).seconds_at(Tick::new(ticks_per_second)),
             Seconds::new(1.0)
         );
         assert_eq!(
-            smpte(&file).seconds_at(Tick(3 * ticks_per_second)),
+            smpte(&file).seconds_at(Tick::new(3 * ticks_per_second)),
             Seconds::new(3.0)
         );
         assert_eq!(
-            smpte(&file).seconds_at(Tick(ticks_per_second / 2)),
+            smpte(&file).seconds_at(Tick::new(ticks_per_second / 2)),
             Seconds::new(0.5),
             "{fps} x {ticks_per_frame}"
         );
@@ -138,7 +138,7 @@ fn an_smpte_tick_is_a_fixed_fraction_of_a_second() {
         fps: -25,
         ticks_per_frame: 40,
     }));
-    assert_eq!(smpte(&ms).seconds_at(Tick(2_500)), Seconds::new(2.5));
+    assert_eq!(smpte(&ms).seconds_at(Tick::new(2_500)), Seconds::new(2.5));
 }
 
 /// -29 is 29.97 frames a second, exactly 30000/1001: 30000 frames last 1001
@@ -152,11 +152,11 @@ fn the_drop_frame_rate_is_30000_over_1001() {
         ticks_per_frame: 4,
     }));
     assert_eq!(
-        smpte(&file).seconds_at(Tick(120_000)),
+        smpte(&file).seconds_at(Tick::new(120_000)),
         Seconds::new(1_001.0)
     );
     assert_eq!(
-        smpte(&file).seconds_at(Tick(240_000)),
+        smpte(&file).seconds_at(Tick::new(240_000)),
         Seconds::new(2_002.0)
     );
 }
@@ -286,7 +286,7 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
         SmfFormat::Other(OtherSmfFormat::new(3).unwrap())
     );
     assert_eq!(file.tracks().len(), 2);
-    assert_eq!(file.tracks()[1].events()[2].0, Tick(48));
+    assert_eq!(file.tracks()[1].events()[2].0, Tick::new(48));
     assert_eq!(encoded(&file), bytes);
     // Nothing says the tracks share a timeline, so they are kept apart as a
     // format 2 file's are: one sequence a track, no one-timeline view.

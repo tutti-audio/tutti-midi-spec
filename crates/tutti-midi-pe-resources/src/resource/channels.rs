@@ -247,7 +247,7 @@ impl ListEntry for PeChannelEntry {
             o.insert("clusterChannelStart", i64::from(c.start.get()).into());
             o.insert("clusterLength", i64::from(c.length.get()).into());
             if c.mode != PeMidiMode::OmniOffPoly {
-                o.insert("clusterMidiMode", i64::from(c.mode.number()).into());
+                o.insert("clusterMidiMode", i64::from(c.mode.get()).into());
             }
             if c.kind != ClusterKind::Other {
                 o.insert("clusterType", c.kind.as_str().into());

@@ -11,7 +11,6 @@ crates/tutti-midi-file/src/smf/read.rs 3 the SMF variable-length quantity (SMF 1
 crates/tutti-midi-file/src/smf/running.rs 1 the SMF status-byte test for running status
 crates/tutti-midi-file/src/smf/write.rs 3 the SMF variable-length quantity and chunk length (SMF 1.0 spec): a codec
 crates/tutti-midi-pe-resources/src/client.rs 1 a power-of-two size limit
-crates/tutti-midi-pe-resources/src/testing.rs 5 the testing fixtures: byte patterns and power-of-two buffer limits
 crates/tutti-midi-profiles/src/articulation/note.rs 10 the Note On/Off articulation word (MIDI-CI Profile spec): a codec
 crates/tutti-midi-profiles/src/articulation/orchestral.rs 2 the orchestral articulation value shift (profile spec): a codec
 crates/tutti-midi-profiles/src/data.rs 4 the profile data bit set and 7-bit packing

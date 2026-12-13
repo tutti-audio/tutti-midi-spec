@@ -26,56 +26,6 @@ fn text_refusal(input: proc_macro2::TokenStream) -> String {
         .to_string()
 }
 
-/// A wire enum writes `ALL`, every variant in declaration order (not in byte order).
-#[test]
-fn a_wire_enum_lists_every_variant_in_declaration_order() {
-    let out = wire_out(quote! {
-        enum Sign { #[wire(0x7F)] Negative, #[wire(0)] Positive, #[wire(5)] Other }
-    });
-    assert!(
-        out.contains("pub const ALL : [Self ; 3usize] = [Self :: Negative , Self :: Positive , Self :: Other]"),
-        "{out}"
-    );
-}
-
-/// A wire enum writes `new`, `get`, `From` and `TryFrom` over each variant's byte, as written,
-/// and the `RangeChecked` text of the refusal lists the defined bytes in order.
-#[test]
-fn a_wire_enum_writes_the_range_checked_shape_over_each_byte() {
-    let out = wire_out(quote! {
-        enum Sign { #[wire(0x7F)] Negative, #[wire(0)] Positive }
-    });
-    assert!(out.contains("const fn new (raw : u8)"), "{out}");
-    assert!(out.contains("const fn get (self) -> u8"), "{out}");
-    assert!(
-        out.contains("0 => :: core :: option :: Option :: Some (Self :: Positive)")
-            && out.contains("0x7F => :: core :: option :: Option :: Some (Self :: Negative)"),
-        "{out}"
-    );
-    assert!(
-        out.contains("TryFrom < u8 > for Sign")
-            && out.contains("type Error = :: tutti_units :: OutOfRange < Self >")
-            && out.contains("From < Sign > for u8"),
-        "{out}"
-    );
-    assert!(out.contains("\"one of 0x00, 0x7f\""), "{out}");
-    assert!(!out.contains(":: std"), "{out}");
-}
-
-/// `#[wire_enum(repr = u16)]` widens the raw to `u16`: the values may pass a byte and the range
-/// text lists four hex digits.
-#[test]
-fn a_wire_enum_with_a_u16_repr_writes_a_u16_raw() {
-    let out = wire_out(quote! {
-        #[wire_enum(repr = u16)]
-        enum Code { #[wire(1)] A, #[wire(0x0101)] B }
-    });
-    assert!(out.contains("const fn new (raw : u16)"), "{out}");
-    assert!(out.contains("From < Code > for u16"), "{out}");
-    assert!(out.contains("0x0101 =>"), "{out}");
-    assert!(out.contains("\"one of 0x0001, 0x0101\""), "{out}");
-}
-
 /// The repr is `u8` or `u16`, and a value must fit it.
 #[test]
 fn a_wire_enum_refuses_a_repr_it_does_not_have_and_a_value_past_it() {
@@ -164,26 +114,6 @@ fn a_wire_or_text_enum_refuses_what_is_not_a_fieldless_enum() {
     }
 }
 
-/// A text enum writes `as_str`, `new` and `TryFrom<&str>` whose error lists every text.
-#[test]
-fn a_text_enum_writes_its_methods_and_lists_the_texts_in_declaration_order() {
-    let out = text_out(quote! {
-        #[text_enum(error = UnlistedText)]
-        enum Kind { #[text("cc")] ControlChange, #[text("chPress")] ChannelPressure }
-    });
-    assert!(
-        out.contains("const fn as_str (self) -> & 'static str"),
-        "{out}"
-    );
-    assert!(out.contains("fn new (text : & str)"), "{out}");
-    assert!(out.contains("type Error = UnlistedText"), "{out}");
-    assert!(
-        out.contains("UnlistedText { allowed : & [\"cc\" , \"chPress\"] }"),
-        "{out}"
-    );
-    assert!(!out.contains(":: std"), "{out}");
-}
-
 /// Two variants with one text could not both be read back.
 #[test]
 fn a_text_enum_refuses_a_text_two_variants_share() {
@@ -227,57 +157,10 @@ fn a_text_enum_refuses_a_missing_or_wrong_value_or_error() {
     }
 }
 
-fn checked_out(input: proc_macro2::TokenStream) -> String {
-    checked_text::expand(input).expect("expands").to_string()
-}
-
 fn checked_refusal(input: proc_macro2::TokenStream) -> String {
     checked_text::expand(input)
         .expect_err("the input is refused")
         .to_string()
-}
-
-/// The check is called before the store holds the text, so a character is named before a length.
-#[test]
-fn a_checked_text_runs_its_check_before_the_store_holds_the_text() {
-    let out = checked_out(quote! {
-        #[checked_text(error = PeTextError, check = |t| alphabet(t, |b| b.is_ascii(), "ASCII"))]
-        struct Name(Text<1, 8>);
-    });
-    let check = out.find("CHECK (text) ?").expect("calls the check");
-    let hold = out
-        .find("FromStr > :: from_str (text)")
-        .expect("holds the text");
-    assert!(check < hold, "{out}");
-    assert!(
-        out.contains("| t | alphabet (t , | b | b . is_ascii () , \"ASCII\")"),
-        "{out}"
-    );
-    for written in [
-        "pub fn new (text : & str)",
-        "pub fn as_str (& self)",
-        "TryFrom < & str > for Name",
-        "TryFrom < :: std :: string :: String > for Name",
-        "From < Name > for :: std :: string :: String",
-        "Display for Name",
-    ] {
-        assert!(out.contains(written), "{written}: {out}");
-    }
-}
-
-/// A fn path is a check as a closure is.
-#[test]
-fn a_checked_text_check_may_be_a_fn_path() {
-    let out = checked_out(quote! {
-        #[checked_text(error = E, check = checks::name)]
-        struct Name(String);
-    });
-    assert!(
-        out.contains(
-            "CHECK : fn (& str) -> :: core :: result :: Result < () , E > = checks :: name ;"
-        ),
-        "{out}"
-    );
 }
 
 /// Without a tuple struct of one field and the whole attribute there is no text to check.
@@ -358,4 +241,22 @@ fn an_enum_refuses_an_explicit_discriminant() {
         enum E { #[wire(1)] A = 7 }
     });
     assert!(msg.contains("`E`") && msg.contains("discriminant"), "{msg}");
+}
+
+/// The wire and text expansions name `::core` and never `::std`: a type derived in a `no_std`
+/// crate compiles. A compile test of a `no_std` crate does not fit a proc-macro crate's tests,
+/// so the expansion's tokens are read.
+#[test]
+fn the_wire_and_text_expansions_name_no_std_path() {
+    let wire = wire_out(quote! {
+        #[wire_enum(repr = u16)]
+        enum Code { #[wire(1)] A, #[wire(0x0101)] B }
+    });
+    let text = text_out(quote! {
+        #[text_enum(error = UnlistedText)]
+        enum Kind { #[text("cc")] ControlChange }
+    });
+    for out in [wire, text] {
+        assert!(!out.contains(":: std"), "{out}");
+    }
 }

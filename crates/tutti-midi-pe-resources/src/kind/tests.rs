@@ -93,9 +93,42 @@ fn every_standard_name_is_a_valid_resource_name() {
     }
 }
 
+/// The resources that need a `resId`, that Set can write, and that paginate are the ones the
+/// specifications name: M2-103 §8.5 (`JSONSchema`, `ProgramList`), M2-117 (`ChCtrlList`,
+/// `CtrlMapList`), M2-111 (`State`) need one; M2-106 to M2-112 make the settings Set-able.
 #[test]
-fn each_row_sits_at_its_resources_discriminant() {
-    for (i, row) in super::ROWS.iter().enumerate() {
-        assert_eq!(row.resource as usize, i, "{}", row.name);
+fn each_standard_resource_has_the_defaults_its_specification_gives() {
+    use StandardResource as R;
+    let needs_res_id = [
+        R::JsonSchema,
+        R::ProgramList,
+        R::ChCtrlList,
+        R::CtrlMapList,
+        R::State,
+    ];
+    let settable = [
+        R::CurrentMode,
+        R::BasicChannelRx,
+        R::BasicChannelTx,
+        R::LocalOn,
+        R::ExternalSync,
+        R::State,
+    ];
+    for resource in R::ALL {
+        let defaults = resource.defaults();
+        assert_eq!(
+            (
+                defaults.require_res_id,
+                defaults.can_set == CanSet::Full,
+                defaults.can_paginate
+            ),
+            (
+                needs_res_id.contains(&resource),
+                settable.contains(&resource),
+                resource == R::ProgramList
+            ),
+            "{resource}"
+        );
+        assert!(defaults.can_get && !defaults.can_subscribe, "{resource}");
     }
 }

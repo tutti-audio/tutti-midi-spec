@@ -13,3 +13,23 @@ fn the_default_set_tempo_is_500_000_micros_per_quarter() {
         }
     );
 }
+
+/// Two ticks the `f64` beat cannot tell apart (past 2^53) are refused as a tempo
+/// map, not merged: the map's points are strictly increasing beats.
+#[test]
+fn tempo_changes_on_ticks_that_share_a_beat_are_not_a_tempo_map() {
+    use super::tempo_map_of;
+    use crate::Tick;
+    use tutti_tempo::TempoError;
+    use tutti_ump::TicksPerQuarterNote;
+    use tutti_units::Bpm;
+
+    let tpq = TicksPerQuarterNote::new(1).unwrap();
+    let bpm = Bpm::new(90.0).unwrap();
+    let at = Tick::new(1 << 60);
+    let changes = vec![(at, bpm), (at.checked_add(1).unwrap(), bpm)];
+    assert_eq!(
+        tempo_map_of(tpq, changes).err(),
+        Some(TempoError::BadOrder(2))
+    );
+}

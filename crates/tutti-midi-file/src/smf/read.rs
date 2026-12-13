@@ -424,7 +424,7 @@ fn settle(track: &mut Leads, lead: Lead, tick: Tick, leading: bool) -> Option<(L
     // A Sequence Number and an SMPTE Offset are at the very start; a name and
     // a notice only at time 0.
     let at_start_only = matches!(lead, Lead::SequenceNumber(_) | Lead::SmpteOffset(_));
-    if tick != Tick(0) || (at_start_only && !leading) {
+    if tick != Tick::new(0) || (at_start_only && !leading) {
         return Some((lead, LeadRepair::Late));
     }
     let taken = match lead {
@@ -487,7 +487,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
         .scan(0u64, |tick, step| {
             Some(step.map(|s| {
                 *tick += u64::from(s.delta);
-                (Tick(*tick), s.event, s.at)
+                (Tick::new(*tick), s.event, s.at)
             }))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -504,14 +504,14 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
     let mut end = None;
     // The last tick of any item, a dropped one included: a track with no End
     // of Track ends there.
-    let mut last = Tick(0);
+    let mut last = Tick::new(0);
     for (position, (tick, item, at)) in items.into_iter().enumerate() {
         if !matches!(item, Item::EndOfTrack) {
             last = last.max(tick);
         }
         match item {
             Item::Event(event) => {
-                leading &= tick == Tick(0) && matches!(event, SmfEvent::Meta(_));
+                leading &= tick == Tick::new(0) && matches!(event, SmfEvent::Meta(_));
                 events.push((tick, event));
             }
             Item::EightBitSysEx(data) => {
@@ -545,7 +545,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
                         }
                     }),
                 );
-                leading &= tick == Tick(0);
+                leading &= tick == Tick::new(0);
             }
             Item::EndOfTrack if position + 1 == count => end = Some(tick),
             Item::EndOfTrack => {
@@ -631,7 +631,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, SmfReadError> {
         let mut outside = |lead: Option<Lead>| {
             repairs.extend(lead.map(|lead| ReadRepair::Lead {
                 track: index,
-                at: Tick(0),
+                at: Tick::new(0),
                 lead,
                 placement: LeadRepair::NotInFirstTrack,
             }));

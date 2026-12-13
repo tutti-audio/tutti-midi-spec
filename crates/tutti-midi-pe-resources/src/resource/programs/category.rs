@@ -67,29 +67,6 @@ pub enum ProgramCategory {
 }
 
 impl ProgramCategory {
-    /// Every suggested category, in the order of M2-107 Appendix A.
-    pub const ALL: [Self; 19] = [
-        Self::Piano,
-        Self::Keys,
-        Self::Organ,
-        Self::Guitar,
-        Self::Bass,
-        Self::Drums,
-        Self::Percussion,
-        Self::Vocal,
-        Self::Strings,
-        Self::Brass,
-        Self::Winds,
-        Self::Ensemble,
-        Self::SynBass,
-        Self::SynLead,
-        Self::SynComp,
-        Self::SynPad,
-        Self::MusicalEffects,
-        Self::SoundEffects,
-        Self::Other,
-    ];
-
     /// The note M2-107 Appendix A gives the category, or `None` for `Other`, which has
     /// none.
     #[must_use]

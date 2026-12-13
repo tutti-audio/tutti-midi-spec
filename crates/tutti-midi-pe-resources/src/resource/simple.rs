@@ -69,7 +69,7 @@ impl Resource for ChannelMode {
 
 impl Encode for PeMidiMode {
     fn to_json(&self) -> PeJson {
-        i64::from(self.number()).into()
+        i64::from(self.get()).into()
     }
 }
 

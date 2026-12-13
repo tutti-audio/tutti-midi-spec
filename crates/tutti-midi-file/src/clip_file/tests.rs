@@ -26,7 +26,7 @@ fn restart_bytes_counts_the_pairs_a_gap_needs() {
         (2 * DCS_MAX, 1),
         (2 * DCS_MAX + 1, 2),
     ] {
-        assert_eq!(restart_bytes(Tick(gap)), pairs * pair, "gap {gap}");
+        assert_eq!(restart_bytes(Tick::new(gap)), pairs * pair, "gap {gap}");
         let mut out = Vec::new();
         push_delta(&mut out, gap);
         let written = u64::try_from(out.len()).unwrap();
@@ -44,9 +44,9 @@ fn restart_bytes_counts_the_pairs_a_gap_needs() {
 fn a_run_gives_the_ticks_since_the_event_before() {
     let mut run = Ordered::default();
     for tick in [0, 10, 10, 25] {
-        run.push(Tick(tick), ()).unwrap();
+        run.push(Tick::new(tick), ()).unwrap();
     }
-    run.end_at_least(Tick(40));
+    run.end_at_least(Tick::new(40));
     let deltas: Vec<u64> = run.deltas().map(|(delta, _, ())| delta).collect();
     assert_eq!(deltas, [0, 10, 0, 15]);
     assert_eq!(run.end_delta(), 15);

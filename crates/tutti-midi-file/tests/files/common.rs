@@ -11,7 +11,7 @@ use tutti_units::Beat;
 
 /// A track of `events`, in tick order, ending at the last of them.
 pub(crate) fn track(events: Vec<(u64, SmfEvent)>) -> Track {
-    events.into_iter().map(|(t, e)| (Tick(t), e)).collect()
+    events.into_iter().map(|(t, e)| (Tick::new(t), e)).collect()
 }
 
 /// A Note On of `key` at velocity 100 on `channel`.
@@ -176,7 +176,7 @@ pub(crate) fn unspecified(file: &StandardMidiFile, track: usize) -> Vec<(Tick, S
     let events = file.tracks()[track].events();
     let opening = events
         .iter()
-        .take_while(|(tick, e)| *tick == Tick(0) && matches!(e, SmfEvent::Meta(_)))
+        .take_while(|(tick, e)| *tick == Tick::new(0) && matches!(e, SmfEvent::Meta(_)))
         .count();
     events
         .iter()

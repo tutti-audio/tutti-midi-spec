@@ -106,16 +106,16 @@ pub(crate) struct ParsedClip {
 #[non_exhaustive]
 pub enum ClipFileError {
     /// Fewer than 8 bytes, or the leading 8 bytes are not `SMF2CLIP`.
-    #[error("not a MIDI Clip File (bad or missing SMF2CLIP magic)")]
+    #[error("the file does not begin with the SMF2CLIP magic")]
     BadMagic,
     /// The body length is not a whole number of 32-bit UMP words.
-    #[error("clip body is not 32-bit-word aligned")]
+    #[error("the clip body is not a whole number of 32-bit words")]
     Unaligned,
     /// A packet claims more words than remain in the stream.
     #[error("a message runs past the end of the clip file")]
     MessageCutOff,
     /// No DCTPQ (tick-unit declaration) in the file.
-    #[error("clip file has no DCTPQ tick-unit declaration")]
+    #[error("the clip file declares no DCTPQ")]
     MissingDctpq,
     /// The DCTPQ declared zero ticks per quarter note.
     ///
@@ -123,69 +123,69 @@ pub enum ClipFileError {
     /// declare one: it is unusable rather than absent, and a caller reporting
     /// corruption wants to say which. Every beat in the file is a tick count
     /// divided by this.
-    #[error("clip file declares zero ticks per quarter note")]
+    #[error("the clip file's DCTPQ is zero ticks per quarter note")]
     ZeroDctpq,
     /// A message other than a Set Profile On comes before the DCTPQ. M2-116
     /// section 6: the DCTPQ follows the Set Profile On messages, or the file
     /// header if there are none.
-    #[error("clip file has a message before its DCTPQ")]
+    #[error("a message comes before the clip file's DCTPQ")]
     DctpqNotFirst,
     /// The DCTPQ has no Delta Clockstamp right before it, or one that is not 0.
     /// Section 3.2.1 and section 6: the DCTPQ has a preceding Delta
     /// Clockstamp (see Section 3.2.2) of 0 ticks.
-    #[error("clip file's DCTPQ has no Delta Clockstamp of 0 before it")]
+    #[error("the clip file's DCTPQ has no Delta Clockstamp of 0 before it")]
     DctpqDelta,
     /// A Set Profile On message has a Delta Clockstamp before it. Section 6:
     /// a Set Profile On has none.
-    #[error("clip file's Set Profile On has a Delta Clockstamp before it")]
+    #[error("the clip header's Set Profile On has a Delta Clockstamp before it")]
     ProfileOnDelta,
     /// A Set Profile On message of the header that is not one: the MIDI-CI
     /// message of M2-101 section 7.8 is what section 6.2 puts there.
-    #[error("clip header's Set Profile On is malformed")]
+    #[error("the clip header's Set Profile On is malformed")]
     ProfileOn(#[source] SetProfileOnError),
     /// A MIDI-CI Property Exchange message (Universal System Exclusive `7E`,
     /// sub-ID#1 `0D`, sub-ID#2 `30` to `3F`). Section 6.4: Property Data for PE
     /// Resources is not included in a Clip File; section 7.2: the
     /// sequence data holds any UMP message but Property Exchange.
-    #[error("clip file holds a Property Exchange message")]
+    #[error("the clip file holds a Property Exchange message")]
     PropertyExchange,
     /// A second DCTPQ. The tick unit is declared once.
-    #[error("clip file declares its DCTPQ more than once")]
+    #[error("the clip file declares its DCTPQ more than once")]
     DuplicateDctpq,
     /// No Start of Clip message. M2-116 section 7: the sequence data
     /// has one Start of Clip message, first.
-    #[error("clip file has no Start of Clip message")]
+    #[error("the clip file has no Start of Clip message")]
     MissingStartOfClip,
     /// A second Start of Clip. Section 7 asks for one.
-    #[error("clip file has more than one Start of Clip message")]
+    #[error("the clip file has more than one Start of Clip message")]
     DuplicateStartOfClip,
     /// A second Set Tempo in the header. Section 6.1: the header holds at
     /// most one.
-    #[error("clip header has more than one Set Tempo")]
+    #[error("the clip header has more than one Set Tempo")]
     DuplicateHeaderTempo,
     /// A second Set Time Signature in the header. Section 6.1.2: at most one.
-    #[error("clip header has more than one Set Time Signature")]
+    #[error("the clip header has more than one Set Time Signature")]
     DuplicateHeaderTimeSignature,
     /// The header's Set Tempo is not the first message after the DCTPQ, or its
     /// Delta Clockstamp is not 0. Section 6.1.1: it is first, with a DCS
     /// of 0 or sharing the DCTPQ's.
-    #[error("clip header's Set Tempo is not first after the DCTPQ at delta 0")]
+    #[error("the clip header's Set Tempo does not follow the DCTPQ at delta 0")]
     MisplacedHeaderTempo,
     /// The header's Set Time Signature does not immediately follow the Set
     /// Tempo (or the DCTPQ, in a header with no Set Tempo), or its Delta
     /// Clockstamp is not 0. Section 6.1.2: it uses the Delta Clockstamp
     /// that precedes the DCTPQ or has a preceding one of 0 ticks.
-    #[error("clip header's Set Time Signature is not first after the Set Tempo at delta 0")]
+    #[error("the clip header's Set Time Signature does not follow the Set Tempo at delta 0")]
     MisplacedHeaderTimeSignature,
     /// No End of Clip message. Section 7: the sequence data
     /// has one End of Clip message, last.
-    #[error("clip file has no End of Clip message")]
+    #[error("the clip file has no End of Clip message")]
     MissingEndOfClip,
     /// Bytes follow the End of Clip, which must be last. Section 7.3: no
     /// data follows the End of Clip message.
     /// There is no multi-clip clip file: that is what the MIDI Container File
     /// is for.
-    #[error("clip file has data following the End of Clip message")]
+    #[error("the clip file has data after its End of Clip message")]
     TrailingData,
 }
 
@@ -308,7 +308,7 @@ impl Lead {
     /// a message that is not it ends the look.
     fn rides_start(&mut self, tick: Tick, ump: Ump) -> bool {
         let flex = match ump.decode() {
-            Ok(Message::Flex(_, flex)) if tick == Tick(0) => Some(flex),
+            Ok(Message::Flex(_, flex)) if tick == Tick::new(0) => Some(flex),
             _ => None,
         };
         let (rides, next) = match (*self, flex) {
@@ -404,7 +404,7 @@ fn restarts(ticks: u64) -> u64 {
 /// over `ticks` of gap (8 bytes a restart): what a gap of that length costs to
 /// write beyond its own Delta Clockstamp.
 pub(crate) fn restart_bytes(ticks: Tick) -> u64 {
-    restarts(ticks.0) * 8
+    restarts(ticks.get()) * 8
 }
 
 fn dctpq(ticks_per_quarter: TicksPerQuarterNote) -> Ump {

@@ -27,7 +27,7 @@ fn raw_track(body: &[u8]) -> Vec<u8> {
 
 fn ticks(bytes: &[u8]) -> Vec<u64> {
     let file = read_bytes(bytes).expect("reads");
-    unspecified(&file, 0).iter().map(|(t, _)| t.0).collect()
+    unspecified(&file, 0).iter().map(|(t, _)| t.get()).collect()
 }
 
 fn voices(bytes: &[u8]) -> Vec<Voice1> {
@@ -748,9 +748,9 @@ fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte(
     assert_eq!(file.division(), SMF_DIVISION);
     assert_eq!(file.tracks().len(), 1);
     let events = file.tracks()[0].events();
-    assert_eq!(events[0], (Tick(0), four_four()));
-    assert_eq!(events[1], (Tick(0), tempo_500000()));
-    let at: Vec<u64> = events.iter().map(|(t, _)| t.0).collect();
+    assert_eq!(events[0], (Tick::new(0), four_four()));
+    assert_eq!(events[1], (Tick::new(0), tempo_500000()));
+    let at: Vec<u64> = events.iter().map(|(t, _)| t.get()).collect();
     assert_eq!(at, [0, 0, 0, 0, 0, 0, 0, 96, 192, 384, 384, 384, 384]);
     assert_eq!(encoded(&file), EXAMPLE_FORMAT_0);
 }
@@ -765,9 +765,9 @@ fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte(
     assert_eq!(file.format(), SmfFormat::Parallel);
     assert_eq!(file.tracks().len(), 4);
     let tempo_track = &file.tracks()[0];
-    assert_eq!(tempo_track.events()[0], (Tick(0), four_four()));
-    assert_eq!(tempo_track.events()[1], (Tick(0), tempo_500000()));
-    assert_eq!(tempo_track.end(), Tick(384));
+    assert_eq!(tempo_track.events()[0], (Tick::new(0), four_four()));
+    assert_eq!(tempo_track.events()[1], (Tick::new(0), tempo_500000()));
+    assert_eq!(tempo_track.end(), Tick::new(384));
     assert_eq!(encoded(&file), EXAMPLE_FORMAT_1);
 }
 
@@ -786,7 +786,7 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
     assert_eq!(
         unspecified(&read, 0),
         [(
-            Tick(0),
+            Tick::new(0),
             SmfEvent::SysEx(common::complete(&[0x43, 0x12, 0x00, 0x07]))
         )]
     );
@@ -802,13 +802,16 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
     assert_eq!(
         unspecified(&read, 0),
         [
-            (Tick(0), SmfEvent::SysEx(common::start(&[0x43, 0x12, 0x00]))),
             (
-                Tick(200),
+                Tick::new(0),
+                SmfEvent::SysEx(common::start(&[0x43, 0x12, 0x00]))
+            ),
+            (
+                Tick::new(200),
                 SmfEvent::Escape(Box::new([0x43, 0x12, 0x00, 0x43, 0x12, 0x00]))
             ),
             (
-                Tick(300),
+                Tick::new(300),
                 SmfEvent::Escape(Box::new([0x43, 0x12, 0x00, 0xF7]))
             ),
         ]
@@ -889,7 +892,10 @@ fn the_spec_delta_time_example_6144_ticks_at_96_and_500000_is_32_seconds() {
         ]],
     );
     let file = read_bytes(&bytes).unwrap();
-    assert_eq!(metrical(&file).seconds_at(Tick(6144)), Seconds::new(32.0));
+    assert_eq!(
+        metrical(&file).seconds_at(Tick::new(6144)),
+        Seconds::new(32.0)
+    );
 }
 
 /// Meta events at one tick may come in any order: a Set Tempo then a text and

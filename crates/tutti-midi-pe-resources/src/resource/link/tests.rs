@@ -72,7 +72,7 @@ fn a_simple_action_link_reads_table_69() {
     let confirmation = paste.confirmation.as_ref().unwrap();
     assert_eq!(confirmation.kind, Some(ConfirmType::YesNo));
     assert_eq!(confirmation.icon, Some(ConfirmIcon::Warning));
-    assert_eq!(data.to_json(), Some(json(text)));
+    assert_eq!(data.to_json(), Ok(json(text)));
 }
 
 // M2-103 §13.1.1 Table 68: `propData` is required of a `simpleAction`; the question
@@ -111,7 +111,7 @@ fn a_selector_action_link_reads_table_73() {
     assert_eq!(action.action_resource, custom("X-Output"));
     assert_eq!(action.action_res_id, Some(id("ch1")));
     assert_eq!(action.selected_property.as_str(), "output");
-    assert_eq!(data.to_json(), Some(json(selector_channels())));
+    assert_eq!(data.to_json(), Ok(json(selector_channels())));
 }
 
 // M2-103 Table 72: `actionResource` and `selectedProperty` are required of a

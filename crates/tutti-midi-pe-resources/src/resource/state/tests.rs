@@ -122,7 +122,7 @@ fn a_state_list_entry_has_the_properties_of_table_3() {
     assert_eq!(entry.rev.as_ref().unwrap().as_str(), "ahd822nkdla");
     assert_eq!(entry.timestamp.unwrap().get(), 1_583_330_400);
     assert_eq!(entry.size.unwrap().get(), 300);
-    assert_eq!(PeData::StateList(list).to_json(), Some(json(&lower)));
+    assert_eq!(PeData::StateList(list).to_json(), Ok(json(&lower)));
 }
 
 // M2-111 §2.3: the reply the spec gives, with three States, is read and written back
@@ -139,7 +139,7 @@ fn the_state_list_of_the_spec_example_round_trips() {
     };
     assert_eq!(list.as_slice().len(), 3);
     assert_eq!(list.as_slice()[1].size.unwrap().get(), 2_056_789);
-    assert_eq!(data.to_json(), Some(json(text)));
+    assert_eq!(data.to_json(), Ok(json(text)));
 }
 
 // M2-111 §2.3: `title` and `stateId` are required, the rest optional.
