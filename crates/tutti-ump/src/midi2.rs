@@ -2,6 +2,7 @@
 //! controllers they carry.
 
 mod attribute;
+pub mod per_note_management;
 mod pitch;
 
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};

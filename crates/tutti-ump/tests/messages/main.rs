@@ -41,3 +41,6 @@ mod flex_setup;
 
 // MIDI 1.0 rules the crate states once.
 mod mono_mode;
+
+// Appendix C: when a Sender owes Per-Note Management.
+mod per_note_management;

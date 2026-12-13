@@ -292,3 +292,17 @@ fn a_packet_is_its_four_words_and_a_chunk_count_its_bare_number() {
     assert!(serde_json::from_str::<ChunkUmps>("0").is_err());
     assert!(serde_json::from_str::<ChunkUmps>("4095").is_err());
 }
+
+/// The schemes read back as written.
+#[test]
+fn a_scheme_reads_back_as_written() {
+    use tutti_ump::midi2::PerNoteManagement;
+    use tutti_ump::midi2::per_note_management::Scheme;
+    for scheme in [
+        Scheme::Reallocation(PerNoteManagement::Detach),
+        Scheme::Rotation(PerNoteManagement::DetachAndReset),
+    ] {
+        let text = serde_json::to_string(&scheme).unwrap();
+        assert_eq!(serde_json::from_str::<Scheme>(&text).unwrap(), scheme);
+    }
+}
