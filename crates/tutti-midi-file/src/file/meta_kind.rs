@@ -5,6 +5,9 @@
 use tutti_midi_sysex::{MtcRate, MtcTimeCode};
 use tutti_music::SmpteTimecode;
 use tutti_ump::U7;
+
+use crate::TextKind;
+use crate::smf::MetaType;
 use tutti_units::Unit;
 
 /// Microseconds per quarter note as a Set Tempo holds it: 24 bits,
@@ -98,10 +101,7 @@ impl SmpteOffset {
 /// (a track's `end`), Set Tempo `51`, SMPTE Offset `54`, Time Signature `58`,
 /// Key Signature `59` and Sequencer-Specific `7F`.
 const fn is_typed(kind: u8) -> bool {
-    matches!(
-        kind,
-        0x00..=0x09 | 0x20 | 0x2F | 0x51 | 0x54 | 0x58 | 0x59 | 0x7F
-    )
+    TextKind::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
 /// The type byte of a [`Meta::Other`](crate::Meta::Other): any of `0..=127`

@@ -56,7 +56,7 @@ use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
 
 use tutti_ump::midi1::parse_exact;
 
-use super::{SmfDivision, SmfParts};
+use super::{META_STATUS, MetaType, SmfDivision, SmfParts};
 use crate::file::split_extra;
 use crate::file::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
@@ -225,18 +225,30 @@ enum Item {
 /// kind defines or has an undefined value, or whose type byte has its top bit
 /// set, is kept as [`Meta::Malformed`]: [`Meta::Other`] holds no typed kind.
 fn meta_of(kind: u8, data: &[u8]) -> Item {
-    let text = |kind| Meta::Text {
-        kind,
-        bytes: data.into(),
+    let event = |meta| Item::Event(SmfEvent::Meta(meta));
+    let malformed = || event(Meta::Malformed(MalformedMeta::new(kind, data)));
+    if let Some(text_kind) = TextKind::new(kind) {
+        return event(Meta::Text {
+            kind: text_kind,
+            bytes: data.into(),
+        });
+    }
+    let Some(typed) = MetaType::new(kind) else {
+        return OtherMetaKind::new(kind).map_or_else(malformed, |kind| {
+            event(Meta::Other {
+                kind,
+                data: data.into(),
+            })
+        });
     };
-    let meta = match (kind, data) {
-        (0x2F, []) => return Item::EndOfTrack,
-        (0x51, &[a, b, c, ref extra @ ..]) => Meta::Tempo {
+    match (typed, data) {
+        (MetaType::EndOfTrack, []) => Item::EndOfTrack,
+        (MetaType::SetTempo, &[a, b, c, ref extra @ ..]) => event(Meta::Tempo {
             micros_per_quarter: MicrosPerQuarter::from_wire([a, b, c]),
             extra: extra.into(),
-        },
+        }),
         (
-            0x58,
+            MetaType::TimeSignature,
             &[
                 numerator,
                 denominator_power,
@@ -244,73 +256,58 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
                 thirty_seconds_per_quarter,
                 ref extra @ ..,
             ],
-        ) => Meta::TimeSignature {
+        ) => event(Meta::TimeSignature {
             numerator,
             denominator_power,
             clocks_per_click,
             thirty_seconds_per_quarter,
             extra: extra.into(),
-        },
-        (0x59, &[sharps, minor @ (0 | 1), ref extra @ ..]) => Meta::KeySignature {
-            sharps: i8::from_be_bytes([sharps]),
-            minor: minor == 1,
-            extra: extra.into(),
-        },
-        (0x02, _) => return Item::Lead(Lead::Copyright(data.into()), Box::default()),
-        (0x03, _) => return Item::Lead(Lead::TrackName(data.into()), Box::default()),
-        (0x00, &[a, b, ref extra @ ..]) => {
-            return Item::Lead(
-                Lead::SequenceNumber(u16::from_be_bytes([a, b])),
-                extra.into(),
-            );
+        }),
+        (MetaType::KeySignature, &[sharps, minor @ (0 | 1), ref extra @ ..]) => {
+            event(Meta::KeySignature {
+                sharps: i8::from_be_bytes([sharps]),
+                minor: minor == 1,
+                extra: extra.into(),
+            })
         }
-        (0x54, _) => {
-            if let Some((wire, extra)) = split_extra(data)
-                && let Some(offset) = SmpteOffset::from_wire(wire)
-            {
-                return Item::Lead(Lead::SmpteOffset(offset), extra);
-            }
-            Meta::Malformed(MalformedMeta::new(kind, data))
-        }
-        _ => match (TextKind::from_meta_type(kind), OtherMetaKind::new(kind)) {
-            (Some(text_kind), _) => text(text_kind),
-            (None, Some(kind)) => Meta::Other {
-                kind,
-                data: data.into(),
-            },
-            (None, None) => fixed_or_id_meta(kind, data)
-                .unwrap_or(Meta::Malformed(MalformedMeta::new(kind, data))),
-        },
-    };
-    Item::Event(SmfEvent::Meta(meta))
+        (MetaType::Copyright, _) => Item::Lead(Lead::Copyright(data.into()), Box::default()),
+        (MetaType::TrackName, _) => Item::Lead(Lead::TrackName(data.into()), Box::default()),
+        (MetaType::SequenceNumber, &[a, b, ref extra @ ..]) => Item::Lead(
+            Lead::SequenceNumber(u16::from_be_bytes([a, b])),
+            extra.into(),
+        ),
+        (MetaType::SmpteOffset, _) => split_extra(data)
+            .and_then(|(wire, extra)| SmpteOffset::from_wire(wire).map(|offset| (offset, extra)))
+            .map_or_else(malformed, |(offset, extra)| {
+                Item::Lead(Lead::SmpteOffset(offset), extra)
+            }),
+        (MetaType::ChannelPrefix, _) => split_extra(data)
+            .and_then(|([channel], extra)| {
+                MidiChannel::new(channel).map(|channel| Meta::ChannelPrefix { channel, extra })
+            })
+            .map_or_else(malformed, event),
+        (MetaType::SequencerSpecific, _) => sequencer_specific(data).map_or_else(malformed, event),
+        _ => malformed(),
+    }
 }
 
-/// The MIDI Channel Prefix or Sequencer-Specific event of `kind` and `data`:
-/// `None` for another kind, or for data the kind does not define (a channel
-/// past 15, no manufacturer id).
-fn fixed_or_id_meta(kind: u8, data: &[u8]) -> Option<Meta> {
-    match kind {
-        0x20 => split_extra(data).and_then(|([channel], extra)| {
-            MidiChannel::new(channel).map(|channel| Meta::ChannelPrefix { channel, extra })
-        }),
-        0x7F => {
-            // One id byte, or a `00` and two.
-            let id_len = if data.first() == Some(&0) { 3 } else { 1 };
-            let (id, rest) = data.split_at_checked(id_len)?;
-            let mut bytes = [0u8; 3];
-            bytes[..id_len].copy_from_slice(id);
-            let [Some(a), Some(b), Some(c)] = bytes.map(U7::new) else {
-                return None;
-            };
-            ManufacturerId::try_from([a, b, c])
-                .ok()
-                .map(|manufacturer| Meta::SequencerSpecific {
-                    manufacturer,
-                    data: rest.into(),
-                })
-        }
-        _ => None,
-    }
+/// The Sequencer-Specific event of `data`: `None` when there is no
+/// manufacturer id.
+fn sequencer_specific(data: &[u8]) -> Option<Meta> {
+    // One id byte, or a `00` and two.
+    let id_len = if data.first() == Some(&0) { 3 } else { 1 };
+    let (id, rest) = data.split_at_checked(id_len)?;
+    let mut bytes = [0u8; 3];
+    bytes[..id_len].copy_from_slice(id);
+    let [Some(a), Some(b), Some(c)] = bytes.map(U7::new) else {
+        return None;
+    };
+    ManufacturerId::try_from([a, b, c])
+        .ok()
+        .map(|manufacturer| Meta::SequencerSpecific {
+            manufacturer,
+            data: rest.into(),
+        })
 }
 
 /// A meta event after its `FF`: type, length, data.
@@ -343,7 +340,7 @@ fn event<'a>(
     .context(SmfParseError::NoRunningStatus);
     (vlq, status).flat_map(|(delta, status)| {
         dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<SmfParseError>>(status);
-            0xFF => meta.map(|e| (e, None)),
+            META_STATUS => meta.map(|e| (e, None)),
             0xF0 => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),

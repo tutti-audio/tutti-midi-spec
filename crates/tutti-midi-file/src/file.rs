@@ -16,6 +16,7 @@
 
 use std::sync::Arc;
 
+use tutti_midi_derive::WireEnum;
 use tutti_music::{MeterChange, MeterMap, SmpteFrameRate, TimeSignature};
 use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::flex::FlexTimeSignature;
@@ -28,7 +29,7 @@ use tutti_units::{Beat, Bpm, Seconds, Unit};
 
 use crate::midi_file::write_bytes;
 use crate::ordered::Ordered;
-use crate::smf::{SmfDivision, SmfTicksPerFrame};
+use crate::smf::{MetaType, SmfDivision, SmfTicksPerFrame};
 use crate::{OutOfOrder, SmfReadError, TracksError, WriteError, smf};
 
 mod meta_kind;
@@ -213,56 +214,33 @@ impl SmfFormat {
 /// What a text meta event says (SMF 1.0 section 3.3 types `01` to `09`). The
 /// copyright notice (`02`) and the Track Name (`03`) are the fields of a
 /// [`Track`], not events.
+///
+/// The discriminants are the meta event type bytes, [`get`](Self::get) and
+/// [`new`](Self::new).
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum TextKind {
     /// `01`: any text.
+    #[wire(0x01)]
     Text,
     /// `04`: the instrument a track is for.
+    #[wire(0x04)]
     InstrumentName,
     /// `05`: a lyric syllable.
+    #[wire(0x05)]
     Lyric,
     /// `06`: a marker, such as a rehearsal letter or a section name.
+    #[wire(0x06)]
     Marker,
     /// `07`: a cue point.
+    #[wire(0x07)]
     CuePoint,
     /// `08`: a program (patch) name.
+    #[wire(0x08)]
     ProgramName,
     /// `09`: a device (port) name.
+    #[wire(0x09)]
     DeviceName,
-}
-
-impl TextKind {
-    /// Every kind, the one list [`from_meta_type`](Self::from_meta_type) reads.
-    const ALL: [Self; 7] = [
-        Self::Text,
-        Self::InstrumentName,
-        Self::Lyric,
-        Self::Marker,
-        Self::CuePoint,
-        Self::ProgramName,
-        Self::DeviceName,
-    ];
-
-    /// The meta event type byte.
-    pub(crate) fn meta_type(self) -> u8 {
-        match self {
-            Self::Text => 0x01,
-            Self::InstrumentName => 0x04,
-            Self::Lyric => 0x05,
-            Self::Marker => 0x06,
-            Self::CuePoint => 0x07,
-            Self::ProgramName => 0x08,
-            Self::DeviceName => 0x09,
-        }
-    }
-
-    /// The kind a meta event type byte names.
-    pub(crate) fn from_meta_type(meta_type: u8) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|kind| kind.meta_type() == meta_type)
-    }
 }
 
 /// A meta event of a Standard MIDI File (SMF 1.0 section 3.3), minus the End
@@ -545,10 +523,13 @@ impl Lead {
     /// The meta event's type byte and data.
     pub(crate) fn wire(&self) -> (u8, Vec<u8>) {
         match self {
-            Self::SequenceNumber(number) => (0x00, number.to_be_bytes().to_vec()),
-            Self::TrackName(name) => (0x03, name.to_vec()),
-            Self::SmpteOffset(offset) => (0x54, offset.to_wire().to_vec()),
-            Self::Copyright(notice) => (0x02, notice.to_vec()),
+            Self::SequenceNumber(number) => (
+                MetaType::SequenceNumber.get(),
+                number.to_be_bytes().to_vec(),
+            ),
+            Self::TrackName(name) => (MetaType::TrackName.get(), name.to_vec()),
+            Self::SmpteOffset(offset) => (MetaType::SmpteOffset.get(), offset.to_wire().to_vec()),
+            Self::Copyright(notice) => (MetaType::Copyright.get(), notice.to_vec()),
         }
     }
 }
@@ -2484,14 +2465,14 @@ mod tests {
     #[test]
     fn every_text_kind_round_trips_its_meta_type() {
         assert_eq!(
-            TextKind::ALL.map(TextKind::meta_type),
+            TextKind::ALL.map(TextKind::get),
             [0x01, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09]
         );
         for kind in TextKind::ALL {
-            assert_eq!(TextKind::from_meta_type(kind.meta_type()), Some(kind));
+            assert_eq!(TextKind::new(kind.get()), Some(kind));
         }
         for lead_or_unknown in [0x00, 0x02, 0x03, 0x0A] {
-            assert_eq!(TextKind::from_meta_type(lead_or_unknown), None);
+            assert_eq!(TextKind::new(lead_or_unknown), None);
         }
     }
 

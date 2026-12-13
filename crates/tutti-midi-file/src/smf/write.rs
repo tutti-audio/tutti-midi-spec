@@ -12,7 +12,7 @@
 
 use tutti_ump::midi1::Midi1Bytes;
 
-use super::{SmfDivision, VLQ_MAX};
+use super::{META_STATUS, MetaType, SmfDivision, VLQ_MAX};
 use crate::TracksError;
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
@@ -96,11 +96,14 @@ impl Running {
 /// A meta event's type byte and data.
 fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
     match meta {
-        Meta::Text { kind, bytes } => (kind.meta_type(), bytes.to_vec()),
+        Meta::Text { kind, bytes } => (kind.get(), bytes.to_vec()),
         Meta::Tempo {
             micros_per_quarter,
             extra,
-        } => (0x51, with_extra(&micros_per_quarter.to_wire(), extra)),
+        } => (
+            MetaType::SetTempo.get(),
+            with_extra(&micros_per_quarter.to_wire(), extra),
+        ),
         Meta::TimeSignature {
             numerator,
             denominator_power,
@@ -108,7 +111,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
             thirty_seconds_per_quarter,
             extra,
         } => (
-            0x58,
+            MetaType::TimeSignature.get(),
             with_extra(
                 &[
                     *numerator,
@@ -124,14 +127,20 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
             minor,
             extra,
         } => (
-            0x59,
+            MetaType::KeySignature.get(),
             with_extra(&[sharps.cast_unsigned(), u8::from(*minor)], extra),
         ),
-        Meta::ChannelPrefix { channel, extra } => (0x20, with_extra(&[channel.get()], extra)),
+        Meta::ChannelPrefix { channel, extra } => (
+            MetaType::ChannelPrefix.get(),
+            with_extra(&[channel.get()], extra),
+        ),
         Meta::SequencerSpecific { manufacturer, data } => {
             let id = manufacturer.sysex_bytes().map(tutti_ump::U7::get);
             let id_len = if manufacturer.is_extended() { 3 } else { 1 };
-            (0x7F, with_extra(&id[..id_len], data))
+            (
+                MetaType::SequencerSpecific.get(),
+                with_extra(&id[..id_len], data),
+            )
         }
         Meta::Other { kind, data } => (kind.get(), data.to_vec()),
         Meta::Malformed(malformed) => (malformed.kind(), malformed.data().to_vec()),
@@ -156,7 +165,7 @@ fn encode(event: &SmfEvent) -> Encoded {
         SmfEvent::Escape(data) => counted(&[0xF7], data),
         SmfEvent::Meta(meta) => {
             let (kind, data) = meta_parts(meta);
-            counted(&[0xFF, kind], &data)
+            counted(&[META_STATUS, kind], &data)
         }
     }
 }
@@ -173,7 +182,7 @@ fn delta(from: Tick, to: Tick) -> impl Iterator<Item = u8> {
 /// A lead as the meta event at delta 0 that it is.
 fn lead_event(lead: &Lead) -> Encoded {
     let (kind, data) = lead.wire();
-    counted(&[0xFF, kind], &data)
+    counted(&[META_STATUS, kind], &data)
 }
 
 /// Folds one event onto the body: its delta, then its bytes without a status
@@ -207,7 +216,7 @@ fn body(track: &Track, leads: &[Lead]) -> Vec<u8> {
 }
 
 /// `FF 2F 00`, after its delta.
-const END_OF_TRACK: [u8; 3] = [0xFF, 0x2F, 0x00];
+const END_OF_TRACK: [u8; 3] = [META_STATUS, MetaType::EndOfTrack.get(), 0x00];
 
 /// A chunk: its type, the length of `body`, the body. [`measure`] has checked
 /// that the length fits.

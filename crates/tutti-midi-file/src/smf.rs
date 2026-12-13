@@ -22,8 +22,11 @@
 //! [`TracksError::TooLarge`](crate::TracksError::TooLarge), refused when the
 //! file is built.
 
+mod meta_type;
 mod read;
 mod write;
+
+pub(crate) use meta_type::{META_STATUS, MetaType};
 
 /// The widest value a variable-length quantity holds: 28 bits (SMF 1.0 section 1.1).
 pub(crate) const VLQ_MAX: u64 = 0x0FFF_FFFF;
