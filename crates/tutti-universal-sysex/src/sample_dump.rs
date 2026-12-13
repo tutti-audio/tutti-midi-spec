@@ -19,8 +19,8 @@
 //! # The handshake
 //!
 //! ACK, NAK, CANCEL, WAIT and EOF are [`Handshake`]s: `7E <device ID> <flag> pp`, the flag the
-//! sub-ID#1 `7F`, `7E`, `7D`, `7C` and `7B` and `pp` the packet number (M1 p.36). EOF is the
-//! File Dump's (M1 p.36); File Dump itself (`07`) is not read.
+//! sub-ID#1 `7F`, `7E`, `7D`, `7C` and `7B` and `pp` the packet number (M1 p.36). EOF is also
+//! used by File Dump (M1 p.36; see [`file_dump`](crate::file_dump)).
 //!
 //! # The loop point messages
 //!

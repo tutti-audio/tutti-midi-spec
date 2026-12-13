@@ -1,4 +1,4 @@
-//! The Message Information grammar: the bytes after the Real Time header `7F <device ID>` as a
+//! The Notation Information grammar: the bytes after the Real Time header `7F <device ID>` as a
 //! [`Message`], built from `winnow` combinators.
 //!
 //! ```text

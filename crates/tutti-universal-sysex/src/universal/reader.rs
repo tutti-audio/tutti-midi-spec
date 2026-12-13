@@ -123,8 +123,8 @@ impl Reader {
     ///   [`Read::HeaderTruncated`], counts too).
     ///
     /// Not losses: a message addressed to another device, a Universal message whose sub-ID the
-    /// reader does not read ([`Read::Unrecognized`]: MIDI-CI, File Dump, ...;
-    /// a receiver ignores an ID it does not recognise), a manufacturer's System Exclusive
+    /// reader does not read ([`Read::Unrecognized`]: a MIDI-CI message, for example;
+    /// a receiver ignores a message it does not recognise), a manufacturer's System Exclusive
     /// ([`Read::Foreign`]), and a Machine Control Response
     /// ([`Read::MachineControlResponse`]). A response is a valid message a device
     /// sends to its controller, and an instrument's reader has no type to deliver one in

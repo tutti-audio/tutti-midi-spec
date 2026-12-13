@@ -1,4 +1,4 @@
-//! The Message Information writer: a [`Message`] as the bytes after the Real Time header,
+//! The Notation Information writer: a [`Message`] as the bytes after the Real Time header,
 //! the inverse of the reader field for field.
 
 use super::{Message, TimeSignature};

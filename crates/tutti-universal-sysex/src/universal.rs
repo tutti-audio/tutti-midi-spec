@@ -25,7 +25,7 @@
 //!   `7F`) and the Sample Dump Extensions (`05`: the loop points of M1 p.37 and CA-019's
 //!   extended header, extended loop points and sample names), as [`sample_dump::Message`]. A data
 //!   packet whose checksum does not hold is [`Read::BadChecksum`].
-//! - notation::Message Information (M1 pp.54 to 56, Real Time `03`): the Bar Number and the
+//! - Notation Information (M1 pp.54 to 56, Real Time `03`): the Bar Number and the
 //!   Time Signature, immediate and delayed, as [`notation::Message`].
 //! - MTC Cueing (the MIDI Time Code specification, MIDI Cueing): the Set-Up messages
 //!   (Non-Real Time `04`) as [`mtc::cueing::SetUp`] and the Real Time cueing messages (Real Time `05`)

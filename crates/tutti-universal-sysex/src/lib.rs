@@ -6,7 +6,7 @@
 //! Volume, Balance, Fine and Coarse Tuning, MIDI Machine Control commands
 //! ([`Command`](machine_control::Command)), MIDI Show Control
 //! ([`show_control`]), the Sample Dump Standard with its loop point and extended messages
-//! ([`sample_dump`]), File Dump ([`file_dump`]), MTC User Bits ([`mtc::user_bits`]), notation::Message Information ([`notation`]) and MIDI Time Code cueing
+//! ([`sample_dump`]), File Dump ([`file_dump`]), MTC User Bits ([`mtc::user_bits`]), Notation Information ([`notation`]) and MIDI Time Code cueing
 //! ([`mtc::cueing`])). A Machine Control response, which only a device sends,
 //! is read as [`universal::Read::MachineControlResponse`]: its
 //! [`InfoField`](machine_control::InfoField)s and the device they are from. [`universal::Reader`] is an

@@ -1,4 +1,4 @@
-//! Message Information (M1 pp.54 to 56): Universal Real Time System Exclusive sub-ID#1 `03`,
+//! Notation Information (M1 pp.54 to 56): Universal Real Time System Exclusive sub-ID#1 `03`,
 //! the musical structure of a performance in real time: the Bar Number (`01`) and the Time
 //! Signature, immediate (`02`) and delayed (`42`).
 //!
@@ -181,7 +181,7 @@ impl TimeSignature {
     }
 }
 
-/// A Message Information message.
+/// A Notation Information message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// Bar Number (`03 01 aa aa`, M1 p.54): the next MIDI clock is the first of a bar.
