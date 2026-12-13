@@ -49,6 +49,22 @@ pub struct ResourceStore {
 
 impl ResourceStore {
     /// Creates an empty store.
+    ///
+    /// # Examples
+    ///
+    /// Declare a Resource, put its data, and read it back:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::data::Property;
+    /// use tutti_midi_ci_pe::{ResourceEntry, ResourceStore, ResourceTarget, StandardResource};
+    ///
+    /// let mut store = ResourceStore::new();
+    /// store.declare(ResourceEntry::standard(StandardResource::LocalOn).build().unwrap());
+    /// store.put(None, Property::LocalOn(true)).unwrap();
+    ///
+    /// let target = ResourceTarget::try_from(StandardResource::LocalOn).unwrap();
+    /// assert_eq!(store.get(&target), Some(&Property::LocalOn(true)));
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()

@@ -12,6 +12,37 @@
 //! and drops it when the peer is lost or the device's MUID changes: an Invalidate
 //! MUID ends every Subscription without a message (M2-103 §11.5).
 //!
+//! # Examples
+//!
+//! ```
+//! use tutti_midi_ci::{Action, MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+//! use tutti_midi_ci_pe::encoding::BodyLimit;
+//! use tutti_midi_ci_pe::exchange::{Event, Initiator, Settings};
+//! use tutti_ump::Instant;
+//!
+//! let settings = Settings {
+//!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+//!     peer_max_sysex: MaxSysexSize::new(512).unwrap(),
+//!     reassembly: ReassemblyLimits {
+//!         streams: Simultaneous::new(8).unwrap(),
+//!         bytes: BufferLimit::new(1 << 16).unwrap(),
+//!     },
+//!     body_limit: BodyLimit::new(1 << 16).unwrap(),
+//! };
+//! let mut out: Vec<Action<Event>> = Vec::new();
+//! let initiator = Initiator::new(
+//!     Muid::new(1).unwrap(),
+//!     Muid::new(2).unwrap(),
+//!     settings,
+//!     Instant::from_micros(0),
+//!     &mut out,
+//! );
+//! // The first action is the Capabilities Inquiry, to send to the peer.
+//! assert!(matches!(out.as_slice(), [Action::Send(_)]));
+//! assert!(initiator.deadline().is_some());
+//! ```
+//!
 //! # Behaviour
 //!
 //! - Capabilities (M2-101 §8.5, M2-103 §3.2): [`new`](Initiator::new) sends

@@ -491,6 +491,10 @@ impl Data {
     /// # Errors
     ///
     /// [`SizeError`] when it does not fit.
+    ///
+    /// # Examples
+    ///
+    /// See the [crate-level example](crate#examples).
     pub fn encode(&self, max: MaxSysexSize) -> Result<Vec<u8>, SizeError> {
         let mut out = ObjectWriter::new();
         match self {

@@ -304,6 +304,31 @@ impl Reassembler {
     /// chunk is out of sequence, has a count that disagrees, passes the buffer
     /// limit or has a bad header, and is kept when the chunk is a first chunk for
     /// an ID in use or comes past the [`Simultaneous`].
+    ///
+    /// # Examples
+    ///
+    /// A message that is one chunk is complete at once:
+    ///
+    /// ```
+    /// use tutti_midi_ci::{MaxSysexSize, Muid, property_exchange::{MessageKind, RequestId}};
+    /// use tutti_midi_ci_pe::chunk::{
+    ///     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, Step, split_message,
+    /// };
+    /// use tutti_midi_ci_pe::header::{self, ResourceName};
+    /// use tutti_ump::Instant;
+    ///
+    /// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+    /// let mut chunks =
+    ///     split_message(RequestId::new(1).unwrap(), &header, &[], MaxSysexSize::new(512).unwrap()).unwrap();
+    /// let mut inbox = Reassembler::new(ReassemblyLimits {
+    ///     streams: Simultaneous::new(4).unwrap(),
+    ///     bytes: BufferLimit::new(1 << 16).unwrap(),
+    /// });
+    /// let step = inbox
+    ///     .push(Muid::new(7).unwrap(), MessageKind::GET_INQUIRY, chunks.remove(0), FlowControl::Off, Instant::from_micros(0))
+    ///     .unwrap();
+    /// assert!(matches!(step, Step::Complete { .. }));
+    /// ```
     pub fn push(
         &mut self,
         peer: Muid,

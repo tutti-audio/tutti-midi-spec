@@ -242,8 +242,36 @@ enum Handled {
     Defer(ResourceTarget, TimeoutWait),
 }
 
-/// The Responder of Property Exchange: it serves the Resources of its store to
-/// the Initiators it knows, and tells those that subscribed what changes.
+/// Serves the Resources of a [`ResourceStore`] to the Initiators it knows, and tells those that
+/// subscribed what changes. It sends and receives nothing itself: pass it each incoming message
+/// and the current time, and send the messages it returns.
+///
+/// A Responder knows an Initiator after [`accept`](Self::accept), with the Receivable Maximum
+/// SysEx Message Size of its Discovery.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::{MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+/// use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+/// use tutti_midi_ci_pe::encoding::BodyLimit;
+/// use tutti_midi_ci_pe::{ResourceResponder, ResponderSettings};
+///
+/// let settings = ResponderSettings {
+///     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+///     reassembly: ReassemblyLimits {
+///         streams: Simultaneous::new(8).unwrap(),
+///         bytes: BufferLimit::new(1 << 16).unwrap(),
+///     },
+///     body_limit: BodyLimit::new(1 << 16).unwrap(),
+///     max_subscriptions: 16,
+/// };
+/// let mut responder = ResourceResponder::new(Muid::new(1).unwrap(), settings);
+/// responder.accept(Muid::new(2).unwrap(), MaxSysexSize::new(512).unwrap());
+/// assert_eq!(responder.queued(Muid::new(2).unwrap()), 0);
+/// ```
+///
+/// # Replies
 ///
 /// Get, Set (Full and Partial) and Start and End Subscription are answered
 /// with the statuses of M2-103 Table 15: 404 for a Resource or an entry the
@@ -268,9 +296,6 @@ enum Handled {
 ///   than 64 it becomes a `full` of the data as it is, or a
 ///   `notify` when that does not fit a chunk. Nothing is dropped, and the queue
 ///   holds one item for each Subscription.
-///
-/// A Responder knows an Initiator after [`accept`](Self::accept), with the
-/// Receivable Maximum SysEx Message Size of its Discovery.
 #[derive(Debug)]
 pub struct ResourceResponder {
     own: Muid,
