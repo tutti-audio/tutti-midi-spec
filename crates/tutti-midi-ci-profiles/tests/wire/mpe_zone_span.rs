@@ -34,13 +34,10 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
 }
 
 #[test]
-fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
-    let (manager, members) = (ch(15), MemberCount::new(1).unwrap());
-    assert_eq!(
-        Span::try_from((manager, members)),
-        Err(tutti_mpe::zone::SpanError { manager, members })
-    );
-    assert_eq!(Span::try_from((ch(14), members)), Ok(span(14, 2)));
+fn a_zone_past_channel_16_is_refused() {
+    let members = MemberCount::new(1).unwrap();
+    assert_eq!(Span::new(ch(15), members), None);
+    assert_eq!(Span::new(ch(14), members), Some(span(14, 2)));
 }
 
 #[test]

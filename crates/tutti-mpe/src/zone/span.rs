@@ -17,49 +17,39 @@ use crate::MemberCount;
 /// The count is of Member Channels, as M1-100's is. The Profile's Number of Channels counts the
 /// Manager Channel too, and the Profile's wire edge converts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(
-        try_from = "(MidiChannel, MemberCount)",
-        into = "(MidiChannel, MemberCount)"
-    )
-)]
 pub struct Span {
     manager: MidiChannel,
     members: MemberCount,
 }
 
-/// A Manager Channel and a Member Channel count whose zone runs past channel 16.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error(
-    "a zone of {} Member Channels above Channel {} runs past Channel 16",
-    .members.get(),
-    .manager.get() + 1
-)]
-pub struct SpanError {
-    /// The Manager Channel.
-    pub manager: MidiChannel,
-    /// The Member Channel count.
-    pub members: MemberCount,
-}
-
-impl TryFrom<(MidiChannel, MemberCount)> for Span {
-    type Error = SpanError;
-
-    /// The zone of `members` Member Channels above `manager`.
-    ///
-    /// # Errors
-    ///
-    /// [`SpanError`] when it would run past channel 16.
-    fn try_from((manager, members): (MidiChannel, MemberCount)) -> Result<Self, Self::Error> {
-        Self::new(manager, members).ok_or(SpanError { manager, members })
-    }
-}
-
 impl From<Span> for (MidiChannel, MemberCount) {
     fn from(span: Span) -> Self {
         (span.manager, span.members)
+    }
+}
+
+/// The serde form of a zone is the pair of its Manager Channel and Member Channel count; reading
+/// one refuses a zone that runs past channel 16.
+#[cfg(feature = "serde")]
+impl serde::Serialize for Span {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (self.manager, self.members).serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Span {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+
+        let (manager, members) = <(MidiChannel, MemberCount)>::deserialize(deserializer)?;
+        Self::new(manager, members).ok_or_else(|| {
+            D::Error::custom(format_args!(
+                "a zone of {} Member Channels above Channel {} runs past Channel 16",
+                members.get(),
+                manager.get() + 1
+            ))
+        })
     }
 }
 

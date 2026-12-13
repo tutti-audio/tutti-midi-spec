@@ -150,8 +150,8 @@ impl TryFrom<Vec<Mpe11Zone>> for Mpe11Zones {
     fn try_from(zones: Vec<Mpe11Zone>) -> Result<Self, Self::Error> {
         let mut zones = zones.into_iter();
         let first = zones.next().ok_or(zone::Error::Empty)?;
-        zones.try_fold(Self::single(first), |set, zone| {
-            if set.on(zone.layout().side()).is_some() {
+        zones.try_fold(Self::from_zone(first), |set, zone| {
+            if set.zone(zone.layout().side()).is_some() {
                 return Err(zone::Error::Overlap);
             }
             set.with(zone)
@@ -162,7 +162,7 @@ impl TryFrom<Vec<Mpe11Zone>> for Mpe11Zones {
 impl Mpe11Zones {
     /// The set of `zone` alone.
     #[must_use]
-    pub const fn single(zone: Mpe11Zone) -> Self {
+    pub const fn from_zone(zone: Mpe11Zone) -> Self {
         match zone.layout().side() {
             Side::Lower => Self {
                 lower: Some(zone),
@@ -222,7 +222,7 @@ impl Mpe11Zones {
                 let side = layout.side();
                 let newer = Mpe11Zone::from(layout);
                 let older = zones
-                    .and_then(|zones| zones.on(side.other()).copied())
+                    .and_then(|zones| zones.zone(side.other()).copied())
                     .and_then(|other| other.without_channels_of(newer.layout()));
                 Some(match side {
                     Side::Lower => Self {
@@ -261,7 +261,7 @@ impl Mpe11Zones {
 
     /// The zone on `side`, if the set has one.
     #[must_use]
-    pub const fn on(&self, side: Side) -> Option<&Mpe11Zone> {
+    pub const fn zone(&self, side: Side) -> Option<&Mpe11Zone> {
         match side {
             Side::Lower => self.lower.as_ref(),
             Side::Upper => self.upper.as_ref(),

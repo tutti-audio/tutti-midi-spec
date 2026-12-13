@@ -67,7 +67,7 @@ fn zones_default_to_rp053_ranges_per_role() {
 fn two_zones_may_not_share_a_member_channel() {
     for l in 1..=15u8 {
         for u in 1..=15u8 {
-            let zones = Mpe11Zones::single(zone(Side::Lower, l)).with(zone(Side::Upper, u));
+            let zones = Mpe11Zones::from_zone(zone(Side::Lower, l)).with(zone(Side::Upper, u));
             assert_eq!(zones.is_ok(), l + u <= 14, "lower {l}, upper {u}");
             if let Err(error) = zones {
                 assert_eq!(error, zone::Error::Overlap);
@@ -113,32 +113,32 @@ fn members_of(zone: &Mpe11Zone) -> Vec<u8> {
 fn messages_that_share_no_channel_configure_each_zone_as_stated() {
     let zones = receive(&[mcm(0, 15)]).unwrap();
     assert_eq!(
-        members_of(zones.on(Side::Lower).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
         (2..=16).collect::<Vec<_>>()
     );
-    assert!(zones.on(Side::Upper).is_none());
+    assert!(zones.zone(Side::Upper).is_none());
 
     let zones = receive(&[mcm(0, 7), mcm(15, 0)]).unwrap();
     assert_eq!(
-        members_of(zones.on(Side::Lower).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
         (2..=8).collect::<Vec<_>>()
     );
-    assert!(zones.on(Side::Upper).is_none());
+    assert!(zones.zone(Side::Upper).is_none());
 
     let zones = receive(&[mcm(0, 7), mcm(15, 7)]).unwrap();
     assert_eq!(
-        members_of(zones.on(Side::Lower).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
         (2..=8).collect::<Vec<_>>()
     );
     assert_eq!(
-        members_of(zones.on(Side::Upper).unwrap()),
+        members_of(zones.zone(Side::Upper).unwrap()),
         (9..=15).collect::<Vec<_>>()
     );
 
     let zones = receive(&[mcm(15, 15)]).unwrap();
-    assert!(zones.on(Side::Lower).is_none());
+    assert!(zones.zone(Side::Lower).is_none());
     assert_eq!(
-        members_of(zones.on(Side::Upper).unwrap()),
+        members_of(zones.zone(Side::Upper).unwrap()),
         (1..=15).collect::<Vec<_>>()
     );
 }
@@ -151,19 +151,22 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
 #[test]
 fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     let zones = receive(&[mcm(0, 7), mcm(15, 11)]).unwrap();
-    assert_eq!(members_of(zones.on(Side::Lower).unwrap()), vec![2, 3, 4]);
+    assert_eq!(members_of(zones.zone(Side::Lower).unwrap()), vec![2, 3, 4]);
     assert_eq!(
-        members_of(zones.on(Side::Upper).unwrap()),
+        members_of(zones.zone(Side::Upper).unwrap()),
         (5..=15).collect::<Vec<_>>()
     );
 
     // The same rule from the other side: the upper zone first, the lower one newer.
     let zones = receive(&[mcm(15, 7), mcm(0, 11)]).unwrap();
     assert_eq!(
-        members_of(zones.on(Side::Lower).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
         (2..=12).collect::<Vec<_>>()
     );
-    assert_eq!(members_of(zones.on(Side::Upper).unwrap()), vec![13, 14, 15]);
+    assert_eq!(
+        members_of(zones.zone(Side::Upper).unwrap()),
+        vec![13, 14, 15]
+    );
 }
 
 /// Spec: m1-100/2.2.1
@@ -174,9 +177,12 @@ fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
 #[test]
 fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
     let zones = receive(&[mcm(0, 7), mcm(15, 10)]).unwrap();
-    assert_eq!(members_of(zones.on(Side::Lower).unwrap()), vec![2, 3, 4, 5]);
     assert_eq!(
-        members_of(zones.on(Side::Upper).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
+        vec![2, 3, 4, 5]
+    );
+    assert_eq!(
+        members_of(zones.zone(Side::Upper).unwrap()),
         (6..=15).collect::<Vec<_>>()
     );
 }
@@ -189,23 +195,23 @@ fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
 #[test]
 fn a_zone_left_with_no_members_is_deactivated() {
     let zones = receive(&[mcm(0, 7), mcm(15, 14)]).unwrap();
-    assert!(zones.on(Side::Lower).is_none());
+    assert!(zones.zone(Side::Lower).is_none());
     assert_eq!(
-        members_of(zones.on(Side::Upper).unwrap()),
+        members_of(zones.zone(Side::Upper).unwrap()),
         (2..=15).collect::<Vec<_>>()
     );
 
     let zones = receive(&[mcm(15, 7), mcm(0, 14)]).unwrap();
-    assert!(zones.on(Side::Upper).is_none());
+    assert!(zones.zone(Side::Upper).is_none());
     assert_eq!(
-        members_of(zones.on(Side::Lower).unwrap()),
+        members_of(zones.zone(Side::Lower).unwrap()),
         (2..=15).collect::<Vec<_>>()
     );
 
     // A zone that takes the other's manager channel (a lower zone of 15 members reaches
     // channel 16) leaves it no zone either.
     let zones = receive(&[mcm(15, 3), mcm(0, 15)]).unwrap();
-    assert!(zones.on(Side::Upper).is_none());
+    assert!(zones.zone(Side::Upper).is_none());
 }
 
 /// Spec: m1-100/2.2.1
@@ -232,14 +238,14 @@ fn disabling_the_last_zone_leaves_no_zones() {
 fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let wide = PitchBendSensitivity::from_semitones(U7::new(24).unwrap());
     let old = ranged(Side::Lower, 7, wide, wide);
-    let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(15, 11)).unwrap();
-    let lower = zones.on(Side::Lower).unwrap();
+    let zones = Mpe11Zones::apply(Some(Mpe11Zones::from_zone(old)), mcm(15, 11)).unwrap();
+    let lower = zones.zone(Side::Lower).unwrap();
     assert_eq!(sensitivities(*lower), (wide, wide));
-    let upper = zones.on(Side::Upper).unwrap();
+    let upper = zones.zone(Side::Upper).unwrap();
     assert_eq!(sensitivities(*upper), (MANAGER, MEMBER));
 
-    let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(0, 7)).unwrap();
-    let lower = zones.on(Side::Lower).unwrap();
+    let zones = Mpe11Zones::apply(Some(Mpe11Zones::from_zone(old)), mcm(0, 7)).unwrap();
+    let lower = zones.zone(Side::Lower).unwrap();
     assert_eq!(sensitivities(*lower), (MANAGER, MEMBER));
 }
 
@@ -255,13 +261,18 @@ fn the_older_zone_keeps_the_channels_the_newer_leaves_for_every_count() {
             let kept = i16::from(l).min(14 - i16::from(u));
             assert_eq!(
                 zones
-                    .on(Side::Lower)
+                    .zone(Side::Lower)
                     .map(|z| i16::from(z.layout().member_count().get())),
                 (kept > 0).then_some(kept),
                 "lower {l} then upper {u}"
             );
             assert_eq!(
-                zones.on(Side::Upper).unwrap().layout().member_count().get(),
+                zones
+                    .zone(Side::Upper)
+                    .unwrap()
+                    .layout()
+                    .member_count()
+                    .get(),
                 u
             );
             let rebuilt = Vec::from(zones);
@@ -275,14 +286,16 @@ fn the_older_zone_keeps_the_channels_the_newer_leaves_for_every_count() {
 #[test]
 fn a_set_has_one_zone_per_side() {
     let (l, u) = (zone(Side::Lower, 3), zone(Side::Upper, 3));
-    let both = Mpe11Zones::single(l).with(u).expect("a lower and an upper");
-    assert_eq!(both, Mpe11Zones::single(u).with(l).unwrap(), "no order");
+    let both = Mpe11Zones::from_zone(l)
+        .with(u)
+        .expect("a lower and an upper");
+    assert_eq!(both, Mpe11Zones::from_zone(u).with(l).unwrap(), "no order");
     assert_eq!(both.zones().count(), 2);
     for count in 1..=11 {
         let bigger = zone(Side::Lower, count);
         let swapped = both.with(bigger).expect("fits below the upper zone");
-        assert_eq!(swapped.on(Side::Lower), Some(&bigger), "lower {count}");
-        assert_eq!(swapped.on(Side::Upper), Some(&u));
+        assert_eq!(swapped.zone(Side::Lower), Some(&bigger), "lower {count}");
+        assert_eq!(swapped.zone(Side::Upper), Some(&u));
         assert_eq!(swapped.zones().count(), 2);
     }
     assert_eq!(
@@ -296,18 +309,18 @@ fn a_set_has_one_zone_per_side() {
         "3 + 12 > 14"
     );
     assert_eq!(
-        Mpe11Zones::single(l).with(zone(Side::Lower, 9)),
-        Ok(Mpe11Zones::single(zone(Side::Lower, 9)))
+        Mpe11Zones::from_zone(l).with(zone(Side::Lower, 9)),
+        Ok(Mpe11Zones::from_zone(zone(Side::Lower, 9)))
     );
 }
 
 #[test]
 fn taking_a_zone_out_is_by_side_and_the_last_leaves_no_set() {
     let (l, u) = (zone(Side::Lower, 3), zone(Side::Upper, 3));
-    let both = Mpe11Zones::single(l).with(u).unwrap();
-    assert_eq!(both.without(Side::Lower), Some(Mpe11Zones::single(u)));
-    assert_eq!(both.without(Side::Upper), Some(Mpe11Zones::single(l)));
-    let lower = Mpe11Zones::single(l);
+    let both = Mpe11Zones::from_zone(l).with(u).unwrap();
+    assert_eq!(both.without(Side::Lower), Some(Mpe11Zones::from_zone(u)));
+    assert_eq!(both.without(Side::Upper), Some(Mpe11Zones::from_zone(l)));
+    let lower = Mpe11Zones::from_zone(l);
     assert_eq!(lower.without(Side::Upper), Some(lower), "no zone there");
     assert_eq!(lower.without(Side::Lower), None);
 }
@@ -315,9 +328,9 @@ fn taking_a_zone_out_is_by_side_and_the_last_leaves_no_set() {
 #[test]
 fn zones_answer_which_one_owns_a_channel() {
     let (l, u) = (zone(Side::Lower, 5), zone(Side::Upper, 4));
-    let zones = Mpe11Zones::single(l).with(u).unwrap();
-    assert_eq!(zones.on(Side::Lower), Some(&l));
-    assert_eq!(zones.on(Side::Upper), Some(&u));
+    let zones = Mpe11Zones::from_zone(l).with(u).unwrap();
+    assert_eq!(zones.zone(Side::Lower), Some(&l));
+    assert_eq!(zones.zone(Side::Upper), Some(&u));
     assert_eq!(zones.zones().count(), 2);
     assert_eq!(zones.zone_of(ch(0)), Some(&l));
     assert_eq!(zones.zone_of(ch(5)), Some(&l));
@@ -325,8 +338,8 @@ fn zones_answer_which_one_owns_a_channel() {
     assert_eq!(zones.zone_of(ch(11)), Some(&u));
     assert_eq!(zones.zone_of(ch(15)), Some(&u));
 
-    let one = Mpe11Zones::single(l);
-    assert_eq!(one.on(Side::Upper), None);
+    let one = Mpe11Zones::from_zone(l);
+    assert_eq!(one.zone(Side::Upper), None);
     assert_eq!(one.zone_of(ch(15)), None);
 }
 
@@ -340,9 +353,9 @@ mod serde_tests {
         let lower = zone(Side::Lower, 10);
         let upper = zone(Side::Upper, 4);
         for zones in [
-            Mpe11Zones::single(lower),
-            Mpe11Zones::single(upper),
-            Mpe11Zones::single(lower).with(upper).unwrap(),
+            Mpe11Zones::from_zone(lower),
+            Mpe11Zones::from_zone(upper),
+            Mpe11Zones::from_zone(lower).with(upper).unwrap(),
         ] {
             let json = serde_json::to_string(&zones).expect("serializes");
             let back: Mpe11Zones = serde_json::from_str(&json).expect("deserializes");
@@ -410,7 +423,7 @@ fn a_list_of_zones_that_is_no_set_is_refused_by_name() {
     assert_eq!(Mpe11Zones::try_from(vec![l, u]), Err(zone::Error::Overlap));
     assert_eq!(
         Mpe11Zones::try_from(vec![u, zone(Side::Lower, 7)]),
-        Ok(Mpe11Zones::single(u).with(zone(Side::Lower, 7)).unwrap())
+        Ok(Mpe11Zones::from_zone(u).with(zone(Side::Lower, 7)).unwrap())
     );
 }
 

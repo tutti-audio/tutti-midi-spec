@@ -186,3 +186,16 @@ fn two_profile_zones_overlap_when_they_share_a_channel() {
     assert!(!at(0, 3).overlaps(at(4, 2)));
     assert!(at(4, 2).overlaps(at(0, 4)));
 }
+
+/// A zone is saved as its Manager Channel and Member count, and a pair that runs past channel 16
+/// is refused when read back (M2-120 §3.1).
+/// Spec: m2-120/3.1#1
+#[cfg(feature = "serde")]
+#[test]
+fn a_saved_zone_past_channel_16_is_refused() {
+    let span = Span::new(MidiChannel::new(14).unwrap(), member_count(1)).unwrap();
+    let json = serde_json::to_string(&span).unwrap();
+    assert_eq!(serde_json::from_str::<Span>(&json).unwrap(), span);
+    let past = serde_json::to_value((MidiChannel::new(15).unwrap(), member_count(1))).unwrap();
+    assert!(serde_json::from_value::<Span>(past).is_err());
+}
