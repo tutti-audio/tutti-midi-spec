@@ -104,7 +104,7 @@ impl Endpoint {
     /// ```
     /// use tutti_ump::{Protocol, Ump};
     /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
-    /// use tutti_ump::stream::{DiscoveryFilter, Stream, UmpVersion};
+    /// use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
     ///
     /// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
     ///     .build()

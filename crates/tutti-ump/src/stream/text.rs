@@ -147,7 +147,7 @@ pub enum Text {
 ///   answers `None`.
 ///
 /// ```
-/// use tutti_ump::stream::{Stream, text_packets};
+/// use tutti_ump::stream::{Chunk, Stream, text_packets};
 ///
 /// let mut assembler = tutti_ump::stream::TextAssembler::new();
 /// let mut done = None;
