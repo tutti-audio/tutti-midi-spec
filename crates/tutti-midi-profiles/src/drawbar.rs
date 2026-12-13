@@ -311,8 +311,8 @@ impl VibratoChorus {
 pub enum OrganValue {
     /// One of the six [`VibratoChorus`] types.
     VibratoChorus,
-    /// A [`TwoState`], meaning [`OrganOption::switch_meaning`].
-    Switch,
+    /// A [`TwoState`] of this meaning.
+    Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, none to full.
     Amount,
 }
@@ -368,19 +368,10 @@ impl OrganOption {
         match self {
             Self::VibratoChorusType => OrganValue::VibratoChorus,
             Self::KeyClick | Self::Crosstalk => OrganValue::Amount,
-            _ => OrganValue::Switch,
-        }
-    }
-
-    /// What the two states mean, for the switches (`None` for the others).
-    #[must_use]
-    pub const fn switch_meaning(self) -> Option<SwitchMeaning> {
-        match self {
-            Self::VibratoChorusOn | Self::PercussionOn => Some(SwitchMeaning::OffOn),
-            Self::PercussionSoft => Some(SwitchMeaning::NormalSoft),
-            Self::PercussionFast => Some(SwitchMeaning::SlowFast),
-            Self::PercussionThird => Some(SwitchMeaning::SecondThirdHarmonic),
-            Self::VibratoChorusType | Self::KeyClick | Self::Crosstalk => None,
+            Self::VibratoChorusOn | Self::PercussionOn => OrganValue::Switch(SwitchMeaning::OffOn),
+            Self::PercussionSoft => OrganValue::Switch(SwitchMeaning::NormalSoft),
+            Self::PercussionFast => OrganValue::Switch(SwitchMeaning::SlowFast),
+            Self::PercussionThird => OrganValue::Switch(SwitchMeaning::SecondThirdHarmonic),
         }
     }
 

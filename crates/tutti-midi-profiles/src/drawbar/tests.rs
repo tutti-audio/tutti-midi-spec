@@ -140,11 +140,31 @@ fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
             0x39,
             OrganValue::VibratoChorus,
         ),
-        (OrganOption::VibratoChorusOn, 0x3A, OrganValue::Switch),
-        (OrganOption::PercussionOn, 0x3B, OrganValue::Switch),
-        (OrganOption::PercussionSoft, 0x3C, OrganValue::Switch),
-        (OrganOption::PercussionFast, 0x3D, OrganValue::Switch),
-        (OrganOption::PercussionThird, 0x3E, OrganValue::Switch),
+        (
+            OrganOption::VibratoChorusOn,
+            0x3A,
+            OrganValue::Switch(SwitchMeaning::OffOn),
+        ),
+        (
+            OrganOption::PercussionOn,
+            0x3B,
+            OrganValue::Switch(SwitchMeaning::OffOn),
+        ),
+        (
+            OrganOption::PercussionSoft,
+            0x3C,
+            OrganValue::Switch(SwitchMeaning::NormalSoft),
+        ),
+        (
+            OrganOption::PercussionFast,
+            0x3D,
+            OrganValue::Switch(SwitchMeaning::SlowFast),
+        ),
+        (
+            OrganOption::PercussionThird,
+            0x3E,
+            OrganValue::Switch(SwitchMeaning::SecondThirdHarmonic),
+        ),
         (OrganOption::KeyClick, 0x40, OrganValue::Amount),
         (OrganOption::Crosstalk, 0x41, OrganValue::Amount),
     ];

@@ -60,9 +60,9 @@ fn only_speed_is_required_and_the_value_kinds_follow_the_tables() {
         .collect();
     assert_eq!(required, [RotaryControl::Speed]);
     let kinds = [
-        RotaryValue::Switch,
-        RotaryValue::Switch,
-        RotaryValue::Switch,
+        RotaryValue::Switch(SwitchMeaning::SlowFast),
+        RotaryValue::Switch(SwitchMeaning::OffOn),
+        RotaryValue::Switch(SwitchMeaning::RotateStop),
         RotaryValue::Speed,
         RotaryValue::Speed,
         RotaryValue::Speed,

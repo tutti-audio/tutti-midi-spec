@@ -34,9 +34,8 @@ impl ProfileSpec for RotarySpeaker {
 /// column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RotaryValue {
-    /// A two-state switch: [`TwoState`](super::TwoState), meaning
-    /// [`RotaryControl::switch_meaning`].
-    Switch,
+    /// A two-state switch: [`TwoState`](super::TwoState) of this meaning.
+    Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, slowest to fastest.
     Speed,
     /// `0x00000000` to `0xFFFFFFFF`, off to full.
@@ -125,20 +124,11 @@ impl RotaryControl {
     #[must_use]
     pub const fn value_kind(self) -> RotaryValue {
         match self {
-            Self::Speed | Self::Effect | Self::Brake => RotaryValue::Switch,
+            Self::Speed => RotaryValue::Switch(SwitchMeaning::SlowFast),
+            Self::Effect => RotaryValue::Switch(SwitchMeaning::OffOn),
+            Self::Brake => RotaryValue::Switch(SwitchMeaning::RotateStop),
             Self::HornLevel | Self::WooferLevel | Self::Overdrive => RotaryValue::Level,
             _ => RotaryValue::Speed,
-        }
-    }
-
-    /// What the two states mean, for the switches (`None` for the others).
-    #[must_use]
-    pub const fn switch_meaning(self) -> Option<SwitchMeaning> {
-        match self {
-            Self::Speed => Some(SwitchMeaning::SlowFast),
-            Self::Effect => Some(SwitchMeaning::OffOn),
-            Self::Brake => Some(SwitchMeaning::RotateStop),
-            _ => None,
         }
     }
 
