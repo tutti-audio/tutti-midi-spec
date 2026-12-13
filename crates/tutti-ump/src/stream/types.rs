@@ -33,6 +33,22 @@ pub struct FunctionBlockCount(u8);
 impl FunctionBlockCount {
     /// One Function Block.
     pub const ONE: Self = Self(1);
+
+    /// The ids of the declared blocks: an Endpoint that declares `count` blocks numbers them
+    /// from 0 (M2-104 section 7.1.2, the Function Block Info Notification numbers).
+    ///
+    /// ```
+    /// use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId};
+    ///
+    /// let count = FunctionBlockCount::new(2).unwrap();
+    /// assert_eq!(
+    ///     count.ids().collect::<Vec<_>>(),
+    ///     [FunctionBlockId::new(0).unwrap(), FunctionBlockId::new(1).unwrap()]
+    /// );
+    /// ```
+    pub fn ids(self) -> impl Iterator<Item = FunctionBlockId> + Clone {
+        (0..self.0).filter_map(FunctionBlockId::new)
+    }
 }
 
 /// A UMP version (Table 5).

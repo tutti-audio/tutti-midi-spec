@@ -18,7 +18,7 @@ crates/tutti-midi-profiles/src/articulation/orchestral.rs 2 the orchestral artic
 crates/tutti-midi-profiles/src/data.rs 4 the profile data bit set and 7-bit packing
 crates/tutti-midi-profiles/src/drum_map.rs 3 the drum-map instrument bit mask and enum discriminant
 crates/tutti-midi-profiles/src/mpe/expression.rs 2 the MPE expression halving and widening
-crates/tutti-midi-set/src/word.rs 4 the bit-set word operations over integer widths (the crate is bit sets)
+crates/tutti-midi-set/src/word.rs 3 the bit-set word operations over integer widths (the crate is bit sets)
 crates/tutti-midi-sysex/src/bits.rs 8 the flag byte codec (Bits) and the MMC speed split, which no other crate shares; the generic septet codecs are tutti-ump's
 crates/tutti-midi-sysex/src/machine_control/values.rs 1 a subframe count narrowed from the float of a fractional frame (no float-to-integer conversion in tutti-units)
 crates/tutti-midi-sysex/src/tuning/frequency.rs 2 the frequency word: the 1/16384 step count and the float rounded to a word (no float-to-integer conversion in tutti-units)

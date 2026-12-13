@@ -21,6 +21,7 @@
 //! (RPN #00/00); the MPE defaults, 2 and 48 semitones, are [`Mpe11Zone::MANAGER_DEFAULT`] and
 //! [`Mpe11Zone::MEMBER_DEFAULT`].
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 

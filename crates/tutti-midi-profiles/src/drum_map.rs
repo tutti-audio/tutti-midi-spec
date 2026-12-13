@@ -409,7 +409,7 @@ impl DrumFeatures {
         Ok(Self {
             per_note_controllers: features.flag(0),
             key_based_controllers: features.flag(1),
-            sounds: MidiSet::from_bits(sounds.bits()),
+            sounds: MidiSet::masked(sounds.bits()),
         })
     }
 }

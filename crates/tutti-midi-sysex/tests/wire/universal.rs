@@ -2663,7 +2663,7 @@ mod write {
 
         let octave = TuningMessage::OctaveTuning {
             timing: tutti_midi_sysex::Timing::RealTime,
-            channels: MidiSet::from_bits(0b1010_0000_0000_0101),
+            channels: MidiSet::new(0b1010_0000_0000_0101).unwrap(),
             offsets: OctaveOffsets::ZERO,
         };
         let mut expected = vec![0x7F, 0x7F, 0x08, 0x08, 0x02, 0x40, 0x05];
@@ -2743,7 +2743,7 @@ mod write {
             },
             TuningMessage::OctaveTuning {
                 timing: tutti_midi_sysex::Timing::RealTime,
-                channels: MidiSet::from_bits(0b1010_0000_0000_0101),
+                channels: MidiSet::new(0b1010_0000_0000_0101).unwrap(),
                 offsets: OctaveOffsets::ZERO,
             },
         ] {

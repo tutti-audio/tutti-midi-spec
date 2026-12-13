@@ -98,7 +98,7 @@ fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
     assert!(serde_json::from_value::<TuningFrequency>(0x20_0000u32.into()).is_err());
 
     assert_eq!(round_trip(&Timing::NonRealTime), Timing::NonRealTime);
-    let mask = MidiSet::<MidiChannel>::from_bits(0x8001);
+    let mask = MidiSet::<MidiChannel>::new(0x8001).unwrap();
     assert_eq!(round_trip(&mask), mask);
     assert_eq!(serde_json::to_string(&mask).unwrap(), "32769");
     let name = TuningName::new([U7::new(0x41).unwrap(); 16]);

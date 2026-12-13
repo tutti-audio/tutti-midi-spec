@@ -19,7 +19,7 @@ fn patterns(count: usize) -> impl Iterator<Item = u64> {
 }
 
 fn channels(bits: u64) -> MidiSet<MidiChannel> {
-    MidiSet::from_bits(bits as u16)
+    MidiSet::masked(bits as u16)
 }
 
 fn slots<T: MidiSlot>(set: MidiSet<T>) -> Vec<u8> {
@@ -163,7 +163,7 @@ fn a_set_prints_as_its_members() {
 #[test]
 fn the_laws_hold_on_a_partial_range() {
     for bits in patterns(32) {
-        let set = MidiSet::<Slot62>::from_bits(bits);
+        let set = MidiSet::<Slot62>::masked(bits);
         assert_eq!(set.union(MidiSet::ALL), MidiSet::ALL);
         assert_eq!(
             MidiSet::<Slot62>::ALL.difference(set).union(set),

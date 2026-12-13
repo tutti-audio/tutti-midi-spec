@@ -31,12 +31,14 @@ fn all_holds_the_slots_of_the_range_and_no_other_bit() {
     assert_eq!(all.bits(), (1 << 62) - 1);
 }
 
-/// `from_bits` drops the bits that are no slot, so no set holds a member the range lacks.
+/// `new` refuses a bit that is no slot, so no set holds a member the range lacks; `masked` drops it.
 #[test]
-fn from_bits_drops_the_bits_past_the_range() {
-    let set = MidiSet::<Slot62>::from_bits(u64::MAX);
-    assert_eq!(set, MidiSet::ALL);
-    let set = MidiSet::<Slot62>::from_bits(0b11 << 62 | 1);
+fn new_refuses_the_bits_past_the_range_and_masked_drops_them() {
+    assert_eq!(MidiSet::<Slot62>::new(u64::MAX), None);
+    assert_eq!(MidiSet::<Slot62>::new(1 << 62), None);
+    assert_eq!(MidiSet::<Slot62>::new((1 << 62) - 1), Some(MidiSet::ALL));
+    assert_eq!(MidiSet::<Slot62>::masked(u64::MAX), MidiSet::ALL);
+    let set = MidiSet::<Slot62>::masked(0b11 << 62 | 1);
     assert_eq!(set.iter().collect::<Vec<_>>(), [Slot62(0)]);
 }
 
