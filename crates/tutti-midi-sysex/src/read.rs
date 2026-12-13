@@ -72,3 +72,10 @@ pub(crate) fn u28(input: &mut &[u8]) -> Res<U28> {
         .verify_map(|bytes: &[u8]| U28::from_le7([bytes[0], bytes[1], bytes[2], bytes[3]]))
         .parse_next(input)
 }
+
+/// The failed read of a message that ended where a field was due: [`ENDED`]-labelled.
+pub(crate) fn ended_error() -> ErrMode<ContextError> {
+    let mut error = ContextError::new();
+    error.push(StrContext::Label(ENDED));
+    ErrMode::Backtrack(error)
+}

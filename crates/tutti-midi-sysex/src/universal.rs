@@ -106,16 +106,24 @@ mod read;
 mod reader;
 pub(crate) mod write;
 
+use crate::controller_destination::ControllerDestination;
 use crate::device_id::{Recipient, SysexDeviceId};
+use crate::dls::DlsControl;
 use crate::file_dump::FileDump;
+use crate::file_reference::FileReference;
+use crate::global_parameter::GlobalParameterControl;
+use crate::key_based::KeyBasedControl;
 use crate::machine_control::{MmcCommand, MmcInfoField, MmcSequence};
+use crate::mobile_phone::MobilePhoneControl;
 use crate::mtc::MtcTimeCode;
 use crate::mtc_cueing::{MtcCueing, MtcSetUp};
 use crate::mtc_user_bits::MtcUserBits;
 use crate::notation::Notation;
 use crate::sample_dump::SampleDump;
+use crate::scalable_polyphony::MipTable;
 use crate::show_control::{ShowChecksum, ShowControl};
 use crate::tuning::TuningMessage;
+use crate::visual_control::VisualControl;
 
 pub use reader::{Heard, UniversalReader};
 pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};
@@ -192,6 +200,22 @@ pub enum Universal {
     FileDump(FileDump),
     /// The MTC User Bits message (Real Time `01 02`, MTC section User Bits).
     MtcUserBits(MtcUserBits),
+    /// A Downloadable Sounds control message (Non-Real Time `0A`).
+    Dls(DlsControl),
+    /// A File Reference message (Non-Real Time `0B`, CA-018 and CA-028).
+    FileReference(FileReference),
+    /// A MIDI Visual Control data set (Non-Real Time `0C 01`, RP-050).
+    VisualControl(VisualControl),
+    /// Global Parameter Control (Real Time `04 05`, CA-024).
+    GlobalParameter(GlobalParameterControl),
+    /// Controller Destination Setting (Real Time `09`, CA-022).
+    ControllerDestination(ControllerDestination),
+    /// Key-Based Instrument Control (Real Time `0A 01`, CA-023).
+    KeyBasedControl(KeyBasedControl),
+    /// The Scalable Polyphony MIDI MIP message (Real Time `0B 01`, SP-MIDI 1.0b section 2).
+    ScalablePolyphony(MipTable),
+    /// A Mobile Phone Control message (Real Time `0C 00`, RP-046).
+    MobilePhone(MobilePhoneControl),
 }
 
 /// A Universal message and who its header names.
@@ -225,6 +249,9 @@ pub enum Checksum {
     /// A Show Control two-phase commit message's: a sum of two-byte values ANDed with `7F7F`
     /// (MSC section 6.5).
     TwoPhase(ShowChecksum),
+    /// A MIDI Visual Control data set's: the byte that makes the address, the data and itself
+    /// sum to zero in their low seven bits (RP-050 section 2.3.2).
+    AddressSum(U7),
 }
 
 /// A message that failed its checksum.

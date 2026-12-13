@@ -27,20 +27,29 @@
 extern crate alloc;
 
 mod bits;
+pub mod controller_destination;
+mod cursor;
 mod device_id;
+pub mod dls;
 pub mod file_dump;
+pub mod file_reference;
+pub mod global_parameter;
 mod grammar;
 mod inline_list;
+pub mod key_based;
 pub mod machine_control;
+pub mod mobile_phone;
 mod mtc;
 pub mod mtc_cueing;
 pub mod mtc_user_bits;
 pub mod notation;
 mod read;
 pub mod sample_dump;
+pub mod scalable_polyphony;
 pub mod show_control;
 mod tuning;
 mod universal;
+pub mod visual_control;
 
 pub use device_id::{Addressee, Recipient, SysexDeviceId};
 pub use mtc::{

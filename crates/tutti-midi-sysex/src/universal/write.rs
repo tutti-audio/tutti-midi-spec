@@ -45,6 +45,11 @@ impl UniversalPayload {
     }
 
     // The callers write at most `UNIVERSAL_MAX_PAYLOAD` bytes, the longest message.
+    /// The bytes written so far.
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
     pub(crate) fn put_u7(&mut self, value: U7) {
         self.buf[self.len] = value;
         self.len += 1;
@@ -106,6 +111,17 @@ impl UniversalPayload {
     pub(crate) fn put_checksum(&mut self) {
         let sum = self.as_slice().iter().fold(0, |acc, b| acc ^ b.get());
         self.put_u7(U7::masked(sum));
+    }
+
+    /// The checksum a MIDI Visual Control data set ends with: the byte that makes the bytes
+    /// from `from` on and itself sum to zero in their low seven bits (RP-050 section 2.3.2).
+    pub(crate) fn put_address_sum(&mut self, from: usize) {
+        let total: u32 = self.buf[from..self.len]
+            .iter()
+            .map(|byte| u32::from(byte.get()))
+            .sum();
+        let check = (128 - total % 128) % 128;
+        self.put_u7(U7::masked(u8::try_from(check).unwrap_or(0)));
     }
 
     fn put_identity(&mut self, identity: &DeviceIdentity) {
@@ -336,6 +352,38 @@ impl Addressed {
             Universal::MtcUserBits(message) => {
                 header(&mut out, Timing::RealTime);
                 out.put_mtc_user_bits(message);
+            }
+            Universal::Dls(message) => {
+                header(&mut out, Timing::NonRealTime);
+                out.put_dls(*message);
+            }
+            Universal::FileReference(message) => {
+                header(&mut out, Timing::NonRealTime);
+                out.put_file_reference(message);
+            }
+            Universal::VisualControl(message) => {
+                header(&mut out, Timing::NonRealTime);
+                out.put_visual_control(message);
+            }
+            Universal::GlobalParameter(message) => {
+                header(&mut out, Timing::RealTime);
+                out.put_global_parameter(message);
+            }
+            Universal::ControllerDestination(message) => {
+                header(&mut out, Timing::RealTime);
+                out.put_controller_destination(message);
+            }
+            Universal::KeyBasedControl(message) => {
+                header(&mut out, Timing::RealTime);
+                out.put_key_based(message);
+            }
+            Universal::ScalablePolyphony(message) => {
+                header(&mut out, Timing::RealTime);
+                out.put_scalable_polyphony(message);
+            }
+            Universal::MobilePhone(message) => {
+                header(&mut out, Timing::RealTime);
+                out.put_mobile_phone(message);
             }
             Universal::MachineControl(commands) => {
                 out.put_u7s(

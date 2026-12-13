@@ -46,7 +46,11 @@ use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14, U21};
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
 use crate::show_control::ShowChecksum;
-use crate::{file_dump, mtc_cueing, mtc_user_bits, notation, sample_dump, show_control};
+use crate::{
+    controller_destination, dls, file_dump, file_reference, global_parameter, key_based,
+    mobile_phone, mtc_cueing, mtc_user_bits, notation, sample_dump, scalable_polyphony,
+    show_control, visual_control,
+};
 
 use super::{
     Addressed, BadChecksum, Checksum, GeneralMidiMode, Malformation, MtcTimeCode, Recipient,
@@ -413,16 +417,31 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<UniversalRead>> {
             sample_dump::parse.map(|read| read.map(|m| sent(Universal::SampleDump(m)))),
             file_dump::parse.map(|read| read.map(|m| sent(Universal::FileDump(m)))),
             mtc_cueing::parse_set_up.map(|read| read.map(|m| sent(Universal::MtcSetUp(m)))),
+            dls::parse.map(|read| read.map(|m| sent(Universal::Dls(m)))),
+            file_reference::parse.map(|read| read.map(|m| sent(Universal::FileReference(m)))),
+            visual_control::parse.map(|read| read.map(|m| sent(Universal::VisualControl(m)))),
         ))
         .parse_next(input)?,
         Timing::RealTime => alt((
-            mtc.map(|read| read.map(sent)),
-            machine_control(destination),
-            device_control.map(|read| read.map(sent)),
-            tuning(Timing::RealTime).map(|read| read.map(sent)),
-            show_control::parse.map(|read| read.map(|m| sent(Universal::ShowControl(m)))),
-            notation::parse.map(|read| read.map(|m| sent(Universal::Notation(m)))),
-            mtc_cueing::parse_cueing.map(|read| read.map(|m| sent(Universal::MtcCueing(m)))),
+            alt((
+                mtc.map(|read| read.map(sent)),
+                machine_control(destination),
+                device_control.map(|read| read.map(sent)),
+                tuning(Timing::RealTime).map(|read| read.map(sent)),
+                show_control::parse.map(|read| read.map(|m| sent(Universal::ShowControl(m)))),
+                notation::parse.map(|read| read.map(|m| sent(Universal::Notation(m)))),
+                mtc_cueing::parse_cueing.map(|read| read.map(|m| sent(Universal::MtcCueing(m)))),
+            )),
+            alt((
+                global_parameter::parsed
+                    .map(|read| read.map(|m| sent(Universal::GlobalParameter(m)))),
+                controller_destination::parse
+                    .map(|read| read.map(|m| sent(Universal::ControllerDestination(m)))),
+                key_based::parse.map(|read| read.map(|m| sent(Universal::KeyBasedControl(m)))),
+                scalable_polyphony::parse
+                    .map(|read| read.map(|m| sent(Universal::ScalablePolyphony(m)))),
+                mobile_phone::parse.map(|read| read.map(|m| sent(Universal::MobilePhone(m)))),
+            )),
         ))
         .parse_next(input)?,
     };
@@ -482,6 +501,19 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
             Checksum::Xor(_) => payload
                 .split_last()
                 .map(|(_, body)| Checksum::Xor(U7::masked(body.iter().fold(0, |acc, b| acc ^ b)))),
+            // `7E <device_ID> 0C 01` precede the address the sum starts at, and the checksum is
+            // the last byte.
+            Checksum::AddressSum(_) => match payload {
+                [_, _, _, _, body @ .., _] => {
+                    let total: u32 = body.iter().map(|byte| u32::from(*byte)).sum();
+                    let check = (128 - total % 128) % 128;
+                    u8::try_from(check)
+                        .ok()
+                        .and_then(U7::new)
+                        .map(Checksum::AddressSum)
+                }
+                _ => None,
+            },
             // `7F <device_ID> 02` precede the bytes the sum is over.
             Checksum::TwoPhase(_) => match payload {
                 [_, device, _, body @ ..] => Some(Checksum::TwoPhase(ShowChecksum::of(

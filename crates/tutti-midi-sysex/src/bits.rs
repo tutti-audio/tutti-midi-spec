@@ -149,3 +149,8 @@ pub(crate) fn split_fourteen(value: u32) -> (u8, U14) {
 pub(crate) fn join_fourteen(high: u8, low: U14) -> u32 {
     u32::from(high) << 14 | u32::from(low.get())
 }
+
+/// Whether `value` fits in `bytes` data bytes of seven bits each.
+pub(crate) fn fits_in_bytes(value: u32, bytes: u8) -> bool {
+    u64::from(value) >> (7 * u32::from(bytes)) == 0
+}
