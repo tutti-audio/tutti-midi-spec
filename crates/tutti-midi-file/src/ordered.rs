@@ -1,7 +1,7 @@
 //! [`Ordered`]: the run of `(Tick, event)` pairs every file part holds, in tick
 //! order, with the tick it ends at.
 
-use crate::{OutOfOrder, Tick};
+use crate::{OutOfOrderError, Tick};
 
 /// Events in tick order, each at an absolute [`Tick`], and where the run ends.
 /// The run is the body of a Standard MIDI File's track, of a Clip File's
@@ -83,11 +83,11 @@ impl<E> Ordered<E> {
     }
 
     /// Appends `event` at `tick`, which is not before the last event's.
-    pub(crate) fn push(&mut self, tick: Tick, event: E) -> Result<(), OutOfOrder> {
+    pub(crate) fn push(&mut self, tick: Tick, event: E) -> Result<(), OutOfOrderError> {
         if let Some(&(last, _)) = self.events.last()
             && tick < last
         {
-            return Err(OutOfOrder { last, at: tick });
+            return Err(OutOfOrderError { last, at: tick });
         }
         self.events.push((tick, event));
         self.end = self.end.max(tick);

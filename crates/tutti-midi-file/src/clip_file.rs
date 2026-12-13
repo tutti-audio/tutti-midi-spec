@@ -365,12 +365,12 @@ fn push_words(out: &mut Vec<u8>, words: &[u32]) {
 /// Widest value a single 20-bit Delta Clockstamp field can carry.
 const DCS_MAX: u64 = 0x000F_FFFF;
 
-/// The Delta Clockstamp of `ticks`, of which its 20-bit field keeps the low
-/// bits: callers pass a count of at most `DCS_MAX`.
+/// The Delta Clockstamp of `ticks`, which is at most `DCS_MAX`: [`push_delta`]
+/// splits a longer gap with restarts, so no count is narrowed past the field.
 fn delta_clockstamp(ticks: u64) -> Ump {
-    Ump::from(Message::Utility(Utility::DeltaClockstamp(
-        DeltaClockstamp::masked(ticks as u32),
-    )))
+    let in_field = u32::try_from(ticks).ok().and_then(DeltaClockstamp::new);
+    let stamp = in_field.expect("a Delta Clockstamp count is at most DCS_MAX");
+    Ump::from(Message::Utility(Utility::DeltaClockstamp(stamp)))
 }
 
 /// Writes `ticks` as Delta Clockstamps, restarting the count with a NOOP message each

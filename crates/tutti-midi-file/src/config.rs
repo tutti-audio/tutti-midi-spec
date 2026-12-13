@@ -1,9 +1,9 @@
 //! What a track list can be refused for: [`TracksError`], and the order a
-//! builder holds ([`OutOfOrder`]).
+//! builder holds ([`OutOfOrderError`]).
 
 use thiserror::Error;
 
-use crate::{Tick, TooLarge};
+use crate::{Tick, TooLargeError};
 
 /// Why the tracks cannot make a Standard MIDI File
 /// ([`StandardMidiFile::new`](crate::StandardMidiFile::new), and a read): each
@@ -82,7 +82,7 @@ pub enum TracksError {
     /// A count or length the writer cannot hold: an event past 2^28 bytes or
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).
     #[error(transparent)]
-    TooLarge(#[from] TooLarge),
+    TooLarge(#[from] TooLargeError),
     /// The tempo events do not make a tempo map.
     #[error("the file's tempo events do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
@@ -93,7 +93,7 @@ pub enum TracksError {
 /// events do not go back in time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("an event at tick {} follows one at tick {}", at.0, last.0)]
-pub struct OutOfOrder {
+pub struct OutOfOrderError {
     /// The tick of the last event of the track.
     pub last: Tick,
     /// The earlier tick pushed.

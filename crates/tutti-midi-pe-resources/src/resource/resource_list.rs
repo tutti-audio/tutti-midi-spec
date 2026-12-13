@@ -3,6 +3,8 @@
 
 use core::marker::PhantomData;
 
+use crate::Conflict;
+use crate::ExpectedJson;
 use crate::fields::{Fields, PeDataError, PeDataValueError, PeExtensions, list, text};
 use crate::kind::{
     CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
@@ -301,7 +303,9 @@ impl ResourceEntry {
 
     pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "resource entry")?;
-        let name = f.required("resource", "a string", text)?.to_owned();
+        let name = f
+            .required("resource", ExpectedJson::String, text)?
+            .to_owned();
         let resource = ResourceName::try_from(name)
             .map(|n| PeResource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
@@ -309,7 +313,7 @@ impl ResourceEntry {
         let mut entry = Self {
             can_get: flag(&mut f, "canGet", defaults.can_get)?,
             can_set: f
-                .optional("canSet", "a string", text)?
+                .optional("canSet", ExpectedJson::String, text)?
                 .map(|t| CanSet::try_from(t).map_err(|e| f.invalid("canSet", e)))
                 .transpose()?
                 .unwrap_or(defaults.can_set),
@@ -321,20 +325,26 @@ impl ResourceEntry {
             ..defaults
         };
         let types = list(&mut f, "mediaTypes", |j| {
-            let text = j.as_str().ok_or(PeDataValueError::WrongType("a string"))?;
+            let text = j
+                .as_str()
+                .ok_or(PeDataValueError::WrongType(ExpectedJson::String))?;
             MediaType::try_from(text).map_err(|e| PeDataValueError::NotValid(e.into()))
         })?;
         if !types.is_empty() {
             entry.media_types = Some(types);
         }
         let encodings = list(&mut f, "encodings", |j| {
-            let text = j.as_str().ok_or(PeDataValueError::WrongType("a string"))?;
+            let text = j
+                .as_str()
+                .ok_or(PeDataValueError::WrongType(ExpectedJson::String))?;
             encoding_of(text).map_err(|e| PeDataValueError::NotValid(e.into()))
         })?;
         if !encodings.is_empty() {
             entry.encodings = Some(encodings);
         }
-        entry.schema = f.optional("schema", "an object", |j| j.as_object().map(|_| j.clone()))?;
+        entry.schema = f.optional("schema", ExpectedJson::Object, |j| {
+            j.as_object().map(|_| j.clone())
+        })?;
         let columns = list(&mut f, "columns", |j| {
             PeColumn::from_json(j).map_err(|e| e.fault)
         })?;
@@ -681,7 +691,7 @@ impl PeResourceList {
             if out.entry(&entry.resource).is_some() {
                 return Err(PeDataError::new(
                     entry.resource.as_str(),
-                    PeDataValueError::Conflicts("another entry of the same Resource"),
+                    PeDataValueError::Conflicts(Conflict::DuplicateEntry),
                 ));
             }
             if entry.resource == StandardResource::ResourceList {

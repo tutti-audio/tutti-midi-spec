@@ -1,5 +1,7 @@
 //! Tests of the resource link.
 
+mod data;
+
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::CiMessage;

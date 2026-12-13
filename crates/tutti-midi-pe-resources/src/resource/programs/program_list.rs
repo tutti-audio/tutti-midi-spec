@@ -1,3 +1,4 @@
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{
     Fields, PeBankProgram, PeDataError, PeDataValueError, PeExtensions, PeText, list, required_text,
@@ -89,7 +90,7 @@ impl ListEntry for PeProgramEntry {
         let title = required_text(&mut f, "title")?;
         let bank_program = f.required(
             "bankPC",
-            "an array of 3 data bytes",
+            ExpectedJson::DataBytes(3),
             PeBankProgram::from_json,
         )?;
         let categories = list(&mut f, "category", string_item)?;
@@ -115,5 +116,5 @@ fn strings(items: &[String]) -> PeJson {
 fn string_item(json: &PeJson) -> Result<String, PeDataValueError> {
     json.as_str()
         .map(str::to_owned)
-        .ok_or(PeDataValueError::WrongType("a string"))
+        .ok_or(PeDataValueError::WrongType(ExpectedJson::String))
 }

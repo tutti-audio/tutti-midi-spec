@@ -15,7 +15,6 @@ use crate::{
     SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, SevenBitData,
     StatusMessage, Unread, UnreadReason,
 };
-use std::vec::Vec;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::sysex::{Sysex7Error, Sysex7Payload};
 use tutti_ump::{CiVersion, MidiGroup, U7, U14, Ump};

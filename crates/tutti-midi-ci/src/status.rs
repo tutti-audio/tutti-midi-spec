@@ -2,8 +2,6 @@
 //! body, an original sub-ID#2, a status code and data, five bytes of detail and
 //! a text.
 
-use std::vec::Vec;
-
 use tutti_ump::{U7, U14};
 
 use super::{ChunkNo, MessageText, PeRequestId, ProfileId, TimeoutWait};

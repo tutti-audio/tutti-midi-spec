@@ -1,4 +1,5 @@
 use super::{StateId, StateRev, StateSize, UnixSeconds, integer_json, unix_seconds};
+use crate::ExpectedJson;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_derive::TextEnum;
 
@@ -107,12 +108,18 @@ impl ListEntry for PeStateEntry {
     fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "StateList entry")?;
         let title = required_text(&mut f, "title")?;
-        let id = f.required("stateId", "a string", text)?.to_owned();
+        let id = f
+            .required("stateId", ExpectedJson::String, text)?
+            .to_owned();
         let state_id = StateId::try_from(id).map_err(|e| f.invalid("stateId", e))?;
-        let rev = f.optional("stateRev", "a string", |j| text(j).map(StateRev::from))?;
-        let timestamp = f.optional("timestamp", "an integer", unix_seconds)?;
-        let description = f.optional("description", "a string", |j| text(j).map(str::to_owned))?;
-        let size = f.optional("size", "an integer", |j| {
+        let rev = f.optional("stateRev", ExpectedJson::String, |j| {
+            text(j).map(StateRev::from)
+        })?;
+        let timestamp = f.optional("timestamp", ExpectedJson::Integer, unix_seconds)?;
+        let description = f.optional("description", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
+        let size = f.optional("size", ExpectedJson::Integer, |j| {
             u64::try_from(integer(j)?).ok().and_then(StateSize::new)
         })?;
         Ok(Self {

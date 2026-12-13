@@ -1,3 +1,4 @@
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{Fields, ModeId, PeDataError, PeExtensions, PeText, required_text, text};
 use crate::kind::StandardResource;
@@ -51,10 +52,12 @@ impl ListEntry for PeModeEntry {
 
     fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "ModeList entry")?;
-        let id = f.required("modeId", "a string", text)?.to_owned();
+        let id = f.required("modeId", ExpectedJson::String, text)?.to_owned();
         let mode_id = ModeId::try_from(id).map_err(|e| f.invalid("modeId", e))?;
         let title = required_text(&mut f, "title")?;
-        let description = f.optional("description", "a string", |j| text(j).map(str::to_owned))?;
+        let description = f.optional("description", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
         Ok(Self {
             mode_id,
             title,

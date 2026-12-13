@@ -73,8 +73,7 @@
 //!   meta event lands on; 120 BPM until the first if none is at the start.
 //!   [`Metrical::seconds_at`] integrates it. The map is derived from the
 //!   events, so a Set Tempo stays an event of its track and a write gives it back
-//!   exactly. It is the file's data: a project adopts a file's tempo only through
-//!   an explicit call of its own.
+//!   exactly. It is the file's data and is applied to nothing.
 //! - **SMPTE time is read.** A division with its top bit set
 //!   ([`SmfDivision::Smpte`]) counts ticks of `fps * ticks per frame` a second,
 //!   29.97 being 30000/1001: [`Smpte::seconds_at`] and [`Sequence::events_in_seconds`]
@@ -260,10 +259,10 @@ mod smf;
 
 pub use clip::{ClipFile, ClipHeader, ClipSequence, ClipTimeline};
 pub use clip_file::ClipFileError;
-pub use config::{OutOfOrder, TracksError};
+pub use config::{OutOfOrderError, TracksError};
 pub use error::{
-    ClipBuildError, ClipPart, ClipReadError, ClipRefusal, ReadError, SmfReadError, TooLarge,
-    WriteError,
+    ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, ReadError, SmfReadError,
+    TooLargeError, WriteError,
 };
 pub use fault::SmfParseError;
 pub use file::{

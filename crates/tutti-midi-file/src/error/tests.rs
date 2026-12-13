@@ -1,4 +1,6 @@
-use crate::{ClipBuildError, ClipPart, ClipRefusal, SmfParseError, SmfReadError, Tick, TooLarge};
+use crate::{
+    ClipBuildError, ClipPart, ClipRefusalError, SmfParseError, SmfReadError, Tick, TooLargeError,
+};
 
 /// A parse error names its track when it has one, and the byte offset.
 #[test]
@@ -24,7 +26,7 @@ fn a_parse_error_names_its_track_and_offset() {
 fn a_clip_build_error_names_its_part() {
     let refused = ClipBuildError::Refused {
         part: ClipPart::Header,
-        refusal: ClipRefusal::Utility,
+        refusal: ClipRefusalError::Utility,
     };
     assert!(refused.to_string().starts_with("Header: "));
     let interrupted = ClipBuildError::TextInterrupted {
@@ -33,7 +35,7 @@ fn a_clip_build_error_names_its_part() {
     };
     assert!(interrupted.to_string().starts_with("Sequence: "));
     assert_eq!(
-        ClipBuildError::from(TooLarge).to_string(),
+        ClipBuildError::from(TooLargeError).to_string(),
         "larger than the writer holds"
     );
 }

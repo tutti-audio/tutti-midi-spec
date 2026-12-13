@@ -2,6 +2,18 @@
 
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
+/// Which half of an [`EndpointIdentity`] is empty (M2-124 section 4.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum IdentityError {
+    /// The UMP Endpoint Name is empty.
+    #[error("the Endpoint Name is empty")]
+    EmptyName,
+    /// The Product Instance Id is empty.
+    #[error("the Product Instance Id is empty")]
+    EmptyInstanceId,
+}
+
 /// The name and Product Instance Id an endpoint presents to its peer in an
 /// Invitation and in every reply to one, and a Host publishes in its TXT
 /// record (M2-124 sections 4.4, 6.4 to 6.8 and 9): neither is empty. A device that is
@@ -15,13 +27,19 @@ pub struct EndpointIdentity {
 
 impl EndpointIdentity {
     /// The identity of an Endpoint called `name` whose Product Instance Id is
-    /// `instance_id`, or `None` when either is empty.
-    #[must_use]
-    pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Option<Self> {
-        if name.is_empty() || instance_id.as_str().is_empty() {
-            return None;
+    /// `instance_id`.
+    ///
+    /// # Errors
+    ///
+    /// [`IdentityError`] naming the one that is empty.
+    pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Result<Self, IdentityError> {
+        if name.is_empty() {
+            return Err(IdentityError::EmptyName);
         }
-        Some(Self { name, instance_id })
+        if instance_id.as_str().is_empty() {
+            return Err(IdentityError::EmptyInstanceId);
+        }
+        Ok(Self { name, instance_id })
     }
 
     /// The UMP Endpoint Name.

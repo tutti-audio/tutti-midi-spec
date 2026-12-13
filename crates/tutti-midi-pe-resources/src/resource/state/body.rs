@@ -1,5 +1,6 @@
 use super::{StateRev, UnixSeconds, integer_json};
 
+use crate::ExpectedJson;
 use crate::data::{OpaqueBody, PeBinary};
 use crate::fields::{InvalidValueError, PeDataError, PeDataValueError, Place, text};
 use tutti_midi_ci::PeExtra;
@@ -171,7 +172,7 @@ impl StateStamp {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
                 PeDataError::new(
                     Place::of("State").property("stateRev"),
-                    PeDataValueError::WrongType("a string"),
+                    PeDataValueError::WrongType(ExpectedJson::String),
                 )
             })?),
             None => None,
@@ -182,7 +183,7 @@ impl StateStamp {
                 let PeJson::Integer(n) = json else {
                     return Err(PeDataError::new(
                         place,
-                        PeDataValueError::WrongType("an integer"),
+                        PeDataValueError::WrongType(ExpectedJson::Integer),
                     ));
                 };
                 // A non-negative i64 is below 2^63, the range of UnixSeconds.

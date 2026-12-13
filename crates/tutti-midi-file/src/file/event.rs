@@ -89,8 +89,6 @@ impl From<Meta> for SmfEvent {
     }
 }
 
-impl SmfEvent {}
-
 /// The MIDI 1.0 packet of `message` on `channel` of the first Group.
 pub(crate) fn channel_packet(channel: MidiChannel, message: Voice1) -> Ump {
     Message::midi1(channel, message).into()

@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
-pub const CI_SUB_ID_1: u8 = 0x0D;
+pub const CI_SUB_ID_1: U7 = U7::new(0x0D).unwrap();
 
 /// Whether the SysEx7 `payload` (the bytes after `F0`, or the data of the
 /// first packet of a message) begins a Property Exchange message: Universal
@@ -21,8 +21,8 @@ pub const CI_SUB_ID_1: u8 = 0x0D;
 pub fn is_property_exchange(payload: Sysex7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
-        [class, _, CI_SUB_ID_1, sub_id2, ..]
-            if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id2)
+        [class, _, sub_id1, sub_id2, ..]
+            if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id1) == Some(CI_SUB_ID_1) && U7::new(*sub_id2)
                 .is_some_and(|id| (SUB_ID2_PE_CAPABILITIES_INQUIRY..=SUB_ID2_PE_NOTIFY).contains(&id))
     )
 }
@@ -45,8 +45,9 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
 pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
-        [class, _, CI_SUB_ID_1, sub_id2, ..]
+        [class, _, sub_id1, sub_id2, ..]
             if class_of(*class).is_some_and(is_universal_non_real_time)
+                && U7::new(*sub_id1) == Some(CI_SUB_ID_1)
                 && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
     )
 }
@@ -96,7 +97,7 @@ pub(crate) fn encode_preamble(
     out.extend([
         ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
         device_id.get(),
-        CI_SUB_ID_1,
+        CI_SUB_ID_1.get(),
         sub_id2.get(),
         version.get(),
     ]);

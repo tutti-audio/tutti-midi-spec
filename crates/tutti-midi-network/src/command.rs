@@ -16,8 +16,8 @@ use crate::header::{data_of, high_half_of, word_of_high_half};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
     AdvisoryText, AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header,
-    NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError,
-    UserAuthState, Username,
+    IdentityError, NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData,
+    UmpDataError, UserAuthState, Username,
 };
 
 bitflags! {
@@ -253,9 +253,9 @@ pub enum ParseError {
         /// The payload length in words.
         words: u8,
     },
-    /// A name or a text is empty where the command requires one.
-    #[error("a required text is empty")]
-    EmptyText,
+    /// The name or the Product Instance Id is empty where the command requires one.
+    #[error(transparent)]
+    Identity(#[from] IdentityError),
     /// A text is not UTF-8.
     #[error("a text is not UTF-8")]
     Utf8(#[source] std::str::Utf8Error),
@@ -270,7 +270,7 @@ pub enum ParseError {
     Text(#[source] BoundedTextError),
     /// A received nonce is not ASCII.
     #[error("a received nonce is not ASCII")]
-    Nonce,
+    NonceNotAscii,
     /// A UMP Data Command does not hold whole UMPs, or holds too many words.
     #[error(transparent)]
     UmpData(#[from] UmpDataError),
@@ -344,7 +344,7 @@ fn read_identity(
     let id = std::str::from_utf8(&id).map_err(ParseError::Utf8)?;
     let name = name.parse().map_err(ParseError::Name)?;
     let id = id.parse().map_err(ParseError::InstanceId)?;
-    EndpointIdentity::new(name, id).ok_or(ParseError::EmptyText)
+    Ok(EndpointIdentity::new(name, id)?)
 }
 
 /// The advisory text of a Bye or a NAK. The text is for the user and changes
@@ -605,6 +605,6 @@ fn read_challenge(
 ) -> Result<(Nonce, EndpointIdentity), ParseError> {
     let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
     let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
-    let nonce = Nonce::from_wire(bytes_of(nonce)).ok_or(ParseError::Nonce)?;
+    let nonce = Nonce::from_wire(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
     Ok((nonce, identity))
 }

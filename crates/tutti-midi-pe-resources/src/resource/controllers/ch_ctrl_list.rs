@@ -1,5 +1,6 @@
 use super::{CcIndex, ControllerListError, PeController, PeCtrl, check_unique};
 
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{Fields, InvalidValueError, PeDataError, PeDataValueError, Place, boolean};
 use crate::kind::StandardResource;
@@ -106,7 +107,7 @@ impl ListEntry for PeChCtrlEntry {
         let mut f = Fields::new(json, "ChCtrlList entry")?;
         let mut ctrl = PeCtrl::read(&mut f)?;
         let map = f
-            .optional("defaultCCMap", "a boolean", boolean)?
+            .optional("defaultCCMap", ExpectedJson::Boolean, boolean)?
             .unwrap_or(false);
         ctrl.extensions = f.finish()?;
         if !map {

@@ -3,6 +3,8 @@ use tutti_ump::{
     Voice1, Voice2,
 };
 
+use crate::Conflict;
+use crate::ExpectedJson;
 use crate::fields::{
     CtrlKind, CtrlValueKind, Fields, InvalidValueError, ParamPath, PeChannel, PeDataError,
     PeDataValueError, PeExtensions, PeText, Priority, SignificantBits, StepCount, TypeHint,
@@ -366,10 +368,14 @@ impl PeCtrl {
 
     pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, PeDataError> {
         let title = required_text(f, "title")?;
-        let description = f.optional("description", "a string", |j| text(j).map(str::to_owned))?;
-        let kind_text = f.required("ctrlType", "a string", text)?.to_owned();
+        let description = f.optional("description", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
+        let kind_text = f
+            .required("ctrlType", ExpectedJson::String, text)?
+            .to_owned();
         let kind = CtrlKind::try_from(kind_text.as_str()).map_err(|e| f.invalid("ctrlType", e))?;
-        let index = f.optional("ctrlIndex", "an array of integers", |j| {
+        let index = f.optional("ctrlIndex", ExpectedJson::IntegerArray, |j| {
             j.as_array()?
                 .iter()
                 .map(integer)
@@ -378,23 +384,25 @@ impl PeCtrl {
         let controller = PeController::from_parts(kind, index.as_deref())
             .map_err(|e| f.invalid("ctrlIndex", e))?;
         let priority = f
-            .optional("priority", "an integer", integer)?
+            .optional("priority", ExpectedJson::Integer, integer)?
             .map(|n| narrowed::<u8, Priority>(n).map_err(|e| f.invalid("priority", e)))
             .transpose()?;
-        let default = f.optional("default", "an unsigned 32-bit integer", control_value)?;
+        let default = f.optional("default", ExpectedJson::Unsigned32, control_value)?;
         let transmit = value_kind(f, "transmit")?;
         let recognize = value_kind(f, "recognize")?;
         let significant_bits = f
-            .optional("numSigBits", "an integer", integer)?
+            .optional("numSigBits", ExpectedJson::Integer, integer)?
             .map(|n| narrowed::<u8, SignificantBits>(n).map_err(|e| f.invalid("numSigBits", e)))
             .transpose()?;
         let param_path = f
-            .optional("paramPath", "a string", text)?
+            .optional("paramPath", ExpectedJson::String, text)?
             .map(|t| ParamPath::try_from(t).map_err(|e| f.invalid("paramPath", e)))
             .transpose()?;
-        let hint_text = f.optional("typeHint", "a string", |j| text(j).map(str::to_owned))?;
+        let hint_text = f.optional("typeHint", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
         let map = f
-            .optional("ctrlMapId", "a string", text)?
+            .optional("ctrlMapId", ExpectedJson::String, text)?
             .map(|t| ResourceId::try_from(t).map_err(|e| f.invalid("ctrlMapId", e)))
             .transpose()?;
         let control = match hint_text.as_deref() {
@@ -408,24 +416,22 @@ impl PeCtrl {
             None => CtrlControl::Free { hint: None, map },
         };
         let steps = f
-            .optional("stepCount", "an integer", unsigned32)?
+            .optional("stepCount", ExpectedJson::Integer, unsigned32)?
             .map(|n| StepCount::try_from(n).map_err(|e| f.invalid("stepCount", e)))
             .transpose()?;
-        let min_max = f.optional(
-            "minMax",
-            "an array of 2 unsigned 32-bit integers",
-            |j| match j.as_array()? {
+        let min_max = f.optional("minMax", ExpectedJson::Unsigned32Pair, |j| {
+            match j.as_array()? {
                 [lo, hi] => Some((control_value(lo)?, control_value(hi)?)),
                 _ => None,
-            },
-        )?;
+            }
+        })?;
         let range = match (steps, min_max) {
             (None, None) => CtrlRange::Full,
             (Some(n), None) => CtrlRange::Steps(n),
             (None, Some((min, max))) if min <= max => CtrlRange::MinMax { min, max },
             (None, Some(_)) => return Err(f.invalid("minMax", InvalidValueError::MinAboveMax)),
             (Some(_), Some(_)) => {
-                return Err(f.fail("minMax", PeDataValueError::Conflicts("stepCount")));
+                return Err(f.fail("minMax", PeDataValueError::Conflicts(Conflict::StepCount)));
             }
         };
         Ok(Self {
@@ -449,7 +455,7 @@ pub(super) fn value_kind(
     f: &mut Fields<'_>,
     name: &'static str,
 ) -> Result<CtrlValueKind, PeDataError> {
-    Ok(f.optional(name, "a string", text)?
+    Ok(f.optional(name, ExpectedJson::String, text)?
         .map(|t| CtrlValueKind::try_from(t).map_err(|e| f.invalid(name, e)))
         .transpose()?
         .unwrap_or(CtrlValueKind::Absolute))

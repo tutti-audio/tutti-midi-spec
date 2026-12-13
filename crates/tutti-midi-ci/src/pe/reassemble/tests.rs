@@ -423,10 +423,10 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
     let t0 = Instant::now();
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert!(r.extend(key(1), TimeoutWait::new(0x3C).unwrap()));
+    assert!(r.extend_timeout(key(1), TimeoutWait::new(0x3C).unwrap()));
     assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_nanos(1), out)).is_empty());
     assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
-    assert!(!r.extend(key(1), TimeoutWait::new(1).unwrap()));
+    assert!(!r.extend_timeout(key(1), TimeoutWait::new(1).unwrap()));
 }
 
 // M2-103 §12.1: a Terminate NAK concludes the transaction at once.

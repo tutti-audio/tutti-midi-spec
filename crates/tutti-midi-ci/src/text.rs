@@ -3,7 +3,6 @@
 
 use std::fmt;
 use std::str::FromStr;
-use std::vec::Vec;
 
 use super::escape::{hex4, is_plain, push_utf16_escapes, simple_escape};
 use tutti_ump::BoundedTextError;

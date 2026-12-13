@@ -5,7 +5,7 @@
 //! the end of a word, line or paragraph as a space, a carriage return or a
 //! carriage return and line feed at the end of the syllable, and no hyphen
 //! but a genuine one. The SMF conventions are not in a MIDI specification
-//! under the project's spec set (the Lyric Meta Event Definition,
+//! under this crate's spec set (the Lyric Meta Event Definition,
 //! RP-026, is not there), so the reading here is the common karaoke one:
 //!
 //! - `/` at the start of an event is a line break and `\` a paragraph break,
