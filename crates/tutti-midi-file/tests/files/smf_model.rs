@@ -628,10 +628,11 @@ fn a_tempo_is_microseconds_per_quarter() {
     };
     assert_eq!(micros_per_quarter, MicrosPerQuarter::new(344_828).unwrap());
     assert!(
-        !micros_per_quarter
+        micros_per_quarter
             .bpm()
             .unwrap()
-            .is_apart_by_more_than(Bpm::new(174.0).unwrap(), Bpm::new(0.001).unwrap())
+            .abs_diff(Bpm::new(174.0).unwrap())
+            <= 0.001
     );
 }
 
