@@ -6,7 +6,7 @@ use core::time::Duration;
 
 use tutti_midi_testing::device_identity_one_byte_manufacturer as identity;
 use tutti_midi1::identity::DeviceIdentity;
-use tutti_ump::MidiGroup;
+use tutti_ump::{Instant, MidiGroup};
 use tutti_universal_sysex::general_information::{Action, Inquiry};
 
 /// The figures M1 does not give: a request waits one second and is sent twice.
@@ -14,7 +14,7 @@ const INQUIRY_TIMEOUT: Duration = Duration::from_secs(1);
 const INQUIRY_ATTEMPTS: u8 = 2;
 
 /// A new inquiry and the request it sends first.
-fn begin(group: MidiGroup, now: Duration) -> (Inquiry, Action) {
+fn begin(group: MidiGroup, now: Instant) -> (Inquiry, Action) {
     let mut out = Vec::new();
     let inquiry = Inquiry::new(
         group,
@@ -32,7 +32,7 @@ fn begin(group: MidiGroup, now: Duration) -> (Inquiry, Action) {
 /// The one action an inquiry takes on a call, or `None` when it takes none.
 trait Drive {
     fn replied(&mut self, identity: DeviceIdentity) -> Option<Action>;
-    fn elapsed(&mut self, now: Duration) -> Option<Action>;
+    fn elapsed(&mut self, now: Instant) -> Option<Action>;
 }
 
 impl Drive for Inquiry {
@@ -43,7 +43,7 @@ impl Drive for Inquiry {
         out.pop()
     }
 
-    fn elapsed(&mut self, now: Duration) -> Option<Action> {
+    fn elapsed(&mut self, now: Instant) -> Option<Action> {
         let mut out = Vec::new();
         self.on_timeout(now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
@@ -56,7 +56,7 @@ impl Drive for Inquiry {
 /// Group, status 0, count 4, then the bytes.
 #[test]
 fn the_request_is_the_all_call_identity_request_in_one_sysex7_packet() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (_, first) = begin(MidiGroup::new(5).unwrap(), t0);
     let Action::Send(packet) = first else {
         panic!("the first step is the request, got {first:?}");
@@ -66,7 +66,7 @@ fn the_request_is_the_all_call_identity_request_in_one_sysex7_packet() {
 
 #[test]
 fn a_reply_answers_once_and_ends_the_inquiry() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut inquiry, _) = begin(MidiGroup::new(0).unwrap(), t0);
     assert_eq!(inquiry.deadline(), Some(t0 + INQUIRY_TIMEOUT));
     assert_eq!(inquiry.replied(identity()), Some(Action::Reply(identity())));
@@ -78,7 +78,7 @@ fn a_reply_answers_once_and_ends_the_inquiry() {
 
 #[test]
 fn silence_sends_the_request_once_more_after_the_timeout() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut inquiry, first) = begin(MidiGroup::new(0).unwrap(), t0);
     let early = t0 + INQUIRY_TIMEOUT - Duration::from_millis(1);
     assert_eq!(inquiry.elapsed(early), None);
@@ -95,7 +95,7 @@ fn silence_sends_the_request_once_more_after_the_timeout() {
 
 #[test]
 fn a_device_that_never_answers_costs_two_sends_and_then_nothing_hangs() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut inquiry, _) = begin(MidiGroup::new(0).unwrap(), t0);
     let mut sends = 1;
     let mut now = t0;

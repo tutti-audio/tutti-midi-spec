@@ -5,7 +5,7 @@ use super::*;
 // A reply after the connection ended changes nothing.
 #[test]
 fn a_reply_after_settling_is_ignored() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     c.elapsed(at(t0, 1000));
@@ -25,7 +25,7 @@ fn a_reply_after_settling_is_ignored() {
 // followed (and answered `Changed`); one that repeats what is held is not.
 #[test]
 fn a_notification_after_a_negotiated_ending_is_followed() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = midi1_device(None);
@@ -50,7 +50,7 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
 
 /// A connection that has ended with `n` blocks, 0 to n-1, all named, and
 /// declares its blocks `is_static`.
-fn ended_with_blocks(t0: Duration, n: u8, is_static: bool) -> Initiator {
+fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
     let mut c = in_blocks_declaring(t0, n, is_static);
     for i in 0..n {
         c.receives(info_of(i), t0);
@@ -75,7 +75,7 @@ fn info_moved(n: u8, first_group: u8) -> Message {
 // Block Info or Name after the ending is not read.
 #[test]
 fn static_function_blocks_ignore_a_later_info_and_name() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = ended_with_blocks(t0, 2, true);
     let before = learned(&c);
     assert_eq!(c.receives(info_moved(1, 9), at(t0, 50)), None);
@@ -91,7 +91,7 @@ fn static_function_blocks_ignore_a_later_info_and_name() {
 /// Spec: m2-104/6.1#2, m2-104/6.1#3, m2-104/6.1.1#4
 #[test]
 fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = ended_with_blocks(t0, 2, false);
     assert_eq!(
         c.receives(info_moved(1, 9), at(t0, 50)),

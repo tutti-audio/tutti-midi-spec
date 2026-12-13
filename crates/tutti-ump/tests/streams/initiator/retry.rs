@@ -7,7 +7,7 @@ use super::*;
 // values.
 #[test]
 fn a_silent_peer_ends_unanswered_after_the_retries() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     assert_eq!(c.elapsed(at(t0, 999)), None);
@@ -29,7 +29,7 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
 // A reply to a retry is as good as to the first send.
 #[test]
 fn a_retry_that_is_answered_goes_on() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let Some(Action::Send(again)) = c.elapsed(at(t0, 1000)) else {
@@ -46,7 +46,7 @@ fn a_retry_that_is_answered_goes_on() {
 // configuration.
 #[test]
 fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, _) = begin(t0);
     let mut peer = device();
     let replies = ask(&mut peer, discovery_asking(true, false));
@@ -70,7 +70,7 @@ fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
 // stay as the peer declared them.
 #[test]
 fn an_unanswered_request_ends_unanswered() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     assert_eq!(
         c.elapsed(at(t0, 1000)),
@@ -93,7 +93,7 @@ fn an_unanswered_request_ends_unanswered() {
 // The initiator ends with that case named, and reports the Info as received.
 #[test]
 fn an_endpoint_info_with_no_protocol_ends_with_no_protocol() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, _) = begin(t0);
     let info = stream(Stream::EndpointInfo(stream::EndpointInfo {
         version: UmpVersion::V1_1,
@@ -122,15 +122,15 @@ fn the_waits_are_the_callers_figures() {
         Duration::from_millis(7),
     );
     let mut out = Vec::new();
-    let mut c = Initiator::new(wanted(), timing, Duration::ZERO, &mut out);
-    assert_eq!(c.deadline(), Some(Duration::from_secs(2)));
-    assert_eq!(c.elapsed(Duration::from_millis(1999)), None);
+    let mut c = Initiator::new(wanted(), timing, Instant::from_micros(0), &mut out);
+    assert_eq!(c.deadline(), Some(Instant::from_micros(2_000_000)));
+    assert_eq!(c.elapsed(Instant::from_micros(1_999_000)), None);
     assert!(matches!(
-        c.elapsed(Duration::from_secs(2)),
+        c.elapsed(Instant::from_micros(2_000_000)),
         Some(Action::Send(_))
     ));
     assert_eq!(
-        c.elapsed(Duration::from_secs(4)),
+        c.elapsed(Instant::from_micros(4_000_000)),
         Some(Action::Ended(Ending::Unanswered))
     );
 }

@@ -6,7 +6,7 @@
 //! An [`Initiator`] is a state machine over received messages and time. It reads no clock
 //! and sends nothing itself: every step extends the caller's `out` with the [`Action`]s it
 //! takes (a packet to send, or the end), and time comes in as the `now` the caller reads
-//! (a [`Duration`] since an origin it chooses).
+//! (an [`Instant`] on a clock it chooses).
 //!
 //! 1. **UMP Endpoint Discovery** (Table 4 step 2): ask for everything, and read Endpoint
 //!    Info, Device Identity, Endpoint Name, Product Instance Id and the Stream
@@ -36,6 +36,7 @@ use core::time::Duration;
 
 use tutti_units::Losses;
 
+use crate::Instant;
 use crate::reserved::Field;
 use crate::retry::Schedule;
 use crate::stream::{self, BlockFilter, BlockSelect, DiscoveryFilter, Stream, UmpVersion};
@@ -123,7 +124,7 @@ enum Phase {
     Infos,
     /// Every Info is in, since `since`, which starts the [`Timing::name_grace`] for the Names.
     Names {
-        since: Duration,
+        since: Instant,
     },
     Done(Ending),
 }
@@ -152,7 +153,7 @@ impl Initiator {
     pub fn new(
         wanted: stream::Configuration,
         timing: Timing,
-        now: Duration,
+        now: Instant,
         out: &mut impl Extend<Action>,
     ) -> Self {
         let connection = Self {
@@ -194,7 +195,7 @@ impl Initiator {
     /// When [`on_timeout`](Self::on_timeout) next has something to do, or
     /// `None` once ended.
     #[must_use]
-    pub fn deadline(&self) -> Option<Duration> {
+    pub fn deadline(&self) -> Option<Instant> {
         match self.phase {
             Phase::Done(_) => None,
             Phase::Names { since } => Some(since + self.timing.name_grace),
@@ -213,11 +214,11 @@ impl Initiator {
     /// change after discovery, and §7.1.8 and §7.1.9 send change Notifications only from an
     /// Endpoint that has not declared that). A Function Block outside the count Endpoint Info
     /// declared is never read (§7.1.2). After any other ending everything is ignored.
-    pub fn on_message(&mut self, message: Message, now: Duration, out: &mut impl Extend<Action>) {
+    pub fn on_message(&mut self, message: Message, now: Instant, out: &mut impl Extend<Action>) {
         out.extend(self.hear(message, now));
     }
 
-    fn hear(&mut self, message: Message, now: Duration) -> Option<Action> {
+    fn hear(&mut self, message: Message, now: Instant) -> Option<Action> {
         let Message::Stream(stream) = message else {
             return None;
         };
@@ -241,13 +242,13 @@ impl Initiator {
     /// [`Timing::step`] since it was sent, sends it again, or, after
     /// [`Timing::attempts`], gives up as the step says (see [`Ending`]); the action is
     /// in `out`. Calling it early is harmless.
-    pub fn on_timeout(&mut self, now: Duration, out: &mut impl Extend<Action>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         out.extend(self.elapse(now));
     }
 
-    fn elapse(&mut self, now: Duration) -> Option<Action> {
+    fn elapse(&mut self, now: Instant) -> Option<Action> {
         if let Phase::Names { since } = self.phase {
-            return if now.saturating_sub(since) >= self.timing.name_grace {
+            return if now.duration_since(since) >= self.timing.name_grace {
                 Some(self.end(Ending::Negotiated))
             } else {
                 None
@@ -266,7 +267,7 @@ impl Initiator {
         })
     }
 
-    fn discover(&mut self, stream: Stream, now: Duration) -> Option<Action> {
+    fn discover(&mut self, stream: Stream, now: Instant) -> Option<Action> {
         match stream {
             Stream::EndpointInfo(_)
             | Stream::DeviceIdentity(_)
@@ -293,7 +294,7 @@ impl Initiator {
         Some(self.send_step(now))
     }
 
-    fn start_blocks(&mut self, now: Duration) -> Option<Action> {
+    fn start_blocks(&mut self, now: Instant) -> Option<Action> {
         if self.declared().next().is_none() {
             return Some(self.end(Ending::Negotiated));
         }
@@ -301,7 +302,7 @@ impl Initiator {
         Some(self.send_step(now))
     }
 
-    fn blocks(&mut self, stream: Stream, now: Duration) -> Option<Action> {
+    fn blocks(&mut self, stream: Stream, now: Instant) -> Option<Action> {
         match stream {
             Stream::FunctionBlockInfo(_)
             | Stream::FunctionBlockName(_)
@@ -369,7 +370,7 @@ impl Initiator {
         Action::Ended(ending)
     }
 
-    fn send_step(&mut self, now: Duration) -> Action {
+    fn send_step(&mut self, now: Instant) -> Action {
         self.retry = Schedule::first(now, self.timing.step, self.timing.attempts);
         Action::Send(self.packet_for_step())
     }

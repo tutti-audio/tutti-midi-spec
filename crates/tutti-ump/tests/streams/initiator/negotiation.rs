@@ -15,7 +15,7 @@ fn discovery_words() -> [u32; 4] {
 /// Spec: m2-104/7.1.1#1
 #[test]
 fn the_happy_path_reaches_midi2_with_jr() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     assert_eq!(first.words(), discovery_words());
@@ -60,7 +60,7 @@ fn the_happy_path_reaches_midi2_with_jr() {
 // peer answers it with an empty one (§7.1.9), so the connection ends without the grace.
 #[test]
 fn a_midi1_peer_is_not_asked_to_change() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = midi1_device(EndpointName::new("Keystep").ok());
@@ -83,7 +83,7 @@ fn a_midi1_peer_is_not_asked_to_change() {
 // for the desired configuration; §7.1.2 says what is supported).
 #[test]
 fn the_request_asks_only_for_what_the_peer_supports() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = discovery::Endpoint::builder(
@@ -111,7 +111,7 @@ fn the_request_asks_only_for_what_the_peer_supports() {
 
 #[test]
 fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let wanted = stream::Configuration {
         protocol: Field::Value(Protocol::Midi1),
         rx_jr: false,
@@ -144,7 +144,7 @@ fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
 // Notification of Discovery reports is kept.
 #[test]
 fn a_peer_already_configured_is_not_asked() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = device();
@@ -164,7 +164,7 @@ fn a_peer_already_configured_is_not_asked() {
 // with the configuration it has. The connection reports what the Notification says, not what it asked for.
 #[test]
 fn a_notification_of_another_protocol_is_reported_as_it_is() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     let a = c.receives(notification(Protocol::Midi1, false, true), at(t0, 5));
     assert_eq!(a, Some(Action::Ended(Ending::Negotiated)));
@@ -182,7 +182,7 @@ fn a_notification_of_another_protocol_is_reported_as_it_is() {
 // received: the initiator does not read it as another Protocol.
 #[test]
 fn a_reserved_protocol_in_a_notification_is_reported_as_received() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     c.receives(notification(Field::from_raw(9), true, true), t0);
     assert_eq!(
@@ -195,7 +195,7 @@ fn a_reserved_protocol_in_a_notification_is_reported_as_received() {
 /// Spec: m2-104/7.1.6.2#1
 #[test]
 fn another_message_does_not_answer_the_request() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     assert_eq!(c.receives(stream(Stream::StartOfClip), t0), None);
     assert_eq!(

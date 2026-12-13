@@ -9,7 +9,7 @@
 //!
 //! An [`Inquiry`] is the pure state machine over the reply and time, shaped as the
 //! Initiator is: every step extends the caller's `out` with [`Action`]s, and time comes in
-//! as the `now` the caller reads (a [`Duration`] since an origin it chooses). It sends
+//! as the `now` the caller reads (an [`Instant`] on a clock it chooses). It sends
 //! nothing and reads no clock.
 //!
 //! M1 gives no timeout, so the two figures are the caller's: a request that gets no reply
@@ -22,7 +22,7 @@ use core::time::Duration;
 
 use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::retry::Schedule;
-use tutti_ump::{MidiGroup, Ump, sysex7};
+use tutti_ump::{Instant, MidiGroup, Ump, sysex7};
 
 use super::Message;
 use crate::universal::{NonRealTime, Universal};
@@ -69,7 +69,7 @@ impl Inquiry {
         group: MidiGroup,
         timeout: Duration,
         attempts: NonZeroU8,
-        now: Duration,
+        now: Instant,
         out: &mut impl Extend<Action>,
     ) -> Self {
         let payload = Addressed {
@@ -94,7 +94,7 @@ impl Inquiry {
     /// When the inquiry next needs [`on_timeout`](Self::on_timeout), or `None`
     /// once it is over.
     #[must_use]
-    pub fn deadline(&self) -> Option<Duration> {
+    pub fn deadline(&self) -> Option<Instant> {
         match self.phase {
             Phase::Asking(retry) => retry.deadline(),
             Phase::Done => None,
@@ -118,7 +118,7 @@ impl Inquiry {
 
     /// Time has passed: sends the request again once the timeout has gone by since the
     /// last send, or gives up after the attempts; the action is in `out`. Calling it early is harmless.
-    pub fn on_timeout(&mut self, now: Duration, out: &mut impl Extend<Action>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         let Phase::Asking(mut retry) = self.phase else {
             return;
         };

@@ -3,11 +3,13 @@
 //! Inquiry of `tutti_universal_sysex`.
 //!
 //! No spec gives a timeout or a number of sends for these requests, so a [`Schedule`]
-//! takes both. It reads no clock: every method takes the `now` it is asked at, as the
-//! time elapsed since an origin the caller chooses (a monotonic clock read at start).
+//! takes both. It reads no clock: every method takes the `now` it is asked at, an [`Instant`]
+//! on a clock the caller chooses.
 
 use core::num::NonZeroU8;
 use core::time::Duration;
+
+use crate::Instant;
 
 /// A request sent up to `attempts` times, each awaited for `timeout`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -15,14 +17,14 @@ pub struct Schedule {
     timeout: Duration,
     attempts: NonZeroU8,
     sent: u8,
-    wait: Option<Duration>,
+    wait: Option<Instant>,
 }
 
 impl Schedule {
     /// A request sent for the first time at `now`, awaited for `timeout`, and sent at most
     /// `attempts` times in all, the first included.
     #[must_use]
-    pub fn first(now: Duration, timeout: Duration, attempts: NonZeroU8) -> Self {
+    pub fn first(now: Instant, timeout: Duration, attempts: NonZeroU8) -> Self {
         Self {
             timeout,
             attempts,
@@ -33,13 +35,13 @@ impl Schedule {
 
     /// Whether the last send's wait is over at `now`.
     #[must_use]
-    pub fn due(self, now: Duration) -> bool {
+    pub fn due(self, now: Instant) -> bool {
         self.wait.is_some_and(|at| now >= at)
     }
 
     /// The time the last send's wait ends.
     #[must_use]
-    pub const fn deadline(self) -> Option<Duration> {
+    pub const fn deadline(self) -> Option<Instant> {
         self.wait
     }
 
@@ -50,7 +52,7 @@ impl Schedule {
     }
 
     /// The request is sent again at `now`, awaited for the timeout.
-    pub fn resend(&mut self, now: Duration) {
+    pub fn resend(&mut self, now: Instant) {
         self.wait = now.checked_add(self.timeout);
         self.sent = self.sent.saturating_add(1);
     }

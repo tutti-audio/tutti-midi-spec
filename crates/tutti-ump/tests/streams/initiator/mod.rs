@@ -8,6 +8,7 @@ use core::time::Duration;
 use tutti_midi1::U7;
 use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::Instant;
 use tutti_ump::discovery::{Action, Ending, Initiator, Timing};
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::reserved::Field;
@@ -135,7 +136,7 @@ fn answers(peer: &mut discovery::Endpoint, packet: Ump) -> Vec<Ump> {
     peer.respond(stream).into_iter().flatten().collect()
 }
 
-fn at(base: Duration, ms: u64) -> Duration {
+fn at(base: Instant, ms: u64) -> Instant {
     base + Duration::from_millis(ms)
 }
 
@@ -157,14 +158,14 @@ fn learned(discovery: &Initiator) -> discovery::Endpoint {
 }
 
 /// A new discovery and the Endpoint Discovery it says to send.
-fn begin(now: Duration) -> (Initiator, Action) {
+fn begin(now: Instant) -> (Initiator, Action) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted(), TIMING, now, &mut out);
     (discovery, only(out))
 }
 
 /// As [`begin`], for a discovery that asks for `wanted`.
-fn begin_wanted(wanted: stream::Configuration, now: Duration) -> (Initiator, Action) {
+fn begin_wanted(wanted: stream::Configuration, now: Instant) -> (Initiator, Action) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted, TIMING, now, &mut out);
     (discovery, only(out))
@@ -177,19 +178,19 @@ fn only(mut out: Vec<Action>) -> Action {
 
 /// The one action a discovery takes on a call, or `None` when it takes none.
 trait Drive {
-    fn receives(&mut self, message: Message, now: Duration) -> Option<Action>;
-    fn elapsed(&mut self, now: Duration) -> Option<Action>;
+    fn receives(&mut self, message: Message, now: Instant) -> Option<Action>;
+    fn elapsed(&mut self, now: Instant) -> Option<Action>;
 }
 
 impl Drive for Initiator {
-    fn receives(&mut self, message: Message, now: Duration) -> Option<Action> {
+    fn receives(&mut self, message: Message, now: Instant) -> Option<Action> {
         let mut out = Vec::new();
         self.on_message(message, now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
         out.pop()
     }
 
-    fn elapsed(&mut self, now: Duration) -> Option<Action> {
+    fn elapsed(&mut self, now: Instant) -> Option<Action> {
         let mut out = Vec::new();
         self.on_timeout(now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
@@ -210,7 +211,7 @@ fn run(
     connection: &mut Initiator,
     peer: &mut discovery::Endpoint,
     first: Ump,
-    now: Duration,
+    now: Instant,
 ) -> (Option<Action>, Vec<Ump>) {
     let mut sent = vec![first];
     let mut packet = first;
@@ -265,7 +266,7 @@ fn notification(protocol: impl Into<Field<Protocol>>, rx_jr: bool, tx_jr: bool) 
 
 /// A connection to a MIDI 2.0 capable peer with no blocks, fed its Discovery
 /// replies by hand, so it has sent its Stream Configuration Request.
-fn requested(t0: Duration) -> Initiator {
+fn requested(t0: Instant) -> Initiator {
     let (mut c, _) = begin(t0);
     let mut peer = discovery::Endpoint::builder(full(), Protocol::Midi1)
         .build()
@@ -284,12 +285,12 @@ fn requested(t0: Duration) -> Initiator {
 
 /// A connection that wants MIDI 1.0 from a peer that declares `n` blocks and
 /// is in MIDI 1.0: it has gone straight to Function Block discovery.
-fn in_blocks(t0: Duration, n: u8) -> Initiator {
+fn in_blocks(t0: Instant, n: u8) -> Initiator {
     in_blocks_declaring(t0, n, true)
 }
 
 /// As [`in_blocks`], for a peer that declares its blocks static or not.
-fn in_blocks_declaring(t0: Duration, n: u8, is_static: bool) -> Initiator {
+fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
     let wanted = stream::Configuration {
         protocol: Field::Value(Protocol::Midi1),
         rx_jr: false,

@@ -7,7 +7,7 @@ use super::*;
 // never came as absent: it invents none.
 #[test]
 fn missing_function_blocks_end_the_connection_with_what_came() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 2);
     assert_eq!(c.receives(info_of(0), at(t0, 20)), None);
     // The Info of block 1 is missing: no grace, the step retries.
@@ -38,7 +38,7 @@ fn missing_function_blocks_end_the_connection_with_what_came() {
 // Info, and the connection then ends with what it has.
 #[test]
 fn a_peer_that_sends_no_name_ends_after_the_grace() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 1);
     assert_eq!(c.receives(info_of(0), at(t0, 20)), None);
     assert_eq!(c.deadline(), Some(at(t0, 120)));
@@ -56,7 +56,7 @@ fn a_peer_that_sends_no_name_ends_after_the_grace() {
 // block has both the connection ends without waiting.
 #[test]
 fn a_name_within_the_grace_is_kept() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 2);
     c.receives(info_of(0), t0);
     c.receives(info_of(1), at(t0, 5));
@@ -77,7 +77,7 @@ fn a_name_within_the_grace_is_kept() {
 // ending, and does not raise the count the connection waits for.
 #[test]
 fn a_block_outside_the_declared_count_is_not_read() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = in_blocks_declaring(t0, 2, false);
     c.receives(info_of(5), t0);
     assert_eq!(c.dropped(), Losses::lost(1));
@@ -99,7 +99,7 @@ fn a_block_outside_the_declared_count_is_not_read() {
 // as a silent peer's does.
 #[test]
 fn a_declared_count_above_32_is_refused() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, _) = begin(t0);
     // A count of 33 or more is reserved, so no sender builds one: it is read
     // from the packet, as a peer's is.
@@ -134,7 +134,7 @@ fn a_declared_count_above_32_is_refused() {
 // is no name, and what the discovery refuses it counts, once.
 #[test]
 fn a_name_packet_that_lost_its_start_is_counted() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let (mut c, _) = begin(t0);
     c.receives(name_packet(Form::End, b"orphan"), t0);
     assert_eq!(c.dropped(), Losses::lost(1));
@@ -146,7 +146,7 @@ fn a_name_packet_that_lost_its_start_is_counted() {
 // each name assembles from its own block's packets only.
 #[test]
 fn block_names_of_two_blocks_do_not_mix() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 2);
     c.receives(info_of(0), t0);
     c.receives(info_of(1), t0);
@@ -168,7 +168,7 @@ fn block_names_of_two_blocks_do_not_mix() {
 // a MIDI 1.0 port over several Groups are reported as received: the initiator repairs none.
 #[test]
 fn a_malformed_declaration_is_reported_as_received() {
-    let t0 = Duration::ZERO;
+    let t0 = Instant::from_micros(0);
     let Message::Stream(Stream::FunctionBlockInfo(mut sent)) = info_of(0) else {
         unreachable!()
     };
