@@ -60,8 +60,9 @@
 //!   packets, writers and assemblers.
 //! - [`flex`]: Flex Data (7.5).
 //! - [`stream`]: the UMP Stream messages (7.1); [`discovery`]: the Endpoint that
-//!   answers them and the reader of a peer's (section 5); [`function_block`]
-//!   (section 6).
+//!   answers them, the reader of a peer's and the [`discovery::Initiator`] that asks
+//!   (section 5, M2-100 Table 4); [`function_block`] (section 6). [`retry`] is the
+//!   resend schedule of the initiators, whose waits the spec leaves to the caller.
 //! - [`byte_stream`]: the translation between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless
 //!   conversions ([`Message::to_midi2`]), the stateful [`byte_stream::Translator`]
 //!   (D.3: RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and
@@ -168,6 +169,7 @@ mod message;
 pub mod midi2;
 pub mod mixed_data_set;
 pub mod reserved;
+pub mod retry;
 mod scale;
 pub mod stream;
 pub mod sysex7;

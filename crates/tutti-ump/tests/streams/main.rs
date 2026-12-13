@@ -36,6 +36,10 @@ mod endpoint_reader;
 mod endpoint_responder;
 mod endpoint_serde;
 
+// The initiating side of Endpoint Discovery, and the resend schedule it shares.
+mod initiator;
+mod schedule;
+
 // Cutting packet and byte streams into messages.
 mod message_spans;
 mod midi1_stream;

@@ -6,7 +6,8 @@
 //! one Discovery or Stream Configuration Request into [`Replies`], [`Endpoint::announce`]
 //! writes what a Discovery would ask for without one, and [`Endpoint::change`] applies a
 //! change and returns the notifications the spec asks for or allows. None of them sends,
-//! reads a clock or allocates: the caller sends the packets.
+//! reads a clock or allocates: the caller sends the packets. The [`Initiator`] is the other
+//! side: it asks a peer's Endpoint what it is (M2-100 Table 4 steps 2 to 4).
 //!
 //! The model holds no default. M2-104 names no initial Protocol or JR state, so the builder
 //! takes the Protocol the Endpoint starts in; which Capabilities an app declares and how it
@@ -14,12 +15,14 @@
 
 mod capabilities;
 mod change;
+mod initiator;
 mod reader;
 mod replies;
 mod respond;
 
 pub use capabilities::{Capabilities, Protocols};
 pub use change::{Change, ChangeError};
+pub use initiator::{Action, Ending, Initiator, Timing};
 pub use reader::{NotComplete, Reader};
 pub use replies::Replies;
 pub use respond::{Notification, Response};
