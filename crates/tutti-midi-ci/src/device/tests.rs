@@ -11,6 +11,7 @@ use super::super::{
 use super::super::{ProfileState, StatusMessage};
 use super::super::{Unread, UnreadReason};
 use super::*;
+use crate::Action;
 use crate::ReplyVersion2;
 use crate::StatusCode;
 use crate::management;
@@ -47,7 +48,7 @@ fn identity() -> DeviceIdentity {
 /// A device whose entropy is `draws`, then a counter that never repeats.
 fn device(
     draws: impl IntoIterator<Item = u32>,
-) -> (CiDevice<impl FnMut() -> u32>, Vec<CiAction>, Instant) {
+) -> (CiDevice<impl FnMut() -> u32>, Vec<Action<CiEvent>>, Instant) {
     device_with(draws, |builder| builder)
 }
 
@@ -55,7 +56,7 @@ fn device(
 fn device_with(
     draws: impl IntoIterator<Item = u32>,
     tweak: impl FnOnce(CiDeviceBuilder) -> CiDeviceBuilder,
-) -> (CiDevice<impl FnMut() -> u32>, Vec<CiAction>, Instant) {
+) -> (CiDevice<impl FnMut() -> u32>, Vec<Action<CiEvent>>, Instant) {
     let now = Instant::now();
     let mut queue = draws.into_iter();
     let mut counter = 0x0400_0000u32;

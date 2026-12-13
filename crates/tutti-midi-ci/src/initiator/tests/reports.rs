@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::profile_configuration;
 
 /// Spec: m2-102/2.4#5, m2-102/2.4#6, m2-102/2.4#7, m2-102/2.4#8
@@ -6,10 +7,12 @@ use crate::profile_configuration;
 fn the_reports_update_the_table_and_say_what_changed() {
     let (mut i, _, _) = start();
     let p = profile(7);
-    let changed = |address, change| ProfileAction::Changed {
-        address,
-        profile: p,
-        change,
+    let changed = |address, change| {
+        Action::Event(ProfileEvent::Changed {
+            address,
+            profile: p,
+            change,
+        })
     };
 
     // Added (§7.4): newly supported, disabled.
@@ -161,7 +164,7 @@ fn a_version_1_peers_report_has_no_channel_count() {
         None
     );
     // The answer to the request carries none either.
-    assert!(actions.contains(&ProfileAction::Resolved {
+    assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
         request: ProfileRequest::SetOn {
             address: channel(0),
             profile: profile(1)
@@ -170,5 +173,5 @@ fn a_version_1_peers_report_has_no_channel_count() {
             state: ProfileState::Enabled,
             channels: None,
         },
-    }));
+    })));
 }

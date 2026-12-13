@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::management;
 
 /// Spec: m2-101/9.5#1 (the Responder shall NAK a Channel not in use, Status 0x03)
@@ -27,7 +28,10 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     let (mut device, _, now) = device_with([OURS], |builder| builder.max_peers(2));
     for from in [0x100, 0x101] {
         let actions = collected(|out| device.on_message(&reply(from, OURS, None), now, out));
-        assert_eq!(actions, [CiAction::Found(Muid::new(from).unwrap())]);
+        assert_eq!(
+            actions,
+            [Action::Event(CiEvent::Found(Muid::new(from).unwrap()))]
+        );
     }
     assert_eq!(device.dropped(), Losses::ZERO);
     for from in [0x102, 0x103] {
@@ -37,7 +41,7 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     assert_eq!(device.dropped(), Losses::lost(2));
     // A second Reply of a peer already held is still a collision (§5.9.2).
     let actions = collected(|out| device.on_message(&reply(0x100, OURS, None), now, out));
-    assert!(actions.contains(&CiAction::Lost(Muid::new(0x100).unwrap())));
+    assert!(actions.contains(&Action::Event(CiEvent::Lost(Muid::new(0x100).unwrap()))));
     assert_eq!(DEFAULT_MAX_PEERS, 256);
 }
 

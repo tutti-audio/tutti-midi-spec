@@ -2,16 +2,16 @@
 //! Management messages it runs (M2-101 §3.3, §4, §5.5 to §5.9, Appendix E).
 //!
 //! It is a pure state machine:
-//! every step puts the [`CiAction`]s to carry out in the sink it is given, time comes in as an
+//! every step puts the [`Action`]s to carry out in the sink it is given, time comes in as an
 //! [`Instant`] argument, and nothing here reads a clock, sends a byte, draws from
 //! an OS random source or runs a thread. The caller routes to it the CI messages
 //! of one Group of the connection (a [`Decoded`] from
-//! [`CiMessage::decode`]), and sends every [`CiAction::Send`].
+//! [`CiMessage::decode`]), and sends every [`Action::Send`].
 //!
 //! The device is not associated with a Function Block (§5.6.2): it speaks with
 //! Device ID `0x7F` and answers Discovery with Function Block `0x7F`. A device with
 //! Function Blocks owes a Function Block Info Notification (M2-104 §7.1.8) whenever
-//! its MUID changes (§3.3.1); this one has none to notify, and [`CiAction::MuidChanged`]
+//! its MUID changes (§3.3.1); this one has none to notify, and [`CiEvent::MuidChanged`]
 //! is how the caller learns of the change.
 //!
 //! # The rules
@@ -19,14 +19,14 @@
 //! - Discovery as Initiator (§4.1, §5.5): [`CiDeviceBuilder::start`] and every new MUID start a
 //!   round: a Discovery from the device's MUID to the Broadcast MUID, Output Path ID 0
 //!   (§5.5.4: one MIDI Out). The round's window is [`DISCOVERY_WINDOW`] (§5.5.5);
-//!   [`CiAction::WindowClosed`] is signalled once when it ends.
+//!   [`CiEvent::WindowClosed`] is signalled once when it ends.
 //! - Replies (§5.6): a Reply to Discovery addressed to the device records its peer
-//!   ([`CiAction::Found`]). Replies for another MUID are not the device's. The table
+//!   ([`CiEvent::Found`]). Replies for another MUID are not the device's. The table
 //!   holds at most [`CiDeviceBuilder::max_peers`] peers: a Reply past it is refused and
 //!   counted ([`CiDevice::dropped`]).
 //! - Collision among replies (§5.9.2): a second reply with the same source MUID in a
 //!   round means two Responders share a MUID; the device sends an Invalidate MUID for it
-//!   and forgets it ([`CiAction::Lost`] if it had been found). Replies are counted for
+//!   and forgets it ([`CiEvent::Lost`] if it had been found). Replies are counted for
 //!   the whole round, not only inside the window.
 //! - Discovery as Responder (§4.1, §5.6): a Discovery from another MUID is answered
 //!   to it, echoing its Output Path ID (§5.6.1), with Function Block `0x7F`.
@@ -46,7 +46,7 @@
 //!   Treating an echo as a collision would change the MUID on every round, for ever.
 //! - Invalidate MUID (§5.9): its target the device's MUID ends every Transaction and
 //!   starts over under a new MUID; its target a peer's discards that peer
-//!   ([`CiAction::Lost`]). It is never answered.
+//!   ([`CiEvent::Lost`]). It is never answered.
 //! - NAK (§5.3, §5.11, Appendix E): a message addressed to the device's MUID that it
 //!   cannot handle (one the codec could not read, or a Property Exchange inquiry when
 //!   the device does not declare [`CiCategories::PROPERTY_EXCHANGE`]) is answered with a
@@ -66,7 +66,7 @@
 //!   [`CiCategories::PROCESS_INQUIRY`] answers an Inquiry: Process Inquiry Capabilities with
 //!   MIDI Message Report supported (§9.3, Table 42). An Inquiry: MIDI Message Report is not
 //!   answered here: the device holds no MIDI state, so it is the caller's to report, and
-//!   [`CiAction::ReportAsked`] hands it the asker, the Message Data Control and the scope.
+//!   [`CiEvent::ReportAsked`] hands it the asker, the Message Data Control and the scope.
 //!   The device holds no map of the Channels in use on its Function Block, so whether a Channel
 //!   Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is the caller's to
 //!   say: [`CiDevice::refuse_report`] is the NAK, Status `0x03`. A device that does not declare the category NAKs
@@ -74,7 +74,7 @@
 //!   Initiator's to read ([`ProcessInitiator`](super::ProcessInitiator)) and is ignored here.
 //! - Endpoint Inquiry as Initiator (§5.7): once, for each found peer that declared
 //!   a Function Block, status `0x00`. The reply sets the peer's Product Instance Id
-//!   ([`CiAction::Updated`]); a NAK from it leaves it `None`. No retry and no timeout:
+//!   ([`CiEvent::Updated`]); a NAK from it leaves it `None`. No retry and no timeout:
 //!   §5.7 and §5.8 give none, the id is a convenience (Appendix A.1.1), and a peer
 //!   that never answers is just one with no id.
 //! - Endpoint Inquiry as Responder (§5.8): a device given the Product Instance Id
@@ -102,7 +102,7 @@ use super::{
     PeMessageKind, ProcessFeatures, ProfileOffer, ProfileRule, ProfileTable, ReplyData,
     ReportScope, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
 };
-use crate::action::CiAction;
+use crate::action::{Action, CiEvent};
 use crate::deadline_passed;
 use crate::profile_responder::ProfileResponder;
 
@@ -253,7 +253,7 @@ impl CiDeviceBuilder {
         self,
         mut entropy: R,
         now: Instant,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) -> CiDevice<R> {
         let muid = draw(&mut entropy, |_| false);
         let mut profiles = ProfileResponder::default();
@@ -288,7 +288,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         self.refused
     }
 
-    /// The NAK that answers a [`CiAction::ReportAsked`] for a Channel the caller
+    /// The NAK that answers a [`CiEvent::ReportAsked`] for a Channel the caller
     /// does not use on the device's Function Block (M2-101 §9.5: Status `0x03`,
     /// Table 16), on the Device ID of `scope`, from `peer`'s Inquiry: MIDI Message
     /// Report.
@@ -313,7 +313,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     /// entry that differs from the one offered before is Reported (Added, then
     /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
     /// peer switched. An offer equal to the last one does nothing.
-    pub fn offer_profiles(&mut self, offer: &ProfileOffer, out: &mut impl Extend<CiAction>) {
+    pub fn offer_profiles(&mut self, offer: &ProfileOffer, out: &mut impl Extend<Action<CiEvent>>) {
         self.profiles.offer(self.muid, offer, out);
     }
 
@@ -348,29 +348,39 @@ impl<R: FnMut() -> u32> CiDevice<R> {
 
     /// Time has passed: closes the window once [`DISCOVERY_WINDOW`] is over.
     /// Calling it early is harmless.
-    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<CiEvent>>) {
         if !self.round.closed && deadline_passed(self.round.window_end, now) {
             self.round.closed = true;
-            out.extend([CiAction::WindowClosed]);
+            out.extend([Action::Event(CiEvent::WindowClosed)]);
         }
     }
 
     /// A CI message of this device's Group arrived.
-    pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<CiAction>) {
+    pub fn on_message(
+        &mut self,
+        decoded: &Decoded,
+        now: Instant,
+        out: &mut impl Extend<Action<CiEvent>>,
+    ) {
         match decoded {
             Decoded::NotCi => {}
             Decoded::Unread(unread) => {
                 if unread.destination == Some(Destination::Muid(self.muid))
                     && let Some(nak) = unread.nak(self.muid)
                 {
-                    out.extend([CiAction::Send(nak)]);
+                    out.extend([Action::Send(nak)]);
                 }
             }
             Decoded::Message(message) => self.on_decoded(message, now, out),
         }
     }
 
-    fn on_decoded(&mut self, message: &CiMessage, now: Instant, out: &mut impl Extend<CiAction>) {
+    fn on_decoded(
+        &mut self,
+        message: &CiMessage,
+        now: Instant,
+        out: &mut impl Extend<Action<CiEvent>>,
+    ) {
         match message {
             CiMessage::Management(management::Message::Discovery(management::Discovery {
                 source,
@@ -385,7 +395,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                         self.collide(now, out);
                     }
                 } else {
-                    out.extend([CiAction::Send(CiMessage::Management(
+                    out.extend([Action::Send(CiMessage::Management(
                         management::Message::DiscoveryReply(management::DiscoveryReply {
                             device_id: CiDeviceId::FunctionBlock,
                             source: self.muid,
@@ -420,7 +430,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 if *target == self.muid {
                     self.renew(None, now, out);
                 } else if self.peers.remove(target).is_some() {
-                    out.extend([CiAction::Lost(*target)]);
+                    out.extend([Action::Event(CiEvent::Lost(*target))]);
                 }
             }
             CiMessage::Management(management::Message::EndpointInquiry(
@@ -433,13 +443,13 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 if *destination == self.muid {
                     out.extend([match (status, self.instance_id) {
                         (EndpointStatus::ProductInstanceId, Some(id)) => {
-                            CiAction::Send(CiMessage::Management(
-                                management::Message::EndpointReply(management::EndpointReply {
+                            Action::Send(CiMessage::Management(management::Message::EndpointReply(
+                                management::EndpointReply {
                                     header: self.header(),
                                     destination: header.source,
                                     info: EndpointInfo::ProductInstanceId(id),
-                                }),
-                            ))
+                                },
+                            )))
                         }
                         _ => self.nak(
                             CiDeviceId::FunctionBlock,
@@ -463,7 +473,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 {
                     let EndpointInfo::ProductInstanceId(id) = info;
                     peer.instance_id = Some(*id);
-                    out.extend([CiAction::Updated(header.source)]);
+                    out.extend([Action::Event(CiEvent::Updated(header.source))]);
                 }
             }
             // A NAK of the Endpoint Inquiry ends it: the peer has no id to give.
@@ -505,7 +515,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 if *destination == self.muid {
                     out.extend([match self.process_refusal(message) {
                         Some(refusal) => refusal,
-                        None => CiAction::Send(CiMessage::ProcessInquiry(
+                        None => Action::Send(CiMessage::ProcessInquiry(
                             process_inquiry::Message::CapabilitiesReply(
                                 process_inquiry::CapabilitiesReply {
                                     source: self.muid,
@@ -528,13 +538,13 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 },
             )) => {
                 if *destination == self.muid {
-                    out.extend([self
-                        .process_refusal(message)
-                        .unwrap_or(CiAction::ReportAsked {
+                    out.extend([self.process_refusal(message).unwrap_or(Action::Event(
+                        CiEvent::ReportAsked {
                             peer: *source,
                             control: *control,
                             scope: *scope,
-                        })]);
+                        },
+                    ))]);
                 }
             }
             // A Property Exchange Responder is not the Management core's: a device
@@ -602,7 +612,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     /// The NAK a Process Inquiry Capabilities or MIDI Message Report inquiry
     /// addressed to this device is refused with, on the address it used, when
     /// the device does not declare Process Inquiry (§9), or `None`.
-    fn process_refusal(&self, inquiry: &CiMessage) -> Option<CiAction> {
+    fn process_refusal(&self, inquiry: &CiMessage) -> Option<Action<CiEvent>> {
         if self.own.categories.contains(CiCategories::PROCESS_INQUIRY) {
             return None;
         }
@@ -615,7 +625,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         ))
     }
 
-    fn on_reply(&mut self, source: Muid, data: ReplyData, out: &mut impl Extend<CiAction>) {
+    fn on_reply(&mut self, source: Muid, data: ReplyData, out: &mut impl Extend<Action<CiEvent>>) {
         // `replied` holds every source of the round, found or in collision, so
         // bounding it bounds the peers too.
         if self.round.replied.len() >= self.max_peers && !self.round.replied.contains(&source) {
@@ -624,14 +634,14 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         }
         if !self.round.replied.insert(source) {
             // §5.9.2: a second reply with the same MUID.
-            out.extend([CiAction::Send(CiMessage::Management(
+            out.extend([Action::Send(CiMessage::Management(
                 management::Message::InvalidateMuid(management::InvalidateMuid {
                     header: self.header(),
                     target: source,
                 }),
             ))]);
             if self.peers.remove(&source).is_some() {
-                out.extend([CiAction::Lost(source)]);
+                out.extend([Action::Event(CiEvent::Lost(source))]);
             }
             return;
         }
@@ -644,9 +654,9 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 asked: asks,
             },
         );
-        out.extend([CiAction::Found(source)]);
+        out.extend([Action::Event(CiEvent::Found(source))]);
         if asks {
-            out.extend([CiAction::Send(CiMessage::Management(
+            out.extend([Action::Send(CiMessage::Management(
                 management::Message::EndpointInquiry(management::EndpointInquiry {
                     header: self.header(),
                     destination: source,
@@ -657,26 +667,31 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     }
 
     /// §5.9.1 Option B: a Discovery or Reply carried our own MUID.
-    fn collide(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
+    fn collide(&mut self, now: Instant, out: &mut impl Extend<Action<CiEvent>>) {
         let duplicated = self.muid;
         self.renew(Some(duplicated), now, out);
     }
 
     /// Changes the MUID, drops every peer, announces the Invalidate (when one is
     /// owed) and starts a new round.
-    fn renew(&mut self, invalidate: Option<Muid>, now: Instant, out: &mut impl Extend<CiAction>) {
+    fn renew(
+        &mut self,
+        invalidate: Option<Muid>,
+        now: Instant,
+        out: &mut impl Extend<Action<CiEvent>>,
+    ) {
         let old = self.muid;
         let peers = &self.peers;
         self.muid = draw(&mut self.entropy, |m| m == old || peers.contains_key(&m));
-        out.extend([CiAction::MuidChanged {
+        out.extend([Action::Event(CiEvent::MuidChanged {
             old,
             new: self.muid,
-        }]);
+        })]);
         for (peer, _) in std::mem::take(&mut self.peers) {
-            out.extend([CiAction::Lost(peer)]);
+            out.extend([Action::Event(CiEvent::Lost(peer))]);
         }
         if let Some(target) = invalidate {
-            out.extend([CiAction::Send(CiMessage::Management(
+            out.extend([Action::Send(CiMessage::Management(
                 management::Message::InvalidateMuid(management::InvalidateMuid {
                     header: self.header(),
                     target,
@@ -686,13 +701,13 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         self.start_round(now, out);
     }
 
-    fn start_round(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
+    fn start_round(&mut self, now: Instant, out: &mut impl Extend<Action<CiEvent>>) {
         self.round = Round {
             window_end: now.checked_add(DISCOVERY_WINDOW),
             closed: false,
             replied: BTreeSet::new(),
         };
-        out.extend([CiAction::Send(CiMessage::Management(
+        out.extend([Action::Send(CiMessage::Management(
             management::Message::Discovery(management::Discovery {
                 device_id: CiDeviceId::FunctionBlock,
                 source: self.muid,
@@ -762,8 +777,8 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         destination: Muid,
         original: U7,
         status: NakStatus,
-    ) -> CiAction {
-        CiAction::Send(nak_message(
+    ) -> Action<CiEvent> {
+        Action::Send(nak_message(
             self.header_on(address),
             destination,
             original,

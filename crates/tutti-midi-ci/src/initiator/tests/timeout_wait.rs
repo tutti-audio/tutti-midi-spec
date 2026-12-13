@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::management;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
@@ -35,10 +36,10 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
         collected(|out| i.on_message(&enabled(CiDeviceId::Group, profile(1), 0), now, out));
     assert!(matches!(
         actions.last(),
-        Some(ProfileAction::Resolved {
+        Some(Action::Event(ProfileEvent::Resolved {
             outcome: ProfileOutcome::Reported { .. },
             ..
-        })
+        }))
     ));
 }
 
@@ -222,7 +223,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     // The set still completes at the final Reply, and a wait past the end is the timeout.
     let actions =
         collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    assert_eq!(actions, [ProfileAction::ProfilesKnown]);
+    assert_eq!(actions, [Action::Event(ProfileEvent::ProfilesKnown)]);
     let (mut i, _, now) = start();
     collected(|out| {
         i.on_message(
@@ -240,7 +241,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10), out)),
-        [ProfileAction::InquiryTimedOut]
+        [Action::Event(ProfileEvent::InquiryTimedOut)]
     );
 }
 
@@ -267,14 +268,14 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
         }
         let mut to_initiator = Vec::new();
         for action in to_device.drain(..) {
-            let ProfileAction::Send(message) = action else {
+            let Action::Send(message) = action else {
                 panic!("only sends, got {action:?}");
             };
             // Across the wire: encode, decode.
             for reply in collected(|out| {
                 device.on_message(&CiMessage::decode(payload(&message.encode())), now, out)
             }) {
-                if let CiAction::Send(reply) = reply {
+                if let Action::Send(reply) = reply {
                     to_initiator.push(reply);
                 }
             }
@@ -285,7 +286,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
             }));
         }
     }
-    assert_eq!(events, [ProfileAction::ProfilesKnown]);
+    assert_eq!(events, [Action::Event(ProfileEvent::ProfilesKnown)]);
     assert!(initiator.is_known());
     assert!(initiator.table().is_empty());
     assert_eq!(initiator.deadline(), None);

@@ -3,6 +3,7 @@
 //! it receives. Each test names the property of the spec it holds.
 
 use std::time::Duration;
+use tutti_midi_ci::Action;
 use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
 
@@ -78,18 +79,18 @@ fn ready(requests: u8) -> (PeInitiator, Instant) {
     (initiator, now)
 }
 
-fn sent(actions: &[PeAction]) -> Vec<&CiMessage> {
+fn sent(actions: &[Action<PeEvent>]) -> Vec<&CiMessage> {
     actions
         .iter()
         .filter_map(|a| match a {
-            PeAction::Send(message) => Some(message),
+            Action::Send(message) => Some(message),
             _ => None,
         })
         .collect()
 }
 
 /// The chunks sent, in order, with the kind of message each is in.
-fn chunks(actions: &[PeAction]) -> Vec<(PeMessageKind, PeChunk)> {
+fn chunks(actions: &[Action<PeEvent>]) -> Vec<(PeMessageKind, PeChunk)> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
@@ -102,26 +103,26 @@ fn chunks(actions: &[PeAction]) -> Vec<(PeMessageKind, PeChunk)> {
         .collect()
 }
 
-fn finished(actions: &[PeAction]) -> Vec<(PeRequestId, PeOutcome)> {
+fn finished(actions: &[Action<PeEvent>]) -> Vec<(PeRequestId, PeOutcome)> {
     actions
         .iter()
         .filter_map(|a| match a {
-            PeAction::Finished {
+            Action::Event(PeEvent::Finished {
                 request_id,
                 outcome,
-            } => Some((*request_id, outcome.clone())),
+            }) => Some((*request_id, outcome.clone())),
             _ => None,
         })
         .collect()
 }
 
-fn one_finished(actions: &[PeAction]) -> (PeRequestId, PeOutcome) {
+fn one_finished(actions: &[Action<PeEvent>]) -> (PeRequestId, PeOutcome) {
     let mut all = finished(actions);
     assert_eq!(all.len(), 1, "{actions:?}");
     all.remove(0)
 }
 
-fn naks(actions: &[PeAction]) -> Vec<&StatusMessage<NakStatus>> {
+fn naks(actions: &[Action<PeEvent>]) -> Vec<&StatusMessage<NakStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
@@ -133,7 +134,7 @@ fn naks(actions: &[PeAction]) -> Vec<&StatusMessage<NakStatus>> {
         .collect()
 }
 
-fn acks(actions: &[PeAction]) -> Vec<&StatusMessage<AckStatus>> {
+fn acks(actions: &[Action<PeEvent>]) -> Vec<&StatusMessage<AckStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
@@ -200,7 +201,7 @@ fn deliver(
     initiator: &mut PeInitiator,
     chunks: Vec<(PeMessageKind, PeChunk)>,
     now: Instant,
-) -> Vec<PeAction> {
+) -> Vec<Action<PeEvent>> {
     let mut last = Vec::new();
     for (kind, chunk) in chunks {
         last = collected(|out| initiator.on_message(&chunk_from_peer(kind, chunk), now, out));

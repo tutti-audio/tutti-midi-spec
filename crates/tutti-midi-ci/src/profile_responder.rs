@@ -3,7 +3,7 @@
 //!
 //! The Responder is a pure state machine in the shape of
 //! the Property Exchange resource responder: every step returns the
-//! [`CiAction`]s to carry out and nothing here reads a clock or sends a byte.
+//! [`Action`]s to carry out and nothing here reads a clock or sends a byte.
 //! A [`CiDevice`](super::CiDevice) holds one and routes it the Profile messages
 //! addressed to the device.
 //!
@@ -19,7 +19,7 @@
 //!   Report of the state it keeps: an entry that is [`fixed`](ProfileOfferEntry::fixed), a Set On
 //!   for more Channels than the entry's maximum (§2.5.1), and a Profile its [`ProfileRule`] does
 //!   not admit (the MPE Profile's zones share no Channel, M2-120 §3.4).
-//!   A switch that changed the Profile is a [`CiAction::ProfileSwitched`].
+//!   A switch that changed the Profile is a [`CiEvent::ProfileSwitched`].
 //! - Profile Details Inquiry (§2.5.1): the Registered Target Data `Number of MIDI
 //!   Channels` is the Channels in use and the entry's maximum. M2-102 defines no other
 //!   Registered target and leaves Profile Specific ones to the Profile's own specification,
@@ -43,9 +43,9 @@ use tutti_midi1::U7;
 
 use super::profile_rule::AdmitAll;
 use super::{
-    CI_VERSION, ChannelsDetail, CiAction, CiDeviceId, CiHeader, CiMessage, InquiryTarget, Muid,
-    NakStatus, ProfileChannels, ProfileEntry, ProfileFormat, ProfileId, ProfileList, ProfileLists,
-    ProfileRule, ProfileState, ProfileTable, ProfileTarget, nak_message,
+    Action, CI_VERSION, ChannelsDetail, CiDeviceId, CiEvent, CiHeader, CiMessage, InquiryTarget,
+    Muid, NakStatus, ProfileChannels, ProfileEntry, ProfileFormat, ProfileId, ProfileList,
+    ProfileLists, ProfileRule, ProfileState, ProfileTable, ProfileTarget, nak_message,
 };
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
@@ -314,13 +314,18 @@ fn header(own: Muid, address: CiDeviceId) -> CiHeader {
 }
 
 /// The Enabled or Disabled Report of `entry`.
-fn report(own: Muid, address: CiDeviceId, profile: ProfileId, entry: &ProfileEntry) -> CiAction {
+fn report(
+    own: Muid,
+    address: CiDeviceId,
+    profile: ProfileId,
+    entry: &ProfileEntry,
+) -> Action<CiEvent> {
     let target = ProfileTarget::at(
         address,
         entry.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
     );
     let format = ProfileFormat::current(target);
-    CiAction::Send(match entry.state() {
+    Action::Send(match entry.state() {
         ProfileState::Enabled => CiMessage::ProfileConfiguration(
             profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
                 source: own,
@@ -356,7 +361,7 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         offer: &ProfileOffer,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         if *offer == self.offer {
             return;
@@ -375,7 +380,7 @@ impl ProfileResponder {
                 out.extend([report(own, address, profile, &disabled)]);
             }
             self.table.remove(address, profile);
-            out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+            out.extend([Action::Send(CiMessage::ProfileConfiguration(
                 profile_configuration::Message::ProfileRemoved(
                     profile_configuration::ProfileRemoved {
                         header: header(own, address),
@@ -393,7 +398,7 @@ impl ProfileResponder {
             let applied = entry.applied(kept.and_then(|k| k.channels()));
             self.table.set(address, profile, applied);
             if was.is_none() {
-                out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+                out.extend([Action::Send(CiMessage::ProfileConfiguration(
                     profile_configuration::Message::ProfileAdded(
                         profile_configuration::ProfileAdded {
                             header: header(own, address),
@@ -419,7 +424,7 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         message: &CiMessage,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         match message {
             CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
@@ -466,10 +471,10 @@ impl ProfileResponder {
         own: Muid,
         address: CiDeviceId,
         destination: Muid,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         let reply = |at: CiDeviceId| {
-            CiAction::Send(CiMessage::ProfileConfiguration(
+            Action::Send(CiMessage::ProfileConfiguration(
                 profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
                     header: header(own, at),
                     destination,
@@ -512,9 +517,9 @@ impl ProfileResponder {
         address: CiDeviceId,
         original: U7,
         profile: ProfileId,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
-        out.extend([CiAction::Send(nak_message(
+        out.extend([Action::Send(nak_message(
             header(own, address),
             destination,
             original,
@@ -529,7 +534,7 @@ impl ProfileResponder {
         peer: Muid,
         format: ProfileFormat,
         profile: ProfileId,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         let address = format.address();
         let asked = profile;
@@ -573,7 +578,7 @@ impl ProfileResponder {
         peer: Muid,
         address: CiDeviceId,
         profile: ProfileId,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         let (Some(offered), Some(kept)) = (
             self.offer.get(address, profile).copied(),
@@ -605,12 +610,12 @@ impl ProfileResponder {
         profile: ProfileId,
         kept: ProfileEntry,
         now: ProfileEntry,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         out.extend([report(own, address, profile, &now)]);
         if kept.state() != now.state() || kept.channels() != now.channels() {
             self.table.set(address, profile, now);
-            out.extend([CiAction::ProfileSwitched {
+            out.extend([Action::Event(CiEvent::ProfileSwitched {
                 peer,
                 profile,
                 target: ProfileTarget::at(
@@ -618,7 +623,7 @@ impl ProfileResponder {
                     now.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
                 ),
                 state: now.state(),
-            }]);
+            })]);
         }
     }
 
@@ -629,7 +634,7 @@ impl ProfileResponder {
         address: CiDeviceId,
         profile: ProfileId,
         target: InquiryTarget,
-        out: &mut impl Extend<CiAction>,
+        out: &mut impl Extend<Action<CiEvent>>,
     ) {
         let Some(entry) = self.table.get(address, profile) else {
             return Self::not_offered(
@@ -642,7 +647,7 @@ impl ProfileResponder {
             );
         };
         if target != InquiryTarget::NUMBER_OF_CHANNELS {
-            out.extend([CiAction::Send(nak_message(
+            out.extend([Action::Send(nak_message(
                 header(own, address),
                 destination,
                 super::SUB_ID2_PROFILE_DETAILS_INQUIRY,
@@ -659,7 +664,7 @@ impl ProfileResponder {
             in_use,
             max: entry.max().unwrap_or(ProfileChannels::BY_ADDRESS),
         };
-        out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+        out.extend([Action::Send(CiMessage::ProfileConfiguration(
             profile_configuration::Message::ProfileDetailsReply(
                 profile_configuration::ProfileDetailsReply {
                     header: header(own, address),

@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::profile_configuration;
 
 /// An Initiator that lists `profile(1)` disabled on Channel 2 and has asked for its
@@ -53,11 +54,11 @@ fn set_on_asks_for_no_more_channels_than_the_declared_maximum() {
     collected(|out| i.on_message(&disabled(channel(2), profile(1), 0), now, out));
 
     let actions = collected(|out| i.on_message(&maximum_is(6), now, out));
-    assert!(actions.contains(&ProfileAction::Changed {
+    assert!(actions.contains(&Action::Event(ProfileEvent::Changed {
         address: channel(2),
         profile: profile(1),
         change: ProfileChange::MaxDeclared,
-    }));
+    })));
     assert_eq!(
         i.table()
             .get(channel(2), profile(1))
@@ -97,11 +98,11 @@ fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
     collected(|out| i.on_message(&reply(channel(1), &[], &[profile(1), profile(2)]), now, out));
     collected(|out| i.on_message(&reply(CiDeviceId::Group, &[], &[profile(3)]), now, out));
     collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    let asked = |actions: &[ProfileAction]| -> Vec<(CiDeviceId, ProfileId)> {
+    let asked = |actions: &[Action<ProfileEvent>]| -> Vec<(CiDeviceId, ProfileId)> {
         actions
             .iter()
             .filter_map(|action| match action {
-                ProfileAction::Send(CiMessage::ProfileConfiguration(
+                Action::Send(CiMessage::ProfileConfiguration(
                     profile_configuration::Message::ProfileDetailsInquiry(
                         profile_configuration::ProfileDetailsInquiry {
                             header,

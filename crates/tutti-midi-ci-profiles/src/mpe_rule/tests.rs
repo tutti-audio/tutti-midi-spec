@@ -2,9 +2,9 @@ use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    CiAction, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,
-    OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
-    ProfileLists, ProfileOffer, ProfileOfferEntry, ProfileState,
+    Action, CiDevice, CiDeviceId, CiEvent, CiMessage, Decoded, MaxSysexSize, Muid, OfferError,
+    ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList, ProfileLists,
+    ProfileOffer, ProfileOfferEntry, ProfileState,
 };
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
@@ -289,7 +289,9 @@ fn set_on(own: Muid, address: CiDeviceId, channels: u16, profile: ProfileId) -> 
 }
 
 /// What a Report says: its state, address, Profile and count.
-fn reports(actions: &[CiAction]) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
+fn reports(
+    actions: &[Action<CiEvent>],
+) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
     sent(actions)
         .into_iter()
         .filter_map(|message| match message {

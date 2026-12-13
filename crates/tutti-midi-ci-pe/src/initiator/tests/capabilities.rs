@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::Action;
 use tutti_midi_ci::management;
 
 // M2-103 §3.2 step 2, M2-101 §8.5: Property Exchange Capabilities is asked
@@ -35,9 +36,9 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
     let actions = collected(|out| i.on_message(&caps_reply(3), now, out));
     assert_eq!(
         actions,
-        [PeAction::Capabilities(PeCapabilities::new(
+        [Action::Event(PeEvent::Capabilities(PeCapabilities::new(
             SimultaneousRequests::new(3).unwrap()
-        ))]
+        )))]
     );
     assert!(collected(|out| i.start(get("State"), now, out)).is_ok());
 }
@@ -80,9 +81,9 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + 3 * SECOND, out)),
-        [PeAction::CapabilitiesFailed(
+        [Action::Event(PeEvent::CapabilitiesFailed(
             PeCapabilitiesOutcome::TimedOut
-        )]
+        ))]
     );
     assert_eq!(
         collected(|out| i.start(get("State"), now, out)),
@@ -107,9 +108,9 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     )));
     assert_eq!(
         collected(|out| i.on_message(&refusal, now, out)),
-        [PeAction::CapabilitiesFailed(
+        [Action::Event(PeEvent::CapabilitiesFailed(
             PeCapabilitiesOutcome::Refused(nak)
-        )]
+        ))]
     );
     // Asking again starts the exchange over.
     let again = collected(|out| i.inquire_capabilities(now, out));

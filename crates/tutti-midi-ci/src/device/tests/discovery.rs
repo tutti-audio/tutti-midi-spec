@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::management;
 
 /// Spec: m2-101/4.1#1, m2-101/5.5#1, m2-101/5.5.4#3
@@ -41,7 +42,7 @@ fn the_discovery_window_is_three_seconds_and_closes_once() {
     );
     assert_eq!(
         collected(|out| device.on_timeout(now + DISCOVERY_WINDOW, out)),
-        vec![CiAction::WindowClosed]
+        vec![Action::Event(CiEvent::WindowClosed)]
     );
     assert!(collected(|out| device.on_timeout(now + 2 * DISCOVERY_WINDOW, out)).is_empty());
     assert_eq!(device.deadline(), None);
@@ -51,7 +52,10 @@ fn the_discovery_window_is_three_seconds_and_closes_once() {
 fn a_reply_to_our_discovery_finds_the_peer() {
     let (mut device, _, now) = device([OURS]);
     let actions = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
-    assert_eq!(actions, vec![CiAction::Found(Muid::new(PEER).unwrap())]);
+    assert_eq!(
+        actions,
+        vec![Action::Event(CiEvent::Found(Muid::new(PEER).unwrap()))]
+    );
     let peer = device.peer(Muid::new(PEER).unwrap()).expect("found");
     assert_eq!(peer.discovery().function_block(), None);
     assert_eq!(peer.discovery().body.identity, identity());
@@ -85,7 +89,7 @@ fn two_replies_with_one_muid_in_a_round_are_a_collision_invalidated_and_dropped(
         (header.source, *target),
         (Muid::new(OURS).unwrap(), Muid::new(PEER).unwrap())
     );
-    assert!(actions.contains(&CiAction::Lost(Muid::new(PEER).unwrap())));
+    assert!(actions.contains(&Action::Event(CiEvent::Lost(Muid::new(PEER).unwrap()))));
     assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
     // A third one is still a collision, not a fresh find.
     let again = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
@@ -132,10 +136,10 @@ fn a_discovery_with_our_muid_is_answered_by_option_b() {
     assert_eq!(device.muid(), Muid::new(0x0500_0005).unwrap());
     assert_eq!(
         actions[0],
-        CiAction::MuidChanged {
+        Action::Event(CiEvent::MuidChanged {
             old: Muid::new(OURS).unwrap(),
             new: Muid::new(0x0500_0005).unwrap()
-        }
+        })
     );
     let sent = sent(&actions);
     let [
@@ -173,7 +177,7 @@ fn a_reply_from_our_muid_to_us_is_a_collision_on_us() {
     let (mut device, _, now) = device([OURS]);
     let actions = collected(|out| device.on_message(&reply(OURS, OURS, None), now, out));
     assert!(
-        matches!(actions[0], CiAction::MuidChanged { old, .. } if old == Muid::new(OURS).unwrap())
+        matches!(actions[0], Action::Event(CiEvent::MuidChanged { old, .. }) if old == Muid::new(OURS).unwrap())
     );
     assert_ne!(device.muid(), Muid::new(OURS).unwrap());
     assert_eq!(device.peers().count(), 0);
@@ -187,9 +191,9 @@ fn an_invalidate_of_our_muid_ends_everything_changes_it_and_discovers_again_with
     collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
     let actions = collected(|out| device.on_message(&invalidate(OTHER, OURS), now, out));
     assert!(
-        matches!(actions[0], CiAction::MuidChanged { old, new } if old == Muid::new(OURS).unwrap() && new != old)
+        matches!(actions[0], Action::Event(CiEvent::MuidChanged { old, new }) if old == Muid::new(OURS).unwrap() && new != old)
     );
-    assert!(actions.contains(&CiAction::Lost(Muid::new(PEER).unwrap())));
+    assert!(actions.contains(&Action::Event(CiEvent::Lost(Muid::new(PEER).unwrap()))));
     let sent = sent(&actions);
     assert_eq!(sent.len(), 1, "only the new Discovery: {actions:?}");
     assert!(
@@ -204,7 +208,10 @@ fn an_invalidate_of_a_peer_discards_it_and_sends_nothing() {
     let (mut device, _, now) = device([OURS]);
     collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
     let actions = collected(|out| device.on_message(&invalidate(OTHER, PEER), now, out));
-    assert_eq!(actions, vec![CiAction::Lost(Muid::new(PEER).unwrap())]);
+    assert_eq!(
+        actions,
+        vec![Action::Event(CiEvent::Lost(Muid::new(PEER).unwrap()))]
+    );
     assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
     // A MUID nobody here knows changes nothing.
     assert!(

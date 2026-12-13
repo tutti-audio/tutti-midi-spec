@@ -2,11 +2,11 @@
 //! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
 //! A pure state machine in the shape of [`ProfileInitiator`](tutti_midi_ci::ProfileInitiator):
-//! every step returns the [`PeAction`]s to carry out, time is an [`Instant`]
+//! every step returns the [`Action`]s to carry out, time is an [`Instant`]
 //! argument, and nothing here reads a clock or sends a byte. The caller makes one
 //! per peer whose Discovery Reply declared Property Exchange, with the Receivable
 //! Maximum SysEx Message Size of that Reply, routes to it every decoded message of
-//! the connection's Group, sends each [`PeAction::Send`], calls
+//! the connection's Group, sends each [`Action::Send`], calls
 //! [`on_timeout`](PeInitiator::on_timeout) at [`deadline`](PeInitiator::deadline),
 //! and drops it when the peer is lost or the device's MUID changes: an Invalidate
 //! MUID ends every Subscription without a message (M2-103 §11.5).
@@ -16,10 +16,10 @@
 //! - Capabilities (M2-101 §8.5, M2-103 §3.2): [`new`](PeInitiator::new) sends
 //!   Inquiry: Property Exchange Capabilities, and nothing else may be asked before
 //!   the Reply, which gives the number of requests the peer takes at once and the
-//!   Property Exchange version it follows ([`PeAction::Capabilities`]). A request
+//!   Property Exchange version it follows ([`PeEvent::Capabilities`]). A request
 //!   before it is refused ([`PeError::CapabilitiesPending`]); a peer that does not
 //!   answer within [`PE_TIMEOUT`] or refuses with a NAK is
-//!   [`PeAction::CapabilitiesFailed`], and [`inquire_capabilities`](PeInitiator::inquire_capabilities)
+//!   [`PeEvent::CapabilitiesFailed`], and [`inquire_capabilities`](PeInitiator::inquire_capabilities)
 //!   asks again.
 //! - Request IDs (M2-103 §5.3): [`start`](PeInitiator::start) gives each request one of
 //!   the 128 IDs, none in use for another request of this peer, and never more
@@ -65,6 +65,7 @@
 //! out.
 
 use std::iter;
+use tutti_midi_ci::Action;
 use tutti_midi_ci::{management, property_exchange};
 use web_time::Instant;
 
@@ -369,7 +370,7 @@ pub enum PeNotification {
     },
 }
 
-/// Why the Capabilities exchange failed ([`PeAction::CapabilitiesFailed`]).
+/// Why the Capabilities exchange failed ([`PeEvent::CapabilitiesFailed`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PeCapabilitiesOutcome {
     /// No Reply within [`PE_TIMEOUT`].
@@ -380,13 +381,11 @@ pub enum PeCapabilitiesOutcome {
 
 /// What the driver does next.
 ///
-/// The actions of a machine are open as [`CiAction`](tutti_midi_ci::CiAction) and
-/// [`ProfileAction`](tutti_midi_ci::ProfileAction) are: a driver forwards the ones it knows.
+/// The actions of a machine are open as [`Action`](tutti_midi_ci::Action) and
+/// [`Action`](tutti_midi_ci::Action) are: a driver forwards the ones it knows.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum PeAction {
-    /// Send this message to the peer, on the Group of the connection.
-    Send(CiMessage),
+pub enum PeEvent {
     /// The peer's Capabilities arrived: requests may be made.
     Capabilities(PeCapabilities),
     /// The Capabilities exchange failed.
@@ -481,7 +480,7 @@ impl PeInitiator {
         peer: Muid,
         settings: PeSettings,
         now: Instant,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
@@ -522,9 +521,9 @@ impl PeInitiator {
 
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
-    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
+    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<PeEvent>>) {
         self.phase.ask(now, PE_TIMEOUT);
-        out.extend([PeAction::Send(CiMessage::PropertyExchange(
+        out.extend([Action::Send(CiMessage::PropertyExchange(
             property_exchange::Message {
                 header: self.header(),
                 destination: self.link.peer,
@@ -534,7 +533,7 @@ impl PeInitiator {
     }
 
     /// Makes a request. Returns its Request ID, which names it in
-    /// [`PeAction::Finished`]; the actions that send it go to `out`.
+    /// [`PeEvent::Finished`]; the actions that send it go to `out`.
     ///
     /// # Errors
     ///
@@ -548,7 +547,7 @@ impl PeInitiator {
         &mut self,
         call: PeCall,
         now: Instant,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) -> Result<PeRequestId, PeError> {
         let capabilities = match self.phase {
             Handshake::Answered(capabilities) => capabilities,
@@ -664,11 +663,11 @@ impl PeInitiator {
 
     /// Time has passed: everything whose wait is over ends. Calling it early is
     /// harmless.
-    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<PeEvent>>) {
         if self.phase.expire(now) {
-            out.extend([PeAction::CapabilitiesFailed(
+            out.extend([Action::Event(PeEvent::CapabilitiesFailed(
                 PeCapabilitiesOutcome::TimedOut,
-            )]);
+            ))]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
         let mut expired = std::mem::take(&mut self.expired);
@@ -690,7 +689,12 @@ impl PeInitiator {
         }
     }
 
-    fn on_pending_timeout(&mut self, at: usize, now: Instant, out: &mut impl Extend<PeAction>) {
+    fn on_pending_timeout(
+        &mut self,
+        at: usize,
+        now: Instant,
+        out: &mut impl Extend<Action<PeEvent>>,
+    ) {
         let id = self.pending[at].id;
         let transaction = self.pending[at].work.transaction();
         // Under Flow Control a chunk with no ACK is sent again (§15.5).
@@ -724,7 +728,12 @@ impl PeInitiator {
     }
 
     /// A CI message of the connection's Group arrived.
-    pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<PeAction>) {
+    pub fn on_message(
+        &mut self,
+        decoded: &Decoded,
+        now: Instant,
+        out: &mut impl Extend<Action<PeEvent>>,
+    ) {
         let Decoded::Message(message) = decoded else {
             return;
         };
@@ -736,7 +745,7 @@ impl PeInitiator {
                 match message {
                     PeCiMessage::CapabilitiesReply(capabilities) => {
                         self.phase = Handshake::Answered(*capabilities);
-                        out.extend([PeAction::Capabilities(*capabilities)]);
+                        out.extend([Action::Event(PeEvent::Capabilities(*capabilities))]);
                     }
                     PeCiMessage::Chunk { kind, chunk } => {
                         self.on_chunk(*kind, chunk.clone(), now, out);
@@ -753,9 +762,9 @@ impl PeInitiator {
             CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
                     if self.phase.refuse() {
-                        out.extend([PeAction::CapabilitiesFailed(
+                        out.extend([Action::Event(PeEvent::CapabilitiesFailed(
                             PeCapabilitiesOutcome::Refused(nak.clone()),
-                        )]);
+                        ))]);
                     }
                 } else if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
                     self.on_signal(transaction, signal, now, out);
@@ -769,7 +778,7 @@ impl PeInitiator {
     /// transaction by Request ID alone, so it is read as it would be for any
     /// transaction of that ID, this Initiator's request or a Subscription message
     /// the peer is sending, and no NAK answers it.
-    fn on_notify(&mut self, chunk: &PeChunk, out: &mut impl Extend<PeAction>) {
+    fn on_notify(&mut self, chunk: &PeChunk, out: &mut impl Extend<Action<PeEvent>>) {
         let id = chunk.request_id();
         let Some(status) = crate::status::notified(chunk) else {
             return;
@@ -825,7 +834,7 @@ impl PeInitiator {
         kind: PeMessageKind,
         chunk: PeChunk,
         now: Instant,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) {
         let id = chunk.request_id();
         let flow = if kind.reply {
@@ -896,7 +905,7 @@ impl PeInitiator {
         id: PeRequestId,
         kind: PeMessageKind,
         whole: Option<&PeReceived>,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) -> bool {
         let Some(at) = self.find(id, kind) else {
             return false;
@@ -938,7 +947,7 @@ impl PeInitiator {
     }
 
     /// A reply whole: the request it answers ends.
-    fn on_reply(&mut self, received: PeReceived, out: &mut impl Extend<PeAction>) {
+    fn on_reply(&mut self, received: PeReceived, out: &mut impl Extend<Action<PeEvent>>) {
         let Some(at) = self.find(received.request_id, received.kind) else {
             return;
         };
@@ -999,7 +1008,7 @@ impl PeInitiator {
 
     /// A Subscription message of the Responder, whole: it is answered and given
     /// out (§11.2).
-    fn on_subscription(&mut self, received: PeReceived, out: &mut impl Extend<PeAction>) {
+    fn on_subscription(&mut self, received: PeReceived, out: &mut impl Extend<Action<PeEvent>>) {
         let known = |this: &Self, id: &SubscribeId| {
             this.subscriptions.iter().position(|(held, _)| held == id)
         };
@@ -1025,12 +1034,14 @@ impl PeInitiator {
                         }
                     };
                     let resource = self.subscriptions[at].1.resource.clone();
-                    out.extend([PeAction::Notification(PeNotification::Changed {
-                        subscribe_id: subscribe_id.clone(),
-                        resource,
-                        change,
-                        media_type: media_type.clone(),
-                    })]);
+                    out.extend([Action::Event(PeEvent::Notification(
+                        PeNotification::Changed {
+                            subscribe_id: subscribe_id.clone(),
+                            resource,
+                            change,
+                            media_type: media_type.clone(),
+                        },
+                    ))]);
                     None
                 }
                 None => Some("unknown subscription id"),
@@ -1039,10 +1050,12 @@ impl PeInitiator {
                 match known(self, subscribe_id) {
                     Some(at) => {
                         let (subscribe_id, sub) = self.subscriptions.remove(at);
-                        out.extend([PeAction::Notification(PeNotification::Ended {
-                            subscribe_id,
-                            resource: sub.resource,
-                        })]);
+                        out.extend([Action::Event(PeEvent::Notification(
+                            PeNotification::Ended {
+                                subscribe_id,
+                                resource: sub.resource,
+                            },
+                        ))]);
                         None
                     }
                     None => Some("unknown subscription id"),
@@ -1075,7 +1088,7 @@ impl PeInitiator {
         transaction: PeTransaction,
         signal: PeSignal,
         now: Instant,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) {
         let id = signal.request_id();
         let Some(at) = self
@@ -1109,7 +1122,7 @@ impl PeInitiator {
         at: usize,
         acked: ChunkNo,
         now: Instant,
-        out: &mut impl Extend<PeAction>,
+        out: &mut impl Extend<Action<PeEvent>>,
     ) {
         let Work::Set {
             chunks,
@@ -1133,7 +1146,7 @@ impl PeInitiator {
     }
 
     /// The NAK that asks for the most recent chunk again (§15.4).
-    fn on_resend(&mut self, at: usize, now: Instant, out: &mut impl Extend<PeAction>) {
+    fn on_resend(&mut self, at: usize, now: Instant, out: &mut impl Extend<Action<PeEvent>>) {
         let id = self.pending[at].id;
         let Work::Set {
             chunks,
@@ -1171,15 +1184,15 @@ impl PeInitiator {
         }
     }
 
-    fn conclude(&mut self, at: usize, outcome: PeOutcome, out: &mut impl Extend<PeAction>) {
+    fn conclude(&mut self, at: usize, outcome: PeOutcome, out: &mut impl Extend<Action<PeEvent>>) {
         let pending = self.pending.remove(at);
         self.ids.release(pending.id);
         let key = self.stream(pending.work.reply_kind(), pending.id);
         self.reassembler.terminate(key);
-        out.extend([PeAction::Finished {
+        out.extend([Action::Event(PeEvent::Finished {
             request_id: pending.id,
             outcome,
-        }]);
+        })]);
     }
 
     fn find(&self, id: PeRequestId, reply_kind: PeMessageKind) -> Option<usize> {
@@ -1192,16 +1205,16 @@ impl PeInitiator {
         CiHeader::new(self.link.own)
     }
 
-    fn send_chunk(&self, kind: PeMessageKind, chunk: PeChunk) -> PeAction {
-        PeAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
+    fn send_chunk(&self, kind: PeMessageKind, chunk: PeChunk) -> Action<PeEvent> {
+        Action::Send(CiMessage::PropertyExchange(property_exchange::Message {
             header: self.header(),
             destination: self.link.peer,
             message: PeCiMessage::Chunk { kind, chunk },
         }))
     }
 
-    fn signal_action(&self, transaction: PeTransaction, signal: PeSignal) -> PeAction {
-        PeAction::Send(match signal.answer(transaction) {
+    fn signal_action(&self, transaction: PeTransaction, signal: PeSignal) -> Action<PeEvent> {
+        Action::Send(match signal.answer(transaction) {
             PeAnswer::Ack(ack) => {
                 CiMessage::Management(management::Message::Ack(management::Ack {
                     header: self.header(),

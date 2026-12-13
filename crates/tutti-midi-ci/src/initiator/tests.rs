@@ -1,3 +1,4 @@
+use crate::Action;
 use crate::profile_configuration;
 use std::time::Duration;
 use tutti_midi_testing::collected;
@@ -19,7 +20,7 @@ fn profile_at(n: u8, level: u8) -> ProfileId {
     ProfileId::from_bytes([0x7E, n, 0, 1, level]).unwrap()
 }
 
-fn start() -> (ProfileInitiator, Vec<ProfileAction>, Instant) {
+fn start() -> (ProfileInitiator, Vec<Action<ProfileEvent>>, Instant) {
     let now = Instant::now();
     let mut actions = Vec::new();
     let initiator = ProfileInitiator::new(

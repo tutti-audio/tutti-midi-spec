@@ -1,29 +1,32 @@
 use super::*;
+use tutti_midi_ci::Action;
 
 impl ResourceInitiator {
     /// Maps the actions of the transaction layer, taking what is made of them (a ResourceList
     /// Get) from the same queue.
     pub(super) fn map(
         &mut self,
-        actions: &mut VecDeque<PeAction>,
+        actions: &mut VecDeque<Action<PeEvent>>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
         while let Some(action) = actions.pop_front() {
             match action {
-                PeAction::Send(message) => out.extend([ResourceAction::Send(message)]),
-                PeAction::Capabilities(capabilities) => {
+                Action::Send(message) => out.extend([ResourceAction::Send(message)]),
+                Action::Event(PeEvent::Capabilities(capabilities)) => {
                     out.extend([event(ResourceEvent::Ready(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
-                PeAction::CapabilitiesFailed(failure) => {
+                Action::Event(PeEvent::CapabilitiesFailed(failure)) => {
                     out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
-                PeAction::Finished {
+                Action::Event(PeEvent::Finished {
                     request_id,
                     outcome,
-                } => self.finished(request_id, outcome, now, out),
-                PeAction::Notification(notification) => self.notified(notification, now, out),
+                }) => self.finished(request_id, outcome, now, out),
+                Action::Event(PeEvent::Notification(notification)) => {
+                    self.notified(notification, now, out)
+                }
             }
         }
     }
@@ -32,7 +35,7 @@ impl ResourceInitiator {
     pub(super) fn fetch_list(
         &mut self,
         now: Instant,
-        actions: &mut VecDeque<PeAction>,
+        actions: &mut VecDeque<Action<PeEvent>>,
         out: &mut impl Extend<ResourceAction>,
     ) {
         let get = PeGet::new(StandardResource::ResourceList.name());

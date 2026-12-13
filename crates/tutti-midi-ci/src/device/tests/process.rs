@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::{management, process_inquiry};
 
 /// A device that declares Process Inquiry.
@@ -84,11 +85,11 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
                 collected(|out| device.on_message(&report_inquiry(scope, control, OURS), now, out));
             assert_eq!(
                 actions,
-                [CiAction::ReportAsked {
+                [Action::Event(CiEvent::ReportAsked {
                     peer: Muid::new(PEER).unwrap(),
                     control,
                     scope
-                }]
+                })]
             );
         }
     }

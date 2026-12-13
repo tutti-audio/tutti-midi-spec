@@ -1,6 +1,7 @@
 use super::super::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use super::super::*;
 use super::{OfferError, ProfileResponder};
+use crate::Action;
 use crate::{management, profile_configuration};
 use tutti_midi_testing::collected;
 use tutti_midi1::MidiChannel;
@@ -58,7 +59,9 @@ fn responder(offer: &ProfileOffer) -> ProfileResponder {
 }
 
 /// What a Report says: its state, address, Profile and count.
-fn reports(actions: &[CiAction]) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
+fn reports(
+    actions: &[Action<CiEvent>],
+) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
     sent(actions)
         .into_iter()
         .filter_map(|message| match message {
@@ -252,12 +255,12 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
     assert_eq!(sent(&on)[0].destination(), Destination::Broadcast);
     assert_eq!(
         on[1],
-        CiAction::ProfileSwitched {
+        Action::Event(CiEvent::ProfileSwitched {
             peer: Muid::new(PEER).unwrap(),
             profile: piano(),
             target: target_at(channel(3), 4),
             state: ProfileState::Enabled,
-        }
+        })
     );
     assert_eq!(
         responder
@@ -280,10 +283,10 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
     assert_eq!(sent(&off)[0].destination(), Destination::Broadcast);
     assert!(matches!(
         off[1],
-        CiAction::ProfileSwitched {
+        Action::Event(CiEvent::ProfileSwitched {
             state: ProfileState::Disabled,
             ..
-        }
+        })
     ));
 }
 
@@ -424,7 +427,7 @@ fn details_name_the_channels_in_use_and_the_maximum() {
             },
         ))
     };
-    let detail = |actions: &[CiAction]| {
+    let detail = |actions: &[Action<CiEvent>]| {
         let [
             CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
                 profile_configuration::ProfileDetailsReply { data, target, .. },
@@ -618,7 +621,7 @@ fn a_peer_switch_tells_the_app_with_the_channel_it_switched() {
     let mut responder = responder(&offer);
     let actions =
         collected(|out| responder.on_message(own(), &set_on(channel(0), 2, piano()), out));
-    assert!(actions.contains(&CiAction::ProfileSwitched {
+    assert!(actions.contains(&Action::Event(CiEvent::ProfileSwitched {
         peer: Muid::new(PEER).unwrap(),
         profile: piano(),
         target: ProfileTarget::Channel {
@@ -626,7 +629,7 @@ fn a_peer_switch_tells_the_app_with_the_channel_it_switched() {
             channels: ProfileChannels::new(2).unwrap(),
         },
         state: ProfileState::Enabled,
-    }));
+    })));
 }
 
 /// Spec: m2-102/2.5.1#4

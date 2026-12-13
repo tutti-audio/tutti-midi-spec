@@ -67,7 +67,7 @@ mod wait;
 
 pub use web_time;
 
-pub use action::CiAction;
+pub use action::{Action, CiEvent};
 pub use device::{CiDevice, CiDeviceBuilder, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
 pub use discovery::{
     CiCategories, DeviceBody, DiscoveryData, MaxSysexSize, ReplyData, ReplyVersion2, SUB_ID2_ACK,
@@ -76,7 +76,7 @@ pub use discovery::{
 };
 pub use endpoint::{EndpointInfo, EndpointStatus};
 pub use initiator::{
-    ProfileAction, ProfileChange, ProfileEntry, ProfileInitiator, ProfileOutcome, ProfileRequest,
+    ProfileChange, ProfileEntry, ProfileEvent, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,
 };
 pub use pe::{
@@ -90,7 +90,7 @@ pub use process::{
     SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY,
     SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY, SystemMessages,
 };
-pub use process_initiator::{ProcessAction, ProcessError, ProcessInitiator, ReportRequest};
+pub use process_initiator::{ProcessError, ProcessEvent, ProcessInitiator, ReportRequest};
 pub use profile::{
     ChannelsDetail, CountedVersion, InquiryTarget, ManufacturerProfile, ProfileChannels,
     ProfileFormat, ProfileId, ProfileList, ProfileListError, ProfileLists, ProfileOnRequest,

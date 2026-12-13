@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::management;
 
 /// Spec: m2-101/5.7#1
@@ -7,7 +8,10 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
     // §5.7: Inquiry: Endpoint, status 0x00, to a Function Block.
     let (mut device, _, now) = device([OURS]);
     let actions = collected(|out| device.on_message(&reply(PEER, OURS, Some(3)), now, out));
-    assert_eq!(actions[0], CiAction::Found(Muid::new(PEER).unwrap()));
+    assert_eq!(
+        actions[0],
+        Action::Event(CiEvent::Found(Muid::new(PEER).unwrap()))
+    );
     let [
         CiMessage::Management(management::Message::EndpointInquiry(management::EndpointInquiry {
             header,
@@ -46,7 +50,10 @@ fn the_endpoint_reply_sets_the_peers_product_instance_id() {
     let (mut device, _, now) = device([OURS]);
     collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "SN-0042"), now, out));
-    assert_eq!(actions, vec![CiAction::Updated(Muid::new(PEER).unwrap())]);
+    assert_eq!(
+        actions,
+        vec![Action::Event(CiEvent::Updated(Muid::new(PEER).unwrap()))]
+    );
     assert_eq!(
         device
             .peer(Muid::new(PEER).unwrap())
@@ -106,7 +113,10 @@ fn a_second_endpoint_reply_replaces_the_id_and_updates() {
     collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
     collected(|out| device.on_message(&id_reply(PEER, OURS, "first"), now, out));
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "second"), now, out));
-    assert_eq!(actions, vec![CiAction::Updated(Muid::new(PEER).unwrap())]);
+    assert_eq!(
+        actions,
+        vec![Action::Event(CiEvent::Updated(Muid::new(PEER).unwrap()))]
+    );
     let id = device
         .peer(Muid::new(PEER).unwrap())
         .unwrap()

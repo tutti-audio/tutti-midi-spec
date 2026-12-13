@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::Action;
 use tutti_midi_ci::{management, property_exchange};
 
 pub(crate) fn paginating_list() -> PeResourceList {
@@ -201,12 +202,12 @@ impl Raw {
         raw
     }
 
-    pub(crate) fn pump(&mut self, actions: Vec<PeAction>) -> Vec<PeAction> {
+    pub(crate) fn pump(&mut self, actions: Vec<Action<PeEvent>>) -> Vec<Action<PeEvent>> {
         let mut seen = Vec::new();
-        let mut queue: VecDeque<PeAction> = actions.into();
+        let mut queue: VecDeque<Action<PeEvent>> = actions.into();
         while let Some(action) = queue.pop_front() {
             match action {
-                PeAction::Send(message) => {
+                Action::Send(message) => {
                     for reply in collected(|out| {
                         self.resp.on_message(
                             &mut self.store,
@@ -233,7 +234,7 @@ impl Raw {
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
-                PeAction::Finished { outcome, .. } => Some(outcome),
+                Action::Event(PeEvent::Finished { outcome, .. }) => Some(outcome),
                 _ => None,
             })
             .expect("the request ended")

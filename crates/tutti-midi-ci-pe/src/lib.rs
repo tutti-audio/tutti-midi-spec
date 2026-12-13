@@ -45,7 +45,7 @@ pub use fields::{
     SignificantBits, StepCount, TypeHint, midi_mode,
 };
 pub use initiator::{
-    PeAction, PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeGet, PeInitiator, PeNotification,
+    PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification,
     PeOutcome, PeReplyError, PeResponse, PeSet, PeSettings, PeSubscribed,
 };
 pub use kind::{

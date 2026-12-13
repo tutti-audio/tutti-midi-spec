@@ -1,6 +1,7 @@
 use super::set::set;
 use super::subscriptions::{subscribed, update, update_chunks};
 use super::*;
+use tutti_midi_ci::Action;
 use tutti_midi_ci::property_exchange;
 
 // An ACK or reply from another device, and a message addressed to another, change
@@ -193,7 +194,9 @@ fn a_notify_terminate_drops_a_subscription_message_the_peer_was_sending() {
         }));
     }
     assert!(
-        !told.iter().any(|a| matches!(a, PeAction::Notification(_))),
+        !told
+            .iter()
+            .any(|a| matches!(a, Action::Event(PeEvent::Notification(_)))),
         "{told:?}"
     );
     assert!(

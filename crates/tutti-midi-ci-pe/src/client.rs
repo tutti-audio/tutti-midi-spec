@@ -24,9 +24,10 @@ use crate::resource::resource_list::{PeResourceList, ResourceEntry};
 use crate::resource::state::StateStamp;
 use crate::status::PeStatus;
 use crate::{
-    PeAction, PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeGet, PeInitiator, PeNotification,
+    PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification,
     PeOutcome, PeResponse, PeSet, PeSettings,
 };
+use tutti_midi_ci::Action;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::{CiMessage, Decoded, Muid};
@@ -352,7 +353,7 @@ pub struct ResourceInitiator {
     cache: GetCache,
     next_call: u64,
     /// The transaction layer's actions of one call, kept to reuse its room.
-    queue: VecDeque<PeAction>,
+    queue: VecDeque<Action<PeEvent>>,
 }
 
 impl ResourceInitiator {
@@ -421,7 +422,7 @@ impl ResourceInitiator {
         &mut self,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
-        call: impl FnOnce(&mut PeInitiator, Instant, &mut VecDeque<PeAction>) -> R,
+        call: impl FnOnce(&mut PeInitiator, Instant, &mut VecDeque<Action<PeEvent>>) -> R,
     ) -> R {
         let mut queue = std::mem::take(&mut self.queue);
         let result = call(&mut self.pe, now, &mut queue);

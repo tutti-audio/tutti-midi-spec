@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::Action;
 
 fn subscribe_reply(request: PeRequestId, id_text: &str) -> Vec<(PeMessageKind, PeChunk)> {
     let mut reply = ok(PeStatus::Ok);
@@ -47,7 +48,7 @@ pub(super) fn update(
     }
 }
 
-fn reply_status(actions: &[PeAction]) -> (PeRequestId, PeReply) {
+fn reply_status(actions: &[Action<PeEvent>]) -> (PeRequestId, PeReply) {
     let chunks: Vec<_> = chunks(actions)
         .into_iter()
         .filter(|(kind, _)| *kind == PeMessageKind::SUBSCRIPTION_REPLY)
@@ -142,7 +143,7 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
         let notes: Vec<_> = actions
             .iter()
             .filter_map(|a| match a {
-                PeAction::Notification(n) => Some(n.clone()),
+                Action::Event(PeEvent::Notification(n)) => Some(n.clone()),
                 _ => None,
             })
             .collect();
@@ -172,14 +173,14 @@ fn a_notify_update_has_no_body() {
     let chunks = update_chunks(5, update(PeUpdateCommand::Notify, "sub1", None), b"");
     let actions = deliver(&mut i, chunks, now);
     assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
-    assert!(
-        actions.contains(&PeAction::Notification(PeNotification::Changed {
+    assert!(actions.contains(&Action::Event(PeEvent::Notification(
+        PeNotification::Changed {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
             change: PeChange::Notify,
             media_type: None,
-        }))
-    );
+        }
+    ))));
 }
 
 // §11.2: an update the Initiator cannot read is still answered with success, and the
@@ -197,10 +198,10 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
     assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
     assert!(actions.iter().any(|a| matches!(
         a,
-        PeAction::Notification(PeNotification::Changed {
+        Action::Event(PeEvent::Notification(PeNotification::Changed {
             change: PeChange::Unreadable(_),
             ..
-        })
+        }))
     )));
 }
 
@@ -217,7 +218,7 @@ fn an_update_for_an_unknown_subscription_is_refused() {
     assert!(
         !actions
             .iter()
-            .any(|a| matches!(a, PeAction::Notification(_)))
+            .any(|a| matches!(a, Action::Event(PeEvent::Notification(_))))
     );
 }
 
@@ -235,12 +236,12 @@ fn the_responder_ends_a_subscription() {
     };
     let actions = deliver(&mut i, update_chunks(3, end, b""), now);
     assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
-    assert!(
-        actions.contains(&PeAction::Notification(PeNotification::Ended {
+    assert!(actions.contains(&Action::Event(PeEvent::Notification(
+        PeNotification::Ended {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
-        }))
-    );
+        }
+    ))));
     let table: Vec<_> = i.subscriptions().map(|(id, _)| id.as_str()).collect();
     assert_eq!(table, ["sub2"]);
     let late = update_chunks(4, update(PeUpdateCommand::Full, "sub1", None), b"1");

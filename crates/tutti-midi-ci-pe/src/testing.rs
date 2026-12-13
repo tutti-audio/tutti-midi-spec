@@ -1,8 +1,8 @@
 //! The rigs the unit tests of the crate share: a scripted peer, an Initiator linked to a
 //! Responder, and the data they carry.
 
-use crate::PeAction;
 use crate::PeCall;
+use crate::PeEvent;
 use crate::PeGet;
 use crate::PeInitiator;
 use crate::PeOutcome;

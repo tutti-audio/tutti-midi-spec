@@ -11,9 +11,9 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::sysex7;
 
 use super::{
-    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
-    ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable,
-    ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
+    AckStatus, Action, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProfileChannels,
+    ProfileFormat, ProfileId, ProfileInitiator, ProfileTable, ProfileTarget, StatusDetails,
+    StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
@@ -136,41 +136,8 @@ pub fn wait(address: CiDeviceId, original: U7, tenths: u8) -> Decoded {
     wait_with(address, original, tenths, [0; 5])
 }
 
-/// An action that may carry a message to send.
-pub trait Action {
-    /// The message the action sends, if it sends one.
-    fn message(&self) -> Option<&CiMessage>;
-}
-
-impl Action for CiAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
-impl Action for ProcessAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
-impl Action for ProfileAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
 /// The messages among `actions`, in order.
-pub fn sent<A: Action>(actions: &[A]) -> Vec<&CiMessage> {
+pub fn sent<E>(actions: &[Action<E>]) -> Vec<&CiMessage> {
     actions.iter().filter_map(Action::message).collect()
 }
 

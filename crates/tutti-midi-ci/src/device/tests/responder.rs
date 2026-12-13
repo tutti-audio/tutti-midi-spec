@@ -1,4 +1,5 @@
 use super::*;
+use crate::Action;
 use crate::profile_configuration;
 
 #[test]
@@ -58,15 +59,15 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     assert!(matches!(
         actions[..],
         [
-            CiAction::Send(CiMessage::ProfileConfiguration(
+            Action::Send(CiMessage::ProfileConfiguration(
                 profile_configuration::Message::ProfileEnabled(
                     profile_configuration::ProfileEnabled { .. }
                 )
             )),
-            CiAction::ProfileSwitched {
+            Action::Event(CiEvent::ProfileSwitched {
                 state: ProfileState::Enabled,
                 ..
-            }
+            })
         ]
     ));
 }
