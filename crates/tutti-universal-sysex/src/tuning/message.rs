@@ -44,6 +44,24 @@ impl Offsets<U14> {
 
 /// Single Note Tuning Change with Bank Select (`08 07`, both classes): the bank and tuning program
 /// whose keys change, and the changes.
+///
+/// The row always names its bank:
+///
+/// ```compile_fail,E0308
+/// use tutti_midi1::U7;
+/// use tutti_universal_sysex::tuning::{ChangeWithBank, KeyChanges};
+///
+/// let _ = ChangeWithBank { bank: None, program: U7::new(0).unwrap(), changes: KeyChanges::new() };
+/// ```
+///
+/// and the non-real-time class has no bankless Single Note Tuning Change; that form is real time
+/// ([`RealTime::NoteChange`]):
+///
+/// ```compile_fail,E0599
+/// use tutti_universal_sysex::tuning::NonRealTime;
+///
+/// let _ = NonRealTime::NoteChange;
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChangeWithBank {
     /// The bank.
