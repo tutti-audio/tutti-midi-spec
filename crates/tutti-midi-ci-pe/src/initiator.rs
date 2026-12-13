@@ -81,12 +81,12 @@ use crate::chunk::{
 };
 use crate::deadline::{passed as deadline_passed, sooner};
 use crate::encoding::{BodyLimit, PeBodyError, PeEncoding, decode_body, encode_body};
-use crate::handshake::Handshake;
+use tutti_midi_ci::handshake::Handshake;
 use crate::header::{
     MediaType, PeEndedBy, PeHeader, PeMessage, PePage, PeReply, PeRequest, PeSetScope,
     PeSubscription, PeUpdateCommand, ResourceId, ResourceName, SubscribeId,
 };
-use crate::link::Link;
+use tutti_midi_ci::link::Link;
 use crate::status::{PE_TIMEOUT, PeSignal, PeStatus, PeStatusClass};
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
@@ -518,7 +518,7 @@ impl PeInitiator {
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<PeEvent>>) {
-        self.phase.ask(now, PE_TIMEOUT);
+        self.phase.ask(now, PE_TIMEOUT, ());
         out.extend([Action::Send(CiMessage::PropertyExchange(
             property_exchange::Message {
                 header: self.header(),
