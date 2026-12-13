@@ -7,17 +7,16 @@ use tutti_units::{Beat, Seconds};
 #[cfg(doc)]
 use super::Timebase;
 use super::{
-    RefusedTimeSignature, SmfEvent, SmfTimeline, StandardMidiFile, Tick, Track, meter_of,
-    stated_of, tempo_map,
+    Event, RefusedTimeSignature, Smf, Tick, Timeline, Track, meter_of, stated_of, tempo_map,
 };
-use crate::{SmfDivision, SmfFrameRate, SmfTicksPerFrame, SmfTicksPerQuarter};
+use crate::smf::{Division, FrameRate, TicksPerFrame, TicksPerQuarter};
 #[cfg(doc)]
 use tutti_music::TimeSignature;
 
 /// The events of `tracks` merged by tick: ties in track order, then in the
 /// track's own.
-fn merged(tracks: &[Track]) -> Vec<(Tick, &SmfEvent)> {
-    let mut all: Vec<(Tick, &SmfEvent)> = tracks
+fn merged(tracks: &[Track]) -> Vec<(Tick, &Event)> {
+    let mut all: Vec<(Tick, &Event)> = tracks
         .iter()
         .flat_map(|t| t.events().iter().map(|(tick, event)| (*tick, event)))
         .collect();
@@ -38,9 +37,9 @@ pub(crate) enum Timing {
 
 impl Timing {
     /// The timing of the timeline of `tracks` in `division`.
-    pub(crate) fn of(division: SmfDivision, tracks: &[Track]) -> Result<Self, TempoError> {
+    pub(crate) fn of(division: Division, tracks: &[Track]) -> Result<Self, TempoError> {
         Ok(match division {
-            SmfDivision::Metrical(ticks) => {
+            Division::Metrical(ticks) => {
                 let tempo_map = tempo_map(ticks.into(), tracks)?;
                 let beats = merged(tracks)
                     .into_iter()
@@ -53,7 +52,7 @@ impl Timing {
                     refused,
                 })
             }
-            SmfDivision::Smpte {
+            Division::Smpte {
                 fps,
                 ticks_per_frame,
             } => Self::Smpte(Smpte {
@@ -93,10 +92,10 @@ pub enum Clock<'a> {
 impl Clock<'_> {
     /// The division word's content.
     #[must_use]
-    pub fn division(self) -> SmfDivision {
+    pub fn division(self) -> Division {
         match self {
-            Self::Metrical(metrical) => SmfDivision::Metrical(metrical.ticks),
-            Self::Smpte(smpte) => SmfDivision::Smpte {
+            Self::Metrical(metrical) => Division::Metrical(metrical.ticks),
+            Self::Smpte(smpte) => Division::Smpte {
                 fps: smpte.fps,
                 ticks_per_frame: smpte.ticks_per_frame,
             },
@@ -119,7 +118,7 @@ impl Clock<'_> {
 /// the file is built.
 #[derive(Clone, Debug)]
 pub struct Metrical {
-    ticks: SmfTicksPerQuarter,
+    ticks: TicksPerQuarter,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
     refused: Vec<RefusedTimeSignature>,
@@ -128,7 +127,7 @@ pub struct Metrical {
 impl Metrical {
     /// The division as ticks per quarter note.
     #[must_use]
-    pub fn ticks_per_quarter(&self) -> SmfTicksPerQuarter {
+    pub fn ticks_per_quarter(&self) -> TicksPerQuarter {
         self.ticks
     }
 
@@ -189,8 +188,8 @@ impl Metrical {
 /// Signature events place nothing, so it has no tempo map or meter.
 #[derive(Clone, Copy, Debug)]
 pub struct Smpte {
-    fps: SmfFrameRate,
-    ticks_per_frame: SmfTicksPerFrame,
+    fps: FrameRate,
+    ticks_per_frame: TicksPerFrame,
 }
 
 impl Smpte {
@@ -202,7 +201,7 @@ impl Smpte {
 
     /// The resolution within a frame.
     #[must_use]
-    pub fn ticks_per_frame(self) -> SmfTicksPerFrame {
+    pub fn ticks_per_frame(self) -> TicksPerFrame {
         self.ticks_per_frame
     }
 
@@ -217,7 +216,7 @@ impl Smpte {
     }
 }
 
-/// One timeline of a [`StandardMidiFile`]: a [`Clock`] (what its ticks count)
+/// One timeline of a [`Smf`]: a [`Clock`] (what its ticks count)
 /// and the tracks that play on it. A format 0 or 1 file is one sequence over
 /// all its tracks ([`Timebase::Shared`]); a file of independent sequences has
 /// one per track ([`Timebase::Sequences`]).
@@ -239,7 +238,7 @@ impl<'a> Sequence<'a> {
     /// The division: ticks per quarter note, or an SMPTE frame rate and ticks
     /// per frame ([`Clock::division`]).
     #[must_use]
-    pub fn division(self) -> SmfDivision {
+    pub fn division(self) -> Division {
         self.clock.division()
     }
 
@@ -277,7 +276,7 @@ impl<'a> Sequence<'a> {
 
     /// Every event of the sequence as `(seconds, event)`, in order: the tracks
     /// merged by tick, ties in track order and then in the track's own order.
-    pub fn events_in_seconds(self) -> impl Iterator<Item = (Seconds, &'a SmfEvent)> {
+    pub fn events_in_seconds(self) -> impl Iterator<Item = (Seconds, &'a Event)> {
         merged(self.tracks)
             .into_iter()
             .map(move |(tick, event)| (self.seconds_at(tick), event))
@@ -290,7 +289,7 @@ impl<'a> Sequence<'a> {
     pub fn events<'t>(
         self,
         tempo: &'t TempoMap,
-    ) -> impl Iterator<Item = (Beat, &'a SmfEvent)> + use<'a, 't> {
+    ) -> impl Iterator<Item = (Beat, &'a Event)> + use<'a, 't> {
         merged(self.tracks)
             .into_iter()
             .map(move |(tick, event)| (self.beat_over(tick, tempo), event))
@@ -310,36 +309,37 @@ impl<'a> Sequence<'a> {
     ///
     /// The rule, one event at a time:
     ///
-    /// - A [`Channel`](SmfEvent::Channel) message passes as its MIDI 1.0
+    /// - A [`Channel`](Event::Channel) message passes as its MIDI 1.0
     ///   packet on the first Group.
-    /// - A [`SysEx`](SmfEvent::SysEx) ending in `F7` goes out as its SysEx7
+    /// - A [`SysEx`](Event::SysEx) ending in `F7` goes out as its SysEx7
     ///   packets (M2-104 section 7.7), all at the event's beat.
     /// - A divided message (SMF 1.0 section 3.2: an `F0` event not ending in
-    ///   `F7` starts it, the [`Escape`](SmfEvent::Escape) events after it
+    ///   `F7` starts it, the [`Escape`](Event::Escape) events after it
     ///   continue it, and the one ending in `F7` ends it) goes out as a SysEx7
     ///   Start, Continues and an End, each packet at the beat of the event its
     ///   bytes are in, six bytes to a packet at most: the pauses between its
     ///   parts stay. No transmittable event goes between its parts (SMF 1.0
     ///   section 3.2), so one that does ends it unfinished, as does the next
     ///   `F0` event or the end of the file.
-    /// - [`Meta`](SmfEvent::Meta) events are not messages: the tempo is a
+    /// - [`Meta`](Event::Meta) events are not messages: the tempo is a
     ///   metrical clock's [`tempo_map`](Metrical::tempo_map), and the rest
     ///   (text, time and key signature, ...) are not on the timeline.
     ///
-    /// What has no packet is in [`SmfTimeline::dropped`] with its
-    /// [`TimelineDrop`](crate::TimelineDrop), not lost silently: a bare `F7`
+    /// What has no packet is in [`Timeline::dropped`] with its
+    /// [`TimelineDrop`](crate::smf::TimelineDrop), not lost silently: a bare `F7`
     /// escape (the arbitrary bytes SMF 1.0 section 3.2 allows, which no packet
     /// holds), a divided message left unfinished, and one with a byte of 128
     /// or more.
     ///
     /// ```
-    /// use tutti_midi_file::{Clock, LeadTrack, Layout, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Clock, LeadTrack, Layout, Division, Smf, Timebase, Track};
     /// use tutti_units::Beat;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-    /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
+    /// let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
     /// let Timebase::Shared(shared) = file.timebase() else { panic!("one timeline") };
     /// let sequence = shared.sequence();
     /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
@@ -350,8 +350,8 @@ impl<'a> Sequence<'a> {
     /// assert!(clip.dropped.is_empty());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn timeline(self, tempo: &TempoMap) -> SmfTimeline {
-        SmfTimeline::of(self.events(tempo))
+    pub fn timeline(self, tempo: &TempoMap) -> Timeline {
+        Timeline::of(self.events(tempo))
     }
 
     /// Each track as the packets a clip plays, in track order, placed over
@@ -360,19 +360,19 @@ impl<'a> Sequence<'a> {
     pub fn timelines<'t>(
         self,
         tempo: &'t TempoMap,
-    ) -> impl ExactSizeIterator<Item = SmfTimeline> + use<'a, 't> {
+    ) -> impl ExactSizeIterator<Item = Timeline> + use<'a, 't> {
         self.tracks
             .iter()
             .map(move |track| track.timeline_by(|tick| self.beat_over(tick, tempo)))
     }
 }
 
-/// The sequence of a [`StandardMidiFile`] of format 0 or 1, whose tracks share
+/// The sequence of a [`Smf`] of format 0 or 1, whose tracks share
 /// one timeline ([`Timebase::Shared`]): the clip it converts to as well as
 /// what its [`Sequence`] reads.
 #[derive(Clone, Copy, Debug)]
 pub struct Shared<'a> {
-    pub(super) file: &'a StandardMidiFile,
+    pub(super) file: &'a Smf,
     pub(super) sequence: Sequence<'a>,
 }
 

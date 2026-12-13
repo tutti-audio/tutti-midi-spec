@@ -47,12 +47,13 @@ use tutti_ump::flex::{Data, Setup};
 
 use tutti_ump::stream::Stream;
 
-use super::{ClipFileError, ParsedClip, property_exchange};
-use crate::{ClipReadError, Tick};
+use super::{ParseError, ParsedClip, property_exchange};
+use crate::Tick;
+use crate::clip::ReadError;
 use tutti_midi_ci::is_set_profile_on;
 
 /// Why a rule refused, carried as winnow context and mapped to
-/// [`ClipFileError`] once, in [`error_of`].
+/// [`ParseError`] once, in [`error_of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
     MissingDctpq,
@@ -490,7 +491,7 @@ fn clip(input: &mut Input<'_>) -> Res<Clip> {
 /// a refusal that names no rule is a stream that ended before it. A rule that
 /// ran out of packets where a cut-off last packet stands (`torn`) names that
 /// instead.
-fn error_of(e: &winnow::error::ErrMode<ContextError<Cause>>, torn: bool) -> (ClipFileError, usize) {
+fn error_of(e: &winnow::error::ErrMode<ContextError<Cause>>, torn: bool) -> (ParseError, usize) {
     let cause = match e {
         winnow::error::ErrMode::Backtrack(e) | winnow::error::ErrMode::Cut(e) => {
             e.context().next().copied()
@@ -504,26 +505,26 @@ fn error_of(e: &winnow::error::ErrMode<ContextError<Cause>>, torn: bool) -> (Cli
     (rule_of(fault, torn), remaining)
 }
 
-fn rule_of(fault: Fault, torn: bool) -> ClipFileError {
+fn rule_of(fault: Fault, torn: bool) -> ParseError {
     match fault {
         Fault::MissingDctpq | Fault::MissingStartOfClip | Fault::MissingEndOfClip if torn => {
-            ClipFileError::MessageCutOff
+            ParseError::MessageCutOff
         }
-        Fault::MissingDctpq => ClipFileError::MissingDctpq,
-        Fault::ZeroDctpq => ClipFileError::ZeroDctpq,
-        Fault::DctpqNotFirst => ClipFileError::DctpqNotFirst,
-        Fault::DctpqDelta => ClipFileError::DctpqDelta,
-        Fault::ProfileOnDelta => ClipFileError::ProfileOnDelta,
-        Fault::PropertyExchange => ClipFileError::PropertyExchange,
-        Fault::DuplicateDctpq => ClipFileError::DuplicateDctpq,
-        Fault::MissingStartOfClip => ClipFileError::MissingStartOfClip,
-        Fault::DuplicateStartOfClip => ClipFileError::DuplicateStartOfClip,
-        Fault::DuplicateHeaderTempo => ClipFileError::DuplicateHeaderTempo,
-        Fault::DuplicateHeaderTimeSignature => ClipFileError::DuplicateHeaderTimeSignature,
-        Fault::MisplacedHeaderTempo => ClipFileError::MisplacedHeaderTempo,
-        Fault::MisplacedHeaderTimeSignature => ClipFileError::MisplacedHeaderTimeSignature,
-        Fault::MissingEndOfClip => ClipFileError::MissingEndOfClip,
-        Fault::TrailingData => ClipFileError::TrailingData,
+        Fault::MissingDctpq => ParseError::MissingDctpq,
+        Fault::ZeroDctpq => ParseError::ZeroDctpq,
+        Fault::DctpqNotFirst => ParseError::DctpqNotFirst,
+        Fault::DctpqDelta => ParseError::DctpqDelta,
+        Fault::ProfileOnDelta => ParseError::ProfileOnDelta,
+        Fault::PropertyExchange => ParseError::PropertyExchange,
+        Fault::DuplicateDctpq => ParseError::DuplicateDctpq,
+        Fault::MissingStartOfClip => ParseError::MissingStartOfClip,
+        Fault::DuplicateStartOfClip => ParseError::DuplicateStartOfClip,
+        Fault::DuplicateHeaderTempo => ParseError::DuplicateHeaderTempo,
+        Fault::DuplicateHeaderTimeSignature => ParseError::DuplicateHeaderTimeSignature,
+        Fault::MisplacedHeaderTempo => ParseError::MisplacedHeaderTempo,
+        Fault::MisplacedHeaderTimeSignature => ParseError::MisplacedHeaderTimeSignature,
+        Fault::MissingEndOfClip => ParseError::MissingEndOfClip,
+        Fault::TrailingData => ParseError::TrailingData,
     }
 }
 
@@ -539,22 +540,22 @@ fn absolute(timed: &[Timed]) -> Vec<(Tick, Ump)> {
 }
 
 /// The refusal of `cause`, found `at` packets into `packets`.
-fn refusal(packets: &[Packet], at: usize, cause: ClipFileError) -> ClipReadError {
+fn refusal(packets: &[Packet], at: usize, cause: ParseError) -> ReadError {
     let word = packets[..at].iter().map(|p| p.ump.words().len()).sum();
-    ClipReadError::Parse { word, cause }
+    ReadError::Parse { word, cause }
 }
 
 /// Parses a Clip File's `body`, the bytes after its magic.
 ///
 /// # Errors
 ///
-/// [`ClipReadError::Parse`] naming the rule broken and the word it was found at.
-pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
+/// [`ReadError::Parse`] naming the rule broken and the word it was found at.
+pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
     let Some(words) = words_of(body) else {
         let word = body.len() / 4;
-        return Err(ClipReadError::Parse {
+        return Err(ReadError::Parse {
             word,
-            cause: ClipFileError::Unaligned,
+            cause: ParseError::Unaligned,
         });
     };
     // `packets` ends at a truncated packet without saying so: the words
@@ -567,7 +568,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
     let clip = clip.parse_next(&mut input).map_err(|e| {
         let (cause, remaining) = error_of(&e, torn);
         // A cut-off packet stands past the last whole one.
-        let at = if cause == ClipFileError::MessageCutOff {
+        let at = if cause == ParseError::MessageCutOff {
             packets.len()
         } else {
             packets.len() - remaining
@@ -575,9 +576,9 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
         refusal(&packets, at, cause)
     })?;
     if torn {
-        return Err(ClipReadError::Parse {
+        return Err(ReadError::Parse {
             word: taken,
-            cause: ClipFileError::TrailingData,
+            cause: ParseError::TrailingData,
         });
     }
 
@@ -608,11 +609,11 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
 ///
 /// # Errors
 ///
-/// The [`ClipFileError`] naming the rule broken.
-pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ClipFileError> {
+/// The [`ParseError`] naming the rule broken.
+pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ParseError> {
     let leading = leading_profile_len(header);
     for message in super::profiles(header[..leading].iter().map(|&(_, ump)| ump)) {
-        message.map_err(ClipFileError::ProfileOn)?;
+        message.map_err(ParseError::ProfileOn)?;
     }
     let mut at = Tick::new(0);
     let packets: Vec<Packet> = header[leading..]

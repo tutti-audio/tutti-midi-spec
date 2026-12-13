@@ -1,5 +1,5 @@
 use super::default_tempo;
-use crate::{Meta, MicrosPerQuarter};
+use crate::smf::{Meta, MicrosPerQuarter};
 
 /// SMF 1.0 section 2.2's default of 120 BPM is 500 000 us per quarter
 /// (section 3.3: `FF 51 03 07 A1 20`).

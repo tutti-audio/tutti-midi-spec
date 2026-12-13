@@ -18,10 +18,10 @@ const SMF_MAGIC: [u8; 4] = *b"MThd";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum MidiFileKind {
-    /// A Standard MIDI File — leading `MThd`. Read with [`StandardMidiFile::from_bytes`](crate::StandardMidiFile::from_bytes).
-    StandardMidiFile,
-    /// A MIDI 2.0 Clip File — leading `SMF2CLIP`. Read with [`ClipFile::from_bytes`](crate::ClipFile::from_bytes).
-    ClipFile,
+    /// A Standard MIDI File — leading `MThd`. Read with [`crate::smf::Smf::from_bytes`].
+    Smf,
+    /// A MIDI 2.0 Clip File — leading `SMF2CLIP`. Read with [`crate::clip::Clip::from_bytes`].
+    Clip,
 }
 
 impl MidiFileKind {
@@ -31,9 +31,9 @@ impl MidiFileKind {
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
         if bytes.len() >= 8 && bytes[..8] == CLIP_FILE_MAGIC {
-            Some(Self::ClipFile)
+            Some(Self::Clip)
         } else if bytes.len() >= 4 && bytes[..4] == SMF_MAGIC {
-            Some(Self::StandardMidiFile)
+            Some(Self::Smf)
         } else {
             None
         }

@@ -1,6 +1,6 @@
-//! [`ClipFile`]: a MIDI 2.0 Clip File (M2-116) as its three parts, the
-//! [`ClipHeader`] (section 6, "Clip Configuration Header"), the
-//! [`ClipSequence`] (section 7, "Sequence Data") and the division that counts
+//! [`Clip`]: a MIDI 2.0 Clip File (M2-116) as its three parts, the
+//! [`ConfigurationHeader`] (section 6, "Clip Configuration Header"), the
+//! [`Sequence`] (section 7, "Sequence Data") and the division that counts
 //! their ticks.
 
 use std::collections::HashMap;
@@ -28,8 +28,8 @@ use crate::{OutOfOrderError, PairedNote, RefusedTimeSignature, Tick, TooLargeErr
 mod error;
 pub(crate) mod wire;
 
-pub use error::{ClipBuildError, ClipPart, ClipReadError, ClipRefusalError};
-pub use wire::ClipFileError;
+pub use error::{BuildError, Part, ReadError, RefusalError};
+pub use wire::ParseError;
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
 const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
@@ -47,11 +47,11 @@ const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// and including the one for Start of Clip add up to the time allocated to
 /// the header, which a receiver may need to configure itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClipHeader {
+pub struct ConfigurationHeader {
     run: Ordered<Ump>,
 }
 
-impl ClipHeader {
+impl ConfigurationHeader {
     /// An empty header, ending at tick 0.
     #[must_use]
     pub fn new() -> Self {
@@ -93,10 +93,10 @@ impl ClipHeader {
     ///
     /// ```
     /// use tutti_midi_ci::{ProfileId, ProfileOnRequest, ProfileTarget};
-    /// use tutti_midi_file::ClipHeader;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
     ///
     /// let on = ProfileOnRequest { target: ProfileTarget::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
-    /// let header = ClipHeader::new().profile_on(on);
+    /// let header = ConfigurationHeader::new().profile_on(on);
     /// assert_eq!(header.profiles(), vec![on]);
     /// ```
     #[must_use]
@@ -143,9 +143,9 @@ impl ClipHeader {
     /// The messages that configure the receiver, in order: all but the Set
     /// Profile On messages ([`profile_messages`](Self::profile_messages)) and
     /// the ones the file's timeline is built from, a Set Tempo with a tempo
-    /// (a step of [`ClipFile::tempo_map`]) and a Set Time Signature (a change
-    /// of [`ClipFile::meter_map`], or listed in
-    /// [`ClipFile::refused_time_signatures`]). A Set Tempo of 0 names no
+    /// (a step of [`Clip::tempo_map`]) and a Set Time Signature (a change
+    /// of [`Clip::meter_map`], or listed in
+    /// [`Clip::refused_time_signatures`]). A Set Tempo of 0 names no
     /// tempo and is one of them, as a Program Change and a Set Metronome are.
     pub fn setup_messages(&self) -> impl Iterator<Item = (Tick, Ump)> + '_ {
         let leading = self.profile_messages().len();
@@ -174,19 +174,20 @@ impl ClipHeader {
 /// stored: the file layer does not translate, and a MIDI 1.0 Note On at
 /// velocity 0 stays one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClipSequence {
+pub struct Sequence {
     run: Ordered<Ump>,
 }
 
-impl ClipSequence {
+impl Sequence {
     /// An empty sequence, ending at tick 0.
     ///
     /// ```
-    /// use tutti_midi_file::{ClipSequence, Tick};
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::Sequence;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///use tutti_midi1::channel_voice::NoteNumber;
     ///
-    /// let sequence = ClipSequence::new()
+    /// let sequence = Sequence::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
     ///     .note(Tick::new(96), Tick::new(192), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
     /// assert_eq!(sequence.end(), Tick::new(192));
@@ -280,7 +281,7 @@ impl ClipSequence {
 
     /// The sequence's notes, a Note On paired with its Note Off, in order of
     /// onset and then `(group, channel, note)`; the pairing is
-    /// [`Track::notes`](crate::Track::notes)'s.
+    /// [`Track::notes`](crate::smf::Track::notes)'s.
     ///
     /// This walks the whole sequence, allocates the list and sorts it on every
     /// call: keep the result rather than calling it again.
@@ -292,9 +293,9 @@ impl ClipSequence {
 
 /// A sequence of the events, in tick order: a stable sort, so events at one
 /// tick stay in the order given. Ends at the last of them.
-impl FromIterator<(Tick, Ump)> for ClipSequence {
+impl FromIterator<(Tick, Ump)> for Sequence {
     fn from_iter<I: IntoIterator<Item = (Tick, Ump)>>(events: I) -> Self {
-        let mut sequence = ClipSequence::new();
+        let mut sequence = Sequence::new();
         sequence.extend(events);
         sequence
     }
@@ -303,14 +304,14 @@ impl FromIterator<(Tick, Ump)> for ClipSequence {
 /// Adds the events, then puts the sequence in tick order (a stable sort, so
 /// events at one tick stay in the order added) and moves its end to the last
 /// event's if that is past it.
-impl Extend<(Tick, Ump)> for ClipSequence {
+impl Extend<(Tick, Ump)> for Sequence {
     fn extend<I: IntoIterator<Item = (Tick, Ump)>>(&mut self, events: I) {
         self.run.extend(events);
     }
 }
 
 /// A MIDI 2.0 Clip File (M2-116): the division that counts its ticks, a
-/// [`ClipHeader`] and a [`ClipSequence`], and the `TempoMap` its Set Tempo
+/// [`ConfigurationHeader`] and a [`Sequence`], and the `TempoMap` its Set Tempo
 /// messages declare.
 ///
 /// Fields are private and the tempo map is derived from the messages (the
@@ -319,24 +320,25 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 /// holds the same packets, word for word.
 ///
 /// ```
-/// use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence, Tick};
+/// use tutti_midi_file::Tick;
+/// use tutti_midi_file::clip::{Clip, ConfigurationHeader, Sequence};
 /// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_midi1::channel_voice::NoteNumber;
-/// use tutti_ump::utility::TicksPerQuarterNote;
+///use tutti_ump::utility::TicksPerQuarterNote;
 ///
-/// let sequence = ClipSequence::new()
+/// let sequence = Sequence::new()
 ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-/// let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), sequence)?;
+///let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), sequence)?;
 ///
-/// assert_eq!(ClipFile::from_bytes(&clip.to_bytes())?, clip);
+/// assert_eq!(Clip::from_bytes(&clip.to_bytes())?, clip);
 /// assert_eq!(clip.end(), Tick::new(96));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
-pub struct ClipFile {
+pub struct Clip {
     ticks_per_quarter: TicksPerQuarterNote,
-    header: ClipHeader,
-    sequence: ClipSequence,
+    header: ConfigurationHeader,
+    sequence: Sequence,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
     refused: Vec<RefusedTimeSignature>,
@@ -344,7 +346,7 @@ pub struct ClipFile {
 
 /// Two Clip Files are equal when their division, header and sequence are; the
 /// tempo map is derived from them.
-impl PartialEq for ClipFile {
+impl PartialEq for Clip {
     fn eq(&self, other: &Self) -> bool {
         self.ticks_per_quarter == other.ticks_per_quarter
             && self.header == other.header
@@ -352,15 +354,15 @@ impl PartialEq for ClipFile {
     }
 }
 
-impl Eq for ClipFile {}
+impl Eq for Clip {}
 
-impl ClipFile {
+impl Clip {
     /// A Clip File of division `ticks_per_quarter` over `header` and
     /// `sequence`.
     ///
     /// # Errors
     ///
-    /// [`ClipBuildError`] if a Flex Data message is interrupted by another
+    /// [`BuildError`] if a Flex Data message is interrupted by another
     /// message of its Group or left open (M2-104 section 7.5.2: only its own
     /// Continue packets and System Real Time messages go between its Start
     /// and End; a message that starts in the header and ends in the sequence
@@ -382,15 +384,15 @@ impl ClipFile {
     #[must_use = "an Err means no file was built"]
     pub fn new(
         ticks_per_quarter: TicksPerQuarterNote,
-        header: ClipHeader,
-        sequence: ClipSequence,
-    ) -> Result<Self, ClipBuildError> {
+        header: ConfigurationHeader,
+        sequence: Sequence,
+    ) -> Result<Self, BuildError> {
         for (part, messages) in [
-            (ClipPart::Header, header.messages()),
-            (ClipPart::Sequence, sequence.events()),
+            (Part::Header, header.messages()),
+            (Part::Sequence, sequence.events()),
         ] {
             if let Some(at) = text_interrupted(messages) {
-                return Err(ClipBuildError::TextInterrupted { part, at });
+                return Err(BuildError::TextInterrupted { part, at });
             }
         }
         Self::build(ticks_per_quarter, header, sequence)
@@ -399,14 +401,14 @@ impl ClipFile {
     /// The file of `header` and `sequence`, held to the format's rules.
     fn build(
         ticks_per_quarter: TicksPerQuarterNote,
-        header: ClipHeader,
-        sequence: ClipSequence,
-    ) -> Result<Self, ClipBuildError> {
-        check_part(ClipPart::Header, header.messages())?;
+        header: ConfigurationHeader,
+        sequence: Sequence,
+    ) -> Result<Self, BuildError> {
+        check_part(Part::Header, header.messages())?;
         wire::check_header(header.messages())?;
-        check_part(ClipPart::Sequence, sequence.events())?;
+        check_part(Part::Sequence, sequence.events())?;
         if wire::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
-            return Err(ClipBuildError::TooLarge(TooLargeError));
+            return Err(BuildError::TooLarge(TooLargeError));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
         let (meter, refused) = meter_of(stated(ticks_per_quarter, &header, &sequence));
@@ -430,32 +432,32 @@ impl ClipFile {
     ///
     /// # Errors
     ///
-    /// [`ClipReadError::Parse`] for a malformed or cut-off file, naming the
+    /// [`ReadError::Parse`] for a malformed or cut-off file, naming the
     /// rule it broke and the word it was found at (a file that does not begin
-    /// with the magic is [`ClipFileError::BadMagic`]), and
-    /// [`ClipReadError::Build`] if the messages are not a file the
+    /// with the magic is [`ParseError::BadMagic`]), and
+    /// [`ReadError::Build`] if the messages are not a file the
     /// constructor holds (a header whose Set Profile On does not read is
-    /// [`ClipFileError::ProfileOn`] there, and the tempo messages must make a
+    /// [`ParseError::ProfileOn`] there, and the tempo messages must make a
     /// tempo map).
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ClipReadError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReadError> {
         let Some(body) = bytes.strip_prefix(&wire::CLIP_FILE_MAGIC) else {
-            return Err(ClipReadError::Parse {
+            return Err(ReadError::Parse {
                 word: 0,
-                cause: ClipFileError::BadMagic,
+                cause: ParseError::BadMagic,
             });
         };
         let parsed = wire::parse(body)?;
         Ok(Self::build(
             parsed.ticks_per_quarter,
-            ClipHeader::from_read(parsed.header, parsed.header_end),
-            ClipSequence::from_read(parsed.events, parsed.end),
+            ConfigurationHeader::from_read(parsed.header, parsed.header_end),
+            Sequence::from_read(parsed.events, parsed.end),
         )?)
     }
 
     /// The file as bytes: every packet written back at its tick, the
     /// spelling of a Delta Clockstamp possibly different from the file it was
     /// read from; a read of the result is equal to this file. As
-    /// [`StandardMidiFile::to_bytes`](crate::StandardMidiFile::to_bytes), it
+    /// [`crate::smf::Smf::to_bytes`], it
     /// cannot fail.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -470,13 +472,13 @@ impl ClipFile {
 
     /// The configuration header.
     #[must_use]
-    pub fn header(&self) -> &ClipHeader {
+    pub fn header(&self) -> &ConfigurationHeader {
         &self.header
     }
 
     /// The Sequence Data.
     #[must_use]
-    pub fn sequence(&self) -> &ClipSequence {
+    pub fn sequence(&self) -> &Sequence {
         &self.sequence
     }
 
@@ -543,10 +545,10 @@ impl ClipFile {
     /// The sequence as the packets a clip plays, `(Beat, Ump)` in order, as
     /// stored. The header is not on the timeline. A packet no definition
     /// covers (a reserved message type, an undefined status) has no message to
-    /// play: it is in [`ClipTimeline::unknown`], not lost silently.
-    pub fn timeline(&self) -> ClipTimeline {
+    /// play: it is in [`Timeline::unknown`], not lost silently.
+    pub fn timeline(&self) -> Timeline {
         let tpq = self.ticks_per_quarter;
-        let mut timeline = ClipTimeline::default();
+        let mut timeline = Timeline::default();
         for &(tick, ump) in self.sequence.events() {
             let beat = tick.beats(tpq);
             match ump.decode() {
@@ -558,12 +560,12 @@ impl ClipFile {
     }
 }
 
-/// A Clip File's sequence as the packets a clip plays ([`ClipFile::timeline`]),
+/// A Clip File's sequence as the packets a clip plays ([`Clip::timeline`]),
 /// and the packets that are no message.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`unknown` lists the packets that are not played"]
 #[non_exhaustive]
-pub struct ClipTimeline {
+pub struct Timeline {
     /// The packets at their beats, in order.
     pub packets: Vec<(Beat, Ump)>,
     /// The packets no definition covers, at their beats, in order.
@@ -599,19 +601,17 @@ impl Statement {
 
 /// The packets of `part` the format does not hold: a Utility message, the
 /// file's own structure, a MIDI-CI Property Exchange message.
-fn check_part(part: ClipPart, messages: &[(Tick, Ump)]) -> Result<(), ClipBuildError> {
+fn check_part(part: Part, messages: &[(Tick, Ump)]) -> Result<(), BuildError> {
     for (_, ump) in messages {
         let refusal = match ump.decode() {
-            Ok(Message::Utility(_)) => ClipRefusalError::Utility,
-            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => {
-                ClipRefusalError::Structure
-            }
+            Ok(Message::Utility(_)) => RefusalError::Utility,
+            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => RefusalError::Structure,
             Ok(message) if wire::property_exchange(&message) => {
-                return Err(ClipFileError::PropertyExchange.into());
+                return Err(ParseError::PropertyExchange.into());
             }
             _ => continue,
         };
-        return Err(ClipBuildError::Refused { part, refusal });
+        return Err(BuildError::Refused { part, refusal });
     }
     Ok(())
 }
@@ -622,8 +622,8 @@ fn check_part(part: ClipPart, messages: &[(Tick, Ump)]) -> Result<(), ClipBuildE
 /// beat, as its Set Tempo does), then the sequence's.
 fn stated<'a>(
     ticks_per_quarter: TicksPerQuarterNote,
-    header: &'a ClipHeader,
-    sequence: &'a ClipSequence,
+    header: &'a ConfigurationHeader,
+    sequence: &'a Sequence,
 ) -> impl Iterator<Item = (Beat, Stated)> + 'a {
     let header = header.messages().iter().map(|&(_, ump)| (Beat::ZERO, ump));
     let sequence = sequence
@@ -640,8 +640,8 @@ fn stated<'a>(
 
 fn tempo_map(
     ticks_per_quarter: TicksPerQuarterNote,
-    header: &ClipHeader,
-    sequence: &ClipSequence,
+    header: &ConfigurationHeader,
+    sequence: &Sequence,
 ) -> Result<Arc<TempoMap>, tutti_tempo::TempoError> {
     let set_tempo = |ump: &Ump| match Statement::of(*ump) {
         Statement::Tempo(bpm) => Some(bpm),

@@ -5,15 +5,14 @@
 use crate::common::{self, metrical, note, sequence, shared, track, unspecified, without_defaults};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
-use tutti_midi_file::{
-    DropReason, Meta, MicrosPerQuarter, SmfDivision, SmfEvent, SmfFormat, SmfParseError,
-    SmfReadError, StandardMidiFile, TextKind, Tick,
-};
+use tutti_midi_file::Tick;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::{DropReason, Event, Format, Meta, MicrosPerQuarter, Smf, TextKind};
 
 use tutti_units::Seconds;
 
 const TPQ: u16 = 96;
-const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 
 fn file(events: Vec<RawEvent>) -> Vec<u8> {
     build_smf(0, Division::Metrical(TPQ), &[events])
@@ -35,7 +34,7 @@ fn voices(bytes: &[u8]) -> Vec<tutti_midi1::channel_voice::ChannelVoice> {
     unspecified(&file, 0)
         .iter()
         .filter_map(|(_, e)| match e {
-            SmfEvent::Channel { message, .. } => Some(*message),
+            Event::Channel { message, .. } => Some(*message),
             _ => None,
         })
         .collect()
@@ -82,7 +81,7 @@ fn a_quantity_writes_to_its_bytes() {
             SMF_DIVISION,
             track(vec![(
                 u64::from(value),
-                SmfEvent::Meta(Meta::Text {
+                Event::Meta(Meta::Text {
                     kind: TextKind::Text,
                     bytes: Box::default(),
                 }),
@@ -104,16 +103,16 @@ fn a_five_byte_quantity_is_refused() {
     let body = [0x81, 0x80, 0x80, 0x80, 0x00, 0x90, 0x3C, 0x40];
     assert!(matches!(
         read_bytes(raw_track(&body)),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: SmfParseError::VariableLengthQuantity
+            cause: smf::ParseError::VariableLengthQuantity
         })
     ));
     // And one cut off mid-quantity.
     assert!(matches!(
         read_bytes(raw_track(&[0x81, 0x80])),
-        Err(SmfReadError::Parse { .. })
+        Err(smf::ReadError::Parse { .. })
     ));
 }
 
@@ -154,10 +153,10 @@ fn a_meta_event_cancels_running_status() {
     ]);
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 31,
-            cause: SmfParseError::NoRunningStatus
+            cause: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -175,10 +174,10 @@ fn a_sysex_cancels_running_status() {
     ]);
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 32,
-            cause: SmfParseError::NoRunningStatus
+            cause: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -189,10 +188,10 @@ fn a_sysex_cancels_running_status() {
 fn a_first_event_needs_a_status() {
     assert!(matches!(
         read_bytes(raw_track(&[0x00, 0x3C, 0x40])),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: SmfParseError::NoRunningStatus
+            cause: smf::ParseError::NoRunningStatus
         })
     ));
 }
@@ -215,10 +214,10 @@ fn system_statuses_are_refused() {
         assert!(
             matches!(
                 read_bytes(raw_track(&[0x00, status, 0x00])),
-                Err(SmfReadError::Parse {
+                Err(smf::ReadError::Parse {
                     track: Some(0),
                     offset: 22,
-                    cause: SmfParseError::SystemStatus
+                    cause: smf::ParseError::SystemStatus
                 })
             ),
             "{status:#x}"
@@ -231,10 +230,10 @@ fn system_statuses_are_refused() {
 fn a_high_data_byte_is_malformed() {
     assert!(matches!(
         read_bytes(raw_track(&[0x00, 0x90, 0x3C, 0x80])),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: SmfParseError::ChannelData
+            cause: smf::ParseError::ChannelData
         })
     ));
 }
@@ -262,10 +261,10 @@ fn more_tracks_than_declared_is_malformed() {
     bytes[10..12].copy_from_slice(&1u16.to_be_bytes());
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 26,
-            cause: SmfParseError::ExtraTracks
+            cause: smf::ParseError::ExtraTracks
         })
     ));
     assert!(read_bytes(&two).is_ok());
@@ -305,7 +304,7 @@ fn a_meta_event_longer_than_defined_is_read_for_what_it_defines() {
         .events()
         .iter()
         .filter_map(|(_, e)| match e {
-            SmfEvent::Meta(m) => Some(m),
+            Event::Meta(m) => Some(m),
             _ => None,
         })
         .collect();
@@ -361,17 +360,17 @@ fn an_end_of_track_that_is_not_last_is_refused() {
     ]);
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: SmfParseError::EndOfTrackNotLast
+            cause: smf::ParseError::EndOfTrackNotLast
         })
     ));
 }
 
 // ---- the writer ------------------------------------------------------------
 
-fn track_body(events: Vec<(u64, SmfEvent)>) -> Vec<u8> {
+fn track_body(events: Vec<(u64, Event)>) -> Vec<u8> {
     let track = track(events);
     let bytes = crate::common::format0(SMF_DIVISION, track).unwrap();
     let bytes = encoded(&bytes);
@@ -393,7 +392,7 @@ fn the_writer_elides_a_repeated_status() {
 /// Spec: smf/track-chunks#30, smf/track-chunks#31
 #[test]
 fn the_writer_restates_a_status_after_a_meta_event() {
-    let meta = SmfEvent::Meta(Meta::Text {
+    let meta = Event::Meta(Meta::Text {
         kind: TextKind::Marker,
         bytes: Box::new(*b"m"),
     });
@@ -416,11 +415,8 @@ fn the_writer_restates_a_status_after_a_meta_event() {
 fn a_sysex_and_an_escape_are_written_as_their_spec_bytes() {
     assert_eq!(
         track_body(vec![
-            (
-                0,
-                SmfEvent::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))
-            ),
-            (0, SmfEvent::Escape(Box::new([1, 2, 3]))),
+            (0, Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))),
+            (0, Event::Escape(Box::new([1, 2, 3]))),
         ]),
         [
             0x00, 0xF0, 0x05, 0x7E, 0x7F, 0x09, 0x01, 0xF7, //
@@ -442,7 +438,7 @@ fn a_length_of_128_or_more_is_a_multi_byte_quantity() {
         &[0x00, 0xFF, 0x2F, 0x00],
     ]
     .concat();
-    let meta = SmfEvent::Meta(Meta::Text {
+    let meta = Event::Meta(Meta::Text {
         kind: TextKind::Text,
         bytes: text.into_boxed_slice(),
     });
@@ -457,7 +453,7 @@ fn a_length_of_128_or_more_is_a_multi_byte_quantity() {
     ]
     .concat();
     assert_eq!(
-        track_body(vec![(0, SmfEvent::SysEx(common::complete(&data)))]),
+        track_body(vec![(0, Event::SysEx(common::complete(&data)))]),
         want
     );
 }
@@ -469,15 +465,15 @@ fn a_written_file_reads_back_equal() {
     let events = vec![
         (
             0,
-            SmfEvent::Meta(Meta::Tempo {
+            Event::Meta(Meta::Tempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
             }),
         ),
         (0, note(0, 60)),
         (5, note(0, 62)),
-        (200, SmfEvent::SysEx(common::complete(&[0x7E, 0x7F]))),
-        (200, SmfEvent::Escape(Box::new([1, 2]))),
+        (200, Event::SysEx(common::complete(&[0x7E, 0x7F]))),
+        (200, Event::Escape(Box::new([1, 2]))),
         (300, note(0, 64)),
         (0x0FFF_FFFF, note(0, 65)),
     ];
@@ -519,7 +515,7 @@ fn a_typed_meta_event_with_data_its_type_does_not_define_is_kept_malformed() {
         let events = &unspecified(&read, 0);
         // The note after it is read.
         assert_eq!(events.len(), 2, "{kind:#04x} {data:?}");
-        let SmfEvent::Meta(Meta::Malformed(malformed)) = &events[0].1 else {
+        let Event::Meta(Meta::Malformed(malformed)) = &events[0].1 else {
             panic!("{kind:#04x} {data:?}: {:?}", events[0].1);
         };
         assert_eq!((malformed.kind(), malformed.data()), (kind, data));
@@ -547,10 +543,10 @@ fn a_second_header_chunk_is_refused_where_it_starts() {
     bytes.extend(chunk(b"MThd", &[0, 0, 0, 1, 0, TPQ as u8]));
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: SmfParseError::SecondHeader
+            cause: smf::ParseError::SecondHeader
         })
     ));
 }
@@ -562,10 +558,10 @@ fn a_header_shorter_than_six_bytes_is_refused() {
     let bytes = chunk(b"MThd", &[0, 0, 0, 1]);
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: SmfParseError::ShortHeader
+            cause: smf::ParseError::ShortHeader
         })
     ));
 }
@@ -577,10 +573,10 @@ fn a_format_0_header_with_two_tracks_is_refused_at_the_header() {
     let two = build_smf(0, Division::Metrical(TPQ), &[vec![], vec![]]);
     assert!(matches!(
         read_bytes(&two),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: SmfParseError::FormatZeroTracks
+            cause: smf::ParseError::FormatZeroTracks
         })
     ));
 }
@@ -604,7 +600,7 @@ fn every_text_meta_type_reads_and_writes_back() {
         let read = read_bytes(&bytes).unwrap();
         assert_eq!(
             unspecified(&read, 0)[0].1,
-            SmfEvent::Meta(Meta::text(kind, "x")),
+            Event::Meta(Meta::text(kind, "x")),
             "{meta_type:#x}"
         );
         assert_eq!(without_defaults(&encoded(&read)), bytes, "{meta_type:#x}");
@@ -650,10 +646,10 @@ fn each_track_chunk_length_is_the_length_of_its_body() {
     let busy = track(vec![
         (0, note(0, 60)),
         (0, note(0, 62)),
-        (5, SmfEvent::SysEx(common::complete(&[0x7E; 129]))),
+        (5, Event::SysEx(common::complete(&[0x7E; 129]))),
         (
             5,
-            SmfEvent::Meta(Meta::text(TextKind::Lyric, &"l".repeat(300))),
+            Event::Meta(Meta::text(TextKind::Lyric, &"l".repeat(300))),
         ),
         (0x0FFF_FFFF, note(0, 64)),
     ]);
@@ -722,15 +718,15 @@ const EXAMPLE_FORMAT_1: [u8; 14 + 28 + 24 + 23 + 29] = [
     0x00, 0xFF, 0x2F, 0x00,
 ];
 
-fn tempo_500000() -> SmfEvent {
-    SmfEvent::Meta(Meta::Tempo {
+fn tempo_500000() -> Event {
+    Event::Meta(Meta::Tempo {
         micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
         extra: Box::default(),
     })
 }
 
-fn four_four() -> SmfEvent {
-    SmfEvent::Meta(Meta::TimeSignature {
+fn four_four() -> Event {
+    Event::Meta(Meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
@@ -746,7 +742,7 @@ fn four_four() -> SmfEvent {
 #[test]
 fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_0).unwrap();
-    assert_eq!(file.format(), SmfFormat::SingleTrack);
+    assert_eq!(file.format(), Format::SingleTrack);
     assert_eq!(file.division(), SMF_DIVISION);
     assert_eq!(file.tracks().len(), 1);
     let events = file.tracks()[0].events();
@@ -764,7 +760,7 @@ fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte(
 #[test]
 fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_1).unwrap();
-    assert_eq!(file.format(), SmfFormat::Parallel);
+    assert_eq!(file.format(), Format::Parallel);
     assert_eq!(file.tracks().len(), 4);
     let tempo_track = &file.tracks()[0];
     assert_eq!(tempo_track.events()[0], (Tick::new(0), four_four()));
@@ -789,7 +785,7 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
         unspecified(&read, 0),
         [(
             Tick::new(0),
-            SmfEvent::SysEx(common::complete(&[0x43, 0x12, 0x00, 0x07]))
+            Event::SysEx(common::complete(&[0x43, 0x12, 0x00, 0x07]))
         )]
     );
     assert_eq!(without_defaults(&encoded(&read)), whole);
@@ -806,15 +802,15 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
         [
             (
                 Tick::new(0),
-                SmfEvent::SysEx(common::start(&[0x43, 0x12, 0x00]))
+                Event::SysEx(common::start(&[0x43, 0x12, 0x00]))
             ),
             (
                 Tick::new(200),
-                SmfEvent::Escape(Box::new([0x43, 0x12, 0x00, 0x43, 0x12, 0x00]))
+                Event::Escape(Box::new([0x43, 0x12, 0x00, 0x43, 0x12, 0x00]))
             ),
             (
                 Tick::new(300),
-                SmfEvent::Escape(Box::new([0x43, 0x12, 0x00, 0xF7]))
+                Event::Escape(Box::new([0x43, 0x12, 0x00, 0xF7]))
             ),
         ]
     );
@@ -834,7 +830,7 @@ fn the_spec_time_signature_example_is_six_eight_with_36_clocks_a_click() {
     let read = read_bytes(&bytes).unwrap();
     assert_eq!(
         unspecified(&read, 0)[0].1,
-        SmfEvent::Meta(Meta::TimeSignature {
+        Event::Meta(Meta::TimeSignature {
             numerator: 6,
             denominator_power: 3,
             clocks_per_click: 0x24,
@@ -868,7 +864,7 @@ fn a_key_signature_is_seven_flats_to_seven_sharps_and_a_mode() {
             let read = read_bytes(&bytes).unwrap();
             assert_eq!(
                 unspecified(&read, 0)[0].1,
-                SmfEvent::Meta(Meta::KeySignature {
+                Event::Meta(Meta::KeySignature {
                     sharps,
                     minor,
                     extra: Box::default(),
@@ -908,11 +904,11 @@ fn meta_events_at_one_tick_read_in_the_order_the_file_has_them() {
     let tempo = RawEvent::tempo(0, 500_000);
     let text = RawEvent::new(0, vec![0xFF, 0x01, 1, b'x']);
     let first = read_bytes(file(vec![tempo, text])).unwrap();
-    let kinds = |f: &StandardMidiFile| -> Vec<bool> {
+    let kinds = |f: &Smf| -> Vec<bool> {
         f.tracks()[0]
             .events()
             .iter()
-            .map(|(_, e)| matches!(e, SmfEvent::Meta(Meta::Tempo { .. })))
+            .map(|(_, e)| matches!(e, Event::Meta(Meta::Tempo { .. })))
             .collect()
     };
     // The Time Signature the file is given joins them.
@@ -932,7 +928,7 @@ fn text_bytes_with_the_high_bit_set_read_and_write_back_unchanged() {
     let read = read_bytes(&bytes).unwrap();
     assert_eq!(
         unspecified(&read, 0)[0].1,
-        SmfEvent::Meta(Meta::Text {
+        Event::Meta(Meta::Text {
             kind: TextKind::Text,
             bytes: Box::new([0xE9, b'a']),
         })

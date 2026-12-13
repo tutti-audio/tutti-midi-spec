@@ -12,10 +12,11 @@
 
 use tutti_midi1::wire::frame;
 
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
+use super::{Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, VLQ_MAX};
+use crate::TooLargeError;
+use crate::smf::BuildError;
 use crate::smf::with_extra;
-use crate::smf::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
-use crate::{TooLargeError, TracksError};
+use crate::smf::{Event, Format, Lead, Meta, SysEx, Tick, Track};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are
@@ -49,7 +50,7 @@ impl Encoded {
 
     /// `TooLargeError` if the length of the data does not fit the vlq that counts
     /// it.
-    fn check(&self) -> Result<(), TracksError> {
+    fn check(&self) -> Result<(), BuildError> {
         match self {
             Self::Other { data_len, .. } if *data_len as u64 > VLQ_MAX => Err(TooLargeError.into()),
             _ => Ok(()),
@@ -137,20 +138,20 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
 }
 
 /// One event as bytes.
-fn encode(event: &SmfEvent) -> Encoded {
+fn encode(event: &Event) -> Encoded {
     match event {
-        SmfEvent::Channel { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
+        Event::Channel { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
         // `F0`, then the length of the rest: the payload and its `F7`.
-        SmfEvent::SysEx(SysEx::Complete(data)) => {
+        Event::SysEx(SysEx::Complete(data)) => {
             let framed: Vec<u8> = frame(data).collect();
             counted(&[SYSEX_STATUS], &framed[1..])
         }
-        SmfEvent::SysEx(SysEx::Start(data)) => counted(
+        Event::SysEx(SysEx::Start(data)) => counted(
             &[SYSEX_STATUS],
             &data.iter().map(|b| b.get()).collect::<Vec<u8>>(),
         ),
-        SmfEvent::Escape(data) => counted(&[ESCAPE_STATUS], data),
-        SmfEvent::Meta(meta) => {
+        Event::Escape(data) => counted(&[ESCAPE_STATUS], data),
+        Event::Meta(meta) => {
             let (kind, data) = meta_parts(meta);
             counted(&[META_STATUS, kind], &data)
         }
@@ -169,7 +170,7 @@ fn lead_event(lead: &Lead) -> Encoded {
 /// Folds one event onto the body: its `delta` in ticks, then its bytes without a
 /// status byte the running status already holds. The delta fits a vlq: the
 /// constructor's checks and [`measure`] have refused one that does not.
-fn append((mut out, running): Fold, delta: u64, event: &SmfEvent) -> Fold {
+fn append((mut out, running): Fold, delta: u64, event: &Event) -> Fold {
     let encoded = encode(event);
     out.extend(vlq(delta));
     let (bytes, running) = encoded.emit(running);
@@ -234,13 +235,13 @@ pub(crate) struct Measured {
 ///
 /// # Errors
 ///
-/// [`TracksError::TooManyTracks`] for more tracks than the header counts,
-/// [`TracksError::Gap`] for a delta past a vlq and
-/// [`TracksError::TooLarge`] for an event or a chunk past its length field. A
-/// caller has checked the rest ([`StandardMidiFile`](crate::StandardMidiFile)'s constructor):
+/// [`BuildError::TooManyTracks`] for more tracks than the header counts,
+/// [`BuildError::Gap`] for a delta past a vlq and
+/// [`BuildError::TooLarge`] for an event or a chunk past its length field. A
+/// caller has checked the rest ([`Smf`](crate::smf::Smf)'s constructor):
 /// events in order and only group-0 MIDI 1.0 messages.
-pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured, TracksError> {
-    let count = u16::try_from(tracks.len()).map_err(|_| TracksError::TooManyTracks {
+pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured, BuildError> {
+    let count = u16::try_from(tracks.len()).map_err(|_| BuildError::TooManyTracks {
         tracks: tracks.len(),
     })?;
     let mut file = (HEADER_CHUNK_LEN + CHUNK_FRAME_LEN) as u64;
@@ -273,9 +274,9 @@ pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured,
 }
 
 /// The bytes of the vlq of `delta`, the gap before `at` in track `track`.
-fn vlq_len(delta: u64, track: usize, at: Tick) -> Result<usize, TracksError> {
+fn vlq_len(delta: u64, track: usize, at: Tick) -> Result<usize, BuildError> {
     if delta > VLQ_MAX {
-        return Err(TracksError::Gap { track, at });
+        return Err(BuildError::Gap { track, at });
     }
     Ok(vlq(delta).count())
 }
@@ -291,8 +292,8 @@ const HEADER_CHUNK_LEN: usize = 6;
 /// Each track ends with an End of Track at its `end`. `measured` is what
 /// [`measure`] said of these same tracks and leads.
 pub(crate) fn write(
-    format: SmfFormat,
-    division: SmfDivision,
+    format: Format,
+    division: Division,
     tracks: &[Track],
     leads: &[Vec<Lead>],
     measured: &Measured,

@@ -1,4 +1,4 @@
-use super::{Part, SysexRun, Then};
+use super::{RunPart, SysexRun, Then};
 
 /// SMF 1.0 section 3.2: a divided message is an `F0` event and `F7` events, the
 /// last ending in `F7`; a meta event between its packets touches nothing.
@@ -6,13 +6,13 @@ use super::{Part, SysexRun, Then};
 #[test]
 fn a_divided_message_closes_on_its_f7_packet() {
     let mut run = SysexRun::new();
-    assert_eq!(run.feed(Part::Start, 0).then, Then::Continues);
-    assert_eq!(run.feed(Part::Meta, 1).then, Then::Outside);
+    assert_eq!(run.feed(RunPart::Start, 0).then, Then::Continues);
+    assert_eq!(run.feed(RunPart::Meta, 1).then, Then::Outside);
     assert_eq!(
-        run.feed(Part::Escape { ends: false }, 2).then,
+        run.feed(RunPart::Escape { ends: false }, 2).then,
         Then::Continues
     );
-    let closed = run.feed(Part::Escape { ends: true }, 3);
+    let closed = run.feed(RunPart::Escape { ends: true }, 3);
     assert_eq!(closed.then, Then::Closed(vec![0, 2, 3]));
     assert!(closed.interrupted.is_empty());
     assert!(run.finish().is_empty());
@@ -24,16 +24,16 @@ fn a_divided_message_closes_on_its_f7_packet() {
 /// Spec: smf/sysex-events
 #[test]
 fn a_channel_message_or_an_f0_event_interrupts_the_open_message() {
-    for interrupter in [Part::Channel, Part::Whole, Part::Raw] {
+    for interrupter in [RunPart::Channel, RunPart::Whole, RunPart::Raw] {
         let mut run = SysexRun::new();
-        run.feed(Part::Start, 0);
+        run.feed(RunPart::Start, 0);
         let fed = run.feed(interrupter, 1);
         assert_eq!((fed.interrupted, fed.then), (vec![0], Then::Outside));
         assert!(run.finish().is_empty());
     }
     let mut run = SysexRun::new();
-    run.feed(Part::Start, 0);
-    let fed = run.feed(Part::Start, 1);
+    run.feed(RunPart::Start, 0);
+    let fed = run.feed(RunPart::Start, 1);
     assert_eq!((fed.interrupted, fed.then), (vec![0], Then::Continues));
     assert_eq!(run.finish(), vec![1]);
 }
@@ -44,6 +44,9 @@ fn a_channel_message_or_an_f0_event_interrupts_the_open_message() {
 #[test]
 fn an_f7_event_outside_a_message_is_a_bare_escape() {
     let mut run = SysexRun::new();
-    assert_eq!(run.feed(Part::Escape { ends: true }, 0).then, Then::Bare);
-    assert_eq!(run.feed(Part::Escape { ends: false }, 1).then, Then::Bare);
+    assert_eq!(run.feed(RunPart::Escape { ends: true }, 0).then, Then::Bare);
+    assert_eq!(
+        run.feed(RunPart::Escape { ends: false }, 1).then,
+        Then::Bare
+    );
 }

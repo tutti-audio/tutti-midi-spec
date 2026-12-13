@@ -6,23 +6,23 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{Part, SmfEvent, SysEx, SysexRun, Then, channel_packet};
+use super::{Event, RunPart, SysEx, SysexRun, Then, channel_packet};
 
 /// Events as the packets a clip plays ([`Sequence::timeline`]), and the events
 /// that gave none.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`dropped` lists the events with no packet"]
 #[non_exhaustive]
-pub struct SmfTimeline {
+pub struct Timeline {
     /// The packets at their beats, in order.
     pub packets: Vec<(Beat, Ump)>,
-    /// The [`SysEx`](SmfEvent::SysEx) and [`Escape`](SmfEvent::Escape)
+    /// The [`SysEx`](Event::SysEx) and [`Escape`](Event::Escape)
     /// events that have no packet, at their beats and with why, in order. A divided message that gave none is all
     /// of its parts.
-    pub dropped: Vec<(Beat, SmfEvent, TimelineDrop)>,
+    pub dropped: Vec<(Beat, Event, TimelineDrop)>,
 }
 
-/// Why an event of [`Sequence::timeline`] has no packet ([`SmfTimeline::dropped`]).
+/// Why an event of [`Sequence::timeline`] has no packet ([`Timeline::dropped`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TimelineDrop {
@@ -37,19 +37,19 @@ pub enum TimelineDrop {
     NotSevenBit,
 }
 
-impl SmfTimeline {
+impl Timeline {
     /// The packets of `events`, by [`Sequence::timeline`]'s rule.
-    pub(super) fn of<'a>(events: impl Iterator<Item = (Beat, &'a SmfEvent)>) -> Self {
+    pub(super) fn of<'a>(events: impl Iterator<Item = (Beat, &'a Event)>) -> Self {
         let mut timeline = Self::default();
         let mut run = SysexRun::new();
         for (beat, event) in events {
-            let fed = run.feed(Part::of(event), (beat, event));
+            let fed = run.feed(RunPart::of(event), (beat, event));
             timeline.abandon(fed.interrupted);
             match (event, fed.then) {
-                (SmfEvent::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),
+                (Event::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),
                 (_, Then::Closed(parts)) => timeline.complete(&parts),
                 (_, Then::Bare) => timeline.discard(beat, event, TimelineDrop::BareEscape),
-                (SmfEvent::Channel { channel, message }, _) => timeline
+                (Event::Channel { channel, message }, _) => timeline
                     .packets
                     .push((beat, channel_packet(*channel, *message))),
                 _ => {}
@@ -59,12 +59,12 @@ impl SmfTimeline {
         timeline
     }
 
-    fn discard(&mut self, beat: Beat, event: &SmfEvent, why: TimelineDrop) {
+    fn discard(&mut self, beat: Beat, event: &Event, why: TimelineDrop) {
         self.dropped.push((beat, event.clone(), why));
     }
 
     /// Reports the divided message left unfinished, if one is open.
-    fn abandon(&mut self, open: Vec<(Beat, &SmfEvent)>) {
+    fn abandon(&mut self, open: Vec<(Beat, &Event)>) {
         for (beat, event) in open {
             self.dropped
                 .push((beat, event.clone(), TimelineDrop::Unfinished));
@@ -75,7 +75,7 @@ impl SmfTimeline {
     /// `parts` (the last ending in `F7`): each part's bytes in packets of up to
     /// six at the part's beat, the first of the message a Start, the last an
     /// End, any between Continues, and a message of one packet a Complete.
-    fn complete(&mut self, parts: &[(Beat, &SmfEvent)]) {
+    fn complete(&mut self, parts: &[(Beat, &Event)]) {
         // The data of each part, `F7` of the last cut, as 7-bit bytes: a
         // message with any other byte has no packets.
         let payloads: Option<Vec<(Beat, Vec<U7>)>> = parts
@@ -83,10 +83,10 @@ impl SmfTimeline {
             .enumerate()
             .map(|(i, &(beat, event))| {
                 let bytes: Option<Vec<U7>> = match event {
-                    SmfEvent::SysEx(sysex) => Some(sysex.data().to_vec()),
+                    Event::SysEx(sysex) => Some(sysex.data().to_vec()),
                     // The last packet of a divided message ends in `F7`, which
                     // no SysEx7 packet holds.
-                    SmfEvent::Escape(data) => {
+                    Event::Escape(data) => {
                         let data = if i + 1 == parts.len() {
                             &data[..data.len() - 1]
                         } else {

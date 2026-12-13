@@ -1,9 +1,9 @@
-//! [`StandardMidiFile`]: a Standard MIDI File, lossless, with a tempo map.
+//! [`Smf`]: a Standard MIDI File, lossless, with a tempo map.
 //!
 //! `.mid` is worn by a Standard MIDI File and a MIDI 2.0 Clip File alike, so
 //! which decoder runs is decided by the leading bytes ([`MidiFileKind::from_bytes`](crate::MidiFileKind::from_bytes)),
 //! never by the name ([`MidiFile::from_bytes`](crate::MidiFile::from_bytes)). A Standard
-//! MIDI File is [`Track`]s of `(Tick, SmfEvent)`, the file's division, and the
+//! MIDI File is [`Track`]s of `(Tick, Event)`, the file's division, and the
 //! [`TempoMap`](tutti_tempo::TempoMap) its tempo events declare. Ticks are integers, so a file read
 //! and written holds the same events with no rounding;
 //! [`Sequence::events`] is where they become [`Beat`](tutti_units::Beat)s.
@@ -16,7 +16,7 @@
 //!
 //! The bytes are read by a `winnow` parser and written by a fold of pure
 //! functions, the reader's inverse (both private). Both parse onto and write
-//! from this module's own types ([`SmfEvent`], [`Meta`]).
+//! from this module's own types ([`Event`], [`Meta`]).
 //!
 //! # Everything here is 7-bit
 //!
@@ -29,10 +29,10 @@
 //!
 //! A chunk that runs past the end of the file, fewer track chunks than the
 //! header declares, or a track that ends mid-event is a
-//! [`SmfReadError::Parse`] whose cause is one of the
-//! [`SmfParseError`] cut-off variants, with the track
+//! [`ReadError::Parse`] whose cause is one of the
+//! [`ParseError`] cut-off variants, with the track
 //! and byte offset it was found at. A write the fields cannot hold is
-//! [`TracksError::TooLarge`], refused when the
+//! [`BuildError::TooLarge`], refused when the
 //! file is built.
 
 mod check;
@@ -45,37 +45,32 @@ mod layout;
 mod lead;
 mod meta;
 mod meta_kind;
-mod meter;
-mod notes;
+pub(crate) mod meter;
+pub(crate) mod notes;
 mod sequence;
 mod standard;
 mod sysex_run;
-mod tick;
+pub(crate) mod tick;
 mod timebase;
 mod timeline;
 mod to_clip;
 mod track;
 
-pub use error::{SmfReadError, TracksError};
-pub use event::{SmfEvent, SysEx};
-pub use fault::SmfParseError;
-pub use format::{OtherSmfFormat, SmfFormat};
+pub use error::{BuildError, ReadError};
+pub use event::{Event, SysEx};
+pub use fault::ParseError;
+pub use format::{Format, OtherSmfFormat};
 pub use layout::{Layout, LeadTrack, Pattern};
 pub use lead::{Lead, LeadRepair, ReadRepair};
 pub use meta::{Meta, TextKind};
 pub use meta_kind::{
     MalformedMeta, MicrosPerQuarter, OtherMetaKind, SmpteFractionalFrames, SmpteOffset,
 };
-pub use meter::RefusedTimeSignature;
-pub use notes::PairedNote;
 pub use sequence::{Clock, Metrical, Sequence, Shared, Smpte};
-pub use standard::StandardMidiFile;
-pub use tick::Tick;
+pub use standard::Smf;
 pub use timebase::Timebase;
-pub use timeline::{SmfTimeline, TimelineDrop};
-pub use to_clip::{
-    Altered, Converted, DropReason, Dropped, LyricChange, Moved, SmfPart, ToClipError,
-};
+pub use timeline::{Timeline, TimelineDrop};
+pub use to_clip::{Altered, Converted, DropReason, Dropped, LyricChange, Moved, Part, ToClipError};
 pub use track::Track;
 
 pub(crate) use check::{check_run, check_smf};
@@ -84,10 +79,13 @@ pub(crate) use event::channel_packet;
 pub(crate) use layout::leads;
 pub(crate) use lead::Opening;
 pub(crate) use meta_kind::{split_extra, with_extra};
+pub(crate) use meter::RefusedTimeSignature;
 pub(crate) use meter::{Stated, meter_of, stated_of};
+pub(crate) use notes::PairedNote;
 pub(crate) use notes::pair_notes;
 pub(crate) use sequence::{Timing, Timings};
-pub(crate) use sysex_run::{Part, SysexRun, Then};
+pub(crate) use sysex_run::{RunPart, SysexRun, Then};
+pub(crate) use tick::Tick;
 
 mod meta_type;
 mod read;
@@ -127,17 +125,17 @@ use tutti_units::Unit;
     what = "within 1..=32767",
     valid = |raw| raw >= 1 && raw <= 0x7FFF
 ))]
-pub struct SmfTicksPerQuarter(u16);
+pub struct TicksPerQuarter(u16);
 
 /// An SMPTE division's resolution within a frame, `1..=255`: the low byte
 /// of the division word (SMF 1.0 section 2.1). Zero is no resolution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 1..=255", valid = |raw| raw >= 1))]
-pub struct SmfTicksPerFrame(u8);
+pub struct TicksPerFrame(u8);
 
-impl From<SmfTicksPerQuarter> for TicksPerQuarterNote {
-    fn from(ticks: SmfTicksPerQuarter) -> Self {
-        // `SmfTicksPerQuarter`'s range lies inside `TicksPerQuarterNote`'s (1..=65535).
+impl From<TicksPerQuarter> for TicksPerQuarterNote {
+    fn from(ticks: TicksPerQuarter) -> Self {
+        // `TicksPerQuarter`'s range lies inside `TicksPerQuarterNote`'s (1..=65535).
         TicksPerQuarterNote::new(ticks.get()).unwrap()
     }
 }
@@ -149,7 +147,7 @@ impl From<SmfTicksPerQuarter> for TicksPerQuarterNote {
 /// -24, -25, -29 and -30 as `0xE8`, `0xE7`, `0xE3` and `0xE2`. The
 /// specification says "-29 corresponds to 30 drop frame", the 30000/1001 rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum SmfFrameRate {
+pub enum FrameRate {
     /// -24: 24 frames per second.
     #[wire(0xE8)]
     Fps24,
@@ -164,13 +162,13 @@ pub enum SmfFrameRate {
     Fps30,
 }
 
-impl From<SmfFrameRate> for SmpteFrameRate {
-    fn from(rate: SmfFrameRate) -> Self {
+impl From<FrameRate> for SmpteFrameRate {
+    fn from(rate: FrameRate) -> Self {
         match rate {
-            SmfFrameRate::Fps24 => Self::Fps24,
-            SmfFrameRate::Fps25 => Self::Fps25,
-            SmfFrameRate::Fps2997Df => Self::Fps2997Df,
-            SmfFrameRate::Fps30 => Self::Fps30,
+            FrameRate::Fps24 => Self::Fps24,
+            FrameRate::Fps25 => Self::Fps25,
+            FrameRate::Fps2997Df => Self::Fps2997Df,
+            FrameRate::Fps30 => Self::Fps30,
         }
     }
 }
@@ -185,27 +183,27 @@ impl From<SmfFrameRate> for SmpteFrameRate {
 /// no beat grid.
 ///
 /// ```
-/// use tutti_midi_file::{SmfDivision, SmfFrameRate, SmfTicksPerFrame};
+/// use tutti_midi_file::smf::{Division, FrameRate, TicksPerFrame};
 ///
 /// // The specification's millisecond file: 25 frames a second, 40 ticks a frame.
-/// let ms = SmfDivision::Smpte { fps: SmfFrameRate::Fps25, ticks_per_frame: SmfTicksPerFrame::new(40).unwrap() };
+/// let ms = Division::Smpte { fps: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
 /// assert_eq!(ms.word(), 0xE728);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SmfDivision {
+pub enum Division {
     /// Ticks per quarter note.
-    Metrical(SmfTicksPerQuarter),
+    Metrical(TicksPerQuarter),
     /// SMPTE time: a frame rate and ticks per frame. The rate is one of the
-    /// four the header names ([`SmfFrameRate`]).
+    /// four the header names ([`FrameRate`]).
     Smpte {
         /// Frames per second.
-        fps: SmfFrameRate,
+        fps: FrameRate,
         /// The resolution within a frame.
-        ticks_per_frame: SmfTicksPerFrame,
+        ticks_per_frame: TicksPerFrame,
     },
 }
 
-impl SmfDivision {
+impl Division {
     /// A metrical division of `ticks_per_quarter` for a literal or a constant.
     ///
     /// # Panics
@@ -214,27 +212,27 @@ impl SmfDivision {
     #[must_use]
     #[track_caller]
     pub const fn per_quarter(ticks_per_quarter: u16) -> Self {
-        Self::Metrical(SmfTicksPerQuarter::new(ticks_per_quarter).unwrap())
+        Self::Metrical(TicksPerQuarter::new(ticks_per_quarter).unwrap())
     }
 
     /// The division the header word names.
     ///
     /// # Errors
     ///
-    /// [`SmfParseError::ZeroTicksPerBeat`] for the word 0,
-    /// [`SmfParseError::InvalidFrameRate`] for a top bit set over a high byte
+    /// [`ParseError::ZeroTicksPerBeat`] for the word 0,
+    /// [`ParseError::InvalidFrameRate`] for a top bit set over a high byte
     /// that is none of -24, -25, -29 and -30, and
-    /// [`SmfParseError::ZeroTicksPerFrame`] for an SMPTE division of no
+    /// [`ParseError::ZeroTicksPerFrame`] for an SMPTE division of no
     /// resolution.
-    pub(crate) fn from_word(word: u16) -> Result<Self, SmfParseError> {
+    pub(crate) fn from_word(word: u16) -> Result<Self, ParseError> {
         let [high, low] = word.to_be_bytes();
         if word & 0x8000 == 0 {
-            return SmfTicksPerQuarter::new(word)
+            return TicksPerQuarter::new(word)
                 .map(Self::Metrical)
-                .ok_or(SmfParseError::ZeroTicksPerBeat);
+                .ok_or(ParseError::ZeroTicksPerBeat);
         }
-        let fps = SmfFrameRate::new(high).ok_or(SmfParseError::InvalidFrameRate)?;
-        let ticks_per_frame = SmfTicksPerFrame::new(low).ok_or(SmfParseError::ZeroTicksPerFrame)?;
+        let fps = FrameRate::new(high).ok_or(ParseError::InvalidFrameRate)?;
+        let ticks_per_frame = TicksPerFrame::new(low).ok_or(ParseError::ZeroTicksPerFrame)?;
         Ok(Self::Smpte {
             fps,
             ticks_per_frame,
@@ -257,8 +255,8 @@ impl SmfDivision {
 
 /// What an SMF holds, read or authored: the header's format and division and the tracks.
 pub(crate) struct SmfParts {
-    pub(crate) format: SmfFormat,
-    pub(crate) division: SmfDivision,
+    pub(crate) format: Format,
+    pub(crate) division: Division,
     pub(crate) tracks: Vec<Track>,
     /// Each track's Sequence Number and SMPTE Offset.
     pub(crate) openings: Vec<Opening>,

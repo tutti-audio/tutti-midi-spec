@@ -1,14 +1,14 @@
 use super::*;
 use tutti_ump::flex;
 
-fn tempo_event(micros: u32) -> SmfEvent {
+fn tempo_event(micros: u32) -> Event {
     meta(Meta::Tempo {
         micros_per_quarter: MicrosPerQuarter::new(micros).unwrap(),
         extra: Box::default(),
     })
 }
 
-fn signature_meta(numerator: u8, power: u8) -> SmfEvent {
+fn signature_meta(numerator: u8, power: u8) -> Event {
     meta(Meta::TimeSignature {
         numerator,
         denominator_power: power,
@@ -18,7 +18,7 @@ fn signature_meta(numerator: u8, power: u8) -> SmfEvent {
     })
 }
 
-fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
+fn at_ticks(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<u64> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
@@ -71,7 +71,7 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
 #[test]
 fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
     let smf = crate::common::format0(
-        SmfDivision::per_quarter(100),
+        smf::Division::per_quarter(100),
         track(vec![(30, tempo_event(400_000)), (60, note(0, 60))]),
     )
     .unwrap();
@@ -86,7 +86,7 @@ fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
 #[test]
 fn a_tempo_does_not_move_past_the_end_of_the_clip() {
     let smf = crate::common::format0(
-        SmfDivision::per_quarter(96),
+        smf::Division::per_quarter(96),
         Track::new()
             .push(Tick::new(90), tempo_event(400_000))
             .unwrap(),
@@ -145,11 +145,11 @@ fn events_on_their_grids_are_not_moved() {
     assert_eq!(at_ticks(&done.clip, is_tempo), [0, 960, 3360]);
 }
 
-fn smf_at(tpq: u16, events: Vec<(u64, SmfEvent)>) -> StandardMidiFile {
-    crate::common::format0(SmfDivision::per_quarter(tpq), track(events)).unwrap()
+fn smf_at(tpq: u16, events: Vec<(u64, Event)>) -> Smf {
+    crate::common::format0(smf::Division::per_quarter(tpq), track(events)).unwrap()
 }
 
-fn flex_events(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
+fn flex_events(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
@@ -365,7 +365,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
 /// The Lyric Data texts of a clip, one string a message: M2-104 section
 /// 7.5.10 puts a syllable in one message, so the short ones here are one
 /// Complete packet each.
-fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
+fn lyrics_of(file: &Clip) -> Vec<(u64, String)> {
     events_of(file)
         .iter()
         .filter_map(|(tick, e)| match message(e) {

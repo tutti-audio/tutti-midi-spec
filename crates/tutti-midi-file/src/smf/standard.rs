@@ -1,11 +1,12 @@
 #[cfg(doc)]
-use super::SmfEvent;
+use super::Event;
 use super::{
-    Layout, Lead, Opening, ReadRepair, Sequence, Shared, SmfFormat, SmpteOffset, Timebase, Timing,
+    Format, Layout, Lead, Opening, ReadRepair, Sequence, Shared, SmpteOffset, Timebase, Timing,
     Timings, Track, check_run, check_smf, leads, specify_tempo_and_meter,
 };
-use crate::smf::{Measured, SmfDivision, SmfParts, Source};
-use crate::{SmfReadError, TracksError, smf};
+use crate::smf;
+use crate::smf::{BuildError, ReadError};
+use crate::smf::{Division, Measured, SmfParts, Source};
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
@@ -23,33 +24,34 @@ use tutti_tempo::TempoMap;
 /// the second, and a question about one timeline is asked only of a file that
 /// has one.
 ///
-/// A file in SMPTE time ([`SmfDivision::Smpte`]) counts its ticks in fractions
+/// A file in SMPTE time ([`Division::Smpte`]) counts its ticks in fractions
 /// of a second and has no beat grid: a [`Sequence`]'s division says which a
 /// file is, and only a metrical one has a tempo map of its own and a clip; an
 /// SMPTE file's seconds are placed on beats over a tempo map the caller gives
 /// ([`Sequence::timelines`]).
 ///
 /// ```
-/// use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
+/// use tutti_midi_file::Tick;
+/// use tutti_midi_file::smf::{LeadTrack, Layout, Meta, Division, Smf, Timebase, Track};
 /// use tutti_units::{Bpm, Seconds};
 /// use tutti_midi1::{MidiChannel, U7};
-/// use tutti_midi1::channel_voice::NoteNumber;
+///use tutti_midi1::channel_voice::NoteNumber;
 ///
 /// let track = Track::new()
 ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
 ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-/// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
+///let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 ///
-/// let again = StandardMidiFile::from_bytes(&file.to_bytes())?;
+/// let again = Smf::from_bytes(&file.to_bytes())?;
 /// assert_eq!(again, file);
 /// let Timebase::Shared(shared) = again.timebase() else { panic!("one timeline") };
 /// assert_eq!(shared.sequence().seconds_at(Tick::new(480)), Seconds::new(0.5));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
-pub struct StandardMidiFile {
-    pub(super) format: SmfFormat,
-    pub(super) division: SmfDivision,
+pub struct Smf {
+    pub(super) format: Format,
+    pub(super) division: Division,
     pub(super) tracks: Vec<Track>,
     /// The Sequence Number and SMPTE Offset of each track, in track order.
     pub(super) openings: Vec<Opening>,
@@ -66,7 +68,7 @@ pub struct StandardMidiFile {
 /// Two files are equal when their format, division and tracks are; the tempo
 /// maps are derived from the tracks and the report of a read is not part of
 /// the file.
-impl PartialEq for StandardMidiFile {
+impl PartialEq for Smf {
     fn eq(&self, other: &Self) -> bool {
         self.format == other.format
             && self.division == other.division
@@ -76,15 +78,15 @@ impl PartialEq for StandardMidiFile {
     }
 }
 
-impl Eq for StandardMidiFile {}
+impl Eq for Smf {}
 
-impl StandardMidiFile {
+impl Smf {
     /// A Standard MIDI File of `division` over the tracks of `layout`, whose
     /// variant is the format.
     ///
     /// # Errors
     ///
-    /// [`TracksError`] if a format 2 file has no pattern, two
+    /// [`BuildError`] if a format 2 file has no pattern, two
     /// events are further apart than the wire's 28-bit delta, an event or the file is
     /// larger than the format's length fields hold (the error names which and
     /// where), the tempo events do not make a [`TempoMap`], or the events break
@@ -106,14 +108,14 @@ impl StandardMidiFile {
     /// cannot be authored; a read treats it as format 2, each track its own
     /// pattern, as SMF 1.0 section 2.1 lets a reader.
     #[must_use = "an Err means no file was built"]
-    pub fn new(division: SmfDivision, layout: Layout) -> Result<Self, TracksError> {
+    pub fn new(division: Division, layout: Layout) -> Result<Self, BuildError> {
         Self::build(layout.into_parts(division))
     }
 
     /// The file of `tracks`, held to the format's rules. A file `source`d from
     /// authoring is held to the rules a writer keeps ([`check_smf`]) too: a read
     /// keeps a file that breaks them, and lists what it repaired.
-    fn build(parts: SmfParts) -> Result<Self, TracksError> {
+    fn build(parts: SmfParts) -> Result<Self, BuildError> {
         let SmfParts {
             format,
             division,
@@ -123,10 +125,10 @@ impl StandardMidiFile {
             source,
         } = parts;
         if tracks.is_empty() {
-            return Err(TracksError::NoTracks);
+            return Err(BuildError::NoTracks);
         }
         if tracks.len() > usize::from(u16::MAX) {
-            return Err(TracksError::TooManyTracks {
+            return Err(BuildError::TooManyTracks {
                 tracks: tracks.len(),
             });
         }
@@ -171,11 +173,11 @@ impl StandardMidiFile {
     ///
     /// # Errors
     ///
-    /// - [`SmfReadError::Parse`] for a malformed or cut-off SMF, a zero
+    /// - [`ReadError::Parse`] for a malformed or cut-off SMF, a zero
     ///   division included, with the track and byte offset it was found at.
-    /// - [`SmfReadError::Tracks`] if the tempo events do not make a
+    /// - [`ReadError::Tracks`] if the tempo events do not make a
     ///   [`TempoMap`].
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, SmfReadError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReadError> {
         Ok(Self::build(smf::read(bytes)?)?)
     }
 
@@ -189,9 +191,9 @@ impl StandardMidiFile {
     /// replaces one.
     ///
     /// ```
-    /// # use tutti_midi_file::{LeadTrack, Layout, SmfDivision, StandardMidiFile, Track};
-    /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(Track::new())))?;
-    /// assert_eq!(StandardMidiFile::from_bytes(&file.to_bytes())?, file);
+    /// # use tutti_midi_file::smf::{LeadTrack, Layout, Division, Smf, Track};
+    /// let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(Track::new())))?;
+    /// assert_eq!(Smf::from_bytes(&file.to_bytes())?, file);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -207,13 +209,13 @@ impl StandardMidiFile {
 
     /// The SMF format word.
     #[must_use]
-    pub fn format(&self) -> SmfFormat {
+    pub fn format(&self) -> Format {
         self.format
     }
 
     /// The division word.
     #[must_use]
-    pub fn division(&self) -> SmfDivision {
+    pub fn division(&self) -> Division {
         self.division
     }
 
@@ -222,7 +224,7 @@ impl StandardMidiFile {
     #[must_use]
     pub fn timebase(&self) -> Timebase<'_> {
         fn sequence<'a>(
-            file: &'a StandardMidiFile,
+            file: &'a Smf,
             tracks: &'a [Track],
             timing: &'a Timing,
             index: usize,

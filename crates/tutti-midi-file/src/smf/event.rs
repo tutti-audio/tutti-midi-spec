@@ -5,7 +5,7 @@ use super::Meta;
 #[cfg(doc)]
 use super::ReadRepair;
 #[cfg(doc)]
-use crate::TracksError;
+use crate::smf::BuildError;
 
 /// An SMF `F0` System Exclusive event (SMF 1.0 section 3: a message always
 /// ends with `F7`, so the reader knows it has read all of it; a divided
@@ -13,15 +13,15 @@ use crate::TracksError;
 ///
 /// A whole message is [`Complete`](Self::Complete), whose `F7` the writer
 /// adds. A divided one is a [`Start`](Self::Start) and then `F7`
-/// [`Escape`](SmfEvent::Escape) events, the last ending in `F7`, with no
-/// channel message or other `F0` event between ([`TracksError::SysExInterrupted`],
-/// [`TracksError::SysExNotEnded`]).
+/// [`Escape`](Event::Escape) events, the last ending in `F7`, with no
+/// channel message or other `F0` event between ([`BuildError::SysExInterrupted`],
+/// [`BuildError::SysExNotEnded`]).
 ///
 /// The payload is 7-bit: `F0` and `F7` are not part of it, and a byte of 128 or
 /// more is a status byte, so none can be built ([`complete`](Self::complete),
 /// [`start`](Self::start)). A packet that ends in `F7` is a whole message on the
 /// wire, so a `Start` never does. A file whose `F0` event holds an 8-bit byte
-/// is read as an [`Escape`](SmfEvent::Escape) of the bytes it transmits
+/// is read as an [`Escape`](Event::Escape) of the bytes it transmits
 /// ([`ReadRepair::SysExEscaped`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -64,7 +64,7 @@ pub(crate) fn seven_bit(bytes: &[u8]) -> Option<Box<[U7]>> {
 /// packet is not writable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum SmfEvent {
+pub enum Event {
     /// A MIDI 1.0 channel voice message on `channel`.
     Channel {
         /// The channel the status byte names.
@@ -84,7 +84,7 @@ pub enum SmfEvent {
     Meta(Meta),
 }
 
-impl From<Meta> for SmfEvent {
+impl From<Meta> for Event {
     fn from(meta: Meta) -> Self {
         Self::Meta(meta)
     }

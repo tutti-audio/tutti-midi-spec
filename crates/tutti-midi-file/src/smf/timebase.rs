@@ -1,10 +1,10 @@
 #[cfg(doc)]
-use super::StandardMidiFile;
+use super::Smf;
 use super::{Sequence, Shared};
 #[cfg(doc)]
-use crate::SmfDivision;
+use crate::smf::Division;
 
-/// A file's time ([`StandardMidiFile::timebase`]): whether its tracks share
+/// A file's time ([`Smf::timebase`]): whether its tracks share
 /// one timeline. What a tick counts is the [`Sequence::clock`].
 #[derive(Clone, Debug)]
 pub enum Timebase<'a> {

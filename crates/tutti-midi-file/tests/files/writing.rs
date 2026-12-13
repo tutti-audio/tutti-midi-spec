@@ -1,12 +1,13 @@
 //! Writing a file: the bytes are the whole file, in one piece; an opened file
 //! and a reader are the app's own.
 
-use tutti_midi_file::{MidiFile, SmfDivision, StandardMidiFile};
+use tutti_midi_file::MidiFile;
+use tutti_midi_file::smf::{Division, Smf};
 
 use crate::common::{encoded, read_bytes, track};
 
-fn file(tpq: u16) -> StandardMidiFile {
-    crate::common::format0(SmfDivision::per_quarter(tpq), track(vec![])).unwrap()
+fn file(tpq: u16) -> Smf {
+    crate::common::format0(Division::per_quarter(tpq), track(vec![])).unwrap()
 }
 
 /// The bytes of a file read to the file, whichever type reads them.
@@ -18,7 +19,7 @@ fn the_bytes_of_a_file_read_back_as_the_file() {
     assert_eq!(read_bytes(bytes.clone()).unwrap(), f);
     assert_eq!(
         MidiFile::from_bytes(&bytes).unwrap(),
-        MidiFile::Standard(f.clone())
+        MidiFile::Smf(f.clone())
     );
     assert_eq!(MidiFile::from(f.clone()).to_bytes(), bytes);
 }

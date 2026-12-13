@@ -1,4 +1,4 @@
-//! The parts of a [`Meta`](crate::Meta) that are not a plain field: the wire's
+//! The parts of a [`Meta`](crate::smf::Meta) that are not a plain field: the wire's
 //! 24-bit tempo, the SMPTE Offset, the type byte of an untyped meta event, and a
 //! meta event the reader could not type.
 
@@ -6,8 +6,8 @@ use tutti_midi1::U7;
 use tutti_music::SmpteTimecode;
 use tutti_universal_sysex::{MtcLabels, MtcRate, MtcTimeCode};
 
-use crate::TextKind;
 use crate::smf::MetaType;
+use crate::smf::TextKind;
 use tutti_units::{Bpm, Seconds, Unit};
 
 /// Microseconds per quarter note as a Set Tempo holds it: 24 bits,
@@ -120,8 +120,8 @@ const fn is_typed(kind: u8) -> bool {
     TextKind::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
-/// The type byte of a [`Meta::Other`](crate::Meta::Other): any of `0..=127`
-/// that [`Meta`](crate::Meta) has no variant for. A typed kind (`00` to `09`,
+/// The type byte of a [`Meta::Other`](crate::smf::Meta::Other): any of `0..=127`
+/// that [`Meta`](crate::smf::Meta) has no variant for. A typed kind (`00` to `09`,
 /// `20`, `2F`, `51`, `54`, `58`, `59`, `7F`) is refused, so an `Other` is
 /// never read back as the variant of its kind, and a type byte has no top
 /// bit (SMF 1.0 section 3.3).

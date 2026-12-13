@@ -4,11 +4,11 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Metrical;
-use super::{Meta, SmfEvent};
+use super::{Event, Meta};
 
 /// A Time Signature that no [`TimeSignature`] holds
 /// ([`Metrical::refused_time_signatures`],
-/// [`ClipFile::refused_time_signatures`](crate::ClipFile::refused_time_signatures)):
+/// [`crate::clip::Clip::refused_time_signatures`]):
 /// a numerator of 0, a denominator power of two past 32 bits, or a Clip File's
 /// Flex Data Set Time Signature with a denominator field of 0, which M2-104
 /// section 7.5.4 reads as non-standard (an SMF's power 0 is a whole note and is
@@ -60,10 +60,10 @@ impl Stated {
 
 /// The time signatures `events` state, with the beats they land on.
 pub(crate) fn stated_of<'a>(
-    events: impl Iterator<Item = (Beat, &'a SmfEvent)>,
+    events: impl Iterator<Item = (Beat, &'a Event)>,
 ) -> impl Iterator<Item = (Beat, Stated)> {
     events.filter_map(|(beat, event)| match event {
-        SmfEvent::Meta(Meta::TimeSignature {
+        Event::Meta(Meta::TimeSignature {
             numerator,
             denominator_power,
             ..

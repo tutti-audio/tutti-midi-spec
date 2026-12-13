@@ -114,7 +114,7 @@ impl<E> Ordered<E> {
 }
 
 /// An event pushed before the last one of a track, a header or a sequence
-/// ([`Track::push`](crate::Track::push), [`ClipSequence::push`](crate::ClipSequence::push)):
+/// ([`Track::push`](crate::smf::Track::push), [`crate::clip::Sequence::push`]):
 /// events do not go back in time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("an event at tick {} follows one at tick {}", at.get(), last.get())]

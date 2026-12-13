@@ -1,12 +1,14 @@
 use super::*;
-use crate::{ClipFile, ClipHeader, ClipSequence, MidiFile, StandardMidiFile};
+use crate::MidiFile;
+use crate::clip::{Clip, ConfigurationHeader};
+use crate::smf::Smf;
 use tutti_ump::utility;
 
-fn empty_clip() -> ClipFile {
-    ClipFile::new(
+fn empty_clip() -> Clip {
+    Clip::new(
         utility::TicksPerQuarterNote::new(96).unwrap(),
-        ClipHeader::new(),
-        ClipSequence::new(),
+        ConfigurationHeader::new(),
+        crate::clip::Sequence::new(),
     )
     .unwrap()
 }
@@ -14,21 +16,15 @@ fn empty_clip() -> ClipFile {
 #[test]
 fn detect_tells_the_two_midi_formats_apart() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(
-        MidiFileKind::from_bytes(&clip),
-        Some(MidiFileKind::ClipFile)
-    );
+    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::Clip));
 
-    let smf = StandardMidiFile::new(
-        crate::SmfDivision::per_quarter(480),
-        crate::Layout::Format0(crate::LeadTrack::new(crate::Track::default())),
+    let smf = Smf::new(
+        crate::smf::Division::per_quarter(480),
+        crate::smf::Layout::Format0(crate::smf::LeadTrack::new(crate::smf::Track::default())),
     )
     .unwrap()
     .to_bytes();
-    assert_eq!(
-        MidiFileKind::from_bytes(&smf),
-        Some(MidiFileKind::StandardMidiFile)
-    );
+    assert_eq!(MidiFileKind::from_bytes(&smf), Some(MidiFileKind::Smf));
 
     assert_eq!(MidiFileKind::from_bytes(b"not midi at all"), None);
     // Too short to carry either magic — not a format, not a panic.
@@ -42,10 +38,7 @@ fn detect_tells_the_two_midi_formats_apart() {
 #[test]
 fn from_bytes_reads_the_magic_not_the_extension() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(
-        MidiFileKind::from_bytes(&clip),
-        Some(MidiFileKind::ClipFile)
-    );
+    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::Clip));
     assert_eq!(
         MidiFile::from_bytes(&clip).unwrap(),
         MidiFile::Clip(empty_clip())
@@ -53,7 +46,7 @@ fn from_bytes_reads_the_magic_not_the_extension() {
     assert_eq!(MidiFileKind::from_bytes(b"just some bytes"), None);
     assert_eq!(
         MidiFile::from_bytes(&clip).unwrap().kind(),
-        MidiFileKind::ClipFile
+        MidiFileKind::Clip
     );
 }
 

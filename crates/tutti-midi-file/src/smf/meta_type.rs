@@ -3,10 +3,10 @@
 use tutti_midi_derive::WireEnum;
 
 /// The type byte of a meta event the model types, bar the text events
-/// ([`TextKind`](crate::TextKind)): the discriminants are the bytes.
+/// ([`TextKind`](crate::smf::TextKind)): the discriminants are the bytes.
 ///
-/// The reader dispatches on it, the writer and [`Lead`](crate::Lead) write it
-/// back, and [`OtherMetaKind`](crate::OtherMetaKind) refuses it.
+/// The reader dispatches on it, the writer and [`Lead`](crate::smf::Lead) write it
+/// back, and [`OtherMetaKind`](crate::smf::OtherMetaKind) refuses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub(crate) enum MetaType {
     /// `00`: Sequence Number.

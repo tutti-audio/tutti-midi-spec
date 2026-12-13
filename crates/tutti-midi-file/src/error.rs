@@ -3,8 +3,6 @@
 
 use thiserror::Error;
 
-use crate::{ClipReadError, SmfReadError};
-
 /// Why a MIDI file of a kind the caller did not know could not be read
 /// ([`MidiFile::from_bytes`](crate::MidiFile::from_bytes)).
 ///
@@ -21,11 +19,11 @@ pub enum ReadError {
 
     /// The bytes are a Standard MIDI File that does not read.
     #[error(transparent)]
-    Smf(#[from] SmfReadError),
+    Smf(#[from] crate::smf::ReadError),
 
     /// The bytes are a Clip File that does not read.
     #[error(transparent)]
-    Clip(#[from] ClipReadError),
+    Clip(#[from] crate::clip::ReadError),
 }
 
 /// A count or length the writer cannot hold: past the format's fields (SMF 1.0

@@ -1,15 +1,16 @@
-//! What building or reading a Clip File refused: [`ClipReadError`],
-//! [`ClipBuildError`], [`ClipPart`] and [`ClipRefusalError`].
+//! What building or reading a Clip File refused: [`ReadError`],
+//! [`BuildError`], [`Part`] and [`RefusalError`].
 
 use thiserror::Error;
 
-use crate::{ClipFileError, Tick, TooLargeError};
+use crate::clip::ParseError;
+use crate::{Tick, TooLargeError};
 
 /// Why a Clip File could not be read
-/// ([`ClipFile::from_bytes`](crate::ClipFile::from_bytes)).
+/// ([`Clip::from_bytes`](crate::clip::Clip::from_bytes)).
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum ClipReadError {
+pub enum ReadError {
     /// The bytes are not a well-formed Clip File, or are cut off.
     #[error("clip file at word {word}: {cause}")]
     Parse {
@@ -19,20 +20,20 @@ pub enum ClipReadError {
         /// at the word the input had reached.
         word: usize,
         /// The rule broken.
-        cause: ClipFileError,
+        cause: ParseError,
     },
 
     /// The decoded messages are refused as the constructor refuses them: tempo
     /// messages that do not make a tempo map, or a clip past the writer's
     /// bound.
     #[error(transparent)]
-    Build(#[from] ClipBuildError),
+    Build(#[from] BuildError),
 }
 
 /// Which part of a Clip File an error is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ClipPart {
+pub enum Part {
     /// The configuration header (M2-116 section 6), on a clock of its own.
     Header,
     /// The Sequence Data (section 7).
@@ -40,23 +41,23 @@ pub enum ClipPart {
 }
 
 /// Why the header and sequence cannot make a Clip File
-/// ([`ClipFile::new`](crate::ClipFile::new), and a read): each variant is one
+/// ([`Clip::new`](crate::clip::Clip::new), and a read): each variant is one
 /// rule of M2-116, with where it was broken.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ClipBuildError {
+pub enum BuildError {
     /// The messages break a rule of the format that a read enforces as well. The
-    /// [`ClipFileError`] is one of the header's rules (M2-116 sections 6 to
-    /// 6.2): [`DuplicateHeaderTempo`](ClipFileError::DuplicateHeaderTempo),
-    /// [`MisplacedHeaderTempo`](ClipFileError::MisplacedHeaderTempo),
-    /// [`DuplicateHeaderTimeSignature`](ClipFileError::DuplicateHeaderTimeSignature),
-    /// [`MisplacedHeaderTimeSignature`](ClipFileError::MisplacedHeaderTimeSignature)
-    /// or [`ProfileOn`](ClipFileError::ProfileOn); or
-    /// [`PropertyExchange`](ClipFileError::PropertyExchange), a MIDI-CI Property
+    /// [`ParseError`] is one of the header's rules (M2-116 sections 6 to
+    /// 6.2): [`DuplicateHeaderTempo`](ParseError::DuplicateHeaderTempo),
+    /// [`MisplacedHeaderTempo`](ParseError::MisplacedHeaderTempo),
+    /// [`DuplicateHeaderTimeSignature`](ParseError::DuplicateHeaderTimeSignature),
+    /// [`MisplacedHeaderTimeSignature`](ParseError::MisplacedHeaderTimeSignature)
+    /// or [`ProfileOn`](ParseError::ProfileOn); or
+    /// [`PropertyExchange`](ParseError::PropertyExchange), a MIDI-CI Property
     /// Exchange message in the header or the sequence (sections 6.4 and 7.2). A
     /// build raises no other variant: the rest are rules of the byte stream.
     #[error("the clip is not well formed")]
-    Format(#[from] ClipFileError),
+    Format(#[from] ParseError),
     /// A Flex Data message (a text of several packets) is interrupted by
     /// another message, or has no End: a message between its Start and End is
     /// only a Continue of it or a System Real Time message (M2-104 section
@@ -64,7 +65,7 @@ pub enum ClipBuildError {
     #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", at.get())]
     TextInterrupted {
         /// The part it is in.
-        part: ClipPart,
+        part: Part,
         /// The tick of the message that interrupts it, or of the last message
         /// of the part if it is never ended.
         at: Tick,
@@ -73,9 +74,9 @@ pub enum ClipBuildError {
     #[error("{part:?}: {refusal}")]
     Refused {
         /// The part it is in.
-        part: ClipPart,
+        part: Part,
         /// Which rule it broke.
-        refusal: ClipRefusalError,
+        refusal: RefusalError,
     },
     /// A gap needs more NOOP restarts than the writer holds. The writer's
     /// bound on what it allocates is not M2-116's: the format holds any gap
@@ -90,10 +91,10 @@ pub enum ClipBuildError {
     Tempo(#[from] tutti_tempo::TempoError),
 }
 
-/// Why a Clip File cannot hold a message ([`ClipBuildError::Refused`]).
+/// Why a Clip File cannot hold a message ([`BuildError::Refused`]).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ClipRefusalError {
+pub enum RefusalError {
     /// A Utility message is the Clip File's own structure.
     #[error("a Utility message is the Clip File's own structure")]
     Utility,

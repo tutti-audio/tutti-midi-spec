@@ -1,26 +1,29 @@
 //! [`MidiFile`]: a file whose kind the caller does not know, read from its
 //! bytes.
 
-use crate::{ClipFile, MidiFileKind, ReadError, StandardMidiFile};
+use crate::clip::Clip;
+use crate::smf::Smf;
+use crate::{MidiFileKind, ReadError};
 
-/// A MIDI file of the kind its bytes say: a [`StandardMidiFile`] or a
-/// [`ClipFile`].
+/// A MIDI file of the kind its bytes say: a [`Smf`] or a
+/// [`Clip`].
 ///
 /// `.mid` is worn by both kinds alike, so the kind is decided by the leading
 /// bytes ([`MidiFileKind::from_bytes`]), never by the name. This is the one place
 /// that does not know the kind; the app matches it and holds the kind's own
 /// type from there. A caller who knows the kind reads it as that type
-/// ([`StandardMidiFile::from_bytes`], [`ClipFile::from_bytes`]).
+/// ([`Smf::from_bytes`], [`Clip::from_bytes`]).
 ///
 /// ```
-/// use tutti_midi_file::{Layout, LeadTrack, MidiFile, SmfDivision, StandardMidiFile, Track};
+/// use tutti_midi_file::MidiFile;
+///use tutti_midi_file::smf::{Layout, LeadTrack, Division, Smf, Track};
 ///
-/// let file = StandardMidiFile::new(
-///     SmfDivision::per_quarter(480),
+/// let file = Smf::new(
+///     Division::per_quarter(480),
 ///     Layout::Format0(LeadTrack::new(Track::new())),
 /// )?;
 /// match MidiFile::from_bytes(&file.to_bytes())? {
-///     MidiFile::Standard(read) => assert_eq!(read, file),
+///     MidiFile::Smf(read) => assert_eq!(read, file),
 ///     MidiFile::Clip(_) => unreachable!("the bytes begin with MThd"),
 /// }
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -31,19 +34,19 @@ use crate::{ClipFile, MidiFileKind, ReadError, StandardMidiFile};
 #[derive(Clone, Debug, PartialEq)]
 pub enum MidiFile {
     /// A Standard MIDI File, whose bytes begin with the header chunk id.
-    Standard(StandardMidiFile),
+    Smf(Smf),
     /// A MIDI 2.0 Clip File, whose bytes begin with `SMF2CLIP`.
-    Clip(ClipFile),
+    Clip(Clip),
 }
 
-impl From<StandardMidiFile> for MidiFile {
-    fn from(file: StandardMidiFile) -> Self {
-        Self::Standard(file)
+impl From<Smf> for MidiFile {
+    fn from(file: Smf) -> Self {
+        Self::Smf(file)
     }
 }
 
-impl From<ClipFile> for MidiFile {
-    fn from(file: ClipFile) -> Self {
+impl From<Clip> for MidiFile {
+    fn from(file: Clip) -> Self {
         Self::Clip(file)
     }
 }
@@ -65,15 +68,15 @@ impl MidiFile {
     /// - [`ReadError::UnknownFormat`] when the magic matches neither kind (no
     ///   decoder ran).
     /// - [`ReadError::Smf`] for a Standard MIDI File that does not read, the
-    ///   [`SmfReadError`](crate::SmfReadError) naming why.
+    ///   [`crate::smf::ReadError`] naming why.
     /// - [`ReadError::Clip`] for a Clip File that does not read, the
-    ///   [`ClipReadError`](crate::ClipReadError) naming why.
+    ///   [`crate::clip::ReadError`] naming why.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReadError> {
         match MidiFileKind::from_bytes(bytes) {
-            Some(MidiFileKind::StandardMidiFile) => StandardMidiFile::from_bytes(bytes)
-                .map(Self::Standard)
+            Some(MidiFileKind::Smf) => Smf::from_bytes(bytes)
+                .map(Self::Smf)
                 .map_err(ReadError::Smf),
-            Some(MidiFileKind::ClipFile) => ClipFile::from_bytes(bytes)
+            Some(MidiFileKind::Clip) => Clip::from_bytes(bytes)
                 .map(Self::Clip)
                 .map_err(ReadError::Clip),
             None => Err(ReadError::UnknownFormat),
@@ -84,7 +87,7 @@ impl MidiFile {
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
-            Self::Standard(file) => file.to_bytes(),
+            Self::Smf(file) => file.to_bytes(),
             Self::Clip(file) => file.to_bytes(),
         }
     }
@@ -93,8 +96,8 @@ impl MidiFile {
     #[must_use]
     pub fn kind(&self) -> MidiFileKind {
         match self {
-            Self::Standard(_) => MidiFileKind::StandardMidiFile,
-            Self::Clip(_) => MidiFileKind::ClipFile,
+            Self::Smf(_) => MidiFileKind::Smf,
+            Self::Clip(_) => MidiFileKind::Clip,
         }
     }
 }

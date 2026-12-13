@@ -10,7 +10,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
             data: vec![1, 2].into(),
         })
     };
-    let escape = SmfEvent::Escape(vec![0xF3, 1].into());
+    let escape = Event::Escape(vec![0xF3, 1].into());
     let offset = SmpteOffset::new(
         SmpteTimecode::zero(SmpteFrameRate::Fps25),
         SmpteFractionalFrames::new(0).unwrap(),
@@ -99,14 +99,14 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // The report holds the event itself.
     assert_eq!(
         converted.dropped[0].part,
-        SmfPart::Lead(Lead::SequenceNumber(1))
+        smf::Part::Lead(Lead::SequenceNumber(1))
     );
     assert_eq!(
         converted.dropped[1].part,
-        SmfPart::Lead(Lead::SmpteOffset(offset))
+        smf::Part::Lead(Lead::SmpteOffset(offset))
     );
-    assert_eq!(converted.dropped[11].part, SmfPart::Event(escape));
-    assert_eq!(converted.dropped[12].part, SmfPart::Event(whole_note));
+    assert_eq!(converted.dropped[11].part, smf::Part::Event(escape));
+    assert_eq!(converted.dropped[12].part, smf::Part::Event(whole_note));
     // The dropped signature was at tick 13, so the clip's only one is the
     // default 4/4 at tick 0 (the file declared none at its start).
     let signatures: Vec<_> = events_of(&converted.clip)
@@ -189,7 +189,7 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 /// event is Unknown Metadata Text.
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
-    let latin1 = SmfEvent::Meta(Meta::Text {
+    let latin1 = Event::Meta(Meta::Text {
         kind: TextKind::Lyric,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
     });
@@ -255,7 +255,7 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
 #[test]
 fn property_exchange_and_empty_text_are_reported() {
     // F0 7E 7F 0D <sub-ID#2> ... F7, the bytes after the F0.
-    let ci = |sub_id2: u8| SmfEvent::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
+    let ci = |sub_id2: u8| Event::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
     let smf = format0(vec![
         (0, ci(0x34)), // Inquiry: Get Property Data
         (1, ci(0x3F)), // Notify
@@ -287,7 +287,7 @@ fn property_exchange_and_empty_text_are_reported() {
 /// The clip written and read back is the same clip.
 #[test]
 fn the_clip_round_trips_through_its_bytes() {
-    let smf = StandardMidiFile::new(
+    let smf = Smf::new(
         SMF_DIVISION,
         Layout::Format1 {
             lead: LeadTrack::new(track(vec![
@@ -302,7 +302,7 @@ fn the_clip_round_trips_through_its_bytes() {
                 (480, note(0, 62)),
                 (
                     960,
-                    SmfEvent::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
+                    Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
                 ),
             ]))
             .copyright("a rather long copyright notice"),

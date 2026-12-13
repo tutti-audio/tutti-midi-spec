@@ -10,10 +10,11 @@ use crate::common::{
 };
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
-use tutti_midi_file::{
-    Layout, Lead, LeadRepair, LeadTrack, Meta, Pattern, ReadRepair, SmfDivision, SmfEvent,
-    SmpteFractionalFrames, SmpteOffset, StandardMidiFile, SysEx, TextKind, Tick, Track,
-    TracksError,
+use tutti_midi_file::Tick;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::{
+    Event, Layout, Lead, LeadRepair, LeadTrack, Meta, Pattern, ReadRepair, Smf,
+    SmpteFractionalFrames, SmpteOffset, SysEx, TextKind, Track,
 };
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
@@ -28,7 +29,7 @@ mod read_changes;
 
 const TPQ: u16 = 480;
 const BEAT: u32 = TPQ as u32;
-const DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 
 fn meta(delta: u32, kind: u8, data: &[u8]) -> RawEvent {
     let mut bytes = vec![0xFF, kind, data.len() as u8];
@@ -36,7 +37,7 @@ fn meta(delta: u32, kind: u8, data: &[u8]) -> RawEvent {
     RawEvent::new(delta, bytes)
 }
 
-fn read(format: u16, tracks: &[Vec<RawEvent>]) -> StandardMidiFile {
+fn read(format: u16, tracks: &[Vec<RawEvent>]) -> Smf {
     read_bytes(build_smf(format, Division::Metrical(TPQ), tracks)).unwrap()
 }
 
@@ -48,7 +49,7 @@ enum Format {
     Two,
 }
 
-fn smf(format: Format, mut tracks: Vec<Track>) -> Result<StandardMidiFile, TracksError> {
+fn smf(format: Format, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
     match format {
         Format::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
         Format::One => crate::common::format1(DIVISION, tracks),
@@ -57,25 +58,25 @@ fn smf(format: Format, mut tracks: Vec<Track>) -> Result<StandardMidiFile, Track
 }
 
 /// A format 0 file whose only track is `lead`.
-fn lead(lead: LeadTrack) -> StandardMidiFile {
-    StandardMidiFile::new(DIVISION, Layout::Format0(lead)).unwrap()
+fn lead(lead: LeadTrack) -> Smf {
+    Smf::new(DIVISION, Layout::Format0(lead)).unwrap()
 }
 
-fn one(events: Vec<(u64, SmfEvent)>) -> Result<StandardMidiFile, TracksError> {
+fn one(events: Vec<(u64, Event)>) -> Result<Smf, smf::BuildError> {
     smf(Format::Zero, vec![track(events)])
 }
 
-fn ev(meta: Meta) -> SmfEvent {
-    SmfEvent::Meta(meta)
+fn ev(meta: Meta) -> Event {
+    Event::Meta(meta)
 }
 
 /// A whole SysEx message and the first packet of a divided one.
-fn complete(data: &[u8]) -> SmfEvent {
-    SmfEvent::SysEx(common::complete(data))
+fn complete(data: &[u8]) -> Event {
+    Event::SysEx(common::complete(data))
 }
 
-fn start(data: &[u8]) -> SmfEvent {
-    SmfEvent::SysEx(common::start(data))
+fn start(data: &[u8]) -> Event {
+    Event::SysEx(common::start(data))
 }
 
 /// What a read changed: a `Lead` event of `track` at `at`, and what was done.
@@ -93,14 +94,14 @@ fn malformed(kind: u8, data: &[u8]) -> (u8, Vec<u8>) {
     (kind, data.to_vec())
 }
 
-fn held(event: &SmfEvent) -> (u8, Vec<u8>) {
-    let SmfEvent::Meta(Meta::Malformed(m)) = event else {
+fn held(event: &Event) -> (u8, Vec<u8>) {
+    let Event::Meta(Meta::Malformed(m)) = event else {
         panic!("a malformed meta event, not {event:?}");
     };
     (m.kind(), m.data().to_vec())
 }
 
-fn tempo(bpm: f64) -> SmfEvent {
+fn tempo(bpm: f64) -> Event {
     ev(Meta::tempo(Bpm::new(bpm).unwrap()).unwrap())
 }
 
@@ -116,7 +117,7 @@ fn played() -> Track {
 
 /// The body of the only track of `file`, from after its MTrk length, without
 /// the default tempo and time signature it is written with.
-fn body(file: &StandardMidiFile) -> Vec<u8> {
+fn body(file: &Smf) -> Vec<u8> {
     without_defaults(&encoded(file)[22..])
 }
 

@@ -3,7 +3,7 @@ use tutti_units::Unit;
 /// The format word of an SMF header (SMF 1.0 section 2.1).
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SmfFormat {
+pub enum Format {
     /// Format 0: one track holding everything.
     SingleTrack,
     /// Format 1: simultaneous tracks of one timeline, the first usually
@@ -21,13 +21,13 @@ pub enum SmfFormat {
 }
 
 /// The format word of an SMF whose format the specification does not
-/// define: `3..=65535`. The words 0, 1 and 2 are [`SmfFormat`]'s named
+/// define: `3..=65535`. The words 0, 1 and 2 are [`Format`]'s named
 /// formats, so one format is never spelled two ways.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 3..=65535", valid = |raw| raw >= 3))]
 pub struct OtherSmfFormat(u16);
 
-impl SmfFormat {
+impl Format {
     /// The format word of the header.
     pub(crate) fn word(self) -> u16 {
         match self {

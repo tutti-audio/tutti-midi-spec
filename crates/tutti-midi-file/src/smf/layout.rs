@@ -1,9 +1,9 @@
 #[cfg(doc)]
-use super::StandardMidiFile;
-use super::{Lead, Opening, SmfFormat, SmpteOffset, Track};
+use super::Smf;
+use super::{Format, Lead, Opening, SmpteOffset, Track};
 #[cfg(doc)]
-use crate::TracksError;
-use crate::smf::{SmfDivision, SmfParts, Source};
+use crate::smf::BuildError;
+use crate::smf::{Division, SmfParts, Source};
 
 /// The first track of a format 0 or 1 file: a [`Track`] and the three metas
 /// SMF 1.0 section 3.3 puts in the first track, the file's Sequence Number,
@@ -101,7 +101,7 @@ impl Pattern {
 
 /// The tracks of an SMF by its format: each format holds the opening metas of
 /// SMF 1.0 section 3.3 where the specification allows them, so none can be
-/// misplaced ([`StandardMidiFile::new`]).
+/// misplaced ([`Smf::new`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Layout {
@@ -109,7 +109,7 @@ pub enum Layout {
     Format0(LeadTrack),
     /// Format 1: simultaneous tracks of one timeline. The lead is the first
     /// track, which carries the file's opening metas and, by this crate's rule
-    /// ([`TracksError::TempoMapNotInFirstTrack`]), the tempo map.
+    /// ([`BuildError::TempoMapNotInFirstTrack`]), the tempo map.
     Format1 {
         /// The first track.
         lead: LeadTrack,
@@ -131,10 +131,10 @@ impl Layout {
     /// The parts of a file of `division` holding these tracks: the format, the
     /// tracks in file order, each one's opening metas, and the notice written
     /// in the first.
-    pub(super) fn into_parts(self, division: SmfDivision) -> SmfParts {
+    pub(super) fn into_parts(self, division: Division) -> SmfParts {
         let (format, tracks, openings, copyright) = match self {
             Self::Format0(lead) => (
-                SmfFormat::SingleTrack,
+                Format::SingleTrack,
                 vec![lead.track],
                 vec![lead.opening],
                 lead.copyright,
@@ -142,7 +142,7 @@ impl Layout {
             Self::Format1 { lead, tracks } => {
                 let openings = vec![Opening::default(); tracks.len()];
                 (
-                    SmfFormat::Parallel,
+                    Format::Parallel,
                     std::iter::once(lead.track).chain(tracks).collect(),
                     std::iter::once(lead.opening).chain(openings).collect(),
                     lead.copyright,
@@ -154,7 +154,7 @@ impl Layout {
             } => {
                 let (tracks, openings) = patterns.into_iter().map(|p| (p.track, p.opening)).unzip();
                 (
-                    SmfFormat::Sequential,
+                    Format::Sequential,
                     tracks,
                     openings,
                     copyright.map(|notice| notice.as_bytes().into()),

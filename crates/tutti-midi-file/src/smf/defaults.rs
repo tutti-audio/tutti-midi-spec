@@ -4,7 +4,7 @@ use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Bpm;
 
-use super::{Meta, ReadRepair, SmfEvent, SmfFormat, Tick, Track};
+use super::{Event, Format, Meta, ReadRepair, Tick, Track};
 
 /// Gives each timeline the Set Tempo and Time Signature SMF 1.0 section 2.2 asks
 /// every file to specify, at tick 0 of the timeline's first track after the
@@ -16,7 +16,7 @@ use super::{Meta, ReadRepair, SmfEvent, SmfFormat, Tick, Track};
 /// Time Signature example's 24 clocks a click and 8 32nd notes to the
 /// quarter), so the file plays as it did. In an SMPTE division they are as
 /// inert as any other tempo. Returns what it added.
-pub(crate) fn specify_tempo_and_meter(format: SmfFormat, tracks: &mut [Track]) -> Vec<ReadRepair> {
+pub(crate) fn specify_tempo_and_meter(format: Format, tracks: &mut [Track]) -> Vec<ReadRepair> {
     let timelines: Vec<std::ops::Range<usize>> = if format.shares_timeline() {
         std::iter::once(0..tracks.len()).collect()
     } else {
@@ -28,7 +28,7 @@ pub(crate) fn specify_tempo_and_meter(format: SmfFormat, tracks: &mut [Track]) -
         let has = |wanted: fn(&Meta) -> bool| {
             tracks[timeline.clone()].iter().any(|track| {
                 track.events().iter().any(|(tick, event)| {
-                    *tick == Tick::new(0) && matches!(event, SmfEvent::Meta(meta) if wanted(meta))
+                    *tick == Tick::new(0) && matches!(event, Event::Meta(meta) if wanted(meta))
                 })
             })
         };
@@ -40,7 +40,7 @@ pub(crate) fn specify_tempo_and_meter(format: SmfFormat, tracks: &mut [Track]) -
         let lead = track
             .events()
             .iter()
-            .take_while(|(tick, e)| *tick == Tick::new(0) && matches!(e, SmfEvent::Meta(_)))
+            .take_while(|(tick, e)| *tick == Tick::new(0) && matches!(e, Event::Meta(_)))
             .count();
         let missing = [
             tempo.then(default_tempo),
@@ -90,7 +90,7 @@ pub(crate) fn tempo_map(
         .iter()
         .flat_map(Track::events)
         .filter_map(|(tick, event)| match event {
-            SmfEvent::Meta(Meta::Tempo {
+            Event::Meta(Meta::Tempo {
                 micros_per_quarter, ..
             }) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
             _ => None,

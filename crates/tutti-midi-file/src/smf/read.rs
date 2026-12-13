@@ -8,7 +8,7 @@
 //!
 //! 1. **Framing** ([`chunk`], [`smf`]): the header chunk, then chunks of
 //!    `type, length, body` until the input ends. A chunk cut off anywhere is
-//!    [`SmfParseError::ChunkCutOff`]; an unknown chunk type is skipped (SMF 1.0 section
+//!    [`ParseError::ChunkCutOff`]; an unknown chunk type is skipped (SMF 1.0 section
 //!    2: a program expects alien chunks and treats them as absent).
 //! 2. **Tracks** ([`track`]): each `MTrk` body into events.
 //!
@@ -35,12 +35,12 @@
 //! # What this reads strictly
 //!
 //! A chunk that runs past the end, fewer tracks than the header declares
-//! ([`SmfParseError::TracksCutOff`]); more tracks than declared, a format 0 file without
+//! ([`ParseError::TracksCutOff`]); more tracks than declared, a format 0 file without
 //! exactly one track, a second header chunk, a data byte with its top bit set,
 //! a running status with none active, a variable-length quantity over four
 //! bytes, an event cut off inside its chunk, a zero division, and an SMPTE
 //! division with a frame rate of none of the four or no resolution
-//! ([`SmfParseError`]). A track with no End of Track ends at its last event, and an End of Track that is
+//! ([`ParseError`]). A track with no End of Track ends at its last event, and an End of Track that is
 //! not the track's last event is refused (SMF 1.0 section 3.3: it is the last
 //! event in the track).
 
@@ -59,19 +59,19 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::wire::parse_exact;
 
 use super::{
-    ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts, Source,
+    Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source,
 };
 use crate::smf::{
-    Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
-    SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
+    Event, Format, Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind,
+    ReadRepair, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
-use crate::smf::{Part, SysexRun, split_extra};
-use crate::{SmfParseError, SmfReadError};
+use crate::smf::{ParseError, ReadError};
+use crate::smf::{RunPart, SysexRun, split_extra};
 
-type Res<T> = std::result::Result<T, ContextError<SmfParseError>>;
+type Res<T> = std::result::Result<T, ContextError<ParseError>>;
 
 /// A parser that always refuses, for `what`.
-fn refuse<'a, T>(what: SmfParseError) -> impl Parser<&'a [u8], T, ContextError<SmfParseError>> {
+fn refuse<'a, T>(what: ParseError) -> impl Parser<&'a [u8], T, ContextError<ParseError>> {
     fail.context(what)
 }
 
@@ -87,14 +87,14 @@ fn vlq(input: &mut &[u8]) -> Res<u32> {
         byte.verify(|b| b & 0x80 == 0),
     )
         .map(|(high, last)| high << 7 | u32::from(last))
-        .context(SmfParseError::VariableLengthQuantity)
+        .context(ParseError::VariableLengthQuantity)
         .parse_next(input)
 }
 
 /// A length (a `u32` or a vlq) and that many bytes.
 fn counted<'a>(
-    length: impl Parser<&'a [u8], u32, ContextError<SmfParseError>>,
-) -> impl Parser<&'a [u8], &'a [u8], ContextError<SmfParseError>> {
+    length: impl Parser<&'a [u8], u32, ContextError<ParseError>>,
+) -> impl Parser<&'a [u8], &'a [u8], ContextError<ParseError>> {
     length_take(length.map(|n| n as usize))
 }
 
@@ -102,16 +102,16 @@ fn counted<'a>(
 
 /// What the header chunk says.
 struct Header {
-    format: SmfFormat,
+    format: Format,
     tracks: u16,
-    division: SmfDivision,
+    division: Division,
 }
 
 /// The division word: ticks per quarter note, or (top bit set) an SMPTE
 /// frame rate and ticks per frame (SMF 1.0 section 2.1).
-fn division(input: &mut &[u8]) -> Res<SmfDivision> {
+fn division(input: &mut &[u8]) -> Res<Division> {
     let word = be_u16.parse_next(input)?;
-    match SmfDivision::from_word(word) {
+    match Division::from_word(word) {
         Ok(division) => Ok(division),
         Err(cause) => refuse(cause).parse_next(input),
     }
@@ -121,7 +121,7 @@ fn division(input: &mut &[u8]) -> Res<SmfDivision> {
 /// first six are ignored (section 2.1: a reader skips what a later revision
 /// adds).
 fn header_body(input: &mut &[u8]) -> Res<Header> {
-    let format = be_u16.map(SmfFormat::from_word).parse_next(input)?;
+    let format = be_u16.map(Format::from_word).parse_next(input)?;
     let tracks = be_u16.parse_next(input)?;
     let division = division.parse_next(input)?;
     Ok(Header {
@@ -134,13 +134,13 @@ fn header_body(input: &mut &[u8]) -> Res<Header> {
 /// The header chunk: `MThd`, a length of at least six, the body.
 fn header(input: &mut &[u8]) -> Res<Header> {
     literal(b"MThd")
-        .context(SmfParseError::MissingHeader)
+        .context(ParseError::MissingHeader)
         .parse_next(input)?;
     let mut body = counted(be_u32)
-        .context(SmfParseError::ChunkCutOff)
+        .context(ParseError::ChunkCutOff)
         .parse_next(input)?;
     header_body
-        .context(SmfParseError::ShortHeader)
+        .context(ParseError::ShortHeader)
         .parse_next(&mut body)
 }
 
@@ -153,18 +153,18 @@ enum Chunk<'a> {
 /// `type, length, body`, framed and not yet read.
 fn chunk<'a>(input: &mut &'a [u8]) -> Res<Chunk<'a>> {
     let (kind, body) = (take(4usize), counted(be_u32))
-        .context(SmfParseError::ChunkCutOff)
+        .context(ParseError::ChunkCutOff)
         .parse_next(input)?;
     match kind {
         b"MTrk" => Ok(Chunk::Track(body)),
-        b"MThd" => refuse(SmfParseError::SecondHeader).parse_next(input),
+        b"MThd" => refuse(ParseError::SecondHeader).parse_next(input),
         _ => Ok(Chunk::Alien),
     }
 }
 
 /// The whole file, framed: the header and the offset and body of each `MTrk`
 /// chunk.
-fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), SmfReadError> {
+fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), ReadError> {
     let mut input = bytes;
     let header = header
         .parse_next(&mut input)
@@ -185,7 +185,7 @@ fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), SmfReadError> {
 
 /// The data bytes of a channel status (how many is `tutti_midi1::channel_voice::ChannelVoice::data_len`'s) as a
 /// channel message. `parse_exact` owns the status bit layout.
-fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfParseError>> {
+fn channel<'a>(status: u8) -> impl Parser<&'a [u8], Event, ContextError<ParseError>> {
     let count = tutti_midi1::channel_voice::ChannelVoice::data_len(status).map_or(0, usize::from);
     take(count)
         .verify_map(move |data: &[u8]| {
@@ -196,12 +196,12 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfPa
             };
             match parse_exact(&bytes)? {
                 Message::ChannelVoice(channel, message) => {
-                    Some(SmfEvent::Channel { channel, message })
+                    Some(Event::Channel { channel, message })
                 }
                 _ => None,
             }
         })
-        .context(SmfParseError::ChannelData)
+        .context(ParseError::ChannelData)
 }
 
 /// What an event of a track is: an event of the model, one of the meta events
@@ -210,7 +210,7 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfPa
 /// the End of Track that ends the track.
 #[derive(Clone)]
 enum Item {
-    Event(SmfEvent),
+    Event(Event),
     Lead(Lead, Box<[u8]>),
     EightBitSysEx(Box<[u8]>),
     EndOfTrack,
@@ -224,7 +224,7 @@ enum Item {
 /// kind defines or has an undefined value, or whose type byte has its top bit
 /// set, is kept as [`Meta::Malformed`]: [`Meta::Other`] holds no typed kind.
 fn meta_of(kind: u8, data: &[u8]) -> Item {
-    let event = |meta| Item::Event(SmfEvent::Meta(meta));
+    let event = |meta| Item::Event(Event::Meta(meta));
     let malformed = || event(Meta::Malformed(MalformedMeta::new(kind, data)));
     if let Some(text_kind) = TextKind::new(kind) {
         return event(Meta::Text {
@@ -331,25 +331,25 @@ fn sysex(data: &[u8]) -> Option<SysEx> {
 /// set; otherwise the running one stands in and the byte is data.
 fn event<'a>(
     running: Running,
-) -> impl Parser<&'a [u8], (u32, Item, Running), ContextError<SmfParseError>> {
+) -> impl Parser<&'a [u8], (u32, Item, Running), ContextError<ParseError>> {
     let status = alt((
         byte.verify(|&b| Running::is_status(b)),
         peek(byte).verify_map(move |data| running.status_of(data)),
     ))
-    .context(SmfParseError::NoRunningStatus);
+    .context(ParseError::NoRunningStatus);
     (vlq, status).flat_map(|(delta, status)| {
-        dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<SmfParseError>>(status);
+        dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<ParseError>>(status);
             META_STATUS => meta.map(|e| (e, Running::CANCELLED)),
             SYSEX_STATUS => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),
-                    |sysex| Item::Event(SmfEvent::SysEx(sysex)),
+                    |sysex| Item::Event(Event::SysEx(sysex)),
                 );
                 (item, Running::CANCELLED)
             }),
-            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), Running::CANCELLED)),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(Event::Escape(d.into())), Running::CANCELLED)),
             0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Running::after_channel(status))),
-            _ => refuse(SmfParseError::SystemStatus),
+            _ => refuse(ParseError::SystemStatus),
         }
         .map(move |(event, status)| (delta, event, status))
     })
@@ -369,7 +369,7 @@ struct Step<'a> {
 /// the faults that refused it.
 struct Failure {
     at: usize,
-    faults: Vec<SmfParseError>,
+    faults: Vec<ParseError>,
 }
 
 fn step<'a>(
@@ -454,26 +454,26 @@ fn settle(track: &mut Leads, lead: Lead, tick: Tick, leading: bool) -> Option<(L
 /// `raw`, in ascending order, are the events that are an `F0` event read as an escape.
 fn close_sysex(
     track: usize,
-    events: &mut [(Tick, SmfEvent)],
+    events: &mut [(Tick, Event)],
     raw: &[usize],
     changes: &mut Vec<ReadRepair>,
 ) {
-    let mut close = |events: &mut [(Tick, SmfEvent)], parts: &[usize]| {
+    let mut close = |events: &mut [(Tick, Event)], parts: &[usize]| {
         let Some(&first) = parts.first() else {
             return;
         };
         let (at, event) = &mut events[first];
-        if let SmfEvent::SysEx(SysEx::Start(data)) = event {
-            *event = SmfEvent::SysEx(SysEx::Complete(std::mem::take(data)));
+        if let Event::SysEx(SysEx::Start(data)) = event {
+            *event = Event::SysEx(SysEx::Complete(std::mem::take(data)));
             changes.push(ReadRepair::SysExClosed { track, at: *at });
         }
     };
     let mut run = SysexRun::new();
     for index in 0..events.len() {
         let part = if raw.binary_search(&index).is_ok() {
-            Part::Raw
+            RunPart::Raw
         } else {
-            Part::of(&events[index].1)
+            RunPart::of(&events[index].1)
         };
         close(events, &run.feed(part, index).interrupted);
     }
@@ -512,7 +512,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
         }
         match item {
             Item::Event(event) => {
-                leading &= tick == Tick::new(0) && matches!(event, SmfEvent::Meta(_));
+                leading &= tick == Tick::new(0) && matches!(event, Event::Meta(_));
                 events.push((tick, event));
             }
             Item::EightBitSysEx(data) => {
@@ -521,7 +521,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
                 let bytes = std::iter::once(SYSEX_STATUS)
                     .chain(data.iter().copied())
                     .collect();
-                events.push((tick, SmfEvent::Escape(bytes)));
+                events.push((tick, Event::Escape(bytes)));
                 changes.push(ReadRepair::SysExEscaped {
                     track: index,
                     at: tick,
@@ -552,7 +552,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
             Item::EndOfTrack => {
                 return Err(Failure {
                     at,
-                    faults: vec![SmfParseError::EndOfTrackNotLast],
+                    faults: vec![ParseError::EndOfTrackNotLast],
                 });
             }
         }
@@ -567,21 +567,18 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
 // ---- the edge --------------------------------------------------------------
 
 /// The faults a parser refused with, innermost first.
-fn faults(e: &ContextError<SmfParseError>) -> Vec<SmfParseError> {
+fn faults(e: &ContextError<ParseError>) -> Vec<ParseError> {
     e.context().copied().collect()
 }
 
 /// The one place winnow's error becomes ours: the error of the refusal
 /// `faults` at byte `offset`. A refusal that names no rule ran out of bytes
 /// inside an event.
-fn refused(track: Option<usize>, offset: usize, faults: &[SmfParseError]) -> SmfReadError {
-    SmfReadError::Parse {
+fn refused(track: Option<usize>, offset: usize, faults: &[ParseError]) -> ReadError {
+    ReadError::Parse {
         track,
         offset,
-        cause: faults
-            .first()
-            .copied()
-            .unwrap_or(SmfParseError::EventCutOff),
+        cause: faults.first().copied().unwrap_or(ParseError::EventCutOff),
     }
 }
 
@@ -589,25 +586,25 @@ fn refused(track: Option<usize>, offset: usize, faults: &[SmfParseError]) -> Smf
 ///
 /// # Errors
 ///
-/// - [`SmfReadError::Parse`] for anything malformed or cut off, with where.
-pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, SmfReadError> {
+/// - [`ReadError::Parse`] for anything malformed or cut off, with where.
+pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (header, chunks) = smf(bytes)?;
     let declared = usize::from(header.tracks);
     // Fewer than declared is a cut file; more, or a format 0 with other
     // than one, disagrees with its own header.
-    let smf_error = |offset, cause| SmfReadError::Parse {
+    let smf_error = |offset, cause| ReadError::Parse {
         track: None,
         offset,
         cause,
     };
     if chunks.len() < declared {
-        return Err(smf_error(bytes.len(), SmfParseError::TracksCutOff));
+        return Err(smf_error(bytes.len(), ParseError::TracksCutOff));
     }
     if chunks.len() > declared {
-        return Err(smf_error(chunks[declared].0, SmfParseError::ExtraTracks));
+        return Err(smf_error(chunks[declared].0, ParseError::ExtraTracks));
     }
-    if header.format == SmfFormat::SingleTrack && declared != 1 {
-        return Err(smf_error(0, SmfParseError::FormatZeroTracks));
+    if header.format == Format::SingleTrack && declared != 1 {
+        return Err(smf_error(0, ParseError::FormatZeroTracks));
     }
     let (mut tracks, mut found, mut repairs) = (Vec::new(), Vec::new(), Vec::new());
     for (index, &(at, body)) in chunks.iter().enumerate() {
@@ -641,7 +638,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, SmfReadError> {
             if header.format.shares_timeline() {
                 outside(leads.number.take().map(Lead::SequenceNumber));
             }
-            if header.format == SmfFormat::Parallel {
+            if header.format == Format::Parallel {
                 outside(leads.smpte_start.take().map(Lead::SmpteOffset));
             }
             outside(leads.copyright.take().map(Lead::Copyright));

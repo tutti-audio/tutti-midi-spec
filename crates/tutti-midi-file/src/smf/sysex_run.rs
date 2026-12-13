@@ -5,13 +5,13 @@
 //! writer's check, the reader's repair and the clip timeline each walk a track's
 //! events by that rule, each with its own record of a part ([`SysexRun`]'s `P`).
 
-use super::SmfEvent;
+use super::Event;
 use super::SysEx;
 use crate::smf::ESCAPE_STATUS;
 
 /// What an event is to a divided message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Part {
+pub(crate) enum RunPart {
     /// An `F0` event that is a whole message.
     Whole,
     /// An `F0` event that is the first packet of a divided message.
@@ -28,17 +28,17 @@ pub(crate) enum Part {
     Meta,
 }
 
-impl Part {
+impl RunPart {
     /// The part `event` is.
-    pub(crate) fn of(event: &SmfEvent) -> Self {
+    pub(crate) fn of(event: &Event) -> Self {
         match event {
-            SmfEvent::SysEx(SysEx::Complete(_)) => Self::Whole,
-            SmfEvent::SysEx(SysEx::Start(_)) => Self::Start,
-            SmfEvent::Escape(data) => Self::Escape {
+            Event::SysEx(SysEx::Complete(_)) => Self::Whole,
+            Event::SysEx(SysEx::Start(_)) => Self::Start,
+            Event::Escape(data) => Self::Escape {
                 ends: data.last() == Some(&ESCAPE_STATUS),
             },
-            SmfEvent::Channel { .. } => Self::Channel,
-            SmfEvent::Meta(_) => Self::Meta,
+            Event::Channel { .. } => Self::Channel,
+            Event::Meta(_) => Self::Meta,
         }
     }
 }
@@ -80,28 +80,28 @@ impl<P> SysexRun<P> {
     }
 
     /// Takes the next event of the track, `part` being its record.
-    pub(crate) fn feed(&mut self, kind: Part, part: P) -> Fed<P> {
+    pub(crate) fn feed(&mut self, kind: RunPart, part: P) -> Fed<P> {
         match kind {
-            Part::Meta => Fed {
+            RunPart::Meta => Fed {
                 interrupted: Vec::new(),
                 then: Then::Outside,
             },
-            Part::Whole | Part::Raw | Part::Channel => Fed {
+            RunPart::Whole | RunPart::Raw | RunPart::Channel => Fed {
                 interrupted: std::mem::take(&mut self.parts),
                 then: Then::Outside,
             },
-            Part::Start => {
+            RunPart::Start => {
                 let interrupted = std::mem::replace(&mut self.parts, vec![part]);
                 Fed {
                     interrupted,
                     then: Then::Continues,
                 }
             }
-            Part::Escape { .. } if self.parts.is_empty() => Fed {
+            RunPart::Escape { .. } if self.parts.is_empty() => Fed {
                 interrupted: Vec::new(),
                 then: Then::Bare,
             },
-            Part::Escape { ends } => {
+            RunPart::Escape { ends } => {
                 self.parts.push(part);
                 let then = if ends {
                     Then::Closed(std::mem::take(&mut self.parts))

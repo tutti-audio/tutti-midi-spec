@@ -5,30 +5,30 @@
 //!
 //! ## Two kinds of file
 //!
-//! A [`StandardMidiFile`] and a [`ClipFile`] hold different things and can do
+//! A [`crate::smf::Smf`] and a [`crate::clip::Clip`] hold different things and can do
 //! different things, so they are two types, each with only what is true of it.
 //! [`MidiFile`] is the one door that does not know the kind: it reads bytes and
 //! answers which kind they were, and the app matches it.
 //!
-//! | | [`StandardMidiFile`] | [`ClipFile`] |
+//! | | [`crate::smf::Smf`] | [`crate::clip::Clip`] |
 //! |---|---|---|
-//! | holds | a format, a division, [`Track`]s, a copyright notice, the repairs a read made | the division (DCTPQ), a [`ClipHeader`], a [`ClipSequence`] |
-//! | an event is | a [`SmfEvent`]: a channel message, a `SysEx` or `Escape` of any length, a [`Meta`] | a packet, as stored |
+//! | holds | a format, a division, [`Track`]s, a copyright notice, the repairs a read made | the division (DCTPQ), a [`crate::clip::ConfigurationHeader`], a [`crate::clip::Sequence`] |
+//! | an event is | a [`crate::smf::Event`]: a channel message, a `SysEx` or `Escape` of any length, a [`Meta`] | a packet, as stored |
 //! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
-//! | built with | [`StandardMidiFile::new`] over a [`Layout`] | [`ClipFile::new`] over a header and a sequence |
-//! | read with | [`StandardMidiFile::from_bytes`] ([`SmfReadError`]) | [`ClipFile::from_bytes`] ([`ClipReadError`]) |
-//! | converts | [`Shared::to_clip`] gives a [`ClipFile`] | |
+//! | built with | [`crate::smf::Smf::new`] over a [`Layout`] | [`crate::clip::Clip::new`] over a header and a sequence |
+//! | read with | [`crate::smf::Smf::from_bytes`] ([`crate::smf::ReadError`]) | [`crate::clip::Clip::from_bytes`] ([`crate::clip::ReadError`]) |
+//! | converts | [`Shared::to_clip`] gives a [`crate::clip::Clip`] | |
 //!
-//! Ticks are integers, so a write is exact. [`StandardMidiFile::timebase`] says
-//! whether its tracks share a timeline, and a [`Sequence`]'s [`events`](Sequence::events) gives the
-//! merged timeline as [`Beat`](tutti_units::Beat)s; [`Sequence::timeline`] and
-//! [`ClipFile::timeline`] give the same as packets for a clip, and
-//! [`Track::notes`] and [`ClipSequence::notes`] pair Note Ons with Note Offs. The
+//! Ticks are integers, so a write is exact. [`crate::smf::Smf::timebase`] says
+//! whether its tracks share a timeline, and a [`crate::smf::Sequence`]'s [`events`](crate::smf::Sequence::events) gives the
+//! merged timeline as [`Beat`](tutti_units::Beat)s; [`crate::smf::Sequence::timeline`] and
+//! [`crate::clip::Clip::timeline`] give the same as packets for a clip, and
+//! [`Track::notes`] and [`crate::clip::Sequence::notes`] pair Note Ons with Note Offs. The
 //! file layer does not translate: a MIDI 1.0 Note On at velocity 0 stays one.
 //!
 //! ## A Standard MIDI File
 //!
-//! - **A [`SmfEvent`]** is a `Channel` message (MIDI 1.0, with no Group), a
+//! - **A [`crate::smf::Event`]** is a `Channel` message (MIDI 1.0, with no Group), a
 //!   `SysEx` or `Escape` of any length, or a `Meta` (text,
 //!   channel prefix, tempo, time and key signature, sequencer-specific, the rest
 //!   as bytes). The four metas that open a track (Sequence Number, Track Name,
@@ -41,19 +41,19 @@
 //!   opening metas, so a track cloned out of a file carries none. The Sequence
 //!   Number, SMPTE Offset and copyright notice are those of the [`LeadTrack`]
 //!   of a format 0 or 1 file or of a format 2 [`Pattern`] and its [`Layout`]
-//!   ([`StandardMidiFile::copyright`], [`StandardMidiFile::sequence_number`],
-//!   [`StandardMidiFile::smpte_offset`]). The writer puts them first at tick 0,
+//!   ([`crate::smf::Smf::copyright`], [`crate::smf::Smf::sequence_number`],
+//!   [`crate::smf::Smf::smpte_offset`]). The writer puts them first at tick 0,
 //!   so a late or misplaced one is unwritable; a whole SysEx message is
-//!   [`SysEx::Complete`], whose `F7` the writer adds. [`StandardMidiFile::new`]
-//!   refuses what no type prevents ([`TracksError`]): a divided SysEx message
+//!   [`SysEx::Complete`], whose `F7` the writer adds. [`crate::smf::Smf::new`]
+//!   refuses what no type prevents ([`crate::smf::BuildError`]): a divided SysEx message
 //!   left open or interrupted, a tempo map outside the first track of a
 //!   format 1 file.
 //!   A read accepts a file that has such an event out of place, makes it
 //!   writable (a late or duplicate one dropped, one at tick 0 but not first
 //!   moved into the field, a SysEx message closed) and lists each change in
-//!   [`StandardMidiFile::repairs`].
+//!   [`crate::smf::Smf::repairs`].
 //!   SMF 1.0 section 2.2 asks every file to specify its tempo and time
-//!   signature, so a file is never without them: [`StandardMidiFile::new`] and a
+//!   signature, so a file is never without them: [`crate::smf::Smf::new`] and a
 //!   read add a Set Tempo and a Time Signature at tick 0 of the first track of a
 //!   format 0 or 1 file (its tracks share one timeline, so one in any track
 //!   counts) or of each format 2 pattern, when it has none, the 120 beats a
@@ -61,13 +61,13 @@
 //!   format 2, each track its own pattern (section 2.1). An SMPTE division gets
 //!   them too, where they are inert. A read lists each one it added
 //!   ([`ReadRepair::DefaultTempo`], [`ReadRepair::DefaultTimeSignature`]).
-//! - **Truncation is an error** ([`SmfParseError::ChunkCutOff`] and its siblings, with the position it was found at), not a shorter file.
-//! - **Format 2** keeps its sequences apart: [`StandardMidiFile::timebase`] gives
-//!   it [`Timebase::Sequences`], whose [`Sequence`]s each have
+//! - **Truncation is an error** ([`crate::smf::ParseError::ChunkCutOff`] and its siblings, with the position it was found at), not a shorter file.
+//! - **Format 2** keeps its sequences apart: [`crate::smf::Smf::timebase`] gives
+//!   it [`Timebase::Sequences`], whose [`crate::smf::Sequence`]s each have
 //!   their own tempo map, and no [`Shared`] timeline, merged across tracks, or clip
 //!   exists for it. So does a format above 2, which
 //!   the specification leaves undefined and a reader may still read as its
-//!   track chunks ([`SmfFormat::Other`]); the format word is written back
+//!   track chunks ([`crate::smf::Format::Other`]); the format word is written back
 //!   as read.
 //! - **Tempo** is [`Metrical::tempo_map`], steps at the tick each Set Tempo
 //!   meta event lands on; 120 BPM until the first if none is at the start.
@@ -75,16 +75,16 @@
 //!   events, so a Set Tempo stays an event of its track and a write gives it back
 //!   exactly. It is the file's data and is applied to nothing.
 //! - **SMPTE time is read.** A division with its top bit set
-//!   ([`SmfDivision::Smpte`]) counts ticks of `fps * ticks per frame` a second,
-//!   29.97 being 30000/1001: [`Smpte::seconds_at`] and [`Sequence::events_in_seconds`]
+//!   ([`crate::smf::Division::Smpte`]) counts ticks of `fps * ticks per frame` a second,
+//!   29.97 being 30000/1001: [`Smpte::seconds_at`] and [`crate::smf::Sequence::events_in_seconds`]
 //!   answer in seconds. It has no beat grid, tempo map or meter of its own
 //!   ([`Clock::Smpte`] holds the rate and ticks per frame only), so
-//!   [`timelines`](Sequence::timelines) takes the tempo map that places its seconds
+//!   [`timelines`](crate::smf::Sequence::timelines) takes the tempo map that places its seconds
 //!   on beats, and it has no clip ([`ToClipError::Smpte`]).
 //!
 //! ## A Clip File
 //!
-//! - **Its packets are as stored.** A [`ClipSequence`] holds `(Tick, Ump)`
+//! - **Its packets are as stored.** A [`crate::clip::Sequence`] holds `(Tick, Ump)`
 //!   pairs. A read leaves out what is no event: its NOOP messages (a write puts
 //!   them back where a long gap needs them), JR Clock and JR Timestamp messages,
 //!   and the Utility messages M2-104 does not define; a packet no definition
@@ -92,22 +92,22 @@
 //!   words.
 //! - **Its structure is checked as M2-116 orders it.** The messages before
 //!   Start of Clip (Set Profile On, the DCTPQ, configuration messages, at most
-//!   one Set Tempo and one Set Time Signature) are the [`ClipHeader`], on a clock
+//!   one Set Tempo and one Set Time Signature) are the [`crate::clip::ConfigurationHeader`], on a clock
 //!   of its own and not on the sequence's timeline; each ordering rule of
-//!   sections 3.2 to 7.3 is one [`ClipFileError`] variant, read with the word it
-//!   was found at ([`ClipReadError::Parse`]). A header Set Tempo is the tempo from
+//!   sections 3.2 to 7.3 is one [`crate::clip::ParseError`] variant, read with the word it
+//!   was found at ([`crate::clip::ReadError::Parse`]). A header Set Tempo is the tempo from
 //!   the sequence's first tick, and a header Set Time Signature the meter from
 //!   beat 0. The header's leading Set Profile On messages are read typed as
 //!   [`ProfileOnRequest`](tutti_midi_ci::ProfileOnRequest)s
-//!   ([`ClipHeader::profiles`]) and written with [`ClipHeader::profile_on`]; one
-//!   that does not read is refused with [`ClipFileError::ProfileOn`].
+//!   ([`crate::clip::ConfigurationHeader::profiles`]) and written with [`crate::clip::ConfigurationHeader::profile_on`]; one
+//!   that does not read is refused with [`crate::clip::ParseError::ProfileOn`].
 //! - **A clip's first bar starts at Start of Clip**, tick 0 of the sequence. A
 //!   pickup bar is a first bar with a Set Time Signature of its own length, and
 //!   the bar after it starts with a new one; [`Shared::to_clip`] keeps both
 //!   on the bar line the pickup's signature makes. The first Set Tempo and Set
 //!   Time Signature at tick 0 are written under the Delta Clockstamp before Start
 //!   of Clip.
-//! - **Tempo and meter** are [`ClipFile::tempo_map`] and [`ClipFile::meter_map`],
+//! - **Tempo and meter** are [`crate::clip::Clip::tempo_map`] and [`crate::clip::Clip::meter_map`],
 //!   derived from the Flex Data messages and, like a Standard MIDI File's, the
 //!   file's data.
 //!
@@ -118,11 +118,11 @@
 //! back in [`Converted::dropped`], never lost silently. A Set Tempo or Time
 //! Signature off the grid a Clip File requires moves to the nearest position and
 //! is listed in [`Converted::moved`]. There is no conversion the other way, and a
-//! [`ClipFile`] has none to a clip: it is one already.
+//! [`crate::clip::Clip`] has none to a clip: it is one already.
 //!
 //! The crate holds no I/O. A file is read from `&[u8]` ([`MidiFile::from_bytes`],
-//! [`StandardMidiFile::from_bytes`], [`ClipFile::from_bytes`]) and written as a
-//! `Vec<u8>` ([`StandardMidiFile::to_bytes`], [`ClipFile::to_bytes`],
+//! [`crate::smf::Smf::from_bytes`], [`crate::clip::Clip::from_bytes`]) and written as a
+//! `Vec<u8>` ([`crate::smf::Smf::to_bytes`], [`crate::clip::Clip::to_bytes`],
 //! [`MidiFile::to_bytes`]), as `u32::from_le_bytes` and `to_le_bytes` do. The app
 //! reads and writes the bytes: `std::fs`, or an atomic replace through a
 //! temporary file beside the target. [`MidiFileKind::from_bytes`] tells the two
@@ -133,10 +133,11 @@
 //! Build a file, take its bytes, read it back; the tempo map answers in seconds:
 //!
 //! ```rust
-//! use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
+//! use tutti_midi_file::Tick;
+//! use tutti_midi_file::smf::{LeadTrack, Layout, Meta, Division, Smf, Timebase, Track};
 //! use tutti_units::{Bpm, Seconds};
 //! use tutti_midi1::{MidiChannel, U7};
-//! use tutti_midi1::channel_voice::NoteNumber;
+//!use tutti_midi1::channel_voice::NoteNumber;
 //!
 //! // 120 BPM, then 60 from beat 4, at 480 ticks per quarter.
 //! let four_quarters = Tick::new(4 * 480);
@@ -144,9 +145,9 @@
 //!     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
 //!     .note(Tick::new(0), Tick::new(1_440), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
 //!     .meta(four_quarters, Meta::tempo(Bpm::new(60.0).unwrap()).unwrap());
-//! let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
+//!let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 //!
-//! let read = StandardMidiFile::from_bytes(&file.to_bytes())?;
+//! let read = Smf::from_bytes(&file.to_bytes())?;
 //! assert_eq!(read, file);
 //! let Timebase::Shared(shared) = read.timebase() else { panic!("one timeline") };
 //! assert_eq!(shared.sequence().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
@@ -155,7 +156,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! A clip plays a file's messages as they are: [`Sequence::timeline`] is a [`SmfTimeline`]
+//! A clip plays a file's messages as they are: [`crate::smf::Sequence::timeline`] is a [`crate::smf::Timeline`]
 //! whose `packets` are `(Beat, Ump)` pairs (channel messages as their packets, SysEx
 //! as SysEx7 packets, a divided SysEx as a Start, Continues and an End each at its
 //! own event's beat, meta events left out: the tempo is [`Metrical::tempo_map`]) and
@@ -174,37 +175,38 @@
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_ci::{ProfileId, ProfileOnRequest, ProfileTarget};
-//! use tutti_midi_file::Track;
+//! use tutti_midi_file::smf::Track;
 //!
 //! let on = ProfileOnRequest { target: ProfileTarget::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
 //! let _ = Track::new().profile_on(on);
 //! ```
 //!
-//! A track name is not a [`ClipSequence`]'s:
+//! A track name is not a [`crate::clip::Sequence`]'s:
 //!
 //! ```compile_fail,E0599
-//! use tutti_midi_file::ClipSequence;
 //!
-//! let _ = ClipSequence::new().named("Lead");
+//!
+//! let _ = tutti_midi_file::clip::Sequence::new().named("Lead");
 //! ```
 //!
 //! A meta event is not a packet, so a Clip File's sequence takes no tempo meta
 //! event:
 //!
 //! ```compile_fail,E0277
-//! use tutti_midi_file::{ClipSequence, Meta, Tick};
-//! use tutti_units::Bpm;
+//! use tutti_midi_file::Tick;
+//! use tutti_midi_file::smf::Meta;
+//!use tutti_units::Bpm;
 //!
-//! let _ = ClipSequence::new().push(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap());
+//! let _ = tutti_midi_file::clip::Sequence::new().push(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap());
 //! ```
 //!
 //! A Clip File is already a clip, so it has no conversion to one:
 //!
 //! ```compile_fail,E0599
-//! use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence};
+//! use tutti_midi_file::clip::{Clip, ConfigurationHeader};
 //! use tutti_ump::utility::TicksPerQuarterNote;
 //!
-//! let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), ClipSequence::new())
+//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::Sequence::new())
 //!     .unwrap();
 //! let _ = clip.to_clip();
 //! ```
@@ -212,10 +214,10 @@
 //! A Clip File has no format word to answer `None` with:
 //!
 //! ```compile_fail,E0599
-//! use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence};
+//! use tutti_midi_file::clip::{Clip, ConfigurationHeader};
 //! use tutti_ump::utility::TicksPerQuarterNote;
 //!
-//! let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), ClipSequence::new())
+//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::Sequence::new())
 //!     .unwrap();
 //! let _ = clip.format();
 //! ```
@@ -228,7 +230,7 @@
 //! // Which kind? By magic bytes, not by extension: a `.mid` extension on a
 //! // Clip File is a real thing that happens.
 //! match MidiFile::from_bytes(&std::fs::read("song.mid")?)? {
-//!     MidiFile::Standard(file) => {
+//!     MidiFile::Smf(file) => {
 //!         for track in file.tracks() {
 //!             println!("{:?}: {} notes", track.name(), track.notes().len());
 //!         }
@@ -247,20 +249,18 @@ mod midi_file;
 mod ordered;
 pub mod smf;
 
-pub use clip::{
-    ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipRefusalError,
-    ClipSequence, ClipTimeline,
+#[cfg(doc)]
+use smf::{
+    Clock, Converted, Layout, Lead, LeadTrack, Meta, Metrical, Pattern, ReadRepair, Shared, Smpte,
+    SysEx, Timebase, ToClipError, Track,
 };
+
+pub use clip::Clip;
 pub use error::{ReadError, TooLargeError};
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;
 pub use ordered::OutOfOrderError;
-pub use smf::{
-    Altered, Clock, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack,
-    LyricChange, MalformedMeta, Meta, Metrical, MicrosPerQuarter, Moved, OtherMetaKind,
-    OtherSmfFormat, PairedNote, Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared,
-    SmfDivision, SmfEvent, SmfFormat, SmfFrameRate, SmfParseError, SmfPart, SmfReadError,
-    SmfTicksPerFrame, SmfTicksPerQuarter, SmfTimeline, Smpte, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TimelineDrop, ToClipError, Track,
-    TracksError,
-};
+pub use smf::Smf;
+pub use smf::meter::RefusedTimeSignature;
+pub use smf::notes::PairedNote;
+pub use smf::tick::Tick;

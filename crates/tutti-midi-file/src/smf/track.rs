@@ -3,9 +3,9 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
+use super::{Event, Meta, PairedNote, Tick, Timeline, channel_packet, pair_notes};
 #[cfg(doc)]
-use super::{LeadTrack, Metrical, Pattern, Sequence, StandardMidiFile};
-use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, channel_packet, pair_notes};
+use super::{LeadTrack, Metrical, Pattern, Sequence, Smf};
 use crate::OutOfOrderError;
 use crate::ordered::Ordered;
 
@@ -15,7 +15,7 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// A track: events in order, each at an absolute [`Tick`], and where the track
 /// ends.
 ///
-/// A track is one `MTrk` chunk of a [`StandardMidiFile`]. Of the four meta
+/// A track is one `MTrk` chunk of a [`Smf`]. Of the four meta
 /// events SMF 1.0 section 3.3 puts at the start of a track, the Track Name is
 /// the track's field ([`named`](Self::named)), not an event. The Sequence
 /// Number, the SMPTE Offset and the copyright notice are held beside the track
@@ -39,20 +39,21 @@ pub struct Track {
     /// The Track Name's bytes.
     pub(crate) name: Option<Box<[u8]>>,
     /// The events and where the track ends.
-    pub(crate) run: Ordered<SmfEvent>,
+    pub(crate) run: Ordered<Event>,
 }
 
 impl Track {
     /// An empty track, ending at tick 0. Events are added with the builder
     /// ([`note`](Self::note), [`meta`](Self::meta),
     /// [`push`](Self::push)) or by [`collect`](Iterator::collect)ing or
-    /// [`extend`](Extend::extend)ing `(Tick, SmfEvent)` pairs.
+    /// [`extend`](Extend::extend)ing `(Tick, Event)` pairs.
     ///
     /// ```
-    /// use tutti_midi_file::{Meta, Tick, Track};
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Meta, Track};
     /// use tutti_units::Bpm;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
     ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
@@ -69,7 +70,7 @@ impl Track {
     /// A track a decoder or converter assembled: events that are in order by
     /// construction. Not checked in release, so only those call it; a track a
     /// caller builds goes through the ordering builders.
-    pub(crate) fn from_read(events: Vec<(Tick, SmfEvent)>, end: Tick) -> Self {
+    pub(crate) fn from_read(events: Vec<(Tick, Event)>, end: Tick) -> Self {
         Self {
             name: None,
             run: Ordered::from_read(events, end),
@@ -78,7 +79,7 @@ impl Track {
 
     /// The events, in file order; their ticks do not decrease.
     #[must_use]
-    pub fn events(&self) -> &[(Tick, SmfEvent)] {
+    pub fn events(&self) -> &[(Tick, Event)] {
         self.run.events()
     }
 
@@ -101,10 +102,11 @@ impl Track {
     /// A track names no Group, so a note in another Group is not a program:
     ///
     /// ```compile_fail
-    /// use tutti_midi_file::{Tick, Track};
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::Track;
     /// use tutti_ump::{Address, MidiGroup};
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
     /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
@@ -120,14 +122,14 @@ impl Track {
     ) -> Self {
         self.run.place(
             start,
-            SmfEvent::Channel {
+            Event::Channel {
                 channel,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
             },
         );
         self.run.place(
             end.max(start),
-            SmfEvent::Channel {
+            Event::Channel {
                 channel,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
             },
@@ -146,8 +148,9 @@ impl Track {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::{Meta, Tick, Track};
-    /// use tutti_units::Bpm;
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Meta, Track};
+    ///use tutti_units::Bpm;
     ///
     /// let track = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
     /// assert_eq!(track.events().len(), 1);
@@ -158,7 +161,7 @@ impl Track {
         self
     }
 
-    /// Appends `event` at `tick`: a [`SmfEvent`] or a [`Meta`]. Where [`note`](Self::note)
+    /// Appends `event` at `tick`: a [`Event`] or a [`Meta`]. Where [`note`](Self::note)
     /// places an event by its tick, this one is the strict door: the track's
     /// events do not go back in time. The track's end moves to `tick` if it is
     /// past it.
@@ -170,7 +173,7 @@ impl Track {
     pub fn push(
         mut self,
         tick: Tick,
-        event: impl Into<SmfEvent>,
+        event: impl Into<Event>,
     ) -> std::result::Result<Self, OutOfOrderError> {
         self.run.push(tick, event.into())?;
         Ok(self)
@@ -181,7 +184,8 @@ impl Track {
     /// constructors need it. An SMF's End of Track is written there.
     ///
     /// ```
-    /// use tutti_midi_file::{Tick, Track};
+    /// use tutti_midi_file::Tick;
+    ///use tutti_midi_file::smf::Track;
     ///
     /// let track = Track::new().ending_at(Tick::new(1_920));
     /// assert_eq!(track.end(), Tick::new(1_920));
@@ -214,17 +218,15 @@ impl Track {
     /// the channel of the prefix before it, effective until the next channel
     /// message or prefix; `None` with no prefix in effect. A prefix event
     /// itself is `None`: it names the events that follow it.
-    pub fn events_with_channel(
-        &self,
-    ) -> impl Iterator<Item = (Tick, &SmfEvent, Option<MidiChannel>)> {
+    pub fn events_with_channel(&self) -> impl Iterator<Item = (Tick, &Event, Option<MidiChannel>)> {
         let mut prefix = None;
         self.events().iter().map(move |(tick, event)| {
             let channel = match event {
-                SmfEvent::Channel { channel, .. } => {
+                Event::Channel { channel, .. } => {
                     prefix = None;
                     Some(*channel)
                 }
-                SmfEvent::Meta(Meta::ChannelPrefix { channel, .. }) => {
+                Event::Meta(Meta::ChannelPrefix { channel, .. }) => {
                     prefix = Some(*channel);
                     None
                 }
@@ -237,14 +239,14 @@ impl Track {
     /// The track's events as the packets a clip plays, at their beats for a
     /// file of division `ticks_per_quarter`, in the track's order. The rule is
     /// [`Sequence::timeline`]'s.
-    pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> SmfTimeline {
+    pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> Timeline {
         self.timeline_by(|tick| tick.beats(ticks_per_quarter))
     }
 
     /// The track's events as the packets a clip plays, at the beats `beat_at`
     /// gives their ticks, in the track's order.
-    pub(super) fn timeline_by(&self, beat_at: impl Fn(Tick) -> Beat) -> SmfTimeline {
-        SmfTimeline::of(
+    pub(super) fn timeline_by(&self, beat_at: impl Fn(Tick) -> Beat) -> Timeline {
+        Timeline::of(
             self.events()
                 .iter()
                 .map(|(tick, event)| (beat_at(*tick), event)),
@@ -276,7 +278,7 @@ impl Track {
             self.events()
                 .iter()
                 .filter_map(|(tick, event)| match event {
-                    SmfEvent::Channel { channel, message } => {
+                    Event::Channel { channel, message } => {
                         Some((*tick, channel_packet(*channel, *message)))
                     }
                     _ => None,
@@ -287,8 +289,8 @@ impl Track {
 
 /// A track of the events, in tick order: a stable sort, so events at one tick
 /// stay in the order given. Ends at the last of them.
-impl FromIterator<(Tick, SmfEvent)> for Track {
-    fn from_iter<I: IntoIterator<Item = (Tick, SmfEvent)>>(events: I) -> Self {
+impl FromIterator<(Tick, Event)> for Track {
+    fn from_iter<I: IntoIterator<Item = (Tick, Event)>>(events: I) -> Self {
         let mut track = Track::new();
         track.extend(events);
         track
@@ -298,8 +300,8 @@ impl FromIterator<(Tick, SmfEvent)> for Track {
 /// Adds the events, then puts the track in tick order (a stable sort, so
 /// events at one tick stay in the order added) and moves its end to the last
 /// event's if that is past it.
-impl Extend<(Tick, SmfEvent)> for Track {
-    fn extend<I: IntoIterator<Item = (Tick, SmfEvent)>>(&mut self, events: I) {
+impl Extend<(Tick, Event)> for Track {
+    fn extend<I: IntoIterator<Item = (Tick, Event)>>(&mut self, events: I) {
         self.run.extend(events);
     }
 }

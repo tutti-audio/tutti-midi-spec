@@ -28,12 +28,11 @@ use unicode_normalization::UnicodeNormalization;
 #[cfg(doc)]
 use super::Sequence;
 use super::{Clock, Lead, Shared, SysEx};
+use crate::Tick;
+use crate::clip::{Clip, ConfigurationHeader};
 #[cfg(doc)]
-use crate::SmfDivision;
-use crate::{
-    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MicrosPerQuarter, SmfEvent, TextKind,
-    Tick,
-};
+use crate::smf::Division;
+use crate::smf::{Event, Meta, MicrosPerQuarter, TextKind};
 
 use lyrics::Lyrics;
 
@@ -44,10 +43,10 @@ mod lyrics;
 #[non_exhaustive]
 pub enum ToClipError {
     /// The clip the conversion made is refused: a gap in the file needs more
-    /// NOOP restarts than the writer holds ([`ClipBuildError::TooLarge`]).
+    /// NOOP restarts than the writer holds ([`crate::clip::BuildError::TooLarge`]).
     #[error(transparent)]
-    Clip(#[from] ClipBuildError),
-    /// The file is in SMPTE time ([`SmfDivision::Smpte`]): its ticks are
+    Clip(#[from] crate::clip::BuildError),
+    /// The file is in SMPTE time ([`Division::Smpte`]): its ticks are
     /// fractions of a second, and a clip's Delta Clockstamps count ticks per
     /// quarter note (M2-116: the DCTPQ message sets the clip's division).
     #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
@@ -127,9 +126,9 @@ pub enum DropReason {
 /// events that open the track ([`Lead`]), which a track holds as fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum SmfPart {
+pub enum Part {
     /// An event of the track.
-    Event(SmfEvent),
+    Event(Event),
     /// A field of the track, at tick 0.
     Lead(Lead),
 }
@@ -142,7 +141,7 @@ pub struct Dropped {
     /// Where it was.
     pub tick: Tick,
     /// The part.
-    pub part: SmfPart,
+    pub part: Part,
     /// Why it has no place.
     pub reason: DropReason,
 }
@@ -169,7 +168,7 @@ pub struct Altered {
     /// Where it was.
     pub tick: Tick,
     /// The event.
-    pub event: SmfEvent,
+    pub event: Event,
     /// What the clip's text changes of it.
     pub change: LyricChange,
 }
@@ -187,7 +186,7 @@ pub struct Moved {
     /// Where the clip has it.
     pub to: Tick,
     /// The event.
-    pub event: SmfEvent,
+    pub event: Event,
 }
 
 /// The result of [`Shared::to_clip`]: the clip and what it left out.
@@ -203,7 +202,7 @@ pub struct Moved {
 #[non_exhaustive]
 pub struct Converted {
     /// The Clip File.
-    pub clip: ClipFile,
+    pub clip: Clip,
     /// What has no UMP form.
     pub dropped: Vec<Dropped>,
     /// The tempo and time signature events that were off their grid and sit
@@ -245,8 +244,8 @@ fn snap(tick: u64, origin: u64, step: u64, end: u64) -> u64 {
 
 /// Whether `event` is a Set Tempo with a tempo: not a zero, which has no Flex
 /// form.
-fn has_tempo(event: &SmfEvent) -> bool {
-    matches!(event, SmfEvent::Meta(Meta::Tempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some())
+fn has_tempo(event: &Event) -> bool {
+    matches!(event, Event::Meta(Meta::Tempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some())
 }
 
 /// Whether a Time Signature converts: a whole-note denominator or a numerator
@@ -387,16 +386,16 @@ fn convert_lead(track: usize, lead: &Lead) -> std::result::Result<Vec<Ump>, Drop
 
 /// What one SMF event becomes: its clip events (in order) and where among its
 /// tick's they go, or the reason it has none.
-fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
+fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
     let other = |events| Ok((Rank::Other, events));
     match ev {
         // A MIDI 1.0 channel message on the first Group.
-        SmfEvent::Channel { channel, message } => {
+        Event::Channel { channel, message } => {
             other(vec![super::channel_packet(*channel, *message)])
         }
         // A divided message's first packet is not one complete message.
-        SmfEvent::SysEx(SysEx::Start(_)) => Err(DropReason::SysexNotComplete),
-        SmfEvent::SysEx(SysEx::Complete(body)) => {
+        Event::SysEx(SysEx::Start(_)) => Err(DropReason::SysexNotComplete),
+        Event::SysEx(SysEx::Complete(body)) => {
             let body: Vec<u8> = body.iter().map(|b| b.get()).collect();
             let Ok(payload) = sysex7::Payload::try_from(&body[..]) else {
                 return Err(DropReason::SysexNotComplete);
@@ -409,8 +408,8 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                 sysex7::Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())
         }
-        SmfEvent::Escape(_) => Err(DropReason::NoSuccessor),
-        SmfEvent::Meta(meta) => match meta {
+        Event::Escape(_) => Err(DropReason::NoSuccessor),
+        Event::Meta(meta) => match meta {
             Meta::Tempo {
                 micros_per_quarter, ..
             } => tempo(*micros_per_quarter)
@@ -554,7 +553,7 @@ impl Shared<'_> {
     /// file, or before one it followed, by less than the grid step. The notes
     /// keep their own ticks and their order among themselves.
     ///
-    /// The [header](ClipFile::header) is empty: the sequence data carries the
+    /// The [header](Clip::header) is empty: the sequence data carries the
     /// tempo, which the spec's section 7.1.1 asks.
     ///
     /// # Errors
@@ -569,7 +568,7 @@ impl Shared<'_> {
         };
         let tpq = TicksPerQuarterNote::from(metrical.ticks_per_quarter());
         // Track order, then the track's own: the stable sort by tick keeps it.
-        let mut all: Vec<(Tick, usize, &SmfEvent)> = file
+        let mut all: Vec<(Tick, usize, &Event)> = file
             .tracks()
             .iter()
             .enumerate()
@@ -594,7 +593,7 @@ impl Shared<'_> {
             track: usize,
             from: Tick,
             to: Tick,
-            event: &'a SmfEvent,
+            event: &'a Event,
             superseded: bool,
         }
         let mut landings: Vec<Landing<'_>> = Vec::with_capacity(all.len());
@@ -607,7 +606,7 @@ impl Shared<'_> {
             // section 7.5.3): it is dropped and replaces no other.
             let is_tempo = has_tempo(event);
             let bar = match event {
-                SmfEvent::Meta(Meta::TimeSignature {
+                Event::Meta(Meta::TimeSignature {
                     numerator,
                     denominator_power,
                     ..
@@ -651,7 +650,7 @@ impl Shared<'_> {
             landings.iter().any(|l| {
                 l.to == Tick::new(0)
                     && !l.superseded
-                    && matches!(l.event, SmfEvent::Meta(m) if wanted(m))
+                    && matches!(l.event, Event::Meta(m) if wanted(m))
             })
         };
         let mut placed: Vec<(Tick, Rank, Ump)> = Vec::new();
@@ -671,7 +670,7 @@ impl Shared<'_> {
         }
         let mut lyrics = Lyrics::default();
         for (index, landing) in landings.iter().enumerate() {
-            if let SmfEvent::Meta(Meta::Text {
+            if let Event::Meta(Meta::Text {
                 kind: TextKind::Lyric,
                 bytes,
             }) = landing.event
@@ -699,7 +698,7 @@ impl Shared<'_> {
                     Err(reason) => dropped.push(Dropped {
                         track,
                         tick: Tick::new(0),
-                        part: SmfPart::Lead(lead),
+                        part: Part::Lead(lead),
                         reason,
                     }),
                 }
@@ -755,7 +754,7 @@ impl Shared<'_> {
                 Err(reason) => dropped.push(Dropped {
                     track,
                     tick: from,
-                    part: SmfPart::Event(event.clone()),
+                    part: Part::Event(event.clone()),
                     reason,
                 }),
             }
@@ -766,13 +765,14 @@ impl Shared<'_> {
         // Stable: within a tick and rank, the merge order.
         placed.sort_by_key(|&(tick, rank, _)| (tick, rank));
 
-        let sequence = ClipSequence::from_read(
+        let sequence = crate::clip::Sequence::from_read(
             placed.into_iter().map(|(tick, _, e)| (tick, e)).collect(),
             end,
         );
         // The sequence is ordered, holds packets only and the header is empty,
         // so the one rule it can break is the writer's size.
-        let clip = ClipFile::new(tpq, ClipHeader::new(), sequence).map_err(ToClipError::Clip)?;
+        let clip =
+            Clip::new(tpq, ConfigurationHeader::new(), sequence).map_err(ToClipError::Clip)?;
         Ok(Converted {
             clip,
             dropped,

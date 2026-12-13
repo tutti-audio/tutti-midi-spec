@@ -224,7 +224,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
 fn a_complete_sysex_is_sysex7_packets() {
     let smf = format0(vec![(
         5,
-        SmfEvent::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
+        Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
     )]);
     let converted = shared(&smf).to_clip().unwrap();
     assert!(converted.dropped.is_empty());
@@ -246,10 +246,10 @@ fn a_complete_sysex_is_sysex7_packets() {
 
 #[test]
 fn a_sysex_that_is_not_one_complete_message_is_reported() {
-    let divided = SmfEvent::SysEx(common::start(&[0x7E, 1, 2]));
-    let rest = SmfEvent::Escape(vec![3, 0xF7].into());
+    let divided = Event::SysEx(common::start(&[0x7E, 1, 2]));
+    let rest = Event::Escape(vec![3, 0xF7].into());
     // An `F0` event with an 8-bit byte is read as the escape of the bytes it sends.
-    let eight_bit = SmfEvent::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into());
+    let eight_bit = Event::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into());
     let smf = read_bytes(build_smf(
         0,
         Division::Metrical(TPQ),
@@ -269,9 +269,9 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
     assert_eq!(
         report,
         [
-            (0, SmfPart::Event(divided), DropReason::SysexNotComplete),
-            (1, SmfPart::Event(rest), DropReason::NoSuccessor),
-            (2, SmfPart::Event(eight_bit), DropReason::NoSuccessor),
+            (0, smf::Part::Event(divided), DropReason::SysexNotComplete),
+            (1, smf::Part::Event(rest), DropReason::NoSuccessor),
+            (2, smf::Part::Event(eight_bit), DropReason::NoSuccessor),
         ]
     );
 }
@@ -418,7 +418,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
 #[test]
 fn the_division_and_the_end_carry_over() {
     let smf = crate::common::format1(
-        SmfDivision::per_quarter(96),
+        smf::Division::per_quarter(96),
         vec![
             Track::new()
                 .push(Tick::new(10), note(0, 60))

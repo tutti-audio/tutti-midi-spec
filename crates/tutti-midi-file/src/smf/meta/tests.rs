@@ -1,4 +1,4 @@
-use crate::TextKind;
+use crate::smf::TextKind;
 
 /// SMF 1.0 section 3.3: the text meta types are 01 to 09. The copyright
 /// notice (02) and the Track Name (03) are a track's fields, so no kind

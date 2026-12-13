@@ -1,6 +1,7 @@
-use super::sysex_run::{Part, SysexRun};
-use super::{Meta, SmfEvent, SmfFormat, Tick, Track};
-use crate::{TracksError, smf};
+use super::{Event, Format, Meta, Tick, Track};
+use super::{RunPart, SysexRun};
+use crate::smf;
+use crate::smf::BuildError;
 
 /// The rules of one track `track` and where it `end`s: no gap past the
 /// delta's 28 bits, only events an SMF holds, and not ending too long after its
@@ -8,9 +9,9 @@ use crate::{TracksError, smf};
 /// them, as a [`Track`] holds them.
 pub(crate) fn check_run(
     track: usize,
-    events: &[(Tick, SmfEvent)],
+    events: &[(Tick, Event)],
     end: Tick,
-) -> Result<(), TracksError> {
+) -> Result<(), BuildError> {
     // The events are in order and `end` is not before the last, so a gap is
     // `Some`; a delta is a vlq, at most `VLQ_MAX`.
     let too_wide =
@@ -18,12 +19,12 @@ pub(crate) fn check_run(
     let mut at = Tick::new(0);
     for (tick, _) in events {
         if too_wide(at, *tick) {
-            return Err(TracksError::Gap { track, at: *tick });
+            return Err(BuildError::Gap { track, at: *tick });
         }
         at = *tick;
     }
     if too_wide(at, end) {
-        return Err(TracksError::EndTooFar { track, end });
+        return Err(BuildError::EndTooFar { track, end });
     }
     Ok(())
 }
@@ -33,26 +34,26 @@ pub(crate) fn check_run(
 /// System Exclusive message ends in an `F7` packet with no channel message or
 /// other `F0` event between its packets; the Set Tempo and Time Signature of a
 /// format 1 file are in its first track.
-pub(crate) fn check_smf(format: SmfFormat, tracks: &[Track]) -> Result<(), TracksError> {
+pub(crate) fn check_smf(format: Format, tracks: &[Track]) -> Result<(), BuildError> {
     for (track, body) in tracks.iter().enumerate() {
         let mut run = SysexRun::new();
         for &(at, ref event) in body.events() {
-            let fed = run.feed(Part::of(event), at);
+            let fed = run.feed(RunPart::of(event), at);
             if !fed.interrupted.is_empty() {
-                return Err(TracksError::SysExInterrupted { track, at });
+                return Err(BuildError::SysExInterrupted { track, at });
             }
-            if format == SmfFormat::Parallel
+            if format == Format::Parallel
                 && track > 0
                 && matches!(
                     event,
-                    SmfEvent::Meta(Meta::Tempo { .. } | Meta::TimeSignature { .. })
+                    Event::Meta(Meta::Tempo { .. } | Meta::TimeSignature { .. })
                 )
             {
-                return Err(TracksError::TempoMapNotInFirstTrack { track, at });
+                return Err(BuildError::TempoMapNotInFirstTrack { track, at });
             }
         }
         if let Some(&at) = run.finish().first() {
-            return Err(TracksError::SysExNotEnded { track, at });
+            return Err(BuildError::SysExNotEnded { track, at });
         }
     }
     Ok(())

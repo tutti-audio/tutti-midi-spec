@@ -1,5 +1,5 @@
 #[cfg(doc)]
-use super::{LeadTrack, Pattern, SmfEvent, StandardMidiFile, SysEx, Track};
+use super::{Event, LeadTrack, Pattern, Smf, SysEx, Track};
 use super::{SmpteOffset, Tick};
 use crate::smf::MetaType;
 
@@ -64,7 +64,7 @@ pub enum LeadRepair {
 }
 
 /// One change a read made to the file so that it can be written
-/// ([`StandardMidiFile::repairs`]).
+/// ([`Smf::repairs`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ReadRepair {
@@ -94,7 +94,7 @@ pub enum ReadRepair {
         track: usize,
     },
     /// An `F0` event with a byte of 128 or more, which no [`SysEx`] holds: it
-    /// became the [`Escape`](SmfEvent::Escape) of the bytes it transmits, the
+    /// became the [`Escape`](Event::Escape) of the bytes it transmits, the
     /// `F0`, its data and the `F7` it ends with if it has one. A write keeps
     /// the bytes transmitted but not the file's own: the event is written as
     /// an `F7` escape whose data starts with the `F0`.
@@ -107,7 +107,7 @@ pub enum ReadRepair {
     /// A divided System Exclusive message that was interrupted by a channel
     /// message or another `F0` event, or never ended in `F7`: its first packet
     /// became a [`SysEx::Complete`] message, the `F7` the writer adds ending
-    /// it. The `F7` events that followed are [`Escape`](SmfEvent::Escape)s.
+    /// it. The `F7` events that followed are [`Escape`](Event::Escape)s.
     SysExClosed {
         /// The track.
         track: usize,

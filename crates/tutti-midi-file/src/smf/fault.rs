@@ -1,4 +1,4 @@
-//! What a read of an SMF refused: [`SmfParseError`], the bytes that are not
+//! What a read of an SMF refused: [`ParseError`], the bytes that are not
 //! well formed or end too soon.
 
 /// Why Standard MIDI File bytes are not a well-formed file. A file that is cut
@@ -6,7 +6,7 @@
 /// shorter file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum SmfParseError {
+pub enum ParseError {
     /// A variable-length quantity of more than four bytes, or one that does not end.
     #[error("a variable-length quantity is longer than four bytes or never ends")]
     VariableLengthQuantity,

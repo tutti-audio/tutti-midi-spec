@@ -16,11 +16,11 @@ fn a_format_1_tempo_map_is_the_first_track() {
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
     });
-    let tracks = |event: SmfEvent| vec![played(), track(vec![(480, event)])];
+    let tracks = |event: Event| vec![played(), track(vec![(480, event)])];
     for event in [tempo(90.0), time] {
         assert_eq!(
             smf(Format::One, tracks(event.clone())).map(drop),
-            Err(TracksError::TempoMapNotInFirstTrack {
+            Err(smf::BuildError::TempoMapNotInFirstTrack {
                 track: 1,
                 at: Tick::new(480)
             })
@@ -132,11 +132,11 @@ fn a_given_tempo_stays_and_the_missing_time_signature_joins_it() {
 #[test]
 fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
     let note = |delta| vec![RawEvent::note_on(delta, 0, 60, 100)];
-    let head = |file: &StandardMidiFile, track: usize| -> Vec<SmfEvent> {
+    let head = |file: &Smf, track: usize| -> Vec<Event> {
         let events = file.tracks()[track].events();
         events.iter().take(2).map(|(_, e)| e.clone()).collect()
     };
-    let signature = SmfEvent::Meta(Meta::TimeSignature {
+    let signature = Event::Meta(Meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
@@ -201,7 +201,7 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
         !tempo_in_second.tracks()[0]
             .events()
             .iter()
-            .any(|(_, e)| matches!(e, SmfEvent::Meta(Meta::Tempo { .. })))
+            .any(|(_, e)| matches!(e, Event::Meta(Meta::Tempo { .. })))
     );
     let meter_in_third = read(1, &[note(), note(), meter_here()]);
     assert_eq!(
@@ -212,7 +212,7 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
         !meter_in_third.tracks()[0]
             .events()
             .iter()
-            .any(|(_, e)| matches!(e, SmfEvent::Meta(Meta::TimeSignature { .. })))
+            .any(|(_, e)| matches!(e, Event::Meta(Meta::TimeSignature { .. })))
     );
     let both = read(0, &[tempo_here().into_iter().chain(meter_here()).collect()]);
     assert!(both.repairs().is_empty());

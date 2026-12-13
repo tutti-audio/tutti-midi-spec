@@ -49,7 +49,7 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
 
 /// The notes of `packets`, a Note On paired with its Note Off, in order of
 /// onset and then `(group, channel, note)`: the pairing of [`Track::notes`]
-/// and [`ClipSequence::notes`](crate::ClipSequence::notes).
+/// and [`crate::clip::Sequence::notes`].
 pub(crate) fn pair_notes(packets: impl Iterator<Item = (Tick, Ump)>) -> Vec<PairedNote> {
     use std::collections::BTreeMap;
 

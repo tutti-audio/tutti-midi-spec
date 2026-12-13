@@ -1,15 +1,16 @@
-//! What building or reading a Standard MIDI File refused: [`SmfReadError`]
-//! and [`TracksError`].
+//! What building or reading a Standard MIDI File refused: [`ReadError`]
+//! and [`BuildError`].
 
 use thiserror::Error;
 
-use crate::{SmfParseError, Tick, TooLargeError};
+use crate::smf::ParseError;
+use crate::{Tick, TooLargeError};
 
 /// Why a Standard MIDI File could not be read
-/// ([`StandardMidiFile::from_bytes`](crate::StandardMidiFile::from_bytes)).
+/// ([`Smf::from_bytes`](crate::smf::Smf::from_bytes)).
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum SmfReadError {
+pub enum ReadError {
     /// The bytes are not a well-formed SMF, or are cut off.
     #[error("SMF{} at byte {offset}: {cause}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
     Parse {
@@ -21,35 +22,35 @@ pub enum SmfReadError {
         /// declares, the length of the file.
         offset: usize,
         /// What was wrong.
-        cause: SmfParseError,
+        cause: ParseError,
     },
 
     /// The decoded tracks are refused as the constructor refuses them: tempo
     /// events that do not make a tempo map, or a file past the format's
     /// length fields.
     #[error(transparent)]
-    Tracks(#[from] TracksError),
+    Tracks(#[from] BuildError),
 }
 
 /// Why the tracks cannot make a Standard MIDI File
-/// ([`StandardMidiFile::new`](crate::StandardMidiFile::new), and a read): each
+/// ([`Smf::new`](crate::smf::Smf::new), and a read): each
 /// variant is one rule of SMF 1.0, with where it was broken. A `track` is an
 /// index into the list given.
 ///
 /// [`SysExNotEnded`](Self::SysExNotEnded) and
 /// [`SysExInterrupted`](Self::SysExInterrupted) are the rules of SMF 1.0 a
 /// writer keeps that no type makes unwritable:
-/// [`StandardMidiFile::new`](crate::StandardMidiFile::new) refuses what breaks them. The rest
-/// of section 3.3's placement is a [`Layout`](crate::Layout)'s: the Sequence
+/// [`Smf::new`](crate::smf::Smf::new) refuses what breaks them. The rest
+/// of section 3.3's placement is a [`Layout`](crate::smf::Layout)'s: the Sequence
 /// Number, SMPTE Offset and copyright notice are fields of its lead track or
 /// patterns, written first at tick 0, and a read makes a file keep it
-/// ([`StandardMidiFile::repairs`](crate::StandardMidiFile::repairs)). this crate's writer also
+/// ([`Smf::repairs`](crate::smf::Smf::repairs)). this crate's writer also
 /// refuses what the specification only recommends: the format 1 tempo map
 /// outside the first track
 /// ([`TempoMapNotInFirstTrack`](Self::TempoMapNotInFirstTrack)).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum TracksError {
+pub enum BuildError {
     /// The track list is empty.
     #[error("a file needs at least one track")]
     NoTracks,

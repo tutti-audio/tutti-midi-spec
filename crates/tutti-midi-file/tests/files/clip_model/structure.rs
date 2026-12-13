@@ -7,7 +7,7 @@ use super::*;
 fn a_dctpq_after_a_message_is_refused() {
     // Start of Clip, then the DCTPQ: the DCTPQ is not first.
     let parts = [dcs(0), start(), dcs(0), dctpq(TPQ), dcs(0), end()];
-    assert_eq!(clip_error(&parts), (0, ClipFileError::DctpqNotFirst));
+    assert_eq!(clip_error(&parts), (0, clip::ParseError::DctpqNotFirst));
 }
 
 /// Spec: m2-116/3.2.1#1
@@ -16,7 +16,7 @@ fn a_second_dctpq_is_refused() {
     let mut parts = valid();
     parts.splice(2..2, [dcs(0), dctpq(TPQ)]);
     // The second DCTPQ, behind its Delta Clockstamp.
-    assert_eq!(clip_error(&parts), (2, ClipFileError::DuplicateDctpq));
+    assert_eq!(clip_error(&parts), (2, clip::ParseError::DuplicateDctpq));
 }
 
 /// Spec: m2-116/7#3
@@ -24,7 +24,10 @@ fn a_second_dctpq_is_refused() {
 fn a_second_start_of_clip_is_refused() {
     let mut parts = valid();
     parts.splice(4..4, [dcs(0), start()]);
-    assert_eq!(clip_error(&parts), (4, ClipFileError::DuplicateStartOfClip));
+    assert_eq!(
+        clip_error(&parts),
+        (4, clip::ParseError::DuplicateStartOfClip)
+    );
 }
 
 /// Spec: m2-116/7.3#2
@@ -33,14 +36,14 @@ fn data_after_end_of_clip_is_refused() {
     let mut parts = valid();
     parts.extend([dcs(0), on(61, 1)]);
     // The Delta Clockstamp after the ten packets of the clip.
-    assert_eq!(clip_error(&parts), (10, ClipFileError::TrailingData));
+    assert_eq!(clip_error(&parts), (10, clip::ParseError::TrailingData));
 }
 
 /// Spec: m2-116/3.2.1#1, m2-116/6#5
 #[test]
 fn a_clip_without_a_dctpq_is_refused() {
     let parts = [dcs(0), start(), dcs(0), end()];
-    assert_eq!(clip_error(&parts), (0, ClipFileError::MissingDctpq));
+    assert_eq!(clip_error(&parts), (0, clip::ParseError::MissingDctpq));
 }
 
 /// The ticks per quarter note run from 1 to 65535, and 0 is reserved
@@ -50,7 +53,7 @@ fn a_clip_without_a_dctpq_is_refused() {
 fn a_dctpq_is_1_to_65535_and_zero_is_refused() {
     let mut parts = valid();
     parts[1] = dctpq(0);
-    assert_eq!(clip_error(&parts), (0, ClipFileError::ZeroDctpq));
+    assert_eq!(clip_error(&parts), (0, clip::ParseError::ZeroDctpq));
     for ticks in [1, u16::MAX] {
         parts[1] = dctpq(ticks);
         let file = read_clip(clip(&parts)).unwrap();
@@ -94,7 +97,10 @@ fn a_wall_clock_clip_has_a_millisecond_tick() {
 #[test]
 fn a_clip_without_start_of_clip_is_refused() {
     let parts = [dcs(0), dctpq(TPQ), dcs(0), end()];
-    assert_eq!(clip_error(&parts), (2, ClipFileError::MissingStartOfClip));
+    assert_eq!(
+        clip_error(&parts),
+        (2, clip::ParseError::MissingStartOfClip)
+    );
 }
 
 /// Spec: m2-116/7#4, m2-116/7.3#1
@@ -103,7 +109,7 @@ fn a_clip_without_end_of_clip_is_refused() {
     let mut parts = valid();
     parts.truncate(parts.len() - 2);
     // Where the eight packets end.
-    assert_eq!(clip_error(&parts), (8, ClipFileError::MissingEndOfClip));
+    assert_eq!(clip_error(&parts), (8, clip::ParseError::MissingEndOfClip));
 }
 
 /// Timing and padding are not structure: a Delta Clockstamp, a Null and JR
@@ -129,27 +135,27 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
     ));
     // A Clip File's own reader names the magic it did not find.
     assert_eq!(
-        ClipFile::from_bytes(b"SMF2CLI"),
-        Err(ClipReadError::Parse {
+        Clip::from_bytes(b"SMF2CLI"),
+        Err(clip::ReadError::Parse {
             word: 0,
-            cause: ClipFileError::BadMagic,
+            cause: clip::ParseError::BadMagic,
         })
     );
     // And the Standard MIDI File's reader names what it did not find: its header
     // chunk.
     assert_eq!(
-        StandardMidiFile::from_bytes(&good),
-        Err(SmfReadError::Parse {
+        Smf::from_bytes(&good),
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: SmfParseError::MissingHeader,
+            cause: smf::ParseError::MissingHeader,
         })
     );
     assert_eq!(
-        ClipFile::from_bytes(b"MThd\0\0\0\x06\0\0\0\x01\0\x60"),
-        Err(ClipReadError::Parse {
+        Clip::from_bytes(b"MThd\0\0\0\x06\0\0\0\x01\0\x60"),
+        Err(clip::ReadError::Parse {
             word: 0,
-            cause: ClipFileError::BadMagic,
+            cause: clip::ParseError::BadMagic,
         })
     );
     let mut odd = good.clone();
@@ -157,9 +163,9 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
     assert!(matches!(
         read_clip(&odd),
         // The word the stray byte starts.
-        Err(ClipReadError::Parse {
+        Err(clip::ReadError::Parse {
             word,
-            cause: ClipFileError::Unaligned,
+            cause: clip::ParseError::Unaligned,
         }) if word == (good.len() - 8) / 4
     ));
     // End of Clip is a 128-bit message: cut it to one word.
@@ -167,9 +173,9 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
     assert!(matches!(
         read_clip(cut),
         // The one word of the cut packet is past the whole packets.
-        Err(ClipReadError::Parse {
+        Err(clip::ReadError::Parse {
             word,
-            cause: ClipFileError::MessageCutOff,
+            cause: clip::ParseError::MessageCutOff,
         }) if word == (cut.len() - 8) / 4 - 1
     ));
 }
