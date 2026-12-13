@@ -169,9 +169,9 @@ fn a_version_1_peers_report_has_no_channel_count() {
             address: channel(0),
             profile: profile(1)
         },
-        outcome: ProfileOutcome::Reported {
+        result: Ok(ProfileOutcome::Reported {
             state: ProfileState::Enabled,
             channels: None,
-        },
+        }),
     })));
 }

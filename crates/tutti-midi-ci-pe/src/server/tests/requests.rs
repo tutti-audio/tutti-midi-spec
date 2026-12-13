@@ -1,7 +1,6 @@
 //! Tests of the server requests.
 
 use crate::PeCall;
-use crate::PeOutcome;
 use crate::PeSet;
 use crate::chunk::PeFlowControl;
 use crate::header::PartialUpdate;
@@ -201,7 +200,8 @@ fn a_responder_serves_only_the_peers_it_accepted() {
 #[test]
 fn a_refusal_carries_a_message() {
     let mut raw = Raw::new();
-    let PeOutcome::Failed(response) = raw.outcome(PeCall::Get(pe_get("ProgramList"))) else {
+    let Err(PeTransactionError::Failed(response)) = raw.outcome(PeCall::Get(pe_get("ProgramList")))
+    else {
         panic!("not a failure");
     };
     assert!(response.header.message.is_some());

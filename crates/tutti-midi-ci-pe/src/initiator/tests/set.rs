@@ -163,7 +163,7 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     assert_eq!(nak.original_sub_id2.get(), 0x36);
     assert_eq!(
         one_finished(&actions).1,
-        PeOutcome::Terminated(PeTerminator::Initiator)
+        Err(PeTransactionError::Terminated(PeTerminator::Initiator))
     );
     assert_eq!(i.in_flight(), 0);
 }
@@ -211,7 +211,10 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
         panic!("one NAK, got {actions:?}");
     };
     assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
-    assert_eq!(one_finished(&actions), (request, PeOutcome::TimedOut));
+    assert_eq!(
+        one_finished(&actions),
+        (request, Err(PeTransactionError::TimedOut))
+    );
 }
 
 // M2-103 §12.2.1 holds for the wait on an ACK too.

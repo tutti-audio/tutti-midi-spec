@@ -1,6 +1,6 @@
 use super::*;
 use tutti_midi_ci::Action;
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::property_exchange;
 
 pub(crate) fn paginating_list() -> PeResourceList {
     PeResourceList::new().with(
@@ -229,12 +229,14 @@ impl Raw {
         seen
     }
 
-    pub(crate) fn outcome(&mut self, call: PeCall) -> PeOutcome {
+    pub(crate) fn outcome(&mut self, call: PeCall) -> Result<PeResponse, PeTransactionError> {
         let (_, actions) = collected(|out| self.init.start(call, self.now, out)).unwrap();
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
-                Action::Event(PeEvent::Finished { outcome, .. }) => Some(outcome),
+                Action::Event(PeEvent::Finished {
+                    result: outcome, ..
+                }) => Some(outcome),
                 _ => None,
             })
             .expect("the request ended")
@@ -242,7 +244,8 @@ impl Raw {
 
     pub(crate) fn status(&mut self, call: PeCall) -> PeStatus {
         match self.outcome(call) {
-            PeOutcome::Success(r) | PeOutcome::Retry(r) | PeOutcome::Failed(r) => r.status(),
+            Ok(r) => r.status(),
+            Err(PeTransactionError::Retry(r) | PeTransactionError::Failed(r)) => r.status(),
             other => panic!("{other:?}"),
         }
     }
@@ -263,7 +266,7 @@ pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> PeGet 
 
 /// The ResourceList a Responder answers a Get of it with, read off the wire.
 pub(crate) fn resource_list_on_the_wire(raw: &mut Raw) -> PeResourceList {
-    let PeOutcome::Success(response) = raw.outcome(PeCall::Get(pe_get("ResourceList"))) else {
+    let Ok(response) = raw.outcome(PeCall::Get(pe_get("ResourceList"))) else {
         panic!("ResourceList was not answered");
     };
     let body = PeJson::try_from(response.body.as_slice()).unwrap();
@@ -286,18 +289,7 @@ pub(crate) fn entry_id_of(resource: &PeResource) -> Option<&'static str> {
 pub(crate) fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
     let header = CiHeader::new(Muid::new(OURS).unwrap());
     let destination = Muid::new(PEER).unwrap();
-    from_initiator(match signal.answer(transaction) {
-        PeAnswer::Ack(ack) => CiMessage::Management(management::Message::Ack(management::Ack {
-            header,
-            destination,
-            ack,
-        })),
-        PeAnswer::Nak(nak) => CiMessage::Management(management::Message::Nak(management::Nak {
-            header,
-            destination,
-            nak,
-        })),
-    })
+    from_initiator(signal.message(transaction, header, destination))
 }
 
 /// The Subscription messages among the actions: header and Property Data.

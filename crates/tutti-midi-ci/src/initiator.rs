@@ -18,12 +18,12 @@
 //!   has Profiles, in the order Channels, then Groups (`0x7E`), and then a final Reply on
 //!   `0x7F`, reporting no Profiles to show that no further replies will follow,
 //!   when it has none. That last Reply is the rule for the set being complete
-//!   ([`ProfileEvent::ProfilesKnown`]); an address that replied is replaced by its Reply, and
+//!   ([`ProfileEvent::Inquiry`]); an address that replied is replaced by its Reply, and
 //!   an address that did not is dropped from the table then. Neither spec gives a time limit,
 //!   so a peer that never sends the final Reply is given up on after [`PEER_REPLY_TIMEOUT`]
-//!   ([`ProfileEvent::InquiryTimedOut`]): the table keeps what it heard, and nothing is
+//!   ([`ProfileEvent::Inquiry`]): the table keeps what it heard, and nothing is
 //!   pruned, since the set is not known to be complete. A NAK of the Inquiry
-//!   ([`ProfileEvent::InquiryRefused`]) ends it too: the peer has no Profile Configuration.
+//!   ([`ProfileEvent::Inquiry`]) ends it too: the peer has no Profile Configuration.
 //! - The table ([`ProfileTable`]): per address (a Channel, the Group, the Function Block),
 //!   the Profiles the peer supports, each enabled or disabled, and the number of Channels it
 //!   reported while enabled. The reports update it at any time after, from the peer only:
@@ -75,6 +75,7 @@ use web_time::Instant;
 use super::TimeoutWait;
 use super::handshake::Handshake;
 use super::link::Link;
+use crate::InquiryError;
 
 use tutti_midi1::U28;
 use tutti_midi1::{U7, U14};
@@ -144,7 +145,8 @@ impl ProfileRequest {
     }
 }
 
-/// How a [`ProfileRequest`] ended.
+/// How a [`ProfileRequest`] ended with an answer; one that got none ended with an
+/// [`InquiryError`] ([`NakStatus::ProfileNotSupported`] says the peer lacks the Profile).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProfileOutcome {
@@ -160,11 +162,6 @@ pub enum ProfileOutcome {
     },
     /// A Details Inquiry was answered with this data.
     Details(SevenBitData<U14>),
-    /// The peer sent a NAK: [`StatusMessage::status`] says why ([`NakStatus::ProfileNotSupported`]
-    /// for a Profile it does not have at that address).
-    Refused(StatusMessage<NakStatus>),
-    /// [`PEER_REPLY_TIMEOUT`] passed with no answer.
-    TimedOut,
 }
 
 /// What a Report changed ([`ProfileEvent::Changed`]).
@@ -188,14 +185,11 @@ pub enum ProfileChange {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProfileEvent {
-    /// The final Reply (address `0x7F`) arrived: the table holds every Profile the
-    /// peer declared.
-    ProfilesKnown,
-    /// [`PEER_REPLY_TIMEOUT`] passed before the final Reply: the table holds what was
-    /// heard.
-    InquiryTimedOut,
-    /// The peer NAKed the Profile Inquiry.
-    InquiryRefused(StatusMessage<NakStatus>),
+    /// The Profile Inquiry ended: `Ok` when the final Reply (address `0x7F`) arrived and the
+    /// table holds every Profile the peer declared; [`InquiryError::TimedOut`] when
+    /// [`PEER_REPLY_TIMEOUT`] passed before it and the table holds what was heard;
+    /// [`InquiryError::Refused`] when the peer NAKed it.
+    Inquiry(Result<(), InquiryError>),
     /// A Report changed the table.
     Changed {
         /// Where.
@@ -210,7 +204,7 @@ pub enum ProfileEvent {
         /// Which.
         request: ProfileRequest,
         /// How.
-        outcome: ProfileOutcome,
+        result: Result<ProfileOutcome, InquiryError>,
     },
     /// Profile Specific Data arrived (§7.12), uninterpreted.
     SpecificData {
@@ -621,7 +615,7 @@ impl ProfileInitiator {
             let replied = std::mem::take(replied);
             self.inquiry = Handshake::Answered(());
             self.table.addresses.retain(|at, _| replied.contains(at));
-            out.extend([Action::Event(ProfileEvent::ProfilesKnown)]);
+            out.extend([Action::Event(ProfileEvent::Inquiry(Ok(())))]);
         }
     }
 
@@ -658,10 +652,10 @@ impl ProfileInitiator {
             let pending = self.pending.remove(at);
             out.extend([Action::Event(ProfileEvent::Resolved {
                 request: pending.request,
-                outcome: ProfileOutcome::Reported {
+                result: Ok(ProfileOutcome::Reported {
                     state,
                     channels: format.channels(),
-                },
+                }),
             })]);
         }
     }
@@ -694,7 +688,9 @@ impl ProfileInitiator {
         let original = nak.original_sub_id2;
         if original == SUB_ID2_PROFILE_INQUIRY {
             if self.inquiry.refuse() {
-                out.extend([Action::Event(ProfileEvent::InquiryRefused(nak.clone()))]);
+                out.extend([Action::Event(ProfileEvent::Inquiry(Err(
+                    InquiryError::Refused(nak.clone()),
+                )))]);
             }
             return;
         }
@@ -709,7 +705,7 @@ impl ProfileInitiator {
             let pending = self.pending.remove(at);
             out.extend([Action::Event(ProfileEvent::Resolved {
                 request: pending.request,
-                outcome: ProfileOutcome::Refused(nak.clone()),
+                result: Err(InquiryError::Refused(nak.clone())),
             })]);
         }
     }
@@ -838,7 +834,7 @@ impl ProfileInitiator {
                     }
                     out.extend([Action::Event(ProfileEvent::Resolved {
                         request: pending.request,
-                        outcome: ProfileOutcome::Details(data.clone()),
+                        result: Ok(ProfileOutcome::Details(data.clone())),
                     })]);
                 }
             }
@@ -871,7 +867,9 @@ impl ProfileInitiator {
     /// early is harmless: a wait that has not run out is kept.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<ProfileEvent>>) {
         if self.inquiry.expire(now) {
-            out.extend([Action::Event(ProfileEvent::InquiryTimedOut)]);
+            out.extend([Action::Event(ProfileEvent::Inquiry(Err(
+                InquiryError::TimedOut,
+            )))]);
         }
         let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
@@ -880,7 +878,7 @@ impl ProfileInitiator {
         out.extend(expired.into_iter().map(|pending| {
             Action::Event(ProfileEvent::Resolved {
                 request: pending.request,
-                outcome: ProfileOutcome::TimedOut,
+                result: Err(InquiryError::TimedOut),
             })
         }));
     }

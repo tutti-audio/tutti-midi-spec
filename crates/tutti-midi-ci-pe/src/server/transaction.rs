@@ -1,5 +1,5 @@
 use super::*;
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::property_exchange;
 
 impl ResourceResponder {
     /// What an Initiator says about a transaction of ours: a reply under Flow Control
@@ -198,22 +198,7 @@ impl ResourceResponder {
         kind: PeMessageKind,
         signal: PeSignal,
     ) -> ResponderAction {
-        ResponderAction::Send(match signal.answer(kind.transaction) {
-            PeAnswer::Ack(ack) => {
-                CiMessage::Management(management::Message::Ack(management::Ack {
-                    header: self.header(),
-                    destination: peer,
-                    ack,
-                }))
-            }
-            PeAnswer::Nak(nak) => {
-                CiMessage::Management(management::Message::Nak(management::Nak {
-                    header: self.header(),
-                    destination: peer,
-                    nak,
-                }))
-            }
-        })
+        ResponderAction::Send(signal.message(kind.transaction, self.header(), peer))
     }
 
     pub(super) fn complete(

@@ -97,10 +97,10 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
     let actions = collected(|out| i.on_message(&enabled(channel(0), profile(1), 2), now, out));
     assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
         request,
-        outcome: ProfileOutcome::Reported {
+        result: Ok(ProfileOutcome::Reported {
             state: ProfileState::Enabled,
             channels: Some(ProfileChannels::new(2).unwrap()),
-        },
+        }),
     })));
     assert_eq!(i.deadline(), None);
 }
@@ -146,10 +146,10 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
     assert!(actions.iter().any(|a| matches!(
         a,
         Action::Event(ProfileEvent::Resolved {
-            outcome: ProfileOutcome::Reported {
+            result: Ok(ProfileOutcome::Reported {
                 state: ProfileState::Enabled,
                 ..
-            },
+            }),
             ..
         })
     )));
@@ -169,10 +169,10 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
             address: CiDeviceId::Group,
             profile: profile(1)
         },
-        outcome: ProfileOutcome::Reported {
+        result: Ok(ProfileOutcome::Reported {
             state: ProfileState::Disabled,
             channels: Some(ProfileChannels::BY_ADDRESS),
-        },
+        }),
     })));
 }
 
@@ -205,10 +205,10 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
                 address: channel(3),
                 profile: profile(1)
             },
-            outcome: ProfileOutcome::Reported {
+            result: Ok(ProfileOutcome::Reported {
                 state,
                 channels: Some(ProfileChannels::new(1).unwrap()),
-            },
+            }),
         })));
     }
 }
@@ -255,7 +255,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         let [
             Action::Event(ProfileEvent::Resolved {
                 request,
-                outcome: ProfileOutcome::Refused(n),
+                result: Err(InquiryError::Refused(n)),
             }),
         ] = &actions[..]
         else {
@@ -339,7 +339,7 @@ fn a_request_with_no_answer_times_out() {
                 address: CiDeviceId::Group,
                 profile: profile(1)
             },
-            outcome: ProfileOutcome::TimedOut,
+            result: Err(InquiryError::TimedOut),
         })]
     );
 }

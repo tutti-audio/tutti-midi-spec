@@ -1,7 +1,6 @@
 //! Tests of the server pagination.
 
 use crate::PeCall;
-use crate::PeOutcome;
 use crate::header::PeHeader;
 use crate::header::PeJson;
 use crate::header::PePage;
@@ -25,7 +24,7 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
         offset: 5,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let PeOutcome::Success(response) = raw.outcome(PeCall::Get(get)) else {
+    let Ok(response) = raw.outcome(PeCall::Get(get)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));
@@ -38,7 +37,7 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
         offset: 50,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let PeOutcome::Success(response) = raw.outcome(PeCall::Get(past)) else {
+    let Ok(response) = raw.outcome(PeCall::Get(past)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));

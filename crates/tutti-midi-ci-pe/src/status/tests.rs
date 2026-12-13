@@ -2,22 +2,29 @@
 //! §12 and §15). Each test names the property of the spec it holds.
 
 use super::*;
-use tutti_midi_ci::{AckStatus, NakStatus, StatusCode, StatusMessage};
+use tutti_midi_ci::{
+    AckStatus, CiHeader, CiMessage, Muid, NakStatus, StatusCode, StatusMessage, management,
+};
 
 fn id() -> PeRequestId {
     PeRequestId::new(0x2A).unwrap()
 }
 
+fn message(signal: PeSignal, transaction: PeTransaction) -> CiMessage {
+    let header = CiHeader::new(Muid::new(1).unwrap());
+    signal.message(transaction, header, Muid::new(2).unwrap())
+}
+
 fn ack(signal: PeSignal) -> StatusMessage<AckStatus> {
-    match signal.answer(PeTransaction::Get) {
-        PeAnswer::Ack(ack) => ack,
+    match message(signal, PeTransaction::Get) {
+        CiMessage::Management(management::Message::Ack(ack)) => ack.ack,
         other => panic!("not an ACK: {other:?}"),
     }
 }
 
 fn nak(signal: PeSignal, transaction: PeTransaction) -> StatusMessage<NakStatus> {
-    match signal.answer(transaction) {
-        PeAnswer::Nak(nak) => nak,
+    match message(signal, transaction) {
+        CiMessage::Management(management::Message::Nak(nak)) => nak.nak,
         other => panic!("not a NAK: {other:?}"),
     }
 }
@@ -164,9 +171,10 @@ fn every_signal_reads_back_from_its_message() {
             PeSignal::Malformed { request_id: id() },
             PeSignal::TimedOut { request_id: id() },
         ] {
-            let read = match signal.answer(transaction) {
-                PeAnswer::Ack(a) => PeSignal::from_ack(&a),
-                PeAnswer::Nak(n) => PeSignal::from_nak(&n),
+            let read = match message(signal, transaction) {
+                CiMessage::Management(management::Message::Ack(a)) => PeSignal::from_ack(&a.ack),
+                CiMessage::Management(management::Message::Nak(n)) => PeSignal::from_nak(&n.nak),
+                other => panic!("neither an ACK nor a NAK: {other:?}"),
             };
             assert_eq!(read, Some((transaction, signal)));
         }

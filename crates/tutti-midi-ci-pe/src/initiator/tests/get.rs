@@ -106,7 +106,7 @@ fn a_body_that_does_not_decode_is_unreadable() {
     .1;
     assert!(matches!(
         outcome,
-        PeOutcome::Unreadable(PeReplyError::Body(_))
+        Err(PeTransactionError::Unreadable(PeReplyError::Body(_)))
     ));
 }
 
@@ -133,9 +133,9 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
         assert_eq!(sent(&actions).len(), 0, "{status:?} is not retried");
         let outcome = one_finished(&actions).1;
         let response = match (class, outcome) {
-            ('S', PeOutcome::Success(r))
-            | ('R', PeOutcome::Retry(r))
-            | ('F', PeOutcome::Failed(r)) => r,
+            ('S', Ok(r)) => r,
+            ('R', Err(PeTransactionError::Retry(r)))
+            | ('F', Err(PeTransactionError::Failed(r))) => *r,
             (class, other) => panic!("{status:?} is {class}, got {other:?}"),
         };
         assert_eq!(response.status(), status);
@@ -158,7 +158,9 @@ fn a_notify_status_is_not_a_reply_status() {
     .1;
     assert_eq!(
         outcome,
-        PeOutcome::Unreadable(PeReplyError::NotAReplyStatus(PeStatus::TimedOut))
+        Err(PeTransactionError::Unreadable(
+            PeReplyError::NotAReplyStatus(PeStatus::TimedOut)
+        ))
     );
 }
 
@@ -209,7 +211,10 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     assert_eq!(nak.original_sub_id2.get(), 0x34);
     assert_eq!(nak.status, NakStatus::Timeout);
     assert_eq!(raw(&nak.details)[0], request.get());
-    assert_eq!(one_finished(&actions), (request, PeOutcome::TimedOut));
+    assert_eq!(
+        one_finished(&actions),
+        (request, Err(PeTransactionError::TimedOut))
+    );
     assert_eq!(i.in_flight(), 0);
     assert_eq!(i.deadline(), None);
     // The Transaction is concluded: a reply that comes after it is for nothing, and
@@ -246,7 +251,10 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
         panic!("one NAK, got {ended:?}");
     };
     assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
-    assert!(matches!(one_finished(&ended).1, PeOutcome::TooLarge(_)));
+    assert!(matches!(
+        one_finished(&ended).1,
+        Err(PeTransactionError::TooLarge(_))
+    ));
     assert_eq!(i.in_flight(), 0);
     assert_eq!(i.deadline(), None);
     for (kind, chunk) in chunks[at..].iter().cloned() {

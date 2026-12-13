@@ -28,7 +28,7 @@ use crate::request::{
 };
 use crate::resource::resource_list::ResourceEntry;
 use crate::resource::state::{Arrival, PeState, RefusedAt, StateDevice, StateId, StateVerdict};
-use crate::status::{PE_TIMEOUT, PeAnswer, PeSignal};
+use crate::status::{PE_TIMEOUT, PeSignal};
 use crate::status::{PeStatus, PeStatusClass};
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::PeTerminator;

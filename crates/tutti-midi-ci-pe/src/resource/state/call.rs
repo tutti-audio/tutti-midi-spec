@@ -89,7 +89,7 @@ impl ResourceInitiator {
     /// Gets the state `entry` lists, under Flow Control when the entry of State
     /// declares it, as long as it stays within `limit`. The result is a
     /// [`ResourceEvent::Got`](crate::ResourceEvent::Got) with a
-    /// [`PeData::State`](crate::PeData::State), or a [`PeOutcome::TooLarge`](crate::PeOutcome::TooLarge)
+    /// [`PeData::State`](crate::PeData::State), or a [`PeTransactionError::TooLarge`](crate::PeTransactionError::TooLarge)
     /// failure when the body grew past `limit` and the Responder was told to stop
     /// (M2-111 §3.2).
     ///

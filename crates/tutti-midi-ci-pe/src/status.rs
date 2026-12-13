@@ -3,7 +3,7 @@
 //! notices that end a transaction (M2-101 §5.10, §5.11; M2-103 §12 and §15).
 //!
 //! A [`PeSignal`] is the value of one of them. It is built by the reassembler
-//! and turned into an ACK or a NAK ([`StatusMessage`]) with [`PeSignal::answer`]; nothing
+//! and turned into an ACK or a NAK ([`StatusMessage`]) with [`PeSignal::message`]; nothing
 //! here sends.
 
 use std::time::Duration;
@@ -13,8 +13,9 @@ use tutti_midi1::U7;
 use crate::header::PeHeader;
 
 use tutti_midi_ci::{
-    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, NakStatus, PeChunk, PeRequestId, PeTerminator,
-    PeTransaction, StatusDetails, StatusMessage, TimeoutWait,
+    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, CiHeader, CiMessage, Muid, NakStatus, PeChunk,
+    PeRequestId, PeTerminator, PeTransaction, StatusDetails, StatusMessage, TimeoutWait,
+    management,
 };
 
 /// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
@@ -153,7 +154,7 @@ pub const PE_TIMEOUT: Duration = Duration::from_secs(3);
 /// What a device says about a chunked transaction in an ACK or a NAK.
 ///
 /// Every signal names the Request ID of the transaction and, in its details,
-/// a chunk number; [`answer`](Self::answer) lays them out as M2-101 §5.10.3 has
+/// a chunk number; [`message`](Self::message) lays them out as M2-101 §5.10.3 has
 /// the Property Exchange details (the stream id, the 14-bit chunk number, two
 /// reserved bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -210,15 +211,6 @@ pub enum PeSignal {
     },
 }
 
-/// The message a [`PeSignal`] is sent as.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum PeAnswer {
-    /// An ACK.
-    Ack(StatusMessage<AckStatus>),
-    /// A NAK.
-    Nak(StatusMessage<NakStatus>),
-}
-
 impl PeSignal {
     /// The Request ID of the transaction it is about.
     #[must_use]
@@ -234,17 +226,31 @@ impl PeSignal {
         }
     }
 
-    /// The ACK or NAK that says it, for a message of `transaction`.
+    /// The ACK or NAK that says it, for a message of `transaction`, from `header`'s sender to
+    /// `destination`.
     #[must_use]
-    pub fn answer(self, transaction: PeTransaction) -> PeAnswer {
+    pub fn message(
+        self,
+        transaction: PeTransaction,
+        header: CiHeader,
+        destination: Muid,
+    ) -> CiMessage {
         let sub_id2 = U7::masked(transaction.get());
         let detail =
             |chunk: Option<ChunkNo>| StatusDetails::property_exchange(self.request_id(), chunk);
         let ack = |status: AckStatus, chunk| {
-            PeAnswer::Ack(StatusMessage::new(sub_id2, status).details(detail(chunk)))
+            CiMessage::Management(management::Message::Ack(management::Ack {
+                header,
+                destination,
+                ack: StatusMessage::new(sub_id2, status).details(detail(chunk)),
+            }))
         };
         let nak = |status: NakStatus, chunk| {
-            PeAnswer::Nak(StatusMessage::new(sub_id2, status).details(detail(chunk)))
+            CiMessage::Management(management::Message::Nak(management::Nak {
+                header,
+                destination,
+                nak: StatusMessage::new(sub_id2, status).details(detail(chunk)),
+            }))
         };
         match self {
             Self::TimeoutWait { wait, chunk, .. } => ack(AckStatus::TimeoutWait(wait), chunk),

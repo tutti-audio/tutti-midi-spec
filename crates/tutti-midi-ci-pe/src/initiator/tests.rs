@@ -103,20 +103,24 @@ fn chunks(actions: &[Action<PeEvent>]) -> Vec<(PeMessageKind, PeChunk)> {
         .collect()
 }
 
-fn finished(actions: &[Action<PeEvent>]) -> Vec<(PeRequestId, PeOutcome)> {
+fn finished(
+    actions: &[Action<PeEvent>],
+) -> Vec<(PeRequestId, Result<PeResponse, PeTransactionError>)> {
     actions
         .iter()
         .filter_map(|a| match a {
             Action::Event(PeEvent::Finished {
                 request_id,
-                outcome,
+                result: outcome,
             }) => Some((*request_id, outcome.clone())),
             _ => None,
         })
         .collect()
 }
 
-fn one_finished(actions: &[Action<PeEvent>]) -> (PeRequestId, PeOutcome) {
+fn one_finished(
+    actions: &[Action<PeEvent>],
+) -> (PeRequestId, Result<PeResponse, PeTransactionError>) {
     let mut all = finished(actions);
     assert_eq!(all.len(), 1, "{actions:?}");
     all.remove(0)
@@ -153,18 +157,7 @@ fn raw(details: &StatusDetails) -> [u8; 5] {
 fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
     let header = CiHeader::new(Muid::new(PEER).unwrap());
     let destination = Muid::new(OURS).unwrap();
-    Decoded::Message(match signal.answer(transaction) {
-        PeAnswer::Ack(ack) => CiMessage::Management(management::Message::Ack(management::Ack {
-            header,
-            destination,
-            ack,
-        })),
-        PeAnswer::Nak(nak) => CiMessage::Management(management::Message::Nak(management::Nak {
-            header,
-            destination,
-            nak,
-        })),
-    })
+    Decoded::Message(signal.message(transaction, header, destination))
 }
 
 /// The chunks of a reply of the peer's.
@@ -213,9 +206,9 @@ fn get(resource: &str) -> PeCall {
     PeCall::Get(PeGet::new(name(resource)))
 }
 
-fn success(outcome: PeOutcome) -> PeResponse {
+fn success(outcome: Result<PeResponse, PeTransactionError>) -> PeResponse {
     match outcome {
-        PeOutcome::Success(response) => response,
+        Ok(response) => response,
         other => panic!("not a success: {other:?}"),
     }
 }

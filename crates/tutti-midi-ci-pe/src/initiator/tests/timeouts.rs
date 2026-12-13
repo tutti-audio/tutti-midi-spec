@@ -19,7 +19,7 @@ fn the_time_between_chunks_counts_from_each_chunk() {
         collected(|out| i.on_timeout(now + 5 * SECOND - Duration::from_nanos(1), out)).is_empty()
     );
     let actions = collected(|out| i.on_timeout(now + 5 * SECOND, out));
-    assert_eq!(one_finished(&actions).1, PeOutcome::TimedOut);
+    assert_eq!(one_finished(&actions).1, Err(PeTransactionError::TimedOut));
     assert_eq!(naks(&actions).len(), 1);
     // The reply's remaining chunks are for nothing now.
     let (kind, second) = chunks[1].clone();
@@ -62,7 +62,7 @@ fn a_timeout_wait_adds_its_period_to_the_deadline() {
     assert_eq!(i.deadline(), Some(now + 12 * SECOND));
     assert_eq!(
         one_finished(&collected(|out| i.on_timeout(now + 12 * SECOND, out))).1,
-        PeOutcome::TimedOut
+        Err(PeTransactionError::TimedOut)
     );
 }
 
@@ -136,7 +136,10 @@ fn a_terminate_nak_ends_the_request() {
     let actions = collected(|out| i.on_message(&terminate, now, out));
     assert_eq!(
         one_finished(&actions),
-        (request, PeOutcome::Terminated(PeTerminator::Responder))
+        (
+            request,
+            Err(PeTransactionError::Terminated(PeTerminator::Responder))
+        )
     );
     assert!(sent(&actions).is_empty());
     assert_eq!(i.in_flight(), 0);
@@ -157,6 +160,9 @@ fn the_other_chunk_naks_end_the_request_with_their_signal() {
         assert_eq!(request, id(0));
         let actions =
             collected(|out| i.on_message(&signal_message(PeTransaction::Get, signal), now, out));
-        assert_eq!(one_finished(&actions).1, PeOutcome::Refused(signal));
+        assert_eq!(
+            one_finished(&actions).1,
+            Err(PeTransactionError::Refused(signal))
+        );
     }
 }

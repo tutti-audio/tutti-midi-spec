@@ -24,12 +24,12 @@ use crate::resource::resource_list::{PeResourceList, ResourceEntry};
 use crate::resource::state::StateStamp;
 use crate::status::PeStatus;
 use crate::{
-    PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification,
-    PeOutcome, PeResponse, PeSet, PeSettings,
+    PeCall, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification, PeResponse, PeSet,
+    PeSettings, PeTransactionError,
 };
-use tutti_midi_ci::Action;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeRequestId;
+use tutti_midi_ci::{Action, InquiryError};
 use tutti_midi_ci::{CiMessage, Decoded, Muid};
 
 mod calls;
@@ -98,7 +98,7 @@ pub enum ResourceError {
     /// The transaction did not end in a reply of success; the outcome holds the
     /// status and message of a reply that failed.
     #[error("the transaction did not end in a reply of success: {0:?}")]
-    Peer(Box<PeOutcome>),
+    Peer(Box<PeTransactionError>),
     /// The Property Data is not JSON.
     #[error(transparent)]
     Json(#[from] PeJsonError),
@@ -134,7 +134,7 @@ pub enum ResourceEvent {
     /// The peer's Capabilities arrived and the ResourceList is being got.
     Ready(PeCapabilities),
     /// The Capabilities exchange failed.
-    CapabilitiesFailed(PeCapabilitiesOutcome),
+    CapabilitiesFailed(InquiryError),
     /// The ResourceList arrived. Calls are checked against it from now on.
     ResourceList(PeResourceList),
     /// The ResourceList could not be got.

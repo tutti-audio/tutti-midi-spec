@@ -49,7 +49,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
             out,
         )
     });
-    assert_eq!(actions, [Action::Event(ProfileEvent::ProfilesKnown)]);
+    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     assert!(i.is_known());
     assert_eq!(i.deadline(), None);
     assert_eq!(
@@ -171,7 +171,9 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProfileEvent::InquiryTimedOut)]
+        [Action::Event(ProfileEvent::Inquiry(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert!(!i.is_known());
     assert_eq!(
@@ -193,7 +195,7 @@ fn a_nak_of_the_inquiry_ends_it() {
     )));
     let actions = collected(|out| i.on_message(&refusal, Instant::now(), out));
     assert!(
-        matches!(&actions[..], [Action::Event(ProfileEvent::InquiryRefused(n))] if n.status == NakStatus::MessageNotSupported)
+        matches!(&actions[..], [Action::Event(ProfileEvent::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == NakStatus::MessageNotSupported)
     );
     assert_eq!(i.deadline(), None);
     assert!(!i.is_known());

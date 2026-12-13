@@ -45,6 +45,7 @@ pub mod escape;
 mod handshake;
 mod header;
 mod initiator;
+mod inquiry;
 mod link;
 pub mod management;
 mod message;
@@ -79,6 +80,7 @@ pub use initiator::{
     ProfileChange, ProfileEntry, ProfileEvent, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,
 };
+pub use inquiry::InquiryError;
 pub use pe::{
     ChunkNo, ChunkPosition, ChunkTotal, MESSAGE_OVERHEAD, NoChunkZero, PE_MAX_CHUNK_DATA_LEN,
     PE_MAX_HEADER_LEN, PeCapabilities, PeChunk, PeChunkError, PeCiMessage, PeMessageKind,
@@ -90,7 +92,9 @@ pub use process::{
     SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY,
     SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY, SystemMessages,
 };
-pub use process_initiator::{ProcessError, ProcessEvent, ProcessInitiator, ReportRequest};
+pub use process_initiator::{
+    ProcessError, ProcessEvent, ProcessInitiator, ReportEvent, ReportRequest,
+};
 pub use profile::{
     ChannelsDetail, CountedVersion, InquiryTarget, ManufacturerProfile, ProfileChannels,
     ProfileFormat, ProfileId, ProfileList, ProfileListError, ProfileLists, ProfileOnRequest,

@@ -11,7 +11,6 @@ use tutti_midi1::sysex::ManufacturerId;
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
-use crate::PeOutcome;
 use crate::encoding::BodyLimit;
 use crate::encoding::PeEncoding;
 use crate::header::PeExtra;
@@ -408,7 +407,7 @@ fn a_state_the_device_does_not_have_is_answered_404() {
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    let PeOutcome::Failed(response) = *outcome else {
+    let PeTransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), PeStatus::NotFound);
@@ -765,7 +764,10 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*outcome, PeOutcome::Terminated(PeTerminator::Responder));
+    assert_eq!(
+        *outcome,
+        PeTransactionError::Terminated(PeTerminator::Responder)
+    );
     assert!(terminates(&link, false));
     let used = chunks(&link, true, PeMessageKind::SET_INQUIRY) - sent;
     assert!(used < 5, "{used} chunks of the body were sent");
@@ -812,7 +814,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    let PeOutcome::Failed(response) = *outcome else {
+    let PeTransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), PeStatus::BadRequest);
@@ -843,7 +845,10 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*outcome, PeOutcome::TooLarge(BodyLimit::new(1000).unwrap()));
+    assert_eq!(
+        *outcome,
+        PeTransactionError::TooLarge(BodyLimit::new(1000).unwrap())
+    );
     assert!(terminates(&link, true));
     let got = chunks(&link, false, PeMessageKind::GET_REPLY);
     assert!(got < whole / 2, "{got} of {whole} chunks came");

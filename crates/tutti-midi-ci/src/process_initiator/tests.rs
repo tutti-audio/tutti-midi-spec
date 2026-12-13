@@ -114,9 +114,9 @@ fn the_reply_gives_the_features_and_ends_the_wait() {
     });
     assert_eq!(
         actions,
-        [Action::Event(ProcessEvent::Capabilities(
+        [Action::Event(ProcessEvent::Capabilities(Ok(
             ProcessFeatures::MIDI_MESSAGE_REPORT
-        ))]
+        )))]
     );
     assert_eq!(
         initiator.features(),
@@ -143,7 +143,9 @@ fn a_silent_peer_times_out_the_capabilities_after_the_process_timeout() {
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
     assert_eq!(
         collected(|out| initiator.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProcessEvent::CapabilitiesTimedOut)]
+        [Action::Event(ProcessEvent::Capabilities(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert_eq!(initiator.deadline(), None);
 }
@@ -157,7 +159,8 @@ fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
         NakStatus::MessageNotSupported,
     );
     let actions = collected(|out| initiator.on_message(&refusal, now, out));
-    let [Action::Event(ProcessEvent::CapabilitiesRefused(nak))] = &actions[..] else {
+    let [Action::Event(ProcessEvent::Capabilities(Err(InquiryError::Refused(nak))))] = &actions[..]
+    else {
         panic!("a refusal, got {actions:?}");
     };
     assert_eq!(nak.status, NakStatus::MessageNotSupported);
@@ -199,12 +202,14 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
         let declared = ReportScope::none(address);
         assert_eq!(
             collected(|out| initiator.on_message(&begin(declared), now, out)),
-            [Action::Event(ProcessEvent::ReportBegan { declared })]
+            [Action::Event(ProcessEvent::Report(Ok(
+                ReportEvent::Began { declared }
+            )))]
         );
         assert!(initiator.is_reporting());
         assert_eq!(
             collected(|out| initiator.on_message(&end(address), now, out)),
-            [Action::Event(ProcessEvent::ReportEnded)]
+            [Action::Event(ProcessEvent::Report(Ok(ReportEvent::Ended)))]
         );
         assert!(!initiator.is_reporting());
         assert_eq!(initiator.deadline(), None);
@@ -229,7 +234,9 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
     };
     assert_eq!(
         collected(|out| initiator.on_message(&begin(overreach), now, out)),
-        [Action::Event(ProcessEvent::ReportBegan { declared: asked })]
+        [Action::Event(ProcessEvent::Report(Ok(
+            ReportEvent::Began { declared: asked }
+        )))]
     );
 }
 
@@ -283,7 +290,8 @@ fn a_nak_ends_the_report_without_an_end() {
                 out,
             )
         });
-        let [Action::Event(ProcessEvent::ReportRefused(nak))] = &actions[..] else {
+        let [Action::Event(ProcessEvent::Report(Err(InquiryError::Refused(nak))))] = &actions[..]
+        else {
             panic!("a refusal, got {actions:?}");
         };
         assert_eq!(nak.status, status);
@@ -309,7 +317,9 @@ fn a_nak_of_the_report_before_the_reply_ends_it_too() {
     });
     assert!(matches!(
         &actions[..],
-        [Action::Event(ProcessEvent::ReportRefused(_))]
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::Refused(_)
+        )))]
     ));
     assert!(!initiator.is_reporting());
 }
@@ -344,7 +354,9 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
     assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert_eq!(
         collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProcessEvent::ReportTimedOut)]
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert!(!initiator.is_reporting());
     // A report with no Reply times out in the first wait.
@@ -353,7 +365,9 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
         .unwrap();
     assert_eq!(
         collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProcessEvent::ReportTimedOut)]
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::TimedOut
+        )))]
     );
 }
 

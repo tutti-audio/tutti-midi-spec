@@ -45,8 +45,8 @@ pub use fields::{
     SignificantBits, StepCount, TypeHint, midi_mode,
 };
 pub use initiator::{
-    PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification,
-    PeOutcome, PeReplyError, PeResponse, PeSet, PeSettings, PeSubscribed,
+    PeCall, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification, PeReplyError,
+    PeResponse, PeSet, PeSettings, PeSubscribed, PeTransactionError,
 };
 pub use kind::{
     CanSet, CustomResource, PeResource, ResIdUse, ResourceDefaults, StandardResource,

@@ -36,8 +36,8 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
     let actions = collected(|out| i.on_message(&caps_reply(3), now, out));
     assert_eq!(
         actions,
-        [Action::Event(PeEvent::Capabilities(PeCapabilities::new(
-            SimultaneousRequests::new(3).unwrap()
+        [Action::Event(PeEvent::Capabilities(Ok(
+            PeCapabilities::new(SimultaneousRequests::new(3).unwrap())
         )))]
     );
     assert!(collected(|out| i.start(get("State"), now, out)).is_ok());
@@ -81,9 +81,9 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + 3 * SECOND, out)),
-        [Action::Event(PeEvent::CapabilitiesFailed(
-            PeCapabilitiesOutcome::TimedOut
-        ))]
+        [Action::Event(PeEvent::Capabilities(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert_eq!(
         collected(|out| i.start(get("State"), now, out)),
@@ -108,9 +108,9 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     )));
     assert_eq!(
         collected(|out| i.on_message(&refusal, now, out)),
-        [Action::Event(PeEvent::CapabilitiesFailed(
-            PeCapabilitiesOutcome::Refused(nak)
-        ))]
+        [Action::Event(PeEvent::Capabilities(Err(
+            InquiryError::Refused(nak)
+        )))]
     );
     // Asking again starts the exchange over.
     let again = collected(|out| i.inquire_capabilities(now, out));

@@ -72,7 +72,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
                 profile: profile(1),
                 target
             },
-            outcome: ProfileOutcome::Details(data),
+            result: Ok(ProfileOutcome::Details(data)),
         })]
     );
     assert_eq!(i.deadline(), None);
@@ -99,7 +99,7 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
     });
     assert!(matches!(
         &actions[..],
-        [Action::Event(ProfileEvent::Resolved { outcome: ProfileOutcome::Refused(n), .. })] if n.status == NakStatus::ProfileNotSupported
+        [Action::Event(ProfileEvent::Resolved { result: Err(InquiryError::Refused(n)), .. })] if n.status == NakStatus::ProfileNotSupported
     ));
     collected(|out| i.details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
@@ -107,7 +107,7 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
     assert!(matches!(
         &collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out))[..],
         [Action::Event(ProfileEvent::Resolved {
-            outcome: ProfileOutcome::TimedOut,
+            result: Err(InquiryError::TimedOut),
             request: ProfileRequest::Details { .. }
         })]
     ));

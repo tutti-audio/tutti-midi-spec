@@ -37,7 +37,7 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     assert!(matches!(
         actions.last(),
         Some(Action::Event(ProfileEvent::Resolved {
-            outcome: ProfileOutcome::Reported { .. },
+            result: Ok(ProfileOutcome::Reported { .. }),
             ..
         }))
     ));
@@ -223,7 +223,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     // The set still completes at the final Reply, and a wait past the end is the timeout.
     let actions =
         collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    assert_eq!(actions, [Action::Event(ProfileEvent::ProfilesKnown)]);
+    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     let (mut i, _, now) = start();
     collected(|out| {
         i.on_message(
@@ -241,7 +241,9 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10), out)),
-        [Action::Event(ProfileEvent::InquiryTimedOut)]
+        [Action::Event(ProfileEvent::Inquiry(Err(
+            InquiryError::TimedOut
+        )))]
     );
 }
 
@@ -286,7 +288,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
             }));
         }
     }
-    assert_eq!(events, [Action::Event(ProfileEvent::ProfilesKnown)]);
+    assert_eq!(events, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     assert!(initiator.is_known());
     assert!(initiator.table().is_empty());
     assert_eq!(initiator.deadline(), None);

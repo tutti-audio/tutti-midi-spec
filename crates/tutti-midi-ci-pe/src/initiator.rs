@@ -19,7 +19,7 @@
 //!   Property Exchange version it follows ([`PeEvent::Capabilities`]). A request
 //!   before it is refused ([`PeError::CapabilitiesPending`]); a peer that does not
 //!   answer within [`PE_TIMEOUT`] or refuses with a NAK is
-//!   [`PeEvent::CapabilitiesFailed`], and [`inquire_capabilities`](PeInitiator::inquire_capabilities)
+//!   [`PeEvent::Capabilities`], and [`inquire_capabilities`](PeInitiator::inquire_capabilities)
 //!   asks again.
 //! - Request IDs (M2-103 §5.3): [`start`](PeInitiator::start) gives each request one of
 //!   the 128 IDs, none in use for another request of this peer, and never more
@@ -43,36 +43,36 @@
 //!   either device removes the entry.
 //! - Time (§12.2): a reply, or the chunk after one, comes within [`PE_TIMEOUT`]
 //!   (3 seconds); an ACK with Timeout Wait adds its wait to the time that is left
-//!   (§12.2.1). A request that is not answered in time ends [`PeOutcome::TimedOut`]
+//!   (§12.2.1). A request that is not answered in time ends [`PeTransactionError::TimedOut`]
 //!   and the Initiator sends the NAK that says so (§12.2.3). A time is over at its
 //!   deadline: a message arriving at the instant is late.
 //! - Notify (M2-101 §8.13, M2-103 §12): the superseded message, sub-ID#2 `0x3F`, still
 //!   read for a peer that sends it. It names a transaction by Request ID alone, so it
 //!   acts on the request with that ID and on a Subscription message of the peer's
 //!   with it, and nothing is sent back. Status 144 ends the request
-//!   ([`PeOutcome::Terminated`], by the Responder) and drops the message; 408 ends it
-//!   as the NAK of a timeout ([`PeOutcome::Refused`]) and drops it; 100 holds it one more
+//!   ([`PeTransactionError::Terminated`], by the Responder) and drops the message; 408 ends it
+//!   as the NAK of a timeout ([`PeTransactionError::Refused`]) and drops it; 100 holds it one more
 //!   [`PE_TIMEOUT`], as a Timeout Wait whose period the message does not name. A
 //!   Notify with another status, or for no request in flight, changes nothing.
 //! - Status (§7.4.1, Table 15): a reply ends the request with its status, as
-//!   [`PeOutcome::Success`] for 200 and 201, [`PeOutcome::Retry`] for 341 to 343, which
+//!   `Ok` for 200 and 201, [`PeTransactionError::Retry`] for 341 to 343, which
 //!   the table says to retry and this machine leaves to the caller, and
-//!   [`PeOutcome::Failed`] for 4xx and 5xx. A NAK with Terminate ends the request
-//!   [`PeOutcome::Terminated`] (§12.1).
+//!   [`PeTransactionError::Failed`] for 4xx and 5xx. A NAK with Terminate ends the request
+//!   [`PeTransactionError::Terminated`] (§12.1).
 //!
 //! A message from another source, or not addressed to this device, changes nothing.
 //! A chunk that could not be read never reaches the machine, and its request times
 //! out.
 
 use std::iter;
-use tutti_midi_ci::Action;
+use tutti_midi_ci::{Action, InquiryError};
 use tutti_midi_ci::{management, property_exchange};
 use web_time::Instant;
 
 use tutti_midi_ci::{
-    ChunkNo, CiHeader, CiMessage, Decoded, MaxSysexSize, Muid, NakStatus, PeCapabilities, PeChunk,
+    ChunkNo, CiHeader, CiMessage, Decoded, MaxSysexSize, Muid, PeCapabilities, PeChunk,
     PeCiMessage, PeMessageKind, PeRequestId, PeTerminator, PeTransaction, RequestIds,
-    SUB_ID2_PE_CAPABILITIES_INQUIRY, SimultaneousRequests, StatusMessage, TimeoutWait,
+    SUB_ID2_PE_CAPABILITIES_INQUIRY, SimultaneousRequests, TimeoutWait,
 };
 
 use crate::chunk::{
@@ -87,7 +87,7 @@ use crate::header::{
     PeSubscription, PeUpdateCommand, ResourceId, ResourceName, SubscribeId,
 };
 use crate::link::Link;
-use crate::status::{PE_TIMEOUT, PeAnswer, PeSignal, PeStatus, PeStatusClass};
+use crate::status::{PE_TIMEOUT, PeSignal, PeStatus, PeStatusClass};
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
@@ -130,7 +130,7 @@ pub struct PeGet {
     /// Whether the reply is sent under Flow Control (§15.2).
     pub flow_control: PeFlowControl,
     /// The most the reply's Property Data may be: a reply that grows past it ends
-    /// the request with [`PeOutcome::TooLarge`], and the Responder is told to stop
+    /// the request with [`PeTransactionError::TooLarge`], and the Responder is told to stop
     /// (§10.2). `None` for no limit of this request's own.
     pub reply_limit: Option<BodyLimit>,
 }
@@ -290,30 +290,36 @@ pub enum PeReplyError {
     NoSubscribeId,
 }
 
-/// How a request ended.
-#[derive(Clone, Debug, PartialEq)]
+/// Why a request did not end in a usable reply: it ends in `Ok(`[`PeResponse`]`)` when the reply has a
+/// success status, 200 or 201 (§7.4.1).
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
-pub enum PeOutcome {
-    /// The reply has a success status, 200 or 201 (§7.4.1).
-    Success(PeResponse),
+pub enum PeTransactionError {
     /// The reply has a status the spec says to retry, 341 to 343: the machine does
     /// not, and the caller decides.
-    Retry(PeResponse),
+    #[error("the Responder asks for a retry")]
+    Retry(Box<PeResponse>),
     /// The reply has a status of a failure, 400 to 500.
-    Failed(PeResponse),
+    #[error("the Responder failed the request")]
+    Failed(Box<PeResponse>),
     /// The peer ended the request with a NAK that terminates it (§12.1), or this
     /// Initiator did after a chunk it could not get acknowledged.
+    #[error("the transaction was terminated by the {0:?}")]
     Terminated(PeTerminator),
     /// The reply's Property Data grew past the limit the request set, and this
     /// Initiator told the Responder to stop (§10.2).
+    #[error("the reply is over the body limit")]
     TooLarge(BodyLimit),
     /// The peer ended the request with the NAK of a failure other than a
     /// terminate: out of sequence, malformed or a timeout.
+    #[error("the Responder refused with {0:?}")]
     Refused(PeSignal),
     /// No reply came within the time (§12.2).
+    #[error("no reply within the timeout")]
     TimedOut,
     /// What came cannot be used.
-    Unreadable(PeReplyError),
+    #[error("the reply could not be read")]
+    Unreadable(#[from] PeReplyError),
 }
 
 /// A Subscription the Initiator holds (M2-103 §11).
@@ -370,33 +376,23 @@ pub enum PeNotification {
     },
 }
 
-/// Why the Capabilities exchange failed ([`PeEvent::CapabilitiesFailed`]).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum PeCapabilitiesOutcome {
-    /// No Reply within [`PE_TIMEOUT`].
-    TimedOut,
-    /// The peer sent a NAK of the Inquiry.
-    Refused(StatusMessage<NakStatus>),
-}
-
 /// What the driver does next.
 ///
-/// The actions of a machine are open as [`Action`](tutti_midi_ci::Action) and
-/// [`Action`](tutti_midi_ci::Action) are: a driver forwards the ones it knows.
+/// The actions of a machine are open as [`Action`] and
+/// [`Action`] are: a driver forwards the ones it knows.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum PeEvent {
-    /// The peer's Capabilities arrived: requests may be made.
-    Capabilities(PeCapabilities),
-    /// The Capabilities exchange failed.
-    CapabilitiesFailed(PeCapabilitiesOutcome),
+    /// The Capabilities exchange ended: the peer's Capabilities arrived and requests may be
+    /// made, the peer NAKed the Inquiry, or no Reply came within [`PE_TIMEOUT`].
+    Capabilities(Result<PeCapabilities, InquiryError>),
     /// A request ended.
     Finished {
         /// Its Request ID, which [`start`](PeInitiator::start) returned and which
         /// may be given to another request now.
         request_id: PeRequestId,
         /// How it ended.
-        outcome: PeOutcome,
+        result: Result<PeResponse, PeTransactionError>,
     },
     /// The Responder sent a Subscription message.
     Notification(PeNotification),
@@ -665,9 +661,9 @@ impl PeInitiator {
     /// harmless.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<PeEvent>>) {
         if self.phase.expire(now) {
-            out.extend([Action::Event(PeEvent::CapabilitiesFailed(
-                PeCapabilitiesOutcome::TimedOut,
-            ))]);
+            out.extend([Action::Event(PeEvent::Capabilities(Err(
+                InquiryError::TimedOut,
+            )))]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
         let mut expired = std::mem::take(&mut self.expired);
@@ -677,7 +673,7 @@ impl PeInitiator {
             if expired.kind.reply
                 && let Some(at) = self.find(expired.send.request_id(), expired.kind)
             {
-                self.conclude(at, PeOutcome::TimedOut, out);
+                self.conclude(at, Err(PeTransactionError::TimedOut), out);
             }
         }
         while let Some(at) = self
@@ -718,13 +714,13 @@ impl PeInitiator {
                     by: PeTerminator::Initiator,
                 };
                 out.extend([self.signal_action(transaction, signal)]);
-                self.conclude(at, PeOutcome::TimedOut, out);
+                self.conclude(at, Err(PeTransactionError::TimedOut), out);
             }
             return;
         }
         let signal = PeSignal::TimedOut { request_id: id };
         out.extend([self.signal_action(transaction, signal)]);
-        self.conclude(at, PeOutcome::TimedOut, out);
+        self.conclude(at, Err(PeTransactionError::TimedOut), out);
     }
 
     /// A CI message of the connection's Group arrived.
@@ -745,7 +741,7 @@ impl PeInitiator {
                 match message {
                     PeCiMessage::CapabilitiesReply(capabilities) => {
                         self.phase = Handshake::Answered(*capabilities);
-                        out.extend([Action::Event(PeEvent::Capabilities(*capabilities))]);
+                        out.extend([Action::Event(PeEvent::Capabilities(Ok(*capabilities)))]);
                     }
                     PeCiMessage::Chunk { kind, chunk } => {
                         self.on_chunk(*kind, chunk.clone(), now, out);
@@ -762,9 +758,9 @@ impl PeInitiator {
             CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
                     if self.phase.refuse() {
-                        out.extend([Action::Event(PeEvent::CapabilitiesFailed(
-                            PeCapabilitiesOutcome::Refused(nak.clone()),
-                        ))]);
+                        out.extend([Action::Event(PeEvent::Capabilities(Err(
+                            InquiryError::Refused(nak.clone()),
+                        )))]);
                     }
                 } else if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
                     self.on_signal(transaction, signal, now, out);
@@ -798,7 +794,11 @@ impl PeInitiator {
                 let key = self.stream(PeMessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
-                    self.conclude(at, PeOutcome::Terminated(PeTerminator::Responder), out);
+                    self.conclude(
+                        at,
+                        Err(PeTransactionError::Terminated(PeTerminator::Responder)),
+                        out,
+                    );
                 }
             }
             // As a NAK that says a timeout occurred.
@@ -807,7 +807,7 @@ impl PeInitiator {
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
                     let signal = PeSignal::TimedOut { request_id: id };
-                    self.conclude(at, PeOutcome::Refused(signal), out);
+                    self.conclude(at, Err(PeTransactionError::Refused(signal)), out);
                 }
             }
             // No other status is one a Notify carries (§12).
@@ -875,7 +875,11 @@ impl PeInitiator {
             }
             Ok(PeStep::Abandoned) => {
                 if let Some(at) = self.find(id, kind) {
-                    self.conclude(at, PeOutcome::Unreadable(PeReplyError::Abandoned), out);
+                    self.conclude(
+                        at,
+                        Err(PeTransactionError::Unreadable(PeReplyError::Abandoned)),
+                        out,
+                    );
                 }
             }
             Err(refused) => {
@@ -887,7 +891,9 @@ impl PeInitiator {
                 if let Some(at) = self.find(id, kind) {
                     self.conclude(
                         at,
-                        PeOutcome::Unreadable(PeReplyError::Chunks(refused.error)),
+                        Err(PeTransactionError::Unreadable(PeReplyError::Chunks(
+                            refused.error,
+                        ))),
                         out,
                     );
                 }
@@ -942,7 +948,7 @@ impl PeInitiator {
         if whole.is_none() {
             out.extend([self.signal_action(PeTransaction::Get, signal)]);
         }
-        self.conclude(at, PeOutcome::TooLarge(limit), out);
+        self.conclude(at, Err(PeTransactionError::TooLarge(limit)), out);
         true
     }
 
@@ -953,7 +959,7 @@ impl PeInitiator {
         };
         let outcome = self.reply_outcome(received);
         if let (
-            PeOutcome::Success(response),
+            Ok(response),
             Work::Subscribe {
                 resource, res_id, ..
             },
@@ -968,7 +974,11 @@ impl PeInitiator {
                     },
                 )),
                 None => {
-                    self.conclude(at, PeOutcome::Unreadable(PeReplyError::NoSubscribeId), out);
+                    self.conclude(
+                        at,
+                        Err(PeTransactionError::Unreadable(PeReplyError::NoSubscribeId)),
+                        out,
+                    );
                     return;
                 }
             }
@@ -976,22 +986,26 @@ impl PeInitiator {
         self.conclude(at, outcome, out);
     }
 
-    fn reply_outcome(&self, received: PeReceived) -> PeOutcome {
+    fn reply_outcome(&self, received: PeReceived) -> Result<PeResponse, PeTransactionError> {
         let PeHeader::Reply(header) = received.header else {
-            return PeOutcome::Unreadable(PeReplyError::NotAReply);
+            return Err(PeReplyError::NotAReply.into());
         };
         // No Reply carries a Notify code (§7.4.1): such a reply is malformed.
-        let outcome: fn(PeResponse) -> PeOutcome = match header.status.class() {
-            PeStatusClass::Success => PeOutcome::Success,
-            PeStatusClass::Retry => PeOutcome::Retry,
-            PeStatusClass::ClientError | PeStatusClass::ServerError => PeOutcome::Failed,
-            PeStatusClass::Notify => {
-                return PeOutcome::Unreadable(PeReplyError::NotAReplyStatus(header.status));
+        let class = header.status.class();
+        if class == PeStatusClass::Notify {
+            return Err(PeReplyError::NotAReplyStatus(header.status).into());
+        }
+        let body = self
+            .decode(header.mutual_encoding, &received.body)
+            .map_err(PeReplyError::from)?;
+        let response = PeResponse { header, body };
+        match class {
+            PeStatusClass::Success => Ok(response),
+            PeStatusClass::Retry => Err(PeTransactionError::Retry(Box::new(response))),
+            PeStatusClass::ClientError | PeStatusClass::ServerError => {
+                Err(PeTransactionError::Failed(Box::new(response)))
             }
-        };
-        match self.decode(header.mutual_encoding, &received.body) {
-            Ok(body) => outcome(PeResponse { header, body }),
-            Err(error) => PeOutcome::Unreadable(error.into()),
+            PeStatusClass::Notify => unreachable!("a Notify status is refused above"),
         }
     }
 
@@ -1108,11 +1122,13 @@ impl PeInitiator {
             PeSignal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, out),
             PeSignal::Resend { .. } => self.on_resend(at, now, out),
             PeSignal::Terminate { by, .. } => {
-                self.conclude(at, PeOutcome::Terminated(by), out);
+                self.conclude(at, Err(PeTransactionError::Terminated(by)), out);
             }
             PeSignal::OutOfSequence { .. }
             | PeSignal::Malformed { .. }
-            | PeSignal::TimedOut { .. } => self.conclude(at, PeOutcome::Refused(signal), out),
+            | PeSignal::TimedOut { .. } => {
+                self.conclude(at, Err(PeTransactionError::Refused(signal)), out)
+            }
         }
     }
 
@@ -1163,7 +1179,11 @@ impl PeInitiator {
                 by: PeTerminator::Initiator,
             };
             out.extend([self.signal_action(PeTransaction::Set, signal)]);
-            self.conclude(at, PeOutcome::Terminated(PeTerminator::Initiator), out);
+            self.conclude(
+                at,
+                Err(PeTransactionError::Terminated(PeTerminator::Initiator)),
+                out,
+            );
             return;
         }
         *resends += 1;
@@ -1184,14 +1204,19 @@ impl PeInitiator {
         }
     }
 
-    fn conclude(&mut self, at: usize, outcome: PeOutcome, out: &mut impl Extend<Action<PeEvent>>) {
+    fn conclude(
+        &mut self,
+        at: usize,
+        result: Result<PeResponse, PeTransactionError>,
+        out: &mut impl Extend<Action<PeEvent>>,
+    ) {
         let pending = self.pending.remove(at);
         self.ids.release(pending.id);
         let key = self.stream(pending.work.reply_kind(), pending.id);
         self.reassembler.terminate(key);
         out.extend([Action::Event(PeEvent::Finished {
             request_id: pending.id,
-            outcome,
+            result,
         })]);
     }
 
@@ -1214,22 +1239,7 @@ impl PeInitiator {
     }
 
     fn signal_action(&self, transaction: PeTransaction, signal: PeSignal) -> Action<PeEvent> {
-        Action::Send(match signal.answer(transaction) {
-            PeAnswer::Ack(ack) => {
-                CiMessage::Management(management::Message::Ack(management::Ack {
-                    header: self.header(),
-                    destination: self.link.peer,
-                    ack,
-                }))
-            }
-            PeAnswer::Nak(nak) => {
-                CiMessage::Management(management::Message::Nak(management::Nak {
-                    header: self.header(),
-                    destination: self.link.peer,
-                    nak,
-                }))
-            }
-        })
+        Action::Send(signal.message(transaction, self.header(), self.link.peer))
     }
 }
 

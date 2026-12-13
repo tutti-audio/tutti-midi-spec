@@ -13,17 +13,16 @@ impl ResourceInitiator {
         while let Some(action) = actions.pop_front() {
             match action {
                 Action::Send(message) => out.extend([ResourceAction::Send(message)]),
-                Action::Event(PeEvent::Capabilities(capabilities)) => {
+                Action::Event(PeEvent::Capabilities(Ok(capabilities))) => {
                     out.extend([event(ResourceEvent::Ready(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
-                Action::Event(PeEvent::CapabilitiesFailed(failure)) => {
+                Action::Event(PeEvent::Capabilities(Err(failure))) => {
                     out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
-                Action::Event(PeEvent::Finished {
-                    request_id,
-                    outcome,
-                }) => self.finished(request_id, outcome, now, out),
+                Action::Event(PeEvent::Finished { request_id, result }) => {
+                    self.finished(request_id, result, now, out);
+                }
                 Action::Event(PeEvent::Notification(notification)) => {
                     self.notified(notification, now, out)
                 }
@@ -48,7 +47,7 @@ impl ResourceInitiator {
     pub(super) fn finished(
         &mut self,
         id: PeRequestId,
-        outcome: PeOutcome,
+        result: Result<PeResponse, PeTransactionError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -56,10 +55,7 @@ impl ResourceInitiator {
             return;
         };
         let (_, op) = self.ops.remove(at);
-        let reply = match outcome {
-            PeOutcome::Success(response) => Ok(response),
-            other => Err(ResourceError::Peer(Box::new(other))),
-        };
+        let reply = result.map_err(|error| ResourceError::Peer(Box::new(error)));
         match op {
             Op::List => match reply.and_then(|r| decode(StandardResource::ResourceList, &r)) {
                 Ok(PeData::ResourceList(list)) => {

@@ -1,6 +1,5 @@
 //! Tests of the client pagination.
 
-use crate::PeOutcome;
 use crate::header::PeJson;
 use crate::status::PeStatus;
 use crate::testing::*;
@@ -83,7 +82,9 @@ fn a_failed_page_fails_the_walk_with_its_status() {
     else {
         panic!("{:?}", script.events);
     };
-    assert!(matches!(**outcome, PeOutcome::Failed(ref r) if r.status() == PeStatus::NotFound));
+    assert!(
+        matches!(**outcome, PeTransactionError::Failed(ref r) if r.status() == PeStatus::NotFound)
+    );
 }
 
 // M2-103 §8.6.2: the walk asks for offset 0, then for the entries after those it

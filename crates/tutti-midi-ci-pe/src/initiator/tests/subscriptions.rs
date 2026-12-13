@@ -106,7 +106,10 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         PeMessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, no_id, now)).1;
-    assert_eq!(outcome, PeOutcome::Unreadable(PeReplyError::NoSubscribeId));
+    assert_eq!(
+        outcome,
+        Err(PeTransactionError::Unreadable(PeReplyError::NoSubscribeId))
+    );
     let (request, _) =
         collected(|out| i.start(PeCall::Subscribe(PeGet::new(name("X"))), now, out)).unwrap();
     let refused = with_kind(
@@ -114,7 +117,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         PeMessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, refused, now)).1;
-    assert!(matches!(outcome, PeOutcome::Failed(_)));
+    assert!(matches!(outcome, Err(PeTransactionError::Failed(_))));
     assert_eq!(i.subscriptions().count(), 0);
 }
 

@@ -67,13 +67,19 @@ fn a_notify_terminate_ends_a_get_and_a_set_by_request_id() {
     let actions = collected(|out| i.on_message(&notify(set_id, PeStatus::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (set_id, PeOutcome::Terminated(PeTerminator::Responder))
+        (
+            set_id,
+            Err(PeTransactionError::Terminated(PeTerminator::Responder))
+        )
     );
     assert!(sent(&actions).is_empty());
     let actions = collected(|out| i.on_message(&notify(get_id, PeStatus::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (get_id, PeOutcome::Terminated(PeTerminator::Responder))
+        (
+            get_id,
+            Err(PeTransactionError::Terminated(PeTerminator::Responder))
+        )
     );
     assert_eq!(i.in_flight(), 0);
     // Both IDs are free again.
@@ -92,9 +98,9 @@ fn a_notify_timed_out_ends_the_request_as_a_timeout_nak() {
         one_finished(&actions),
         (
             request,
-            PeOutcome::Refused(PeSignal::TimedOut {
+            Err(PeTransactionError::Refused(PeSignal::TimedOut {
                 request_id: request
-            })
+            }))
         )
     );
     assert!(sent(&actions).is_empty());

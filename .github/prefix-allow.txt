@@ -1,10 +1,11 @@
 # Public types that carry a family prefix (check-prefixes.sh). `crate Name reason`: a spec citation keeps
 # a name that is the spec's own term; `pending` waits on its crate's round and only leaves this list.
-tutti-midi-ci CiAction pending
 tutti-midi-ci CiCategories pending
 tutti-midi-ci CiDevice pending
+tutti-midi-ci CiDeviceBuilder pending
 tutti-midi-ci CiDeviceId pending
 tutti-midi-ci CiDeviceIdError pending
+tutti-midi-ci CiEvent pending
 tutti-midi-ci CiHeader pending
 tutti-midi-ci CiMessage pending
 tutti-midi-ci CiPayload pending
@@ -18,7 +19,6 @@ tutti-midi-ci PeRequestId pending
 tutti-midi-ci PeTerminator pending
 tutti-midi-ci PeTransaction pending
 tutti-midi-ci PeVersion pending
-tutti-midi-ci ProfileAction pending
 tutti-midi-ci ProfileAdded pending
 tutti-midi-ci ProfileChange pending
 tutti-midi-ci ProfileChannels pending
@@ -28,6 +28,7 @@ tutti-midi-ci ProfileDetailsReply pending
 tutti-midi-ci ProfileDisabled pending
 tutti-midi-ci ProfileEnabled pending
 tutti-midi-ci ProfileEntry pending
+tutti-midi-ci ProfileEvent pending
 tutti-midi-ci ProfileFormat pending
 tutti-midi-ci ProfileId pending
 tutti-midi-ci ProfileInitiator pending
@@ -48,9 +49,7 @@ tutti-midi-ci ProfileSpecificData pending
 tutti-midi-ci ProfileState pending
 tutti-midi-ci ProfileTable pending
 tutti-midi-ci ProfileTarget pending
-tutti-midi-ci-pe PeAction pending
 tutti-midi-ci-pe PeAllCtrlEntry pending
-tutti-midi-ci-pe PeAnswer pending
 tutti-midi-ci-pe PeBankProgram pending
 tutti-midi-ci-pe PeBinary pending
 tutti-midi-ci-pe PeBodyError pending
@@ -58,7 +57,6 @@ tutti-midi-ci-pe PeBuffered pending
 tutti-midi-ci-pe PeCacheScope pending
 tutti-midi-ci-pe PeCacheTime pending
 tutti-midi-ci-pe PeCall pending
-tutti-midi-ci-pe PeCapabilitiesOutcome pending
 tutti-midi-ci-pe PeChCtrlEntry pending
 tutti-midi-ci-pe PeChange pending
 tutti-midi-ci-pe PeChannel pending
@@ -76,6 +74,7 @@ tutti-midi-ci-pe PeDeviceInfo pending
 tutti-midi-ci-pe PeEncoding pending
 tutti-midi-ci-pe PeEndedBy pending
 tutti-midi-ci-pe PeError pending
+tutti-midi-ci-pe PeEvent pending
 tutti-midi-ci-pe PeExpired pending
 tutti-midi-ci-pe PeExtensions pending
 tutti-midi-ci-pe PeExtra pending
@@ -97,7 +96,6 @@ tutti-midi-ci-pe PeModeEntry pending
 tutti-midi-ci-pe PeNotification pending
 tutti-midi-ci-pe PeObject pending
 tutti-midi-ci-pe PeOpaque pending
-tutti-midi-ci-pe PeOutcome pending
 tutti-midi-ci-pe PePage pending
 tutti-midi-ci-pe PeProgramEntry pending
 tutti-midi-ci-pe PeReassembler pending
@@ -125,6 +123,7 @@ tutti-midi-ci-pe PeSubscribed pending
 tutti-midi-ci-pe PeSubscription pending
 tutti-midi-ci-pe PeText pending
 tutti-midi-ci-pe PeTextError pending
+tutti-midi-ci-pe PeTransactionError pending
 tutti-midi-ci-pe PeUpdateCommand pending
 tutti-midi-ci-pe StreamLimit pending
 tutti-midi-ci-profiles ArticulationDetails pending
