@@ -163,3 +163,6 @@ impl ResourceStore {
             .fold(PeResourceList::new(), |list, s| list.with(s.entry.clone()))
     }
 }
+
+#[cfg(test)]
+mod tests;

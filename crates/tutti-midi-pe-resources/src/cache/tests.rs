@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 use tutti_midi_test_support::collected;
 
-use crate::exchange::{
+use crate::testing::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,
     program_page, sent_gets, subscribed_script, target, update,
 };

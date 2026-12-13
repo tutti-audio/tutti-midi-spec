@@ -10,3 +10,6 @@ pub use all_ctrl_list::*;
 pub use ch_ctrl_list::*;
 pub use ctrl::*;
 pub use ctrl_map_list::*;
+
+#[cfg(test)]
+mod tests;

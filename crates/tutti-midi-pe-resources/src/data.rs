@@ -369,3 +369,6 @@ impl PeData {
         Self::decode(resource, &PeJson::Array(all))
     }
 }
+
+#[cfg(test)]
+mod tests;

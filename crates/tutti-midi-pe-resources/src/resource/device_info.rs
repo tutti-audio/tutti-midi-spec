@@ -128,3 +128,6 @@ impl PeJsonSchema {
             .ok_or_else(|| PeDataError::new("JSONSchema", PeDataValueError::NotAnObject))
     }
 }
+
+#[cfg(test)]
+mod tests;

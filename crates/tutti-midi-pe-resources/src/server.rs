@@ -1533,3 +1533,6 @@ impl ResourceResponder {
         self.send_chunks(peer, PeMessageKind::SUBSCRIPTION_INQUIRY, chunks, out);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -695,3 +695,6 @@ impl PeResourceList {
         Ok(out)
     }
 }
+
+#[cfg(test)]
+mod tests;

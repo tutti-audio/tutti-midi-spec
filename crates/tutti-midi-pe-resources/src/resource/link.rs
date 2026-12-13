@@ -322,3 +322,6 @@ pub(crate) fn flag(
         .optional(name, "a boolean", boolean)?
         .unwrap_or(default))
 }
+
+#[cfg(test)]
+mod tests;

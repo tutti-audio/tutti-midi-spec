@@ -555,3 +555,6 @@ pub enum ActionError {
     #[error(transparent)]
     Refused(#[from] RequestRefusedError),
 }
+
+#[cfg(test)]
+mod tests;

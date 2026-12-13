@@ -9,7 +9,7 @@ use tutti_ump::{ManufacturerId, U7};
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
-use crate::exchange::{Link, octets, target};
+use crate::testing::{Link, octets, target};
 use crate::*;
 use tutti_midi_ci::BodyLimit;
 use tutti_midi_ci::CiMessage;

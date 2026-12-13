@@ -172,3 +172,6 @@ pub(crate) fn channel(
         .map(|n| narrowed::<u16, PeChannel>(n).map_err(|e| f.invalid(name, e)))
         .transpose()
 }
+
+#[cfg(test)]
+mod tests;

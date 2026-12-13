@@ -73,8 +73,4 @@ pub use server::{
 pub use store::{ResourceStore, StoreError};
 
 #[cfg(test)]
-mod behaviour;
-#[cfg(test)]
-mod exchange;
-#[cfg(test)]
-mod tests;
+mod testing;

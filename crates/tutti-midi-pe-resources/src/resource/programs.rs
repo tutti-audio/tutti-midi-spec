@@ -5,3 +5,6 @@ mod program_list;
 
 pub use mode_list::*;
 pub use program_list::*;
+
+#[cfg(test)]
+mod tests;

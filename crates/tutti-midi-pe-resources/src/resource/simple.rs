@@ -162,3 +162,6 @@ impl Resource for ExternalSync {
         PeData::ExternalSync(on)
     }
 }
+
+#[cfg(test)]
+mod tests;

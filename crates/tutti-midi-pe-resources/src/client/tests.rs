@@ -1,5 +1,9 @@
 //! The walk of a paginated list.
 
+mod pagination;
+mod requests;
+mod subscription;
+
 use std::num::NonZeroU32;
 
 use tutti_midi_ci::{PeEncoding, PeJson, PePage};

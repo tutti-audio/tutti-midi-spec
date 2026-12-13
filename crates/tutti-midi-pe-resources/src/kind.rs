@@ -452,22 +452,4 @@ impl PeResource {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::*;
-
-    #[test]
-    fn every_standard_name_is_a_valid_resource_name() {
-        for standard in StandardResource::ALL {
-            let resource = PeResource::from(standard);
-            assert_eq!(resource.name().as_str(), standard.as_str());
-            assert_eq!(PeResource::from_name(&resource.name()), resource);
-        }
-    }
-
-    #[test]
-    fn each_row_sits_at_its_resources_discriminant() {
-        for (i, row) in super::ROWS.iter().enumerate() {
-            assert_eq!(row.resource as usize, i, "{}", row.name);
-        }
-    }
-}
+mod tests;
