@@ -3,10 +3,11 @@
 
 use super::Capabilities;
 use super::replies::{Plan, Replies};
-use crate::Protocol;
 use crate::discovery;
 use crate::discovery::Endpoint;
 use crate::function_block;
+use crate::stream;
+use crate::{Field, Protocol};
 use crate::{stream::EndpointName, stream::ProductInstanceId};
 use tutti_midi1::identity::DeviceIdentity;
 
@@ -17,10 +18,11 @@ pub enum Change {
     /// The Endpoint now supports `Capabilities`. The configuration it is in falls to what
     /// remains: the Protocol that is still supported, and no JR direction that is not.
     Capabilities(Capabilities),
-    /// The Endpoint is now in this Protocol, receiving JR Timestamps, sending JR Timestamps:
-    /// §7.1.6 says that "Some devices, interfaces, APIs, or transports might have additional
-    /// means for discovering or selecting Protocols and JR Timestamps" than a Request.
-    Active(Protocol, bool, bool),
+    /// The Endpoint is now in this Stream Configuration: the Protocol and the JR Timestamps
+    /// it receives and transmits (§7.1.6.3). §7.1.6 says that "Some devices, interfaces,
+    /// APIs, or transports might have additional means for discovering or selecting
+    /// Protocols and JR Timestamps" than a Request. A reserved Protocol is not supported.
+    Active(stream::Configuration),
     /// A new Device Identity.
     Identity(DeviceIdentity),
     /// A new Endpoint Name.
@@ -43,9 +45,9 @@ pub enum ChangeError {
     /// Blocks on a UMP Endpoint shall not change").
     #[error("the Endpoint has no Function Block {0:?}")]
     NoSuchBlock(function_block::Id),
-    /// The Protocol is not one the Capabilities support.
+    /// The Protocol is not one the Capabilities support, or is reserved.
     #[error("the Protocol {0:?} is not one the Endpoint supports")]
-    ProtocolNotSupported(Protocol),
+    ProtocolNotSupported(Field<Protocol>),
     /// A JR direction is on that the Capabilities do not support.
     #[error(
         "JR Timestamps are on for a direction the Endpoint does not support (receive: {rx}, transmit: {tx})"
@@ -103,19 +105,21 @@ impl Endpoint {
                     plan.configuration = self.active() != before;
                 }
             }
-            discovery::Change::Active(protocol, rx_jr, tx_jr) => {
-                let rx = rx_jr && !self.capabilities.receives_jr();
-                let tx = tx_jr && !self.capabilities.sends_jr();
-                if !self.capabilities.protocols().contains(protocol) {
-                    return Err(ChangeError::ProtocolNotSupported(protocol));
-                }
+            discovery::Change::Active(active) => {
+                let rx = active.rx_jr && !self.capabilities.receives_jr();
+                let tx = active.tx_jr && !self.capabilities.sends_jr();
+                let protocol = active
+                    .protocol
+                    .value()
+                    .filter(|&protocol| self.capabilities.protocols().contains(protocol))
+                    .ok_or(ChangeError::ProtocolNotSupported(active.protocol))?;
                 if rx || tx {
                     return Err(ChangeError::JrNotSupported { rx, tx });
                 }
                 let before = self.active();
                 self.protocol = protocol;
-                self.rx_jr = rx_jr;
-                self.tx_jr = tx_jr;
+                self.rx_jr = active.rx_jr;
+                self.tx_jr = active.tx_jr;
                 plan.configuration = self.active() != before;
             }
             discovery::Change::Identity(identity) => {

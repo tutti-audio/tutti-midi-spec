@@ -855,7 +855,7 @@ fn a_change_to_the_held_value_notifies_nothing() {
     assert!(
         changed(
             &mut endpoint,
-            discovery::Change::Active(Protocol::Midi1, false, false)
+            discovery::Change::Active(active(Protocol::Midi1, false, false))
         )
         .is_empty()
     );
@@ -877,6 +877,14 @@ fn a_change_to_the_held_value_notifies_nothing() {
     assert!(changed(&mut endpoint, discovery::Change::Block(id(1), blocks()[1])).is_empty());
 }
 
+fn active(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> tutti_ump::stream::Configuration {
+    tutti_ump::stream::Configuration {
+        protocol: Field::Value(protocol),
+        rx_jr,
+        tx_jr,
+    }
+}
+
 /// "shall send a Stream Configuration Notification ... as a notification when any property in this
 /// message has changed" (7.1.6.3): an active change sends it, and one beyond the Capabilities is
 /// refused with nothing changed.
@@ -887,7 +895,7 @@ fn an_active_change_notifies_the_configuration() {
     assert_eq!(
         changed(
             &mut endpoint,
-            discovery::Change::Active(Protocol::Midi2, true, false)
+            discovery::Change::Active(active(Protocol::Midi2, true, false))
         ),
         [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
@@ -896,18 +904,40 @@ fn an_active_change_notifies_the_configuration() {
     let before = endpoint.clone();
     assert_eq!(
         endpoint
-            .change(discovery::Change::Active(Protocol::Midi2, false, false))
+            .change(discovery::Change::Active(active(
+                Protocol::Midi2,
+                false,
+                false
+            )))
             .unwrap_err(),
-        ChangeError::ProtocolNotSupported(Protocol::Midi2)
+        ChangeError::ProtocolNotSupported(Field::Value(Protocol::Midi2))
     );
     assert_eq!(
         endpoint
-            .change(discovery::Change::Active(Protocol::Midi1, true, true))
+            .change(discovery::Change::Active(active(
+                Protocol::Midi1,
+                true,
+                true
+            )))
             .unwrap_err(),
         ChangeError::JrNotSupported {
             rx: false,
             tx: true
         }
+    );
+    // A reserved Protocol is read as sent, and no Capabilities support it.
+    let reserved = Field::<Protocol>::from_raw(3);
+    assert_eq!(
+        endpoint
+            .change(discovery::Change::Active(
+                tutti_ump::stream::Configuration {
+                    protocol: reserved,
+                    rx_jr: false,
+                    tx_jr: false,
+                }
+            ))
+            .unwrap_err(),
+        ChangeError::ProtocolNotSupported(reserved)
     );
     assert_eq!(endpoint, before);
 }
