@@ -71,7 +71,7 @@ mod deadline;
 pub mod encoding;
 mod fields;
 pub mod header;
-mod property_exchange;
+mod exchange;
 mod kind;
 mod request;
 mod resource;
@@ -91,7 +91,7 @@ pub use fields::{
     PeDataValueError, PeExtensions, PeMidiModeError, PeText, Place, Priority, RoleName,
     SignificantBits, StepCount, TypeHint, midi_mode,
 };
-pub use property_exchange::{
+pub use exchange::{
     PeCall, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification, PeReplyError,
     PeResponse, PeSet, PeSettings, PeSubscribed, PeTransactionError,
 };
