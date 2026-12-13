@@ -8,6 +8,8 @@ use tutti_midi_derive::WireEnum;
 use tutti_music::SmpteFrameRate;
 use tutti_ump::U7;
 
+use crate::bits::Bits;
+
 /// The frame rate MTC names in its two-bit code: in the last Quarter Frame of a
 /// cycle and in the hours byte of a Full Message (M1 p.53 and T-9). The
 /// discriminants are the wire codes, [`get`](Self::get) and [`new`](Self::new).
@@ -36,15 +38,18 @@ impl MtcRate {
     /// code over the five hour bits. This pair is the one home of the layout.
     #[must_use]
     pub const fn hours_byte(self, hours: u8) -> U7 {
-        U7::masked((self.get() << 5) | (hours & 0x1F))
+        Bits::zero()
+            .with_field(5, 2, self.get())
+            .with_field(0, 5, hours)
+            .byte()
     }
 
     /// The rate and the hours (0..=31 as written) of a hours byte `0rrhhhhh`:
     /// the inverse of [`hours_byte`](Self::hours_byte).
     #[must_use]
     pub const fn from_hours_byte(hours_byte: U7) -> (Self, u8) {
-        let byte = hours_byte.get();
-        (Self::ALL[(byte >> 5 & 0x03) as usize], byte & 0x1F)
+        let bits = Bits::of(hours_byte);
+        (Self::ALL[bits.field(5, 2) as usize], bits.field(0, 5))
     }
 }
 

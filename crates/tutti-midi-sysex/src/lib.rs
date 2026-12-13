@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+mod bits;
 mod device_id;
 pub mod file_dump;
 mod grammar;

@@ -36,6 +36,7 @@
 //! needs no response. The packet number of an ACK to a Header is undefined, and that of a
 //! Wait, a Cancel and an EOF is ignored.
 
+mod group;
 mod read;
 mod write;
 

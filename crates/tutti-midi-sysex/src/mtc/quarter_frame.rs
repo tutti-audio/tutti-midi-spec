@@ -3,6 +3,8 @@
 use tutti_ump::{U4, U7};
 use tutti_units::Unit;
 
+use crate::bits::Bits;
+
 /// Which of the eight pieces of an MTC cycle a Quarter Frame carries: `0` to
 /// `7`, the three bits above its nibble (M1 p.53).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -33,8 +35,8 @@ impl QuarterFrame {
     #[must_use]
     pub const fn from_data(data: U7) -> Self {
         Self {
-            piece: QuarterFramePiece::masked(data.get() >> 4),
-            nibble: U4::masked(data.get()),
+            piece: QuarterFramePiece::masked(Bits::of(data).field(4, 3)),
+            nibble: U4::masked(Bits::of(data).field(0, 4)),
         }
     }
 
@@ -42,7 +44,10 @@ impl QuarterFrame {
     /// [`from_data`](Self::from_data).
     #[must_use]
     pub const fn data(self) -> U7 {
-        U7::masked((self.piece.get() << 4) | self.nibble.get())
+        Bits::zero()
+            .with_field(4, 3, self.piece.get())
+            .with_field(0, 4, self.nibble.get())
+            .byte()
     }
 }
 

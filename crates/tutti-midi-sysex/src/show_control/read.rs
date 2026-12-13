@@ -27,7 +27,7 @@
 
 use winnow::Parser;
 use winnow::combinator::{fail, opt, preceded, repeat};
-use winnow::token::{any, literal, take, take_while};
+use winnow::token::{any, literal, take_while};
 
 use tutti_ump::U7;
 
@@ -91,8 +91,8 @@ fn field(input: &mut &[u8]) -> Res<ShowCueField> {
 }
 
 fn time(input: &mut &[u8]) -> Res<ShowTime> {
-    take(5usize)
-        .verify_map(|bytes: &[u8]| ShowTime::from_wire(bytes))
+    (u7, u7, u7, u7, u7)
+        .verify_map(|(hr, mn, sc, fr, last)| ShowTime::from_wire([hr, mn, sc, fr, last]))
         .parse_next(input)
 }
 

@@ -853,7 +853,7 @@ impl MmcSupportBitmap {
         let (run, within) = (code / 32, code % 32);
         self.as_bytes()
             .get(set + run * 5 + within / 7)
-            .is_some_and(|b| b >> (within % 7) & 1 != 0)
+            .is_some_and(|&b| super::values::bit_of(b, (within % 7) as u8))
     }
 }
 

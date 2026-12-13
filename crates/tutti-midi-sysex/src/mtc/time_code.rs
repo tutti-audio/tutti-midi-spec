@@ -4,6 +4,7 @@ use tutti_music::SmpteTimecode;
 use tutti_ump::{U4, U7};
 
 use super::{MtcRate, MtcRateError, QuarterFrameCycle};
+use crate::bits::Bits;
 
 /// A time code at a rate that has an MTC code (24, 25, 29.97 drop-frame or 30
 /// frames): the labels `hours:minutes:seconds:frames` checked against their
@@ -95,19 +96,11 @@ impl MtcTimeCode {
     pub fn cycle(self) -> QuarterFrameCycle {
         let (m, s, f) = (self.0.minutes(), self.0.seconds(), self.0.frames());
         let hr = self.hours_byte().get();
-        QuarterFrameCycle(
-            [
-                f & 0x0F,
-                f >> 4,
-                s & 0x0F,
-                s >> 4,
-                m & 0x0F,
-                m >> 4,
-                hr & 0x0F,
-                hr >> 4,
-            ]
-            .map(U4::masked),
-        )
+        let [f, s, m, hr] = [f, s, m, hr].map(|field| {
+            let bits = Bits::of(U7::masked(field));
+            [bits.field(0, 4), bits.field(4, 3)].map(U4::masked)
+        });
+        QuarterFrameCycle([f[0], f[1], s[0], s[1], m[0], m[1], hr[0], hr[1]])
     }
 
     /// The position a completed cycle states, the inverse of [`cycle`](Self::cycle). The
@@ -117,11 +110,18 @@ impl MtcTimeCode {
     #[must_use]
     pub fn from_cycle(cycle: QuarterFrameCycle) -> Option<Self> {
         let n = &cycle.0;
-        let frames = n[0].get() | ((n[1].get() & 0x01) << 4);
-        let seconds = n[2].get() | ((n[3].get() & 0x03) << 4);
-        let minutes = n[4].get() | ((n[5].get() & 0x03) << 4);
-        let hours_byte = n[6].get() | ((n[7].get() & 0x07) << 4);
-        let [hr, mn, sc, fr] = [hours_byte, minutes, seconds, frames].map(U7::masked);
+        // A field's high nibble keeps the bits its field has: 1 of frames, 2 of seconds and
+        // minutes, 3 of the hours byte.
+        let join = |low: U4, high: U4, width: u8| {
+            Bits::zero()
+                .with_field(0, 4, low.get())
+                .with_field(4, width, high.get())
+                .byte()
+        };
+        let fr = join(n[0], n[1], 1);
+        let sc = join(n[2], n[3], 2);
+        let mn = join(n[4], n[5], 2);
+        let hr = join(n[6], n[7], 3);
         Self::from_hours_byte(hr, mn, sc, fr)
     }
 }

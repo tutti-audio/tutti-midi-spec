@@ -3,6 +3,7 @@
 
 use tutti_ump::U7;
 
+use super::group;
 use super::{FileDataPacket, FileDump, FileHeader, FileName, FileRequest, FileType};
 use crate::universal::write::UniversalPayload;
 
@@ -21,8 +22,7 @@ impl UniversalPayload {
         self.put_all([0x01]);
         self.put_u7(U7::masked(header.source.get()));
         self.put_file_type(header.file_type);
-        let length = header.length.get();
-        self.put_u7s([0, 7, 14, 21].map(|shift| U7::masked((length >> shift) as u8)));
+        self.put_all(header.length.to_le7());
         self.put_file_name(&header.name);
     }
 
@@ -50,11 +50,7 @@ impl UniversalPayload {
         // At most 128 encoded bytes, a data byte after the subtraction of one.
         self.put_u7(U7::masked((encoded - 1) as u8));
         for group in packet.data().chunks(7) {
-            let signs = group
-                .iter()
-                .enumerate()
-                .fold(0, |signs, (place, byte)| signs | (byte >> 7) << (6 - place));
-            self.put_u7(U7::masked(signs));
+            self.put_u7(group::signs(group));
             self.put_u7s(group.iter().map(|byte| U7::masked(*byte)));
         }
         self.put_checksum();

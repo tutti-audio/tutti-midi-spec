@@ -146,8 +146,8 @@ impl UniversalPayload {
         self.put_optional_field(field);
     }
 
-    fn put_time(&mut self, bytes: [u8; 5]) {
-        self.put_u7s(bytes.map(U7::masked));
+    fn put_time(&mut self, bytes: [U7; 5]) {
+        self.put_u7s(bytes);
     }
 
     fn put_optional_cue(&mut self, cue: Option<&ShowCue>) {

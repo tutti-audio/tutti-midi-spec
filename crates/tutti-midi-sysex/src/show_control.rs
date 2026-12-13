@@ -450,11 +450,11 @@ impl ShowTime {
         self.0
     }
 
-    pub(crate) fn from_wire(bytes: &[u8]) -> Option<Self> {
-        Self::new(MmcTimeCode::from_wire(bytes.try_into().ok()?)?)
+    pub(crate) fn from_wire(bytes: [U7; 5]) -> Option<Self> {
+        Self::new(MmcTimeCode::from_wire(bytes)?)
     }
 
-    pub(crate) fn to_wire(self) -> [u8; 5] {
+    pub(crate) fn to_wire(self) -> [U7; 5] {
         self.0.to_wire()
     }
 }

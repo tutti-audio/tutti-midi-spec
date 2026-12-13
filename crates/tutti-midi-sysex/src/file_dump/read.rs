@@ -16,6 +16,7 @@ use winnow::token::{any, take_while};
 
 use tutti_ump::U7;
 
+use super::group;
 use super::{
     FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES, FileDataPacket, FileDump, FileHeader, FileName,
     FileRequest, FileType,
@@ -75,9 +76,10 @@ fn decode(encoded: &[u8]) -> Option<InlineList<u8, FILE_PACKET_MAX_BYTES>> {
         if low.is_empty() {
             return None;
         }
+        let signs = U7::new(signs)?;
         for (place, &byte) in low.iter().enumerate() {
-            let sign = (signs >> (6 - place)) & 1;
-            data.push_within_capacity(sign << 7 | byte).ok()?;
+            data.push_within_capacity(group::file_byte(signs, place, U7::new(byte)?))
+                .ok()?;
         }
     }
     Some(data)

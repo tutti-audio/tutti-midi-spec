@@ -8,7 +8,7 @@ use super::command::{
 use super::field::*;
 use super::values::{
     MmcExtension, MmcName, MmcPosition, MmcSelection, MmcShortTimeCode, MmcSlot, MmcTimeCode,
-    MmcTimeLabel, MmcTimeTail, MmcUserBits,
+    MmcUserBits,
 };
 use super::{MmcBytes, MmcBytesError};
 use crate::device_id::Recipient;
@@ -42,18 +42,8 @@ fn counted(code: u8, out: Out<'_>, body: impl FnOnce(Out<'_>) -> Done) -> Done {
     out.extend(inner.as_slice())
 }
 
-fn time_label(label: MmcTimeLabel, status: bool, out: Out<'_>) -> Done {
-    let [hr, mn, sc, fr] = label.head().map(U7::get);
-    out.extend(&[hr, mn, sc, fr | u8::from(status) << 5])
-}
-
-fn tail(tail: MmcTimeTail, out: Out<'_>) -> Done {
-    out.push(tail.wire().1)
-}
-
 fn time_code(code: MmcTimeCode, out: Out<'_>) -> Done {
-    time_label(code.label, code.tail.wire().0, out)?;
-    tail(code.tail, out)
+    out.extend(&code.to_wire().map(U7::get))
 }
 
 fn position(position: MmcPosition, out: Out<'_>) -> Done {
@@ -61,20 +51,14 @@ fn position(position: MmcPosition, out: Out<'_>) -> Done {
 }
 
 fn short_time_code(code: MmcShortTimeCode, out: Out<'_>) -> Done {
-    let (status, last) = code.tail().wire();
-    out.push(code.sign().get() << 6 | u8::from(status) << 5 | code.frames().get())?;
-    out.push(last)
+    out.extend(&code.wire().map(U7::get))
 }
 
 fn user_bits(bits: MmcUserBits, out: Out<'_>) -> Done {
     for group in bits.groups {
         out.push(group.get())?;
     }
-    out.push(
-        u8::from(bits.flags.secondary_time_code) << 2
-            | u8::from(bits.flags.group_flag_1) << 1
-            | u8::from(bits.flags.group_flag_0),
-    )
+    out.push(bits.flags.wire().get())
 }
 
 fn selection(selection: MmcSelection) -> u8 {
@@ -89,7 +73,7 @@ fn slot(slot: MmcSlot) -> u8 {
 }
 
 fn event_flags(flags: MmcEventFlags) -> u8 {
-    u8::from(flags.keep) << 6 | u8::from(flags.all_speeds) << 4 | flags.direction.get()
+    flags.wire().get()
 }
 
 fn names(names: &super::MmcSequence<MmcName>, out: Out<'_>) -> Done {
@@ -99,18 +83,12 @@ fn names(names: &super::MmcSequence<MmcName>, out: Out<'_>) -> Done {
 fn motion_tally(t: MotionControlTally, out: Out<'_>) -> Done {
     out.push(t.state.get())?;
     out.push(t.process.get())?;
-    out.push(t.process_success.get() << 4 | t.state_success.get())
+    out.push(t.status().get())
 }
 
 fn command_error(e: MmcErrorReport, out: Out<'_>) -> Done {
     let f = e.flags;
-    out.push(
-        u8::from(f.sent_before) << 5
-            | u8::from(f.unsolicited) << 4
-            | u8::from(f.event_error) << 2
-            | u8::from(f.procedure_error) << 1
-            | u8::from(f.halted),
-    )?;
+    out.push(f.wire().get())?;
     out.push(e.level.get())?;
     match e.error {
         MmcErrorCode::Kind(kind) => out.push(kind.get())?,
@@ -156,18 +134,11 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
         MmcInfoField::TimeCodeSource(v) => one(0x46, out, v.get()),
         MmcInfoField::TimeCodeUserBits(u) => counted(0x47, out, |b| user_bits(u, b)),
         MmcInfoField::MotionControlTally(t) => counted(0x48, out, |b| motion_tally(t, b)),
-        MmcInfoField::VelocityTally(s) => counted(0x49, out, |b| b.extend(&s.wire())),
+        MmcInfoField::VelocityTally(s) => counted(0x49, out, |b| b.extend(&s.wire().map(U7::get))),
         MmcInfoField::StopMode(v) => one(0x4A, out, v.get()),
         MmcInfoField::FastMode(v) => one(0x4B, out, v.get()),
         MmcInfoField::RecordMode(v) => one(0x4C, out, v.get()),
-        MmcInfoField::RecordStatus(s) => one(
-            0x4D,
-            out,
-            u8::from(s.no_tracks_active) << 6
-                | u8::from(s.rehearse_inhibited) << 5
-                | u8::from(s.record_inhibited) << 4
-                | s.activity.get(),
-        ),
+        MmcInfoField::RecordStatus(s) => one(0x4D, out, s.wire().get()),
         MmcInfoField::TrackRecordStatus(t) => tracks(0x4E, out, &t),
         MmcInfoField::TrackRecordReady(t) => tracks(0x4F, out, &t),
         MmcInfoField::GlobalMonitor(v) => one(0x50, out, v.get()),
@@ -183,12 +154,10 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
         MmcInfoField::ChaseMode(v) => one(0x5A, out, v.get()),
         MmcInfoField::GeneratorCommandTally(t) => counted(0x5B, out, |b| {
             b.push(t.command.get())?;
-            b.push(
-                u8::from(t.frame_sync_lost) << 5 | u8::from(t.source_lost) << 4 | t.success.get(),
-            )
+            b.push(t.status().get())
         }),
         MmcInfoField::GeneratorSetUp(s) => counted(0x5C, out, |b| {
-            b.push(s.jam.get() << 4 | s.run.get())?;
+            b.push(s.reference().get())?;
             name(s.source, b)?;
             b.push(s.mode.get())
         }),
@@ -199,14 +168,7 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
         }),
         MmcInfoField::MtcSetUp(s) => counted(0x5F, out, |b| {
             let f = s.flags;
-            b.push(
-                u8::from(f.mute_response_cable) << 5
-                    | u8::from(f.send_user_bits) << 4
-                    | u8::from(f.full_messages_fast) << 3
-                    | u8::from(f.send_while_fast) << 2
-                    | u8::from(f.full_messages_stopped) << 1
-                    | u8::from(f.send_while_stopped),
-            )?;
+            b.push(f.wire().get())?;
             name(s.source, b)
         }),
         MmcInfoField::ProcedureResponse(p) => counted(0x60, out, |b| match p {
@@ -254,12 +216,12 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
 }
 
 fn segment(s: MmcSegment, out: Out<'_>) -> Done {
-    out.push(s.place().get() << 6 | s.remaining().get())?;
+    out.push(s.id().get())?;
     out.extend(s.bytes().as_bytes())
 }
 
 fn speed(code: u8, s: super::values::MmcSpeed, out: Out<'_>) -> Done {
-    counted(code, out, |b| b.extend(&s.wire()))
+    counted(code, out, |b| b.extend(&s.wire().map(U7::get)))
 }
 
 /// One command.
@@ -309,7 +271,7 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
         MmcCommand::VariablePlay(s) => speed(0x45, s, out),
         MmcCommand::Search(s) => speed(0x46, s, out),
         MmcCommand::Shuttle(s) => speed(0x47, s, out),
-        MmcCommand::Step(step) => counted(0x48, out, |b| b.push(step.wire())),
+        MmcCommand::Step(step) => counted(0x48, out, |b| b.push(step.wire().get())),
         MmcCommand::AssignSystemMaster(master) => counted(0x49, out, |b| {
             b.push(match master {
                 MmcSystemMaster::Nobody => 0x7F,

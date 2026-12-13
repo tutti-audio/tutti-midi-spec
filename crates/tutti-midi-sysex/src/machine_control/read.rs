@@ -28,9 +28,9 @@ use super::command::{
 };
 use super::field::*;
 use super::values::{
-    MmcExtension, MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcSelection, MmcShortFrames,
-    MmcShortTimeCode, MmcSlot, MmcSpeed, MmcStep, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
-    MmcTrackBitmap, MmcUserBitFlags, MmcUserBits, sign_of,
+    MmcExtension, MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcSelection,
+    MmcShortTimeCode, MmcSlot, MmcSpeed, MmcStep, MmcTimeCode, MmcTrackBitmap, MmcUserBitFlags,
+    MmcUserBits,
 };
 use super::{MMC_MAX_DATA, MmcBytes, MmcSequence};
 use crate::device_id::{Recipient, SysexDeviceId};
@@ -115,14 +115,7 @@ fn fragment(bytes: &[u8]) -> Option<MmcFragment> {
 // --- time code, speed, user bits ---
 
 fn time_code_bytes(bytes: &[u8]) -> Option<MmcTimeCode> {
-    let [hr, mn, sc, fr, last] = *bytes else {
-        return None;
-    };
-    let (label, status) = MmcTimeLabel::from_head(super::data_bytes([hr, mn, sc, fr])?)?;
-    Some(MmcTimeCode {
-        label,
-        tail: MmcTimeTail::from_wire(status, last)?,
-    })
+    MmcTimeCode::from_wire(super::data_bytes(*<&[u8; 5]>::try_from(bytes).ok()?)?)
 }
 
 fn position(input: &mut &[u8]) -> Res<MmcPosition> {
@@ -133,35 +126,21 @@ fn position(input: &mut &[u8]) -> Res<MmcPosition> {
 }
 
 fn short_time_code(bytes: &[u8]) -> Option<MmcShortTimeCode> {
-    let [fr, last] = *bytes else {
-        return None;
-    };
-    if fr >= 0x80 {
-        return None;
-    }
-    let tail = MmcTimeTail::from_wire(fr & 0x20 != 0, last)?;
-    Some(MmcShortTimeCode::new(
-        MmcShortFrames::new(fr & 0x1F)?,
-        sign_of(fr),
-        tail,
-    ))
+    let [fr, last] = super::data_bytes(*<&[u8; 2]>::try_from(bytes).ok()?)?;
+    MmcShortTimeCode::from_wire(fr, last)
 }
 
 fn speed(bytes: &[u8]) -> Option<MmcSpeed> {
-    let [sh, sm, sl] = *bytes else {
-        return None;
-    };
-    MmcSpeed::from_wire(sh, sm, sl)
+    Some(MmcSpeed::from_wire(super::data_bytes(
+        *<&[u8; 3]>::try_from(bytes).ok()?,
+    )?))
 }
 
 fn user_bits(bytes: &[u8]) -> Option<MmcUserBits> {
     let [a, b, c, d, e, f, g, h, flags] = *bytes else {
         return None;
     };
-    if flags >= 0x08 {
-        return None;
-    }
-    let nibble = |n: u8| (n < 0x10).then(|| U4::masked(n));
+    let nibble = |n: u8| U4::new(n);
     Some(MmcUserBits {
         groups: [
             nibble(a)?,
@@ -173,11 +152,7 @@ fn user_bits(bytes: &[u8]) -> Option<MmcUserBits> {
             nibble(g)?,
             nibble(h)?,
         ],
-        flags: MmcUserBitFlags {
-            secondary_time_code: flags & 4 != 0,
-            group_flag_1: flags & 2 != 0,
-            group_flag_0: flags & 1 != 0,
-        },
+        flags: MmcUserBitFlags::from_wire(U7::new(flags)?)?,
     })
 }
 
@@ -208,14 +183,7 @@ fn selection(byte: u8) -> Option<MmcSelection> {
 }
 
 fn event_flags(byte: u8) -> Option<MmcEventFlags> {
-    if byte & !0b0101_0011 != 0 {
-        return None;
-    }
-    Some(MmcEventFlags {
-        direction: MmcEventDirection::new(byte & 0x03)?,
-        all_speeds: byte & 0x10 != 0,
-        keep: byte & 0x40 != 0,
-    })
+    MmcEventFlags::from_wire(U7::new(byte)?)
 }
 
 // --- information fields ---
@@ -238,10 +206,9 @@ fn signature(d: &[u8]) -> Option<MmcSignature> {
 
 fn command_error(d: &[u8]) -> Option<MmcErrorReport> {
     within(d, |input: &mut &[u8]| {
-        let flags = byte(input)?;
-        if flags & 0b0100_1000 != 0 || flags >= 0x80 {
+        let Some(flags) = MmcErrorFlags::from_wire(u7.parse_next(input)?) else {
             return bad();
-        }
+        };
         let level = u7.parse_next(input)?;
         let error = match name.parse_next(input)? {
             code if code.extension() != MmcExtension::Base => MmcErrorCode::Extended(code),
@@ -262,13 +229,7 @@ fn command_error(d: &[u8]) -> Option<MmcErrorReport> {
             })
         };
         Ok(MmcErrorReport {
-            flags: MmcErrorFlags {
-                halted: flags & 1 != 0,
-                procedure_error: flags & 2 != 0,
-                event_error: flags & 4 != 0,
-                unsolicited: flags & 0x10 != 0,
-                sent_before: flags & 0x20 != 0,
-            },
+            flags,
             level,
             error,
             command,
@@ -280,14 +241,12 @@ fn motion_tally(d: &[u8]) -> Option<MotionControlTally> {
     let [state, process, status] = *d else {
         return None;
     };
-    if status & 0b1000_1000 != 0 {
-        return None;
-    }
+    let (state_success, process_success) = MotionControlTally::successes(U7::new(status)?)?;
     Some(MotionControlTally {
         state: MotionControlState::new(state)?,
         process: MotionProcess::new(process)?,
-        state_success: McsSuccess::new(status & 7)?,
-        process_success: McpSuccess::new(status >> 4 & 7)?,
+        state_success,
+        process_success,
     })
 }
 
@@ -295,29 +254,19 @@ fn record_status(d: &[u8]) -> Option<MmcRecordStatus> {
     let [byte] = *d else {
         return None;
     };
-    if byte >= 0x80 {
-        return None;
-    }
-    Some(MmcRecordStatus {
-        activity: MmcRecordActivity::new(byte & 0x0F)?,
-        record_inhibited: byte & 0x10 != 0,
-        rehearse_inhibited: byte & 0x20 != 0,
-        no_tracks_active: byte & 0x40 != 0,
-    })
+    MmcRecordStatus::from_wire(U7::new(byte)?)
 }
 
 fn generator_tally(d: &[u8]) -> Option<GeneratorTally> {
     let [command, status] = *d else {
         return None;
     };
-    if status & !0b0011_0111 != 0 {
-        return None;
-    }
+    let (frame_sync_lost, source_lost, success) = GeneratorTally::flags(U7::new(status)?)?;
     Some(GeneratorTally {
         command: GeneratorAction::new(command)?,
-        frame_sync_lost: status & 0x20 != 0,
-        source_lost: status & 0x10 != 0,
-        success: MmcCommandSuccess::new(status & 7)?,
+        frame_sync_lost,
+        source_lost,
+        success,
     })
 }
 
@@ -333,13 +282,11 @@ fn mtc_tally(d: &[u8]) -> Option<MtcTally> {
 
 fn generator_set_up(d: &[u8]) -> Option<GeneratorSetUp> {
     within(d, |input: &mut &[u8]| {
-        let reference = byte(input)?;
+        let reference = u7.parse_next(input)?;
         let source = name.parse_next(input)?;
         let mode = byte(input)?;
-        let run = RunReference::new(reference & 0x07);
-        let jam = JamReference::new(reference >> 4 & 0x07);
-        match (reference & 0b1000_1000, run, jam, JamMode::new(mode)) {
-            (0, Some(run), Some(jam), Some(mode)) => Ok(GeneratorSetUp {
+        match (GeneratorSetUp::references(reference), JamMode::new(mode)) {
+            (Some((run, jam)), Some(mode)) => Ok(GeneratorSetUp {
                 run,
                 jam,
                 source,
@@ -352,19 +299,11 @@ fn generator_set_up(d: &[u8]) -> Option<GeneratorSetUp> {
 
 fn mtc_set_up(d: &[u8]) -> Option<MtcSetUp> {
     within(d, |input: &mut &[u8]| {
-        let flags = byte(input)?;
-        if flags >= 0x40 {
+        let Some(flags) = MtcFlags::from_wire(u7.parse_next(input)?) else {
             return bad();
-        }
+        };
         Ok(MtcSetUp {
-            flags: MtcFlags {
-                send_while_stopped: flags & 1 != 0,
-                full_messages_stopped: flags & 2 != 0,
-                send_while_fast: flags & 4 != 0,
-                full_messages_fast: flags & 8 != 0,
-                send_user_bits: flags & 0x10 != 0,
-                mute_response_cable: flags & 0x20 != 0,
-            },
+            flags,
             source: name.parse_next(input)?,
         })
     })
@@ -383,16 +322,8 @@ fn vitc(d: &[u8]) -> Option<VitcInsert> {
 
 fn segment(d: &[u8]) -> Option<MmcSegment> {
     let (&id, rest) = d.split_first()?;
-    if id >= 0x80 {
-        return None;
-    }
-    Some(MmcSegment::new(
-        if id & 0x40 != 0 {
-            MmcSegmentPlace::First
-        } else {
-            MmcSegmentPlace::Later
-        },
-        MmcSegmentCount::masked(id),
+    Some(MmcSegment::from_id(
+        U7::new(id)?,
         MmcSegmentBytes::new(rest)?,
     ))
 }
@@ -629,7 +560,7 @@ fn counted_command(code: u8, d: &[u8]) -> Option<MmcCommand> {
         0x46 => MmcCommand::Search(speed(d)?),
         0x47 => MmcCommand::Shuttle(speed(d)?),
         0x48 => MmcCommand::Step(match *d {
-            [byte] => MmcStep::from_wire(byte)?,
+            [byte] => MmcStep::from_wire(U7::new(byte)?),
             _ => return None,
         }),
         0x49 => MmcCommand::AssignSystemMaster(match *d {

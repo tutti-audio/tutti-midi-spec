@@ -45,6 +45,7 @@
 
 mod command;
 mod field;
+mod flags;
 mod read;
 mod segmentation;
 mod values;
