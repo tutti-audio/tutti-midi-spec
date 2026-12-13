@@ -961,7 +961,51 @@ fn an_other_meta_event_of_every_allowed_kind_writes_and_reads_back_equal() {
 #[test]
 fn a_gap_over_28_bits_is_refused() {
     let gap = crate::common::format0(SMF_DIVISION, track(vec![(0x1000_0000, on(0, 60, 1))]));
-    assert!(matches!(gap, Err(TracksError::Gap { .. })));
+    assert_eq!(
+        gap.map(drop),
+        Err(TracksError::Gap {
+            track: 0,
+            at: Tick(0x1000_0000)
+        })
+    );
+}
+
+/// The gap refusal names the track and the tick the gap ends at, in any track
+/// of the file, and a gap of exactly 28 bits is not one.
+#[test]
+fn a_gap_in_a_later_track_names_that_track() {
+    let wide = |tick: u64| {
+        crate::common::format1(
+            SMF_DIVISION,
+            vec![
+                track(vec![(0, on(0, 60, 1))]),
+                track(vec![(5, on(0, 60, 1)), (5 + tick, on(0, 62, 1))]),
+            ],
+        )
+        .map(drop)
+    };
+    assert_eq!(wide(0x0FFF_FFFF), Ok(()));
+    assert_eq!(
+        wide(0x1000_0000),
+        Err(TracksError::Gap {
+            track: 1,
+            at: Tick(5 + 0x1000_0000)
+        })
+    );
+}
+
+/// A file's header counts its tracks in 16 bits (SMF 1.0 section 2.1): 65535
+/// tracks are written, one more is refused with the count given.
+#[test]
+fn more_than_65535_tracks_are_refused() {
+    let tracks = |n: usize| {
+        crate::common::format1(SMF_DIVISION, vec![track(vec![]); n]).map(|file| file.tracks().len())
+    };
+    assert_eq!(tracks(usize::from(u16::MAX)), Ok(usize::from(u16::MAX)));
+    assert_eq!(
+        tracks(usize::from(u16::MAX) + 1),
+        Err(TracksError::TooManyTracks { tracks: 65536 })
+    );
 }
 
 /// An event's length is a variable-length quantity of at most 28 bits (SMF 1.0
