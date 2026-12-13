@@ -29,7 +29,7 @@ use tutti_midi1::{U7, U14};
 /// assert!(matches!(cc, Message::Midi2ChannelVoice(..)));
 /// assert_eq!(ControlValue::MAX.get(), u32::MAX);
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct ControlValue(u32);

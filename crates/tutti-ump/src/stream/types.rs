@@ -32,6 +32,13 @@ pub struct UmpVersion {
     pub minor: u8,
 }
 
+/// The version as M2-104 writes it: `1.1`.
+impl core::fmt::Display for UmpVersion {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}.{}", self.major, self.minor)
+    }
+}
+
 impl UmpVersion {
     /// UMP 1.1, the version of M2-104 v1.1 (Table 5).
     pub const V1_1: Self = Self { major: 1, minor: 1 };

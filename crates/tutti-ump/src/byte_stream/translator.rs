@@ -290,15 +290,13 @@ pub struct Translator {
     dropped: Losses,
 }
 
-impl Default for byte_stream::Translator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl byte_stream::Translator {
     /// A translator with nothing selected on any channel.
     #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "an empty state is no value of the spec, so there is no Default"
+    )]
     pub const fn new() -> Self {
         Self {
             channels: [[Channel::EMPTY; 16]; 16],

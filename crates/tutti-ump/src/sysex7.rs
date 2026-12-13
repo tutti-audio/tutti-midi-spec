@@ -202,6 +202,24 @@ pub struct Message<'a>(&'a [u8]);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload<'a>(&'a [u8]);
 
+impl AsRef<[u8]> for Payload<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for Message<'_> {
+    fn as_ref(&self) -> &[u8] {
+        self.0
+    }
+}
+
+impl AsRef<[u8]> for Packet {
+    fn as_ref(&self) -> &[u8] {
+        self.bytes()
+    }
+}
+
 impl<'a> Payload<'a> {
     /// The payload `bytes`, for a literal.
     ///

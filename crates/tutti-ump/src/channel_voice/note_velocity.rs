@@ -28,7 +28,7 @@ use tutti_midi1::{U7, U14};
 /// );
 /// assert!(matches!(on, Message::Midi2ChannelVoice(..)));
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct NoteVelocity(u16);

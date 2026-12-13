@@ -172,6 +172,12 @@ impl<const MIN: usize, const MAX: usize> FromStr for BoundedText<MIN, MAX> {
     }
 }
 
+impl<const MIN: usize, const MAX: usize> AsRef<[u8]> for BoundedText<MIN, MAX> {
+    fn as_ref(&self) -> &[u8] {
+        self.as_str().as_bytes()
+    }
+}
+
 impl<const MIN: usize, const MAX: usize> AsRef<str> for BoundedText<MIN, MAX> {
     fn as_ref(&self) -> &str {
         self.as_str()
@@ -324,7 +330,7 @@ mod tests {
     fn display_and_debug_show_the_string() {
         assert_eq!(std::format!("{}", Name::of("ab")), "ab");
         assert_eq!(std::format!("{:?}", Name::of("ab")), "\"ab\"");
-        assert_eq!(Name::of("ab").as_ref(), "ab");
+        assert_eq!(AsRef::<str>::as_ref(&Name::of("ab")), "ab");
     }
 
     #[test]

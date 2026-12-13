@@ -189,3 +189,33 @@ fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
         Nrpn::new(u7(1), u7(9))
     );
 }
+
+/// M2-104 names the Protocols "MIDI 1.0" and "MIDI 2.0" (section 3) and writes
+/// the UMP version as major and minor (Table 5: 1.1); a payload type reads as
+/// its bytes through `AsRef<[u8]>`.
+#[test]
+fn spec_text_forms_display_and_payloads_read_as_bytes() {
+    use tutti_ump::sysex7::{Form, Message as SysEx7Message, Packet, Payload};
+    use tutti_ump::sysex8;
+
+    assert_eq!(tutti_ump::stream::Protocol::Midi1.to_string(), "MIDI 1.0");
+    assert_eq!(tutti_ump::stream::Protocol::Midi2.to_string(), "MIDI 2.0");
+    assert_eq!(UmpVersion::V1_1.to_string(), "1.1");
+    assert_eq!(UmpVersion { major: 2, minor: 0 }.to_string(), "2.0");
+
+    let bytes = |x: &dyn AsRef<[u8]>| x.as_ref().to_vec();
+    assert_eq!(bytes(&Payload::of(&[1, 2, 3])), [1, 2, 3]);
+    let message = SysEx7Message::try_from(&[0xF0, 0x7E, 0xF7][..]).unwrap();
+    assert_eq!(bytes(&message), [0xF0, 0x7E, 0xF7]);
+    assert_eq!(
+        bytes(&Packet::new(Form::Complete, &[4, 5]).unwrap()),
+        [4, 5]
+    );
+    let stream_id = sysex8::StreamId::new(3);
+    assert_eq!(
+        bytes(&sysex8::Packet::new(Form::Complete, stream_id, &[6, 7]).unwrap()),
+        [6, 7]
+    );
+    let name = tutti_ump::stream::EndpointName::new("Piano").unwrap();
+    assert_eq!(bytes(&name), b"Piano");
+}

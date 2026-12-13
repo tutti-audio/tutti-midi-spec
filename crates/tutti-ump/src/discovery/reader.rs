@@ -94,12 +94,6 @@ pub struct Reader {
     refused: Losses,
 }
 
-impl Default for discovery::Reader {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Sets `slot` to `value`; whether that changed what it held.
 fn set<T: PartialEq>(slot: &mut Option<T>, value: T) -> bool {
     let changed = slot.as_ref() != Some(&value);
@@ -110,6 +104,10 @@ fn set<T: PartialEq>(slot: &mut Option<T>, value: T) -> bool {
 impl discovery::Reader {
     /// A reader that has read nothing.
     #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "an empty state is no value of the spec, so there is no Default"
+    )]
     pub const fn new() -> Self {
         Self {
             text: stream::TextAssembler::new(),

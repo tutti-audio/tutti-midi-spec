@@ -228,6 +228,12 @@ pub struct Message<'a> {
     pub payload: &'a [u8],
 }
 
+impl AsRef<[u8]> for Packet {
+    fn as_ref(&self) -> &[u8] {
+        self.bytes()
+    }
+}
+
 /// The packets of one SysEx 8 message (section 7.8) on a Stream ID the caller
 /// chose.
 ///

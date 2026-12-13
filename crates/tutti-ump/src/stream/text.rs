@@ -171,15 +171,13 @@ pub struct TextAssembler {
     refused: Losses,
 }
 
-impl Default for stream::TextAssembler {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl stream::TextAssembler {
     /// An assembler with no message open.
     #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "an empty state is no value of the spec, so there is no Default"
+    )]
     pub const fn new() -> Self {
         Self {
             endpoint_name: Collector::new(),

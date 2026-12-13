@@ -14,6 +14,16 @@ pub enum Protocol {
     Midi2 = 0x02,
 }
 
+/// The Protocol as M2-104 names it (section 3): `MIDI 1.0` or `MIDI 2.0`.
+impl core::fmt::Display for Protocol {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Midi1 => "MIDI 1.0",
+            Self::Midi2 => "MIDI 2.0",
+        })
+    }
+}
+
 impl TryFrom<u8> for Protocol {
     type Error = Reserved;
 

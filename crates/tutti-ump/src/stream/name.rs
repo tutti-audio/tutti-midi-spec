@@ -169,6 +169,12 @@ impl<const N: usize> fmt::Display for Name<N> {
     }
 }
 
+impl<const N: usize> AsRef<[u8]> for Name<N> {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_str().as_bytes()
+    }
+}
+
 impl<const N: usize> AsRef<str> for Name<N> {
     fn as_ref(&self) -> &str {
         self.as_str()
@@ -272,6 +278,12 @@ impl fmt::Debug for ProductInstanceId {
 impl fmt::Display for ProductInstanceId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<[u8]> for ProductInstanceId {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_str().as_bytes()
     }
 }
 

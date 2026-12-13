@@ -51,7 +51,7 @@ pub enum DeltaClockstamp {
 pub struct TicksPerQuarterNote(u16);
 
 /// A Delta Clockstamp: ticks since the previous event (20 bits).
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 20))]
 pub struct Ticks(u32);
