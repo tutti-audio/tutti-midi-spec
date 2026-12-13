@@ -56,7 +56,7 @@ pub enum NoMidi1FormError {
 
 /// Why a MIDI 1.0 voice message has no MIDI 2.0 message by itself: a Control Change
 /// a MIDI 2.0 Protocol receiver ignores (M2-104 section 7.4.6, which
-/// [`ignored_in_midi2`] names), because Bank Select, Data Entry and the
+/// [`receivers_ignore`] names), because Bank Select, Data Entry and the
 /// RPN and NRPN selects are carried by the Program Change, Registered Controller and Assignable
 /// Controller messages, which only a translator that sees the run of Control Changes can
 /// assemble (M2-115 section 4).
@@ -66,21 +66,23 @@ pub enum NoMidi1FormError {
 #[error("Control Change {} is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
 pub struct IgnoredInMidi2Error(pub ControllerNumber);
 
-/// Whether a MIDI 2.0 Protocol receiver ignores `controller` as a Control Change (M2-104
-/// §7.4.6): Bank Select (0 and 32), Data Entry (6 and 38) and the RPN and NRPN selects (98 to
-/// 101), which the Program Change, Registered Controller and Assignable Controller messages
-/// carry instead.
+/// Whether devices receiving the MIDI 2.0 Protocol ignore `controller` as a Control Change index.
+/// M2-104 §7.4.6, Implementation Recommendations: "Devices receiving the MIDI 2.0 Protocol
+/// should ignore Control Change messages with indexes of 0, 6, 32, 38, 98, 99, 100, and 101":
+/// Bank Select (0 and 32), Data Entry (6 and 38) and the RPN and NRPN selects (98 to 101),
+/// which the Program Change, Registered Controller and Assignable Controller messages carry
+/// instead.
 ///
 /// ```
 /// use tutti_ump::midi1::controller::ControllerNumber;
-/// use tutti_ump::byte_stream::ignored_in_midi2;
+/// use tutti_ump::byte_stream::receivers_ignore;
 ///
-/// assert!(ignored_in_midi2(ControllerNumber::BANK_SELECT));
-/// assert!(ignored_in_midi2(ControllerNumber::RPN_MSB));
-/// assert!(!ignored_in_midi2(ControllerNumber::VOLUME));
+/// assert!(receivers_ignore(ControllerNumber::BANK_SELECT));
+/// assert!(receivers_ignore(ControllerNumber::RPN_MSB));
+/// assert!(!receivers_ignore(ControllerNumber::VOLUME));
 /// ```
 #[must_use]
-pub const fn ignored_in_midi2(controller: ControllerNumber) -> bool {
+pub const fn receivers_ignore(controller: ControllerNumber) -> bool {
     matches!(controller.get(), 0 | 6 | 32 | 38 | 98..=101)
 }
 
@@ -277,7 +279,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// A Note On at velocity 0 is the Note Off at release velocity `0x8000` (D.3.1), a Program
 /// Change has no bank, and a 7-bit value is scaled up by M2-115's min-center-max rule. A Control
 /// Change that a MIDI 2.0 Protocol receiver ignores
-/// ([`ignored_in_midi2`]: Bank Select, Data Entry, the RPN and NRPN
+/// ([`receivers_ignore`]: Bank Select, Data Entry, the RPN and NRPN
 /// selects) converts as the plain Control Change it is: the run of them is a Program Change bank
 /// or a Registered or Assignable Controller, which only a stateful
 /// [`Translator`](crate::byte_stream::Translator) builds, and [`Message::to_midi2`] refuses
@@ -370,7 +372,7 @@ impl Message {
             Self::Midi1ChannelVoice(
                 _,
                 tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, .. },
-            ) if crate::byte_stream::ignored_in_midi2(controller) => {
+            ) if crate::byte_stream::receivers_ignore(controller) => {
                 return Err(IgnoredInMidi2Error(controller));
             }
             Self::Midi1ChannelVoice(address, voice) => {

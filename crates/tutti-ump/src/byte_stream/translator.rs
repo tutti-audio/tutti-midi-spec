@@ -248,7 +248,7 @@ impl Channel {
 /// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter.
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
-/// section 7.4.6, [`ignored_in_midi2`](crate::byte_stream::ignored_in_midi2)), and every other packet
+/// section 7.4.6, [`receivers_ignore`](crate::byte_stream::receivers_ignore)), and every other packet
 /// passes through unchanged. Each packet in gives at most one packet out.
 ///
 /// A CC 6 with no CC 38 after it waits for a trigger, which a stream that ends never
@@ -363,7 +363,7 @@ impl byte_stream::Translator {
             Ok(Message::Midi2ChannelVoice(
                 _,
                 midi2::ChannelVoice::ControlChange { controller, .. },
-            )) if crate::byte_stream::ignored_in_midi2(controller) => {
+            )) if crate::byte_stream::receivers_ignore(controller) => {
                 return None;
             }
             _ => return Some(ump),

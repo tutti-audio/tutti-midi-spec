@@ -11,7 +11,7 @@ mod translator;
 
 use crate::sysex7;
 pub use reader::{Reader, parse_exact};
-pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, ignored_in_midi2};
+pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, receivers_ignore};
 pub use translator::Translator;
 
 use crate::Form;

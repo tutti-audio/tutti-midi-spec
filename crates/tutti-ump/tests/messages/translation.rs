@@ -258,7 +258,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 controller,
                 value: v,
             };
-            if tutti_ump::byte_stream::ignored_in_midi2(controller) {
+            if tutti_ump::byte_stream::receivers_ignore(controller) {
                 assert_eq!(
                     Message::Midi1ChannelVoice(address(0), change).to_midi2(),
                     Err(IgnoredInMidi2Error(controller)),
