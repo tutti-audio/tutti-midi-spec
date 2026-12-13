@@ -14,12 +14,11 @@
 //! instrument ([`SysexDeviceId`], or the all-call) out.
 //!
 //! [`MtcTimeCode::cycle`] gives a timecode's Quarter Frame pieces, and [`TuningMessage`] and
-//! its types are the MIDI Tuning Standard's wire values. The [`read`](mod@read) module holds the
-//! field readers the grammars share.
+//! its types are the MIDI Tuning Standard's wire values.
 //!
 //! The crate depends on `tutti-ump` for the wire types, `tutti-midi-set` for the MTS channel mask,
 //! `tutti-units` for the quantities it reads and writes (`Semitones`, `Cents`, `Seconds`) and
-//! `tutti-music` for the time signature. Reading and writing allocate nothing. Its `serde` feature (off by default) derives serde on the
+//! `tutti-music` for the time signature. Reading a message, writing one and pushing a UMP into a [`UniversalReader`] allocate nothing; the allocations are [`UniversalReader::new`] (its reassembly buffer, once) and the `Vec` conversions of [`KeyTable`] and [`KeyChanges`] (the serde forms). Its `serde` feature (off by default) derives serde on the
 //! values a project saves, each checked as it is read back.
 
 #![forbid(unsafe_code)]
@@ -37,7 +36,7 @@ mod mtc;
 pub mod mtc_cueing;
 pub mod mtc_user_bits;
 pub mod notation;
-pub mod read;
+mod read;
 pub mod sample_dump;
 pub mod show_control;
 mod tuning;
@@ -45,14 +44,15 @@ mod universal;
 
 pub use device_id::{Addressee, Recipient, SysexDeviceId};
 pub use mtc::{
-    MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle, QuarterFramePiece,
+    MtcLabels, MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle,
+    QuarterFramePiece,
 };
 pub use tuning::{
     KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
     TuningListError, TuningMessage, TuningName,
 };
 pub use universal::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, SYSEX7_MAX_PAYLOAD,
-    Timing, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalPayload, UniversalRead, UniversalReader,
-    read,
+    Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, Malformation,
+    Timing, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalError, UniversalPayload, UniversalRead,
+    UniversalReader, read,
 };

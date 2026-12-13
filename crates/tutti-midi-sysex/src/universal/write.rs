@@ -9,6 +9,8 @@ use tutti_ump::{U7, U14, U21};
 
 use tutti_ump::stream::DeviceIdentity;
 
+use crate::bits::count_byte;
+
 use super::{Addressed, GeneralMidiMode, Timing, Universal, class_of};
 use crate::tuning::{
     KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
@@ -74,7 +76,7 @@ impl UniversalPayload {
     }
 
     /// A 14-bit value, most significant byte first, as MTS sends its fractions.
-    fn put_u14_msb_first(&mut self, value: U14) {
+    pub(crate) fn put_u14_msb_first(&mut self, value: U14) {
         self.put_u7(value.msb());
         self.put_u7(value.lsb());
     }
@@ -221,7 +223,7 @@ impl UniversalPayload {
     /// The count and the changes of a Single Note Tuning Change.
     fn put_key_changes(&mut self, changes: &KeyChanges) {
         // At most `MAX_KEY_CHANGES` (127), a data byte.
-        self.put_u7(U7::masked(changes.as_slice().len() as u8));
+        self.put_u7(count_byte(changes.as_slice().len()));
         for change in changes.as_slice() {
             self.put_u7(U7::masked(change.key.get()));
             self.put_frequency(change.frequency);

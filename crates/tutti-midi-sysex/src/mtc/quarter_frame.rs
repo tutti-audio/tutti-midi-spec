@@ -81,9 +81,9 @@ impl QuarterFrameCycle {
     #[must_use]
     pub const fn frames(&self) -> [QuarterFrame; 8] {
         let mut frames = [QuarterFrame::FIRST; 8];
-        let mut piece = 0;
+        let mut piece: u8 = 0;
         while piece < 8 {
-            frames[piece] = self.frame(QuarterFramePiece::masked(piece as u8));
+            frames[piece as usize] = self.frame(QuarterFramePiece::masked(piece));
             piece += 1;
         }
         frames

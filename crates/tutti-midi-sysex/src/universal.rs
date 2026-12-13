@@ -47,7 +47,7 @@
 //! [`UniversalRead::Malformed`] when its sub-id is one of these and the body is cut short or
 //! has data bytes over. A manufacturer's SysEx id is [`UniversalRead::Foreign`]. None is an
 //! error: a stream is never dropped for a message nobody here reads. MIDI-CI (`7E dev 0D`)
-//! is Universal too and is `tutti-midi-device`'s codec; here it is `Unrecognized`.
+//! is Universal too and is `tutti-midi-ci`'s codec; here it is `Unrecognized`.
 //!
 //! # The device id
 //!
@@ -57,12 +57,6 @@
 //! [`SysexDeviceId::DEFAULT`]; an instrument takes the messages addressed to it or to
 //! all ([`Addressee`](crate::Addressee)). Master Volume and Balance keep the two apart, as M1
 //! p.57 requires (a message on its own id and one on the All Call id are distinct).
-
-/// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host passes a
-/// `Sysex7Assembler` as its `max_message` less the two delimiters: 64 KiB. It is this crate's
-/// cap on one message, not a limit the spec sets (M2-104 §7.7 states no maximum); an assembler
-/// drops and counts a message past its `max_message`.
-pub const SYSEX7_MAX_PAYLOAD: usize = 64 * 1024;
 
 /// The payload of an Identity Request to every device, between `F0` and `F7`
 /// (M1 p.40): Universal Non-Real Time, device id `7F` (every device should
@@ -244,6 +238,103 @@ pub struct BadChecksum {
     pub found: Checksum,
 }
 
+/// Why the body of a recognised Universal message does not parse
+/// ([`UniversalRead::Malformed`]).
+///
+/// A field value the grammar's table does not define, or a byte count that disagrees with the
+/// bytes, is a cause here, and the message is not delivered: its SysEx bytes are still the
+/// `Sysex7Message` the caller read it from, so a forwarder passes them on unchanged. Where a
+/// specification reserves a value of a field in a message a receiver is to keep, the field is a
+/// [`Field`](tutti_ump::Field) that holds it as [`Reserved`](tutti_ump::Reserved) instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum Malformation {
+    /// The message ends inside its body.
+    #[error("the message ends inside its body")]
+    Truncated,
+    /// Bytes remain after the body's last field.
+    #[error("bytes remain after the end of the message")]
+    TrailingBytes,
+    /// A field holds a value its table does not define, or a count that disagrees with the
+    /// bytes that follow it.
+    #[error("a field holds a value the specification does not define")]
+    Field,
+}
+
+/// Why a [`UniversalRead`] is no [`Addressed`] message: the outcomes that carry none.
+///
+/// [`TryFrom<UniversalRead>`](Addressed) gives it for every read that is not
+/// [`UniversalRead::Universal`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum UniversalError {
+    /// A manufacturer's System Exclusive, not Universal.
+    #[error("not a Universal System Exclusive message")]
+    Foreign,
+    /// Universal, with a sub-ID this crate does not read.
+    #[error("a Universal message of a sub-ID this crate does not read")]
+    Unrecognized,
+    /// Universal, ending before its Device ID.
+    #[error("a Universal message that ends before its device id")]
+    HeaderTruncated,
+    /// A recognised message whose body does not parse.
+    #[error("a malformed message for {destination:?}: {cause}")]
+    Malformed {
+        /// Whose message it was.
+        destination: Recipient,
+        /// What is wrong with the body.
+        cause: Malformation,
+    },
+    /// A message whose checksum does not hold.
+    #[error("a message whose checksum does not hold")]
+    BadChecksum(BadChecksum),
+    /// A Machine Control Command cut short in a COMMAND SEGMENT.
+    #[error("a Machine Control command cut short in a command segment")]
+    MachineControlTruncated {
+        /// Where the message was going.
+        destination: Recipient,
+        /// The commands before the segment.
+        before: MmcSequence<MmcCommand>,
+    },
+    /// A Machine Control Response, which a device sends and no [`Universal`] holds.
+    #[error("a Machine Control response from {from:?}, which is no sendable message")]
+    MachineControlResponse {
+        /// The device that sent it.
+        from: SysexDeviceId,
+        /// The information fields.
+        fields: MmcSequence<MmcInfoField>,
+    },
+}
+
+impl TryFrom<UniversalRead> for Addressed {
+    type Error = UniversalError;
+
+    /// The message of a [`UniversalRead::Universal`]; the [`UniversalError`] of every other
+    /// outcome.
+    fn try_from(read: UniversalRead) -> Result<Self, UniversalError> {
+        match read {
+            UniversalRead::Universal(addressed) => Ok(addressed),
+            UniversalRead::MachineControlResponse { from, fields } => {
+                Err(UniversalError::MachineControlResponse { from, fields })
+            }
+            UniversalRead::MachineControlTruncated {
+                destination,
+                before,
+            } => Err(UniversalError::MachineControlTruncated {
+                destination,
+                before,
+            }),
+            UniversalRead::BadChecksum(bad) => Err(UniversalError::BadChecksum(bad)),
+            UniversalRead::Unrecognized => Err(UniversalError::Unrecognized),
+            UniversalRead::Malformed { destination, cause } => {
+                Err(UniversalError::Malformed { destination, cause })
+            }
+            UniversalRead::HeaderTruncated => Err(UniversalError::HeaderTruncated),
+            UniversalRead::Foreign => Err(UniversalError::Foreign),
+        }
+    }
+}
+
 /// What [`read()`](fn@read) made of one SysEx message.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
@@ -287,6 +378,8 @@ pub enum UniversalRead {
     Malformed {
         /// The recipient in the header: whose message it was.
         destination: Recipient,
+        /// What is wrong with the body.
+        cause: Malformation,
     },
     /// Universal (`7E` or `7F`) that ends before its Device ID, so no one is named.
     HeaderTruncated,

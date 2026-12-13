@@ -2,7 +2,7 @@
 
 use winnow::Parser;
 
-use tutti_midi_sysex::read::{Res, u7};
+use super::field::{Res, u7};
 
 use crate::{CiDeviceId, DataControl, ProcessFeatures, ReportScope};
 

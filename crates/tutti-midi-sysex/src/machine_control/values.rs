@@ -8,7 +8,7 @@ use super::{MmcBytes, MmcBytesError};
 use tutti_music::SmpteFrameRate;
 use tutti_units::{Real, TimecodeFrames, Unit};
 
-use crate::bits::Bits;
+use crate::bits::{Bits, join_fourteen, split_fourteen};
 use crate::mtc::MtcRate;
 use crate::mtc::MtcTimeCode;
 
@@ -429,7 +429,7 @@ impl MmcSpeed {
     pub const PLAY: Self = Self {
         direction: MmcDirection::Forward,
         shift: MmcShift::new(0).unwrap(),
-        mantissa: MmcMantissa::new(1 << 14).unwrap(),
+        mantissa: MmcMantissa::new(0x4000).unwrap(),
     };
 
     /// The speed of `mantissa` at `shift` in `direction`.
@@ -469,12 +469,11 @@ impl MmcSpeed {
     /// The three bytes `sh sm sl`: the direction, the shift and the top three bits of the
     /// mantissa, then its low 14 bits as a most significant and a least significant byte.
     pub(super) fn wire(self) -> [U7; 3] {
-        let mantissa = self.mantissa.get();
-        let low = U14::masked((mantissa & 0x3FFF) as u16);
+        let (top, low) = split_fourteen(self.mantissa.get());
         let high = Bits::zero()
             .with_field(SIGN_BIT, 1, self.direction.get())
             .with_field(3, 3, self.shift.get())
-            .with_field(0, 3, (mantissa >> 14) as u8);
+            .with_field(0, 3, top);
         [high.byte(), low.msb(), low.lsb()]
     }
 
@@ -484,7 +483,7 @@ impl MmcSpeed {
         Self::new(
             direction_of(sh),
             MmcShift::masked(sh.field(3, 3)),
-            MmcMantissa::masked(u32::from(sh.field(0, 3)) << 14 | u32::from(low.get())),
+            MmcMantissa::masked(join_fourteen(sh.field(0, 3), low)),
         )
     }
 }

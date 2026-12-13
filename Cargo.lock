@@ -1052,7 +1052,6 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-set",
- "tutti-midi-sysex",
  "tutti-midi-test-support",
  "tutti-test-support",
  "tutti-ump",

@@ -1,6 +1,7 @@
 //! The Sample Dump Standard (M1 pp.35 to 39), its loop point extensions (M1 pp.37 and 38) and
 //! CA-019's extended header, extended loop points and sample names.
 
+use tutti_midi_sysex::Malformation;
 use tutti_midi_sysex::sample_dump::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
     LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission, SampleChannels,
@@ -60,6 +61,8 @@ fn u14(raw: u16) -> U14 {
 const DEVICE: Recipient = Recipient::Device(SysexDeviceId::new(5).unwrap());
 
 /// M1 p.36: ACK, NAK, CANCEL, WAIT and EOF are `F0 7E <device ID> <7F|7E|7D|7C|7B> pp F7`.
+///
+/// Spec: m1/p.36#1
 #[test]
 fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
     for (flag, kind) in [
@@ -80,18 +83,22 @@ fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0xF7]),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0x00, 0x00, 0xF7]),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
 
 /// M1 p.37: the Dump Request is `F0 7E <device ID> 03 ss ss F7`, the sample LSB first.
+///
+/// Spec: m1/p.37#1
 #[test]
 fn a_dump_request_is_the_sample_number_lsb_first() {
     round_trips(
@@ -103,6 +110,8 @@ fn a_dump_request_is_the_sample_number_lsb_first() {
 
 /// M1 p.37: `01 ss ss ee ff ff ff gg gg gg hh hh hh ii ii ii jj`, each count LSB first: the
 /// period 22675 ns (44.1 kHz) is `13 31 01`, 100000 words `20 0D 06`.
+///
+/// Spec: m1/p.37#2
 #[test]
 fn the_dump_header_is_the_format_period_length_and_sustain_loop() {
     round_trips(
@@ -118,12 +127,14 @@ fn the_dump_header_is_the_format_period_length_and_sustain_loop() {
             length: SampleIndex::new(100_000).unwrap(),
             loop_start: SampleIndex::new(1_000).unwrap(),
             loop_end: SampleIndex::new(99_999).unwrap(),
-            loop_type: SampleLoopType::BackwardForward,
+            loop_type: SampleLoopType::BackwardForward.into(),
         }),
     );
 }
 
 /// M1 p.37: the format is 8 to 28 bits, the loop type `00`, `01` or `7F`.
+///
+/// Spec: m1/p.37#3
 #[test]
 fn a_header_out_of_range_is_malformed() {
     let header = |format: u8, loop_type: u8| {
@@ -137,7 +148,6 @@ fn a_header_out_of_range_is_malformed() {
         (28, 0x7F, true),
         (7, 0x00, false),
         (29, 0x00, false),
-        (16, 0x02, false),
     ] {
         let read = parse(&header(format, loop_type));
         assert_eq!(
@@ -149,7 +159,8 @@ fn a_header_out_of_range_is_malformed() {
             assert_eq!(
                 read,
                 UniversalRead::Malformed {
-                    destination: Recipient::AllCall
+                    destination: Recipient::AllCall,
+                    cause: Malformation::Field,
                 }
             );
         }
@@ -157,7 +168,8 @@ fn a_header_out_of_range_is_malformed() {
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x01, 0, 0, 16, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
@@ -172,6 +184,8 @@ fn packet_bytes(number: u8, data: &[u8; 120], checksum: u8) -> Vec<u8> {
 
 /// M1 p.37: `F0 7E <device ID> 02 kk <120 bytes> ll F7` is 127 bytes, `ll` the XOR of `7E
 /// <device ID> 02 kk <120 bytes>`: for packet 5 of the bytes 0 to 119 to every device it is `06`.
+///
+/// Spec: m1/p.37#4
 #[test]
 fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     let data: [u8; 120] = std::array::from_fn(|i| i as u8);
@@ -195,7 +209,8 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     assert_eq!(
         parse(&short),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
     let mut long = bytes;
@@ -203,13 +218,16 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     assert_eq!(
         parse(&long),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
 
 /// M1 p.39: "the sample word FFFH would be sent as 01111111B 01111100B": a 12-bit word is two
 /// bytes, left-justified; 8 to 14 bits are 60 words a packet, 15 to 21 are 40 and 22 to 28 are 30.
+///
+/// Spec: m1/p.39#1
 #[test]
 fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     let twelve = SampleFormat::new(12).unwrap();
@@ -265,6 +283,8 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
 /// M1 p.37: the Loop Point Transmission is 17 bytes, `05 01 ss ss bb bb cc dd dd dd ee ee ee`,
 /// the Loop Points Request 10, `05 02 ss ss bb bb`; loop `00 00` is the sustain loop and `7F 7F`
 /// all loops.
+///
+/// Spec: m1/p.37#5
 #[test]
 fn the_loop_point_messages_are_17_and_10_bytes() {
     let bytes = [
@@ -278,7 +298,7 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
         SampleDump::LoopPoint(LoopTransmission {
             sample: u14(3),
             target: LoopTarget::Loop(LoopNumber::new(2).unwrap()),
-            loop_type: SampleLoopType::BackwardForward,
+            loop_type: SampleLoopType::BackwardForward.into(),
             start: SampleIndex::new(16).unwrap(),
             end: SampleIndex::new(32).unwrap(),
         }),
@@ -310,13 +330,15 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
         panic!()
     };
     assert_eq!(delete.target, LoopTarget::All);
-    assert_eq!(delete.loop_type, SampleLoopType::Off);
+    assert_eq!(delete.loop_type, SampleLoopType::Off.into());
     assert!(LoopNumber::new(0x3FFF).is_none());
 }
 
 /// CA-019: the Sample Name Request is `F0 7E 01 05 04 00 01 F7` (sample 1 in the spec's own
 /// example, LSB first), and the Transmission `F0 7E 01 05 03 00 01 00 0B <name> F7` with the
 /// default empty language tag.
+///
+/// Spec: ca-019#1
 #[test]
 fn the_sample_name_messages_follow_the_ca19_examples() {
     let to_one = Recipient::Device(SysexDeviceId::new(1).unwrap());
@@ -360,13 +382,16 @@ fn the_sample_name_messages_follow_the_ca19_examples() {
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x01, 0x05, 0x03, 0, 0, 0, 0x02, b'a', 0xF7]),
         UniversalRead::Malformed {
-            destination: to_one
+            destination: to_one,
+            cause: Malformation::Truncated,
         }
     );
 }
 
 /// CA-019: `05 05 ss ss ee ff*4 gg*4 hh*5 ii*5 jj*5 kk ll`: the rate 48000 Hz is `00 77 02 00`,
 /// a length of 2^32 words `00 00 00 00 10`, the largest loop end 35 bits of ones.
+///
+/// Spec: ca-019#2
 #[test]
 fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x05, 0x05, 0x01, 0x00, 0x18];
@@ -399,7 +424,8 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     assert_eq!(
         parse(&no_channels),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert!(LongSampleIndex::new(1 << 35).is_none());
@@ -416,6 +442,8 @@ fn extended_loop(code: u8) -> Vec<u8> {
 
 /// CA-019: the extended loop types `00 01 02 03 40 41 42 43 7E 7F`, and the extended loop point
 /// messages `05 06 ss ss bb bb cc dd*5 ee*5` and `05 07 ss ss bb bb`.
+///
+/// Spec: ca-019#3
 #[test]
 fn the_extended_loop_messages_take_the_ca19_loop_types() {
     use ExtendedLoopType::*;
@@ -455,13 +483,16 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
     assert_eq!(
         parse(&extended_loop(0x04)),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Field,
         }
     );
 }
 
 /// What the Sample Dump family does not read: the sub-ID#2 of `05` past `07`, MIDI-CI (`0D`),
 /// the reserved `7A`; a message cut inside a read sub-ID is malformed.
+///
+/// Spec: m1/p.35#2
 #[test]
 fn what_the_family_does_not_read_is_unrecognized() {
     for bytes in [
@@ -475,13 +506,15 @@ fn what_the_family_does_not_read_is_unrecognized() {
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x05, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
@@ -566,7 +599,7 @@ mod properties {
                             length,
                             loop_start,
                             loop_end,
-                            loop_type,
+                            loop_type: loop_type.into(),
                         })
                     }
                 ),
@@ -597,7 +630,7 @@ mod properties {
                     SampleDump::LoopPoint(LoopTransmission {
                         sample,
                         target,
-                        loop_type,
+                        loop_type: loop_type.into(),
                         start,
                         end,
                     })
@@ -672,6 +705,8 @@ mod properties {
 
         /// What is written reads back as the same message, to every kind of recipient: a data
         /// packet's checksum is the writer's and the reader's to agree on.
+        ///
+        /// Spec: m1/p.34#5
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));
@@ -685,6 +720,8 @@ mod properties {
 
 /// The ranges the text gives: format 8 to 28, 21-bit period and index, 35-bit long index,
 /// channels 1 to 127.
+///
+/// Spec: m1/p.36#2
 #[test]
 fn the_sample_dump_ranges_refuse_what_the_wire_cannot_hold() {
     assert!(SampleFormat::new(7).is_none() && SampleFormat::new(29).is_none());
@@ -692,4 +729,33 @@ fn the_sample_dump_ranges_refuse_what_the_wire_cannot_hold() {
     assert!(SampleIndex::new((1 << 21) - 1).is_some() && SampleIndex::new(1 << 21).is_none());
     assert!(SampleChannels::new(0).is_none() && SampleChannels::new(128).is_none());
     assert!(LoopNumber::new(0x3FFE).is_some() && LoopNumber::new(0x3FFF).is_none());
+}
+
+/// M1 p.37: the loop type is `00` forward, `01` backward/forward or `7F` off; any other byte is
+/// reserved, and a header that carries one is kept as read, so a forwarder writes it back.
+///
+/// Spec: m1/p.37#40
+#[test]
+fn a_reserved_loop_type_is_kept_as_read_and_written_back() {
+    let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x01, 0x00, 0x00, 16];
+    bytes.extend([0u8; 12]);
+    bytes.extend([0x02, 0xF7]);
+    let UniversalRead::Universal(Addressed {
+        destination,
+        message: Universal::SampleDump(SampleDump::Header(header)),
+    }) = parse(&bytes)
+    else {
+        panic!()
+    };
+    assert_eq!(header.loop_type.value(), None);
+    assert_eq!(header.loop_type.to_raw(), 0x02);
+    let written = Addressed {
+        destination,
+        message: Universal::SampleDump(SampleDump::Header(header)),
+    }
+    .payload();
+    assert_eq!(
+        written.iter().map(|b| b.get()).collect::<Vec<_>>(),
+        bytes[1..bytes.len() - 1]
+    );
 }

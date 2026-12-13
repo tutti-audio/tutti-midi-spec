@@ -32,13 +32,14 @@
 //! [`read()`](fn@super::read) says whether it was Universal at all.
 
 use winnow::Parser;
-use winnow::combinator::{alt, eof, fail, peek, preceded, seq};
-use winnow::error::{ContextError, ErrMode};
+use winnow::combinator::{alt, fail, peek, preceded, seq};
+use winnow::error::{AddContext, ContextError, ErrMode, StrContext};
+use winnow::stream::Stream;
 use winnow::token::{any, literal, rest, take};
 
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
-use crate::read::{Res, u7, u14};
+use crate::read::{ENDED, Res, u7, u14};
 use tutti_midi_set::MidiSet;
 use tutti_ump::{ManufacturerId, MidiChannel, NoteNumber, U7, U14, U21};
 
@@ -48,13 +49,16 @@ use crate::show_control::ShowChecksum;
 use crate::{file_dump, mtc_cueing, mtc_user_bits, notation, sample_dump, show_control};
 
 use super::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, MtcTimeCode, Recipient, Timing, Universal,
-    UniversalRead, timing_of,
+    Addressed, BadChecksum, Checksum, GeneralMidiMode, Malformation, MtcTimeCode, Recipient,
+    Timing, Universal, UniversalRead, timing_of,
 };
 use crate::tuning::{
     KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
     TuningMessage, TuningName,
 };
+
+/// The label a cut carries when bytes remain after a message's last field.
+const TRAILING: &str = "trailing bytes";
 
 fn device(input: &mut &[u8]) -> Res<Recipient> {
     u7.map(Recipient::from).parse_next(input)
@@ -422,7 +426,13 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<UniversalRead>> {
         ))
         .parse_next(input)?,
     };
-    committed(eof.parse_next(input))?;
+    if !input.is_empty() {
+        return Err(ErrMode::Cut(ContextError::new().add_context(
+            input,
+            &input.checkpoint(),
+            StrContext::Label(TRAILING),
+        )));
+    }
     Ok(read)
 }
 
@@ -441,10 +451,24 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
         checksum,
     } = match addressed.parse_next(&mut input) {
         Ok(read) => read,
-        Err(ErrMode::Cut(_)) => {
+        Err(ErrMode::Cut(error)) => {
+            let cause = if error
+                .context()
+                .any(|c| matches!(c, StrContext::Label(TRAILING)))
+            {
+                Malformation::TrailingBytes
+            } else if error
+                .context()
+                .any(|c| matches!(c, StrContext::Label(ENDED)))
+            {
+                Malformation::Truncated
+            } else {
+                Malformation::Field
+            };
             return match payload.get(1).and_then(|&device| U7::new(device)) {
                 Some(device) => UniversalRead::Malformed {
                     destination: Recipient::from(device),
+                    cause,
                 },
                 None => UniversalRead::HeaderTruncated,
             };

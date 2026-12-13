@@ -2,6 +2,8 @@
 //! messages `F0 7E <device ID> 04 <type> hr mn sc fr ff sl sm <info> F7` and the Real Time
 //! messages `F0 7F <device ID> 05 <type> sl sm <info> F7`.
 
+use tutti_midi_sysex::Malformation;
+use tutti_midi_sysex::MtcLabels;
 use tutti_midi_sysex::machine_control::MmcSubframes;
 use tutti_midi_sysex::mtc_cueing::{
     CueInfo, MTC_MAX_INFO_NIBBLES, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction,
@@ -57,7 +59,16 @@ fn u14(raw: u16) -> U14 {
 /// 10:59:30:24.99 at 25 frames: `hr` is `0yyzzzzz` with `yy` 01.
 fn time() -> MtcCueTime {
     MtcCueTime {
-        time_code: MtcTimeCode::new(MtcRate::Fps25, 10, 59, 30, 24).unwrap(),
+        time_code: MtcTimeCode::new(
+            MtcRate::Fps25,
+            MtcLabels {
+                hours: 10,
+                minutes: 59,
+                seconds: 30,
+                frames: 24,
+            },
+        )
+        .unwrap(),
         subframes: MmcSubframes::new(99).unwrap(),
     }
 }
@@ -74,6 +85,8 @@ fn set_up_bytes(sub: u8, tail: &[u8]) -> Vec<u8> {
 
 /// The MIDI Cueing table: set-up types `00` to `0E`, the event number `sl sm` LSB first. The
 /// event number of a punch is its track; here 300 is `2C 02`.
+///
+/// Spec: rp-004/mtc#2
 #[test]
 fn every_set_up_type_is_read_and_written() {
     let n = u14(300);
@@ -149,6 +162,8 @@ fn every_set_up_type_is_read_and_written() {
 /// The MIDI Cueing text: additional information is nibblized, least significant nibble first;
 /// "a MIDI Note On message such as 91 46 7F would be nibblized and sent as 01 09 06 04 0F 07", and
 /// an Event Name is nibblized ASCII.
+///
+/// Spec: rp-004/mtc#3
 #[test]
 fn additional_information_is_nibblized_least_significant_nibble_first() {
     let info = CueInfo::from_data(&[0x91, 0x46, 0x7F]).unwrap();
@@ -179,21 +194,24 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
     assert_eq!(
         parse(&set_up_bytes(0x07, &over)),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     // A byte over 0F is no nibble.
     assert_eq!(
         parse(&set_up_bytes(0x07, &[0, 0, 0x10])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     // Types without information end after the number.
     assert_eq!(
         parse(&set_up_bytes(0x05, &[0, 0, 0x01])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
@@ -201,6 +219,8 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
 /// The MIDI Cueing text: Special takes the place of the event number with `00 00` Time Code
 /// Offset, `01 00` Enable Event List, `02 00` Disable, `03 00` Clear, `04 00` System Stop and
 /// `05 00` Event List Request; others are reserved.
+///
+/// Spec: rp-004/mtc#4
 #[test]
 fn the_special_set_ups_are_six_and_the_rest_reserved() {
     for (code, special) in [
@@ -230,13 +250,16 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
     assert_eq!(
         parse(&set_up_bytes(0x00, &[])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
 
 /// The time is `hr mn sc fr ff` with `hr` as `0yyzzzzz` (00 24, 01 25, 10 30 drop, 11 30 frames),
 /// the fractional frame 00 to 99, and a frame below the rate's labels a second.
+///
+/// Spec: rp-004/cueing#1
 #[test]
 fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     for (code, rate) in [
@@ -256,7 +279,8 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     assert_eq!(
         parse(&bytes),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     let mut bytes = set_up_bytes(0x01, &[0, 0]);
@@ -264,13 +288,15 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     assert_eq!(
         parse(&bytes),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x04, 0x01, 0x2A, 0x3B, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
     // A set-up type above 0E is not read.
@@ -282,6 +308,8 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
 
 /// The Real Time table: `00` Special (only `04 00`, System Stop), `01 02 05 06 07 08 0B 0C 0E`;
 /// `03 04 09 0A 0D` are reserved. The message has no time.
+///
+/// Spec: rp-004/cueing#2
 #[test]
 fn the_real_time_messages_have_no_time_and_no_deletes() {
     let n = u14(300);
@@ -359,7 +387,8 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x05, 0x05, 0x00, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
@@ -404,7 +433,16 @@ mod properties {
             0u8..100,
         )
             .prop_map(|(rate, h, m, s, f, ff)| MtcCueTime {
-                time_code: MtcTimeCode::new(rate, h, m, s, f).unwrap(),
+                time_code: MtcTimeCode::new(
+                    rate,
+                    MtcLabels {
+                        hours: h,
+                        minutes: m,
+                        seconds: s,
+                        frames: f,
+                    },
+                )
+                .unwrap(),
                 subframes: MmcSubframes::new(ff).unwrap(),
             })
     }
@@ -438,6 +476,8 @@ mod properties {
         })]
 
         /// What is written reads back as the same message, to every kind of recipient.
+        ///
+        /// Spec: rp-004/cueing#3
         #[test]
         fn a_written_set_up_reads_back(time in cue_time(), action in action(), device in 0u8..128) {
             let destination = Recipient::from(U7::new(device).unwrap());
@@ -450,6 +490,8 @@ mod properties {
         }
 
         /// The same of the Real Time form.
+        ///
+        /// Spec: rp-004/cueing#4
         #[test]
         fn a_written_cueing_message_reads_back(event in event(), stop in any::<bool>(), device in 0u8..128) {
             let destination = Recipient::from(U7::new(device).unwrap());

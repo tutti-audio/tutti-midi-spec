@@ -1,4 +1,5 @@
 use super::*;
+use crate::MtcLabels;
 use crate::UniversalRead;
 use crate::file_dump::{FileDump, FileName, FileRequest, FileType};
 use crate::machine_control::{MmcCommand, MmcSequence, MmcSubframes};
@@ -40,6 +41,8 @@ const fn index(message: &Universal) -> usize {
 /// message it was written from, to each kind of recipient. The forms of
 /// `TuningMessage` are read back one by one in the `write` module of
 /// `tests/wire/universal.rs`; one sample of each nested kind is enough here.
+///
+/// Spec: m1/p.34#1
 #[test]
 fn every_universal_message_is_written_and_read_back() {
     let samples = [
@@ -65,7 +68,18 @@ fn every_universal_message_is_written_and_read_back() {
             bank: None,
             program: U7::new(3).unwrap(),
         }),
-        Universal::MtcFullMessage(MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap()),
+        Universal::MtcFullMessage(
+            MtcTimeCode::new(
+                MtcRate::Fps30,
+                MtcLabels {
+                    hours: 1,
+                    minutes: 2,
+                    seconds: 3,
+                    frames: 4,
+                },
+            )
+            .unwrap(),
+        ),
         Universal::MachineControl(MmcSequence::<MmcCommand>::stop()),
         Universal::ShowControl(
             ShowControl::new(
@@ -78,7 +92,16 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::Notation(Notation::BarNumber(BarNumber::Unknown)),
         Universal::MtcSetUp(MtcSetUp {
             time: MtcCueTime {
-                time_code: MtcTimeCode::new(MtcRate::Fps25, 1, 2, 3, 4).unwrap(),
+                time_code: MtcTimeCode::new(
+                    MtcRate::Fps25,
+                    MtcLabels {
+                        hours: 1,
+                        minutes: 2,
+                        seconds: 3,
+                        frames: 4,
+                    },
+                )
+                .unwrap(),
                 subframes: MmcSubframes::new(50).unwrap(),
             },
             action: MtcSetUpAction::DeleteCuePoint(U14::new(9).unwrap()),

@@ -6,7 +6,7 @@ use winnow::token::take;
 
 use tutti_ump::{U14, U28};
 
-use tutti_midi_sysex::read::{Res, u7, u14};
+use super::field::{Res, u7, u14};
 
 use super::wire4;
 use crate::{

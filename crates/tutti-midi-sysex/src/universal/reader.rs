@@ -91,7 +91,7 @@ impl UniversalReader {
             }) => (destination, message),
             UniversalRead::BadChecksum(BadChecksum { destination, .. })
             | UniversalRead::MachineControlTruncated { destination, .. }
-            | UniversalRead::Malformed { destination } => {
+            | UniversalRead::Malformed { destination, .. } => {
                 self.lose_if_for_us(destination);
                 return None;
             }
