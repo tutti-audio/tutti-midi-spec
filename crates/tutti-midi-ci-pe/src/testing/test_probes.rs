@@ -110,7 +110,7 @@ pub(crate) fn inquire(
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Message::from_chunk(kind, header, destination, chunk)
+                    property_exchange::Chunked::new(kind, header, destination, chunk).into()
                 }),
                 link.now,
                 out,
@@ -391,12 +391,13 @@ pub(crate) fn reply_to_update(
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Message::from_chunk(
+                    property_exchange::Chunked::new(
                         MessageKind::SUBSCRIPTION_REPLY,
                         header,
                         destination,
                         chunk,
                     )
+                    .into()
                 }),
                 link.now,
                 out,

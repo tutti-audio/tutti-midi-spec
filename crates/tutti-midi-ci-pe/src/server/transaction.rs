@@ -311,12 +311,9 @@ impl ResourceResponder {
     ) {
         for chunk in chunks {
             out.extend([ResponderAction::Send(
-                ci_message::Message::PropertyExchange(property_exchange::Message::from_chunk(
-                    kind,
-                    self.header(),
-                    peer,
-                    chunk,
-                )),
+                ci_message::Message::PropertyExchange(
+                    property_exchange::Chunked::new(kind, self.header(), peer, chunk).into(),
+                ),
             )]);
         }
     }

@@ -50,7 +50,9 @@ pub(crate) use test_script::*;
 /// The kind and the chunk of a message that is one of the six chunked Property Exchange rows.
 pub(crate) fn chunk_of(message: &tutti_midi_ci::message::Message) -> Option<(MessageKind, &Chunk)> {
     match message {
-        tutti_midi_ci::message::Message::PropertyExchange(row) => row.chunk(),
+        tutti_midi_ci::message::Message::PropertyExchange(
+            tutti_midi_ci::property_exchange::Message::Chunked(row),
+        ) => Some((row.kind(), row.chunk())),
         _ => None,
     }
 }

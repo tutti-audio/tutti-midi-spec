@@ -14,12 +14,13 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     let (kind, chunk) = reply_chunks(request, ok(status::Code::Ok), b"").remove(0);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(ci_message::Message::PropertyExchange(
-            property_exchange::Message::from_chunk(
+            property_exchange::Chunked::new(
                 kind,
                 Header::new(Muid::new(source).unwrap()),
                 Muid::new(destination).unwrap(),
                 chunk.clone(),
-            ),
+            )
+            .into(),
         ));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }

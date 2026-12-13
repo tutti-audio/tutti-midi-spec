@@ -49,12 +49,9 @@ fn caps_reply(header: Header, capabilities: Capabilities) -> message::Message {
 }
 
 fn chunked(header: Header, kind: MessageKind, chunk: Chunk) -> message::Message {
-    message::Message::PropertyExchange(property_exchange::Message::from_chunk(
-        kind,
-        header,
-        to(),
-        chunk,
-    ))
+    message::Message::PropertyExchange(
+        property_exchange::Chunked::new(kind, header, to(), chunk).into(),
+    )
 }
 
 fn notify_row(header: Header, chunk: Chunk) -> message::Message {

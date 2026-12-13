@@ -12,12 +12,13 @@ fn pe_message(kind: MessageKind) -> Decoded {
     )
     .unwrap();
     Decoded::Message(message::Message::PropertyExchange(
-        property_exchange::Message::from_chunk(
+        property_exchange::Chunked::new(
             kind,
             header_from(PEER, DeviceId::FunctionBlock),
             Muid::new(OURS).unwrap(),
             chunk,
-        ),
+        )
+        .into(),
     ))
 }
 

@@ -635,10 +635,8 @@ impl ResourceResponder {
                 }
                 property_exchange::Message::CapabilitiesReply(_)
                 | property_exchange::Message::Notify(_) => {}
-                chunked => {
-                    if let Some((kind, chunk)) = chunked.chunk() {
-                        self.on_chunk(store, source, kind, chunk.clone(), now, out);
-                    }
+                property_exchange::Message::Chunked(row) => {
+                    self.on_chunk(store, source, row.kind(), row.chunk().clone(), now, out);
                 }
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {

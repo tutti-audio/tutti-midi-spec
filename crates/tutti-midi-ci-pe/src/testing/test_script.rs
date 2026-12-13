@@ -139,7 +139,7 @@ impl Script {
         .unwrap();
         for chunk in chunks {
             self.peer_sends(|header, destination| {
-                property_exchange::Message::from_chunk(kind, header, destination, chunk)
+                property_exchange::Chunked::new(kind, header, destination, chunk).into()
             });
         }
     }
@@ -155,12 +155,13 @@ impl Script {
         .unwrap();
         for chunk in chunks {
             self.peer_sends(|header, destination| {
-                property_exchange::Message::from_chunk(
+                property_exchange::Chunked::new(
                     MessageKind::SUBSCRIPTION_INQUIRY,
                     header,
                     destination,
                     chunk,
                 )
+                .into()
             });
         }
     }

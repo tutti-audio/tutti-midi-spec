@@ -763,7 +763,10 @@ impl<R: FnMut() -> u32> Device<R> {
         let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {
             return None;
         };
-        let subscription = matches!(message, property_exchange::Message::SubscriptionInquiry(_));
+        let subscription = matches!(
+            message,
+            property_exchange::Message::Chunked(property_exchange::Chunked::SubscriptionInquiry(_))
+        );
         (message.destination() == self.muid && (is_property_inquiry(message) || subscription)).then(
             || {
                 nak_message(
@@ -800,8 +803,10 @@ fn is_property_inquiry(message: &property_exchange::Message) -> bool {
     matches!(
         message,
         property_exchange::Message::CapabilitiesInquiry(_)
-            | property_exchange::Message::GetInquiry(_)
-            | property_exchange::Message::SetInquiry(_)
+            | property_exchange::Message::Chunked(
+                property_exchange::Chunked::GetInquiry(_)
+                    | property_exchange::Chunked::SetInquiry(_)
+            )
     )
 }
 

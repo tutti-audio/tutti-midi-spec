@@ -413,12 +413,13 @@ fn send_set_chunks(link: &mut Link, chunks: &[Chunk]) -> Vec<ResponderAction> {
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Message::from_chunk(
+                    property_exchange::Chunked::new(
                         MessageKind::SET_INQUIRY,
                         header,
                         destination,
                         chunk.clone(),
                     )
+                    .into()
                 }),
                 link.now,
                 out,

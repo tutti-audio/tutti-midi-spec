@@ -744,10 +744,8 @@ impl Initiator {
                 }
                 property_exchange::Message::Notify(notify) => self.on_notify(&notify.chunk, out),
                 property_exchange::Message::CapabilitiesInquiry(_) => {}
-                chunked => {
-                    if let Some((kind, chunk)) = chunked.chunk() {
-                        self.on_chunk(kind, chunk.clone(), now, out);
-                    }
+                property_exchange::Message::Chunked(row) => {
+                    self.on_chunk(row.kind(), row.chunk().clone(), now, out);
                 }
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {
@@ -1231,7 +1229,7 @@ impl Initiator {
 
     fn send_chunk(&self, kind: MessageKind, chunk: Chunk) -> Action<Event> {
         Action::Send(ci_message::Message::PropertyExchange(
-            property_exchange::Message::from_chunk(kind, self.header(), self.link.peer, chunk),
+            property_exchange::Chunked::new(kind, self.header(), self.link.peer, chunk).into(),
         ))
     }
 

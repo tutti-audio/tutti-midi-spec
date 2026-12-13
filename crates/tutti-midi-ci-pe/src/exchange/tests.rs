@@ -77,7 +77,7 @@ fn caps_reply_from_peer(capabilities: Capabilities) -> Decoded {
 
 fn chunk_from_peer(kind: MessageKind, chunk: Chunk) -> Decoded {
     from_peer(|header, destination| {
-        property_exchange::Message::from_chunk(kind, header, destination, chunk)
+        property_exchange::Chunked::new(kind, header, destination, chunk).into()
     })
 }
 

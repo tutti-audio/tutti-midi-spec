@@ -305,13 +305,15 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        let message =
-            ci_message::Message::PropertyExchange(property_exchange::Message::from_chunk(
+        let message = ci_message::Message::PropertyExchange(
+            property_exchange::Chunked::new(
                 MessageKind::SUBSCRIPTION_REPLY,
                 Header::new(Muid::new(OURS).unwrap()),
                 Muid::new(PEER).unwrap(),
                 chunk,
-            ));
+            )
+            .into(),
+        );
         out.extend(collected(|out| {
             link.resp
                 .on_message(&mut link.store, &Decoded::Message(message), link.now, out)

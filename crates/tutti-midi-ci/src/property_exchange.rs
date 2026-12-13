@@ -128,13 +128,10 @@ pub struct Notify {
     pub chunk: Chunk,
 }
 
-/// A Property Exchange message (M2-101 Table 11): one variant for each of its rows.
+/// One of the six rows of Table 11 that carry a chunk of a transaction: the Get, Set and
+/// Subscription Inquiries and their Replies.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Message {
-    /// See [`CapabilitiesInquiry`].
-    CapabilitiesInquiry(CapabilitiesInquiry),
-    /// See [`CapabilitiesReply`].
-    CapabilitiesReply(CapabilitiesReply),
+pub enum Chunked {
     /// See [`GetInquiry`].
     GetInquiry(GetInquiry),
     /// See [`GetReply`].
@@ -147,14 +144,12 @@ pub enum Message {
     SubscriptionInquiry(SubscriptionInquiry),
     /// See [`SubscriptionReply`].
     SubscriptionReply(SubscriptionReply),
-    /// See [`Notify`].
-    Notify(Notify),
 }
 
-impl Message {
-    /// The six chunked rows, built from the kind a transaction has and its chunk.
+impl Chunked {
+    /// The row of `kind` holding `chunk`.
     #[must_use]
-    pub fn from_chunk(kind: MessageKind, header: Header, destination: Muid, chunk: Chunk) -> Self {
+    pub fn new(kind: MessageKind, header: Header, destination: Muid, chunk: Chunk) -> Self {
         match kind {
             MessageKind::GET_INQUIRY => Self::GetInquiry(GetInquiry {
                 header,
@@ -193,14 +188,83 @@ impl Message {
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
-            Self::CapabilitiesInquiry(m) => m.header,
-            Self::CapabilitiesReply(m) => m.header,
             Self::GetInquiry(m) => m.header,
             Self::GetReply(m) => m.header,
             Self::SetInquiry(m) => m.header,
             Self::SetReply(m) => m.header,
             Self::SubscriptionInquiry(m) => m.header,
             Self::SubscriptionReply(m) => m.header,
+        }
+    }
+
+    /// The device the row is for.
+    #[must_use]
+    pub fn destination(&self) -> Muid {
+        match self {
+            Self::GetInquiry(m) => m.destination,
+            Self::GetReply(m) => m.destination,
+            Self::SetInquiry(m) => m.destination,
+            Self::SetReply(m) => m.destination,
+            Self::SubscriptionInquiry(m) => m.destination,
+            Self::SubscriptionReply(m) => m.destination,
+        }
+    }
+
+    /// The kind of the row.
+    #[must_use]
+    pub const fn kind(&self) -> MessageKind {
+        match self {
+            Self::GetInquiry(_) => MessageKind::GET_INQUIRY,
+            Self::GetReply(_) => MessageKind::GET_REPLY,
+            Self::SetInquiry(_) => MessageKind::SET_INQUIRY,
+            Self::SetReply(_) => MessageKind::SET_REPLY,
+            Self::SubscriptionInquiry(_) => MessageKind::SUBSCRIPTION_INQUIRY,
+            Self::SubscriptionReply(_) => MessageKind::SUBSCRIPTION_REPLY,
+        }
+    }
+
+    /// The chunk the row carries.
+    #[must_use]
+    pub fn chunk(&self) -> &Chunk {
+        match self {
+            Self::GetInquiry(m) => &m.chunk,
+            Self::GetReply(m) => &m.chunk,
+            Self::SetInquiry(m) => &m.chunk,
+            Self::SetReply(m) => &m.chunk,
+            Self::SubscriptionInquiry(m) => &m.chunk,
+            Self::SubscriptionReply(m) => &m.chunk,
+        }
+    }
+}
+
+/// A Property Exchange message (M2-101 Table 11): the two Capabilities rows, the six rows that
+/// carry a chunk, and Notify.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Message {
+    /// See [`CapabilitiesInquiry`].
+    CapabilitiesInquiry(CapabilitiesInquiry),
+    /// See [`CapabilitiesReply`].
+    CapabilitiesReply(CapabilitiesReply),
+    /// One of the six rows that carry a chunk.
+    Chunked(Chunked),
+    /// See [`Notify`].
+    Notify(Notify),
+}
+
+impl From<Chunked> for Message {
+    fn from(row: Chunked) -> Self {
+        Self::Chunked(row)
+    }
+}
+
+impl Message {
+    /// The addressing preamble.
+    #[must_use]
+    pub fn header(&self) -> Header {
+        match self {
+            Self::CapabilitiesInquiry(m) => m.header,
+            Self::CapabilitiesReply(m) => m.header,
+            Self::Chunked(m) => m.header(),
             Self::Notify(m) => m.header,
         }
     }
@@ -211,27 +275,8 @@ impl Message {
         match self {
             Self::CapabilitiesInquiry(m) => m.destination,
             Self::CapabilitiesReply(m) => m.destination,
-            Self::GetInquiry(m) => m.destination,
-            Self::GetReply(m) => m.destination,
-            Self::SetInquiry(m) => m.destination,
-            Self::SetReply(m) => m.destination,
-            Self::SubscriptionInquiry(m) => m.destination,
-            Self::SubscriptionReply(m) => m.destination,
+            Self::Chunked(m) => m.destination(),
             Self::Notify(m) => m.destination,
-        }
-    }
-
-    /// The chunk and the kind of the six chunked rows, and `None` for Capabilities and Notify.
-    #[must_use]
-    pub fn chunk(&self) -> Option<(MessageKind, &Chunk)> {
-        match self {
-            Self::GetInquiry(m) => Some((MessageKind::GET_INQUIRY, &m.chunk)),
-            Self::GetReply(m) => Some((MessageKind::GET_REPLY, &m.chunk)),
-            Self::SetInquiry(m) => Some((MessageKind::SET_INQUIRY, &m.chunk)),
-            Self::SetReply(m) => Some((MessageKind::SET_REPLY, &m.chunk)),
-            Self::SubscriptionInquiry(m) => Some((MessageKind::SUBSCRIPTION_INQUIRY, &m.chunk)),
-            Self::SubscriptionReply(m) => Some((MessageKind::SUBSCRIPTION_REPLY, &m.chunk)),
-            Self::CapabilitiesInquiry(_) | Self::CapabilitiesReply(_) | Self::Notify(_) => None,
         }
     }
 
@@ -241,12 +286,7 @@ impl Message {
         match self {
             Self::CapabilitiesInquiry(_) => SUB_ID2_PE_CAPABILITIES_INQUIRY,
             Self::CapabilitiesReply(_) => SUB_ID2_PE_CAPABILITIES_REPLY,
-            Self::GetInquiry(_) => MessageKind::GET_INQUIRY.sub_id2(),
-            Self::GetReply(_) => MessageKind::GET_REPLY.sub_id2(),
-            Self::SetInquiry(_) => MessageKind::SET_INQUIRY.sub_id2(),
-            Self::SetReply(_) => MessageKind::SET_REPLY.sub_id2(),
-            Self::SubscriptionInquiry(_) => MessageKind::SUBSCRIPTION_INQUIRY.sub_id2(),
-            Self::SubscriptionReply(_) => MessageKind::SUBSCRIPTION_REPLY.sub_id2(),
+            Self::Chunked(m) => m.kind().sub_id2(),
             Self::Notify(_) => SUB_ID2_PE_NOTIFY,
         }
     }
@@ -261,12 +301,7 @@ impl Message {
         match self {
             Self::CapabilitiesInquiry(m) => m.capabilities.encode_body(out),
             Self::CapabilitiesReply(m) => m.capabilities.encode_body(out),
-            Self::GetInquiry(m) => out.extend(m.chunk.encode_fields()),
-            Self::GetReply(m) => out.extend(m.chunk.encode_fields()),
-            Self::SetInquiry(m) => out.extend(m.chunk.encode_fields()),
-            Self::SetReply(m) => out.extend(m.chunk.encode_fields()),
-            Self::SubscriptionInquiry(m) => out.extend(m.chunk.encode_fields()),
-            Self::SubscriptionReply(m) => out.extend(m.chunk.encode_fields()),
+            Self::Chunked(m) => out.extend(m.chunk().encode_fields()),
             Self::Notify(m) => out.extend(m.chunk.encode_fields()),
         }
     }
@@ -303,12 +338,12 @@ impl Message {
                     chunk,
                 })
             }),
-            _ => Some(Self::from_chunk(
+            _ => Some(Self::Chunked(Chunked::new(
                 MessageKind::from_sub_id2(sub_id2)?,
                 header,
                 destination,
                 Chunk::try_from(body).ok()?,
-            )),
+            ))),
         }
     }
 }
