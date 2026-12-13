@@ -4,11 +4,11 @@ use crate::chunk::FlowControl;
 use crate::chunk::split_message;
 use crate::exchange;
 use crate::header;
+use crate::header::Change;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::ResourceName;
 use crate::header::SubscribeId;
-use crate::header::UpdateCommand;
 use crate::resource::channels;
 use crate::status;
 use crate::testing::*;
@@ -51,7 +51,7 @@ fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
         ResourceName::new("LocalOn").unwrap(),
         br#"{"":true}"#.to_vec(),
     );
-    partial.scope = crate::header::SetScope::Partial;
+    partial.scope = crate::header::Change::Partial(());
     assert_eq!(
         raw.status(exchange::Call::Set(partial)),
         status::Code::NotAllowed
@@ -185,10 +185,9 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     });
     assert!(matches!(
         notify,
-        Some(header::Data::Subscription(header::Subscription::Update {
-            command: UpdateCommand::Notify,
-            ..
-        }))
+        Some(header::Data::Subscription(
+            header::Subscription::Notify { .. }
+        ))
     ));
     link.publish(actions);
     let updates = link.updates();
@@ -250,7 +249,7 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
     let (mut script, _) = subscribed_script();
     script.subscription(
         9,
-        update(UpdateCommand::Full, &SubscribeId::new("zz").unwrap()),
+        update(Change::Full(()), &SubscribeId::new("zz").unwrap()),
         b"true",
     );
     let reply = script.sent.iter().rev().find_map(|m| match chunk_of(m) {

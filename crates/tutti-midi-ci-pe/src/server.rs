@@ -18,7 +18,7 @@ use crate::encoding::Mutual;
 use crate::encoding::{BodyLimit, decode_body, encode_body};
 use crate::fields;
 use crate::header::SubscribeId;
-use crate::header::{self, SetScope, UpdateCommand};
+use crate::header::{self, Change};
 use crate::header::{JsonPointer, PartialError, PartialUpdate};
 use crate::kind::{self, StandardResource};
 use crate::request::{
@@ -77,7 +77,7 @@ pub enum ResponderEvent {
         target: ResourceTarget,
         /// How: a Set of the whole Property Data replaced it, a Partial Set changed a
         /// part of it.
-        how: SetScope,
+        how: Change,
     },
     /// A Subscription started.
     Subscribed {

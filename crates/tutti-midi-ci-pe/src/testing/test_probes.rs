@@ -45,12 +45,19 @@ pub(crate) fn subscribed_script() -> (Script, SubscribeId) {
     (script, subscribe_id)
 }
 
-pub(crate) fn update(command: UpdateCommand, id: &SubscribeId) -> header::Subscription {
+pub(crate) fn update(change: header::Change, id: &SubscribeId) -> header::Subscription {
     header::Subscription::Update {
-        command,
+        change,
         subscribe_id: id.clone(),
         mutual_encoding: None,
         media_type: None,
+        extra: Default::default(),
+    }
+}
+
+pub(crate) fn notify(id: &SubscribeId) -> header::Subscription {
+    header::Subscription::Notify {
+        subscribe_id: id.clone(),
         extra: Default::default(),
     }
 }

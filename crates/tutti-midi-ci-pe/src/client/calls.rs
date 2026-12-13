@@ -141,9 +141,9 @@ impl ResourceInitiator {
         let (scope, media_type, body) = match set.body() {
             SetBody::Full(data) => {
                 let (media_type, bytes) = data.to_wire();
-                (SetScope::Full, media_type, bytes)
+                (Change::Full(()), media_type, bytes)
             }
-            SetBody::Partial(update) => (SetScope::Partial, None, update.to_json().encode()),
+            SetBody::Partial(update) => (Change::Partial(()), None, update.to_json().encode()),
         };
         let call = self.call_id();
         let op = Op::Set {

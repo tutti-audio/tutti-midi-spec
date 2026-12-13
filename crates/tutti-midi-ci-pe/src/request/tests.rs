@@ -4,9 +4,9 @@ use crate::data::Binary;
 use crate::data::Opaque;
 use crate::encoding::Mutual;
 use crate::header;
+use crate::header::Change;
 use crate::header::MediaType;
 use crate::header::PartialUpdate;
-use crate::header::SetScope;
 use crate::resource::links;
 use crate::testing::*;
 use crate::*;
@@ -374,7 +374,7 @@ fn a_set_is_checked_against_its_entry() {
     assert!(matches!(
         partial.check(&local_on),
         Err(RequestRefusedError::CannotSet {
-            scope: SetScope::Partial,
+            scope: Change::Partial(()),
             ..
         })
     ));
@@ -386,7 +386,7 @@ fn a_set_is_checked_against_its_entry() {
     assert!(matches!(
         read_only.check(&entry_of(StandardResource::ChannelMode)),
         Err(RequestRefusedError::CannotSet {
-            scope: SetScope::Full,
+            scope: Change::Full(()),
             ..
         })
     ));

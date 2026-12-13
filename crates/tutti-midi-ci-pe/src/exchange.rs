@@ -86,9 +86,7 @@ use crate::chunk::{
 };
 use crate::deadline::{passed as deadline_passed, sooner};
 use crate::encoding::{BodyError, BodyLimit, Mutual, decode_body, encode_body};
-use crate::header::{
-    self, MediaType, ResourceId, ResourceName, SetScope, SubscribeId, UpdateCommand,
-};
+use crate::header::{self, Change, MediaType, ResourceId, ResourceName, SubscribeId};
 use crate::status::{self, PE_TIMEOUT, Signal};
 use tutti_midi_ci::handshake::Handshake;
 use tutti_midi_ci::link::Link;
@@ -172,7 +170,7 @@ pub struct Set {
     /// The entry of the Resource, for one that has several (§8.5).
     pub res_id: Option<ResourceId>,
     /// Whether it replaces the whole Property Data or is a Partial Set (§10.2).
-    pub scope: SetScope,
+    pub scope: Change,
     /// The encoding the Property Data is sent in.
     pub encoding: Mutual,
     /// Whether the chunks are sent under Flow Control (§15.3).
@@ -190,7 +188,7 @@ impl Set {
         Self {
             resource,
             res_id: None,
-            scope: SetScope::Full,
+            scope: Change::Full(()),
             encoding: Mutual::Ascii,
             flow_control: FlowControl::Off,
             media_type: None,
@@ -335,29 +333,11 @@ pub struct Subscribed {
     pub res_id: Option<ResourceId>,
 }
 
-/// What a Subscription update says.
-///
-/// The set is closed by M2-103 §11.1 (Table 39): an update is `full`, `partial` or
-/// `notify`, and an update whose Property Data does not decode is the one reading of
-/// those, so a `match` names every variant and a new one is a new spec.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Change {
-    /// `full`: the whole Property Data, decoded.
-    Full(Vec<u8>),
-    /// `partial`: a change to a subset, decoded, in the format of a Partial Set.
-    Partial(Vec<u8>),
-    /// `notify`: the Responder asks for a Get of the Resource.
-    Notify,
-    /// A `full` or `partial` whose Property Data does not decode. The reply was
-    /// still a success, and the Initiator Gets the Resource to stay in step
-    /// (§11.2).
-    Unreadable(BodyError),
-}
-
 /// A message the Responder sent about a Subscription.
 ///
 /// The set is closed by M2-103 §11.1 and §11.2: a Responder updates a Subscription
-/// (`full`, `partial`, `notify`) or ends it (`end`), and sends nothing else about one.
+/// (`full`, `partial`), asks for a Get (`notify`) or ends it (`end`), and sends nothing
+/// else about one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notification {
     /// An update (§11.1).
@@ -366,10 +346,19 @@ pub enum Notification {
         subscribe_id: SubscribeId,
         /// Its Resource.
         resource: ResourceName,
-        /// What changed.
-        change: Change,
+        /// What changed, with the Property Data decoded, or why it did not
+        /// decode. The reply was still a success, and the Initiator Gets the
+        /// Resource to stay in step (§11.2).
+        change: Result<Change<Vec<u8>>, BodyError>,
         /// The media type of Property Data that is not JSON (§7.5).
         media_type: Option<MediaType>,
+    },
+    /// `notify`: the Responder asks for a Get of the Resource (§11.1).
+    Notified {
+        /// The Subscription.
+        subscribe_id: SubscribeId,
+        /// Its Resource.
+        resource: ResourceName,
     },
     /// The Responder ended the Subscription, which is no longer in the table.
     Ended {
@@ -1041,23 +1030,19 @@ impl Initiator {
         };
         let refusal = match &received.header {
             header::Data::Subscription(header::Subscription::Update {
-                command,
+                change,
                 subscribe_id,
                 mutual_encoding,
                 media_type,
                 ..
             }) => match known(self, subscribe_id) {
                 Some(at) => {
-                    let change = match command {
-                        UpdateCommand::Notify => Change::Notify,
-                        UpdateCommand::Full | UpdateCommand::Partial => {
-                            match self.decode(*mutual_encoding, &received.body) {
-                                Ok(body) if *command == UpdateCommand::Full => Change::Full(body),
-                                Ok(body) => Change::Partial(body),
-                                Err(error) => Change::Unreadable(error),
-                            }
-                        }
-                    };
+                    let change =
+                        self.decode(*mutual_encoding, &received.body)
+                            .map(|body| match change {
+                                Change::Full(()) => Change::Full(body),
+                                Change::Partial(()) => Change::Partial(body),
+                            });
                     let resource = self.subscriptions[at].1.resource.clone();
                     out.extend([Action::Event(Event::Notification(Notification::Changed {
                         subscribe_id: subscribe_id.clone(),
@@ -1069,6 +1054,19 @@ impl Initiator {
                 }
                 None => Some("unknown subscription id"),
             },
+            header::Data::Subscription(header::Subscription::Notify { subscribe_id, .. }) => {
+                match known(self, subscribe_id) {
+                    Some(at) => {
+                        let resource = self.subscriptions[at].1.resource.clone();
+                        out.extend([Action::Event(Event::Notification(Notification::Notified {
+                            subscribe_id: subscribe_id.clone(),
+                            resource,
+                        }))]);
+                        None
+                    }
+                    None => Some("unknown subscription id"),
+                }
+            }
             header::Data::Subscription(header::Subscription::End { subscribe_id, .. }) => {
                 match known(self, subscribe_id) {
                     Some(at) => {

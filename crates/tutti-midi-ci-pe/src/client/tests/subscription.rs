@@ -2,9 +2,9 @@
 
 use crate::encoding::Mutual;
 use crate::header;
+use crate::header::Change;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
-use crate::header::UpdateCommand;
 use crate::status;
 use crate::testing::*;
 use crate::*;
@@ -19,7 +19,7 @@ use tutti_midi_testing::collected;
 fn a_full_update_of_a_simple_resource_is_its_value() {
     let (mut script, id) = subscribed_script();
     script.events.clear();
-    script.subscription(5, update(UpdateCommand::Full, &id), b"true");
+    script.subscription(5, update(Change::Full(()), &id), b"true");
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Updated {
@@ -50,7 +50,7 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
         })
     };
     // The pointer names no place in a boolean.
-    script.subscription(6, update(UpdateCommand::Partial, &id), br#"{"/nowhere":1}"#);
+    script.subscription(6, update(Change::Partial(()), &id), br#"{"/nowhere":1}"#);
     assert_eq!(replied_with(&script), Some(status::Code::Ok));
     assert_eq!(sent_gets(&script), gets + 1);
     let get_id = script.last_get_id();
@@ -66,10 +66,10 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     // The same for a `full` whose data is not the Resource's, and for `notify`.
     script.events.clear();
     script.sent.clear();
-    script.subscription(7, update(UpdateCommand::Full, &id), b"\"yes\"");
+    script.subscription(7, update(Change::Full(()), &id), b"\"yes\"");
     assert_eq!(replied_with(&script), Some(status::Code::Ok));
     assert_eq!(sent_gets(&script), 1);
-    script.subscription(8, update(UpdateCommand::Notify, &id), b"");
+    script.subscription(8, notify(&id), b"");
     assert_eq!(sent_gets(&script), 2);
 }
 

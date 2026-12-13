@@ -34,13 +34,16 @@ pub(super) fn update_chunks(
     .collect()
 }
 
-pub(super) fn update(
-    command: UpdateCommand,
-    sub: &str,
-    encoding: Option<Mutual>,
-) -> header::Subscription {
+pub(super) fn notify(sub: &str) -> header::Subscription {
+    header::Subscription::Notify {
+        subscribe_id: SubscribeId::new(sub).unwrap(),
+        extra: Extra::default(),
+    }
+}
+
+pub(super) fn update(change: Change, sub: &str, encoding: Option<Mutual>) -> header::Subscription {
     header::Subscription::Update {
-        command,
+        change,
         subscribe_id: SubscribeId::new(sub).unwrap(),
         mutual_encoding: encoding,
         media_type: None,
@@ -128,7 +131,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
 fn a_full_and_a_partial_update_are_answered_and_handed_out() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
-    for (command, request) in [(UpdateCommand::Full, 40u8), (UpdateCommand::Partial, 41)] {
+    for (command, request) in [(Change::Full(()), 40u8), (Change::Partial(()), 41)] {
         let wire = encode_body(Mutual::Mcoded7, br#"[{"title":"x"}]"#).unwrap();
         let chunks = update_chunks(
             request,
@@ -147,17 +150,16 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
             })
             .collect();
         let body = br#"[{"title":"x"}]"#.to_vec();
-        let change = if command == UpdateCommand::Full {
-            Change::Full(body)
-        } else {
-            Change::Partial(body)
+        let change = match command {
+            Change::Full(()) => Change::Full(body),
+            Change::Partial(()) => Change::Partial(body),
         };
         assert_eq!(
             notes,
             [Notification::Changed {
                 subscribe_id: SubscribeId::new("sub1").unwrap(),
                 resource: name("ChannelList"),
-                change,
+                change: Ok(change),
                 media_type: None,
             }]
         );
@@ -169,17 +171,15 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
 fn a_notify_update_has_no_body() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
-    let chunks = update_chunks(5, update(UpdateCommand::Notify, "sub1", None), b"");
+    let chunks = update_chunks(5, notify("sub1"), b"");
     let actions = deliver(&mut i, chunks, now);
     assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
-    assert!(
-        actions.contains(&Action::Event(Event::Notification(Notification::Changed {
+    assert!(actions.contains(&Action::Event(Event::Notification(
+        Notification::Notified {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
-            change: Change::Notify,
-            media_type: None,
-        })))
-    );
+        }
+    ))));
 }
 
 // §11.2: an update the Initiator cannot read is still answered with success, and the
@@ -190,7 +190,7 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
     subscribed(&mut i, now, "ChannelList", "sub1");
     let chunks = update_chunks(
         6,
-        update(UpdateCommand::Full, "sub1", Some(Mutual::ZlibMcoded7)),
+        update(Change::Full(()), "sub1", Some(Mutual::ZlibMcoded7)),
         b"junk",
     );
     let actions = deliver(&mut i, chunks, now);
@@ -198,7 +198,7 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
     assert!(actions.iter().any(|a| matches!(
         a,
         Action::Event(Event::Notification(Notification::Changed {
-            change: Change::Unreadable(_),
+            change: Err(_),
             ..
         }))
     )));
@@ -209,7 +209,7 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
 #[test]
 fn an_update_for_an_unknown_subscription_is_refused() {
     let (mut i, now) = ready(2);
-    let chunks = update_chunks(9, update(UpdateCommand::Full, "ghost", None), b"1");
+    let chunks = update_chunks(9, update(Change::Full(()), "ghost", None), b"1");
     let actions = deliver(&mut i, chunks, now);
     let (answered, reply) = reply_status(&actions);
     assert_eq!(answered, id(9));
@@ -243,7 +243,7 @@ fn the_responder_ends_a_subscription() {
     );
     let table: Vec<_> = i.subscriptions().map(|(id, _)| id.as_str()).collect();
     assert_eq!(table, ["sub2"]);
-    let late = update_chunks(4, update(UpdateCommand::Full, "sub1", None), b"1");
+    let late = update_chunks(4, update(Change::Full(()), "sub1", None), b"1");
     assert_eq!(
         reply_status(&deliver(&mut i, late, now)).1.status,
         status::Code::BadRequest

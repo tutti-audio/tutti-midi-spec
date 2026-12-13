@@ -10,8 +10,8 @@ use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;
 use crate::fields;
 use crate::header;
+use crate::header::Change;
 use crate::header::PartialUpdate;
-use crate::header::SetScope;
 use crate::header::{MediaType, ResourceId};
 use crate::kind::{self, CanSet, ResIdUse, StandardResource};
 use crate::resource::links::{self, LinkRole};
@@ -52,7 +52,7 @@ pub enum RequestRefusedError {
         /// The Resource.
         resource: kind::Resource,
         /// What was asked: the whole Property Data or a part of it.
-        scope: SetScope,
+        scope: Change,
     },
     /// The entry does not let the Resource be subscribed to.
     #[error("{0} cannot be subscribed to")]
@@ -81,10 +81,10 @@ pub enum RequestRefusedError {
     },
 }
 
-fn in_scope(scope: SetScope) -> &'static str {
+fn in_scope(scope: Change) -> &'static str {
     match scope {
-        SetScope::Full => "in full",
-        SetScope::Partial => "in part",
+        Change::Full(()) => "in full",
+        Change::Partial(()) => "in part",
     }
 }
 
@@ -425,8 +425,11 @@ impl ResourceSet {
     /// The [`RequestRefusedError`] that names what the entry does not allow.
     pub fn check(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
         let (scope, media_type) = match &self.body {
-            SetBody::Full(data) => (SetScope::Full, data.to_json().err().map(Binary::media_type)),
-            SetBody::Partial(_) => (SetScope::Partial, None),
+            SetBody::Full(data) => (
+                Change::Full(()),
+                data.to_json().err().map(Binary::media_type),
+            ),
+            SetBody::Partial(_) => (Change::Partial(()), None),
         };
         SetHeader {
             target: &self.target,
@@ -467,7 +470,7 @@ impl ResourceSet {
 /// [`ResourceSet::check`] checks of a Set it holds.
 pub(super) struct SetHeader<'a> {
     pub(super) target: &'a ResourceTarget,
-    pub(super) scope: SetScope,
+    pub(super) scope: Change,
     pub(super) encoding: Mutual,
     pub(super) media_type: Option<&'a MediaType>,
 }
@@ -479,7 +482,7 @@ impl SetHeader<'_> {
         // `partial` includes `full` (M2-103 §14.2).
         let allowed = matches!(
             (entry.can_set(), self.scope),
-            (CanSet::Partial, _) | (CanSet::Full, SetScope::Full)
+            (CanSet::Partial, _) | (CanSet::Full, Change::Full(()))
         );
         if !allowed {
             return Err(RequestRefusedError::CannotSet {

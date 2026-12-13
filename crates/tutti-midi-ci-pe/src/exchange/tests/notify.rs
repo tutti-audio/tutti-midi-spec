@@ -182,7 +182,7 @@ fn a_notify_terminate_drops_a_subscription_message_the_peer_was_sending() {
     let wire = encode_body(Mutual::Mcoded7, &[b'a'; 400]).unwrap();
     let chunks = update_chunks(
         40,
-        update(UpdateCommand::Full, "sub1", Some(Mutual::Mcoded7)),
+        update(Change::Full(()), "sub1", Some(Mutual::Mcoded7)),
         &wire,
     );
     assert!(chunks.len() >= 3);

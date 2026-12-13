@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 
-use crate::header::{self, CacheTime, UpdateCommand};
+use crate::header::{self, CacheTime, Change};
 use crate::status;
 use crate::testing::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,
@@ -135,7 +135,7 @@ fn a_subscription_update_overrides_the_cache_time() {
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 1, "held while nothing changed");
 
-    script.subscription(5, update(UpdateCommand::Full, &id), b"true");
+    script.subscription(5, update(Change::Full(()), &id), b"true");
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 2, "the update dropped the cache");
@@ -199,7 +199,7 @@ fn a_reply_overtaken_by_a_subscription_update_is_not_cached() {
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     let request = script.last_get_id();
-    script.subscription(5, update(UpdateCommand::Full, &id), b"true");
+    script.subscription(5, update(Change::Full(()), &id), b"true");
     let mut header = header::Reply::new(status::Code::Ok);
     header.cache_time = Some(CacheTime::from_secs(100));
     script.reply_with(request, MessageKind::GET_REPLY, header, b"false".to_vec());
@@ -340,7 +340,7 @@ fn a_subscription_update_drops_every_page_a_walk_held() {
     assert!(walk_at(&mut script, secs(1), &[]));
     script.subscription(
         5,
-        update(UpdateCommand::Full, &id),
+        update(Change::Full(()), &id),
         &program_page(0, 6).encode(),
     );
     assert!(walk_at(
@@ -557,7 +557,7 @@ fn a_walk_page_overtaken_by_a_subscription_update_is_not_cached() {
     script.take(actions);
     script.subscription(
         5,
-        update(UpdateCommand::Full, &id),
+        update(Change::Full(()), &id),
         &program_page(0, 6).encode(),
     );
     answer_page(&mut script, 0, Some(100));

@@ -3,11 +3,11 @@
 use crate::encoding::Mutual;
 use crate::exchange;
 use crate::header;
+use crate::header::Change;
 use crate::header::MediaType;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::ResourceName;
-use crate::header::SetScope;
 use crate::status;
 use crate::testing::*;
 use crate::*;
@@ -183,7 +183,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
         panic!("{sets:?}");
     };
     assert_eq!(request.media_type, Some(octets()));
-    assert_eq!(request.set_scope, SetScope::Full);
+    assert_eq!(request.set_scope, Change::Full(()));
 }
 
 // M2-103 §14.2: a media type the entry does not list is refused, by the Initiator

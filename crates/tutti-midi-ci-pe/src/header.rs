@@ -22,8 +22,6 @@ pub use value::{Extra, ExtraError};
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use tutti_midi_derive::TextEnum;
-
 use crate::chunk::FlowControl;
 use crate::encoding::Mutual;
 use crate::status;
@@ -42,13 +40,16 @@ pub struct Page {
     pub limit: NonZeroU32,
 }
 
-/// What a Set Property Data replaces (§10).
+/// What a message that changes Property Data replaces: a Set Property Data (§10,
+/// `setPartial`) or a Subscription update (§11.1, the `full` and `partial` commands).
+/// `B` is what the change carries: nothing in a header, the decoded Property Data in
+/// a received update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SetScope {
+pub enum Change<B = ()> {
     /// The whole Property Data.
-    Full,
-    /// The properties a Partial Set names (`setPartial`).
-    Partial,
+    Full(B),
+    /// The properties a Partial Set or a `partial` update names.
+    Partial(B),
 }
 
 /// An Inquiry: Get Property Data or Set Property Data header, or the body of a
@@ -67,7 +68,7 @@ pub struct Request {
     pub page: Option<Page>,
     /// Whether a Set replaces the whole Property Data or is a Partial Set
     /// (`setPartial`, §10; absent is whole).
-    pub set_scope: SetScope,
+    pub set_scope: Change,
     /// The media type of Property Data that is not JSON (§7.5).
     pub media_type: Option<MediaType>,
     /// The properties this type does not name.
@@ -84,7 +85,7 @@ impl Request {
             mutual_encoding: None,
             flow_control: FlowControl::Off,
             page: None,
-            set_scope: SetScope::Full,
+            set_scope: Change::Full(()),
             media_type: None,
             extra: Extra::default(),
         }
@@ -115,8 +116,8 @@ impl Request {
             },
             page,
             set_scope: match props.boolean("setPartial")? {
-                Some(true) => SetScope::Partial,
-                Some(false) | None => SetScope::Full,
+                Some(true) => Change::Partial(()),
+                Some(false) | None => Change::Full(()),
             },
             media_type: props.string("mediaType", MediaType::new)?,
             extra: Extra::default(),
@@ -136,7 +137,7 @@ impl Request {
             out.integer("offset", page.offset.into());
             out.integer("limit", page.limit.get().into());
         }
-        if self.set_scope == SetScope::Partial {
+        if self.set_scope == Change::Partial(()) {
             out.boolean("setPartial", true);
         }
         write_media_type(out, self.media_type.as_ref());
@@ -243,22 +244,6 @@ impl Reply {
     }
 }
 
-/// The commands a Responder sends to update a Subscription (§11.1, Table 39).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
-pub enum UpdateCommand {
-    /// `partial`: a change to a subset of the Property Data.
-    #[text("partial")]
-    Partial,
-    /// `full`: the whole Property Data.
-    #[text("full")]
-    Full,
-    /// `notify`: a request that the Initiator get the Property Data again; no
-    /// Property Data follows.
-    #[text("notify")]
-    Notify,
-}
-
 /// A Subscription message header (§11.1, Table 39): the `command` property comes
 /// first, and it decides which others the message has.
 #[derive(Clone, Debug, PartialEq)]
@@ -266,16 +251,24 @@ pub enum Subscription {
     /// `start`, from the Initiator: the header is that of a Get, which the
     /// [`Request`] holds, and the Responder assigns the Subscription Id.
     Start(Request),
-    /// `partial`, `full` or `notify`, from the Responder.
+    /// `partial` or `full`, from the Responder.
     Update {
         /// Which update.
-        command: UpdateCommand,
+        change: Change,
         /// The Subscription the update belongs to.
         subscribe_id: SubscribeId,
         /// The encoding of the Property Data.
         mutual_encoding: Option<Mutual>,
         /// The media type of Property Data that is not JSON (§7.5).
         media_type: Option<MediaType>,
+        /// The properties this type does not name.
+        extra: Extra,
+    },
+    /// `notify`, from the Responder: a request that the Initiator get the Property
+    /// Data again; no Property Data follows (§11.1, Table 39).
+    Notify {
+        /// The Subscription the notice belongs to.
+        subscribe_id: SubscribeId,
         /// The properties this type does not name.
         extra: Extra,
     },
@@ -508,16 +501,30 @@ impl Data {
                 request.write(&mut out);
             }
             Self::Subscription(Subscription::Update {
-                command,
+                change,
                 subscribe_id,
                 mutual_encoding,
                 media_type,
                 extra,
             }) => {
-                out.text("command", command.as_str());
+                out.text(
+                    "command",
+                    match change {
+                        Change::Full(()) => "full",
+                        Change::Partial(()) => "partial",
+                    },
+                );
                 out.text("subscribeId", subscribe_id.as_str());
                 write_encoding(&mut out, *mutual_encoding);
                 write_media_type(&mut out, media_type.as_ref());
+                write_extra(&mut out, extra);
+            }
+            Self::Subscription(Subscription::Notify {
+                subscribe_id,
+                extra,
+            }) => {
+                out.text("command", "notify");
+                out.text("subscribeId", subscribe_id.as_str());
                 write_extra(&mut out, extra);
             }
             Self::Subscription(Subscription::End {
@@ -561,11 +568,19 @@ impl Subscription {
                 request.extra = props.extra()?;
                 Ok(Self::Start(request))
             }
-            "partial" | "full" | "notify" => Ok(Self::Update {
-                command: UpdateCommand::new(&command).ok_or(Error::InvalidValue("command"))?,
+            "partial" | "full" => Ok(Self::Update {
+                change: if command == "full" {
+                    Change::Full(())
+                } else {
+                    Change::Partial(())
+                },
                 subscribe_id: subscribe_id(&mut props)?,
                 mutual_encoding: props.string("mutualEncoding", Mutual::new)?,
                 media_type: props.string("mediaType", MediaType::new)?,
+                extra: props.extra()?,
+            }),
+            "notify" => Ok(Self::Notify {
+                subscribe_id: subscribe_id(&mut props)?,
                 extra: props.extra()?,
             }),
             "end" => Ok(Self::End {

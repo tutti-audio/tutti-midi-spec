@@ -36,7 +36,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
     assert_eq!(header.resource, name("State"));
     assert_eq!(header.mutual_encoding, Some(Mutual::Mcoded7));
     assert_eq!(header.flow_control, FlowControl::Off);
-    assert_eq!(header.set_scope, SetScope::Full);
+    assert_eq!(header.set_scope, Change::Full(()));
     assert_eq!(
         decode_body(
             Mutual::Mcoded7,
@@ -59,13 +59,13 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
 fn a_partial_set_says_so() {
     let (mut i, now) = ready(1);
     let mut call = Set::new(name("State"), br#"{"a":1}"#.to_vec());
-    call.scope = SetScope::Partial;
+    call.scope = Change::Partial(());
     let (_, actions) = collected(|out| i.start(Call::Set(call), now, out)).unwrap();
     let message = received(chunks(&actions));
     let header::Data::Request(header) = message.header else {
         panic!("not a request");
     };
-    assert_eq!(header.set_scope, SetScope::Partial);
+    assert_eq!(header.set_scope, Change::Partial(()));
     assert_eq!(message.body, br#"{"a":1}"#);
 }
 

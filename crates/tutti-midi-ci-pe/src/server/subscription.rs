@@ -67,10 +67,9 @@ impl ResourceResponder {
                     Vec::new(),
                 ))
             }
-            header::Subscription::Update { .. } => Err(refusal(
-                status::Code::BadRequest,
-                "only a Responder sends an update",
-            )),
+            header::Subscription::Update { .. } | header::Subscription::Notify { .. } => Err(
+                refusal(status::Code::BadRequest, "only a Responder sends an update"),
+            ),
         }
     }
 
@@ -272,16 +271,21 @@ impl ResourceResponder {
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
-        let update = |command, encoding: Mutual, media_type| {
+        let update = |change, encoding: Mutual, media_type| {
             header::Data::Subscription(header::Subscription::Update {
-                command,
+                change,
                 subscribe_id: sub.clone(),
                 mutual_encoding: (encoding != Mutual::Ascii).then_some(encoding),
                 media_type,
                 extra: Default::default(),
             })
         };
-        let notify = || update(UpdateCommand::Notify, Mutual::Ascii, None);
+        let notify = || {
+            header::Data::Subscription(header::Subscription::Notify {
+                subscribe_id: sub.clone(),
+                extra: Default::default(),
+            })
+        };
         let Some(max) = self.peer(peer).map(|p| p.max_sysex) else {
             return;
         };
@@ -313,7 +317,7 @@ impl ResourceResponder {
         // `full` of the data as it is, and a `notify` when neither fits a chunk.
         let mut message: Option<Vec<Chunk>> = None;
         if let Pending::Partial(changes) = &pending {
-            let header = update(UpdateCommand::Partial, encoding, None);
+            let header = update(Change::Partial(()), encoding, None);
             if let Ok(body) = encode_body(encoding, &changes.to_json().encode()) {
                 message = one_chunk(&header, &body);
             }
@@ -325,7 +329,7 @@ impl ResourceResponder {
         };
         if let Some(data) = held {
             let (media_type, bytes) = data.to_wire();
-            let header = update(UpdateCommand::Full, encoding, media_type);
+            let header = update(Change::Full(()), encoding, media_type);
             if let Ok(body) = encode_body(encoding, &bytes) {
                 message = one_chunk(&header, &body);
             }

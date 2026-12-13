@@ -4,11 +4,11 @@ use crate::chunk::FlowControl;
 use crate::exchange;
 use crate::exchange::TransactionError;
 use crate::header;
+use crate::header::Change;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::header::ResourceId;
 use crate::header::ResourceName;
-use crate::header::SetScope;
 use crate::status;
 use crate::testing::*;
 use crate::*;
@@ -107,7 +107,7 @@ fn the_responder_answers_400_for_data_that_is_not_the_resources() {
         br#"{"/nowhere/x":1}"#.to_vec(),
     );
     partial.res_id = ResourceId::new("abcd");
-    partial.scope = crate::header::SetScope::Partial;
+    partial.scope = crate::header::Change::Partial(());
     assert_eq!(
         raw.status(exchange::Call::Set(partial)),
         status::Code::BadRequest
@@ -164,7 +164,7 @@ fn a_partial_set_changes_what_a_later_get_returns() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: SetScope::Partial,
+            how: Change::Partial(()),
             ..
         })
     ));
@@ -387,7 +387,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: SetScope::Full,
+            how: Change::Full(()),
             ..
         })
     ));

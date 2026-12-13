@@ -18,8 +18,8 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;
+use crate::header::Change;
 use crate::header::Extra;
-use crate::header::SetScope;
 use crate::header::{self, MediaType, PropertyName};
 use crate::status;
 use crate::status::Signal;
@@ -320,7 +320,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: SetScope::Full,
+            how: Change::Full(()),
             ..
         })
     ));

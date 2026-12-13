@@ -409,16 +409,12 @@ fn subscription_messages_read() {
             .as_str(),
         "sub12"
     );
-    for (text, want) in [
-        ("partial", UpdateCommand::Partial),
-        ("full", UpdateCommand::Full),
-        ("notify", UpdateCommand::Notify),
-    ] {
+    for (text, want) in [("partial", Change::Partial(())), ("full", Change::Full(()))] {
         let got = parse(&format!(
             r#"{{"command":"{text}","subscribeId":"sub12","mutualEncoding":"Mcoded7"}}"#
         ));
         let Ok(Data::Subscription(Subscription::Update {
-            command,
+            change,
             subscribe_id,
             mutual_encoding,
             ..
@@ -426,10 +422,15 @@ fn subscription_messages_read() {
         else {
             panic!("not an update: {got:?}")
         };
-        assert_eq!(command, want);
+        assert_eq!(change, want);
         assert_eq!(subscribe_id.as_str(), "sub12");
         assert_eq!(mutual_encoding, Some(Mutual::Mcoded7));
     }
+    let got = parse(r#"{"command":"notify","subscribeId":"sub12"}"#);
+    let Ok(Data::Subscription(Subscription::Notify { subscribe_id, .. })) = got else {
+        panic!("not a notify: {got:?}")
+    };
+    assert_eq!(subscribe_id.as_str(), "sub12");
     for (text, want) in [
         ("initiator", Some(Party::Initiator)),
         ("responder", Some(Party::Responder)),
@@ -483,7 +484,7 @@ fn everything() -> Vec<Data> {
         offset: 4_000_000_000,
         limit: NonZeroU32::new(u32::MAX).unwrap(),
     });
-    full.set_scope = SetScope::Partial;
+    full.set_scope = Change::Partial(());
     full.media_type = MediaType::new("application/x-thing; v=1");
     full.extra
         .insert(
@@ -521,7 +522,7 @@ fn everything() -> Vec<Data> {
         Data::Reply(answer),
         Data::Subscription(Subscription::Start(full)),
         Data::Subscription(Subscription::Update {
-            command: UpdateCommand::Full,
+            change: Change::Full(()),
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             mutual_encoding: Some(Mutual::Ascii),
             media_type: MediaType::new("x/y"),

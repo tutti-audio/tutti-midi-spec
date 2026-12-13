@@ -16,7 +16,6 @@ use crate::header::MediaType;
 use crate::header::ResourceId;
 use crate::header::ResourceName;
 use crate::header::SubscribeId;
-use crate::header::UpdateCommand;
 use crate::resource::state::StateDevice;
 use crate::status;
 use crate::status::Signal;

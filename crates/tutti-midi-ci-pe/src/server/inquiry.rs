@@ -109,7 +109,7 @@ impl ResourceResponder {
         let bytes = decode_body(encoding, wire, self.settings.body_limit)
             .map_err(|e| refusal(status::Code::BadRequest, e.to_string()))?;
         let (data, announce) = match request.set_scope {
-            SetScope::Full => {
+            Change::Full(()) => {
                 let data = data::Property::decode_bytes(
                     target.resource(),
                     request.media_type.as_ref(),
@@ -118,7 +118,7 @@ impl ResourceResponder {
                 .map_err(|e| refusal(status::Code::BadRequest, e.to_string()))?;
                 (data, Pending::Resync)
             }
-            SetScope::Partial => {
+            Change::Partial(()) => {
                 let json = header::Json::try_from(bytes.as_slice())
                     .map_err(|e| refusal(status::Code::BadRequest, e.to_string()))?;
                 let update = PartialUpdate::try_from(&json)

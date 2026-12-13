@@ -325,6 +325,16 @@ impl ResourceInitiator {
                     })]);
                 }
             }
+            exchange::Notification::Notified {
+                subscribe_id,
+                resource: _,
+            } => {
+                let Some(sub) = self.subs.iter().find(|s| s.id == subscribe_id) else {
+                    return;
+                };
+                self.cache.forget(&sub.target);
+                self.sync(&subscribe_id, UpdateKind::Refreshed, now, out);
+            }
             exchange::Notification::Changed {
                 subscribe_id,
                 change,
@@ -336,16 +346,16 @@ impl ResourceInitiator {
                 };
                 self.cache.forget(&sub.target);
                 let applied = match &change {
-                    exchange::Change::Full(bytes) => {
+                    Ok(header::Change::Full(bytes)) => {
                         read_full(sub.target.resource(), media_type.as_ref(), bytes)
                             .map(|d| (d, UpdateKind::Full))
                     }
-                    exchange::Change::Partial(bytes) => sub
+                    Ok(header::Change::Partial(bytes)) => sub
                         .data
                         .as_ref()
                         .and_then(|held| apply_partial(held, bytes))
                         .map(|d| (d, UpdateKind::Partial)),
-                    exchange::Change::Notify | exchange::Change::Unreadable(_) => None,
+                    Err(_) => None,
                 };
                 match applied {
                     Some((data, how)) => {
