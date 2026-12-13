@@ -10,7 +10,7 @@ use assert_no_alloc::assert_no_alloc;
 #[test]
 fn universal_capability_messages_read_and_write_allocating_nothing() {
     use tutti_midi_sysex::{Addressed, Recipient, UniversalRead, read};
-    use tutti_ump::sysex::Sysex7Message;
+    use tutti_ump::sysex::SysEx7Message;
 
     let inputs: [&[u8]; 9] = [
         &[
@@ -41,9 +41,9 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
             0xF7,
         ],
     ];
-    let messages: Vec<Sysex7Message> = inputs
+    let messages: Vec<SysEx7Message> = inputs
         .iter()
-        .map(|bytes| Sysex7Message::try_from(*bytes).unwrap())
+        .map(|bytes| SysEx7Message::try_from(*bytes).unwrap())
         .collect();
     let mut written = 0;
     assert_no_alloc(|| {

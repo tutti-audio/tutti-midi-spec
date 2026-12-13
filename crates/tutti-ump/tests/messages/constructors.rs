@@ -3,7 +3,7 @@
 //! Timing Clock rate.
 
 use tutti_ump::midi1::parse_exact;
-use tutti_ump::sysex::{Sysex7Packets, Sysex7Payload};
+use tutti_ump::sysex::{SysEx7Packets, SysEx7Payload};
 use tutti_ump::{
     Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, Midi1ChannelVoice,
     Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, System, U7,
@@ -438,7 +438,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
 #[test]
 fn a_sysex7_payload_of_seven_bytes_is_two_packets() {
     let packets = |payload: &[u8]| {
-        Sysex7Packets::from_payload(MidiGroup::MIN, Sysex7Payload::try_from(payload).unwrap())
+        SysEx7Packets::from_payload(MidiGroup::MIN, SysEx7Payload::try_from(payload).unwrap())
             .count()
     };
     assert_eq!(packets(&[1, 2, 3]), 1);

@@ -25,7 +25,7 @@
 
 use tutti_units::Unit;
 
-use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::sysex::SysEx7Payload;
 use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, U7, U14, U28};
 
 use super::{
@@ -707,7 +707,7 @@ impl ProfileFormat {
 /// ```
 /// use tutti_midi_ci::{ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget};
 /// use tutti_ump::MidiChannel;
-/// use tutti_ump::sysex::Sysex7Payload;
+/// use tutti_ump::sysex::SysEx7Payload;
 ///
 /// let on = ProfileOnRequest {
 ///     target: ProfileTarget::Channel {
@@ -750,7 +750,7 @@ pub enum SetProfileOnError {
     ChannelsForBlock(u16),
 }
 
-impl TryFrom<Sysex7Payload<'_>> for ProfileOnRequest {
+impl TryFrom<SysEx7Payload<'_>> for ProfileOnRequest {
     type Error = SetProfileOnError;
 
     /// Reads a CI byte payload. The MUIDs are not read: whatever they are, the
@@ -760,7 +760,7 @@ impl TryFrom<Sysex7Payload<'_>> for ProfileOnRequest {
     /// # Errors
     ///
     /// [`SetProfileOnError`], naming the first thing that is wrong.
-    fn try_from(payload: Sysex7Payload<'_>) -> Result<Self, SetProfileOnError> {
+    fn try_from(payload: SysEx7Payload<'_>) -> Result<Self, SetProfileOnError> {
         let Some((preamble, body)) = read::preamble(payload) else {
             return Err(SetProfileOnError::NotThatMessage);
         };

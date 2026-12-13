@@ -195,7 +195,7 @@ pub enum ClipFileError {
 /// packets after the first are not told apart, as they say nothing of what the
 /// message is; refusing the first refuses the message.
 pub(crate) fn property_exchange(message: &Message) -> bool {
-    let Message::Sysex7(_, packet) = message else {
+    let Message::SysEx7(_, packet) = message else {
         return false;
     };
     matches!(packet.status(), Form::Complete | Form::Start)

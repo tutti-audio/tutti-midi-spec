@@ -41,7 +41,7 @@ pub struct UniversalPayload {
 
 impl UniversalPayload {
     /// The bytes, each seven-bit by type:
-    /// [`Sysex7Packets::part`](tutti_ump::sysex::Sysex7Packets::part) packs them as they are.
+    /// [`SysEx7Packets::part`](tutti_ump::sysex::SysEx7Packets::part) packs them as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buf[..self.len]
@@ -268,7 +268,7 @@ impl core::ops::Deref for UniversalPayload {
 impl Addressed {
     /// The payload of the message (the bytes between `F0` and `F7`), the
     /// inverse of [`read()`](fn@super::read). It goes out as SysEx7 through
-    /// [`Sysex7Packets::part`](tutti_ump::sysex::Sysex7Packets::part) (`Sysex7Part::Only`).
+    /// [`SysEx7Packets::part`](tutti_ump::sysex::SysEx7Packets::part) (`SysEx7Part::Only`).
     pub fn payload(&self) -> UniversalPayload {
         let mut out = UniversalPayload::new();
         let device = self.destination.device_byte();

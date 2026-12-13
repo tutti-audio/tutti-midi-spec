@@ -2,7 +2,7 @@
 
 use alloc::boxed::Box;
 
-use tutti_ump::sysex::Sysex7Assembler;
+use tutti_ump::sysex::SysEx7Assembler;
 use tutti_ump::{MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
@@ -33,7 +33,7 @@ const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 ///
 /// It owns its reassembly buffer, sized once, and allocates nothing after
 /// [`new`](Self::new). A message longer than it reads is dropped whole and
-/// counted ([`dropped`](Self::dropped)), as `Sysex7Assembler` does.
+/// counted ([`dropped`](Self::dropped)), as `SysEx7Assembler` does.
 ///
 /// What [`push`](Self::push) returns is a [`Heard`] that holds its values and borrows nothing
 /// from the buffer.
@@ -41,7 +41,7 @@ const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 pub struct UniversalReader {
     group: MidiGroup,
     device: SysexDeviceId,
-    assembler: Sysex7Assembler<Box<[u8]>>,
+    assembler: SysEx7Assembler<Box<[u8]>>,
     undelivered: Losses,
 }
 
@@ -56,7 +56,7 @@ impl UniversalReader {
         Self {
             group,
             device,
-            assembler: Sysex7Assembler::boxed(MAX_MESSAGE, 1).expect("one lane"),
+            assembler: SysEx7Assembler::boxed(MAX_MESSAGE, 1).expect("one lane"),
             undelivered: Losses::ZERO,
         }
     }
@@ -153,7 +153,7 @@ impl UniversalReader {
 
     /// The consumer was reset, or an upstream queue dropped UMPs after the ones just pushed: the
     /// open message is dropped, counted, so a later UMP is not spliced onto it
-    /// (`Sysex7Assembler::reset`).
+    /// (`SysEx7Assembler::reset`).
     pub fn reset(&mut self) {
         self.assembler.reset();
     }

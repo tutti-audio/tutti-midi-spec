@@ -11,11 +11,11 @@ use tutti_midi_sysex::sample_dump::{
 use tutti_midi_sysex::{
     Addressed, BadChecksum, Checksum, Recipient, SysexDeviceId, Universal, UniversalRead, read,
 };
-use tutti_ump::sysex::Sysex7Message;
+use tutti_ump::sysex::SysEx7Message;
 use tutti_ump::{U7, U14, U28};
 
 fn parse(bytes: &[u8]) -> UniversalRead {
-    read(Sysex7Message::try_from(bytes).expect("a framed message"))
+    read(SysEx7Message::try_from(bytes).expect("a framed message"))
 }
 
 fn message(bytes: &[u8]) -> (Recipient, SampleDump) {

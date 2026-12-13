@@ -6,7 +6,7 @@ use core::num::NonZeroU16;
 use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
 use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex::Sysex7Packet;
+use tutti_ump::sysex::SysEx7Packet;
 use tutti_ump::{
     Data128, Form, ManufacturerId, Message, MidiGroup, U4, Ump, message_len, messages,
 };
@@ -14,9 +14,9 @@ use tutti_ump::{
 const G: MidiGroup = MidiGroup::MIN;
 
 fn sysex7(status: Form) -> Ump {
-    Ump::from(Message::Sysex7(
+    Ump::from(Message::SysEx7(
         G,
-        Sysex7Packet::new(status, &[1, 2]).unwrap(),
+        SysEx7Packet::new(status, &[1, 2]).unwrap(),
     ))
 }
 

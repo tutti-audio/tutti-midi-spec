@@ -15,7 +15,7 @@ pub use voice::{
 
 use crate::flex::Flex;
 use crate::stream::Stream;
-use crate::sysex::Sysex7Packet;
+use crate::sysex::SysEx7Packet;
 use crate::{Address, MidiGroup, Ump};
 
 /// One UMP, decoded.
@@ -39,7 +39,7 @@ pub enum Message {
     /// Message type `0x2`.
     Midi1ChannelVoice(Address, Midi1ChannelVoice),
     /// Message type `0x3`: one System Exclusive packet.
-    Sysex7(MidiGroup, Sysex7Packet),
+    SysEx7(MidiGroup, SysEx7Packet),
     /// Message type `0x4`.
     Midi2ChannelVoice(Address, Midi2ChannelVoice),
     /// Message type `0x5`: System Exclusive 8 and Mixed Data Set.

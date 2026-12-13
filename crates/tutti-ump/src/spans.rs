@@ -4,8 +4,8 @@
 //! Stream or of Flex Data are several packets. A batch of packets cut inside one of them leaves
 //! its receiver with a message that never ends, so a cut falls only between messages.
 //! [`messages`] splits a batch there, with the framing rules the assemblers
-//! ([`Sysex7Assembler`](crate::sysex::Sysex7Assembler),
-//! [`Sysex8Assembler`](crate::sysex::Sysex8Assembler),
+//! ([`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
+//! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler),
 //! [`MixedDataAssembler`](crate::mds::MixedDataAssembler),
 //! [`FlexTextAssembler`](crate::flex::FlexTextAssembler) and
 //! [`StreamTextAssembler`](crate::stream::StreamTextAssembler)) read a stream by, without
@@ -24,14 +24,14 @@
 
 use crate::flex::{Flex, FlexAddress, FlexTextKind};
 use crate::stream::{FunctionBlockId, Stream};
-use crate::sysex::Sysex8StreamId;
+use crate::sysex::SysEx8StreamId;
 use crate::{Data128, Field, Form, Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Run {
-    Sysex7(MidiGroup),
-    Sysex8(MidiGroup, Sysex8StreamId),
+    SysEx7(MidiGroup),
+    SysEx8(MidiGroup, SysEx8StreamId),
     FlexText(MidiGroup, FlexAddress, FlexTextKind),
     EndpointName,
     ProductInstanceId,
@@ -64,12 +64,12 @@ const fn form(form: Form, run: Run) -> Part {
 
 fn part(ump: Ump) -> Part {
     match ump.decode() {
-        Ok(Message::Sysex7(group, packet)) => form(packet.status(), Run::Sysex7(group)),
-        Ok(Message::Data128(group, Data128::Sysex8(packet))) => {
-            form(packet.status(), Run::Sysex8(group, packet.stream_id()))
+        Ok(Message::SysEx7(group, packet)) => form(packet.status(), Run::SysEx7(group)),
+        Ok(Message::Data128(group, Data128::SysEx8(packet))) => {
+            form(packet.status(), Run::SysEx8(group, packet.stream_id()))
         }
-        Ok(Message::Data128(group, Data128::Sysex8Abort { stream_id })) => {
-            Part::Closes(Run::Sysex8(group, stream_id))
+        Ok(Message::Data128(group, Data128::SysEx8Abort { stream_id })) => {
+            Part::Closes(Run::SysEx8(group, stream_id))
         }
         Ok(Message::Data128(_, Data128::MixedDataHeader(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))
@@ -101,10 +101,10 @@ fn part(ump: Ump) -> Part {
 ///
 /// ```
 /// use tutti_ump::{Form, Message, MidiGroup, Ump, message_len};
-/// use tutti_ump::sysex::Sysex7Packet;
+/// use tutti_ump::sysex::SysEx7Packet;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [packet(Form::Start, &[1, 2, 3, 4, 5, 6]), packet(Form::End, &[7])];
 /// assert_eq!(message_len(&batch, |ump| *ump), 2);
@@ -232,7 +232,7 @@ impl Run {
     /// The Group the run is on, for the runs that have one.
     const fn group(self) -> Option<MidiGroup> {
         match self {
-            Self::Sysex7(group) | Self::Sysex8(group, _) | Self::FlexText(group, ..) => Some(group),
+            Self::SysEx7(group) | Self::SysEx8(group, _) | Self::FlexText(group, ..) => Some(group),
             _ => None,
         }
     }
@@ -243,10 +243,10 @@ impl Run {
 ///
 /// ```
 /// use tutti_ump::{Form, Message, MidiGroup, Ump, messages};
-/// use tutti_ump::sysex::Sysex7Packet;
+/// use tutti_ump::sysex::SysEx7Packet;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [
 ///     packet(Form::Start, &[1, 2, 3, 4, 5, 6]),

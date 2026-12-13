@@ -382,9 +382,9 @@ fn a_clip_of_one_note_is_these_bytes() {
 
 // ---- shared by the parts above ---------------------------------------------
 fn sysex7(status: tutti_ump::Form, data: &[u8]) -> Ump {
-    Message::Sysex7(
+    Message::SysEx7(
         MidiGroup::MIN,
-        tutti_ump::sysex::Sysex7Packet::new(status, data).unwrap(),
+        tutti_ump::sysex::SysEx7Packet::new(status, data).unwrap(),
     )
     .into()
 }
@@ -398,9 +398,9 @@ fn profile_payload(device: u8, version: u8, profile: [u8; 5], channels: &[u8]) -
     payload.extend([0x7F; 8]);
     payload.extend(profile);
     payload.extend(channels);
-    tutti_ump::sysex::Sysex7Packets::from_payload(
+    tutti_ump::sysex::SysEx7Packets::from_payload(
         MidiGroup::MIN,
-        tutti_ump::sysex::Sysex7Payload::try_from(&payload[..]).unwrap(),
+        tutti_ump::sysex::SysEx7Payload::try_from(&payload[..]).unwrap(),
     )
     .collect()
 }

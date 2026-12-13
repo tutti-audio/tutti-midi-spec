@@ -36,7 +36,7 @@ pub enum NoMidi1FormError {
     /// A System Exclusive 7 packet: MIDI 1.0 sends a whole message between
     /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::frame) writes.
     #[error("a System Exclusive 7 packet is part of a message that frame writes")]
-    Sysex7,
+    SysEx7,
     /// A System Exclusive 8 or Mixed Data Set packet (D.2.9).
     #[error("a System Exclusive 8 or Mixed Data Set packet has no MIDI 1.0 message")]
     Data128,
@@ -432,7 +432,7 @@ impl Message {
             Self::System(_, system) => [Some(system.bytes()), none, none, none],
             Self::Midi2ChannelVoice(address, voice) => extremes.voice(address, voice)?,
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
-            Self::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
+            Self::SysEx7(..) => return Err(NoMidi1FormError::SysEx7),
             Self::Data128(..) => return Err(NoMidi1FormError::Data128),
             Self::FlexData(..) => return Err(NoMidi1FormError::Flex),
             Self::Stream(_) => return Err(NoMidi1FormError::Stream),

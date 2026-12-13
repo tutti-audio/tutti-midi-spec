@@ -5,7 +5,7 @@ use tutti_ump::stream::{
     FunctionBlockBuilder, FunctionBlockId, GroupRange, GroupSpan, Midi1Bandwidth,
     ProductInstanceId, Protocols, SoftwareRevision, Stream, UiHint,
 };
-use tutti_ump::sysex::Sysex8StreamCount;
+use tutti_ump::sysex::SysEx8StreamCount;
 use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, U7, Ump};
 
 pub(crate) fn group(n: u8) -> MidiGroup {
@@ -47,7 +47,7 @@ pub(crate) fn blocks() -> [FunctionBlock; 3] {
         )
         .ui_hint(UiHint::Sender)
         .midi_ci(CiVersion::new(2).unwrap())
-        .max_sysex8_streams(Sysex8StreamCount::new(4))
+        .max_sysex8_streams(SysEx8StreamCount::new(4))
         .name(BlockName::new("Out").unwrap())
         .build()
         .unwrap(),

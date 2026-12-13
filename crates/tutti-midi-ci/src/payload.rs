@@ -3,7 +3,7 @@
 use core::ops::Deref;
 
 use tutti_ump::MidiGroup;
-use tutti_ump::sysex::{Sysex7Packets, Sysex7Payload};
+use tutti_ump::sysex::{SysEx7Packets, SysEx7Payload};
 
 /// The payload of one CI message: the bytes between `F0` and `F7`, starting at `7E`, each below
 /// 128. [`CiMessage::encode`](crate::CiMessage::encode) and
@@ -26,7 +26,7 @@ impl CiPayload {
     /// that is not sent short.
     pub(crate) fn new(bytes: Vec<u8>) -> Self {
         assert!(
-            Sysex7Payload::try_from(&bytes[..]).is_ok(),
+            SysEx7Payload::try_from(&bytes[..]).is_ok(),
             "a CI message encodes seven-bit bytes"
         );
         Self(bytes)
@@ -34,15 +34,15 @@ impl CiPayload {
 
     /// The bytes as a SysEx7 payload.
     #[must_use]
-    pub fn payload(&self) -> Sysex7Payload<'_> {
-        Sysex7Payload::of(&self.0)
+    pub fn payload(&self) -> SysEx7Payload<'_> {
+        SysEx7Payload::of(&self.0)
     }
 
     /// The payload as SysEx7 packets on `group` (M2-104 section 7.7): a `Complete`, or a `Start`,
     /// `Continue`s and an `End`. Nothing is allocated.
     #[must_use]
-    pub fn packets(&self, group: MidiGroup) -> Sysex7Packets<'_> {
-        Sysex7Packets::from_payload(group, self.payload())
+    pub fn packets(&self, group: MidiGroup) -> SysEx7Packets<'_> {
+        SysEx7Packets::from_payload(group, self.payload())
     }
 }
 

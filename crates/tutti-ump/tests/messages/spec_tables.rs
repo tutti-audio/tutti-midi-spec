@@ -24,7 +24,7 @@ use tutti_ump::stream::{
     BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
     FunctionBlockInfo, GroupSpan, Midi1Bandwidth, Stream, StreamConfig, UiHint, UmpVersion,
 };
-use tutti_ump::sysex::Sysex8StreamCount;
+use tutti_ump::sysex::SysEx8StreamCount;
 use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteController, U4, Ump};
 
 /// Decode gives the message, and encode gives the words back.
@@ -164,7 +164,7 @@ fn function_block_fields() {
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
-            max_sysex8_streams: Sysex8StreamCount::new(0),
+            max_sysex8_streams: SysEx8StreamCount::new(0),
         }))
     };
     let word2 = 0x0001_0000;

@@ -1,5 +1,5 @@
 //! The Universal System Exclusive grammar: the payload bytes of a checked
-//! [`Sysex7Message`](tutti_ump::sysex::Sysex7Message) into a [`Universal`], built from
+//! [`SysEx7Message`](tutti_ump::sysex::SysEx7Message) into a [`Universal`], built from
 //! `winnow` combinators.
 //!
 //! ```text
@@ -26,7 +26,7 @@
 //! ```
 //!
 //! Every parser is `fn(&mut &[u8]) -> Res<T>`. A data byte is 7-bit before it
-//! gets here (`Sysex7Message` checked it), and a field is read as the unit type
+//! gets here (`SysEx7Message` checked it), and a field is read as the unit type
 //! that holds it, so no rule masks or shifts a byte. A message that matches no
 //! rule is not an error to the caller: [`parse`] returns `None`, and
 //! [`read()`](fn@super::read) says whether it was Universal at all.

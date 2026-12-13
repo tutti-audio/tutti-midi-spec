@@ -8,7 +8,7 @@ use std::fmt::Debug;
 use tutti_ump::flex::{ChordType, FlexTempo, ReservedAccents, SharpsFlats};
 use tutti_ump::mds::MixedDataChunkUmps;
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
-use tutti_ump::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
+use tutti_ump::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use tutti_ump::{
     BendValue, ControlValue, ControllerNumber, Field, JrTicks, Message, MidiChannel, MidiGroup,
     NoteVelocity, OtherAttribute, Pitch, Reserved, TicksPerQuarterNote, Ump,
@@ -138,13 +138,13 @@ fn a_bounded_field_is_refused_one_past_either_end() {
 /// A packet read back keeps its length within its capacity.
 #[test]
 fn a_packet_longer_than_its_capacity_is_refused() {
-    let seven = Sysex7Packet::new(tutti_ump::Form::Complete, &[1, 2, 3]).unwrap();
+    let seven = SysEx7Packet::new(tutti_ump::Form::Complete, &[1, 2, 3]).unwrap();
     let text = serde_json::to_string(&seven).unwrap();
-    assert_eq!(serde_json::from_str::<Sysex7Packet>(&text).unwrap(), seven);
-    assert!(serde_json::from_str::<Sysex7Packet>(r#"["Complete",7,[0,0,0,0,0,0]]"#).is_err());
-    assert!(serde_json::from_str::<Sysex7Packet>(r#"["Complete",1,[128,0,0,0,0,0]]"#).is_err());
+    assert_eq!(serde_json::from_str::<SysEx7Packet>(&text).unwrap(), seven);
+    assert!(serde_json::from_str::<SysEx7Packet>(r#"["Complete",7,[0,0,0,0,0,0]]"#).is_err());
+    assert!(serde_json::from_str::<SysEx7Packet>(r#"["Complete",1,[128,0,0,0,0,0]]"#).is_err());
     assert!(
-        serde_json::from_str::<Sysex8Packet>(r#"["Complete",0,14,[0,0,0,0,0,0,0,0,0,0,0,0,0]]"#)
+        serde_json::from_str::<SysEx8Packet>(r#"["Complete",0,14,[0,0,0,0,0,0,0,0,0,0,0,0,0]]"#)
             .is_err()
     );
 }
@@ -200,12 +200,12 @@ fn a_reserved_value_that_is_not_reserved_is_refused() {
 /// A packet's bytes past its length are zero, as `take` and `new` leave them.
 #[test]
 fn a_packet_with_bytes_past_its_length_is_refused() {
-    assert!(serde_json::from_str::<Sysex7Packet>(r#"["Complete",1,[5,0,0,0,0,0]]"#).is_ok());
-    assert!(serde_json::from_str::<Sysex7Packet>(r#"["Complete",1,[5,9,0,0,0,0]]"#).is_err());
+    assert!(serde_json::from_str::<SysEx7Packet>(r#"["Complete",1,[5,0,0,0,0,0]]"#).is_ok());
+    assert!(serde_json::from_str::<SysEx7Packet>(r#"["Complete",1,[5,9,0,0,0,0]]"#).is_err());
     let eight =
         |len: u8, tail: u8| format!(r#"["Complete",0,{len},[5,{tail},0,0,0,0,0,0,0,0,0,0,0]]"#);
-    assert!(serde_json::from_str::<Sysex8Packet>(&eight(1, 0)).is_ok());
-    assert!(serde_json::from_str::<Sysex8Packet>(&eight(1, 9)).is_err());
+    assert!(serde_json::from_str::<SysEx8Packet>(&eight(1, 0)).is_ok());
+    assert!(serde_json::from_str::<SysEx8Packet>(&eight(1, 9)).is_err());
 }
 
 /// Every `u8` is a reserved raw of some field, so a `Reserved` is the bare
@@ -245,23 +245,23 @@ fn the_whole_width_newtypes_are_the_bare_number() {
     }
     assert!(serde_json::from_str::<JrTicks>("65536").is_err());
     for raw in [0u8, 1, 0x7F, u8::MAX] {
-        let id = serde_json::to_string(&Sysex8StreamId::new(raw)).unwrap();
-        let count = serde_json::to_string(&Sysex8StreamCount::new(raw)).unwrap();
+        let id = serde_json::to_string(&SysEx8StreamId::new(raw)).unwrap();
+        let count = serde_json::to_string(&SysEx8StreamCount::new(raw)).unwrap();
         assert_eq!(
             (id.as_str(), count.as_str()),
             (&*raw.to_string(), &*raw.to_string())
         );
         assert_eq!(
-            serde_json::from_str::<Sysex8StreamId>(&id).unwrap(),
-            Sysex8StreamId::new(raw)
+            serde_json::from_str::<SysEx8StreamId>(&id).unwrap(),
+            SysEx8StreamId::new(raw)
         );
         assert_eq!(
-            serde_json::from_str::<Sysex8StreamCount>(&count).unwrap(),
-            Sysex8StreamCount::new(raw)
+            serde_json::from_str::<SysEx8StreamCount>(&count).unwrap(),
+            SysEx8StreamCount::new(raw)
         );
     }
-    assert!(serde_json::from_str::<Sysex8StreamId>("256").is_err());
-    assert!(serde_json::from_str::<Sysex8StreamCount>("-1").is_err());
+    assert!(serde_json::from_str::<SysEx8StreamId>("256").is_err());
+    assert!(serde_json::from_str::<SysEx8StreamCount>("-1").is_err());
 }
 
 /// A packet is its four words, whatever its message type uses; a chunk count is

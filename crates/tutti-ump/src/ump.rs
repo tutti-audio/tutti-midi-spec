@@ -17,7 +17,7 @@ pub enum MessageType {
     /// `0x2`: MIDI 1.0 Channel Voice messages (§7.3).
     Midi1ChannelVoice,
     /// `0x3`: System Exclusive 7 messages (§7.7).
-    Sysex7,
+    SysEx7,
     /// `0x4`: MIDI 2.0 Channel Voice messages (§7.4).
     Midi2ChannelVoice,
     /// `0x5`: System Exclusive 8 and Mixed Data Set messages (§7.8, §7.9).
@@ -37,7 +37,7 @@ impl MessageType {
             0x0 => Self::Utility,
             0x1 => Self::System,
             0x2 => Self::Midi1ChannelVoice,
-            0x3 => Self::Sysex7,
+            0x3 => Self::SysEx7,
             0x4 => Self::Midi2ChannelVoice,
             0x5 => Self::Data128,
             0xD => Self::FlexData,
@@ -53,7 +53,7 @@ impl MessageType {
             Self::Utility => 0x0,
             Self::System => 0x1,
             Self::Midi1ChannelVoice => 0x2,
-            Self::Sysex7 => 0x3,
+            Self::SysEx7 => 0x3,
             Self::Midi2ChannelVoice => 0x4,
             Self::Data128 => 0x5,
             Self::FlexData => 0xD,
@@ -245,7 +245,7 @@ impl Ump {
         match self.message_type() {
             MessageType::System
             | MessageType::Midi1ChannelVoice
-            | MessageType::Sysex7
+            | MessageType::SysEx7
             | MessageType::Midi2ChannelVoice
             | MessageType::Data128
             | MessageType::FlexData => Some(MidiGroup::masked((self.0[0] >> 24) as u8)),

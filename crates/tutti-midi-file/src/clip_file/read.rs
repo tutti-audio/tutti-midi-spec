@@ -198,7 +198,7 @@ fn gap(input: &mut Input<'_>) -> Res<Gap> {
 /// Whether `message` is the first packet of a Set Profile On message (MIDI-CI
 /// sub-ID 2 `0x22`: Universal SysEx `7E <device> 0D 22 ...`), and which.
 fn profile_on_status(message: &Message) -> Option<Form> {
-    let Message::Sysex7(_, packet) = message else {
+    let Message::SysEx7(_, packet) = message else {
         return None;
     };
     let first = matches!(packet.status(), Form::Complete | Form::Start);
@@ -208,7 +208,7 @@ fn profile_on_status(message: &Message) -> Option<Form> {
 fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {
     move |input| {
         any.verify_map(|p: Packet| match p.kind {
-            Kind::Message(Message::Sysex7(_, packet)) if packet.status() == status => Some(p.ump),
+            Kind::Message(Message::SysEx7(_, packet)) if packet.status() == status => Some(p.ump),
             _ => None,
         })
         .parse_next(input)

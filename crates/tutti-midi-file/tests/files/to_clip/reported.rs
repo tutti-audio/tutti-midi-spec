@@ -274,7 +274,7 @@ fn property_exchange_and_empty_text_are_reported() {
     );
     let sysex_ticks: Vec<u64> = events_of(&converted.clip)
         .iter()
-        .filter(|(_, e)| matches!(message(e), Some(Message::Sysex7(..))))
+        .filter(|(_, e)| matches!(message(e), Some(Message::SysEx7(..))))
         .map(|(t, _)| t.get())
         .collect();
     assert_eq!(sysex_ticks, [2], "Discovery is carried");

@@ -13,7 +13,7 @@ fn on(ch: u8, note: u8, vel: u8) -> Message {
 }
 
 fn sysex(status: Form, data: &[u8]) -> Message {
-    Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, data).unwrap())
+    Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, data).unwrap())
 }
 
 fn system(s: System) -> Message {
@@ -240,7 +240,7 @@ fn the_group_is_the_parsers() {
         .iter()
         .map(|m| match *m {
             Message::Midi1ChannelVoice(a, _) => a.group,
-            Message::System(group, _) | Message::Sysex7(group, _) => group,
+            Message::System(group, _) | Message::SysEx7(group, _) => group,
             other => panic!("{other:?}"),
         })
         .collect();
@@ -562,13 +562,13 @@ fn framing_adds_the_delimiters_and_knows_its_length() {
 
 #[test]
 fn only_a_complete_packet_has_a_framed_form() {
-    let complete = Sysex7Packet::new(Form::Complete, &[7, 8]).unwrap();
+    let complete = SysEx7Packet::new(Form::Complete, &[7, 8]).unwrap();
     assert_eq!(
         complete.framed().unwrap().collect::<Vec<_>>(),
         [0xF0, 7, 8, 0xF7]
     );
     for s in [Form::Start, Form::Continue, Form::End] {
-        assert!(Sysex7Packet::new(s, &[1]).unwrap().framed().is_none());
+        assert!(SysEx7Packet::new(s, &[1]).unwrap().framed().is_none());
     }
 }
 
@@ -578,9 +578,9 @@ fn only_a_complete_packet_has_a_framed_form() {
 fn a_framed_packet_parses_back_to_itself() {
     for n in 0..=6u8 {
         let payload: Vec<u8> = (1..=n).collect();
-        let packet = Sysex7Packet::new(Form::Complete, &payload).unwrap();
+        let packet = SysEx7Packet::new(Form::Complete, &payload).unwrap();
         let wire: Vec<u8> = packet.framed().unwrap().collect();
-        assert_eq!(parse(&wire), [Message::Sysex7(MidiGroup::MIN, packet)]);
+        assert_eq!(parse(&wire), [Message::SysEx7(MidiGroup::MIN, packet)]);
     }
 }
 

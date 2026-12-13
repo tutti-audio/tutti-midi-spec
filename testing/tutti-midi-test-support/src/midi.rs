@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
-use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::sysex::SysEx7Payload;
 use tutti_ump::{
     Address, ManufacturerId, Message, Midi2ChannelVoice, NoteNumber, NoteVelocity, U7, Ump,
 };
@@ -61,6 +61,6 @@ pub fn note_off(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
 /// # Panics
 ///
 /// When a byte is 128 or more.
-pub fn payload(bytes: &[u8]) -> Sysex7Payload<'_> {
-    Sysex7Payload::try_from(bytes).expect("a test payload is seven-bit")
+pub fn payload(bytes: &[u8]) -> SysEx7Payload<'_> {
+    SysEx7Payload::try_from(bytes).expect("a test payload is seven-bit")
 }

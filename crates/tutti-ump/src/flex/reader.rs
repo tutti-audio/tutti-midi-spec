@@ -45,7 +45,7 @@ pub struct FlexText<'a> {
 
 /// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
 /// [`flex_text_packets`](crate::flex::flex_text_packets) writes: the reader of the Flex text format, as
-/// [`Sysex7Assembler`](crate::sysex::Sysex7Assembler) is of SysEx7. It holds no
+/// [`SysEx7Assembler`](crate::sysex::SysEx7Assembler) is of SysEx7. It holds no
 /// allocation after [`new`](Self::new): its room is the buffer the caller gives.
 ///
 /// `N` is the most bytes of text a message may have, which is also the length of a

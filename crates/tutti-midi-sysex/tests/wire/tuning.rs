@@ -8,14 +8,14 @@ use tutti_midi_sysex::{
     TuningMessage, Universal, UniversalRead, read,
 };
 use tutti_music::PitchClass;
-use tutti_ump::sysex::Sysex7Message;
+use tutti_ump::sysex::SysEx7Message;
 use tutti_ump::{MidiChannel, NoteNumber, U7, U14};
 
 fn parse(payload: &[u8]) -> UniversalRead {
     let mut framed = vec![0xF0];
     framed.extend_from_slice(payload);
     framed.push(0xF7);
-    read(Sysex7Message::try_from(&framed[..]).expect("a framed message"))
+    read(SysEx7Message::try_from(&framed[..]).expect("a framed message"))
 }
 
 fn tuning(payload: &[u8]) -> TuningMessage {

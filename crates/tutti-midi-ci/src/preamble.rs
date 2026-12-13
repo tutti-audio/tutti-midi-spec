@@ -1,6 +1,6 @@
 //! The preamble every MIDI-CI message starts with (M2-101 §5.2.1): its sub-ID#1, its Message Format Version and the reading of its first bytes.
 
-use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::sysex::SysEx7Payload;
 use tutti_ump::{CiVersion, ManufacturerId, U7};
 
 use crate::{
@@ -18,7 +18,7 @@ pub const CI_SUB_ID_1: U7 = U7::new(0x0D).unwrap();
 /// preamble, so it answers for the first packet of a divided message and for
 /// a message of a Version this codec does not decode.
 #[must_use]
-pub fn is_property_exchange(payload: Sysex7Payload<'_>) -> bool {
+pub fn is_property_exchange(payload: SysEx7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
         [class, _, sub_id1, sub_id2, ..]
@@ -42,7 +42,7 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
 /// Non-Real Time, any Device ID, Sub-ID#1 `0D`, Sub-ID#2 `22` (M2-101 Appendix E).
 /// Like [`is_property_exchange`] it reads only the preamble.
 #[must_use]
-pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
+pub fn is_set_profile_on(payload: SysEx7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
         [class, _, sub_id1, sub_id2, ..]

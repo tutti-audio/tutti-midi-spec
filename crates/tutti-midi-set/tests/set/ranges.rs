@@ -1,7 +1,7 @@
 //! Ranges wider than a word and an implementor's own.
 
 use tutti_midi_set::MidiSet;
-use tutti_ump::{NoteNumber, sysex::Sysex8StreamId};
+use tutti_ump::{NoteNumber, sysex::SysEx8StreamId};
 
 /// A set over the 128 notes or the 256 Stream IDs holds each across its word
 /// boundary, counts, and finds the first member at or above a slot.
@@ -24,24 +24,24 @@ fn wide_sets_hold_every_slot_of_their_range() {
     assert_eq!(keys.iter_from(notes[65]).next(), None);
     assert_eq!(MidiSet::<NoteNumber>::ALL.len(), 128);
 
-    let mut ids = MidiSet::<Sysex8StreamId>::EMPTY;
+    let mut ids = MidiSet::<SysEx8StreamId>::EMPTY;
     for id in [0u8, 127, 128, 255] {
-        assert!(ids.insert(Sysex8StreamId::new(id)));
+        assert!(ids.insert(SysEx8StreamId::new(id)));
     }
     assert_eq!(
-        ids.iter().map(Sysex8StreamId::get).collect::<Vec<_>>(),
+        ids.iter().map(SysEx8StreamId::get).collect::<Vec<_>>(),
         [0, 127, 128, 255]
     );
     assert_eq!(
         ids.iter()
             .rev()
-            .map(Sysex8StreamId::get)
+            .map(SysEx8StreamId::get)
             .collect::<Vec<_>>(),
         [255, 128, 127, 0]
     );
     assert_eq!(
-        ids.iter_from(Sysex8StreamId::new(128)).next(),
-        Some(Sysex8StreamId::new(128))
+        ids.iter_from(SysEx8StreamId::new(128)).next(),
+        Some(SysEx8StreamId::new(128))
     );
-    assert_eq!(MidiSet::<Sysex8StreamId>::ALL.len(), 256);
+    assert_eq!(MidiSet::<SysEx8StreamId>::ALL.len(), 256);
 }

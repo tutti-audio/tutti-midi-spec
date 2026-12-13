@@ -6,7 +6,7 @@ use core::iter::FusedIterator;
 use alloc::boxed::Box;
 
 use crate::lanes::{LaneCountError, LanePool, Slot, Step};
-use crate::sysex::Sysex7Packet;
+use crate::sysex::SysEx7Packet;
 use crate::{Form, Message, MessageType, MidiGroup, U7, Ump};
 use tutti_units::Losses;
 
@@ -30,42 +30,42 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
 /// It borrows its bytes, framed as they appear on a MIDI 1.0 wire. A host that
 /// sends one builds it at the edge, and the check is the type's, so no function
 /// below it accepts a message with or without its delimiters. Bytes without
-/// the delimiters are a [`Sysex7Payload`].
+/// the delimiters are a [`SysEx7Payload`].
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::sysex::{Sysex7Error, Sysex7Message};
+/// use tutti_ump::sysex::{SysEx7Error, SysEx7Message};
 ///
-/// let message = Sysex7Message::try_from(&[0xF0, 0x7E, 0x7F, 0xF7][..]).unwrap();
+/// let message = SysEx7Message::try_from(&[0xF0, 0x7E, 0x7F, 0xF7][..]).unwrap();
 /// assert_eq!(message.payload().bytes(), [0x7E, 0x7F]);
-/// assert_eq!(Sysex7Message::try_from(&[0x7E, 0x7F][..]), Err(Sysex7Error::MissingStart));
+/// assert_eq!(SysEx7Message::try_from(&[0x7E, 0x7F][..]), Err(SysEx7Error::MissingStart));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Sysex7Message<'a>(&'a [u8]);
+pub struct SysEx7Message<'a>(&'a [u8]);
 
 /// The bytes between the `0xF0` and `0xF7` of a SysEx7 message, checked once:
 /// every byte is 7-bit (M2-104 section 7.7).
 ///
-/// It borrows its bytes, as [`Sysex7Message`] does, so it has `try_from`, a const
+/// It borrows its bytes, as [`SysEx7Message`] does, so it has `try_from`, a const
 /// [`of`](Self::of) for literals and [`bytes`](Self::bytes), and no `new` or
 /// `get`: a derived range-checked type cannot cover a slice. A host that holds
 /// unchecked bytes, a host's event for one, checks them here, and
-/// [`Sysex7Packets::from_payload`] then cannot refuse.
+/// [`SysEx7Packets::from_payload`] then cannot refuse.
 ///
 /// ```
-/// use tutti_ump::sysex::{Sysex7Payload, Sysex7Error};
+/// use tutti_ump::sysex::{SysEx7Payload, SysEx7Error};
 ///
-/// assert_eq!(Sysex7Payload::of(&[1, 2]).bytes(), [1, 2]);
+/// assert_eq!(SysEx7Payload::of(&[1, 2]).bytes(), [1, 2]);
 /// assert_eq!(
-///     Sysex7Payload::try_from(&[1, 0x80][..]),
-///     Err(Sysex7Error::NotSevenBit { index: 1 })
+///     SysEx7Payload::try_from(&[1, 0x80][..]),
+///     Err(SysEx7Error::NotSevenBit { index: 1 })
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Sysex7Payload<'a>(&'a [u8]);
+pub struct SysEx7Payload<'a>(&'a [u8]);
 
-impl<'a> Sysex7Payload<'a> {
+impl<'a> SysEx7Payload<'a> {
     /// The payload `bytes`, for a literal.
     ///
     /// # Panics
@@ -81,7 +81,7 @@ impl<'a> Sysex7Payload<'a> {
     }
 
     /// The bytes of `packet`, which the packet holds as 7-bit values.
-    pub(super) fn of_packet(packet: &'a Sysex7Packet) -> Self {
+    pub(super) fn of_packet(packet: &'a SysEx7Packet) -> Self {
         Self(packet.bytes())
     }
 
@@ -92,31 +92,31 @@ impl<'a> Sysex7Payload<'a> {
     }
 }
 
-impl<'a> TryFrom<&'a [u8]> for Sysex7Payload<'a> {
-    type Error = Sysex7Error;
+impl<'a> TryFrom<&'a [u8]> for SysEx7Payload<'a> {
+    type Error = SysEx7Error;
 
     /// # Errors
     ///
-    /// [`Sysex7Error::NotSevenBit`] for the first byte that is 128 or more.
-    fn try_from(bytes: &'a [u8]) -> Result<Self, Sysex7Error> {
+    /// [`SysEx7Error::NotSevenBit`] for the first byte that is 128 or more.
+    fn try_from(bytes: &'a [u8]) -> Result<Self, SysEx7Error> {
         match first_non_seven_bit(bytes) {
-            Some(index) => Err(Sysex7Error::NotSevenBit { index }),
+            Some(index) => Err(SysEx7Error::NotSevenBit { index }),
             None => Ok(Self(bytes)),
         }
     }
 }
 
-impl<'a> From<Sysex7Payload<'a>> for &'a [u8] {
-    fn from(payload: Sysex7Payload<'a>) -> Self {
+impl<'a> From<SysEx7Payload<'a>> for &'a [u8] {
+    fn from(payload: SysEx7Payload<'a>) -> Self {
         payload.0
     }
 }
 
-/// Why bytes are not a System Exclusive message ([`Sysex7Message`]) or a SysEx7
-/// payload ([`Sysex7Payload`]).
+/// Why bytes are not a System Exclusive message ([`SysEx7Message`]) or a SysEx7
+/// payload ([`SysEx7Payload`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum Sysex7Error {
+pub enum SysEx7Error {
     /// The first byte is not `0xF0` (or there are no bytes).
     #[error("a SysEx message starts with 0xF0")]
     MissingStart,
@@ -132,7 +132,7 @@ pub enum Sysex7Error {
     },
 }
 
-impl<'a> Sysex7Message<'a> {
+impl<'a> SysEx7Message<'a> {
     /// The whole message, delimiters included.
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
@@ -141,53 +141,53 @@ impl<'a> Sysex7Message<'a> {
 
     /// The message without its `0xF0` and `0xF7`: the payload SysEx7 carries.
     #[must_use]
-    pub fn payload(self) -> Sysex7Payload<'a> {
+    pub fn payload(self) -> SysEx7Payload<'a> {
         // Checked in `try_from`: every byte between the delimiters is below 128.
-        Sysex7Payload(self.0.split_at(1).1.split_at(self.0.len() - 2).0)
+        SysEx7Payload(self.0.split_at(1).1.split_at(self.0.len() - 2).0)
     }
 
     /// The message as SysEx7 packets on `group` (M2-104 section 7.7): see
-    /// [`Sysex7Packets`]: [`Sysex7Packets::from_payload`] of its payload.
+    /// [`SysEx7Packets`]: [`SysEx7Packets::from_payload`] of its payload.
     #[must_use]
-    pub fn packets(self, group: MidiGroup) -> Sysex7Packets<'a> {
-        Sysex7Packets::from_payload(group, self.payload())
+    pub fn packets(self, group: MidiGroup) -> SysEx7Packets<'a> {
+        SysEx7Packets::from_payload(group, self.payload())
     }
 }
 
 /// The SysEx7 packets (M2-104 section 7.7) of one payload: the bytes between
-/// `0xF0` and `0xF7`, without them. Made by [`Sysex7Message::packets`] for a
-/// checked message, or by [`Sysex7Packets::from_payload`] for a [`Sysex7Payload`].
+/// `0xF0` and `0xF7`, without them. Made by [`SysEx7Message::packets`] for a
+/// checked message, or by [`SysEx7Packets::from_payload`] for a [`SysEx7Payload`].
 ///
 /// A payload of up to six bytes is one `Complete` packet (an empty one is a
 /// `Complete` with no bytes). A longer one is a `Start`, any number of
 /// `Continue`, then an `End`, each carrying six bytes except the last, which
 /// carries one to six. Nothing is allocated, and the packets carry no timing:
-/// the caller pairs each with an offset. [`Sysex7Assembler`] is the inverse.
+/// the caller pairs each with an offset. [`SysEx7Assembler`] is the inverse.
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, Form, Message};
-/// use tutti_ump::sysex::{Sysex7Packets, Sysex7Payload};
+/// use tutti_ump::sysex::{SysEx7Packets, SysEx7Payload};
 ///
-/// let mut packets = Sysex7Packets::from_payload(MidiGroup::new(0).unwrap(), Sysex7Payload::of(&[1; 7]));
+/// let mut packets = SysEx7Packets::from_payload(MidiGroup::new(0).unwrap(), SysEx7Payload::of(&[1; 7]));
 /// assert_eq!(packets.len(), 2);
-/// let Ok(Message::Sysex7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
+/// let Ok(Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
 /// assert_eq!(first.status(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
-pub struct Sysex7Packets<'a> {
+pub struct SysEx7Packets<'a> {
     group: MidiGroup,
     /// The payload not yet packed.
     rest: Rest<'a>,
     /// Where the run lies in its message.
-    part: Sysex7Part,
+    part: SysEx7Part,
     /// Whether a packet has been yielded, so an empty payload is one packet.
     emitted: bool,
 }
 
-/// The payload of a [`Sysex7Packets`] run, 7-bit by its owner's type.
+/// The payload of a [`SysEx7Packets`] run, 7-bit by its owner's type.
 #[derive(Clone, Copy, Debug)]
 enum Rest<'a> {
-    /// A [`Sysex7Payload`]'s bytes.
+    /// A [`SysEx7Payload`]'s bytes.
     Bytes(&'a [u8]),
     /// A part's values, 7-bit by their type.
     Seven(&'a [U7]),
@@ -228,7 +228,7 @@ impl Rest<'_> {
 /// Where a run of SysEx7 packets lies in its message (M2-104 section 7.7): the
 /// whole of it, or one of the parts a divided message is sent in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Sysex7Part {
+pub enum SysEx7Part {
     /// The whole message.
     Only,
     /// The first part of a divided message.
@@ -239,7 +239,7 @@ pub enum Sysex7Part {
     Last,
 }
 
-impl Sysex7Part {
+impl SysEx7Part {
     /// Whether the part's first packet is the message's first.
     const fn opens(self) -> bool {
         matches!(self, Self::Only | Self::First)
@@ -251,29 +251,29 @@ impl Sysex7Part {
     }
 }
 
-impl<'a> Sysex7Packets<'a> {
-    /// The packets of `payload`, a [`Sysex7Message`]'s or a checked
-    /// [`Sysex7Payload`]. Nothing is masked and nothing is allocated.
+impl<'a> SysEx7Packets<'a> {
+    /// The packets of `payload`, a [`SysEx7Message`]'s or a checked
+    /// [`SysEx7Payload`]. Nothing is masked and nothing is allocated.
     #[must_use]
-    pub const fn from_payload(group: MidiGroup, payload: Sysex7Payload<'a>) -> Self {
+    pub const fn from_payload(group: MidiGroup, payload: SysEx7Payload<'a>) -> Self {
         Self {
             group,
             rest: Rest::Bytes(payload.0),
-            part: Sysex7Part::Only,
+            part: SysEx7Part::Only,
             emitted: false,
         }
     }
 
     /// The packets of one `part` of a message, `data` being the part's bytes.
     ///
-    /// The first packet of a [`First`](Sysex7Part::First) part is a `Start`
-    /// (a `Complete` when the part is [`Only`](Sysex7Part::Only)), the last
-    /// packet of a [`Last`](Sysex7Part::Last) part an `End`, and every other
+    /// The first packet of a [`First`](SysEx7Part::First) part is a `Start`
+    /// (a `Complete` when the part is [`Only`](SysEx7Part::Only)), the last
+    /// packet of a [`Last`](SysEx7Part::Last) part an `End`, and every other
     /// packet a `Continue`; each carries six bytes except a part's last, which
     /// carries the rest. A part with no bytes is one packet with none. The
     /// caller sends a divided message's parts in order, `First` through `Last`.
     #[must_use]
-    pub fn part(group: MidiGroup, data: &'a [U7], part: Sysex7Part) -> Self {
+    pub fn part(group: MidiGroup, data: &'a [U7], part: SysEx7Part) -> Self {
         Self {
             group,
             rest: Rest::Seven(data),
@@ -283,7 +283,7 @@ impl<'a> Sysex7Packets<'a> {
     }
 }
 
-impl Iterator for Sysex7Packets<'_> {
+impl Iterator for SysEx7Packets<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
@@ -297,8 +297,8 @@ impl Iterator for Sysex7Packets<'_> {
         );
         self.rest = rest;
         self.emitted = true;
-        let packet = Sysex7Packet::of_chunk(status, &chunk[..n]);
-        Some(Ump::from(Message::Sysex7(self.group, packet)))
+        let packet = SysEx7Packet::of_chunk(status, &chunk[..n]);
+        Some(Ump::from(Message::SysEx7(self.group, packet)))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -310,37 +310,37 @@ impl Iterator for Sysex7Packets<'_> {
     }
 }
 
-impl ExactSizeIterator for Sysex7Packets<'_> {}
-impl FusedIterator for Sysex7Packets<'_> {}
+impl ExactSizeIterator for SysEx7Packets<'_> {}
+impl FusedIterator for SysEx7Packets<'_> {}
 
-impl<'a> TryFrom<&'a [u8]> for Sysex7Message<'a> {
-    type Error = Sysex7Error;
+impl<'a> TryFrom<&'a [u8]> for SysEx7Message<'a> {
+    type Error = SysEx7Error;
 
     /// # Errors
     ///
-    /// [`Sysex7Error::MissingStart`] unless the first byte is `0xF0`,
-    /// [`Sysex7Error::MissingEnd`] unless the last is `0xF7` (and it is not the
-    /// same byte), and [`Sysex7Error::NotSevenBit`] for the first byte between
+    /// [`SysEx7Error::MissingStart`] unless the first byte is `0xF0`,
+    /// [`SysEx7Error::MissingEnd`] unless the last is `0xF7` (and it is not the
+    /// same byte), and [`SysEx7Error::NotSevenBit`] for the first byte between
     /// them that is 128 or more.
-    fn try_from(bytes: &'a [u8]) -> Result<Self, Sysex7Error> {
+    fn try_from(bytes: &'a [u8]) -> Result<Self, SysEx7Error> {
         let Some((&first, rest)) = bytes.split_first() else {
-            return Err(Sysex7Error::MissingStart);
+            return Err(SysEx7Error::MissingStart);
         };
         if first != 0xF0 {
-            return Err(Sysex7Error::MissingStart);
+            return Err(SysEx7Error::MissingStart);
         }
         let Some((&0xF7, interior)) = rest.split_last() else {
-            return Err(Sysex7Error::MissingEnd);
+            return Err(SysEx7Error::MissingEnd);
         };
         match first_non_seven_bit(interior) {
-            Some(i) => Err(Sysex7Error::NotSevenBit { index: i + 1 }),
+            Some(i) => Err(SysEx7Error::NotSevenBit { index: i + 1 }),
             None => Ok(Self(bytes)),
         }
     }
 }
 
-impl<'a> From<Sysex7Message<'a>> for &'a [u8] {
-    fn from(message: Sysex7Message<'a>) -> Self {
+impl<'a> From<SysEx7Message<'a>> for &'a [u8] {
+    fn from(message: SysEx7Message<'a>) -> Self {
         message.0
     }
 }
@@ -360,10 +360,10 @@ struct Open {
 /// A consumer that wants whole bytes (a host that hands a message on by one
 /// pointer; MIDI-CI, which parses a message) feeds each
 /// UMP of its stream to [`push`](Self::push), **not only the SysEx7 packets**,
-/// and reads a completed message as the [`Sysex7Message`] it returns. The assembler
+/// and reads a completed message as the [`SysEx7Message`] it returns. The assembler
 /// allocates nothing: it owns the buffer `B` (a `Vec<u8>` or boxed slice sized
 /// by a caller that may allocate, an array) and uses its length as its room. Size it with
-/// `Sysex7Assembler::room_for`.
+/// `SysEx7Assembler::room_for`.
 ///
 /// # The rule (M2-104 §7.7.1)
 ///
@@ -381,7 +381,7 @@ struct Open {
 ///
 /// # The message borrows the assembler
 ///
-/// The [`Sysex7Message`] [`push`](Self::push) returns lies in the assembler's buffer and
+/// The [`SysEx7Message`] [`push`](Self::push) returns lies in the assembler's buffer and
 /// borrows it until the next call: read it, or copy it, before pushing again.
 ///
 /// # Policy
@@ -417,7 +417,7 @@ struct Open {
 /// which the Group's next message reuses only after the borrow ends. A one-packet message
 /// is built in a small array of the assembler's own.
 #[derive(Debug)]
-pub struct Sysex7Assembler<B> {
+pub struct SysEx7Assembler<B> {
     /// The completed messages of this block in the buffer before the lanes,
     /// one run slot per Group.
     pool: LanePool<B, Slot<Open>>,
@@ -434,20 +434,20 @@ enum Done {
     Single { len: usize },
 }
 
-impl Sysex7Assembler<()> {
+impl SysEx7Assembler<()> {
     /// The buffer length that holds `lanes` open messages of `max_message`
     /// bytes (delimiters included).
     ///
-    /// It is on `Sysex7Assembler<()>` so that a caller sizing a buffer names no
-    /// buffer type: `Sysex7Assembler::room_for(max, lanes)`.
+    /// It is on `SysEx7Assembler<()>` so that a caller sizing a buffer names no
+    /// buffer type: `SysEx7Assembler::room_for(max, lanes)`.
     #[must_use]
     pub const fn room_for(max_message: usize, lanes: usize) -> usize {
         max_message * lanes
     }
 }
 
-impl Sysex7Assembler<Box<[u8]>> {
-    /// An assembler over a boxed buffer of [`room_for`](Sysex7Assembler::room_for)
+impl SysEx7Assembler<Box<[u8]>> {
+    /// An assembler over a boxed buffer of [`room_for`](SysEx7Assembler::room_for)
     /// bytes, for messages of up to `max_message` bytes, with up to `lanes` open at once. It
     /// allocates the buffer once, so a real-time caller builds it before it starts.
     ///
@@ -456,12 +456,12 @@ impl Sysex7Assembler<Box<[u8]>> {
     /// [`LaneCountError::TooMany`] for more than sixteen lanes (checked before
     /// the buffer is allocated).
     pub fn boxed(max_message: usize, lanes: usize) -> Result<Self, LaneCountError> {
-        let room = Sysex7Assembler::room_for(max_message, lanes);
+        let room = SysEx7Assembler::room_for(max_message, lanes);
         Self::new(alloc::vec![0; room].into_boxed_slice(), max_message, lanes)
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> SysEx7Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_message` bytes,
     /// delimiters included, with up to `lanes` of them open at once (at most
     /// sixteen, one per Group). Its room is `buf`'s length: `lanes` slots of
@@ -495,7 +495,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// # Panics
     ///
     /// Never: a message it completes is `0xF0`, 7-bit bytes, `0xF7`.
-    pub fn push(&mut self, ump: Ump) -> Step<Sysex7Message<'_>> {
+    pub fn push(&mut self, ump: Ump) -> Step<SysEx7Message<'_>> {
         let bytes = match self.take(ump) {
             Step::Unrelated => return Step::Unrelated,
             Step::Held => return Step::Held,
@@ -503,16 +503,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             Step::Complete(Done::Single { len }) => &self.single[..len],
         };
         Step::Complete(
-            Sysex7Message::try_from(bytes).expect("a completed message is F0, 7-bit bytes, F7"),
+            SysEx7Message::try_from(bytes).expect("a completed message is F0, 7-bit bytes, F7"),
         )
     }
 
     /// Takes in `ump`: where the message it completes lies, if it does.
     fn take(&mut self, ump: Ump) -> Step<Done> {
         let (group, packet) = match ump.decode() {
-            Ok(Message::Sysex7(group, packet)) => (group, packet),
+            Ok(Message::SysEx7(group, packet)) => (group, packet),
             Ok(_) => return self.other(ump),
-            Err(_) if ump.message_type() == MessageType::Sysex7 => return Step::Held,
+            Err(_) if ump.message_type() == MessageType::SysEx7 => return Step::Held,
             Err(_) => return self.other(ump),
         };
         let payload = packet.bytes();

@@ -2,7 +2,7 @@
 //! discovery and configuration messages and the values they carry.
 
 use crate::stream::Capabilities;
-use crate::sysex::Sysex8StreamCount;
+use crate::sysex::SysEx8StreamCount;
 use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved, U7};
 use tutti_units::Unit;
 
@@ -455,7 +455,7 @@ pub struct FunctionBlockInfo {
     /// back as `None`.
     pub midi_ci_version: Option<Field<CiVersion>>,
     /// Simultaneous SysEx 8 streams supported.
-    pub max_sysex8_streams: Sysex8StreamCount,
+    pub max_sysex8_streams: SysEx8StreamCount,
 }
 
 /// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have

@@ -477,7 +477,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
     assert_eq!(packets.len(), payload.len().div_ceil(6));
     let mut bytes = Vec::new();
     for (i, ump) in packets.iter().enumerate() {
-        let Ok(Message::Sysex7(group, packet)) = ump.decode() else {
+        let Ok(Message::SysEx7(group, packet)) = ump.decode() else {
             panic!("not a SysEx7 packet: {ump:?}")
         };
         assert_eq!(group, MidiGroup::new(3).unwrap());

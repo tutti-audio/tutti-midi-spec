@@ -11,7 +11,7 @@ use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
 use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
 use tutti_ump::ManufacturerId;
 use tutti_ump::stream::SoftwareRevision;
-use tutti_ump::sysex::Sysex7Message;
+use tutti_ump::sysex::SysEx7Message;
 
 /// A distinct index for each variant: the match is exhaustive here, so a
 /// variant added to `Universal` fails to compile until it has a sample.
@@ -165,7 +165,7 @@ fn every_universal_message_is_written_and_read_back() {
             let mut framed = alloc::vec![0xF0];
             framed.extend(payload.as_slice().iter().map(|b| b.get()));
             framed.push(0xF7);
-            let read = read(Sysex7Message::try_from(&framed[..]).unwrap());
+            let read = read(SysEx7Message::try_from(&framed[..]).unwrap());
             assert_eq!(
                 read,
                 UniversalRead::Universal(Addressed {

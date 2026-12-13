@@ -26,7 +26,7 @@ use crate::stream::{
     BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
     FunctionBlockInfo, Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
-use crate::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
+use crate::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use crate::{
     Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, Data128, DeltaClockstamp,
     Field, Form, JrTicks, ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice,
@@ -60,7 +60,7 @@ impl Ump {
             0x0 => utility(w[0]).map(Message::Utility),
             0x1 => system(w[0]).map(|s| Message::System(group(w[0]), s)),
             0x2 => voice1(w[0]).map(|v| Message::Midi1ChannelVoice(address(w[0]), v)),
-            0x3 => sysex7(w).map(|p| Message::Sysex7(group(w[0]), p)),
+            0x3 => sysex7(w).map(|p| Message::SysEx7(group(w[0]), p)),
             0x4 => voice2(w).map(|v| Message::Midi2ChannelVoice(address(w[0]), v)),
             0x5 => data128(w).map(|d| Message::Data128(group(w[0]), d)),
             0xD => flex(w).map(|f| Message::FlexData(group(w[0]), f)),
@@ -200,7 +200,7 @@ fn sysex_status(nibble: u32) -> Option<Form> {
     (nibble <= 0x3).then(|| form(nibble, 0))
 }
 
-fn sysex7(w: [u32; 4]) -> Option<Sysex7Packet> {
+fn sysex7(w: [u32; 4]) -> Option<SysEx7Packet> {
     let status = sysex_status((w[0] >> 20) & 0xf)?;
     let len = ((w[0] >> 16) & 0xf) as u8;
     if len > 6 {
@@ -208,7 +208,7 @@ fn sysex7(w: [u32; 4]) -> Option<Sysex7Packet> {
     }
     let bytes = bytes_at::<6>(w, 2);
     // Bytes past `# of bytes` are reserved; those within it are data.
-    Sysex7Packet::new(status, &bytes[..usize::from(len)]).ok()
+    SysEx7Packet::new(status, &bytes[..usize::from(len)]).ok()
 }
 
 // ---- Data 128 --------------------------------------------------------------
@@ -217,25 +217,25 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
     let low = ((w[0] >> 16) & 0xf) as u8;
     match (w[0] >> 20) & 0xf {
         status @ 0x0..=0x3 => {
-            let stream_id = Sysex8StreamId::new(byte(w[0], 1));
+            let stream_id = SysEx8StreamId::new(byte(w[0], 1));
             // §7.8.1 says an End with `# of bytes` 0xF aborts and has all data
             // bytes zero, and is silent on the stream id. Keeping the id (byte 3)
             // is an inference: a sender that zeroes it aborts stream 0.
             if status == 0x3 && low == 0xF {
-                return Some(Data128::Sysex8Abort { stream_id });
+                return Some(Data128::SysEx8Abort { stream_id });
             }
             // `# of bytes` counts the stream id: 1 to 14.
             if !(1..=14).contains(&low) {
                 return None;
             }
             let bytes = bytes_at::<13>(w, 3);
-            let p = Sysex8Packet::new(
+            let p = SysEx8Packet::new(
                 sysex_status(status)?,
                 stream_id,
                 &bytes[..usize::from(low) - 1],
             )
             .ok()?;
-            Some(Data128::Sysex8(p))
+            Some(Data128::SysEx8(p))
         }
         0x8 => Some(Data128::MixedDataHeader(MixedDataHeader {
             mds_id: U4::masked(low),
@@ -538,7 +538,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
         midi_ci_version: crate::field::ci_version::read(byte(w1, 1)),
-        max_sysex8_streams: Sysex8StreamCount::new(byte(w1, 0)),
+        max_sysex8_streams: SysEx8StreamCount::new(byte(w1, 0)),
     }
 }
 

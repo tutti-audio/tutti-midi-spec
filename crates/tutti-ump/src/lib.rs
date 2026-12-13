@@ -15,7 +15,7 @@
 //! needs to check NFC (M2-104 section 1.8): its check is allocation-free for text it can decide
 //! from a quick look, and its full check buffers combining marks in a four-character inline
 //! buffer that moves to the heap past four. The crate's own allocations are
-//! [`sysex::Sysex7Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
+//! [`sysex::SysEx7Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
 //! of a [`stream::ProductInstanceId`]; everything else, the codec, the parsers and the
 //! assemblers included, allocates nothing, bar the NFC check of a [`stream::Name`] just
 //! described.
@@ -96,7 +96,7 @@
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
 //! a whole string or SysEx message is reassembled above the codec, by
-//! [`flex::FlexTextAssembler`] and [`sysex::Sysex7Assembler`]. The limits on a
+//! [`flex::FlexTextAssembler`] and [`sysex::SysEx7Assembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
@@ -110,7 +110,7 @@
 //! # Assemblers
 //!
 //! A message of several packets is read back by one of five assemblers:
-//! [`sysex::Sysex7Assembler`], [`sysex::Sysex8Assembler`], [`mds::MixedDataAssembler`],
+//! [`sysex::SysEx7Assembler`], [`sysex::SysEx8Assembler`], [`mds::MixedDataAssembler`],
 //! [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
 //! and each adds its own to its documentation:
 //!

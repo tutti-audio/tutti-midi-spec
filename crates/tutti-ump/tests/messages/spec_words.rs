@@ -17,7 +17,7 @@ use tutti_ump::stream::{
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
     Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
-use tutti_ump::sysex::{Sysex7Packet, Sysex8StreamCount, Sysex8StreamId};
+use tutti_ump::sysex::{SysEx7Packet, SysEx8StreamCount, SysEx8StreamId};
 use tutti_ump::{
     Address, Attribute, Bank, CiVersion, ControllerNumber, Data128, DeltaClockstamp, Form, JrTicks,
     Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
@@ -188,7 +188,7 @@ fn midi1_channel_voice() {
 /// Spec: m2-104/msg/3/0, m2-104/msg/3/1, m2-104/msg/3/2, m2-104/msg/3/3
 #[test]
 fn sysex7() {
-    let p = |status, data: &[u8]| Message::Sysex7(g(2), Sysex7Packet::new(status, data).unwrap());
+    let p = |status, data: &[u8]| Message::SysEx7(g(2), SysEx7Packet::new(status, data).unwrap());
     pin(
         [0x3203_7E7F, 0x0900_0000, 0, 0],
         p(Form::Complete, &[0x7E, 0x7F, 0x09]),
@@ -213,7 +213,7 @@ fn sysex8() {
     // Decode reads the status, stream id and data, and encode gives the words
     // back.
     let p = |words: [u32; 4], status, stream, data: &[u8]| {
-        let Ok(Message::Data128(group, Data128::Sysex8(packet))) = Ump::masked(words).decode()
+        let Ok(Message::Data128(group, Data128::SysEx8(packet))) = Ump::masked(words).decode()
         else {
             panic!("{words:08x?} is not a SysEx8 packet");
         };
@@ -224,7 +224,7 @@ fn sysex8() {
             "{words:08x?}"
         );
         assert_eq!(
-            Ump::from(Message::Data128(group, Data128::Sysex8(packet))),
+            Ump::from(Message::Data128(group, Data128::SysEx8(packet))),
             Ump::masked(words)
         );
     };
@@ -256,8 +256,8 @@ fn sysex8() {
         [0x543F_0700, 0, 0, 0],
         Message::Data128(
             g(4),
-            Data128::Sysex8Abort {
-                stream_id: Sysex8StreamId::new(7),
+            Data128::SysEx8Abort {
+                stream_id: SysEx8StreamId::new(7),
             },
         ),
     );
@@ -958,7 +958,7 @@ fn stream_function_blocks() {
             first_group: MidiGroup::new(4).unwrap().into(),
             groups_spanned: GroupSpan::new(2).unwrap().into(),
             midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
-            max_sysex8_streams: Sysex8StreamCount::new(16),
+            max_sysex8_streams: SysEx8StreamCount::new(16),
         })),
     );
     pin(
@@ -972,7 +972,7 @@ fn stream_function_blocks() {
             first_group: MidiGroup::new(15).unwrap().into(),
             groups_spanned: GroupSpan::new(16).unwrap().into(),
             midi_ci_version: None,
-            max_sysex8_streams: Sysex8StreamCount::new(0),
+            max_sysex8_streams: SysEx8StreamCount::new(0),
         })),
     );
     // Figure 23: block number in 15-8, then thirteen name bytes.

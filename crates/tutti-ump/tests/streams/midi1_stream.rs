@@ -7,7 +7,7 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::midi1::{Midi1Parser, parse_exact};
-use tutti_ump::sysex::Sysex7Packet;
+use tutti_ump::sysex::SysEx7Packet;
 use tutti_ump::{
     Address, ControllerNumber, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup,
     NoteNumber, System, U7, U14,
@@ -119,7 +119,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
     assert_no_alloc(|| {
         assert_eq!(parser.push(0xF0), None);
         for i in 0..(1 << 20) {
-            if let Some(Message::Sysex7(_, packet)) = parser.push((i % 128) as u8) {
+            if let Some(Message::SysEx7(_, packet)) = parser.push((i % 128) as u8) {
                 assert_ne!(packet.status(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
                 packets += 1;
@@ -133,7 +133,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
         }
         assert!(matches!(
             after,
-            Some(Message::Sysex7(_, p)) if p.status() == Form::Complete
+            Some(Message::SysEx7(_, p)) if p.status() == Form::Complete
         ));
     });
     assert_eq!(packets, ((1 << 20) - 1) / 6);
@@ -212,7 +212,7 @@ fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
 /// pushes it out: a seventh byte pushes the `Start`, then one more every six.
 fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
     let packet = |status, bytes: &[u8]| {
-        Message::Sysex7(MidiGroup::MIN, Sysex7Packet::new(status, bytes).unwrap())
+        Message::SysEx7(MidiGroup::MIN, SysEx7Packet::new(status, bytes).unwrap())
     };
     let payload: Vec<u8> = (0..len).map(|_| rng.byte(128)).collect();
     out.push((0xF0, None));
@@ -290,7 +290,7 @@ fn generated_streams_read_back_to_their_messages() {
         let want: Vec<Message> = stream.iter().filter_map(|&(_, m)| m).collect();
         sysex_packets += want
             .iter()
-            .filter(|m| matches!(m, Message::Sysex7(..)))
+            .filter(|m| matches!(m, Message::SysEx7(..)))
             .count() as u32;
 
         let got: Vec<Message> = Midi1Parser::new(MidiGroup::MIN).push_all(&bytes).collect();

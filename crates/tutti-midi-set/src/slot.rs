@@ -2,14 +2,14 @@
 
 use crate::word::Word;
 use tutti_ump::{
-    MidiChannel, MidiGroup, NoteNumber, stream::FunctionBlockId, sysex::Sysex8StreamId,
+    MidiChannel, MidiGroup, NoteNumber, stream::FunctionBlockId, sysex::SysEx8StreamId,
 };
 
 /// A value that is one slot of a small numbered range, so that a [`MidiSet`](crate::MidiSet) of
 /// it is one bit per slot.
 ///
 /// `tutti-ump` implements it for [`MidiChannel`], [`MidiGroup`], [`FunctionBlockId`],
-/// [`NoteNumber`] and [`Sysex8StreamId`]; a type of another crate implements it for a range of
+/// [`NoteNumber`] and [`SysEx8StreamId`]; a type of another crate implements it for a range of
 /// its own, over the narrowest `Word` that holds it (`u16`, `u32`, `u64`, `u128` or
 /// `[u128; 2]`).
 pub trait MidiSlot: Copy {
@@ -83,7 +83,7 @@ impl MidiSlot for NoteNumber {
     }
 }
 
-impl MidiSlot for Sysex8StreamId {
+impl MidiSlot for SysEx8StreamId {
     type Word = [u128; 2];
 
     const SLOTS: [u128; 2] = [u128::MAX; 2];
@@ -93,6 +93,6 @@ impl MidiSlot for Sysex8StreamId {
     }
 
     fn from_slot(slot: u8) -> Option<Self> {
-        Some(Sysex8StreamId::new(slot))
+        Some(SysEx8StreamId::new(slot))
     }
 }

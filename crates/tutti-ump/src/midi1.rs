@@ -16,7 +16,7 @@ pub use translator::Midi2Translator;
 use core::iter::FusedIterator;
 use core::slice;
 
-use crate::sysex::Sysex7Packet;
+use crate::sysex::SysEx7Packet;
 use crate::{
     Address, Bank, ControllerNumber, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup,
     NoteNumber, System, U7, U14,
@@ -204,7 +204,7 @@ impl<B: Copy + Into<u8>> Iterator for Framed<'_, B> {
 impl<B: Copy + Into<u8>> ExactSizeIterator for Framed<'_, B> {}
 impl<B: Copy + Into<u8>> FusedIterator for Framed<'_, B> {}
 
-impl Sysex7Packet {
+impl SysEx7Packet {
     /// The whole message with its delimiters, for a packet that is one
     /// (`Complete`); `None` for a packet that is a part of a longer one.
     #[must_use]
@@ -234,7 +234,7 @@ impl Run {
     };
 
     /// Takes a payload byte; the packet it pushes out when the run is full.
-    fn push(&mut self, byte: u8) -> Option<Sysex7Packet> {
+    fn push(&mut self, byte: u8) -> Option<SysEx7Packet> {
         let full = (self.len == 6).then(|| {
             let status = if self.started {
                 Form::Continue
@@ -243,7 +243,7 @@ impl Run {
             };
             self.started = true;
             self.len = 0;
-            Sysex7Packet::new(status, &self.bytes).ok()
+            SysEx7Packet::new(status, &self.bytes).ok()
         });
         self.bytes[usize::from(self.len)] = byte;
         self.len += 1;
@@ -251,13 +251,13 @@ impl Run {
     }
 
     /// The last packet, at the `0xF7`.
-    fn finish(self) -> Option<Sysex7Packet> {
+    fn finish(self) -> Option<SysEx7Packet> {
         let status = if self.started {
             Form::End
         } else {
             Form::Complete
         };
-        Sysex7Packet::new(status, &self.bytes[..usize::from(self.len)]).ok()
+        SysEx7Packet::new(status, &self.bytes[..usize::from(self.len)]).ok()
     }
 }
 
@@ -284,7 +284,7 @@ enum State {
 ///   (MIDI 1.0 detailed specification, table of running status rules).
 /// - **Real-time bytes** (`0xF8..=0xFF`) come out at once, wherever they sit,
 ///   and touch nothing else: not a message half read, not a SysEx in flight.
-/// - **SysEx** comes out as [`Sysex7Packet`]s as its bytes arrive: `Start`
+/// - **SysEx** comes out as [`SysEx7Packet`]s as its bytes arrive: `Start`
 ///   once a seventh byte shows the message is longer than a packet, `Continue`
 ///   for each six after, and `End` (or `Complete` for a short message) at the
 ///   `0xF7`. A status byte other than a real-time one or `0xF7` ends the
@@ -369,7 +369,7 @@ impl Midi1Parser {
             0x00..=0x7F => self.data(byte),
             0xF8..=0xFF => self.real_time(byte),
             0xF7 => match core::mem::replace(&mut self.state, State::Idle) {
-                State::Sysex(run) => run.finish().map(|p| Message::Sysex7(self.group, p)),
+                State::Sysex(run) => run.finish().map(|p| Message::SysEx7(self.group, p)),
                 State::Idle | State::Short { .. } => None,
             },
             _ => self.status(byte),
@@ -412,7 +412,7 @@ impl Midi1Parser {
         let group = self.group;
         match &mut self.state {
             State::Idle => None,
-            State::Sysex(run) => run.push(byte).map(|p| Message::Sysex7(group, p)),
+            State::Sysex(run) => run.push(byte).map(|p| Message::SysEx7(group, p)),
             State::Short { status, data, have } => {
                 data[usize::from(*have)] = byte;
                 *have += 1;

@@ -3,7 +3,7 @@
 //! and the assembler's drop counting, checked against packets built from the
 //! spec's fields as well as against the writer.
 
-use tutti_ump::sysex::{Sysex7Packet, Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
+use tutti_ump::sysex::{SysEx7Packet, SysEx8Assembler, SysEx8Packets, SysEx8StreamId};
 use tutti_ump::{Data128, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
@@ -11,11 +11,11 @@ const G0: MidiGroup = MidiGroup::new(0).unwrap();
 
 /// The packets of `payload` on stream `id`.
 fn written(id: u8, group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
-    Sysex8Packets::new(group, Sysex8StreamId::new(id), payload).collect()
+    SysEx8Packets::new(group, SysEx8StreamId::new(id), payload).collect()
 }
 
-fn assembler(lanes: usize) -> Sysex8Assembler<Vec<u8>> {
-    Sysex8Assembler::new(vec![0; 64 * lanes], 64, lanes).unwrap()
+fn assembler(lanes: usize) -> SysEx8Assembler<Vec<u8>> {
+    SysEx8Assembler::new(vec![0; 64 * lanes], 64, lanes).unwrap()
 }
 
 /// A packet from the spec's bit positions (Figure 85): message type 5, group,
@@ -49,7 +49,7 @@ fn pkt(status: u32, stream: u32, data: &[u8]) -> Ump {
 
 /// The messages a stream of UMPs completes.
 fn feed(
-    a: &mut Sysex8Assembler<Vec<u8>>,
+    a: &mut SysEx8Assembler<Vec<u8>>,
     umps: impl IntoIterator<Item = Ump>,
 ) -> Vec<(u8, u8, Vec<u8>)> {
     umps.into_iter()
@@ -234,9 +234,9 @@ fn other_messages_inside_a_message_end_nothing() {
             velocity: tutti_ump::U7::new(64).unwrap(),
         },
     ));
-    let sx7 = Ump::from(Message::Sysex7(
+    let sx7 = Ump::from(Message::SysEx7(
         G0,
-        Sysex7Packet::new(Form::Complete, &[1]).unwrap(),
+        SysEx7Packet::new(Form::Complete, &[1]).unwrap(),
     ));
     let mds = Ump::masked([0x5081_0010, 1, 0x0041_0000, 0]);
     let mut done = Vec::new();
@@ -321,7 +321,7 @@ fn packets_with_no_start_are_dropped_and_counted_once() {
 /// its remaining packets skipped up to its End.
 #[test]
 fn an_over_long_message_is_dropped_whole_and_counted_once() {
-    let mut a = Sysex8Assembler::new(vec![0; 20], 20, 1).unwrap();
+    let mut a = SysEx8Assembler::new(vec![0; 20], 20, 1).unwrap();
     let data = payload(21);
     let (group, id, data) = (G0, 0, &data);
     assert!(feed_any(&mut a, written(id, group, data)).is_empty());
@@ -336,7 +336,7 @@ fn an_over_long_message_is_dropped_whole_and_counted_once() {
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
-fn feed_any(a: &mut Sysex8Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Vec<u8>> {
+fn feed_any(a: &mut SysEx8Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Vec<u8>> {
     feed(a, umps).into_iter().map(|(_, _, d)| d).collect()
 }
 
@@ -380,7 +380,7 @@ fn only_sysex8_packets_are_taken() {
     );
     assert_eq!(a.push(pkt(START, 0, &[1])), Step::Held);
     // Round trips through `Message` agree with the raw builder.
-    let Ok(Message::Data128(_, Data128::Sysex8(p))) = pkt(START, 0, &[1]).decode() else {
+    let Ok(Message::Data128(_, Data128::SysEx8(p))) = pkt(START, 0, &[1]).decode() else {
         unreachable!()
     };
     assert_eq!(
@@ -434,11 +434,11 @@ fn every_packet_of_a_message_carries_its_stream_id() {
 /// Spec: m2-104/7.8.1#1
 #[test]
 fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
-    let mut packets = Sysex8Packets::new(G0, Sysex8StreamId::new(1), &[0x80; 40]);
+    let mut packets = SysEx8Packets::new(G0, SysEx8StreamId::new(1), &[0x80; 40]);
     packets.next().unwrap();
     assert_eq!(packets.abort(), Ump::masked([0x503F_0100, 0, 0, 0]));
     let g5 = MidiGroup::new(5).unwrap();
-    let packets = Sysex8Packets::new(g5, Sysex8StreamId::new(0), &[0x80; 40]);
+    let packets = SysEx8Packets::new(g5, SysEx8StreamId::new(0), &[0x80; 40]);
     assert_eq!(packets.abort(), Ump::masked([0x553F_0000, 0, 0, 0]));
 }
 
@@ -447,7 +447,7 @@ fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
 /// Spec: m2-104/7.8.1#1
 #[test]
 fn an_early_end_is_an_end_of_one_or_f_bytes() {
-    let packets = || Sysex8Packets::new(G0, Sysex8StreamId::new(0), &[0x80; 40]);
+    let packets = || SysEx8Packets::new(G0, SysEx8StreamId::new(0), &[0x80; 40]);
     assert_eq!(packets().end_early(), Ump::masked([0x5031_0000, 0, 0, 0]));
     assert_eq!(packets().abort(), Ump::masked([0x503F_0000, 0, 0, 0]));
 }
@@ -461,7 +461,7 @@ mod counted_once {
         payload(40)
     }
 
-    fn then_the_next_message_is_whole(a: &mut Sysex8Assembler<Vec<u8>>) {
+    fn then_the_next_message_is_whole(a: &mut SysEx8Assembler<Vec<u8>>) {
         let body = body();
         assert_eq!(feed(a, written(4, G0, &body)), [(0, 4, body)]);
         assert_eq!(
@@ -492,7 +492,7 @@ mod counted_once {
 
     #[test]
     fn a_message_past_the_buffer_counts_once_and_its_tail_is_skipped() {
-        let mut a = Sysex8Assembler::new(vec![0; 16], 16, 1).unwrap();
+        let mut a = SysEx8Assembler::new(vec![0; 16], 16, 1).unwrap();
         assert!(feed(&mut a, written(4, G0, &body())).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         assert_eq!(

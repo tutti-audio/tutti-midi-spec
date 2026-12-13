@@ -4,7 +4,7 @@
 use crate::common::{A, cc};
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::midi1::{ExtremeValues, Midi2Translator};
-use tutti_ump::sysex::Sysex7Packet;
+use tutti_ump::sysex::SysEx7Packet;
 use tutti_ump::{
     Bank, BendValue, ControlValue, ControllerNumber, Form, Message, Midi1ChannelVoice,
     Midi2ChannelVoice, MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, U7,
@@ -74,7 +74,7 @@ fn the_midi_2_translator_allocates_nothing() {
 /// Spec: m2-104/d.2.3#1, m2-104/d.2.4#1, m2-104/d.2.8#1
 #[test]
 fn to_midi1_allocates_nothing() {
-    let sysex = Sysex7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]).unwrap();
+    let sysex = SysEx7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]).unwrap();
     let input: [Message; 6] = [
         Message::midi2(
             A,
@@ -107,7 +107,7 @@ fn to_midi1_allocates_nothing() {
                 value: BendValue::CENTER,
             },
         ),
-        Message::Sysex7(A.group, sysex),
+        Message::SysEx7(A.group, sysex),
         Message::midi2(A, Midi2ChannelVoice::note_on(note(), NoteVelocity::MAX)),
     ];
     let mut messages = 0;

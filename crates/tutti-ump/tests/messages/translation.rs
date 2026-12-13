@@ -8,7 +8,7 @@ use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
 use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
 use tutti_ump::midi1::{ExtremeValues, IgnoredInMidi2Error, Midi1Parser, NoMidi1FormError};
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex::{Sysex7Packet, Sysex8Packets, Sysex8StreamId};
+use tutti_ump::sysex::{SysEx7Packet, SysEx8Packets, SysEx8StreamId};
 use tutti_ump::{
     Address, Attribute, Bank, ControllerNumber, DeltaClockstamp, Field, Form, JrTicks,
     ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel, MidiGroup,
@@ -324,10 +324,10 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         refusal(Message::Midi2ChannelVoice(address(0), registered)),
         None
     );
-    let packet = Sysex7Packet::new(Form::Complete, &[1, 2]).unwrap();
+    let packet = SysEx7Packet::new(Form::Complete, &[1, 2]).unwrap();
     assert_eq!(
-        refusal(Message::Sysex7(MidiGroup::MIN, packet)),
-        Some(NoMidi1FormError::Sysex7)
+        refusal(Message::SysEx7(MidiGroup::MIN, packet)),
+        Some(NoMidi1FormError::SysEx7)
     );
     assert_eq!(
         refusal(Message::Utility(Utility::Noop)),
@@ -358,7 +358,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
 #[test]
 fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
     let g = MidiGroup::MIN;
-    let sysex8: Vec<_> = Sysex8Packets::new(g, Sysex8StreamId::new(0), &[0x80; 30]).collect();
+    let sysex8: Vec<_> = SysEx8Packets::new(g, SysEx8StreamId::new(0), &[0x80; 30]).collect();
     assert!(sysex8.len() > 1, "a message of several packets");
     let data = [0xAAu8; 40];
     let set = MixedDataSet {

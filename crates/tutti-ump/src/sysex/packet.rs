@@ -2,7 +2,7 @@
 //! section 7.7) and the 8-bit packet of message type `0x5` (section 7.8), with the
 //! Stream ID and Stream count of System Exclusive 8 (sections 7.8 and 7.1.8).
 
-use super::Sysex7Payload;
+use super::SysEx7Payload;
 use crate::{Form, U7};
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
@@ -12,16 +12,16 @@ use crate::{Form, U7};
     feature = "serde",
     serde(try_from = "(Form, u8, [U7; 6])", into = "(Form, u8, [U7; 6])")
 )]
-pub struct Sysex7Packet {
+pub struct SysEx7Packet {
     status: Form,
     len: u8,
     bytes: [U7; 6],
 }
 
-/// Why the data is not a [`Sysex7Packet`].
+/// Why the data is not a [`SysEx7Packet`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum Sysex7PacketError {
+pub enum SysEx7PacketError {
     /// More than 6 data bytes.
     #[error("a SysEx7 packet holds at most 6 bytes")]
     TooLong,
@@ -30,16 +30,16 @@ pub enum Sysex7PacketError {
     NotSevenBit,
 }
 
-/// More than 13 data bytes: the data is not a [`Sysex8Packet`].
+/// More than 13 data bytes: the data is not a [`SysEx8Packet`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a SysEx8 packet holds at most 13 bytes")]
-pub struct Sysex8PacketTooLong;
+pub struct SysEx8PacketTooLong;
 
 /// Why the serialized fields of a SysEx7 or SysEx8 packet are refused.
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum SysexPacketError {
+pub enum SysExPacketError {
     /// The length is above the packet's capacity of `max` bytes.
     #[error("a SysEx packet of this kind holds at most {max} bytes")]
     TooLong {
@@ -54,39 +54,39 @@ pub enum SysexPacketError {
 // The serde form of a packet is its fields as stored; a length above the
 // packet's capacity is refused on the way in.
 #[cfg(feature = "serde")]
-impl TryFrom<(Form, u8, [U7; 6])> for Sysex7Packet {
-    type Error = SysexPacketError;
+impl TryFrom<(Form, u8, [U7; 6])> for SysEx7Packet {
+    type Error = SysExPacketError;
 
     fn try_from((status, len, bytes): (Form, u8, [U7; 6])) -> Result<Self, Self::Error> {
         if len > 6 {
-            return Err(SysexPacketError::TooLong { max: 6 });
+            return Err(SysExPacketError::TooLong { max: 6 });
         }
         if bytes[usize::from(len)..].iter().any(|b| b.get() != 0) {
-            return Err(SysexPacketError::NotZeroPadded);
+            return Err(SysExPacketError::NotZeroPadded);
         }
         Ok(Self { status, len, bytes })
     }
 }
 
 #[cfg(feature = "serde")]
-impl From<Sysex7Packet> for (Form, u8, [U7; 6]) {
-    fn from(packet: Sysex7Packet) -> Self {
+impl From<SysEx7Packet> for (Form, u8, [U7; 6]) {
+    fn from(packet: SysEx7Packet) -> Self {
         (packet.status, packet.len, packet.bytes)
     }
 }
 
 #[cfg(feature = "serde")]
-impl TryFrom<(Form, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
-    type Error = SysexPacketError;
+impl TryFrom<(Form, SysEx8StreamId, u8, [u8; 13])> for SysEx8Packet {
+    type Error = SysExPacketError;
 
     fn try_from(
-        (status, stream_id, len, bytes): (Form, Sysex8StreamId, u8, [u8; 13]),
+        (status, stream_id, len, bytes): (Form, SysEx8StreamId, u8, [u8; 13]),
     ) -> Result<Self, Self::Error> {
         if len > 13 {
-            return Err(SysexPacketError::TooLong { max: 13 });
+            return Err(SysExPacketError::TooLong { max: 13 });
         }
         if bytes[usize::from(len)..].iter().any(|&b| b != 0) {
-            return Err(SysexPacketError::NotZeroPadded);
+            return Err(SysExPacketError::NotZeroPadded);
         }
         Ok(Self {
             status,
@@ -98,13 +98,13 @@ impl TryFrom<(Form, Sysex8StreamId, u8, [u8; 13])> for Sysex8Packet {
 }
 
 #[cfg(feature = "serde")]
-impl From<Sysex8Packet> for (Form, Sysex8StreamId, u8, [u8; 13]) {
-    fn from(packet: Sysex8Packet) -> Self {
+impl From<SysEx8Packet> for (Form, SysEx8StreamId, u8, [u8; 13]) {
+    fn from(packet: SysEx8Packet) -> Self {
         (packet.status, packet.stream_id, packet.len, packet.bytes)
     }
 }
 
-impl Sysex7Packet {
+impl SysEx7Packet {
     /// The packet of `status` and up to six bytes of `data` (the rest of a
     /// longer slice is not read).
     pub(crate) fn of_chunk(status: Form, data: &[U7]) -> Self {
@@ -122,15 +122,15 @@ impl Sysex7Packet {
     ///
     /// # Errors
     ///
-    /// [`Sysex7PacketError::TooLong`] for more than 6 bytes and
-    /// [`Sysex7PacketError::NotSevenBit`] for a byte of 128 or more.
-    pub fn new(status: Form, data: &[u8]) -> Result<Self, Sysex7PacketError> {
+    /// [`SysEx7PacketError::TooLong`] for more than 6 bytes and
+    /// [`SysEx7PacketError::NotSevenBit`] for a byte of 128 or more.
+    pub fn new(status: Form, data: &[u8]) -> Result<Self, SysEx7PacketError> {
         if data.len() > 6 {
-            return Err(Sysex7PacketError::TooLong);
+            return Err(SysEx7PacketError::TooLong);
         }
         let mut bytes = [U7::default(); 6];
         for (slot, &b) in bytes.iter_mut().zip(data) {
-            *slot = U7::new(b).ok_or(Sysex7PacketError::NotSevenBit)?;
+            *slot = U7::new(b).ok_or(SysEx7PacketError::NotSevenBit)?;
         }
         Ok(Self {
             status,
@@ -158,14 +158,14 @@ impl Sysex7Packet {
     ///
     /// ```
     /// use tutti_ump::Form;
-    /// use tutti_ump::sysex::{Sysex7Packet, Sysex7Payload};
+    /// use tutti_ump::sysex::{SysEx7Packet, SysEx7Payload};
     ///
-    /// let packet = Sysex7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
-    /// assert_eq!(packet.payload(), Sysex7Payload::of(&[0x7E, 0x7F, 0x0D]));
+    /// let packet = SysEx7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
+    /// assert_eq!(packet.payload(), SysEx7Payload::of(&[0x7E, 0x7F, 0x0D]));
     /// ```
     #[must_use]
-    pub fn payload(&self) -> Sysex7Payload<'_> {
-        Sysex7Payload::of_packet(self)
+    pub fn payload(&self) -> SysEx7Payload<'_> {
+        SysEx7Payload::of_packet(self)
     }
 }
 
@@ -175,21 +175,21 @@ impl Sysex7Packet {
 #[cfg_attr(
     feature = "serde",
     serde(
-        try_from = "(Form, Sysex8StreamId, u8, [u8; 13])",
-        into = "(Form, Sysex8StreamId, u8, [u8; 13])"
+        try_from = "(Form, SysEx8StreamId, u8, [u8; 13])",
+        into = "(Form, SysEx8StreamId, u8, [u8; 13])"
     )
 )]
-pub struct Sysex8Packet {
+pub struct SysEx8Packet {
     status: Form,
-    stream_id: Sysex8StreamId,
+    stream_id: SysEx8StreamId,
     len: u8,
     bytes: [u8; 13],
 }
 
-impl Sysex8Packet {
+impl SysEx8Packet {
     /// The packet of the first 13 (or fewer) of `payload`, and the bytes after
     /// them.
-    pub(crate) fn take(started: bool, stream_id: Sysex8StreamId, payload: &[u8]) -> (Self, &[u8]) {
+    pub(crate) fn take(started: bool, stream_id: SysEx8StreamId, payload: &[u8]) -> (Self, &[u8]) {
         let (chunk, rest) = payload.split_at(payload.len().min(13));
         let mut bytes = [0; 13];
         bytes[..chunk.len()].copy_from_slice(chunk);
@@ -206,14 +206,14 @@ impl Sysex8Packet {
     ///
     /// # Errors
     ///
-    /// [`Sysex8PacketTooLong`] for more than 13 data bytes.
+    /// [`SysEx8PacketTooLong`] for more than 13 data bytes.
     pub fn new(
         status: Form,
-        stream_id: Sysex8StreamId,
+        stream_id: SysEx8StreamId,
         data: &[u8],
-    ) -> Result<Self, Sysex8PacketTooLong> {
+    ) -> Result<Self, SysEx8PacketTooLong> {
         if data.len() > 13 {
-            return Err(Sysex8PacketTooLong);
+            return Err(SysEx8PacketTooLong);
         }
         let mut bytes = [0; 13];
         bytes[..data.len()].copy_from_slice(data);
@@ -233,7 +233,7 @@ impl Sysex8Packet {
 
     /// The stream id.
     #[must_use]
-    pub const fn stream_id(&self) -> Sysex8StreamId {
+    pub const fn stream_id(&self) -> SysEx8StreamId {
         self.stream_id
     }
 
@@ -246,13 +246,13 @@ impl Sysex8Packet {
 
 /// A SysEx 8 Stream ID (M2-104 §7.8): the whole byte, `0` to `255`, so every
 /// `u8` is one. A receiver of `N` streams takes `0` to `N - 1`
-/// ([`Sysex8StreamCount`]).
+/// ([`SysEx8StreamCount`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct Sysex8StreamId(u8);
+pub struct SysEx8StreamId(u8);
 
-impl Sysex8StreamId {
+impl SysEx8StreamId {
     /// The Stream ID `raw`.
     #[inline]
     #[must_use]
@@ -268,8 +268,8 @@ impl Sysex8StreamId {
     }
 }
 
-impl From<Sysex8StreamId> for u8 {
-    fn from(id: Sysex8StreamId) -> Self {
+impl From<SysEx8StreamId> for u8 {
+    fn from(id: SysEx8StreamId) -> Self {
         id.0
     }
 }
@@ -280,9 +280,9 @@ impl From<Sysex8StreamId> for u8 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct Sysex8StreamCount(u8);
+pub struct SysEx8StreamCount(u8);
 
-impl Sysex8StreamCount {
+impl SysEx8StreamCount {
     /// The count `raw`.
     #[inline]
     #[must_use]
@@ -298,8 +298,8 @@ impl Sysex8StreamCount {
     }
 }
 
-impl From<Sysex8StreamCount> for u8 {
-    fn from(count: Sysex8StreamCount) -> Self {
+impl From<SysEx8StreamCount> for u8 {
+    fn from(count: SysEx8StreamCount) -> Self {
         count.0
     }
 }

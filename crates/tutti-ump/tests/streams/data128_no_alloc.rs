@@ -1,18 +1,18 @@
-//! `Sysex8Assembler`, `MixedDataAssembler` and their packet writers allocate
+//! `SysEx8Assembler`, `MixedDataAssembler` and their packet writers allocate
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::mds::{MixedDataAssembler, MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
-use tutti_ump::sysex::{Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
+use tutti_ump::sysex::{SysEx8Assembler, SysEx8Packets, SysEx8StreamId};
 use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
 
 #[test]
 fn sysex8_split_and_assemble_allocate_nothing() {
     let data = [0xAB; 100];
-    let mut assembler = Sysex8Assembler::new(vec![0; 128], 128, 1).unwrap();
+    let mut assembler = SysEx8Assembler::new(vec![0; 128], 128, 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
-        for ump in Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &data) {
+        for ump in SysEx8Packets::new(MidiGroup::MIN, SysEx8StreamId::new(0), &data) {
             if let Step::Complete(m) = assembler.push(ump) {
                 done += m.payload.len();
             }

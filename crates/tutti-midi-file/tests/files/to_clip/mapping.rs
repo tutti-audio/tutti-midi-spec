@@ -220,7 +220,7 @@ fn a_complete_sysex_is_sysex7_packets() {
     let packets: Vec<_> = events_of(&converted.clip)
         .iter()
         .filter_map(|(t, e)| match message(e) {
-            Some(Message::Sysex7(_, p)) => Some((t.get(), p.status(), p.bytes().to_vec())),
+            Some(Message::SysEx7(_, p)) => Some((t.get(), p.status(), p.bytes().to_vec())),
             _ => None,
         })
         .collect();

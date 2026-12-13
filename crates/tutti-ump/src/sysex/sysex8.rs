@@ -1,10 +1,10 @@
 //! System Exclusive 8 (M2-104 section 7.8): a complete message,
-//! [`Sysex8Packets`] that writes it as packets, and [`Sysex8Assembler`] that
+//! [`SysEx8Packets`] that writes it as packets, and [`SysEx8Assembler`] that
 //! reads packets back into it.
 
 use core::iter::FusedIterator;
 
-use super::{Sysex8Packet, Sysex8StreamId};
+use super::{SysEx8Packet, SysEx8StreamId};
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -14,7 +14,7 @@ use tutti_units::Losses;
 const BYTES_PER_PACKET: usize = 13;
 
 /// A received System Exclusive 8 message (section 7.8), which a
-/// [`Sysex8Assembler`] hands back: the Group and Stream ID it travelled on
+/// [`SysEx8Assembler`] hands back: the Group and Stream ID it travelled on
 /// and its bytes after the Stream ID, which begin with the Manufacturer ID,
 /// Device ID and Sub IDs of the message's protocol and are not interpreted
 /// here.
@@ -22,11 +22,11 @@ const BYTES_PER_PACKET: usize = 13;
 /// Any byte value is data: that is the point of SysEx8. The Stream ID is the
 /// byte the sender wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Sysex8Message<'a> {
+pub struct SysEx8Message<'a> {
     /// The Group it travelled on.
     pub group: MidiGroup,
     /// The stream it was on: messages of different streams interleave.
-    pub stream_id: Sysex8StreamId,
+    pub stream_id: SysEx8StreamId,
     /// The message's bytes after the Stream ID.
     pub payload: &'a [u8],
 }
@@ -42,7 +42,7 @@ pub struct Sysex8Message<'a> {
 /// `Complete` that holds the Stream ID alone, `# of bytes` 1). A longer one is
 /// a `Start`, any number of `Continue`, then an `End`, each carrying 13 bytes
 /// but the last, which carries one to 13. The packets carry no timing and
-/// nothing is allocated. [`Sysex8Assembler`] is the inverse.
+/// nothing is allocated. [`SysEx8Assembler`] is the inverse.
 ///
 /// A message dropped part-way is open on the receiver until an
 /// [`abort`](Self::abort) or [`end_early`](Self::end_early) ends it (section
@@ -50,29 +50,29 @@ pub struct Sysex8Message<'a> {
 ///
 /// ```
 /// use tutti_ump::{Data128, Message, MidiGroup, Form};
-/// use tutti_ump::sysex::{Sysex8Packets, Sysex8StreamId};
+/// use tutti_ump::sysex::{SysEx8Packets, SysEx8StreamId};
 ///
-/// let mut packets = Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &[0xFF; 14]);
+/// let mut packets = SysEx8Packets::new(MidiGroup::MIN, SysEx8StreamId::new(0), &[0xFF; 14]);
 /// assert_eq!(packets.len(), 2);
-/// let Ok(Message::Data128(_, Data128::Sysex8(first))) = packets.next().unwrap().decode() else {
+/// let Ok(Message::Data128(_, Data128::SysEx8(first))) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(first.status(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
 #[must_use = "packets are written by iterating"]
-pub struct Sysex8Packets<'a> {
-    stream_id: Sysex8StreamId,
+pub struct SysEx8Packets<'a> {
+    stream_id: SysEx8StreamId,
     group: MidiGroup,
     rest: &'a [u8],
     /// Whether a packet has been yielded, so an empty payload is one packet.
     started: bool,
 }
 
-impl<'a> Sysex8Packets<'a> {
+impl<'a> SysEx8Packets<'a> {
     /// The packets of `payload` (the bytes after the Stream ID) as one message of
     /// `stream_id` on `group`.
-    pub const fn new(group: MidiGroup, stream_id: Sysex8StreamId, payload: &'a [u8]) -> Self {
+    pub const fn new(group: MidiGroup, stream_id: SysEx8StreamId, payload: &'a [u8]) -> Self {
         Self {
             stream_id,
             group,
@@ -82,19 +82,19 @@ impl<'a> Sysex8Packets<'a> {
     }
 }
 
-impl Iterator for Sysex8Packets<'_> {
+impl Iterator for SysEx8Packets<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
         if self.started && self.rest.is_empty() {
             return None;
         }
-        let (packet, rest) = Sysex8Packet::take(self.started, self.stream_id, self.rest);
+        let (packet, rest) = SysEx8Packet::take(self.started, self.stream_id, self.rest);
         self.rest = rest;
         self.started = true;
         Some(Ump::from(Message::Data128(
             self.group,
-            Data128::Sysex8(packet),
+            Data128::SysEx8(packet),
         )))
     }
 
@@ -107,7 +107,7 @@ impl Iterator for Sysex8Packets<'_> {
     }
 }
 
-impl Sysex8Packets<'_> {
+impl SysEx8Packets<'_> {
     /// End the message with the abort of section 7.8.1: an End with all data
     /// bytes zero and `# of bytes` `0xF`, for "the previous data is an
     /// incomplete message, or the resulting quality of previous data is
@@ -115,7 +115,7 @@ impl Sysex8Packets<'_> {
     pub fn abort(self) -> Ump {
         Ump::from(Message::Data128(
             self.group,
-            Data128::Sysex8Abort {
+            Data128::SysEx8Abort {
                 stream_id: self.stream_id,
             },
         ))
@@ -127,16 +127,16 @@ impl Sysex8Packets<'_> {
     /// further data is included. Written after the packets yielded so far.
     pub fn end_early(self) -> Ump {
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
-        let (packet, _) = Sysex8Packet::take(true, self.stream_id, &[]);
-        Ump::from(Message::Data128(self.group, Data128::Sysex8(packet)))
+        let (packet, _) = SysEx8Packet::take(true, self.stream_id, &[]);
+        Ump::from(Message::Data128(self.group, Data128::SysEx8(packet)))
     }
 }
 
-impl ExactSizeIterator for Sysex8Packets<'_> {}
-impl FusedIterator for Sysex8Packets<'_> {}
+impl ExactSizeIterator for SysEx8Packets<'_> {}
+impl FusedIterator for SysEx8Packets<'_> {}
 
 /// Reassembles System Exclusive 8 packets (section 7.8) that
-/// [`Sysex8Packets`] writes into whole messages, in a buffer the caller owns
+/// [`SysEx8Packets`] writes into whole messages, in a buffer the caller owns
 /// and that is never grown. It allocates nothing.
 ///
 /// A consumer feeds every UMP of its stream to [`push`](Self::push). The
@@ -177,11 +177,11 @@ impl FusedIterator for Sysex8Packets<'_> {}
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, Step};
-/// use tutti_ump::sysex::{Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
+/// use tutti_ump::sysex::{SysEx8Assembler, SysEx8Packets, SysEx8StreamId};
 ///
-/// let mut assembler = Sysex8Assembler::new([0u8; 64], 64, 1).unwrap();
+/// let mut assembler = SysEx8Assembler::new([0u8; 64], 64, 1).unwrap();
 /// let mut done = 0;
-/// for ump in Sysex8Packets::new(MidiGroup::MIN, Sysex8StreamId::new(0), &[0x80; 40]) {
+/// for ump in SysEx8Packets::new(MidiGroup::MIN, SysEx8StreamId::new(0), &[0x80; 40]) {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!((whole.stream_id.get(), whole.payload), (0, &[0x80; 40][..]));
 ///         done += 1;
@@ -190,14 +190,14 @@ impl FusedIterator for Sysex8Packets<'_> {}
 /// assert_eq!(done, 1);
 /// ```
 #[derive(Debug)]
-pub struct Sysex8Assembler<B> {
+pub struct SysEx8Assembler<B> {
     /// One lane per open stream, the lane's slot naming the stream.
-    pool: LanePool<B, Entry<Sysex8StreamId, Slot<usize>>>,
+    pool: LanePool<B, Entry<SysEx8StreamId, Slot<usize>>>,
     /// A `Complete` packet's bytes, which have no lane.
     single: [u8; BYTES_PER_PACKET],
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> SysEx8Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_payload` bytes after
     /// the Stream ID, with up to `lanes` open at once (at most sixteen). It
     /// needs `lanes * max_payload` bytes.
@@ -211,7 +211,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
             buf,
             max_payload,
             lanes,
-            |e: &Entry<Sysex8StreamId, Slot<usize>>| e.lost(|_| ()),
+            |e: &Entry<SysEx8StreamId, Slot<usize>>| e.lost(|_| ()),
         )?;
         Ok(Self {
             pool,
@@ -244,10 +244,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> Step<Sysex8Message<'_>> {
+    pub fn push(&mut self, ump: Ump) -> Step<SysEx8Message<'_>> {
         match ump.decode() {
-            Ok(Message::Data128(group, Data128::Sysex8(p))) => self.packet(group, &p),
-            Ok(Message::Data128(group, Data128::Sysex8Abort { stream_id })) => {
+            Ok(Message::Data128(group, Data128::SysEx8(p))) => self.packet(group, &p),
+            Ok(Message::Data128(group, Data128::SysEx8Abort { stream_id })) => {
                 self.abort(group, stream_id);
                 Step::Held
             }
@@ -259,24 +259,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         }
     }
 
-    fn find(&self, group: MidiGroup, stream_id: Sysex8StreamId) -> Option<usize> {
+    fn find(&self, group: MidiGroup, stream_id: SysEx8StreamId) -> Option<usize> {
         self.pool.find_key(group, stream_id)
     }
 
-    fn set(&mut self, i: usize, group: MidiGroup, stream_id: Sysex8StreamId, run: Slot<usize>) {
+    fn set(&mut self, i: usize, group: MidiGroup, stream_id: SysEx8StreamId, run: Slot<usize>) {
         self.pool.set_key(i, group, stream_id, run);
     }
 
     /// The stream's message ends with an abort `End`: counted if it was being
     /// collected. The sender cancelled it, so an abort with nothing open
     /// counts nothing, and the stream has nothing left to skip.
-    fn abort(&mut self, group: MidiGroup, stream_id: Sysex8StreamId) {
+    fn abort(&mut self, group: MidiGroup, stream_id: SysEx8StreamId) {
         if let Some(i) = self.find(group, stream_id) {
             self.pool.supersede(i);
         }
     }
 
-    fn packet(&mut self, group: MidiGroup, p: &Sysex8Packet) -> Step<Sysex8Message<'_>> {
+    fn packet(&mut self, group: MidiGroup, p: &SysEx8Packet) -> Step<SysEx8Message<'_>> {
         let stream_id = p.stream_id();
         let bytes = p.bytes();
         match p.status() {
@@ -289,7 +289,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                     return Step::Held;
                 }
                 self.single[..bytes.len()].copy_from_slice(bytes);
-                Step::Complete(Sysex8Message {
+                Step::Complete(SysEx8Message {
                     group,
                     stream_id,
                     payload: &self.single[..bytes.len()],
@@ -343,7 +343,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
                             return Step::Held;
                         };
                         self.pool.clear(i);
-                        Step::Complete(Sysex8Message {
+                        Step::Complete(SysEx8Message {
                             group,
                             stream_id,
                             payload: &self.pool.lane(i)[..len],
@@ -360,7 +360,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
 
     /// A `Continue` with no message open: counted, and its stream skipped to
     /// the `End` if a lane is free to remember it.
-    fn orphan(&mut self, group: MidiGroup, stream_id: Sysex8StreamId) {
+    fn orphan(&mut self, group: MidiGroup, stream_id: SysEx8StreamId) {
         self.pool.count_drop();
         if let Some(i) = self.pool.free() {
             self.set(i, group, stream_id, Slot::Discarding(()));
@@ -373,7 +373,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
         &mut self,
         i: usize,
         group: MidiGroup,
-        stream_id: Sysex8StreamId,
+        stream_id: SysEx8StreamId,
         len: usize,
         bytes: &[u8],
     ) {

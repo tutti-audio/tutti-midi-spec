@@ -1,8 +1,8 @@
 //! Universal System Exclusive messages (M1 pp.34 to 57): the ones an instrument
 //! or a device inquiry reads, as typed values.
 //!
-//! [`read()`](fn@read) turns a whole SysEx message ([`Sysex7Message`], which
-//! `tutti_ump::sysex::Sysex7Assembler` hands out) into a [`UniversalRead`]. It is a pure parse of
+//! [`read()`](fn@read) turns a whole SysEx message ([`SysEx7Message`], which
+//! `tutti_ump::sysex::SysEx7Assembler` hands out) into a [`UniversalRead`]. It is a pure parse of
 //! one message: no state, no allocation. [`UniversalReader`] is the instrument's
 //! edge: it takes every UMP of one Group, reassembles the SysEx7 packets, reads
 //! the message and answers only the ones addressed to the instrument
@@ -132,7 +132,7 @@ use tutti_ump::{ManufacturerId, U7, U14};
 
 use tutti_ump::stream::DeviceIdentity;
 
-use tutti_ump::sysex::Sysex7Message;
+use tutti_ump::sysex::SysEx7Message;
 
 /// General MIDI System On or Off: the Universal Non-Real Time General MIDI messages
 /// (sub-ID#1 `09`; M1 p.52 for Level 1, GM2 section 4.9 for Level 2).
@@ -270,7 +270,7 @@ pub struct BadChecksum {
 ///
 /// A field value the grammar's table does not define, or a byte count that disagrees with the
 /// bytes, is a cause here, and the message is not delivered: its SysEx bytes are still the
-/// `Sysex7Message` the caller read it from, so a forwarder passes them on unchanged. Where a
+/// `SysEx7Message` the caller read it from, so a forwarder passes them on unchanged. Where a
 /// specification reserves a value of a field in a message a receiver is to keep, the field is a
 /// [`Field`](tutti_ump::Field) that holds it as [`Reserved`](tutti_ump::Reserved) instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -418,16 +418,16 @@ pub enum UniversalRead {
 ///
 /// ```
 /// use tutti_midi_sysex::{UniversalRead, Universal, read};
-/// use tutti_ump::sysex::Sysex7Message;
+/// use tutti_ump::sysex::SysEx7Message;
 ///
 /// // Master Volume, all-call, 0x3FFF (lsb first).
 /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
-/// let UniversalRead::Universal(heard) = read(Sysex7Message::try_from(&bytes[..]).unwrap()) else { panic!() };
+/// let UniversalRead::Universal(heard) = read(SysEx7Message::try_from(&bytes[..]).unwrap()) else { panic!() };
 /// assert_eq!(heard.destination, tutti_midi_sysex::Recipient::AllCall);
 /// assert!(matches!(heard.message, Universal::MasterVolume(v) if v.get() == 0x3FFF));
 /// ```
 #[must_use]
-pub fn read(message: Sysex7Message<'_>) -> UniversalRead {
+pub fn read(message: SysEx7Message<'_>) -> UniversalRead {
     let payload = message.payload().bytes();
     match payload.first().copied().and_then(timing_of) {
         Some(_) => read::parse(payload),

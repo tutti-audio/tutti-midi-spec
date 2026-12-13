@@ -12,7 +12,7 @@ use crate::{MidiSetIter, MidiSlot, word::Word};
 /// A set of the members of one small range, one bit each: the sixteen
 /// [`MidiChannel`](tutti_ump::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
 /// thirty-two [`FunctionBlockId`](tutti_ump::stream::FunctionBlockId)s, the 128 [`NoteNumber`](tutti_ump::NoteNumber)s, the 256
-/// [`Sysex8StreamId`](tutti_ump::sysex::Sysex8StreamId)s, or any [`MidiSlot`].
+/// [`SysEx8StreamId`](tutti_ump::sysex::SysEx8StreamId)s, or any [`MidiSlot`].
 ///
 /// It reads as `BTreeSet`: [`insert`](Self::insert) and [`remove`](Self::remove) answer what
 /// std's do, [`iter`](Self::iter) walks the members lowest first, and the set collects, extends,

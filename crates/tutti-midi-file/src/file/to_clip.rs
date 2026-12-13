@@ -15,7 +15,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, PlainTextKind, SyllableError, flex_text_packets};
 use tutti_ump::midi1::frame;
-use tutti_ump::sysex::{Sysex7Message, Sysex7Payload};
+use tutti_ump::sysex::{SysEx7Message, SysEx7Payload};
 use tutti_ump::{BoundedText, Field, Message, MidiGroup, TicksPerQuarterNote, Ump};
 
 use unicode_normalization::UnicodeNormalization;
@@ -390,7 +390,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
         SmfEvent::SysEx(SysEx::Start(_)) => Err(DropReason::SysexNotComplete),
         SmfEvent::SysEx(SysEx::Complete(body)) => {
             let body: Vec<u8> = body.iter().map(|b| b.get()).collect();
-            let Ok(payload) = Sysex7Payload::try_from(&body[..]) else {
+            let Ok(payload) = SysEx7Payload::try_from(&body[..]) else {
                 return Err(DropReason::SysexNotComplete);
             };
             if is_property_exchange(payload) {
@@ -398,7 +398,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             }
             let whole: Vec<u8> = frame(&body).collect();
             let message =
-                Sysex7Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
+                SysEx7Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())
         }
         SmfEvent::Escape(_) => Err(DropReason::NoSuccessor),

@@ -8,7 +8,7 @@ use crate::flex::{
 use crate::stream::{
     FunctionBlockCount, FunctionBlockId, GroupSpan, Midi1Bandwidth, Stream, StreamConfig,
 };
-use crate::sysex::Sysex7Packet;
+use crate::sysex::SysEx7Packet;
 use crate::{
     Address, Attribute, Data128, Field, Form, Message, Midi1ChannelVoice, Midi2ChannelVoice,
     MidiGroup, RegisteredPerNoteController, System, U7, Ump, Utility,
@@ -27,7 +27,7 @@ impl From<Message> for Ump {
             Message::Utility(u) => [utility(u), 0, 0, 0],
             Message::System(g, s) => [system(g, s), 0, 0, 0],
             Message::Midi1ChannelVoice(a, v) => [voice1(a, v), 0, 0, 0],
-            Message::Sysex7(g, p) => sysex7(g, p),
+            Message::SysEx7(g, p) => sysex7(g, p),
             Message::Midi2ChannelVoice(a, v) => voice2(a, v),
             Message::Data128(g, d) => data128(g, d),
             Message::FlexData(g, f) => flex(g, f),
@@ -114,7 +114,7 @@ fn voice1(a: Address, v: Midi1ChannelVoice) -> u32 {
 
 // ---- System Exclusive ------------------------------------------------------
 
-fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
+fn sysex7(g: MidiGroup, p: SysEx7Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
@@ -124,7 +124,7 @@ fn sysex7(g: MidiGroup, p: Sysex7Packet) -> [u32; 4] {
 fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
     let h = head(0x5, g);
     match d {
-        Data128::Sysex8(p) => {
+        Data128::SysEx8(p) => {
             let mut b = [0u8; 13];
             b[..p.bytes().len()].copy_from_slice(p.bytes());
             // `# of bytes` counts the stream id.
@@ -135,7 +135,7 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
                 b,
             )
         }
-        Data128::Sysex8Abort { stream_id } => [
+        Data128::SysEx8Abort { stream_id } => [
             h | (0x3 << 20) | (0xF << 16) | (u32::from(stream_id.get()) << 8),
             0,
             0,
