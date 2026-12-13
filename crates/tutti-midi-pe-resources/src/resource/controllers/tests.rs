@@ -423,3 +423,182 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
         "the path is 257 bytes, and at most 256 fit"
     );
 }
+
+fn midi2(group: u8, channel: u8, voice: tutti_ump::Voice2) -> tutti_ump::Message {
+    tutti_ump::Message::Midi2(
+        tutti_ump::Address {
+            group: tutti_ump::MidiGroup::new(group).unwrap(),
+            channel: tutti_ump::MidiChannel::new(channel).unwrap(),
+        },
+        voice,
+    )
+}
+
+fn cc2(number: u8) -> tutti_ump::Voice2 {
+    tutti_ump::Voice2::control_change(ControllerNumber::new(number).unwrap(), ControlValue::MAX)
+}
+
+fn titles<'a>(entries: impl Iterator<Item = &'a PeAllCtrlEntry>) -> Vec<&'a str> {
+    entries.map(|e| e.ctrl.title.as_str()).collect()
+}
+
+// M2-117 §2.3: an Initiator matches a message of a MIDI Message Report to the entries
+// of AllCtrlList (Table 6) by `ctrlType`, `ctrlIndex` and `channel`: a Control Change
+// of the MSB or of the LSB number of the 14-bit Volume is Volume, on its Channel only.
+/// Spec: m2-117/2.3#1
+#[test]
+fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
+    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL) else {
+        panic!("not AllCtrlList");
+    };
+    let first = tutti_ump::MidiGroup::new(0).unwrap();
+    // Channel 1 is group 0, channel 0.
+    assert_eq!(
+        titles(list.matching(first, &midi2(0, 0, cc2(7)))),
+        ["Volume"]
+    );
+    assert_eq!(
+        titles(list.matching(first, &midi2(0, 0, cc2(39)))),
+        ["Volume"]
+    );
+    assert_eq!(
+        titles(list.matching(first, &midi2(0, 0, cc2(67)))),
+        ["Hold Pedal"]
+    );
+    // The same number on Channel 2 is no entry of Channel 1, and Channel 2's is LFO's.
+    assert!(list.matching(first, &midi2(0, 1, cc2(7))).next().is_none());
+    assert_eq!(
+        titles(list.matching(first, &midi2(0, 1, cc2(14)))),
+        ["LFO AudioBuf type"]
+    );
+    // Another type of the same numbers: Filter Cutoff is the NRPN of bank 0, index 55
+    // of Channel 2, which a Control Change of that number is not.
+    let nrpn = |bank, index| tutti_ump::Voice2::Assignable {
+        controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
+        value: ControlValue::MAX,
+    };
+    assert_eq!(
+        titles(list.matching(first, &midi2(0, 1, nrpn(0, 55)))),
+        ["Filter Cutoff"]
+    );
+    assert!(
+        list.matching(first, &midi2(0, 1, nrpn(0, 56)))
+            .next()
+            .is_none()
+    );
+    assert!(list.matching(first, &midi2(0, 1, cc2(55))).next().is_none());
+}
+
+// M2-105 Table 10: the Channels of a Function Block count on across its Groups, so a
+// message on the second Group is Channel 17 on.
+/// Spec: m2-117/2.3#1
+#[test]
+fn a_report_message_channel_counts_across_the_groups_of_the_block() {
+    let json = r#"[{"title":"Far","ctrlType":"cc","channel":17,"ctrlIndex":[1]}]"#;
+    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, json) else {
+        panic!("not AllCtrlList");
+    };
+    let group = |n| tutti_ump::MidiGroup::new(n).unwrap();
+    // The block starts on Group 3, so its second Group is Group 4.
+    assert_eq!(
+        titles(list.matching(group(2), &midi2(3, 0, cc2(1)))),
+        ["Far"]
+    );
+    assert!(
+        list.matching(group(2), &midi2(2, 0, cc2(1)))
+            .next()
+            .is_none()
+    );
+    // A message of a Group before the block's is no Channel of it.
+    assert!(
+        list.matching(group(2), &midi2(1, 0, cc2(1)))
+            .next()
+            .is_none()
+    );
+    assert_eq!(
+        PeChannel::of(
+            group(2),
+            tutti_ump::Address {
+                group: group(3),
+                channel: tutti_ump::MidiChannel::new(0).unwrap()
+            }
+        ),
+        PeChannel::new(17)
+    );
+}
+
+// M2-117 §3.3: an Initiator matches a message to the entries of ChCtrlList (Table 12)
+// by `ctrlType` and `ctrlIndex`: the Channel is the list's.
+/// Spec: m2-117/3.3#1
+#[test]
+fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
+    let text = r#"[{"title":"Volume","ctrlType":"cc","default":4294967295,"paramPath":"/volume",
+        "ctrlIndex":[7,39],"ctrlMapId":"volumeDb","defaultCCMap":true},
+        {"title":"Aftertouch","ctrlType":"chPress","default":0,"transmit":"none"},
+        {"title":"Vibrato","ctrlType":"pnac","default":2147483648,"ctrlIndex":[74]}]"#;
+    let PeData::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
+        panic!("not ChCtrlList");
+    };
+    let titles = |message: &tutti_ump::Message| {
+        list.matching(message)
+            .map(|e| e.ctrl().title.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&midi2(0, 5, cc2(39))), ["Volume"]);
+    assert_eq!(
+        titles(&midi2(
+            0,
+            5,
+            tutti_ump::Voice2::ChannelPressure(ControlValue::MAX)
+        )),
+        ["Aftertouch"]
+    );
+    let note = tutti_ump::NoteNumber::new(60).unwrap();
+    assert_eq!(
+        titles(&midi2(
+            0,
+            5,
+            tutti_ump::Voice2::AssignablePerNote {
+                note,
+                controller: 74,
+                value: ControlValue::MAX
+            }
+        )),
+        ["Vibrato"]
+    );
+    assert!(
+        titles(&midi2(
+            0,
+            5,
+            tutti_ump::Voice2::AssignablePerNote {
+                note,
+                controller: 75,
+                value: ControlValue::MAX
+            }
+        ))
+        .is_empty()
+    );
+    // A MIDI 1.0 Control Change and Channel Pressure match the same entries, and a note
+    // matches none.
+    let midi1 = |voice| tutti_ump::Message::midi1(tutti_ump::MidiChannel::new(5).unwrap(), voice);
+    assert_eq!(
+        titles(&midi1(tutti_ump::Voice1::ControlChange {
+            controller: ControllerNumber::new(7).unwrap(),
+            value: U7::new(1).unwrap()
+        })),
+        ["Volume"]
+    );
+    assert_eq!(
+        titles(&midi1(tutti_ump::Voice1::ChannelPressure(
+            U7::new(1).unwrap()
+        ))),
+        ["Aftertouch"]
+    );
+    assert!(
+        titles(&midi1(tutti_ump::Voice1::note_on(
+            note,
+            U7::new(1).unwrap()
+        )))
+        .is_empty()
+    );
+}

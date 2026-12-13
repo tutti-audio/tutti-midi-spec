@@ -5,6 +5,7 @@ use crate::fields::{Fields, InvalidValueError, PeDataError, PeDataValueError, Pl
 use crate::kind::StandardResource;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_ci::{PeJson, PeObject};
+use tutti_ump::Message;
 
 /// An entry of ChCtrlList: a controller of the Channel the list was asked for
 /// (M2-117 Table 11).
@@ -68,6 +69,20 @@ impl TryFrom<Vec<PeChCtrlEntry>> for EntryList<PeChCtrlEntry> {
     fn try_from(entries: Vec<PeChCtrlEntry>) -> Result<Self, ControllerListError> {
         PeChCtrlEntry::check_unique(&entries)?;
         Ok(Self::new(entries))
+    }
+}
+
+impl EntryList<PeChCtrlEntry> {
+    /// The entries a message of a MIDI Message Report is a message of, by `ctrlType`
+    /// and `ctrlIndex` (M2-117 §3.3). The list is the controllers of one Channel, so
+    /// the caller has taken only that Channel's messages.
+    pub fn matching<'a>(
+        &'a self,
+        message: &'a Message,
+    ) -> impl Iterator<Item = &'a PeChCtrlEntry> + 'a {
+        self.as_slice()
+            .iter()
+            .filter(move |e| e.ctrl.controller.covers(message))
     }
 }
 

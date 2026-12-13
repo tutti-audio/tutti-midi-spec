@@ -55,7 +55,7 @@ pub use resource::link::{
     SelectorAction, SimpleAction,
 };
 pub use resource::list::EntryList;
-pub use resource::programs::{PeModeEntry, PeProgramEntry};
+pub use resource::programs::{PeModeEntry, PeProgramEntry, ProgramCategory};
 pub use resource::resource_list::{
     EntryError, PeResourceList, ResourceEntry, ResourceEntryBuilder,
 };
