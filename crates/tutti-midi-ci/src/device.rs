@@ -92,7 +92,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use tutti_midi1::U7;
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 use tutti_units::Losses;
 
 use super::{

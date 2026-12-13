@@ -6,9 +6,9 @@ use tutti_midi_testing::collected;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tutti_midi1::U7;
-use tutti_ump::ManufacturerId;
+use tutti_midi1::sysex::ManufacturerId;
 
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::testing::{Link, octets, target};
 use crate::*;

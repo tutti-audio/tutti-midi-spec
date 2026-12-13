@@ -6,9 +6,9 @@ use tutti_midi_ci::{
     OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
     ProfileLists, ProfileOffer, ProfileOfferEntry, ProfileState,
 };
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::ManufacturerId;
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use web_time::Instant;
 
 use super::*;

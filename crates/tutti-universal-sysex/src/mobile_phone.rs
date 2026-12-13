@@ -13,8 +13,9 @@
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::{Field, ManufacturerId};
+use tutti_ump::Field;
 
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};

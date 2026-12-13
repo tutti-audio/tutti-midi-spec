@@ -52,8 +52,9 @@ use winnow::combinator::{alt, dispatch, eof, fail, peek, repeat};
 use winnow::error::ContextError;
 use winnow::token::{literal, take};
 
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::{ManufacturerId, Message, MidiGroup};
+use tutti_ump::{Message, MidiGroup};
 
 use tutti_ump::byte_stream::parse_exact;
 

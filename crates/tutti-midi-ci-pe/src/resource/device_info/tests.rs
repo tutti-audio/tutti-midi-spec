@@ -8,8 +8,8 @@ use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeTextError;
 use tutti_midi_ci::PropertyNameError;
 use tutti_midi1::U7;
-use tutti_ump::ManufacturerBytesError;
-use tutti_ump::ManufacturerId;
+use tutti_midi1::sysex::ManufacturerBytesError;
+use tutti_midi1::sysex::ManufacturerId;
 
 // M2-105 §3.2 Table 6: DeviceInfo, with ids that are the bytes of Discovery.
 #[test]

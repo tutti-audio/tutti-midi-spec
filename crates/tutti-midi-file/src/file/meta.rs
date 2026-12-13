@@ -1,6 +1,6 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::MidiChannel;
-use tutti_ump::ManufacturerId;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Bpm;
 
 #[cfg(doc)]

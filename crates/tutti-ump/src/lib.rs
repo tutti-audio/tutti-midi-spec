@@ -177,8 +177,8 @@ pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
 pub use field::{
-    BoundedText, BoundedTextError, CiVersion, Field, Form, ManufacturerBytesError, ManufacturerId,
-    Protocol, Reserved, U4, U28, fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word,
+    BoundedText, BoundedTextError, CiVersion, Field, Form, Protocol, Reserved, U4, U28,
+    fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word,
 };
 pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};

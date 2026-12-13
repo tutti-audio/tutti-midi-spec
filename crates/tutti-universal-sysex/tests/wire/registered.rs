@@ -905,7 +905,8 @@ mod longest_payload {
         assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
         round_trips(Universal::MobilePhone(MobilePhoneControl {
             class: PhoneClass::Manufacturer {
-                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+                    .unwrap(),
                 class: u7(3),
             },
             index: ALL_INSTANCES,
@@ -915,12 +916,14 @@ mod longest_payload {
         assert!(PhoneBytes::new(&[u7(5); MAX_PHONE_DATA + 1]).is_none());
         round_trips(Universal::MobilePhone(MobilePhoneControl {
             class: PhoneClass::Manufacturer {
-                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+                    .unwrap(),
                 class: u7(3),
             },
             index: ALL_INSTANCES,
             command: PhoneCommand::Manufacturer {
-                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+                    .unwrap(),
                 data,
             },
         }));

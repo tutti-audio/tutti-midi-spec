@@ -1,7 +1,7 @@
 use super::{PeState, PeStateEntry, StateId, StateSize, StateStamp};
 use crate::resource::list::EntryList;
 
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 
 use crate::data::PeData;
 use crate::fields::PeText;

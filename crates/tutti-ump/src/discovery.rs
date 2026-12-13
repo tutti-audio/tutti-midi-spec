@@ -26,9 +26,10 @@ pub use respond::{Outcome, Response};
 
 use crate::function_block::{self, GroupRange, UiHintError};
 use crate::stream;
-use crate::stream::{DeviceIdentity, EndpointName, ProductInstanceId, UmpVersion};
 use crate::{Field, MidiGroup, Protocol};
+use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion};
 use core::fmt;
+use tutti_midi1::identity::DeviceIdentity;
 
 /// The most Function Blocks an Endpoint declares (M2-104 §6.1.1: "up to 32").
 const MAX_BLOCKS: usize = 32;

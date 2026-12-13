@@ -3,8 +3,8 @@
 use tutti_midi_ci::{MediaType, PeJson};
 use tutti_midi_ci_pe::{PeState, SavedState, StateId, StateRev, UnixSeconds};
 use tutti_midi1::U7;
-use tutti_ump::ManufacturerId;
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 fn device() -> DeviceIdentity {
     DeviceIdentity {

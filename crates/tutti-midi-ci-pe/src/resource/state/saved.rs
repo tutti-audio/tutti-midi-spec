@@ -1,7 +1,7 @@
 use super::StateDeviceError;
 use super::{PeState, RestoreError, StateId, UnixSeconds};
 
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 
 use crate::data::PeData;
 #[cfg(feature = "serde")]
@@ -108,7 +108,7 @@ mod wire {
 
     use crate::{PeState, SavedState, SavedStateError, StateId, StateRev, UnixSeconds};
     use tutti_midi_ci::MediaType;
-    use tutti_ump::stream::DeviceIdentity;
+    use tutti_midi1::identity::DeviceIdentity;
 
     #[derive(serde::Serialize, serde::Deserialize)]
     pub(crate) struct Wire {

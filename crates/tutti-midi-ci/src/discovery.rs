@@ -7,8 +7,8 @@
 
 use bitflags::bitflags;
 use tutti_midi1::U7;
+use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::function_block;
-use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::{CiVersion, U28};
 use tutti_units::Unit;
 

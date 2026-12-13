@@ -4,7 +4,8 @@ use core::num::NonZeroU16;
 
 use tutti_units::Unit;
 
-use crate::{ManufacturerId, U4};
+use crate::U4;
+use tutti_midi1::sysex::ManufacturerId;
 
 /// The bytes of a Mixed Data Set UMP: a chunk's header is one UMP.
 const UMP_BYTES: u16 = 16;

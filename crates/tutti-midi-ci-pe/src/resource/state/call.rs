@@ -2,7 +2,7 @@ use super::{PeStateEntry, SavedState, StateDeviceError, StateSize};
 use std::num::NonZeroU32;
 use web_time::Instant;
 
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 
 use tutti_midi_ci::BodyLimit;
 use tutti_midi_ci::PeEncoding;

@@ -8,7 +8,6 @@
 mod bounded_text;
 pub(crate) mod ci_version;
 mod form;
-mod manufacturer;
 mod protocol;
 mod reserved;
 pub(crate) mod scale;
@@ -17,7 +16,6 @@ mod septets;
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use ci_version::CiVersion;
 pub use form::Form;
-pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};
 pub use septets::{fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word};

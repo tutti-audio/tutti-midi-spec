@@ -6,10 +6,11 @@ use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
 
 use tutti_midi1::U7;
-use tutti_ump::{ManufacturerId, U28};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::U28;
 
 use super::field::{Res, u7, u14};
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use super::{u7_or_default, u7_or_none, wire4};
 use crate::{

@@ -5,17 +5,18 @@
 use crate::common::endpoint::{
     blocks, caps, fixture, group, id, identity, named, range, span, stream, u7s,
 };
+use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::discovery;
 use tutti_ump::discovery::{
     Capabilities, ChangeError, Endpoint, Outcome, Protocols, Replies, Response,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
-use tutti_ump::stream::{
-    BlockFilter, BlockName, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointName,
-    FunctionBlockInfo, ProductInstanceId, UmpVersion,
-};
 use tutti_ump::{CiVersion, Field, Protocol, Reserved, Ump};
+use tutti_ump::{
+    stream::BlockFilter, stream::BlockName, stream::BlockSelect, stream::DiscoveryFilter,
+    stream::EndpointName, stream::FunctionBlockInfo, stream::ProductInstanceId, stream::UmpVersion,
+};
 
 /// The packets the Endpoint answers to the message of `words`.
 fn ask(endpoint: &mut Endpoint, words: [u32; 4]) -> Vec<Ump> {

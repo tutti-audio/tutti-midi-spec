@@ -56,7 +56,8 @@ impl<'a> MixedDataSet<'a> {
 /// [`Assembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{ManufacturerId, MidiGroup, U4};
+/// use tutti_ump::{MidiGroup, U4};
+/// use tutti_midi1::sysex::ManufacturerId;
 /// use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
 ///
 /// let set = MixedDataSet {
@@ -208,7 +209,8 @@ struct Skip {
 /// the sets lost.
 ///
 /// ```
-/// use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
+/// use tutti_ump::{MidiGroup, Step, U4};
+/// use tutti_midi1::sysex::ManufacturerId;
 /// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MixedDataSet};
 ///
 /// let set = MixedDataSet {

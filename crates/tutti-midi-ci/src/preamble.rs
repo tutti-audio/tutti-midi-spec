@@ -1,8 +1,9 @@
 //! The preamble every MIDI-CI message starts with (M2-101 §5.2.1): its sub-ID#1, its Message Format Version and the reading of its first bytes.
 
 use tutti_midi1::U7;
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::CiVersion;
 use tutti_ump::sysex7;
-use tutti_ump::{CiVersion, ManufacturerId};
 
 use crate::{
     CiDeviceId, Destination, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_NOTIFY,

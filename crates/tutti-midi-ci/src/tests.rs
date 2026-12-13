@@ -1,11 +1,11 @@
 use super::testing::{SRC, decoded, header, unread};
 use super::*;
 use tutti_midi_testing::payload;
+use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::ManufacturerId;
-use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::stream::ProductInstanceId;
-use tutti_ump::stream::SoftwareRevision;
 use tutti_ump::{CiVersion, MidiGroup};
 use tutti_units::OutOfRange;
 

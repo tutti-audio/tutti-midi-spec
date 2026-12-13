@@ -11,11 +11,12 @@ use tutti_universal_sysex::{
     UniversalReader, read,
 };
 
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::{Address, ManufacturerId, Message, MidiGroup, U4, Ump};
+use tutti_ump::{Address, Message, MidiGroup, U4, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 

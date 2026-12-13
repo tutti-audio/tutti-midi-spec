@@ -42,10 +42,10 @@ use crate::machine_control;
 use crate::read::{ENDED, Res, u7, u14};
 use tutti_midi_set::MidiSet;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14, U21};
-use tutti_ump::ManufacturerId;
 
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::show_control::ShowChecksum;
 use crate::{

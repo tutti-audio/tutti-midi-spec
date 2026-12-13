@@ -9,8 +9,8 @@ use crate::notation::{BarNumber, Notation};
 use crate::sample_dump::SampleDump;
 use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
 use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
-use tutti_ump::ManufacturerId;
-use tutti_ump::stream::SoftwareRevision;
+use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::sysex7;
 
 /// A distinct index for each variant: the match is exhaustive here, so a

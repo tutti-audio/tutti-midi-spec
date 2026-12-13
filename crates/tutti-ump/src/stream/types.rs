@@ -6,8 +6,8 @@ use crate::function_block::{self, GroupSpan, Midi1Bandwidth, UiHint};
 use crate::stream;
 use crate::sysex8;
 
-use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved};
-use tutti_midi1::U7;
+use crate::{CiVersion, Field, Form, MidiGroup, Protocol, Reserved};
+use tutti_midi1::identity::DeviceIdentity;
 
 /// A UMP version (Table 5).
 ///
@@ -82,62 +82,6 @@ pub struct EndpointInfo {
     pub rx_jr: bool,
     /// Transmits JR Timestamps.
     pub tx_jr: bool,
-}
-
-/// A device's identity, as in a Device Inquiry reply (§7.1.3). Every byte is 7-bit.
-///
-/// The serde form is the plain derive over fields that each refuse what they
-/// cannot hold (`ManufacturerId` and `U7` read back through their own checks).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct DeviceIdentity {
-    /// The manufacturer's SysEx id (on the wire, three bytes: `xx 00 00` or `00 xx yy`).
-    pub manufacturer: ManufacturerId,
-    /// The family id, LSB first.
-    pub family: [U7; 2],
-    /// The model id, LSB first.
-    pub model: [U7; 2],
-    /// The software revision.
-    pub revision: SoftwareRevision,
-}
-
-/// A Device's Software Revision Level (§7.1.3): four bytes of 7 bits, "typically
-/// the version of software or firmware but may also be the version of
-/// hardware". The format is the Device's own, so the four bytes are all it
-/// has; how a product's version text maps onto them is the caller's.
-///
-/// ```
-/// use tutti_midi1::U7;
-/// use tutti_ump::stream::SoftwareRevision;
-///
-/// let bytes = [1, 2, 3, 0].map(|byte| U7::new(byte).unwrap());
-/// assert_eq!(SoftwareRevision::from(bytes).get(), bytes);
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "[U7; 4]", into = "[U7; 4]"))]
-pub struct SoftwareRevision([U7; 4]);
-
-impl From<[U7; 4]> for SoftwareRevision {
-    /// The four bytes as the wire carries them: a revision a peer declares in
-    /// its own format.
-    fn from(bytes: [U7; 4]) -> Self {
-        Self(bytes)
-    }
-}
-
-impl From<SoftwareRevision> for [U7; 4] {
-    fn from(revision: SoftwareRevision) -> Self {
-        revision.get()
-    }
-}
-
-impl SoftwareRevision {
-    /// The four bytes.
-    #[must_use]
-    pub const fn get(self) -> [U7; 4] {
-        self.0
-    }
 }
 
 /// The payload of Stream Configuration Request and Notification.

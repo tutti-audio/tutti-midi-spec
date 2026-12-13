@@ -7,7 +7,7 @@
 
 use tutti_midi1::{U7, U14, U21};
 
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 
 use crate::bits::count_byte;
 

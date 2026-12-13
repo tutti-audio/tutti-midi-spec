@@ -1,9 +1,9 @@
 //! DeviceInfo and JSONSchema (M2-105 §3, §5).
 
 use tutti_midi1::U7;
-use tutti_ump::ManufacturerId;
+use tutti_midi1::sysex::ManufacturerId;
 
-use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::ExpectedJson;
 use crate::fields::{

@@ -12,7 +12,8 @@ use tutti_ump::mds::{
     Assembler, ChunkSize, ChunkUmps, Header, Identity, MixedDataSet, Packet, Payload,
 };
 
-use tutti_ump::{ManufacturerId, Message, MidiGroup, U4, Ump};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::{Message, MidiGroup, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const ID: Identity = Identity {

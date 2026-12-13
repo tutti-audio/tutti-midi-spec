@@ -11,6 +11,7 @@
 //! - [`channel_voice`]: the Channel Voice messages, note and controller numbers, RPN and NRPN.
 //! - [`channel_mode`]: the Channel Mode messages' parameters.
 //! - [`system`]: System Common and System Real Time.
+//! - [`sysex`]: System Exclusive ids; [`identity`]: the Device Identity.
 //! - [`wire`]: the bytes of a message and SysEx framing.
 //!
 //! # Features
@@ -24,7 +25,9 @@
 
 pub mod channel_mode;
 pub mod channel_voice;
+pub mod identity;
 mod midi_channel;
+pub mod sysex;
 pub mod system;
 mod values;
 pub mod wire;

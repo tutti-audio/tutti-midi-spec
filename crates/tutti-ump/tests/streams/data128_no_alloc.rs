@@ -5,7 +5,8 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::mds::{Assembler, ChunkUmps, Identity, MixedDataSet};
 use tutti_ump::sysex8;
 
-use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::{MidiGroup, Step, U4};
 
 #[test]
 fn sysex8_split_and_assemble_allocate_nothing() {

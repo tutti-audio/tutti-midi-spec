@@ -129,10 +129,10 @@ use tutti_ump::sysex7;
 pub use reader::{Heard, UniversalReader};
 pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};
 
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
-use tutti_ump::ManufacturerId;
 
-use tutti_ump::stream::DeviceIdentity;
+use tutti_midi1::identity::DeviceIdentity;
 
 /// General MIDI System On or Off: the Universal Non-Real Time General MIDI messages
 /// (sub-ID#1 `09`; M1 p.52 for Level 1, GM2 section 4.9 for Level 2).

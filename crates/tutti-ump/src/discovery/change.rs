@@ -7,7 +7,8 @@ use crate::Protocol;
 use crate::discovery;
 use crate::discovery::Endpoint;
 use crate::function_block;
-use crate::stream::{DeviceIdentity, EndpointName, ProductInstanceId};
+use crate::{stream::EndpointName, stream::ProductInstanceId};
+use tutti_midi1::identity::DeviceIdentity;
 
 /// One change of an [`Endpoint`], applied by [`Endpoint::change`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -2,9 +2,9 @@ use super::super::testing::{DST, SRC, decoded};
 use super::super::*;
 use super::*;
 use tutti_midi_testing::payload;
-use tutti_ump::ManufacturerId;
+use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
-use tutti_ump::stream::SoftwareRevision;
 
 fn is_malformed(body: &[u8], is_reply: bool) -> bool {
     if is_reply {

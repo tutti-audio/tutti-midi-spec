@@ -6,6 +6,7 @@
 
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
@@ -16,25 +17,26 @@ use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use tutti_ump::midi2;
 use tutti_ump::stream;
-use tutti_ump::stream::{
-    BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointInfo, FunctionBlockInfo,
-    SoftwareRevision, Stream, UmpVersion,
-};
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
+use tutti_ump::{
+    stream::BlockFilter, stream::BlockSelect, stream::DiscoveryFilter, stream::EndpointInfo,
+    stream::FunctionBlockInfo, stream::Stream, stream::UmpVersion,
+};
 
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
     channel_voice::Rpn,
 };
+use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, Utility};
 use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, U4, Ump};
-use tutti_ump::{ManufacturerId, Unknown};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
 fn g(n: u8) -> MidiGroup {

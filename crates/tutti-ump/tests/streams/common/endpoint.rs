@@ -1,15 +1,17 @@
 //! The Endpoint the Endpoint tests share.
 
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
-use tutti_ump::stream::{
-    BlockName, DeviceIdentity, EndpointName, ProductInstanceId, SoftwareRevision, Stream,
-};
 use tutti_ump::sysex8;
+use tutti_ump::{
+    stream::BlockName, stream::EndpointName, stream::ProductInstanceId, stream::Stream,
+};
 
 use tutti_midi1::U7;
-use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, Ump};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::{CiVersion, Message, MidiGroup, Protocol, Ump};
 
 pub(crate) fn group(n: u8) -> MidiGroup {
     MidiGroup::new(n).unwrap()

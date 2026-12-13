@@ -15,12 +15,13 @@ use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
 use tutti_midi1::channel_voice::Rpn;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
-use tutti_ump::{Address, Field, Form, ManufacturerId, Message, MidiGroup, U4};
+use tutti_ump::{Address, Field, Form, Message, MidiGroup, U4};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 use tutti_ump::{channel_voice::BendValue, channel_voice::ControlValue};
 

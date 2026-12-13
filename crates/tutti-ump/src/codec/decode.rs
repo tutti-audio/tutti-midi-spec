@@ -26,21 +26,23 @@ use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use crate::midi2;
 use crate::stream;
-use crate::stream::{
-    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfo, FunctionBlockInfo,
-    SoftwareRevision, Stream, UmpVersion,
-};
 use crate::sysex7;
 use crate::sysex8;
+use crate::{
+    stream::BlockFilter, stream::DiscoveryFilter, stream::EndpointInfo, stream::FunctionBlockInfo,
+    stream::Stream, stream::UmpVersion,
+};
+use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
-use crate::{Address, Field, Form, ManufacturerId, Message, MidiGroup, Reserved, U4, Ump, Unknown};
+use crate::{Address, Field, Form, Message, MidiGroup, Reserved, U4, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
     channel_voice::NoteVelocity,
 };
 use core::num::NonZeroU16;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{

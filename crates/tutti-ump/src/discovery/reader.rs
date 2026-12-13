@@ -7,11 +7,12 @@ use crate::stream;
 use tutti_units::Losses;
 
 use super::{Capabilities, Endpoint, Protocols};
-use crate::stream::{
-    BlockName, DeviceIdentity, EndpointInfo, EndpointName, FunctionBlockInfo, ProductInstanceId,
-    Stream,
-};
 use crate::{Field, Message, Reserved, Ump};
+use crate::{
+    stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::FunctionBlockInfo,
+    stream::ProductInstanceId, stream::Stream,
+};
+use tutti_midi1::identity::DeviceIdentity;
 
 /// The Function Block numbers, one slot each (`0..=31`).
 const BLOCKS: usize = 32;
