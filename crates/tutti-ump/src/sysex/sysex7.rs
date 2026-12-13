@@ -84,6 +84,11 @@ impl<'a> Sysex7Payload<'a> {
         Self(bytes)
     }
 
+    /// The bytes of `packet`, which the packet holds as 7-bit values.
+    pub(super) fn of_packet(packet: &'a Sysex7Packet) -> Self {
+        Self(packet.bytes())
+    }
+
     /// The payload's bytes, none of them 128 or more.
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
