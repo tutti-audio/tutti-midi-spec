@@ -226,6 +226,16 @@ impl StreamTextAssembler {
         name.ok()
     }
 
+    /// Drops every open text, counted once each, and forgets what remained to skip: the next
+    /// packet starts afresh. Never allocates.
+    pub fn reset(&mut self) {
+        self.endpoint_name.reset();
+        self.instance_id.reset();
+        for lane in &mut self.block_names {
+            lane.reset();
+        }
+    }
+
     /// Messages lost since this assembler was made, each counted once, when it
     /// is lost, however it broke (see [the rules every assembler
     /// follows](crate#assemblers)): interrupted by another message's packet,
@@ -272,6 +282,17 @@ impl<const N: usize> Collector<N> {
             run: Run::Idle,
             dropped: Losses::ZERO,
         }
+    }
+
+    /// The open message is lost, counted; nothing of it is skipped.
+    fn reset(&mut self) {
+        if self.run != Run::Idle {
+            if self.run == Run::Open {
+                self.dropped += Losses::lost(1);
+            }
+            self.run = Run::Idle;
+        }
+        self.len = 0;
     }
 
     /// A message is dropped whole and counted: with its `End` in hand

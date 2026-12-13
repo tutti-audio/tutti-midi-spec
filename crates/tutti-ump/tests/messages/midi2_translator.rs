@@ -908,12 +908,13 @@ fn flush_sends_a_lone_cc_6_once() {
             cc(ControllerNumber::DATA_ENTRY, 12),
         ],
     );
-    let mut sent = Vec::new();
-    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    let mut flushed: Vec<Ump> = Vec::new();
+    t.flush(&mut flushed);
+    let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
     assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
-    let mut again = 0;
-    t.flush(|_| again += 1);
-    assert_eq!(again, 0);
+    let mut again: Vec<Ump> = Vec::new();
+    t.flush(&mut again);
+    assert!(again.is_empty());
 }
 
 /// **`flush` sends a CC 38 that had no CC 6, at MSB 0**, and names the
@@ -932,8 +933,9 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
     ] {
         let _ = t.push(ump);
     }
-    let mut sent = Vec::new();
-    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    let mut flushed: Vec<Ump> = Vec::new();
+    t.flush(&mut flushed);
+    let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
     let Message::Midi2(_, Voice2::Assignable { controller, .. }) = sent[0] else {
         panic!("an Assignable Controller, got {:?}", sent[0]);
     };
@@ -1135,9 +1137,9 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
     let mut t = Midi2Translator::new();
     feed(&mut t);
     t.reset();
-    let mut sent = 0;
-    t.flush(|_| sent += 1);
-    assert_eq!(sent, 0, "reset drops the waiting CC 6");
+    let mut sent: Vec<Ump> = Vec::new();
+    t.flush(&mut sent);
+    assert_eq!(sent.len(), 0, "reset drops the waiting CC 6");
     // The Bank Select is forgotten too: the Program Change carries no bank.
     let program: Ump = Message::midi1(other, Voice1::ProgramChange(U7::new(3).unwrap())).into();
     assert_eq!(
@@ -1153,8 +1155,9 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
 
     let mut t = Midi2Translator::new();
     feed(&mut t);
-    let mut sent = Vec::new();
-    t.flush(|ump| sent.push(ump.decode().unwrap()));
+    let mut flushed: Vec<Ump> = Vec::new();
+    t.flush(&mut flushed);
+    let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
     assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
 }
 
@@ -1288,7 +1291,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         Ok(Message::Midi2(_, Voice2::ControlChange { .. }))
     ));
     assert_eq!(t.dropped(), Losses::lost(3));
-    let mut waiting = 0;
-    t.flush(|_| waiting += 1);
-    assert_eq!(waiting, 0);
+    let mut waiting: Vec<Ump> = Vec::new();
+    t.flush(&mut waiting);
+    assert!(waiting.is_empty());
 }

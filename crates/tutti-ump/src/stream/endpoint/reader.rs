@@ -212,6 +212,19 @@ impl EndpointReader {
         declared
     }
 
+    /// Forgets everything read, as when the peer is another: the open texts are lost, counted
+    /// ([`dropped`](Self::dropped) is not zeroed).
+    pub fn reset(&mut self) {
+        self.text.reset();
+        self.info = None;
+        self.identity = None;
+        self.name = None;
+        self.instance_id = None;
+        self.configuration = None;
+        self.blocks = [None; BLOCKS];
+        self.names = [None; BLOCKS];
+    }
+
     /// Notifications lost since this reader was made, each counted once: the texts the
     /// assembler lost, and what this reader refused (see the type's documentation).
     #[must_use]

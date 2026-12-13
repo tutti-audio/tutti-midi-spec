@@ -54,19 +54,19 @@ fn the_midi_2_translator_allocates_nothing() {
         cc(ControllerNumber::DATA_ENTRY, 9),
     ];
     let mut translated = 0;
-    let mut flushed = 0;
+    let mut flushed = Count(0);
     assert_no_alloc(|| {
         for ump in input {
             translated += usize::from(translator.push(ump).is_some());
         }
-        translator.flush(|_| flushed += 1);
+        translator.flush(&mut flushed);
         translator.reset_group(MidiGroup::MIN);
         translator.reset();
     });
     // The Registered Controller, the Program Change, the Note On, the CC 7, the MIDI 2.0
     // Note On and the Reset All Controllers.
     assert_eq!(translated, 6);
-    assert_eq!(flushed, 1);
+    assert_eq!(flushed.0, 1);
 }
 
 /// M2-104 D.2: a controller is the four Control Changes of D.2.3, a Program Change with a bank
@@ -124,4 +124,13 @@ fn to_midi1_allocates_nothing() {
     });
     // 4 + 4 + 3 + 0 + 0 + 1 messages; eleven of three bytes and a two-byte Program Change.
     assert_eq!((messages, bytes), (12, 35));
+}
+
+/// An `Extend` that counts and keeps nothing, so a flush into it allocates nothing.
+struct Count(usize);
+
+impl Extend<tutti_ump::Ump> for Count {
+    fn extend<I: IntoIterator<Item = tutti_ump::Ump>>(&mut self, packets: I) {
+        self.0 += packets.into_iter().count();
+    }
 }

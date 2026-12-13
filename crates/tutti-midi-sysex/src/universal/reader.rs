@@ -29,15 +29,14 @@ const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// An instrument's edge for Universal System Exclusive: one Group's UMPs in,
 /// the messages addressed to the instrument out. It has the shape of ump's assemblers:
 /// [`push`](Self::push) takes one UMP, [`dropped`](Self::dropped) counts the messages lost,
-/// [`lost_tail`](Self::lost_tail) and [`reset`](Self::reset) end the open ones.
+/// [`reset`](Self::reset) ends the open ones.
 ///
 /// It owns its reassembly buffer, sized once, and allocates nothing after
 /// [`new`](Self::new). A message longer than it reads is dropped whole and
 /// counted ([`dropped`](Self::dropped)), as `Sysex7Assembler` does.
 ///
-/// Unlike the assembler it has no `begin_block`: what [`push`](Self::push) returns is a
-/// [`Heard`] that holds its values and borrows nothing from the buffer, so each UMP is its
-/// own block and the reader starts it itself.
+/// What [`push`](Self::push) returns is a [`Heard`] that holds its values and borrows nothing
+/// from the buffer.
 #[derive(Debug)]
 pub struct UniversalReader {
     group: MidiGroup,
@@ -57,7 +56,7 @@ impl UniversalReader {
         Self {
             group,
             device,
-            assembler: Sysex7Assembler::boxed(MAX_MESSAGE, 1, 1).expect("one lane"),
+            assembler: Sysex7Assembler::boxed(MAX_MESSAGE, 1).expect("one lane"),
             undelivered: Losses::ZERO,
         }
     }
@@ -79,11 +78,9 @@ impl UniversalReader {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
         }
-        self.assembler.begin_block();
-        let Step::Complete(done) = self.assembler.push(ump) else {
+        let Step::Complete(message) = self.assembler.push(ump) else {
             return None;
         };
-        let message = self.assembler.message(done);
         let (recipient, message) = match read(message) {
             UniversalRead::Universal(Addressed {
                 destination,
@@ -154,13 +151,8 @@ impl UniversalReader {
         self.assembler.dropped() + self.undelivered
     }
 
-    /// An upstream queue dropped UMPs after the ones just pushed: the open message is dropped,
-    /// counted, so a later UMP is not spliced onto it (`Sysex7Assembler::lost_tail`).
-    pub fn lost_tail(&mut self) {
-        self.assembler.lost_tail();
-    }
-
-    /// The consumer was reset: the open message is dropped, counted
+    /// The consumer was reset, or an upstream queue dropped UMPs after the ones just pushed: the
+    /// open message is dropped, counted, so a later UMP is not spliced onto it
     /// (`Sysex7Assembler::reset`).
     pub fn reset(&mut self) {
         self.assembler.reset();

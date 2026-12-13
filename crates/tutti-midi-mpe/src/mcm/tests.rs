@@ -29,7 +29,7 @@ fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, McmError> {
         .iter()
         .filter_map(|&bytes| translator.push(midi1(bytes)))
         .collect();
-    translator.flush(|ump| translated.push(ump));
+    translator.flush(&mut translated);
     assert_eq!(translated.len(), 1, "the run is one Registered Controller");
     Mcm::try_from(&translated[0])
 }

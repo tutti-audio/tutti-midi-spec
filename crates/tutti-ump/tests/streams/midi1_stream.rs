@@ -52,7 +52,7 @@ fn every_three_byte_stream_is_survived() {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
                     let mut parser = Midi1Parser::new(MidiGroup::MIN);
-                    messages += parser.feed_all(&[a, b, c]).count() as u64;
+                    messages += parser.push_all(&[a, b, c]).count() as u64;
                 }
             }
         }
@@ -74,7 +74,7 @@ fn seeded_random_bytes_are_survived() {
             *slot = shaped_byte(&mut rng);
         }
         assert_no_alloc(|| {
-            messages += parser.feed_all(&block).count() as u64;
+            messages += parser.push_all(&block).count() as u64;
             parser.end_of_message();
             messages += block
                 .windows(3)
@@ -103,8 +103,8 @@ fn shaped_byte(rng: &mut Rng) -> u8 {
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
         let mut parser = Midi1Parser::new(MidiGroup::MIN);
-        assert_eq!(parser.feed_all(&[0xF7, 1, 2]).count(), 0);
-        assert_eq!(parser.feed_all(&[0x90, 60]).count(), 0);
+        assert_eq!(parser.push_all(&[0xF7, 1, 2]).count(), 0);
+        assert_eq!(parser.push_all(&[0x90, 60]).count(), 0);
         assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
         assert!(parse_exact(MidiGroup::MIN, &[0x90, 60]).is_none());
     });
@@ -117,18 +117,18 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
     let mut parser = Midi1Parser::new(MidiGroup::MIN);
     let mut packets = 0u32;
     assert_no_alloc(|| {
-        assert_eq!(parser.feed(0xF0), None);
+        assert_eq!(parser.push(0xF0), None);
         for i in 0..(1 << 20) {
-            if let Some(Message::Sysex7(_, packet)) = parser.feed((i % 128) as u8) {
+            if let Some(Message::Sysex7(_, packet)) = parser.push((i % 128) as u8) {
                 assert_ne!(packet.status(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
                 packets += 1;
             }
         }
-        let note = parser.feed_all(&[0x90, 60, 100]).next();
+        let note = parser.push_all(&[0x90, 60, 100]).next();
         assert!(matches!(note, Some(Message::Midi1(..))));
         let mut after = None;
-        for message in parser.feed_all(&[0xF0, 1, 0xF7]) {
+        for message in parser.push_all(&[0xF0, 1, 0xF7]) {
             assert!(after.replace(message).is_none());
         }
         assert!(matches!(
@@ -291,7 +291,7 @@ fn generated_streams_read_back_to_their_messages() {
             .filter(|m| matches!(m, Message::Sysex7(..)))
             .count() as u32;
 
-        let got: Vec<Message> = Midi1Parser::new(MidiGroup::MIN).feed_all(&bytes).collect();
+        let got: Vec<Message> = Midi1Parser::new(MidiGroup::MIN).push_all(&bytes).collect();
         assert_eq!(got, want, "{bytes:02X?}");
 
         // The same stream cut into pieces reads the same.
@@ -300,7 +300,7 @@ fn generated_streams_read_back_to_their_messages() {
         let mut rest = &bytes[..];
         while !rest.is_empty() {
             let (head, tail) = rest.split_at(1 + rng.below(rest.len() as u64) as usize);
-            pieces.extend(parser.feed_all(head));
+            pieces.extend(parser.push_all(head));
             rest = tail;
         }
         assert_eq!(pieces, want, "{bytes:02X?}");

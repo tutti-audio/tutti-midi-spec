@@ -22,6 +22,6 @@ pub use packet::{
 };
 pub use sysex7::{
     Sysex7Assembler, Sysex7Error, Sysex7Message, Sysex7Packets, Sysex7Part, Sysex7Payload,
-    Sysex7Ref, first_non_seven_bit,
+    first_non_seven_bit,
 };
 pub use sysex8::{Sysex8Assembler, Sysex8Message, Sysex8Packets};

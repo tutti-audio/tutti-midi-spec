@@ -2,7 +2,7 @@ use super::*;
 use crate::{ControlValue, Rpn, Ump, Voice2};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
-    Midi1Parser::new(MidiGroup::MIN).feed_all(bytes).collect()
+    Midi1Parser::new(MidiGroup::MIN).push_all(bytes).collect()
 }
 
 fn on(ch: u8, note: u8, vel: u8) -> Message {
@@ -234,7 +234,7 @@ fn the_group_is_the_parsers() {
     wire.extend([0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF]);
     wire.extend([0xF0, 1, 0xF7]);
     wire.extend((0xF0..=0xF0).chain(1..=13).chain([0xF7]));
-    let messages: Vec<Message> = Midi1Parser::new(g).feed_all(&wire).collect();
+    let messages: Vec<Message> = Midi1Parser::new(g).push_all(&wire).collect();
     let groups: Vec<MidiGroup> = messages
         .iter()
         .map(|m| match *m {
@@ -309,9 +309,9 @@ fn real_time_inside_sysex_does_not_cut_it() {
 #[test]
 fn a_sysex_carries_across_calls_and_two_share_a_call() {
     let mut p = Midi1Parser::new(MidiGroup::MIN);
-    let mut out: Vec<Message> = p.feed_all(&[0xF0, 1, 2, 3, 4, 5, 6, 7]).collect();
-    out.extend(p.feed_all(&[8, 0xF7, 0x90, 60]));
-    out.extend(p.feed_all(&[100]));
+    let mut out: Vec<Message> = p.push_all(&[0xF0, 1, 2, 3, 4, 5, 6, 7]).collect();
+    out.extend(p.push_all(&[8, 0xF7, 0x90, 60]));
+    out.extend(p.push_all(&[100]));
     assert_eq!(
         out,
         [
@@ -322,9 +322,9 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
     );
     // A real-time byte that is a call of its own does not end the run.
     let mut p = Midi1Parser::new(MidiGroup::MIN);
-    let mut out: Vec<Message> = p.feed_all(&[0xF0, 1]).collect();
-    out.extend(p.feed_all(&[0xFA]));
-    out.extend(p.feed_all(&[2, 0xF7]));
+    let mut out: Vec<Message> = p.push_all(&[0xF0, 1]).collect();
+    out.extend(p.push_all(&[0xFA]));
+    out.extend(p.push_all(&[2, 0xF7]));
     assert_eq!(out, [system(System::Start), sysex(Form::Complete, &[1, 2])]);
     assert_eq!(
         parse(&[0xF0, 1, 2, 0xF7, 0xF0, 3, 4, 0xF7]),
@@ -343,15 +343,15 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
 #[test]
 fn end_of_message_keeps_a_sysex_open() {
     let mut p = Midi1Parser::new(MidiGroup::MIN);
-    let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 0xF0, 1]).collect();
+    let mut out: Vec<Message> = p.push_all(&[0x90, 60, 0xF0, 1]).collect();
     p.end_of_message();
-    out.extend(p.feed_all(&[2, 0xF7, 61, 90]));
+    out.extend(p.push_all(&[2, 0xF7, 61, 90]));
     assert_eq!(out, [sysex(Form::Complete, &[1, 2])]);
 
     let mut p = Midi1Parser::new(MidiGroup::MIN);
-    let mut out: Vec<Message> = p.feed_all(&[0x90, 60, 100]).collect();
+    let mut out: Vec<Message> = p.push_all(&[0x90, 60, 100]).collect();
     p.end_of_message();
-    out.extend(p.feed_all(&[61, 90]));
+    out.extend(p.push_all(&[61, 90]));
     assert_eq!(
         out,
         [on(0, 60, 100)],
@@ -472,7 +472,7 @@ fn message_refuses_what_is_not_one() {
 fn bytes_round_trip_through_the_parser_for_every_value() {
     fn check(parser: &mut Midi1Parser, message: Message, bytes: Midi1Bytes) {
         assert_eq!(
-            parser.feed_all(bytes.as_slice()).collect::<Vec<_>>(),
+            parser.push_all(bytes.as_slice()).collect::<Vec<_>>(),
             [message],
             "{bytes:?}"
         );

@@ -204,14 +204,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
     /// An upstream queue dropped packets after the ones just pushed, or the
     /// consumer was reset: drop every open message, counted once each and
     /// skipped up to its End, so a later packet is not spliced onto one.
-    pub fn lost_tail(&mut self) {
-        self.pool.lost_tail();
+    pub fn reset(&mut self) {
+        self.pool.reset();
     }
 
     /// Messages lost since this assembler was made, each counted once, when it
     /// is lost, however it broke (see [the rules every assembler
     /// follows](crate#assemblers)): longer than `N` bytes, with no free lane,
-    /// interrupted before their End, open at a [`lost_tail`](Self::lost_tail),
+    /// interrupted before their End, open at a [`reset`](Self::reset),
     /// or missing their Start. A message refused for its content is in
     /// [`invalid`](Self::invalid) and never here.
     #[must_use]

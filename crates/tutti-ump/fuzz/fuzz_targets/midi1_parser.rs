@@ -9,7 +9,7 @@ use tutti_ump::{MidiGroup, Ump};
 fuzz_target!(|input: (u8, &[u8])| {
     let (group, bytes) = input;
     let mut parser = Midi1Parser::new(MidiGroup::masked(group));
-    for message in parser.feed_all(bytes) {
+    for message in parser.push_all(bytes) {
         assert_eq!(Ump::from(message).decode(), Ok(message));
     }
     parser.end_of_message();

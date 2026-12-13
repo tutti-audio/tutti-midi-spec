@@ -185,9 +185,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         self.lane_len
     }
 
-    /// The buffer's length before the lanes.
-    pub(crate) const fn base(&self) -> usize {
-        self.base
+    /// How many lanes the pool has.
+    pub(crate) const fn lanes(&self) -> usize {
+        self.lanes
     }
 
     /// The whole buffer.
@@ -285,7 +285,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
 
     /// Every message being collected is lost: an upstream queue dropped what
     /// followed the packets just pushed, or the consumer was reset.
-    pub(crate) fn lost_tail(&mut self) {
+    pub(crate) fn reset(&mut self) {
         for i in 0..MAX_LANES {
             self.lose(i);
         }

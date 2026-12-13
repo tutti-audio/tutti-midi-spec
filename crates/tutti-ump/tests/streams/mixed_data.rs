@@ -493,15 +493,15 @@ fn a_set_with_no_free_lane_is_dropped_and_counted() {
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
-/// A set open at `lost_tail` or `reset` is dropped, counted.
+/// A set open at `reset` or `reset` is dropped, counted.
 #[test]
-fn lost_tail_and_reset_drop_open_sets() {
+fn reset_drops_open_sets() {
     let mut a = assembler(2);
     feed(&mut a, [header(G0, 0, 32, 2, 1), header(G0, 1, 32, 2, 1)]);
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
     feed(&mut a, [header(G0, 0, 32, 2, 1)]);
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(3));
 }
 
@@ -634,11 +634,11 @@ mod counted_once {
     }
 
     #[test]
-    fn a_set_ended_by_lost_tail_counts_once_and_its_rest_is_skipped() {
+    fn a_set_ended_by_reset_counts_once_and_its_rest_is_skipped() {
         let all = umps(&data(42));
         let mut a = assembler(1);
         assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
-        a.lost_tail();
+        a.reset();
         assert!(feed(&mut a, all[3..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_set_is_whole(&mut a);
@@ -649,7 +649,7 @@ mod counted_once {
         let all = umps(&data(42));
         let mut a = assembler(1);
         assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
-        a.lost_tail();
+        a.reset();
         let other = [header(G0, 1, 32, 1, 1), payload(G0, 1, &[5; 14])];
         assert_eq!(feed(&mut a, other), [(0, 1, ID, vec![5; 14])]);
         assert_eq!(a.dropped(), Losses::lost(1));

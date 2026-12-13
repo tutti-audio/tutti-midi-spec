@@ -322,13 +322,13 @@ fn orphans_are_counted_and_other_umps_pass() {
 fn a_gap_or_reset_drops_the_open_message() {
     let mut a = assembler(1);
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(1));
     // Its End arrives after the loss: skipped, not counted again.
     assert_eq!(text(&mut a, packet(G0, LYRICS, Form::End, b"mn")), None);
     assert_eq!(a.dropped(), Losses::lost(1));
     a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
 }
 
@@ -394,11 +394,11 @@ mod counted_once {
     }
 
     #[test]
-    fn a_message_ended_by_lost_tail_counts_once_and_its_tail_is_skipped() {
+    fn a_message_ended_by_reset_counts_once_and_its_tail_is_skipped() {
         let all = umps();
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
-        a.lost_tail();
+        a.reset();
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
@@ -421,7 +421,7 @@ mod counted_once {
     }
 
     /// A message refused as invalid is counted in `invalid` alone: its tail is
-    /// skipped, and neither `lost_tail` nor the tail adds to `dropped`.
+    /// skipped, and neither `reset` nor the tail adds to `dropped`.
     #[test]
     fn an_invalid_message_is_never_also_counted_as_dropped() {
         let all = umps();
@@ -429,7 +429,7 @@ mod counted_once {
         let copyright = FlexTextKind::Copyright;
         assert!(feed(&mut a, [packet(G0, copyright, Form::Start, b"ab")]).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
-        a.lost_tail();
+        a.reset();
         assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         then_the_next_message_is_whole(&mut a, 0);

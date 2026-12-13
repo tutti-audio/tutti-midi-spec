@@ -308,7 +308,7 @@ pub struct Midi1Parser {
 /// top bit set.
 ///
 /// Stateless, so a free function: [`Midi1Parser`] is the stream reader, and a
-/// padded field fed to its [`feed`](Midi1Parser::feed) would be read as
+/// padded field fed to its [`push`](Midi1Parser::push) would be read as
 /// running status data.
 ///
 /// ```
@@ -357,9 +357,14 @@ impl Midi1Parser {
         }
     }
 
+    /// Forgets the message being read, a SysEx in flight included.
+    pub fn reset(&mut self) {
+        self.state = State::Idle;
+    }
+
     /// Reads one byte; the message it completes, if any.
     #[must_use]
-    pub fn feed(&mut self, byte: u8) -> Option<Message> {
+    pub fn push(&mut self, byte: u8) -> Option<Message> {
         match byte {
             0x00..=0x7F => self.data(byte),
             0xF8..=0xFF => self.real_time(byte),
@@ -372,8 +377,8 @@ impl Midi1Parser {
     }
 
     /// The messages in `bytes`, in order.
-    pub fn feed_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
-        bytes.iter().filter_map(|&b| self.feed(b))
+    pub fn push_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
+        bytes.iter().filter_map(|&b| self.push(b))
     }
 
     fn real_time(&self, byte: u8) -> Option<Message> {

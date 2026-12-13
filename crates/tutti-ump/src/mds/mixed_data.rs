@@ -267,7 +267,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     /// lost, however it broke (see [the rules every assembler
     /// follows](crate#assemblers)): over capacity, out of order, cut short or
     /// over long in a chunk, ended unverified, open at a
-    /// [`lost_tail`](Self::lost_tail), missing its first chunk, or found no
+    /// [`reset`](Self::reset), missing its first chunk, or found no
     /// lane.
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -277,8 +277,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     /// An upstream queue dropped UMPs after the ones just pushed, or the
     /// consumer was reset: drop every open set, counted once each; the rest of
     /// each is skipped uncounted.
-    pub fn lost_tail(&mut self) {
-        self.pool.lost_tail();
+    pub fn reset(&mut self) {
+        self.pool.reset();
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.

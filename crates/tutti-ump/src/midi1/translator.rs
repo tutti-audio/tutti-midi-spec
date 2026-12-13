@@ -334,12 +334,12 @@ impl Midi2Translator {
 
     /// Sends every run still waiting for a trigger, as its CC 6 or CC 38 would
     /// have (a CC 6 with no CC 38 is sent at LSB 0, a CC 38 with no CC 6 at MSB 0),
-    /// calling `out` with each packet. Nothing else changes: the selections stay.
-    pub fn flush(&mut self, mut out: impl FnMut(Ump)) {
+    /// adding each packet to `out`. Nothing else changes: the selections stay.
+    pub fn flush(&mut self, out: &mut impl Extend<Ump>) {
         for (group, row) in MidiGroup::all().zip(&mut self.channels) {
             for (channel, state) in MidiChannel::all().zip(row) {
                 if let Some(voice) = state.flush() {
-                    out(Message::Midi2(Address { group, channel }, voice).into());
+                    out.extend([Message::Midi2(Address { group, channel }, voice).into()]);
                 }
             }
         }

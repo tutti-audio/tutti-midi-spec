@@ -25,12 +25,9 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
         if w[3] & 1 == 1 {
             w[0] = 0x3000_0000 | (w[0] & 0x0FFF_FFFF);
         }
-        if w[3] & 2 == 2 {
-            assembler.begin_block();
-        }
         match assembler.push(Ump(w)) {
             Step::Complete(done) => {
-                let message: &[u8] = assembler.message(done).into();
+                let message: &[u8] = done.into();
                 assert!(message.len() >= 2 && message.len() <= max_message);
                 assert_eq!((message[0], message[message.len() - 1]), (0xF0, 0xF7));
             }
@@ -41,8 +38,8 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
         assert!(now >= dropped && now - dropped <= 2);
         dropped = now;
         if w[3] & 4 == 4 {
-            assembler.lost_tail();
-            // `lost_tail` counts every open message at once: a new baseline.
+            assembler.reset();
+            // `reset` counts every open message at once: a new baseline.
             dropped = assembler.dropped().total();
         }
     }

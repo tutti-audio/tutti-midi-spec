@@ -230,7 +230,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     /// is lost, however it broke (see [the rules every assembler
     /// follows](crate#assemblers)): over capacity, interrupted by a new `Start`
     /// or `Complete` on their stream, aborted (section 7.8.1), missing their
-    /// `Start`, open at a [`lost_tail`](Self::lost_tail), or found no lane.
+    /// `Start`, open at a [`reset`](Self::reset), or found no lane.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()
@@ -239,8 +239,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex8Assembler<B> {
     /// An upstream queue dropped UMPs after the ones just pushed, or the
     /// consumer was reset: drop every open message, counted once each; the
     /// rest of each is skipped uncounted.
-    pub fn lost_tail(&mut self) {
-        self.pool.lost_tail();
+    pub fn reset(&mut self) {
+        self.pool.reset();
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.

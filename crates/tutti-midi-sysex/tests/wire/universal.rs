@@ -858,18 +858,18 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
     assert_eq!(r.dropped(), Losses::lost(3));
 }
 
-/// **`lost_tail` drops the open message, counted once**, as the assembler's does (M2-104 7.7:
+/// **`reset` between blocks drops the open message, counted once**, as the assembler's does (M2-104 7.7:
 /// a gap upstream must not splice a later block's packets onto it): the packets after the gap
 /// start nothing and the next whole message is read.
 ///
 /// Spec: m2-104/7.7#3
 #[test]
-fn a_lost_tail_drops_the_open_message_and_the_next_one_is_read() {
+fn a_reset_between_blocks_drops_the_open_message_and_the_next_one_is_read() {
     let umps = packets(0, &REPLY);
     let (first, rest) = umps.split_first().unwrap();
     let mut r = reader(0);
     assert!(r.push(*first).is_none());
-    r.lost_tail();
+    r.reset();
     assert_eq!(r.dropped(), Losses::lost(1));
     assert!(feed(&mut r, rest.iter().copied()).is_empty());
     assert_eq!(

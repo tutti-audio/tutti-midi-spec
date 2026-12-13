@@ -156,11 +156,10 @@ fn the_assembler_gives_back_the_message() {
         let group = MidiGroup::new(3).unwrap();
 
         let mut asm = Sysex7Assembler::new(vec![0u8; 128], 64, 1).unwrap();
-        asm.begin_block();
         let mut out = None;
         for ump in message.packets(group) {
-            if let Step::Complete(r) = asm.push(ump) {
-                assert!(out.replace(asm.message(r).bytes().to_vec()).is_none());
+            if let Step::Complete(done) = asm.push(ump) {
+                assert!(out.replace(done.bytes().to_vec()).is_none());
             }
         }
         assert_eq!(out.as_deref(), Some(framed.as_slice()), "length {len}");

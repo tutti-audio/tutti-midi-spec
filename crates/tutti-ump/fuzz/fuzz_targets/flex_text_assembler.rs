@@ -32,8 +32,8 @@ fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
         assert!(now_dropped >= dropped && now_dropped - dropped <= 2 && now_invalid >= invalid);
         (dropped, invalid) = (now_dropped, now_invalid);
         if w[3] & 4 == 4 {
-            assembler.lost_tail();
-            // `lost_tail` counts every open message at once: a new baseline.
+            assembler.reset();
+            // `reset` counts every open message at once: a new baseline.
             dropped = assembler.dropped().total();
         }
     }

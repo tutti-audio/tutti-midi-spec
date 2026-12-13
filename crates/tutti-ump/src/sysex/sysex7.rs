@@ -24,10 +24,6 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-/// The most bytes one SysEx7 packet adds to a buffer: six payload bytes and
-/// both delimiters (a `Complete`).
-const BYTES_PER_PACKET: usize = 8;
-
 /// A complete MIDI 1.0 System Exclusive message, checked once: it starts with
 /// `0xF0`, ends with `0xF7`, and every byte between is 7-bit.
 ///
@@ -349,24 +345,6 @@ impl<'a> From<Sysex7Message<'a>> for &'a [u8] {
     }
 }
 
-/// Where one complete message lies in its [`Sysex7Assembler`]'s buffer.
-///
-/// Valid until the assembler's next [`begin_block`](Sysex7Assembler::begin_block),
-/// and only for the assembler that returned it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Sysex7Ref {
-    start: usize,
-    len: usize,
-}
-
-impl Sysex7Ref {
-    /// The message's byte range in [`Sysex7Assembler::bytes`].
-    #[must_use]
-    pub const fn range(self) -> core::ops::Range<usize> {
-        self.start..self.start + self.len
-    }
-}
-
 /// A multi-packet message in lane `lane`: its bytes so far, `0xF0` first, are
 /// the first `len` bytes of the lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -382,11 +360,9 @@ struct Open {
 /// A consumer that wants whole bytes (a host that hands a message on by one
 /// pointer; MIDI-CI, which parses a message) feeds each
 /// UMP of its stream to [`push`](Self::push), **not only the SysEx7 packets**,
-/// and reads a completed message back as a [`Sysex7Message`]. The assembler
+/// and reads a completed message as the [`Sysex7Message`] it returns. The assembler
 /// allocates nothing: it owns the buffer `B` (a `Vec<u8>` or boxed slice sized
-/// by a caller that may allocate, an array) and uses its length as its room, so a
-/// pointer into [`bytes`](Self::bytes) is stable until the next
-/// [`begin_block`](Self::begin_block). Size it with
+/// by a caller that may allocate, an array) and uses its length as its room. Size it with
 /// `Sysex7Assembler::room_for`.
 ///
 /// # The rule (M2-104 §7.7.1)
@@ -403,10 +379,10 @@ struct Open {
 /// Mixed Data Set UMP. A Utility or UMP Stream message has no Group and ends
 /// nothing; neither does a reserved type, which names no Group here.
 ///
-/// # Block contract
+/// # The message borrows the assembler
 ///
-/// A [`Sysex7Ref`] is valid until the next [`begin_block`](Self::begin_block);
-/// read it before then.
+/// The [`Sysex7Message`] [`push`](Self::push) returns lies in the assembler's buffer and
+/// borrows it until the next call: read it, or copy it, before pushing again.
 ///
 /// # Policy
 ///
@@ -422,7 +398,7 @@ struct Open {
 ///   dump longer than one block's packets arrives whole.
 /// - **A gap upstream drops every open message, counted once each.** A queue between the
 ///   source and this assembler that overflows truncates its block's tail; its
-///   owner calls [`lost_tail`](Self::lost_tail) after pushing the kept
+///   owner calls [`reset`](Self::reset) after pushing the kept
 ///   packets, so the packets of the next block are never spliced onto a run
 ///   that lost some in between.
 /// - **Over capacity, the whole message is dropped and counted**, never
@@ -437,53 +413,50 @@ struct Open {
 ///
 /// # Memory
 ///
-/// The buffer is the block's completed messages followed by `lanes` slots of
-/// `max_message` bytes. A completed message is copied out of its slot, so a
-/// pointer handed on is stable for the block while the slot is free for the
-/// Group's next message. The messages completed in a block are those open when
-/// it began (at most `max_message` bytes each, and each lane's message ends
-/// at most once) plus those its packets make (at most eight bytes a packet),
-/// so a buffer of `Sysex7Assembler::room_for(max_message, packets_per_block,
-/// lanes)` never runs out for a block of up to that many packets.
+/// The buffer is `lanes` slots of `max_message` bytes: a message completes in its slot,
+/// which the Group's next message reuses only after the borrow ends. A one-packet message
+/// is built in a small array of the assembler's own.
 #[derive(Debug)]
 pub struct Sysex7Assembler<B> {
     /// The completed messages of this block in the buffer before the lanes,
     /// one run slot per Group.
     pool: LanePool<B, Slot<Open>>,
-    /// Completed messages of this block: `buf[..len]`, within `buf[..pool.base()]`.
-    len: usize,
+    /// A one-packet message, `0xF0`, up to six bytes and `0xF7`.
+    single: [u8; 8],
+}
+
+/// Where a completed message lies.
+#[derive(Clone, Copy)]
+enum Done {
+    /// In the buffer, from `start`.
+    Lane { start: usize, len: usize },
+    /// In the assembler's own array.
+    Single { len: usize },
 }
 
 impl Sysex7Assembler<()> {
     /// The buffer length that holds `lanes` open messages of `max_message`
-    /// bytes (delimiters included) and, besides them, the completed messages of
-    /// a block of `packets_per_block` packets: `max_message` for each message
-    /// open when the block began, and eight bytes a packet.
+    /// bytes (delimiters included).
     ///
     /// It is on `Sysex7Assembler<()>` so that a caller sizing a buffer names no
-    /// buffer type: `Sysex7Assembler::room_for(max, packets, lanes)`.
+    /// buffer type: `Sysex7Assembler::room_for(max, lanes)`.
     #[must_use]
-    pub const fn room_for(max_message: usize, packets_per_block: usize, lanes: usize) -> usize {
-        (2 * lanes) * max_message + packets_per_block * BYTES_PER_PACKET
+    pub const fn room_for(max_message: usize, lanes: usize) -> usize {
+        max_message * lanes
     }
 }
 
 impl Sysex7Assembler<Box<[u8]>> {
     /// An assembler over a boxed buffer of [`room_for`](Sysex7Assembler::room_for)
-    /// bytes, for messages of up to `max_message` bytes and blocks of up to
-    /// `packets_per_block` packets, with up to `lanes` open at once. It
+    /// bytes, for messages of up to `max_message` bytes, with up to `lanes` open at once. It
     /// allocates the buffer once, so a real-time caller builds it before it starts.
     ///
     /// # Errors
     ///
     /// [`LaneCountError::TooMany`] for more than sixteen lanes (checked before
     /// the buffer is allocated).
-    pub fn boxed(
-        max_message: usize,
-        packets_per_block: usize,
-        lanes: usize,
-    ) -> Result<Self, LaneCountError> {
-        let room = Sysex7Assembler::room_for(max_message, packets_per_block, lanes);
+    pub fn boxed(max_message: usize, lanes: usize) -> Result<Self, LaneCountError> {
+        let room = Sysex7Assembler::room_for(max_message, lanes);
         Self::new(alloc::vec![0; room].into_boxed_slice(), max_message, lanes)
     }
 }
@@ -492,8 +465,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_message` bytes,
     /// delimiters included, with up to `lanes` of them open at once (at most
     /// sixteen, one per Group). Its room is `buf`'s length: `lanes` slots of
-    /// `max_message` bytes come off its end, and the rest holds completed
-    /// messages. With no lanes it drops (and counts) every message.
+    /// `max_message` bytes. With no lanes it drops (and counts) every message.
     ///
     /// # Errors
     ///
@@ -502,7 +474,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     pub fn new(buf: B, max_message: usize, lanes: usize) -> Result<Self, LaneCountError> {
         Ok(Self {
             pool: LanePool::new(buf, max_message, lanes, |s: &Slot<Open>| s.lost(|_| ()))?,
-            len: 0,
+            single: [0; 8],
         })
     }
 
@@ -512,13 +484,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         self.pool.lane_len()
     }
 
-    /// Start a block: forget the last block's completed messages, keeping the
-    /// open ones. Call it before pushing a block's packets, after the consumer
-    /// has stopped reading the last block's. Never allocates.
-    pub fn begin_block(&mut self) {
-        self.len = 0;
-    }
-
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     ///
     /// A SysEx7 packet extends or completes its Group's message. Any other UMP
@@ -526,7 +491,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     /// its Group's open message unless it is a System Real Time message (see
     /// the type's rule). A malformed SysEx7 packet (a length past six, a data
     /// byte of 128 or more) is [`Step::Held`] and has no effect.
-    pub fn push(&mut self, ump: Ump) -> Step<Sysex7Ref> {
+    ///
+    /// # Panics
+    ///
+    /// Never: a message it completes is `0xF0`, 7-bit bytes, `0xF7`.
+    pub fn push(&mut self, ump: Ump) -> Step<Sysex7Message<'_>> {
+        let bytes = match self.take(ump) {
+            Step::Unrelated => return Step::Unrelated,
+            Step::Held => return Step::Held,
+            Step::Complete(Done::Lane { start, len }) => &self.pool.buf()[start..start + len],
+            Step::Complete(Done::Single { len }) => &self.single[..len],
+        };
+        Step::Complete(
+            Sysex7Message::try_from(bytes).expect("a completed message is F0, 7-bit bytes, F7"),
+        )
+    }
+
+    /// Takes in `ump`: where the message it completes lies, if it does.
+    fn take(&mut self, ump: Ump) -> Step<Done> {
         let (group, packet) = match ump.decode() {
             Ok(Message::Sysex7(group, packet)) => (group, packet),
             Ok(_) => return self.other(ump),
@@ -570,46 +552,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
         }
     }
 
-    /// An upstream queue dropped packets after the ones just pushed (it
-    /// overflowed): drop every open message, counted, so packets of a later
-    /// block are not spliced onto one. Call it after pushing a block's kept
-    /// packets. Never allocates.
-    pub fn lost_tail(&mut self) {
-        self.pool.lost_tail();
-    }
-
-    /// The consumer was reset: drop the open messages (counted, like any
-    /// message that never reaches it) and the block's completed ones. Never
-    /// allocates.
+    /// The stream has a gap, or its consumer was reset: drop every open message, counted
+    /// (like any message that never reaches the consumer), so packets that follow are never
+    /// spliced onto one. An upstream queue that overflowed calls it after pushing the packets
+    /// it kept. Never allocates.
     pub fn reset(&mut self) {
-        self.lost_tail();
-        self.len = 0;
-    }
-
-    /// The bytes every [`Sysex7Ref`] of this block indexes. Its address is
-    /// stable until the next [`begin_block`](Self::begin_block).
-    #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        &self.pool.buf()[..self.len]
-    }
-
-    /// A completed message.
-    ///
-    /// # Panics
-    ///
-    /// If `message` is not one this assembler returned this block.
-    #[must_use]
-    pub fn message(&self, message: Sysex7Ref) -> Sysex7Message<'_> {
-        Sysex7Message::try_from(&self.bytes()[message.range()])
-            .expect("a completed message is F0, 7-bit bytes, F7")
+        self.pool.reset();
     }
 
     /// Messages lost since this assembler was made (a [`reset`](Self::reset)
     /// does not zero it), each counted once, when it is lost, however it broke
     /// (see [the rules every assembler follows](crate#assemblers)): longer than
     /// [`max_message`](Self::max_message), interrupted by a later UMP of their
-    /// Group, found no free lane, open at a [`lost_tail`](Self::lost_tail) or a
-    /// reset, missing its `Start`, or found the buffer's room for completed
+    /// Group, found no free lane, open at a [`reset`](Self::reset), missing its `Start`, or found the buffer's room for completed
     /// messages full (more packets in one block than it was sized for).
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -617,7 +572,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
     }
 
     /// A UMP that is not a well-formed SysEx7 packet.
-    fn other(&mut self, ump: Ump) -> Step<Sysex7Ref> {
+    fn other(&mut self, ump: Ump) -> Step<Done> {
         self.pool.interrupt(ump);
         Step::Unrelated
     }
@@ -655,7 +610,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
 
     /// Close Group `g`'s message with `payload` and `0xF7`, and move it into
     /// the completed messages.
-    fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> Step<Sysex7Ref> {
+    fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> Step<Done> {
         self.extend(g, lane, len, payload);
         let Some(Slot::Assembling(Open { len, .. })) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
@@ -663,36 +618,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sysex7Assembler<B> {
             return Step::Held;
         };
         self.pool.clear(g);
-        let size = len + 1;
-        if self.len + size > self.pool.base() {
-            self.pool.count_drop();
-            return Step::Held;
-        }
-        let base = self.pool.lane_start(lane);
-        let at = self.len;
-        let buf = self.pool.buf_mut();
-        buf[base + len] = 0xF7;
-        buf.copy_within(base..base + size, at);
-        self.len += size;
-        Step::Complete(Sysex7Ref {
-            start: at,
-            len: size,
+        let start = self.pool.lane_start(lane);
+        self.pool.buf_mut()[start + len] = 0xF7;
+        Step::Complete(Done::Lane {
+            start,
+            len: len + 1,
         })
     }
 
     /// Complete a one-packet message.
-    fn single(&mut self, payload: &[u8]) -> Step<Sysex7Ref> {
+    fn single(&mut self, payload: &[u8]) -> Step<Done> {
         let size = payload.len() + 2;
-        if size > self.max_message() || self.len + size > self.pool.base() {
+        // With no lane there is no stream to carry a message: it is dropped, as a multi-packet one is.
+        if size > self.max_message() || self.pool.lanes() == 0 {
             self.pool.count_drop();
             return Step::Held;
         }
-        let start = self.len;
-        let buf = self.pool.buf_mut();
-        buf[start] = 0xF0;
-        buf[start + 1..start + 1 + payload.len()].copy_from_slice(payload);
-        buf[start + size - 1] = 0xF7;
-        self.len += size;
-        Step::Complete(Sysex7Ref { start, len: size })
+        self.single[0] = 0xF0;
+        self.single[1..1 + payload.len()].copy_from_slice(payload);
+        self.single[size - 1] = 0xF7;
+        Step::Complete(Done::Single { len: size })
     }
 }

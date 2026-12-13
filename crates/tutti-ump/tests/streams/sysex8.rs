@@ -353,19 +353,19 @@ fn a_start_with_no_free_lane_is_dropped_and_counted() {
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
-/// A message open at `lost_tail` or `reset` is dropped, counted; nothing is
+/// A message open at `reset` or `reset` is dropped, counted; nothing is
 /// spliced onto it afterwards.
 #[test]
-fn lost_tail_and_reset_drop_open_messages() {
+fn reset_drops_open_messages() {
     let mut a = assembler(2);
     feed(&mut a, [pkt(START, 0, &[1]), pkt(START, 1, &[2])]);
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
     // The End of a lost message is skipped, not counted again.
     assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
     assert_eq!(a.dropped(), Losses::lost(2));
     feed(&mut a, [pkt(START, 0, &[1])]);
-    a.lost_tail();
+    a.reset();
     assert_eq!(a.dropped(), Losses::lost(3));
 }
 
@@ -503,11 +503,11 @@ mod counted_once {
     }
 
     #[test]
-    fn a_message_ended_by_lost_tail_counts_once_and_its_tail_is_skipped() {
+    fn a_message_ended_by_reset_counts_once_and_its_tail_is_skipped() {
         let pkts = written(4, G0, &body());
         let mut a = assembler(1);
         assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
-        a.lost_tail();
+        a.reset();
         assert!(feed(&mut a, pkts[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a);
@@ -518,7 +518,7 @@ mod counted_once {
         let pkts = written(4, G0, &body());
         let mut a = assembler(1);
         assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
-        a.lost_tail();
+        a.reset();
         assert_eq!(feed(&mut a, [pkt(COMPLETE, 5, &[1])]), [(0, 5, vec![1])]);
         assert_eq!(
             feed(&mut a, written(6, G0, &[2; 30])),

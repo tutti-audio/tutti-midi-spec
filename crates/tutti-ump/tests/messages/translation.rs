@@ -43,7 +43,7 @@ fn voice1(mode: ExtremeValues, voice: Voice2) -> Result<Voice1, NoMidi1FormError
     let bytes = sent.next().expect("one MIDI 1.0 message");
     assert!(sent.next().is_none(), "{voice:?}");
     let mut parser = Midi1Parser::new(MidiGroup::MIN);
-    let mut read = bytes.as_slice().iter().filter_map(|&b| parser.feed(b));
+    let mut read = bytes.as_slice().iter().filter_map(|&b| parser.push(b));
     let Some(Message::Midi1(_, voice)) = read.next() else {
         panic!("{bytes:?} is not a channel voice message");
     };

@@ -120,7 +120,7 @@
 //!   fewer lanes than asked.
 //! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
 //!   open message that another packet of its Group interrupts, that outgrows its lane, or
-//!   that `lost_tail` ends; a message with no free lane; a `Continue` or `End` with nothing
+//!   that `reset` ends; a message with no free lane; a `Continue` or `End` with nothing
 //!   open (its `Start` was missed). The message is dropped whole, never cut, and its
 //!   lane then skips the rest of it silently, up to its `End` or until a `Start` begins
 //!   the next message, which is read as usual. A `Complete` is a whole message that needs no

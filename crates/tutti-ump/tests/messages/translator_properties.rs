@@ -62,13 +62,15 @@ proptest! {
                 }
             }
         }
-        let mut flushed = 0;
-        translator.flush(|out| {
-            flushed += usize::from(matches!(out.decode(), Ok(Message::Midi2(..))));
-        });
-        let mut waiting = 0;
-        translator.flush(|_| waiting += 1);
-        prop_assert_eq!(waiting, 0);
+        let mut sent: Vec<Ump> = Vec::new();
+        translator.flush(&mut sent);
+        let flushed = sent
+            .iter()
+            .filter(|out| matches!(out.decode(), Ok(Message::Midi2(..))))
+            .count();
+        let mut waiting: Vec<Ump> = Vec::new();
+        translator.flush(&mut waiting);
+        prop_assert_eq!(waiting.len(), 0);
         // At most one run per channel waits: 256 channels.
         prop_assert!(flushed <= 256);
     }
