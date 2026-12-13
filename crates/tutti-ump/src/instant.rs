@@ -99,7 +99,7 @@ impl Instant {
 
 /// A span in whole microseconds, rounded up, or `None` past `u64::MAX`.
 const fn micros(span: Duration) -> Option<u64> {
-    let micros = span.as_micros() + (span.subsec_nanos() % 1_000 != 0) as u128;
+    let micros = span.as_micros() + !span.subsec_nanos().is_multiple_of(1_000) as u128;
     if micros > u64::MAX as u128 {
         None
     } else {
