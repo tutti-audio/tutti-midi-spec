@@ -37,7 +37,7 @@ impl Run {
             };
             self.started = true;
             self.len = 0;
-            sysex7::Packet::from((form, &self.bytes[..]))
+            sysex7::Packet::from_chunk(form, &self.bytes[..])
         });
         self.bytes[self.len] = byte;
         self.len += 1;
@@ -51,7 +51,7 @@ impl Run {
         } else {
             Form::Complete
         };
-        sysex7::Packet::from((form, &self.bytes[..self.len]))
+        sysex7::Packet::from_chunk(form, &self.bytes[..self.len])
     }
 }
 

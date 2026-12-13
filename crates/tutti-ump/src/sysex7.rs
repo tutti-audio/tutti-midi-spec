@@ -80,16 +80,19 @@ impl From<Packet> for (Form, u8, [U7; 6]) {
     }
 }
 
-/// The packet of a status and up to six bytes of data (the rest of a longer slice is not
-/// read).
-impl From<(Form, &[U7])> for Packet {
-    fn from((status, data): (Form, &[U7])) -> Self {
-        let chunk = &data[..data.len().min(6)];
+impl Packet {
+    /// The packet of `status` and `data`, at most six bytes that are already seven-bit.
+    ///
+    /// # Panics
+    ///
+    /// If `data` holds more than six bytes: every caller cuts its chunks to six.
+    pub(crate) fn from_chunk(status: Form, data: &[U7]) -> Self {
+        assert!(data.len() <= 6, "a SysEx7 packet carries at most six bytes");
         let mut bytes = [U7::default(); 6];
-        bytes[..chunk.len()].copy_from_slice(chunk);
+        bytes[..data.len()].copy_from_slice(data);
         Self {
             status,
-            len: chunk.len() as u8,
+            len: data.len() as u8,
             bytes,
         }
     }
@@ -443,7 +446,7 @@ impl Iterator for Packets<'_> {
         );
         self.rest = rest;
         self.emitted = true;
-        let packet = Packet::from((status, &chunk[..n]));
+        let packet = Packet::from_chunk(status, &chunk[..n]);
         Some(Ump::from(crate::Message::SysEx7(self.group, packet)))
     }
 
