@@ -8,6 +8,7 @@ use crate::stream::Stream;
 use crate::utility::Utility;
 use crate::{Address, MessageType, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
+use tutti_midi1::controller::ChannelEffect;
 use tutti_midi1::system::System;
 
 /// One UMP, decoded.
@@ -67,6 +68,18 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
+    /// What a Channel Voice message of either protocol does to its channel's state, or `None`
+    /// when it is no channel state or is no Channel Voice message (see
+    /// [`ChannelEffect::of`] and [`midi2::ChannelVoice::effect`]).
+    #[must_use]
+    pub fn effect(&self) -> Option<ChannelEffect> {
+        match *self {
+            Self::Midi1ChannelVoice(_, voice) => ChannelEffect::of(voice),
+            Self::Midi2ChannelVoice(_, voice) => voice.effect(),
+            _ => None,
+        }
+    }
+
     /// The message type nibble this message is carried under (M2-104 Table 4): the type of the
     /// packet [`Ump::from`] writes for it.
     #[must_use]

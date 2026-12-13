@@ -8,6 +8,7 @@ mod pitch;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use pitch::Pitch;
 
+use crate::byte_stream::receivers_ignore;
 use crate::reserved::Field;
 use crate::reserved::Reserved;
 use crate::{
@@ -15,6 +16,7 @@ use crate::{
     channel_voice::NoteVelocity,
 };
 use tutti_midi1::U7;
+use tutti_midi1::controller::{ChannelEffect, ChannelState, StateValue};
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
@@ -293,7 +295,45 @@ pub enum ChannelVoice {
     },
 }
 
+impl From<StateValue> for ChannelVoice {
+    /// The message that sets `value`, its MIDI 1.0 resolution scaled to MIDI 2.0's by
+    /// M2-115's min-center-max rule.
+    fn from(value: StateValue) -> Self {
+        match value {
+            StateValue::Controller { controller, value } => {
+                Self::control_change(controller, value.into())
+            }
+            StateValue::Pressure(pressure) => Self::ChannelPressure(pressure.into()),
+            StateValue::Bend(bend) => Self::PitchBend(bend.into()),
+        }
+    }
+}
+
 impl ChannelVoice {
+    /// What the message does to its channel's state, or `None` when it is no channel state
+    /// (notes, Polyphonic Pressure, the per-note and relative controllers, Per-Note
+    /// Management). A Control Change of a controller that has its own MIDI 2.0 message (Bank
+    /// Select, Data Entry and the parameter selects, M2-104 section 7.4.2) is none: it never
+    /// travels as one. See [`ChannelEffect::of`] for MIDI 1.0.
+    #[must_use]
+    pub fn effect(&self) -> Option<ChannelEffect> {
+        match *self {
+            Self::ControlChange { controller, .. } if !receivers_ignore(controller) => {
+                ChannelEffect::of_controller(controller)
+            }
+            Self::ProgramChange { .. } => Some(ChannelEffect::Sets(ChannelState::Program)),
+            Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::Pressure)),
+            Self::PitchBend(_) => Some(ChannelEffect::Sets(ChannelState::Bend)),
+            Self::Registered { controller, .. } => {
+                Some(ChannelEffect::Sets(ChannelState::Registered(controller)))
+            }
+            Self::Assignable { controller, .. } => {
+                Some(ChannelEffect::Sets(ChannelState::Assignable(controller)))
+            }
+            _ => None,
+        }
+    }
+
     /// A Note On with no attribute.
     #[inline]
     #[must_use]
