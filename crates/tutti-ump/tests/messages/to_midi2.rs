@@ -12,7 +12,7 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Message, MessageType, MidiGroup, Ump};
 use tutti_ump::{
-    channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
+    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
 
 /// M2-115 section 3.3 stated bit by bit: up to the centre a left shift; above
@@ -87,30 +87,30 @@ fn m2_115_table_5_velocity() {
     }
 }
 
-/// `NoteVelocity::from`, the public door of the same scaling, at the anchors of
+/// `Velocity::from`, the public door of the same scaling, at the anchors of
 /// M2-115 section 3.2 (the minimum, the centre and the maximum keep their
-/// places) and at Table 5's rows; `NoteVelocity::to_u7` inverts it on every 7-bit
+/// places) and at Table 5's rows; `Velocity::to_u7` inverts it on every 7-bit
 /// value.
 #[test]
 fn velocity_from_u7_keeps_the_anchors_and_to_u7_inverts_it() {
     for (v, want) in [(0, 0x0000), (5, 0x0A00), (64, 0x8000), (127, 0xFFFF)] {
         assert_eq!(
-            NoteVelocity::from(U7::new(v).unwrap()),
-            NoteVelocity::new(want),
+            Velocity::from(U7::new(v).unwrap()),
+            Velocity::new(want),
             "{v}"
         );
     }
     assert_eq!(
-        NoteVelocity::from(U7::new(64).unwrap()),
-        NoteVelocity::CENTER
+        Velocity::from(U7::new(64).unwrap()),
+        Velocity::CENTER
     );
     for v in 0..=127 {
         assert_eq!(
-            NoteVelocity::from(U7::new(v).unwrap()).to_u7(),
+            Velocity::from(U7::new(v).unwrap()).to_u7(),
             U7::new(v).unwrap()
         );
         assert_eq!(
-            NoteVelocity::from(U7::new(v).unwrap()).get(),
+            Velocity::from(U7::new(v).unwrap()).get(),
             velocity(v),
             "{v}"
         );
@@ -196,8 +196,8 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
         .unwrap(),
         midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x8000),
-            attribute: Attribute::None,
+            velocity: Velocity::new(0x8000),
+            attribute: Attribute::NoAttributeData,
         }
     );
     assert_eq!(
@@ -208,8 +208,8 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
         .unwrap(),
         midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x0200),
-            attribute: Attribute::None,
+            velocity: Velocity::new(0x0200),
+            attribute: Attribute::NoAttributeData,
         }
     );
     for v in 1..=127u8 {
@@ -221,8 +221,8 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
             .unwrap(),
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
-                velocity: NoteVelocity::new(velocity(v)),
-                attribute: Attribute::None,
+                velocity: Velocity::new(velocity(v)),
+                attribute: Attribute::NoAttributeData,
             },
             "{v}"
         );
@@ -431,15 +431,15 @@ fn channel_voice_is_one_enum_for_both_protocols() {
             at,
             midi2::ChannelVoice::NoteOff {
                 note,
-                velocity: NoteVelocity::new(0x8000),
-                attribute: Attribute::None
+                velocity: Velocity::new(0x8000),
+                attribute: Attribute::NoAttributeData
             }
         ))
     );
     let on = midi2::ChannelVoice::NoteOn {
         note,
-        velocity: NoteVelocity::new(0),
-        attribute: Attribute::None,
+        velocity: Velocity::new(0),
+        attribute: Attribute::NoAttributeData,
     };
     assert_eq!(Message::midi2(at, on).channel_voice(), Some((at, on)));
 }

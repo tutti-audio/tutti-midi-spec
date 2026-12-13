@@ -8,7 +8,7 @@ use tutti_midi1::control_change::StateValue;
 use tutti_midi1::control_change::{ChannelEffect, ChannelModeSetting, ChannelState};
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::{MidiChannel, U7, U14, channel_voice};
-use tutti_ump::channel_voice::{BendValue, ControlValue};
+use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::{Message, midi2};
 
 fn of_midi1(voice: channel_voice::Message) -> Option<ChannelEffect> {
@@ -102,11 +102,11 @@ fn program_pressure_and_bend_set_their_state_in_both_protocols() {
 
 #[test]
 fn a_registered_and_an_assignable_controller_are_distinct_parameters() {
-    let registered = midi2::ChannelVoice::Registered {
+    let registered = midi2::ChannelVoice::RegisteredController {
         controller: Rpn::new(U7::new(0).unwrap(), U7::new(2).unwrap()),
         value: ControlValue::new(0),
     };
-    let assignable = midi2::ChannelVoice::Assignable {
+    let assignable = midi2::ChannelVoice::AssignableController {
         controller: Nrpn::new(U7::new(0).unwrap(), U7::new(2).unwrap()),
         value: ControlValue::new(0),
     };
@@ -242,7 +242,7 @@ fn reading_a_message_as_a_channel_effect_allocates_nothing() {
         effects.push(of_midi2(cc2(7)));
         effects.push(of_midi2(cc2(121)));
         effects.push(of_midi2(midi2::ChannelVoice::PitchBend(BendValue::CENTER)));
-        effects.push(of_midi2(midi2::ChannelVoice::Registered {
+        effects.push(of_midi2(midi2::ChannelVoice::RegisteredController {
             controller: rpn,
             value: ControlValue::MIN,
         }));

@@ -7,13 +7,13 @@ use crate::scale;
 
 use crate::midi2::Attribute;
 use crate::{Address, Message};
-use crate::{channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity};
+use crate::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
 /// Appendix D.3.1).
-const NOTE_ON_ZERO_RELEASE: NoteVelocity = NoteVelocity::new(0x8000);
+const NOTE_ON_ZERO_RELEASE: Velocity = Velocity::new(0x8000);
 
 /// The error returned by [`Message::to_midi1`] when a message has no MIDI 1.0 form.
 ///
@@ -45,7 +45,7 @@ pub enum NoMidi1FormError {
     SysEx8,
     /// A Mixed Data Set packet (D.2.9).
     #[error("a Mixed Data Set packet has no MIDI 1.0 message")]
-    MixedData,
+    MixedDataSet,
     /// A Flex Data message: MIDI 1.0 has no equivalent.
     #[error("a Flex Data message has no MIDI 1.0 message")]
     FlexData,
@@ -186,7 +186,7 @@ impl ExtremeValues {
     ///
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::U7;
     ///
     /// // Index 0 (pitch bend sensitivity) is zero-extended: 12 semitones is 12 << 25.
@@ -215,7 +215,7 @@ impl ExtremeValues {
     ///
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     ///
     /// // 1 is just above the minimum: it scales to 0, or is kept off 0 when avoiding extremes.
     /// assert_eq!(ExtremeValues::DefaultTranslation.assignable(ControlValue::new(1)).get(), 0);
@@ -306,25 +306,25 @@ impl ExtremeValues {
                     self.fourteen(bend.to_u14(), bend.get()),
                 ))
             }
-            midi2::ChannelVoice::Registered { controller, value } => parameter_run(
+            midi2::ChannelVoice::RegisteredController { controller, value } => parameter_run(
                 channel,
                 (ControllerNumber::RPN_MSB, controller.bank()),
                 (ControllerNumber::RPN_LSB, controller.index()),
                 self.registered(controller.index(), value),
             ),
-            midi2::ChannelVoice::Assignable { controller, value } => parameter_run(
+            midi2::ChannelVoice::AssignableController { controller, value } => parameter_run(
                 channel,
                 (ControllerNumber::NRPN_MSB, controller.bank()),
                 (ControllerNumber::NRPN_LSB, controller.index()),
                 self.assignable(value),
             ),
-            midi2::ChannelVoice::RegisteredPerNote { .. }
-            | midi2::ChannelVoice::AssignablePerNote { .. }
+            midi2::ChannelVoice::RegisteredPerNoteController { .. }
+            | midi2::ChannelVoice::AssignablePerNoteController { .. }
             | midi2::ChannelVoice::PerNotePitchBend { .. } => {
                 return Err(NoMidi1FormError::PerNote);
             }
-            midi2::ChannelVoice::RelativeRegistered { .. }
-            | midi2::ChannelVoice::RelativeAssignable { .. } => {
+            midi2::ChannelVoice::RelativeRegisteredController { .. }
+            | midi2::ChannelVoice::RelativeAssignableController { .. } => {
                 return Err(NoMidi1FormError::Relative);
             }
             midi2::ChannelVoice::PerNoteManagement { .. } => {
@@ -366,7 +366,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{channel_voice::ControlValue, channel_voice::NoteVelocity};
+/// use tutti_ump::{midi2::ControlValue, midi2::Velocity};
 /// use tutti_ump::midi1::{control_change::ControllerNumber, channel_voice::NoteNumber};
 /// use tutti_ump::midi1::U7;
 ///
@@ -381,7 +381,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::try_from(tutti_ump::midi1::channel_voice::Message::note_on(note, U7::MIN)).unwrap() else {
 ///     unreachable!()
 /// };
-/// assert_eq!(velocity, NoteVelocity::new(0x8000));
+/// assert_eq!(velocity, Velocity::new(0x8000));
 /// ```
 impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
     type Error = IgnoredInMidi2Error;
@@ -395,18 +395,18 @@ impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
                 Self::NoteOff {
                     note,
                     velocity: NOTE_ON_ZERO_RELEASE,
-                    attribute: Attribute::None,
+                    attribute: Attribute::NoAttributeData,
                 }
             }
             tutti_midi1::channel_voice::Message::NoteOn { note, velocity } => Self::NoteOn {
                 note,
-                velocity: NoteVelocity::from(velocity),
-                attribute: Attribute::None,
+                velocity: Velocity::from(velocity),
+                attribute: Attribute::NoAttributeData,
             },
             tutti_midi1::channel_voice::Message::NoteOff { note, velocity } => Self::NoteOff {
                 note,
-                velocity: NoteVelocity::from(velocity),
-                attribute: Attribute::None,
+                velocity: Velocity::from(velocity),
+                attribute: Attribute::NoAttributeData,
             },
             tutti_midi1::channel_voice::Message::PolyphonicKeyPressure { note, pressure } => {
                 Self::PolyPressure {
@@ -551,7 +551,7 @@ impl Message {
     /// use tutti_ump::byte_stream::ExtremeValues;
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_ump::midi1::{MidiChannel, U7};
-    /// use tutti_ump::channel_voice::Bank;
+    /// use tutti_ump::midi2::Bank;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
@@ -571,11 +571,11 @@ impl Message {
     /// use tutti_ump::byte_stream::ExtremeValues;
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_ump::midi1::MidiChannel;
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::parameter_number::Rpn;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
-    /// let bend_range = tutti_ump::midi2::ChannelVoice::Registered {
+    /// let bend_range = tutti_ump::midi2::ChannelVoice::RegisteredController {
     ///     controller: Rpn::PITCH_BEND_SENSITIVITY,
     ///     value: ControlValue::new(12 << 25),
     /// };
@@ -602,7 +602,7 @@ impl Message {
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
             Self::SysEx7(..) => return Err(NoMidi1FormError::SysEx7),
             Self::SysEx8(..) => return Err(NoMidi1FormError::SysEx8),
-            Self::MixedData(..) => return Err(NoMidi1FormError::MixedData),
+            Self::MixedDataSet(..) => return Err(NoMidi1FormError::MixedDataSet),
             Self::FlexData(..) => return Err(NoMidi1FormError::FlexData),
             Self::Stream(_) => return Err(NoMidi1FormError::Stream),
         };

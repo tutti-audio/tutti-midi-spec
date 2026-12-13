@@ -1,6 +1,6 @@
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
@@ -11,7 +11,7 @@ use super::Track;
 /// What a channel voice packet does to a key.
 pub(crate) enum NoteEdge {
     /// A note starts, at its MIDI 2.0 velocity (a MIDI 1.0 Note On is translated).
-    On(NoteNumber, NoteVelocity),
+    On(NoteNumber, Velocity),
     /// A note ends.
     Off(NoteNumber),
 }
@@ -55,7 +55,7 @@ pub(crate) fn pair_notes(
 ) -> impl ExactSizeIterator<Item = PairedNote> {
     use std::collections::BTreeMap;
 
-    let mut held: BTreeMap<(MidiGroup, MidiChannel, NoteNumber), Vec<(Tick, NoteVelocity)>> =
+    let mut held: BTreeMap<(MidiGroup, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
         BTreeMap::new();
     let mut out: Vec<PairedNote> = Vec::new();
 
@@ -110,7 +110,7 @@ pub struct PairedNote {
     /// The Note On velocity as a 16-bit MIDI 2.0 value. A MIDI 1.0 velocity is
     /// scaled up by the rule in the MIDI 2.0 specification, and scaling it back
     /// down gives the original.
-    pub velocity: NoteVelocity,
+    pub velocity: Velocity,
     /// The tick of the Note On.
     pub start: Tick,
     /// The tick of the Note Off; never before `start`.

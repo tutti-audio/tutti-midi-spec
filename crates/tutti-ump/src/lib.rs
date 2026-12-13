@@ -92,12 +92,12 @@
 //! ```
 //! use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
 //! use tutti_ump::midi2::ChannelVoice;
-//! use tutti_ump::channel_voice::NoteVelocity;
+//! use tutti_ump::midi2::Velocity;
 //! use tutti_ump::{Message, Ump};
 //!
 //! let note_on = Message::midi2(
 //!     MidiChannel::MIN,
-//!     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+//!     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
 //! );
 //! let packet = Ump::from(note_on);
 //! assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
@@ -193,7 +193,6 @@ extern crate alloc;
 mod address;
 pub mod assembler;
 pub mod byte_stream;
-pub mod channel_voice;
 mod codec;
 pub mod discovery;
 pub mod flex;

@@ -11,7 +11,7 @@ use tutti_ump::sysex7;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::{Address, Message, Ump};
 
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (the example in the MIDI 1.0
@@ -43,7 +43,7 @@ pub fn ms(n: u64) -> Duration {
 pub fn note_on(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
     Message::midi2(
         address,
-        midi2::ChannelVoice::note_on(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
+        midi2::ChannelVoice::note_on(NoteNumber::new(n).unwrap(), Velocity::new(velocity)),
     )
     .into()
 }
@@ -56,7 +56,7 @@ pub fn note_on(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
 pub fn note_off(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
     Message::midi2(
         address,
-        midi2::ChannelVoice::note_off(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
+        midi2::ChannelVoice::note_off(NoteNumber::new(n).unwrap(), Velocity::new(velocity)),
     )
     .into()
 }

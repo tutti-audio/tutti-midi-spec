@@ -8,7 +8,7 @@
 
 use tutti_midi1::channel_mode;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile

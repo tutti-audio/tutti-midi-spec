@@ -11,7 +11,7 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
@@ -79,7 +79,7 @@ impl PlayingPosition {
     /// ```
     #[must_use]
     pub fn to_voice(self, note: NoteNumber) -> midi2::ChannelVoice {
-        midi2::ChannelVoice::RegisteredPerNote {
+        midi2::ChannelVoice::RegisteredPerNoteController {
             note,
             controller: MaybeReserved::<RegisteredPerNoteController>::from_raw(PLAYING_POSITION),
             value: self.0,
@@ -91,7 +91,7 @@ impl PlayingPosition {
     #[must_use]
     pub const fn from_voice(message: &midi2::ChannelVoice) -> Option<(NoteNumber, Self)> {
         match message {
-            midi2::ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNoteController {
                 note,
                 controller: MaybeReserved::Reserved(controller),
                 value,
@@ -310,7 +310,7 @@ impl MuteMessage {
             Self::Type(kind) => (ORCHESTRAL_MUTE_TYPE, kind.value()),
             Self::Amount(amount) => (ORCHESTRAL_MUTE_AMOUNT, amount.get()),
         };
-        midi2::ChannelVoice::Registered {
+        midi2::ChannelVoice::RegisteredController {
             controller: rc,
             value,
         }
@@ -329,7 +329,7 @@ impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
     /// subrange; a caller that applies messages to a [`MuteState`] leaves it
     /// unchanged on either.
     fn try_from(message: &midi2::ChannelVoice) -> Result<Self, MuteError> {
-        let midi2::ChannelVoice::Registered { controller, value } = message else {
+        let midi2::ChannelVoice::RegisteredController { controller, value } = message else {
             return Err(MuteError::NotAMuteMessage);
         };
         if controller.bank() != ORCHESTRAL_MUTE_TYPE.bank() {

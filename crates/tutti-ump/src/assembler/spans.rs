@@ -74,8 +74,8 @@ fn part(ump: Ump) -> Part {
         Ok(Message::SysEx8(group, packet)) => {
             form(packet.form(), Run::SysEx8(group, packet.stream_id()))
         }
-        Ok(Message::MixedData(_, Packet::Header(header))) => {
-            Part::Chunk(usize::from(header.chunk_size.payload_umps()))
+        Ok(Message::MixedDataSet(_, Packet::Header(header))) => {
+            Part::Chunk(usize::from(header.number_of_valid_bytes.payload_umps()))
         }
         Ok(Message::FlexData(group, data)) => match data.text() {
             Some(p) => form(p.form, Run::Text(group, p.address, p.status)),
@@ -128,7 +128,7 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
                 .take_while(|item| {
                     matches!(
                         ump(item).decode(),
-                        Ok(Message::MixedData(_, Packet::Payload(Payload { .. })))
+                        Ok(Message::MixedDataSet(_, Packet::Payload(Payload { .. })))
                     )
                 })
                 .count()

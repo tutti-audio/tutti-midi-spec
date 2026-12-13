@@ -24,7 +24,7 @@ pub use translation::{
 pub use translator::Translator;
 
 use crate::Form;
-use crate::channel_voice::Bank;
+use crate::midi2::Bank;
 use tutti_midi1::channel_voice;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_format::{Bytes, SystemExclusive, system_exclusive};

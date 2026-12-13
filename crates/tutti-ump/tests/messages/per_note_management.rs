@@ -4,8 +4,8 @@
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_ump::channel_voice::{BendValue, ControlValue, NoteVelocity};
-use tutti_ump::midi2::per_note_management::PerNoteManagementSender;
+use tutti_ump::midi2::{BendValue, ControlValue, Velocity};
+use tutti_ump::midi2::Tracker;
 use tutti_ump::midi2::{self, Attribute, PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Address, MidiGroup};
@@ -26,34 +26,34 @@ fn n(note: u8) -> NoteNumber {
 fn on(note: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::NoteOn {
         note: n(note),
-        velocity: NoteVelocity::MAX,
-        attribute: Attribute::None,
+        velocity: Velocity::MAX,
+        attribute: Attribute::NoAttributeData,
     }
 }
 
 fn off(note: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::NoteOff {
         note: n(note),
-        velocity: NoteVelocity::MIN,
-        attribute: Attribute::None,
+        velocity: Velocity::MIN,
+        attribute: Attribute::NoAttributeData,
     }
 }
 
 fn pan(note: u8) -> midi2::ChannelVoice {
-    midi2::ChannelVoice::RegisteredPerNote {
+    midi2::ChannelVoice::RegisteredPerNoteController {
         note: n(note),
         controller: MaybeReserved::Value(RegisteredPerNoteController::Pan),
         value: ControlValue::MAX,
     }
 }
 
-fn manager(choice: PerNoteManagement) -> PerNoteManagementSender {
-    PerNoteManagementSender::new(choice)
+fn manager(choice: PerNoteManagement) -> Tracker {
+    Tracker::new(choice)
 }
 
 /// What a sender sends for `script`, the management owed put in.
 fn send(
-    m: &mut PerNoteManagementSender,
+    m: &mut Tracker,
     script: &[midi2::ChannelVoice],
 ) -> Vec<midi2::ChannelVoice> {
     script
@@ -237,7 +237,7 @@ fn every_per_note_controller_message_before_a_note_is_preceded_by_management() {
             note: n(9),
             value: ControlValue::MAX,
         },
-        midi2::ChannelVoice::AssignablePerNote {
+        midi2::ChannelVoice::AssignablePerNoteController {
             note: n(9),
             controller: 3,
             value: ControlValue::MAX,
@@ -323,9 +323,9 @@ fn every_note_is_managed_once_and_a_sounding_notes_controllers_owe_nothing() {
 /// Appendix C.2 and C.3: every message of a script is sent without allocating.
 #[test]
 fn per_note_management_allocates_nothing() {
-    let mut sender = PerNoteManagementSender::new(PerNoteManagement::Detach);
-    let on = |number| midi2::ChannelVoice::note_on(n(number), NoteVelocity::MAX);
-    let off = |number| midi2::ChannelVoice::note_off(n(number), NoteVelocity::MIN);
+    let mut sender = Tracker::new(PerNoteManagement::Detach);
+    let on = |number| midi2::ChannelVoice::note_on(n(number), Velocity::MAX);
+    let off = |number| midi2::ChannelVoice::note_off(n(number), Velocity::MIN);
     let bend = midi2::ChannelVoice::PerNotePitchBend {
         note: n(60),
         value: BendValue::CENTER,

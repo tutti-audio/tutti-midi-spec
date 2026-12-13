@@ -9,7 +9,7 @@
 
 use crate::common::{A, cc, cc_on};
 use tutti_ump::byte_stream;
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 
 use tutti_midi1::{MidiChannel, U7};
@@ -19,7 +19,7 @@ use tutti_midi1::{
 };
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
-use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
+use tutti_ump::{midi2::Bank, midi2::Velocity};
 use tutti_units::Losses;
 
 /// What each input became, one entry per input: a run's controller is sent
@@ -39,7 +39,7 @@ fn run(t: &mut byte_stream::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
 fn registered(bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         A,
-        midi2::ChannelVoice::Registered {
+        midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -49,7 +49,7 @@ fn registered(bank: u8, index: u8, value: u32) -> Message {
 fn assignable(bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         A,
-        midi2::ChannelVoice::Assignable {
+        midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -395,7 +395,7 @@ fn the_group_and_channel_are_kept() {
         out,
         vec![Message::Midi2ChannelVoice(
             a,
-            midi2::ChannelVoice::Registered {
+            midi2::ChannelVoice::RegisteredController {
                 controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
                 value: ControlValue::new(zx(2, 0)),
             }
@@ -436,14 +436,14 @@ fn groups_keep_their_own_runs() {
         vec![
             Message::Midi2ChannelVoice(
                 g0,
-                midi2::ChannelVoice::Registered {
+                midi2::ChannelVoice::RegisteredController {
                     controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
                     value: ControlValue::new(zx(4, 0)),
                 }
             ),
             Message::Midi2ChannelVoice(
                 g1,
-                midi2::ChannelVoice::Assignable {
+                midi2::ChannelVoice::AssignableController {
                     controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
                     value: ControlValue::new(0),
                 }
@@ -610,8 +610,8 @@ fn stateless_messages_are_translated() {
             A,
             midi2::ChannelVoice::NoteOff {
                 note,
-                velocity: NoteVelocity::new(0x8000),
-                attribute: Attribute::None,
+                velocity: Velocity::new(0x8000),
+                attribute: Attribute::NoAttributeData,
             }
         )]]
     );
@@ -640,8 +640,8 @@ fn midi_2_packets_pass_through_unchanged() {
         },
         midi2::ChannelVoice::NoteOn {
             note,
-            velocity: NoteVelocity::MIN,
-            attribute: Attribute::None,
+            velocity: Velocity::MIN,
+            attribute: Attribute::NoAttributeData,
         },
     )
     .into();
@@ -782,8 +782,8 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
             A,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
-                velocity: NoteVelocity::new(velocity),
-                attribute: Attribute::None,
+                velocity: Velocity::new(velocity),
+                attribute: Attribute::NoAttributeData,
             },
         )
     };
@@ -863,9 +863,9 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
         _ => panic!("not one Note On: {m:?}"),
     };
     // Channel 1 carries no prefix: 7-bit 1 is 0x0200 (1 << 9).
-    assert_eq!(velocity(&out[2]), NoteVelocity::new(0x0200));
+    assert_eq!(velocity(&out[2]), Velocity::new(0x0200));
     // Channel 0: 14-bit 0x00C0 (1 << 7 | 0x40) is 0x0300 at 16 bits.
-    assert_eq!(velocity(&out[3]), NoteVelocity::new(0x0300));
+    assert_eq!(velocity(&out[3]), Velocity::new(0x0300));
 }
 
 /// **CA-031: `9n kk 00` is still a valid Note Off, and a preceding `Bn 58 xx`
@@ -900,8 +900,8 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
             A,
             midi2::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
-                velocity: NoteVelocity::new(0x8000),
-                attribute: Attribute::None,
+                velocity: Velocity::new(0x8000),
+                attribute: Attribute::NoAttributeData,
             }
         )]
     );
@@ -911,8 +911,8 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
             A,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
-                velocity: NoteVelocity::new(0x8000),
-                attribute: Attribute::None,
+                velocity: Velocity::new(0x8000),
+                attribute: Attribute::NoAttributeData,
             }
         )]
     );
@@ -962,7 +962,7 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
     let mut flushed: Vec<Ump> = Vec::new();
     t.flush(&mut flushed);
     let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
-    let Message::Midi2ChannelVoice(_, midi2::ChannelVoice::Assignable { controller, .. }) = sent[0]
+    let Message::Midi2ChannelVoice(_, midi2::ChannelVoice::AssignableController { controller, .. }) = sent[0]
     else {
         panic!("an Assignable Controller, got {:?}", sent[0]);
     };
@@ -1043,7 +1043,7 @@ fn reset_group_forgets_that_groups_selection_alone() {
             kept,
             Some(Ok(Message::Midi2ChannelVoice(
                 _,
-                midi2::ChannelVoice::Registered { .. }
+                midi2::ChannelVoice::RegisteredController { .. }
             )))
         ),
         "{kept:?}"
@@ -1054,7 +1054,7 @@ fn reset_group_forgets_that_groups_selection_alone() {
             gone,
             Some(Ok(Message::Midi2ChannelVoice(
                 _,
-                midi2::ChannelVoice::Registered { .. }
+                midi2::ChannelVoice::RegisteredController { .. }
             )))
         ),
         "{gone:?}"

@@ -40,14 +40,14 @@ impl From<Stream> for Ump {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi2::Velocity;
 /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// use tutti_ump::midi2::ChannelVoice;
 /// use tutti_ump::{Message, Ump};
 ///
 /// let note_on = Message::midi2(
 ///     MidiChannel::MIN,
-///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
 /// );
 /// let packet = Ump::from(note_on);
 /// assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
@@ -61,7 +61,7 @@ impl From<Message> for Ump {
             Message::SysEx7(g, p) => sysex7(g, p),
             Message::Midi2ChannelVoice(a, v) => voice2(a, v),
             Message::SysEx8(g, p) => sysex8(g, p),
-            Message::MixedData(g, p) => mixed_data(g, p),
+            Message::MixedDataSet(g, p) => mixed_data(g, p),
             Message::FlexData(g, f) => flex(g, f),
             Message::Stream(s) => stream(s),
         };
@@ -190,11 +190,11 @@ fn mixed_data(g: MidiGroup, p: Packet) -> [u32; 4] {
     let h = head(0x5, g);
     match p {
         Packet::Header(m) => [
-            h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.chunk_size.get()),
+            h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.number_of_valid_bytes.get()),
             (u32::from(m.chunks.map_or(0, NonZeroU16::get)) << 16)
-                | u32::from(m.chunk.map_or(0, NonZeroU16::get)),
-            (u32::from(m.identity.manufacturer.get()) << 16) | u32::from(m.identity.device),
-            (u32::from(m.identity.sub_id_1) << 16) | u32::from(m.identity.sub_id_2),
+                | u32::from(m.number_of_this_chunk.map_or(0, NonZeroU16::get)),
+            (u32::from(m.manufacturer_id.get()) << 16) | u32::from(m.device_id),
+            (u32::from(m.sub_id_1) << 16) | u32::from(m.sub_id_2),
         ],
         Packet::Payload(Payload { mds_id, bytes }) => {
             pack(h | (0x9 << 20) | (u32::from(mds_id.get()) << 16), 2, bytes)
@@ -212,7 +212,7 @@ fn attribute(a: Attribute) -> (u32, u32) {
 fn voice2(a: Address, v: midi2::ChannelVoice) -> [u32; 4] {
     // (opcode, byte 3, byte 4, data word)
     let (opcode, b3, b4, data) = match v {
-        midi2::ChannelVoice::RegisteredPerNote {
+        midi2::ChannelVoice::RegisteredPerNoteController {
             note,
             controller,
             value,
@@ -222,7 +222,7 @@ fn voice2(a: Address, v: midi2::ChannelVoice) -> [u32; 4] {
             u32::from(controller.raw(RegisteredPerNoteController::number)),
             value.get(),
         ),
-        midi2::ChannelVoice::AssignablePerNote {
+        midi2::ChannelVoice::AssignablePerNoteController {
             note,
             controller,
             value,
@@ -232,29 +232,29 @@ fn voice2(a: Address, v: midi2::ChannelVoice) -> [u32; 4] {
             u32::from(controller),
             value.get(),
         ),
-        midi2::ChannelVoice::Registered { controller, value } => (
+        midi2::ChannelVoice::RegisteredController { controller, value } => (
             0x2,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        midi2::ChannelVoice::Assignable { controller, value } => (
+        midi2::ChannelVoice::AssignableController { controller, value } => (
             0x3,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        midi2::ChannelVoice::RelativeRegistered { controller, delta } => (
+        midi2::ChannelVoice::RelativeRegisteredController { controller, data } => (
             0x4,
             u7(controller.bank()),
             u7(controller.index()),
-            delta as u32,
+            data as u32,
         ),
-        midi2::ChannelVoice::RelativeAssignable { controller, delta } => (
+        midi2::ChannelVoice::RelativeAssignableController { controller, data } => (
             0x5,
             u7(controller.bank()),
             u7(controller.index()),
-            delta as u32,
+            data as u32,
         ),
         midi2::ChannelVoice::PerNotePitchBend { note, value } => {
             (0x6, u32::from(note.get()), 0, value.get())

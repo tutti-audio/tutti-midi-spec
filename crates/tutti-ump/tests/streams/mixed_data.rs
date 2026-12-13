@@ -9,16 +9,36 @@ use tutti_units::Losses;
 
 use tutti_ump::assembler::Step;
 use tutti_ump::mixed_data_set::{
-    Assembler, ChunkSize, ChunkUmps, Header, Identity, MfrId, MixedDataSet, Packet, Payload,
+    Assembler, ChunkUmps, Header, MfrId, Message as Set, Packet, Payload, ValidBytes,
 };
 
 use tutti_midi1::data_types::U4;
 use tutti_ump::{Message, MidiGroup, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
+/// The Manufacturer ID, Device ID and Sub IDs of a header (section 7.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Identity {
+    manufacturer_id: MfrId,
+    device_id: u16,
+    sub_id_1: u16,
+    sub_id_2: u16,
+}
+
+impl Identity {
+    fn of(h: &Header) -> Self {
+        Self {
+            manufacturer_id: h.manufacturer_id,
+            device_id: h.device_id,
+            sub_id_1: h.sub_id_1,
+            sub_id_2: h.sub_id_2,
+        }
+    }
+}
+
 const ID: Identity = Identity {
-    manufacturer: MfrId::new(0x007D).unwrap(),
-    device: 0xFFFF,
+    manufacturer_id: MfrId::new(0x007D).unwrap(),
+    device_id: 0xFFFF,
     sub_id_1: 0x0102,
     sub_id_2: 0x0304,
 };
@@ -33,14 +53,17 @@ fn data(len: usize) -> Vec<u8> {
 
 /// A header UMP from the spec's fields.
 fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump {
-    Ump::from(Message::MixedData(
+    Ump::from(Message::MixedDataSet(
         group,
         Packet::Header(Header {
             mds_id: U4::new(mds).unwrap(),
-            chunk_size: ChunkSize::new(size).unwrap(),
+            number_of_valid_bytes: ValidBytes::new(size).unwrap(),
             chunks: NonZeroU16::new(chunks),
-            chunk: NonZeroU16::new(chunk),
-            identity: ID,
+            number_of_this_chunk: NonZeroU16::new(chunk),
+            manufacturer_id: ID.manufacturer_id,
+            device_id: ID.device_id,
+            sub_id_1: ID.sub_id_1,
+            sub_id_2: ID.sub_id_2,
         }),
     ))
 }
@@ -48,7 +71,7 @@ fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump 
 fn payload(group: MidiGroup, mds: u8, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 14];
     padded[..bytes.len()].copy_from_slice(bytes);
-    Ump::from(Message::MixedData(
+    Ump::from(Message::MixedDataSet(
         group,
         Packet::Payload(Payload {
             mds_id: U4::new(mds).unwrap(),
@@ -63,17 +86,30 @@ type Done = (u8, u8, Identity, Vec<u8>);
 fn feed(a: &mut Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Done> {
     umps.into_iter()
         .filter_map(|u| match a.push(u) {
-            Step::Complete(s) => Some((s.group.get(), s.mds_id.get(), s.identity, s.data.to_vec())),
+            Step::Complete(s) => Some((
+                s.group.get(),
+                s.mds_id.get(),
+                Identity {
+                    manufacturer_id: s.manufacturer_id,
+                    device_id: s.device_id,
+                    sub_id_1: s.sub_id_1,
+                    sub_id_2: s.sub_id_2,
+                },
+                s.data.to_vec(),
+            )),
             _ => None,
         })
         .collect()
 }
 
-fn set(group: MidiGroup, mds: u8, data: &[u8]) -> MixedDataSet<'_> {
-    MixedDataSet {
+fn set(group: MidiGroup, mds: u8, data: &[u8]) -> Set<'_> {
+    Set {
         group,
         mds_id: U4::new(mds).unwrap(),
-        identity: ID,
+        manufacturer_id: ID.manufacturer_id,
+        device_id: ID.device_id,
+        sub_id_1: ID.sub_id_1,
+        sub_id_2: ID.sub_id_2,
         data,
     }
 }
@@ -83,18 +119,18 @@ fn set(group: MidiGroup, mds: u8, data: &[u8]) -> MixedDataSet<'_> {
 /// size takes, and the data is what the payload UMPs hold past their prefix.
 #[test]
 fn chunk_size_counts_the_header_and_whole_umps() {
-    let header_only = ChunkSize::new(16).unwrap();
+    let header_only = ValidBytes::new(16).unwrap();
     assert_eq!((header_only.payload_umps(), header_only.data_len()), (0, 0));
-    let one = ChunkSize::new(32).unwrap();
+    let one = ValidBytes::new(32).unwrap();
     assert_eq!((one.payload_umps(), one.data_len()), (1, 14));
     // One byte into a payload UMP's prefix carries nothing: not a size.
-    assert_eq!(ChunkSize::new(u16::MAX).unwrap().payload_umps(), 4095);
+    assert_eq!(ValidBytes::new(u16::MAX).unwrap().payload_umps(), 4095);
     for len in 0..300usize {
-        let size = ChunkSize::from_data_len(len).unwrap();
+        let size = ValidBytes::from_data_len(len).unwrap();
         assert_eq!(usize::from(size.data_len()), len);
         assert_eq!(usize::from(size.payload_umps()), len.div_ceil(14));
     }
-    assert_eq!(ChunkSize::from_data_len(usize::from(u16::MAX)), None);
+    assert_eq!(ValidBytes::from_data_len(usize::from(u16::MAX)), None);
 }
 
 /// Section 7.9: zero chunks is unknown, zero for this chunk is the unverified
@@ -105,12 +141,12 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
     // MT 5, status 8, MDS id 0, size 0x10; word 2 is the count and the number; the identity is
     // manufacturer 0x007D and device 0xFFFF.
     let decode = |counts: u32| {
-        let Ok(Message::MixedData(_, Packet::Header(h))) =
+        let Ok(Message::MixedDataSet(_, Packet::Header(h))) =
             Ump::masked([0x5080_0010, counts, 0x007D_FFFF, 0]).decode()
         else {
             panic!("not a Mixed Data header: {counts:#x}")
         };
-        (h.chunks.map(NonZeroU16::get), h.chunk.map(NonZeroU16::get))
+        (h.chunks.map(NonZeroU16::get), h.number_of_this_chunk.map(NonZeroU16::get))
     };
     assert_eq!(decode(0x0000_0000), (None, None));
     assert_eq!(decode(0x0000_0001), (None, Some(1)));
@@ -134,14 +170,14 @@ fn headers_carry_numbers_counts_and_sizes() {
     let headers: Vec<Header> = umps
         .iter()
         .filter_map(|u| match u.decode() {
-            Ok(Message::MixedData(_, Packet::Header(h))) => Some(h),
+            Ok(Message::MixedDataSet(_, Packet::Header(h))) => Some(h),
             _ => None,
         })
         .collect();
     assert_eq!(
         headers
             .iter()
-            .map(|h| h.chunk.map(NonZeroU16::get))
+            .map(|h| h.number_of_this_chunk.map(NonZeroU16::get))
             .collect::<Vec<_>>(),
         [Some(1), Some(2), Some(3)]
     );
@@ -150,11 +186,11 @@ fn headers_carry_numbers_counts_and_sizes() {
             .iter()
             .all(|h| h.chunks.map(NonZeroU16::get) == Some(3) && h.mds_id == U4::new(6).unwrap())
     );
-    assert!(headers.iter().all(|h| h.identity == ID));
+    assert!(headers.iter().all(|h| Identity::of(h) == ID));
     assert_eq!(
         headers
             .iter()
-            .map(|h| h.chunk_size.get())
+            .map(|h| h.number_of_valid_bytes.get())
             .collect::<Vec<_>>(),
         [32, 32, 16 + 2 + 2]
     );
@@ -497,7 +533,7 @@ fn the_last_payload_ump_is_padded_with_zero() {
             .packets(ChunkUmps::new(4094).unwrap())
             .unwrap()
             .filter_map(|u| match u.decode() {
-                Ok(Message::MixedData(_, Packet::Payload(Payload { bytes, .. }))) => Some(bytes),
+                Ok(Message::MixedDataSet(_, Packet::Payload(Payload { bytes, .. }))) => Some(bytes),
                 _ => None,
             })
             .last()
@@ -528,19 +564,22 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         (0xABCD, 0xFFFF, 1),
     ]) {
         let identity = Identity {
-            manufacturer,
-            device,
+            manufacturer_id: manufacturer,
+            device_id: device,
             sub_id_1,
             sub_id_2,
         };
-        let ump = Ump::from(Message::MixedData(
+        let ump = Ump::from(Message::MixedDataSet(
             G0,
             Packet::Header(Header {
                 mds_id: U4::new(1).unwrap(),
-                chunk_size: ChunkSize::HEADER_ONLY,
+                number_of_valid_bytes: ValidBytes::HEADER_ONLY,
                 chunks: NonZeroU16::new(1),
-                chunk: NonZeroU16::new(1),
-                identity,
+                number_of_this_chunk: NonZeroU16::new(1),
+                manufacturer_id: identity.manufacturer_id,
+                device_id: identity.device_id,
+                sub_id_1: identity.sub_id_1,
+                sub_id_2: identity.sub_id_2,
             }),
         ));
         // Word 2 is the manufacturer then the device, word 3 the two sub ids.
@@ -552,10 +591,10 @@ fn the_header_carries_device_and_sub_ids_as_written() {
             ump.words()[3],
             u32::from(sub_id_1) << 16 | u32::from(sub_id_2)
         );
-        let Ok(Message::MixedData(_, Packet::Header(h))) = ump.decode() else {
+        let Ok(Message::MixedDataSet(_, Packet::Header(h))) = ump.decode() else {
             panic!("not a header");
         };
-        assert_eq!(h.identity, identity);
+        assert_eq!(Identity::of(&h), identity);
     }
 }
 

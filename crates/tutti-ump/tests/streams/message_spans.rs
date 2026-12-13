@@ -8,7 +8,7 @@ use tutti_ump::sysex7;
 use tutti_ump::utility;
 
 use tutti_ump::flex::Data;
-use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
+use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
 use tutti_ump::stream::{Chunk, Stream};
 
 use tutti_midi1::data_types::U4;
@@ -236,22 +236,20 @@ fn a_flex_text_is_one_message_from_start_to_end() {
 
 #[test]
 fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
-    let header = Ump::from(Message::MixedData(
+    let header = Ump::from(Message::MixedDataSet(
         G,
         Packet::Header(Header {
             mds_id: U4::new(3).unwrap(),
-            chunk_size: ChunkSize::from_data_len(30).unwrap(),
+            number_of_valid_bytes: ValidBytes::from_data_len(30).unwrap(),
             chunks: NonZeroU16::new(1),
-            chunk: NonZeroU16::new(1),
-            identity: Identity {
-                manufacturer: MfrId::new(0x41).unwrap(),
-                device: 0,
-                sub_id_1: 0,
-                sub_id_2: 0,
-            },
+            number_of_this_chunk: NonZeroU16::new(1),
+            manufacturer_id: MfrId::new(0x41).unwrap(),
+            device_id: 0,
+            sub_id_1: 0,
+            sub_id_2: 0,
         }),
     ));
-    let payload = Ump::from(Message::MixedData(
+    let payload = Ump::from(Message::MixedDataSet(
         G,
         Packet::Payload(Payload {
             mds_id: U4::new(3).unwrap(),

@@ -10,7 +10,7 @@ use tutti_units::Unit;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::sysex::ManufacturerIdError;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::Bank;
+use tutti_ump::midi2::Bank;
 use tutti_ump::{Address, MidiGroup};
 
 use tutti_midi_derive::{CheckedText, TextEnum};

@@ -4,7 +4,7 @@ use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{
-    channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
+    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
 
 fn ch(n: u8) -> MidiChannel {
@@ -29,14 +29,14 @@ fn cc(controller: ControllerNumber) -> midi2::ChannelVoice {
 }
 
 fn rpn(bank: u8, index: u8) -> midi2::ChannelVoice {
-    midi2::ChannelVoice::Registered {
+    midi2::ChannelVoice::RegisteredController {
         controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
         value: ControlValue::MIN,
     }
 }
 
 fn note_on() -> midi2::ChannelVoice {
-    midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000))
+    midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000))
 }
 
 /// M2-120 Table 15, one row per message: Manager Tx, Manager Rx, Member Tx, Member Rx. The rows
@@ -244,8 +244,8 @@ fn a_channel_outside_the_zone_has_no_role() {
     assert_eq!(routing.receiver_reach(ch(4), voice), None);
     let on = midi2::ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
-        velocity: NoteVelocity::new(1),
-        attribute: Attribute::None,
+        velocity: Velocity::new(1),
+        attribute: Attribute::NoAttributeData,
     };
     assert_eq!(
         routing.receiver_reach(ch(1), on),

@@ -12,8 +12,8 @@ use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup};
 use tutti_ump::{
-    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
-    channel_voice::NoteVelocity,
+    midi2::Bank, midi2::BendValue, midi2::ControlValue,
+    midi2::Velocity,
 };
 
 /// The MIDI 1.0 messages `message` is under `mode`.
@@ -28,7 +28,7 @@ fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
 fn rpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         address,
-        midi2::ChannelVoice::Registered {
+        midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -38,7 +38,7 @@ fn rpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
 fn nrpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
         address,
-        midi2::ChannelVoice::Assignable {
+        midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
         },
@@ -274,8 +274,8 @@ fn a_quiet_note_on_is_velocity_1() {
         A,
         midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x0100),
-            attribute: midi2::Attribute::None,
+            velocity: Velocity::new(0x0100),
+            attribute: midi2::Attribute::NoAttributeData,
         },
     );
     assert_eq!(bytes_of(n, on), [vec![0x90, 60, 1]]);
@@ -289,16 +289,16 @@ fn relative_controllers_have_no_midi_1_form() {
     let index = U7::new(0).unwrap();
     let registered = Message::Midi2ChannelVoice(
         A,
-        midi2::ChannelVoice::RelativeRegistered {
+        midi2::ChannelVoice::RelativeRegisteredController {
             controller: Rpn::new(index, index),
-            delta: 5,
+            data: 5,
         },
     );
     let assignable = Message::Midi2ChannelVoice(
         A,
-        midi2::ChannelVoice::RelativeAssignable {
+        midi2::ChannelVoice::RelativeAssignableController {
             controller: Nrpn::new(index, index),
-            delta: -5,
+            data: -5,
         },
     );
     for message in [registered, assignable] {
@@ -385,8 +385,8 @@ fn cc_value(value: u32) -> Message {
 fn note(on: bool, velocity: u16) -> Message {
     let (note, velocity, attribute) = (
         NoteNumber::new(60).unwrap(),
-        NoteVelocity::new(velocity),
-        midi2::Attribute::None,
+        Velocity::new(velocity),
+        midi2::Attribute::NoAttributeData,
     );
     Message::Midi2ChannelVoice(
         A,

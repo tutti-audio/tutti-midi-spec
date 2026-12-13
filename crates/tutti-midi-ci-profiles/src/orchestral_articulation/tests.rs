@@ -13,7 +13,7 @@ use tutti_midi_ci::profile_initiator as ci_profile_initiator;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U14};
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
 
 use super::super::*;
@@ -74,7 +74,7 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     // M2-123 §5.1: otherwise the receiver decides which articulation to use.
     let ch = MidiChannel::new(5).unwrap();
     let on = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato))
-        .note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
+        .note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
     assert_eq!(
         NoteArticulation::read(&table(channel(5), false), ch, &on),
         None
@@ -86,7 +86,7 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
         ))))
     );
     let plain =
-        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
+        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
     assert_eq!(
         NoteArticulation::read(&table(channel(5), true), ch, &plain),
         Some(Err(

@@ -19,8 +19,8 @@ use tutti_midi_testing::{note_off, note_on};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{BarNumber, TimeSignature};
-use tutti_ump::channel_voice::ControlValue;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::ControlValue;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::flex::{Data, SetTempo, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
@@ -150,7 +150,7 @@ fn a_clip_reads_at_absolute_ticks() {
         (notes[0].start, notes[0].end),
         (Tick::new(0), Tick::new(96))
     );
-    assert_eq!(notes[0].velocity, NoteVelocity::new(0xABCD));
+    assert_eq!(notes[0].velocity, Velocity::new(0xABCD));
 }
 
 /// **The clip's length is the Delta Clockstamp before End of Clip**, so a clip

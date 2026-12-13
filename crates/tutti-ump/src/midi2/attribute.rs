@@ -9,15 +9,15 @@ use crate::midi2::Pitch;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Attribute {
     /// Type `0x00`.
-    None,
+    NoAttributeData,
     /// Type `0x01`: manufacturer specific.
-    Manufacturer(u16),
+    ManufacturerSpecific(u16),
     /// Type `0x02`: specific to the active MIDI-CI Profile.
-    Profile(u16),
+    ProfileSpecific(u16),
     /// Type `0x03`: a pitch for the note, as a [`Pitch`]. On the wire it has 16 bits (7
     /// integer and 9 fractional, in semitones); encoding keeps the top 16 bits of the
     /// [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
-    Pitch(Pitch),
+    Pitch7_9(Pitch),
     /// A type `0x04` to `0xFF`, which the specification does not define: one the decoder read,
     /// or one a MIDI-CI Profile writes.
     Other(OtherAttribute),
@@ -27,20 +27,20 @@ impl Attribute {
     /// The attribute type and data as they lie on the wire (M2-104 section 7.4.1).
     pub(crate) const fn wire_parts(self) -> (u8, u16) {
         match self {
-            Self::None => (0x00, 0),
-            Self::Manufacturer(data) => (0x01, data),
-            Self::Profile(data) => (0x02, data),
-            Self::Pitch(pitch) => (0x03, pitch.q7_9()),
+            Self::NoAttributeData => (0x00, 0),
+            Self::ManufacturerSpecific(data) => (0x01, data),
+            Self::ProfileSpecific(data) => (0x02, data),
+            Self::Pitch7_9(pitch) => (0x03, pitch.q7_9()),
             Self::Other(o) => (o.kind(), o.data()),
         }
     }
 
-    /// The pitch of an [`Attribute::Pitch`] (section 7.4.15.3), or `None` for any other
+    /// The pitch of an [`Attribute::Pitch7_9`] (section 7.4.15.3), or `None` for any other
     /// attribute.
     #[must_use]
     pub const fn pitch(self) -> Option<Pitch> {
         match self {
-            Self::Pitch(pitch) => Some(pitch),
+            Self::Pitch7_9(pitch) => Some(pitch),
             _ => None,
         }
     }
@@ -140,11 +140,11 @@ mod tests {
     #[test]
     fn only_the_pitch_attribute_has_a_pitch() {
         assert_eq!(
-            Attribute::Pitch(Pitch::from_q7_9(61 << 9)).pitch(),
+            Attribute::Pitch7_9(Pitch::from_q7_9(61 << 9)).pitch(),
             Some(Pitch::from_q7_25(61 << 25))
         );
-        assert_eq!(Attribute::None.pitch(), None);
-        assert_eq!(Attribute::Manufacturer(61 << 9).pitch(), None);
+        assert_eq!(Attribute::NoAttributeData.pitch(), None);
+        assert_eq!(Attribute::ManufacturerSpecific(61 << 9).pitch(), None);
         assert_eq!(Attribute::Other(OtherAttribute::wire(4, 1)).pitch(), None);
     }
 }

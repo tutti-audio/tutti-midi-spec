@@ -3,7 +3,7 @@ use tutti_midi1::{
     control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
 };
 use tutti_ump::Message;
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
@@ -110,18 +110,18 @@ impl Controller {
             },
             Message::Midi2ChannelVoice(_, voice) => match *voice {
                 midi2::ChannelVoice::ControlChange { controller, .. } => cc(controller),
-                midi2::ChannelVoice::Registered { controller, .. }
-                | midi2::ChannelVoice::RelativeRegistered { controller, .. } => {
+                midi2::ChannelVoice::RegisteredController { controller, .. }
+                | midi2::ChannelVoice::RelativeRegisteredController { controller, .. } => {
                     self == Self::Rpn(controller)
                 }
-                midi2::ChannelVoice::Assignable { controller, .. }
-                | midi2::ChannelVoice::RelativeAssignable { controller, .. } => {
+                midi2::ChannelVoice::AssignableController { controller, .. }
+                | midi2::ChannelVoice::RelativeAssignableController { controller, .. } => {
                     self == Self::Nrpn(controller)
                 }
-                midi2::ChannelVoice::RegisteredPerNote { controller, .. } => {
+                midi2::ChannelVoice::RegisteredPerNoteController { controller, .. } => {
                     self == Self::PerNoteRegistered(controller)
                 }
-                midi2::ChannelVoice::AssignablePerNote { controller, .. } => {
+                midi2::ChannelVoice::AssignablePerNoteController { controller, .. } => {
                     self == Self::PerNoteAssignable(controller)
                 }
                 midi2::ChannelVoice::PerNotePitchBend { .. } => self == Self::PerNotePitchBend,

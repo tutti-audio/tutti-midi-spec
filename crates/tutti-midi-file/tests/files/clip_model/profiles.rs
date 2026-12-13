@@ -236,7 +236,7 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
 fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
     let note: Ump = Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
+        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::MAX),
     )
     .into();
     let header = ConfigurationHeader::new().profile_on(SetProfileOn {

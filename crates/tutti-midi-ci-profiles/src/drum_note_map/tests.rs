@@ -9,7 +9,7 @@ use tutti_midi_ci::profile_configuration;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::Pan;
 

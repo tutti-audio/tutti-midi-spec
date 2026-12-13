@@ -72,13 +72,13 @@ impl From<midi2::ChannelVoice> for Message {
         }
         match voice {
             midi2::ChannelVoice::PitchBend(_) => Self::PitchBend,
-            midi2::ChannelVoice::Registered { controller, .. } => Self::from(controller),
+            midi2::ChannelVoice::RegisteredController { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ControlChange { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
             midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => Self::Note,
             midi2::ChannelVoice::PolyPressure { .. } => Self::PolyKeyPressure,
-            midi2::ChannelVoice::RegisteredPerNote { .. }
-            | midi2::ChannelVoice::AssignablePerNote { .. }
+            midi2::ChannelVoice::RegisteredPerNoteController { .. }
+            | midi2::ChannelVoice::AssignablePerNoteController { .. }
             | midi2::ChannelVoice::PerNotePitchBend { .. }
             | midi2::ChannelVoice::PerNoteManagement { .. } => Self::PerNote,
             _ => Self::Other,

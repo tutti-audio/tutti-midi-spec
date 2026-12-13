@@ -7,7 +7,7 @@ use tutti_units::Losses;
 
 use crate::midi2::Attribute;
 use crate::{Address, Message, MidiGroup, Ump};
-use crate::{channel_voice::Bank, channel_voice::ControlValue, channel_voice::NoteVelocity};
+use crate::{midi2::Bank, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
@@ -75,10 +75,10 @@ impl Channel {
     /// (`high << 7 | prefix`) scaled Min-Center-Max; the prefix is then
     /// cleared (CA-031: the low 7 bits of the receiver's velocity register
     /// are cleared once the Note On or Note Off is parsed).
-    fn velocity(&mut self, high: U7) -> NoteVelocity {
+    fn velocity(&mut self, high: U7) -> Velocity {
         match self.velocity_low.take() {
-            Some(low) => NoteVelocity::from(U14::from_msb_lsb(high, low)),
-            None => NoteVelocity::from(high),
+            Some(low) => Velocity::from(U14::from_msb_lsb(high, low)),
+            None => Velocity::from(high),
         }
     }
 
@@ -222,11 +222,11 @@ impl Channel {
         let data = U14::from_msb_lsb(msb, lsb);
         match self.selected {
             Selected::None => None,
-            Selected::Registered => Some(midi2::ChannelVoice::Registered {
+            Selected::Registered => Some(midi2::ChannelVoice::RegisteredController {
                 controller: self.rpn,
                 value: ControlValue::from_registered(self.rpn.index(), data),
             }),
-            Selected::Assignable => Some(midi2::ChannelVoice::Assignable {
+            Selected::Assignable => Some(midi2::ChannelVoice::AssignableController {
                 controller: self.nrpn,
                 value: ControlValue::from(data),
             }),
@@ -288,7 +288,7 @@ impl Channel {
 ///     out.extend(translator.push(ump));
 /// }
 /// assert_eq!(out.len(), 1);
-/// let Ok(Message::Midi2ChannelVoice(_, tutti_ump::midi2::ChannelVoice::Registered { value, .. })) = out[0].decode() else {
+/// let Ok(Message::Midi2ChannelVoice(_, tutti_ump::midi2::ChannelVoice::RegisteredController { value, .. })) = out[0].decode() else {
 ///     unreachable!()
 /// };
 /// // Zero-extended: the semitones are the top 7 bits.
@@ -409,14 +409,14 @@ impl byte_stream::Translator {
                 Some(midi2::ChannelVoice::NoteOn {
                     note,
                     velocity: channel.velocity(velocity),
-                    attribute: Attribute::None,
+                    attribute: Attribute::NoAttributeData,
                 })
             }
             tutti_midi1::channel_voice::Message::NoteOff { note, velocity } => {
                 Some(midi2::ChannelVoice::NoteOff {
                     note,
                     velocity: channel.velocity(velocity),
-                    attribute: Attribute::None,
+                    attribute: Attribute::NoAttributeData,
                 })
             }
             other => {

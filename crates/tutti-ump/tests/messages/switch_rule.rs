@@ -1,6 +1,6 @@
 //! The switch rule: 0 to 63 off, 64 to 127 on.
 
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_midi1::U7;
 
 /// MIDI 1.0 Detailed Specification, Control Change messages: "recognize 0-63 as OFF and 64-127

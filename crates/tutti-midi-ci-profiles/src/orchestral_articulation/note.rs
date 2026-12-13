@@ -20,7 +20,7 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, OtherAttribute};
 use tutti_ump::reserved::MaybeReserved;
@@ -44,10 +44,10 @@ const fn other_attribute(kind: u8, data: u16) -> Attribute {
 const fn wire_parts(attribute: Attribute) -> (u8, u16) {
     match attribute {
         Attribute::Other(other) => (other.kind(), other.data()),
-        Attribute::None => (0x00, 0),
-        Attribute::Manufacturer(_) => (0x01, 0),
-        Attribute::Profile(_) => (0x02, 0),
-        Attribute::Pitch(_) => (0x03, 0),
+        Attribute::NoAttributeData => (0x00, 0),
+        Attribute::ManufacturerSpecific(_) => (0x01, 0),
+        Attribute::ProfileSpecific(_) => (0x02, 0),
+        Attribute::Pitch7_9(_) => (0x03, 0),
     }
 }
 
@@ -483,17 +483,17 @@ impl NoteArticulation {
     /// A Note On of `note` carrying this articulation.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::NoteVelocity;
+    /// use tutti_ump::midi2::Velocity;
     /// use tutti_midi1::channel_voice::NoteNumber;
     /// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
     ///
     /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
-    /// let note_on = articulation.note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
+    /// let note_on = articulation.note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
     /// assert_eq!(NoteArticulation::try_from(&note_on), Ok(articulation));
     /// assert!(matches!(note_on, tutti_ump::midi2::ChannelVoice::NoteOn { .. }));
     /// ```
     #[must_use]
-    pub const fn note_on(self, note: NoteNumber, velocity: NoteVelocity) -> midi2::ChannelVoice {
+    pub const fn note_on(self, note: NoteNumber, velocity: Velocity) -> midi2::ChannelVoice {
         midi2::ChannelVoice::NoteOn {
             note,
             velocity,
@@ -606,17 +606,17 @@ impl NoteOffArticulation {
 
     /// The release time of `0x0000`, the receiver's longest release (M2-123 section 7.1): the
     /// Note Off's 16-bit velocity carries the release time.
-    pub const LONGEST_RELEASE: NoteVelocity = NoteVelocity::MIN;
+    pub const LONGEST_RELEASE: Velocity = Velocity::MIN;
 
     /// The release time of `0x8000`, the natural release of the chosen sound, and what a sender
     /// that cannot vary the release time sends (M2-123 section 7.1). The receiver applies the
     /// release time only when it declared Note Off velocity support in its Profile Details
     /// reply.
-    pub const DEFAULT_RELEASE: NoteVelocity = NoteVelocity::CENTER;
+    pub const DEFAULT_RELEASE: Velocity = Velocity::CENTER;
 
     /// The release time of `0xFFFF`, an immediate release (M2-123 section 7.1). Every value
     /// between the anchors is a release time the receiver orders.
-    pub const SHORTEST_RELEASE: NoteVelocity = NoteVelocity::new(0xFFFF);
+    pub const SHORTEST_RELEASE: Velocity = Velocity::new(0xFFFF);
 
     /// The attribute type of a Note Off that carries the Profile's fields
     /// (M2-123 Table 16).
@@ -630,7 +630,7 @@ impl NoteOffArticulation {
 
     /// A Note Off of `note` with release time `release` carrying this articulation.
     #[must_use]
-    pub const fn note_off(self, note: NoteNumber, release: NoteVelocity) -> midi2::ChannelVoice {
+    pub const fn note_off(self, note: NoteNumber, release: Velocity) -> midi2::ChannelVoice {
         midi2::ChannelVoice::NoteOff {
             note,
             velocity: release,
@@ -644,7 +644,7 @@ impl NoteOffArticulation {
     ///
     /// [`Error::NotANoteOff`] for a message that is not a Note Off,
     /// and the errors of `NoteOffArticulation`'s `TryFrom<Attribute>`.
-    pub fn from_note_off(message: &midi2::ChannelVoice) -> Result<(Self, NoteVelocity), Error> {
+    pub fn from_note_off(message: &midi2::ChannelVoice) -> Result<(Self, Velocity), Error> {
         match message {
             midi2::ChannelVoice::NoteOff {
                 velocity,

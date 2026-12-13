@@ -20,7 +20,7 @@ use tutti_ump::reserved::Reserved;
 use tutti_ump::utility::{TicksPerQuarterNote, Timestamp};
 use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_ump::{
-    channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
+    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
 
 use crate::common;
@@ -107,11 +107,11 @@ fn a_whole_range_word_is_the_bare_number() {
     }
     assert!(serde_json::from_str::<ControlValue>("4294967296").is_err());
     for raw in [0u16, 1, 0x8000, 0xABCD, u16::MAX] {
-        let velocity = serde_json::to_string(&NoteVelocity::new(raw)).unwrap();
+        let velocity = serde_json::to_string(&Velocity::new(raw)).unwrap();
         assert_eq!(velocity, raw.to_string());
         assert_eq!(
-            serde_json::from_str::<NoteVelocity>(&velocity).unwrap(),
-            NoteVelocity::new(raw)
+            serde_json::from_str::<Velocity>(&velocity).unwrap(),
+            Velocity::new(raw)
         );
     }
 }

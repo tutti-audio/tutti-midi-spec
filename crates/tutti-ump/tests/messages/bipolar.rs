@@ -2,7 +2,7 @@
 //! "an equal range of pitch bend up"): `k / 2^31` below the centre and
 //! `k / (2^31 - 1)` from it up, with `k = get - 2^31`.
 
-use tutti_ump::channel_voice::BendValue;
+use tutti_ump::midi2::BendValue;
 use tutti_units::Bipolar;
 
 const DOWN: f64 = 2_147_483_648.0;

@@ -8,7 +8,7 @@ use tutti_ump::function_block;
 use tutti_ump::midi2;
 use tutti_ump::stream::{BlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
-use tutti_ump::{channel_voice::BendValue, channel_voice::ControlValue};
+use tutti_ump::{midi2::BendValue, midi2::ControlValue};
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
 /// 7.4.11), the lowest bend is 0 and the highest is `0xFFFF_FFFF`.

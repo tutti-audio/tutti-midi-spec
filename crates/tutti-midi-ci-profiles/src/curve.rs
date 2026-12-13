@@ -1,7 +1,7 @@
 //! The gain curves that a controller value sets under the Drawbar Organ and Default Drum
 //! Note Map Profiles.
 
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_units::{Amplitude, Db};
 
 /// Returns the gain that a volume controller value sets: 0 dB at the maximum value and
@@ -25,7 +25,7 @@ use tutti_units::{Amplitude, Db};
 ///
 /// ```
 /// use tutti_midi_ci_profiles::volume_gain;
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 /// use tutti_units::Db;
 ///
 /// assert_eq!(volume_gain(ControlValue::MAX), Db::new(0.0));
@@ -44,7 +44,7 @@ pub fn volume_gain(value: ControlValue) -> Db {
 ///
 /// ```
 /// use tutti_midi_ci_profiles::send_level;
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 /// use tutti_units::Amplitude;
 ///
 /// assert_eq!(send_level(ControlValue::MAX), Amplitude::new(1.0).unwrap());

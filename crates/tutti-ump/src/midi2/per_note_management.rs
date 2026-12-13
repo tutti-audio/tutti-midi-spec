@@ -7,7 +7,7 @@
 //! controllers. A Per-Note Management message sent first detaches the earlier notes and
 //! resets the controllers to their defaults, so the new note starts clean.
 //!
-//! [`PerNoteManagementSender`] watches the Channel Voice messages you are about to send, in order, and tells
+//! [`Tracker`] watches the Channel Voice messages you are about to send, in order, and tells
 //! you when a Per-Note Management message must go first: before the first Per-Note
 //! Controller of a new note, or before its Note On if no controller came first (C.2: "the
 //! Sender inserts a Per-Note Management message with Detach bit set before any new Note On
@@ -47,29 +47,29 @@ struct Keys {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi2::Velocity;
 /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
-/// use tutti_ump::midi2::per_note_management::PerNoteManagementSender;
+/// use tutti_ump::midi2::Tracker;
 /// use tutti_ump::midi2::{ChannelVoice, PerNoteManagement};
 /// use tutti_ump::{Address, MidiGroup};
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let note = NoteNumber::new(60).unwrap();
-/// let mut sender = PerNoteManagementSender::new(PerNoteManagement::Detach);
-/// let on = ChannelVoice::note_on(note, NoteVelocity::new(0x8000));
+/// let mut sender = Tracker::new(PerNoteManagement::Detach);
+/// let on = ChannelVoice::note_on(note, Velocity::new(0x8000));
 /// // The first Note On of a key needs a management message sent before it ...
 /// assert_eq!(sender.before(address, &on), Some(PerNoteManagement::Detach.voice(note)));
 /// // ... but pressure on a note that is sounding needs none.
-/// let pressure = ChannelVoice::PolyPressure { note, value: tutti_ump::channel_voice::ControlValue::MAX };
+/// let pressure = ChannelVoice::PolyPressure { note, value: tutti_ump::midi2::ControlValue::MAX };
 /// assert_eq!(sender.before(address, &pressure), None);
 /// ```
 #[derive(Clone, Debug)]
-pub struct PerNoteManagementSender {
+pub struct Tracker {
     management: PerNoteManagement,
     channels: Box<[Keys; ADDRESSES]>,
 }
 
-impl PerNoteManagementSender {
+impl Tracker {
     /// A Sender that inserts `management`, which should detach (C.2: "with Detach bit set").
     #[must_use]
     pub fn new(management: PerNoteManagement) -> Self {
@@ -111,8 +111,8 @@ impl PerNoteManagementSender {
                 keys.managed.insert(note);
                 None
             }
-            ChannelVoice::RegisteredPerNote { note, .. }
-            | ChannelVoice::AssignablePerNote { note, .. }
+            ChannelVoice::RegisteredPerNoteController { note, .. }
+            | ChannelVoice::AssignablePerNoteController { note, .. }
             | ChannelVoice::PolyPressure { note, .. }
             | ChannelVoice::PerNotePitchBend { note, .. } => {
                 if keys.sounding.contains(note) {

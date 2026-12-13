@@ -4,7 +4,7 @@
 use crate::ControllerSupport;
 use tutti_midi1::U7;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 
 /// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,
@@ -33,7 +33,7 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
 ///
 /// ```
 /// use tutti_midi_ci_profiles::mpe::{ControllerSupport, Expression};
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 ///
 /// let full = Expression::Pressure
 ///     .form(ControllerSupport::Bipolar, ControlValue::MAX)
@@ -109,7 +109,7 @@ impl Expression {
             // Control Change 74 is centred at `0x8000_0000` already.
             Self::ThirdDimension => value.get(),
         };
-        midi2::ChannelVoice::Registered {
+        midi2::ChannelVoice::RegisteredController {
             controller: self.bipolar_rpn(),
             value: ControlValue::new(data),
         }
@@ -126,7 +126,7 @@ impl Expression {
                 controller: ControllerNumber::SOUND_CONTROLLER_5,
                 value,
             } => Some((Self::ThirdDimension, value)),
-            midi2::ChannelVoice::Registered { controller, value } => {
+            midi2::ChannelVoice::RegisteredController { controller, value } => {
                 let control = Self::from_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
@@ -144,7 +144,7 @@ impl Expression {
     #[must_use]
     pub fn control_change_form(voice: midi2::ChannelVoice) -> midi2::ChannelVoice {
         match voice {
-            midi2::ChannelVoice::Registered { .. } => {
+            midi2::ChannelVoice::RegisteredController { .. } => {
                 Self::read(voice).map_or(voice, |(control, value)| control.control_change(value))
             }
             _ => voice,

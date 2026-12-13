@@ -343,7 +343,7 @@ proptest! {
         if let Ok(message) = ump.decode() {
             let (group, address) = match message {
                 Message::Utility(_) => (None, None),
-                Message::System(g, _) | Message::SysEx7(g, _) | Message::SysEx8(g, _) | Message::MixedData(g, _) | Message::FlexData(g, _) => {
+                Message::System(g, _) | Message::SysEx7(g, _) | Message::SysEx8(g, _) | Message::MixedDataSet(g, _) | Message::FlexData(g, _) => {
                     (Some(g), None)
                 }
                 Message::Midi1ChannelVoice(a, _) | Message::Midi2ChannelVoice(a, _) => (Some(a.group), Some(a)),

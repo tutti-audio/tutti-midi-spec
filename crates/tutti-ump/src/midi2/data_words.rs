@@ -19,7 +19,7 @@ use super::ControlValue;
 /// ```
 /// use tutti_ump::midi1::U7;
 /// use tutti_ump::midi1::parameter_number::DataEntry;
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 ///
 /// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.
 /// let coarse = DataEntry::new(U7::new(0x40).unwrap(), U7::MIN);

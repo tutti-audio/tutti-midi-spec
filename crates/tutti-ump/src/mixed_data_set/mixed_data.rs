@@ -5,30 +5,38 @@
 use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
+use super::MfrId;
 use super::chunk::PAYLOAD_BYTES;
-use super::chunk::{ChunkUmps, Header, Identity, Packet, Payload};
+use super::chunk::{ChunkUmps, Header, Packet, Payload};
 use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{Message, MidiGroup, Ump};
+use crate::{MidiGroup, Ump};
 use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
 
-/// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
+/// A complete Mixed Data Set Message (section 7.9): its Group, MDS ID, Manufacturer ID, Device ID,
+/// Sub IDs and data bytes.
 ///
 /// A sender builds one and writes it with [`packets`](Self::packets); the
 /// [`Assembler`] hands one back, borrowing its buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MixedDataSet<'a> {
+pub struct Message<'a> {
     /// The Group it travels on.
     pub group: MidiGroup,
     /// Which of the Group's 16 simultaneous sets it is.
     pub mds_id: U4,
-    /// Whose data it is.
-    pub identity: Identity,
+    /// The 16-bit Manufacturer ID (section 7.10).
+    pub manufacturer_id: MfrId,
+    /// The Device ID; `0xFFFF` calls every device.
+    pub device_id: u16,
+    /// Sub ID #1.
+    pub sub_id_1: u16,
+    /// Sub ID #2.
+    pub sub_id_2: u16,
     /// The data: the payload of every chunk, joined, without padding.
     pub data: &'a [u8],
 }
 
-impl<'a> MixedDataSet<'a> {
+impl<'a> Message<'a> {
     /// Returns an iterator over the packets of this set, cut into chunks of at most `chunk`
     /// payload packets: see [`Packets`]. Returns `None` if that would need more than 65535
     /// chunks, the most a 16-bit chunk count names.
@@ -47,8 +55,8 @@ impl<'a> MixedDataSet<'a> {
     }
 }
 
-/// The UMPs of a [`MixedDataSet`] (section 7.9): for each chunk a header and
-/// its payload UMPs, built by [`MixedDataSet::packets`].
+/// The UMPs of a [`Message`] (section 7.9): for each chunk a header and
+/// its payload UMPs, built by [`Message::packets`].
 ///
 /// Every chunk but the last carries the full payload of its UMPs. The chunks
 /// are numbered from 1, each header states the set's chunk count (never
@@ -60,17 +68,15 @@ impl<'a> MixedDataSet<'a> {
 /// use tutti_ump::MidiGroup;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, MfrId, MixedDataSet};
+/// use tutti_ump::mixed_data_set::{ChunkUmps, MfrId, Message};
 ///
-/// let set = MixedDataSet {
+/// let set = Message {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(3).unwrap(),
-///     identity: Identity {
-///         manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
-///         device: 0xFFFF,
-///         sub_id_1: 0,
-///         sub_id_2: 0,
-///     },
+///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
+///     device_id: 0xFFFF,
+///     sub_id_1: 0,
+///     sub_id_2: 0,
 ///     data: &[7; 30],
 /// };
 /// // Fourteen bytes to a payload UMP: three UMPs and a header, in one chunk.
@@ -80,7 +86,7 @@ impl<'a> MixedDataSet<'a> {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Packets<'a> {
-    set: MixedDataSet<'a>,
+    set: Message<'a>,
     /// The most payload UMPs of a chunk.
     chunk_umps: ChunkUmps,
     total: u16,
@@ -102,18 +108,21 @@ impl Iterator for Packets<'_> {
                 return None;
             }
             self.chunk += 1;
-            let (this, chunk_size, rest) = self.chunk_umps.take(self.rest);
+            let (this, number_of_valid_bytes, rest) = self.chunk_umps.take(self.rest);
             self.pending = this;
             self.rest = rest;
             self.header_due = this.is_empty();
-            return Some(Ump::from(Message::MixedData(
+            return Some(Ump::from(crate::Message::MixedDataSet(
                 self.set.group,
                 Packet::Header(Header {
                     mds_id: self.set.mds_id,
-                    chunk_size,
+                    number_of_valid_bytes,
                     chunks: NonZeroU16::new(self.total),
-                    chunk: NonZeroU16::new(self.chunk),
-                    identity: self.set.identity,
+                    number_of_this_chunk: NonZeroU16::new(self.chunk),
+                    manufacturer_id: self.set.manufacturer_id,
+                    device_id: self.set.device_id,
+                    sub_id_1: self.set.sub_id_1,
+                    sub_id_2: self.set.sub_id_2,
                 }),
             )));
         }
@@ -122,7 +131,7 @@ impl Iterator for Packets<'_> {
         self.header_due = rest.is_empty();
         let mut padded = [0u8; PAYLOAD_BYTES];
         padded[..bytes.len()].copy_from_slice(bytes);
-        Some(Ump::from(Message::MixedData(
+        Some(Ump::from(crate::Message::MixedDataSet(
             self.set.group,
             Packet::Payload(Payload {
                 mds_id: self.set.mds_id,
@@ -146,7 +155,10 @@ impl FusedIterator for Packets<'_> {}
 /// A set that is being collected, its data in the entry's lane.
 #[derive(Clone, Copy, Debug)]
 struct Open {
-    identity: Identity,
+    manufacturer_id: MfrId,
+    device_id: u16,
+    sub_id_1: u16,
+    sub_id_2: u16,
     /// The number of the chunk last accepted.
     chunk: u16,
     /// Data bytes held in the lane.
@@ -188,7 +200,7 @@ struct Skip {
 ///   is not the next one drops the set, counted. A header numbered 1 begins a
 ///   set, and drops an open one.
 /// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`ChunkSize::payload_umps`](crate::mixed_data_set::ChunkSize::payload_umps)). The next header before they are all in,
+///   ([`ValidBytes::payload_umps`](crate::mixed_data_set::ValidBytes::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
 ///   header gives. A chunk count of zero (`None`) lets the set go on
@@ -196,7 +208,7 @@ struct Skip {
 ///   above the declared count drops the set.
 /// - **A chunk numbered zero (`None`) ends the set with its data
 ///   not vouched for:** the set is dropped, counted if one was open.
-/// - The identity delivered is the first chunk's: the section does not say
+/// - The Manufacturer ID, Device ID and Sub IDs delivered are the first chunk's: the section does not say
 ///   a later header repeats it, so a differing one is not an error.
 /// - **Over capacity the whole set is dropped,** never cut: more data than
 ///   `max_payload` bytes, or no free lane. Its remaining UMPs are skipped.
@@ -215,17 +227,15 @@ struct Skip {
 /// use tutti_ump::assembler::Step;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
+/// use tutti_ump::mixed_data_set::{ChunkUmps, Assembler, MfrId, Message};
 ///
-/// let set = MixedDataSet {
+/// let set = Message {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(1).unwrap(),
-///     identity: Identity {
-///         manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
-///         device: 0xFFFF,
-///         sub_id_1: 1,
-///         sub_id_2: 2,
-///     },
+///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
+///     device_id: 0xFFFF,
+///     sub_id_1: 1,
+///     sub_id_2: 2,
 ///     data: b"a mixed data set of 33 bytes....!",
 /// };
 /// let mut assembler = Assembler::new([0u8; 64], 64, 1).unwrap();
@@ -293,10 +303,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> Step<MixedDataSet<'_>> {
+    pub fn push(&mut self, ump: Ump) -> Step<Message<'_>> {
         match ump.decode() {
-            Ok(Message::MixedData(group, Packet::Header(h))) => self.header(group, h),
-            Ok(Message::MixedData(group, Packet::Payload(Payload { mds_id, bytes }))) => {
+            Ok(crate::Message::MixedDataSet(group, Packet::Header(h))) => self.header(group, h),
+            Ok(crate::Message::MixedDataSet(group, Packet::Payload(Payload { mds_id, bytes }))) => {
                 self.payload(group, mds_id, &bytes)
             }
             _ => Step::Ignored,
@@ -312,7 +322,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         if count {
             self.pool.count_drop();
         }
-        self.skip(i, group, h.mds_id, h.chunk_size.payload_umps(), ends(h));
+        self.skip(i, group, h.mds_id, h.number_of_valid_bytes.payload_umps(), ends(h));
     }
 
     /// Set `i` skips the next `skip` payload UMPs, and its `ends` says whether
@@ -327,8 +337,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    fn header(&mut self, group: MidiGroup, h: Header) -> Step<MixedDataSet<'_>> {
-        let first = h.chunk == Some(NonZeroU16::MIN);
+    fn header(&mut self, group: MidiGroup, h: Header) -> Step<Message<'_>> {
+        let first = h.number_of_this_chunk == Some(NonZeroU16::MIN);
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
             if first {
@@ -337,8 +347,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 }
                 self.pool.count_drop();
             } else if let Some(i) = self.pool.free() {
-                self.discard(i, group, &h, h.chunk.is_some());
-            } else if h.chunk.is_some() {
+                self.discard(i, group, &h, h.number_of_this_chunk.is_some());
+            } else if h.number_of_this_chunk.is_some() {
                 self.pool.count_drop();
             }
             return Step::Consumed;
@@ -358,10 +368,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             }
             Slot::Assembling(open) => {
                 let in_order = h
-                    .chunk
+                    .number_of_this_chunk
                     .filter(|n| open.umps == 0 && n.get() == open.chunk.wrapping_add(1));
                 let past_end = matches!(
-                    (h.chunks, h.chunk),
+                    (h.chunks, h.number_of_this_chunk),
                     (Some(total), Some(n)) if n > total
                 );
                 match in_order {
@@ -376,9 +386,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     }
 
     /// A set begins with chunk 1 in free entry `i`.
-    fn begin(&mut self, i: usize, group: MidiGroup, h: &Header) -> Step<MixedDataSet<'_>> {
+    fn begin(&mut self, i: usize, group: MidiGroup, h: &Header) -> Step<Message<'_>> {
         let open = Open {
-            identity: h.identity,
+            manufacturer_id: h.manufacturer_id,
+            device_id: h.device_id,
+            sub_id_1: h.sub_id_1,
+            sub_id_2: h.sub_id_2,
             chunk: 0,
             len: 0,
             umps: 0,
@@ -396,10 +409,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         h: &Header,
         mut open: Open,
         n: NonZeroU16,
-    ) -> Step<MixedDataSet<'_>> {
+    ) -> Step<Message<'_>> {
         open.chunk = n.get();
-        open.umps = h.chunk_size.payload_umps();
-        open.data_left = h.chunk_size.data_len();
+        open.umps = h.number_of_valid_bytes.payload_umps();
+        open.data_left = h.number_of_valid_bytes.data_len();
         open.ends = ends(h);
         self.pool
             .set_key(i, group, h.mds_id, Slot::Assembling(open));
@@ -414,7 +427,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         group: MidiGroup,
         mds_id: U4,
         bytes: &[u8; 14],
-    ) -> Step<MixedDataSet<'_>> {
+    ) -> Step<Message<'_>> {
         let Some(i) = self.find(group, mds_id) else {
             // A payload UMP with no header before it.
             self.pool.count_drop();
@@ -463,7 +476,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     }
 
     /// Entry `i`'s set is whole: free it and hand it on.
-    fn deliver(&mut self, i: usize) -> Step<MixedDataSet<'_>> {
+    fn deliver(&mut self, i: usize) -> Step<Message<'_>> {
         let Some(Entry {
             group,
             key: mds_id,
@@ -473,10 +486,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             return Step::Consumed;
         };
         let data = &self.pool.lane(i)[..open.len];
-        Step::Complete(MixedDataSet {
+        Step::Complete(Message {
             group,
             mds_id,
-            identity: open.identity,
+            manufacturer_id: open.manufacturer_id,
+            device_id: open.device_id,
+            sub_id_1: open.sub_id_1,
+            sub_id_2: open.sub_id_2,
             data,
         })
     }
@@ -485,7 +501,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 /// Whether chunk `h` is the set's last: its number equals the chunk count it
 /// declares (section 7.9), or it is numbered zero (section 7.9.1).
 fn ends(h: &Header) -> bool {
-    match (h.chunk, h.chunks) {
+    match (h.number_of_this_chunk, h.chunks) {
         (None, _) => true,
         (Some(n), Some(total)) => n == total,
         (Some(_), None) => false,

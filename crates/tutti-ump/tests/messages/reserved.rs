@@ -11,7 +11,7 @@
 //! and a `0ddddddd` data byte with its top bit set are `Unknown`, which keeps
 //! the words.
 
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Data,
@@ -27,7 +27,7 @@ use tutti_ump::sysex8;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
@@ -336,7 +336,7 @@ fn reserved_values_are_kept() {
     for controller in [0u32, 4, 9, 12, 13, 69, 80, 96, 255] {
         let Message::Midi2ChannelVoice(
             _,
-            midi2::ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNoteController {
                 controller: read_as,
                 ..
             },
@@ -652,16 +652,16 @@ fn a_constructed_message_encodes_no_reserved_value() {
         );
     };
     for attribute in [
-        Attribute::None,
-        Attribute::Manufacturer(0xABCD),
-        Attribute::Profile(0x1234),
-        Attribute::Pitch(Pitch::from_q7_9(0x3C00)),
+        Attribute::NoAttributeData,
+        Attribute::ManufacturerSpecific(0xABCD),
+        Attribute::ProfileSpecific(0x1234),
+        Attribute::Pitch7_9(Pitch::from_q7_9(0x3C00)),
     ] {
         round_trip(Message::Midi2ChannelVoice(
             address,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
-                velocity: NoteVelocity::new(0x8000),
+                velocity: Velocity::new(0x8000),
                 attribute,
             },
         ));
@@ -675,7 +675,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
         named += 1;
         round_trip(Message::Midi2ChannelVoice(
             address,
-            midi2::ChannelVoice::RegisteredPerNote {
+            midi2::ChannelVoice::RegisteredPerNoteController {
                 note: NoteNumber::new(60).unwrap(),
                 controller: controller.into(),
                 value: ControlValue::new(7),

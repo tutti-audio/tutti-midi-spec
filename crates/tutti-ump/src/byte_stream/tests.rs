@@ -1,8 +1,8 @@
 use super::*;
 use crate::Form;
 use crate::Ump;
-use crate::channel_voice::Bank;
-use crate::channel_voice::ControlValue;
+use crate::midi2::Bank;
+use crate::midi2::ControlValue;
 use crate::midi2;
 use crate::sysex7;
 use crate::{Address, Message, MidiGroup};
@@ -213,7 +213,7 @@ fn a_registered_controller_is_four_control_changes_of_three_bytes() {
             group: MidiGroup::MIN,
             channel: MidiChannel::MIN,
         },
-        midi2::ChannelVoice::Registered {
+        midi2::ChannelVoice::RegisteredController {
             controller: Rpn::PITCH_BEND_SENSITIVITY,
             value: ControlValue::new(12 << 25),
         },

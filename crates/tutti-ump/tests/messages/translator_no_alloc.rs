@@ -16,8 +16,8 @@ use tutti_midi1::{
 use tutti_ump::Form;
 use tutti_ump::{Message, MidiGroup};
 use tutti_ump::{
-    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
-    channel_voice::NoteVelocity,
+    midi2::Bank, midi2::BendValue, midi2::ControlValue,
+    midi2::Velocity,
 };
 
 fn note() -> NoteNumber {
@@ -58,7 +58,7 @@ fn the_midi_2_translator_allocates_nothing() {
         .into(),
         // A Control Change with no state, a MIDI 2.0 message and an ignored MIDI 2.0 CC.
         cc(ControllerNumber::new(7).unwrap(), 90),
-        Message::midi2(A, midi2::ChannelVoice::note_on(note(), NoteVelocity::MAX)).into(),
+        Message::midi2(A, midi2::ChannelVoice::note_on(note(), Velocity::MAX)).into(),
         Message::midi2(
             A,
             midi2::ChannelVoice::control_change(
@@ -99,14 +99,14 @@ fn to_midi1_allocates_nothing() {
     let input: [Message; 6] = [
         Message::midi2(
             A,
-            midi2::ChannelVoice::Registered {
+            midi2::ChannelVoice::RegisteredController {
                 controller: Rpn::PITCH_BEND_SENSITIVITY,
                 value: ControlValue::new(12 << 25),
             },
         ),
         Message::midi2(
             A,
-            midi2::ChannelVoice::Assignable {
+            midi2::ChannelVoice::AssignableController {
                 controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
                 value: ControlValue::new(1 << 31),
             },
@@ -129,7 +129,7 @@ fn to_midi1_allocates_nothing() {
             },
         ),
         Message::SysEx7(A.group, sysex),
-        Message::midi2(A, midi2::ChannelVoice::note_on(note(), NoteVelocity::MAX)),
+        Message::midi2(A, midi2::ChannelVoice::note_on(note(), Velocity::MAX)),
     ];
     let mut messages = 0;
     let mut bytes = 0;

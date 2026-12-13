@@ -31,7 +31,7 @@ mod translator_properties;
 mod bipolar;
 mod fields;
 mod normalized;
-mod note_velocity;
+mod velocity;
 mod serde;
 mod slot;
 mod value_types;

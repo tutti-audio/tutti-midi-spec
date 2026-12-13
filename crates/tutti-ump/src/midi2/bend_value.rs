@@ -15,7 +15,7 @@ use tutti_midi1::U14;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::BendValue;
+/// use tutti_ump::midi2::BendValue;
 /// use tutti_ump::Message;
 /// use tutti_ump::midi1::MidiChannel;
 ///
@@ -64,7 +64,7 @@ impl BendValue {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::BendValue;
+    /// use tutti_ump::midi2::BendValue;
     ///
     /// assert_eq!(BendValue::new(0).bipolar().get(), -1.0);
     /// assert_eq!(BendValue::CENTER.bipolar().get(), 0.0);
@@ -104,7 +104,7 @@ impl BendValue {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::BendValue;
+/// use tutti_ump::midi2::BendValue;
 /// use tutti_ump::midi1::U14;
 ///
 /// assert_eq!(BendValue::from(U14::new(0x2000).unwrap()), BendValue::CENTER);

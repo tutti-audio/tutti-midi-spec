@@ -24,7 +24,7 @@ use crate::flex::{
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::midi2;
-use crate::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
+use crate::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
 use crate::stream;
 use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
 use crate::sysex7;
@@ -43,8 +43,8 @@ use crate::reserved::Reserved;
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Message, MidiGroup, Ump, Unknown};
 use crate::{
-    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
-    channel_voice::NoteVelocity,
+    midi2::Bank, midi2::BendValue, midi2::ControlValue,
+    midi2::Velocity,
 };
 use core::num::NonZeroU16;
 use tutti_midi1::data_types::U4;
@@ -281,7 +281,7 @@ impl Data128 {
     fn into_message(self, group: MidiGroup) -> Message {
         match self {
             Self::SysEx8(p) => Message::SysEx8(group, p),
-            Self::Mds(p) => Message::MixedData(group, p),
+            Self::Mds(p) => Message::MixedDataSet(group, p),
         }
     }
 }
@@ -312,15 +312,13 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
         }
         0x8 => Some(Data128::Mds(Packet::Header(Header {
             mds_id: U4::masked(low),
-            chunk_size: ChunkSize::new(w[0] as u16)?,
+            number_of_valid_bytes: ValidBytes::new(w[0] as u16)?,
             chunks: NonZeroU16::new((w[1] >> 16) as u16),
-            chunk: NonZeroU16::new(w[1] as u16),
-            identity: Identity {
-                manufacturer: MfrId::new((w[2] >> 16) as u16)?,
-                device: w[2] as u16,
-                sub_id_1: (w[3] >> 16) as u16,
-                sub_id_2: w[3] as u16,
-            },
+            number_of_this_chunk: NonZeroU16::new(w[1] as u16),
+            manufacturer_id: MfrId::new((w[2] >> 16) as u16)?,
+            device_id: w[2] as u16,
+            sub_id_1: (w[3] >> 16) as u16,
+            sub_id_2: w[3] as u16,
         }))),
         0x9 => Some(Data128::Mds(Packet::Payload(Payload {
             mds_id: U4::masked(low),
@@ -335,10 +333,10 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
 fn attribute(kind: u8, data: u16) -> Attribute {
     match kind {
         // Type 0 carries no data, and the receiver ignores the field (section 7.4.14).
-        0x00 => Attribute::None,
-        0x01 => Attribute::Manufacturer(data),
-        0x02 => Attribute::Profile(data),
-        0x03 => Attribute::Pitch(Pitch::from_q7_9(data)),
+        0x00 => Attribute::NoAttributeData,
+        0x01 => Attribute::ManufacturerSpecific(data),
+        0x02 => Attribute::ProfileSpecific(data),
+        0x03 => Attribute::Pitch7_9(Pitch::from_q7_9(data)),
         _ => Attribute::Other(OtherAttribute::wire(kind, data)),
     }
 }
@@ -347,31 +345,31 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
     let (w0, data) = (w[0], w[1]);
     let index = byte(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x0 => Some(midi2::ChannelVoice::RegisteredPerNote {
+        0x0 => Some(midi2::ChannelVoice::RegisteredPerNoteController {
             note: note(w0, 1),
             controller: MaybeReserved::from_raw(index),
             value: ControlValue::new(data),
         }),
-        0x1 => Some(midi2::ChannelVoice::AssignablePerNote {
+        0x1 => Some(midi2::ChannelVoice::AssignablePerNoteController {
             note: note(w0, 1),
             controller: index,
             value: ControlValue::new(data),
         }),
-        0x2 => Some(midi2::ChannelVoice::Registered {
+        0x2 => Some(midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x3 => Some(midi2::ChannelVoice::Assignable {
+        0x3 => Some(midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x4 => Some(midi2::ChannelVoice::RelativeRegistered {
+        0x4 => Some(midi2::ChannelVoice::RelativeRegisteredController {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
-            delta: data as i32,
+            data: data as i32,
         }),
-        0x5 => Some(midi2::ChannelVoice::RelativeAssignable {
+        0x5 => Some(midi2::ChannelVoice::RelativeAssignableController {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
-            delta: data as i32,
+            data: data as i32,
         }),
         0x6 => Some(midi2::ChannelVoice::PerNotePitchBend {
             note: note(w0, 1),
@@ -379,12 +377,12 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
         }),
         0x8 => Some(midi2::ChannelVoice::NoteOff {
             note: note(w0, 1),
-            velocity: NoteVelocity::new((data >> 16) as u16),
+            velocity: Velocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
         0x9 => Some(midi2::ChannelVoice::NoteOn {
             note: note(w0, 1),
-            velocity: NoteVelocity::new((data >> 16) as u16),
+            velocity: Velocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
         0xA => Some(midi2::ChannelVoice::PolyPressure {

@@ -1,6 +1,5 @@
 //! The velocity field of a MIDI 2.0 Note On or Note Off.
 
-use tutti_units::Velocity;
 
 use crate::scale;
 use tutti_midi1::{U7, U14};
@@ -8,7 +7,7 @@ use tutti_midi1::{U7, U14};
 /// The 16-bit velocity of a MIDI 2.0 Note On or Note Off (M2-104 section 7.4.2).
 ///
 /// This is the wire's 16-bit field, `0` to `0xFFFF`, and not a MIDI 1.0
-/// velocity: `NoteVelocity::new(100)` is a velocity of 100 out of 65535, which
+/// velocity: `Velocity::new(100)` is a velocity of 100 out of 65535, which
 /// is nearly silent, and a MIDI 1.0 velocity of 100 is `51492` here. Every
 /// `u16` is a velocity, so there is no refusing constructor. Zero is a Note On
 /// here, not a Note Off.
@@ -18,22 +17,22 @@ use tutti_midi1::{U7, U14};
 /// ```
 /// use tutti_ump::{Message, Ump};
 /// use tutti_ump::midi1::MidiChannel;
-/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi2::Velocity;
 /// use tutti_ump::midi1::channel_voice::NoteNumber;
 ///
 /// // Half of the 16-bit range, which is a MIDI 1.0 velocity of 64.
 /// let on = Message::Midi2ChannelVoice(
 ///     MidiChannel::MIN.into(),
-///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
 /// );
 /// assert_eq!(Ump::from(on).words()[1] >> 16, 0x8000);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct NoteVelocity(u16);
+pub struct Velocity(u16);
 
-impl NoteVelocity {
+impl Velocity {
     /// Velocity 0.
     pub const MIN: Self = Self(0);
 
@@ -58,7 +57,7 @@ impl NoteVelocity {
         self.0
     }
 
-    /// The velocity as a [`Velocity`] on `0..=1`: `get() / 0xFFFF`.
+    /// The velocity as a [`tutti_units::Velocity`] on `0..=1`: `get() / 0xFFFF`.
     ///
     /// The map is linear over the whole field, so [`CENTER`](Self::CENTER)
     /// (`0x8000`) is just above one half, not exactly `0.5`.
@@ -66,19 +65,19 @@ impl NoteVelocity {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::NoteVelocity;
+    /// use tutti_ump::midi2::Velocity;
     ///
-    /// assert_eq!(NoteVelocity::new(0).velocity().get(), 0.0);
-    /// assert_eq!(NoteVelocity::new(0xFFFF).velocity().get(), 1.0);
+    /// assert_eq!(Velocity::new(0).velocity().get(), 0.0);
+    /// assert_eq!(Velocity::new(0xFFFF).velocity().get(), 1.0);
     /// ```
     #[inline]
     #[must_use]
-    pub fn velocity(self) -> Velocity {
-        Velocity::clamped(f64::from(self.0) / f64::from(u16::MAX))
+    pub fn velocity(self) -> tutti_units::Velocity {
+        tutti_units::Velocity::clamped(f64::from(self.0) / f64::from(u16::MAX))
     }
 }
 
-impl NoteVelocity {
+impl Velocity {
     /// The velocity as 7 bits: the top 7 bits, the downscale of M2-115 section
     /// 3.4 as a plain right shift.
     ///
@@ -104,21 +103,21 @@ impl NoteVelocity {
 
 /// A 7-bit velocity as the 16-bit field of a Note On or Note Off, scaled
 /// Min-Center-Max (M2-115 section 3.4): 0 stays 0, 64 is `0x8000` and 127 is
-/// `0xFFFF`. [`to_u7`](NoteVelocity::to_u7) is its right shift back.
+/// `0xFFFF`. [`to_u7`](Velocity::to_u7) is its right shift back.
 ///
 /// This is the named way from a MIDI 1.0 velocity to a MIDI 2.0 one:
-/// `NoteVelocity::new(100)` is a velocity of 100 out of 65535, not a MIDI 1.0
+/// `Velocity::new(100)` is a velocity of 100 out of 65535, not a MIDI 1.0
 /// 100.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi2::Velocity;
 /// use tutti_ump::midi1::U7;
 ///
-/// assert_eq!(NoteVelocity::from(U7::new(100).unwrap()).get(), 51492);
+/// assert_eq!(Velocity::from(U7::new(100).unwrap()).get(), 51492);
 /// ```
-impl From<U7> for NoteVelocity {
+impl From<U7> for Velocity {
     #[inline]
     fn from(velocity: U7) -> Self {
         Self(scale::upscale(u32::from(velocity.get()), 7, 16) as u16)
@@ -127,16 +126,16 @@ impl From<U7> for NoteVelocity {
 
 /// A 14-bit velocity (a MIDI 1.0 High Resolution Velocity Prefix and velocity)
 /// as the 16-bit field, scaled Min-Center-Max.
-impl From<U14> for NoteVelocity {
+impl From<U14> for Velocity {
     #[inline]
     fn from(velocity: U14) -> Self {
         Self(scale::upscale(u32::from(velocity.get()), 14, 16) as u16)
     }
 }
 
-impl From<NoteVelocity> for u16 {
+impl From<Velocity> for u16 {
     #[inline]
-    fn from(velocity: NoteVelocity) -> Self {
+    fn from(velocity: Velocity) -> Self {
         velocity.0
     }
 }

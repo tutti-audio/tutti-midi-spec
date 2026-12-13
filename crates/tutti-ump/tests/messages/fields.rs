@@ -17,7 +17,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mixed_data_set::MfrId;
-use tutti_ump::mixed_data_set::{ChunkSize, ChunkUmps};
+use tutti_ump::mixed_data_set::{ValidBytes, ChunkUmps};
 use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
 use tutti_units::OutOfRange;
 
@@ -121,8 +121,8 @@ fn each_bounded_field_holds_its_stated_range() {
     // payload UMPs, the last padded, and a size one byte into a payload UMP's
     // prefix has no data. The 4094 payload UMPs the 16 bits reach.
     check_range_contract(&RangeContract {
-        new: ChunkSize::new,
-        get: ChunkSize::get,
+        new: ValidBytes::new,
+        get: ValidBytes::get,
         valid: &[16, 18, 32, 34, 48, u16::MAX],
         invalid: &[0, 15, 17, 33, 16 + 16 * 5 + 1, 16 + 16 * 4094 + 1],
     });
@@ -168,8 +168,8 @@ fn serde_refuses_what_new_refuses() {
     assert!(serde_json::from_str::<NoteNumber>("200").is_err());
     assert!(serde_json::from_str::<Ticks>("1048576").is_err());
     assert!(serde_json::from_str::<U4>("16").is_err());
-    assert!(serde_json::from_str::<ChunkSize>("33").is_err());
-    assert_eq!(serde_json::from_str::<ChunkSize>("34").unwrap().get(), 34);
+    assert!(serde_json::from_str::<ValidBytes>("33").is_err());
+    assert_eq!(serde_json::from_str::<ValidBytes>("34").unwrap().get(), 34);
     assert!(serde_json::from_str::<MfrId>("128").is_err());
     assert_eq!(
         serde_json::from_str::<MfrId>("41225").unwrap().get(),

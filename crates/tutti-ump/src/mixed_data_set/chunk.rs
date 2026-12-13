@@ -32,12 +32,12 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 /// ([`new`](Self::new) refuses `16 + 16n + 1`) has no data to carry.
 ///
 /// ```
-/// use tutti_ump::mixed_data_set::ChunkSize;
+/// use tutti_ump::mixed_data_set::ValidBytes;
 ///
-/// let size = ChunkSize::from_data_len(30).unwrap();
+/// let size = ValidBytes::from_data_len(30).unwrap();
 /// assert_eq!(size.get(), 16 + 2 * 16 + 4);
 /// assert_eq!((size.payload_umps(), size.data_len()), (3, 30));
-/// assert_eq!(ChunkSize::new(15), None);
+/// assert_eq!(ValidBytes::new(15), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -45,9 +45,9 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
     what = "a Mixed Data Set chunk size: at least 16, and not one byte into a payload UMP",
     valid = |raw| raw >= UMP_BYTES && (raw - UMP_BYTES) % UMP_BYTES != 1
 ))]
-pub struct ChunkSize(u16);
+pub struct ValidBytes(u16);
 
-impl ChunkSize {
+impl ValidBytes {
     /// A chunk of a header and no payload: 16 bytes.
     pub const HEADER_ONLY: Self = Self(UMP_BYTES);
 
@@ -78,23 +78,6 @@ impl ChunkSize {
     }
 }
 
-/// Identifies who defines the data of a Mixed Data Set: a manufacturer, a device and two
-/// sub IDs (section 7.9). With a Universal System Exclusive manufacturer id the device id
-/// and sub ids are defined by the MIDI Association and AMEI; with a manufacturer's own id
-/// they are defined by that manufacturer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Identity {
-    /// The 16-bit manufacturer id (section 7.10).
-    pub manufacturer: MfrId,
-    /// The device id; `0xFFFF` calls every device.
-    pub device: u16,
-    /// Sub id 1.
-    pub sub_id_1: u16,
-    /// Sub id 2.
-    pub sub_id_2: u16,
-}
-
 /// How many payload UMPs a chunk of [`Packets`](crate::mixed_data_set::Packets) holds (`1..=4094`):
 /// the most a 16-bit chunk size reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
@@ -114,22 +97,22 @@ impl ChunkUmps {
     /// The first chunk of `data`: its bytes (at most [`data_len`](Self::data_len)),
     /// its size and the bytes after it. A chunk of at most 4094 payload UMPs
     /// is at most `16 + 16 * 4094` bytes, which fits 16 bits.
-    pub(crate) fn take(self, data: &[u8]) -> (&[u8], ChunkSize, &[u8]) {
+    pub(crate) fn take(self, data: &[u8]) -> (&[u8], ValidBytes, &[u8]) {
         let (chunk, rest) = data.split_at(data.len().min(self.data_len()));
-        let size = ChunkSize(chunk_bytes(chunk.len()) as u16);
+        let size = ValidBytes(chunk_bytes(chunk.len()) as u16);
         (chunk, size, rest)
     }
 }
 
 /// A Mixed Data Set chunk header (section 7.9): the first UMP of a chunk, which says
-/// how many payload UMPs follow it ([`ChunkSize::payload_umps`]).
+/// how many payload UMPs follow it ([`ValidBytes::payload_umps`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Header {
     /// The set this chunk belongs to.
     pub mds_id: U4,
-    /// The size of this chunk in bytes, header included.
-    pub chunk_size: ChunkSize,
+    /// The Number of Valid Bytes in this Message Chunk, header included (section 7.9).
+    pub number_of_valid_bytes: ValidBytes,
     /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"),
     /// from 1. `None` means the number is not yet known (for streamed data; zero on the
     /// wire); the last chunk then gives its own number as the total.
@@ -137,9 +120,17 @@ pub struct Header {
     /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
     /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
     /// ends here with its data unverified (section 7.9.1).
-    pub chunk: Option<NonZeroU16>,
-    /// Whose data this is: the manufacturer, device and sub ids.
-    pub identity: Identity,
+    pub number_of_this_chunk: Option<NonZeroU16>,
+    /// The 16-bit Manufacturer ID (sections 7.9 and 7.10). With a Universal System Exclusive
+    /// ID the Device ID and Sub IDs are defined by the MIDI Association and AMEI; with a
+    /// manufacturer's own ID, by that manufacturer.
+    pub manufacturer_id: MfrId,
+    /// The Device ID; `0xFFFF` calls every device.
+    pub device_id: u16,
+    /// Sub ID #1.
+    pub sub_id_1: u16,
+    /// Sub ID #2.
+    pub sub_id_2: u16,
 }
 
 /// A Mixed Data Set payload packet (section 7.9): 14 bytes, zero-padded.

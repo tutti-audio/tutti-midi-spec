@@ -14,7 +14,7 @@
 use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::{Pan, Unit};
@@ -469,12 +469,12 @@ impl Control {
         match self {
             Self::Volume => RegisteredPerNoteController::Volume,
             Self::Pan => RegisteredPerNoteController::Pan,
-            Self::Timbre => RegisteredPerNoteController::Timbre,
-            Self::ReleaseTime => RegisteredPerNoteController::ReleaseTime,
-            Self::AttackTime => RegisteredPerNoteController::AttackTime,
-            Self::Brightness => RegisteredPerNoteController::Brightness,
-            Self::DecayTime => RegisteredPerNoteController::DecayTime,
-            Self::ReverbSend => RegisteredPerNoteController::ReverbSend,
+            Self::Timbre => RegisteredPerNoteController::SoundController2,
+            Self::ReleaseTime => RegisteredPerNoteController::SoundController3,
+            Self::AttackTime => RegisteredPerNoteController::SoundController4,
+            Self::Brightness => RegisteredPerNoteController::SoundController5,
+            Self::DecayTime => RegisteredPerNoteController::SoundController6,
+            Self::ReverbSend => RegisteredPerNoteController::Effects1Depth,
         }
     }
 

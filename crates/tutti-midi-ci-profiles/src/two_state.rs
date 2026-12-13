@@ -1,6 +1,6 @@
 //! The two-state reading of a 32-bit controller value.
 
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 
 /// A controller value read as a switch: the lower half of the range is one
 /// state, the upper half the other (M2-121 §6.1.1, §6.1.2; M2-122 Table 5,
@@ -33,7 +33,7 @@ impl TwoState {
     ///
     /// ```
     /// use tutti_midi_ci_profiles::TwoState;
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     ///
     /// assert_eq!(TwoState::from(ControlValue::new(0x8000_0000)), TwoState::High);
     /// assert_eq!(TwoState::Low.value(), ControlValue::new(0));

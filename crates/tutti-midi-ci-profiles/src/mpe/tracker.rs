@@ -2,7 +2,7 @@
 //! a note is playing (M2-120 §4.3, §4.4, §4.5).
 
 use tutti_midi1::MidiChannel;
-use tutti_ump::channel_voice::{BendValue, ControlValue};
+use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::midi2;
 use tutti_units::Semitones;
 
@@ -43,7 +43,7 @@ pub struct NoteControls {
 /// use tutti_midi1::MidiChannel;
 /// use tutti_mpe::MemberCount;
 /// use tutti_mpe::zone::Span;
-/// use tutti_ump::channel_voice::BendValue;
+/// use tutti_ump::midi2::BendValue;
 /// use tutti_ump::midi2::ChannelVoice;
 ///
 /// let manager = MidiChannel::new(0).unwrap();

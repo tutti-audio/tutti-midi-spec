@@ -18,7 +18,7 @@ use tutti_ump::flex::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
-use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
+use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
 use tutti_ump::stream;
 use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
 use tutti_ump::sysex7;
@@ -37,14 +37,14 @@ use tutti_midi1::{
 };
 use tutti_ump::Form;
 use tutti_ump::Unknown;
-use tutti_ump::channel_voice::{BendValue, ControlValue};
+use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
-use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
+use tutti_ump::{midi2::Bank, midi2::Velocity};
 
 fn g(n: u8) -> MidiGroup {
     MidiGroup::new(n).unwrap()
@@ -319,26 +319,24 @@ fn mixed_data_set() {
         // word 1: id 5, 0x0020 valid bytes; word 2: 2 chunks, chunk 1;
         // word 3: manufacturer 0x8213, device 0xFFFF; word 4: sub ids.
         [0x5485_0020, 0x0002_0001, 0x8213_FFFF, 0x0102_0304],
-        Message::MixedData(
+        Message::MixedDataSet(
             g(4),
             Packet::Header(Header {
                 mds_id: U4::new(5).unwrap(),
-                chunk_size: ChunkSize::new(0x20).unwrap(),
+                number_of_valid_bytes: ValidBytes::new(0x20).unwrap(),
                 chunks: NonZeroU16::new(2),
-                chunk: NonZeroU16::new(1),
-                identity: Identity {
-                    manufacturer: MfrId::new(0x8213).unwrap(),
-                    device: 0xFFFF,
-                    sub_id_1: 0x0102,
-                    sub_id_2: 0x0304,
-                },
+                number_of_this_chunk: NonZeroU16::new(1),
+                manufacturer_id: MfrId::new(0x8213).unwrap(),
+            device_id: 0xFFFF,
+            sub_id_1: 0x0102,
+            sub_id_2: 0x0304,
             }),
         ),
     );
     pin(
         // id 5, fourteen payload bytes: two in word 1, then three words.
         [0x5495_0102, 0x0304_0506, 0x0708_090A, 0x0B0C_0D0E],
-        Message::MixedData(
+        Message::MixedDataSet(
             g(4),
             Packet::Payload(Payload {
                 mds_id: U4::new(5).unwrap(),
@@ -360,32 +358,32 @@ fn midi2_note_and_pressure() {
         [0x4192_3C03, 0xABCD_1234, 0, 0],
         v(midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0xABCD),
-            attribute: Attribute::Pitch(Pitch::from_q7_9(0x1234)),
+            velocity: Velocity::new(0xABCD),
+            attribute: Attribute::Pitch7_9(Pitch::from_q7_9(0x1234)),
         }),
     );
     pin(
         [0x4182_3C00, 0x8000_0000, 0, 0],
         v(midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x8000),
-            attribute: Attribute::None,
+            velocity: Velocity::new(0x8000),
+            attribute: Attribute::NoAttributeData,
         }),
     );
     pin(
         [0x4192_3C01, 0x0000_BEEF, 0, 0],
         v(midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::MIN,
-            attribute: Attribute::Manufacturer(0xBEEF),
+            velocity: Velocity::MIN,
+            attribute: Attribute::ManufacturerSpecific(0xBEEF),
         }),
     );
     pin(
         [0x4182_3C02, 0x1111_2222, 0, 0],
         v(midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x1111),
-            attribute: Attribute::Profile(0x2222),
+            velocity: Velocity::new(0x1111),
+            attribute: Attribute::ProfileSpecific(0x2222),
         }),
     );
     pin(
@@ -412,15 +410,15 @@ fn midi2_per_note_and_controllers() {
     // controller number is a full byte.
     pin(
         [0x4102_3C03, 0x3C00_0000, 0, 0],
-        v(midi2::ChannelVoice::RegisteredPerNote {
+        v(midi2::ChannelVoice::RegisteredPerNoteController {
             note: NoteNumber::new(60).unwrap(),
-            controller: RegisteredPerNoteController::Pitch.into(),
+            controller: RegisteredPerNoteController::Pitch7_25.into(),
             value: ControlValue::new(0x3C00_0000),
         }),
     );
     pin(
         [0x4112_3CC8, 0x0000_0001, 0, 0],
-        v(midi2::ChannelVoice::AssignablePerNote {
+        v(midi2::ChannelVoice::AssignablePerNoteController {
             note: NoteNumber::new(60).unwrap(),
             controller: 0xC8,
             value: ControlValue::new(1),
@@ -429,14 +427,14 @@ fn midi2_per_note_and_controllers() {
     // RPN bank 1 index 2; NRPN the same with opcode 3.
     pin(
         [0x4122_0102, 0xDEAD_BEEF, 0, 0],
-        v(midi2::ChannelVoice::Registered {
+        v(midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
     );
     pin(
         [0x4132_0102, 0xDEAD_BEEF, 0, 0],
-        v(midi2::ChannelVoice::Assignable {
+        v(midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
@@ -444,16 +442,16 @@ fn midi2_per_note_and_controllers() {
     // Relative controllers carry a two's complement: -1 is all ones.
     pin(
         [0x4142_0102, 0xFFFF_FFFF, 0, 0],
-        v(midi2::ChannelVoice::RelativeRegistered {
+        v(midi2::ChannelVoice::RelativeRegisteredController {
             controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
-            delta: -1,
+            data: -1,
         }),
     );
     pin(
         [0x4152_0102, 0x0000_0010, 0, 0],
-        v(midi2::ChannelVoice::RelativeAssignable {
+        v(midi2::ChannelVoice::RelativeAssignableController {
             controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
-            delta: 16,
+            data: 16,
         }),
     );
     pin(
@@ -1124,24 +1122,24 @@ fn registered_per_note_controllers_have_their_appendix_a_numbers() {
     let table: [(u32, C); 22] = [
         (1, C::Modulation),
         (2, C::Breath),
-        (3, C::Pitch),
+        (3, C::Pitch7_25),
         (7, C::Volume),
         (8, C::Balance),
         (10, C::Pan),
         (11, C::Expression),
-        (70, C::SoundVariation),
-        (71, C::Timbre),
-        (72, C::ReleaseTime),
-        (73, C::AttackTime),
-        (74, C::Brightness),
-        (75, C::DecayTime),
-        (76, C::VibratoRate),
-        (77, C::VibratoDepth),
-        (78, C::VibratoDelay),
+        (70, C::SoundController1),
+        (71, C::SoundController2),
+        (72, C::SoundController3),
+        (73, C::SoundController4),
+        (74, C::SoundController5),
+        (75, C::SoundController6),
+        (76, C::SoundController7),
+        (77, C::SoundController8),
+        (78, C::SoundController9),
         (79, C::SoundController10),
-        (91, C::ReverbSend),
+        (91, C::Effects1Depth),
         (92, C::Effects2Depth),
-        (93, C::ChorusSend),
+        (93, C::Effects3Depth),
         (94, C::Effects4Depth),
         (95, C::Effects5Depth),
     ];
@@ -1150,7 +1148,7 @@ fn registered_per_note_controllers_have_their_appendix_a_numbers() {
             [0x4102_3C00 | number, 5, 0, 0],
             Message::Midi2ChannelVoice(
                 addr(1, 2),
-                midi2::ChannelVoice::RegisteredPerNote {
+                midi2::ChannelVoice::RegisteredPerNoteController {
                     note: NoteNumber::new(60).unwrap(),
                     controller: controller.into(),
                     value: ControlValue::new(5),

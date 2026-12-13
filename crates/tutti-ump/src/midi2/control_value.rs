@@ -10,13 +10,13 @@ use tutti_midi1::{U7, U14};
 /// (M2-104 section 7.4).
 ///
 /// Every `u32` is a value, so there is no refusing constructor, as for
-/// [`NoteVelocity`](crate::channel_voice::NoteVelocity). The word is the wire's integer, not
+/// [`Velocity`](crate::midi2::Velocity). The word is the wire's integer, not
 /// a MIDI 1.0 value: `127` as a raw word is nearly zero.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::midi1::control_change::ControllerNumber;
 /// use tutti_ump::Message;
 /// use tutti_ump::midi1::MidiChannel;
@@ -66,7 +66,7 @@ impl ControlValue {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     ///
     /// assert_eq!(ControlValue::MIN.normalized().get(), 0.0);
     /// assert_eq!(ControlValue::MAX.normalized().get(), 1.0);
@@ -86,7 +86,7 @@ impl ControlValue {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::{U7, U14};
     ///
     /// let data = U14::new(0x2000).unwrap();
@@ -113,7 +113,7 @@ impl ControlValue {
     /// MIDI 1.0 value is scaled up). One comparison serves both protocols.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::U7;
     ///
     /// assert!(ControlValue::from(U7::new(64).unwrap()).is_on());
@@ -131,7 +131,7 @@ impl ControlValue {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi2::ControlValue;
     ///
     /// assert_eq!(ControlValue::CENTER.to_u7().get(), 64);
     /// assert_eq!(ControlValue::MAX.to_u7().get(), 127);
@@ -153,7 +153,7 @@ impl ControlValue {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_ump::midi2::ControlValue;
 /// use tutti_ump::midi1::U7;
 ///
 /// assert_eq!(ControlValue::from(U7::new(127).unwrap()), ControlValue::MAX);

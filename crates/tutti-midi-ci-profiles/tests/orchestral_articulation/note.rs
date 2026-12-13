@@ -10,7 +10,7 @@ use tutti_midi_ci_profiles::{
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
-use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};
 use tutti_ump::reserved::MaybeReserved;
@@ -489,7 +489,7 @@ fn note_on_words_follow_figure_1() {
         ),
     ];
     for (articulation, velocity, [w0, w1]) in cases {
-        let voice = articulation.note_on(note, NoteVelocity::new(velocity));
+        let voice = articulation.note_on(note, Velocity::new(velocity));
         assert_eq!(word_of(voice), [w0, w1, 0, 0], "{articulation:?}");
         let decoded = Ump::masked([w0, w1, 0, 0]).decode().unwrap();
         let Message::Midi2ChannelVoice(_, voice) = decoded else {
@@ -561,7 +561,7 @@ fn a_note_off_reads_back_what_note_off_wrote() {
                 StringAssignment::Other,
                 NoteOffArticulation::SHORTEST_RELEASE,
             ),
-            (3, StringAssignment::First, NoteVelocity::new(0x1234)),
+            (3, StringAssignment::First, Velocity::new(0x1234)),
         ] {
             let off = NoteOffArticulation {
                 ending,
@@ -616,27 +616,27 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
         );
     }
     assert_eq!(
-        NoteArticulation::try_from(Attribute::None),
+        NoteArticulation::try_from(Attribute::NoAttributeData),
         Err(orchestral_articulation::Error::NotAnArticulation(0x00))
     );
     assert_eq!(
-        NoteArticulation::try_from(Attribute::Manufacturer(0x1000)),
+        NoteArticulation::try_from(Attribute::ManufacturerSpecific(0x1000)),
         Err(orchestral_articulation::Error::NotAnArticulation(0x01))
     );
     assert_eq!(
-        NoteArticulation::try_from(Attribute::Pitch(Pitch::from_q7_9(0))),
+        NoteArticulation::try_from(Attribute::Pitch7_9(Pitch::from_q7_9(0))),
         Err(orchestral_articulation::Error::NotAnArticulation(0x03))
     );
     assert_eq!(
         NoteArticulation::try_from(attr(0x20, 0)),
         Err(orchestral_articulation::Error::NotAnArticulation(0x20))
     );
-    let off = midi2::ChannelVoice::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let off = midi2::ChannelVoice::note_off(NoteNumber::new(60).unwrap(), Velocity::new(0));
     assert_eq!(
         NoteArticulation::try_from(&off),
         Err(orchestral_articulation::Error::NotANoteOn)
     );
-    let on = midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let on = midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0));
     assert_eq!(
         NoteOffArticulation::from_note_off(&on),
         Err(orchestral_articulation::Error::NotANoteOff)

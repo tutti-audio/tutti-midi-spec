@@ -8,7 +8,7 @@ use tutti_midi1::U7;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_midi1::parameter_number::Rpn;
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
@@ -479,7 +479,7 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
     );
     // Another type of the same numbers: Filter Cutoff is the NRPN of bank 0, index 55
     // of Channel 2, which a Control Change of that number is not.
-    let nrpn = |bank, index| midi2::ChannelVoice::Assignable {
+    let nrpn = |bank, index| midi2::ChannelVoice::AssignableController {
         controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
         value: ControlValue::MAX,
     };
@@ -564,7 +564,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         titles(&midi2(
             0,
             5,
-            midi2::ChannelVoice::AssignablePerNote {
+            midi2::ChannelVoice::AssignablePerNoteController {
                 note,
                 controller: 74,
                 value: ControlValue::MAX
@@ -576,7 +576,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         titles(&midi2(
             0,
             5,
-            midi2::ChannelVoice::AssignablePerNote {
+            midi2::ChannelVoice::AssignablePerNoteController {
                 note,
                 controller: 75,
                 value: ControlValue::MAX

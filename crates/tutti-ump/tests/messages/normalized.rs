@@ -1,7 +1,7 @@
 //! A velocity and a controller value as a position on `0..=1`: `get / MAX`.
 
-use tutti_ump::channel_voice::{ControlValue, NoteVelocity};
-use tutti_units::{Normalized, Velocity};
+use tutti_ump::midi2::{ControlValue, Velocity};
+use tutti_units::{Normalized, Velocity as UnitVelocity};
 
 fn controller_samples() -> impl Iterator<Item = u32> {
     let edges = [
@@ -23,7 +23,7 @@ fn controller_samples() -> impl Iterator<Item = u32> {
 fn a_velocity_is_its_field_over_0xffff() {
     for raw in 0..=u16::MAX {
         assert_eq!(
-            NoteVelocity::new(raw).velocity().get(),
+            Velocity::new(raw).velocity().get(),
             f64::from(raw) / 65535.0
         );
     }
@@ -41,8 +41,8 @@ fn a_controller_value_is_its_word_over_u32_max() {
 
 #[test]
 fn the_bounds_of_the_wire_are_the_bounds_of_the_unit_interval() {
-    assert_eq!(NoteVelocity::MIN.velocity(), Velocity::SILENT);
-    assert_eq!(NoteVelocity::MAX.velocity(), Velocity::MAX);
+    assert_eq!(Velocity::MIN.velocity(), UnitVelocity::SILENT);
+    assert_eq!(Velocity::MAX.velocity(), UnitVelocity::MAX);
     assert_eq!(
         ControlValue::MIN.normalized(),
         Normalized::new(0.0).unwrap()
@@ -58,5 +58,5 @@ fn the_bounds_of_the_wire_are_the_bounds_of_the_unit_interval() {
 /// over 0.5.
 #[test]
 fn the_wire_center_is_a_hair_over_half() {
-    assert_eq!(NoteVelocity::CENTER.velocity().get(), 32768.0 / 65535.0);
+    assert_eq!(Velocity::CENTER.velocity().get(), 32768.0 / 65535.0);
 }

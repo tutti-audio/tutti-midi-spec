@@ -18,7 +18,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 
 use super::SwitchMeaning;
 use crate::common::standard;

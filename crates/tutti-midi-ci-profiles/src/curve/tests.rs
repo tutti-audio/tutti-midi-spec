@@ -1,4 +1,4 @@
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 
 use super::super::*;
 

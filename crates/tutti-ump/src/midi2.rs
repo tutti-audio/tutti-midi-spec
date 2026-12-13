@@ -2,19 +2,25 @@
 //! controllers they carry.
 
 mod attribute;
-pub mod per_note_management;
+mod bank;
+mod bend_value;
+mod control_value;
+mod data_words;
+mod per_note_management;
 mod pitch;
+mod velocity;
 
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
+pub use bank::Bank;
+pub use bend_value::BendValue;
+pub use control_value::ControlValue;
+pub use per_note_management::Tracker;
 pub use pitch::Pitch;
+pub use velocity::Velocity;
 
 use crate::byte_stream::is_ignored_by_midi2_receivers;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
-use crate::{
-    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
-    channel_voice::NoteVelocity,
-};
 use tutti_midi1::U7;
 use tutti_midi1::control_change::{ChannelEffect, ChannelState, StateValue};
 use tutti_midi1::{
@@ -35,7 +41,7 @@ pub enum RegisteredPerNoteController {
     /// 2: Breath.
     Breath = 2,
     /// 3: Pitch 7.25 (section 7.4.15.2); the value is a [`Pitch`] in Q7.25.
-    Pitch = 3,
+    Pitch7_25 = 3,
     /// 7: Volume.
     Volume = 7,
     /// 8: Balance.
@@ -45,31 +51,31 @@ pub enum RegisteredPerNoteController {
     /// 11: Expression.
     Expression = 11,
     /// 70: Sound Controller 1, Sound Variation.
-    SoundVariation = 70,
+    SoundController1 = 70,
     /// 71: Sound Controller 2, Timbre / Harmonic Intensity.
-    Timbre = 71,
+    SoundController2 = 71,
     /// 72: Sound Controller 3, Release Time.
-    ReleaseTime = 72,
+    SoundController3 = 72,
     /// 73: Sound Controller 4, Attack Time.
-    AttackTime = 73,
+    SoundController4 = 73,
     /// 74: Sound Controller 5, Brightness.
-    Brightness = 74,
+    SoundController5 = 74,
     /// 75: Sound Controller 6, Decay Time.
-    DecayTime = 75,
+    SoundController6 = 75,
     /// 76: Sound Controller 7, Vibrato Rate.
-    VibratoRate = 76,
+    SoundController7 = 76,
     /// 77: Sound Controller 8, Vibrato Depth.
-    VibratoDepth = 77,
+    SoundController8 = 77,
     /// 78: Sound Controller 9, Vibrato Delay.
-    VibratoDelay = 78,
+    SoundController9 = 78,
     /// 79: Sound Controller 10, undefined.
     SoundController10 = 79,
     /// 91: Effects 1 Depth, Reverb Send Level.
-    ReverbSend = 91,
+    Effects1Depth = 91,
     /// 92: Effects 2 Depth (formerly Tremolo Depth).
     Effects2Depth = 92,
     /// 93: Effects 3 Depth, Chorus Send Level.
-    ChorusSend = 93,
+    Effects3Depth = 93,
     /// 94: Effects 4 Depth (formerly Celeste Depth).
     Effects4Depth = 94,
     /// 95: Effects 5 Depth (formerly Phaser Depth).
@@ -82,24 +88,24 @@ impl RegisteredPerNoteController {
     const NAMED: [Self; 22] = [
         Self::Modulation,
         Self::Breath,
-        Self::Pitch,
+        Self::Pitch7_25,
         Self::Volume,
         Self::Balance,
         Self::Pan,
         Self::Expression,
-        Self::SoundVariation,
-        Self::Timbre,
-        Self::ReleaseTime,
-        Self::AttackTime,
-        Self::Brightness,
-        Self::DecayTime,
-        Self::VibratoRate,
-        Self::VibratoDepth,
-        Self::VibratoDelay,
+        Self::SoundController1,
+        Self::SoundController2,
+        Self::SoundController3,
+        Self::SoundController4,
+        Self::SoundController5,
+        Self::SoundController6,
+        Self::SoundController7,
+        Self::SoundController8,
+        Self::SoundController9,
         Self::SoundController10,
-        Self::ReverbSend,
+        Self::Effects1Depth,
         Self::Effects2Depth,
-        Self::ChorusSend,
+        Self::Effects3Depth,
         Self::Effects4Depth,
         Self::Effects5Depth,
     ];
@@ -195,7 +201,7 @@ impl PerNoteManagement {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ChannelVoice {
     /// Registered Per-Note Controller.
-    RegisteredPerNote {
+    RegisteredPerNoteController {
         /// The note.
         note: NoteNumber,
         /// The controller.
@@ -204,7 +210,7 @@ pub enum ChannelVoice {
         value: ControlValue,
     },
     /// Assignable Per-Note Controller.
-    AssignablePerNote {
+    AssignablePerNoteController {
         /// The note.
         note: NoteNumber,
         /// The controller, `0..=255`. Not a [`ControllerNumber`]: a Control Change
@@ -216,7 +222,7 @@ pub enum ChannelVoice {
     },
     /// A Registered Controller (the MIDI 2.0 form of an RPN): a parameter chosen by bank and
     /// index, with a 32-bit value.
-    Registered {
+    RegisteredController {
         /// Its address: bank (the RPN MSB) and index (the RPN LSB).
         controller: Rpn,
         /// Its value.
@@ -224,25 +230,25 @@ pub enum ChannelVoice {
     },
     /// An Assignable Controller (the MIDI 2.0 form of an NRPN): a parameter chosen by bank
     /// and index, with a 32-bit value.
-    Assignable {
+    AssignableController {
         /// Its address: bank (the NRPN MSB) and index (the NRPN LSB).
         controller: Nrpn,
         /// Its value.
         value: ControlValue,
     },
     /// Relative Registered Controller.
-    RelativeRegistered {
+    RelativeRegisteredController {
         /// Its address.
         controller: Rpn,
         /// How much to change the value by, as a signed 32-bit number.
-        delta: i32,
+        data: i32,
     },
     /// Relative Assignable Controller.
-    RelativeAssignable {
+    RelativeAssignableController {
         /// Its address.
         controller: Nrpn,
         /// How much to change the value by, as a signed 32-bit number.
-        delta: i32,
+        data: i32,
     },
     /// Per-Note Pitch Bend, [`BendValue::CENTER`] centred.
     PerNotePitchBend {
@@ -256,7 +262,7 @@ pub enum ChannelVoice {
         /// The note.
         note: NoteNumber,
         /// The 16-bit release velocity.
-        velocity: NoteVelocity,
+        velocity: Velocity,
         /// The attribute.
         attribute: Attribute,
     },
@@ -265,7 +271,7 @@ pub enum ChannelVoice {
         /// The note.
         note: NoteNumber,
         /// The 16-bit velocity.
-        velocity: NoteVelocity,
+        velocity: Velocity,
         /// The attribute.
         attribute: Attribute,
     },
@@ -334,10 +340,10 @@ impl ChannelVoice {
             Self::ProgramChange { .. } => Some(ChannelEffect::Sets(ChannelState::Program)),
             Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::ChannelPressure)),
             Self::PitchBend(_) => Some(ChannelEffect::Sets(ChannelState::PitchBend)),
-            Self::Registered { controller, .. } => {
+            Self::RegisteredController { controller, .. } => {
                 Some(ChannelEffect::Sets(ChannelState::Registered(controller)))
             }
-            Self::Assignable { controller, .. } => {
+            Self::AssignableController { controller, .. } => {
                 Some(ChannelEffect::Sets(ChannelState::NonRegistered(controller)))
             }
             _ => None,
@@ -349,36 +355,36 @@ impl ChannelVoice {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::channel_voice::NoteVelocity;
+    /// use tutti_ump::midi2::Velocity;
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     /// use tutti_ump::midi2::ChannelVoice;
     ///
     /// let note = NoteNumber::new(60).unwrap();
-    /// let on = ChannelVoice::note_on(note, NoteVelocity::new(0));
+    /// let on = ChannelVoice::note_on(note, Velocity::new(0));
     /// // Velocity 0 is still a Note On in MIDI 2.0.
     /// assert_eq!(on.started_note(), Some(note));
     /// assert_eq!(on.ended_note(), None);
-    /// let off = ChannelVoice::note_off(note, NoteVelocity::new(0x8000));
+    /// let off = ChannelVoice::note_off(note, Velocity::new(0x8000));
     /// assert_eq!(off.ended_note(), Some(note));
     /// ```
     #[inline]
     #[must_use]
-    pub const fn note_on(note: NoteNumber, velocity: NoteVelocity) -> Self {
+    pub const fn note_on(note: NoteNumber, velocity: Velocity) -> Self {
         Self::NoteOn {
             note,
             velocity,
-            attribute: Attribute::None,
+            attribute: Attribute::NoAttributeData,
         }
     }
 
     /// A Note Off with no attribute.
     #[inline]
     #[must_use]
-    pub const fn note_off(note: NoteNumber, velocity: NoteVelocity) -> Self {
+    pub const fn note_off(note: NoteNumber, velocity: Velocity) -> Self {
         Self::NoteOff {
             note,
             velocity,
-            attribute: Attribute::None,
+            attribute: Attribute::NoAttributeData,
         }
     }
 
@@ -420,17 +426,17 @@ impl ChannelVoice {
     #[must_use]
     pub const fn note(&self) -> Option<NoteNumber> {
         match *self {
-            Self::RegisteredPerNote { note, .. }
-            | Self::AssignablePerNote { note, .. }
+            Self::RegisteredPerNoteController { note, .. }
+            | Self::AssignablePerNoteController { note, .. }
             | Self::PerNotePitchBend { note, .. }
             | Self::NoteOff { note, .. }
             | Self::NoteOn { note, .. }
             | Self::PolyPressure { note, .. }
             | Self::PerNoteManagement { note, .. } => Some(note),
-            Self::Registered { .. }
-            | Self::Assignable { .. }
-            | Self::RelativeRegistered { .. }
-            | Self::RelativeAssignable { .. }
+            Self::RegisteredController { .. }
+            | Self::AssignableController { .. }
+            | Self::RelativeRegisteredController { .. }
+            | Self::RelativeAssignableController { .. }
             | Self::ControlChange { .. }
             | Self::ProgramChange { .. }
             | Self::ChannelPressure(_)

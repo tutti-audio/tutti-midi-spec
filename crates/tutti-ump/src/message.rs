@@ -40,7 +40,7 @@ pub enum Message {
     /// Message type `0x5`: a System Exclusive 8 packet (section 7.8).
     SysEx8(MidiGroup, sysex8::Packet),
     /// Message type `0x5`: a Mixed Data Set packet (section 7.9).
-    MixedData(MidiGroup, mixed_data_set::Packet),
+    MixedDataSet(MidiGroup, mixed_data_set::Packet),
     /// Message type `0xD`.
     FlexData(MidiGroup, flex::Data),
     /// Message type `0xF`.
@@ -174,7 +174,7 @@ impl Message {
             Self::Midi1ChannelVoice(..) => MessageType::Midi1ChannelVoice,
             Self::SysEx7(..) => MessageType::SysEx7,
             Self::Midi2ChannelVoice(..) => MessageType::Midi2ChannelVoice,
-            Self::SysEx8(..) | Self::MixedData(..) => MessageType::Data128,
+            Self::SysEx8(..) | Self::MixedDataSet(..) => MessageType::Data128,
             Self::FlexData(..) => MessageType::FlexData,
             Self::Stream(_) => MessageType::Stream,
         }
@@ -204,13 +204,13 @@ impl Message {
     /// ```
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_ump::midi1::MidiChannel;
-    /// use tutti_ump::{channel_voice::BendValue, channel_voice::NoteVelocity};
+    /// use tutti_ump::{midi2::BendValue, midi2::Velocity};
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
     /// let channel = MidiChannel::new(3).unwrap();
     /// let note = Message::midi2(
     ///     channel,
-    ///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0xC000)),
+    ///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0xC000)),
     /// );
     /// let bend = Message::midi2(
     ///     Address { group: MidiGroup::new(2).unwrap(), channel },

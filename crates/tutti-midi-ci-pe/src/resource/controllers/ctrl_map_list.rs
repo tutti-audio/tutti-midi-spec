@@ -1,5 +1,5 @@
 use super::{control_value, control_value_json};
-use tutti_ump::channel_voice::ControlValue;
+use tutti_ump::midi2::ControlValue;
 
 use crate::ExpectedJson;
 use crate::data;
