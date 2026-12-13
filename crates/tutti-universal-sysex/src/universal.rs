@@ -43,7 +43,7 @@
 //! Anything else Universal is [`Read::Unrecognized`] when its sub-id is not one of
 //! these (a receiver ignores an ID it does not recognise, M1), and
 //! [`Read::Malformed`] when its sub-id is one of these and the body is cut short or
-//! has data bytes over. A manufacturer's SysEx id is [`Read::Foreign`]. None is an
+//! has data bytes over. A manufacturer's SysEx id is [`Read::Manufacturer`]. None is an
 //! error: a stream is never dropped for a message nobody here reads. MIDI-CI (`7E dev 0D`)
 //! is Universal too and is `tutti-midi-ci`'s codec; here it is `Unrecognized`.
 //!
@@ -247,7 +247,7 @@ pub struct BadChecksum {
 /// [`MaybeReserved`](tutti_ump::reserved::MaybeReserved) that holds it as [`Reserved`](tutti_ump::reserved::Reserved) instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum Malformation {
+pub enum MalformedError {
     /// The message ends inside its body.
     #[error("the message ends inside its body")]
     Truncated,
@@ -269,7 +269,7 @@ pub enum Malformation {
 pub enum Error {
     /// A manufacturer's System Exclusive, not Universal.
     #[error("not a Universal System Exclusive message")]
-    Foreign,
+    Manufacturer,
     /// Universal, with a sub-ID this crate does not read.
     #[error("a Universal message of a sub-ID this crate does not read")]
     Unrecognized,
@@ -277,12 +277,12 @@ pub enum Error {
     #[error("a Universal message that ends before its device id")]
     HeaderTruncated,
     /// A recognised message whose body does not parse.
-    #[error("a malformed message for {destination:?}: {malformation}")]
+    #[error("a malformed message for {destination:?}: {error}")]
     Malformed {
         /// Whose message it was.
         destination: Recipient,
         /// What is wrong with the body.
-        malformation: Malformation,
+        error: MalformedError,
     },
     /// A message whose checksum does not hold.
     #[error("a message whose checksum does not hold")]
@@ -325,15 +325,9 @@ impl TryFrom<Read> for Addressed {
             }),
             Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
             Read::Unrecognized => Err(Error::Unrecognized),
-            Read::Malformed {
-                destination,
-                malformation,
-            } => Err(Error::Malformed {
-                destination,
-                malformation,
-            }),
+            Read::Malformed { destination, error } => Err(Error::Malformed { destination, error }),
             Read::HeaderTruncated => Err(Error::HeaderTruncated),
-            Read::Foreign => Err(Error::Foreign),
+            Read::Manufacturer => Err(Error::Manufacturer),
         }
     }
 }
@@ -383,12 +377,12 @@ pub enum Read {
         /// The recipient in the header: whose message it was.
         destination: Recipient,
         /// What is wrong with the body.
-        malformation: Malformation,
+        error: MalformedError,
     },
     /// Universal (`7E` or `7F`) that ends before its Device ID, so no one is named.
     HeaderTruncated,
     /// Not Universal: a manufacturer's System Exclusive.
-    Foreign,
+    Manufacturer,
 }
 
 /// Reads one whole System Exclusive message.
@@ -398,7 +392,7 @@ pub enum Read {
 /// Reading a Master Volume message sent to all devices:
 ///
 /// ```
-/// use tutti_universal_sysex::universal::Read;
+/// use tutti_universal_sysex::Read;
 /// use tutti_universal_sysex::device_control;
 /// use tutti_universal_sysex::{RealTime, Universal, read};
 ///
@@ -417,6 +411,6 @@ pub fn read<'a>(message: impl Into<sysex7::Payload<'a>>) -> Read {
     let payload = message.into().bytes();
     match payload.first().copied().and_then(timing_of) {
         Some(_) => read::parse(payload),
-        None => Read::Foreign,
+        None => Read::Manufacturer,
     }
 }

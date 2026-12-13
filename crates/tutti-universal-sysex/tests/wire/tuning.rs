@@ -4,7 +4,7 @@
 use tutti_midi_set::Set;
 use tutti_music::PitchClass;
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::tuning::{self, KeyTable, Offsets};
 use tutti_universal_sysex::universal;
 use tutti_universal_sysex::{
@@ -166,7 +166,7 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
         parse(&payload),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }
@@ -289,7 +289,7 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
         parse(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     assert_eq!(
@@ -298,7 +298,7 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
         ]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
     // No changes at all is a message with none.
@@ -423,7 +423,7 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
         parse(&two),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }

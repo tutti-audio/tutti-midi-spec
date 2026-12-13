@@ -2,7 +2,7 @@
 //! `F0 7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9 F7`, 15 bytes.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::mtc::user_bits;
@@ -110,7 +110,7 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
             parse(&bytes),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "u{}",
             at - 4
@@ -122,14 +122,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         parse(&flags),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     let mut long = good.to_vec();
@@ -138,14 +138,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         parse(&long),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }

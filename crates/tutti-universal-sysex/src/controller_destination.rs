@@ -108,7 +108,7 @@ impl ControllerDestination {
 
     /// This message with `destination` added; `None` past [`MAX_DESTINATIONS`].
     #[must_use]
-    pub fn destination(mut self, destination: Destination) -> Option<Self> {
+    pub fn with_destination(mut self, destination: Destination) -> Option<Self> {
         self.destinations
             .push_within_capacity(destination)
             .ok()
@@ -139,7 +139,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
             while !c.is_empty() {
                 let parameter = MaybeReserved::from_raw(c.u7()?.get());
                 let range = c.u7()?;
-                message = message.destination(Destination { parameter, range })?;
+                message = message.with_destination(Destination { parameter, range })?;
             }
             Some(message)
         })?;

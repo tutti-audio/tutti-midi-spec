@@ -2,7 +2,7 @@
 //! CA-019's extended header, extended loop points and sample names.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::NonRealTime;
 use tutti_universal_sysex::sample_dump;
 use tutti_universal_sysex::sample_dump::{
@@ -87,14 +87,14 @@ fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0xF7]),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0x00, 0x00, 0xF7]),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
 }
@@ -163,7 +163,7 @@ fn a_header_out_of_range_is_malformed() {
                 read,
                 universal::Read::Malformed {
                     destination: Recipient::AllCall,
-                    malformation: Malformation::Field,
+                    error: MalformedError::Field,
                 }
             );
         }
@@ -172,7 +172,7 @@ fn a_header_out_of_range_is_malformed() {
         parse(&[0xF0, 0x7E, 0x7F, 0x01, 0, 0, 16, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }
@@ -217,7 +217,7 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
         parse(&short),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
     let mut long = bytes;
@@ -226,7 +226,7 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
         parse(&long),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
 }
@@ -390,7 +390,7 @@ fn the_sample_name_messages_follow_the_ca19_examples() {
         parse(&[0xF0, 0x7E, 0x01, 0x05, 0x03, 0, 0, 0, 0x02, b'a', 0xF7]),
         universal::Read::Malformed {
             destination: to_one,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }
@@ -432,7 +432,7 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
         parse(&no_channels),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     assert!(LongSampleIndex::new(1 << 35).is_none());
@@ -491,7 +491,7 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
         parse(&extended_loop(0x04)),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
 }
@@ -514,14 +514,14 @@ fn what_the_family_does_not_read_is_unrecognized() {
         parse(&[0xF0, 0x7E, 0x7F, 0x05, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }

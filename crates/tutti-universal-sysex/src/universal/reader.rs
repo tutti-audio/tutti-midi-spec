@@ -109,7 +109,7 @@ impl Reader {
             // A response comes from a device and is no one's to receive; a manufacturer's
             // message is not Universal, and a sub-ID not recognised is ignored. None is a
             // message of this reader's to deliver.
-            Read::MachineControlResponse { .. } | Read::Unrecognized | Read::Foreign => {
+            Read::MachineControlResponse { .. } | Read::Unrecognized | Read::Manufacturer => {
                 return None;
             }
         };
@@ -146,7 +146,7 @@ impl Reader {
     /// The count leaves out: a message addressed to another device, a Universal message whose sub-ID the
     /// reader does not read ([`Read::Unrecognized`]: a MIDI-CI message, for example;
     /// a receiver ignores a message it does not recognise), a manufacturer's System Exclusive
-    /// ([`Read::Foreign`]), and a Machine Control Response
+    /// ([`Read::Manufacturer`]), and a Machine Control Response
     /// ([`Read::MachineControlResponse`]). A response is a valid message a device
     /// sends to its controller, and [`Universal`](super::Universal) holds only messages an
     /// application can send, so a reader has no type to return one in.

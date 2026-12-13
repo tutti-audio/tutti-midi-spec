@@ -3,7 +3,7 @@
 //! transfer uses.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::NonRealTime;
 use tutti_universal_sysex::file_dump;
 use tutti_universal_sysex::file_dump::{FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES};
@@ -140,7 +140,7 @@ fn the_source_is_never_the_all_call() {
         parse(&header),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     let request = [
@@ -150,7 +150,7 @@ fn the_source_is_never_the_all_call() {
         parse(&request),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
 }
@@ -234,7 +234,7 @@ fn a_name_is_printable_ascii() {
             parse(&request),
             universal::Read::Malformed {
                 destination: DEVICE,
-                malformation: Malformation::TrailingBytes,
+                error: MalformedError::TrailingBytes,
             },
             "{byte:02X}"
         );
@@ -247,7 +247,7 @@ fn a_name_is_printable_ascii() {
         parse(&long),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
 }
@@ -393,7 +393,7 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
         parse(&cut(8, &[0x00, 1, 2, 3, 4, 5, 6, 7, 0x00])),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     // One encoded byte, a sign byte alone.
@@ -401,7 +401,7 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
         parse(&cut(0, &[0x00])),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
 }
@@ -456,7 +456,7 @@ fn what_file_dump_does_not_read() {
             parse(cut),
             universal::Read::Malformed {
                 destination: DEVICE,
-                malformation: Malformation::Truncated,
+                error: MalformedError::Truncated,
             },
             "{cut:02X?}"
         );
@@ -469,7 +469,7 @@ fn what_file_dump_does_not_read() {
         parse(&long),
         universal::Read::Malformed {
             destination: DEVICE,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
 }

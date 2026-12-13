@@ -1,13 +1,13 @@
 #![doc = include_str!("../README.md")]
 //!
-//! [`read()`](fn@read) parses one whole System Exclusive message into a [`universal::Read`]; the
+//! [`read()`](fn@read) parses one whole System Exclusive message into a [`Read`]; the
 //! messages of the family are the variants of [`Universal`], with a module for each kind
 //! ([`machine_control`], [`show_control`], [`sample_dump`], [`file_dump`], [`mtc`], [`notation`],
 //! [`tuning`] and the others below). [`universal::Reader`] reads them from a stream of UMP packets
 //! for one device ID. [`Addressed::payload`] writes a message back.
 //!
 //! A Machine Control response, which only a device sends, is read as
-//! [`universal::Read::MachineControlResponse`] with its
+//! [`Read::MachineControlResponse`] with its
 //! [`InfoField`](machine_control::InfoField)s and the device they are from.
 
 #![forbid(unsafe_code)]
@@ -42,5 +42,5 @@ pub mod visual_control;
 
 pub use device_id::{DeviceId, Recipient};
 pub use universal::{
-    Addressed, BadChecksum, Checksum, Malformation, NonRealTime, RealTime, Universal, read,
+    Addressed, BadChecksum, Checksum, MalformedError, NonRealTime, Read, RealTime, Universal, read,
 };

@@ -57,8 +57,8 @@ use crate::{
 };
 
 use super::{
-    Addressed, BadChecksum, Checksum, Class, Malformation, NonRealTime, Read, RealTime, Recipient,
-    Universal, timing_of,
+    Addressed, BadChecksum, Checksum, Class, MalformedError, NonRealTime, Read, RealTime,
+    Recipient, Universal, timing_of,
 };
 use crate::device_control::{self, global_parameter};
 use crate::tuning::{KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, Offsets};
@@ -512,23 +512,23 @@ pub(super) fn parse(payload: &[u8]) -> Read {
     } = match addressed.parse_next(&mut input) {
         Ok(read) => read,
         Err(ErrMode::Cut(error)) => {
-            let malformation = if error
+            let error = if error
                 .context()
                 .any(|c| matches!(c, StrContext::Label(TRAILING)))
             {
-                Malformation::TrailingBytes
+                MalformedError::TrailingBytes
             } else if error
                 .context()
                 .any(|c| matches!(c, StrContext::Label(ENDED)))
             {
-                Malformation::Truncated
+                MalformedError::Truncated
             } else {
-                Malformation::Field
+                MalformedError::Field
             };
             return match payload.get(1).and_then(|&device| U7::new(device)) {
                 Some(device) => Read::Malformed {
                     destination: Recipient::from(device),
-                    malformation,
+                    error,
                 },
                 None => Read::HeaderTruncated,
             };

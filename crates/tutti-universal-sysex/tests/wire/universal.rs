@@ -3,7 +3,7 @@
 
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::gm;
@@ -432,7 +432,9 @@ fn full_message_payload(time: mtc::TimeCode) -> Vec<u8> {
 
 /// The eight nibbles of a position's cycle, in piece order.
 fn nibbles(time: mtc::TimeCode) -> [u8; 8] {
-    time.cycle().frames().map(|frame| frame.nibble().get())
+    time.quarter_frames()
+        .frames()
+        .map(|frame| frame.nibble().get())
 }
 
 /// The cycle a receiver accumulates from eight nibbles, one Quarter Frame per piece.
@@ -468,15 +470,15 @@ fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
     .unwrap();
     assert_eq!(nibbles(at), [6, 1, 5, 1, 4, 1, 3, 7]);
     assert_eq!(
-        at.cycle().frames().map(|q| q.data().get()),
+        at.quarter_frames().frames().map(|q| q.data().get()),
         [0x06, 0x11, 0x25, 0x31, 0x44, 0x51, 0x63, 0x77]
     );
     // Each frame carries its own piece number and that piece's nibble.
-    for (piece, frame) in at.cycle().frames().into_iter().enumerate() {
+    for (piece, frame) in at.quarter_frames().frames().into_iter().enumerate() {
         assert_eq!(usize::from(frame.piece().get()), piece);
         assert_eq!(frame.nibble().get(), nibbles(at)[piece]);
     }
-    assert_eq!(mtc::TimeCode::from_cycle(at.cycle()), Some(at));
+    assert_eq!(mtc::TimeCode::from_cycle(at.quarter_frames()), Some(at));
 }
 
 /// Every position at every rate reads back from its own nibbles; a nibble
@@ -506,7 +508,7 @@ fn cycles_invert_for_every_rate_and_refuse_a_position_no_clock_reads() {
                 },
             )
             .unwrap();
-            assert_eq!(mtc::TimeCode::from_cycle(at.cycle()), Some(at));
+            assert_eq!(mtc::TimeCode::from_cycle(at.quarter_frames()), Some(at));
         }
     }
     assert_eq!(
@@ -539,7 +541,7 @@ fn an_mtc_full_message_out_of_range_is_unread() {
             parse(&bytes(hr, mn, sc, fr)),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "{hr} {mn} {sc} {fr}"
         );
@@ -571,7 +573,7 @@ fn an_mtc_full_message_out_of_range_is_unread() {
 }
 
 /// A message that is not one this crate reads is a typed outcome, never a
-/// refusal that drops a stream: a manufacturer's SysEx is `Foreign`, a Universal
+/// refusal that drops a stream: a manufacturer's SysEx is `Manufacturer`, a Universal
 /// message with a sub-ID not read (an undefined GM sub-ID, MIDI-CI) is `Unrecognized`, and a cut or
 /// overlong one of a read sub-ID is `Malformed`.
 ///
@@ -580,12 +582,12 @@ fn an_mtc_full_message_out_of_range_is_unread() {
 fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
     assert_eq!(
         parse(&[0xF0, 0x41, 0x10, 0x42, 0xF7]),
-        universal::Read::Foreign,
+        universal::Read::Manufacturer,
         "a manufacturer"
     );
     assert_eq!(
         parse(&[0xF0, 0xF7]),
-        universal::Read::Foreign,
+        universal::Read::Manufacturer,
         "an empty message"
     );
     for unrecognized in [
@@ -602,29 +604,29 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
     // A header that ends before the Device ID names no one.
     assert_eq!(parse(&[0xF0, 0x7E, 0xF7]), universal::Read::HeaderTruncated);
     // A recognised message whose body ends early, or has bytes over, is malformed by that cause.
-    for (malformed, malformation) in [
+    for (malformed, error) in [
         (
             &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7][..],
-            Malformation::Truncated,
+            MalformedError::Truncated,
         ),
         (
             &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0x01, 0xF7],
-            Malformation::TrailingBytes,
+            MalformedError::TrailingBytes,
         ),
         (
             &[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7],
-            Malformation::TrailingBytes,
+            MalformedError::TrailingBytes,
         ),
         (
             &[0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0x01, 0xF7],
-            Malformation::Truncated,
+            MalformedError::Truncated,
         ),
     ] {
         assert_eq!(
             parse(malformed),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation,
+                error,
             },
             "{malformed:02X?}"
         );
@@ -1214,7 +1216,7 @@ mod mmc {
             locate(0x18, 0, 0, 0, 0),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "hour 24"
         );
@@ -1222,7 +1224,7 @@ mod mmc {
             locate(0x00, 60, 0, 0, 0),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "minute 60"
         );
@@ -1230,7 +1232,7 @@ mod mmc {
             locate(0x00, 0, 0, 24, 0),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "frame 24 at 24 fps"
         );
@@ -1238,7 +1240,7 @@ mod mmc {
             locate(0x00, 0, 0, 0, 100),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "subframes 100"
         );
@@ -1246,7 +1248,7 @@ mod mmc {
             locate(0x00, 0, 0x40, 1, 0),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "blank with a frame"
         );
@@ -1254,7 +1256,7 @@ mod mmc {
             locate(0x00, 0, 0, 0x20, 0),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "status where subframes are due"
         );
@@ -1344,7 +1346,7 @@ mod mmc {
             parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "an UPDATE sub-command other than 00 and 01"
         );
@@ -1408,7 +1410,7 @@ mod mmc {
             parse(&framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 0x7F, 0x01])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "7F is no group's number"
         );
@@ -1446,7 +1448,7 @@ mod mmc {
             parse(&framed(0x7F, 0x06, &[0x50, 0x02, 0x03, 0x7F])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "7F is reserved, not a name to execute"
         );
@@ -1515,7 +1517,7 @@ mod mmc {
             parse(&framed(0x7F, 0x06, &[0x00, 0x00, 0x00])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "a third extension level"
         );
@@ -1534,14 +1536,14 @@ mod mmc {
             parse(&long(49)),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             }
         );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "no command"
         );
@@ -1592,7 +1594,7 @@ mod mmc {
             parse(&framed(0x7F, 0x07, &[0x7C])),
             universal::Read::Malformed {
                 destination: Recipient::AllCall,
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             }
         );
     }
@@ -1671,7 +1673,7 @@ mod mmc {
             parse(&framed(1, 0x07, &[0x48, 0x03, 0x01, 0x44, 0x07])),
             universal::Read::Malformed {
                 destination: Recipient::Device(DeviceId::new(1).unwrap()),
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             },
             "success code 7 is undefined"
         );
@@ -1825,7 +1827,7 @@ mod mmc {
                 parse(&framed(1, 0x07, &[0x43, 0x04, 0x00, 0x00, code, 0x00])),
                 universal::Read::Malformed {
                     destination: Recipient::Device(DeviceId::new(1).unwrap()),
-                    malformation: Malformation::Field,
+                    error: MalformedError::Field,
                 },
                 "{code:#04x}"
             );
@@ -1856,7 +1858,7 @@ mod mmc {
             parse(&framed(1, 0x07, &[0x01, 0x60, 0, 0, 0x20, 0b0000_0001])),
             universal::Read::Malformed {
                 destination: Recipient::Device(DeviceId::new(1).unwrap()),
-                malformation: Malformation::Field,
+                error: MalformedError::Field,
             }
         );
     }
@@ -3005,7 +3007,7 @@ mod properties {
             let shuffled = order.iter().fold(QuarterFrameCycle::ZERO, |cycle, &p| cycle.with(frame(p)));
             prop_assert_eq!(shuffled, cycle_of(nibbles));
             if let Some(time) = mtc::TimeCode::from_cycle(shuffled) {
-                prop_assert_eq!(mtc::TimeCode::from_cycle(time.cycle()), Some(time));
+                prop_assert_eq!(mtc::TimeCode::from_cycle(time.quarter_frames()), Some(time));
                 prop_assert!(
                     u64::from(time.timecode().frames()) < SmpteFrameRate::from(time.rate()).labels_per_second()
                 );
@@ -3026,7 +3028,7 @@ mod properties {
 /// Spec: m1/p.34#30
 #[test]
 fn a_read_that_is_no_message_converts_to_its_error() {
-    use tutti_universal_sysex::Malformation;
+    use tutti_universal_sysex::MalformedError;
     let converted = |bytes: &[u8]| Addressed::try_from(parse(bytes));
     assert!(converted(&VOLUME).is_ok());
     assert_eq!(
@@ -3035,7 +3037,7 @@ fn a_read_that_is_no_message_converts_to_its_error() {
     );
     assert_eq!(
         converted(&[0xF0, 0x41, 0x10, 0xF7]),
-        Err(universal::Error::Foreign)
+        Err(universal::Error::Manufacturer)
     );
     assert_eq!(
         converted(&[0xF0, 0x7E, 0xF7]),
@@ -3045,7 +3047,7 @@ fn a_read_that_is_no_message_converts_to_its_error() {
         converted(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7]),
         Err(universal::Error::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         })
     );
     let error = converted(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7]).unwrap_err();

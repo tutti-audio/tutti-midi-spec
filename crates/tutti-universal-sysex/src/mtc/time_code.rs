@@ -134,7 +134,7 @@ impl TimeCode {
     /// pieces in order are the frames low and high, seconds low and high, minutes low and
     /// high, and the hours byte low and high.
     #[must_use]
-    pub fn cycle(self) -> QuarterFrameCycle {
+    pub fn quarter_frames(self) -> QuarterFrameCycle {
         let (m, s, f) = (
             self.timecode.minutes(),
             self.timecode.seconds(),
@@ -148,7 +148,7 @@ impl TimeCode {
         QuarterFrameCycle([f[0], f[1], s[0], s[1], m[0], m[1], hr[0], hr[1]])
     }
 
-    /// The position a completed cycle states, the inverse of [`cycle`](Self::cycle). The
+    /// The position a completed cycle states, the inverse of [`quarter_frames`](Self::quarter_frames). The
     /// bits the spec reserves are not read: the top bits of each field, and the top bit of
     /// the last piece above its rate code. `None` for a position no clock reads (hour 24,
     /// frame 31).

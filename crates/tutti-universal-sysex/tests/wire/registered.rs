@@ -28,7 +28,7 @@ use tutti_universal_sysex::visual_control::{
     EffectControlNumber, MvcAssignment, MvcController, MvcReceive, MvcSetting, MvcSpeedRange,
     VisualControl,
 };
-use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, read};
+use tutti_universal_sysex::{Addressed, MalformedError, Recipient, Universal, read};
 use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::U28;
@@ -113,7 +113,7 @@ mod dls {
         assert!(matches!(
             parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x01, 0x00, 0xF7]),
             universal::Read::Malformed {
-                malformation: Malformation::TrailingBytes,
+                error: MalformedError::TrailingBytes,
                 ..
             }
         ));
@@ -138,7 +138,7 @@ mod controller_destination {
             message,
             |message, (parameter, range)| {
                 message
-                    .destination(Destination {
+                    .with_destination(Destination {
                         parameter: MaybeReserved::from_raw(parameter),
                         range: u7(range),
                     })
@@ -189,7 +189,7 @@ mod controller_destination {
     #[test]
     fn a_reserved_parameter_is_kept_and_a_bad_controller_is_refused() {
         let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(1))
-            .destination(Destination {
+            .with_destination(Destination {
                 parameter: MaybeReserved::from_raw(0x06),
                 range: u7(0x10),
             })
@@ -884,12 +884,12 @@ mod longest_payload {
             channel(0),
         );
         for _ in 0..MAX_DESTINATIONS {
-            message = message.destination(destination).unwrap();
+            message = message.with_destination(destination).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::ControllerDestination(
             message,
         )));
-        assert!(message.destination(destination).is_none());
+        assert!(message.with_destination(destination).is_none());
     }
 
     /// `sw` is a seven-bit count, so a path has up to 127 entries; the pairs after it fill what

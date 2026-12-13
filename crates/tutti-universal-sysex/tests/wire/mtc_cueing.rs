@@ -3,7 +3,7 @@
 //! messages `F0 7F <device ID> 05 <type> sl sm <info> F7`.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::mtc::cueing;
@@ -195,7 +195,7 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
         parse(&set_up_bytes(0x07, &over)),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     // A byte over 0F is no nibble.
@@ -203,7 +203,7 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
         parse(&set_up_bytes(0x07, &[0, 0, 0x10])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     // Types without information end after the number.
@@ -211,7 +211,7 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
         parse(&set_up_bytes(0x05, &[0, 0, 0x01])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::TrailingBytes,
+            error: MalformedError::TrailingBytes,
         }
     );
 }
@@ -254,7 +254,7 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
         parse(&set_up_bytes(0x00, &[])),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }
@@ -283,7 +283,7 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
         parse(&bytes),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     let mut bytes = set_up_bytes(0x01, &[0, 0]);
@@ -292,14 +292,14 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
         parse(&bytes),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Field,
+            error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x04, 0x01, 0x2A, 0x3B, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
     // A set-up type above 0E is not read.
@@ -395,7 +395,7 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
         parse(&[0xF0, 0x7F, 0x7F, 0x05, 0x05, 0x00, 0xF7]),
         universal::Read::Malformed {
             destination: Recipient::AllCall,
-            malformation: Malformation::Truncated,
+            error: MalformedError::Truncated,
         }
     );
 }

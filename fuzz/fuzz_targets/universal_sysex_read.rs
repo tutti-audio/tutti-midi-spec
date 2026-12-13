@@ -5,7 +5,7 @@
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::read;
-use tutti_universal_sysex::universal::Read;
+use tutti_universal_sysex::Read;
 
 fuzz_target!(|bytes: &[u8]| {
     let payload: Vec<u8> = bytes.iter().map(|byte| byte & 0x7F).collect();

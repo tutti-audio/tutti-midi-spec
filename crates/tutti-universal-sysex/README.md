@@ -10,7 +10,7 @@ Reading a Master Volume message and writing it back:
 
 ```
 use tutti_universal_sysex::{Addressed, Recipient, RealTime, Universal, device_control, read};
-use tutti_universal_sysex::universal::Read;
+use tutti_universal_sysex::Read;
 
 // Master Volume to every device, 0x3FFF (least significant byte first).
 let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
