@@ -25,7 +25,7 @@ use tutti_midi_ci::SubscribeId;
 use tutti_midi_ci::split_message;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 use tutti_units::Losses;
 
 // M2-103 §14.2, Table 15: 405 is a Set the entry does not allow, and a

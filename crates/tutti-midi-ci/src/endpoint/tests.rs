@@ -1,5 +1,5 @@
 use super::super::*;
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::stream::ProductInstanceId;
 
 fn id(text: &str) -> ProductInstanceId {

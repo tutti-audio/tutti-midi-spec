@@ -19,7 +19,7 @@ use tutti_midi_ci::PeUpdateCommand;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::testing::OURS;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §12.2: a Subscription message nobody replied to is given up after the
 // timeout, which frees its Request ID for what waits.

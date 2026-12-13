@@ -16,7 +16,7 @@ use tutti_midi_ci::PeSetScope;
 use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::PeSubscription;
 use tutti_midi_ci::ResourceName;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6, Table 12: the data comes back in the encoding the Get named, ASCII,
 // Mcoded7 or zlib and Mcoded7, and the reply names it (§7.3).

@@ -4,7 +4,7 @@
 
 use std::num::NonZeroU32;
 use std::time::Duration;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 use crate::testing::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,

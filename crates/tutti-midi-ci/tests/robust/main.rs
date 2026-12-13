@@ -3,7 +3,7 @@
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
 use tutti_midi_ci::{BodyLimit, CiMessage, Decoded, Muid, PeEncoding, PeJson};
-use tutti_midi_test_support::{Rng, ci_payload, payload};
+use tutti_midi_testing::{Rng, ci_payload, payload};
 
 const ROUNDS: usize = 4000;
 const OWN: u32 = 0x0100_0001;

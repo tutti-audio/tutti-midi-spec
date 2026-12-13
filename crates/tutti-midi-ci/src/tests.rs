@@ -1,6 +1,6 @@
 use super::testing::{SRC, decoded, header, unread};
 use super::*;
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::ManufacturerId;
 use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::stream::ProductInstanceId;
@@ -242,7 +242,7 @@ fn a_reserved_device_id_is_refused() {
 fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_only_7f() {
     let (source, destination) = (Muid::new(SRC).unwrap(), Muid::new(9).unwrap());
     let body = DeviceBody::new(
-        tutti_midi_test_support::device_identity_one_byte_manufacturer(),
+        tutti_midi_testing::device_identity_one_byte_manufacturer(),
         CiCategories::PROFILE_CONFIGURATION,
         MaxSysexSize::new(512).unwrap(),
     );

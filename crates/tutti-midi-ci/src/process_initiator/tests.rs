@@ -1,5 +1,5 @@
 use std::time::Duration;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 use web_time::Instant;
 
 use tutti_ump::MidiChannel;

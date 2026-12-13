@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeOutcome;
 use tutti_midi_ci::PeStatus;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §8.6.2: a reply to a paginated Get shall have `totalCount`.
 /// Spec: m2-103/8.6.2#4

@@ -23,7 +23,7 @@ use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §8.2 Tables 17 and 18, M2-105 Table 6: Get DeviceInfo.
 /// Spec: m2-105/3.1#1, m2-105/3.2#1

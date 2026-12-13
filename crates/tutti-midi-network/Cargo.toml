@@ -26,7 +26,7 @@ tutti-midi-derive = { workspace = true }
 [dev-dependencies]
 proptest = "1.9.0"
 tutti-test-support = { workspace = true }
-tutti-midi-test-support = { workspace = true }
+tutti-midi-testing = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

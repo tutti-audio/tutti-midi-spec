@@ -1052,7 +1052,7 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-set",
- "tutti-midi-test-support",
+ "tutti-midi-testing",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1080,7 +1080,7 @@ dependencies = [
  "tutti-midi-ci",
  "tutti-midi-derive",
  "tutti-midi-sysex",
- "tutti-midi-test-support",
+ "tutti-midi-testing",
  "tutti-music",
  "tutti-tempo",
  "tutti-test-support",
@@ -1112,7 +1112,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tutti-midi-derive",
- "tutti-midi-test-support",
+ "tutti-midi-testing",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1129,7 +1129,7 @@ dependencies = [
  "tutti-midi-ci",
  "tutti-midi-derive",
  "tutti-midi-pe-resources",
- "tutti-midi-test-support",
+ "tutti-midi-testing",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1148,7 +1148,7 @@ dependencies = [
  "tutti-midi-profiles",
  "tutti-midi-set",
  "tutti-midi-sysex",
- "tutti-midi-test-support",
+ "tutti-midi-testing",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1186,11 +1186,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "tutti-midi-test-support"
+name = "tutti-midi-testing"
 version = "0.1.0"
 dependencies = [
  "tutti-ump",
- "web-time",
 ]
 
 [[package]]

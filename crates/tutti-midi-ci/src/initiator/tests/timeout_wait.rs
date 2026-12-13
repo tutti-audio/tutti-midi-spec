@@ -242,7 +242,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
 #[test]
 fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
     let now = Instant::now();
-    let identity = tutti_midi_test_support::device_identity_one_byte_manufacturer();
+    let identity = tutti_midi_testing::device_identity_one_byte_manufacturer();
     let mut device = CiDevice::new(
         identity,
         CiCategories::empty(),

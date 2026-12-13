@@ -3,7 +3,7 @@
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::PeEncoding;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6: the encodings a Resource supports are found with the ResourceList
 // inquiry: the Initiator knows each entry's, and uses only those.

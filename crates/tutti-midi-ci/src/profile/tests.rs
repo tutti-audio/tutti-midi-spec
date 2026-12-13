@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::{ManufacturerId, MidiChannel, U7, U14, U28};
 
 use super::super::testing::{

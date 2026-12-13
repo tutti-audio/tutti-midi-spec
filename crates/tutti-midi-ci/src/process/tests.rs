@@ -1,4 +1,4 @@
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::MidiChannel;
 use tutti_units::OutOfRange;
 
