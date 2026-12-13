@@ -44,7 +44,7 @@ pub use kind::{
 pub use request::{
     ActionError, RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody,
 };
-pub use resource::channels::{PeChannelEntry, PeCluster};
+pub use resource::channels::{ChannelPlacement, ClusterRuleError, PeChannelEntry, PeCluster};
 pub use resource::controllers::{
     CcIndex, ControllerIndexError, ControllerListError, CtrlControl, CtrlRange, PeAllCtrlEntry,
     PeChCtrlEntry, PeController, PeCtrl, PeCtrlMapEntry,
@@ -55,7 +55,7 @@ pub use resource::link::{
     SelectorAction, SimpleAction,
 };
 pub use resource::list::EntryList;
-pub use resource::programs::{PeModeEntry, PeProgramEntry};
+pub use resource::programs::{PeModeEntry, PeProgramEntry, ProgramCategory};
 pub use resource::resource_list::{
     EntryError, PeResourceList, ResourceEntry, ResourceEntryBuilder,
 };

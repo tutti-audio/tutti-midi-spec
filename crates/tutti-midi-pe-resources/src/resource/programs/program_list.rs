@@ -6,6 +6,7 @@ use crate::kind::StandardResource;
 use crate::resource::link::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
+use crate::resource::programs::ProgramCategory;
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A Program of a Program Collection, an entry of ProgramList (M2-107 §2.2).
@@ -15,7 +16,8 @@ pub struct PeProgramEntry {
     pub title: PeText,
     /// The Bank Select and Program Change that recall it, 0-based.
     pub bank_program: PeBankProgram,
-    /// The categories that suit it (`category`).
+    /// The categories that suit it (`category`): any strings, the names of
+    /// [`ProgramCategory`] among them (M2-107 §2.2).
     pub categories: Vec<String>,
     /// The tags that describe it.
     pub tags: Vec<String>,
@@ -38,6 +40,16 @@ impl PeProgramEntry {
             links: Vec::new(),
             extensions: PeExtensions::default(),
         }
+    }
+}
+
+impl PeProgramEntry {
+    /// The categories of the entry that are among the ones M2-107 Appendix A suggests,
+    /// in the entry's order; any other category is the device's own.
+    pub fn suggested_categories(&self) -> impl Iterator<Item = ProgramCategory> + '_ {
+        self.categories
+            .iter()
+            .filter_map(|c| ProgramCategory::new(c))
     }
 }
 

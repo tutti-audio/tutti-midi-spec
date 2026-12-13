@@ -7,7 +7,9 @@ use std::num::TryFromIntError;
 use tutti_units::OutOfRange;
 use tutti_units::Unit;
 
-use tutti_ump::{Bank, ManufacturerBytesError, MidiChannel, U7};
+use tutti_ump::{
+    Address, Bank, ControllerNumber, ManufacturerBytesError, MidiChannel, MidiGroup, U7, Voice1,
+};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
@@ -25,6 +27,17 @@ use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError, UnlistedTextEr
     valid = |raw| raw >= 1 && raw <= 256
 ))]
 pub struct PeChannel(u16);
+
+impl PeChannel {
+    /// The Channel of a Function Block that starts on `first_group` that `address`
+    /// is, counted from the first Channel of the first Group and on across the Groups
+    /// (M2-105 Table 10), or `None` for an address of a Group before `first_group`.
+    #[must_use]
+    pub fn of(first_group: MidiGroup, address: Address) -> Option<Self> {
+        let groups = address.group.get().checked_sub(first_group.get())?;
+        Self::new(u16::from(groups) * 16 + u16::from(address.channel.get()) + 1)
+    }
+}
 
 /// The priority of a controller: 1, the most important, to 5, hidden
 /// (M2-117 §2.1.1.1).
@@ -151,6 +164,25 @@ pub struct PeBankProgram {
 }
 
 impl PeBankProgram {
+    /// The messages that recall the Program on a Channel, in the order to send them:
+    /// Bank Select MSB (Control Change 0), Bank Select LSB (Control Change 32), then
+    /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry
+    /// whose `links` declared the Program Collection.
+    #[must_use]
+    pub const fn recall(self) -> [Voice1; 3] {
+        [
+            Voice1::ControlChange {
+                controller: ControllerNumber::BANK_SELECT,
+                value: self.bank.msb,
+            },
+            Voice1::ControlChange {
+                controller: ControllerNumber::BANK_SELECT_LSB,
+                value: self.bank.lsb,
+            },
+            Voice1::ProgramChange(self.program),
+        ]
+    }
+
     pub(super) fn to_json(self) -> PeJson {
         ints(&[self.bank.msb.get(), self.bank.lsb.get(), self.program.get()])
     }

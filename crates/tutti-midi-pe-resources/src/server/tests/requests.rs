@@ -372,3 +372,122 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::LocalOn(true)));
 }
+
+/// A device with the five Simple Resources of M2-108, M2-109 and M2-112 holding the
+/// values their specs' Get examples reply with.
+fn simple_resources_store() -> ResourceStore {
+    let mut store = ResourceStore::new();
+    let channel = |n| tutti_ump::MidiChannel::new(n).unwrap();
+    for (resource, data) in [
+        (
+            StandardResource::ChannelMode,
+            PeData::ChannelMode(PeMidiMode::OmniOffPoly),
+        ),
+        (
+            StandardResource::BasicChannelRx,
+            PeData::BasicChannelRx(channel(0)),
+        ),
+        (
+            StandardResource::BasicChannelTx,
+            PeData::BasicChannelTx(channel(0)),
+        ),
+        (StandardResource::LocalOn, PeData::LocalOn(false)),
+        (StandardResource::ExternalSync, PeData::ExternalSync(false)),
+    ] {
+        store.declare(ResourceEntry::standard(resource).build().unwrap());
+        store.put(None, data).unwrap();
+    }
+    store
+}
+
+// M2-108 §2.2, §3.2, §4.2, M2-112 §2.1: Get of ChannelMode answers 3, of BasicChannelRx
+// and BasicChannelTx answers 1 and of ExternalSync answers false (LocalOn's false is
+// M2-109 §2.2's).
+/// Spec: m2-108/2.2#1, m2-108/3.2#1, m2-108/4.2#1, m2-112/2.1#1
+#[test]
+fn get_answers_the_simple_resources_as_the_specs_examples_do() {
+    let mut link = Link::new(simple_resources_store(), 256);
+    let wire = |link: &mut Link, resource| {
+        let made = collected(|out| link.init.get(&get(resource), link.now, out));
+        let call = link.call(made);
+        link.got(call).unwrap().to_json().unwrap().encode()
+    };
+    for (resource, body) in [
+        (StandardResource::ChannelMode, "3"),
+        (StandardResource::BasicChannelRx, "1"),
+        (StandardResource::BasicChannelTx, "1"),
+        (StandardResource::LocalOn, "false"),
+        (StandardResource::ExternalSync, "false"),
+    ] {
+        assert_eq!(wire(&mut link, resource), body.as_bytes(), "{resource}");
+    }
+}
+
+// M2-108 §3.3, §4.3, M2-112 §2.2: Set of BasicChannelRx and BasicChannelTx to 2 and of
+// ExternalSync to true is answered 200 and changes the Resource; M2-108 §2.1: the mode
+// is changed with Control Change messages, so ChannelMode is no Set Resource.
+/// Spec: m2-108/3.3#1, m2-108/4.3#1, m2-112/2.2#1
+#[test]
+fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
+    let mut link = Link::new(simple_resources_store(), 256);
+    let channel_2 = tutti_ump::MidiChannel::new(1).unwrap();
+    for (resource, data) in [
+        (
+            StandardResource::BasicChannelRx,
+            PeData::BasicChannelRx(channel_2),
+        ),
+        (
+            StandardResource::BasicChannelTx,
+            PeData::BasicChannelTx(channel_2),
+        ),
+        (StandardResource::ExternalSync, PeData::ExternalSync(true)),
+    ] {
+        let set = ResourceSet::full(target(resource), data.clone()).unwrap();
+        let made = collected(|out| link.init.set(&set, link.now, out));
+        let call = link.call(made);
+        assert_eq!(link.set_result(call), Ok(PeStatus::Ok), "{resource}");
+        assert_eq!(link.store.get(&target(resource)), Some(&data));
+    }
+    let mode = target(StandardResource::ChannelMode);
+    let set = ResourceSet::full(mode.clone(), PeData::ChannelMode(PeMidiMode::OmniOnPoly)).unwrap();
+    // The Initiator refuses at the call: the entry's `canSet` is `none`.
+    assert!(matches!(
+        collected(|out| link.init.set(&set, link.now, out)),
+        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+    ));
+    assert_eq!(
+        link.store.get(&mode),
+        Some(&PeData::ChannelMode(PeMidiMode::OmniOffPoly))
+    );
+}
+
+// M2-112 §2.3: a Responder that supports ExternalSync declares it in its reply to a
+// ResourceList inquiry, with the others it supports.
+/// Spec: m2-112/2.3#1, m2-112/2.3#2
+#[test]
+fn the_resource_list_reply_declares_external_sync() {
+    let mut link = Link::new(simple_resources_store(), 256);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::ResourceList), link.now, out)
+    });
+    let call = link.call(made);
+    let Ok(PeData::ResourceList(list)) = link.got(call) else {
+        panic!("no ResourceList");
+    };
+    let names: Vec<&str> = list
+        .as_slice()
+        .iter()
+        .map(|e| e.resource().as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "ChannelMode",
+            "BasicChannelRx",
+            "BasicChannelTx",
+            "LocalOn",
+            "ExternalSync"
+        ]
+    );
+}

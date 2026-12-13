@@ -1,5 +1,6 @@
 use tutti_ump::{
-    ControlValue, ControllerNumber, Field, Nrpn, RegisteredPerNoteController, Rpn, U7,
+    ControlValue, ControllerNumber, Field, Message, Nrpn, RegisteredPerNoteController, Rpn, U7,
+    Voice1, Voice2,
 };
 
 use crate::fields::{
@@ -63,6 +64,59 @@ impl PeController {
             Self::PerNoteRegistered(_) => CtrlKind::PerNoteRegistered,
             Self::PerNoteAssignable(_) => CtrlKind::PerNoteAssignable,
             Self::PerNotePitchBend => CtrlKind::PerNotePitchBend,
+        }
+    }
+
+    /// Whether `message` is a message of this controller: the match an Initiator makes
+    /// between a message of a MIDI Message Report and an entry of AllCtrlList or
+    /// ChCtrlList by `ctrlType` and `ctrlIndex` (M2-117 §2.3, §3.3). The Channel is not
+    /// compared here: the AllCtrlList list matches it in its `matching`, and a
+    /// ChCtrlList is one Channel's.
+    ///
+    /// A Control Change matches the `cc` entry whose index is its number, or, for a
+    /// 14-bit entry, either of the MSB and LSB numbers. A MIDI 2.0 Registered or
+    /// Assignable Controller, absolute or relative, matches the `rpn` or `nrpn` entry
+    /// of its Bank and Index. A MIDI 1.0 message is a Control Change, a pressure or a
+    /// Pitch Bend only: its Registered and Assignable Controllers are runs of Control
+    /// Changes, each a `cc` message here. Notes, Program Change and Per-Note
+    /// Management are no controller of either list and match none.
+    #[must_use]
+    pub fn covers(self, message: &Message) -> bool {
+        let cc = |number: ControllerNumber| match self {
+            Self::ControlChange(CcIndex::Single(n)) => n == number,
+            Self::ControlChange(CcIndex::Pair { msb, lsb }) => msb == number || lsb == number,
+            _ => false,
+        };
+        match message {
+            Message::Midi1(_, voice) => match *voice {
+                Voice1::ControlChange { controller, .. } => cc(controller),
+                Voice1::PolyPressure { .. } => self == Self::PolyPressure,
+                Voice1::ChannelPressure(_) => self == Self::ChannelPressure,
+                Voice1::PitchBend(_) => self == Self::PitchBend,
+                Voice1::NoteOff { .. } | Voice1::NoteOn { .. } | Voice1::ProgramChange(_) => false,
+            },
+            Message::Midi2(_, voice) => match *voice {
+                Voice2::ControlChange { controller, .. } => cc(controller),
+                Voice2::Registered { controller, .. }
+                | Voice2::RelativeRegistered { controller, .. } => self == Self::Rpn(controller),
+                Voice2::Assignable { controller, .. }
+                | Voice2::RelativeAssignable { controller, .. } => self == Self::Nrpn(controller),
+                Voice2::RegisteredPerNote { controller, .. } => {
+                    self == Self::PerNoteRegistered(controller)
+                }
+                Voice2::AssignablePerNote { controller, .. } => {
+                    self == Self::PerNoteAssignable(controller)
+                }
+                Voice2::PerNotePitchBend { .. } => self == Self::PerNotePitchBend,
+                Voice2::PolyPressure { .. } => self == Self::PolyPressure,
+                Voice2::ChannelPressure(_) => self == Self::ChannelPressure,
+                Voice2::PitchBend(_) => self == Self::PitchBend,
+                Voice2::NoteOff { .. }
+                | Voice2::NoteOn { .. }
+                | Voice2::ProgramChange { .. }
+                | Voice2::PerNoteManagement { .. } => false,
+            },
+            _ => false,
         }
     }
 
