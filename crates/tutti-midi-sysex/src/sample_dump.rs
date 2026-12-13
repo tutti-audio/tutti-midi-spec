@@ -33,9 +33,10 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{U7, U14, U28};
+use tutti_ump::{Field, U7, U14, U28};
 use tutti_units::Unit;
 
+use crate::bits::{pack_word, unpack_word};
 use crate::inline_list::InlineList;
 
 pub(crate) use read::parse;
@@ -85,7 +86,7 @@ pub struct SampleIndex(u32);
 
 /// A word number or a count of words, 35 bits: up to 32 GB (CA-019, `hh hh hh hh hh`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
-#[unit(range(what = "a 35-bit word count", valid = |raw| raw < (1 << 35)))]
+#[unit(range(what = "a 35-bit word count", valid = |raw| raw <= 0x7_FFFF_FFFF))]
 pub struct LongSampleIndex(u64);
 
 /// The audio channels of an extended dump, `1` to `127` (CA-019: `ll = 0` "should be
@@ -216,7 +217,7 @@ pub struct SampleDumpHeader {
     /// The word number of the sustain loop's end.
     pub loop_end: SampleIndex,
     /// The loop type.
-    pub loop_type: SampleLoopType,
+    pub loop_type: Field<SampleLoopType>,
 }
 
 /// A Data Packet (`02`, M1 p.37): the running packet count and 120 data bytes. The checksum
@@ -248,11 +249,10 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return None;
         }
-        let bytes = &self.data[index * width..][..width];
-        let packed = bytes
-            .iter()
-            .fold(0u32, |acc, byte| (acc << 7) | u32::from(byte.get()));
-        U28::new(packed >> Self::padding(format))
+        U28::new(unpack_word(
+            &self.data[index * width..][..width],
+            format.get(),
+        ))
     }
 
     /// Sets word `index` to `word`, left-justified in its bytes.
@@ -271,20 +271,15 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return Err(SampleWordError::PastPacket { index });
         }
-        if word.get() >> format.get() != 0 {
-            return Err(SampleWordError::PastFormat { word, format });
+        if pack_word(
+            word.get(),
+            format.get(),
+            &mut self.data[index * width..][..width],
+        ) {
+            Ok(())
+        } else {
+            Err(SampleWordError::PastFormat { word, format })
         }
-        let packed = word.get() << Self::padding(format);
-        for (place, slot) in self.data[index * width..][..width].iter_mut().enumerate() {
-            let shift = 7 * (width - 1 - place);
-            *slot = U7::masked((packed >> shift) as u8);
-        }
-        Ok(())
-    }
-
-    /// The unused low bits of the bytes of a word.
-    const fn padding(format: SampleFormat) -> u32 {
-        (7 * format.bytes_per_word() as u32) - format.get() as u32
     }
 }
 
@@ -318,7 +313,7 @@ pub struct LoopTransmission {
     /// The loop; `All` deletes all loops.
     pub target: LoopTarget,
     /// The loop type.
-    pub loop_type: SampleLoopType,
+    pub loop_type: Field<SampleLoopType>,
     /// The loop start address, in samples.
     pub start: SampleIndex,
     /// The loop end address, in samples.

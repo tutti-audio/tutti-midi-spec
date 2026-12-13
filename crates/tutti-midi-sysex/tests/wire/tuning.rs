@@ -2,6 +2,7 @@
 //! the original messages, CA-020 and CA-021), from the byte layouts it gives.
 
 use tutti_midi_set::MidiSet;
+use tutti_midi_sysex::Malformation;
 use tutti_midi_sysex::{
     BadChecksum, Checksum, KeyTable, OctaveOffsets, Recipient, Timing, TuningFrequency,
     TuningMessage, Universal, UniversalRead, read,
@@ -55,6 +56,8 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
 /// MTS, Frequency Data Format: `3C 00 00` is middle C, `45 00 00` is A440,
 /// `45 00 01` one step (0.0061 cents) above it, and the fraction is sent most
 /// significant byte first: `44 7F 7F` is the step below A440.
+///
+/// Spec: mts/tuning#2
 #[test]
 fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     let change = |kk: u8, xx: u8, yy: u8, zz: u8| {
@@ -76,6 +79,8 @@ fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
 
 /// MTS: `7F 7F 7F` is the no-change word and is a value, not a sentinel the caller
 /// compares bytes against.
+///
+/// Spec: mts/tuning#3
 #[test]
 fn seven_f_seven_f_seven_f_is_the_no_change_word() {
     let TuningMessage::RealTimeNoteChange { changes, .. } =
@@ -89,6 +94,8 @@ fn seven_f_seven_f_seven_f_is_the_no_change_word() {
 }
 
 /// `F0 7E <device ID> 08 00 tt F7`, and the bank form `08 03 bb tt`.
+///
+/// Spec: mts/bulk-dump-request#1
 #[test]
 fn a_bulk_dump_request_names_a_program_and_maybe_a_bank() {
     assert_eq!(
@@ -111,6 +118,8 @@ fn a_bulk_dump_request_names_a_program_and_maybe_a_bank() {
 /// 128 keys in order from note 0, and a name of 16 characters. The spec lets
 /// receivers ignore the checksum of that message: a wrong
 /// one is still read.
+///
+/// Spec: mts/bulk-tuning-dump#1
 #[test]
 fn a_bulk_tuning_dump_is_128_words_and_its_checksum_may_be_ignored() {
     let (data, table) = table_bytes();
@@ -133,6 +142,8 @@ fn a_bulk_tuning_dump_is_128_words_and_its_checksum_may_be_ignored() {
 }
 
 /// A 127-byte dump (one word short) is not one.
+///
+/// Spec: mts/bulk-tuning-dump#2
 #[test]
 fn a_dump_that_is_short_of_a_word_is_unread() {
     let (data, _) = table_bytes();
@@ -143,13 +154,16 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
     assert_eq!(
         parse(&payload),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
 
 /// `08 04 bb tt <name> [xx yy zz] x128 chksum`, the same as the Bulk Tuning Dump with a bank select byte added; for this
 /// message the checksum is the XOR of every byte between `F0` and itself.
+///
+/// Spec: ca-020#1
 #[test]
 fn a_key_based_dump_names_a_bank_and_is_checked() {
     let (data, table) = table_bytes();
@@ -176,6 +190,8 @@ fn a_key_based_dump_names_a_bank_and_is_checked() {
 /// A wrong checksum on one of the checked dumps is its own outcome: not the
 /// message, and not unread either. The spec does not say what a receiver does;
 /// this says what was wrong and what it should have been.
+///
+/// Spec: mts/checksum#1
 #[test]
 fn a_dump_with_a_bad_checksum_is_a_typed_outcome() {
     let (data, _) = table_bytes();
@@ -201,6 +217,8 @@ fn a_dump_with_a_bad_checksum_is_a_typed_outcome() {
 
 /// `08 05 bb tt <name> [xx] x12 chksum` (1 byte) and `08 06` (2 byte, most
 /// significant byte first): the Scale/Octave Tuning Dumps, checksummed.
+///
+/// Spec: ca-021#2
 #[test]
 fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
     let mut one = vec![0x7E, 0x7F, 0x08, 0x05, 0x00, 0x09];
@@ -246,6 +264,8 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
 /// `F0 7F <device ID> 08 02 tt ll [kk xx yy zz] F7` is real time, no bank, and
 /// its total length is 8 + (ll x 4) bytes: a count that
 /// disagrees with the bytes is not the message.
+///
+/// Spec: mts/single-note-tuning-change#1
 #[test]
 fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
     let TuningMessage::RealTimeNoteChange {
@@ -269,7 +289,8 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
     assert_eq!(
         parse(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert_eq!(
@@ -277,7 +298,8 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
             0x7F, 0x7F, 0x08, 0x02, 0x04, 0x01, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
         ]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::TrailingBytes,
         }
     );
     // No changes at all is a message with none.
@@ -292,6 +314,8 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
 /// `08 07 bb tt ll [..]` is the bank form, real time under `7F` (it affects
 /// currently sounding notes) and non-real time under `7E` (it does not update
 /// them); the non-real-time form has no `08 02`.
+///
+/// Spec: ca-020#2
 #[test]
 fn the_bank_form_of_the_note_change_is_real_or_non_real_time_by_its_header() {
     let body = [0x08, 0x07, 0x02, 0x03, 0x01, 0x3C, 0x3C, 0x20, 0x00];
@@ -326,6 +350,8 @@ fn the_bank_form_of_the_note_change_is_real_or_non_real_time_by_its_header() {
 /// The Scale/Octave Tuning channel field: `ff` bits 0 and 1 are channels 15 and
 /// 16, `gg` bits 0 to 6 channels 8 to 14, `hh` bits 0 to 6 channels 1 to 7;
 /// the five remaining bits of one channel byte must be 0.
+///
+/// Spec: ca-021#3
 #[test]
 fn the_channel_bytes_name_channels_by_bit() {
     let channels = |ff: u8, gg: u8, hh: u8| {
@@ -364,6 +390,8 @@ fn the_channel_bytes_name_channels_by_bit() {
 /// `08 08` is the 1-byte form (`00` is -64 cents, `40` zero, `7F` +63) and `08 09`
 /// the 2-byte form (`40 00` zero), each real time under `7F` and non-real time
 /// under `7E`.
+///
+/// Spec: ca-021#4
 #[test]
 fn scale_octave_tuning_has_two_forms_and_two_timings() {
     let mut one = vec![0x7F, 0x7F, 0x08, 0x08, 0x00, 0x00, 0x01];
@@ -399,12 +427,15 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     assert_eq!(
         parse(&two),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
 
 /// A key above 127 cannot be on the wire; a note-number byte of 7F is key 127.
+///
+/// Spec: mts/single-note-tuning-change#2
 #[test]
 fn key_127_is_the_top_key() {
     let TuningMessage::RealTimeNoteChange { changes, .. } =
@@ -420,6 +451,8 @@ fn key_127_is_the_top_key() {
 }
 
 /// 127 changes (the most `ll` can say) fit one message.
+///
+/// Spec: mts/single-note-tuning-change#3
 #[test]
 fn a_message_of_127_changes_is_read() {
     let mut p = vec![0x7F, 0x7F, 0x08, 0x07, 0x00, 0x00, 127];
@@ -435,6 +468,8 @@ fn a_message_of_127_changes_is_read() {
 
 /// M1 MTS: frequency data is 21 bits, so `new`, `of`, `TryFrom` and `Into`
 /// agree on `0..=0x1F_FFFF` and refuse the first raw with a 22nd bit.
+///
+/// Spec: mts/tuning#4
 #[test]
 fn frequency_data_keeps_the_range_contract() {
     tutti_test_support::range_contract::check_range_contract(
@@ -449,6 +484,8 @@ fn frequency_data_keeps_the_range_contract() {
 
 /// **A full Single Note Tuning Change gives the 128th change back** (the count `ll` is a data
 /// byte: at most 127), and a tuning name reads as the 16 ASCII characters it holds.
+///
+/// Spec: mts/single-note-tuning-change#4
 #[test]
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     let change = tutti_midi_sysex::KeyChange {

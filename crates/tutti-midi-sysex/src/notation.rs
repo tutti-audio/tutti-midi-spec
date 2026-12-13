@@ -22,6 +22,7 @@ use tutti_music::TimeSignature;
 use tutti_ump::{U7, U14};
 use tutti_units::Unit;
 
+use crate::bits::count_byte;
 use crate::inline_list::InlineList;
 
 pub(crate) use read::parse;
@@ -64,7 +65,7 @@ impl BarNumber {
     pub fn raw(self) -> U14 {
         match self {
             Self::NotRunning => U14::masked(0x2000),
-            Self::CountIn(bar) => U14::masked(0u16.wrapping_sub(bar.get())),
+            Self::CountIn(bar) => U14::masked(0x4000 - bar.get()),
             Self::Song(bar) => U14::masked(bar.get()),
             Self::Unknown => U14::masked(0x1FFF),
         }
@@ -113,8 +114,8 @@ impl From<TimeSignature> for MeterPair {
     /// always data bytes.
     fn from(signature: TimeSignature) -> Self {
         Self {
-            numerator: U7::masked(signature.beats_per_bar().get() as u8),
-            denominator: U7::masked(signature.note_value().get().trailing_zeros() as u8),
+            numerator: count_byte(signature.beats_per_bar().get() as usize),
+            denominator: count_byte(signature.note_value().get().trailing_zeros() as usize),
         }
     }
 }
@@ -146,21 +147,34 @@ pub struct NotationTimeSignature {
 }
 
 impl NotationTimeSignature {
-    /// A time signature of one `meter`, with no further pairs.
+    /// A time signature of one `meter`, with no further pairs, the usual 24 MIDI clocks in a
+    /// metronome click and eight notated 32nd notes in a quarter note; the options
+    /// [`with_clocks_per_click`](Self::with_clocks_per_click) and
+    /// [`with_thirty_seconds_per_quarter`](Self::with_thirty_seconds_per_quarter) set the other
+    /// two bytes, each by its name.
     #[must_use]
-    pub fn new(
-        timing: SignatureTiming,
-        meter: MeterPair,
-        clocks_per_click: U7,
-        thirty_seconds_per_quarter: U7,
-    ) -> Self {
+    pub fn new(timing: SignatureTiming, meter: MeterPair) -> Self {
         Self {
             timing,
             meter,
-            clocks_per_click,
-            thirty_seconds_per_quarter,
+            clocks_per_click: U7::masked(24),
+            thirty_seconds_per_quarter: U7::masked(8),
             additional: InlineList::new(),
         }
+    }
+
+    /// This signature with `cc`, the MIDI clocks in a metronome click.
+    #[must_use]
+    pub const fn with_clocks_per_click(mut self, clocks: U7) -> Self {
+        self.clocks_per_click = clocks;
+        self
+    }
+
+    /// This signature with `bb`, the notated 32nd notes in a MIDI quarter note.
+    #[must_use]
+    pub const fn with_thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
+        self.thirty_seconds_per_quarter = notes;
+        self
     }
 
     /// This signature with `pair` added to the compound signature of its bar; `None` when it

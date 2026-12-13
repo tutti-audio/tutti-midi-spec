@@ -7,6 +7,7 @@ use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,
     SampleDataPacket, SampleDump, SampleDumpHeader, SampleName, SampleText,
 };
+use crate::bits::{count_byte, le7_bytes};
 use crate::universal::write::UniversalPayload;
 
 impl UniversalPayload {
@@ -38,8 +39,8 @@ impl UniversalPayload {
 
     /// `value` as `count` data bytes, least significant first.
     fn put_le(&mut self, value: u64, count: usize) {
-        for place in 0..count {
-            self.put_u7(U7::masked((value >> (7 * place)) as u8));
+        for byte in le7_bytes::<5>(value).into_iter().take(count) {
+            self.put_u7(byte);
         }
     }
 
@@ -64,7 +65,7 @@ impl UniversalPayload {
         self.put_u21(header.length.get());
         self.put_u21(header.loop_start.get());
         self.put_u21(header.loop_end.get());
-        self.put_u7(U7::masked(header.loop_type.get()));
+        self.put_u7(U7::masked(header.loop_type.to_raw()));
     }
 
     /// `02 kk <120 bytes>` and the XOR of the bytes of the message before the checksum.
@@ -79,7 +80,7 @@ impl UniversalPayload {
         self.put_all([0x05, 0x01]);
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);
-        self.put_u7(U7::masked(point.loop_type.get()));
+        self.put_u7(U7::masked(point.loop_type.to_raw()));
         self.put_u21(point.start.get());
         self.put_u21(point.end.get());
     }
@@ -92,7 +93,7 @@ impl UniversalPayload {
 
     fn put_text(&mut self, text: &SampleText) {
         // At most 127 bytes, a data byte.
-        self.put_u7(U7::masked(text.as_slice().len() as u8));
+        self.put_u7(count_byte(text.as_slice().len()));
         self.put_u7s(text.as_slice().iter().copied());
     }
 

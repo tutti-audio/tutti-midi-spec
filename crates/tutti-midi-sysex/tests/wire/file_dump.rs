@@ -2,6 +2,7 @@
 //! data packet and the request `F0 7E <device ID> 07 <sub-ID#2> ...`, and the handshake a
 //! transfer uses.
 
+use tutti_midi_sysex::Malformation;
 use tutti_midi_sysex::file_dump::{
     FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES, FileDataPacket, FileDataPacketError, FileDump,
     FileHeader, FileName, FileNameError, FileRequest, FileType,
@@ -71,6 +72,8 @@ fn with_checksum(mut bytes: Vec<u8>) -> Vec<u8> {
 
 /// A header is `F0 7E <device ID> 07 01 ss <type> <length> <NAME> F7`: the sender `ss`, four type
 /// bytes, the length as four 7-bit bytes least significant first, and the name to `F7`.
+///
+/// Spec: m1/p.40#10
 #[test]
 fn a_header_is_source_type_length_and_name() {
     // `MIDI`, 300 bytes (`2C 02 00 00`), `song.mid`.
@@ -120,6 +123,8 @@ fn a_header_is_source_type_length_and_name() {
 
 /// "ss device ID of message source (7F "all-call" is NOT acceptable here)": a header or a request
 /// from `7F` is no message.
+///
+/// Spec: m1/p.40#11
 #[test]
 fn the_source_is_never_the_all_call() {
     let header = [
@@ -128,7 +133,8 @@ fn the_source_is_never_the_all_call() {
     assert_eq!(
         parse(&header),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Field,
         }
     );
     let request = [
@@ -137,13 +143,16 @@ fn the_source_is_never_the_all_call() {
     assert_eq!(
         parse(&request),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Field,
         }
     );
 }
 
 /// A request is `F0 7E <device ID> 07 03 ss <type> <NAME> F7`; the name may be omitted, which asks
 /// for "whatever is currently loaded".
+///
+/// Spec: m1/p.40#12
 #[test]
 fn a_request_is_source_type_and_name() {
     round_trips(
@@ -171,6 +180,8 @@ fn a_request_is_source_type_and_name() {
 }
 
 /// The recommended types are four ASCII bytes: `MIDI`, `MIEX`, `ESEQ`, `TEXT`, `BIN ` and `MAC `.
+///
+/// Spec: m1/p.40#13
 #[test]
 fn the_recommended_types_are_four_ascii_bytes() {
     let text = |file_type: FileType| file_type.bytes().map(|b| b.get());
@@ -187,6 +198,8 @@ fn the_recommended_types_are_four_ascii_bytes() {
 
 /// "The filename may contain only printable ASCII characters (20H through 7EH)": the name type
 /// refuses anything else, and a message with another byte in its name is malformed.
+///
+/// Spec: m1/p.40#14
 #[test]
 fn a_name_is_printable_ascii() {
     assert_eq!(FileName::new("a\u{1F}b"), Err(FileNameError::NotPrintable));
@@ -205,7 +218,8 @@ fn a_name_is_printable_ascii() {
         assert_eq!(
             parse(&request),
             UniversalRead::Malformed {
-                destination: DEVICE
+                destination: DEVICE,
+                cause: Malformation::TrailingBytes,
             },
             "{byte:02X}"
         );
@@ -217,7 +231,8 @@ fn a_name_is_printable_ascii() {
     assert_eq!(
         parse(&long),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
@@ -225,6 +240,8 @@ fn a_name_is_printable_ascii() {
 /// The 7-bit-izing of the spec's own example: the three bytes `AAAAaaaa BBBBbbbb CCCCcccc` are
 /// sent as `0ABC0000 0AAAaaaa 0BBBbbbb 0CCCcccc`. Here `81 02 FF` are `50 01 02 7F`; the byte count
 /// is the four encoded bytes less one, and the checksum is the XOR of every byte after `F0`.
+///
+/// Spec: m1/p.42#1
 #[test]
 fn a_short_group_has_its_sign_bits_in_the_top_bits_of_its_first_byte() {
     let packet = FileDataPacket::new(u7(0), &[0x81, 0x02, 0xFF]).unwrap();
@@ -239,6 +256,8 @@ fn a_short_group_has_its_sign_bits_in_the_top_bits_of_its_first_byte() {
 
 /// Seven stored bytes are one group of eight: the sign bits `0ABCDEFG` first, then the low seven
 /// bits of each byte. Eight stored bytes are a second group of a sign byte and one byte.
+///
+/// Spec: m1/p.42#2
 #[test]
 fn a_full_group_is_the_sign_bits_then_seven_low_parts() {
     let data = [0x80, 0x01, 0x82, 0x03, 0x84, 0x05, 0x86];
@@ -269,6 +288,8 @@ fn a_full_group_is_the_sign_bits_then_seven_low_parts() {
 
 /// "The total size of a data packet ... 137 bytes maximum": 112 stored bytes are sixteen groups
 /// of eight, 128 encoded bytes with a byte count of 127.
+///
+/// Spec: m1/p.42#3
 #[test]
 fn the_longest_packet_is_137_bytes() {
     let data: Vec<u8> = (0..FILE_PACKET_MAX_BYTES as u32)
@@ -302,6 +323,8 @@ fn the_longest_packet_is_137_bytes() {
 
 /// The checksum is the XOR of every byte after `F0` up to it: a packet whose checksum is another
 /// value is a `BadChecksum` naming the value it should be.
+///
+/// Spec: m1/p.42#4
 #[test]
 fn a_bad_checksum_is_named() {
     let mut bytes = vec![
@@ -321,6 +344,8 @@ fn a_bad_checksum_is_named() {
 
 /// "<byte count> ... number of encoded data bytes minus one": a count that is not the bytes
 /// present, or a sign byte with no byte after it, is malformed.
+///
+/// Spec: m1/p.42#5
 #[test]
 fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
     // Count 4 for the four encoded bytes present.
@@ -331,11 +356,14 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
         with_checksum(bytes)
     };
     for count in [2, 4] {
-        assert_eq!(
-            parse(&cut(count, &[0x50, 0x01, 0x02, 0x7F])),
-            UniversalRead::Malformed {
-                destination: DEVICE
-            },
+        assert!(
+            matches!(
+                parse(&cut(count, &[0x50, 0x01, 0x02, 0x7F])),
+                UniversalRead::Malformed {
+                    destination: DEVICE,
+                    ..
+                }
+            ),
             "count {count}"
         );
     }
@@ -343,14 +371,16 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
     assert_eq!(
         parse(&cut(8, &[0x00, 1, 2, 3, 4, 5, 6, 7, 0x00])),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Field,
         }
     );
     // One encoded byte, a sign byte alone.
     assert_eq!(
         parse(&cut(0, &[0x00])),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::Field,
         }
     );
 }
@@ -358,6 +388,8 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
 /// A File Dump transfer is answered with the generic handshaking flags: an ACK to a header, a
 /// Wait, a Cancel, a NAK of a packet and the EOF that ends the file (`7B`). They are the Sample
 /// Dump Standard's, since their bytes are the same.
+///
+/// Spec: m1/p.40#2
 #[test]
 fn a_transfer_is_answered_with_the_generic_handshake() {
     for (flag, kind) in [
@@ -383,6 +415,8 @@ fn a_transfer_is_answered_with_the_generic_handshake() {
 }
 
 /// A sub-ID#2 past `03` is not File Dump; one cut after `07` is malformed.
+///
+/// Spec: m1/p.40#3
 #[test]
 fn what_file_dump_does_not_read() {
     assert_eq!(
@@ -398,7 +432,8 @@ fn what_file_dump_does_not_read() {
         assert_eq!(
             parse(cut),
             UniversalRead::Malformed {
-                destination: DEVICE
+                destination: DEVICE,
+                cause: Malformation::Truncated,
             },
             "{cut:02X?}"
         );
@@ -410,7 +445,8 @@ fn what_file_dump_does_not_read() {
     assert_eq!(
         parse(&long),
         UniversalRead::Malformed {
-            destination: DEVICE
+            destination: DEVICE,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
@@ -474,6 +510,8 @@ mod properties {
 
         /// What is written reads back as the same message, to every kind of recipient, and a
         /// packet's bytes are 7-bit with the spec's size.
+        ///
+        /// Spec: m1/p.34#2
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));

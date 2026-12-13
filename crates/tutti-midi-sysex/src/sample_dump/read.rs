@@ -29,17 +29,20 @@ use super::{
     SampleChannels, SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex,
     SampleLoopType, SampleName, SamplePeriod, SampleRate, SampleText,
 };
+use tutti_ump::Field;
+
 use crate::Checksum;
+use crate::bits::from_le7_bytes;
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::read::{Res, u7, u14, u21};
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
 fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
-    let mut value = 0u64;
-    for place in 0..N {
-        value |= u64::from(u7.parse_next(input)?.get()) << (7 * place);
+    let mut bytes = [U7::MIN; N];
+    for byte in &mut bytes {
+        *byte = u7.parse_next(input)?;
     }
-    Ok(value)
+    Ok(from_le7_bytes(&bytes))
 }
 
 fn format(input: &mut &[u8]) -> Res<SampleFormat> {
@@ -55,8 +58,9 @@ fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
     le::<5>.verify_map(LongSampleIndex::new).parse_next(input)
 }
 
-fn loop_type(input: &mut &[u8]) -> Res<SampleLoopType> {
-    any.verify_map(SampleLoopType::new).parse_next(input)
+/// A loop type: one the table defines, or the reserved byte, kept as read.
+fn loop_type(input: &mut &[u8]) -> Res<Field<SampleLoopType>> {
+    u7.map(|byte| Field::from_raw(byte.get())).parse_next(input)
 }
 
 fn extended_loop_type(input: &mut &[u8]) -> Res<ExtendedLoopType> {

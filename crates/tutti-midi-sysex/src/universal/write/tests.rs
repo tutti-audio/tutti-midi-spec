@@ -1,4 +1,5 @@
 use super::*;
+use crate::MtcLabels;
 use crate::UniversalRead;
 use crate::file_dump::{FileDump, FileName, FileRequest, FileType};
 use crate::machine_control::{MmcCommand, MmcSequence, MmcSubframes};
@@ -33,6 +34,14 @@ const fn index(message: &Universal) -> usize {
         Universal::MtcCueing(_) => 14,
         Universal::FileDump(_) => 15,
         Universal::MtcUserBits(_) => 16,
+        Universal::Dls(_) => 17,
+        Universal::FileReference(_) => 18,
+        Universal::VisualControl(_) => 19,
+        Universal::GlobalParameter(_) => 20,
+        Universal::ControllerDestination(_) => 21,
+        Universal::KeyBasedControl(_) => 22,
+        Universal::ScalablePolyphony(_) => 23,
+        Universal::MobilePhone(_) => 24,
     }
 }
 
@@ -40,6 +49,8 @@ const fn index(message: &Universal) -> usize {
 /// message it was written from, to each kind of recipient. The forms of
 /// `TuningMessage` are read back one by one in the `write` module of
 /// `tests/wire/universal.rs`; one sample of each nested kind is enough here.
+///
+/// Spec: m1/p.34#1
 #[test]
 fn every_universal_message_is_written_and_read_back() {
     let samples = [
@@ -65,7 +76,18 @@ fn every_universal_message_is_written_and_read_back() {
             bank: None,
             program: U7::new(3).unwrap(),
         }),
-        Universal::MtcFullMessage(MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap()),
+        Universal::MtcFullMessage(
+            MtcTimeCode::new(
+                MtcRate::Fps30,
+                MtcLabels {
+                    hours: 1,
+                    minutes: 2,
+                    seconds: 3,
+                    frames: 4,
+                },
+            )
+            .unwrap(),
+        ),
         Universal::MachineControl(MmcSequence::<MmcCommand>::stop()),
         Universal::ShowControl(
             ShowControl::new(
@@ -78,7 +100,16 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::Notation(Notation::BarNumber(BarNumber::Unknown)),
         Universal::MtcSetUp(MtcSetUp {
             time: MtcCueTime {
-                time_code: MtcTimeCode::new(MtcRate::Fps25, 1, 2, 3, 4).unwrap(),
+                time_code: MtcTimeCode::new(
+                    MtcRate::Fps25,
+                    MtcLabels {
+                        hours: 1,
+                        minutes: 2,
+                        seconds: 3,
+                        frames: 4,
+                    },
+                )
+                .unwrap(),
                 subframes: MmcSubframes::new(50).unwrap(),
             },
             action: MtcSetUpAction::DeleteCuePoint(U14::new(9).unwrap()),
@@ -90,8 +121,36 @@ fn every_universal_message_is_written_and_read_back() {
             name: FileName::new("a.mid").unwrap(),
         })),
         Universal::MtcUserBits(MtcUserBits::from_characters(*b"TAKE")),
+        Universal::Dls(crate::dls::DlsControl::On),
+        Universal::FileReference(crate::file_reference::FileReference::Close {
+            context: U14::new(5).unwrap(),
+        }),
+        Universal::VisualControl(crate::visual_control::VisualControl::on()),
+        Universal::GlobalParameter(crate::global_parameter::GlobalParameterControl::new(
+            crate::global_parameter::SlotPath::gm2_reverb(),
+            crate::global_parameter::ParameterWidth::new(1).unwrap(),
+            crate::global_parameter::ValueWidth::new(1).unwrap(),
+        )),
+        Universal::ControllerDestination(
+            crate::controller_destination::ControllerDestination::new(
+                crate::controller_destination::ControlSource::ChannelPressure,
+                tutti_ump::MidiChannel::new(0).unwrap(),
+            ),
+        ),
+        Universal::KeyBasedControl(crate::key_based::KeyBasedControl::new(
+            tutti_ump::MidiChannel::new(9).unwrap(),
+            tutti_ump::NoteNumber::new(36).unwrap(),
+        )),
+        Universal::ScalablePolyphony(crate::scalable_polyphony::MipTable::new()),
+        Universal::MobilePhone(crate::mobile_phone::MobilePhoneControl {
+            class: crate::mobile_phone::PhoneClass::Standard(tutti_ump::Field::Value(
+                crate::mobile_phone::DeviceClass::Vibrator,
+            )),
+            index: crate::mobile_phone::ALL_INSTANCES,
+            command: crate::mobile_phone::PhoneCommand::On,
+        }),
     ];
-    let mut seen = [false; 17];
+    let mut seen = [false; 25];
     for message in samples {
         seen[index(&message)] = true;
         for destination in [

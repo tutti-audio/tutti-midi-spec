@@ -1,6 +1,8 @@
 //! MIDI Show Control (MSC 1.1.1): the message `F0 7F <device_ID> 02 <command_format> <command>
 //! <data> F7`, its cue and time data, and the two-phase commit messages.
 
+use tutti_midi_sysex::Malformation;
+use tutti_midi_sysex::MtcLabels;
 use tutti_midi_sysex::machine_control::{
     MmcCodeStatus, MmcSign, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
 };
@@ -56,7 +58,18 @@ fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 
 /// 01:02:03:04.50 at 30 frames: `hr` is `0tthhhhh` with `tt` 11 (MSC section 3.2.1).
 fn time() -> ShowTime {
-    let label = MmcTimeLabel::new(MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap());
+    let label = MmcTimeLabel::new(
+        MtcTimeCode::new(
+            MtcRate::Fps30,
+            MtcLabels {
+                hours: 1,
+                minutes: 2,
+                seconds: 3,
+                frames: 4,
+            },
+        )
+        .unwrap(),
+    );
     ShowTime::new(MmcTimeCode {
         label,
         tail: MmcTimeTail::Subframes(MmcSubframes::new(50).unwrap()),
@@ -68,6 +81,8 @@ const TIME_BYTES: [u8; 5] = [0x61, 0x02, 0x03, 0x04, 0x32];
 
 /// MSC section 3.1: cue 235.6 in list 36.6 on path 59 is the hex data
 /// `32 33 35 2E 36 00 33 36 2E 36 00 35 39`.
+///
+/// Spec: rp-002/3.1#1
 #[test]
 fn a_cue_is_number_list_and_path_as_ascii_with_null_delimiters() {
     let bytes = [
@@ -96,6 +111,8 @@ fn a_cue_is_number_list_and_path_as_ascii_with_null_delimiters() {
 
 /// MSC section 3.1: a receiver accepts more than one delimiter, also directly before `F7` and
 /// when no cue is sent: GO, STOP and RESUME take an optional cue (section 5).
+///
+/// Spec: rp-002/3.1#2
 #[test]
 fn extra_delimiters_and_no_cue_are_accepted() {
     for tail in [&[][..], &[0x00], &[0x00, 0x00, 0x00]] {
@@ -119,6 +136,8 @@ fn extra_delimiters_and_no_cue_are_accepted() {
 
 /// MSC section 3.1: the number is required when the list is sent, and the list when the path is;
 /// the fields are ASCII digits and decimal points.
+///
+/// Spec: rp-002/3.1#3
 #[test]
 fn a_cue_that_breaks_the_field_rules_is_malformed() {
     for bytes in [
@@ -137,11 +156,14 @@ fn a_cue_that_breaks_the_field_rules_is_malformed() {
         // LOAD requires its number.
         &[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x05, 0xF7],
     ] {
-        assert_eq!(
-            parse(bytes),
-            UniversalRead::Malformed {
-                destination: Recipient::AllCall
-            },
+        assert!(
+            matches!(
+                parse(bytes),
+                UniversalRead::Malformed {
+                    destination: Recipient::AllCall,
+                    ..
+                }
+            ),
             "{bytes:02X?}"
         );
     }
@@ -155,6 +177,8 @@ fn a_cue_that_breaks_the_field_rules_is_malformed() {
 }
 
 /// MSC section 4.1: the command_format codes of the index list.
+///
+/// Spec: rp-002/4.1#1
 #[test]
 fn the_command_formats_are_the_index_list() {
     use ShowCommandFormat::*;
@@ -229,6 +253,8 @@ fn the_command_formats_are_the_index_list() {
 
 /// MSC sections 2.3 to 2.5: `command_format 00` and `command 00` are reserved for extensions,
 /// and the codes the index lists leave out mean nothing: a receiver ignores them.
+///
+/// Spec: rp-002/msc#1
 #[test]
 fn reserved_and_undefined_codes_are_unrecognized() {
     for bytes in [
@@ -247,19 +273,23 @@ fn reserved_and_undefined_codes_are_unrecognized() {
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
 }
 
 /// MSC section 2.2: a device id of `00` to `6F` is an individual, `70` to `7E` a group and `7F`
 /// the all-call; with command_format All-types the all-call resets a whole system: `7F 7F 02 7F 0A`.
+///
+/// Spec: rp-002/2.2#1
 #[test]
 fn the_all_types_reset_to_all_call_is_one_message() {
     let bytes = [0xF0, 0x7F, 0x7F, 0x02, 0x7F, 0x0A, 0xF7];
@@ -277,6 +307,8 @@ fn the_all_types_reset_to_all_call_is_one_message() {
 /// MSC section 5 and 4.3: the commands with no data, the clock commands' lists, FIRE's macro
 /// number, and SET's 4 or 9 data bytes (a generic control and its value, each 14 bits LSB first,
 /// and an optional time).
+///
+/// Spec: rp-002/5#1
 #[test]
 fn the_general_and_sound_commands_carry_their_data() {
     let framed_message = |code: u8, data: &[u8]| {
@@ -380,14 +412,16 @@ fn the_general_and_sound_commands_carry_their_data() {
     assert_eq!(
         parse(&framed_message(0x1B, &[])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     // SET is 4 or 9 data bytes.
     assert_eq!(
         parse(&framed_message(0x06, &[0, 4, 0x7F, 1, 0x61])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
@@ -396,6 +430,8 @@ fn the_general_and_sound_commands_carry_their_data() {
 /// 30 frame, `mn` is `0cmmmmmm` with the colour frame bit, `sc` is `0kssssss` with `k` reserved
 /// zero, `fr` is `0gifffff` with the sign and the final-byte bit, and `ff` is 0 to 99 hundredths
 /// of a frame or, when `i` is set, the status `0evdxxxx` with the reserved nibble zero.
+///
+/// Spec: rp-002/3.2.1#1
 #[test]
 fn the_standard_time_has_flags_subframes_and_status() {
     let data = |fr: u8, last: u8, mn: u8, sc: u8| {
@@ -426,7 +462,16 @@ fn the_standard_time_has_flags_subframes_and_status() {
     assert!(code.label.color_frame());
     assert_eq!(
         code.label.time_code(),
-        MtcTimeCode::new(MtcRate::Fps25, 23, 59, 58, 20).unwrap()
+        MtcTimeCode::new(
+            MtcRate::Fps25,
+            MtcLabels {
+                hours: 23,
+                minutes: 59,
+                seconds: 58,
+                frames: 20
+            }
+        )
+        .unwrap()
     );
     // Bit 5 of `fr` is `i`: the last byte is status. `evd` set: 0b0111_0000.
     let (_, status) = message(&data(0x20 | 0x40 | 1, 0x70, 0, 0));
@@ -457,7 +502,8 @@ fn the_standard_time_has_flags_subframes_and_status() {
         assert_eq!(
             parse(&bad),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "{bad:02X?}"
         );
@@ -466,6 +512,8 @@ fn the_standard_time_has_flags_subframes_and_status() {
 
 /// MSC section 6.7: the status `(s1 * 4) + (s2 * 512)`, as the two bytes of the tables: `80 24`
 /// (not standing by) is `09 40`.
+///
+/// Spec: rp-002/6.7#1
 #[test]
 fn a_status_code_is_s1_times_four_plus_s2_times_512() {
     let cases = [
@@ -498,6 +546,8 @@ fn a_status_code_is_s1_times_four_plus_s2_times_512() {
 /// MSC section 5, 20 to 26: the two-phase commit messages carry `cc cc` (the checksum, which the writer
 /// computes and the reader verifies) and `nn nn` (the sequence number), 14 bits LSB first, and STANDBY and GO_2PC four cue data values; the
 /// example of section 6.9.1 sends ABORT for sequence 7 with `80 40`.
+///
+/// Spec: rp-002/5#2
 #[test]
 fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
     // The first two data bytes are the checksum, set by `msc_checksum` below.
@@ -591,13 +641,15 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
     assert_eq!(
         parse(&framed_message(0x20, &[0x00, 0x00, 7, 0, 0, 0, 0, 0])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&framed_message(0x26, &[0x00, 0x00, 0x10, 0x40, 7, 0, 0])),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::TrailingBytes,
         }
     );
 }
@@ -606,6 +658,8 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
 /// `F0` and `F7` included, is at most 128 bytes, whatever the command carries before a cue. The
 /// bytes of fixed data before the variable text are the specification's: `7F <device_ID> 02
 /// <command_format> <command>` and the data the section 5 table gives the command.
+///
+/// Spec: rp-002/2.1#1
 #[test]
 fn a_message_is_at_most_128_bytes_for_every_command() {
     fn digits(count: usize) -> String {
@@ -772,7 +826,8 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     assert_eq!(
         parse(&go),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     // A STANDBY of 114 bytes of cue is 129 bytes, malformed as read.
@@ -787,7 +842,8 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     assert_eq!(
         parse(&standby),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
 }
@@ -825,6 +881,8 @@ fn msc_checksum(device: u8, body: &[u8]) -> [u8; 2] {
 ///
 /// The checksum bytes, low first, are `69 44`. The sequence number `1234h` is `34 24`: its
 /// low seven bits and then its high seven.
+///
+/// Spec: rp-002/6.5#1
 #[test]
 fn a_standby_checksum_is_the_spec_sum_of_two_byte_values() {
     let message = ShowControl::new(
@@ -851,6 +909,8 @@ fn a_standby_checksum_is_the_spec_sum_of_two_byte_values() {
 
 /// MSC section 6.5: a receiver recomputes the checksum and compares it; a message whose
 /// checksum does not hold is a `BadChecksum` naming the sum it should be and the one it carried.
+///
+/// Spec: rp-002/6.5#2
 #[test]
 fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
     let good = [
@@ -899,18 +959,20 @@ fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
 }
 
 /// MSC section 6.5: the checksum is two bytes, each 7-bit, the sum masked with `7F7F`: it is no
-/// 14-bit number, and one with a bit above the seventh of either byte is no checksum.
+/// 14-bit number, so its low byte goes first and carries no bit of the second.
+///
+/// Spec: rp-002/6.5#3
 #[test]
 fn a_checksum_is_two_seven_bit_bytes() {
-    let checksum = ShowChecksum::new(0x7F7F).unwrap();
-    assert_eq!(checksum.to_bytes().map(|b| b.get()), [0x7F, 0x7F]);
+    let top = U7::new(0x7F).unwrap();
     assert_eq!(
-        ShowChecksum::from_bytes(U7::new(0x01).unwrap(), U7::new(0x02).unwrap()).get(),
-        0x0201
+        ShowChecksum::from_bytes(top, top)
+            .to_bytes()
+            .map(|b| b.get()),
+        [0x7F, 0x7F]
     );
-    for raw in [0x0080, 0x8000, 0x7F80, 0xFFFF] {
-        assert!(ShowChecksum::new(raw).is_none(), "{raw:#06X}");
-    }
+    let checksum = ShowChecksum::from_bytes(U7::new(0x01).unwrap(), U7::new(0x02).unwrap());
+    assert_eq!(checksum.to_bytes().map(|b| b.get()), [0x01, 0x02]);
 }
 
 fn message_of(bytes: &[u8]) -> ShowControl {
@@ -980,13 +1042,24 @@ mod properties {
             ],
         )
             .prop_map(|(rate, (h, m, s, f), (color, negative), tail)| {
-                let label = MmcTimeLabel::new(MtcTimeCode::new(rate, h, m, s, f).unwrap())
-                    .with_color_frame(color)
-                    .with_sign(if negative {
-                        MmcSign::Negative
-                    } else {
-                        MmcSign::Positive
-                    });
+                let label = MmcTimeLabel::new(
+                    MtcTimeCode::new(
+                        rate,
+                        MtcLabels {
+                            hours: h,
+                            minutes: m,
+                            seconds: s,
+                            frames: f,
+                        },
+                    )
+                    .unwrap(),
+                )
+                .with_color_frame(color)
+                .with_sign(if negative {
+                    MmcSign::Negative
+                } else {
+                    MmcSign::Positive
+                });
                 ShowTime::new(MmcTimeCode { label, tail }).unwrap()
             })
     }
@@ -1056,6 +1129,8 @@ mod properties {
         #![proptest_config(config())]
 
         /// What is written reads back as the same message, to every kind of recipient.
+        ///
+        /// Spec: m1/p.34#6
         #[test]
         fn a_written_message_reads_back(format in format(), command in command(), device in 0u8..128) {
             let destination = Recipient::from(U7::new(device).unwrap());

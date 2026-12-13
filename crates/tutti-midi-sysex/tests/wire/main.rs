@@ -12,6 +12,7 @@ mod mtc_user_bits;
 mod notation;
 mod persisted;
 mod ranges;
+mod registered;
 mod sample_dump;
 mod show_control;
 mod tuning;

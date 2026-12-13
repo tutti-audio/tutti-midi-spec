@@ -1,10 +1,10 @@
 //! [`TuningFrequency`]: one frequency data word of MTS.
 
-use tutti_ump::{NoteNumber, U7, U14};
+use tutti_ump::{NoteNumber, U7, U14, U21};
 use tutti_units::{Real, Semitones, Unit};
 
 /// Steps of a [`TuningFrequency`] in a semitone: the 14-bit fraction.
-pub(super) const FRACTION_STEPS: u32 = 1 << 14;
+pub(super) const FRACTION_STEPS: u32 = U14::MAX.get() as u32 + 1;
 
 /// One frequency data word of MTS: 21 bits, the semitone (7 bits) over the
 /// fraction of a semitone (14 bits). See the frequency data format in the module docs.
@@ -29,26 +29,36 @@ impl TuningFrequency {
     /// The word of `semitone` and `fraction` of a semitone above it.
     #[must_use]
     pub const fn from_parts(semitone: U7, fraction: U14) -> Self {
-        Self((semitone.get() as u32) << 14 | fraction.get() as u32)
+        match U21::from_be7([semitone.get(), fraction.msb().get(), fraction.lsb().get()]) {
+            Some(word) => Self(word.get()),
+            None => Self(0),
+        }
     }
 
     /// The equal-tempered semitone below (the first byte).
     #[must_use]
     pub const fn semitone(self) -> U7 {
-        U7::masked((self.0 >> 14) as u8)
+        self.bytes()[0]
     }
 
     /// The fraction of a semitone above it, in `1/16384`ths (the other two
     /// bytes, 0.0061 cents each).
     #[must_use]
     pub const fn fraction(self) -> U14 {
-        U14::masked((self.0 & 0x3FFF) as u16)
+        let [_, msb, lsb] = self.bytes();
+        U14::from_halves(msb, lsb)
     }
 
     /// Equal temperament's word for `key`: the key itself, no fraction.
     #[must_use]
     pub const fn equal(key: NoteNumber) -> Self {
-        Self((key.get() as u32) << 14)
+        Self::from_parts(U7::masked(key.get()), U14::MIN)
+    }
+
+    /// The three data bytes `xx yy zz`, most significant first.
+    const fn bytes(self) -> [U7; 3] {
+        let [semitone, msb, lsb] = U21::masked(self.0).to_be7();
+        [U7::masked(semitone), U7::masked(msb), U7::masked(lsb)]
     }
 
     /// Whether this is [`NO_CHANGE`](Self::NO_CHANGE).
@@ -76,6 +86,7 @@ impl TuningFrequency {
         } else if steps >= f64::from(Self::TOP.0) {
             Self::TOP
         } else {
+            // `steps` is a whole number in 1..TOP: the float-to-integer cast is exact.
             Self(steps as u32)
         }
     }

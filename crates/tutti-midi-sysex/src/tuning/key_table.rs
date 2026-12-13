@@ -42,9 +42,9 @@ impl KeyTable {
     #[must_use]
     pub const fn equal_temperament() -> Self {
         let mut words = [TuningFrequency::NO_CHANGE; 128];
-        let mut key = 0;
+        let mut key: u8 = 0;
         while key < 128 {
-            words[key] = TuningFrequency::equal(NoteNumber::new(key as u8).unwrap());
+            words[key as usize] = TuningFrequency::equal(NoteNumber::new(key).unwrap());
             key += 1;
         }
         Self(words)
