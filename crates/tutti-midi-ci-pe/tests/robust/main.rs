@@ -28,7 +28,7 @@ const OWN: u32 = 0x0100_0001;
 const PEER: u32 = 0x0100_0002;
 
 fn muid(raw: u32) -> [u8; 4] {
-    Muid::new(raw).unwrap().to_le7()
+    Muid::new(raw).unwrap().to_le_bytes()
 }
 
 fn reassembly() -> ReassemblyLimits {

@@ -69,13 +69,13 @@ impl MidiGroup {
     /// ```
     /// use tutti_ump::MidiGroup;
     ///
-    /// assert_eq!(MidiGroup::numbered(10), Some(MidiGroup::new(9).unwrap()));
-    /// assert_eq!(MidiGroup::numbered(0), None);
-    /// assert_eq!(MidiGroup::numbered(17), None);
+    /// assert_eq!(MidiGroup::from_one_based(10), Some(MidiGroup::new(9).unwrap()));
+    /// assert_eq!(MidiGroup::from_one_based(0), None);
+    /// assert_eq!(MidiGroup::from_one_based(17), None);
     /// ```
     #[inline]
     #[must_use]
-    pub const fn numbered(number: u8) -> Option<MidiGroup> {
+    pub const fn from_one_based(number: u8) -> Option<MidiGroup> {
         match number.checked_sub(1) {
             Some(raw) => Self::new(raw),
             None => None,
@@ -83,7 +83,7 @@ impl MidiGroup {
     }
 }
 
-/// The 1-based number a person reads ([`numbered`](MidiGroup::numbered)'s): `MidiGroup::new(9).unwrap()` is
+/// The 1-based number a person reads ([`from_one_based`](MidiGroup::from_one_based)'s): `MidiGroup::new(9).unwrap()` is
 /// `10`. [`Debug`](core::fmt::Debug) keeps the wire number.
 impl core::fmt::Display for MidiGroup {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn numbered_is_one_based_and_refuses_outside() {
         for n in 0..=255u8 {
-            match MidiGroup::numbered(n) {
+            match MidiGroup::from_one_based(n) {
                 Some(v) => {
                     assert!((1..=16).contains(&n));
                     assert_eq!(v.get(), n - 1);

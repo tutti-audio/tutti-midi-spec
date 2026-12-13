@@ -7,6 +7,6 @@ mod channel_state;
 mod number;
 mod parameter_number;
 
-pub use channel_state::{ChannelEffect, ChannelState, Mode, StateValue};
+pub use channel_state::{ChannelEffect, ChannelModeSetting, ChannelState, StateValue};
 pub use number::ControllerNumber;
 pub use parameter_number::{Nrpn, RegisteredData, Rpn};

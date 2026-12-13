@@ -30,7 +30,7 @@ impl Frequency {
     /// The word of `semitone` and `fraction` of a semitone above it.
     #[must_use]
     pub const fn from_parts(semitone: U7, fraction: U14) -> Self {
-        match U21::from_be7([semitone.get(), fraction.msb().get(), fraction.lsb().get()]) {
+        match U21::from_be_bytes([semitone.get(), fraction.msb().get(), fraction.lsb().get()]) {
             Some(word) => Self(word.get()),
             None => Self(0),
         }
@@ -58,7 +58,7 @@ impl Frequency {
 
     /// The three data bytes `xx yy zz`, most significant first.
     const fn bytes(self) -> [U7; 3] {
-        let [semitone, msb, lsb] = U21::masked(self.0).to_be7();
+        let [semitone, msb, lsb] = U21::masked(self.0).to_be_bytes();
         [U7::masked(semitone), U7::masked(msb), U7::masked(lsb)]
     }
 

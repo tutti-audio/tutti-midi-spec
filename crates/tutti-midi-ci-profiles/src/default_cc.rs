@@ -311,7 +311,7 @@ impl SuggestedCc {
 }
 
 /// The table: numbers 0 to 63 are a fine control's MSB and LSB, whichever of
-/// the two [`ControllerNumber::lsb`] says, and 64 to 127 are rows of their own.
+/// the two [`ControllerNumber::lsb_controller`] says, and 64 to 127 are rows of their own.
 const fn table() -> [SuggestedCc; 128] {
     let mut rows = [single_row(0); 128];
     let mut n = 0;
@@ -325,7 +325,7 @@ const fn table() -> [SuggestedCc; 128] {
             single_row(n)
         };
         if n < 64 {
-            row.part = if controller.lsb().is_some() {
+            row.part = if controller.lsb_controller().is_some() {
                 CcPart::Msb
             } else {
                 CcPart::Lsb

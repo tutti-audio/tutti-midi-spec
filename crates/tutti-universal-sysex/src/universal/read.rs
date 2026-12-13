@@ -239,7 +239,7 @@ fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
 /// five other bits of `ff` are reserved and must be 0, so a message with one set does not match.
 fn channel_mask(input: &mut &[u8]) -> Res<Set<MidiChannel>> {
     take(3usize)
-        .verify_map(|bytes: &[u8]| U21::from_be7([bytes[0], bytes[1], bytes[2]]))
+        .verify_map(|bytes: &[u8]| U21::from_be_bytes([bytes[0], bytes[1], bytes[2]]))
         .verify_map(|word| u16::try_from(word.get()).ok())
         .verify_map(Set::new)
         .parse_next(input)

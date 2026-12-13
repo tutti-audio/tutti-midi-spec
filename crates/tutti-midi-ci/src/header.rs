@@ -51,18 +51,18 @@ impl Muid {
         Self::new(word & U28::MAX.get())
     }
 
-    /// The four little-endian 7-bit wire bytes.
+    /// The four 7-bit data bytes, least significant first.
     #[must_use]
-    pub const fn to_le7(self) -> [u8; 4] {
+    pub const fn to_le_bytes(self) -> [u8; 4] {
         // The range holds 28 bits, so nothing is masked off.
-        U28::masked(self.get()).to_le7()
+        U28::masked(self.get()).to_le_bytes()
     }
 
-    /// The MUID of four little-endian 7-bit wire bytes, or `None` for a byte
+    /// The MUID of four 7-bit data bytes, least significant first, or `None` for a byte
     /// with its top bit set, a reserved value or the broadcast value.
     #[must_use]
-    pub fn from_le7(b: [u8; 4]) -> Option<Self> {
-        Self::new(U28::from_le7(b)?.get())
+    pub fn from_le_bytes(b: [u8; 4]) -> Option<Self> {
+        Self::new(U28::from_le_bytes(b)?.get())
     }
 }
 
@@ -76,15 +76,15 @@ pub enum Destination {
 }
 
 impl Destination {
-    pub(crate) fn to_le7(self) -> [u8; 4] {
+    pub(crate) fn to_le_bytes(self) -> [u8; 4] {
         match self {
-            Destination::Broadcast => U28::MAX.to_le7(),
-            Destination::Muid(muid) => muid.to_le7(),
+            Destination::Broadcast => U28::MAX.to_le_bytes(),
+            Destination::Muid(muid) => muid.to_le_bytes(),
         }
     }
 
-    pub(crate) fn from_le7(b: [u8; 4]) -> Option<Self> {
-        let raw = U28::from_le7(b)?.get();
+    pub(crate) fn from_le_bytes(b: [u8; 4]) -> Option<Self> {
+        let raw = U28::from_le_bytes(b)?.get();
         if raw == Muid::BROADCAST_RAW {
             Some(Destination::Broadcast)
         } else {
@@ -145,7 +145,7 @@ impl Header {
             self.device_id,
             sub_id2,
             self.ci_version,
-            self.source.to_le7(),
+            self.source.to_le_bytes(),
             destination,
             out,
         );

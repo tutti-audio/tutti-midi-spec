@@ -23,19 +23,25 @@ fn a_note_on_at_velocity_zero_ends_a_midi1_note_and_starts_a_midi2_one() {
     let key = Some((ADDRESS, note(60)));
 
     let silent = m1(channel_voice::ChannelVoice::note_on(note(60), U7::MIN));
-    assert_eq!((silent.starts(), silent.ends()), (None, key));
+    assert_eq!((silent.started_note(), silent.ended_note()), (None, key));
     let struck = m1(channel_voice::ChannelVoice::note_on(
         note(60),
         U7::new(1).unwrap(),
     ));
-    assert_eq!((struck.starts(), struck.ends()), (key, None));
+    assert_eq!((struck.started_note(), struck.ended_note()), (key, None));
     let released = m1(channel_voice::ChannelVoice::note_off(note(60), U7::MIN));
-    assert_eq!((released.starts(), released.ends()), (None, key));
+    assert_eq!(
+        (released.started_note(), released.ended_note()),
+        (None, key)
+    );
 
     let silent = m2(midi2::ChannelVoice::note_on(note(60), NoteVelocity::MIN));
-    assert_eq!((silent.starts(), silent.ends()), (key, None));
+    assert_eq!((silent.started_note(), silent.ended_note()), (key, None));
     let released = m2(midi2::ChannelVoice::note_off(note(60), NoteVelocity::MIN));
-    assert_eq!((released.starts(), released.ends()), (None, key));
+    assert_eq!(
+        (released.started_note(), released.ended_note()),
+        (None, key)
+    );
 }
 
 #[test]
@@ -64,7 +70,7 @@ fn a_message_that_is_no_note_starts_and_ends_none() {
     ];
     for message in messages {
         assert_eq!(
-            (message.starts(), message.ends()),
+            (message.started_note(), message.ended_note()),
             (None, None),
             "{message:?}"
         );
@@ -88,7 +94,7 @@ fn a_packet_is_a_note_off_exactly_when_its_message_ends_a_note() {
             for message in messages {
                 assert_eq!(
                     Ump::from(message).is_note_off(),
-                    message.ends().is_some(),
+                    message.ended_note().is_some(),
                     "{message:?}"
                 );
             }

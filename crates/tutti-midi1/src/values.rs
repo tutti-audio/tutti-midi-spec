@@ -61,11 +61,11 @@ pub struct U14(u16);
 pub struct U28(u32);
 
 impl U28 {
-    /// The four 7-bit wire bytes, least significant first.
+    /// The four 7-bit data bytes, least significant first.
     #[inline]
     #[must_use]
-    pub const fn to_le7(self) -> [u8; 4] {
-        Septets::masked_le7(self.0 as u64)
+    pub const fn to_le_bytes(self) -> [u8; 4] {
+        Septets::from_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 28 bits.
@@ -79,12 +79,12 @@ impl U28 {
         }
     }
 
-    /// The value of four 7-bit wire bytes, least significant first, or `None`
+    /// The value of four 7-bit data bytes, least significant first, or `None`
     /// when a byte has its top bit set.
     #[inline]
     #[must_use]
-    pub const fn from_le7(bytes: [u8; 4]) -> Option<Self> {
-        match Septets::from_le7_array(bytes) {
+    pub const fn from_le_bytes(bytes: [u8; 4]) -> Option<Self> {
+        match Septets::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u32),
             None => None,
         }
@@ -126,12 +126,12 @@ impl U14 {
         U7::masked((self.0 & 0x7F) as u8)
     }
 
-    /// The two 7-bit wire bytes, least significant first (the MIDI-CI and
+    /// The two 7-bit data bytes, least significant first (the MIDI-CI and
     /// MIDI Tuning order).
     #[inline]
     #[must_use]
-    pub const fn to_le7(self) -> [u8; 2] {
-        Septets::masked_le7(self.0 as u64)
+    pub const fn to_le_bytes(self) -> [u8; 2] {
+        Septets::from_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 14 bits.
@@ -145,12 +145,12 @@ impl U14 {
         }
     }
 
-    /// The value of two 7-bit wire bytes, least significant first, or `None`
+    /// The value of two 7-bit data bytes, least significant first, or `None`
     /// when a byte has its top bit set.
     #[inline]
     #[must_use]
-    pub const fn from_le7(bytes: [u8; 2]) -> Option<Self> {
-        match Septets::from_le7_array(bytes) {
+    pub const fn from_le_bytes(bytes: [u8; 2]) -> Option<Self> {
+        match Septets::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u16),
             None => None,
         }
@@ -158,41 +158,41 @@ impl U14 {
 }
 
 impl U21 {
-    /// The three 7-bit wire bytes, least significant first (the order of the
+    /// The three 7-bit data bytes, least significant first (the order of the
     /// Sample Dump Standard's `ff ff ff`, "LSB first", M1 p.36).
     #[inline]
     #[must_use]
-    pub const fn to_le7(self) -> [u8; 3] {
-        Septets::masked_le7(self.0 as u64)
+    pub const fn to_le_bytes(self) -> [u8; 3] {
+        Septets::from_le_bytes_masked(self.0 as u64)
     }
 
-    /// The three 7-bit wire bytes, most significant first (the order of MIDI
+    /// The three 7-bit data bytes, most significant first (the order of MIDI
     /// Tuning's frequency data `xx yy zz` and channel mask `ff gg hh`, M1
     /// p.47).
     #[inline]
     #[must_use]
-    pub const fn to_be7(self) -> [u8; 3] {
-        let [lsb, mid, msb] = self.to_le7();
+    pub const fn to_be_bytes(self) -> [u8; 3] {
+        let [lsb, mid, msb] = self.to_le_bytes();
         [msb, mid, lsb]
     }
 
-    /// The value of three 7-bit wire bytes, least significant first, or `None`
+    /// The value of three 7-bit data bytes, least significant first, or `None`
     /// when a byte has its top bit set.
     #[inline]
     #[must_use]
-    pub const fn from_le7(bytes: [u8; 3]) -> Option<Self> {
-        match Septets::from_le7_array(bytes) {
+    pub const fn from_le_bytes(bytes: [u8; 3]) -> Option<Self> {
+        match Septets::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u32),
             None => None,
         }
     }
 
-    /// The value of three 7-bit wire bytes, most significant first, or `None`
+    /// The value of three 7-bit data bytes, most significant first, or `None`
     /// when a byte has its top bit set.
     #[inline]
     #[must_use]
-    pub const fn from_be7(bytes: [u8; 3]) -> Option<Self> {
-        Self::from_le7([bytes[2], bytes[1], bytes[0]])
+    pub const fn from_be_bytes(bytes: [u8; 3]) -> Option<Self> {
+        Self::from_le_bytes([bytes[2], bytes[1], bytes[0]])
     }
 }
 
@@ -217,40 +217,49 @@ mod tests {
 
     #[test]
     fn a_u14_is_two_seven_bit_bytes_least_significant_first() {
-        assert_eq!(U14::new(0x2001).unwrap().to_le7(), [0x01, 0x40]);
-        assert_eq!(U14::new(0x3FFF).unwrap().to_le7(), [0x7F, 0x7F]);
-        assert_eq!(U14::from_le7([0x01, 0x40]), Some(U14::new(0x2001).unwrap()));
-        assert_eq!(U14::from_le7([0x80, 0]), None);
-        assert_eq!(U14::from_le7([0, 0x80]), None);
+        assert_eq!(U14::new(0x2001).unwrap().to_le_bytes(), [0x01, 0x40]);
+        assert_eq!(U14::new(0x3FFF).unwrap().to_le_bytes(), [0x7F, 0x7F]);
+        assert_eq!(
+            U14::from_le_bytes([0x01, 0x40]),
+            Some(U14::new(0x2001).unwrap())
+        );
+        assert_eq!(U14::from_le_bytes([0x80, 0]), None);
+        assert_eq!(U14::from_le_bytes([0, 0x80]), None);
     }
 
     /// M1 p.47, frequency data `0xxxxxxx 0abcdefg 0hijklmn`: three septets, most
     /// significant first, with `43 00 00` (A-440) and `42 7F 7F` (439.9984 Hz) in its examples.
     #[test]
     fn a_u21_is_three_seven_bit_bytes_most_significant_first() {
-        assert_eq!(U21::from_be7([0x43, 0, 0]).map(U21::get), Some(0x43 << 14));
         assert_eq!(
-            U21::from_be7([0x42, 0x7F, 0x7F]).map(U21::get),
+            U21::from_be_bytes([0x43, 0, 0]).map(U21::get),
+            Some(0x43 << 14)
+        );
+        assert_eq!(
+            U21::from_be_bytes([0x42, 0x7F, 0x7F]).map(U21::get),
             Some((0x43 << 14) - 1)
         );
-        assert_eq!(U21::from_be7([0x7F; 3]), Some(U21::MAX));
+        assert_eq!(U21::from_be_bytes([0x7F; 3]), Some(U21::MAX));
         assert_eq!(U21::MAX.get(), 0x1F_FFFF);
-        assert_eq!(U21::new(0x43 << 14 | 1).unwrap().to_be7(), [0x43, 0, 1]);
+        assert_eq!(
+            U21::new(0x43 << 14 | 1).unwrap().to_be_bytes(),
+            [0x43, 0, 1]
+        );
     }
 
     /// M1 p.36, Dump Header `ff ff ff`: the sample period in nanoseconds, "LSB first".
     /// A 44.1 kHz sample is 22 675 ns, `13 31 01`.
     #[test]
     fn a_u21_is_three_seven_bit_bytes_least_significant_first() {
-        assert_eq!(U21::new(22_675).unwrap().to_le7(), [0x13, 0x31, 0x01]);
-        assert_eq!(U21::from_le7([0x13, 0x31, 0x01]), U21::new(22_675));
-        assert_eq!(U21::from_le7([0x7F; 3]), Some(U21::MAX));
-        assert_eq!(U21::new(1 << 14).unwrap().to_le7(), [0, 0, 1]);
+        assert_eq!(U21::new(22_675).unwrap().to_le_bytes(), [0x13, 0x31, 0x01]);
+        assert_eq!(U21::from_le_bytes([0x13, 0x31, 0x01]), U21::new(22_675));
+        assert_eq!(U21::from_le_bytes([0x7F; 3]), Some(U21::MAX));
+        assert_eq!(U21::new(1 << 14).unwrap().to_le_bytes(), [0, 0, 1]);
         for at in 0..3 {
             let mut bytes = [0u8; 3];
             bytes[at] = 0x80;
-            assert_eq!(U21::from_le7(bytes), None);
-            assert_eq!(U21::from_be7(bytes), None);
+            assert_eq!(U21::from_le_bytes(bytes), None);
+            assert_eq!(U21::from_be_bytes(bytes), None);
         }
         assert_eq!(U21::new(0x20_0000), None);
     }
@@ -280,17 +289,17 @@ mod tests {
 
     #[test]
     fn a_u28_is_four_seven_bit_bytes_least_significant_first() {
-        assert_eq!(U28::new(0x0FFF_FFFF).unwrap().to_le7(), [0x7F; 4]);
-        assert_eq!(U28::new(1 << 21).unwrap().to_le7(), [0, 0, 0, 1]);
+        assert_eq!(U28::new(0x0FFF_FFFF).unwrap().to_le_bytes(), [0x7F; 4]);
+        assert_eq!(U28::new(1 << 21).unwrap().to_le_bytes(), [0, 0, 0, 1]);
         assert_eq!(
-            U28::from_le7([1, 2, 3, 4]),
+            U28::from_le_bytes([1, 2, 3, 4]),
             Some(U28::new(1 | 2 << 7 | 3 << 14 | 4 << 21).unwrap())
         );
         assert_eq!(U28::new(0x1000_0000), None);
         for at in 0..4 {
             let mut bytes = [0u8; 4];
             bytes[at] = 0x80;
-            assert_eq!(U28::from_le7(bytes), None);
+            assert_eq!(U28::from_le_bytes(bytes), None);
         }
     }
 

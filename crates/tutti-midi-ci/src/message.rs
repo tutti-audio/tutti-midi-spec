@@ -320,7 +320,7 @@ impl Message {
             )) => data.encode_body(out),
             Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { target, .. },
-            )) => out.extend(target.to_le7()),
+            )) => out.extend(target.to_le_bytes()),
             Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { status, .. },
             )) => out.extend([status.get()]),
@@ -425,7 +425,7 @@ impl Message {
                 out.extend(profile.to_bytes());
                 out.extend([target.get().get()]);
                 // Table 23: 14-bit length, least significant byte first.
-                out.extend(data.wire_len().to_le7());
+                out.extend(data.wire_len().to_le_bytes());
                 out.extend(data.as_bytes().iter().copied());
             }
             Message::PropertyExchange(message) => message.encode_body(out),
@@ -435,7 +435,7 @@ impl Message {
                 let (profile, data) = (specific.profile(), specific.data());
                 out.extend(profile.to_bytes());
                 // Table 28: a 4-byte length of the Profile Specific Data that follows, LSB first.
-                out.extend(data.wire_len().to_le7());
+                out.extend(data.wire_len().to_le_bytes());
                 out.extend(data.as_bytes().iter().copied());
             }
         }

@@ -12,7 +12,7 @@ use crate::{U7, U14};
 /// Messages): a command whose setting a receiver keeps, not a value a chase restores. Each is
 /// one setting, the last message of its pair being the one in force.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Mode {
+pub enum ChannelModeSetting {
     /// Local Control (CC 122).
     LocalControl,
     /// Omni Mode Off or On (CC 124, 125).
@@ -108,7 +108,7 @@ pub enum ChannelEffect {
     /// A Channel Mode message (Local Control, Omni Mode Off, Omni Mode On, Mono Mode On, Poly
     /// Mode On): a command, not a value to restore, whose setting a receiver still keeps. Omni,
     /// Mono and Poly also end the channel's notes ([`ControllerNumber::ends_notes`]).
-    Mode(Mode),
+    Mode(ChannelModeSetting),
     /// All Sound Off (CC 120) or All Notes Off (CC 123): ends the channel's notes and sets
     /// nothing.
     EndsNotes,
@@ -141,9 +141,13 @@ impl ControllerNumber {
         Some(match self {
             Self::ALL_SOUND_OFF | Self::ALL_NOTES_OFF => ChannelEffect::EndsNotes,
             Self::RESET_ALL => ChannelEffect::ResetsControllers,
-            Self::LOCAL_CONTROL => ChannelEffect::Mode(Mode::LocalControl),
-            Self::OMNI_MODE_OFF | Self::OMNI_MODE_ON => ChannelEffect::Mode(Mode::Omni),
-            Self::MONO_MODE_ON | Self::POLY_MODE_ON => ChannelEffect::Mode(Mode::MonoPoly),
+            Self::LOCAL_CONTROL => ChannelEffect::Mode(ChannelModeSetting::LocalControl),
+            Self::OMNI_MODE_OFF | Self::OMNI_MODE_ON => {
+                ChannelEffect::Mode(ChannelModeSetting::Omni)
+            }
+            Self::MONO_MODE_ON | Self::POLY_MODE_ON => {
+                ChannelEffect::Mode(ChannelModeSetting::MonoPoly)
+            }
             // Events, not values.
             Self::PORTAMENTO_CONTROL
             | Self::VELOCITY_PREFIX

@@ -59,12 +59,12 @@ impl ResetAllControllers {
     /// messages).
     pub const CONTROLLERS: [ControllerNumber; 9] = [
         ControllerNumber::MOD_WHEEL,
-        match ControllerNumber::MOD_WHEEL.lsb() {
+        match ControllerNumber::MOD_WHEEL.lsb_controller() {
             Some(lsb) => lsb,
             None => unreachable!(),
         },
         ControllerNumber::EXPRESSION,
-        match ControllerNumber::EXPRESSION.lsb() {
+        match ControllerNumber::EXPRESSION.lsb_controller() {
             Some(lsb) => lsb,
             None => unreachable!(),
         },
@@ -75,16 +75,29 @@ impl ResetAllControllers {
         ControllerNumber::HOLD_2,
     ];
 
-    /// The controllers that RP-015 says explicitly are not reset: Bank Select (controllers 0 and
-    /// 32), Volume (7) and Pan (10). Program Change is not reset either, but it is not a
-    /// controller. The MIDI-CI Profiles that restate this are M2-121 section 5.1.4.2 and M2-125
-    /// section 5.3.2.
-    pub const KEPT_BY_NAME: [ControllerNumber; 4] = [
-        ControllerNumber::BANK_SELECT,
-        ControllerNumber::BANK_SELECT_LSB,
-        ControllerNumber::VOLUME,
-        ControllerNumber::PAN,
-    ];
+    /// Every controller RP-015 says is not reset ("Do NOT reset"): Bank Select (controllers 0 and
+    /// 32), Volume (7), Pan (10), the Sound Controllers (70 to 79), the Effect Controllers (91 to
+    /// 95) and the other Channel Mode messages (120 to 127). Program Change and the values of the
+    /// registered and non-registered parameters are kept as well, but they are not controllers
+    /// of this list. The MIDI-CI Profiles that restate part of this are M2-121 section 5.1.4.2 and
+    /// M2-125 section 5.3.2.
+    pub const NOT_RESET: [ControllerNumber; 27] = {
+        let mut out = [ControllerNumber::BANK_SELECT; 27];
+        let mut next = 1;
+        let mut raw = 1;
+        while raw < 128 {
+            let kept = matches!(raw, 7 | 10 | 32 | 70..=79 | 91..=95 | 120..=127);
+            if kept {
+                out[next] = match ControllerNumber::new(raw) {
+                    Some(controller) => controller,
+                    None => unreachable!(),
+                };
+                next += 1;
+            }
+            raw += 1;
+        }
+        out
+    };
 
     /// What the channel pressure is reset to: 0.
     pub const CHANNEL_PRESSURE: U7 = U7::MIN;
@@ -113,9 +126,7 @@ impl ResetAllControllers {
                 U7::MIN
             });
         }
-        if Self::KEPT_BY_NAME.contains(&controller)
-            || matches!(controller.get(), 70..=79 | 91..=95 | 120..=127)
-        {
+        if Self::NOT_RESET.contains(&controller) {
             ControllerReset::Keeps
         } else {
             ControllerReset::DeviceDefined
@@ -167,6 +178,43 @@ mod tests {
         want.extend(91..=95);
         want.extend(120..=127);
         assert_eq!(keeps, want);
+    }
+
+    /// Spec: RP-015 Details, every "Do NOT reset" line that names controllers: Bank Select (0
+    /// and 32), Volume (7), Pan (10), Sound Controllers 1 to 10 (70 to 79), Effect Controllers
+    /// 1 to 5 (91 to 95) and the other Channel Mode messages (120 to 127).
+    #[test]
+    fn not_reset_lists_each_controller_rp015_says_not_to_reset() {
+        let named: Vec<u8> = [0, 32, 7, 10]
+            .into_iter()
+            .chain(70..=79)
+            .chain(91..=95)
+            .chain(120..=127)
+            .collect();
+        assert_eq!(named.len(), ResetAllControllers::NOT_RESET.len());
+        for raw in named {
+            assert!(
+                ResetAllControllers::NOT_RESET.contains(&cc(raw)),
+                "CC {raw} is in NOT_RESET"
+            );
+            assert_eq!(
+                ResetAllControllers::controller(cc(raw)),
+                ControllerReset::Keeps,
+                "CC {raw} is kept"
+            );
+        }
+    }
+
+    /// Spec: RP-015 Details: the selected RPN and NRPN go to the null function (127), which makes
+    /// CC 98 to 101 resets, not "Do NOT reset" entries.
+    #[test]
+    fn the_parameter_number_selectors_are_not_in_not_reset() {
+        for raw in 98..=101 {
+            assert!(
+                !ResetAllControllers::NOT_RESET.contains(&cc(raw)),
+                "CC {raw}"
+            );
+        }
     }
 
     /// Spec: RP-015 Details: channel pressure to 0, polyphonic pressure of all notes to 0, pitch

@@ -4,7 +4,7 @@
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::controller::StateValue;
-use tutti_midi1::controller::{ChannelEffect, ChannelState, Mode};
+use tutti_midi1::controller::{ChannelEffect, ChannelModeSetting, ChannelState};
 use tutti_midi1::controller::{ControllerNumber, Nrpn, Rpn};
 use tutti_midi1::{MidiChannel, U7, U14, channel_voice};
 use tutti_ump::channel_voice::{BendValue, ControlValue};
@@ -54,11 +54,11 @@ fn the_commands_of_the_mode_range_are_not_values() {
     assert_eq!(cc1(123), Some(ChannelEffect::EndsNotes));
     assert_eq!(cc1(121), Some(ChannelEffect::ResetsControllers));
     let modes = [
-        (122, Mode::LocalControl),
-        (124, Mode::Omni),
-        (125, Mode::Omni),
-        (126, Mode::MonoPoly),
-        (127, Mode::MonoPoly),
+        (122, ChannelModeSetting::LocalControl),
+        (124, ChannelModeSetting::Omni),
+        (125, ChannelModeSetting::Omni),
+        (126, ChannelModeSetting::MonoPoly),
+        (127, ChannelModeSetting::MonoPoly),
     ];
     for (n, mode) in modes {
         assert_eq!(cc1(n), Some(ChannelEffect::Mode(mode)), "CC {n}");

@@ -1,7 +1,7 @@
 //! [`MidiChannel`]: which of a group's 16 channels a message addresses.
 //!
 //! One of the 16 MIDI channels, numbered 0 to 15 on the wire. Hardware and software usually show
-//! them as 1 to 16: see [`MidiChannel::numbered`]. It is a different type from `MidiGroup` (in
+//! them as 1 to 16: see [`MidiChannel::from_one_based`]. It is a different type from `MidiGroup` (in
 //! `tutti-ump`), so a group and a channel cannot be swapped by mistake.
 
 use tutti_units::Unit;
@@ -60,13 +60,13 @@ impl MidiChannel {
     /// ```
     /// use tutti_midi1::MidiChannel;
     ///
-    /// assert_eq!(MidiChannel::numbered(10), Some(MidiChannel::new(9).unwrap()));
-    /// assert_eq!(MidiChannel::numbered(0), None);
-    /// assert_eq!(MidiChannel::numbered(17), None);
+    /// assert_eq!(MidiChannel::from_one_based(10), Some(MidiChannel::new(9).unwrap()));
+    /// assert_eq!(MidiChannel::from_one_based(0), None);
+    /// assert_eq!(MidiChannel::from_one_based(17), None);
     /// ```
     #[inline]
     #[must_use]
-    pub const fn numbered(number: u8) -> Option<MidiChannel> {
+    pub const fn from_one_based(number: u8) -> Option<MidiChannel> {
         match number.checked_sub(1) {
             Some(raw) => Self::new(raw),
             None => None,
@@ -74,7 +74,7 @@ impl MidiChannel {
     }
 }
 
-/// The 1-based number a person reads ([`numbered`](MidiChannel::numbered)'s): `MidiChannel::new(9).unwrap()` is
+/// The 1-based number a person reads ([`from_one_based`](MidiChannel::from_one_based)'s): `MidiChannel::new(9).unwrap()` is
 /// `10`. [`Debug`](core::fmt::Debug) keeps the wire number.
 impl core::fmt::Display for MidiChannel {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -99,7 +99,7 @@ mod tests {
     #[test]
     fn numbered_is_one_based_and_refuses_outside() {
         for n in 0..=255u8 {
-            match MidiChannel::numbered(n) {
+            match MidiChannel::from_one_based(n) {
                 Some(v) => {
                     assert!((1..=16).contains(&n));
                     assert_eq!(v.get(), n - 1);

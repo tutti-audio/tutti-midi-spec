@@ -3,7 +3,7 @@ use crate::{management, property_exchange};
 
 fn bytes_of(sub_id2: u8, source: u32, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, 0x7F, 0x0D, sub_id2, 0x02];
-    bytes.extend(Muid::new(source).unwrap().to_le7());
+    bytes.extend(Muid::new(source).unwrap().to_le_bytes());
     bytes.extend(destination);
     bytes.extend([0, 0, 0, 0, 0]);
     bytes
@@ -16,7 +16,7 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
     let decoded = message::Message::decode(payload(&bytes_of(
         0x3E,
         PEER,
-        Muid::new(OURS).unwrap().to_le7(),
+        Muid::new(OURS).unwrap().to_le_bytes(),
     )));
     let actions = collected(|out| device.on_message(&decoded, now, out));
     let [
@@ -63,7 +63,7 @@ fn a_notify_to_us_is_not_nakked() {
 fn a_malformed_message_to_us_is_nakked_with_0x41() {
     let (mut device, _, now) = device([OURS]);
     // A Discovery reply cut short.
-    let mut bytes = bytes_of(0x71, PEER, Muid::new(OURS).unwrap().to_le7());
+    let mut bytes = bytes_of(0x71, PEER, Muid::new(OURS).unwrap().to_le_bytes());
     bytes.truncate(13 + 3);
     let actions =
         collected(|out| device.on_message(&message::Message::decode(payload(&bytes)), now, out));
@@ -81,7 +81,7 @@ fn a_message_for_another_muid_or_for_everyone_is_never_nakked() {
     let to_other = message::Message::decode(payload(&bytes_of(
         0x30,
         PEER,
-        Muid::new(OTHER).unwrap().to_le7(),
+        Muid::new(OTHER).unwrap().to_le_bytes(),
     )));
     assert!(collected(|out| device.on_message(&to_other, now, out)).is_empty());
     let to_all = message::Message::decode(payload(&bytes_of(0x30, PEER, [0x7F; 4])));
@@ -98,7 +98,7 @@ fn an_ack_or_a_nak_is_never_nakked() {
         let decoded = message::Message::decode(payload(&bytes_of(
             sub,
             PEER,
-            Muid::new(OURS).unwrap().to_le7(),
+            Muid::new(OURS).unwrap().to_le_bytes(),
         )));
         assert!(
             collected(|out| device.on_message(&decoded, now, out)).is_empty(),

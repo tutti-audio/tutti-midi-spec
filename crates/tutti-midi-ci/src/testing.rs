@@ -76,14 +76,14 @@ pub fn header() -> Header {
 
 /// Returns the four wire bytes of the destination MUID [`DST`].
 pub fn to_dst() -> [u8; 4] {
-    Muid::new(DST).unwrap().to_le7()
+    Muid::new(DST).unwrap().to_le_bytes()
 }
 
 /// Returns the 13 preamble bytes of a Message Format Version 2 message from [`SRC`]:
 /// `7E <device_id> 0D <sub_id2> 02 <source> <destination>`.
 pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, device_id, 0x0D, sub, 0x02];
-    bytes.extend(Muid::new(SRC).unwrap().to_le7());
+    bytes.extend(Muid::new(SRC).unwrap().to_le_bytes());
     bytes.extend(destination);
     bytes
 }

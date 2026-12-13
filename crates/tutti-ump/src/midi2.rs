@@ -353,10 +353,10 @@ impl ChannelVoice {
     /// let note = NoteNumber::new(60).unwrap();
     /// let on = ChannelVoice::note_on(note, NoteVelocity::new(0));
     /// // Velocity 0 is still a Note On in MIDI 2.0.
-    /// assert_eq!(on.starts(), Some(note));
-    /// assert_eq!(on.ends(), None);
+    /// assert_eq!(on.started_note(), Some(note));
+    /// assert_eq!(on.ended_note(), None);
     /// let off = ChannelVoice::note_off(note, NoteVelocity::new(0x8000));
-    /// assert_eq!(off.ends(), Some(note));
+    /// assert_eq!(off.ended_note(), Some(note));
     /// ```
     #[inline]
     #[must_use]
@@ -391,7 +391,7 @@ impl ChannelVoice {
     /// Off (M2-104 section 7.4.2).
     #[inline]
     #[must_use]
-    pub const fn starts(&self) -> Option<NoteNumber> {
+    pub const fn started_note(&self) -> Option<NoteNumber> {
         match *self {
             Self::NoteOn { note, .. } => Some(note),
             _ => None,
@@ -402,7 +402,7 @@ impl ChannelVoice {
     /// message (M2-104 section 7.4.2).
     #[inline]
     #[must_use]
-    pub const fn ends(&self) -> Option<NoteNumber> {
+    pub const fn ended_note(&self) -> Option<NoteNumber> {
         match *self {
             Self::NoteOff { note, .. } => Some(note),
             _ => None,

@@ -362,7 +362,7 @@ impl Lists {
             out.extend(
                 U14::from_len(list.as_slice().len())
                     .unwrap_or(U14::MAX)
-                    .to_le7(),
+                    .to_le_bytes(),
             );
             for id in list.as_slice() {
                 out.extend(id.to_bytes());
@@ -508,7 +508,7 @@ impl SevenBitData<U14> {
             return None;
         };
         // The bytes are 7-bit: `SevenBitData::<U14>::try_from` refused any other.
-        let count = |lsb: u8, msb: u8| U14::from_le7([lsb, msb]).map(Channels::from);
+        let count = |lsb: u8, msb: u8| U14::from_le_bytes([lsb, msb]).map(Channels::from);
         Some(ChannelsDetail {
             in_use: count(a, b)?,
             max: count(c, d)?,
@@ -606,7 +606,7 @@ pub(crate) fn encode_counted_body(
     out.extend(profile.to_bytes());
     if has_channels(ci_version) {
         let count = Target::at(device_id, channels.unwrap_or(Channels::BY_ADDRESS)).channels();
-        out.extend(U14::from(count).to_le7());
+        out.extend(U14::from(count).to_le_bytes());
     }
 }
 
@@ -705,7 +705,7 @@ impl SetProfileOn {
             self.target.address(),
             SUB_ID2_SET_PROFILE_ON,
             CI_VERSION,
-            Destination::Broadcast.to_le7(),
+            Destination::Broadcast.to_le_bytes(),
             Destination::Broadcast,
             &mut out,
         );

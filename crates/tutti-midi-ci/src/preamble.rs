@@ -90,5 +90,5 @@ pub(crate) fn encode_preamble(
         version.get(),
     ]);
     out.extend(source);
-    out.extend(destination.to_le7());
+    out.extend(destination.to_le_bytes());
 }

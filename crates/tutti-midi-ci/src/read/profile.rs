@@ -119,7 +119,7 @@ pub(crate) fn specific_data_body(mut body: &[u8]) -> Option<(ProfileId, SevenBit
     (
         profile_id,
         wire4
-            .verify_map(|b| usize::try_from(U28::from_le7(b)?.get()).ok())
+            .verify_map(|b| usize::try_from(U28::from_le_bytes(b)?.get()).ok())
             .flat_map(take)
             .verify_map(|data: &[u8]| SevenBitData::<U28>::try_from(data.to_vec()).ok()),
     )

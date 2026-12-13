@@ -7,7 +7,6 @@
 //! M2-125 §5.3, M2-120 §4.7).
 
 use tutti_midi1::channel_mode::ChannelMode;
-use tutti_midi1::channel_mode::ResetAllControllers;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
@@ -103,7 +102,7 @@ pub enum ModeResponse {
 
 /// How the Drawbar Organ (M2-121 §5.1.4.2) and the Default Drum Note Map (M2-125 §5.3.2) take
 /// Reset All Controllers (Control Change 121), which differs from RP-015's
-/// ([`ResetAllControllers`]) in two ways: a receiver resets only
+/// ([`ResetAllControllers`](tutti_midi1::channel_mode::ResetAllControllers)) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
 /// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_midi1::channel_mode::ResetAllControllers::CHANNEL_PRESSURE) and
@@ -123,16 +122,20 @@ impl Reset {
     }
 
     /// Returns `true` if Reset All Controllers leaves unchanged what `voice` sets: a Program
-    /// Change, and a Control Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
-    /// ([`KEPT_BY_NAME`](tutti_midi1::channel_mode::ResetAllControllers::KEPT_BY_NAME)).
+    /// Change, and a Control Change of Expression (CC 11) or of a controller the Profile names as
+    /// kept: Bank Select (CC 0 and 32), Volume (CC 7) and Pan (CC 10).
     #[must_use]
     pub fn keeps(voice: midi2::ChannelVoice) -> bool {
         match voice {
             midi2::ChannelVoice::ProgramChange { .. } => true,
-            midi2::ChannelVoice::ControlChange { controller, .. } => {
-                controller == ControllerNumber::EXPRESSION
-                    || ResetAllControllers::KEPT_BY_NAME.contains(&controller)
-            }
+            midi2::ChannelVoice::ControlChange { controller, .. } => [
+                ControllerNumber::EXPRESSION,
+                ControllerNumber::BANK_SELECT,
+                ControllerNumber::BANK_SELECT_LSB,
+                ControllerNumber::VOLUME,
+                ControllerNumber::PAN,
+            ]
+            .contains(&controller),
             _ => false,
         }
     }

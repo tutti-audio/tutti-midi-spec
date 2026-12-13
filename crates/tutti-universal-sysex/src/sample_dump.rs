@@ -250,7 +250,7 @@ impl DataPacket {
         if index >= format.words_per_packet() {
             return None;
         }
-        let septets = Septets::from_be7(&self.data[index * width..][..width])?;
+        let septets = Septets::from_be_bytes(&self.data[index * width..][..width])?;
         U28::new(septets.word(format.get()))
     }
 
@@ -271,7 +271,7 @@ impl DataPacket {
             .ok_or(WordError::PastFormat { word, format })?;
         for (slot, byte) in self.data[index * width..][..width]
             .iter_mut()
-            .zip(septets.to_le7().rev())
+            .zip(septets.to_le_bytes().rev())
         {
             *slot = byte;
         }

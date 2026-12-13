@@ -58,7 +58,7 @@ pub(crate) fn u14(input: &mut &[u8]) -> Res<U14> {
 pub(crate) fn u21(input: &mut &[u8]) -> Res<U21> {
     ended(input)?;
     take(3usize)
-        .verify_map(|bytes: &[u8]| U21::from_le7([bytes[0], bytes[1], bytes[2]]))
+        .verify_map(|bytes: &[u8]| U21::from_le_bytes([bytes[0], bytes[1], bytes[2]]))
         .parse_next(input)
 }
 
@@ -70,7 +70,7 @@ pub(crate) fn u21(input: &mut &[u8]) -> Res<U21> {
 pub(crate) fn u28(input: &mut &[u8]) -> Res<U28> {
     ended(input)?;
     take(4usize)
-        .verify_map(|bytes: &[u8]| U28::from_le7([bytes[0], bytes[1], bytes[2], bytes[3]]))
+        .verify_map(|bytes: &[u8]| U28::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
         .parse_next(input)
 }
 

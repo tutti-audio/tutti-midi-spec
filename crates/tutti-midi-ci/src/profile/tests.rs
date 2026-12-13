@@ -274,7 +274,7 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
                 )
             };
             let mut want = vec![0x7E, device, 0x0D, sub, 0x02];
-            want.extend(Muid::new(SRC).unwrap().to_le7());
+            want.extend(Muid::new(SRC).unwrap().to_le_bytes());
             want.extend([0x7F, 0x7F, 0x7F, 0x7F]);
             want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
             assert_eq!(message.encode().to_vec(), want, "{sub:#x} at {device:#x}");
@@ -523,7 +523,7 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
     // A message that arrives is read whatever its size.
     let mut oversized = preamble(0x00, 0x2F, BROADCAST);
     oversized.extend([0x00, 0x21, 0x09, 5, 6]);
-    oversized.extend(U28::new((most + 1) as u32).unwrap().to_le7());
+    oversized.extend(U28::new((most + 1) as u32).unwrap().to_le_bytes());
     oversized.extend(vec![5; most + 1]);
     let Decoded::Message(message::Message::ProfileConfiguration(
         profile_configuration::Message::SpecificData(read),
@@ -881,7 +881,7 @@ proptest! {
         let wire = &bytes[9..13];
         match message.destination() {
             Destination::Broadcast => prop_assert_eq!(wire, &BROADCAST),
-            Destination::Muid(m) => prop_assert_eq!(wire, &m.to_le7()),
+            Destination::Muid(m) => prop_assert_eq!(wire, &m.to_le_bytes()),
         }
         prop_assert_eq!(bytes[3], message.sub_id2().get());
     }

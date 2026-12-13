@@ -284,11 +284,11 @@ impl Chunk {
     pub fn encode_fields(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.sysex_len() - MESSAGE_OVERHEAD + 9);
         out.push(self.request_id.get());
-        out.extend(self.header_len.to_le7());
+        out.extend(self.header_len.to_le_bytes());
         out.extend(&self.header);
-        out.extend(ChunkNo::total_to_wire(self.total).to_le7());
-        out.extend(U14::from(self.position).to_le7());
-        out.extend(self.data_len.to_le7());
+        out.extend(ChunkNo::total_to_wire(self.total).to_le_bytes());
+        out.extend(U14::from(self.position).to_le_bytes());
+        out.extend(self.data_len.to_le_bytes());
         out.extend(&self.data);
         out
     }
@@ -314,7 +314,7 @@ impl<'a> Cursor<'a> {
     /// A 14-bit value of two bytes, least significant first.
     fn pair(&mut self) -> Result<U14, ChunkError> {
         let two = self.take(2)?;
-        U14::from_le7([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { at: 0 })
+        U14::from_le_bytes([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { at: 0 })
     }
 }
 

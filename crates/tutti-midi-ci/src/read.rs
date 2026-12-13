@@ -90,8 +90,8 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
         _: literal(CI_SUB_ID_1.get()),
         sub_id2: u7,
         version: any,
-        source: wire4.map(Muid::from_le7),
-        destination: wire4.map(Destination::from_le7),
+        source: wire4.map(Muid::from_le_bytes),
+        destination: wire4.map(Destination::from_le_bytes),
     })
     .parse_next(input)
 }

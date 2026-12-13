@@ -75,8 +75,8 @@ impl Message {
     /// Note On. A note is named by its Group, Channel and Note Number whichever protocol
     /// carries it. A MIDI 1.0 Note On with velocity 0 is a Note Off, so it returns `None`;
     /// a MIDI 2.0 Note On with velocity 0 is still a Note On. See
-    /// [`midi1::channel_voice::ChannelVoice::starts`](tutti_midi1::channel_voice::ChannelVoice::starts)
-    /// and [`midi2::ChannelVoice::starts`].
+    /// [`midi1::channel_voice::ChannelVoice::started_note`](tutti_midi1::channel_voice::ChannelVoice::started_note)
+    /// and [`midi2::ChannelVoice::started_note`].
     ///
     /// # Examples
     ///
@@ -88,17 +88,17 @@ impl Message {
     /// let note = NoteNumber::new(60).unwrap();
     /// let on = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(100).unwrap()));
     /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
-    /// assert_eq!(on.starts().map(|(_, n)| n), Some(note));
-    /// assert_eq!(silent.starts(), None);
+    /// assert_eq!(on.started_note().map(|(_, n)| n), Some(note));
+    /// assert_eq!(silent.started_note(), None);
     /// ```
     #[must_use]
-    pub const fn starts(&self) -> Option<(Address, NoteNumber)> {
+    pub const fn started_note(&self) -> Option<(Address, NoteNumber)> {
         match *self {
-            Self::Midi1ChannelVoice(address, voice) => match voice.starts() {
+            Self::Midi1ChannelVoice(address, voice) => match voice.started_note() {
                 Some(note) => Some((address, note)),
                 None => None,
             },
-            Self::Midi2ChannelVoice(address, voice) => match voice.starts() {
+            Self::Midi2ChannelVoice(address, voice) => match voice.started_note() {
                 Some(note) => Some((address, note)),
                 None => None,
             },
@@ -108,7 +108,7 @@ impl Message {
 
     /// Returns the channel and note that this message turns off, or `None` if it is not a
     /// Note Off. A MIDI 1.0 Note On with velocity 0 counts as a Note Off; a MIDI 2.0 one
-    /// does not (see [`starts`](Self::starts)). [`Ump::is_note_off`] reads the same fact
+    /// does not (see [`started_note`](Self::started_note)). [`Ump::is_note_off`] reads the same fact
     /// from a packet.
     ///
     /// # Examples
@@ -120,16 +120,16 @@ impl Message {
     ///
     /// let note = NoteNumber::new(60).unwrap();
     /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
-    /// assert_eq!(silent.ends().map(|(_, n)| n), Some(note));
+    /// assert_eq!(silent.ended_note().map(|(_, n)| n), Some(note));
     /// ```
     #[must_use]
-    pub const fn ends(&self) -> Option<(Address, NoteNumber)> {
+    pub const fn ended_note(&self) -> Option<(Address, NoteNumber)> {
         match *self {
-            Self::Midi1ChannelVoice(address, voice) => match voice.ends() {
+            Self::Midi1ChannelVoice(address, voice) => match voice.ended_note() {
                 Some(note) => Some((address, note)),
                 None => None,
             },
-            Self::Midi2ChannelVoice(address, voice) => match voice.ends() {
+            Self::Midi2ChannelVoice(address, voice) => match voice.ended_note() {
                 Some(note) => Some((address, note)),
                 None => None,
             },

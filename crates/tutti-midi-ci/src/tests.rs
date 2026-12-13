@@ -36,17 +36,17 @@ fn muid_refuses_the_reserved_range_and_the_broadcast_value() {
 fn muid_round_trips_through_wire_bytes() {
     for raw in [0u32, 1, 0x0123_4567, 0x0FFF_FEFF] {
         let m = Muid::new(raw).unwrap();
-        assert_eq!(Muid::from_le7(m.to_le7()), Some(m));
+        assert_eq!(Muid::from_le_bytes(m.to_le_bytes()), Some(m));
     }
     // Least significant seven bits first.
     assert_eq!(
-        Muid::new(0x0123_4567).unwrap().to_le7(),
+        Muid::new(0x0123_4567).unwrap().to_le_bytes(),
         [0x67, 0x0A, 0x0D, 0x09]
     );
     // A byte with its top bit set, and the reserved range, are not a MUID.
-    assert_eq!(Muid::from_le7([0x80, 0, 0, 0]), None);
-    assert_eq!(Muid::from_le7([0x7F, 0x7F, 0x7F, 0x7F]), None);
-    assert_eq!(Muid::from_le7([0x00, 0x7E, 0x7F, 0x7F]), None);
+    assert_eq!(Muid::from_le_bytes([0x80, 0, 0, 0]), None);
+    assert_eq!(Muid::from_le_bytes([0x7F, 0x7F, 0x7F, 0x7F]), None);
+    assert_eq!(Muid::from_le_bytes([0x00, 0x7E, 0x7F, 0x7F]), None);
 }
 
 fn sample_body() -> DeviceBody {
@@ -108,7 +108,7 @@ fn a_reply_keeps_the_device_it_goes_to() {
         nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
     }));
     let bytes = msg.encode();
-    assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le7());
+    assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le_bytes());
     assert_eq!(decoded(payload(&bytes)), msg);
     assert_eq!(
         msg.destination(),
@@ -366,14 +366,14 @@ fn the_broadcast_rule_is_held_in_both_directions() {
         }))
         .encode()
         .to_vec();
-    discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le7());
+    discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
         unread(payload(&discovery_to_one)).reason,
         UnreadReason::WrongDestination
     );
 
     let mut invalidate_to_one = invalidate();
-    invalidate_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le7());
+    invalidate_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
         unread(payload(&invalidate_to_one)).reason,
         UnreadReason::WrongDestination
@@ -416,7 +416,7 @@ fn an_unreadable_ack_or_nak_is_not_nakked() {
         let mut bytes = invalidate();
         bytes[3] = kind.get();
         bytes.truncate(13); // a unicast body is missing: malformed
-        bytes[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le7());
+        bytes[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
         bytes.extend_from_slice(&[0x01, 0x00, 0x00, 0, 0, 0, 0, 0, 0x05, 0x00]); // ml 5, no text
         let got = unread(payload(&bytes));
         assert_eq!(got.reason, UnreadReason::Malformed);

@@ -929,7 +929,7 @@ fn a_function_has_the_name_cc_number_gives_its_number() {
 fn the_part_of_a_fine_control_follows_cc_number_lsb() {
     for n in 0..32 {
         let msb = ControllerNumber::new(n).unwrap();
-        let lsb = msb.lsb().unwrap();
+        let lsb = msb.lsb_controller().unwrap();
         assert_eq!(SuggestedCc::from(msb).part(), CcPart::Msb);
         assert_eq!(SuggestedCc::from(lsb).part(), CcPart::Lsb);
     }

@@ -12,7 +12,7 @@ use crate::{U7, U14};
 /// to one channel.
 ///
 /// A Note On with velocity 0 is kept as a Note On; many devices treat it as a Note Off, see
-/// [`ChannelVoice::ends`]. The enum is not `non_exhaustive`: MIDI 1.0 will not gain new Channel
+/// [`ChannelVoice::ended_note`]. The enum is not `non_exhaustive`: MIDI 1.0 will not gain new Channel
 /// Voice messages.
 ///
 /// # Examples
@@ -90,7 +90,7 @@ impl ChannelVoice {
     /// starts a note: a velocity of 0 means Note Off (MIDI 1.0 Detailed Specification, Note On).
     #[inline]
     #[must_use]
-    pub const fn starts(&self) -> Option<NoteNumber> {
+    pub const fn started_note(&self) -> Option<NoteNumber> {
         match *self {
             Self::NoteOn { note, velocity } if velocity.get() != 0 => Some(note),
             _ => None,
@@ -101,7 +101,7 @@ impl ChannelVoice {
     /// 0 (MIDI 1.0 Detailed Specification, Note On).
     #[inline]
     #[must_use]
-    pub const fn ends(&self) -> Option<NoteNumber> {
+    pub const fn ended_note(&self) -> Option<NoteNumber> {
         match *self {
             Self::NoteOff { note, .. } => Some(note),
             Self::NoteOn { note, velocity } if velocity.get() == 0 => Some(note),

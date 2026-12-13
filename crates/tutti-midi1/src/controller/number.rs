@@ -148,12 +148,12 @@ impl ControllerNumber {
     /// ```
     /// use tutti_midi1::controller::ControllerNumber;
     ///
-    /// assert_eq!(ControllerNumber::DATA_ENTRY.lsb(), Some(ControllerNumber::DATA_ENTRY_LSB));
-    /// assert_eq!(ControllerNumber::DATA_ENTRY_LSB.lsb(), None);
+    /// assert_eq!(ControllerNumber::DATA_ENTRY.lsb_controller(), Some(ControllerNumber::DATA_ENTRY_LSB));
+    /// assert_eq!(ControllerNumber::DATA_ENTRY_LSB.lsb_controller(), None);
     /// ```
     #[inline]
     #[must_use]
-    pub const fn lsb(self) -> Option<ControllerNumber> {
+    pub const fn lsb_controller(self) -> Option<ControllerNumber> {
         if self.0 < 32 {
             Some(ControllerNumber(self.0 + 32))
         } else {
@@ -278,14 +278,14 @@ mod tests {
         for raw in 0..=127u8 {
             let cc = ControllerNumber::new(raw).unwrap();
             let want = (raw < 32).then(|| ControllerNumber::new(raw + 32).unwrap());
-            assert_eq!(cc.lsb(), want, "CC {raw}");
+            assert_eq!(cc.lsb_controller(), want, "CC {raw}");
         }
         assert_eq!(
-            ControllerNumber::BANK_SELECT.lsb(),
+            ControllerNumber::BANK_SELECT.lsb_controller(),
             Some(ControllerNumber::BANK_SELECT_LSB)
         );
         assert_eq!(
-            ControllerNumber::DATA_ENTRY.lsb(),
+            ControllerNumber::DATA_ENTRY.lsb_controller(),
             Some(ControllerNumber::DATA_ENTRY_LSB)
         );
     }

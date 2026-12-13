@@ -45,7 +45,7 @@ fn identity(input: &mut &[u8]) -> Res<DeviceIdentity> {
 fn max_sysex_size(input: &mut &[u8]) -> Res<MaxSysexSize> {
     (u7, u7, u7, u7)
         .verify_map(|(a, b, c, d)| {
-            let size = U28::from_le7([a, b, c, d].map(U7::get))?;
+            let size = U28::from_le_bytes([a, b, c, d].map(U7::get))?;
             MaxSysexSize::new(size.get())
         })
         .parse_next(input)
@@ -178,5 +178,8 @@ pub(crate) fn endpoint_reply_body(mut body: &[u8]) -> Option<(u8, &[u8])> {
 
 /// A Muid, four 7-bit bytes, or `None` (Invalidate MUID's target).
 pub(crate) fn target_body(mut body: &[u8]) -> Option<Muid> {
-    wire4.verify_map(Muid::from_le7).parse_next(&mut body).ok()
+    wire4
+        .verify_map(Muid::from_le_bytes)
+        .parse_next(&mut body)
+        .ok()
 }

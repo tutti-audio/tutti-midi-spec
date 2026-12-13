@@ -117,7 +117,7 @@ impl Payload {
 
     /// The channels of Scale/Octave Tuning as `ff gg hh`: 15 and 16, then 8 to 14, then 1 to 7.
     fn put_channel_mask(&mut self, channels: &tutti_midi_set::Set<tutti_midi1::MidiChannel>) {
-        self.put_all(U21::masked(u32::from(channels.bits())).to_be7());
+        self.put_all(U21::masked(u32::from(channels.bits())).to_be_bytes());
     }
 
     /// The checksum a dump ends with: the XOR of every byte before it, masked

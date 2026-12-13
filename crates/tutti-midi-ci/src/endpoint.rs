@@ -49,7 +49,7 @@ impl EndpointInfo {
             Self::ProductInstanceId(id) => {
                 let text = id.as_str().as_bytes();
                 // An Instance Id is 42 bytes at most.
-                out.extend(U14::from_len(text.len()).unwrap_or(U14::MAX).to_le7());
+                out.extend(U14::from_len(text.len()).unwrap_or(U14::MAX).to_le_bytes());
                 out.extend(text.iter().copied());
             }
         }

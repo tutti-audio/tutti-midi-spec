@@ -207,8 +207,8 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
                 *byte = c.u7()?;
             }
             let parameter = GlobalParameter {
-                id: U28::new(u32::try_from(Septets::from_le7(id)?.get()).ok()?)?,
-                value: U28::new(u32::try_from(Septets::from_le7(value)?.get()).ok()?)?,
+                id: U28::new(u32::try_from(Septets::from_le_bytes(id)?.get()).ok()?)?,
+                value: U28::new(u32::try_from(Septets::from_le_bytes(value)?.get()).ok()?)?,
             };
             message = message.parameter(parameter).ok()?;
         }
@@ -240,9 +240,9 @@ impl universal::Payload {
         for parameter in message.parameters() {
             // `parameter` checked that both fit their widths.
             let id = Septets::new(u64::from(parameter.id.get()), message.parameter_width.get());
-            self.put_u7s(id.into_iter().flat_map(|id| id.to_le7().rev()));
+            self.put_u7s(id.into_iter().flat_map(|id| id.to_le_bytes().rev()));
             let value = Septets::new(u64::from(parameter.value.get()), message.value_width.get());
-            self.put_u7s(value.into_iter().flat_map(Septets::to_le7));
+            self.put_u7s(value.into_iter().flat_map(Septets::to_le_bytes));
         }
     }
 }

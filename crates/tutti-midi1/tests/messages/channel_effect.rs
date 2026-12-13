@@ -2,7 +2,9 @@
 //! Controllers (RP-015) returns, at MIDI 1.0 resolution.
 
 use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
-use tutti_midi1::controller::{ChannelEffect, ChannelState, ControllerNumber, Mode, StateValue};
+use tutti_midi1::controller::{
+    ChannelEffect, ChannelModeSetting, ChannelState, ControllerNumber, StateValue,
+};
 use tutti_midi1::{U7, U14};
 
 fn cc(n: u8) -> Option<ChannelEffect> {
@@ -17,11 +19,11 @@ fn the_channel_mode_messages_are_commands() {
     assert_eq!(cc(123), Some(ChannelEffect::EndsNotes));
     assert_eq!(cc(121), Some(ChannelEffect::ResetsControllers));
     for (n, mode) in [
-        (122, Mode::LocalControl),
-        (124, Mode::Omni),
-        (125, Mode::Omni),
-        (126, Mode::MonoPoly),
-        (127, Mode::MonoPoly),
+        (122, ChannelModeSetting::LocalControl),
+        (124, ChannelModeSetting::Omni),
+        (125, ChannelModeSetting::Omni),
+        (126, ChannelModeSetting::MonoPoly),
+        (127, ChannelModeSetting::MonoPoly),
     ] {
         assert_eq!(cc(n), Some(ChannelEffect::Mode(mode)), "CC {n}");
     }
@@ -103,14 +105,26 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
 fn a_note_on_at_velocity_zero_ends_its_note() {
     let key = NoteNumber::new(60).unwrap();
     let on = |velocity: u8| ChannelVoice::note_on(key, U7::new(velocity).unwrap());
-    assert_eq!((on(1).starts(), on(1).ends()), (Some(key), None));
-    assert_eq!((on(127).starts(), on(127).ends()), (Some(key), None));
-    assert_eq!((on(0).starts(), on(0).ends()), (None, Some(key)));
+    assert_eq!(
+        (on(1).started_note(), on(1).ended_note()),
+        (Some(key), None)
+    );
+    assert_eq!(
+        (on(127).started_note(), on(127).ended_note()),
+        (Some(key), None)
+    );
+    assert_eq!(
+        (on(0).started_note(), on(0).ended_note()),
+        (None, Some(key))
+    );
     let off = ChannelVoice::note_off(key, U7::new(64).unwrap());
-    assert_eq!((off.starts(), off.ends()), (None, Some(key)));
+    assert_eq!((off.started_note(), off.ended_note()), (None, Some(key)));
     let pressure = ChannelVoice::PolyPressure {
         note: key,
         pressure: U7::MAX,
     };
-    assert_eq!((pressure.starts(), pressure.ends()), (None, None));
+    assert_eq!(
+        (pressure.started_note(), pressure.ended_note()),
+        (None, None)
+    );
 }

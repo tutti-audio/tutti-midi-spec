@@ -43,7 +43,7 @@ impl universal::Payload {
         let width = u8::try_from(count).unwrap_or(Septets::MAX_WIDTH);
         for byte in Septets::masked(value, width)
             .into_iter()
-            .flat_map(Septets::to_le7)
+            .flat_map(Septets::to_le_bytes)
         {
             self.put_u7(byte);
         }
@@ -51,7 +51,7 @@ impl universal::Payload {
 
     /// `value` as three data bytes, least significant first (M1 p.36).
     fn put_u21(&mut self, value: u32) {
-        self.put_all(U21::masked(value).to_le7());
+        self.put_all(U21::masked(value).to_le_bytes());
     }
 
     fn put_target(&mut self, target: LoopTarget) {

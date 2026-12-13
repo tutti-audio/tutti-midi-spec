@@ -72,12 +72,12 @@ impl MaxSysexSize {
     /// The largest, 28 bits: four 7-bit bytes.
     pub const MAX: u32 = U28::MAX.get();
 
-    /// The four 7-bit wire bytes, least significant first (§5.5.3). The size
+    /// The four 7-bit data bytes, least significant first (§5.5.3). The size
     /// is at most 28 bits, so each byte is the 7 bits its place holds.
     #[must_use]
-    pub(crate) const fn to_le7(self) -> [u8; 4] {
+    pub(crate) const fn to_le_bytes(self) -> [u8; 4] {
         // The size is at most 28 bits, so it is a U28.
-        U28::masked(self.get()).to_le7()
+        U28::masked(self.get()).to_le_bytes()
     }
 }
 
@@ -128,7 +128,7 @@ impl DeviceBody {
                 .map(|b| b.get()),
         );
         out.extend(self.categories.bits().to_le_bytes());
-        out.extend(self.max_sysex_size.to_le7());
+        out.extend(self.max_sysex_size.to_le_bytes());
     }
 }
 

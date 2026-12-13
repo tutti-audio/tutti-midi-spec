@@ -105,7 +105,7 @@ impl StatusDetails {
     pub fn as_property_exchange(self) -> Option<(RequestId, Option<ChunkNo>)> {
         let [request_id, lsb, msb, ..] = self.0;
         let request_id = RequestId::new(request_id.get())?;
-        let chunk = U14::from_le7([lsb.get(), msb.get()])?;
+        let chunk = U14::from_le_bytes([lsb.get(), msb.get()])?;
         Some((request_id, ChunkNo::new(chunk.get())))
     }
 
@@ -179,7 +179,7 @@ impl<S: StatusCode> StatusMessage<S> {
         // The length is a 14-bit field; the text of a message we hold
         // is at most 103 bytes, and one read from a peer fits it.
         let len = U14::from_len(text.len()).unwrap_or(U14::MAX);
-        out.extend(len.to_le7());
+        out.extend(len.to_le_bytes());
         out.extend(text.into_iter().take(usize::from(len.get())));
     }
 

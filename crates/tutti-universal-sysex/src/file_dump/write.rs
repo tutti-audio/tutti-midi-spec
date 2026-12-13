@@ -23,7 +23,7 @@ impl universal::Payload {
         self.put_all([0x01]);
         self.put_u7(U7::masked(header.source.get()));
         self.put_file_type(header.file_type);
-        self.put_all(header.length.to_le7());
+        self.put_all(header.length.to_le_bytes());
         self.put_file_name(&header.name);
     }
 

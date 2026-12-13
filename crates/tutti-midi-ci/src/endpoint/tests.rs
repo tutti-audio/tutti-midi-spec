@@ -32,8 +32,8 @@ fn reply(text: &str) -> message::Message {
 fn the_inquiry_is_table_9_byte_for_byte() {
     // 7E 7F 0D 72 ver src dst status.
     let mut want = vec![0x7E, 0x7F, 0x0D, 0x72, 0x02];
-    want.extend(Muid::new(0x0123_4567).unwrap().to_le7());
-    want.extend(Muid::new(0x0007_7777).unwrap().to_le7());
+    want.extend(Muid::new(0x0123_4567).unwrap().to_le_bytes());
+    want.extend(Muid::new(0x0007_7777).unwrap().to_le_bytes());
     want.push(0x00);
     assert_eq!(inquiry().encode().to_vec(), want);
     assert_eq!(
@@ -47,8 +47,8 @@ fn the_inquiry_is_table_9_byte_for_byte() {
 fn the_reply_is_table_11_byte_for_byte() {
     // ... status, lid LSB first, data.
     let mut want = vec![0x7E, 0x7F, 0x0D, 0x73, 0x02];
-    want.extend(Muid::new(0x0007_7777).unwrap().to_le7());
-    want.extend(Muid::new(0x0123_4567).unwrap().to_le7());
+    want.extend(Muid::new(0x0007_7777).unwrap().to_le_bytes());
+    want.extend(Muid::new(0x0123_4567).unwrap().to_le_bytes());
     want.extend([0x00, 0x03, 0x00]);
     want.extend(*b"A-7");
     assert_eq!(reply("A-7").encode().to_vec(), want);

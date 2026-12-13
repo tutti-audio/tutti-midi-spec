@@ -42,7 +42,7 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
         *byte = u7.parse_next(input)?;
     }
     // `N` is 1 to 5 at every call, which `Septets` carries.
-    Ok(Septets::from_le7(&bytes).map_or(0, Septets::get))
+    Ok(Septets::from_le_bytes(&bytes).map_or(0, Septets::get))
 }
 
 fn format(input: &mut &[u8]) -> Res<Format> {
