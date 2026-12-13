@@ -6,6 +6,35 @@
 
 `Set`, a `Copy` bit set over the members of one small, numbered MIDI range (the sixteen channels or groups, the thirty-two Function Blocks, the 128 notes, the 256 SysEx8 Stream IDs), and `Slot`, the trait a member implements to name its slot. No MIDI specification defines it: it is the container the MIDI crates share.
 
+A set of drum pads:
+
+```
+use tutti_midi_set::{Set, Slot};
+
+/// A drum pad, numbered 0 to 7.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Pad(u8);
+
+impl Slot for Pad {
+    type Bits = u16;
+    const SLOTS: u16 = 0x00FF;
+    fn slot(self) -> u8 {
+        self.0
+    }
+    fn from_slot(slot: u8) -> Option<Self> {
+        (slot < 8).then_some(Pad(slot))
+    }
+}
+
+let mut pads = Set::<Pad>::default();
+assert!(pads.insert(Pad(3)));
+assert!(!pads.insert(Pad(3)));
+pads.insert(Pad(1));
+assert_eq!(pads.len(), 2);
+assert_eq!(pads.iter().collect::<Vec<_>>(), [Pad(1), Pad(3)]);
+assert_eq!(pads.bits(), 0b1010);
+```
+
 It depends on no MIDI crate: [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-ump`](https://docs.rs/tutti-ump) depend on it and implement `Slot` beside the slot types they own. `no_std`, no allocation.
 
 ## Features

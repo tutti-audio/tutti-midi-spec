@@ -1,12 +1,12 @@
 #![doc = include_str!("../README.md")]
-//! This crate holds [`Set`], [`Slot`] and the sealed [`Bits`] storage they name, and nothing else: a generic bit set that no MIDI
-//! specification defines. It depends on no MIDI crate: `tutti-midi1` and `tutti-ump` depend on it and implement [`Slot`] beside
-//! each slot type they own (channel, group, note number, Function Block number, SysEx 8 Stream ID); a type of another
-//! crate (a Request ID, a drum instrument) implements it in its own.
+//! A fixed-size set of small numbered values, such as the 16 MIDI channels or the 128 note
+//! numbers, stored in one integer with one bit for each member.
 //!
-//! A [`Set`] is a set of the members of one small, numbered range (the sixteen channels or
-//! groups, the thirty-two Function Blocks, the 128 notes, the 256 Stream IDs), one bit each,
-//! over the [`Slot`] its members implement.
+//! [`Set`] is the set. A type becomes a member type by implementing [`Slot`]; `tutti-midi1` and
+//! `tutti-ump` do this for channels, groups, note numbers, Function Block numbers and SysEx 8
+//! Stream IDs, and a type of another crate implements it in its own. [`Bits`] is the sealed
+//! storage trait that [`Slot`] names. No MIDI specification defines this set, and the crate
+//! depends on no MIDI crate.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
