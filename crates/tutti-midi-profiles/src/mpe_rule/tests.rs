@@ -14,6 +14,7 @@ use super::*;
 use tutti_midi_ci::testing::{OURS, PEER, channel, header_from, sent, target_at};
 
 /// M2-120 Table 4: the MPE Profile's five bytes.
+/// Spec: m2-120/table-4#1
 #[test]
 fn the_mpe_profile_id_is_table_4_of_m2_120() {
     assert_eq!(
@@ -85,6 +86,7 @@ fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
 
 /// M2-120 §3.4: the zones of the Profile enabled share no Channel; each is
 /// read from the Number of Channels of its Enabled Report.
+/// Spec: m2-120/3.4#1
 #[test]
 fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     let mut i = known();
@@ -110,6 +112,7 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
 
 /// M2-120 §3.4: a zone that shares a Channel with a lower one is not held, and
 /// the overlap names both.
+/// Spec: m2-120/3.4#1
 #[test]
 fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     let mut i = known();

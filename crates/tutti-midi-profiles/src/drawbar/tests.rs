@@ -21,6 +21,7 @@ fn the_profile_id_is_7e_20_01_01_and_the_level() {
     }
 }
 
+/// Spec: m2-121/table-7#1
 #[test]
 fn the_nine_drawbars_are_the_registered_controllers_of_table_7() {
     // M2-121 Table 7, in order of footage.
@@ -62,6 +63,7 @@ const TABLE_6: [(u8, u32, u32, u32); 9] = [
     (8, 0xE38E_38E2, 0xFFFF_FFFF, 0xF1C7_1C72),
 ];
 
+/// Spec: m2-121/table-6#1
 #[test]
 fn each_setting_matches_its_row_of_table_6() {
     for (setting, first, last, discrete) in TABLE_6 {
@@ -104,6 +106,7 @@ fn a_drawbar_setting_is_0_to_8() {
     });
 }
 
+/// Spec: m2-121/6.1.2.1#1
 #[test]
 fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
     // M2-121 §6.1.2.1: type, first and last value.
@@ -127,6 +130,7 @@ fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
     }
 }
 
+/// Spec: m2-121/table-10#1
 #[test]
 fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     // M2-121 Table 10.
@@ -164,6 +168,7 @@ fn the_defaults_are_those_of_section_6_1_2() {
     assert_eq!(default(OrganOption::PercussionOn), None);
 }
 
+/// Spec: m2-121/5.1.1#1
 #[test]
 fn the_key_range_is_36_to_96_with_69_sounding_a440() {
     // M2-121 §5.1.1.
@@ -177,6 +182,7 @@ fn the_key_range_is_36_to_96_with_69_sounding_a440() {
     );
 }
 
+/// Spec: m2-121/table-5#1
 #[test]
 fn the_features_data_is_the_byte_of_table_5() {
     // M2-121 Table 5: D0 soft pedal, D1 vibrato/chorus, D2 percussion, D3 key
@@ -250,6 +256,7 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
     }
 }
 
+/// Spec: m2-121/4#1
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-121 §4: the Profile works on a Channel.
@@ -272,6 +279,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert_eq!(OrganLevel::enabled_on(&group, ch), None);
 }
 
+/// Spec: m2-121/4.2.2#1
 #[test]
 fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};

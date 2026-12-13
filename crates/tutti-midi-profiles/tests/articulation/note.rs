@@ -5,12 +5,11 @@
 use tutti_midi_profiles::{
     Articulation, ArticulationError, Classification, ColorSound, CoreSound,
     CustomClassification as Cc, EffectSound, GestureSound, IntervallicTrill, NoteArticulation,
-    NoteEnding, NoteOffArticulation, ReleaseTime, RunSound, SameNoteSound, ShortSound,
-    StringAssignment, Stroke,
+    NoteEnding, NoteOffArticulation, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
 };
 use tutti_ump::{
-    Address, Attribute, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Pitch, U4, Ump,
-    Voice2,
+    Address, Attribute, Field, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Pitch,
+    U4, Ump, Voice2,
 };
 
 fn u4(raw: u8) -> U4 {
@@ -48,6 +47,7 @@ fn pin_all<const N: usize, T: Copy + PartialEq + std::fmt::Debug>(
 }
 
 /// M2-123 5.2: Tables 8 to 15 hold subclasses `0x0..` in order.
+/// Spec: m2-123/5.2#1
 #[test]
 fn every_subclass_table_fits_4_bits_and_round_trips() {
     pin_all(CoreSound::ALL, CoreSound::new, CoreSound::get);
@@ -65,6 +65,7 @@ fn every_subclass_table_fits_4_bits_and_round_trips() {
 }
 
 /// M2-123 5.2.1/table-8.
+/// Spec: m2-123/5.2.1#1
 #[test]
 fn table_8_core_sounds() {
     use CoreSound::*;
@@ -88,6 +89,7 @@ fn table_8_core_sounds() {
 }
 
 /// M2-123 5.2.2/table-9.
+/// Spec: m2-123/5.2.2#1
 #[test]
 fn table_9_staccatos_and_shorts() {
     use ShortSound::*;
@@ -116,6 +118,7 @@ fn table_9_staccatos_and_shorts() {
 }
 
 /// M2-123 5.2.3/table-10.
+/// Spec: m2-123/5.2.3#1
 #[test]
 fn table_10_same_note_trills_and_repeats() {
     use SameNoteSound::*;
@@ -138,6 +141,7 @@ fn table_10_same_note_trills_and_repeats() {
 }
 
 /// M2-123 5.2.4/table-11.
+/// Spec: m2-123/5.2.4#1
 #[test]
 fn table_11_intervallic_trills() {
     use IntervallicTrill::*;
@@ -164,6 +168,7 @@ fn table_11_intervallic_trills() {
 }
 
 /// M2-123 5.2.5/table-12.
+/// Spec: m2-123/5.2.5#1
 #[test]
 fn table_12_additional_colors() {
     use ColorSound::*;
@@ -185,6 +190,7 @@ fn table_12_additional_colors() {
 }
 
 /// M2-123 5.2.6/table-13.
+/// Spec: m2-123/5.2.6#1
 #[test]
 fn table_13_pitch_and_dynamic_gestures() {
     use GestureSound::*;
@@ -211,6 +217,7 @@ fn table_13_pitch_and_dynamic_gestures() {
 }
 
 /// M2-123 5.2.7/table-14.
+/// Spec: m2-123/5.2.7#1
 #[test]
 fn table_14_scales_runs_and_arpeggios() {
     use RunSound::*;
@@ -239,6 +246,7 @@ fn table_14_scales_runs_and_arpeggios() {
 }
 
 /// M2-123 5.2.8/table-15.
+/// Spec: m2-123/5.2.8#1
 #[test]
 fn table_15_effects_and_noises() {
     use EffectSound::*;
@@ -267,6 +275,7 @@ fn table_15_effects_and_noises() {
 }
 
 /// M2-123 5.1/table-7.
+/// Spec: m2-123/5.1#1
 #[test]
 fn table_7_classifications_by_attribute_type() {
     use Classification::*;
@@ -305,6 +314,7 @@ fn table_7_classifications_by_attribute_type() {
 }
 
 /// M2-123 4.1/table-5.
+/// Spec: m2-123/4.1#1
 #[test]
 fn table_5_stroke_direction() {
     for (bits, stroke) in [
@@ -315,18 +325,19 @@ fn table_5_stroke_direction() {
         let attribute = attr(0x10, bits << 6);
         assert_eq!(
             NoteArticulation::try_from(attribute).unwrap().stroke,
-            stroke
+            Field::Value(stroke)
         );
     }
+    // The reserved direction is kept as read and written back as it was.
     let reserved = attr(0x10, 3 << 6);
-    assert_eq!(
-        NoteArticulation::try_from(reserved),
-        Err(ArticulationError::ReservedStroke)
-    );
+    let read = NoteArticulation::try_from(reserved).unwrap();
+    assert!(matches!(read.stroke, Field::Reserved(raw) if raw.get() == 3));
+    assert_eq!(read.to_attribute(), reserved);
 }
 
 /// M2-123 4.1/table-6: the Note On string field leaves the round-robin reset
 /// bit beside it alone.
+/// Spec: m2-123/4.1#1
 #[test]
 fn table_6_string_assignment_in_a_note_on() {
     use StringAssignment::*;
@@ -350,6 +361,7 @@ fn table_6_string_assignment_in_a_note_on() {
 
 /// M2-123 7.1/table-18: the Note Off string field leaves the Subclass above it
 /// alone.
+/// Spec: m2-123/7.1#1
 #[test]
 fn table_18_string_assignment_in_a_note_off() {
     use StringAssignment::*;
@@ -372,6 +384,7 @@ fn table_18_string_assignment_in_a_note_off() {
 }
 
 /// M2-123 7.1/table-17.
+/// Spec: m2-123/7.1#1
 #[test]
 fn table_17_note_off_subclasses() {
     use NoteEnding::*;
@@ -414,6 +427,7 @@ fn word_of(voice: Voice2) -> [u32; 4] {
 /// attribute data in 15-0 (M2-104 Figure 14; M2-123 Figure 1).
 ///
 /// M2-123 4.1/figure-1.
+/// Spec: m2-123/4.1#1
 #[test]
 fn note_on_words_follow_figure_1() {
     let note = NoteNumber::new(60).unwrap();
@@ -430,7 +444,7 @@ fn note_on_words_follow_figure_1() {
             NoteArticulation {
                 articulation: Articulation::Short(ShortSound::Pizzicato),
                 variation: u4(3),
-                stroke: Stroke::Down,
+                stroke: Stroke::Down.into(),
                 reset_round_robin: true,
                 string: StringAssignment::Second,
             },
@@ -449,7 +463,7 @@ fn note_on_words_follow_figure_1() {
             NoteArticulation {
                 articulation: Articulation::Gesture(GestureSound::SfzCrescendo),
                 variation: u4(1),
-                stroke: Stroke::Automatic,
+                stroke: Stroke::Automatic.into(),
                 reset_round_robin: false,
                 string: StringAssignment::Sixth,
             },
@@ -462,7 +476,7 @@ fn note_on_words_follow_figure_1() {
             NoteArticulation {
                 articulation: Articulation::Custom(Cc::C1F, u4(0xF)),
                 variation: u4(0xF),
-                stroke: Stroke::Up,
+                stroke: Stroke::Up.into(),
                 reset_round_robin: false,
                 string: StringAssignment::Other,
             },
@@ -482,6 +496,7 @@ fn note_on_words_follow_figure_1() {
 }
 
 /// M2-123 7.1/figure-2.
+/// Spec: m2-123/7.1#1
 #[test]
 fn note_off_words_follow_figure_2() {
     // Type 0x10, subclass 2 (Hard Ending) 0010, variation 5 0101, reserved 0,
@@ -492,13 +507,17 @@ fn note_off_words_follow_figure_2() {
         variation: u4(5),
         string: StringAssignment::Third,
     };
-    let voice = off.note_off(NoteNumber::new(60).unwrap(), ReleaseTime::DEFAULT);
+    let voice = off.note_off(
+        NoteNumber::new(60).unwrap(),
+        NoteOffArticulation::DEFAULT_RELEASE,
+    );
     assert_eq!(word_of(voice), [0x4080_3C10, 0x8000_2503, 0, 0]);
     assert_eq!(NoteOffArticulation::try_from(attr(0x10, 0x2503)), Ok(off));
 }
 
 /// M2-123 7.1: the release time is the Note Off's 16-bit velocity, with the
 /// three anchors the section states.
+/// Spec: m2-123/7.1#1
 #[test]
 fn the_note_off_word_carries_the_release_time_anchors() {
     let off = NoteOffArticulation {
@@ -508,25 +527,37 @@ fn the_note_off_word_carries_the_release_time_anchors() {
     };
     // Type 0x10, subclass 1 (Soft Ending): attribute data 0x1000.
     for (release, word1) in [
-        (ReleaseTime::LONGEST, 0x0000_1000),
-        (ReleaseTime::DEFAULT, 0x8000_1000),
-        (ReleaseTime::SHORTEST, 0xFFFF_1000),
+        (NoteOffArticulation::LONGEST_RELEASE, 0x0000_1000),
+        (NoteOffArticulation::DEFAULT_RELEASE, 0x8000_1000),
+        (NoteOffArticulation::SHORTEST_RELEASE, 0xFFFF_1000),
     ] {
         let voice = off.note_off(NoteNumber::new(60).unwrap(), release);
         assert_eq!(word_of(voice), [0x4080_3C10, word1, 0, 0]);
     }
-    assert_eq!(ReleaseTime::default(), ReleaseTime::DEFAULT);
 }
 
 /// M2-123 7.1, Figure 2.
+/// Spec: m2-123/7.1#1
 #[test]
 fn a_note_off_reads_back_what_note_off_wrote() {
     for ending in NoteEnding::ALL.iter().copied() {
         for (variation, string, release) in [
-            (0, StringAssignment::Unassigned, ReleaseTime::DEFAULT),
-            (9, StringAssignment::Fourth, ReleaseTime::LONGEST),
-            (15, StringAssignment::Other, ReleaseTime::SHORTEST),
-            (3, StringAssignment::First, ReleaseTime::new(0x1234)),
+            (
+                0,
+                StringAssignment::Unassigned,
+                NoteOffArticulation::DEFAULT_RELEASE,
+            ),
+            (
+                9,
+                StringAssignment::Fourth,
+                NoteOffArticulation::LONGEST_RELEASE,
+            ),
+            (
+                15,
+                StringAssignment::Other,
+                NoteOffArticulation::SHORTEST_RELEASE,
+            ),
+            (3, StringAssignment::First, NoteVelocity::new(0x1234)),
         ] {
             let off = NoteOffArticulation {
                 ending,
@@ -543,6 +574,7 @@ fn a_note_off_reads_back_what_note_off_wrote() {
 }
 
 /// M2-123 5.2/tables-8-to-15.
+/// Spec: m2-123/5.2#1
 #[test]
 fn a_reserved_subclass_is_refused_with_its_classification() {
     // The Subclasses each table lists as reserved, typed from the tables.
@@ -613,6 +645,7 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
 }
 
 /// M2-123 4.1/figure-1, 7.1/figure-2.
+/// Spec: m2-123/4.1#1
 #[test]
 fn a_reserved_bit_of_the_data_is_refused() {
     // Note On: bits 5 and 4 (Figure 1).
@@ -632,6 +665,7 @@ fn a_reserved_bit_of_the_data_is_refused() {
 }
 
 /// M2-123 4.1/figure-1.
+/// Spec: m2-123/4.1#1
 #[test]
 fn every_value_the_types_hold_round_trips_through_the_attribute() {
     for class in Classification::STANDARD
@@ -649,7 +683,7 @@ fn every_value_the_types_hold_round_trips_through_the_attribute() {
                         let value = NoteArticulation {
                             articulation,
                             variation: u4(variation),
-                            stroke,
+                            stroke: stroke.into(),
                             reset_round_robin: reset,
                             string: StringAssignment::Fifth,
                         };

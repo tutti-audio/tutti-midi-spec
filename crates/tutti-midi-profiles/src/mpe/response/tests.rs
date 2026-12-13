@@ -1,6 +1,7 @@
 use super::*;
 
 /// M2-120 section 3.6.3: the notification's data is one byte, 0x00 or 0x01.
+/// Spec: m2-120/3.6.3#1
 #[test]
 fn a_channel_response_is_one_byte_of_0_or_1() {
     assert_eq!(

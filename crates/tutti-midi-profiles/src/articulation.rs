@@ -25,7 +25,7 @@ mod sounds;
 
 pub use note::{
     Articulation, ArticulationError, Classification, CustomClassification, DeclaredEnding,
-    NoteArticulation, NoteEnding, NoteOffArticulation, ReleaseTime, StringAssignment, Stroke,
+    NoteArticulation, NoteEnding, NoteOffArticulation, StringAssignment, Stroke,
 };
 pub use orchestral::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, MuteTypeError, ORCHESTRAL_MUTE_AMOUNT,

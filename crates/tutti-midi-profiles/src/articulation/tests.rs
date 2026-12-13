@@ -20,6 +20,7 @@ fn table(address: CiDeviceId, enabled: bool) -> ProfileTable {
     testing::profile_table(address, NoteArticulation::PROFILE, enabled)
 }
 
+/// Spec: m2-123/3.2#1
 #[test]
 fn the_profile_id_is_7e_21_01_01_01() {
     // M2-123 §3.2, Table 4.
@@ -29,6 +30,7 @@ fn the_profile_id_is_7e_21_01_01_01() {
     );
 }
 
+/// Spec: m2-123/3.1#1
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-123 §3.1: a Single Channel Profile.
@@ -48,6 +50,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert!(!NoteArticulation::enabled_on(&other, ch));
 }
 
+/// Spec: m2-123/5.1#1
 #[test]
 fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     // M2-123 §5.1: otherwise the receiver decides which articulation to use.
@@ -71,6 +74,7 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     );
 }
 
+/// Spec: m2-123/9.1.1#1
 #[test]
 fn the_inquiry_targets_are_01_and_40() {
     // M2-123 §9.1.1, §9.2.1.
@@ -102,6 +106,7 @@ fn details(features: ArticulationFeatures) -> ArticulationDetails {
     ArticulationDetails::new(features, STANDARD.map(counts))
 }
 
+/// Spec: m2-123/9.1.2#1
 #[test]
 fn the_details_reply_is_130_bytes_a_bitmap_then_16_counts_per_classification() {
     // M2-123 §9.1.2, Tables 21 and 22; Figure 7: D0 is the least significant bit
@@ -255,12 +260,14 @@ fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     );
 }
 
+/// Spec: m2-101/7.7#1
 #[test]
 fn a_variation_count_is_at_most_16() {
     assert_eq!(VariationCount::new(16).map(VariationCount::get), Some(16));
     assert_eq!(VariationCount::new(17), None);
 }
 
+/// Spec: m2-101/7.7#1
 #[test]
 fn the_details_reply_travels_in_the_profile_details_message() {
     // M2-101 §7.7: the reply carries the target and its data.
@@ -364,6 +371,7 @@ fn a_missing_classification_falls_back_to_the_normal_sustain() {
     );
 }
 
+/// Spec: m2-123/5.2.10#1
 #[test]
 fn a_custom_sound_is_found_through_the_custom_declaration() {
     // M2-123 §5.2.10, §9.2.
@@ -373,6 +381,7 @@ fn a_custom_sound_is_found_through_the_custom_declaration() {
     assert_eq!(have.variations(wanted).get(), 2);
 }
 
+/// Spec: m2-123/5.2.1#1
 #[test]
 fn a_receiver_without_the_normal_sustain_has_nothing_to_fall_back_to() {
     // M2-123 §5.2.1 requires the sound; a receiver without it breaks the Profile.

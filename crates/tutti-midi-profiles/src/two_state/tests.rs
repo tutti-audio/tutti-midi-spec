@@ -2,6 +2,7 @@ use tutti_ump::ControlValue;
 
 use super::super::*;
 
+/// Spec: m2-121/6.1.1#1
 #[test]
 fn a_value_is_low_up_to_7fffffff_and_high_from_80000000() {
     // M2-121 §6.1.1, §6.1.2.2: 0x00000000-0x7FFFFFFF and 0x80000000-0xFFFFFFFF.
@@ -39,6 +40,7 @@ fn each_meaning_names_its_two_states() {
     }
 }
 
+/// Spec: m2-121/6.1.2.2#1
 #[test]
 fn the_organ_switches_mean_what_section_6_1_2_says() {
     // M2-121 §6.1.2.2 to §6.1.2.6; the type and the amounts are not switches.

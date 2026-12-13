@@ -131,6 +131,7 @@ fn a_note_number_names_its_instrument_only_from_27_to_88() {
     }
 }
 
+/// Spec: m2-125/4.1#1
 #[test]
 fn the_mutually_exclusive_sets_are_the_seven_of_section_4_1() {
     // M2-125 §4.1: MES 1 to MES 7, by Note Number.
@@ -161,6 +162,7 @@ fn a_mutually_exclusive_set_is_numbered_1_to_7() {
     });
 }
 
+/// Spec: m2-125/table-8#1
 #[test]
 fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
     // M2-125 Table 8 (controller numbers) and §5.1, §5.2 (the channel CCs).
@@ -207,12 +209,14 @@ fn the_defaults_are_the_figures_of_section_5_and_6() {
     assert_eq!(default(DrumControl::ReverbSend), None);
 }
 
+/// Spec: m2-125/7.1.1#1
 #[test]
 fn the_optional_features_target_is_01() {
     // M2-125 §7.1.1, Table 9.
     assert_eq!(DrumFeatures::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
 }
 
+/// Spec: m2-125/table-11#1
 #[test]
 fn the_features_data_is_the_bytes_of_table_11() {
     // Byte 1: D0 per-note, D1 key-based; byte 2 D0 is note 27, byte 3 D1 is
@@ -241,6 +245,7 @@ fn the_features_data_is_the_bytes_of_table_11() {
     assert_eq!(DrumFeatures::default().to_data(), [0; 10]);
 }
 
+/// Spec: m2-125/table-11#1
 #[test]
 fn features_data_reads_back_and_refuses_what_table_11_reserves() {
     let some = DrumFeatures {
@@ -285,6 +290,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
     }
 }
 
+/// Spec: m2-125/3#1
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-125 §3: the Profile works on a Channel.
@@ -307,6 +313,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert_eq!(DrumNoteMapLevel::enabled_on(&group, ch), None);
 }
 
+/// Spec: m2-125/table-9#1
 #[test]
 fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};

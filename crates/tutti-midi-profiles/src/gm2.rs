@@ -18,9 +18,9 @@
 
 use tutti_ump::stream::GroupSpan;
 
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable};
+use tutti_midi_ci::{CiDeviceId, ProfileChannels, ProfileId, ProfileState, ProfileTable};
 use tutti_midi_sysex::GeneralMidiMode;
-use tutti_ump::{MidiChannel, U7};
+use tutti_ump::{MidiChannel, U7, U14};
 
 use crate::ProfileSpec;
 use crate::profile::level_one;
@@ -51,13 +51,16 @@ impl Gm2FunctionBlock {
     pub const ADDRESS: CiDeviceId = CiDeviceId::FunctionBlock;
 
     /// The Channels of one Group: 16 (M2-118 §3.3).
-    pub const CHANNELS_PER_GROUP: u16 = 16;
+    pub const CHANNELS_PER_GROUP: ProfileChannels = ProfileChannels::new(16).unwrap();
 
     /// How many Channels a Function Block that spans `span` Groups gives the Profile:
     /// 16 for each Group, a multiple of 16 from 16 to 256 (M2-118 §3.3).
     #[must_use]
-    pub fn channels(span: GroupSpan) -> u16 {
-        u16::from(span.get()) * Self::CHANNELS_PER_GROUP
+    pub fn channels(span: GroupSpan) -> ProfileChannels {
+        // At most 16 Groups of 16 Channels: within the 14 bits of the field.
+        ProfileChannels::from(U14::masked(
+            u16::from(span.get()) * Self::CHANNELS_PER_GROUP.get(),
+        ))
     }
 
     /// The Channel that starts as a Rhythm Channel in each Group: Channel 10

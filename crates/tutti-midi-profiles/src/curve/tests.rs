@@ -13,6 +13,7 @@ fn full_scale_is_0_db_and_zero_is_silence() {
     assert_eq!(gain(0), f64::NEG_INFINITY);
 }
 
+/// Spec: m2-125/5.1#1
 #[test]
 fn the_formula_is_40_log10_of_the_fraction_of_full_scale() {
     // M2-125 §5.1 at the 32-bit values of Table 6's rows: 40 * log10(v /
