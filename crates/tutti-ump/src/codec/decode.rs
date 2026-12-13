@@ -43,7 +43,7 @@ use crate::{
 };
 use core::num::NonZeroU16;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::System;
+use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
@@ -162,7 +162,7 @@ fn utility(w0: u32) -> Option<Utility> {
 
 fn system(w0: u32) -> Option<System> {
     match byte(w0, 2) {
-        0xF1 => Some(System::TimeCode(data7(w0, 1)?)),
+        0xF1 => Some(System::QuarterFrame(QuarterFrame::from_data(data7(w0, 1)?))),
         0xF2 => Some(System::SongPosition(U14::from_halves(
             data7(w0, 0)?,
             data7(w0, 1)?,

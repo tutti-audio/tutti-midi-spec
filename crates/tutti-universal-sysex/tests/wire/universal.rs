@@ -6,17 +6,17 @@ use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
 use tutti_universal_sysex::MtcLabels;
 use tutti_universal_sysex::{
-    Addressed, Addressee, GeneralMidiMode, Heard, MtcRate, MtcRateError, MtcTimeCode, QuarterFrame,
-    QuarterFrameCycle, QuarterFramePiece, Recipient, SysexDeviceId, Universal, UniversalRead,
-    UniversalReader, read,
+    Addressed, Addressee, GeneralMidiMode, Heard, MtcRate, MtcRateError, MtcTimeCode,
+    QuarterFrameCycle, Recipient, SysexDeviceId, Universal, UniversalRead, UniversalReader, read,
 };
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::system::{QuarterFrame, QuarterFramePiece};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::{Address, Message, MidiGroup, U4, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 
@@ -386,7 +386,7 @@ fn full_message_payload(time: MtcTimeCode) -> Vec<u8> {
 
 /// The eight nibbles of a position's cycle, in piece order.
 fn nibbles(time: MtcTimeCode) -> [u8; 8] {
-    time.cycle().frames().map(|frame| frame.nibble.get())
+    time.cycle().frames().map(|frame| frame.nibble().get())
 }
 
 /// The cycle a receiver accumulates from eight nibbles, one Quarter Frame per piece.
@@ -395,10 +395,13 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
         .iter()
         .zip(0u8..)
         .fold(QuarterFrameCycle::ZERO, |cycle, (&nibble, piece)| {
-            cycle.with(QuarterFrame {
-                piece: QuarterFramePiece::new(piece).unwrap(),
-                nibble: U4::masked(nibble),
-            })
+            cycle.with(
+                QuarterFrame::new(
+                    QuarterFramePiece::new(piece).unwrap(),
+                    U7::new(nibble).unwrap(),
+                )
+                .unwrap(),
+            )
         })
 }
 
@@ -427,25 +430,10 @@ fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
     );
     // Each frame carries its own piece number and that piece's nibble.
     for (piece, frame) in at.cycle().frames().into_iter().enumerate() {
-        assert_eq!(usize::from(frame.piece.get()), piece);
-        assert_eq!(frame.nibble.get(), nibbles(at)[piece]);
+        assert_eq!(usize::from(frame.piece().get()), piece);
+        assert_eq!(frame.nibble().get(), nibbles(at)[piece]);
     }
     assert_eq!(MtcTimeCode::from_cycle(at.cycle()), Some(at));
-}
-
-/// **A Quarter Frame's data byte is `0nnn dddd`** (M1 p.53): the piece is the
-/// three bits above the nibble, so every seven-bit value is one Quarter Frame and
-/// reads back as its own byte.
-///
-/// Spec: m1/p.53#7
-#[test]
-fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
-    for byte in 0..=0x7F {
-        let frame = QuarterFrame::from_data(U7::new(byte).unwrap());
-        assert_eq!(frame.piece.get(), byte >> 4, "{byte:#04x}");
-        assert_eq!(frame.nibble.get(), byte & 0x0F, "{byte:#04x}");
-        assert_eq!(frame.data(), U7::new(byte).unwrap());
-    }
 }
 
 /// Every position at every rate reads back from its own nibbles; a nibble
@@ -2865,9 +2853,12 @@ mod properties {
             nibbles in prop::array::uniform8(0u8..16),
             order in Just((0u8..8).collect::<Vec<_>>()).prop_shuffle(),
         ) {
-            let frame = |piece: u8| QuarterFrame {
-                piece: QuarterFramePiece::new(piece).unwrap(),
-                nibble: U4::new(nibbles[usize::from(piece)]).unwrap(),
+            let frame = |piece: u8| {
+                QuarterFrame::new(
+                    QuarterFramePiece::new(piece).unwrap(),
+                    U7::new(nibbles[usize::from(piece)]).unwrap(),
+                )
+                .unwrap()
             };
             let shuffled = order.iter().fold(QuarterFrameCycle::ZERO, |cycle, &p| cycle.with(frame(p)));
             prop_assert_eq!(shuffled, cycle_of(nibbles));

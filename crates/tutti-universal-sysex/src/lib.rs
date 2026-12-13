@@ -52,10 +52,7 @@ mod universal;
 pub mod visual_control;
 
 pub use device_id::{Addressee, Recipient, SysexDeviceId};
-pub use mtc::{
-    MtcLabels, MtcRate, MtcRateError, MtcTimeCode, QuarterFrame, QuarterFrameCycle,
-    QuarterFramePiece,
-};
+pub use mtc::{MtcLabels, MtcRate, MtcRateError, MtcTimeCode, QuarterFrameCycle};
 pub use tuning::{
     KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
     TuningListError, TuningMessage, TuningName,

@@ -3,7 +3,7 @@
 
 use tutti_midi1::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
 use tutti_midi1::sysex::Byte;
-use tutti_midi1::system::System;
+use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::wire::{Bytes, Parser, parse_exact};
 use tutti_midi1::{Message, MidiChannel, U7, U14};
 
@@ -99,7 +99,10 @@ fn the_wire_bytes_are_the_spec_tables() {
     }
 
     let systems: [(&[u8], System); 10] = [
-        (&[0xF1, 0x35], System::TimeCode(U7::new(0x35).unwrap())),
+        (
+            &[0xF1, 0x35],
+            System::QuarterFrame(QuarterFrame::from_data(U7::new(0x35).unwrap())),
+        ),
         // Song position 0x0101 = 257: low 7 bits 0x01, high 7 bits 0x02.
         (
             &[0xF2, 0x01, 0x02],
@@ -179,7 +182,9 @@ fn system_common_cancels_running_status() {
         parse(&[0x90, 60, 100, 0xF1, 5, 61, 90]),
         [
             on(0, 60, 100),
-            system(System::TimeCode(U7::new(5).unwrap()))
+            system(System::QuarterFrame(QuarterFrame::from_data(
+                U7::new(5).unwrap()
+            )))
         ]
     );
 }
@@ -333,7 +338,9 @@ fn a_status_byte_ends_a_sysex_without_an_end_byte() {
         [
             Message::SysEx(Byte::Start),
             data(1),
-            system(System::TimeCode(U7::new(0x20).unwrap()))
+            system(System::QuarterFrame(QuarterFrame::from_data(
+                U7::new(0x20).unwrap()
+            )))
         ]
     );
 }
@@ -371,7 +378,9 @@ fn message_takes_the_length_the_status_gives() {
     );
     assert_eq!(
         read(&[0xF1, 0x35]),
-        Some(system(System::TimeCode(U7::new(0x35).unwrap())))
+        Some(system(System::QuarterFrame(QuarterFrame::from_data(
+            U7::new(0x35).unwrap()
+        ))))
     );
     assert_eq!(
         read(&[0xF2, 1, 2]),
@@ -446,7 +455,7 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
     assert_eq!(checked, 16 * 128 * (2 + 128 * 5));
     for d1 in 0..128u8 {
         for s in [
-            System::TimeCode(U7::new(d1).unwrap()),
+            System::QuarterFrame(QuarterFrame::from_data(U7::new(d1).unwrap())),
             System::SongSelect(U7::new(d1).unwrap()),
         ] {
             check(&mut parser, system(s), s.bytes());
@@ -467,4 +476,23 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
     ] {
         check(&mut parser, system(s), s.bytes());
     }
+}
+
+/// A Quarter Frame's data byte is `0nnn dddd` (MIDI Time Code): the piece is the three bits
+/// above the nibble, so every seven-bit value is one Quarter Frame and reads back as its own byte.
+#[test]
+fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
+    use tutti_midi1::system::QuarterFrame;
+    for byte in 0..=0x7F {
+        let frame = QuarterFrame::from_data(U7::new(byte).unwrap());
+        assert_eq!(frame.piece().get(), byte >> 4, "{byte:#04x}");
+        assert_eq!(frame.nibble().get(), byte & 0x0F, "{byte:#04x}");
+        assert_eq!(frame.data(), U7::new(byte).unwrap());
+        assert_eq!(
+            QuarterFrame::new(frame.piece(), frame.nibble()),
+            Some(frame)
+        );
+    }
+    let piece = tutti_midi1::system::QuarterFramePiece::new(1).unwrap();
+    assert_eq!(QuarterFrame::new(piece, U7::new(16).unwrap()), None);
 }

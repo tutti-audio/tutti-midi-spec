@@ -2,14 +2,76 @@
 
 use tutti_units::{Beat, Real};
 
+use tutti_units::Unit;
+
 use crate::{U7, U14};
+
+/// Which of the eight pieces of a MIDI Time Code cycle a Quarter Frame carries: `0` to `7`, the
+/// three bits above its nibble (MIDI 1.0 Detailed Specification, MIDI Time Code).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 3))]
+pub struct QuarterFramePiece(u8);
+
+/// One MIDI Time Code Quarter Frame (System Common `F1`, data byte `0nnn dddd`): the piece of
+/// the cycle it is and the nibble of the time code it carries. Eight of them in a cycle state
+/// one position.
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_midi1::system::QuarterFrame;
+///
+/// let frame = QuarterFrame::from_data(U7::new(0x35).unwrap());
+/// assert_eq!(frame.piece().get(), 3);
+/// assert_eq!(frame.nibble().get(), 5);
+/// assert_eq!(frame.data().get(), 0x35);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct QuarterFrame(U7);
+
+impl QuarterFrame {
+    /// The Quarter Frame a data byte `0nnn dddd` carries: every seven-bit value is one.
+    #[must_use]
+    pub const fn from_data(data: U7) -> Self {
+        Self(data)
+    }
+
+    /// The Quarter Frame of `piece` carrying `nibble`; `None` for a nibble above 15.
+    #[must_use]
+    pub const fn new(piece: QuarterFramePiece, nibble: U7) -> Option<Self> {
+        if nibble.get() > 0x0F {
+            return None;
+        }
+        Some(Self(U7::masked(piece.get() << 4 | nibble.get())))
+    }
+
+    /// The data byte, `0nnn dddd`.
+    #[must_use]
+    pub const fn data(self) -> U7 {
+        self.0
+    }
+
+    /// Which piece of the cycle: `0` is the frames' low nibble, `7` the hours' high nibble over
+    /// the rate code.
+    #[must_use]
+    pub const fn piece(self) -> QuarterFramePiece {
+        QuarterFramePiece::masked(self.0.get() >> 4)
+    }
+
+    /// The four bits of time code it carries, `0` to `15`.
+    #[must_use]
+    pub const fn nibble(self) -> U7 {
+        U7::masked(self.0.get() & 0x0F)
+    }
+}
 
 /// System Common and System Real Time messages (M2-104 §7.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum System {
-    /// MIDI Time Code quarter frame: the byte `0nnndddd`.
-    TimeCode(U7),
+    /// MIDI Time Code Quarter Frame (System Common `F1`).
+    QuarterFrame(QuarterFrame),
     /// Song Position Pointer, in MIDI beats.
     SongPosition(U14),
     /// Song Select.

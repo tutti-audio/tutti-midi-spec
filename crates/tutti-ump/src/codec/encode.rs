@@ -87,7 +87,7 @@ fn utility(u: Utility) -> u32 {
 fn system(g: MidiGroup, s: System) -> u32 {
     let h = head(0x1, g);
     match s {
-        System::TimeCode(d) => h | (0xF1 << 16) | (u7(d) << 8),
+        System::QuarterFrame(frame) => h | (0xF1 << 16) | (u7(frame.data()) << 8),
         System::SongPosition(p) => h | (0xF2 << 16) | (u7(p.lsb()) << 8) | u7(p.msb()),
         System::SongSelect(d) => h | (0xF3 << 16) | (u7(d) << 8),
         System::TuneRequest => h | (0xF6 << 16),

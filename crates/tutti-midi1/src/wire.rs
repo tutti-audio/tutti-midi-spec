@@ -9,7 +9,7 @@ use core::slice;
 
 use crate::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
 use crate::sysex::Byte;
-use crate::system::System;
+use crate::system::{QuarterFrame, System};
 use crate::{Message, MidiChannel, U7, U14};
 
 /// The wire bytes of one MIDI 1.0 message: a status byte and up to two data
@@ -94,7 +94,7 @@ impl System {
     #[must_use]
     pub fn bytes(self) -> Bytes {
         match self {
-            Self::TimeCode(data) => Bytes::two(0xF1, data.get()),
+            Self::QuarterFrame(frame) => Bytes::two(0xF1, frame.data().get()),
             Self::SongPosition(p) => Bytes::three(0xF2, p.lsb().get(), p.msb().get()),
             Self::SongSelect(song) => Bytes::two(0xF3, song.get()),
             Self::TuneRequest => Bytes::one(0xF6),
@@ -353,7 +353,7 @@ fn short(status: u8, d1: u8, d2: u8) -> Option<Message> {
     let u14 = || Some(U14::from_halves(u7(d2)?, u7(d1)?));
     if status >= 0xF0 {
         let system = match status {
-            0xF1 => System::TimeCode(u7(d1)?),
+            0xF1 => System::QuarterFrame(QuarterFrame::from_data(u7(d1)?)),
             0xF2 => System::SongPosition(u14()?),
             _ => System::SongSelect(u7(d1)?),
         };

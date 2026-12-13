@@ -9,7 +9,7 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::byte_stream::{Reader, parse_exact};
 use tutti_ump::sysex7;
 
-use tutti_midi1::system::System;
+use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
 use tutti_ump::{Address, Form, Message, MidiGroup};
@@ -192,7 +192,7 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
 
 fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
     let system = match rng.below(3) {
-        0 => System::TimeCode(u7(rng)),
+        0 => System::QuarterFrame(QuarterFrame::from_data(u7(rng))),
         1 => System::SongPosition(U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap()),
         _ => System::SongSelect(u7(rng)),
     };

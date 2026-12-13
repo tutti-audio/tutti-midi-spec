@@ -25,7 +25,7 @@ use tutti_ump::{
     stream::FunctionBlockInfo, stream::Stream, stream::UmpVersion,
 };
 
-use tutti_midi1::system::System;
+use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
@@ -113,7 +113,9 @@ fn system() {
     // MTC: status F1, 0nnndddd = 0101_1010.
     pin(
         [0x15F1_5A00, 0, 0, 0],
-        sys(System::TimeCode(U7::new(0x5A).unwrap())),
+        sys(System::QuarterFrame(QuarterFrame::from_data(
+            U7::new(0x5A).unwrap(),
+        ))),
     );
     // Song Position: LSB 0x45 then MSB 0x46, so (0x46 << 7) | 0x45 = 0x2345.
     pin(
