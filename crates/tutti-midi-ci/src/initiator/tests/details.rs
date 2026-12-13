@@ -1,4 +1,6 @@
 use super::*;
+use crate::Action;
+use crate::profile_configuration;
 use tutti_midi1::U28;
 
 #[test]
@@ -9,12 +11,16 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         .map(|((), v)| v)
         .unwrap();
     let [
-        ProfileAction::Send(CiMessage::ProfileDetailsInquiry {
-            header,
-            destination,
-            profile: p,
-            target: t,
-        }),
+        Action::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileDetailsInquiry(
+                profile_configuration::ProfileDetailsInquiry {
+                    header,
+                    destination,
+                    profile: p,
+                    target: t,
+                },
+            ),
+        )),
     ] = &actions[..]
     else {
         panic!("a Details Inquiry, got {actions:?}");
@@ -30,13 +36,17 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     }
     .to_data();
     let answer = |address, p, target, destination| {
-        Decoded::Message(CiMessage::ProfileDetailsReply {
-            header: from_peer(address),
-            destination: Muid::new(destination).unwrap(),
-            profile: p,
-            target,
-            data: data.clone(),
-        })
+        Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileDetailsReply(
+                profile_configuration::ProfileDetailsReply {
+                    header: from_peer(address),
+                    destination: Muid::new(destination).unwrap(),
+                    profile: p,
+                    target,
+                    data: data.clone(),
+                },
+            ),
+        ))
     };
     // Another target, Profile, address or destination is not the answer.
     for wrong in [
@@ -56,14 +66,14 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         collected(|out| i.on_message(&answer(channel(2), profile(1), target, OURS), now, out));
     assert_eq!(
         actions,
-        [ProfileAction::Resolved {
+        [Action::Event(ProfileEvent::Resolved {
             request: ProfileRequest::Details {
                 address: channel(2),
                 profile: profile(1),
                 target
             },
-            outcome: ProfileOutcome::Details(data),
-        }]
+            result: Ok(ProfileOutcome::Details(data)),
+        })]
     );
     assert_eq!(i.deadline(), None);
 }
@@ -89,17 +99,17 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
     });
     assert!(matches!(
         &actions[..],
-        [ProfileAction::Resolved { outcome: ProfileOutcome::Refused(n), .. }] if n.status == NakStatus::ProfileNotSupported
+        [Action::Event(ProfileEvent::Resolved { result: Err(InquiryError::Refused(n)), .. })] if n.status == NakStatus::ProfileNotSupported
     ));
     collected(|out| i.details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     assert!(matches!(
         &collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out))[..],
-        [ProfileAction::Resolved {
-            outcome: ProfileOutcome::TimedOut,
+        [Action::Event(ProfileEvent::Resolved {
+            result: Err(InquiryError::TimedOut),
             request: ProfileRequest::Details { .. }
-        }]
+        })]
     ));
 }
 
@@ -111,22 +121,24 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
         Destination::Broadcast,
         Destination::Muid(Muid::new(OURS).unwrap()),
     ] {
-        let message = Decoded::Message(CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(
-                header_from(PEER, channel(9)),
-                destination,
-                profile(1),
-                data.clone(),
-            )
-            .unwrap(),
+        let message = Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    header_from(PEER, channel(9)),
+                    destination,
+                    profile(1),
+                    data.clone(),
+                )
+                .unwrap(),
+            ),
         ));
         assert_eq!(
             collected(|out| i.on_message(&message, Instant::now(), out)),
-            [ProfileAction::SpecificData {
+            [Action::Event(ProfileEvent::SpecificData {
                 address: channel(9),
                 profile: profile(1),
                 data: data.clone()
-            }]
+            })]
         );
     }
 }
@@ -135,14 +147,16 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
 fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
     let (mut i, _, _) = start();
     for (source, destination) in [(PEER, OTHER), (OTHER, OURS)] {
-        let message = Decoded::Message(CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(
-                header_from(source, channel(0)),
-                Destination::Muid(Muid::new(destination).unwrap()),
-                profile(1),
-                SevenBitData::<U28>::default(),
-            )
-            .unwrap(),
+        let message = Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    header_from(source, channel(0)),
+                    Destination::Muid(Muid::new(destination).unwrap()),
+                    profile(1),
+                    SevenBitData::<U28>::default(),
+                )
+                .unwrap(),
+            ),
         ));
         assert!(collected(|out| i.on_message(&message, Instant::now(), out)).is_empty());
     }
@@ -155,7 +169,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
     let mut sent: Vec<CiMessage> = first
         .into_iter()
         .map(|a| match a {
-            ProfileAction::Send(m) => m,
+            Action::Send(m) => m,
             other => panic!("{other:?}"),
         })
         .collect();
@@ -189,7 +203,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
         .unwrap(),
     ] {
         sent.extend(actions.into_iter().filter_map(|a| match a {
-            ProfileAction::Send(m) => Some(m),
+            Action::Send(m) => Some(m),
             _ => None,
         }));
     }

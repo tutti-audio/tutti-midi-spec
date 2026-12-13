@@ -1,5 +1,6 @@
 //! What decoding a payload gives: a message, or an Unread the NAK can be addressed from.
 
+use crate::management;
 use crate::{
     CI_VERSION, CiDeviceId, CiHeader, CiMessage, Destination, Muid, NakStatus, ProfileId,
     SUB_ID2_ACK, SUB_ID2_NAK, StatusDetails, StatusMessage,
@@ -111,15 +112,17 @@ impl Unread {
         if matches!(self.sub_id2, SUB_ID2_ACK | SUB_ID2_NAK) {
             return None;
         }
-        Some(CiMessage::Nak {
-            header: CiHeader {
-                device_id: CiDeviceId::new(self.device_id).unwrap_or(CiDeviceId::FunctionBlock),
-                ci_version: CI_VERSION,
-                source: own,
+        Some(CiMessage::Management(management::Message::Nak(
+            management::Nak {
+                header: CiHeader {
+                    device_id: CiDeviceId::new(self.device_id).unwrap_or(CiDeviceId::FunctionBlock),
+                    ci_version: CI_VERSION,
+                    source: own,
+                },
+                destination: self.source?,
+                nak: StatusMessage::new(self.sub_id2, self.reason.nak_status()),
             },
-            destination: self.source?,
-            nak: StatusMessage::new(self.sub_id2, self.reason.nak_status()),
-        })
+        )))
     }
 }
 
@@ -134,12 +137,12 @@ pub(crate) fn nak_message(
     profile: Option<ProfileId>,
 ) -> CiMessage {
     let nak = StatusMessage::new(original, status);
-    CiMessage::Nak {
+    CiMessage::Management(management::Message::Nak(management::Nak {
         header: from,
         destination,
         nak: match profile {
             Some(profile) => nak.details(StatusDetails::profile(profile)),
             None => nak,
         },
-    }
+    }))
 }

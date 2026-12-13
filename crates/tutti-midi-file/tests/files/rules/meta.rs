@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf;
 
 // ---- Sequence Number --------------------------------------------------------
 
@@ -19,7 +20,7 @@ fn a_sequence_number_is_two_bytes_most_significant_first() {
 /// Spec: smf/sequence-number#1, smf/meta-events#10
 #[test]
 fn a_sequence_number_and_a_track_name_are_written_first_at_time_0() {
-    let track = LeadTrack::new(played().named("n")).numbered(9);
+    let track = FirstTrack::new(played().named("n")).numbered(9);
     assert_eq!(
         body(&lead(track)),
         [
@@ -37,10 +38,11 @@ fn a_sequence_number_and_a_track_name_are_written_first_at_time_0() {
 /// Spec: smf/sequence-number#2, smf/sequence-number#3
 #[test]
 fn a_format_2_pattern_is_its_number_or_its_place() {
-    let file = StandardMidiFile::new(
+    let file = Smf::new(
         DIVISION,
-        Layout::Format2 {
+        Format::Format2 {
             copyright: None,
+            undefined: None,
             patterns: vec![
                 Pattern::new(played()).numbered(7),
                 Pattern::new(played()),
@@ -49,7 +51,7 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
         },
     )
     .unwrap();
-    let numbers = |f: &StandardMidiFile| {
+    let numbers = |f: &Smf| {
         sequences(f)
             .into_iter()
             .map(|s| s.number())
@@ -66,10 +68,10 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
 /// Spec: smf/sequence-number#4
 #[test]
 fn a_format_1_file_has_one_sequence_number_in_its_first_track() {
-    let written = StandardMidiFile::new(
+    let written = Smf::new(
         DIVISION,
-        Layout::Format1 {
-            lead: LeadTrack::new(played()).numbered(5),
+        Format::Format1 {
+            first: FirstTrack::new(played()).numbered(5),
             tracks: vec![played()],
         },
     )
@@ -166,7 +168,7 @@ fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
     let names: Vec<_> = back.tracks()[0]
         .events_with_channel()
         .filter_map(|(_, e, c)| match e {
-            SmfEvent::Meta(Meta::Text { bytes, .. }) => Some((c?.get(), bytes.to_vec())),
+            Event::Meta(Meta::Text(smf::Text { bytes, .. })) => Some((c?.get(), bytes.to_vec())),
             _ => None,
         })
         .collect();
@@ -250,7 +252,7 @@ fn an_smpte_offset_out_of_range_is_kept_as_read() {
 fn an_smpte_offset_is_at_the_start_of_the_track() {
     let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let wire = [1 << 5 | 1, 0, 0, 0, 0];
-    let written = lead(LeadTrack::new(played()).smpte_start(at).copyright("(C)"));
+    let written = lead(FirstTrack::new(played()).smpte_start(at).copyright("(C)"));
     assert_eq!(
         body(&written),
         [
@@ -285,10 +287,10 @@ fn an_smpte_offset_is_at_the_start_of_the_track() {
 #[test]
 fn a_format_1_smpte_offset_is_the_first_tracks() {
     let at = offset(1, 2, 3, 4, SmpteFrameRate::Fps25, 5);
-    let written = StandardMidiFile::new(
+    let written = Smf::new(
         DIVISION,
-        Layout::Format1 {
-            lead: LeadTrack::new(played()).smpte_start(at),
+        Format::Format1 {
+            first: FirstTrack::new(played()).smpte_start(at),
             tracks: vec![played()],
         },
     )
@@ -338,17 +340,17 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(Meta::SequencerSpecific {
+        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
             manufacturer: ManufacturerId::of([0x7D, 0, 0]),
             data: Box::new([1, 2])
-        })
+        }))
     );
     assert_eq!(
         events[1].1,
-        ev(Meta::SequencerSpecific {
+        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
             manufacturer: ManufacturerId::of([0, 0x00, 0x41]),
             data: Box::new([9, 8])
-        })
+        }))
     );
     let want: Vec<u8> = [
         &[0, 0xFF, 0x7F, 3][..],
@@ -373,7 +375,8 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
 /// Spec: smf/text-event#5
 #[test]
 fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
-    let Meta::Text { bytes: utf8, .. } = Meta::text(TextKind::Lyric, "caf\u{e9}!") else {
+    let Meta::Text(smf::Text { bytes: utf8, .. }) = Meta::text(TextKind::Lyric, "caf\u{e9}!")
+    else {
         unreachable!()
     };
     assert_eq!(Meta::ascii_text(&utf8), "caf!");
@@ -389,7 +392,7 @@ fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
 fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
     let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let file = lead(
-        LeadTrack::new(Track::new().named("N"))
+        FirstTrack::new(Track::new().named("N"))
             .smpte_start(at)
             .numbered(1)
             .copyright("C"),
@@ -440,7 +443,7 @@ fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
 /// Spec: smf/copyright-notice#3, smf/copyright-notice#4, smf/meta-events#9
 #[test]
 fn all_copyright_notices_are_one_event_first_in_the_first_track() {
-    let t = LeadTrack::new(played())
+    let t = FirstTrack::new(played())
         .copyright("(C) A")
         .copyright("(C) B");
     let file = lead(t);
@@ -453,17 +456,18 @@ fn all_copyright_notices_are_one_event_first_in_the_first_track() {
     );
     assert_eq!(body(&file)[14..19], [b'B', 0x00, 0x90, 60, 100]);
     let layouts = [
-        Layout::Format1 {
-            lead: LeadTrack::new(played()).copyright("(C)"),
+        Format::Format1 {
+            first: FirstTrack::new(played()).copyright("(C)"),
             tracks: vec![played()],
         },
-        Layout::Format2 {
-            copyright: Some("(C)".into()),
+        Format::Format2 {
+            copyright: Some(Box::from(&b"(C)"[..])),
+            undefined: None,
             patterns: vec![Pattern::new(played()), Pattern::new(played())],
         },
     ];
     for layout in layouts {
-        let file = StandardMidiFile::new(DIVISION, layout).unwrap();
+        let file = Smf::new(DIVISION, layout).unwrap();
         assert_eq!(body(&file)[..7], [0, 0xFF, 0x02, 0x03, b'(', b'C', b')']);
         let back = read_bytes(encoded(&file)).unwrap();
         assert_eq!(back.copyright(), Some(&b"(C)"[..]));
@@ -495,11 +499,11 @@ fn a_cloned_read_track_carries_no_opening_metas() {
         .enumerate()
         .map(|(i, _)| unspecified(&read_file, i).into_iter().collect())
         .collect();
-    let lead = LeadTrack::new(cloned.remove(0));
-    let file = StandardMidiFile::new(
+    let lead = FirstTrack::new(cloned.remove(0));
+    let file = Smf::new(
         DIVISION,
-        Layout::Format1 {
-            lead,
+        Format::Format1 {
+            first: lead,
             tracks: cloned,
         },
     )
@@ -529,10 +533,11 @@ fn a_format_2_pattern_writes_its_own_smpte_offset() {
         offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0),
         offset(2, 0, 0, 0, SmpteFrameRate::Fps25, 0),
     );
-    let file = StandardMidiFile::new(
+    let file = Smf::new(
         DIVISION,
-        Layout::Format2 {
+        Format::Format2 {
             copyright: None,
+            undefined: None,
             patterns: vec![
                 Pattern::new(played()).smpte_start(a),
                 Pattern::new(played()),

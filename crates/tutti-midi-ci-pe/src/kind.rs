@@ -3,8 +3,8 @@
 
 use std::fmt;
 
-use tutti_midi_ci::ResourceName;
-use tutti_midi_ci::UnlistedTextError;
+use crate::header::ResourceName;
+use crate::header::UnlistedTextError;
 use tutti_midi_derive::TextEnum;
 
 /// What a ResourceList entry declares for a Resource when it names nothing
@@ -224,12 +224,6 @@ impl StandardResource {
 /// Whether a Resource name is a List Resource's: it ends `List` (M2-103 §8.6).
 fn names_a_list(name: &str) -> bool {
     name.ends_with("List")
-}
-
-impl fmt::Display for StandardResource {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
 }
 
 /// The name of a Resource no AMEI/MMA specification this crate models defines

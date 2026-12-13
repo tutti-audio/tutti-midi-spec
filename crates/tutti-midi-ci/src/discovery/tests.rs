@@ -1,6 +1,7 @@
 use super::super::testing::{DST, SRC, decoded};
 use super::super::*;
 use super::*;
+use crate::management;
 use tutti_midi_testing::payload;
 use tutti_midi1::identity::SoftwareRevision;
 use tutti_midi1::sysex::ManufacturerId;
@@ -46,11 +47,11 @@ fn sample_reply() -> ReplyData {
 
 #[test]
 fn discovery_round_trips() {
-    let msg = CiMessage::Discovery {
+    let msg = CiMessage::Management(management::Message::Discovery(management::Discovery {
         device_id: CiDeviceId::FunctionBlock,
         source: Muid::new(SRC).unwrap(),
         data: sample_discovery(),
-    };
+    }));
     let bytes = msg.encode();
     assert_eq!(bytes[3], SUB_ID2_DISCOVERY.get());
     assert_eq!(bytes.len(), 13 + 17);
@@ -62,7 +63,7 @@ fn discovery_round_trips() {
 /// Spec: m2-101/d#1
 #[test]
 fn discovery_carries_the_special_manufacturer_id_7c() {
-    let msg = CiMessage::Discovery {
+    let msg = CiMessage::Management(management::Message::Discovery(management::Discovery {
         device_id: CiDeviceId::FunctionBlock,
         source: Muid::new(SRC).unwrap(),
         data: DiscoveryData {
@@ -75,7 +76,7 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
             },
             ..sample_discovery()
         },
-    };
+    }));
     let bytes = msg.encode();
     // The Manufacturer's three id bytes follow the preamble (13 bytes).
     assert_eq!(bytes[13..16], [0x7C, 0x00, 0x00]);
@@ -174,20 +175,24 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
 /// Spec: m2-101/5.3#6, m2-101/5.4#7
 #[test]
 fn a_version_1_discovery_reply_message_is_read() {
-    let mut bytes = CiMessage::DiscoveryReply {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(SRC).unwrap(),
-        destination: Muid::new(DST).unwrap(),
-        data: sample_reply(),
-    }
+    let mut bytes = CiMessage::Management(management::Message::DiscoveryReply(
+        management::DiscoveryReply {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(SRC).unwrap(),
+            destination: Muid::new(DST).unwrap(),
+            data: sample_reply(),
+        },
+    ))
     .encode()
     .to_vec();
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
     match decoded(payload(&bytes)) {
-        CiMessage::DiscoveryReply {
-            destination, data, ..
-        } => {
+        CiMessage::Management(management::Message::DiscoveryReply(
+            management::DiscoveryReply {
+                destination, data, ..
+            },
+        )) => {
             assert_eq!(destination, Muid::new(DST).unwrap());
             assert_eq!(data.version_2, None);
             assert_eq!(data.body, sample_body());
@@ -210,12 +215,14 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     // The Version 2 trailer of a Reply is its path id and Function Block, both.
     assert!(is_malformed(&body[..17], true));
     assert!(!is_malformed(&body[..17], false));
-    let mut bytes = CiMessage::DiscoveryReply {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(SRC).unwrap(),
-        destination: Muid::new(DST).unwrap(),
-        data: sample_reply(),
-    }
+    let mut bytes = CiMessage::Management(management::Message::DiscoveryReply(
+        management::DiscoveryReply {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(SRC).unwrap(),
+            destination: Muid::new(DST).unwrap(),
+            data: sample_reply(),
+        },
+    ))
     .encode()
     .to_vec();
     bytes.truncate(13 + 15);
@@ -230,18 +237,22 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 
 #[test]
 fn a_discovery_reply_round_trips() {
-    let msg = CiMessage::DiscoveryReply {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(SRC).unwrap(),
-        destination: Muid::new(DST).unwrap(),
-        data: sample_reply(),
-    };
+    let msg = CiMessage::Management(management::Message::DiscoveryReply(
+        management::DiscoveryReply {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(SRC).unwrap(),
+            destination: Muid::new(DST).unwrap(),
+            data: sample_reply(),
+        },
+    ));
     let bytes = msg.encode();
     assert_eq!(bytes[3], SUB_ID2_DISCOVERY_REPLY.get());
     match decoded(payload(&bytes)) {
-        CiMessage::DiscoveryReply {
-            destination, data, ..
-        } => {
+        CiMessage::Management(management::Message::DiscoveryReply(
+            management::DiscoveryReply {
+                destination, data, ..
+            },
+        )) => {
             assert_eq!(destination, Muid::new(DST).unwrap());
             assert_eq!(data, sample_reply());
         }
@@ -389,11 +400,11 @@ fn a_written_discovery_names_the_version_its_body_has() {
         ..sample_discovery()
     };
     for (data, version, len) in [(sample_discovery(), 2, 17), (version_1, 1, 16)] {
-        let bytes = CiMessage::Discovery {
+        let bytes = CiMessage::Management(management::Message::Discovery(management::Discovery {
             device_id: CiDeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             data,
-        }
+        }))
         .encode();
         assert_eq!((bytes[4], bytes.len()), (version, 13 + len), "{data:?}");
     }
@@ -402,12 +413,14 @@ fn a_written_discovery_names_the_version_its_body_has() {
         ..sample_reply()
     };
     for (data, version, len) in [(sample_reply(), 2, 18), (version_1, 1, 16)] {
-        let bytes = CiMessage::DiscoveryReply {
-            device_id: CiDeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
-            destination: Muid::new(DST).unwrap(),
-            data,
-        }
+        let bytes = CiMessage::Management(management::Message::DiscoveryReply(
+            management::DiscoveryReply {
+                device_id: CiDeviceId::FunctionBlock,
+                source: Muid::new(SRC).unwrap(),
+                destination: Muid::new(DST).unwrap(),
+                data,
+            },
+        ))
         .encode();
         assert_eq!((bytes[4], bytes.len()), (version, 13 + len), "{data:?}");
     }

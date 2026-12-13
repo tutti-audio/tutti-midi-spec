@@ -1,9 +1,9 @@
 //! Tests of the resource device_info.
 
+use crate::encoding::PeEncoding;
+use crate::header::MediaType;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::MediaType;
-use tutti_midi_ci::PeEncoding;
 
 // M2-103 §14.1 Table 82: ResourceList entries, the `encodings` of one spelled
 // MCoded7, and defaults filled in where an entry names nothing (§14.3).

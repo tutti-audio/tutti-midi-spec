@@ -1,24 +1,25 @@
 use super::*;
+use tutti_midi_file::smf;
 use tutti_ump::flex;
 
-fn tempo_event(micros: u32) -> SmfEvent {
-    meta(Meta::Tempo {
+fn tempo_event(micros: u32) -> Event {
+    meta(Meta::SetTempo(smf::SetTempo {
         micros_per_quarter: MicrosPerQuarter::new(micros).unwrap(),
         extra: Box::default(),
-    })
+    }))
 }
 
-fn signature_meta(numerator: u8, power: u8) -> SmfEvent {
-    meta(Meta::TimeSignature {
+fn signature_meta(numerator: u8, power: u8) -> Event {
+    meta(Meta::TimeSignature(smf::TimeSignature {
         numerator,
         denominator_power: power,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    })
+    }))
 }
 
-fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
+fn at_ticks(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<u64> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
@@ -55,7 +56,7 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
         (60, tempo_event(200_000)),
         (70, note(0, 60)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert_eq!(at_ticks(&done.clip, is_tempo), [0, 20, 40, 60]);
     let moves: Vec<_> = done
         .moved
@@ -71,11 +72,11 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
 #[test]
 fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
     let smf = crate::common::format0(
-        SmfDivision::per_quarter(100),
+        smf::Division::per_quarter(100),
         track(vec![(30, tempo_event(400_000)), (60, note(0, 60))]),
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     assert_eq!(at_ticks(&clip, is_tempo), [0, 25]);
 }
 
@@ -86,13 +87,13 @@ fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
 #[test]
 fn a_tempo_does_not_move_past_the_end_of_the_clip() {
     let smf = crate::common::format0(
-        SmfDivision::per_quarter(96),
+        smf::Division::per_quarter(96),
         Track::new()
             .push(Tick::new(90), tempo_event(400_000))
             .unwrap(),
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     assert_eq!(at_ticks(&clip, is_tempo), [0, 88]);
 }
 
@@ -110,7 +111,7 @@ fn a_time_signature_off_a_bar_line_moves_to_the_nearest_bar_boundary() {
         (4160, signature_meta(2, 2)),
         (4400, note(0, 60)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert_eq!(at_ticks(&done.clip, is_signature), [0, 1440, 4320]);
     let moves: Vec<_> = done
         .moved
@@ -126,7 +127,7 @@ fn a_time_signature_off_a_bar_line_moves_to_the_nearest_bar_boundary() {
 #[test]
 fn bars_before_the_first_time_signature_are_four_four() {
     let smf = format0(vec![(1000, signature_meta(3, 2)), (2000, note(0, 60))]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     // The default 4/4 at tick 0 leads, then the file's own at the next bar.
     assert_eq!(at_ticks(&done.clip, is_signature), [0, 1920]);
 }
@@ -140,16 +141,16 @@ fn events_on_their_grids_are_not_moved() {
         (1920, signature_meta(3, 2)),
         (1920 + 1440, tempo_event(300_000)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert!(done.moved.is_empty());
     assert_eq!(at_ticks(&done.clip, is_tempo), [0, 960, 3360]);
 }
 
-fn smf_at(tpq: u16, events: Vec<(u64, SmfEvent)>) -> StandardMidiFile {
-    crate::common::format0(SmfDivision::per_quarter(tpq), track(events)).unwrap()
+fn smf_at(tpq: u16, events: Vec<(u64, Event)>) -> Smf {
+    crate::common::format0(smf::Division::per_quarter(tpq), track(events)).unwrap()
 }
 
-fn flex_events(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
+fn flex_events(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
@@ -173,7 +174,7 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
             (400, note(0, 60)),
         ],
     );
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     let [sig, metronome] = signature_events(2, 2, 8, 24);
     // The default 4/4 at tick 0, then the later signature at 384.
     let got = flex_events(&done.clip, |e| {
@@ -219,7 +220,7 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
         (28, tempo_event(300_000)),
         (60, note(0, 60)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
@@ -251,7 +252,7 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
         (480, tempo_event(0)),
         (960, note(0, 60)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
@@ -280,7 +281,7 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
 #[test]
 fn a_tempo_that_snaps_to_tick_zero_is_the_only_one_there() {
     let smf = format0(vec![(5, tempo_event(1_000_000)), (50, note(0, 60))]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let again = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(again, clip);
     assert_eq!(
@@ -297,7 +298,7 @@ fn a_tempo_that_snaps_to_tick_zero_is_the_only_one_there() {
 #[test]
 fn a_signature_that_snaps_to_tick_zero_is_the_only_one_there() {
     let smf = format0(vec![(5, signature_meta(3, 2)), (50, note(0, 60))]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let again = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(again, clip);
     let [sig, _] = signature_events(3, 2, 8, 24);
@@ -313,7 +314,7 @@ fn a_signature_that_snaps_to_tick_zero_is_the_only_one_there() {
 fn ticks_at_the_largest_gap_stay_on_their_grids() {
     let at = 0x0FFF_FFFF - 3;
     let smf = format0(vec![(at, tempo_event(400_000)), (at, signature_meta(3, 2))]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let tempo = flex_events(&clip, is_tempo).pop().unwrap().0;
     let signature = flex_events(&clip, is_signature).pop().unwrap().0;
     // 480 per quarter: tempo grid every 20 ticks, and bar lines of the
@@ -340,7 +341,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
             (400, note(0, 60)),
         ],
     );
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     let ticks = at_ticks(&done.clip, is_signature);
     assert_eq!(ticks, [0, 288]);
     let [three_four, _] = signature_events(3, 2, 8, 24);
@@ -365,7 +366,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
 /// The Lyric Data texts of a clip, one string a message: M2-104 section
 /// 7.5.10 puts a syllable in one message, so the short ones here are one
 /// Complete packet each.
-fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
+fn lyrics_of(file: &Clip) -> Vec<(u64, String)> {
     events_of(file)
         .iter()
         .filter_map(|(tick, e)| match message(e) {
@@ -394,7 +395,7 @@ fn lyrics_of_smf(lyrics: &[&str]) -> Vec<(u64, String)> {
         .zip(0u64..)
         .map(|(l, i)| (i * 10, text(TextKind::Lyric, l)))
         .collect();
-    lyrics_of(&shared(&format0(events)).to_clip().unwrap().clip)
+    lyrics_of(&format0(events).to_clip().unwrap().clip)
 }
 
 fn lyric_texts(lyrics: &[&str]) -> Vec<String> {
@@ -423,7 +424,7 @@ fn a_karaoke_hyphen_ends_no_syllable_in_the_clip() {
 #[test]
 fn a_lyric_that_cannot_be_a_message_is_reported() {
     let smf = format0_lead(
-        LeadTrack::new(track(vec![
+        FirstTrack::new(track(vec![
             (1, text(TextKind::Lyric, "-")),
             (2, text(TextKind::Lyric, "--")),
             (3, text(TextKind::Lyric, &"x".repeat(383))),
@@ -431,7 +432,7 @@ fn a_lyric_that_cannot_be_a_message_is_reported() {
         ]))
         .copyright(&"x".repeat(385)),
     );
-    let reasons: Vec<DropReason> = shared(&smf)
+    let reasons: Vec<DropReason> = smf
         .to_clip()
         .unwrap()
         .dropped
@@ -492,7 +493,7 @@ fn a_lyric_whose_text_changes_is_listed_as_altered() {
         (30, text(TextKind::Lyric, "plain ")),
         (40, text(TextKind::Lyric, "-")),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     let altered: Vec<(u64, LyricChange)> = done
         .altered
         .iter()
@@ -532,7 +533,7 @@ fn a_lyric_of_only_a_break_with_no_syllable_before_is_reported() {
         (0, text(TextKind::Lyric, "/")),
         (5, text(TextKind::Lyric, "-")),
     ]);
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<DropReason> = converted.dropped.iter().map(|d| d.reason).collect();
     assert_eq!(
         reasons,
@@ -556,7 +557,7 @@ fn a_lyric_keeps_the_tick_of_its_event() {
         (481, text(TextKind::Lyric, "/world")),
     ]);
     assert_eq!(
-        lyrics_of(&shared(&smf).to_clip().unwrap().clip),
+        lyrics_of(&smf.to_clip().unwrap().clip),
         [
             (7, "Hel".to_owned()),
             (130, "lo ".to_owned()),
@@ -581,7 +582,7 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
         (480, signature_meta(4, 2)),
         (480, note(0, 62)),
     ]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     assert!(done.moved.is_empty());
     assert_eq!(at_ticks(&done.clip, is_signature), [0, 480]);
     let [pickup, _] = signature_events(1, 2, 8, 24);
@@ -592,10 +593,7 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
         .collect();
     assert_eq!(signatures, [pickup, bar]);
     // The pickup is one beat: the second bar begins a quarter note in.
-    assert_eq!(
-        Tick::new(480).beats(done.clip.ticks_per_quarter()),
-        Beat::new(1.0)
-    );
+    assert_eq!(Tick::new(480).beats(done.clip.dctpq()), Beat::new(1.0));
 }
 
 /// Without a signature for the pickup, a 4/4 bar is counted from the start of
@@ -604,7 +602,7 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
 #[test]
 fn a_signature_that_does_not_declare_the_pickup_is_off_the_bar_line() {
     let smf = format0(vec![(480, signature_meta(3, 2)), (480, note(0, 60))]);
-    let done = shared(&smf).to_clip().unwrap();
+    let done = smf.to_clip().unwrap();
     let moves: Vec<_> = done
         .moved
         .iter()

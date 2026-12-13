@@ -5,9 +5,9 @@ use tutti_midi_derive::TextEnum;
 
 use crate::data::PeData;
 use crate::fields::{Fields, PeDataError, PeExtensions, PeText, integer, required_text, text};
+use crate::header::UnlistedTextError;
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
-use tutti_midi_ci::UnlistedTextError;
-use tutti_midi_ci::{PeJson, PeObject};
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
 /// limited to them.

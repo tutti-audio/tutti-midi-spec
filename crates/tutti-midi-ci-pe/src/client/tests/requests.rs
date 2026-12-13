@@ -1,14 +1,14 @@
 //! Tests of the client requests.
 
+use crate::header::PePage;
+use crate::header::PeReply;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::PeReply;
 use tutti_midi_ci::PeRequestId;
-use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -96,7 +96,7 @@ fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
     let refused = collected(|out| {
         script.init.get_state(
             &entry,
-            tutti_midi_ci::BodyLimit::new(100).unwrap(),
+            crate::encoding::BodyLimit::new(100).unwrap(),
             script.now,
             out,
         )

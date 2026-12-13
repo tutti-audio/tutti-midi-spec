@@ -1,10 +1,10 @@
-use std::sync::Arc;
+use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,
-    OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
-    ProfileLists, ProfileOffer, ProfileOfferEntry, ProfileState,
+    Action, CiDevice, CiDeviceId, CiEvent, CiMessage, Decoded, MaxSysexSize, Muid, OfferError,
+    ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList, ProfileLists,
+    ProfileOffer, ProfileOfferEntry, ProfileState,
 };
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
@@ -46,11 +46,13 @@ fn known() -> ProfileInitiator {
     );
     collected(|out| {
         i.on_message(
-            &Decoded::Message(CiMessage::ProfileReply {
-                header: header_from(PEER, CiDeviceId::FunctionBlock),
-                destination: Muid::new(OURS).unwrap(),
-                profiles: ProfileLists::default(),
-            }),
+            &Decoded::Message(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+                    header: header_from(PEER, CiDeviceId::FunctionBlock),
+                    destination: Muid::new(OURS).unwrap(),
+                    profiles: ProfileLists::default(),
+                }),
+            )),
             Instant::now(),
             out,
         )
@@ -59,30 +61,36 @@ fn known() -> ProfileInitiator {
 }
 
 fn reply(address: CiDeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> Decoded {
-    Decoded::Message(CiMessage::ProfileReply {
-        header: header_from(PEER, address),
-        destination: Muid::new(OURS).unwrap(),
-        profiles: ProfileLists::new(
-            ProfileList::try_from(enabled.to_vec()).unwrap(),
-            ProfileList::try_from(disabled.to_vec()).unwrap(),
-        ),
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+            header: header_from(PEER, address),
+            destination: Muid::new(OURS).unwrap(),
+            profiles: ProfileLists::new(
+                ProfileList::try_from(enabled.to_vec()).unwrap(),
+                ProfileList::try_from(disabled.to_vec()).unwrap(),
+            ),
+        }),
+    ))
 }
 
 fn enabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileEnabled {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        profile: p,
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            profile: p,
+        }),
+    ))
 }
 
 fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileDisabled {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        profile: p,
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileDisabled(profile_configuration::ProfileDisabled {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            profile: p,
+        }),
+    ))
 }
 
 /// M2-120 §3.4: the zones of the Profile enabled share no Channel; each is
@@ -214,13 +222,15 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         strict_mpe_zones(group.table()),
         Err(MpeTableError::NotOnChannel(CiDeviceId::Group))
     );
-    let uncounted = table_with(&[Decoded::Message(CiMessage::ProfileEnabled {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::Version1 {
-            address: channel(8),
-        },
-        profile: ProfileZone::PROFILE,
-    })]);
+    let uncounted = table_with(&[Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::Version1 {
+                address: channel(8),
+            },
+            profile: ProfileZone::PROFILE,
+        }),
+    ))]);
     assert_eq!(
         strict_mpe_zones(uncounted.table()),
         Err(MpeTableError::ChannelsUnknown(MidiChannel::new(8).unwrap()))
@@ -259,45 +269,47 @@ fn identity() -> DeviceIdentity {
 
 /// A device that asks the MPE rule and offers `offer`.
 fn device(offer: &ProfileOffer) -> (CiDevice<impl FnMut() -> u32>, Muid) {
-    let device = CiDevice::new(
-        identity(),
-        CiCategories::empty(),
-        MaxSysexSize::new(512).unwrap(),
-        || OURS,
-        Instant::now(),
-        &mut Vec::new(),
-    );
-    let mut device = device.profile_rule(Arc::new(MpeProfileRule));
+    let mut device = CiDevice::builder(identity(), MaxSysexSize::new(512).unwrap())
+        .profile_rule(MpeProfileRule)
+        .start(|| OURS, Instant::now(), &mut Vec::new());
     let _ = collected(|out| device.offer_profiles(offer, out));
     let own = device.muid();
     (device, own)
 }
 
 fn set_on(own: Muid, address: CiDeviceId, channels: u16, profile: ProfileId) -> Decoded {
-    Decoded::Message(CiMessage::SetProfileOn {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        destination: own,
-        profile,
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            destination: own,
+            profile,
+        }),
+    ))
 }
 
 /// What a Report says: its state, address, Profile and count.
-fn reports(actions: &[CiAction]) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
+fn reports(
+    actions: &[Action<CiEvent>],
+) -> Vec<(ProfileState, CiDeviceId, ProfileId, ProfileChannels)> {
     sent(actions)
         .into_iter()
         .filter_map(|message| match message {
-            CiMessage::ProfileEnabled {
-                format, profile, ..
-            } => Some((
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                profile_configuration::ProfileEnabled {
+                    format, profile, ..
+                },
+            )) => Some((
                 ProfileState::Enabled,
                 format.address(),
                 *profile,
                 format.channels()?,
             )),
-            CiMessage::ProfileDisabled {
-                format, profile, ..
-            } => Some((
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    format, profile, ..
+                },
+            )) => Some((
                 ProfileState::Disabled,
                 format.address(),
                 *profile,

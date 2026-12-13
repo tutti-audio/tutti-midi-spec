@@ -1,4 +1,6 @@
 use super::*;
+use crate::Action;
+use crate::management;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
 // the time left (M2-103 §12.2.1).
@@ -34,10 +36,10 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
         collected(|out| i.on_message(&enabled(CiDeviceId::Group, profile(1), 0), now, out));
     assert!(matches!(
         actions.last(),
-        Some(ProfileAction::Resolved {
-            outcome: ProfileOutcome::Reported { .. },
+        Some(Action::Event(ProfileEvent::Resolved {
+            result: Ok(ProfileOutcome::Reported { .. }),
             ..
-        })
+        }))
     ));
 }
 
@@ -68,24 +70,28 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
             100,
             profile(1).to_bytes(),
         ),
-        Decoded::Message(CiMessage::Ack {
-            header: header_from(OTHER, CiDeviceId::Group),
-            destination: Muid::new(OURS).unwrap(),
-            ack: StatusMessage::new(
-                U7::new(0x22).unwrap(),
-                AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
-            )
-            .details(StatusDetails::profile(profile(1))),
-        }),
-        Decoded::Message(CiMessage::Ack {
-            header: header_from(PEER, CiDeviceId::Group),
-            destination: Muid::new(OTHER).unwrap(),
-            ack: StatusMessage::new(
-                U7::new(0x22).unwrap(),
-                AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
-            )
-            .details(StatusDetails::profile(profile(1))),
-        }),
+        Decoded::Message(CiMessage::Management(management::Message::Ack(
+            management::Ack {
+                header: header_from(OTHER, CiDeviceId::Group),
+                destination: Muid::new(OURS).unwrap(),
+                ack: StatusMessage::new(
+                    U7::new(0x22).unwrap(),
+                    AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
+                )
+                .details(StatusDetails::profile(profile(1))),
+            },
+        ))),
+        Decoded::Message(CiMessage::Management(management::Message::Ack(
+            management::Ack {
+                header: header_from(PEER, CiDeviceId::Group),
+                destination: Muid::new(OTHER).unwrap(),
+                ack: StatusMessage::new(
+                    U7::new(0x22).unwrap(),
+                    AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
+                )
+                .details(StatusDetails::profile(profile(1))),
+            },
+        ))),
     ] {
         assert!(collected(|out| i.on_message(&ack, now, out)).is_empty());
         assert_eq!(i.deadline(), before);
@@ -138,12 +144,14 @@ fn a_success_ack_does_not_end_a_set() {
     collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let ack = Decoded::Message(CiMessage::Ack {
-        header: header_from(PEER, CiDeviceId::Group),
-        destination: Muid::new(OURS).unwrap(),
-        ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
-            .details(StatusDetails::profile(profile(1))),
-    });
+    let ack = Decoded::Message(CiMessage::Management(management::Message::Ack(
+        management::Ack {
+            header: header_from(PEER, CiDeviceId::Group),
+            destination: Muid::new(OURS).unwrap(),
+            ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
+                .details(StatusDetails::profile(profile(1))),
+        },
+    )));
     assert!(collected(|out| i.on_message(&ack, now, out)).is_empty());
     assert_eq!(i.deadline(), Some(now + PEER_REPLY_TIMEOUT));
 }
@@ -215,7 +223,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     // The set still completes at the final Reply, and a wait past the end is the timeout.
     let actions =
         collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    assert_eq!(actions, [ProfileAction::ProfilesKnown]);
+    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     let (mut i, _, now) = start();
     collected(|out| {
         i.on_message(
@@ -233,7 +241,9 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10), out)),
-        [ProfileAction::InquiryTimedOut]
+        [Action::Event(ProfileEvent::Inquiry(Err(
+            InquiryError::TimedOut
+        )))]
     );
 }
 
@@ -243,10 +253,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
 fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
     let now = Instant::now();
     let identity = tutti_midi_testing::device_identity_one_byte_manufacturer();
-    let mut device = CiDevice::new(
-        identity,
-        CiCategories::empty(),
-        MaxSysexSize::new(512).unwrap(),
+    let mut device = CiDevice::builder(identity, MaxSysexSize::new(512).unwrap()).start(
         || 0x0200_0002,
         now,
         &mut Vec::new(),
@@ -263,14 +270,14 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
         }
         let mut to_initiator = Vec::new();
         for action in to_device.drain(..) {
-            let ProfileAction::Send(message) = action else {
+            let Action::Send(message) = action else {
                 panic!("only sends, got {action:?}");
             };
             // Across the wire: encode, decode.
             for reply in collected(|out| {
                 device.on_message(&CiMessage::decode(payload(&message.encode())), now, out)
             }) {
-                if let CiAction::Send(reply) = reply {
+                if let Action::Send(reply) = reply {
                     to_initiator.push(reply);
                 }
             }
@@ -281,7 +288,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
             }));
         }
     }
-    assert_eq!(events, [ProfileAction::ProfilesKnown]);
+    assert_eq!(events, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     assert!(initiator.is_known());
     assert!(initiator.table().is_empty());
     assert_eq!(initiator.deadline(), None);

@@ -6,24 +6,27 @@ use std::time::{Duration, Instant};
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities,
-    PeInitiator, PeReassemblyLimits, PeSettings, ProfileInitiator, SimultaneousRequests,
-    StreamLimit,
+    CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities, ProfileInitiator,
+    SimultaneousRequests,
 };
-use tutti_midi_ci_pe::{ResourceResponder, ResourceStore, ResponderSettings};
-use tutti_midi_testing::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};
 
-const ROUNDS: usize = 4000;
+use tutti_midi_ci_pe::encoding::{BodyLimit, PeEncoding};
+use tutti_midi_ci_pe::header::PeJson;
+
+use tutti_midi_ci_pe::chunk::{BufferLimit, PeReassemblyLimits, StreamLimit};
+
+use proptest::prelude::*;
+use tutti_midi_ci_pe::{PeInitiator, PeSettings};
+use tutti_midi_ci_pe::{ResourceResponder, ResourceStore, ResponderSettings};
+use tutti_midi_testing::{ci_payload, device_identity_one_byte_manufacturer, fixed_seed, payload};
+
+const CASES: u32 = 40;
+const STEPS: usize = 100;
 const OWN: u32 = 0x0100_0001;
 const PEER: u32 = 0x0100_0002;
 
 fn muid(raw: u32) -> [u8; 4] {
     Muid::new(raw).unwrap().to_le7()
-}
-
-/// A payload from the peer to the machine.
-fn drawn(rng: &mut Rng) -> Vec<u8> {
-    ci_payload(rng, muid(PEER), muid(OWN))
 }
 
 fn reassembly() -> PeReassemblyLimits {
@@ -33,17 +36,14 @@ fn reassembly() -> PeReassemblyLimits {
     }
 }
 
-#[test]
-fn the_state_machines_never_panic_on_any_message() {
+fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let t0 = Instant::now();
-    let mut device = CiDevice::new(
+    let mut device = CiDevice::builder(
         device_identity_one_byte_manufacturer(),
-        CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE,
         MaxSysexSize::new(512).unwrap(),
-        || 0x0200_0001,
-        t0,
-        &mut Vec::new(),
-    );
+    )
+    .categories(CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE)
+    .start(|| 0x0200_0001, t0, &mut Vec::new());
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();
     let mut profiles = ProfileInitiator::new(own, peer, t0, &mut Vec::new());
@@ -63,20 +63,57 @@ fn the_state_machines_never_panic_on_any_message() {
         },
     );
     let mut store = ResourceStore::new();
-    let mut rng = Rng::new(0xC1);
     let mut now = t0;
-    for _ in 0..ROUNDS {
-        now += Duration::from_millis(rng.below(400));
-        let decoded = CiMessage::decode(payload(&drawn(&mut rng)));
+    for (advance, bytes, timeout) in steps {
+        now += Duration::from_millis(*advance);
+        let decoded = CiMessage::decode(payload(bytes));
         let _ = collected(|out| device.on_message(&decoded, now, out));
         let _ = collected(|out| profiles.on_message(&decoded, now, out));
         let _ = collected(|out| exchange.on_message(&decoded, now, out));
         let _ = collected(|out| responder.on_message(&mut store, &decoded, now, out));
-        if rng.below(4) == 0 {
+        if *timeout {
             let _ = collected(|out| device.on_timeout(now, out));
             let _ = collected(|out| profiles.on_timeout(now, out));
             let _ = collected(|out| exchange.on_timeout(now, out));
             let _ = collected(|out| responder.on_timeout(&mut store, now, out));
         }
     }
+}
+
+proptest! {
+    #![proptest_config(fixed_seed(0xC1, CASES))]
+
+    #[test]
+    fn the_state_machines_never_panic_on_any_message(
+        steps in prop::collection::vec(
+            (0u64..400, ci_payload(muid(PEER), muid(OWN)), prop::bool::weighted(0.25)),
+            STEPS,
+        ),
+    ) {
+        run_machines(&steps);
+    }
+}
+
+proptest! {
+    #![proptest_config(fixed_seed(0x00_0E, 4000))]
+
+    #[test]
+    fn the_property_exchange_parsers_never_panic_on_any_bytes(
+        bytes in prop::collection::vec(any::<u8>(), 0..96),
+    ) {
+        let _ = PeJson::try_from(bytes.as_slice());
+        for encoding in [PeEncoding::Ascii, PeEncoding::Mcoded7, PeEncoding::ZlibMcoded7] {
+            let _ = tutti_midi_ci_pe::encoding::decode_body(
+                encoding,
+                &bytes,
+                BodyLimit::new(1 << 12).unwrap(),
+            );
+        }
+    }
+}
+
+#[test]
+fn deep_json_nesting_is_refused_not_recursed_into_without_bound() {
+    let deep = vec![b'['; 100_000];
+    assert!(PeJson::try_from(deep.as_slice()).is_err());
 }

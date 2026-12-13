@@ -1,7 +1,9 @@
 //! Each way Property Data and an entry are refused names its own fault: the variant of
 //! the error a caller matches, not only that the data failed.
 
-use tutti_midi_ci::{MediaType, PeEncoding, PeJson, PropertyName};
+use tutti_midi_ci_pe::header::{MediaType, PeJson, PropertyName};
+
+use tutti_midi_ci_pe::encoding::PeEncoding;
 use tutti_midi_ci_pe::{
     CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError, PeData,
     PeDataError, PeDataValueError, PeExtensions, PeResource, RequestRefusedError, ResourceEntry,

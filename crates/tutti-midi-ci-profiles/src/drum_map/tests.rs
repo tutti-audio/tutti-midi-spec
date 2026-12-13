@@ -1,3 +1,4 @@
+use tutti_midi_ci::profile_configuration;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
@@ -319,12 +320,15 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
     // M2-125 Table 9: the inquiry names the Profile and target 0x01.
-    let inquiry = CiMessage::ProfileDetailsInquiry {
-        header: header_on(channel(1)),
-        destination: Muid::new(DST).unwrap(),
-        profile: DrumNoteMapLevel::MeetsMinimum.profile(),
-        target: DrumFeatures::INQUIRY_TARGET,
-    };
+    let inquiry =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
+            profile_configuration::ProfileDetailsInquiry {
+                header: header_on(channel(1)),
+                destination: Muid::new(DST).unwrap(),
+                profile: DrumNoteMapLevel::MeetsMinimum.profile(),
+                target: DrumFeatures::INQUIRY_TARGET,
+            },
+        ));
     let mut want = preamble(0x01, 0x28, to_dst());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01]);
     assert_eq!(inquiry.encode().to_vec(), want);
@@ -337,13 +341,16 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
         sounds: DrumInstrument::all().collect(),
     };
     let data = SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap();
-    let reply = CiMessage::ProfileDetailsReply {
-        header: header_on(channel(1)),
-        destination: Muid::new(DST).unwrap(),
-        profile: DrumNoteMapLevel::MeetsMinimum.profile(),
-        target: DrumFeatures::INQUIRY_TARGET,
-        data,
-    };
+    let reply =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+            profile_configuration::ProfileDetailsReply {
+                header: header_on(channel(1)),
+                destination: Muid::new(DST).unwrap(),
+                profile: DrumNoteMapLevel::MeetsMinimum.profile(),
+                target: DrumFeatures::INQUIRY_TARGET,
+                data,
+            },
+        ));
     let mut want = preamble(0x01, 0x29, to_dst());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01, 0x0A, 0x00]);
     want.extend([0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]);

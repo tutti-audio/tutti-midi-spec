@@ -2,6 +2,7 @@ use crate::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
     NoteArticulation, ShortSound,
 };
+use tutti_midi_ci::profile_configuration;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U14};
@@ -276,16 +277,19 @@ fn a_variation_count_is_at_most_16() {
 #[test]
 fn the_details_reply_travels_in_the_profile_details_message() {
     // M2-101 §7.7: the reply carries the target and its data.
-    let reply = CiMessage::ProfileDetailsReply {
-        header: header_on(channel(2)),
-        destination: Muid::new(testing::PEER).unwrap(),
-        profile: NoteArticulation::PROFILE,
-        target: ArticulationDetails::INQUIRY_TARGET,
-        data: SevenBitData::<U14>::try_from(
-            details(ArticulationFeatures::default()).to_data().to_vec(),
-        )
-        .unwrap(),
-    };
+    let reply =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+            profile_configuration::ProfileDetailsReply {
+                header: header_on(channel(2)),
+                destination: Muid::new(testing::PEER).unwrap(),
+                profile: NoteArticulation::PROFILE,
+                target: ArticulationDetails::INQUIRY_TARGET,
+                data: SevenBitData::<U14>::try_from(
+                    details(ArticulationFeatures::default()).to_data().to_vec(),
+                )
+                .unwrap(),
+            },
+        ));
     let bytes = reply.encode();
     assert_eq!(testing::decoded(bytes.payload()), reply);
     // The Inquiry Target and the length follow the Profile Id: 130 is 0x02 0x01

@@ -1,16 +1,16 @@
 //! Tests of the request.
 
+use crate::encoding::PeEncoding;
+use crate::header::MediaType;
+use crate::header::PartialUpdate;
+use crate::header::PeJson;
+use crate::header::PeObject;
+use crate::header::PePage;
+use crate::header::PeSetScope;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
-use tutti_midi_ci::MediaType;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PeEncoding;
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::PeObject;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::PeSetScope;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -146,7 +146,7 @@ fn an_action_sets_the_entry_its_link_names() {
         role: Some(LinkRole::Selector(SelectorAction {
             action_resource: StandardResource::ProgramList.into(),
             action_res_id: action_res_id.map(id),
-            selected_property: tutti_midi_ci::PropertyName::new("output").unwrap(),
+            selected_property: crate::header::PropertyName::new("output").unwrap(),
         })),
         ..PeLink::new(custom("X-AudioOutList"))
     };
@@ -389,7 +389,7 @@ fn a_set_is_checked_against_its_entry() {
     assert!(matches!(
         read_only.check(&entry_of(StandardResource::ChannelMode)),
         Err(RequestRefusedError::CannotSet {
-            scope: PeSetScope::Whole,
+            scope: PeSetScope::Full,
             ..
         })
     ));

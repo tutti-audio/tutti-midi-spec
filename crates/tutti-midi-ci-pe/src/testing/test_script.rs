@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::property_exchange;
 
 /// An Initiator whose peer is the test: it answers what the test says.
 pub(crate) struct Script {
@@ -68,11 +69,11 @@ impl Script {
     }
 
     pub(crate) fn peer_sends(&mut self, message: PeCiMessage) {
-        let decoded = Decoded::Message(CiMessage::PropertyExchange {
+        let decoded = Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
             header: CiHeader::new(Muid::new(PEER).unwrap()),
             destination: Muid::new(OURS).unwrap(),
             message,
-        });
+        }));
         let actions = collected(|out| self.init.on_message(&decoded, self.now, out));
         self.take(actions);
     }
@@ -82,10 +83,10 @@ impl Script {
             .iter()
             .rev()
             .find_map(|m| match m {
-                CiMessage::PropertyExchange {
+                CiMessage::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { chunk, .. },
                     ..
-                } => Some(chunk.request_id()),
+                }) => Some(chunk.request_id()),
                 _ => None,
             })
             .unwrap()
@@ -97,10 +98,10 @@ impl Script {
             .iter()
             .rev()
             .find_map(|m| match m {
-                CiMessage::PropertyExchange {
+                CiMessage::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, chunk },
                     ..
-                } if *kind == PeMessageKind::GET_INQUIRY => Some(chunk.request_id()),
+                }) if *kind == PeMessageKind::GET_INQUIRY => Some(chunk.request_id()),
                 _ => None,
             })
             .unwrap()

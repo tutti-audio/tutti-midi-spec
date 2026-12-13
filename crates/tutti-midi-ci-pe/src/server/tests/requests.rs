@@ -1,5 +1,15 @@
 //! Tests of the server requests.
 
+use crate::PeCall;
+use crate::PeSet;
+use crate::chunk::PeFlowControl;
+use crate::header::PartialUpdate;
+use crate::header::PartialValue;
+use crate::header::PePage;
+use crate::header::PeSetScope;
+use crate::header::ResourceId;
+use crate::header::ResourceName;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -7,20 +17,10 @@ use tutti_midi_ci::CiHeader;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PartialValue;
-use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeOutcome;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeSetScope;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::ResourceId;
-use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::SimultaneousRequests;
+use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -96,7 +96,7 @@ fn the_responder_answers_400_for_data_that_is_not_the_resources() {
         br#"{"/nowhere/x":1}"#.to_vec(),
     );
     partial.res_id = ResourceId::new("abcd");
-    partial.scope = tutti_midi_ci::PeSetScope::Partial;
+    partial.scope = crate::header::PeSetScope::Partial;
     assert_eq!(raw.status(PeCall::Set(partial)), PeStatus::BadRequest);
 }
 
@@ -170,13 +170,13 @@ fn a_partial_set_changes_what_a_later_get_returns() {
 #[test]
 fn a_responder_serves_only_the_peers_it_accepted() {
     let mut link = Link::new(store(), 256);
-    let stranger = CiMessage::PropertyExchange {
+    let stranger = CiMessage::PropertyExchange(property_exchange::Message {
         header: CiHeader::new(Muid::new(0x0400_0004).unwrap()),
         destination: Muid::new(PEER).unwrap(),
         message: PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(
             SimultaneousRequests::new(1).unwrap(),
         )),
-    };
+    });
     assert!(
         collected(|out| link.resp.on_message(
             &mut link.store,
@@ -200,7 +200,8 @@ fn a_responder_serves_only_the_peers_it_accepted() {
 #[test]
 fn a_refusal_carries_a_message() {
     let mut raw = Raw::new();
-    let PeOutcome::Failed(response) = raw.outcome(PeCall::Get(pe_get("ProgramList"))) else {
+    let Err(PeTransactionError::Failed(response)) = raw.outcome(PeCall::Get(pe_get("ProgramList")))
+    else {
         panic!("not a failure");
     };
     assert!(response.header.message.is_some());
@@ -362,7 +363,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: PeSetScope::Whole,
+            how: PeSetScope::Full,
             ..
         })
     ));

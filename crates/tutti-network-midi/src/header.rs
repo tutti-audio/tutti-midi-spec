@@ -68,13 +68,13 @@ pub enum CommandCode {
 /// value of its own, and it keeps the Command Code it was read with: a code
 /// this crate does not know reads as a reserved [`Field`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Header(u32);
+pub(crate) struct Header(u32);
 
 impl Header {
     /// The header of a command with `code`, `payload_words` words of payload
     /// and the 16-bit command-specific `data`.
     #[must_use]
-    pub const fn new(code: CommandCode, payload_words: u8, data: u16) -> Self {
+    pub(crate) const fn new(code: CommandCode, payload_words: u8, data: u16) -> Self {
         let [data1, data2] = data.to_be_bytes();
         Self(u32::from_be_bytes([
             code.get(),
@@ -86,7 +86,7 @@ impl Header {
 
     /// The header read from its word.
     #[must_use]
-    pub const fn from_word(word: u32) -> Self {
+    pub(crate) const fn from_word(word: u32) -> Self {
         Self(word)
     }
 
@@ -101,25 +101,25 @@ impl Header {
 
     /// The header's word.
     #[must_use]
-    pub const fn word(self) -> u32 {
+    pub(crate) const fn word(self) -> u32 {
         self.0
     }
 
     /// The Command Code, or the reserved raw of one this crate does not know.
     #[must_use]
-    pub fn code(self) -> Field<CommandCode> {
+    pub(crate) fn code(self) -> Field<CommandCode> {
         Field::from_raw(self.0.to_be_bytes()[0])
     }
 
     /// The payload length in 32-bit words.
     #[must_use]
-    pub const fn payload_words(self) -> u8 {
+    pub(crate) const fn payload_words(self) -> u8 {
         self.0.to_be_bytes()[1]
     }
 
     /// The 16-bit command-specific data.
     #[must_use]
-    pub const fn data(self) -> u16 {
+    pub(crate) const fn data(self) -> u16 {
         let [.., data1, data2] = self.0.to_be_bytes();
         data_of(data1, data2)
     }

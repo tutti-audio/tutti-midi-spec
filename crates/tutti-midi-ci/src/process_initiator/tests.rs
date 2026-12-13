@@ -1,3 +1,5 @@
+use crate::Action;
+use crate::process_inquiry;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use web_time::Instant;
@@ -7,7 +9,7 @@ use tutti_midi1::MidiChannel;
 use super::super::testing::{OTHER, OURS, PEER, header_from, nak, sent, wait};
 use super::super::*;
 
-fn start() -> (ProcessInitiator, Vec<ProcessAction>, Instant) {
+fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
     let now = Instant::now();
     let mut actions = Vec::new();
     let initiator = ProcessInitiator::new(
@@ -20,28 +22,34 @@ fn start() -> (ProcessInitiator, Vec<ProcessAction>, Instant) {
 }
 
 fn features_reply(features: ProcessFeatures) -> Decoded {
-    Decoded::Message(CiMessage::ProcessCapabilitiesReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        features,
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::CapabilitiesReply(process_inquiry::CapabilitiesReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            features,
+        }),
+    ))
 }
 
 fn begin(scope: ReportScope) -> Decoded {
-    Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        scope,
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            scope,
+        }),
+    ))
 }
 
 fn end(address: CiDeviceId) -> Decoded {
-    Decoded::Message(CiMessage::MessageReportEnd {
-        header: header_from(PEER, address),
-        destination: Muid::new(OURS).unwrap(),
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportEnd(process_inquiry::MessageReportEnd {
+            header: header_from(PEER, address),
+            destination: Muid::new(OURS).unwrap(),
+        }),
+    ))
 }
 
 /// Every kind of message the address may be asked for.
@@ -77,7 +85,11 @@ fn known(features: ProcessFeatures) -> (ProcessInitiator, Instant) {
 fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
     // §9.2: the Destination is the Function Block, never a Channel.
     let (initiator, actions, now) = start();
-    let [inquiry @ CiMessage::ProcessCapabilitiesInquiry { destination, .. }] = sent(&actions)[..]
+    let [
+        inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            process_inquiry::CapabilitiesInquiry { destination, .. },
+        )),
+    ] = sent(&actions)[..]
     else {
         panic!("one inquiry, got {actions:?}");
     };
@@ -102,9 +114,9 @@ fn the_reply_gives_the_features_and_ends_the_wait() {
     });
     assert_eq!(
         actions,
-        [ProcessAction::Capabilities(
+        [Action::Event(ProcessEvent::Capabilities(Ok(
             ProcessFeatures::MIDI_MESSAGE_REPORT
-        )]
+        )))]
     );
     assert_eq!(
         initiator.features(),
@@ -131,7 +143,9 @@ fn a_silent_peer_times_out_the_capabilities_after_the_process_timeout() {
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
     assert_eq!(
         collected(|out| initiator.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
-        [ProcessAction::CapabilitiesTimedOut]
+        [Action::Event(ProcessEvent::Capabilities(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert_eq!(initiator.deadline(), None);
 }
@@ -145,7 +159,8 @@ fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
         NakStatus::MessageNotSupported,
     );
     let actions = collected(|out| initiator.on_message(&refusal, now, out));
-    let [ProcessAction::CapabilitiesRefused(nak)] = &actions[..] else {
+    let [Action::Event(ProcessEvent::Capabilities(Err(InquiryError::Refused(nak))))] = &actions[..]
+    else {
         panic!("a refusal, got {actions:?}");
     };
     assert_eq!(nak.status, NakStatus::MessageNotSupported);
@@ -166,12 +181,14 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
             .map(|((), v)| v)
             .unwrap();
         let [
-            inquiry @ CiMessage::MessageReportInquiry {
-                destination,
-                control,
-                scope,
-                ..
-            },
+            inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+                process_inquiry::MessageReportInquiry {
+                    destination,
+                    control,
+                    scope,
+                    ..
+                },
+            )),
         ] = sent(&actions)[..]
         else {
             panic!("one inquiry, got {actions:?}");
@@ -185,12 +202,14 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
         let declared = ReportScope::none(address);
         assert_eq!(
             collected(|out| initiator.on_message(&begin(declared), now, out)),
-            [ProcessAction::ReportBegan { declared }]
+            [Action::Event(ProcessEvent::Report(Ok(
+                ReportEvent::Began { declared }
+            )))]
         );
         assert!(initiator.is_reporting());
         assert_eq!(
             collected(|out| initiator.on_message(&end(address), now, out)),
-            [ProcessAction::ReportEnded]
+            [Action::Event(ProcessEvent::Report(Ok(ReportEvent::Ended)))]
         );
         assert!(!initiator.is_reporting());
         assert_eq!(initiator.deadline(), None);
@@ -215,7 +234,9 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
     };
     assert_eq!(
         collected(|out| initiator.on_message(&begin(overreach), now, out)),
-        [ProcessAction::ReportBegan { declared: asked }]
+        [Action::Event(ProcessEvent::Report(Ok(
+            ReportEvent::Began { declared: asked }
+        )))]
     );
 }
 
@@ -269,7 +290,8 @@ fn a_nak_ends_the_report_without_an_end() {
                 out,
             )
         });
-        let [ProcessAction::ReportRefused(nak)] = &actions[..] else {
+        let [Action::Event(ProcessEvent::Report(Err(InquiryError::Refused(nak))))] = &actions[..]
+        else {
             panic!("a refusal, got {actions:?}");
         };
         assert_eq!(nak.status, status);
@@ -293,7 +315,12 @@ fn a_nak_of_the_report_before_the_reply_ends_it_too() {
             out,
         )
     });
-    assert!(matches!(&actions[..], [ProcessAction::ReportRefused(_)]));
+    assert!(matches!(
+        &actions[..],
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::Refused(_)
+        )))]
+    ));
     assert!(!initiator.is_reporting());
 }
 
@@ -327,7 +354,9 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
     assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert_eq!(
         collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
-        [ProcessAction::ReportTimedOut]
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert!(!initiator.is_reporting());
     // A report with no Reply times out in the first wait.
@@ -336,7 +365,9 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
         .unwrap();
     assert_eq!(
         collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
-        [ProcessAction::ReportTimedOut]
+        [Action::Event(ProcessEvent::Report(Err(
+            InquiryError::TimedOut
+        )))]
     );
 }
 
@@ -466,18 +497,22 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
         .map(|((), v)| v)
         .unwrap();
     let scope = everything(CiDeviceId::FunctionBlock);
-    let from_other = Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(OTHER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        scope,
-    });
-    let to_other = Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OTHER).unwrap(),
-        scope,
-    });
+    let from_other = Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(OTHER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            scope,
+        }),
+    ));
+    let to_other = Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OTHER).unwrap(),
+            scope,
+        }),
+    ));
     assert!(collected(|out| initiator.on_message(&from_other, now, out)).is_empty());
     assert!(collected(|out| initiator.on_message(&to_other, now, out)).is_empty());
     assert!(collected(|out| initiator.on_message(&Decoded::NotCi, now, out)).is_empty());

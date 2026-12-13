@@ -1,4 +1,6 @@
 use super::*;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
 /// SMF 1.0: 500000 us per quarter is 120 bpm; M2-104 section 7.5.3: the field
@@ -8,14 +10,14 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (0, note(0, 60)),
     ]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0],
         (
@@ -26,12 +28,12 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     // The widest the wire holds still fits the field: 0xFFFFFF us is 1_677_721_500.
     let slow = format0(vec![(
         0,
-        meta(Meta::Tempo {
+        meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0xFF_FFFF).unwrap(),
             extra: Box::default(),
-        }),
+        })),
     )]);
-    let clip = shared(&slow).to_clip().unwrap().clip;
+    let clip = slow.to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0].1,
         flex(Data::Setup(Setup::SetTempo(SetTempo::new(1_677_721_500))))
@@ -49,23 +51,23 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (
             0,
-            meta(Meta::TimeSignature {
+            meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
                 clocks_per_click: 36,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            }),
+            })),
         ),
     ]);
-    let events = shared(&smf).to_clip().unwrap().clip;
+    let events = smf.to_clip().unwrap().clip;
     let [_, a, b] = events_of(&events) else {
         panic!("{:?}", events_of(&events));
     };
@@ -99,13 +101,13 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
     ] {
         let smf = format0(vec![(
             0,
-            meta(Meta::KeySignature {
+            meta(Meta::KeySignature(smf::KeySignature {
                 sharps,
                 minor,
                 extra: Box::default(),
-            }),
+            })),
         )]);
-        let clip = shared(&smf).to_clip().unwrap().clip;
+        let clip = smf.to_clip().unwrap().clip;
         let key = events_of(&clip)
             .iter()
             .find_map(|(_, e)| match message(e) {
@@ -135,9 +137,9 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
 fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     let notice = "(c) 2026 Someone Else"; // 21 bytes: 12 + 9
     let smf = format0_lead(
-        LeadTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright(notice),
+        FirstTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright(notice),
     );
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let got = flex_texts(&clip);
     let mut padded = b"Someone Else".to_vec();
     padded.truncate(12);
@@ -187,14 +189,14 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (480, note(0, 60)),
     ]);
-    let bytes = encoded_clip(&shared(&smf).to_clip().unwrap().clip);
+    let bytes = encoded_clip(&smf.to_clip().unwrap().clip);
     let words: Vec<u32> = bytes[8..]
         .as_chunks::<4>()
         .0
@@ -224,9 +226,9 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
 fn a_complete_sysex_is_sysex7_packets() {
     let smf = format0(vec![(
         5,
-        SmfEvent::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
+        Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
     )]);
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
     let packets: Vec<_> = events_of(&converted.clip)
         .iter()
@@ -246,10 +248,10 @@ fn a_complete_sysex_is_sysex7_packets() {
 
 #[test]
 fn a_sysex_that_is_not_one_complete_message_is_reported() {
-    let divided = SmfEvent::SysEx(common::start(&[0x7E, 1, 2]));
-    let rest = SmfEvent::Escape(vec![3, 0xF7].into());
+    let divided = Event::SysEx(common::start(&[0x7E, 1, 2]));
+    let rest = Event::SysEx(SysEx::Escape(vec![3, 0xF7].into()));
     // An `F0` event with an 8-bit byte is read as the escape of the bytes it sends.
-    let eight_bit = SmfEvent::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into());
+    let eight_bit = Event::SysEx(SysEx::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into()));
     let smf = read_bytes(build_smf(
         0,
         Division::Metrical(TPQ),
@@ -260,7 +262,7 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
         ]],
     ))
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let report: Vec<_> = converted
         .dropped
         .iter()
@@ -269,9 +271,9 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
     assert_eq!(
         report,
         [
-            (0, SmfPart::Event(divided), DropReason::SysexNotComplete),
-            (1, SmfPart::Event(rest), DropReason::NoSuccessor),
-            (2, SmfPart::Event(eight_bit), DropReason::NoSuccessor),
+            (0, smf::Part::Event(divided), DropReason::SysexNotComplete),
+            (1, smf::Part::Event(rest), DropReason::NoSuccessor),
+            (2, smf::Part::Event(eight_bit), DropReason::NoSuccessor),
         ]
     );
 }
@@ -291,7 +293,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let notes: Vec<(u64, Ump)> = events_of(&clip)
         .iter()
         .filter(|(_, e)| matches!(message(e), Some(Message::Midi1ChannelVoice(..))))
@@ -321,27 +323,27 @@ fn the_first_tempo_and_signature_lead_the_clip() {
             track(vec![
                 (
                     0,
-                    meta(Meta::TimeSignature {
+                    meta(Meta::TimeSignature(smf::TimeSignature {
                         numerator: 3,
                         denominator_power: 2,
                         clocks_per_click: 24,
                         thirty_seconds_per_quarter: 8,
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (
                     0,
-                    meta(Meta::Tempo {
+                    meta(Meta::SetTempo(smf::SetTempo {
                         micros_per_quarter: MicrosPerQuarter::new(1_000_000).unwrap(),
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
             ]),
             track(vec![(0, note(0, 60))]),
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(3, 2, 8, 24);
     let want = [
         flex(Data::Setup(Setup::SetTempo(SetTempo::new(100_000_000)))),
@@ -362,13 +364,13 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
         (0, note(0, 60)),
         (
             960,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(250_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
     ]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(4, 2, 8, 24);
     let got: Vec<_> = events_of(&clip)
         .iter()
@@ -399,12 +401,12 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
 fn a_tempo_at_tick_zero_is_not_defaulted() {
     let smf = format0(vec![(
         0,
-        meta(Meta::Tempo {
+        meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(1_000_000).unwrap(),
             extra: Box::default(),
-        }),
+        })),
     )]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let tempos: Vec<_> = events_of(&clip)
         .iter()
         .filter_map(|(_, e)| match message(e) {
@@ -418,7 +420,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
 #[test]
 fn the_division_and_the_end_carry_over() {
     let smf = crate::common::format1(
-        SmfDivision::per_quarter(96),
+        smf::Division::per_quarter(96),
         vec![
             Track::new()
                 .push(Tick::new(10), note(0, 60))
@@ -431,8 +433,8 @@ fn the_division_and_the_end_carry_over() {
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
-    assert_eq!(clip.ticks_per_quarter().get(), 96);
+    let clip = smf.to_clip().unwrap().clip;
+    assert_eq!(clip.dctpq().get(), 96);
     assert_eq!(clip.end(), Tick::new(400));
     assert!(clip.header().messages().is_empty());
 }

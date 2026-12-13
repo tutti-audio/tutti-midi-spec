@@ -1,4 +1,4 @@
-//! The Standard MIDI File half of [`StandardMidiFile`], against bytes built from the
+//! The Standard MIDI File half of [`Smf`], against bytes built from the
 //! SMF 1.0 spec (`support`: an encoder and a decoder written from it, sharing
 //! no code with the crate, so they are the second opinion on the bytes).
 //!
@@ -12,13 +12,14 @@ use crate::common::{
 };
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
+use tutti_midi_file::smf;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
-use tutti_midi_file::{
-    Meta, MicrosPerQuarter, MidiFile, MidiFileKind, OtherMetaKind, PairedNote, ReadError,
-    SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLargeError, TracksError,
+use tutti_midi_file::smf::{
+    Event, Format, Meta, MicrosPerQuarter, OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset,
+    SysEx, TextKind,
 };
+use tutti_midi_file::{MidiFile, MidiFileKind, PairedNote, ReadError, Tick, TooLargeError};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
@@ -26,21 +27,21 @@ use tutti_ump::MidiGroup;
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;
-const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 const BEAT: u32 = TPQ as u32;
 
 fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
     build_smf(format, Division::Metrical(TPQ), tracks)
 }
 
-fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> SmfEvent {
-    SmfEvent::Channel {
+fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> Event {
+    Event::Midi {
         channel: MidiChannel::new(channel).unwrap(),
         message: voice,
     }
 }
 
-fn on(channel: u8, key: u8, vel: u8) -> SmfEvent {
+fn on(channel: u8, key: u8, vel: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::ChannelVoice::note_on(
@@ -50,7 +51,7 @@ fn on(channel: u8, key: u8, vel: u8) -> SmfEvent {
     )
 }
 
-fn off(channel: u8, key: u8, vel: u8) -> SmfEvent {
+fn off(channel: u8, key: u8, vel: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::ChannelVoice::note_off(
@@ -60,7 +61,7 @@ fn off(channel: u8, key: u8, vel: u8) -> SmfEvent {
     )
 }
 
-fn read(bytes: &[u8]) -> StandardMidiFile {
+fn read(bytes: &[u8]) -> Smf {
     read_bytes(bytes).expect("reads")
 }
 
@@ -133,14 +134,8 @@ fn every_event_kind_survives_a_read_and_a_write() {
         };
         let bytes = smf(format, &tracks);
         let file = read(&bytes);
-        assert_eq!(
-            MidiFileKind::detect(&bytes[..]).unwrap(),
-            Some(MidiFileKind::StandardMidiFile)
-        );
-        let division = match file.timebase() {
-            Timebase::Shared(shared) => shared.sequence().division(),
-            Timebase::Sequences(sequences) => sequences[0].division(),
-        };
+        assert_eq!(MidiFileKind::from_bytes(&bytes), Some(MidiFileKind::Smf));
+        let division = file.sequences().next().unwrap().division();
         assert_eq!(division, SMF_DIVISION);
 
         let events = &file.tracks()[0].events();
@@ -162,36 +157,33 @@ fn every_event_kind_survives_a_read_and_a_write() {
             )
         );
         assert_eq!(file.repairs(), []);
-        assert_eq!(at(0).1, SmfEvent::Meta(Meta::text(TextKind::Text, "text")));
-        assert_eq!(at(2).1, SmfEvent::Meta(Meta::text(TextKind::Lyric, "la")));
-        assert_eq!(
-            at(3).1,
-            SmfEvent::Meta(Meta::text(TextKind::Marker, "Verse"))
-        );
+        assert_eq!(at(0).1, Event::Meta(Meta::text(TextKind::Text, "text")));
+        assert_eq!(at(2).1, Event::Meta(Meta::text(TextKind::Lyric, "la")));
+        assert_eq!(at(3).1, Event::Meta(Meta::text(TextKind::Marker, "Verse")));
         assert_eq!(
             at(9).1,
-            SmfEvent::Meta(Meta::Tempo {
+            Event::Meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(
             at(10).1,
-            SmfEvent::Meta(Meta::TimeSignature {
+            Event::Meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
                 clocks_per_click: 24,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(
             at(11).1,
-            SmfEvent::Meta(Meta::KeySignature {
+            Event::Meta(Meta::KeySignature(smf::KeySignature {
                 sharps: -3,
                 minor: true,
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(at(14).1, on(0, 60, 100));
         // Running status read as the message it stands for.
@@ -220,14 +212,14 @@ fn every_event_kind_survives_a_read_and_a_write() {
         );
         assert_eq!(
             at(21).1,
-            SmfEvent::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))
+            Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))
         );
         // The `F7` ends it and the writer adds it, so the model holds 300 bytes.
-        let SmfEvent::SysEx(SysEx::Complete(long)) = &at(22).1 else {
+        let Event::SysEx(SysEx::Complete(long)) = &at(22).1 else {
             panic!("a whole SysEx message");
         };
         assert_eq!(long.len(), 300);
-        assert_eq!(at(23).1, SmfEvent::Escape(vec![1, 2, 3].into()));
+        assert_eq!(at(23).1, Event::SysEx(SysEx::Escape(vec![1, 2, 3].into())));
         assert_eq!(at(24).0, Tick::new(20 + u64::from(BEAT)));
 
         let written = encoded(&file);
@@ -304,8 +296,8 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     assert_eq!(&encoded(&file)[8..10], &[0, 2]);
     assert!(
-        matches!(file.timebase(), Timebase::Sequences(_)),
-        "no one timeline to ask"
+        matches!(file.format(), Format::Format2 { .. }) && file.sequences().len() == 2,
+        "one timeline a track"
     );
     assert_eq!(file.tracks().len(), 2);
     let sequences = sequences(&file);
@@ -317,7 +309,7 @@ fn format_2_keeps_its_sequences_apart() {
     let seconds = |tick: u64| -> Vec<Seconds> {
         sequences
             .iter()
-            .map(|s| s.seconds_at(Tick::new(tick * u64::from(BEAT))))
+            .map(|s| s.clock().seconds_at(Tick::new(tick * u64::from(BEAT))))
             .collect()
     };
     assert_eq!(seconds(1), [Seconds::new(0.5), Seconds::new(1.0)]);
@@ -330,7 +322,7 @@ fn format_2_keeps_its_sequences_apart() {
     for sequence in &sequences {
         let beats: Vec<Beat> = sequence
             .events(metrical_of(*sequence).tempo_map())
-            .filter(|(_, e)| matches!(e, SmfEvent::Channel { .. }))
+            .filter(|(_, e)| matches!(e, Event::Midi { .. }))
             .map(|(beat, _)| beat)
             .collect();
         assert_eq!(beats, [Beat::new(1.0)]);
@@ -348,7 +340,7 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     // The three events and the Time Signature the file is given.
     assert_eq!(beat_events(&parallel).len(), 4);
-    assert!(matches!(parallel.timebase(), Timebase::Shared(_)));
+    assert_eq!(parallel.sequences().len(), 1, "one timeline");
     assert_eq!(
         metrical(&parallel).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(120.0).unwrap()
@@ -395,10 +387,10 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
             .tempo_at(Beat::new(1.0)),
         Bpm::new(60.0).unwrap()
     );
-    assert_eq!(sequences[0].seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[0].seconds_at(at(3)), Seconds::new(1.5));
-    assert_eq!(sequences[1].seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[1].seconds_at(at(3)), Seconds::new(2.5));
+    assert_eq!(sequences[0].clock().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[0].clock().seconds_at(at(3)), Seconds::new(1.5));
+    assert_eq!(sequences[1].clock().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[1].clock().seconds_at(at(3)), Seconds::new(2.5));
 }
 
 /// Format 1: the tracks stay apart and named, and the merged view is sorted by
@@ -425,11 +417,11 @@ fn merged_events_are_in_time_order_ties_in_track_order() {
     ));
     assert_eq!(file.tracks()[0].name(), Some("Conductor"));
     assert_eq!(file.tracks()[1].name(), Some("Bass"));
-    let merged: Vec<(Beat, &SmfEvent)> = beat_events(&file);
+    let merged: Vec<(Beat, &Event)> = beat_events(&file);
     let beats: Vec<f64> = merged.iter().map(|(b, _)| b.get()).collect();
     assert!(beats.windows(2).all(|w| w[0] <= w[1]), "{beats:?}");
     // The two events at beat 4: track 0's off, then track 1's on.
-    let at4: Vec<&SmfEvent> = merged
+    let at4: Vec<&Event> = merged
         .iter()
         .filter(|(b, _)| *b == Beat::new(4.0))
         .map(|(_, e)| *e)
@@ -565,10 +557,10 @@ fn a_zero_tempo_is_not_a_tempo_and_an_absurd_one_is_read_as_written() {
     ));
     assert_eq!(
         file.tracks()[0].events()[0].1,
-        SmfEvent::Meta(Meta::Tempo {
+        Event::Meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     let points = metrical(&file).tempo_map().points();
     assert_eq!(points.len(), 3);
@@ -590,19 +582,19 @@ fn a_tempo_outside_the_24_bit_field_is_refused() {
     // 0xFFFFFF is the last microsecond the field holds.
     assert_eq!(
         micros(16_777_215.0),
-        Some(Meta::Tempo {
+        Some(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0xFF_FFFF).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     // 0x1000000 does not fit in three bytes.
     assert_eq!(micros(16_777_216.0), None);
     assert_eq!(
         micros(1.0),
-        Some(Meta::Tempo {
+        Some(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(1).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     // A quarter that rounds to 0 us is the wire's no-valid-tempo.
     assert_eq!(micros(0.4), None);
@@ -616,10 +608,10 @@ fn a_tempo_is_microseconds_per_quarter() {
     let at_120 = Meta::tempo(Bpm::new(120.0).unwrap()).unwrap();
     assert_eq!(
         at_120,
-        Meta::Tempo {
+        Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
             extra: Box::default(),
-        }
+        })
     );
     assert_eq!(
         MicrosPerQuarter::new(500_000).unwrap().bpm(),
@@ -628,9 +620,9 @@ fn a_tempo_is_microseconds_per_quarter() {
     // Zero microseconds a quarter is no tempo.
     assert_eq!(MicrosPerQuarter::new(0).unwrap().bpm(), None);
     // 174 BPM is not a whole microsecond: the wire quantises it.
-    let Meta::Tempo {
+    let Meta::SetTempo(smf::SetTempo {
         micros_per_quarter, ..
-    } = Meta::tempo(Bpm::new(174.0).unwrap()).unwrap()
+    }) = Meta::tempo(Bpm::new(174.0).unwrap()).unwrap()
     else {
         panic!("a tempo");
     };
@@ -648,10 +640,10 @@ fn a_zero_division_is_refused() {
     let bytes = build_smf(0, Division::Metrical(0), &[vec![]]);
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: SmfParseError::ZeroTicksPerBeat
+            cause: smf::ParseError::ZeroTicksPerBeat
         })
     ));
 }
@@ -691,19 +683,19 @@ fn a_chunk_cut_short_is_truncated() {
     let cut = &bytes[..bytes.len() - 5];
     assert!(matches!(
         read_bytes(cut),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: SmfParseError::ChunkCutOff
+            cause: smf::ParseError::ChunkCutOff
         })
     ));
     // Cut inside the 8-byte chunk header of the track.
     assert!(matches!(
         read_bytes(&bytes[..14 + 5]),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: SmfParseError::ChunkCutOff
+            cause: smf::ParseError::ChunkCutOff
         })
     ));
 }
@@ -724,10 +716,10 @@ fn a_file_missing_a_track_is_truncated() {
     let cut = &two[..one.len()];
     assert!(matches!(
         read_bytes(cut),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset,
-            cause: SmfParseError::TracksCutOff
+            cause: smf::ParseError::TracksCutOff
         }) if offset == one.len()
     ));
 }
@@ -742,10 +734,10 @@ fn a_track_that_ends_mid_event_is_a_parse_error() {
     // The header chunk is 14 bytes and the track chunk's own header 8.
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: SmfParseError::ChannelData
+            cause: smf::ParseError::ChannelData
         })
     ));
 }
@@ -760,10 +752,10 @@ fn a_meta_event_longer_than_its_chunk_is_an_event_cut_off() {
     assert!(
         matches!(
             err,
-            SmfReadError::Parse {
+            smf::ReadError::Parse {
                 track: Some(0),
                 offset: 22,
-                cause: SmfParseError::EventCutOff
+                cause: smf::ParseError::EventCutOff
             }
         ),
         "{err:?}"
@@ -782,10 +774,10 @@ fn a_chunk_past_the_declared_tracks_is_named_where_it_starts() {
     bytes.extend(chunk(b"MTrk", &[0x00, 0xFF, 0x2F, 0x00]));
     assert!(matches!(
         read_bytes(&bytes),
-        Err(SmfReadError::Parse {
+        Err(smf::ReadError::Parse {
             track: None,
             offset,
-            cause: SmfParseError::ExtraTracks
+            cause: smf::ParseError::ExtraTracks
         }) if offset == second
     ));
 }
@@ -876,7 +868,7 @@ fn the_writer_frames_a_file_as_the_spec_bytes() {
         vec![
             track(vec![(
                 0,
-                SmfEvent::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap()),
+                Event::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap()),
             )]),
             track(vec![
                 (0, on(0, 60, 100)),
@@ -910,7 +902,7 @@ fn the_writer_frames_a_file_as_the_spec_bytes() {
 fn an_empty_track_list_is_refused() {
     assert!(matches!(
         crate::common::format2(SMF_DIVISION, vec![]),
-        Err(TracksError::NoTracks)
+        Err(smf::BuildError::NoTracks)
     ));
 }
 
@@ -948,16 +940,16 @@ fn an_other_meta_kind_is_a_type_byte_with_no_variant() {
 /// Spec: smf/track-chunks#26
 #[test]
 fn an_other_meta_event_of_every_allowed_kind_writes_and_reads_back_equal() {
-    let events: Vec<(Tick, SmfEvent)> = (0..0x80u8)
+    let events: Vec<(Tick, Event)> = (0..0x80u8)
         .filter_map(OtherMetaKind::new)
         .map(|kind| {
             let data = vec![0x7F; usize::from(kind.get() % 5)];
             (
                 Tick::new(0),
-                SmfEvent::Meta(Meta::Other {
+                Event::Meta(Meta::Other(smf::Other {
                     kind,
                     data: data.into(),
-                }),
+                })),
             )
         })
         .collect();
@@ -972,7 +964,7 @@ fn a_gap_over_28_bits_is_refused() {
     let gap = crate::common::format0(SMF_DIVISION, track(vec![(0x1000_0000, on(0, 60, 1))]));
     assert_eq!(
         gap.map(drop),
-        Err(TracksError::Gap {
+        Err(smf::BuildError::Gap {
             track: 0,
             at: Tick::new(0x1000_0000)
         })
@@ -996,7 +988,7 @@ fn a_gap_in_a_later_track_names_that_track() {
     assert_eq!(wide(0x0FFF_FFFF), Ok(()));
     assert_eq!(
         wide(0x1000_0000),
-        Err(TracksError::Gap {
+        Err(smf::BuildError::Gap {
             track: 1,
             at: Tick::new(5 + 0x1000_0000)
         })
@@ -1013,7 +1005,7 @@ fn more_than_65535_tracks_are_refused() {
     assert_eq!(tracks(usize::from(u16::MAX)), Ok(usize::from(u16::MAX)));
     assert_eq!(
         tracks(usize::from(u16::MAX) + 1),
-        Err(TracksError::TooManyTracks { tracks: 65536 })
+        Err(smf::BuildError::TooManyTracks { tracks: 65536 })
     );
 }
 
@@ -1028,11 +1020,14 @@ fn an_event_longer_than_28_bits_is_too_large() {
         let data = vec![0; len - 1];
         crate::common::format0(
             SMF_DIVISION,
-            track(vec![(0, SmfEvent::SysEx(common::complete(&data)))]),
+            track(vec![(0, Event::SysEx(common::complete(&data)))]),
         )
         .map(drop)
     };
-    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge(TooLargeError)));
+    assert_eq!(
+        sysex(1 << 28),
+        Err(smf::BuildError::TooLarge(TooLargeError))
+    );
     assert_eq!(sysex((1 << 28) - 1), Ok(()));
 }
 
@@ -1043,29 +1038,6 @@ fn the_widest_delta_round_trips() {
     let file =
         crate::common::format0(SMF_DIVISION, track(vec![(0x0FFF_FFFF, on(0, 60, 1))])).unwrap();
     assert_eq!(read(&encoded(&file)), file);
-}
-
-/// A file written to an opened file reads back from it, and a source that
-/// fails is an I/O error.
-#[test]
-fn a_file_reads_and_writes_an_opened_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("x.mid");
-    let file = crate::common::format0(SMF_DIVISION, track(vec![(0, on(0, 60, 1))])).unwrap();
-    file.write(std::fs::File::create(&path).unwrap()).unwrap();
-    assert_eq!(
-        MidiFile::read(std::fs::File::open(&path).unwrap()).unwrap(),
-        MidiFile::Standard(file)
-    );
-    assert!(matches!(
-        std::fs::File::open(dir.path().join("absent.mid")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound
-    ));
-    // A directory opens but does not read.
-    assert!(matches!(
-        MidiFile::read(std::fs::File::open(dir.path()).unwrap()),
-        Err(ReadError::Io(_))
-    ));
 }
 
 /// Spec: smf/chunks#11
@@ -1089,6 +1061,6 @@ fn an_end_over_28_bits_after_the_last_event_is_refused() {
     let late = track(vec![(5, on(0, 60, 1))]).ending_at(end);
     assert_eq!(
         crate::common::format0(SMF_DIVISION, late).map(drop),
-        Err(TracksError::EndTooFar { track: 0, end })
+        Err(smf::BuildError::EndTooFar { track: 0, end })
     );
 }

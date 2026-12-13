@@ -1,4 +1,6 @@
 use super::*;
+use crate::Action;
+use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.2#1
 #[test]
@@ -6,10 +8,12 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     // M2-102 §2.4: an Inquiry to 0x7F asks for every Profile.
     let (initiator, actions, now) = start();
     let [
-        ProfileAction::Send(CiMessage::ProfileInquiry {
-            header,
-            destination,
-        }),
+        Action::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileInquiry(profile_configuration::ProfileInquiry {
+                header,
+                destination,
+            }),
+        )),
     ] = &actions[..]
     else {
         panic!("one Inquiry, got {actions:?}");
@@ -45,7 +49,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
             out,
         )
     });
-    assert_eq!(actions, [ProfileAction::ProfilesKnown]);
+    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
     assert!(i.is_known());
     assert_eq!(i.deadline(), None);
     assert_eq!(
@@ -167,7 +171,9 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
-        [ProfileAction::InquiryTimedOut]
+        [Action::Event(ProfileEvent::Inquiry(Err(
+            InquiryError::TimedOut
+        )))]
     );
     assert!(!i.is_known());
     assert_eq!(
@@ -180,14 +186,16 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
 #[test]
 fn a_nak_of_the_inquiry_ends_it() {
     let (mut i, _, _) = start();
-    let refusal = Decoded::Message(CiMessage::Nak {
-        header: header_from(PEER, CiDeviceId::FunctionBlock),
-        destination: Muid::new(OURS).unwrap(),
-        nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
-    });
+    let refusal = Decoded::Message(CiMessage::Management(management::Message::Nak(
+        management::Nak {
+            header: header_from(PEER, CiDeviceId::FunctionBlock),
+            destination: Muid::new(OURS).unwrap(),
+            nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
+        },
+    )));
     let actions = collected(|out| i.on_message(&refusal, Instant::now(), out));
     assert!(
-        matches!(&actions[..], [ProfileAction::InquiryRefused(n)] if n.status == NakStatus::MessageNotSupported)
+        matches!(&actions[..], [Action::Event(ProfileEvent::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == NakStatus::MessageNotSupported)
     );
     assert_eq!(i.deadline(), None);
     assert!(!i.is_known());

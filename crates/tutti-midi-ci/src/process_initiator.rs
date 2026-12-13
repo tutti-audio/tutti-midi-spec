@@ -2,33 +2,33 @@
 //! discovered peer (M2-101 §9).
 //!
 //! A pure state machine in the shape of [`ProfileInitiator`](super::ProfileInitiator):
-//! every step returns the [`ProcessAction`]s to carry out, time is an [`Instant`]
+//! every step returns the [`Action`]s to carry out, time is an [`Instant`]
 //! argument, and nothing here reads a clock or sends a byte. The caller makes one
 //! per peer that declared Process Inquiry in Discovery (Table 7, bit D4), routes
-//! to it every decoded message of that Group, sends each [`ProcessAction::Send`]
+//! to it every decoded message of that Group, sends each [`Action::Send`]
 //! on that Group, and drops it when the peer is lost.
 //!
 //! # The rules
 //!
 //! - Capabilities (§9.2, §9.3): [`new`](ProcessInitiator::new) sends an Inquiry:
 //!   Process Inquiry Capabilities, to the Function Block, the only address it may
-//!   use. The reply's features ([`ProcessAction::Capabilities`]) say whether the
+//!   use. The reply's features ([`ProcessEvent::Capabilities`]) say whether the
 //!   peer supports MIDI Message Report; [`report`](ProcessInitiator::report)
 //!   refuses a request once the peer has said it does not.
 //! - A MIDI Message Report (§9.4 to §9.8): [`report`](ProcessInitiator::report)
 //!   sends the Inquiry; the peer answers with a Reply (the Begin), the MIDI
 //!   messages themselves, and an End. The Reply must be on the Device ID the
-//!   Inquiry used (§9.6) and is handed out as [`ProcessAction::ReportBegan`],
+//!   Inquiry used (§9.6) and is handed out as [`ReportEvent::Began`],
 //!   holding the kinds the peer will send cut to the kinds asked, since it may
 //!   not set another bit. The End, on that Device ID too, ends the transaction
-//!   ([`ProcessAction::ReportEnded`]). The messages between them are
+//!   ([`ReportEvent::Ended`]). The messages between them are
 //!   not CI and do not pass through here: they arrive on the connection as MIDI,
 //!   and are the report. One report is in flight at a time, since the MIDI
 //!   messages carry nothing to tell two apart.
 //! - A NAK of either inquiry, from the peer to this device, ends it, even with no
 //!   End received (§9.8.1: a Responder that aborts or errs sends a NAK with
 //!   Status `0x20` or `0x40`, and the Initiator assumes the transaction ended).
-//!   [`ProcessAction::ReportRefused`] and [`ProcessAction::CapabilitiesRefused`]
+//!   [`ProcessEvent::Report`] and [`ProcessEvent::Capabilities`]
 //!   hand it out.
 //! - Timeout Wait (§5.10, Table 14): an ACK with Status Code `0x10` from the
 //!   peer, to this device, names the transaction by its Original Transaction
@@ -44,7 +44,9 @@
 //! the peer's silence, not by how much it has to say.
 
 use crate::{AckStatus, NakStatus};
+use crate::{Action, InquiryError};
 use crate::{deadline_passed, sooner};
+use crate::{management, process_inquiry};
 use std::iter;
 use web_time::Instant;
 
@@ -78,30 +80,30 @@ impl ReportRequest {
 /// What the driver does next.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ProcessAction {
-    /// Send this message to the peer, on the Group of the connection.
-    Send(CiMessage),
-    /// The peer's Reply to Process Inquiry Capabilities arrived.
-    Capabilities(ProcessFeatures),
-    /// The peer NAKed the capabilities inquiry: it has no Process Inquiry to
-    /// ask about.
-    CapabilitiesRefused(StatusMessage<NakStatus>),
-    /// [`PEER_REPLY_TIMEOUT`] passed with no reply to the capabilities inquiry.
-    CapabilitiesTimedOut,
+pub enum ProcessEvent {
+    /// The capabilities inquiry ended: the peer's Reply to Process Inquiry Capabilities
+    /// arrived; the peer NAKed it, having no Process Inquiry to ask about; or
+    /// [`PEER_REPLY_TIMEOUT`] passed with no reply.
+    Capabilities(Result<ProcessFeatures, InquiryError>),
+    /// The report moved on: it began, or it ended with an [`InquiryError`]: the peer NAKed it,
+    /// which ends it with whatever it had sent, or [`PEER_REPLY_TIMEOUT`] passed with no Reply,
+    /// or after the Reply with no End, and the report is over, complete or not.
+    Report(Result<ReportEvent, InquiryError>),
+}
+
+/// How a MIDI Message Report moves on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ReportEvent {
     /// The peer's Reply to MIDI Message Report arrived: it is about to send the
     /// kinds of message in `declared`, which are the kinds it was asked for that
     /// it supports.
-    ReportBegan {
+    Began {
         /// What the peer will report.
         declared: ReportScope,
     },
     /// The End of MIDI Message Report arrived: the report is complete.
-    ReportEnded,
-    /// The peer NAKed the report, which ends it with whatever it had sent.
-    ReportRefused(StatusMessage<NakStatus>),
-    /// [`PEER_REPLY_TIMEOUT`] passed with no Reply, or after the Reply with no End:
-    /// the report is over, complete or not.
-    ReportTimedOut,
+    Ended,
 }
 
 /// A report that cannot be asked for.
@@ -142,7 +144,12 @@ pub struct ProcessInitiator {
 impl ProcessInitiator {
     /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: an Inquiry: Process Inquiry Capabilities.
-    pub fn new(own: Muid, peer: Muid, now: Instant, out: &mut impl Extend<ProcessAction>) -> Self {
+    pub fn new(
+        own: Muid,
+        peer: Muid,
+        now: Instant,
+        out: &mut impl Extend<Action<ProcessEvent>>,
+    ) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
             capabilities: Handshake::Unanswered,
@@ -166,21 +173,27 @@ impl ProcessInitiator {
     }
 
     /// Asks for the capabilities again: a wait already running starts over.
-    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
+    pub fn inquire_capabilities(
+        &mut self,
+        now: Instant,
+        out: &mut impl Extend<Action<ProcessEvent>>,
+    ) {
         self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
         out.extend(
             [self.send(CiDeviceId::FunctionBlock, |header, destination| {
-                CiMessage::ProcessCapabilitiesInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
-                    destination,
-                }
+                CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                    process_inquiry::CapabilitiesInquiry {
+                        source: header.source,
+                        ci_version: header.ci_version,
+                        destination,
+                    },
+                ))
             })],
         );
     }
 
     /// Asks the peer for a MIDI Message Report; its Reply, End or refusal is a
-    /// [`ProcessAction`] of a later step.
+    /// [`Action`] of a later step.
     ///
     /// # Errors
     ///
@@ -192,7 +205,7 @@ impl ProcessInitiator {
         &mut self,
         request: ReportRequest,
         now: Instant,
-        out: &mut impl Extend<ProcessAction>,
+        out: &mut impl Extend<Action<ProcessEvent>>,
     ) -> Result<(), ProcessError> {
         if self.report.is_some() {
             return Err(ProcessError::AlreadyAsking);
@@ -210,13 +223,15 @@ impl ProcessInitiator {
         });
         let ReportRequest { control, scope } = request;
         out.extend([self.send(scope.address(), |header, destination| {
-            CiMessage::MessageReportInquiry {
-                source: header.source,
-                ci_version: header.ci_version,
-                destination,
-                control,
-                scope,
-            }
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+                process_inquiry::MessageReportInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                    control,
+                    scope,
+                },
+            ))
         })]);
         Ok(())
     }
@@ -251,13 +266,15 @@ impl ProcessInitiator {
         &mut self,
         address: CiDeviceId,
         nak: &StatusMessage<NakStatus>,
-        out: &mut impl Extend<ProcessAction>,
+        out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
         match nak.original_sub_id2 {
             SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
                 if address == CiDeviceId::FunctionBlock && self.capabilities.refuse() =>
             {
-                out.extend([ProcessAction::CapabilitiesRefused(nak.clone())]);
+                out.extend([Action::Event(ProcessEvent::Capabilities(Err(
+                    InquiryError::Refused(nak.clone()),
+                )))]);
             }
             SUB_ID2_MESSAGE_REPORT_INQUIRY
                 if self
@@ -265,7 +282,9 @@ impl ProcessInitiator {
                     .is_some_and(|report| report.request.scope.address() == address) =>
             {
                 self.report = None;
-                out.extend([ProcessAction::ReportRefused(nak.clone())]);
+                out.extend([Action::Event(ProcessEvent::Report(Err(
+                    InquiryError::Refused(nak.clone()),
+                )))]);
             }
             _ => {}
         }
@@ -275,8 +294,8 @@ impl ProcessInitiator {
         &self,
         address: CiDeviceId,
         message: impl FnOnce(CiHeader, Muid) -> CiMessage,
-    ) -> ProcessAction {
-        ProcessAction::Send(self.link.message(address, message))
+    ) -> Action<ProcessEvent> {
+        Action::Send(self.link.message(address, message))
     }
 }
 
@@ -295,7 +314,7 @@ impl ProcessInitiator {
         &mut self,
         decoded: &Decoded,
         now: Instant,
-        out: &mut impl Extend<ProcessAction>,
+        out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
         let Decoded::Message(message) = decoded else {
             return;
@@ -305,55 +324,67 @@ impl ProcessInitiator {
         }
         let address = message.header().device_id;
         match message {
-            CiMessage::ProcessCapabilitiesReply { features, .. }
-                if self.capabilities.is_asking() =>
-            {
+            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+                process_inquiry::CapabilitiesReply { features, .. },
+            )) if self.capabilities.is_asking() => {
                 self.capabilities = Handshake::Answered(*features);
-                out.extend([ProcessAction::Capabilities(*features)]);
+                out.extend([Action::Event(ProcessEvent::Capabilities(Ok(*features)))]);
             }
-            CiMessage::MessageReportReply { scope, .. } => {
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+                process_inquiry::MessageReportReply { scope, .. },
+            )) => {
                 if let Some(report) = self.report.as_mut()
                     && matches!(report.stage, Stage::AwaitingReply)
                     && scope.address() == report.request.scope.address()
                 {
                     report.stage = Stage::Reporting;
                     report.wait = now.checked_add(PEER_REPLY_TIMEOUT);
-                    out.extend([ProcessAction::ReportBegan {
-                        declared: scope.within(&report.request.scope),
-                    }]);
+                    out.extend([Action::Event(ProcessEvent::Report(Ok(
+                        ReportEvent::Began {
+                            declared: scope.within(&report.request.scope),
+                        },
+                    )))]);
                 }
             }
-            CiMessage::MessageReportEnd { .. } => {
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+                process_inquiry::MessageReportEnd { .. },
+            )) => {
                 if self.report.is_some_and(|report| {
                     matches!(report.stage, Stage::Reporting)
                         && report.request.scope.address() == address
                 }) {
                     self.report = None;
-                    out.extend([ProcessAction::ReportEnded]);
+                    out.extend([Action::Event(ProcessEvent::Report(Ok(ReportEvent::Ended)))]);
                 }
             }
-            CiMessage::Ack { ack, .. } => {
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
                     self.on_wait(address, ack.original_sub_id2, wait);
                 }
             }
-            CiMessage::Nak { nak, .. } => self.on_nak(address, nak, out),
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
+                self.on_nak(address, nak, out)
+            }
             _ => {}
         }
     }
 
     /// Time has passed: every wait that has run out ends as an action of its own. Calling it
     /// early is harmless: a wait that has not run out is kept.
-    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<ProcessEvent>>) {
         if self.capabilities.expire(now) {
-            out.extend([ProcessAction::CapabilitiesTimedOut]);
+            out.extend([Action::Event(ProcessEvent::Capabilities(Err(
+                InquiryError::TimedOut,
+            )))]);
         }
         if self
             .report
             .is_some_and(|report| deadline_passed(report.wait, now))
         {
             self.report = None;
-            out.extend([ProcessAction::ReportTimedOut]);
+            out.extend([Action::Event(ProcessEvent::Report(Err(
+                InquiryError::TimedOut,
+            )))]);
         }
     }
 }

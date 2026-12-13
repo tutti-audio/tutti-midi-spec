@@ -2,10 +2,10 @@
 
 use crate::data::PeData;
 use crate::fields::PeDataError;
+use crate::header::PeJson;
 use crate::kind::StandardResource;
 use crate::resource::link::PeLink;
 use crate::{PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry, PeStateEntry};
-use tutti_midi_ci::PeJson;
 
 /// The Property Data of a Resource that is a list of entries: ChannelList
 /// (M2-105 §4.3), AllCtrlList (M2-117 §2), ChCtrlList (M2-117 §3), CtrlMapList

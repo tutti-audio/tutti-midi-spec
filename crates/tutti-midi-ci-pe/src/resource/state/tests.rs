@@ -1,6 +1,7 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
 use std::num::NonZeroU32;
+use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -10,19 +11,20 @@ use tutti_midi1::sysex::ManufacturerId;
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
+use crate::encoding::BodyLimit;
+use crate::encoding::PeEncoding;
+use crate::header::PeExtra;
+use crate::header::PeJson;
+use crate::header::{MediaType, PeTextError, PropertyName};
+use crate::header::{PeHeader, PeSetScope};
+use crate::status::PeSignal;
+use crate::status::PeStatus;
 use crate::testing::{Link, octets, target};
 use crate::*;
-use tutti_midi_ci::BodyLimit;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeOutcome;
-use tutti_midi_ci::PeSignal;
 use tutti_midi_ci::PeTerminator;
-use tutti_midi_ci::{MediaType, PeTextError, PropertyName};
-use tutti_midi_ci::{PeEncoding, PeHeader, PeSetScope, PeStatus};
 
 fn json(text: &str) -> PeJson {
     PeJson::try_from(text.as_bytes()).unwrap()
@@ -315,7 +317,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: PeSetScope::Whole,
+            how: PeSetScope::Full,
             ..
         })
     ));
@@ -328,10 +330,10 @@ fn chunks(link: &Link, to_responder: bool, kind: PeMessageKind) -> usize {
             *destination == to_responder
                 && matches!(
                     message,
-                    CiMessage::PropertyExchange {
+                    CiMessage::PropertyExchange(property_exchange::Message {
                         message: PeCiMessage::Chunk { kind: k, .. },
                         ..
-                    } if *k == kind
+                    }) if *k == kind
                 )
         })
         .count()
@@ -348,10 +350,10 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
         .wire
         .iter()
         .find_map(|(destination, message)| match message {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } if !*destination
+            }) if !*destination
                 && *kind == PeMessageKind::GET_REPLY
                 && !chunk.header().is_empty() =>
             {
@@ -405,7 +407,7 @@ fn a_state_the_device_does_not_have_is_answered_404() {
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    let PeOutcome::Failed(response) = *outcome else {
+    let PeTransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), PeStatus::NotFound);
@@ -659,8 +661,12 @@ fn terminates(link: &Link, to_responder: bool) -> bool {
     link.wire.iter().any(|(destination, message)| {
         *destination == to_responder
             && match message {
-                CiMessage::Nak { nak, .. } => PeSignal::from_nak(nak),
-                CiMessage::Ack { ack, .. } => PeSignal::from_ack(ack),
+                CiMessage::Management(management::Message::Nak(management::Nak {
+                    nak, ..
+                })) => PeSignal::from_nak(nak),
+                CiMessage::Management(management::Message::Ack(management::Ack {
+                    ack, ..
+                })) => PeSignal::from_ack(ack),
                 _ => None,
             }
             .is_some_and(|(_, signal)| matches!(signal, PeSignal::Terminate { .. }))
@@ -758,7 +764,10 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*outcome, PeOutcome::Terminated(PeTerminator::Responder));
+    assert_eq!(
+        *outcome,
+        PeTransactionError::Terminated(PeTerminator::Responder)
+    );
     assert!(terminates(&link, false));
     let used = chunks(&link, true, PeMessageKind::SET_INQUIRY) - sent;
     assert!(used < 5, "{used} chunks of the body were sent");
@@ -805,7 +814,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    let PeOutcome::Failed(response) = *outcome else {
+    let PeTransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), PeStatus::BadRequest);
@@ -836,7 +845,10 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*outcome, PeOutcome::TooLarge(BodyLimit::new(1000).unwrap()));
+    assert_eq!(
+        *outcome,
+        PeTransactionError::TooLarge(BodyLimit::new(1000).unwrap())
+    );
     assert!(terminates(&link, true));
     let got = chunks(&link, false, PeMessageKind::GET_REPLY);
     assert!(got < whole / 2, "{got} of {whole} chunks came");

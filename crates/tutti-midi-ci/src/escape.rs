@@ -11,13 +11,13 @@ use std::fmt::Write as _;
 
 /// Whether `c` is 7-bit ASCII from space to DEL, which both dialects send as it
 /// is (a dialect escapes some of these itself, a quote or a backslash).
-pub(crate) fn is_plain(c: char) -> bool {
+pub fn is_plain(c: char) -> bool {
     matches!(c, ' '..='\u{7f}')
 }
 
 /// Appends `c` as one `\uXXXX` per UTF-16 unit: a character past the Basic
 /// Multilingual Plane is a surrogate pair.
-pub(crate) fn push_utf16_escapes(out: &mut String, c: char) {
+pub fn push_utf16_escapes(out: &mut String, c: char) {
     let mut units = [0u16; 2];
     for unit in c.encode_utf16(&mut units) {
         // Writing to a `String` cannot fail.
@@ -27,7 +27,7 @@ pub(crate) fn push_utf16_escapes(out: &mut String, c: char) {
 
 /// The character a one-letter JSON escape stands for: `"`, `\`, `/`, `b`, `f`,
 /// `n`, `r` and `t` (M2-101 §5.10.4, M2-103 §6.1.1, RFC 8259 §7).
-pub(crate) fn simple_escape(letter: u8) -> Option<char> {
+pub fn simple_escape(letter: u8) -> Option<char> {
     Some(match letter {
         b'"' => '"',
         b'\\' => '\\',
@@ -42,7 +42,7 @@ pub(crate) fn simple_escape(letter: u8) -> Option<char> {
 }
 
 /// Four ASCII hex digits, either case, as the UTF-16 unit they spell.
-pub(crate) fn hex4(digits: &[u8]) -> Option<u16> {
+pub fn hex4(digits: &[u8]) -> Option<u16> {
     if digits.len() != 4 || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;
     }

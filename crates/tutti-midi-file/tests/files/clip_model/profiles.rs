@@ -3,7 +3,7 @@ use tutti_ump::flex;
 use tutti_ump::midi2;
 
 /// The header of a clip made of `leading`, the DCTPQ and nothing else, read.
-fn read_with_leading(leading: &[Ump]) -> Result<ClipFile, ClipReadError> {
+fn read_with_leading(leading: &[Ump]) -> Result<Clip, clip::ReadError> {
     let mut parts = leading.to_vec();
     parts.extend(with_header(&[]));
     read_clip(clip(&parts))
@@ -80,8 +80,8 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
     let bad = profile_payload(0x7E, 2, MPE, &[3, 0]);
     assert!(matches!(
         read_with_leading(&bad),
-        Err(ClipReadError::Build(ClipBuildError::Format(
-            ClipFileError::ProfileOn(SetProfileOnError::ChannelsForBlock(3))
+        Err(clip::ReadError::Build(clip::BuildError::Format(
+            clip::ParseError::ProfileOn(SetProfileOnError::ChannelsForBlock(3))
         )))
     ));
 }
@@ -102,7 +102,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
     let header = with_program.header().clone().profile_on(on);
     assert_eq!(header.profiles(), vec![on]);
     assert_eq!(header.messages().len(), set_profile_on_of(MPE).len() + 1);
-    let file = ClipFile::new(DIVISION, header, with_program.sequence().clone()).unwrap();
+    let file = Clip::new(DIVISION, header, with_program.sequence().clone()).unwrap();
     let bytes = encoded_clip(&file);
     let want = clip(&then(&[
         &set_profile_on_of(MPE),
@@ -121,7 +121,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
 }
 
 /// The events at tick 0 of a clip of `header_end`, as the file writes them.
-fn written_after_start(events: Vec<Ump>, header_end: u32) -> (Vec<Ump>, ClipFile) {
+fn written_after_start(events: Vec<Ump>, header_end: u32) -> (Vec<Ump>, Clip) {
     let mut parts = vec![dcs(0), dctpq(TPQ), dcs(header_end), start()];
     for event in events {
         parts.extend([dcs(0), event]);
@@ -211,10 +211,10 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
         midi2::ChannelVoice::ChannelPressure(ControlValue::MIN),
     )
     .into();
-    let clip = ClipFile::new(
+    let clip = Clip::new(
         DIVISION,
-        ClipHeader::new(),
-        ClipSequence::new()
+        ConfigurationHeader::new(),
+        clip::Sequence::new()
             .push(Tick::new(0), reserved)
             .unwrap()
             .push(Tick::new(96), known)
@@ -239,13 +239,13 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
         midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
     )
     .into();
-    let header = ClipHeader::new().profile_on(ProfileOnRequest {
+    let header = ConfigurationHeader::new().profile_on(ProfileOnRequest {
         target: ProfileTarget::Group,
         profile: mpe_profile(),
     });
     assert!(!header.messages().is_empty());
-    let sequence = ClipSequence::new().push(Tick::new(48), note).unwrap();
-    let file = ClipFile::new(DIVISION, header, sequence).unwrap();
+    let sequence = clip::Sequence::new().push(Tick::new(48), note).unwrap();
+    let file = Clip::new(DIVISION, header, sequence).unwrap();
     assert_eq!(file.timeline().packets, [(Beat::new(0.5), note)]);
 }
 
@@ -286,7 +286,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     };
     let header = messages
         .into_iter()
-        .fold(ClipHeader::new().profile_on(profile), |h, m| {
+        .fold(ConfigurationHeader::new().profile_on(profile), |h, m| {
             h.push(Tick::new(0), m).unwrap()
         });
     // The Set Profile On packets lead; the six pushed messages follow them.

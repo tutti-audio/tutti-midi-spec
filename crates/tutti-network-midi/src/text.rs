@@ -14,11 +14,11 @@ use tutti_ump::unicode::BoundedTextError;
 /// A Bye message: up to 1020 bytes, the most a Bye's payload of 255 words
 /// holds (M2-124 Table 26). A string ends at the first NUL or at the end of
 /// the command (M2-124 section 5.3), so a NUL cannot be part of one.
-pub type ByeText = AdvisoryText<1020>;
+pub(crate) type ByeText = AdvisoryText<1020>;
 
 /// A NAK message: up to 1016 bytes, the most 255 payload words hold beside the
 /// refused command's header word (M2-124 Table 24).
-pub type NakText = AdvisoryText<1016>;
+pub(crate) type NakText = AdvisoryText<1016>;
 
 /// A user name for an Invitation with User Authentication: 1 to 988 bytes, the
 /// payload that is left beside the 32-byte digest.
@@ -36,7 +36,7 @@ pub type Username = BoundedText<1, 988>;
 /// last whole character before the bad byte, and [`cut`](Self::cut) counts the
 /// bytes after it. A message built here is whole.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct AdvisoryText<const MAX: usize> {
+pub(crate) struct AdvisoryText<const MAX: usize> {
     text: BoundedText<0, MAX>,
     cut: Option<NonZeroUsize>,
 }
@@ -45,7 +45,8 @@ impl<const MAX: usize> AdvisoryText<MAX> {
     /// The whole message `text`, or `None` when it is longer than `MAX` bytes or
     /// holds a NUL.
     #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
+    #[cfg(test)]
+    pub(crate) fn new(text: &str) -> Option<Self> {
         Some(Self {
             text: BoundedText::new(text).ok()?,
             cut: None,
@@ -63,14 +64,14 @@ impl<const MAX: usize> AdvisoryText<MAX> {
 
     /// The message.
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         self.text.as_str()
     }
 
     /// How many bytes of the message a peer sent were not read, or `None` when
     /// it is whole.
     #[must_use]
-    pub const fn cut(&self) -> Option<NonZeroUsize> {
+    pub(crate) const fn cut(&self) -> Option<NonZeroUsize> {
         self.cut
     }
 }

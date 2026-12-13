@@ -2,21 +2,32 @@
 //! §8). Each test names the property of the spec it holds.
 
 use super::*;
-use crate::MaxSysexSize;
-use crate::pe::{
-    ChunkNo, ChunkPosition, ChunkTotal, PeHeader, PeRequest, PeRequestId, PeStatus, ResourceName,
-};
+use crate::pe::{ChunkNo, ChunkPosition, ChunkTotal, PeRequestId};
+use crate::property_exchange;
 use crate::testing::decoded;
 use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
 use tutti_midi_testing::payload;
 use tutti_ump::function_block::CiVersion;
 
+/// A Notify chunk (M2-101 Table 39): one chunk of one, Header Data of the one
+/// property `status`, no Property Data.
+fn notify(request_id: PeRequestId, status: u16) -> PeChunk {
+    PeChunk::new(
+        request_id,
+        ChunkTotal::Known(ChunkNo::FIRST),
+        ChunkPosition::Number(ChunkNo::FIRST),
+        format!("{{\"status\":{status}}}").into_bytes(),
+        vec![],
+    )
+    .unwrap()
+}
+
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
-    CiMessage::PropertyExchange {
+    CiMessage::PropertyExchange(property_exchange::Message {
         header,
         destination: Muid::new(2).unwrap(),
         message,
-    }
+    })
 }
 
 // M2-101 Table 30: Device ID 7F, sub-ID#2 0x30, the two MUIDs, the count of
@@ -88,10 +99,10 @@ fn fields_a_later_version_appends_are_ignored() {
     .encode()
     .to_vec();
     bytes.extend([5, 6]);
-    let CiMessage::PropertyExchange {
+    let CiMessage::PropertyExchange(property_exchange::Message {
         message: PeCiMessage::CapabilitiesReply(caps),
         ..
-    } = decoded(payload(&bytes))
+    }) = decoded(payload(&bytes))
     else {
         panic!("not a reply");
     };
@@ -132,13 +143,12 @@ fn a_capabilities_body_of_no_requests_or_half_a_version_is_malformed() {
 // number of this chunk, Property Data length and Property Data, each count 14 bits.
 #[test]
 fn a_get_inquiry_lays_out_table_33() {
-    let header = PeHeader::Request(PeRequest::new(ResourceName::new("State").unwrap()));
     let text = br#"{"resource":"State"}"#;
     let chunk = PeChunk::new(
         PeRequestId::new(9).unwrap(),
         ChunkTotal::Known(ChunkNo::FIRST),
         ChunkPosition::Number(ChunkNo::FIRST),
-        header.encode(MaxSysexSize::new(512).unwrap()).unwrap(),
+        text.to_vec(),
         vec![],
     )
     .unwrap();
@@ -242,7 +252,7 @@ fn the_request_count_is_a_range_checked_value() {
 /// Spec: m2-101/3.3.3#3
 #[test]
 fn notify_lays_out_table_39_and_goes_to_one_device() {
-    let chunk = PeChunk::notify(PeRequestId::new(5).unwrap(), PeStatus::Terminate);
+    let chunk = notify(PeRequestId::new(5).unwrap(), 144);
     let message = pe(
         CiHeader::new(Muid::new(1).unwrap()),
         PeCiMessage::Notify(chunk.clone()),
@@ -270,7 +280,6 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
     assert_eq!(message.encode().to_vec(), expected);
     assert_eq!(decoded(payload(&expected)), message);
-    assert_eq!(chunk.notified(), Some(PeStatus::Terminate));
 
     // Sent to everyone, it is misaddressed, not a Notify.
     let mut broadcast = expected;
@@ -282,29 +291,4 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
             ..
         })
     ));
-}
-
-// The three statuses a Notify carries (M2-103 §12) survive the round trip, and
-// Header Data that is not a header with a status is not one.
-#[test]
-fn a_notify_status_is_read_back_from_its_header_data() {
-    for status in [
-        PeStatus::TimeoutWait,
-        PeStatus::Terminate,
-        PeStatus::TimedOut,
-    ] {
-        assert_eq!(
-            PeChunk::notify(PeRequestId::new(0).unwrap(), status).notified(),
-            Some(status)
-        );
-    }
-    let junk = PeChunk::new(
-        PeRequestId::new(0).unwrap(),
-        ChunkTotal::Known(ChunkNo::FIRST),
-        ChunkPosition::Number(ChunkNo::FIRST),
-        br#"{"status":777}"#.to_vec(),
-        vec![],
-    )
-    .unwrap();
-    assert_eq!(junk.notified(), None);
 }

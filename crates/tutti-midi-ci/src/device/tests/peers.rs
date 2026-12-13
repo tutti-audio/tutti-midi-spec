@@ -1,4 +1,6 @@
 use super::*;
+use crate::Action;
+use crate::management;
 
 /// Spec: m2-101/9.5#1 (the Responder shall NAK a Channel not in use, Status 0x03)
 #[test]
@@ -6,11 +8,11 @@ fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() 
     let (device, _, _) = device([OURS]);
     let peer = Muid::new(PEER).unwrap();
     let scope = ReportScope::none(crate::testing::channel(4));
-    let CiMessage::Nak {
+    let CiMessage::Management(management::Message::Nak(management::Nak {
         header,
         destination,
         nak,
-    } = device.refuse_report(peer, scope)
+    })) = device.refuse_report(peer, scope)
     else {
         panic!("a NAK");
     };
@@ -23,11 +25,13 @@ fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() 
 
 #[test]
 fn replies_past_the_peer_limit_are_refused_and_counted() {
-    let (device, _, now) = device([OURS]);
-    let mut device = device.max_peers(2);
+    let (mut device, _, now) = device_with([OURS], |builder| builder.max_peers(2));
     for from in [0x100, 0x101] {
         let actions = collected(|out| device.on_message(&reply(from, OURS, None), now, out));
-        assert_eq!(actions, [CiAction::Found(Muid::new(from).unwrap())]);
+        assert_eq!(
+            actions,
+            [Action::Event(CiEvent::Found(Muid::new(from).unwrap()))]
+        );
     }
     assert_eq!(device.dropped(), Losses::ZERO);
     for from in [0x102, 0x103] {
@@ -37,7 +41,7 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     assert_eq!(device.dropped(), Losses::lost(2));
     // A second Reply of a peer already held is still a collision (§5.9.2).
     let actions = collected(|out| device.on_message(&reply(0x100, OURS, None), now, out));
-    assert!(actions.contains(&CiAction::Lost(Muid::new(0x100).unwrap())));
+    assert!(actions.contains(&Action::Event(CiEvent::Lost(Muid::new(0x100).unwrap()))));
     assert_eq!(DEFAULT_MAX_PEERS, 256);
 }
 
@@ -64,7 +68,9 @@ fn a_new_muid_is_never_the_old_one_a_peer_or_reserved() {
 #[test]
 fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
     let (mut device, started, now) = device([OURS]);
-    let [CiMessage::Discovery { .. }] = sent(&started)[..] else {
+    let [CiMessage::Management(management::Message::Discovery(management::Discovery { .. }))] =
+        sent(&started)[..]
+    else {
         panic!("a Discovery at start, got {started:?}");
     };
     let echo = Decoded::Message(sent(&started)[0].clone());
@@ -79,7 +85,12 @@ fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
 fn our_own_reply_looped_back_is_an_echo_not_a_collision() {
     let (mut device, _, now) = device([OURS]);
     let answered = collected(|out| device.on_message(&discovery(PEER, 3), now, out));
-    let [CiMessage::DiscoveryReply { .. }] = sent(&answered)[..] else {
+    let [
+        CiMessage::Management(management::Message::DiscoveryReply(management::DiscoveryReply {
+            ..
+        })),
+    ] = sent(&answered)[..]
+    else {
         panic!("a Reply to the peer, got {answered:?}");
     };
     let echo = Decoded::Message(sent(&answered)[0].clone());

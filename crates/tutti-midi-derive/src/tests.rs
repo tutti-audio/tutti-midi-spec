@@ -140,10 +140,6 @@ fn a_text_enum_refuses_a_missing_or_wrong_value_or_error() {
             "variant `A` has a value that is no string",
         ),
         (
-            quote! { enum Kind { #[text("a")] A } },
-            "it needs exactly one `#[text_enum(error = Name)]`",
-        ),
-        (
             quote! { #[text_enum] enum Kind { #[text("a")] A } },
             "expected attribute arguments",
         ),
@@ -253,10 +249,16 @@ fn the_wire_and_text_expansions_name_no_std_path() {
         enum Code { #[wire(1)] A, #[wire(0x0101)] B }
     });
     let text = text_out(quote! {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         #[text_enum(error = UnlistedText)]
         enum Kind { #[text("cc")] ControlChange }
     });
-    for out in [wire, text] {
+    let own_error = text_out(quote! {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        enum Kind { #[text("cc")] ControlChange }
+    });
+    assert!(own_error.contains("KindError"), "{own_error}");
+    for out in [wire, text, own_error] {
         assert!(!out.contains(":: std"), "{out}");
     }
 }

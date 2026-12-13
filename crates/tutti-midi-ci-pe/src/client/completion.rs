@@ -1,31 +1,31 @@
 use super::*;
+use tutti_midi_ci::Action;
 
 impl ResourceInitiator {
     /// Maps the actions of the transaction layer, taking what is made of them (a ResourceList
     /// Get) from the same queue.
     pub(super) fn map(
         &mut self,
-        actions: &mut VecDeque<PeAction>,
+        actions: &mut VecDeque<Action<PeEvent>>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
         while let Some(action) = actions.pop_front() {
             match action {
-                PeAction::Send(message) => out.extend([ResourceAction::Send(message)]),
-                PeAction::Capabilities(capabilities) => {
+                Action::Send(message) => out.extend([ResourceAction::Send(message)]),
+                Action::Event(PeEvent::Capabilities(Ok(capabilities))) => {
                     out.extend([event(ResourceEvent::Ready(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
-                PeAction::CapabilitiesFailed(failure) => {
+                Action::Event(PeEvent::Capabilities(Err(failure))) => {
                     out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
-                PeAction::Finished {
-                    request_id,
-                    outcome,
-                } => self.finished(request_id, outcome, now, out),
-                PeAction::Notification(notification) => self.notified(notification, now, out),
-                // An action of a later ci has no event here.
-                _ => {}
+                Action::Event(PeEvent::Finished { request_id, result }) => {
+                    self.finished(request_id, result, now, out);
+                }
+                Action::Event(PeEvent::Notification(notification)) => {
+                    self.notified(notification, now, out)
+                }
             }
         }
     }
@@ -34,7 +34,7 @@ impl ResourceInitiator {
     pub(super) fn fetch_list(
         &mut self,
         now: Instant,
-        actions: &mut VecDeque<PeAction>,
+        actions: &mut VecDeque<Action<PeEvent>>,
         out: &mut impl Extend<ResourceAction>,
     ) {
         let get = PeGet::new(StandardResource::ResourceList.name());
@@ -47,7 +47,7 @@ impl ResourceInitiator {
     pub(super) fn finished(
         &mut self,
         id: PeRequestId,
-        outcome: PeOutcome,
+        result: Result<PeResponse, PeTransactionError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -55,10 +55,7 @@ impl ResourceInitiator {
             return;
         };
         let (_, op) = self.ops.remove(at);
-        let reply = match outcome {
-            PeOutcome::Success(response) => Ok(response),
-            other => Err(ResourceError::Peer(Box::new(other))),
-        };
+        let reply = result.map_err(|error| ResourceError::Peer(Box::new(error)));
         match op {
             Op::List => match reply.and_then(|r| decode(StandardResource::ResourceList, &r)) {
                 Ok(PeData::ResourceList(list)) => {

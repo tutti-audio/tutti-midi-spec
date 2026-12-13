@@ -6,6 +6,9 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 
+use crate::header::PeJson;
+use crate::header::{PeCacheTime, PePage, PeReply, PeUpdateCommand};
+use crate::status::PeStatus;
 use crate::testing::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,
     program_page, sent_gets, subscribed_script, target, update,
@@ -14,10 +17,8 @@ use crate::{
     CanSet, EntryList, PeCacheScope, PeData, PeOpaque, PeResourceList, ResourceEntry,
     ResourceEvent, ResourceGet, ResourceSet, StandardResource,
 };
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeRequestId;
-use tutti_midi_ci::{PeCacheTime, PePage, PeReply, PeStatus, PeUpdateCommand};
 
 fn page(offset: u32) -> ResourceGet {
     ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).paged(PePage {
@@ -294,7 +295,7 @@ fn a_page_a_walk_held_answers_a_get_of_the_same_page() {
 
 /// A script on a ProgramList that paginates and is subscribed to, with the
 /// subscription's id.
-fn subscribed_list() -> (Script, tutti_midi_ci::SubscribeId) {
+fn subscribed_list() -> (Script, crate::header::SubscribeId) {
     let list = PeResourceList::new().with(
         ResourceEntry::standard(StandardResource::ProgramList)
             .can_subscribe(true)
@@ -312,7 +313,7 @@ fn subscribed_list() -> (Script, tutti_midi_ci::SubscribeId) {
     script.take(actions);
     let start = script.last_request_id();
     let mut reply = PeReply::new(PeStatus::Ok);
-    let id = tutti_midi_ci::SubscribeId::new("s1").unwrap();
+    let id = crate::header::SubscribeId::new("s1").unwrap();
     reply.subscribe_id = Some(id.clone());
     script.reply_with(start, PeMessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
     let seed = script.last_request_id();

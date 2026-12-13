@@ -2,11 +2,11 @@
 
 mod data;
 
+use crate::header::PeJson;
+use crate::header::PeTextError;
+use crate::header::PropertyNameError;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::PeTextError;
-use tutti_midi_ci::PropertyNameError;
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerBytesError;
 use tutti_midi1::sysex::ManufacturerId;

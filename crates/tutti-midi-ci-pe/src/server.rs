@@ -2,37 +2,41 @@
 //! Resources of a [`ResourceStore`] (M2-103 §5 to §12, §14, §15).
 
 use std::borrow::Cow;
+use tutti_midi_ci::{management, property_exchange};
 
 use crate::deadline::passed;
 use web_time::Instant;
 
 use tutti_units::Losses;
 
+use crate::chunk::split_message;
+use crate::chunk::{PeExpired, PeStreamKey};
+use crate::chunk::{PeFlowControl, PeReassembler, PeReassemblyLimits, PeReceived, PeStep};
 use crate::data::PeData;
+use crate::encoding::PeEncoding;
+use crate::encoding::{BodyLimit, decode_body, encode_body};
 use crate::fields::PeDataError;
+use crate::header::PeJson;
+use crate::header::{JsonPointer, PartialError, PartialUpdate};
+use crate::header::{
+    PeEndedBy, PeHeader, PeReply, PeRequest, PeSetScope, PeSubscription, PeUpdateCommand,
+};
+use crate::header::{PeMessage, SubscribeId};
 use crate::kind::{PeResource, StandardResource};
 use crate::request::{
     RequestRefusedError, ResourceGet, ResourceTarget, SetHeader, judging_entry, link_target,
 };
 use crate::resource::resource_list::ResourceEntry;
 use crate::resource::state::{Arrival, PeState, RefusedAt, StateDevice, StateId, StateVerdict};
+use crate::status::{PE_TIMEOUT, PeSignal};
+use crate::status::{PeStatus, PeStatusClass};
 use crate::store::{ResourceStore, StoreError};
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
-use tutti_midi_ci::{BodyLimit, decode_body, encode_body};
 use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Destination, MaxSysexSize, Muid, TimeoutWait};
-use tutti_midi_ci::{JsonPointer, PartialError, PartialUpdate};
-use tutti_midi_ci::{PE_TIMEOUT, PeAnswer, PeMessageKind, PeSignal, PeTransaction};
 use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
-use tutti_midi_ci::{PeChunk, PeChunkError, PeRequestId, split_message};
-use tutti_midi_ci::{
-    PeEncoding, PeEndedBy, PeHeader, PeReply, PeRequest, PeSetScope, PeStatus, PeStatusClass,
-    PeSubscription, PeUpdateCommand,
-};
-use tutti_midi_ci::{PeExpired, PeStreamKey};
-use tutti_midi_ci::{PeFlowControl, PeReassembler, PeReassemblyLimits, PeReceived, PeStep};
-use tutti_midi_ci::{PeMessage, SubscribeId};
+use tutti_midi_ci::{PeChunk, PeRequestId};
+use tutti_midi_ci::{PeMessageKind, PeTransaction};
 
 mod inquiry;
 mod subscription;
@@ -612,29 +616,33 @@ impl ResourceResponder {
             return;
         }
         match message {
-            CiMessage::PropertyExchange { message, .. } => match message {
-                PeCiMessage::CapabilitiesInquiry(capabilities) => {
-                    if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
-                        peer.takes = capabilities.requests;
+            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
+                match message {
+                    PeCiMessage::CapabilitiesInquiry(capabilities) => {
+                        if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
+                            peer.takes = capabilities.requests;
+                        }
+                        out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
+                            property_exchange::Message {
+                                header: self.header(),
+                                destination: source,
+                                message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
+                            },
+                        ))]);
+                        self.drain(store, source, now, out);
                     }
-                    out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
-                        header: self.header(),
-                        destination: source,
-                        message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
-                    })]);
-                    self.drain(store, source, now, out);
+                    PeCiMessage::Chunk { kind, chunk } => {
+                        self.on_chunk(store, source, *kind, chunk.clone(), now, out);
+                    }
+                    PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
                 }
-                PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(store, source, *kind, chunk.clone(), now, out);
-                }
-                PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
-            },
-            CiMessage::Ack { ack, .. } => {
+            }
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }
             }
-            CiMessage::Nak { nak, .. } => {
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }

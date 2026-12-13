@@ -3,8 +3,8 @@
 //! Invalidate MUID, Inquiry: Endpoint, ACK and NAK, the Profile Configuration
 //! messages, the Process Inquiry messages and the Property Exchange messages;
 //! [`CiDevice`], the Management core over it; [`ProfileInitiator`], the
-//! Initiator's side of Profile Configuration; [`ProcessInitiator`], that of
-//! Process Inquiry; and [`PeInitiator`], that of Property Exchange.
+//! Initiator's side of Profile Configuration; and [`ProcessInitiator`], that of
+//! Process Inquiry.
 //!
 //! MIDI-CI lets two MIDI devices discover each other before either knows what the
 //! other speaks. It is **not** a UMP message type: a CI message is a byte payload
@@ -41,20 +41,25 @@ mod device;
 mod device_id;
 mod discovery;
 mod endpoint;
-mod escape;
+pub mod escape;
 mod handshake;
 mod header;
 mod initiator;
+mod inquiry;
 mod link;
+pub mod management;
 mod message;
 mod payload;
 mod pe;
 mod preamble;
 mod process;
 mod process_initiator;
+pub mod process_inquiry;
 mod profile;
+pub mod profile_configuration;
 mod profile_responder;
 mod profile_rule;
+pub mod property_exchange;
 mod read;
 mod seven_bit;
 mod status;
@@ -63,8 +68,8 @@ mod wait;
 
 pub use web_time;
 
-pub use action::CiAction;
-pub use device::{CiDevice, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
+pub use action::{Action, CiEvent};
+pub use device::{CiDevice, CiDeviceBuilder, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
 pub use discovery::{
     CiCategories, DeviceBody, DiscoveryData, MaxSysexSize, ReplyData, ReplyVersion2, SUB_ID2_ACK,
     SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY,
@@ -72,35 +77,28 @@ pub use discovery::{
 };
 pub use endpoint::{EndpointInfo, EndpointStatus};
 pub use initiator::{
-    ProfileAction, ProfileChange, ProfileEntry, ProfileInitiator, ProfileOutcome, ProfileRequest,
+    ProfileChange, ProfileEntry, ProfileEvent, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,
 };
+pub use inquiry::InquiryError;
 pub use pe::{
-    BodyLimit, BufferLimit, ChunkNo, ChunkPosition, ChunkTotal, JsonPointer, JsonPointerError,
-    MediaType, NoChunkZero, PE_JSON_MAX_DEPTH, PE_MAX_CHUNK_DATA_LEN, PE_MAX_HEADER_LEN,
-    PE_TIMEOUT, Pairs, PartialError, PartialUpdate, PartialValue, PeAction, PeAnswer, PeBodyError,
-    PeBuffered, PeCacheTime, PeCall, PeCapabilities, PeCapabilitiesOutcome, PeChange, PeChunk,
-    PeChunkError, PeCiMessage, PeDecimal, PeEncoding, PeEndedBy, PeError, PeExpired, PeExtra,
-    PeExtraError, PeFlowControl, PeGet, PeHeader, PeHeaderError, PeHeaderSizeError, PeHeld,
-    PeInitiator, PeJson, PeJsonError, PeMessage, PeMessageKind, PeNotification, PeObject,
-    PeOutcome, PePage, PeReassembler, PeReassemblyError, PeReassemblyLimits, PeReceived,
-    PeRefusedError, PeReply, PeReplyError, PeRequest, PeRequestId, PeResponse, PeSet, PeSetScope,
-    PeSettings, PeSignal, PeStatus, PeStatusClass, PeStep, PeStreamKey, PeSubscribed,
-    PeSubscription, PeTextError, PeTransaction, PeUpdateCommand, PeVersion, PropertyName,
-    PropertyNameError, RequestIds, ResourceId, ResourceName, SUB_ID2_PE_CAPABILITIES_INQUIRY,
-    SUB_ID2_PE_CAPABILITIES_REPLY, SUB_ID2_PE_NOTIFY, SimultaneousRequests, StreamLimit,
-    SubscribeId, UnlistedTextError, decode_body, encode_body, mcoded7, split_message,
+    ChunkNo, ChunkPosition, ChunkTotal, MESSAGE_OVERHEAD, NoChunkZero, PE_MAX_CHUNK_DATA_LEN,
+    PE_MAX_HEADER_LEN, PeCapabilities, PeChunk, PeChunkError, PeCiMessage, PeMessageKind,
+    PeRequestId, PeTransaction, PeVersion, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,
+    SUB_ID2_PE_CAPABILITIES_REPLY, SUB_ID2_PE_NOTIFY, SimultaneousRequests,
 };
 pub use process::{
     ChannelControllers, DataControl, NoteData, ProcessFeatures, ReportScope,
     SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY,
     SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY, SystemMessages,
 };
-pub use process_initiator::{ProcessAction, ProcessError, ProcessInitiator, ReportRequest};
+pub use process_initiator::{
+    ProcessError, ProcessEvent, ProcessInitiator, ReportEvent, ReportRequest,
+};
 pub use profile::{
     ChannelsDetail, CountedVersion, InquiryTarget, ManufacturerProfile, ProfileChannels,
     ProfileFormat, ProfileId, ProfileList, ProfileListError, ProfileLists, ProfileOnRequest,
-    ProfileSpecific, ProfileState, ProfileTarget, SUB_ID2_PROFILE_ADDED,
+    ProfileSpecificData, ProfileState, ProfileTarget, SUB_ID2_PROFILE_ADDED,
     SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY, SUB_ID2_PROFILE_DISABLED,
     SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_PROFILE_REMOVED,
     SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF,
@@ -116,7 +114,7 @@ pub(crate) use wait::{deadline_passed, sooner};
 
 pub(crate) use decoded::nak_message;
 pub use decoded::{Decoded, Unread, UnreadReason};
-pub use device_id::{CiDeviceId, CiDeviceIdError, Whole};
+pub use device_id::{CiDeviceId, CiDeviceIdError};
 pub use header::{CiHeader, Destination, Muid};
 pub use message::CiMessage;
 pub use payload::CiPayload;

@@ -2,7 +2,8 @@
 //! the tick grid of the division (a tick is `1/ticks_per_quarter` of a quarter note).
 
 use crate::common::{metrical, track};
-use tutti_midi_file::{SmfDivision, StandardMidiFile, Tick};
+use tutti_midi_file::Tick;
+use tutti_midi_file::smf::{Division, Smf};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
@@ -10,8 +11,8 @@ fn tpq(ticks: u16) -> TicksPerQuarterNote {
     TicksPerQuarterNote::new(ticks).unwrap()
 }
 
-fn file(ticks_per_quarter: u16) -> StandardMidiFile {
-    crate::common::format0(SmfDivision::per_quarter(ticks_per_quarter), track(vec![])).unwrap()
+fn file(ticks_per_quarter: u16) -> Smf {
+    crate::common::format0(Division::per_quarter(ticks_per_quarter), track(vec![])).unwrap()
 }
 
 #[test]

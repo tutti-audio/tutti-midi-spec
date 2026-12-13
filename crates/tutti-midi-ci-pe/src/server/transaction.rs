@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::property_exchange;
 
 impl ResourceResponder {
     /// What an Initiator says about a transaction of ours: a reply under Flow Control
@@ -167,7 +168,7 @@ impl ResourceResponder {
             PeEncoding::Ascii => Some(held.data.to_vec()),
             // Whole groups of 8 bytes decode; the rest waits for its chunk.
             PeEncoding::Mcoded7 => {
-                tutti_midi_ci::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
+                crate::encoding::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
             }
             PeEncoding::ZlibMcoded7 => None,
         };
@@ -197,18 +198,7 @@ impl ResourceResponder {
         kind: PeMessageKind,
         signal: PeSignal,
     ) -> ResponderAction {
-        ResponderAction::Send(match signal.answer(kind.transaction) {
-            PeAnswer::Ack(ack) => CiMessage::Ack {
-                header: self.header(),
-                destination: peer,
-                ack,
-            },
-            PeAnswer::Nak(nak) => CiMessage::Nak {
-                header: self.header(),
-                destination: peer,
-                nak,
-            },
-        })
+        ResponderAction::Send(signal.message(kind.transaction, self.header(), peer))
     }
 
     pub(super) fn complete(
@@ -323,11 +313,13 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
-            out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
-                header: self.header(),
-                destination: peer,
-                message: PeCiMessage::Chunk { kind, chunk },
-            })]);
+            out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
+                property_exchange::Message {
+                    header: self.header(),
+                    destination: peer,
+                    message: PeCiMessage::Chunk { kind, chunk },
+                },
+            ))]);
         }
     }
 }

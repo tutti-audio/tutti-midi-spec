@@ -1,4 +1,4 @@
-use tutti_midi_ci::UnlistedTextError;
+use crate::header::UnlistedTextError;
 use tutti_midi_derive::TextEnum;
 
 /// A category M2-107 Appendix A suggests for the `category` property of a Program.

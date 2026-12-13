@@ -1,11 +1,11 @@
 //! Tests of the resource resource_list.
 
+use crate::encoding::PeEncoding;
+use crate::header::MediaType;
+use crate::header::PeTextError;
+use crate::header::UnlistedTextError;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::MediaType;
-use tutti_midi_ci::PeEncoding;
-use tutti_midi_ci::PeTextError;
-use tutti_midi_ci::UnlistedTextError;
 
 // M2-103 §14.4, Table 86: a manufacturer JSON Resource gives a schema with at least
 // a title and a type.
@@ -376,7 +376,7 @@ fn only_a_list_resource_paginates_and_has_columns() {
         Err(EntryError::NotAList(_))
     ));
     let columns = vec![PeColumn {
-        source: ColumnSource::Property(tutti_midi_ci::PropertyName::new("title").unwrap()),
+        source: ColumnSource::Property(crate::header::PropertyName::new("title").unwrap()),
         title: Some("Title".to_owned()),
     }];
     assert!(matches!(

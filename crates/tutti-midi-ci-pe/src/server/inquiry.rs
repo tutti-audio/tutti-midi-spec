@@ -109,7 +109,7 @@ impl ResourceResponder {
         let bytes = decode_body(encoding, wire, self.settings.body_limit)
             .map_err(|e| refusal(PeStatus::BadRequest, e.to_string()))?;
         let (data, announce) = match request.set_scope {
-            PeSetScope::Whole => {
+            PeSetScope::Full => {
                 let data =
                     PeData::decode_bytes(target.resource(), request.media_type.as_ref(), &bytes)
                         .map_err(|e| refusal(PeStatus::BadRequest, e.to_string()))?;

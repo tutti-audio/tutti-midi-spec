@@ -1,13 +1,34 @@
-//! [`CiAction`]: what a MIDI-CI Device and its Responders ask their driver to do.
+//! [`Action`]: what a MIDI-CI machine asks its driver to do, and [`CiEvent`], what the Management core
+//! tells it.
 
 use super::{CiMessage, DataControl, Muid, ProfileId, ProfileState, ProfileTarget, ReportScope};
 
-/// What the driver does next.
+/// What a machine asks its driver to do next: send a message, or take note of an
+/// event `E` of the machine (a [`CiEvent`], a [`ProfileEvent`](crate::ProfileEvent), a
+/// [`ProcessEvent`](crate::ProcessEvent) or a Property Exchange event).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum CiAction {
+pub enum Action<E> {
     /// Send this message to the peer(s) on the connection.
     Send(CiMessage),
+    /// A fact the machine reports.
+    Event(E),
+}
+
+impl<E> Action<E> {
+    /// The message to send, or `None` for an event.
+    #[must_use]
+    pub fn message(&self) -> Option<&CiMessage> {
+        match self {
+            Self::Send(message) => Some(message),
+            Self::Event(_) => None,
+        }
+    }
+}
+
+/// What the Management core ([`CiDevice`](crate::CiDevice)) reports to its driver.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CiEvent {
     /// A peer answered the Discovery: [`CiDevice::peer`](super::CiDevice::peer) has it.
     Found(Muid),
     /// What a peer's entry holds changed (its Product Instance Id arrived).

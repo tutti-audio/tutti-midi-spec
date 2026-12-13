@@ -2,9 +2,9 @@
 
 mod data;
 
+use crate::header::PeJson;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeJson;
 use tutti_midi1::channel_mode::ChannelMode;
 use tutti_units::OutOfRange;
 

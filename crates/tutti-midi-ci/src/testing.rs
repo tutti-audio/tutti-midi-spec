@@ -6,13 +6,14 @@
     reason = "a fixture panics on a value its test got wrong"
 )]
 
+use crate::{management, profile_configuration};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::sysex7;
 
 use super::{
-    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
-    ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable,
-    ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
+    AckStatus, Action, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProfileChannels,
+    ProfileFormat, ProfileId, ProfileInitiator, ProfileTable, ProfileTarget, StatusDetails,
+    StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
@@ -95,13 +96,15 @@ pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`, with
 /// `details`.
 pub fn nak_with(address: CiDeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
-    Decoded::Message(CiMessage::Nak {
-        header: header_from(PEER, address),
-        destination: Muid::new(OURS).unwrap(),
-        nak: StatusMessage::new(original, status).details(StatusDetails::from(
-            details.map(|raw| U7::new(raw).unwrap()),
-        )),
-    })
+    Decoded::Message(CiMessage::Management(management::Message::Nak(
+        management::Nak {
+            header: header_from(PEER, address),
+            destination: Muid::new(OURS).unwrap(),
+            nak: StatusMessage::new(original, status).details(StatusDetails::from(
+                details.map(|raw| U7::new(raw).unwrap()),
+            )),
+        },
+    )))
 }
 
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`.
@@ -112,17 +115,19 @@ pub fn nak(address: CiDeviceId, original: U7, status: NakStatus) -> Decoded {
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
 /// asking `tenths` of a second more, with `details`.
 pub fn wait_with(address: CiDeviceId, original: U7, tenths: u8, details: [u8; 5]) -> Decoded {
-    Decoded::Message(CiMessage::Ack {
-        header: header_from(PEER, address),
-        destination: Muid::new(OURS).unwrap(),
-        ack: StatusMessage::new(
-            original,
-            AckStatus::TimeoutWait(TimeoutWait::new(tenths).unwrap()),
-        )
-        .details(StatusDetails::from(
-            details.map(|raw| U7::new(raw).unwrap()),
-        )),
-    })
+    Decoded::Message(CiMessage::Management(management::Message::Ack(
+        management::Ack {
+            header: header_from(PEER, address),
+            destination: Muid::new(OURS).unwrap(),
+            ack: StatusMessage::new(
+                original,
+                AckStatus::TimeoutWait(TimeoutWait::new(tenths).unwrap()),
+            )
+            .details(StatusDetails::from(
+                details.map(|raw| U7::new(raw).unwrap()),
+            )),
+        },
+    )))
 }
 
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
@@ -131,41 +136,8 @@ pub fn wait(address: CiDeviceId, original: U7, tenths: u8) -> Decoded {
     wait_with(address, original, tenths, [0; 5])
 }
 
-/// An action that may carry a message to send.
-pub trait Action {
-    /// The message the action sends, if it sends one.
-    fn message(&self) -> Option<&CiMessage>;
-}
-
-impl Action for CiAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
-impl Action for ProcessAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
-impl Action for ProfileAction {
-    fn message(&self) -> Option<&CiMessage> {
-        match self {
-            Self::Send(message) => Some(message),
-            _ => None,
-        }
-    }
-}
-
 /// The messages among `actions`, in order.
-pub fn sent<A: Action>(actions: &[A]) -> Vec<&CiMessage> {
+pub fn sent<E>(actions: &[Action<E>]) -> Vec<&CiMessage> {
     actions.iter().filter_map(Action::message).collect()
 }
 
@@ -187,17 +159,21 @@ pub fn profile_table(address: CiDeviceId, profile: ProfileId, enabled: bool) -> 
     let target = target_at(address, 1);
     peer.on_message(
         &Decoded::Message(if enabled {
-            CiMessage::ProfileEnabled {
-                source: header.source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                profile_configuration::ProfileEnabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                },
+            ))
         } else {
-            CiMessage::ProfileDisabled {
-                source: header.source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                },
+            ))
         }),
         web_time::Instant::now(),
         &mut Vec::new(),

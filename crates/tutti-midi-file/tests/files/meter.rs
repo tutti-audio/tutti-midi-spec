@@ -5,13 +5,13 @@
 use crate::common::read_bytes;
 use crate::common::{metrical, metrical_of, sequences};
 use crate::support::{Division, frame_smf};
-use tutti_midi_file::StandardMidiFile;
+use tutti_midi_file::smf::Smf;
 use tutti_music::{BarNumber, BeatsPerBar, TimeSignature};
 use tutti_units::Beat;
 
 /// An SMF of `format` over 480 ticks a quarter, one MTrk per `events` list,
 /// each ended by End of Track.
-fn smf(format: u16, tracks: &[&[u8]]) -> StandardMidiFile {
+fn smf(format: u16, tracks: &[&[u8]]) -> Smf {
     let bodies: Vec<Vec<u8>> = tracks
         .iter()
         .map(|events| events.iter().copied().chain([0, 0xFF, 0x2F, 0]).collect())

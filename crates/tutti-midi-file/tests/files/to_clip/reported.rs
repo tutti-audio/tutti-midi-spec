@@ -1,28 +1,30 @@
 use super::*;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
 /// Each event with no UMP form, with its tick and reason, in clip order.
 #[test]
 fn what_has_no_successor_is_reported_with_its_tick() {
     let other = |kind: u8| {
-        meta(Meta::Other {
+        meta(Meta::Other(smf::Other {
             kind: OtherMetaKind::new(kind).unwrap(),
             data: vec![1, 2].into(),
-        })
+        }))
     };
-    let escape = SmfEvent::Escape(vec![0xF3, 1].into());
+    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 1].into()));
     let offset = SmpteOffset::new(
         SmpteTimecode::zero(SmpteFrameRate::Fps25),
         SmpteFractionalFrames::new(0).unwrap(),
     )
     .unwrap();
-    let whole_note = meta(Meta::TimeSignature {
+    let whole_note = meta(Meta::TimeSignature(smf::TimeSignature {
         numerator: 4,
         denominator_power: 0,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    });
+    }));
     let events = vec![
         (0, meta(Meta::channel_prefix(MidiChannel::new(3).unwrap()))),
         (5, other(0x21)), // port prefix
@@ -34,41 +36,41 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         (10, text(TextKind::Marker, "late")),
         (
             11,
-            meta(Meta::SequencerSpecific {
+            meta(Meta::SequencerSpecific(smf::SequencerSpecific {
                 manufacturer: ManufacturerId::of([0x7D, 0, 0]),
                 data: vec![1, 2].into(),
-            }),
+            })),
         ),
         (12, escape.clone()),
         (13, whole_note.clone()),
         (
             13,
-            meta(Meta::TimeSignature {
+            meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 0,
                 denominator_power: 2,
                 clocks_per_click: 24,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            }),
+            })),
         ),
         (
             14,
-            meta(Meta::KeySignature {
+            meta(Meta::KeySignature(smf::KeySignature {
                 sharps: 8,
                 minor: false,
                 extra: Box::default(),
-            }),
+            })),
         ),
         (15, other(0x30)), // unregistered
     ];
     // The Sequence Number and the SMPTE Offset (Appendix B names a successor
     // M2-104 lacks) are the track's fields, listed first: they are at tick 0.
     let smf = format0_lead(
-        LeadTrack::new(track(events.clone()))
+        FirstTrack::new(track(events.clone()))
             .numbered(1)
             .smpte_start(offset),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
@@ -99,14 +101,14 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // The report holds the event itself.
     assert_eq!(
         converted.dropped[0].part,
-        SmfPart::Lead(Lead::SequenceNumber(1))
+        smf::Part::Lead(Lead::SequenceNumber(1))
     );
     assert_eq!(
         converted.dropped[1].part,
-        SmfPart::Lead(Lead::SmpteOffset(offset))
+        smf::Part::Lead(Lead::SmpteOffset(offset))
     );
-    assert_eq!(converted.dropped[11].part, SmfPart::Event(escape));
-    assert_eq!(converted.dropped[12].part, SmfPart::Event(whole_note));
+    assert_eq!(converted.dropped[11].part, smf::Part::Event(escape));
+    assert_eq!(converted.dropped[12].part, smf::Part::Event(whole_note));
     // The dropped signature was at tick 13, so the clip's only one is the
     // default 4/4 at tick 0 (the file declared none at its start).
     let signatures: Vec<_> = events_of(&converted.clip)
@@ -135,7 +137,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
         vec![Track::new().named("Sonata"), Track::new().named("Violin")],
     )
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert_eq!(
         flex_texts(&converted.clip),
         [(
@@ -150,7 +152,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     // Format 0: its one track's name is the sequence's.
     let zero = format0_track(Track::new().named("Solo"));
     assert_eq!(
-        flex_texts(&shared(&zero).to_clip().unwrap().clip)[0].0,
+        flex_texts(&zero.to_clip().unwrap().clip)[0].0,
         flex::Status::Metadata(flex::MetadataStatus::CompositionName)
     );
 }
@@ -169,7 +171,7 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
         ],
     )
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let order: Vec<_> = converted
         .dropped
         .iter()
@@ -189,18 +191,18 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 /// event is Unknown Metadata Text.
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
-    let latin1 = SmfEvent::Meta(Meta::Text {
+    let latin1 = Event::Meta(Meta::Text(smf::Text {
         kind: TextKind::Lyric,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
-    });
+    }));
     let smf = format0_lead(
-        LeadTrack::new(track(vec![
+        FirstTrack::new(track(vec![
             (0, latin1),
             (0, text(TextKind::Text, "remark")),
         ]))
         .copyright("a\0b"),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<_> = converted.dropped.iter().map(|d| d.reason).collect();
     assert_eq!(
         reasons,
@@ -225,10 +227,10 @@ fn text_that_flex_cannot_carry_is_reported() {
 #[test]
 fn text_is_composed_to_nfc_without_a_byte_order_mark() {
     let smf = format0_lead(
-        LeadTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
+        FirstTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
             .copyright("\u{FEFF}me"),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
     assert_eq!(
         flex_texts(&converted.clip),
@@ -255,14 +257,14 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
 #[test]
 fn property_exchange_and_empty_text_are_reported() {
     // F0 7E 7F 0D <sub-ID#2> ... F7, the bytes after the F0.
-    let ci = |sub_id2: u8| SmfEvent::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
+    let ci = |sub_id2: u8| Event::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
     let smf = format0(vec![
         (0, ci(0x34)), // Inquiry: Get Property Data
         (1, ci(0x3F)), // Notify
         (2, ci(0x70)), // Discovery: not PE
         (3, text(TextKind::Lyric, "")),
     ]);
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
@@ -287,40 +289,40 @@ fn property_exchange_and_empty_text_are_reported() {
 /// The clip written and read back is the same clip.
 #[test]
 fn the_clip_round_trips_through_its_bytes() {
-    let smf = StandardMidiFile::new(
+    let smf = Smf::new(
         SMF_DIVISION,
-        Layout::Format1 {
-            lead: LeadTrack::new(track(vec![
+        Format::Format1 {
+            first: FirstTrack::new(track(vec![
                 (
                     0,
-                    meta(Meta::Tempo {
+                    meta(Meta::SetTempo(smf::SetTempo {
                         micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (0, note(0, 60)),
                 (480, note(0, 62)),
                 (
                     960,
-                    SmfEvent::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
+                    Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
                 ),
             ]))
             .copyright("a rather long copyright notice"),
             tracks: vec![track(vec![
                 (
                     0,
-                    meta(Meta::KeySignature {
+                    meta(Meta::KeySignature(smf::KeySignature {
                         sharps: -3,
                         minor: true,
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (480, note(1, 64)),
             ])],
         },
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let again = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(again, clip);
 }

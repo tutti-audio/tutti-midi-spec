@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::property_exchange;
 
 /// An Initiator and a Responder joined by a wire that delivers every message.
 pub(crate) struct Link {
@@ -157,14 +158,14 @@ impl Link {
     }
 
     /// The headers of the Get inquiries the Initiator sent, in order.
-    pub(crate) fn get_requests(&self) -> Vec<tutti_midi_ci::PeRequest> {
+    pub(crate) fn get_requests(&self) -> Vec<crate::header::PeRequest> {
         self.wire
             .iter()
             .filter_map(|(to_resp, message)| match message {
-                CiMessage::PropertyExchange {
+                CiMessage::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, chunk },
                     ..
-                } if *to_resp
+                }) if *to_resp
                     && *kind == PeMessageKind::GET_INQUIRY
                     && !chunk.header().is_empty() =>
                 {

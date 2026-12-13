@@ -5,9 +5,9 @@ use crate::ExpectedJson;
 use crate::fields::{
     Fields, InvalidValueError, PeDataError, PeDataValueError, PeExtensions, RoleName, boolean, text,
 };
+use crate::header::{PeJson, PeObject, UnlistedTextError};
+use crate::header::{PropertyName, ResourceId, ResourceName};
 use crate::kind::PeResource;
-use tutti_midi_ci::{PeJson, PeObject, UnlistedTextError};
-use tutti_midi_ci::{PropertyName, ResourceId, ResourceName};
 use tutti_midi_derive::TextEnum;
 
 /// How a Link is used (`role`, M2-103 §13.1, M2-117 §3.4.1).

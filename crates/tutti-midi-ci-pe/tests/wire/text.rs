@@ -1,6 +1,6 @@
 //! The limits of the text types of the standard Resources, in characters or bytes.
 
-use tutti_midi_ci::PeTextError;
+use tutti_midi_ci_pe::header::PeTextError;
 use tutti_midi_ci_pe::{ModeId, PeText, RoleName, StateId};
 use tutti_ump::unicode::BoundedTextError;
 

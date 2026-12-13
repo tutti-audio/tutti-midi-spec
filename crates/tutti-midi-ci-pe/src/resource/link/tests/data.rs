@@ -14,7 +14,7 @@ fn only_a_list_resource_paginates_and_has_columns() {
         Err(EntryError::NotAList(_))
     ));
     let columns = vec![PeColumn {
-        source: ColumnSource::Property(tutti_midi_ci::PropertyName::new("title").unwrap()),
+        source: ColumnSource::Property(crate::header::PropertyName::new("title").unwrap()),
         title: Some("Title".to_owned()),
     }];
     assert!(matches!(

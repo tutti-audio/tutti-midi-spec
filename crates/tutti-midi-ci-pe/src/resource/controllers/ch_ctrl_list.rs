@@ -3,9 +3,9 @@ use super::{CcIndex, ControllerListError, PeController, PeCtrl, check_unique};
 use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{Fields, InvalidValueError, PeDataError, PeDataValueError, Place, boolean};
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 use crate::resource::list::{EntryList, ListEntry};
-use tutti_midi_ci::{PeJson, PeObject};
 use tutti_ump::Message;
 
 /// An entry of ChCtrlList: a controller of the Channel the list was asked for

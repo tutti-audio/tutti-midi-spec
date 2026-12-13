@@ -1,21 +1,22 @@
 //! Tests of the server media.
 
+use crate::PeCall;
+use crate::PeSet;
+use crate::encoding::PeEncoding;
+use crate::header::MediaType;
+use crate::header::PartialUpdate;
+use crate::header::PartialValue;
+use crate::header::PeHeader;
+use crate::header::PeSetScope;
+use crate::header::PeSubscription;
+use crate::header::ResourceName;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::CiMessage;
-use tutti_midi_ci::MediaType;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PartialValue;
-use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeEncoding;
-use tutti_midi_ci::PeHeader;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeSetScope;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::PeSubscription;
-use tutti_midi_ci::ResourceName;
+use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6, Table 12: the data comes back in the encoding the Get named, ASCII,
@@ -58,8 +59,8 @@ fn the_responder_answers_415_for_an_encoding_the_entry_does_not_list() {
 /// Spec: m2-103/7.3#3
 #[test]
 fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
-    use tutti_midi_ci::decode_body;
-    use tutti_midi_ci::mcoded7;
+    use crate::encoding::decode_body;
+    use crate::encoding::mcoded7;
     let mut link = Link::new(store(), 4096);
     let expected = PeData::ChannelList(EntryList::new(vec![
         channel(1, "Lead"),
@@ -68,7 +69,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
     .to_json()
     .unwrap()
     .encode();
-    let limit = tutti_midi_ci::BodyLimit::new(1 << 16).unwrap();
+    let limit = crate::encoding::BodyLimit::new(1 << 16).unwrap();
     for encoding in [
         PeEncoding::Mcoded7,
         PeEncoding::ZlibMcoded7,
@@ -89,10 +90,10 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         let mut header = None;
         let mut wire = Vec::new();
         for (to_resp, message) in &link.wire[mark..] {
-            if let CiMessage::PropertyExchange {
+            if let CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } = message
+            }) = message
                 && !to_resp
                 && *kind == PeMessageKind::GET_REPLY
             {
@@ -124,15 +125,15 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
     }
 }
 
-fn reply_header(link: &Link, to_initiator: bool) -> Vec<tutti_midi_ci::PeReply> {
+fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::PeReply> {
     link.wire
         .iter()
         .filter(|(destination, _)| *destination != to_initiator)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { chunk, .. },
                 ..
-            } => match PeHeader::try_from(chunk.header()) {
+            }) => match PeHeader::try_from(chunk.header()) {
                 Ok(PeHeader::Reply(r)) => Some(r),
                 _ => None,
             },
@@ -186,10 +187,10 @@ fn a_set_of_binary_data_carries_its_media_type() {
         .iter()
         .filter(|(destination, _)| *destination)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
+            }) if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
                 Some(header_of(chunk))
             }
             _ => None,
@@ -199,7 +200,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
         panic!("{sets:?}");
     };
     assert_eq!(request.media_type, Some(octets()));
-    assert_eq!(request.set_scope, PeSetScope::Whole);
+    assert_eq!(request.set_scope, PeSetScope::Full);
 }
 
 // M2-103 §14.2: a media type the entry does not list is refused, by the Initiator

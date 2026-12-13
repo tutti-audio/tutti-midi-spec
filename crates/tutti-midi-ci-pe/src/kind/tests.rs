@@ -12,7 +12,7 @@ fn a_standard_or_manufacturer_name_is_not_unmodelled() {
         assert_eq!(UnmodelledResource::new(name), None, "{name}");
     }
     assert!(UnmodelledResource::new("TuningList").is_some());
-    let name = tutti_midi_ci::ResourceName::new("DeviceInfo").unwrap();
+    let name = crate::header::ResourceName::new("DeviceInfo").unwrap();
     assert_eq!(
         PeResource::from_name(&name),
         PeResource::Standard(StandardResource::DeviceInfo)
@@ -77,7 +77,7 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
         "X-Program Edit",
     ] {
         assert!(
-            tutti_midi_ci::ResourceName::new(spaced).is_none(),
+            crate::header::ResourceName::new(spaced).is_none(),
             "{spaced:?}"
         );
     }

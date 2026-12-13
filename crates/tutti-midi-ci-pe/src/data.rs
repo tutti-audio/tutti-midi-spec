@@ -3,7 +3,7 @@
 use std::iter;
 use tutti_midi1::channel_mode::ChannelMode;
 
-use tutti_midi_ci::{MediaType, PeJson};
+use crate::header::{MediaType, PeJson};
 use tutti_midi1::MidiChannel;
 
 use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError};
@@ -94,7 +94,8 @@ impl PeOpaque {
     /// its data is a [`PeData`] variant and not opaque:
     ///
     /// ```compile_fail,E0277
-    /// use tutti_midi_ci::{PeJson, PeOpaque, StandardResource};
+    /// use tutti_midi_ci::{PeOpaque, StandardResource};
+    /// use tutti_midi_ci_pe::header::PeJson;
     ///
     /// let _ = PeOpaque::new(StandardResource::LocalOn, PeJson::Bool(true));
     /// ```

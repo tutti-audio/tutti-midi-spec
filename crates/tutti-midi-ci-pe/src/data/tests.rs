@@ -1,8 +1,8 @@
 //! Tests of the data.
 
+use crate::header::MediaType;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::MediaType;
 
 // M2-103 §6.1.5: only a Resource without a type holds data that is not JSON; and
 // binary data is not of the JSON media type.
@@ -52,7 +52,7 @@ fn a_resource_without_a_type_is_opaque_json() {
         panic!("not JSON");
     };
     assert!(body.as_object().is_some());
-    let state = PeResource::from_name(&tutti_midi_ci::ResourceName::new("TuningList").unwrap());
+    let state = PeResource::from_name(&crate::header::ResourceName::new("TuningList").unwrap());
     assert!(matches!(
         state,
         PeResource::Untyped(UntypedResource::Unmodelled(_))

@@ -5,14 +5,16 @@ use super::super::{
     SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SimultaneousRequests,
 };
 use super::super::{
-    InquiryTarget, ProfileFormat, ProfileId, ProfileLists, ProfileSpecific, ProfileTarget,
+    InquiryTarget, ProfileFormat, ProfileId, ProfileLists, ProfileSpecificData, ProfileTarget,
     SevenBitData,
 };
 use super::super::{ProfileState, StatusMessage};
 use super::super::{Unread, UnreadReason};
 use super::*;
+use crate::Action;
+use crate::ReplyVersion2;
 use crate::StatusCode;
-use crate::{PeStatus, ReplyVersion2};
+use crate::management;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
@@ -46,7 +48,15 @@ fn identity() -> DeviceIdentity {
 /// A device whose entropy is `draws`, then a counter that never repeats.
 fn device(
     draws: impl IntoIterator<Item = u32>,
-) -> (CiDevice<impl FnMut() -> u32>, Vec<CiAction>, Instant) {
+) -> (CiDevice<impl FnMut() -> u32>, Vec<Action<CiEvent>>, Instant) {
+    device_with(draws, |builder| builder)
+}
+
+/// A device built with the options `tweak` sets.
+fn device_with(
+    draws: impl IntoIterator<Item = u32>,
+    tweak: impl FnOnce(CiDeviceBuilder) -> CiDeviceBuilder,
+) -> (CiDevice<impl FnMut() -> u32>, Vec<Action<CiEvent>>, Instant) {
     let now = Instant::now();
     let mut queue = draws.into_iter();
     let mut counter = 0x0400_0000u32;
@@ -57,14 +67,11 @@ fn device(
         })
     };
     let mut actions = Vec::new();
-    let device = CiDevice::new(
+    let device = tweak(CiDevice::builder(
         identity(),
-        CiCategories::empty(),
         MaxSysexSize::new(512).unwrap(),
-        entropy,
-        now,
-        &mut actions,
-    );
+    ))
+    .start(entropy, now, &mut actions);
     (device, actions, now)
 }
 
@@ -77,36 +84,42 @@ fn body() -> DeviceBody {
 }
 
 fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
-    Decoded::Message(CiMessage::DiscoveryReply {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(from).unwrap(),
-        destination: Muid::new(destination).unwrap(),
-        data: ReplyData {
-            body: body(),
-            version_2: Some(ReplyVersion2 {
-                output_path_id: U7::new(0).unwrap(),
-                function_block: block.map(|b| function_block::Id::new(b).unwrap()),
-            }),
+    Decoded::Message(CiMessage::Management(management::Message::DiscoveryReply(
+        management::DiscoveryReply {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(from).unwrap(),
+            destination: Muid::new(destination).unwrap(),
+            data: ReplyData {
+                body: body(),
+                version_2: Some(ReplyVersion2 {
+                    output_path_id: U7::new(0).unwrap(),
+                    function_block: block.map(|b| function_block::Id::new(b).unwrap()),
+                }),
+            },
         },
-    })
+    )))
 }
 
 fn discovery(from: u32, path: u8) -> Decoded {
-    Decoded::Message(CiMessage::Discovery {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(from).unwrap(),
-        data: DiscoveryData {
-            body: body(),
-            output_path_id: Some(U7::new(path).unwrap()),
+    Decoded::Message(CiMessage::Management(management::Message::Discovery(
+        management::Discovery {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(from).unwrap(),
+            data: DiscoveryData {
+                body: body(),
+                output_path_id: Some(U7::new(path).unwrap()),
+            },
         },
-    })
+    )))
 }
 
 fn invalidate(from: u32, target: u32) -> Decoded {
-    Decoded::Message(CiMessage::InvalidateMuid {
-        header: CiHeader::new(Muid::new(from).unwrap()),
-        target: Muid::new(target).unwrap(),
-    })
+    Decoded::Message(CiMessage::Management(management::Message::InvalidateMuid(
+        management::InvalidateMuid {
+            header: CiHeader::new(Muid::new(from).unwrap()),
+            target: Muid::new(target).unwrap(),
+        },
+    )))
 }
 
 fn on(
