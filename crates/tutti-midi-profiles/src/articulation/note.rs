@@ -322,6 +322,7 @@ pub enum StringAssignment {
 
 /// Why an attribute is not an articulation of this Profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ArticulationError {
     /// The attribute type is not `0x10` to `0x1F` (Note On) or `0x10` (Note
     /// Off): a receiver chooses the articulation itself (M2-123 §5.1).

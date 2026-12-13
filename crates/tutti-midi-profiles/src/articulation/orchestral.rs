@@ -203,6 +203,7 @@ impl MuteTypeError {
 
 /// Why a Registered Controller message is not a mute message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum MuteError {
     /// The message is not Registered Controller `0x20/0x22` or `0x20/0x23`.
     #[error("the message is not an Orchestral Mute Type or Mute Amount")]

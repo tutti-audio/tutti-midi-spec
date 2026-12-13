@@ -6,6 +6,7 @@
 //! routes nothing; an application binds it. [`RotarySpeaker::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
@@ -43,37 +44,51 @@ pub enum RotaryValue {
 }
 
 /// A Registered Controller of the Profile (M2-122 §3.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum RotaryControl {
     /// Rotary Speed, RC `0x60 0x20`: slow (chorale) or fast (tremolo). The one
     /// controller a Device shall respond to (§3.2.1); it may also read it as
     /// continuous.
+    #[wire(0x20)]
     Speed,
     /// Rotary Effect, RC `0x60 0x21`: off or on.
+    #[wire(0x21)]
     Effect,
     /// Rotary Brake, RC `0x60 0x22`: rotate or stop.
+    #[wire(0x22)]
     Brake,
     /// Horn Slow Speed, RC `0x60 0x23`.
+    #[wire(0x23)]
     HornSlowSpeed,
     /// Horn Fast Speed, RC `0x60 0x24`.
+    #[wire(0x24)]
     HornFastSpeed,
     /// Woofer Slow Speed, RC `0x60 0x25`.
+    #[wire(0x25)]
     WooferSlowSpeed,
     /// Woofer Fast Speed, RC `0x60 0x26`.
+    #[wire(0x26)]
     WooferFastSpeed,
     /// Horn Accelerate Time, RC `0x60 0x27`.
+    #[wire(0x27)]
     HornAccelerateTime,
     /// Horn Decelerate Time, RC `0x60 0x28`.
+    #[wire(0x28)]
     HornDecelerateTime,
     /// Woofer Accelerate Time, RC `0x60 0x29`.
+    #[wire(0x29)]
     WooferAccelerateTime,
     /// Woofer Decelerate Time, RC `0x60 0x2A`.
+    #[wire(0x2a)]
     WooferDecelerateTime,
     /// Horn Level, RC `0x60 0x2B`.
+    #[wire(0x2b)]
     HornLevel,
     /// Woofer Level, RC `0x60 0x2C`.
+    #[wire(0x2c)]
     WooferLevel,
     /// Rotary Overdrive Amount, RC `0x60 0x2D`.
+    #[wire(0x2d)]
     Overdrive,
 }
 
@@ -102,13 +117,15 @@ impl RotaryControl {
     /// The Registered Controller.
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        Rpn::new(BANK, U7::masked(0x20 + self as u8))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The control a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.controller() == controller)
+        (controller.bank() == BANK)
+            .then(|| Self::new(controller.index().get()))
+            .flatten()
     }
 
     /// How its value is read.

@@ -17,6 +17,36 @@
 //!
 //! These are values over a Profile Id's table: the Profile Configuration messages and their
 //! state machines are `tutti-midi-ci`'s.
+//!
+//! # One shape for every Profile
+//!
+//! A Profile here is a type with its Profile Id, its Details and Specific Data codec where its
+//! specification defines one, and its rule where it has one:
+//!
+//! - **The Profile Id** is [`ProfileSpec::PROFILE`] for a Profile of one Id, and a Profile whose
+//!   Id carries its Level is a [`ProfileLevel`] enum ([`DefaultCcLevel`], [`OrganLevel`],
+//!   [`DrumNoteMapLevel`]) with [`profile`](ProfileLevel::profile) per Level. Both give
+//!   `enabled_at` and `enabled_on` over a [`ProfileTable`](tutti_midi_ci::ProfileTable).
+//! - **The Details and Specific Data** are `from_data` and `to_data` over the data bytes, through
+//!   the one bitmap codec for a bitmap, and a [`DataError`] that says what is wrong with data that
+//!   is not the Profile's; [`ProfileDetails::decode`] picks the codec from the Profile Id and the
+//!   Inquiry Target.
+//! - **The rule** is a [`ProfileRule`](tutti_midi_ci::ProfileRule), which a device asks before it
+//!   enables the Profile; only the MPE Profile ([`MpeProfileRule`]) has one.
+//!
+//! Where a Profile differs, and why:
+//!
+//! - [`Gm2FunctionBlock`] is on a whole Function Block, so its address is
+//!   [`ADDRESS`](Gm2FunctionBlock::ADDRESS) and its `enabled_on` takes no Channel.
+//! - [`DefaultCcLevel`], [`OrganLevel`] and [`DrumNoteMapLevel`] have several Levels because their
+//!   specifications define several Profile Ids.
+//! - [`NoteArticulation`] has two Details targets (features, and the custom sounds) and no Profile
+//!   Specific Data message, because the articulation rides each Note On's attribute.
+//! - [`ProfileZone`] spans a Manager and Member Channels, so it has the Number of Channels of
+//!   Set Profile On in its [`MpeZoneSpan`], the Profile Specific Data message
+//!   [`ChannelResponse`], and the rule that zones share no Channel.
+//! - [`RotarySpeaker`], [`Gm2SingleChannel`] and the two-state switches have no Details: their
+//!   specifications define none.
 
 #![forbid(unsafe_code)]
 

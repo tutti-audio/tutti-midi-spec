@@ -13,6 +13,7 @@
 use core::ops::RangeInclusive;
 use tutti_units::Unit;
 
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
@@ -64,33 +65,40 @@ pub const ORGAN_REFERENCE_NOTE: U7 = U7::new(69).unwrap();
 
 /// One of the nine drawbars of a voice (M2-121 §3.1, §5.1.2, Table 7), named
 /// for its footage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Drawbar {
     /// 16', RC `0x40 0x30`.
+    #[wire(0x30)]
     Feet16,
     /// 5-1/3', RC `0x40 0x31`.
+    #[wire(0x31)]
     Feet5And1Third,
     /// 8', RC `0x40 0x32`.
+    #[wire(0x32)]
     Feet8,
     /// 4', RC `0x40 0x33`.
+    #[wire(0x33)]
     Feet4,
     /// 2-2/3', RC `0x40 0x34`.
+    #[wire(0x34)]
     Feet2And2Thirds,
     /// 2', RC `0x40 0x35`.
+    #[wire(0x35)]
     Feet2,
     /// 1-3/5', RC `0x40 0x36`.
+    #[wire(0x36)]
     Feet1And3Fifths,
     /// 1-1/3', RC `0x40 0x37`.
+    #[wire(0x37)]
     Feet1And1Third,
     /// 1', RC `0x40 0x38`.
+    #[wire(0x38)]
     Feet1,
 }
 
 /// The bank of every Registered Controller of the Profile (M2-121 Table 7,
 /// Table 10).
 const BANK: U7 = U7::new(0x40).unwrap();
-/// The index of the first drawbar.
-const FIRST_DRAWBAR: u8 = 0x30;
 
 impl Drawbar {
     /// Every drawbar, in order of footage from the lowest partial.
@@ -109,17 +117,15 @@ impl Drawbar {
     /// The Registered Controller that sets the drawbar (Table 7).
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        Rpn::new(BANK, U7::masked(FIRST_DRAWBAR + self as u8))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The drawbar a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        let index = controller.index().get();
         (controller.bank() == BANK)
-            .then(|| index.checked_sub(FIRST_DRAWBAR))
+            .then(|| Self::new(controller.index().get()))
             .flatten()
-            .and_then(|i| Self::ALL.get(usize::from(i)).copied())
     }
 }
 
@@ -244,23 +250,31 @@ pub enum OrganValue {
 
 /// An optional Registered Controller of the Profile (M2-121 §6.1.2, Table 10).
 /// RC `0x40 0x3F` is reserved and has no variant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum OrganOption {
     /// Vibrato / Chorus Type, RC `0x40 0x39`.
+    #[wire(0x39)]
     VibratoChorusType,
     /// Vibrato / Chorus Off / On, RC `0x40 0x3A`.
+    #[wire(0x3a)]
     VibratoChorusOn,
     /// Percussion Off / On, RC `0x40 0x3B`.
+    #[wire(0x3b)]
     PercussionOn,
     /// Percussion Normal / Soft, RC `0x40 0x3C`.
+    #[wire(0x3c)]
     PercussionSoft,
     /// Percussion Slow / Fast, RC `0x40 0x3D`.
+    #[wire(0x3d)]
     PercussionFast,
     /// Percussion 2nd / 3rd Harmonic, RC `0x40 0x3E`.
+    #[wire(0x3e)]
     PercussionThird,
     /// Amount of Key Click, RC `0x40 0x40`.
+    #[wire(0x40)]
     KeyClick,
     /// Amount of Crosstalk / Leakage, RC `0x40 0x41`.
+    #[wire(0x41)]
     Crosstalk,
 }
 
@@ -280,23 +294,15 @@ impl OrganOption {
     /// The Registered Controller (Table 10).
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        let index = match self {
-            Self::VibratoChorusType => 0x39,
-            Self::VibratoChorusOn => 0x3A,
-            Self::PercussionOn => 0x3B,
-            Self::PercussionSoft => 0x3C,
-            Self::PercussionFast => 0x3D,
-            Self::PercussionThird => 0x3E,
-            Self::KeyClick => 0x40,
-            Self::Crosstalk => 0x41,
-        };
-        Rpn::new(BANK, U7::masked(index))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The option a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        Self::ALL.into_iter().find(|o| o.controller() == controller)
+        (controller.bank() == BANK)
+            .then(|| Self::new(controller.index().get()))
+            .flatten()
     }
 
     /// How its value is read.
