@@ -31,15 +31,18 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
 /// Spec: m2-121/5.1.4.2#1, m2-121/5.1.4.2#2, m2-125/5.3.2#1, m2-125/5.3.2#2
 #[test]
 fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression() {
-    assert!(ResetAllControllers::applies(ControlValue::new(0)));
-    assert!(!ResetAllControllers::applies(ControlValue::new(1)));
-    assert_eq!(ResetAllControllers::CHANNEL_PRESSURE.get(), 0);
-    assert_eq!(ResetAllControllers::PITCH_BEND.get(), 0x8000_0000);
+    assert!(ProfileReset::applies(ControlValue::new(0)));
+    assert!(!ProfileReset::applies(ControlValue::new(1)));
+    assert_eq!(tutti_ump::ResetAllControllers::CHANNEL_PRESSURE.get(), 0);
+    assert_eq!(
+        tutti_ump::ResetAllControllers::PITCH_BEND.get(),
+        0x8000_0000
+    );
     let kept: Vec<u8> = (0..=127)
         .filter(|&n| {
             let voice =
                 Voice2::control_change(ControllerNumber::new(n).unwrap(), ControlValue::MAX);
-            ResetAllControllers::keeps(voice)
+            ProfileReset::keeps(voice)
         })
         .collect();
     assert_eq!(kept, [0, 7, 10, 11, 32]);
@@ -47,8 +50,8 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         program: tutti_ump::U7::MIN,
         bank: None,
     };
-    assert!(ResetAllControllers::keeps(program));
-    assert!(!ResetAllControllers::keeps(Voice2::ChannelPressure(
+    assert!(ProfileReset::keeps(program));
+    assert!(!ProfileReset::keeps(Voice2::ChannelPressure(
         ControlValue::MAX
     )));
 }

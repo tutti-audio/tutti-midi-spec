@@ -1,12 +1,12 @@
 //! The Channel Mode messages and what a Profile's receiver does with each: [`ModeMessage`] is
 //! Control Change 120 to 127 (but 122), [`ModeResponse`] is a Profile's answer to one, and
-//! [`ResetAllControllers`] is what Reset All Controllers resets.
+//! [`ProfileReset`] is how the Profiles take Reset All Controllers.
 //!
 //! The Drawbar Organ (M2-121 §5.1.4), the Default Drum Note Map (M2-125 §5.3) and the MPE
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
 //! `mode_response`.
 
-use tutti_ump::{BendValue, ControlValue, ControllerNumber, Voice2};
+use tutti_ump::{ControlValue, ControllerNumber, ResetAllControllers, Voice2};
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.
@@ -102,7 +102,7 @@ pub enum ModeEffect {
     /// Every sounding note is released at once and muted as quickly as possible without a click
     /// or other audible noise (All Sound Off).
     MuteNotes,
-    /// The Channel's controllers are reset as [`ResetAllControllers`] says.
+    /// The Channel's controllers are reset as [`ProfileReset`] says.
     ResetControllers,
     /// Every sounding note is turned off, and the mode is not changed.
     TurnOffNotes,
@@ -119,34 +119,19 @@ pub enum ModeResponse {
     DeviceSpecific,
 }
 
-/// What Reset All Controllers (CC#121) resets, as the Drawbar Organ (M2-121 §5.1.4.2) and the
-/// Default Drum Note Map (M2-125 §5.3.2) state it.
-///
-/// When the message's value is [`DEFAULT_VALUE`](Self::DEFAULT_VALUE), a receiver resets the
-/// Control Change messages to their defaults, except the [`KEPT`](Self::KEPT) ones, and Channel
-/// Pressure and Pitch Bend to the values named here.
+/// How the Drawbar Organ (M2-121 §5.1.4.2) and the Default Drum Note Map (M2-125 §5.3.2) take
+/// Reset All Controllers (CC#121), which differs from RP-015's
+/// ([`ResetAllControllers`](tutti_ump::ResetAllControllers)) in two ways: a receiver resets only
+/// on the default value, and it resets every Control Change but the ones the Profile names. The
+/// Channel Pressure (0) and Pitch Bend (centre) it resets to are
+/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_ump::ResetAllControllers::CHANNEL_PRESSURE) and
+/// [`PITCH_BEND`](tutti_ump::ResetAllControllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ResetAllControllers {}
+pub struct ProfileReset;
 
-impl ResetAllControllers {
+impl ProfileReset {
     /// The value the message carries by default, and the only one it resets on: `0x00000000`.
     pub const DEFAULT_VALUE: ControlValue = ControlValue::MIN;
-
-    /// What Channel Pressure is reset to: `0x00000000`.
-    pub const CHANNEL_PRESSURE: ControlValue = ControlValue::MIN;
-
-    /// What Pitch Bend is reset to: the centre, `0x80000000`.
-    pub const PITCH_BEND: BendValue = BendValue::CENTER;
-
-    /// The Control Changes that are not reset: Bank Select (0 and 32), Channel Volume (7), Pan
-    /// (10) and Expression (11). Program Change is not reset either ([`keeps`](Self::keeps)).
-    pub const KEPT: [ControllerNumber; 5] = [
-        ControllerNumber::BANK_SELECT,
-        ControllerNumber::BANK_SELECT_LSB,
-        ControllerNumber::VOLUME,
-        ControllerNumber::PAN,
-        ControllerNumber::EXPRESSION,
-    ];
 
     /// Whether a Reset All Controllers message with `value` resets: only `0x00000000` does.
     #[must_use]
@@ -155,12 +140,16 @@ impl ResetAllControllers {
     }
 
     /// Whether a reset leaves the state `voice` sets as it is: a Program Change, and a Control
-    /// Change of one of the [`KEPT`](Self::KEPT) numbers.
+    /// Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
+    /// ([`KEPT_BY_NAME`](tutti_ump::ResetAllControllers::KEPT_BY_NAME)).
     #[must_use]
     pub fn keeps(voice: Voice2) -> bool {
         match voice {
             Voice2::ProgramChange { .. } => true,
-            Voice2::ControlChange { controller, .. } => Self::KEPT.contains(&controller),
+            Voice2::ControlChange { controller, .. } => {
+                controller == ControllerNumber::EXPRESSION
+                    || ResetAllControllers::KEPT_BY_NAME.contains(&controller)
+            }
             _ => false,
         }
     }

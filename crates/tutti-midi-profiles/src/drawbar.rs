@@ -90,7 +90,7 @@ impl OrganLevel {
 
     /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
     /// at once, Reset All Controllers resets as
-    /// [`ResetAllControllers`](crate::ResetAllControllers) says, All Notes Off, Omni Mode Off,
+    /// [`ProfileReset`](crate::ProfileReset) says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
     #[must_use]
