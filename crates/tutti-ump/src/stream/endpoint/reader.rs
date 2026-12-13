@@ -12,29 +12,10 @@ use crate::stream::{
     FunctionBlockId, FunctionBlockInfo, ProductInstanceId, Stream, StreamConfig, StreamText,
     StreamTextAssembler,
 };
-use crate::{Field, Reserved};
+use crate::{Field, Message, Reserved, Ump};
 
 /// The Function Block numbers, one slot each (`0..=31`).
 const BLOCKS: usize = 32;
-
-/// What a [`Stream`] message changed in an [`EndpointReader`]: the reading it replaced.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Heard {
-    /// An Endpoint Info Notification (§7.1.2).
-    Info,
-    /// A Device Identity Notification (§7.1.3).
-    Identity,
-    /// An Endpoint Name (§7.1.4), once all its packets were read.
-    Name,
-    /// A Product Instance Id (§7.1.5), once all its packets were read.
-    InstanceId,
-    /// A Stream Configuration Notification (§7.1.6.3).
-    Configuration,
-    /// The Function Block Info Notification of this block (§7.1.8).
-    Block(FunctionBlockId),
-    /// The Function Block Name of this block (§7.1.9), once all its packets were read.
-    BlockName(FunctionBlockId),
-}
 
 /// Why an [`EndpointReader`] holds no [`Endpoint`] yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -88,14 +69,15 @@ pub enum NotComplete {
 ///
 /// ```
 /// use tutti_ump::{Message, Ump};
-/// use tutti_ump::stream::{EndpointReader, Heard};
+/// use tutti_ump::stream::EndpointReader;
 ///
 /// let mut reader = EndpointReader::new();
 /// let Ok(Message::Stream(info)) = Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]).decode() else {
 ///     unreachable!()
 /// };
-/// assert_eq!(reader.push(info), Some(Heard::Info));
-/// assert_eq!(reader.push(info), None);
+/// reader.push(info);
+/// reader.push(info);
+/// assert_eq!(reader.dropped(), tutti_units::Losses::ZERO);
 /// ```
 #[derive(Clone, Debug)]
 pub struct EndpointReader {
@@ -140,33 +122,38 @@ impl EndpointReader {
         }
     }
 
-    /// Reads one Stream message and answers what it changed: `None` for a message that
-    /// changes nothing (a repeat of a reading, a packet of a text that is not finished, a
-    /// refused notification, and anything that is no notification).
-    pub fn push(&mut self, stream: Stream) -> Option<Heard> {
+    /// Reads one packet, a [`Ump`] or a [`Stream`]: a repeat of a reading, a packet of a text that is not
+    /// finished, a refused notification and anything that is no notification change nothing
+    /// ([`endpoint`](Self::endpoint) reads the result).
+    pub fn push(&mut self, packet: impl Into<Ump>) {
+        let Ok(Message::Stream(stream)) = packet.into().decode() else {
+            return;
+        };
         match stream {
             Stream::EndpointInfo(info) => self.hear_info(info),
             Stream::DeviceIdentity(identity) => {
-                set(&mut self.identity, identity).then_some(Heard::Identity)
+                set(&mut self.identity, identity);
             }
             Stream::StreamConfigurationNotification(configuration) => {
-                set(&mut self.configuration, configuration).then_some(Heard::Configuration)
+                set(&mut self.configuration, configuration);
             }
             Stream::FunctionBlockInfo(info) => self.hear_block(info),
             Stream::EndpointName(..)
             | Stream::ProductInstanceId(..)
-            | Stream::FunctionBlockName { .. } => match self.text.push(stream)? {
-                StreamText::EndpointName(name) => set(&mut self.name, name).then_some(Heard::Name),
-                StreamText::ProductInstanceId(id) => {
-                    set(&mut self.instance_id, id).then_some(Heard::InstanceId)
+            | Stream::FunctionBlockName { .. } => match self.text.push(stream) {
+                Some(StreamText::EndpointName(name)) => {
+                    set(&mut self.name, name);
                 }
-                StreamText::BlockName {
+                Some(StreamText::ProductInstanceId(id)) => {
+                    set(&mut self.instance_id, id);
+                }
+                Some(StreamText::BlockName {
                     block: Field::Value(id),
                     name,
-                } => self.hear_name(id, name),
-                StreamText::BlockName { .. } => None,
+                }) => self.hear_name(id, name),
+                _ => {}
             },
-            _ => None,
+            _ => {}
         }
     }
 
@@ -177,13 +164,13 @@ impl EndpointReader {
             .map_or(32, FunctionBlockCount::get)
     }
 
-    fn hear_info(&mut self, info: EndpointInfoNotification) -> Option<Heard> {
+    fn hear_info(&mut self, info: EndpointInfoNotification) {
         let Field::Value(count) = info.function_blocks else {
             self.refused += Losses::lost(1);
-            return None;
+            return;
         };
         if !set(&mut self.info, info) {
-            return None;
+            return;
         }
         // The blocks heard before the count that lie past it are lost, one each.
         for slot in usize::from(count.get())..BLOCKS {
@@ -193,17 +180,18 @@ impl EndpointReader {
                 self.refused += Losses::lost(1);
             }
         }
-        Some(Heard::Info)
     }
 
-    fn hear_block(&mut self, info: FunctionBlockInfo) -> Option<Heard> {
-        let id = self.declared_block(info.id.value())?;
-        set(&mut self.blocks[usize::from(id.get())], info).then_some(Heard::Block(id))
+    fn hear_block(&mut self, info: FunctionBlockInfo) {
+        if let Some(id) = self.declared_block(info.id.value()) {
+            set(&mut self.blocks[usize::from(id.get())], info);
+        }
     }
 
-    fn hear_name(&mut self, id: FunctionBlockId, name: BlockName) -> Option<Heard> {
-        let id = self.declared_block(Some(id))?;
-        set(&mut self.names[usize::from(id.get())], name).then_some(Heard::BlockName(id))
+    fn hear_name(&mut self, id: FunctionBlockId, name: BlockName) {
+        if let Some(id) = self.declared_block(Some(id)) {
+            set(&mut self.names[usize::from(id.get())], name);
+        }
     }
 
     /// The block, when it is a number the Endpoint Info declares; else the loss is counted.

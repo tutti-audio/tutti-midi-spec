@@ -87,7 +87,7 @@ fn reading_the_largest_endpoint_allocates_nothing() {
     let mut reader = tutti_ump::stream::EndpointReader::new();
     assert_no_alloc(|| {
         for stream in &streams {
-            let _ = reader.push(*stream);
+            reader.push(*stream);
         }
     });
     assert_eq!(reader.dropped(), tutti_units::Losses::ZERO);

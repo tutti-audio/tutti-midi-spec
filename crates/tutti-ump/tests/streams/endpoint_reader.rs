@@ -3,24 +3,23 @@
 
 use crate::common::endpoint::{blocks, caps, fixture, id, identity, named, stream};
 use tutti_ump::stream::{
-    BlockDirection, DiscoveryFilter, Endpoint, EndpointError, EndpointReader, FunctionBlock, Heard,
+    BlockDirection, DiscoveryFilter, Endpoint, EndpointError, EndpointReader, FunctionBlock,
     NotComplete, Replies, Stream, UmpVersion,
 };
 use tutti_ump::{Field, Message, Protocol, Ump};
 use tutti_units::Losses;
 
-fn feed(reader: &mut EndpointReader, packets: impl IntoIterator<Item = Ump>) -> Vec<Heard> {
-    packets
-        .into_iter()
-        .filter_map(|packet| match packet.decode() {
+fn feed(reader: &mut EndpointReader, packets: impl IntoIterator<Item = Ump>) {
+    for packet in packets {
+        match packet.decode() {
             Ok(Message::Stream(stream)) => reader.push(stream),
             other => panic!("not a Stream message: {other:?}"),
-        })
-        .collect()
+        }
+    }
 }
 
-fn feed_words(reader: &mut EndpointReader, words: [u32; 4]) -> Option<Heard> {
-    reader.push(stream(words))
+fn feed_words(reader: &mut EndpointReader, words: [u32; 4]) {
+    reader.push(stream(words));
 }
 
 /// What a peer answers to a Discovery of everything.
@@ -89,53 +88,29 @@ fn an_endpoint_of_32_named_blocks_reads_back() {
     assert_eq!(reader.endpoint().unwrap(), endpoint);
 }
 
-/// A notification that repeats a reading changes nothing, and one that changes it says what.
+/// A notification replaces its reading, and a repeat of it changes nothing.
 /// Spec: m2-104/7.1.2#1
 #[test]
-fn only_a_changed_reading_is_heard() {
+fn a_notification_replaces_its_reading() {
     let mut reader = EndpointReader::new();
-    assert_eq!(
-        feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]),
-        Some(Heard::Info)
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]),
-        None
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF001_0101, 0x0300_0301, 0, 0]),
-        Some(Heard::Info)
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF006_0100, 0, 0, 0]),
-        Some(Heard::Configuration)
-    );
-    assert_eq!(feed_words(&mut reader, [0xF006_0100, 0, 0, 0]), None);
+    feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
+    feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
+    feed_words(&mut reader, [0xF001_0101, 0x0300_0301, 0, 0]);
+    feed_words(&mut reader, [0xF006_0100, 0, 0, 0]);
+    feed_words(&mut reader, [0xF006_0100, 0, 0, 0]);
     // A Name of "ab" and then of "ac".
-    assert_eq!(
-        feed_words(&mut reader, [0xF003_6162, 0, 0, 0]),
-        Some(Heard::Name)
-    );
-    assert_eq!(feed_words(&mut reader, [0xF003_6162, 0, 0, 0]), None);
-    assert_eq!(
-        feed_words(&mut reader, [0xF003_6163, 0, 0, 0]),
-        Some(Heard::Name)
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF004_3132, 0, 0, 0]),
-        Some(Heard::InstanceId)
-    );
-    assert_eq!(
-        feed_words(
-            &mut reader,
-            [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708]
-        ),
-        Some(Heard::Identity)
+    feed_words(&mut reader, [0xF003_6162, 0, 0, 0]);
+    feed_words(&mut reader, [0xF003_6162, 0, 0, 0]);
+    feed_words(&mut reader, [0xF003_6163, 0, 0, 0]);
+    feed_words(&mut reader, [0xF004_3132, 0, 0, 0]);
+    feed_words(
+        &mut reader,
+        [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708],
     );
     assert_eq!(reader.name().unwrap().as_str(), "ac");
     assert_eq!(reader.instance_id().unwrap().as_str(), "12");
     // A Discovery is no notification.
-    assert_eq!(feed_words(&mut reader, [0xF000_0101, 0x1F, 0, 0]), None);
+    feed_words(&mut reader, [0xF000_0101, 0x1F, 0, 0]);
 }
 
 /// "Number of Function Blocks (0-32) ... 0x21-0x7F = Reserved" (7.1.2): an Endpoint Info that
@@ -144,10 +119,7 @@ fn only_a_changed_reading_is_heard() {
 #[test]
 fn a_reserved_block_count_is_refused_and_counted() {
     let mut reader = EndpointReader::new();
-    assert_eq!(
-        feed_words(&mut reader, [0xF001_0101, 0x2100_0303, 0, 0]),
-        None
-    );
+    feed_words(&mut reader, [0xF001_0101, 0x2100_0303, 0, 0]);
     assert_eq!(reader.info(), None);
     assert_eq!(reader.dropped(), Losses::lost(1));
     assert_eq!(reader.endpoint().unwrap_err(), NotComplete::MissingInfo);
@@ -161,23 +133,15 @@ fn a_block_past_the_declared_count_is_refused_and_counted() {
     let mut reader = EndpointReader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Block 3 of 3, block 40 (reserved).
-    assert_eq!(
-        feed_words(&mut reader, [0xF011_8303, 0x0004_0000, 0, 0]),
-        None
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF011_A803, 0x0004_0000, 0, 0]),
-        None
-    );
+    feed_words(&mut reader, [0xF011_8303, 0x0004_0000, 0, 0]);
+    feed_words(&mut reader, [0xF011_A803, 0x0004_0000, 0, 0]);
     assert_eq!(reader.dropped(), Losses::lost(2));
     // Block 3's name.
-    assert_eq!(feed_words(&mut reader, [0xF012_0361, 0, 0, 0]), None);
+    feed_words(&mut reader, [0xF012_0361, 0, 0, 0]);
     assert_eq!(reader.dropped(), Losses::lost(3));
     // Block 2 is one the Endpoint has.
-    assert_eq!(
-        feed_words(&mut reader, [0xF011_8201, 0x0802_0000, 0, 0]),
-        Some(Heard::Block(id(2)))
-    );
+    feed_words(&mut reader, [0xF011_8201, 0x0802_0000, 0, 0]);
+    assert!(reader.block_info(id(2)).is_some());
     assert_eq!(reader.dropped(), Losses::lost(3));
 }
 
@@ -189,20 +153,13 @@ fn an_info_heard_late_discards_the_blocks_past_its_count() {
     let mut reader = EndpointReader::new();
     for number in 0..5u32 {
         let info = [0xF011_8001 | (number << 8), 0x0001_0000, 0, 0];
-        assert_eq!(
-            feed_words(&mut reader, info),
-            Some(Heard::Block(id(number as u8)))
-        );
+        feed_words(&mut reader, info);
+        assert!(reader.block_info(id(number as u8)).is_some());
     }
     // A name of block 4 as well.
-    assert_eq!(
-        feed_words(&mut reader, [0xF012_0461, 0, 0, 0]),
-        Some(Heard::BlockName(id(4)))
-    );
-    assert_eq!(
-        feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]),
-        Some(Heard::Info)
-    );
+    feed_words(&mut reader, [0xF012_0461, 0, 0, 0]);
+    assert!(reader.block_name(id(4)).is_some());
+    feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Blocks 3 and 4, each once, whatever it held.
     assert_eq!(reader.dropped(), Losses::lost(2));
     assert!(reader.block_info(id(2)).is_some());
@@ -218,23 +175,14 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
     let mut reader = EndpointReader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Block 0: 13 'a' in the Start, "cd" in the End. Block 1: 13 'w', then "yz".
-    let heard: Vec<Option<Heard>> = [
+    for words in [
         [0xF412_0061, 0x6161_6161, 0x6161_6161, 0x6161_6161],
         [0xF412_0177, 0x7777_7777, 0x7777_7777, 0x7777_7777],
         [0xFC12_0063, 0x6400_0000, 0, 0],
         [0xFC12_0179, 0x7A00_0000, 0, 0],
-    ]
-    .map(|words| feed_words(&mut reader, words))
-    .to_vec();
-    assert_eq!(
-        heard,
-        [
-            None,
-            None,
-            Some(Heard::BlockName(id(0))),
-            Some(Heard::BlockName(id(1)))
-        ]
-    );
+    ] {
+        feed_words(&mut reader, words);
+    }
     assert_eq!(
         reader.block_name(id(0)).unwrap().as_str(),
         "aaaaaaaaaaaaacd"
@@ -251,7 +199,7 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
 #[test]
 fn a_name_that_lost_its_start_is_counted() {
     let mut reader = EndpointReader::new();
-    assert_eq!(feed_words(&mut reader, [0xFC03_6162, 0, 0, 0]), None);
+    feed_words(&mut reader, [0xFC03_6162, 0, 0, 0]);
     assert_eq!(reader.dropped(), Losses::lost(1));
     assert_eq!(reader.name(), None);
 }

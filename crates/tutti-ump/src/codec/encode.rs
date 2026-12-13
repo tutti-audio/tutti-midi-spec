@@ -15,6 +15,12 @@ use crate::{
 };
 use core::num::NonZeroU16;
 
+impl From<Stream> for Ump {
+    fn from(stream: Stream) -> Ump {
+        Message::Stream(stream).into()
+    }
+}
+
 impl From<Message> for Ump {
     fn from(message: Message) -> Ump {
         let w = match message {

@@ -21,7 +21,7 @@ mod types;
 pub use endpoint::{
     BlockError, Capabilities, ChangeError, Configuration, Endpoint, EndpointBuilder,
     EndpointChange, EndpointError, EndpointReader, FunctionBlock, FunctionBlockBuilder, GroupRange,
-    Heard, NotComplete, Protocols, Replies, Response, UiHintError,
+    NotComplete, Protocols, Replies, Response, UiHintError,
 };
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,

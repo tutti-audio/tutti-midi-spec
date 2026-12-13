@@ -22,7 +22,7 @@ mod respond;
 pub use block::{BlockError, FunctionBlock, FunctionBlockBuilder, GroupRange, UiHintError};
 pub use capabilities::{Capabilities, Protocols};
 pub use change::{ChangeError, EndpointChange};
-pub use reader::{EndpointReader, Heard, NotComplete};
+pub use reader::{EndpointReader, NotComplete};
 pub use replies::Replies;
 pub use respond::{Configuration, Response};
 

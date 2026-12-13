@@ -2,10 +2,10 @@
 //! 7.1.6 to 7.1.9).
 
 use super::replies::{Plan, Replies};
-use crate::Field;
 use crate::stream::{
     BlockFilter, BlockSelect, DiscoveryFilter, Endpoint, Stream, StreamConfig, UmpVersion,
 };
+use crate::{Field, Message, Ump};
 
 /// What a Stream Configuration Request changed (M2-104 §7.1.6.1 step 3): "the Receiver
 /// replies with a Stream Configuration Notification message to confirm the requested
@@ -95,7 +95,9 @@ impl Endpoint {
     ///   have, and a reserved one, is answered with nothing: the spec has no negative reply.
     /// - **Stream Configuration Request** (§7.1.6.1): see [`Configuration`]. The Notification
     ///   is always sent.
-    /// - Anything else is [`Response::Ignored`].
+    /// - Anything else, a packet that is no Stream message too, is [`Response::Ignored`].
+    ///
+    /// The `packet` is a [`Ump`] or a [`Stream`] (which converts to one).
     ///
     /// The Endpoint's own version in an Endpoint Info is always [`Endpoint::VERSION`].
     ///
@@ -122,7 +124,10 @@ impl Endpoint {
     /// // UMP 1.1, no Function Blocks, MIDI 1.0 only, no JR Timestamps.
     /// assert_eq!(replies, [Ump::masked([0xF001_0101, 0x0000_0100, 0, 0])]);
     /// ```
-    pub fn respond(&mut self, stream: Stream) -> Response<'_> {
+    pub fn respond(&mut self, packet: impl Into<Ump>) -> Response<'_> {
+        let Ok(Message::Stream(stream)) = packet.into().decode() else {
+            return Response::Ignored;
+        };
         match stream {
             Stream::EndpointDiscovery { version, filter } if version >= UmpVersion::V1_1 => {
                 Response::Answered(Replies::new(self, Plan::endpoint(filter)))

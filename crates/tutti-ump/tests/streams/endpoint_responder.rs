@@ -1026,3 +1026,19 @@ fn an_announcement_sends_the_asked_parts_without_a_discovery() {
         ]
     );
 }
+
+/// **A packet that is no Stream message is ignored, and a Discovery in a packet is answered as
+/// the Stream message it decodes to.**
+/// Spec: m2-104/7.1.1#1
+#[test]
+fn respond_takes_a_packet_and_ignores_one_that_is_no_stream_message() {
+    let mut endpoint = fixture();
+    let note_on = Ump::masked([0x2090_3C64, 0, 0, 0]);
+    assert!(matches!(endpoint.respond(note_on), Response::Ignored));
+    let discovery = Ump::masked([0xF000_0101, 0x1F, 0, 0]);
+    let from_packet: Vec<Ump> = match endpoint.respond(discovery) {
+        Response::Answered(replies) => replies.into_iter().collect(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(from_packet.len(), 5);
+}
