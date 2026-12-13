@@ -12,14 +12,12 @@
 
 use tutti_midi_set::{MidiSet, MidiSlot};
 use tutti_ump::sysex::first_non_seven_bit;
-use tutti_ump::{
-    ControlValue, ControllerNumber, MidiChannel, NoteNumber, RegisteredPerNoteController, U7,
-};
+use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, RegisteredPerNoteController, U7};
 use tutti_units::{Pan, Unit};
 
-use tutti_midi_ci::{
-    CiDeviceId, InquiryTarget, ProfileId, ProfileState, ProfileTable, StandardProfile,
-};
+use crate::ProfileLevel;
+use crate::profile::standard;
+use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-125 §3.1, Table 4, the
 /// Profile Level byte).
@@ -31,45 +29,25 @@ pub enum DrumNoteMapLevel {
     MeetsMinimum,
 }
 
-impl DrumNoteMapLevel {
+impl ProfileLevel for DrumNoteMapLevel {
+    const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
+
     /// The Profile Id of the Profile at this level (M2-125 Table 4): Bank
-    /// `0x20`, Number `0x03`, Version `0x01`.
-    #[must_use]
-    pub const fn profile(self) -> ProfileId {
+    /// `0x20`, Number `0x03`, Version `0x01`. The Profile works on a Channel (M2-125 §3), so
+    /// only a channel address counts.
+    fn profile(self) -> ProfileId {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
         };
-        ProfileId::Standard(StandardProfile::new(
-            U7::masked(0x20),
-            U7::masked(0x03),
-            U7::masked(0x01),
-            U7::masked(level),
-        ))
-    }
-
-    /// The level `profile` is the Id of, or `None` for any other Profile.
-    #[must_use]
-    pub fn of_profile(profile: ProfileId) -> Option<Self> {
-        [Self::MeetsMinimum, Self::Partial]
-            .into_iter()
-            .find(|level| level.profile() == profile)
-    }
-
-    /// The level of the Profile enabled on `channel` in `table`, or `None`
-    /// when neither level is. The Profile works on a Channel (M2-125 §3), so
-    /// only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> Option<Self> {
-        [Self::MeetsMinimum, Self::Partial]
-            .into_iter()
-            .find(|level| {
-                table
-                    .get(CiDeviceId::Channel(channel), level.profile())
-                    .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-            })
+        standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
     }
 }
+
+/// The Profile Number Bank (M2-125 Table 4).
+const PROFILE_BANK: U7 = U7::new(0x20).unwrap();
+/// The Profile Number.
+const PROFILE_NUMBER: U7 = U7::new(0x03).unwrap();
 
 /// A Mutually Exclusive Set (M2-125 §4.1), numbered `1..=7` as Table 5
 /// numbers them: when any sound of a set starts, the other sounds of the

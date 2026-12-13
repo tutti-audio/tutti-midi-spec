@@ -32,35 +32,24 @@ pub use orchestral::{
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
 
-use tutti_midi_ci::{
-    CiDeviceId, InquiryTarget, ProfileId, ProfileState, ProfileTable, SevenBitData, StandardProfile,
-};
+use tutti_midi_ci::{InquiryTarget, ProfileId, ProfileTable, SevenBitData};
+
+use crate::ProfileSpec;
+use crate::profile::level_one;
 
 /// The Profile Number Bank (M2-123 Table 4).
 const BANK: U7 = U7::new(0x21).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x01).unwrap();
 
-impl NoteArticulation {
+impl ProfileSpec for NoteArticulation {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
-    /// `0x01`, level `0x01`.
-    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
-        BANK,
-        NUMBER,
-        crate::VERSION_ONE,
-        crate::LEVEL_ONE,
-    ));
+    /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
+    /// (§3.1), so only a channel address counts.
+    const PROFILE: ProfileId = level_one(BANK, NUMBER);
+}
 
-    /// Whether the Profile ([`NoteArticulation::PROFILE`], M2-123 §3.2: Level
-    /// `0x01`, the one Level §3.2.2 defines) is enabled on `channel` in `table`.
-    /// The Profile works per channel (§3.1), so only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
-        table
-            .get(CiDeviceId::Channel(channel), Self::PROFILE)
-            .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-    }
-
+impl NoteArticulation {
     /// The articulation of a Note On received on `channel`.
     ///
     /// The outer `Option` is the Profile: `None` when it is not enabled on the

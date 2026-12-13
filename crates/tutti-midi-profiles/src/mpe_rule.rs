@@ -7,7 +7,7 @@ use tutti_midi_ci::{
 };
 use tutti_ump::MidiChannel;
 
-use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan, ProfileZone};
+use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan, ProfileSpec, ProfileZone};
 
 /// The MPE Profile zones a [`ProfileTable`] has enabled, and the ones it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

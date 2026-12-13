@@ -1,11 +1,12 @@
 //! The zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled anywhere, the channels
 //! above it, and the zones of one Group.
 
-use tutti_midi_ci::{ProfileId, StandardProfile};
+use tutti_midi_ci::ProfileId;
 use tutti_midi_mpe::PitchBendSensitivity;
 use tutti_ump::{MidiChannel, U7};
 
-use crate::{ChannelResponse, MpeFeatures, MpeZoneSet, MpeZoneSpan};
+use crate::profile::level_one;
+use crate::{ChannelResponse, MpeFeatures, MpeZoneSet, MpeZoneSpan, ProfileSpec};
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
 /// anywhere, the channels above it, the one bend range of the Manager and
@@ -75,16 +76,13 @@ const BANK: U7 = U7::new(0x31).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl ProfileZone {
+impl ProfileSpec for ProfileZone {
     /// The Profile Id (M2-120 §3.2, Table 4): bank `0x31`, number `0x00`, version
     /// `0x01`, level `0x01`.
-    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
-        BANK,
-        NUMBER,
-        crate::VERSION_ONE,
-        crate::LEVEL_ONE,
-    ));
+    const PROFILE: ProfileId = level_one(BANK, NUMBER);
+}
 
+impl ProfileZone {
     /// The bend range a Profile zone starts at, for its Manager and every Member: 48 semitones
     /// (M2-120 section 3.5).
     pub const DEFAULT_RANGE: PitchBendSensitivity =

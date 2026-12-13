@@ -5,7 +5,7 @@
 //! [`ProfileDetails::decode`] reads it by that pair and by nothing else, never by
 //! its length.
 
-use crate::{MpeFeatures, NoteArticulation, ProfileZone};
+use crate::{MpeFeatures, NoteArticulation, ProfileLevel, ProfileSpec, ProfileZone};
 
 use super::{
     ArticulationDetails, CustomSounds, DrumFeatures, DrumNoteMapLevel, OrganFeatures, OrganLevel,

@@ -6,10 +6,12 @@
 //! routes nothing; an application binds it. [`RotarySpeaker::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
-use tutti_ump::{ControlValue, MidiChannel, Rpn, U7};
+use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable, StandardProfile};
+use crate::ProfileSpec;
+use crate::profile::level_one;
+use tutti_midi_ci::ProfileId;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
 /// [`ProfileId`], [`RotarySpeaker::PROFILE`].
@@ -21,24 +23,10 @@ const PROFILE_BANK: U7 = U7::new(0x22).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl RotarySpeaker {
+impl ProfileSpec for RotarySpeaker {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
-    /// `0x01`, level `0x01`.
-    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
-        PROFILE_BANK,
-        PROFILE_NUMBER,
-        crate::VERSION_ONE,
-        crate::LEVEL_ONE,
-    ));
-
-    /// Whether the Profile is enabled on `channel` in `table`. The Profile
-    /// works on a Channel, so only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
-        table
-            .get(CiDeviceId::Channel(channel), Self::PROFILE)
-            .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-    }
+    /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
+    const PROFILE: ProfileId = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
 /// How a controller's value is read (M2-122 Table 5, Table 6, the Value Range

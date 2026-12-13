@@ -28,14 +28,10 @@ mod drum_map;
 mod gm2;
 mod mpe;
 mod mpe_rule;
+mod profile;
 mod profile_details;
 mod rotary;
 mod two_state;
-
-/// The Profile Version of every Profile Id here (Table 4 of each Profile's specification).
-const VERSION_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
-/// The Profile Level of every Profile Id here.
-const LEVEL_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
 
 pub use articulation::{
     Articulation, ArticulationDetails, ArticulationDetailsError, ArticulationError,
@@ -63,6 +59,7 @@ pub use mpe::{
     ProfileZonesError,
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
+pub use profile::{ProfileLevel, ProfileSpec};
 pub use profile_details::ProfileDetails;
 pub use rotary::{RotaryControl, RotarySpeaker, RotaryValue};
 pub use two_state::{SwitchMeaning, TwoState};
