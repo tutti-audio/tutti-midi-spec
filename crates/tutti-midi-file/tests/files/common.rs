@@ -21,7 +21,7 @@ pub(crate) fn track(events: Vec<(u64, Event)>) -> Track {
 pub(crate) fn note(channel: u8, key: u8) -> Event {
     Event::Midi {
         channel: MidiChannel::new(channel).unwrap(),
-        message: tutti_midi1::channel_voice::ChannelVoice::note_on(
+        message: tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(key).unwrap(),
             U7::new(100).unwrap(),
         ),

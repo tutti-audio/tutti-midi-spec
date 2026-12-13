@@ -1,13 +1,9 @@
-//! The Channel Mode messages (MIDI 1.0 Detailed Specification, Channel Mode Messages: controllers
-//! 120 to 127), the parameters that go with them (the channel count of Mono Mode On and the
-//! pitch bend range of Registered Parameter 0/0), and what Reset All Controllers resets.
+//! The Channel Mode messages (MIDI 1.0 Detailed Specification, Channel Mode Messages, Table IV:
+//! controllers 120 to 127): the four modes of a receiver and the channel count of Mono Mode On.
+//! What Reset All Controllers resets is in [`reset_all_controllers`](crate::reset_all_controllers).
 
 mod mode;
-mod mono_channels;
-mod pitch_bend_sensitivity;
-mod reset_all;
+mod number_of_channels;
 
-pub use mode::ChannelMode;
-pub use mono_channels::MonoChannels;
-pub use pitch_bend_sensitivity::{BendCents, PitchBendSensitivity};
-pub use reset_all::{ControllerReset, ResetAllControllers};
+pub use mode::Mode;
+pub use number_of_channels::NumberOfChannels;

@@ -9,7 +9,9 @@ use crate::midi2::Attribute;
 use crate::{Address, Message, MidiGroup, Ump};
 use crate::{channel_voice::Bank, channel_voice::ControlValue, channel_voice::NoteVelocity};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{controller::ControllerNumber, controller::Nrpn, controller::Rpn};
+use tutti_midi1::{
+    control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
+};
 
 /// Which parameter number a channel's Data Entry belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +77,7 @@ impl Channel {
     /// are cleared once the Note On or Note Off is parsed).
     fn velocity(&mut self, high: U7) -> NoteVelocity {
         match self.velocity_low.take() {
-            Some(low) => NoteVelocity::from(U14::from_halves(high, low)),
+            Some(low) => NoteVelocity::from(U14::from_msb_lsb(high, low)),
             None => NoteVelocity::from(high),
         }
     }
@@ -119,13 +121,13 @@ impl Channel {
                 self.selected = if null { Selected::None } else { selected };
                 sent
             }
-            ControllerNumber::DATA_ENTRY => self.data_msb(value),
+            ControllerNumber::DATA_ENTRY_MSB => self.data_msb(value),
             ControllerNumber::DATA_ENTRY_LSB => self.data_lsb(value),
             // CA-031: Bn 58 vv is the lower 7 bits of the next Note On or Note Off's
             // velocity on this channel. It is the MIDI 1.0 spelling of what the
             // 16-bit velocity carries, so it is absorbed (M2-104 section 7.4.6: CC 88
             // is not used for High Resolution Velocity in the MIDI 2.0 Protocol).
-            ControllerNumber::VELOCITY_PREFIX => {
+            ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX => {
                 self.velocity_low = Some(value);
                 None
             }
@@ -217,7 +219,7 @@ impl Channel {
 
     /// The selected parameter at 14-bit data of `msb` and `lsb`.
     fn controller(&self, msb: U7, lsb: U7) -> Option<midi2::ChannelVoice> {
-        let data = U14::from_halves(msb, lsb);
+        let data = U14::from_msb_lsb(msb, lsb);
         match self.selected {
             Selected::None => None,
             Selected::Registered => Some(midi2::ChannelVoice::Registered {
@@ -270,11 +272,11 @@ impl Channel {
 /// ```
 /// use tutti_ump::{Address, Message, MidiGroup, Ump};
 /// use tutti_ump::midi1::{MidiChannel, U7};
-/// use tutti_ump::midi1::controller::ControllerNumber;
+/// use tutti_ump::midi1::control_change::ControllerNumber;
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let cc = |controller: u8, value: u8| {
-///     Ump::from(Message::Midi1ChannelVoice(address, tutti_ump::midi1::channel_voice::ChannelVoice::ControlChange {
+///     Ump::from(Message::Midi1ChannelVoice(address, tutti_ump::midi1::channel_voice::Message::ControlChange {
 ///         controller: ControllerNumber::new(controller).unwrap(),
 ///         value: U7::new(value).unwrap(),
 ///     }))
@@ -382,26 +384,26 @@ impl byte_stream::Translator {
         };
         let channel = &mut self.channels[address.group.index()][address.channel.index()];
         let voice = match voice {
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
-                controller: ControllerNumber::RESET_ALL,
+            tutti_midi1::channel_voice::Message::ControlChange {
+                controller: ControllerNumber::RESET_ALL_CONTROLLERS,
                 value,
             } => {
                 self.dropped += channel.reset_all();
                 Some(midi2::ChannelVoice::control_change(
-                    ControllerNumber::RESET_ALL,
+                    ControllerNumber::RESET_ALL_CONTROLLERS,
                     ControlValue::from(value),
                 ))
             }
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
+            tutti_midi1::channel_voice::Message::ControlChange { controller, value } => {
                 channel.control_change(controller, value)
             }
-            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(program) => {
+            tutti_midi1::channel_voice::Message::ProgramChange(program) => {
                 Some(midi2::ChannelVoice::ProgramChange {
                     program,
                     bank: channel.bank,
                 })
             }
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity }
+            tutti_midi1::channel_voice::Message::NoteOn { note, velocity }
                 if velocity.get() != 0 =>
             {
                 Some(midi2::ChannelVoice::NoteOn {
@@ -410,7 +412,7 @@ impl byte_stream::Translator {
                     attribute: Attribute::None,
                 })
             }
-            tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity } => {
+            tutti_midi1::channel_voice::Message::NoteOff { note, velocity } => {
                 Some(midi2::ChannelVoice::NoteOff {
                     note,
                     velocity: channel.velocity(velocity),
@@ -420,10 +422,7 @@ impl byte_stream::Translator {
             other => {
                 // A Note On at velocity 0 is a Note Off, and the prefix has no
                 // effect on it (CA-031), but the Note On/Off it was for is parsed.
-                if matches!(
-                    other,
-                    tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. }
-                ) {
+                if matches!(other, tutti_midi1::channel_voice::Message::NoteOn { .. }) {
                     channel.velocity_low = None;
                 }
                 midi2::ChannelVoice::try_from(other).ok()

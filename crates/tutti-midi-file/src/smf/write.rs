@@ -10,7 +10,7 @@
 //! runs the same encoding and the same fold as [`write()`] and keeps only the
 //! lengths.
 
-use tutti_midi1::wire::frame;
+use tutti_midi1::data_format::system_exclusive;
 
 use super::{Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, VLQ_MAX};
 use crate::TooLargeError;
@@ -34,7 +34,7 @@ fn vlq(n: u64) -> impl Iterator<Item = u8> {
 /// An event's bytes, status byte first.
 enum Encoded {
     /// A channel message: the only kind running status applies to.
-    Channel(tutti_midi1::wire::Bytes),
+    Channel(tutti_midi1::data_format::Bytes),
     /// Sysex, escape or meta: its bytes, and how many of them are the data its
     /// length counts.
     Other { bytes: Vec<u8>, data_len: usize },
@@ -125,7 +125,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
             with_extra(&[channel.get()], extra),
         ),
         Meta::SequencerSpecific(crate::smf::SequencerSpecific { manufacturer, data }) => {
-            let id = manufacturer.sysex_bytes().map(tutti_midi1::U7::get);
+            let id = manufacturer.to_bytes().map(tutti_midi1::U7::get);
             let id_len = if manufacturer.is_extended() { 3 } else { 1 };
             (
                 MetaType::SequencerSpecific.get(),
@@ -143,7 +143,7 @@ fn encode(event: &Event) -> Encoded {
         Event::Midi { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
         // `F0`, then the length of the rest: the payload and its `F7`.
         Event::SysEx(SysEx::Complete(data)) => {
-            let framed: Vec<u8> = frame(data).collect();
+            let framed: Vec<u8> = system_exclusive(data).collect();
             counted(&[SYSEX_STATUS], &framed[1..])
         }
         Event::SysEx(SysEx::Start(data)) => counted(

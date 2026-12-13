@@ -16,7 +16,7 @@ use tutti_midi_ci::Muid;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 use tutti_ump::Instant;
 
 // M2-103 §13.1.1 Table 70: the button Sets the Resource of the Link with the `propData`.
@@ -393,7 +393,7 @@ fn a_set_is_checked_against_its_entry() {
     ));
     let read_only = ResourceSet::full(
         ResourceTarget::try_from(StandardResource::ChannelMode).unwrap(),
-        data::Property::ChannelMode(ChannelMode::OmniOffPoly),
+        data::Property::ChannelMode(channel_mode::Mode::OmniOffPoly),
     )
     .unwrap();
     assert!(matches!(

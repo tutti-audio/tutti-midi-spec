@@ -1,10 +1,10 @@
-//! Builders for MIDI tests: one library call puts a `tutti_midi1::channel_voice::ChannelVoice` or `tutti_ump::midi2::ChannelVoice` constructor at an
+//! Builders for MIDI tests: one library call puts a `tutti_midi1::channel_voice::Message` or `tutti_ump::midi2::ChannelVoice` constructor at an
 //! address with `Message::midi1` or `Message::midi2` and returns the [`Ump`]. A builder takes
 //! a note as a bare `u8` where a test writes a literal, and panics on a number the field type
 //! refuses.
 
 use std::time::Duration;
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
@@ -17,16 +17,16 @@ use tutti_ump::{Address, Message, Ump};
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (the example in the MIDI 1.0
 /// specification's Identity Reply, page 40), with family `01 02`, model `03 04` and revision
 /// `05 06 07 08`.
-pub fn device_identity_one_byte_manufacturer() -> DeviceIdentity {
+pub fn device_identity_one_byte_manufacturer() -> IdentityReply {
     const MANUFACTURER: ManufacturerId = match ManufacturerId::new([0x41, 0, 0]) {
         Some(id) => id,
         None => panic!("0x41 is a one-byte manufacturer id"),
     };
-    DeviceIdentity {
+    IdentityReply {
         manufacturer: MANUFACTURER,
-        family: [U7::masked(1), U7::masked(2)],
-        model: [U7::masked(3), U7::masked(4)],
-        revision: SoftwareRevision::from([5, 6, 7, 8].map(U7::masked)),
+        family_code: [U7::masked(1), U7::masked(2)],
+        family_member_code: [U7::masked(3), U7::masked(4)],
+        software_revision_level: SoftwareRevisionLevel::from([5, 6, 7, 8].map(U7::masked)),
     }
 }
 

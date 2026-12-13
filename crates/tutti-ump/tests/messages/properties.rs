@@ -14,7 +14,7 @@ use crate::common;
 use tutti_ump::midi2;
 
 use proptest::prelude::*;
-use tutti_midi1::system::{RealTime, System};
+use tutti_midi1::system::{self, RealTime};
 use tutti_ump::{Message, Ump};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
@@ -269,8 +269,8 @@ proptest! {
             _ => {}
         }
         let by_decode = match Ump::masked(w).decode() {
-            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::ChannelVoice::NoteOff { .. })) => true,
-            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
+            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::Message::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::Message::NoteOn { velocity, .. })) => velocity.get() == 0,
             Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOff { .. })) => true,
             _ => false,
         };
@@ -295,12 +295,12 @@ proptest! {
                 message,
                 Message::System(
                     _,
-                    System::RealTime(RealTime::TimingClock)
-                        | System::RealTime(RealTime::Start)
-                        | System::RealTime(RealTime::Continue)
-                        | System::RealTime(RealTime::Stop)
-                        | System::RealTime(RealTime::ActiveSensing)
-                        | System::RealTime(RealTime::Reset)
+                    system::Message::RealTime(RealTime::TimingClock)
+                        | system::Message::RealTime(RealTime::Start)
+                        | system::Message::RealTime(RealTime::Continue)
+                        | system::Message::RealTime(RealTime::Stop)
+                        | system::Message::RealTime(RealTime::ActiveSensing)
+                        | system::Message::RealTime(RealTime::Reset)
                 )
             );
             prop_assert_eq!(Ump::masked(w).is_system_real_time(), by_decode, "{:08x?}", w);

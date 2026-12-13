@@ -1,4 +1,4 @@
-//! `tutti_ump::midi2::ChannelVoice::try_from` of a `tutti_midi1::channel_voice::ChannelVoice` against figures that do not come from its own code: the tables of
+//! `tutti_ump::midi2::ChannelVoice::try_from` of a `tutti_midi1::channel_voice::Message` against figures that do not come from its own code: the tables of
 //! M2-115 section 3.3.3, a bit-by-bit statement of the repeat rule, and the
 //! core rules of section 3.2, each over every value (128 seven-bit values and
 //! 16,384 fourteen-bit values).
@@ -6,7 +6,7 @@
 use crate::common::parse_exact;
 use tutti_midi1::system;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
+use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::byte_stream::IgnoredInMidi2Error;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
@@ -36,7 +36,7 @@ fn repeat_rule(v: u32, src: u32, dst: u32) -> u32 {
 }
 
 fn velocity(v: u8) -> u16 {
-    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOff {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(v).unwrap(),
     })
@@ -47,7 +47,7 @@ fn velocity(v: u8) -> u16 {
     }
 }
 fn value(v: u8) -> u32 {
-    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::ControlChange {
         controller: ControllerNumber::new(74).unwrap(),
         value: U7::new(v).unwrap(),
     })
@@ -58,7 +58,7 @@ fn value(v: u8) -> u32 {
     }
 }
 fn bend(v: u16) -> u32 {
-    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::PitchBend(
         U14::new(v).unwrap(),
     ))
     .unwrap()
@@ -189,7 +189,7 @@ fn the_core_rules_hold() {
 #[test]
 fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     assert_eq!(
-        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap()
         })
@@ -201,7 +201,7 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
         }
     );
     assert_eq!(
-        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap()
         })
@@ -214,7 +214,7 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     );
     for v in 1..=127u8 {
         assert_eq!(
-            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
                 velocity: U7::new(v).unwrap()
             })
@@ -242,7 +242,7 @@ fn a_note_off_keeps_its_velocity() {
 fn every_variant_translates_and_keeps_its_fields() {
     let n = NoteNumber::new(72).unwrap();
     assert_eq!(
-        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
             note: n,
             pressure: U7::new(96).unwrap()
         })
@@ -253,7 +253,7 @@ fn every_variant_translates_and_keeps_its_fields() {
         }
     );
     assert_eq!(
-        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::ChannelPressure(
             U7::new(120).unwrap()
         ))
         .unwrap(),
@@ -261,7 +261,7 @@ fn every_variant_translates_and_keeps_its_fields() {
     );
     // No bank: choosing one needs the latched Bank Select.
     assert_eq!(
-        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::ProgramChange(
             U7::new(33).unwrap()
         ))
         .unwrap(),
@@ -280,7 +280,7 @@ fn every_variant_translates_and_keeps_its_fields() {
             let controller = ControllerNumber::new(c).unwrap();
             let translated = Message::midi1(
                 MidiChannel::MIN,
-                tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+                tutti_midi1::channel_voice::Message::ControlChange {
                     controller,
                     value: U7::new(v).unwrap(),
                 },
@@ -317,7 +317,7 @@ fn the_translated_message_is_a_message() {
         group: tutti_ump::MidiGroup::new(5).unwrap(),
         channel: tutti_midi1::MidiChannel::new(9).unwrap(),
     };
-    let voice = midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+    let voice = midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(64).unwrap(),
     })
@@ -379,7 +379,7 @@ fn bytes_become_a_midi_2_packet() {
         on,
         Ump::from(Message::Midi2ChannelVoice(
             address,
-            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(100).unwrap()
             })
@@ -424,7 +424,7 @@ fn channel_voice_is_one_enum_for_both_protocols() {
     assert_eq!(
         Message::midi1(
             at,
-            tutti_midi1::channel_voice::ChannelVoice::note_on(note, U7::new(0).unwrap())
+            tutti_midi1::channel_voice::Message::note_on(note, U7::new(0).unwrap())
         )
         .channel_voice(),
         Some((
@@ -452,7 +452,7 @@ fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
         group: MidiGroup::MIN,
         channel: MidiChannel::MIN,
     };
-    let bank = tutti_midi1::channel_voice::ChannelVoice::control_change(
+    let bank = tutti_midi1::channel_voice::Message::control_change(
         ControllerNumber::BANK_SELECT,
         U7::new(3).unwrap(),
     );
@@ -460,7 +460,7 @@ fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
     assert_eq!(
         Message::System(
             MidiGroup::MIN,
-            system::System::RealTime(system::RealTime::Start)
+            system::Message::RealTime(system::RealTime::Start)
         )
         .channel_voice(),
         None
@@ -478,7 +478,7 @@ fn a_packet_converts_to_a_message_or_is_unknown() {
 
 /// One Control Change on its own, translated through `TryFrom`.
 fn alone(controller: u8) -> Result<midi2::ChannelVoice, IgnoredInMidi2Error> {
-    midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+    midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::ControlChange {
         controller: ControllerNumber::new(controller).unwrap(),
         value: U7::new(64).unwrap(),
     })

@@ -1,14 +1,15 @@
 //! What a MIDI 1.0 Channel Voice message does to its channel's state, and what Reset All
 //! Controllers (RP-015) returns, at MIDI 1.0 resolution.
 
-use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
-use tutti_midi1::controller::{
+use tutti_midi1::channel_voice::{self, NoteNumber};
+use tutti_midi1::control_change::{
     ChannelEffect, ChannelModeSetting, ChannelState, ControllerNumber, StateValue,
 };
 use tutti_midi1::{U7, U14};
 
 fn cc(n: u8) -> Option<ChannelEffect> {
-    ChannelVoice::control_change(ControllerNumber::new(n).unwrap(), U7::new(1).unwrap()).effect()
+    channel_voice::Message::control_change(ControllerNumber::new(n).unwrap(), U7::new(1).unwrap())
+        .effect()
 }
 
 /// Control Change 120 to 127 (Channel Mode Messages): All Sound Off and All Notes Off end the
@@ -43,10 +44,10 @@ fn the_controllers_that_are_events_set_nothing() {
 fn notes_are_no_state_and_program_pressure_and_bend_are() {
     let note = NoteNumber::new(60).unwrap();
     let seven = U7::new(9).unwrap();
-    assert_eq!(ChannelVoice::note_on(note, seven).effect(), None);
-    assert_eq!(ChannelVoice::note_off(note, seven).effect(), None);
+    assert_eq!(channel_voice::Message::note_on(note, seven).effect(), None);
+    assert_eq!(channel_voice::Message::note_off(note, seven).effect(), None);
     assert_eq!(
-        ChannelVoice::PolyPressure {
+        channel_voice::Message::PolyphonicKeyPressure {
             note,
             pressure: seven
         }
@@ -54,16 +55,16 @@ fn notes_are_no_state_and_program_pressure_and_bend_are() {
         None
     );
     assert_eq!(
-        ChannelVoice::ProgramChange(seven).effect(),
+        channel_voice::Message::ProgramChange(seven).effect(),
         Some(ChannelEffect::Sets(ChannelState::Program))
     );
     assert_eq!(
-        ChannelVoice::ChannelPressure(seven).effect(),
-        Some(ChannelEffect::Sets(ChannelState::Pressure))
+        channel_voice::Message::ChannelPressure(seven).effect(),
+        Some(ChannelEffect::Sets(ChannelState::ChannelPressure))
     );
     assert_eq!(
-        ChannelVoice::PitchBend(U14::new(3).unwrap()).effect(),
-        Some(ChannelEffect::Sets(ChannelState::Bend))
+        channel_voice::Message::PitchBend(U14::new(3).unwrap()).effect(),
+        Some(ChannelEffect::Sets(ChannelState::PitchBend))
     );
 }
 
@@ -88,12 +89,12 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
         );
     }
     assert_eq!(
-        ChannelState::Pressure.reset_value(),
-        Some(StateValue::Pressure(U7::MIN))
+        ChannelState::ChannelPressure.reset_value(),
+        Some(StateValue::ChannelPressure(U7::MIN))
     );
     assert_eq!(
-        ChannelState::Bend.reset_value(),
-        Some(StateValue::Bend(U14::new(0x2000).unwrap()))
+        ChannelState::PitchBend.reset_value(),
+        Some(StateValue::PitchBend(U14::new(0x2000).unwrap()))
     );
     assert_eq!(ChannelState::Program.reset_value(), None);
     assert_eq!(ChannelState::RESET_ALL_CONTROLLERS.len(), 11);
@@ -104,7 +105,7 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
 #[test]
 fn a_note_on_at_velocity_zero_ends_its_note() {
     let key = NoteNumber::new(60).unwrap();
-    let on = |velocity: u8| ChannelVoice::note_on(key, U7::new(velocity).unwrap());
+    let on = |velocity: u8| channel_voice::Message::note_on(key, U7::new(velocity).unwrap());
     assert_eq!(
         (on(1).started_note(), on(1).ended_note()),
         (Some(key), None)
@@ -117,9 +118,9 @@ fn a_note_on_at_velocity_zero_ends_its_note() {
         (on(0).started_note(), on(0).ended_note()),
         (None, Some(key))
     );
-    let off = ChannelVoice::note_off(key, U7::new(64).unwrap());
+    let off = channel_voice::Message::note_off(key, U7::new(64).unwrap());
     assert_eq!((off.started_note(), off.ended_note()), (None, Some(key)));
-    let pressure = ChannelVoice::PolyPressure {
+    let pressure = channel_voice::Message::PolyphonicKeyPressure {
         note: key,
         pressure: U7::MAX,
     };

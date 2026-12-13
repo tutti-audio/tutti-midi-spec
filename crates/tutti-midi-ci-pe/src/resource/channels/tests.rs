@@ -7,7 +7,7 @@ mod data;
 use crate::header;
 use crate::testing::*;
 use crate::*;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 use tutti_units::OutOfRange;
 
 // M2-105 §4.3 Table 11: ChannelList, with the Channel, Program name and Bank and
@@ -61,7 +61,7 @@ fn a_cluster_reads_its_start_length_and_mode() {
     let cluster = list.as_slice()[0].cluster.unwrap();
     assert_eq!(cluster.start.get(), 3);
     assert_eq!(cluster.length.get(), 6);
-    assert_eq!(cluster.mode, ChannelMode::OmniOffMono);
+    assert_eq!(cluster.mode, channel_mode::Mode::OmniOffMono);
     assert_eq!(cluster.kind, ClusterKind::Other);
 }
 
@@ -77,7 +77,7 @@ fn a_cluster_has_the_defaults_of_table_10() {
     };
     let cluster = list.as_slice()[0].cluster.unwrap();
     assert_eq!(cluster.kind, ClusterKind::Mpe1);
-    assert_eq!(cluster.mode, ChannelMode::OmniOffPoly);
+    assert_eq!(cluster.mode, channel_mode::Mode::OmniOffPoly);
 }
 
 // M2-105 Table 10: a Cluster has a start and a length, and a mode or a type needs a
@@ -282,7 +282,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
     };
     assert_eq!(
         printed.as_slice()[0].cluster.unwrap().mode,
-        ChannelMode::OmniOffPoly
+        channel_mode::Mode::OmniOffPoly
     );
     let [entry] = &entries(&table_20("1", 1, 16))[..] else {
         panic!("one entry");
@@ -302,7 +302,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
     // A Cluster of another length, or that starts inside a Group, is not one Group.
     for (start, length) in [(1, 15), (1, 6), (2, 16), (9, 16)] {
         let mut bad = channel(1, "Mode 1");
-        bad.cluster = Some(cluster(ChannelMode::OmniOnPoly, start, length));
+        bad.cluster = Some(cluster(channel_mode::Mode::OmniOnPoly, start, length));
         assert_eq!(
             bad.check_cluster(),
             Err(ClusterRuleError::NotOneGroup {

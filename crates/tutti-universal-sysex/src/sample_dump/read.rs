@@ -21,8 +21,8 @@ use winnow::Parser;
 use winnow::combinator::{alt, fail, peek};
 use winnow::token::any;
 
-use tutti_midi1::U28;
-use tutti_midi1::{Septets, U7};
+use tutti_midi1::data_types::U28;
+use tutti_midi1::{U7, data_types::DataBytes};
 
 use super::{
     Channels, DataPacket, ExtendedHeader, ExtendedLoopPointTransmission, ExtendedLoopType,
@@ -42,8 +42,8 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
     for byte in &mut bytes {
         *byte = u7.parse_next(input)?;
     }
-    // `N` is 1 to 5 at every call, which `Septets` carries.
-    Ok(Septets::from_le_bytes(&bytes).map_or(0, Septets::get))
+    // `N` is 1 to 5 at every call, which `DataBytes` carries.
+    Ok(DataBytes::from_le_bytes(&bytes).map_or(0, DataBytes::get))
 }
 
 fn format(input: &mut &[u8]) -> Res<Format> {

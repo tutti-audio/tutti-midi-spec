@@ -33,8 +33,8 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
-use tutti_midi1::U28;
-use tutti_midi1::{Septets, U7, U14};
+use tutti_midi1::data_types::U28;
+use tutti_midi1::{U7, U14, data_types::DataBytes};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
@@ -256,7 +256,7 @@ impl DataPacket {
         if index >= format.words_per_packet() {
             return None;
         }
-        let septets = Septets::from_be_bytes(&self.data[index * width..][..width])?;
+        let septets = DataBytes::from_be_bytes(&self.data[index * width..][..width])?;
         U28::new(septets.word(format.get()))
     }
 
@@ -273,7 +273,7 @@ impl DataPacket {
         }
         let septets = u8::try_from(width)
             .ok()
-            .and_then(|width| Septets::from_word(word.get(), format.get(), width))
+            .and_then(|width| DataBytes::from_word(word.get(), format.get(), width))
             .ok_or(WordError::PastFormat { word, format })?;
         for (slot, byte) in self.data[index * width..][..width]
             .iter_mut()

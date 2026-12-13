@@ -34,7 +34,7 @@ fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
     build_smf(format, Division::Metrical(TPQ), tracks)
 }
 
-fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> Event {
+fn voice(channel: u8, voice: tutti_midi1::channel_voice::Message) -> Event {
     Event::Midi {
         channel: MidiChannel::new(channel).unwrap(),
         message: voice,
@@ -44,7 +44,7 @@ fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> Event 
 fn on(channel: u8, key: u8, vel: u8) -> Event {
     voice(
         channel,
-        tutti_midi1::channel_voice::ChannelVoice::note_on(
+        tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(key).unwrap(),
             U7::new(vel).unwrap(),
         ),
@@ -54,7 +54,7 @@ fn on(channel: u8, key: u8, vel: u8) -> Event {
 fn off(channel: u8, key: u8, vel: u8) -> Event {
     voice(
         channel,
-        tutti_midi1::channel_voice::ChannelVoice::note_off(
+        tutti_midi1::channel_voice::Message::note_off(
             NoteNumber::new(key).unwrap(),
             U7::new(vel).unwrap(),
         ),
@@ -194,7 +194,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
                 Tick::new(10),
                 voice(
                     0,
-                    tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+                    tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
                         note: NoteNumber::new(60).unwrap(),
                         pressure: U7::new(33).unwrap()
                     }
@@ -205,9 +205,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
             at(20).1,
             voice(
                 4,
-                tutti_midi1::channel_voice::ChannelVoice::PitchBend(
-                    U14::new(0x40 << 7 | 0x01).unwrap()
-                )
+                tutti_midi1::channel_voice::Message::PitchBend(U14::new(0x40 << 7 | 0x01).unwrap())
             )
         );
         assert_eq!(

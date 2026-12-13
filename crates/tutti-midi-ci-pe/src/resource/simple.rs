@@ -56,23 +56,23 @@ pub(crate) struct ChannelMode;
 
 impl Resource for ChannelMode {
     const NAME: StandardResource = StandardResource::ChannelMode;
-    type Value = tutti_midi1::channel_mode::ChannelMode;
+    type Value = tutti_midi1::channel_mode::Mode;
 
     fn from_json(
         json: &header::Json,
-    ) -> Result<tutti_midi1::channel_mode::ChannelMode, fields::DataError> {
+    ) -> Result<tutti_midi1::channel_mode::Mode, fields::DataError> {
         let header::Json::Integer(n) = json else {
             return Err(wrong(Self::NAME, ExpectedJson::Integer));
         };
         midi_mode(*n).map_err(|e| not_valid(Self::NAME, e))
     }
 
-    fn wrap(mode: tutti_midi1::channel_mode::ChannelMode) -> data::Property {
+    fn wrap(mode: tutti_midi1::channel_mode::Mode) -> data::Property {
         data::Property::ChannelMode(mode)
     }
 }
 
-impl Encode for tutti_midi1::channel_mode::ChannelMode {
+impl Encode for tutti_midi1::channel_mode::Mode {
     fn to_json(&self) -> header::Json {
         i64::from(self.number()).into()
     }

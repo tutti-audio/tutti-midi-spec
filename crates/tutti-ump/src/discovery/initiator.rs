@@ -320,7 +320,7 @@ impl Initiator {
     fn discover(&mut self, stream: Stream, now: Instant) -> Option<Action> {
         match stream {
             Stream::EndpointInfo(_)
-            | Stream::DeviceIdentity(_)
+            | Stream::IdentityReply(_)
             | Stream::EndpointName(_)
             | Stream::ProductInstanceId(_)
             | Stream::StreamConfigurationNotification(_) => {

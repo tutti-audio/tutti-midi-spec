@@ -2,7 +2,10 @@
 //! inverse of the reader field for field.
 
 use crate::universal;
-use tutti_midi1::{Septets, U7, U14, U21};
+use tutti_midi1::{
+    U7, U14,
+    data_types::{DataBytes, U21},
+};
 
 use super::{
     DataPacket, ExtendedHeader, ExtendedLoopPointTransmission, Header, LoopPointTransmission,
@@ -40,10 +43,10 @@ impl universal::Payload {
     /// `value` as `count` data bytes, least significant first.
     fn put_le(&mut self, value: u64, count: usize) {
         // The bits of `value` past `count` septets are dropped.
-        let width = u8::try_from(count).unwrap_or(Septets::MAX_WIDTH);
-        for byte in Septets::masked(value, width)
+        let width = u8::try_from(count).unwrap_or(DataBytes::MAX_WIDTH);
+        for byte in DataBytes::masked(value, width)
             .into_iter()
-            .flat_map(Septets::to_le_bytes)
+            .flat_map(DataBytes::to_le_bytes)
         {
             self.put_u7(byte);
         }

@@ -8,7 +8,7 @@ use crate::scale;
 use crate::midi2::Attribute;
 use crate::{Address, Message};
 use crate::{channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity};
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
@@ -37,7 +37,7 @@ pub enum NoMidi1FormError {
     #[error("a Utility message has no MIDI 1.0 message")]
     Utility,
     /// A System Exclusive 7 packet: MIDI 1.0 sends a whole message between
-    /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::wire::frame) writes.
+    /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::data_format::system_exclusive) writes.
     #[error("a System Exclusive 7 packet is part of a message that frame writes")]
     SysEx7,
     /// A System Exclusive 8 packet (D.2.9).
@@ -119,12 +119,12 @@ impl IgnoredInMidi2Error {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::midi1::controller::ControllerNumber;
+/// use tutti_ump::midi1::control_change::ControllerNumber;
 /// use tutti_ump::byte_stream::is_ignored_by_midi2_receivers;
 ///
 /// assert!(is_ignored_by_midi2_receivers(ControllerNumber::BANK_SELECT));
 /// assert!(is_ignored_by_midi2_receivers(ControllerNumber::RPN_MSB));
-/// assert!(!is_ignored_by_midi2_receivers(ControllerNumber::VOLUME));
+/// assert!(!is_ignored_by_midi2_receivers(ControllerNumber::CHANNEL_VOLUME));
 /// ```
 #[must_use]
 pub const fn is_ignored_by_midi2_receivers(controller: ControllerNumber) -> bool {
@@ -246,33 +246,33 @@ impl ExtremeValues {
         self,
         address: Address,
         voice: midi2::ChannelVoice,
-    ) -> Result<[Option<tutti_midi1::wire::Bytes>; 4], NoMidi1FormError> {
+    ) -> Result<[Option<tutti_midi1::data_format::Bytes>; 4], NoMidi1FormError> {
         let channel = address.channel;
         let none = None;
-        let one = |voice: tutti_midi1::channel_voice::ChannelVoice| {
+        let one = |voice: tutti_midi1::channel_voice::Message| {
             [Some(voice.to_bytes(channel)), none, none, none]
         };
         Ok(match voice {
             midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
-                one(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+                one(tutti_midi1::channel_voice::Message::NoteOn {
                     note,
                     velocity: self.seven(velocity.to_note_on_u7(), u32::from(velocity.get()), 16),
                 })
             }
             midi2::ChannelVoice::NoteOff { note, velocity, .. } => {
-                one(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+                one(tutti_midi1::channel_voice::Message::NoteOff {
                     note,
                     velocity: self.seven(velocity.to_u7(), u32::from(velocity.get()), 16),
                 })
             }
             midi2::ChannelVoice::PolyPressure { note, value } => {
-                one(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+                one(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
                     note,
                     pressure: self.seven(value.to_u7(), value.get(), 32),
                 })
             }
             midi2::ChannelVoice::ControlChange { controller, value } => {
-                one(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+                one(tutti_midi1::channel_voice::Message::ControlChange {
                     controller,
                     value: self.seven(value.to_u7(), value.get(), 32),
                 })
@@ -286,7 +286,7 @@ impl ExtremeValues {
                     Some(msb),
                     Some(lsb),
                     Some(
-                        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(program)
+                        tutti_midi1::channel_voice::Message::ProgramChange(program)
                             .to_bytes(channel),
                     ),
                     none,
@@ -295,16 +295,14 @@ impl ExtremeValues {
             midi2::ChannelVoice::ProgramChange {
                 program,
                 bank: None,
-            } => one(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
-                program,
-            )),
+            } => one(tutti_midi1::channel_voice::Message::ProgramChange(program)),
             midi2::ChannelVoice::ChannelPressure(value) => {
-                one(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+                one(tutti_midi1::channel_voice::Message::ChannelPressure(
                     self.seven(value.to_u7(), value.get(), 32),
                 ))
             }
             midi2::ChannelVoice::PitchBend(bend) => {
-                one(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+                one(tutti_midi1::channel_voice::Message::PitchBend(
                     self.fourteen(bend.to_u14(), bend.get()),
                 ))
             }
@@ -369,29 +367,29 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 ///
 /// ```
 /// use tutti_ump::{channel_voice::ControlValue, channel_voice::NoteVelocity};
-/// use tutti_ump::midi1::{controller::ControllerNumber, channel_voice::NoteNumber};
+/// use tutti_ump::midi1::{control_change::ControllerNumber, channel_voice::NoteNumber};
 /// use tutti_ump::midi1::U7;
 ///
 /// // 127 is the top of the 7-bit range, so it becomes the top of the 32-bit range.
-/// let volume = tutti_ump::midi1::channel_voice::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
+/// let volume = tutti_ump::midi1::channel_voice::Message::control_change(ControllerNumber::CHANNEL_VOLUME, U7::new(127).unwrap());
 /// assert_eq!(
 ///     tutti_ump::midi2::ChannelVoice::try_from(volume),
-///     Ok(tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX))),
+///     Ok(tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::new(u32::MAX))),
 /// );
 /// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
 /// let note = NoteNumber::new(60).unwrap();
-/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::try_from(tutti_ump::midi1::channel_voice::ChannelVoice::note_on(note, U7::MIN)).unwrap() else {
+/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::try_from(tutti_ump::midi1::channel_voice::Message::note_on(note, U7::MIN)).unwrap() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(velocity, NoteVelocity::new(0x8000));
 /// ```
-impl TryFrom<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
+impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
     type Error = IgnoredInMidi2Error;
 
     #[inline]
-    fn try_from(voice: tutti_midi1::channel_voice::ChannelVoice) -> Result<Self, Self::Error> {
+    fn try_from(voice: tutti_midi1::channel_voice::Message) -> Result<Self, Self::Error> {
         Ok(match voice {
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity }
+            tutti_midi1::channel_voice::Message::NoteOn { note, velocity }
                 if velocity.get() == 0 =>
             {
                 Self::NoteOff {
@@ -400,23 +398,23 @@ impl TryFrom<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
                     attribute: Attribute::None,
                 }
             }
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } => Self::NoteOn {
+            tutti_midi1::channel_voice::Message::NoteOn { note, velocity } => Self::NoteOn {
                 note,
                 velocity: NoteVelocity::from(velocity),
                 attribute: Attribute::None,
             },
-            tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity } => Self::NoteOff {
+            tutti_midi1::channel_voice::Message::NoteOff { note, velocity } => Self::NoteOff {
                 note,
                 velocity: NoteVelocity::from(velocity),
                 attribute: Attribute::None,
             },
-            tutti_midi1::channel_voice::ChannelVoice::PolyPressure { note, pressure } => {
+            tutti_midi1::channel_voice::Message::PolyphonicKeyPressure { note, pressure } => {
                 Self::PolyPressure {
                     note,
                     value: ControlValue::from(pressure),
                 }
             }
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
+            tutti_midi1::channel_voice::Message::ControlChange { controller, value } => {
                 if let Some(error) = IgnoredInMidi2Error::from_controller(controller) {
                     return Err(error);
                 }
@@ -425,16 +423,14 @@ impl TryFrom<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
                     value: ControlValue::from(value),
                 }
             }
-            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(program) => {
-                Self::ProgramChange {
-                    program,
-                    bank: None,
-                }
-            }
-            tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(pressure) => {
+            tutti_midi1::channel_voice::Message::ProgramChange(program) => Self::ProgramChange {
+                program,
+                bank: None,
+            },
+            tutti_midi1::channel_voice::Message::ChannelPressure(pressure) => {
                 Self::ChannelPressure(ControlValue::from(pressure))
             }
-            tutti_midi1::channel_voice::ChannelVoice::PitchBend(bend) => {
+            tutti_midi1::channel_voice::Message::PitchBend(bend) => {
                 Self::PitchBend(BendValue::from(bend))
             }
         })
@@ -459,13 +455,13 @@ impl Message {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::midi2;
     /// use tutti_ump::Message;
     ///
     /// let note = NoteNumber::new(60).unwrap();
-    /// let off = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::MIN));
+    /// let off = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(note, U7::MIN));
     /// assert!(matches!(
     ///     off.to_midi2(),
     ///     Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOff { .. }))
@@ -501,7 +497,7 @@ impl Message {
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
-    /// let on = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
+    /// let on = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
     /// let Some((_, tutti_ump::midi2::ChannelVoice::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
     /// assert_eq!(velocity.get(), 0x8000);
     /// ```
@@ -541,7 +537,7 @@ impl Message {
     /// - A message with no MIDI 1.0 form (a per-note controller, a relative
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
     ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
-    ///   [`frame`](crate::midi1::wire::frame).
+    ///   [`frame`](crate::midi1::data_format::system_exclusive).
     ///
     /// At most four messages of three bytes each.
     ///
@@ -576,7 +572,7 @@ impl Message {
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::channel_voice::ControlValue;
-    /// use tutti_ump::midi1::controller::Rpn;
+    /// use tutti_ump::midi1::parameter_number::Rpn;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
     /// let bend_range = tutti_ump::midi2::ChannelVoice::Registered {
@@ -595,7 +591,7 @@ impl Message {
     pub fn to_midi1(
         self,
         extremes: ExtremeValues,
-    ) -> Result<impl Iterator<Item = tutti_midi1::wire::Bytes>, NoMidi1FormError> {
+    ) -> Result<impl Iterator<Item = tutti_midi1::data_format::Bytes>, NoMidi1FormError> {
         let none = None;
         let slots = match self {
             Self::Midi1ChannelVoice(address, voice) => {
@@ -621,17 +617,17 @@ fn parameter_run(
     (msb_select, msb): (ControllerNumber, U7),
     (lsb_select, lsb): (ControllerNumber, U7),
     data: U14,
-) -> [Option<tutti_midi1::wire::Bytes>; 4] {
+) -> [Option<tutti_midi1::data_format::Bytes>; 4] {
     let cc = |controller, value| {
         Some(
-            tutti_midi1::channel_voice::ChannelVoice::control_change(controller, value)
+            tutti_midi1::channel_voice::Message::control_change(controller, value)
                 .to_bytes(channel),
         )
     };
     [
         cc(msb_select, msb),
         cc(lsb_select, lsb),
-        cc(ControllerNumber::DATA_ENTRY, data.msb()),
+        cc(ControllerNumber::DATA_ENTRY_MSB, data.msb()),
         cc(ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
     ]
 }

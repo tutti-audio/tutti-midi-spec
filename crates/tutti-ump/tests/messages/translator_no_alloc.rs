@@ -10,7 +10,8 @@ use tutti_ump::sysex7;
 
 use tutti_midi1::U7;
 use tutti_midi1::{
-    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
+    parameter_number::Rpn,
 };
 use tutti_ump::Form;
 use tutti_ump::{Message, MidiGroup};
@@ -34,25 +35,25 @@ fn the_midi_2_translator_allocates_nothing() {
         // RPN 0/0, Data Entry 12 then 0: one Registered Controller on the CC 38.
         cc(ControllerNumber::RPN_MSB, 0),
         cc(ControllerNumber::RPN_LSB, 0),
-        cc(ControllerNumber::DATA_ENTRY, 12),
+        cc(ControllerNumber::DATA_ENTRY_MSB, 12),
         cc(ControllerNumber::DATA_ENTRY_LSB, 0),
         // NRPN 1/2 with a CC 6 that waits for a trigger, which Reset All Controllers is not.
         cc(ControllerNumber::NRPN_MSB, 1),
         cc(ControllerNumber::NRPN_LSB, 2),
-        cc(ControllerNumber::DATA_ENTRY, 5),
+        cc(ControllerNumber::DATA_ENTRY_MSB, 5),
         // Bank Select 1/2 rides on the Program Change.
         cc(ControllerNumber::BANK_SELECT, 1),
         cc(ControllerNumber::BANK_SELECT_LSB, 2),
         Message::midi1(
             A,
-            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(3).unwrap()),
+            tutti_midi1::channel_voice::Message::ProgramChange(U7::new(3).unwrap()),
         )
         .into(),
         // A High Resolution Velocity Prefix, then its Note On.
-        cc(ControllerNumber::VELOCITY_PREFIX, 5),
+        cc(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 5),
         Message::midi1(
             A,
-            tutti_midi1::channel_voice::ChannelVoice::note_on(note(), U7::new(100).unwrap()),
+            tutti_midi1::channel_voice::Message::note_on(note(), U7::new(100).unwrap()),
         )
         .into(),
         // A Control Change with no state, a MIDI 2.0 message and an ignored MIDI 2.0 CC.
@@ -60,15 +61,18 @@ fn the_midi_2_translator_allocates_nothing() {
         Message::midi2(A, midi2::ChannelVoice::note_on(note(), NoteVelocity::MAX)).into(),
         Message::midi2(
             A,
-            midi2::ChannelVoice::control_change(ControllerNumber::DATA_ENTRY, ControlValue::MIN),
+            midi2::ChannelVoice::control_change(
+                ControllerNumber::DATA_ENTRY_MSB,
+                ControlValue::MIN,
+            ),
         )
         .into(),
         // Reset All Controllers passes on and drops the waiting CC 6.
-        cc(ControllerNumber::RESET_ALL, 0),
+        cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
         // A run that only `flush` sends.
         cc(ControllerNumber::RPN_MSB, 0),
         cc(ControllerNumber::RPN_LSB, 1),
-        cc(ControllerNumber::DATA_ENTRY, 9),
+        cc(ControllerNumber::DATA_ENTRY_MSB, 9),
     ];
     let mut translated = 0;
     let mut flushed = Count(0);

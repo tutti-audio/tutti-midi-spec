@@ -1,21 +1,22 @@
-//! MIDI 1.0 on the wire: the bytes of one message, SysEx framing and the reader of a byte stream.
+//! The MIDI 1.0 data format (MIDI 1.0 Detailed Specification, Data Format: Status Bytes, Running
+//! Status and Data Bytes): the bytes of one message, the System Exclusive message between SOX
+//! `0xF0` and EOX `0xF7`, and the reader of a byte stream.
 //!
-//! [`ChannelVoice::to_bytes`] and [`System::to_bytes`] write it; [`frame`] puts a SysEx payload between
-//! `0xF0` and `0xF7`. [`Parser`] reads the bytes back, one at a time, into [`Message`]s.
+//! [`channel_voice::Message::to_bytes`] and [`system::Message::to_bytes`] write a message;
+//! [`system_exclusive`] puts a System Exclusive payload between `0xF0` and `0xF7`. [`Parser`]
+//! reads the bytes back, one at a time, into [`Message`]s.
 
 use core::iter::FusedIterator;
 use core::slice;
 
+use crate::channel_voice::{self, NoteNumber};
+use crate::control_change::ControllerNumber;
 use crate::sysex::Byte;
-use crate::system::{Common, QuarterFrame, RealTime, System};
+use crate::system::{self, Common, QuarterFrame, RealTime};
 use crate::{Message, MidiChannel, U7, U14};
-use crate::{
-    channel_voice::{ChannelVoice, NoteNumber},
-    controller::ControllerNumber,
-};
 
-/// The wire bytes of one MIDI 1.0 message: a status byte and up to two data
-/// bytes.
+/// The bytes of one MIDI 1.0 message: a status byte and up to two data bytes (MIDI 1.0 Detailed
+/// Specification, Data Format, Table I).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Bytes {
     bytes: [u8; 3],
@@ -58,7 +59,7 @@ impl Bytes {
     }
 }
 
-impl ChannelVoice {
+impl channel_voice::Message {
     /// How many data bytes follow a channel voice `status` byte: one for a
     /// Program Change (`C0`..`CF`) or Channel Pressure (`D0`..`DF`), two for
     /// the rest of `80`..`EF`. `None` for a data byte (top bit clear) and for
@@ -78,7 +79,7 @@ impl ChannelVoice {
         match self {
             Self::NoteOff { note, velocity } => Bytes::three(0x80 | c, note.get(), velocity.get()),
             Self::NoteOn { note, velocity } => Bytes::three(0x90 | c, note.get(), velocity.get()),
-            Self::PolyPressure { note, pressure } => {
+            Self::PolyphonicKeyPressure { note, pressure } => {
                 Bytes::three(0xA0 | c, note.get(), pressure.get())
             }
             Self::ControlChange { controller, value } => {
@@ -91,13 +92,13 @@ impl ChannelVoice {
     }
 }
 
-impl System {
+impl system::Message {
     /// The message as MIDI 1.0 bytes.
     #[must_use]
     pub fn to_bytes(self) -> Bytes {
         match self {
             Self::Common(Common::QuarterFrame(frame)) => Bytes::two(0xF1, frame.data().get()),
-            Self::Common(Common::SongPosition(p)) => {
+            Self::Common(Common::SongPositionPointer(p)) => {
                 Bytes::three(0xF2, p.lsb().get(), p.msb().get())
             }
             Self::Common(Common::SongSelect(song)) => Bytes::two(0xF3, song.get()),
@@ -112,7 +113,7 @@ impl System {
     }
 }
 
-/// Which byte of a framed message comes next.
+/// Which byte of a System Exclusive message comes next.
 #[derive(Clone, Copy, Debug)]
 enum Frame {
     Start,
@@ -121,33 +122,33 @@ enum Frame {
     Done,
 }
 
-/// An iterator over the bytes of a System Exclusive message: `0xF0`, the payload, then `0xF7`. It
-/// is an `ExactSizeIterator`.
+/// An iterator over the bytes of a System Exclusive message: SOX `0xF0`, the payload, then EOX
+/// `0xF7` (MIDI 1.0 Detailed Specification, Table VII). It is an `ExactSizeIterator`.
 #[derive(Clone, Debug)]
-pub struct Framed<'a, B> {
+pub struct SystemExclusive<'a, B> {
     payload: slice::Iter<'a, B>,
     next: Frame,
 }
 
-/// Returns `payload` between `0xF0` and `0xF7`.
+/// Returns `payload` between SOX `0xF0` and EOX `0xF7`.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_midi1::{U7, wire::frame};
+/// use tutti_midi1::{U7, data_format::system_exclusive};
 ///
 /// let payload = [U7::new(0x7E).unwrap(), U7::new(0x09).unwrap()];
-/// assert!(frame(&payload).eq([0xF0, 0x7E, 0x09, 0xF7]));
+/// assert!(system_exclusive(&payload).eq([0xF0, 0x7E, 0x09, 0xF7]));
 /// ```
 #[must_use]
-pub fn frame<B: Copy + Into<u8>>(payload: &[B]) -> Framed<'_, B> {
-    Framed {
+pub fn system_exclusive<B: Copy + Into<u8>>(payload: &[B]) -> SystemExclusive<'_, B> {
+    SystemExclusive {
         payload: payload.iter(),
         next: Frame::Start,
     }
 }
 
-impl<B: Copy + Into<u8>> Iterator for Framed<'_, B> {
+impl<B: Copy + Into<u8>> Iterator for SystemExclusive<'_, B> {
     type Item = u8;
 
     fn next(&mut self) -> Option<u8> {
@@ -181,8 +182,8 @@ impl<B: Copy + Into<u8>> Iterator for Framed<'_, B> {
     }
 }
 
-impl<B: Copy + Into<u8>> ExactSizeIterator for Framed<'_, B> {}
-impl<B: Copy + Into<u8>> FusedIterator for Framed<'_, B> {}
+impl<B: Copy + Into<u8>> ExactSizeIterator for SystemExclusive<'_, B> {}
+impl<B: Copy + Into<u8>> FusedIterator for SystemExclusive<'_, B> {}
 
 // ---- bytes in ------------------------------------------------------------------
 
@@ -203,7 +204,7 @@ enum State {
 ///
 /// - **Running status** survives data and real-time bytes and ends at any other
 ///   status byte, so a system common message, `0xF0` and `0xF7` cancel it
-///   (MIDI 1.0 detailed specification, table of running status rules).
+///   (MIDI 1.0 Detailed Specification, Running Status).
 /// - **System Real Time bytes** (`0xF8..=0xFF`) can arrive in the middle of any other message;
 ///   the parser returns them immediately and keeps reading the message they interrupted.
 /// - **SysEx** comes out a byte at a time: [`Byte::Start`] at `0xF0`, a [`Byte::Data`] for
@@ -220,7 +221,7 @@ enum State {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi1::wire::Parser;
+/// use tutti_midi1::data_format::Parser;
 ///
 /// let mut parser = Parser::new();
 /// // Running status: the second Note On repeats the status byte of the first.
@@ -244,7 +245,7 @@ pub struct Parser {
 ///
 /// ```
 /// use tutti_midi1::Message;
-/// use tutti_midi1::wire::parse_exact;
+/// use tutti_midi1::data_format::parse_exact;
 ///
 /// assert!(matches!(parse_exact(&[0x90, 60, 100, 0]), Some(Message::ChannelVoice(..))));
 /// assert_eq!(parse_exact(&[0x90, 60]), None);
@@ -262,7 +263,9 @@ pub fn parse_exact(bytes: &[u8]) -> Option<Message> {
             };
             short(status, d1, d2)
         }
-        0xF6 => Some(Message::System(System::Common(Common::TuneRequest))),
+        0xF6 => Some(Message::System(system::Message::Common(
+            Common::TuneRequest,
+        ))),
         0xF8..=0xFF => Parser::new().real_time(status),
         _ => None,
     }
@@ -312,12 +315,12 @@ impl Parser {
 
     fn real_time(&self, byte: u8) -> Option<Message> {
         let system = match byte {
-            0xF8 => System::RealTime(RealTime::TimingClock),
-            0xFA => System::RealTime(RealTime::Start),
-            0xFB => System::RealTime(RealTime::Continue),
-            0xFC => System::RealTime(RealTime::Stop),
-            0xFE => System::RealTime(RealTime::ActiveSensing),
-            0xFF => System::RealTime(RealTime::Reset),
+            0xF8 => system::Message::RealTime(RealTime::TimingClock),
+            0xFA => system::Message::RealTime(RealTime::Start),
+            0xFB => system::Message::RealTime(RealTime::Continue),
+            0xFC => system::Message::RealTime(RealTime::Stop),
+            0xFE => system::Message::RealTime(RealTime::ActiveSensing),
+            0xFF => system::Message::RealTime(RealTime::Reset),
             _ => return None,
         };
         Some(Message::System(system))
@@ -336,7 +339,9 @@ impl Parser {
         };
         match byte {
             0xF0 => Some(Message::SysEx(Byte::Start)),
-            0xF6 => Some(Message::System(System::Common(Common::TuneRequest))),
+            0xF6 => Some(Message::System(system::Message::Common(
+                Common::TuneRequest,
+            ))),
             _ => None,
         }
     }
@@ -375,37 +380,37 @@ const fn data_bytes(status: u8) -> u8 {
 /// one-byte message.
 fn short(status: u8, d1: u8, d2: u8) -> Option<Message> {
     let u7 = U7::new;
-    let u14 = || Some(U14::from_halves(u7(d2)?, u7(d1)?));
+    let u14 = || Some(U14::from_msb_lsb(u7(d2)?, u7(d1)?));
     if status >= 0xF0 {
         let system = match status {
             0xF1 => Common::QuarterFrame(QuarterFrame::from_data(u7(d1)?)),
-            0xF2 => Common::SongPosition(u14()?),
+            0xF2 => Common::SongPositionPointer(u14()?),
             _ => Common::SongSelect(u7(d1)?),
         };
-        return Some(Message::System(System::Common(system)));
+        return Some(Message::System(system::Message::Common(system)));
     }
     let channel = MidiChannel::masked(status);
     let note = || NoteNumber::new(d1);
     let voice = match status >> 4 {
-        0x8 => ChannelVoice::NoteOff {
+        0x8 => channel_voice::Message::NoteOff {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0x9 => ChannelVoice::NoteOn {
+        0x9 => channel_voice::Message::NoteOn {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0xA => ChannelVoice::PolyPressure {
+        0xA => channel_voice::Message::PolyphonicKeyPressure {
             note: note()?,
             pressure: u7(d2)?,
         },
-        0xB => ChannelVoice::ControlChange {
+        0xB => channel_voice::Message::ControlChange {
             controller: ControllerNumber::new(d1)?,
             value: u7(d2)?,
         },
-        0xC => ChannelVoice::ProgramChange(u7(d1)?),
-        0xD => ChannelVoice::ChannelPressure(u7(d1)?),
-        _ => ChannelVoice::PitchBend(u14()?),
+        0xC => channel_voice::Message::ProgramChange(u7(d1)?),
+        0xD => channel_voice::Message::ChannelPressure(u7(d1)?),
+        _ => channel_voice::Message::PitchBend(u14()?),
     };
     Some(Message::ChannelVoice(channel, voice))
 }

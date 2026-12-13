@@ -2,7 +2,7 @@
 
 use crate::{CI_VERSION, encode_preamble};
 use tutti_midi1::U7;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_ump::function_block::CiVersion;
 use tutti_units::Unit;
 

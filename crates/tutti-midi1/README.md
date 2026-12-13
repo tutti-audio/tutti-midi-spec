@@ -1,7 +1,7 @@
 # tutti-midi1
 
 The MIDI 1.0 Detailed Specification as Rust values: the 7-, 14- and 21-bit data values, the
-channel, Channel Voice, Channel Mode and System messages, SysEx framing, the Device Identity and
+channel, Channel Voice, Channel Mode and System messages, System Exclusive framing, the Device Inquiry Identity Reply and
 the byte-stream parser. It holds no UMP; [tutti-ump](https://crates.io/crates/tutti-ump) carries these values in packets.
 
 It is `no_std`, allocates nothing and does no I/O.
@@ -9,7 +9,7 @@ It is `no_std`, allocates nothing and does no I/O.
 Reading a Note On from bytes, and writing it back:
 
 ```
-use tutti_midi1::{Message, wire::Parser};
+use tutti_midi1::{Message, data_format::Parser};
 
 let mut parser = Parser::new();
 let mut messages = parser.push_all(&[0x91, 60, 100]);

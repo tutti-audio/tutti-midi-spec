@@ -2,7 +2,7 @@
 //! Group.
 
 use alloc::vec::Vec;
-use tutti_midi1::channel_mode::PitchBendSensitivity;
+use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
 
 use crate::zone::{self, Layout, Side};

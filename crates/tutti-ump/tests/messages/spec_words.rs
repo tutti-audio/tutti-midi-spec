@@ -7,7 +7,7 @@
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
@@ -28,11 +28,12 @@ use tutti_ump::{
     stream::Stream, stream::UmpVersion,
 };
 
-use tutti_midi1::U4;
-use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
+use tutti_midi1::data_types::U4;
+use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
+    parameter_number::Rpn,
 };
 use tutti_ump::Form;
 use tutti_ump::Unknown;
@@ -119,48 +120,50 @@ fn system() {
     // MTC: status F1, 0nnndddd = 0101_1010.
     pin(
         [0x15F1_5A00, 0, 0, 0],
-        sys(System::Common(Common::QuarterFrame(
+        sys(system::Message::Common(Common::QuarterFrame(
             QuarterFrame::from_data(U7::new(0x5A).unwrap()),
         ))),
     );
     // Song Position: LSB 0x45 then MSB 0x46, so (0x46 << 7) | 0x45 = 0x2345.
     pin(
         [0x15F2_4546, 0, 0, 0],
-        sys(System::Common(Common::SongPosition(
+        sys(system::Message::Common(Common::SongPositionPointer(
             U14::new(0x2345).unwrap(),
         ))),
     );
     pin(
         [0x15F3_0900, 0, 0, 0],
-        sys(System::Common(Common::SongSelect(U7::new(9).unwrap()))),
+        sys(system::Message::Common(Common::SongSelect(
+            U7::new(9).unwrap(),
+        ))),
     );
     pin(
         [0x15F6_0000, 0, 0, 0],
-        sys(System::Common(Common::TuneRequest)),
+        sys(system::Message::Common(Common::TuneRequest)),
     );
     pin(
         [0x15F8_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::TimingClock)),
+        sys(system::Message::RealTime(RealTime::TimingClock)),
     );
     pin(
         [0x15FA_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::Start)),
+        sys(system::Message::RealTime(RealTime::Start)),
     );
     pin(
         [0x15FB_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::Continue)),
+        sys(system::Message::RealTime(RealTime::Continue)),
     );
     pin(
         [0x15FC_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::Stop)),
+        sys(system::Message::RealTime(RealTime::Stop)),
     );
     pin(
         [0x15FE_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::ActiveSensing)),
+        sys(system::Message::RealTime(RealTime::ActiveSensing)),
     );
     pin(
         [0x15FF_0000, 0, 0, 0],
-        sys(System::RealTime(RealTime::Reset)),
+        sys(system::Message::RealTime(RealTime::Reset)),
     );
 }
 
@@ -172,14 +175,14 @@ fn midi1_channel_voice() {
     let v = |v| Message::Midi1ChannelVoice(addr(3, 5), v);
     pin(
         [0x2385_3C40, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+        v(tutti_midi1::channel_voice::Message::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(64).unwrap(),
         }),
     );
     pin(
         [0x2395_3C7F, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        v(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(127).unwrap(),
         }),
@@ -187,14 +190,14 @@ fn midi1_channel_voice() {
     // Velocity 0 is a Note On to the codec; translation reads it as an off.
     pin(
         [0x2395_3C00, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        v(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap(),
         }),
     );
     pin(
         [0x23A5_3C10, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+        v(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
             note: NoteNumber::new(60).unwrap(),
             pressure: U7::new(16).unwrap(),
         }),
@@ -202,33 +205,33 @@ fn midi1_channel_voice() {
     // CC 74 = 0x4A, value 0x20.
     pin(
         [0x23B5_4A20, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+        v(tutti_midi1::channel_voice::Message::ControlChange {
             controller: ControllerNumber::new(74).unwrap(),
             value: U7::new(0x20).unwrap(),
         }),
     );
     pin(
         [0x23C5_0900, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
+        v(tutti_midi1::channel_voice::Message::ProgramChange(
             U7::new(9).unwrap(),
         )),
     );
     pin(
         [0x23D5_3300, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+        v(tutti_midi1::channel_voice::Message::ChannelPressure(
             U7::new(0x33).unwrap(),
         )),
     );
     // Pitch Bend 0x2345: LSB 0x45 in byte 3, MSB 0x46 in byte 4.
     pin(
         [0x23E5_4546, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+        v(tutti_midi1::channel_voice::Message::PitchBend(
             U14::new(0x2345).unwrap(),
         )),
     );
     pin(
         [0x23E5_0040, 0, 0, 0],
-        v(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+        v(tutti_midi1::channel_voice::Message::PitchBend(
             U14::new(0x2000).unwrap(),
         )),
     );
@@ -875,12 +878,14 @@ fn stream_endpoint_info() {
 /// Spec: m2-104/7.1.3#2
 #[test]
 fn a_revision_is_its_four_bytes_in_the_fourth_word() {
-    let identity = |bytes: [u8; 4]| DeviceIdentity {
+    let identity = |bytes: [u8; 4]| IdentityReply {
         manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
             .unwrap(),
-        family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-        model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-        revision: SoftwareRevision::from(bytes.map(|byte| U7::new(byte).unwrap())),
+        family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
+        family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+        software_revision_level: SoftwareRevisionLevel::from(
+            bytes.map(|byte| U7::new(byte).unwrap()),
+        ),
     };
     for (bytes, word) in [
         ([1, 2, 3, 0], 0x0102_0300),
@@ -888,12 +893,15 @@ fn a_revision_is_its_four_bytes_in_the_fourth_word() {
         ([127, 127, 0, 0], 0x7F7F_0000),
         ([1, 2, 3, 4], 0x0102_0304),
     ] {
-        let ump = Ump::from(Message::Stream(Stream::DeviceIdentity(identity(bytes))));
+        let ump = Ump::from(Message::Stream(Stream::IdentityReply(identity(bytes))));
         assert_eq!(ump.words()[3], word, "{bytes:?}");
-        let Ok(Message::Stream(Stream::DeviceIdentity(read))) = ump.decode() else {
+        let Ok(Message::Stream(Stream::IdentityReply(read))) = ump.decode() else {
             panic!("{ump} is not a Device Identity");
         };
-        assert_eq!(read.revision, identity(bytes).revision);
+        assert_eq!(
+            read.software_revision_level,
+            identity(bytes).software_revision_level
+        );
     }
 }
 
@@ -905,12 +913,12 @@ fn stream_identity_and_names() {
     // word 2 bytes 2-0, family and model in word 3, revision in word 4.
     pin(
         [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708],
-        Message::Stream(Stream::DeviceIdentity(DeviceIdentity {
+        Message::Stream(Stream::IdentityReply(IdentityReply {
             manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
                 .unwrap(),
-            family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-            model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-            revision: SoftwareRevision::from(b([5, 6, 7, 8])),
+            family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
+            family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+            software_revision_level: SoftwareRevisionLevel::from(b([5, 6, 7, 8])),
         })),
     );
     // Endpoint Name: two bytes in word 1 (15-8, 7-0), then twelve.

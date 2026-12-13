@@ -7,8 +7,8 @@ use winnow::error::{AddContext, ContextError, ErrMode, StrContext};
 use winnow::stream::Stream;
 use winnow::token::{any, take};
 
-use tutti_midi1::U28;
-use tutti_midi1::{U7, U14, U21};
+use tutti_midi1::data_types::U28;
+use tutti_midi1::{U7, U14, data_types::U21};
 
 /// The result of a field reader: the value, or a failed read that [`winnow`] backtracks over.
 pub(crate) type Res<T> = winnow::ModalResult<T, ContextError>;
@@ -46,7 +46,7 @@ pub(crate) fn ended(input: &&[u8]) -> Res<()> {
 /// A failed read, backtracking, when either byte is missing or has its top bit set.
 pub(crate) fn u14(input: &mut &[u8]) -> Res<U14> {
     (u7, u7)
-        .map(|(lsb, msb)| U14::from_halves(msb, lsb))
+        .map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb))
         .parse_next(input)
 }
 

@@ -11,9 +11,9 @@ use tutti_ump::sysex7;
 
 use proptest::prelude::*;
 use tutti_midi_testing::fixed_seed;
-use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
-use tutti_midi1::controller::ControllerNumber;
-use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
+use tutti_midi1::channel_voice::{self, NoteNumber};
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Form;
 use tutti_ump::{Address, Message, MidiGroup};
@@ -30,9 +30,9 @@ impl Extend<Message> for Count {
 #[test]
 fn the_state_is_small() {
     assert!(
-        size_of::<tutti_midi1::wire::Parser>() <= 32,
+        size_of::<tutti_midi1::data_format::Parser>() <= 32,
         "{}",
-        size_of::<tutti_midi1::wire::Parser>()
+        size_of::<tutti_midi1::data_format::Parser>()
     );
 }
 
@@ -167,8 +167,8 @@ type Tagged = (u8, Option<Message>);
 enum Part {
     /// A channel message, and whether it leaves its status out when the one before it has the
     /// same status.
-    Voice(MidiChannel, ChannelVoice, bool),
-    Common(System),
+    Voice(MidiChannel, channel_voice::Message, bool),
+    Common(system::Message),
     SysEx(Vec<u8>),
 }
 
@@ -180,18 +180,23 @@ fn u14() -> impl Strategy<Value = U14> {
     (0u16..1 << 14).prop_map(|b| U14::new(b).unwrap())
 }
 
-fn voice() -> impl Strategy<Value = (MidiChannel, ChannelVoice, bool)> {
+fn voice() -> impl Strategy<Value = (MidiChannel, channel_voice::Message, bool)> {
     let note = (0u8..128).prop_map(|b| NoteNumber::new(b).unwrap());
     let controller = (0u8..128).prop_map(|b| ControllerNumber::new(b).unwrap());
     let voice = prop_oneof![
-        (note.clone(), u7()).prop_map(|(note, velocity)| ChannelVoice::NoteOff { note, velocity }),
-        (note.clone(), u7()).prop_map(|(note, velocity)| ChannelVoice::NoteOn { note, velocity }),
-        (note, u7()).prop_map(|(note, pressure)| ChannelVoice::PolyPressure { note, pressure }),
-        (controller, u7())
-            .prop_map(|(controller, value)| ChannelVoice::ControlChange { controller, value }),
-        u7().prop_map(ChannelVoice::ProgramChange),
-        u7().prop_map(ChannelVoice::ChannelPressure),
-        u14().prop_map(ChannelVoice::PitchBend),
+        (note.clone(), u7())
+            .prop_map(|(note, velocity)| channel_voice::Message::NoteOff { note, velocity }),
+        (note.clone(), u7())
+            .prop_map(|(note, velocity)| channel_voice::Message::NoteOn { note, velocity }),
+        (note, u7()).prop_map(
+            |(note, pressure)| channel_voice::Message::PolyphonicKeyPressure { note, pressure }
+        ),
+        (controller, u7()).prop_map(
+            |(controller, value)| channel_voice::Message::ControlChange { controller, value }
+        ),
+        u7().prop_map(channel_voice::Message::ProgramChange),
+        u7().prop_map(channel_voice::Message::ChannelPressure),
+        u14().prop_map(channel_voice::Message::PitchBend),
     ];
     (
         (0u8..16).prop_map(|c| MidiChannel::new(c).unwrap()),
@@ -204,9 +209,9 @@ fn part() -> impl Strategy<Value = Part> {
     prop_oneof![
         3 => voice().prop_map(|(channel, voice, repeat)| Part::Voice(channel, voice, repeat)),
         1 => prop_oneof![
-            u7().prop_map(|d| System::Common(Common::QuarterFrame(QuarterFrame::from_data(d)))),
-            u14().prop_map(|p| System::Common(Common::SongPosition(p))),
-            u7().prop_map(|s| System::Common(Common::SongSelect(s))),
+            u7().prop_map(|d| system::Message::Common(Common::QuarterFrame(QuarterFrame::from_data(d)))),
+            u14().prop_map(|p| system::Message::Common(Common::SongPositionPointer(p))),
+            u7().prop_map(|s| system::Message::Common(Common::SongSelect(s))),
         ]
         .prop_map(Part::Common),
         1 => prop::collection::vec(0u8..128, 0..=40).prop_map(Part::SysEx),
@@ -288,13 +293,13 @@ fn sysex_message(payload: &[u8], out: &mut Vec<Tagged>) {
 /// Real-time bytes dropped before the byte at each index, as `inserts` says (indices into the six
 /// real-time statuses), each coming out where it stands.
 fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
-    const REAL_TIME: [(u8, System); 6] = [
-        (0xF8, System::RealTime(RealTime::TimingClock)),
-        (0xFA, System::RealTime(RealTime::Start)),
-        (0xFB, System::RealTime(RealTime::Continue)),
-        (0xFC, System::RealTime(RealTime::Stop)),
-        (0xFE, System::RealTime(RealTime::ActiveSensing)),
-        (0xFF, System::RealTime(RealTime::Reset)),
+    const REAL_TIME: [(u8, system::Message); 6] = [
+        (0xF8, system::Message::RealTime(RealTime::TimingClock)),
+        (0xFA, system::Message::RealTime(RealTime::Start)),
+        (0xFB, system::Message::RealTime(RealTime::Continue)),
+        (0xFC, system::Message::RealTime(RealTime::Stop)),
+        (0xFE, system::Message::RealTime(RealTime::ActiveSensing)),
+        (0xFF, system::Message::RealTime(RealTime::Reset)),
     ];
     let mut out = Vec::new();
     for (i, tagged) in stream.into_iter().enumerate() {
@@ -345,7 +350,7 @@ proptest! {
     }
 }
 
-/// `tutti_midi1::channel_voice::ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
+/// `tutti_midi1::channel_voice::Message::data_len` is the MIDI 1.0 table: Program Change and Channel
 /// Pressure take one data byte, the other channel voice statuses two, and
 /// nothing else has a count.
 #[test]
@@ -357,7 +362,7 @@ fn a_channel_status_says_how_many_data_bytes_follow() {
             _ => None,
         };
         assert_eq!(
-            tutti_midi1::channel_voice::ChannelVoice::data_len(status),
+            tutti_midi1::channel_voice::Message::data_len(status),
             expected,
             "status {status:#04x}"
         );

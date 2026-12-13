@@ -4,7 +4,7 @@ use super::*;
 use crate::header::Header;
 use crate::management;
 use tutti_midi_testing::payload;
-use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
@@ -19,11 +19,13 @@ fn is_malformed(body: &[u8], is_reply: bool) -> bool {
 
 fn sample_body() -> DeviceBody {
     DeviceBody {
-        identity: DeviceIdentity {
+        identity: IdentityReply {
             manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
-            family: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
-            model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
-            revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
+            family_code: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
+            family_member_code: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
+            software_revision_level: SoftwareRevisionLevel::from(
+                [1, 2, 3, 4].map(|raw| U7::new(raw).unwrap()),
+            ),
         },
         categories: Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE,
         max_sysex_size: MaxSysexSize::new(512).unwrap(),
@@ -68,7 +70,7 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
         header: Header::new(Muid::new(SRC).unwrap()),
         data: DiscoveryData {
             body: DeviceBody {
-                identity: DeviceIdentity {
+                identity: IdentityReply {
                     manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
                     ..sample_body().identity
                 },
@@ -355,7 +357,7 @@ fn the_receivable_size_is_a_range_checked_value() {
 // M2-101 Table 6: after the 13-byte preamble come the manufacturer's three
 // bytes, the family and the model (each LSB first), the four software
 // revision bytes, the category bitmap and the four size bytes. The identity
-// is `DeviceIdentity`'s arrays in that order.
+// is `IdentityReply`'s arrays in that order.
 #[test]
 fn the_identity_is_written_in_the_tables_order() {
     let mut body = Vec::new();

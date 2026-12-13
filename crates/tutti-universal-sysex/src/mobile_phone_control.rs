@@ -282,7 +282,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
 
 impl universal::Payload {
     fn put_manufacturer(&mut self, manufacturer: ManufacturerId) {
-        let [a, b, c] = manufacturer.sysex_bytes();
+        let [a, b, c] = manufacturer.to_bytes();
         if manufacturer.is_extended() {
             self.put_u7s([a, b, c]);
         } else {

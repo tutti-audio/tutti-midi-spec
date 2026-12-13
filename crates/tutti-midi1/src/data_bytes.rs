@@ -1,8 +1,9 @@
-//! [`Septets`]: a number carried in a run of 7-bit data bytes.
+//! [`DataBytes`]: a number carried in a run of 7-bit data bytes.
 
 use crate::U7;
 
-/// An unsigned number stored in one to five 7-bit bytes ("septets"), as System Exclusive messages
+/// An unsigned number stored in one to five 7-bit data bytes (MIDI 1.0 Detailed Specification,
+/// Data Bytes: "the Most Significant Bit (MSB) is always set to binary 0"), as System Exclusive messages
 /// store numbers because each data byte has only 7 usable bits.
 ///
 /// The width is part of the value, so a number that does not fit its width is refused, never
@@ -14,24 +15,24 @@ use crate::U7;
 /// byte first ([`from_word`](Self::from_word)).
 ///
 /// ```
-/// use tutti_midi1::{Septets, U7};
+/// use tutti_midi1::{U7, data_types::DataBytes};
 ///
-/// let septets = Septets::new(0x1234, 3).unwrap();
-/// let bytes: Vec<u8> = septets.to_le_bytes().map(U7::get).collect();
+/// let number = DataBytes::new(0x1234, 3).unwrap();
+/// let bytes: Vec<u8> = number.to_le_bytes().map(U7::get).collect();
 /// assert_eq!(bytes, [0x34, 0x24, 0x00]);
-/// assert_eq!(Septets::new(0x4000, 2), None);
+/// assert_eq!(DataBytes::new(0x4000, 2), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Septets {
+pub struct DataBytes {
     value: u64,
     width: u8,
 }
 
-impl Septets {
-    /// The most septets a value takes.
+impl DataBytes {
+    /// The most data bytes a value takes.
     pub const MAX_WIDTH: u8 = 5;
 
-    /// `value` in `width` septets; `None` for a width of 0 or past
+    /// `value` in `width` data bytes; `None` for a width of 0 or past
     /// [`MAX_WIDTH`](Self::MAX_WIDTH) and for a value that has a bit past `7 * width`.
     #[must_use]
     pub const fn new(value: u64, width: u8) -> Option<Self> {
@@ -48,13 +49,13 @@ impl Septets {
         self.value
     }
 
-    /// How many septets carry it.
+    /// How many data bytes carry it.
     #[must_use]
     pub const fn width(self) -> u8 {
         self.width
     }
 
-    /// `value` in `width` septets with the bits past `7 * width` dropped; `None` for a width of 0
+    /// `value` in `width` data bytes with the bits past `7 * width` dropped; `None` for a width of 0
     /// or past [`MAX_WIDTH`](Self::MAX_WIDTH).
     #[must_use]
     pub const fn masked(value: u64, width: u8) -> Option<Self> {
@@ -129,10 +130,10 @@ impl Septets {
         })
     }
 
-    /// Returns the septets that carry a `bits`-bit sample, as the Sample Dump Standard does: the
+    /// Returns the data bytes that carry a `bits`-bit sample, as the Sample Dump Standard does: the
     /// sample's most significant bit goes in the top of the first septet, and unused low bits are
     /// 0 (MIDI 1.0 Sample Dump Standard, Data Packet). Returns `None` if the sample has more than
-    /// `bits` bits, or does not fit in `width` septets.
+    /// `bits` bits, or does not fit in `width` data bytes.
     #[must_use]
     pub fn from_word(word: u32, bits: u8, width: u8) -> Option<Self> {
         let padding = (7 * u32::from(width)).checked_sub(u32::from(bits))?;
@@ -142,7 +143,7 @@ impl Septets {
         Self::new(u64::from(word) << padding, width)
     }
 
-    /// The sample word of `bits` significant bits that these septets carry left-justified: the
+    /// The sample word of `bits` significant bits that these data bytes carry left-justified: the
     /// inverse of [`from_word`](Self::from_word).
     #[must_use]
     pub fn word(self, bits: u8) -> u32 {
@@ -159,48 +160,51 @@ mod tests {
         raw.iter().map(|&byte| U7::new(byte).unwrap()).collect()
     }
 
-    /// A 16-bit word 0x8001 in three septets is left-justified with five zero bits below it.
+    /// A 16-bit word 0x8001 in three data bytes is left-justified with five zero bits below it.
     /// Spec: m1/sample-dump/data-packet#1
     #[test]
-    fn a_sixteen_bit_word_is_left_justified_in_three_septets() {
-        let septets = Septets::from_word(0x8001, 16, 3).unwrap();
-        let bytes: Vec<U7> = septets.to_le_bytes().rev().collect();
+    fn a_sixteen_bit_word_is_left_justified_in_three_data_bytes() {
+        let number = DataBytes::from_word(0x8001, 16, 3).unwrap();
+        let bytes: Vec<U7> = number.to_le_bytes().rev().collect();
         assert_eq!(bytes, seven(&[0x40, 0x00, 0x20]));
-        assert_eq!(Septets::from_be_bytes(&bytes).unwrap().word(16), 0x8001);
+        assert_eq!(DataBytes::from_be_bytes(&bytes).unwrap().word(16), 0x8001);
         assert_eq!(
-            Septets::from_word(0x1_0000, 16, 3),
+            DataBytes::from_word(0x1_0000, 16, 3),
             None,
             "a bit above the word is refused"
         );
     }
 
-    /// Septets are least significant first: 0x1234 over three bytes is 34 24 00.
+    /// DataBytes are least significant first: 0x1234 over three bytes is 34 24 00.
     /// Spec: m1/tuning/frequency#1
     #[test]
-    fn septets_run_least_significant_first() {
-        let septets = Septets::new(0x1234, 3).unwrap();
-        let bytes: Vec<U7> = septets.to_le_bytes().collect();
+    fn data_bytes_run_least_significant_first() {
+        let number = DataBytes::new(0x1234, 3).unwrap();
+        let bytes: Vec<U7> = number.to_le_bytes().collect();
         assert_eq!(bytes, seven(&[0x34, 0x24, 0x00]));
-        assert_eq!(Septets::from_le_bytes(&bytes), Some(septets));
-        assert_eq!(Septets::to_le_bytes_masked::<3>(0x1234), [0x34, 0x24, 0x00]);
-        assert_eq!(Septets::to_le_bytes_masked::<2>(0x1234), [0x34, 0x24]);
+        assert_eq!(DataBytes::from_le_bytes(&bytes), Some(number));
         assert_eq!(
-            Septets::from_le_byte_array([0x34, 0x24, 0x00]),
-            Some(septets)
+            DataBytes::to_le_bytes_masked::<3>(0x1234),
+            [0x34, 0x24, 0x00]
         );
-        assert_eq!(Septets::from_le_byte_array([0x34, 0x80]), None);
+        assert_eq!(DataBytes::to_le_bytes_masked::<2>(0x1234), [0x34, 0x24]);
+        assert_eq!(
+            DataBytes::from_le_byte_array([0x34, 0x24, 0x00]),
+            Some(number)
+        );
+        assert_eq!(DataBytes::from_le_byte_array([0x34, 0x80]), None);
     }
 
-    /// A number fits the width it names and no narrower one: 14 bits in two septets, 35 in five.
+    /// A number fits the width it names and no narrower one: 14 bits in two data bytes, 35 in five.
     #[test]
     fn a_value_past_its_width_is_refused() {
-        assert!(Septets::new(0x3FFF, 2).is_some());
-        assert_eq!(Septets::new(0x4000, 2), None);
-        assert!(Septets::new((1 << 35) - 1, 5).is_some());
-        assert_eq!(Septets::new(1 << 35, 5), None);
-        assert_eq!(Septets::new(0, 0), None);
-        assert_eq!(Septets::new(0, 6), None);
-        assert_eq!(Septets::masked(0x4001, 2), Septets::new(1, 2));
-        assert_eq!(Septets::masked(1, 0), None);
+        assert!(DataBytes::new(0x3FFF, 2).is_some());
+        assert_eq!(DataBytes::new(0x4000, 2), None);
+        assert!(DataBytes::new((1 << 35) - 1, 5).is_some());
+        assert_eq!(DataBytes::new(1 << 35, 5), None);
+        assert_eq!(DataBytes::new(0, 0), None);
+        assert_eq!(DataBytes::new(0, 6), None);
+        assert_eq!(DataBytes::masked(0x4001, 2), DataBytes::new(1, 2));
+        assert_eq!(DataBytes::masked(1, 0), None);
     }
 }

@@ -99,7 +99,7 @@ use std::time::Duration;
 use tutti_ump::Instant;
 
 use tutti_midi1::U7;
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_units::Losses;
 
 use crate::action::{self, Action};
@@ -171,7 +171,7 @@ struct Round {
 /// use tutti_midi_ci::device::Device;
 /// use tutti_midi_ci::message::Message;
 /// use tutti_midi_ci::MaxSysexSize;
-/// use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+/// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 /// use tutti_midi1::sysex::ManufacturerId;
 /// use tutti_midi1::U7;
 /// use tutti_ump::Instant;
@@ -179,11 +179,11 @@ struct Round {
 /// fn u7(n: u8) -> U7 {
 ///     U7::new(n).unwrap()
 /// }
-/// let identity = DeviceIdentity {
+/// let identity = IdentityReply {
 ///     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-///     family: [u7(1), u7(2)],
-///     model: [u7(3), u7(4)],
-///     revision: SoftwareRevision::from([u7(5), u7(6), u7(7), u7(8)]),
+///     family_code: [u7(1), u7(2)],
+///     family_member_code: [u7(3), u7(4)],
+///     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
 /// };
 /// let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8);
 ///
@@ -237,7 +237,7 @@ impl<R> std::fmt::Debug for Device<R> {
 /// want, then call [`start`](Self::start) to create the device.
 #[derive(Clone)]
 pub struct Builder {
-    identity: DeviceIdentity,
+    identity: IdentityReply,
     categories: Categories,
     max_sysex_size: MaxSysexSize,
     max_peers: usize,
@@ -264,7 +264,7 @@ impl Device<()> {
     /// gives no limit.
     #[must_use]
     pub fn builder(
-        identity: DeviceIdentity,
+        identity: IdentityReply,
         max_sysex_size: MaxSysexSize,
         max_peers: usize,
     ) -> Builder {

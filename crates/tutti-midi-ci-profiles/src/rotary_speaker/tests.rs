@@ -3,7 +3,7 @@ use crate::rotary_speaker::Control;
 use crate::rotary_speaker::Profile;
 use crate::rotary_speaker::Value;
 use tutti_midi_ci::header::DeviceId;
-use tutti_midi1::controller::Rpn;
+use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;

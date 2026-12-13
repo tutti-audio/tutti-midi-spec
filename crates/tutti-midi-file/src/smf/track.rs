@@ -113,14 +113,14 @@ impl Track {
             start,
             Event::Midi {
                 channel,
-                message: tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
+                message: tutti_midi1::channel_voice::Message::note_on(note, velocity),
             },
         );
         self.run.place(
             end.max(start),
             Event::Midi {
                 channel,
-                message: tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
+                message: tutti_midi1::channel_voice::Message::note_off(note, RELEASE_VELOCITY),
             },
         );
         self

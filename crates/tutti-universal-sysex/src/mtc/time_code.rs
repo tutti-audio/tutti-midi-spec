@@ -1,7 +1,7 @@
 //! [`TimeCode`]: a position at a rate MTC has a code for (M1 p.53, T-9).
 
-use tutti_midi1::U4;
 use tutti_midi1::U7;
+use tutti_midi1::data_types::U4;
 use tutti_music::SmpteTimecode;
 
 use super::{QuarterFrameCycle, Rate, RateError};

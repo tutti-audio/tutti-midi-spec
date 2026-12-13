@@ -1,5 +1,5 @@
-use tutti_midi1::channel_mode::ResetAllControllers;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::reset_all_controllers;
 use tutti_ump::channel_voice::BendValue;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
@@ -17,7 +17,10 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
         ModeMessage::from_controller(ControllerNumber::LOCAL_CONTROL),
         None
     );
-    assert_eq!(ModeMessage::from_controller(ControllerNumber::VOLUME), None);
+    assert_eq!(
+        ModeMessage::from_controller(ControllerNumber::CHANNEL_VOLUME),
+        None
+    );
 }
 
 /// M2-121 §5.1.4.2, M2-125 §5.3.2: a reset happens on `0x00000000` only; Channel Pressure goes to
@@ -30,11 +33,11 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
     assert!(!Reset::applies(ControlValue::new(1)));
     // The MIDI 1.0 values RP-015 gives, scaled to MIDI 2.0 words.
     assert_eq!(
-        ControlValue::from(ResetAllControllers::CHANNEL_PRESSURE).get(),
+        ControlValue::from(reset_all_controllers::CHANNEL_PRESSURE).get(),
         0
     );
     assert_eq!(
-        BendValue::from(ResetAllControllers::PITCH_BEND).get(),
+        BendValue::from(reset_all_controllers::PITCH_BEND).get(),
         0x8000_0000
     );
     let kept: Vec<u8> = (0..=127)

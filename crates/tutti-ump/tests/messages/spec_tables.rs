@@ -28,7 +28,7 @@ use tutti_ump::stream;
 use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion};
 use tutti_ump::sysex8;
 
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_ump::Form;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;

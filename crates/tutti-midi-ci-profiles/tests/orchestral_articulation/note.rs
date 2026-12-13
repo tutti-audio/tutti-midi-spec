@@ -8,8 +8,8 @@ use tutti_midi_ci_profiles::{
     SameNoteSound, ShortSound, StringAssignment, Stroke, orchestral_articulation,
 };
 use tutti_midi1::MidiChannel;
-use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::data_types::U4;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};

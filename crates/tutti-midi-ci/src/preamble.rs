@@ -83,7 +83,7 @@ pub(crate) fn encode_preamble(
     out: &mut impl Extend<u8>,
 ) {
     out.extend([
-        ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
+        ManufacturerId::UNIVERSAL_NON_REAL_TIME.to_bytes()[0].get(),
         device_id.get(),
         CI_SUB_ID_1.get(),
         sub_id2.get(),

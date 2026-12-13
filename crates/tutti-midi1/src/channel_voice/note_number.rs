@@ -1,9 +1,11 @@
-//! The MIDI note number (M2-104 section 7.4.15.2) and its conversion with a musical note.
+//! The MIDI note number (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2)
+//! and its conversion with a musical note.
 
 use tutti_music::Note;
 use tutti_units::Unit;
 
-/// A MIDI note number on the wire, from 0 to 127, not a musical pitch.
+/// A MIDI note number on the wire, from 0 to 127 ("note number (0 - 127)", Table II), not a
+/// musical pitch.
 ///
 /// # Examples
 ///

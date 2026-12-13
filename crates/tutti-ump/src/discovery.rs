@@ -39,7 +39,7 @@ use crate::stream;
 use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion};
 use core::fmt;
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 /// The most Function Blocks an Endpoint declares (M2-104 section 6.1.1: "up to 32").
 const MAX_BLOCKS: usize = 32;
@@ -92,7 +92,7 @@ pub struct Endpoint {
     protocol: Protocol,
     rx_jr: bool,
     tx_jr: bool,
-    identity: Option<DeviceIdentity>,
+    identity: Option<IdentityReply>,
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     static_blocks: bool,
@@ -158,7 +158,7 @@ impl Endpoint {
 
     /// Returns this Endpoint's Device Identity, if it declares one (section 7.1.3).
     #[must_use]
-    pub const fn identity(&self) -> Option<&DeviceIdentity> {
+    pub const fn identity(&self) -> Option<&IdentityReply> {
         self.identity.as_ref()
     }
 
@@ -227,7 +227,7 @@ pub struct Builder {
     protocol: Protocol,
     rx_jr: bool,
     tx_jr: bool,
-    identity: Option<DeviceIdentity>,
+    identity: Option<IdentityReply>,
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     static_blocks: bool,
@@ -255,7 +255,7 @@ impl Builder {
     /// Sets the Device Identity the Endpoint declares (M2-104 section 7.1.3). There is none by
     /// default, and an Endpoint without one answers no Device Identity request, since it
     /// has no manufacturer or serial number to invent.
-    pub const fn identity(mut self, identity: DeviceIdentity) -> Self {
+    pub const fn identity(mut self, identity: IdentityReply) -> Self {
         self.identity = Some(identity);
         self
     }
@@ -408,7 +408,7 @@ struct EndpointRepr {
     protocol: Protocol,
     rx_jr: bool,
     tx_jr: bool,
-    identity: Option<DeviceIdentity>,
+    identity: Option<IdentityReply>,
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     static_blocks: bool,

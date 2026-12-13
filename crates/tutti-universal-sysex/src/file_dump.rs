@@ -41,7 +41,7 @@ mod read;
 mod write;
 
 use tutti_midi1::U7;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 
 use crate::DeviceId;
 use crate::inline_list::InlineList;

@@ -10,7 +10,7 @@ use crate::smf::{Event, Kind, Meta, OpeningMeta, SysEx, TextKind, Tick, Track};
 fn note_on(key: u8) -> Event {
     Event::Midi {
         channel: MidiChannel::new(0).unwrap(),
-        message: tutti_midi1::channel_voice::ChannelVoice::note_on(
+        message: tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(key).unwrap(),
             U7::new(64).unwrap(),
         ),

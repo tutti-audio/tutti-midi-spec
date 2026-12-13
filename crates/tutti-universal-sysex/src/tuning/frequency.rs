@@ -1,7 +1,7 @@
 //! [`FrequencyData`]: one frequency data word of MTS.
 
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::{U7, U14, U21};
+use tutti_midi1::{U7, U14, data_types::U21};
 use tutti_units::{Real, Semitones, Unit};
 
 /// Steps of a [`FrequencyData`] in a semitone: the 14-bit fraction.
@@ -49,7 +49,7 @@ impl FrequencyData {
     #[must_use]
     pub const fn fraction(self) -> U14 {
         let [_, msb, lsb] = self.bytes();
-        U14::from_halves(msb, lsb)
+        U14::from_msb_lsb(msb, lsb)
     }
 
     /// Equal temperament's word for `key`: the key itself, no fraction.

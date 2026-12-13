@@ -6,8 +6,8 @@
 //! each message, and the Profile's type returns it as `mode_response` (M2-121 §5.1.4,
 //! M2-125 §5.3, M2-120 §4.7).
 
-use tutti_midi1::channel_mode::ChannelMode;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::channel_mode;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 
@@ -48,7 +48,7 @@ impl ModeMessage {
     pub const fn controller(self) -> ControllerNumber {
         match self {
             Self::AllSoundOff => ControllerNumber::ALL_SOUND_OFF,
-            Self::ResetAllControllers => ControllerNumber::RESET_ALL,
+            Self::ResetAllControllers => ControllerNumber::RESET_ALL_CONTROLLERS,
             Self::AllNotesOff => ControllerNumber::ALL_NOTES_OFF,
             Self::OmniModeOff => ControllerNumber::OMNI_MODE_OFF,
             Self::OmniModeOn => ControllerNumber::OMNI_MODE_ON,
@@ -64,13 +64,13 @@ impl ModeMessage {
     ///
     /// ```
     /// use tutti_midi_ci_profiles::ModeMessage;
-    /// use tutti_midi1::controller::ControllerNumber;
+    /// use tutti_midi1::control_change::ControllerNumber;
     ///
     /// assert_eq!(
     ///     ModeMessage::from_controller(ControllerNumber::ALL_NOTES_OFF),
     ///     Some(ModeMessage::AllNotesOff)
     /// );
-    /// assert_eq!(ModeMessage::from_controller(ControllerNumber::VOLUME), None);
+    /// assert_eq!(ModeMessage::from_controller(ControllerNumber::CHANNEL_VOLUME), None);
     /// ```
     #[must_use]
     pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
@@ -88,7 +88,7 @@ pub enum ModeEffect {
     /// Every sounding note is turned off, and the mode is not changed.
     TurnOffNotes,
     /// Every sounding note is turned off and the Channel is switched to the mode.
-    TurnOffNotesAndSetMode(ChannelMode),
+    TurnOffNotesAndSetMode(channel_mode::Mode),
 }
 
 /// A Profile's response to one Mode message.
@@ -102,11 +102,11 @@ pub enum ModeResponse {
 
 /// How the Drawbar Organ (M2-121 §5.1.4.2) and the Default Drum Note Map (M2-125 §5.3.2) take
 /// Reset All Controllers (Control Change 121), which differs from RP-015's
-/// ([`ResetAllControllers`](tutti_midi1::channel_mode::ResetAllControllers)) in two ways: a receiver resets only
+/// ([`reset_all_controllers`](tutti_midi1::reset_all_controllers)) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
-/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_midi1::channel_mode::ResetAllControllers::CHANNEL_PRESSURE) and
-/// [`PITCH_BEND`](tutti_midi1::channel_mode::ResetAllControllers::PITCH_BEND).
+/// [`CHANNEL_PRESSURE`](tutti_midi1::reset_all_controllers::CHANNEL_PRESSURE) and
+/// [`PITCH_BEND`](tutti_midi1::reset_all_controllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Reset;
 
@@ -132,7 +132,7 @@ impl Reset {
                 ControllerNumber::EXPRESSION,
                 ControllerNumber::BANK_SELECT,
                 ControllerNumber::BANK_SELECT_LSB,
-                ControllerNumber::VOLUME,
+                ControllerNumber::CHANNEL_VOLUME,
                 ControllerNumber::PAN,
             ]
             .contains(&controller),

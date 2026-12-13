@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;
@@ -43,17 +43,17 @@ fn text(t: &str) -> fields::Text {
 
 /// The device the states of these tests come from: manufacturer 7D, family 0,
 /// model 48, version 1.0.
-fn device() -> DeviceIdentity {
-    DeviceIdentity {
+fn device() -> IdentityReply {
+    IdentityReply {
         manufacturer: ManufacturerId::try_from([
             U7::new(0x7D).unwrap(),
             U7::new(0).unwrap(),
             U7::new(0).unwrap(),
         ])
         .unwrap(),
-        family: [U7::new(0).unwrap(), U7::new(0).unwrap()],
-        model: [U7::new(48).unwrap(), U7::new(0).unwrap()],
-        revision: SoftwareRevision::from([
+        family_code: [U7::new(0).unwrap(), U7::new(0).unwrap()],
+        family_member_code: [U7::new(48).unwrap(), U7::new(0).unwrap()],
+        software_revision_level: SoftwareRevisionLevel::from([
             U7::new(0).unwrap(),
             U7::new(0).unwrap(),
             U7::new(1).unwrap(),
@@ -62,9 +62,9 @@ fn device() -> DeviceIdentity {
     }
 }
 
-fn other_version() -> DeviceIdentity {
-    DeviceIdentity {
-        revision: SoftwareRevision::from([
+fn other_version() -> IdentityReply {
+    IdentityReply {
+        software_revision_level: SoftwareRevisionLevel::from([
             U7::new(0).unwrap(),
             U7::new(0).unwrap(),
             U7::new(2).unwrap(),

@@ -4,11 +4,11 @@
 //! raw back, `masked` keeps the low bits of a bit-width field, and serde (feature
 //! `serde`) refuses what `new` refuses.
 
-use tutti_midi1::U4;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U4;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_mode::BendCents, channel_voice::NoteNumber, controller::ControllerNumber,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Cents,
 };
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::MidiGroup;
@@ -183,8 +183,8 @@ fn serde_refuses_what_new_refuses() {
 #[test]
 fn bend_cents_keep_the_range_contract() {
     check_range_contract(&RangeContract {
-        new: BendCents::new,
-        get: BendCents::get,
+        new: Cents::new,
+        get: Cents::get,
         valid: &[0, 50, 99],
         invalid: &[100, 127, 255],
     });

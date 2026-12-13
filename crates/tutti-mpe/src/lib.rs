@@ -7,14 +7,14 @@
 //! (channel 1 for the Lower Zone, 16 for the Upper Zone) and 1 to 15 Member Channels beside it. A
 //! [`Mpe11Zone`] is one zone ([`zone::Layout`]: a Lower or an Upper one, [`zone::Side`], with its
 //! Member Channels) with its Manager Channel's and its Member Channels' Pitch Bend Sensitivities
-//! ([`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)), [`Mpe11Zones`] the
+//! ([`PitchBendSensitivity`](tutti_midi1::parameter_number::PitchBendSensitivity)), [`Mpe11Zones`] the
 //! one or two an instrument occupies, and [`Mcm`] the MPE Configuration Message (RPN 0/6) that
 //! configures or deactivates a zone. A zone has 1 to 15 Member Channels ([`MemberCount`]); the types
 //! admit nothing else, and a persisted zone is read back through the same check.
 //!
 //! An [`Mcm`] converts to and from the three values an MPE Configuration Message is made of: the
 //! channel it is sent on, the parameter number (RPN 0/6) and its data (`(MidiChannel, Rpn,
-//! RegisteredData)`). This crate does not read them from a stream. From MIDI 1.0 bytes, collect
+//! DataEntry)`). This crate does not read them from a stream. From MIDI 1.0 bytes, collect
 //! the Control Change messages 101 and 100 (the parameter number) and 6 (the data MSB) that
 //! `tutti-midi1` parses; from a UMP stream, take them from a Registered Controller message of
 //! `tutti-ump`.

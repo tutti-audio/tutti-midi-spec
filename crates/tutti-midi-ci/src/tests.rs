@@ -6,8 +6,8 @@ use crate::header::Header;
 use crate::management;
 use crate::property_exchange::RequestId;
 use tutti_midi_testing::payload;
-use tutti_midi1::identity::DeviceIdentity;
-use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::MidiGroup;
@@ -51,11 +51,13 @@ fn muid_round_trips_through_wire_bytes() {
 
 fn sample_body() -> DeviceBody {
     DeviceBody::new(
-        DeviceIdentity {
+        IdentityReply {
             manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
-            family: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
-            model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
-            revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
+            family_code: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
+            family_member_code: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
+            software_revision_level: SoftwareRevisionLevel::from(
+                [1, 2, 3, 4].map(|raw| U7::new(raw).unwrap()),
+            ),
         },
         Categories::PROFILE_CONFIGURATION,
         MaxSysexSize::new(512).unwrap(),

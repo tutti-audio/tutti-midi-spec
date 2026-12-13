@@ -4,14 +4,16 @@ use tutti_midi_ci_pe::header::{self, MediaType};
 use tutti_midi_ci_pe::{SavedState, StateId, StateRev, UnixSeconds, resource::state};
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
-fn device() -> DeviceIdentity {
-    DeviceIdentity {
+fn device() -> IdentityReply {
+    IdentityReply {
         manufacturer: ManufacturerId::new([0x42, 0, 0]).unwrap(),
-        family: [1, 0].map(|raw| U7::new(raw).unwrap()),
-        model: [7, 0].map(|raw| U7::new(raw).unwrap()),
-        revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
+        family_code: [1, 0].map(|raw| U7::new(raw).unwrap()),
+        family_member_code: [7, 0].map(|raw| U7::new(raw).unwrap()),
+        software_revision_level: SoftwareRevisionLevel::from(
+            [1, 2, 3, 4].map(|raw| U7::new(raw).unwrap()),
+        ),
     }
 }
 
@@ -48,7 +50,7 @@ fn the_document_names_each_part() {
         .with_timestamp(UnixSeconds::new(5).unwrap());
     assert_eq!(
         serde_json::to_string(&saved(state)).unwrap(),
-        r#"{"device":{"manufacturer":[66,0,0],"family":[1,0],"model":[7,0],"revision":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
+        r#"{"device":{"manufacturer":[66,0,0],"family_code":[1,0],"family_member_code":[7,0],"software_revision_level":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
     );
 }
 

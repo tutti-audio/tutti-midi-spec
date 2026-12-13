@@ -9,8 +9,8 @@ use crate::utility::Utility;
 use crate::{Address, MessageType, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::controller::ChannelEffect;
-use tutti_midi1::system::System;
+use tutti_midi1::control_change::ChannelEffect;
+use tutti_midi1::system;
 
 /// A decoded Universal MIDI Packet: one variant for each message type of the
 /// specification.
@@ -20,7 +20,7 @@ use tutti_midi1::system::System;
 /// gives both as the MIDI 2.0 form. Utility and UMP Stream messages have no Group
 /// (M2-104 section 2.1.2), so their variants carry none.
 ///
-/// This enum is exhaustive, as are [`crate::midi1::channel_voice::ChannelVoice`]
+/// This enum is exhaustive, as are [`crate::midi1::channel_voice::Message`]
 /// and [`crate::midi2::ChannelVoice`]: the packet format has a fixed set of
 /// message types, and a packet this crate does not know is [`Unknown`], so a
 /// match needs no wildcard arm for future revisions.
@@ -30,9 +30,9 @@ pub enum Message {
     /// Message type `0x0`.
     Utility(Utility),
     /// Message type `0x1`.
-    System(MidiGroup, System),
+    System(MidiGroup, system::Message),
     /// Message type `0x2`.
-    Midi1ChannelVoice(Address, tutti_midi1::channel_voice::ChannelVoice),
+    Midi1ChannelVoice(Address, tutti_midi1::channel_voice::Message),
     /// Message type `0x3`: one System Exclusive packet.
     SysEx7(MidiGroup, sysex7::Packet),
     /// Message type `0x4`.
@@ -75,19 +75,19 @@ impl Message {
     /// Note On. A note is named by its Group, Channel and Note Number whichever protocol
     /// carries it. A MIDI 1.0 Note On with velocity 0 is a Note Off, so it returns `None`;
     /// a MIDI 2.0 Note On with velocity 0 is still a Note On. See
-    /// [`midi1::channel_voice::ChannelVoice::started_note`](tutti_midi1::channel_voice::ChannelVoice::started_note)
+    /// [`midi1::channel_voice::Message::started_note`](tutti_midi1::channel_voice::Message::started_note)
     /// and [`midi2::ChannelVoice::started_note`].
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::Message;
     ///
     /// let note = NoteNumber::new(60).unwrap();
-    /// let on = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(100).unwrap()));
-    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// let on = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(note, U7::new(100).unwrap()));
+    /// let silent = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(note, U7::new(0).unwrap()));
     /// assert_eq!(on.started_note().map(|(_, n)| n), Some(note));
     /// assert_eq!(silent.started_note(), None);
     /// ```
@@ -114,12 +114,12 @@ impl Message {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::Message;
     ///
     /// let note = NoteNumber::new(60).unwrap();
-    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// let silent = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(note, U7::new(0).unwrap()));
     /// assert_eq!(silent.ended_note().map(|(_, n)| n), Some(note));
     /// ```
     #[must_use]
@@ -140,7 +140,7 @@ impl Message {
     /// Returns what this message changes about its channel (a controller value, the
     /// program, pitch bend, ...), or `None` for a message that is not a channel voice
     /// message or changes no channel state. See
-    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`].
+    /// [`tutti_midi1::channel_voice::Message::effect`] and [`midi2::ChannelVoice::effect`].
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -156,13 +156,13 @@ impl Message {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::{Message, MessageType};
     ///
     /// let note = Message::midi1(
     ///     MidiChannel::MIN,
-    ///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()),
+    ///     channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()),
     /// );
     /// assert_eq!(note.message_type(), MessageType::Midi1ChannelVoice);
     /// ```
@@ -188,15 +188,12 @@ impl Message {
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
-    /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// assert_eq!(tutti_ump::Ump::from(note).words()[0] >> 28, 2);
     /// ```
     #[inline]
     #[must_use]
-    pub fn midi1(
-        address: impl Into<Address>,
-        voice: tutti_midi1::channel_voice::ChannelVoice,
-    ) -> Self {
+    pub fn midi1(address: impl Into<Address>, voice: tutti_midi1::channel_voice::Message) -> Self {
         Self::Midi1ChannelVoice(address.into(), voice)
     }
 

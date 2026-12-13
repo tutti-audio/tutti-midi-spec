@@ -233,7 +233,7 @@ fn other_messages_inside_a_message_end_nothing() {
             group: G0,
             channel: MidiChannel::new(0).unwrap(),
         },
-        tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        tutti_midi1::channel_voice::Message::NoteOn {
             note: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
             velocity: tutti_midi1::U7::new(64).unwrap(),
         },

@@ -16,7 +16,7 @@
 //! Data message. [`SoundSet`] is the two together and applies the fallback of
 //! §6.1 to a requested sound.
 
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2;
 use tutti_units::Unit;
@@ -389,7 +389,7 @@ impl SoundSet {
     /// use tutti_midi_ci_profiles::{
     ///     Articulation, CustomSounds, Sound, SoundSet, SubclassCounts, VariationCount,
     /// };
-    /// use tutti_midi1::U4;
+    /// use tutti_midi1::data_types::U4;
     ///
     /// // A receiver with two Variations of the Normal sustain and nothing else.
     /// let mut counts = SubclassCounts::default();

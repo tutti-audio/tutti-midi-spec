@@ -1,25 +1,25 @@
 use super::*;
-use crate::controller::RegisteredData;
+use crate::parameter_number::DataEntry;
 
-fn cents(raw: u8) -> BendCents {
-    BendCents::new(raw).unwrap()
+fn cents(raw: u8) -> Cents {
+    Cents::new(raw).unwrap()
 }
 
-fn data(semitones: u8, cents: u8) -> RegisteredData {
-    RegisteredData::new(U7::new(semitones).unwrap(), U7::new(cents).unwrap())
+fn data(semitones: u8, cents: u8) -> DataEntry {
+    DataEntry::new(U7::new(semitones).unwrap(), U7::new(cents).unwrap())
 }
 
 /// **RPN #00/00's data is whole semitones then cents** (M2-104 section 7.4.7.1,
-/// M2-115 section 4.1): the MSB is the Hundred-Cent Units and the LSB the cents, so 2
+/// M2-115 section 4.1): the MSB is the 100-Cent Units and the LSB the cents, so 2
 /// semitones 50 cents is 2.5 semitones.
 /// Spec: m2-104/7.4.7.1#1, m2-115/4.1#1
 #[test]
 fn channel_data_is_semitones_and_cents() {
     let data = data(2, 50);
     let sens = PitchBendSensitivity::try_from(data).unwrap();
-    assert_eq!(sens.semitones().get(), 2.5);
+    assert_eq!(sens.range().get(), 2.5);
     assert_eq!(sens.cents(), cents(50));
-    assert_eq!(sens.to_channel_data(), data);
+    assert_eq!(sens.to_data_entry(), data);
 }
 
 /// Every (semitones, cents) pair with cents below 100 is a range and writes back as read.
@@ -30,9 +30,9 @@ fn channel_data_round_trips_every_cent() {
         for cents in 0..100 {
             let data = data(semitones, cents);
             let sens = PitchBendSensitivity::try_from(data).unwrap();
-            assert_eq!(sens.to_channel_data(), data, "{semitones} st {cents} c");
+            assert_eq!(sens.to_data_entry(), data, "{semitones} st {cents} c");
             assert_eq!(
-                sens.semitones().get(),
+                sens.range().get(),
                 f64::from(semitones) + f64::from(cents) / 100.0
             );
         }
@@ -53,8 +53,8 @@ fn a_cents_field_of_100_or_more_is_refused() {
 fn a_whole_semitone_range_is_its_semitones_and_no_cents() {
     for s in 0..=U7::MAX.get() {
         let sens = PitchBendSensitivity::from_semitones(U7::new(s).unwrap());
-        assert_eq!(sens.to_channel_data(), data(s, 0), "{s} semitones");
-        assert_eq!(sens.semitones().get(), f64::from(s), "{s} semitones");
+        assert_eq!(sens.to_data_entry(), data(s, 0), "{s} semitones");
+        assert_eq!(sens.range().get(), f64::from(s), "{s} semitones");
     }
 }
 

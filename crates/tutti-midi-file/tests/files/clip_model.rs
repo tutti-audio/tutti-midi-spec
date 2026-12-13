@@ -436,7 +436,7 @@ fn then(parts: &[&[Ump]]) -> Vec<Ump> {
 fn program_change() -> Ump {
     Message::Midi1ChannelVoice(
         Address::from(MidiChannel::MIN),
-        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(5).unwrap()),
+        tutti_midi1::channel_voice::Message::ProgramChange(U7::new(5).unwrap()),
     )
     .into()
 }

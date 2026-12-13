@@ -9,7 +9,7 @@
 //! Reading a Note On from bytes, and writing it back:
 //!
 //! ```
-//! use tutti_midi1::{Message, wire::Parser};
+//! use tutti_midi1::{Message, data_format::Parser};
 //!
 //! let mut parser = Parser::new();
 //! let mut messages = parser.push_all(&[0x91, 60, 100]);
@@ -18,16 +18,20 @@
 //! assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
 //! ```
 //!
-//! The root holds the values every message carries ([`U4`], [`U7`], [`U14`], [`U21`], [`U28`], [`MidiChannel`])
-//! and [`Septets`], a number in a run of data bytes.
-//! The rest of the crate is in modules, one for each part of the specification:
+//! The root holds what every message carries ([`U7`], [`U14`], [`MidiChannel`]) and the
+//! [`Message`] they make. The rest of the crate is in modules, one for each part of the
+//! specification:
 //!
+//! - [`data_types`]: the nibble, the 21- and 28-bit values and [`DataBytes`](data_types::DataBytes).
+//! - [`data_format`]: the bytes of a message, System Exclusive between SOX and EOX, and the
+//!   reader of a byte stream.
 //! - [`channel_voice`]: the Channel Voice messages and note numbers.
-//! - [`controller`]: controller numbers, RPN and NRPN.
-//! - [`channel_mode`]: the Channel Mode messages' parameters.
+//! - [`control_change`]: controller numbers and the changes a message makes to a channel.
+//! - [`parameter_number`]: Registered and Non-Registered Parameter Numbers and Data Entry.
+//! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
+//! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
 //! - [`system`]: System Common and System Real Time.
-//! - [`sysex`]: System Exclusive ids; [`identity`]: the Device Identity.
-//! - [`wire`]: the bytes of a message and SysEx framing.
+//! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
 //! # Features
 //!
@@ -40,17 +44,19 @@
 
 pub mod channel_mode;
 pub mod channel_voice;
-pub mod controller;
-pub mod identity;
+pub mod control_change;
+mod data_bytes;
+pub mod data_format;
+pub mod data_types;
+pub mod device_inquiry;
 mod message;
 mod midi_channel;
-mod septets;
+pub mod parameter_number;
+pub mod reset_all_controllers;
 pub mod sysex;
 pub mod system;
 mod values;
-pub mod wire;
 
 pub use message::Message;
 pub use midi_channel::MidiChannel;
-pub use septets::Septets;
-pub use values::{U4, U7, U14, U21, U28};
+pub use values::{U7, U14};

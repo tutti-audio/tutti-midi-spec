@@ -8,8 +8,8 @@ use tutti_universal_sysex::universal;
 use tutti_universal_sysex::universal::{MalformedError, RealTime};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
-use tutti_midi1::U4;
 use tutti_midi1::U7;
+use tutti_midi1::data_types::U4;
 
 fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))

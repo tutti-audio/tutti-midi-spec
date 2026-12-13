@@ -1,6 +1,6 @@
 use super::*;
 use crate::testing::*;
-use tutti_midi1::{channel_voice::ChannelVoice, controller::ControllerNumber};
+use tutti_midi1::{channel_voice, control_change::ControllerNumber};
 use tutti_ump::byte_stream::{self, ExtremeValues};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
@@ -13,7 +13,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
             group: MidiGroup::MIN,
             channel: MidiChannel::masked(status & 0x0F),
         },
-        ChannelVoice::ControlChange {
+        channel_voice::Message::ControlChange {
             controller: ControllerNumber::new(controller).unwrap(),
             value: U7::new(value).unwrap(),
         },
@@ -107,7 +107,7 @@ fn a_message_on_another_channel_than_a_manager_is_refused() {
 /// Each way a triple is no MCM is its own error, the parameter's check before the channel's.
 #[test]
 fn a_triple_that_is_no_mcm_is_refused_by_name() {
-    let data = RegisteredData::new(U7::new(3).unwrap(), U7::MIN);
+    let data = DataEntry::new(U7::new(3).unwrap(), U7::MIN);
     // An RPN with a different address is not an MCM.
     assert_eq!(
         Mcm::try_from((ch(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
@@ -119,7 +119,7 @@ fn a_triple_that_is_no_mcm_is_refused_by_name() {
         Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
     );
     assert_eq!(
-        Mcm::try_from((ch(4), Rpn::MPE_CONFIGURATION, data)),
+        Mcm::try_from((ch(4), Rpn::MPE_CONFIGURATION_MESSAGE, data)),
         Err(Error::NotManagerChannel(ch(4)))
     );
 }
@@ -130,7 +130,11 @@ fn a_triple_that_is_no_mcm_is_refused_by_name() {
 #[test]
 fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
     for count in [16, 100, 127] {
-        let too_many = registered(ch(0), Rpn::MPE_CONFIGURATION, u32::from(count) << 25);
+        let too_many = registered(
+            ch(0),
+            Rpn::MPE_CONFIGURATION_MESSAGE,
+            u32::from(count) << 25,
+        );
         assert_eq!(
             read_ump(&too_many),
             Err(Error::TooManyMembers(U7::new(count).unwrap()))
@@ -144,9 +148,9 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 #[test]
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
-        let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION, 7 << 25 | below);
+        let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 7 << 25 | below);
         assert_eq!(read_ump(&mcm), Ok(configure(Side::Lower, 7)));
-        let upper = registered(ch(15), Rpn::MPE_CONFIGURATION, 4 << 25 | below);
+        let upper = registered(ch(15), Rpn::MPE_CONFIGURATION_MESSAGE, 4 << 25 | below);
         assert_eq!(read_ump(&upper), Ok(configure(Side::Upper, 4)));
     }
 }
@@ -174,7 +178,7 @@ fn an_mcm_round_trips_and_zero_deactivates() {
         ump_of(Mcm::Deactivate(Side::Upper)),
         Ump::masked([0x402F_0006, 0, 0, 0])
     );
-    let off = registered(ch(0), Rpn::MPE_CONFIGURATION, 0);
+    let off = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 0);
     assert_eq!(read_ump(&off), Ok(Mcm::Deactivate(Side::Lower)));
     assert_eq!(Mcm::Deactivate(Side::Upper).side(), Side::Upper);
     assert_eq!(configure(Side::Lower, 3).side(), Side::Lower);

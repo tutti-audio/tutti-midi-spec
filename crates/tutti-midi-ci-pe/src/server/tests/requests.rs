@@ -23,7 +23,7 @@ use tutti_midi_ci::property_exchange::Capabilities;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
 // M2-103 §8.2 Tables 17 and 18, M2-105 Table 6: Get DeviceInfo.
 /// Spec: m2-105/3.1#1, m2-105/3.2#1
@@ -407,7 +407,7 @@ fn simple_resources_store() -> ResourceStore {
     for (resource, data) in [
         (
             StandardResource::ChannelMode,
-            data::Property::ChannelMode(ChannelMode::OmniOffPoly),
+            data::Property::ChannelMode(channel_mode::Mode::OmniOffPoly),
         ),
         (
             StandardResource::BasicChannelRx,
@@ -429,7 +429,7 @@ fn simple_resources_store() -> ResourceStore {
     store
 }
 
-// M2-108 §2.2, §3.2, §4.2, M2-112 §2.1: Get of ChannelMode answers 3, of BasicChannelRx
+// M2-108 §2.2, §3.2, §4.2, M2-112 §2.1: Get of channel_mode::Mode answers 3, of BasicChannelRx
 // and BasicChannelTx answers 1 and of ExternalSync answers false (LocalOn's false is
 // M2-109 §2.2's).
 /// Spec: m2-108/2.2#1, m2-108/3.2#1, m2-108/4.2#1, m2-112/2.1#1
@@ -454,7 +454,7 @@ fn get_answers_the_simple_resources_as_the_specs_examples_do() {
 
 // M2-108 §3.3, §4.3, M2-112 §2.2: Set of BasicChannelRx and BasicChannelTx to 2 and of
 // ExternalSync to true is answered 200 and changes the Resource; M2-108 §2.1: the mode
-// is changed with Control Change messages, so ChannelMode is no Set Resource.
+// is changed with Control Change messages, so channel_mode::Mode is no Set Resource.
 /// Spec: m2-108/3.3#1, m2-108/4.3#1, m2-112/2.2#1
 #[test]
 fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
@@ -483,7 +483,7 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
     let mode = target(StandardResource::ChannelMode);
     let set = ResourceSet::full(
         mode.clone(),
-        data::Property::ChannelMode(ChannelMode::OmniOnPoly),
+        data::Property::ChannelMode(channel_mode::Mode::OmniOnPoly),
     )
     .unwrap();
     // The Initiator refuses at the call: the entry's `canSet` is `none`.
@@ -493,7 +493,9 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
     ));
     assert_eq!(
         link.store.get(&mode),
-        Some(&data::Property::ChannelMode(ChannelMode::OmniOffPoly))
+        Some(&data::Property::ChannelMode(
+            channel_mode::Mode::OmniOffPoly
+        ))
     );
 }
 

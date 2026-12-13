@@ -33,7 +33,7 @@ use crate::{
     stream::BlockFilter, stream::DiscoveryFilter, stream::EndpointInfo, stream::Stream,
     stream::UmpVersion,
 };
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use crate::Form;
 use crate::discovery::Protocols;
@@ -47,12 +47,13 @@ use crate::{
     channel_voice::NoteVelocity,
 };
 use core::num::NonZeroU16;
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
+use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
+    parameter_number::Rpn,
 };
 
 impl TryFrom<Ump> for Message {
@@ -198,55 +199,52 @@ fn utility(w0: u32) -> Option<Utility> {
 
 // ---- System ----------------------------------------------------------------
 
-fn system(w0: u32) -> Option<System> {
+fn system(w0: u32) -> Option<system::Message> {
     match byte(w0, 2) {
-        0xF1 => Some(System::Common(Common::QuarterFrame(
+        0xF1 => Some(system::Message::Common(Common::QuarterFrame(
             QuarterFrame::from_data(data7(w0, 1)?),
         ))),
-        0xF2 => Some(System::Common(Common::SongPosition(U14::from_halves(
-            data7(w0, 0)?,
-            data7(w0, 1)?,
-        )))),
-        0xF3 => Some(System::Common(Common::SongSelect(data7(w0, 1)?))),
-        0xF6 => Some(System::Common(Common::TuneRequest)),
-        0xF8 => Some(System::RealTime(RealTime::TimingClock)),
-        0xFA => Some(System::RealTime(RealTime::Start)),
-        0xFB => Some(System::RealTime(RealTime::Continue)),
-        0xFC => Some(System::RealTime(RealTime::Stop)),
-        0xFE => Some(System::RealTime(RealTime::ActiveSensing)),
-        0xFF => Some(System::RealTime(RealTime::Reset)),
+        0xF2 => Some(system::Message::Common(Common::SongPositionPointer(
+            U14::from_msb_lsb(data7(w0, 0)?, data7(w0, 1)?),
+        ))),
+        0xF3 => Some(system::Message::Common(Common::SongSelect(data7(w0, 1)?))),
+        0xF6 => Some(system::Message::Common(Common::TuneRequest)),
+        0xF8 => Some(system::Message::RealTime(RealTime::TimingClock)),
+        0xFA => Some(system::Message::RealTime(RealTime::Start)),
+        0xFB => Some(system::Message::RealTime(RealTime::Continue)),
+        0xFC => Some(system::Message::RealTime(RealTime::Stop)),
+        0xFE => Some(system::Message::RealTime(RealTime::ActiveSensing)),
+        0xFF => Some(system::Message::RealTime(RealTime::Reset)),
         _ => None,
     }
 }
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(w0: u32) -> Option<tutti_midi1::channel_voice::ChannelVoice> {
+fn voice1(w0: u32) -> Option<tutti_midi1::channel_voice::Message> {
     let d1 = u7(w0, 1);
     let d2 = u7(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x8 => Some(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+        0x8 => Some(tutti_midi1::channel_voice::Message::NoteOff {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0x9 => Some(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        0x9 => Some(tutti_midi1::channel_voice::Message::NoteOn {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0xA => Some(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+        0xA => Some(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
             note: note(w0, 1),
             pressure: d2,
         }),
-        0xB => Some(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+        0xB => Some(tutti_midi1::channel_voice::Message::ControlChange {
             controller: ControllerNumber::masked(d1.get()),
             value: d2,
         }),
-        0xC => Some(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(d1)),
-        0xD => Some(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
-            d1,
-        )),
-        0xE => Some(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
-            U14::from_halves(d2, d1),
+        0xC => Some(tutti_midi1::channel_voice::Message::ProgramChange(d1)),
+        0xD => Some(tutti_midi1::channel_voice::Message::ChannelPressure(d1)),
+        0xE => Some(tutti_midi1::channel_voice::Message::PitchBend(
+            U14::from_msb_lsb(d2, d1),
         )),
         _ => None,
     }
@@ -552,11 +550,16 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             rx_jr: flag(w[1], 1),
             tx_jr: flag(w[1], 0),
         })),
-        0x02 if complete => Some(Stream::DeviceIdentity(DeviceIdentity {
+        0x02 if complete => Some(Stream::IdentityReply(IdentityReply {
             manufacturer: ManufacturerId::try_from([u7(w[1], 2), u7(w[1], 1), u7(w[1], 0)]).ok()?,
-            family: [u7(w[2], 3), u7(w[2], 2)],
-            model: [u7(w[2], 1), u7(w[2], 0)],
-            revision: SoftwareRevision::from([u7(w[3], 3), u7(w[3], 2), u7(w[3], 1), u7(w[3], 0)]),
+            family_code: [u7(w[2], 3), u7(w[2], 2)],
+            family_member_code: [u7(w[2], 1), u7(w[2], 0)],
+            software_revision_level: SoftwareRevisionLevel::from([
+                u7(w[3], 3),
+                u7(w[3], 2),
+                u7(w[3], 1),
+                u7(w[3], 0),
+            ]),
         })),
         0x03 => Some(Stream::EndpointName(Chunk {
             form: form(w0, 26),

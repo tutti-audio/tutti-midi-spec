@@ -25,8 +25,8 @@ use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, BlockSelect, Stream};
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
-use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::data_types::U4;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};

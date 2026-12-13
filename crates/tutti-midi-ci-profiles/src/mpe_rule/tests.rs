@@ -13,7 +13,7 @@ use tutti_midi_ci::{
 };
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::Instant;
 
 use super::*;
@@ -257,17 +257,17 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     );
 }
 
-fn identity() -> DeviceIdentity {
-    DeviceIdentity {
+fn identity() -> IdentityReply {
+    IdentityReply {
         manufacturer: ManufacturerId::try_from([
             U7::new(0).unwrap(),
             U7::new(0x21).unwrap(),
             U7::new(0x09).unwrap(),
         ])
         .unwrap(),
-        family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-        model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-        revision: SoftwareRevision::from([
+        family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
+        family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+        software_revision_level: SoftwareRevisionLevel::from([
             U7::new(5).unwrap(),
             U7::new(6).unwrap(),
             U7::new(7).unwrap(),

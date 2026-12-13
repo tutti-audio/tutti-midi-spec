@@ -13,7 +13,7 @@ use tutti_ump::MidiGroup;
 /// [`payload`](Self::payload) is the `tutti_ump` type the codec's other edge takes
 /// ([`message::Message::decode`](crate::message::Message::decode)), and [`packets`](Self::packets) cuts it
 /// into SysEx7 packets without allocating; a MIDI 1.0 byte stream frames
-/// its bytes (it derefs to `[u8]`) with `tutti_midi1::wire::frame`.
+/// its bytes (it derefs to `[u8]`) with `tutti_midi1::data_format::system_exclusive`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Payload(Vec<u8>);
 

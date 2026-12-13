@@ -17,14 +17,14 @@ use tutti_midi1::{U7, U14};
 ///
 /// ```
 /// use tutti_ump::channel_voice::ControlValue;
-/// use tutti_ump::midi1::controller::ControllerNumber;
+/// use tutti_ump::midi1::control_change::ControllerNumber;
 /// use tutti_ump::Message;
 /// use tutti_ump::midi1::MidiChannel;
 ///
 /// let half = ControlValue::new(0x8000_0000);
 /// let cc = Message::Midi2ChannelVoice(
 ///     MidiChannel::MIN.into(),
-///     tutti_ump::midi2::ChannelVoice::ControlChange { controller: ControllerNumber::VOLUME, value: half },
+///     tutti_ump::midi2::ChannelVoice::ControlChange { controller: ControllerNumber::CHANNEL_VOLUME, value: half },
 /// );
 /// assert!(matches!(cc, Message::Midi2ChannelVoice(..)));
 /// assert_eq!(ControlValue::MAX.get(), u32::MAX);

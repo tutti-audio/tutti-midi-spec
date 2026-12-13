@@ -151,17 +151,17 @@ impl BankProgram {
     /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry
     /// whose `links` declared the Program Collection.
     #[must_use]
-    pub const fn recall(self) -> [tutti_midi1::channel_voice::ChannelVoice; 3] {
+    pub const fn recall(self) -> [tutti_midi1::channel_voice::Message; 3] {
         [
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+            tutti_midi1::channel_voice::Message::ControlChange {
                 controller: ControllerNumber::BANK_SELECT,
                 value: self.bank.msb,
             },
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+            tutti_midi1::channel_voice::Message::ControlChange {
                 controller: ControllerNumber::BANK_SELECT_LSB,
                 value: self.bank.lsb,
             },
-            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(self.program),
+            tutti_midi1::channel_voice::Message::ProgramChange(self.program),
         ]
     }
 

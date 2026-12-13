@@ -6,7 +6,8 @@
 
 use tutti_units::Unit;
 
-/// One of the 16 channels within a MIDI group.
+/// One of the 16 channels within a MIDI group: the Voice Channel `nnnn` of Table II, coded as
+/// "N-1, where N = Channel #" (MIDI 1.0 Detailed Specification, Table I, notes).
 ///
 /// Always in `MIN..=MAX` (`0..=15`; `MAX` is the channel hardware shows as 16):
 /// [`new`](Self::new) refuses a larger number, and

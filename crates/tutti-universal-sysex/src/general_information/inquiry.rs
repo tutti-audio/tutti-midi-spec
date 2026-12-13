@@ -20,7 +20,7 @@
 use core::num::NonZeroU8;
 use core::time::Duration;
 
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::retry::Schedule;
 use tutti_ump::{Form, Instant, MidiGroup, Ump, sysex7};
 
@@ -37,7 +37,7 @@ pub enum Action {
     /// packet.
     Send(Ump),
     /// The device sent its Identity Reply (M1 p.40); its identity is the one given.
-    Reply(DeviceIdentity),
+    Reply(IdentityReply),
     /// The device never replied; it is a MIDI 1.0 device with no known
     /// identity.
     GaveUp,
@@ -113,7 +113,7 @@ impl Inquiry {
 
     /// Tells the inquiry that the device sent an Identity Reply. Only the first reply counts: a
     /// second reply, or one after the inquiry gave up, adds nothing to `out`.
-    pub fn on_reply(&mut self, identity: DeviceIdentity, out: &mut impl Extend<Action>) {
+    pub fn on_reply(&mut self, identity: IdentityReply, out: &mut impl Extend<Action>) {
         if matches!(self.phase, Phase::Asking(_)) {
             self.phase = Phase::Done;
             out.extend([Action::Reply(identity)]);

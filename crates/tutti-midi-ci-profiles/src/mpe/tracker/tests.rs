@@ -1,5 +1,5 @@
 use super::*;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::midi2;
 
@@ -20,7 +20,10 @@ fn pressure(value: u32) -> midi2::ChannelVoice {
 }
 
 fn timbre(value: u32) -> midi2::ChannelVoice {
-    midi2::ChannelVoice::control_change(ControllerNumber::BRIGHTNESS, ControlValue::new(value))
+    midi2::ChannelVoice::control_change(
+        ControllerNumber::SOUND_CONTROLLER_5,
+        ControlValue::new(value),
+    )
 }
 
 /// M2-120 §4.3, §4.4, §4.5: a value received while no note plays is the one a note starts from,
@@ -101,7 +104,7 @@ fn a_channel_outside_the_zone_or_a_message_that_is_no_expression_is_not_recorded
     assert!(!t.update(ch(5), pressure(1)));
     assert!(!t.update(
         ch(1),
-        midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::MAX)
+        midi2::ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX)
     ));
     assert_eq!(t.values(ch(5)), None);
     assert_eq!(t.note_controls(ch(0)), None, "the Manager is no Member");

@@ -1,22 +1,28 @@
-//! The addresses of a Registered and an Assignable Parameter Number.
+//! Registered and Non-Registered Parameter Numbers (MIDI 1.0 Detailed Specification, Registered
+//! and Non-Registered Parameter Numbers, Table IIIa): the [`Rpn`] and [`Nrpn`] a Data Entry
+//! follows, the [`DataEntry`] it carries, and the data of Pitch Bend Sensitivity.
+
+mod pitch_bend_sensitivity;
+
+pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};
 
 use crate::{U7, U14};
 
-/// The address of a Registered Parameter Number (RPN): a 7-bit bank (the most significant byte)
-/// and a 7-bit index (the least significant byte). A device is told which parameter a following
+/// The address of a Registered Parameter Number (RPN): a 7-bit bank (the Parameter Number MSB)
+/// and a 7-bit index (the Parameter Number LSB). A device is told which parameter a following
 /// Data Entry sets by sending the address in controllers 101 and 100 (MIDI 1.0 Detailed
-/// Specification, Registered Parameter Numbers; UMP specification M2-104, section 7.4.7, calls it
-/// a Registered Controller).
+/// Specification, Registered and Non-Registered Parameter Numbers, Table IIIa; UMP specification
+/// M2-104, section 7.4.7, calls it a Registered Controller).
 ///
 /// The addresses of the controllers this crate types are named constants; any other address is
 /// [`new`](Self::new).
 ///
 /// ```
-/// use tutti_midi1::controller::Rpn;
+/// use tutti_midi1::parameter_number::Rpn;
 /// use tutti_midi1::U7;
 ///
 /// let rpn = Rpn::new(U7::new(0).unwrap(), U7::new(7).unwrap());
-/// assert_eq!(rpn, Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY);
+/// assert_eq!(rpn, Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -60,12 +66,12 @@ impl Rpn {
     /// RPN #00/06, the **MPE Configuration Message** (RP-053; M2-104 lists it as
     /// RPN 0x0006, "MPE MCM"). Its data is the member-channel count of the zone
     /// the message's channel names; `0` disables the zone.
-    pub const MPE_CONFIGURATION: Self = registered(0, 6);
+    pub const MPE_CONFIGURATION_MESSAGE: Self = registered(0, 6);
 
     /// RPN #00/07, **Sensitivity of Per-Note Pitch Bend** (M2-104 section
     /// 7.4.13.1). Its data is a 7.25 fixed-point semitone range, shared by every
     /// note number on the channel.
-    pub const PER_NOTE_PITCH_BEND_SENSITIVITY: Self = registered(0, 7);
+    pub const SENSITIVITY_OF_PER_NOTE_PITCH_BEND: Self = registered(0, 7);
 
     /// The RPN Null Function, bank and index both `0x7F`: the number that selects no
     /// parameter, which a MIDI 2.0 Protocol translation does not carry (M2-104 Appendix
@@ -115,10 +121,10 @@ impl Rpn {
     }
 }
 
-/// The address of a Non-Registered Parameter Number (NRPN): a 7-bit bank (the most significant
-/// byte) and a 7-bit index (the least significant byte), sent in controllers 99 and 98. The
+/// The address of a Non-Registered Parameter Number (NRPN): a 7-bit bank (the Parameter Number
+/// MSB) and a 7-bit index (the Parameter Number LSB), sent in controllers 99 and 98. The
 /// specification gives the addresses no meaning: each device assigns them (MIDI 1.0 Detailed
-/// Specification, Non-Registered Parameter Numbers; M2-104, section 7.4.7, calls it an Assignable
+/// Specification, Registered and Non-Registered Parameter Numbers; M2-104, section 7.4.7, calls it an Assignable
 /// Controller).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -176,25 +182,26 @@ impl Nrpn {
     }
 }
 
-/// The data of a Registered Parameter whose value is two 7-bit fields, Data Entry's MSB and
-/// LSB (M2-104 section 7.4.7.1, M2-115 section 4.1).
+/// The Data Entry value of a parameter number: two 7-bit fields, Data Entry's MSB and LSB
+/// (MIDI 1.0 Detailed Specification, Registered and Non-Registered Parameter Numbers, Table III
+/// "Data entry MSB"; M2-104 section 7.4.7.1, M2-115 section 4.1).
 /// The pitch bend range is whole semitones and cents, the modulation depth range
 /// semitones and 100/128 cents, the channel tuning a 14-bit value or its MSB.
 ///
 /// ```
-/// use tutti_midi1::controller::RegisteredData;
+/// use tutti_midi1::parameter_number::DataEntry;
 /// use tutti_midi1::U7;
 ///
-/// let data = RegisteredData::new(U7::new(2).unwrap(), U7::new(50).unwrap());
+/// let data = DataEntry::new(U7::new(2).unwrap(), U7::new(50).unwrap());
 /// assert_eq!((data.msb().get(), data.lsb().get()), (2, 50));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RegisteredData {
+pub struct DataEntry {
     msb: U7,
     lsb: U7,
 }
 
-impl RegisteredData {
+impl DataEntry {
     /// The data of `msb` and `lsb`.
     #[must_use]
     pub const fn new(msb: U7, lsb: U7) -> Self {
@@ -213,7 +220,7 @@ impl RegisteredData {
     /// The fields as the 14-bit value `MSB << 7 | LSB`.
     #[must_use]
     pub const fn to_u14(self) -> U14 {
-        U14::from_halves(self.msb, self.lsb)
+        U14::from_msb_lsb(self.msb, self.lsb)
     }
 
     /// The most significant field.
@@ -244,8 +251,8 @@ mod tests {
             (Rpn::TUNING_PROGRAM_SELECT, 0, 3),
             (Rpn::TUNING_BANK_SELECT, 0, 4),
             (Rpn::MODULATION_DEPTH_RANGE, 0, 5),
-            (Rpn::MPE_CONFIGURATION, 0, 6),
-            (Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY, 0, 7),
+            (Rpn::MPE_CONFIGURATION_MESSAGE, 0, 6),
+            (Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND, 0, 7),
         ];
         for (rpn, bank, index) in table {
             assert_eq!((rpn.bank().get(), rpn.index().get()), (bank, index));
@@ -282,8 +289,8 @@ mod tests {
     }
 
     #[test]
-    fn registered_data_is_two_septets_and_a_u14() {
-        let data = RegisteredData::from_u14(U14::new(0x2001).unwrap());
+    fn data_entry_is_two_data_bytes_and_a_u14() {
+        let data = DataEntry::from_u14(U14::new(0x2001).unwrap());
         assert_eq!((data.msb().get(), data.lsb().get()), (0x40, 1));
         assert_eq!(data.to_u14(), U14::new(0x2001).unwrap());
     }

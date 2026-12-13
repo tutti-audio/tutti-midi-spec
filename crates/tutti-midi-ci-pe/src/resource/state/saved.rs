@@ -1,7 +1,7 @@
 use super::StateDeviceError;
 use super::{Body, RestoreError, StateId, UnixSeconds};
 
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::data;
 #[cfg(feature = "serde")]
@@ -21,7 +21,7 @@ use crate::request::{ResourceSet, ResourceTarget};
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "wire::Wire", into = "wire::Wire"))]
 pub struct SavedState {
-    device: DeviceIdentity,
+    device: IdentityReply,
     state_id: StateId,
     state: Body,
 }
@@ -29,7 +29,7 @@ pub struct SavedState {
 impl SavedState {
     /// The state `state_id` as `device` gave it.
     #[must_use]
-    pub fn new(device: DeviceIdentity, state_id: StateId, state: Body) -> Self {
+    pub fn new(device: IdentityReply, state_id: StateId, state: Body) -> Self {
         Self {
             device,
             state_id,
@@ -47,7 +47,7 @@ impl SavedState {
 
     /// The device it was saved from.
     #[must_use]
-    pub fn device(&self) -> &DeviceIdentity {
+    pub fn device(&self) -> &IdentityReply {
         &self.device
     }
 
@@ -68,7 +68,7 @@ impl SavedState {
     /// # Errors
     ///
     /// [`StateDeviceError`] unless `peer` is the identity the state was saved with.
-    pub fn restore(&self, peer: &DeviceIdentity) -> Result<ResourceSet, RestoreError> {
+    pub fn restore(&self, peer: &IdentityReply) -> Result<ResourceSet, RestoreError> {
         if self.device != *peer {
             return Err(StateDeviceError {
                 saved: self.device,
@@ -110,11 +110,11 @@ mod wire {
     use crate::{
         SavedState, SavedStateError, StateId, StateRev, UnixSeconds, resource::state::Body,
     };
-    use tutti_midi1::identity::DeviceIdentity;
+    use tutti_midi1::device_inquiry::IdentityReply;
 
     #[derive(serde::Serialize, serde::Deserialize)]
     pub(crate) struct Wire {
-        pub(crate) device: DeviceIdentity,
+        pub(crate) device: IdentityReply,
         pub(crate) state_id: String,
         pub(crate) rev: Option<String>,
         pub(crate) timestamp: Option<UnixSeconds>,

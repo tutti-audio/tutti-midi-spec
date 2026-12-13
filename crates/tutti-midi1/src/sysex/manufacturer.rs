@@ -2,12 +2,12 @@
 
 use crate::U7;
 
-/// A manufacturer's System Exclusive id (MIDI 1.0 Detailed Specification, Manufacturer SysEx ID
-/// Numbers): one byte, or three bytes `00 xx yy`. The one-byte ids include the Special and
+/// A manufacturer's System Exclusive id (MIDI 1.0 Detailed Specification, Distribution of ID
+/// Numbers, Table VIIb Manufacturer's ID Numbers): one byte, or three bytes `00 xx yy`. The one-byte ids include the Special and
 /// Universal ids.
 ///
 /// `00` opens a three-byte id, so a one-byte id is never `00`, and `00 00 00` is unusable:
-/// [`TryFrom`] of three bytes refuses it. The ids written in a Device Identity carry three bytes,
+/// [`TryFrom`] of three bytes refuses it. The ids written in an Identity Reply carry three bytes,
 /// a one-byte id followed by two zeros (M2-104 section 7.1.3).
 ///
 /// With the `serde` feature it is the three bytes, read back through the same check.
@@ -19,8 +19,8 @@ use crate::U7;
 /// // A three-byte id, 00 21 09.
 /// let id = ManufacturerId::try_from([0x00, 0x21, 0x09].map(|raw| U7::new(raw).unwrap())).unwrap();
 /// assert!(id.is_extended());
-/// assert_eq!(id.sysex_bytes().map(U7::get), [0x00, 0x21, 0x09]);
-/// // A one-byte id, 0x41, writes as `41 00 00` in a Device Identity.
+/// assert_eq!(id.to_bytes().map(U7::get), [0x00, 0x21, 0x09]);
+/// // A one-byte id, 0x41, writes as `41 00 00` in an Identity Reply.
 /// let id = ManufacturerId::try_from([0x41, 0, 0].map(|raw| U7::new(raw).unwrap())).unwrap();
 /// assert_eq!(id, ManufacturerId::one_byte(U7::new(0x41).unwrap()).unwrap());
 /// ```
@@ -32,10 +32,11 @@ use crate::U7;
 )]
 pub struct ManufacturerId([U7; 3]);
 
-/// Three System Exclusive id bytes that are no [`ManufacturerId`].
+/// Three System Exclusive id bytes that are no [`ManufacturerId`] ("00 and 00 00 00 are not to be
+/// used", Distribution of ID Numbers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum ManufacturerBytesError {
+pub enum ManufacturerIdError {
     /// `00 00 00`, which is no id.
     #[error("00 00 00 is no manufacturer id")]
     AllZero,
@@ -121,10 +122,10 @@ impl ManufacturerId {
     }
 
     /// The three System Exclusive id bytes: `xx 00 00` for a one-byte id (what a
-    /// Device Identity carries, M2-104 section 7.1.3) and `00 xx yy` for a three-byte one.
+    /// Identity Reply carries, M2-104 section 7.1.3) and `00 xx yy` for a three-byte one.
     #[inline]
     #[must_use]
-    pub const fn sysex_bytes(self) -> [U7; 3] {
+    pub const fn to_bytes(self) -> [U7; 3] {
         self.0
     }
 
@@ -142,27 +143,27 @@ impl From<ManufacturerId> for [U7; 3] {
     }
 }
 
-/// Reads the three System Exclusive id bytes of a Device Inquiry reply or a Device Identity: a
+/// Reads the three System Exclusive id bytes of an Identity Reply: a
 /// first byte of `00` selects the three-byte id given by the other two, and any other first byte
 /// is a one-byte id whose other two bytes are zero (M2-104 section 7.1.3).
 ///
 /// # Errors
 ///
-/// [`ManufacturerBytesError::AllZero`] if all three bytes are zero.
-/// [`ManufacturerBytesError::TrailingBytes`] if the first byte is a one-byte id (not `00`) and
+/// [`ManufacturerIdError::AllZero`] if all three bytes are zero.
+/// [`ManufacturerIdError::TrailingBytes`] if the first byte is a one-byte id (not `00`) and
 /// either of the other two is not zero: such bytes could not be turned back into the same value.
 impl TryFrom<[U7; 3]> for ManufacturerId {
-    type Error = ManufacturerBytesError;
+    type Error = ManufacturerIdError;
 
     #[inline]
-    fn try_from(bytes: [U7; 3]) -> Result<Self, ManufacturerBytesError> {
+    fn try_from(bytes: [U7; 3]) -> Result<Self, ManufacturerIdError> {
         let [first, second, third] = bytes;
         if first.get() == 0 {
-            Self::three_byte(second, third).ok_or(ManufacturerBytesError::AllZero)
+            Self::three_byte(second, third).ok_or(ManufacturerIdError::AllZero)
         } else if second.get() == 0 && third.get() == 0 {
             Ok(Self(bytes))
         } else {
-            Err(ManufacturerBytesError::TrailingBytes { first: first.get() })
+            Err(ManufacturerIdError::TrailingBytes { first: first.get() })
         }
     }
 }
@@ -175,21 +176,21 @@ mod tests {
         b.map(|raw| U7::new(raw).unwrap())
     }
 
-    /// A one-byte id is the byte, then two zeros in a Device Identity.
+    /// A one-byte id is the byte, then two zeros in an Identity Reply.
     #[test]
     fn a_one_byte_id_is_the_byte_then_two_zeros() {
         for byte in [0x41, 0x7C, 0x7D, 0x7E, 0x7F] {
             let id = ManufacturerId::try_from(bytes([byte, 0, 0])).unwrap();
             assert_eq!(Some(id), ManufacturerId::one_byte(U7::new(byte).unwrap()));
             assert!(!id.is_extended());
-            assert_eq!(id.sysex_bytes(), bytes([byte, 0, 0]));
+            assert_eq!(id.to_bytes(), bytes([byte, 0, 0]));
         }
         assert_eq!(
-            ManufacturerId::MIDI2_NON_COMMERCIAL.sysex_bytes(),
+            ManufacturerId::MIDI2_NON_COMMERCIAL.to_bytes(),
             bytes([0x7C, 0, 0])
         );
         assert_eq!(
-            ManufacturerId::NON_COMMERCIAL.sysex_bytes(),
+            ManufacturerId::NON_COMMERCIAL.to_bytes(),
             bytes([0x7D, 0, 0])
         );
     }
@@ -199,9 +200,9 @@ mod tests {
     fn a_three_byte_id_keeps_its_last_two_bytes() {
         let id = ManufacturerId::try_from(bytes([0x00, 0x21, 0x09])).unwrap();
         assert!(id.is_extended());
-        assert_eq!(id.sysex_bytes(), bytes([0x00, 0x21, 0x09]));
+        assert_eq!(id.to_bytes(), bytes([0x00, 0x21, 0x09]));
         let top = ManufacturerId::try_from(bytes([0x00, 0x7F, 0x7F])).unwrap();
-        assert_eq!(top.sysex_bytes(), bytes([0, 0x7F, 0x7F]));
+        assert_eq!(top.to_bytes(), bytes([0, 0x7F, 0x7F]));
         assert_eq!(
             ManufacturerId::three_byte(U7::new(0x21).unwrap(), U7::new(9).unwrap()),
             Some(id)
@@ -214,15 +215,15 @@ mod tests {
     fn a_nonzero_first_byte_with_anything_after_it_is_refused() {
         assert_eq!(
             ManufacturerId::try_from(bytes([0x41, 0x12, 0x34])),
-            Err(ManufacturerBytesError::TrailingBytes { first: 0x41 })
+            Err(ManufacturerIdError::TrailingBytes { first: 0x41 })
         );
         assert_eq!(
             ManufacturerId::try_from(bytes([0x41, 0x00, 0x01])),
-            Err(ManufacturerBytesError::TrailingBytes { first: 0x41 })
+            Err(ManufacturerIdError::TrailingBytes { first: 0x41 })
         );
         assert_eq!(
             ManufacturerId::try_from(bytes([0x41, 0x01, 0x00])),
-            Err(ManufacturerBytesError::TrailingBytes { first: 0x41 })
+            Err(ManufacturerIdError::TrailingBytes { first: 0x41 })
         );
     }
 
@@ -231,11 +232,11 @@ mod tests {
     #[test]
     fn the_universal_ids_are_seven_e_and_seven_f() {
         assert_eq!(
-            ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes(),
+            ManufacturerId::UNIVERSAL_NON_REAL_TIME.to_bytes(),
             bytes([0x7E, 0, 0])
         );
         assert_eq!(
-            ManufacturerId::UNIVERSAL_REAL_TIME.sysex_bytes(),
+            ManufacturerId::UNIVERSAL_REAL_TIME.to_bytes(),
             bytes([0x7F, 0, 0])
         );
         for id in [
@@ -252,7 +253,7 @@ mod tests {
     fn the_zero_ids_are_refused() {
         assert_eq!(
             ManufacturerId::try_from(bytes([0, 0, 0])),
-            Err(ManufacturerBytesError::AllZero)
+            Err(ManufacturerIdError::AllZero)
         );
         assert!(ManufacturerId::try_from(bytes([0, 0, 1])).is_ok());
     }
@@ -263,12 +264,12 @@ mod tests {
         assert_eq!(ManufacturerId::one_byte(U7::MIN), None);
         for byte in 1..=127u8 {
             let id = ManufacturerId::one_byte(U7::new(byte).unwrap()).unwrap();
-            assert_eq!(ManufacturerId::try_from(id.sysex_bytes()), Ok(id));
+            assert_eq!(ManufacturerId::try_from(id.to_bytes()), Ok(id));
         }
         for high in 0..=127u8 {
             for low in 0..=127u8 {
                 let id = ManufacturerId::three_byte(U7::new(high).unwrap(), U7::new(low).unwrap());
-                let back = id.map(|id| ManufacturerId::try_from(id.sysex_bytes()).unwrap());
+                let back = id.map(|id| ManufacturerId::try_from(id.to_bytes()).unwrap());
                 assert_eq!(back, id, "{high:#x} {low:#x}");
             }
         }

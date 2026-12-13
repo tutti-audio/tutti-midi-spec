@@ -1,5 +1,5 @@
 use super::*;
-use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
+use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
 use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
@@ -57,13 +57,13 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
             [O, M, O, M],
         ),
         (rpn(0x20, 0x20), [O, M, O, M]),
-        (cc(ControllerNumber::BRIGHTNESS), [O, M, O, M]),
+        (cc(ControllerNumber::SOUND_CONTROLLER_5), [O, M, O, M]),
         (rpn(0x20, 0x21), [O, M, O, M]),
         (
             cc(ControllerNumber::ALL_SOUND_OFF),
             [O, Requirement::Recommended, O, Requirement::Recommended],
         ),
-        (cc(ControllerNumber::RESET_ALL), [O, M, P, P]),
+        (cc(ControllerNumber::RESET_ALL_CONTROLLERS), [O, M, P, P]),
         (cc(ControllerNumber::ALL_NOTES_OFF), [O, M, P, P]),
         (cc(ControllerNumber::OMNI_MODE_OFF), [P, P, P, P]),
         (cc(ControllerNumber::OMNI_MODE_ON), [P, P, P, P]),
@@ -120,7 +120,7 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
 #[test]
 fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
     let routing = routing(ChannelResponse::Polyphonic);
-    for voice in [cc(ControllerNumber::SUSTAIN), rpn(0, 1), rpn(0, 2)] {
+    for voice in [cc(ControllerNumber::DAMPER_PEDAL), rpn(0, 1), rpn(0, 2)] {
         assert_eq!(
             routing.sender_requirement(ch(0), voice),
             Some(Requirement::Recommended)
@@ -133,7 +133,7 @@ fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
         assert_eq!(routing.receiver_reach(ch(2), voice), None, "{voice:?}");
     }
     assert_eq!(
-        Message::from(cc(ControllerNumber::SUSTAIN)),
+        Message::from(cc(ControllerNumber::DAMPER_PEDAL)),
         Message::DamperPedal
     );
     assert_eq!(Message::from(rpn(0, 1)), Message::FineTuning);
@@ -150,7 +150,7 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
     for voice in [
         midi2::ChannelVoice::PitchBend(BendValue::CENTER),
         midi2::ChannelVoice::ChannelPressure(ControlValue::MIN),
-        cc(ControllerNumber::BRIGHTNESS),
+        cc(ControllerNumber::SOUND_CONTROLLER_5),
         rpn(0x20, 0x20),
         rpn(0x20, 0x21),
     ] {
@@ -174,7 +174,7 @@ fn mode_messages_are_answered_where_section_4_7_says() {
     assert!(routing.receiver_reach(ch(0), sounds_off).is_some());
     assert!(routing.receiver_reach(ch(1), sounds_off).is_some());
     for voice in [
-        cc(ControllerNumber::RESET_ALL),
+        cc(ControllerNumber::RESET_ALL_CONTROLLERS),
         cc(ControllerNumber::ALL_NOTES_OFF),
     ] {
         assert!(routing.receiver_reach(ch(0), voice).is_some());
@@ -213,7 +213,11 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
     };
     assert_eq!(Message::from(key_pressure), Message::PolyKeyPressure);
     assert_eq!(Message::from(per_note), Message::PerNote);
-    for voice in [key_pressure, per_note, cc(ControllerNumber::MOD_WHEEL)] {
+    for voice in [
+        key_pressure,
+        per_note,
+        cc(ControllerNumber::MODULATION_WHEEL),
+    ] {
         for channel in [0, 1] {
             assert_eq!(
                 routing.sender_requirement(ch(channel), voice),

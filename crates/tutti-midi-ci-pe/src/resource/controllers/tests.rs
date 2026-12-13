@@ -5,9 +5,9 @@ use crate::resource::controllers::Controller;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::U7;
-use tutti_midi1::controller::ControllerNumber;
-use tutti_midi1::controller::Nrpn;
-use tutti_midi1::controller::Rpn;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::Nrpn;
+use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
@@ -588,22 +588,20 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
     // matches none.
     let midi1 = |voice| tutti_ump::Message::midi1(tutti_midi1::MidiChannel::new(5).unwrap(), voice);
     assert_eq!(
-        titles(&midi1(
-            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
-                controller: ControllerNumber::new(7).unwrap(),
-                value: U7::new(1).unwrap()
-            }
-        )),
+        titles(&midi1(tutti_midi1::channel_voice::Message::ControlChange {
+            controller: ControllerNumber::new(7).unwrap(),
+            value: U7::new(1).unwrap()
+        })),
         ["Volume"]
     );
     assert_eq!(
         titles(&midi1(
-            tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(U7::new(1).unwrap())
+            tutti_midi1::channel_voice::Message::ChannelPressure(U7::new(1).unwrap())
         )),
         ["Aftertouch"]
     );
     assert!(
-        titles(&midi1(tutti_midi1::channel_voice::ChannelVoice::note_on(
+        titles(&midi1(tutti_midi1::channel_voice::Message::note_on(
             note,
             U7::new(1).unwrap()
         )))

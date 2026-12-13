@@ -10,7 +10,7 @@
 //!   Change sequences such as RPN/NRPN and Bank Select into single messages.
 //!
 //! These follow M2-104 Appendix D and M2-115. The MIDI 1.0 bytes themselves are read and
-//! written by [`crate::midi1::wire`].
+//! written by [`crate::midi1::data_format`].
 
 mod reader;
 mod translation;
@@ -25,9 +25,9 @@ pub use translator::Translator;
 
 use crate::Form;
 use crate::channel_voice::Bank;
-use tutti_midi1::channel_voice::ChannelVoice;
-use tutti_midi1::controller::ControllerNumber;
-use tutti_midi1::wire::{Bytes, Framed, frame};
+use tutti_midi1::channel_voice;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::data_format::{Bytes, SystemExclusive, system_exclusive};
 use tutti_midi1::{MidiChannel, U7};
 
 // ---- Bank and SysEx7 framing ----------------------------------------------------
@@ -38,7 +38,7 @@ impl Bank {
     #[must_use]
     pub fn to_bytes(self, channel: MidiChannel) -> [Bytes; 2] {
         let control_change = |controller: ControllerNumber, value: U7| {
-            ChannelVoice::control_change(controller, value).to_bytes(channel)
+            channel_voice::Message::control_change(controller, value).to_bytes(channel)
         };
         [
             control_change(ControllerNumber::BANK_SELECT, self.msb),
@@ -51,8 +51,8 @@ impl sysex7::Packet {
     /// The whole message with its delimiters, for a packet that is one
     /// (`Complete`); `None` for a packet that is a part of a longer one.
     #[must_use]
-    pub fn framed(&self) -> Option<Framed<'_, u8>> {
-        (self.form() == Form::Complete).then(|| frame(self.bytes()))
+    pub fn framed(&self) -> Option<SystemExclusive<'_, u8>> {
+        (self.form() == Form::Complete).then(|| system_exclusive(self.bytes()))
     }
 }
 

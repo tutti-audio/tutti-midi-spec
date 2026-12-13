@@ -10,7 +10,7 @@
 //! on a channel.
 
 use tutti_midi1::U7;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
 
 use crate::common::Levels;
 use crate::common::standard;
@@ -136,7 +136,7 @@ pub enum CcFunction {
     Hold2,
     /// Sound Controller 1: Sound Variation.
     SoundVariation,
-    /// Sound Controller 2: Timbre or Harmonic Intensity (`ControllerNumber::RESONANCE`).
+    /// Sound Controller 2: Timbre or Harmonic Intensity (`ControllerNumber::SOUND_CONTROLLER_2`).
     Resonance,
     /// Sound Controller 3: Release Time.
     ReleaseTime,
@@ -249,9 +249,9 @@ pub enum CcReset {
 ///
 /// ```
 /// use tutti_midi_ci_profiles::{CcFunction, SuggestedCc};
-/// use tutti_midi1::controller::ControllerNumber;
+/// use tutti_midi1::control_change::ControllerNumber;
 ///
-/// let volume = SuggestedCc::from(ControllerNumber::VOLUME);
+/// let volume = SuggestedCc::from(ControllerNumber::CHANNEL_VOLUME);
 /// assert_eq!(volume.function(), CcFunction::Volume);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -311,7 +311,7 @@ impl SuggestedCc {
 }
 
 /// The table: numbers 0 to 63 are a fine control's MSB and LSB, whichever of
-/// the two [`ControllerNumber::lsb_controller`] says, and 64 to 127 are rows of their own.
+/// the two [`ControllerNumber::lsb`] says, and 64 to 127 are rows of their own.
 const fn table() -> [SuggestedCc; 128] {
     let mut rows = [single_row(0); 128];
     let mut n = 0;
@@ -325,7 +325,7 @@ const fn table() -> [SuggestedCc; 128] {
             single_row(n)
         };
         if n < 64 {
-            row.part = if controller.lsb_controller().is_some() {
+            row.part = if controller.lsb().is_some() {
                 CcPart::Msb
             } else {
                 CcPart::Lsb

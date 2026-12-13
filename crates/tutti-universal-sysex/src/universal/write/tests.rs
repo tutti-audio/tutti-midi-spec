@@ -14,7 +14,7 @@ use crate::tuning;
 use crate::universal::Read;
 use crate::universal::{NonRealTime, RealTime};
 use crate::{DeviceId, Recipient, read};
-use tutti_midi1::identity::SoftwareRevision;
+use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::sysex7;
 
@@ -76,11 +76,11 @@ fn every_universal_message_is_written_and_read_back() {
             general_information::Message::IdentityRequest,
         )),
         Universal::NonRealTime(NonRealTime::GeneralInformation(
-            general_information::Message::IdentityReply(DeviceIdentity {
+            general_information::Message::IdentityReply(IdentityReply {
                 manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),
-                family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-                model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-                revision: SoftwareRevision::from([
+                family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
+                family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+                software_revision_level: SoftwareRevisionLevel::from([
                     U7::new(5).unwrap(),
                     U7::new(6).unwrap(),
                     U7::new(7).unwrap(),

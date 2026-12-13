@@ -23,7 +23,7 @@ use crate::utility::{DeltaClockstamp, Jr, Utility};
 use crate::{Address, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
-use tutti_midi1::system::{Common, RealTime, System};
+use tutti_midi1::system::{self, Common, RealTime};
 
 impl From<Stream> for Ump {
     fn from(stream: Stream) -> Ump {
@@ -113,43 +113,45 @@ fn utility(u: Utility) -> u32 {
 
 // ---- System ----------------------------------------------------------------
 
-fn system(g: MidiGroup, s: System) -> u32 {
+fn system(g: MidiGroup, s: system::Message) -> u32 {
     let h = head(0x1, g);
     match s {
-        System::Common(Common::QuarterFrame(frame)) => h | (0xF1 << 16) | (u7(frame.data()) << 8),
-        System::Common(Common::SongPosition(p)) => {
+        system::Message::Common(Common::QuarterFrame(frame)) => {
+            h | (0xF1 << 16) | (u7(frame.data()) << 8)
+        }
+        system::Message::Common(Common::SongPositionPointer(p)) => {
             h | (0xF2 << 16) | (u7(p.lsb()) << 8) | u7(p.msb())
         }
-        System::Common(Common::SongSelect(d)) => h | (0xF3 << 16) | (u7(d) << 8),
-        System::Common(Common::TuneRequest) => h | (0xF6 << 16),
-        System::RealTime(RealTime::TimingClock) => h | (0xF8 << 16),
-        System::RealTime(RealTime::Start) => h | (0xFA << 16),
-        System::RealTime(RealTime::Continue) => h | (0xFB << 16),
-        System::RealTime(RealTime::Stop) => h | (0xFC << 16),
-        System::RealTime(RealTime::ActiveSensing) => h | (0xFE << 16),
-        System::RealTime(RealTime::Reset) => h | (0xFF << 16),
+        system::Message::Common(Common::SongSelect(d)) => h | (0xF3 << 16) | (u7(d) << 8),
+        system::Message::Common(Common::TuneRequest) => h | (0xF6 << 16),
+        system::Message::RealTime(RealTime::TimingClock) => h | (0xF8 << 16),
+        system::Message::RealTime(RealTime::Start) => h | (0xFA << 16),
+        system::Message::RealTime(RealTime::Continue) => h | (0xFB << 16),
+        system::Message::RealTime(RealTime::Stop) => h | (0xFC << 16),
+        system::Message::RealTime(RealTime::ActiveSensing) => h | (0xFE << 16),
+        system::Message::RealTime(RealTime::Reset) => h | (0xFF << 16),
     }
 }
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(a: Address, v: tutti_midi1::channel_voice::ChannelVoice) -> u32 {
+fn voice1(a: Address, v: tutti_midi1::channel_voice::Message) -> u32 {
     let (opcode, d1, d2) = match v {
-        tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity } => {
+        tutti_midi1::channel_voice::Message::NoteOff { note, velocity } => {
             (0x8, u32::from(note.get()), u7(velocity))
         }
-        tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } => {
+        tutti_midi1::channel_voice::Message::NoteOn { note, velocity } => {
             (0x9, u32::from(note.get()), u7(velocity))
         }
-        tutti_midi1::channel_voice::ChannelVoice::PolyPressure { note, pressure } => {
+        tutti_midi1::channel_voice::Message::PolyphonicKeyPressure { note, pressure } => {
             (0xA, u32::from(note.get()), u7(pressure))
         }
-        tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
+        tutti_midi1::channel_voice::Message::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), u7(value))
         }
-        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
-        tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
-        tutti_midi1::channel_voice::ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
+        tutti_midi1::channel_voice::Message::ProgramChange(p) => (0xC, u7(p), 0),
+        tutti_midi1::channel_voice::Message::ChannelPressure(p) => (0xD, u7(p), 0),
+        tutti_midi1::channel_voice::Message::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
     };
     address(0x2, a, opcode) | (d1 << 8) | d2
 }
@@ -441,20 +443,20 @@ fn stream(s: Stream) -> [u32; 4] {
             0,
             0,
         ],
-        Stream::DeviceIdentity(d) => [
+        Stream::IdentityReply(d) => [
             stream_head(done, 0x02),
             {
-                let [a, b, c] = d.manufacturer.sysex_bytes();
+                let [a, b, c] = d.manufacturer.to_bytes();
                 (u7(a) << 16) | (u7(b) << 8) | u7(c)
             },
-            (u7(d.family[0]) << 24)
-                | (u7(d.family[1]) << 16)
-                | (u7(d.model[0]) << 8)
-                | u7(d.model[1]),
-            (u7(d.revision.get()[0]) << 24)
-                | (u7(d.revision.get()[1]) << 16)
-                | (u7(d.revision.get()[2]) << 8)
-                | u7(d.revision.get()[3]),
+            (u7(d.family_code[0]) << 24)
+                | (u7(d.family_code[1]) << 16)
+                | (u7(d.family_member_code[0]) << 8)
+                | u7(d.family_member_code[1]),
+            (u7(d.software_revision_level.get()[0]) << 24)
+                | (u7(d.software_revision_level.get()[1]) << 16)
+                | (u7(d.software_revision_level.get()[2]) << 8)
+                | u7(d.software_revision_level.get()[3]),
         ],
         Stream::EndpointName(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x03), 2, b),
         Stream::ProductInstanceId(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x04), 2, b),

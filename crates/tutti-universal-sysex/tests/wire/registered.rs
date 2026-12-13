@@ -31,8 +31,8 @@ use tutti_universal_sysex::visual_control;
 use tutti_universal_sysex::visual_control::EffectControlNumber;
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
-use tutti_midi1::U28;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::reserved::MaybeReserved;
 
@@ -472,9 +472,9 @@ mod global_parameter_tests {
     #[test]
     fn the_insert_effect_example_reads_and_writes() {
         let path = SlotPath::top()
-            .then(SlotNumber(U14::from_halves(u7(0x01), u7(0x47))))
+            .then(SlotNumber(U14::from_msb_lsb(u7(0x01), u7(0x47))))
             .unwrap()
-            .then(SlotNumber(U14::from_halves(u7(0x02), u7(0x03))))
+            .then(SlotNumber(U14::from_msb_lsb(u7(0x02), u7(0x03))))
             .unwrap();
         let message = global_parameter_control::Message::new(
             path,

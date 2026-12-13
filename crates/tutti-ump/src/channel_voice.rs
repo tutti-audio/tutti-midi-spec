@@ -2,7 +2,7 @@
 //! Appendix A): controller and velocity values at 32 and 16 bits, pitch bend, the Program Change
 //! bank, and what Reset All Controllers does. The MIDI 1.0 values (note and controller numbers,
 //! Registered and Non-Registered Parameter Numbers) are
-//! [`crate::midi1::channel_voice`]; the messages are [`crate::midi1::channel_voice::ChannelVoice`]
+//! [`crate::midi1::channel_voice`]; the messages are [`crate::midi1::channel_voice::Message`]
 //! and [`midi2::ChannelVoice`](crate::midi2::ChannelVoice).
 
 mod bank;

@@ -13,8 +13,8 @@ use crate::universal;
 use winnow::Parser;
 use winnow::token::any;
 
-use tutti_midi1::U4;
 use tutti_midi1::U7;
+use tutti_midi1::data_types::U4;
 
 use crate::bits::Bits;
 use crate::read::Res;

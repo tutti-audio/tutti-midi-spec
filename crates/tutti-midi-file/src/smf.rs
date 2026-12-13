@@ -5,7 +5,7 @@
 //! [`Smf`]. [`Sequence::events`] converts ticks to [`Beat`](tutti_units::Beat)s.
 //!
 //! A channel message is a MIDI 1.0
-//! [`ChannelVoice`](tutti_midi1::channel_voice::ChannelVoice) message with no
+//! [`ChannelVoice`](tutti_midi1::channel_voice::Message) message with no
 //! Group, and its values are 7-bit. A MIDI 1.0 Note On with velocity 0 stays as
 //! it is; it is a Note Off by the MIDI 1.0 rule, which [`Track::notes`] applies.
 //! MIDI 2.0 data lives in a [`Clip`](crate::clip::Clip), which is a different

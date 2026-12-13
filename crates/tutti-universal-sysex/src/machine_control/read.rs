@@ -22,8 +22,8 @@ use winnow::Parser;
 use winnow::error::{ContextError, ErrMode};
 use winnow::token::{any, take};
 
-use tutti_midi1::U4;
 use tutti_midi1::U7;
+use tutti_midi1::data_types::U4;
 
 use super::command::{
     Arithmetic, Command, Event, Group, Locate, MaskedWrite, Move, Procedure, ReservedCommand,

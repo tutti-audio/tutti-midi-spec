@@ -144,8 +144,8 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         panic!("not ProgramList");
     };
     let u7 = |n| tutti_midi1::U7::new(n).unwrap();
-    let cc = |n, value| tutti_midi1::channel_voice::ChannelVoice::ControlChange {
-        controller: tutti_midi1::controller::ControllerNumber::new(n).unwrap(),
+    let cc = |n, value| tutti_midi1::channel_voice::Message::ControlChange {
+        controller: tutti_midi1::control_change::ControllerNumber::new(n).unwrap(),
         value: u7(value),
     };
     assert_eq!(
@@ -153,7 +153,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         [
             cc(0, 121),
             cc(32, 2),
-            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(u7(49))
+            tutti_midi1::channel_voice::Message::ProgramChange(u7(49))
         ]
     );
 }

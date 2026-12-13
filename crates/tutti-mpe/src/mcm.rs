@@ -1,6 +1,6 @@
 //! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
 
-use tutti_midi1::controller::{RegisteredData, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::{MidiChannel, U7};
 
 use crate::MemberCount;
@@ -11,7 +11,7 @@ use crate::zone::{Layout, Side};
 ///
 /// It is sent as Registered Parameter Number 0/6, whose data MSB is the zone's number of Member
 /// Channels. Convert with `TryFrom` and `From` to and from the triple
-/// `(MidiChannel, Rpn, RegisteredData)`: the channel it is sent on, the parameter and its data. Collect the triple from the Control Change
+/// `(MidiChannel, Rpn, DataEntry)`: the channel it is sent on, the parameter and its data. Collect the triple from the Control Change
 /// messages 101, 100 and 6 of a MIDI 1.0 stream, or from a UMP Registered Controller message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mcm {
@@ -36,7 +36,7 @@ pub enum Error {
     TooManyMembers(U7),
 }
 
-impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
+impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Mcm {
     type Error = Error;
 
     /// Decodes an MCM into the zone it addresses and what it asks. A count of `0` is the spec's
@@ -46,16 +46,16 @@ impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi1::controller::{RegisteredData, Rpn};
+    /// use tutti_midi1::parameter_number::{DataEntry, Rpn};
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_mpe::Mcm;
     /// use tutti_mpe::zone::Side;
     ///
     /// // Count 0 on channel 16 deactivates the Upper Zone.
-    /// let data = RegisteredData::new(U7::MIN, U7::MIN);
+    /// let data = DataEntry::new(U7::MIN, U7::MIN);
     /// let channel = MidiChannel::new(15).unwrap();
     /// assert_eq!(
-    ///     Mcm::try_from((channel, Rpn::MPE_CONFIGURATION, data)),
+    ///     Mcm::try_from((channel, Rpn::MPE_CONFIGURATION_MESSAGE, data)),
     ///     Ok(Mcm::Deactivate(Side::Upper))
     /// );
     /// ```
@@ -63,10 +63,8 @@ impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
     /// # Errors
     ///
     /// [`Error`] names why the triple is no MCM.
-    fn try_from(
-        (channel, parameter, data): (MidiChannel, Rpn, RegisteredData),
-    ) -> Result<Self, Error> {
-        if parameter != Rpn::MPE_CONFIGURATION {
+    fn try_from((channel, parameter, data): (MidiChannel, Rpn, DataEntry)) -> Result<Self, Error> {
+        if parameter != Rpn::MPE_CONFIGURATION_MESSAGE {
             return Err(Error::NotConfiguration(parameter));
         }
         let side = [Side::Lower, Side::Upper]
@@ -83,9 +81,9 @@ impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
     }
 }
 
-impl From<Mcm> for (MidiChannel, Rpn, RegisteredData) {
+impl From<Mcm> for (MidiChannel, Rpn, DataEntry) {
     /// The message as the channel it goes on (the addressed zone's Manager Channel, which is how a
-    /// receiver knows the zone), [`Rpn::MPE_CONFIGURATION`] and the member count in the data MSB, `0`
+    /// receiver knows the zone), [`Rpn::MPE_CONFIGURATION_MESSAGE`] and the member count in the data MSB, `0`
     /// for [`Mcm::Deactivate`], so it round-trips with [`Mcm::try_from`].
     fn from(mcm: Mcm) -> Self {
         let count = match mcm {
@@ -94,8 +92,8 @@ impl From<Mcm> for (MidiChannel, Rpn, RegisteredData) {
         };
         (
             mcm.side().manager_channel(),
-            Rpn::MPE_CONFIGURATION,
-            RegisteredData::new(count, U7::MIN),
+            Rpn::MPE_CONFIGURATION_MESSAGE,
+            DataEntry::new(count, U7::MIN),
         )
     }
 }

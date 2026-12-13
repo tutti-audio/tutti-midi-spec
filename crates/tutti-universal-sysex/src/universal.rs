@@ -9,7 +9,7 @@
 //! # What is read
 //!
 //! - Identity Request and Identity Reply (the Device Inquiry, M1 p.40; the
-//!   reply is a [`DeviceIdentity`](tutti_midi1::identity::DeviceIdentity)).
+//!   reply is a [`IdentityReply`](tutti_midi1::device_inquiry::IdentityReply)).
 //! - General MIDI System On and Off (M1 p.52, `09 01` and `09 02`) and GM2 System On
 //!   (GM2 section 4.9.1, `09 03`): [`gm::Mode`].
 //! - MIDI Show Control (MSC 1.1.1, Real Time `02`): every command format and command of

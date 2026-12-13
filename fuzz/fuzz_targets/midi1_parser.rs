@@ -4,7 +4,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use tutti_midi1::Message;
-use tutti_midi1::wire::{Parser, parse_exact};
+use tutti_midi1::data_format::{Parser, parse_exact};
 
 fuzz_target!(|bytes: &[u8]| {
     let mut parser = Parser::new();

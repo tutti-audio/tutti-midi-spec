@@ -26,7 +26,7 @@
 //! # What decodes a message
 //!
 //! The combinators frame the file; a channel message is `tutti-ump`'s: its
-//! data-byte count is `tutti_midi1::channel_voice::ChannelVoice::data_len` and the status and data bytes become
+//! data-byte count is `tutti_midi1::channel_voice::Message::data_len` and the status and data bytes become
 //! a message through `parse_exact`, the one-message decode. Track
 //! bytes are never fed to `tutti_ump::byte_stream::Parser::feed` as a stream: in a file the delta
 //! bytes would read as running-status data and `FF` (meta) as a real-time
@@ -56,7 +56,7 @@ use tutti_midi1::Message;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 
-use tutti_midi1::wire::parse_exact;
+use tutti_midi1::data_format::parse_exact;
 
 use super::{
     Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source,
@@ -183,10 +183,10 @@ fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), ReadError> {
 
 // ---- events ----------------------------------------------------------------
 
-/// The data bytes of a channel status (how many is `tutti_midi1::channel_voice::ChannelVoice::data_len`'s) as a
+/// The data bytes of a channel status (how many is `tutti_midi1::channel_voice::Message::data_len`'s) as a
 /// channel message. `parse_exact` owns the status bit layout.
 fn channel<'a>(status: u8) -> impl Parser<&'a [u8], Event, ContextError<ParseError>> {
-    let count = tutti_midi1::channel_voice::ChannelVoice::data_len(status).map_or(0, usize::from);
+    let count = tutti_midi1::channel_voice::Message::data_len(status).map_or(0, usize::from);
     take(count)
         .verify_map(move |data: &[u8]| {
             let bytes = match *data {

@@ -6,7 +6,7 @@ use core::num::NonZeroU8;
 use core::time::Duration;
 
 use tutti_midi1::U7;
-use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::Form;
 use tutti_ump::Instant;
@@ -67,13 +67,13 @@ fn block(first: u8, span: u8, name: &str) -> function_block::Builder {
     .name(BlockName::new(name).unwrap())
 }
 
-fn identity() -> DeviceIdentity {
+fn identity() -> IdentityReply {
     let u = |n| U7::new(n).unwrap();
-    DeviceIdentity {
+    IdentityReply {
         manufacturer: ManufacturerId::new([0x00, 0x21, 0x09]).unwrap(),
-        family: [u(1), u(2)],
-        model: [u(3), u(4)],
-        revision: SoftwareRevision::from([u(5), u(6), u(7), u(8)]),
+        family_code: [u(1), u(2)],
+        family_member_code: [u(3), u(4)],
+        software_revision_level: SoftwareRevisionLevel::from([u(5), u(6), u(7), u(8)]),
     }
 }
 

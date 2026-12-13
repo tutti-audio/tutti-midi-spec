@@ -5,7 +5,7 @@ use tutti_ump::flex;
 use tutti_ump::sysex7;
 
 use tutti_midi_ci::is_property_exchange;
-use tutti_midi1::wire::frame;
+use tutti_midi1::data_format::system_exclusive;
 use tutti_ump::flex::{
     BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
     SharpsFlats,
@@ -404,7 +404,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             if is_property_exchange(payload) {
                 return Err(DropReason::PropertyExchange);
             }
-            let whole: Vec<u8> = frame(&body).collect();
+            let whole: Vec<u8> = system_exclusive(&body).collect();
             let message =
                 sysex7::Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())

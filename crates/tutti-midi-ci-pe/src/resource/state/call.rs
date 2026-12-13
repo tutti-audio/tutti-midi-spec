@@ -2,7 +2,7 @@ use super::{Entry, SavedState, StateDeviceError, StateSize};
 use std::num::NonZeroU32;
 use tutti_ump::Instant;
 
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::chunk::FlowControl;
 use crate::encoding::BodyLimit;
@@ -129,7 +129,7 @@ impl ResourceInitiator {
     pub fn restore_state(
         &mut self,
         saved: &SavedState,
-        peer: &DeviceIdentity,
+        peer: &IdentityReply,
         now: Instant,
         out: &mut impl Extend<crate::ResourceAction>,
     ) -> Result<CallId, RestoreError> {

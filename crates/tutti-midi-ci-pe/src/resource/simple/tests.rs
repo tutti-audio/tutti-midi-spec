@@ -4,22 +4,22 @@ use crate::header;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::MidiChannel;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
-// M2-108 §2.2: ChannelMode is 1 to 4: Omni On Poly, Omni On Mono, Omni Off Poly,
+// M2-108 §2.2: channel_mode::Mode is 1 to 4: Omni On Poly, Omni On Mono, Omni Off Poly,
 // Omni Off Mono.
 #[test]
 fn channel_mode_is_the_number_of_the_mode() {
     for (n, mode) in [
-        (1, ChannelMode::OmniOnPoly),
-        (2, ChannelMode::OmniOnMono),
-        (3, ChannelMode::OmniOffPoly),
-        (4, ChannelMode::OmniOffMono),
+        (1, channel_mode::Mode::OmniOnPoly),
+        (2, channel_mode::Mode::OmniOnMono),
+        (3, channel_mode::Mode::OmniOffPoly),
+        (4, channel_mode::Mode::OmniOffMono),
     ] {
         let data::Property::ChannelMode(got) =
             round_trips(StandardResource::ChannelMode, &n.to_string())
         else {
-            panic!("not ChannelMode");
+            panic!("not channel_mode::Mode");
         };
         assert_eq!(got, mode);
     }

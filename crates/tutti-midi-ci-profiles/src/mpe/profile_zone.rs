@@ -4,7 +4,7 @@
 use tutti_midi_ci::ProfileId;
 use tutti_mpe::zone::Span;
 
-use tutti_midi1::channel_mode::PitchBendSensitivity;
+use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::BendValue;
 use tutti_units::Semitones;
@@ -126,7 +126,7 @@ impl Zone {
     /// and no lower than `-range` (M2-120 Appendix C.3).
     #[must_use]
     pub fn bend_semitones(&self, value: BendValue) -> Semitones {
-        let range = self.range.semitones().get();
+        let range = self.range.range().get();
         let offset = f64::from(value.get()) - f64::from(BendValue::CENTER.get());
         Semitones::new((range * offset / f64::from(i32::MAX)).max(-range))
     }
@@ -136,7 +136,7 @@ impl Zone {
     /// (M2-120 Appendix C.1). A range of zero bends nowhere, so it is the centre.
     #[must_use]
     pub fn bend_value(&self, bend: Semitones) -> BendValue {
-        let range = self.range.semitones().get();
+        let range = self.range.range().get();
         if range <= 0.0 {
             return BendValue::CENTER;
         }

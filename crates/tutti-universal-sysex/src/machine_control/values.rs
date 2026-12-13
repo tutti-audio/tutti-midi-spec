@@ -3,7 +3,7 @@
 
 use crate::mtc;
 use tutti_midi_derive::WireEnum;
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::{U7, U14};
 
 use super::{Bytes, BytesError};
@@ -483,7 +483,7 @@ impl Speed {
 
     pub(super) fn from_wire([sh, sm, sl]: [U7; 3]) -> Self {
         let sh = Bits::new(sh);
-        let low = U14::from_halves(sm, sl);
+        let low = U14::from_msb_lsb(sm, sl);
         Self::new(
             direction_of(sh),
             Shift::masked(sh.field(3, 3)),

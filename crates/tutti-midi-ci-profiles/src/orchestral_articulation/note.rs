@@ -18,8 +18,8 @@
 //! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
 
 use tutti_midi_derive::WireEnum;
-use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::data_types::U4;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, OtherAttribute};

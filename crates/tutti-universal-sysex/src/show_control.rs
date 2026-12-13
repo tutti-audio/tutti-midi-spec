@@ -531,7 +531,7 @@ impl StatusCode {
     /// The status of the data bytes `s1 s2`: `(s1 * 4) + (s2 * 512)`.
     #[must_use]
     pub const fn from_bytes(s1: U7, s2: U7) -> Self {
-        Self(U14::from_halves(s2, s1).get() * 4)
+        Self(U14::from_msb_lsb(s2, s1).get() * 4)
     }
 
     /// The data bytes `s1 s2`: `(status / 4) & 7F` and `(status / 512) & 7F`.

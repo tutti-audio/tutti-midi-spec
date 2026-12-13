@@ -77,7 +77,7 @@ use super::handshake::Handshake;
 use super::link::Link;
 use crate::InquiryError;
 
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 
 use {

@@ -13,12 +13,12 @@ use tutti_universal_sysex::universal;
 use tutti_universal_sysex::universal::{MalformedError, NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
 
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::{QuarterFrame, QuarterFramePiece};
-use tutti_midi1::{MidiChannel, U4, U7};
+use tutti_midi1::system::{MessageType, QuarterFrame};
+use tutti_midi1::{MidiChannel, U7, data_types::U4};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
@@ -73,11 +73,11 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
     assert_eq!(
         one.message,
         Universal::NonRealTime(NonRealTime::GeneralInformation(
-            general_information::Message::IdentityReply(DeviceIdentity {
+            general_information::Message::IdentityReply(IdentityReply {
                 manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),
-                family: u7s([1, 2]),
-                model: u7s([3, 4]),
-                revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
+                family_code: u7s([1, 2]),
+                family_member_code: u7s([3, 4]),
+                software_revision_level: SoftwareRevisionLevel::from(u7s([5, 6, 7, 8])),
             })
         ))
     );
@@ -95,7 +95,7 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
         id.manufacturer,
         ManufacturerId::new([0, 0x21, 0x09]).unwrap()
     );
-    assert_eq!(id.revision.get(), u7s([5, 6, 7, 8]));
+    assert_eq!(id.software_revision_level.get(), u7s([5, 6, 7, 8]));
 }
 
 /// M1 p.52: `09 01` is General MIDI On and `09 02` Off.
@@ -443,7 +443,7 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
         .zip(0u8..)
         .fold(QuarterFrameCycle::ZERO, |cycle, (&nibble, piece)| {
             cycle.with(QuarterFrame::new(
-                QuarterFramePiece::new(piece).unwrap(),
+                MessageType::new(piece).unwrap(),
                 U4::new(nibble).unwrap(),
             ))
         })
@@ -474,7 +474,7 @@ fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
     );
     // Each frame carries its own piece number and that piece's nibble.
     for (piece, frame) in at.quarter_frames().frames().into_iter().enumerate() {
-        assert_eq!(usize::from(frame.piece().get()), piece);
+        assert_eq!(usize::from(frame.message_type().get()), piece);
         assert_eq!(frame.nibble().get(), nibbles(at)[piece]);
     }
     assert_eq!(mtc::TimeCode::from_cycle(at.quarter_frames()), Some(at));
@@ -712,7 +712,7 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
             group: MidiGroup::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        tutti_midi1::channel_voice::ChannelVoice::note_on(
+        tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(60).unwrap(),
             U7::new(64).unwrap(),
         ),
@@ -722,7 +722,7 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
             group: MidiGroup::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        tutti_midi1::channel_voice::ChannelVoice::note_on(
+        tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(60).unwrap(),
             U7::new(64).unwrap(),
         ),
@@ -2740,11 +2740,11 @@ mod write {
             reads_back(
                 Recipient::Device(DeviceId::new(9).unwrap()),
                 Universal::NonRealTime(NonRealTime::GeneralInformation(
-                    general_information::Message::IdentityReply(DeviceIdentity {
+                    general_information::Message::IdentityReply(IdentityReply {
                         manufacturer,
-                        family: u7s([1, 2]),
-                        model: u7s([3, 4]),
-                        revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
+                        family_code: u7s([1, 2]),
+                        family_member_code: u7s([3, 4]),
+                        software_revision_level: SoftwareRevisionLevel::from(u7s([5, 6, 7, 8])),
                     }),
                 )),
             );
@@ -2999,7 +2999,7 @@ mod properties {
         ) {
             let frame = |piece: u8| {
                 QuarterFrame::new(
-                    QuarterFramePiece::new(piece).unwrap(),
+                    MessageType::new(piece).unwrap(),
                     U4::new(nibbles[usize::from(piece)]).unwrap(),
                 )
             };

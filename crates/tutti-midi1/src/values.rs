@@ -1,14 +1,16 @@
-//! The wire-width integers MIDI 1.0 carries: a 4-bit nibble, a 7-bit data byte, the 14-bit value of two data
-//! bytes, the 21-bit value of three and the 28-bit value of four, each a value of a stated range, so a field cannot hold
-//! one the wire cannot carry.
+//! The wire-width integers MIDI 1.0 carries (MIDI 1.0 Detailed Specification, Data Bytes): a 4-bit
+//! nibble, a 7-bit data byte, the 14-bit value of two data bytes, the 21-bit value of three and the
+//! 28-bit value of four, each a value of a stated range, so a field cannot hold one the wire
+//! cannot carry.
 //!
 //! The public constructor refuses a value out of range, and no constructor stores one.
 
 use tutti_units::Unit;
 
-use crate::Septets;
+use crate::data_types::DataBytes;
 
-/// A 4-bit unsigned integer, from 0 to 15.
+/// A 4-bit unsigned integer, from 0 to 15: the nibble of MIDI Time Code (RP-004/008, "a nibble
+/// (four bits)").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
@@ -29,7 +31,8 @@ impl U4 {
     }
 }
 
-/// A 7-bit unsigned integer, from 0 to 127: the size of one MIDI data byte.
+/// A 7-bit unsigned integer, from 0 to 127: the size of one MIDI data byte (MIDI 1.0 Detailed
+/// Specification, Data Bytes: the Most Significant Bit is always 0).
 ///
 /// Velocities, pressures, program numbers and controller values are `U7`s. A byte with the top
 /// bit set is a status byte, not data, so [`U7::new`] returns `None` for 128 and up.
@@ -48,7 +51,8 @@ impl U4 {
 #[unit(range(bits = 7))]
 pub struct U7(u8);
 
-/// A 14-bit unsigned integer, from 0 to 16383, carried in two data bytes: a pitch bend or a song position.
+/// A 14-bit unsigned integer, from 0 to 16383, carried in two data bytes, the LSB then the MSB: a
+/// Pitch Bend Change or a Song Position Pointer (MIDI 1.0 Detailed Specification, Table II, Table V).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
@@ -65,7 +69,7 @@ impl U28 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 4] {
-        Septets::to_le_bytes_masked(self.0 as u64)
+        DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 28 bits.
@@ -84,7 +88,7 @@ impl U28 {
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 4]) -> Option<Self> {
-        match Septets::from_le_byte_array(bytes) {
+        match DataBytes::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u32),
             None => None,
         }
@@ -107,7 +111,7 @@ impl U14 {
     /// inverse of [`msb`](Self::msb) and [`lsb`](Self::lsb).
     #[inline]
     #[must_use]
-    pub const fn from_halves(msb: U7, lsb: U7) -> Self {
+    pub const fn from_msb_lsb(msb: U7, lsb: U7) -> Self {
         Self((msb.get() as u16) << 7 | lsb.get() as u16)
     }
 
@@ -131,7 +135,7 @@ impl U14 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 2] {
-        Septets::to_le_bytes_masked(self.0 as u64)
+        DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 14 bits.
@@ -150,7 +154,7 @@ impl U14 {
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 2]) -> Option<Self> {
-        match Septets::from_le_byte_array(bytes) {
+        match DataBytes::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u16),
             None => None,
         }
@@ -163,7 +167,7 @@ impl U21 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 3] {
-        Septets::to_le_bytes_masked(self.0 as u64)
+        DataBytes::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The three 7-bit data bytes, most significant first (the order of MIDI
@@ -181,7 +185,7 @@ impl U21 {
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 3]) -> Option<Self> {
-        match Septets::from_le_byte_array(bytes) {
+        match DataBytes::from_le_byte_array(bytes) {
             Some(septets) => Self::new(septets.get() as u32),
             None => None,
         }

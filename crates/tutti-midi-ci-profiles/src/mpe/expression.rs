@@ -3,7 +3,7 @@
 
 use crate::ControllerSupport;
 use tutti_midi1::U7;
-use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
+use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 
@@ -93,7 +93,7 @@ impl Expression {
         match self {
             Self::Pressure => midi2::ChannelVoice::ChannelPressure(value),
             Self::ThirdDimension => midi2::ChannelVoice::ControlChange {
-                controller: ControllerNumber::BRIGHTNESS,
+                controller: ControllerNumber::SOUND_CONTROLLER_5,
                 value,
             },
         }
@@ -123,7 +123,7 @@ impl Expression {
         match voice {
             midi2::ChannelVoice::ChannelPressure(value) => Some((Self::Pressure, value)),
             midi2::ChannelVoice::ControlChange {
-                controller: ControllerNumber::BRIGHTNESS,
+                controller: ControllerNumber::SOUND_CONTROLLER_5,
                 value,
             } => Some((Self::ThirdDimension, value)),
             midi2::ChannelVoice::Registered { controller, value } => {

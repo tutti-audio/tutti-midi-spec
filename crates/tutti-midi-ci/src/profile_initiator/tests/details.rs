@@ -6,7 +6,7 @@ use crate::profile_configuration;
 use crate::profile_initiator::Event;
 use crate::profile_initiator::Reply;
 use crate::profile_initiator::Request;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 
 #[test]
 fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {

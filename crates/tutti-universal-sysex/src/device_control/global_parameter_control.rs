@@ -19,8 +19,8 @@
 //! turns it into [`Message`] of [`device_control::Message::GlobalParameterControl`](crate::device_control::Message::GlobalParameterControl).
 
 use crate::universal;
-use tutti_midi1::U28;
-use tutti_midi1::{Septets, U7, U14};
+use tutti_midi1::data_types::U28;
+use tutti_midi1::{U7, U14, data_types::DataBytes};
 use tutti_units::Unit;
 
 use crate::cursor::run;
@@ -90,7 +90,7 @@ impl SlotPath {
     #[must_use]
     pub fn gm2_reverb() -> Self {
         Self::top()
-            .then(SlotNumber(U14::from_halves(U7::masked(1), U7::masked(1))))
+            .then(SlotNumber(U14::from_msb_lsb(U7::masked(1), U7::masked(1))))
             .unwrap_or_else(Self::top)
     }
 
@@ -98,7 +98,7 @@ impl SlotPath {
     #[must_use]
     pub fn gm2_chorus() -> Self {
         Self::top()
-            .then(SlotNumber(U14::from_halves(U7::masked(1), U7::masked(2))))
+            .then(SlotNumber(U14::from_msb_lsb(U7::masked(1), U7::masked(2))))
             .unwrap_or_else(Self::top)
     }
 }
@@ -171,10 +171,10 @@ impl Message {
     /// [`Error`] when the id or value is wider than its width, or the message is
     /// full.
     pub fn parameter(mut self, parameter: Parameter) -> Result<Self, Error> {
-        if Septets::new(u64::from(parameter.id.get()), self.parameter_id_width.get()).is_none() {
+        if DataBytes::new(u64::from(parameter.id.get()), self.parameter_id_width.get()).is_none() {
             return Err(Error::IdTooWide);
         }
-        if Septets::new(u64::from(parameter.value.get()), self.value_width.get()).is_none() {
+        if DataBytes::new(u64::from(parameter.value.get()), self.value_width.get()).is_none() {
             return Err(Error::ValueTooWide);
         }
         let used = ADDRESS
@@ -221,8 +221,8 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<Message> {
                 *byte = c.u7()?;
             }
             let parameter = Parameter {
-                id: U28::new(u32::try_from(Septets::from_le_bytes(id)?.get()).ok()?)?,
-                value: U28::new(u32::try_from(Septets::from_le_bytes(value)?.get()).ok()?)?,
+                id: U28::new(u32::try_from(DataBytes::from_le_bytes(id)?.get()).ok()?)?,
+                value: U28::new(u32::try_from(DataBytes::from_le_bytes(value)?.get()).ok()?)?,
             };
             message = message.parameter(parameter).ok()?;
         }
@@ -253,13 +253,13 @@ impl universal::Payload {
         }
         for parameter in message.parameters() {
             // `parameter` checked that both fit their widths.
-            let id = Septets::new(
+            let id = DataBytes::new(
                 u64::from(parameter.id.get()),
                 message.parameter_id_width.get(),
             );
             self.put_u7s(id.into_iter().flat_map(|id| id.to_le_bytes().rev()));
-            let value = Septets::new(u64::from(parameter.value.get()), message.value_width.get());
-            self.put_u7s(value.into_iter().flat_map(Septets::to_le_bytes));
+            let value = DataBytes::new(u64::from(parameter.value.get()), message.value_width.get());
+            self.put_u7s(value.into_iter().flat_map(DataBytes::to_le_bytes));
         }
     }
 }

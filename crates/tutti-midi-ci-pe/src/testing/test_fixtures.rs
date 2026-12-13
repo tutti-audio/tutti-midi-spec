@@ -5,7 +5,7 @@ use crate::fields::BankProgram;
 use crate::resource::channels;
 use crate::resource::device_info;
 use crate::resource::programs::ProgramEntry;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
 pub(crate) fn json(text: &str) -> header::Json {
     header::Json::try_from(text.as_bytes()).unwrap()
@@ -145,7 +145,10 @@ pub(crate) fn store() -> ResourceStore {
             .unwrap(),
     );
     store
-        .put(None, data::Property::ChannelMode(ChannelMode::OmniOffPoly))
+        .put(
+            None,
+            data::Property::ChannelMode(channel_mode::Mode::OmniOffPoly),
+        )
         .unwrap();
     store.declare(
         custom_entry(

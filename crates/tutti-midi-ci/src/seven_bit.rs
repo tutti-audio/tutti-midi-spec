@@ -1,7 +1,7 @@
 //! 7-bit data behind a length field: the data of the Profile Details and Profile
 //! Specific Data messages.
 
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 
 use tutti_ump::sysex7::first_non_seven_bit;

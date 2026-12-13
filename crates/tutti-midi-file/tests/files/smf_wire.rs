@@ -30,7 +30,7 @@ fn ticks(bytes: &[u8]) -> Vec<u64> {
     unspecified(&file, 0).iter().map(|(t, _)| t.get()).collect()
 }
 
-fn voices(bytes: &[u8]) -> Vec<tutti_midi1::channel_voice::ChannelVoice> {
+fn voices(bytes: &[u8]) -> Vec<tutti_midi1::channel_voice::Message> {
     let file = read_bytes(bytes).expect("reads");
     unspecified(&file, 0)
         .iter()
@@ -131,7 +131,7 @@ fn running_status_repeats_the_last_channel_status() {
     let notes: Vec<_> = voices(&bytes)
         .into_iter()
         .filter_map(|v| match v {
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } => {
+            tutti_midi1::channel_voice::Message::NoteOn { note, velocity } => {
                 Some((note.get(), velocity.get()))
             }
             _ => None,

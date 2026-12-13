@@ -3,7 +3,7 @@
 //!
 //! [`Stream`] is one message. The values inside the messages are here too:
 //! [`DiscoveryFilter`] and [`BlockFilter`] say what a discovery asks for,
-//! [`EndpointInfo`], [`DeviceIdentity`](crate::midi1::identity::DeviceIdentity) and
+//! [`EndpointInfo`], [`IdentityReply`](crate::midi1::device_inquiry::IdentityReply) and
 //! [`function_block::Info`](crate::function_block::Info) are what answers it, and
 //! [`Configuration`] sets the protocol. To act on these messages, see
 //! [`discovery`](crate::discovery).

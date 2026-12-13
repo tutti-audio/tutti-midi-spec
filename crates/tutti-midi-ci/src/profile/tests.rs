@@ -10,7 +10,7 @@ use crate::profile::Target;
 use crate::{management, profile_configuration};
 use proptest::prelude::*;
 use tutti_midi_testing::payload;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::function_block::CiVersion;

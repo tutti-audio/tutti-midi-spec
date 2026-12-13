@@ -25,7 +25,7 @@
 use tutti_ump::sysex7;
 use tutti_units::Unit;
 
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::function_block::CiVersion;
@@ -208,7 +208,7 @@ impl ProfileId {
                 p.level.get(),
             ],
             Self::Manufacturer(p) => {
-                let [a, b, c] = p.manufacturer.sysex_bytes().map(U7::get);
+                let [a, b, c] = p.manufacturer.to_bytes().map(U7::get);
                 [a, b, c, p.info[0].get(), p.info[1].get()]
             }
         }

@@ -4,7 +4,7 @@
 //! against the writer.
 
 use core::str::FromStr;
-use tutti_midi1::system::{Common, RealTime, System};
+use tutti_midi1::system::{self, Common, RealTime};
 use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
@@ -198,7 +198,10 @@ fn text_must_be_utf8_without_a_bom() {
 fn real_time_and_jr_clock_do_not_interrupt() {
     let mut a = assembler(1);
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
-    let clock = Ump::from(Message::System(G0, System::RealTime(RealTime::TimingClock)));
+    let clock = Ump::from(Message::System(
+        G0,
+        system::Message::RealTime(RealTime::TimingClock),
+    ));
     let jr = Ump::from(Message::Utility(Utility::Jr(Jr::Clock(Timestamp::new(7)))));
     let end = packet(G0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, clock, jr, end]), ["abcdefghijklmn"]);
@@ -213,7 +216,10 @@ fn real_time_and_jr_clock_do_not_interrupt() {
 fn another_message_of_the_group_drops_the_open_one() {
     for (other, counted) in [
         (
-            Ump::from(Message::System(G0, System::Common(Common::TuneRequest))),
+            Ump::from(Message::System(
+                G0,
+                system::Message::Common(Common::TuneRequest),
+            )),
             1,
         ),
         (
@@ -244,7 +250,10 @@ fn another_message_of_the_group_drops_the_open_one() {
     let mut a = assembler(1);
     let g1 = MidiGroup::new(1).unwrap();
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
-    let other = Ump::from(Message::System(g1, System::Common(Common::TuneRequest)));
+    let other = Ump::from(Message::System(
+        g1,
+        system::Message::Common(Common::TuneRequest),
+    ));
     let end = packet(G0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, other, end]), ["abcdefghijklmn"]);
 }

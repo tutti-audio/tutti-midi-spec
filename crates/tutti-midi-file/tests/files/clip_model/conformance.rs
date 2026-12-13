@@ -342,8 +342,8 @@ fn is_note(packet: &Ump) -> bool {
         packet.decode(),
         Ok(Message::Midi1ChannelVoice(
             _,
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. }
-                | tutti_midi1::channel_voice::ChannelVoice::NoteOff { .. }
+            tutti_midi1::channel_voice::Message::NoteOn { .. }
+                | tutti_midi1::channel_voice::Message::NoteOff { .. }
         ) | Message::Midi2ChannelVoice(
             _,
             midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. }
@@ -391,7 +391,7 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
 /// Spec: m2-104/7.5.2#2, m2-104/7.5.2#3
 #[test]
 fn a_flex_message_is_not_interrupted_in_a_clip() {
-    use tutti_midi1::system::{Common, RealTime, System};
+    use tutti_midi1::system::{self, Common, RealTime};
     use tutti_ump::flex::{MetadataStatus, Status};
     let (arranger, composer) = (
         Status::Metadata(MetadataStatus::Arranger),
@@ -447,25 +447,28 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     assert_eq!(interrupted(between_continue_and_end), Some(Tick::new(25)));
     // Every System Real Time message is allowed, of any Group.
     for system in [
-        System::RealTime(RealTime::TimingClock),
-        System::RealTime(RealTime::Start),
-        System::RealTime(RealTime::Continue),
-        System::RealTime(RealTime::Stop),
-        System::RealTime(RealTime::ActiveSensing),
-        System::RealTime(RealTime::Reset),
+        system::Message::RealTime(RealTime::TimingClock),
+        system::Message::RealTime(RealTime::Start),
+        system::Message::RealTime(RealTime::Continue),
+        system::Message::RealTime(RealTime::Stop),
+        system::Message::RealTime(RealTime::ActiveSensing),
+        system::Message::RealTime(RealTime::Reset),
     ] {
         assert_eq!(interrupted(with(real_time(system, 15))), None, "{system:?}");
     }
-    let mut other_group_clock = real_time(System::RealTime(RealTime::TimingClock), 15);
+    let mut other_group_clock = real_time(system::Message::RealTime(RealTime::TimingClock), 15);
     other_group_clock.1 = Message::System(
         MidiGroup::new(9).unwrap(),
-        System::RealTime(RealTime::TimingClock),
+        system::Message::RealTime(RealTime::TimingClock),
     )
     .into();
     assert_eq!(interrupted(with(other_group_clock)), None);
     // A System Common message is not real time.
     assert_eq!(
-        interrupted(with(real_time(System::Common(Common::TuneRequest), 15))),
+        interrupted(with(real_time(
+            system::Message::Common(Common::TuneRequest),
+            15
+        ))),
         Some(Tick::new(15))
     );
     // A note of another Group, and a message of another Group, are not in
@@ -476,7 +479,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             group: MidiGroup::new(4).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap(),
         },

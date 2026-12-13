@@ -13,7 +13,7 @@
 
 use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
-use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
+use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;
@@ -483,8 +483,8 @@ impl Control {
     #[must_use]
     pub const fn channel_cc(self) -> Option<ControllerNumber> {
         match self {
-            Self::Volume => Some(ControllerNumber::VOLUME),
-            Self::ReverbSend => Some(ControllerNumber::REVERB_SEND),
+            Self::Volume => Some(ControllerNumber::CHANNEL_VOLUME),
+            Self::ReverbSend => Some(ControllerNumber::EFFECTS_1_DEPTH),
             _ => None,
         }
     }

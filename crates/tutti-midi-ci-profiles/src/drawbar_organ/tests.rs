@@ -7,7 +7,7 @@ use crate::drawbar_organ::Value;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
-use tutti_midi1::controller::Rpn;
+use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::channel_voice::ControlValue;
@@ -360,8 +360,8 @@ fn volume_and_expression_gains_add_in_db() {
 #[test]
 fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
     use crate::{ModeEffect, ModeMessage, ModeResponse};
-    use tutti_midi1::channel_mode::ChannelMode;
-    assert_eq!(Level::MODE, ChannelMode::OmniOffPoly);
+    use tutti_midi1::channel_mode;
+    assert_eq!(Level::MODE, channel_mode::Mode::OmniOffPoly);
     assert_eq!(Level::MODE.number(), 3);
     let expected = [
         (ModeMessage::AllSoundOff, ModeEffect::MuteNotes),
@@ -375,7 +375,7 @@ fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says(
         (ModeMessage::MonoModeOn, ModeEffect::TurnOffNotes),
         (
             ModeMessage::PolyModeOn,
-            ModeEffect::TurnOffNotesAndSetMode(ChannelMode::OmniOffPoly),
+            ModeEffect::TurnOffNotesAndSetMode(channel_mode::Mode::OmniOffPoly),
         ),
     ];
     assert_eq!(expected.map(|e| e.0), ModeMessage::ALL);

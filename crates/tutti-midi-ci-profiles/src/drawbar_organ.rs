@@ -16,8 +16,8 @@ use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
-use tutti_midi1::channel_mode::ChannelMode;
-use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
+use tutti_midi1::channel_mode;
+use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 
 use super::SwitchMeaning;
@@ -90,7 +90,7 @@ impl Levels for Level {
 
 impl Level {
     /// The mode every Channel of the Profile runs in: Mode 3, Omni Off, Poly (M2-121 §5.1.4).
-    pub const MODE: ChannelMode = ChannelMode::OmniOffPoly;
+    pub const MODE: channel_mode::Mode = channel_mode::Mode::OmniOffPoly;
 
     /// Whether the organ responds to the velocity of a Note On and a Note Off, given the user's
     /// setting if there is one: it does not by default, and a user setting overrides that
@@ -105,7 +105,7 @@ impl Level {
 
     /// Hold 1 (Damper/Sustain), Control Change 64: an optional Control Change whose
     /// value is a [`TwoState`] (M2-121 §6.1.1.1).
-    pub const HOLD_1: ControllerNumber = ControllerNumber::SUSTAIN;
+    pub const HOLD_1: ControllerNumber = ControllerNumber::DAMPER_PEDAL;
 
     /// The value Hold 1 has by default: `0x00000000`, off (M2-121 §6.1.1.1).
     pub const HOLD_1_DEFAULT: ControlValue = ControlValue::MIN;

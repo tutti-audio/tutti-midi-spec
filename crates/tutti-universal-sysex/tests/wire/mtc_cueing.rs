@@ -13,7 +13,7 @@ use tutti_universal_sysex::universal;
 use tutti_universal_sysex::universal::{MalformedError, NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::{U7, U14};
 
 fn parse(bytes: &[u8]) -> universal::Read {

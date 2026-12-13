@@ -2,8 +2,8 @@
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{
-    channel_mode::PitchBendSensitivity,
-    controller::{RegisteredData, Rpn},
+    parameter_number::PitchBendSensitivity,
+    parameter_number::{DataEntry, Rpn},
 };
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
@@ -20,7 +20,7 @@ pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
 
 /// `mcm` as a MIDI 2.0 Registered Controller in the first Group, its count in the top 7 bits.
 pub(crate) fn ump_of(mcm: Mcm) -> Ump {
-    let (channel, parameter, data) = <(MidiChannel, Rpn, RegisteredData)>::from(mcm);
+    let (channel, parameter, data) = <(MidiChannel, Rpn, DataEntry)>::from(mcm);
     Message::Midi2ChannelVoice(
         Address {
             group: MidiGroup::MIN,
@@ -36,7 +36,7 @@ pub(crate) fn ump_of(mcm: Mcm) -> Ump {
 
 /// The triple a Registered Controller of ump carries: the count is the data's MSB and the bits
 /// below it are ignored (M2-104 section 7.4.7.1).
-pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, RegisteredData)> {
+pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, DataEntry)> {
     let Message::Midi2ChannelVoice(address, midi2::ChannelVoice::Registered { controller, value }) =
         ump.decode().ok()?
     else {
@@ -45,7 +45,7 @@ pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, RegisteredData)>
     Some((
         address.channel,
         controller,
-        RegisteredData::new(value.to_u7(), U7::MIN),
+        DataEntry::new(value.to_u7(), U7::MIN),
     ))
 }
 

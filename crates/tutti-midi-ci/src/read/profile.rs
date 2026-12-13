@@ -5,7 +5,7 @@ use winnow::combinator::{alt, eof};
 use winnow::token::take;
 
 use tutti_midi1::U14;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 
 use super::field::{Res, u7, u14};
 

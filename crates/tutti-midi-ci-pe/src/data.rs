@@ -1,7 +1,7 @@
 //! [`Property`]: the Property Data of a Resource, typed.
 
 use std::iter;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
 use crate::header::{self, MediaType};
 use tutti_midi1::MidiChannel;
@@ -150,8 +150,8 @@ pub enum Property {
     ModeList(EntryList<ModeEntry>),
     /// The data of the `CurrentMode` Resource.
     CurrentMode(ModeId),
-    /// The data of the `ChannelMode` Resource.
-    ChannelMode(ChannelMode),
+    /// The data of the `channel_mode::Mode` Resource.
+    ChannelMode(channel_mode::Mode),
     /// The data of the `BasicChannelRx` Resource: the Basic Channel the device receives on.
     BasicChannelRx(MidiChannel),
     /// The data of the `BasicChannelTx` Resource: the Basic Channel the device sends on.

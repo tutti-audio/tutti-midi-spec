@@ -15,8 +15,8 @@ use crate::flex::{BarAccents, SetTempo};
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use tutti_midi1::MidiChannel;
-use tutti_midi1::U4;
-use tutti_midi1::system::System;
+use tutti_midi1::data_types::U4;
+use tutti_midi1::system;
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -270,7 +270,7 @@ impl TryFrom<TimeSignature> for Metronome {
     /// Refuses a note value whose beat is not a whole number of clocks: see
     /// [`NoWholeClocksError`].
     fn try_from(signature: TimeSignature) -> Result<Self, NoWholeClocksError> {
-        let clocks = 4 * System::TIMING_CLOCKS_PER_QUARTER;
+        let clocks = 4 * system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE;
         let value = signature.note_value().get();
         if !clocks.is_multiple_of(value) {
             return Err(NoWholeClocksError(signature));

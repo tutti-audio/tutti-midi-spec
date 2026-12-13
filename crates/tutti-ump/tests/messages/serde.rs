@@ -13,7 +13,7 @@ use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::{OtherAttribute, Pitch};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;

@@ -6,11 +6,11 @@ use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
 
 use tutti_midi1::U7;
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
 
 use super::field::{Res, u7, u14};
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use super::{u7_or_default, u7_or_none, wire4};
 use crate::{
@@ -30,12 +30,13 @@ fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
         .parse_next(input)
 }
 
-fn identity(input: &mut &[u8]) -> Res<DeviceIdentity> {
-    seq!(DeviceIdentity {
+fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
+    seq!(IdentityReply {
         manufacturer: manufacturer,
-        family: (u7, u7).map(|(a, b)| [a, b]),
-        model: (u7, u7).map(|(a, b)| [a, b]),
-        revision: (u7, u7, u7, u7).map(|(a, b, c, d)| SoftwareRevision::from([a, b, c, d])),
+        family_code: (u7, u7).map(|(a, b)| [a, b]),
+        family_member_code: (u7, u7).map(|(a, b)| [a, b]),
+        software_revision_level: (u7, u7, u7, u7)
+            .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
     })
     .parse_next(input)
 }

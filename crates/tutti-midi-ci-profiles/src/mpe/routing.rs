@@ -5,7 +5,7 @@
 //! a message applies to when it arrives at a receiver.
 
 use tutti_midi1::{MidiChannel, U7};
-use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
+use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_mpe::zone::Span;
 use tutti_ump::midi2;
 
@@ -109,7 +109,7 @@ impl From<ControllerNumber> for Message {
         }
         match controller {
             ControllerNumber::BANK_SELECT | ControllerNumber::BANK_SELECT_LSB => Self::BankSelect,
-            ControllerNumber::SUSTAIN => Self::DamperPedal,
+            ControllerNumber::DAMPER_PEDAL => Self::DamperPedal,
             _ => Self::Other,
         }
     }

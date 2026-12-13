@@ -4,7 +4,8 @@
 use crate::common::{A, cc};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{
-    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
+    parameter_number::Rpn,
 };
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
@@ -165,14 +166,17 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
             vec![0xB0, 38, 0],
         ]
     };
-    for moved in [ControllerNumber::RPN_LSB, ControllerNumber::RESET_ALL] {
+    for moved in [
+        ControllerNumber::RPN_LSB,
+        ControllerNumber::RESET_ALL_CONTROLLERS,
+    ] {
         let n = ExtremeValues::DefaultTranslation;
         bytes_of(n, rpn(A, 0, 0, 0));
         bytes_of(
             n,
             Message::Midi1ChannelVoice(
                 A,
-                tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+                tutti_midi1::channel_voice::Message::ControlChange {
                     controller: moved,
                     value: U7::new(9).unwrap(),
                 },
@@ -341,7 +345,7 @@ fn the_round_trip_returns_the_controller_sequence() {
             let sent = [
                 cc(hi, hv),
                 cc(lo, lv),
-                cc(ControllerNumber::DATA_ENTRY, msb),
+                cc(ControllerNumber::DATA_ENTRY_MSB, msb),
                 cc(ControllerNumber::DATA_ENTRY_LSB, lsb),
             ];
             let mut t = byte_stream::Translator::new();
@@ -357,7 +361,7 @@ fn the_round_trip_returns_the_controller_sequence() {
             let want: Vec<Vec<u8>> = [
                 (hi, hv),
                 (lo, lv),
-                (ControllerNumber::DATA_ENTRY, msb),
+                (ControllerNumber::DATA_ENTRY_MSB, msb),
                 (ControllerNumber::DATA_ENTRY_LSB, lsb),
             ]
             .iter()

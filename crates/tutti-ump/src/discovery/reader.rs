@@ -15,7 +15,7 @@ use crate::{
     stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
     stream::Stream,
 };
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 /// The Function Block numbers, one slot each (`0..=31`).
 const BLOCKS: usize = 32;
@@ -86,7 +86,7 @@ pub enum NotComplete {
 pub struct Reader {
     text: stream::TextAssembler,
     info: Option<EndpointInfo>,
-    identity: Option<DeviceIdentity>,
+    identity: Option<IdentityReply>,
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     configuration: Option<stream::Configuration>,
@@ -134,7 +134,7 @@ impl discovery::Reader {
         };
         match stream {
             Stream::EndpointInfo(info) => self.hear_info(info),
-            Stream::DeviceIdentity(identity) => {
+            Stream::IdentityReply(identity) => {
                 set(&mut self.identity, identity);
             }
             Stream::StreamConfigurationNotification(configuration) => {
@@ -235,7 +235,7 @@ impl discovery::Reader {
 
     /// The Device Identity as read.
     #[must_use]
-    pub const fn identity(&self) -> Option<&DeviceIdentity> {
+    pub const fn identity(&self) -> Option<&IdentityReply> {
         self.identity.as_ref()
     }
 

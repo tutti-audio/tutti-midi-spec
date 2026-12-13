@@ -7,8 +7,8 @@
 
 use bitflags::bitflags;
 use tutti_midi1::U7;
-use tutti_midi1::U28;
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::data_types::U28;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::function_block;
 use tutti_units::Unit;
 
@@ -93,7 +93,7 @@ pub struct DeviceBody {
     /// The device's SysEx identity: the 3-byte manufacturer id, the family and
     /// model (each a little-endian pair of 7-bit bytes) and the 4-byte software
     /// revision, the same ones a Device Inquiry reply carries (M2-101 §5.5.1).
-    pub identity: DeviceIdentity,
+    pub identity: IdentityReply,
     /// The CI categories this device supports.
     pub categories: Categories,
     /// Maximum SysEx message size the device can receive (§5.5.3).
@@ -105,7 +105,7 @@ impl DeviceBody {
     /// receive SysEx messages of up to `max_sysex_size` bytes.
     #[must_use]
     pub fn new(
-        identity: DeviceIdentity,
+        identity: IdentityReply,
         categories: Categories,
         max_sysex_size: MaxSysexSize,
     ) -> Self {
@@ -120,11 +120,11 @@ impl DeviceBody {
         let id = &self.identity;
         out.extend(
             id.manufacturer
-                .sysex_bytes()
+                .to_bytes()
                 .iter()
-                .chain(&id.family)
-                .chain(&id.model)
-                .chain(&id.revision.get())
+                .chain(&id.family_code)
+                .chain(&id.family_member_code)
+                .chain(&id.software_revision_level.get())
                 .map(|b| b.get()),
         );
         out.extend(self.categories.bits().to_le_bytes());

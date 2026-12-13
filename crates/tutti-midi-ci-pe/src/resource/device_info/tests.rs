@@ -7,8 +7,8 @@ use crate::header::PropertyNameError;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::U7;
-use tutti_midi1::sysex::ManufacturerBytesError;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::sysex::ManufacturerIdError;
 
 // M2-105 §3.2 Table 6: DeviceInfo, with ids that are the bytes of Discovery.
 #[test]
@@ -20,9 +20,12 @@ fn device_info_reads_the_ids_of_table_6() {
         panic!("not DeviceInfo");
     };
     assert_eq!(info.identity.manufacturer, ManufacturerId::NON_COMMERCIAL);
-    assert_eq!(info.identity.family.map(U7::get), [0, 0]);
-    assert_eq!(info.identity.model.map(U7::get), [48, 0]);
-    assert_eq!(info.identity.revision.get().map(U7::get), [0, 0, 1, 0]);
+    assert_eq!(info.identity.family_code.map(U7::get), [0, 0]);
+    assert_eq!(info.identity.family_member_code.map(U7::get), [48, 0]);
+    assert_eq!(
+        info.identity.software_revision_level.get().map(U7::get),
+        [0, 0, 1, 0]
+    );
     assert_eq!(info.manufacturer.as_str(), "Educational Use");
     assert_eq!(info.version.as_str(), "1.0");
     assert_eq!(info.links.len(), 2);
@@ -163,13 +166,13 @@ fn a_device_info_fault_carries_the_manufacturer_bytes_error() {
     assert_eq!(
         fails(StandardResource::DeviceInfo, &text("[0,0,0]")).fault,
         fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
-            ManufacturerBytesError::AllZero
+            ManufacturerIdError::AllZero
         ))
     );
     assert_eq!(
         fails(StandardResource::DeviceInfo, &text("[65,1,0]")).fault,
         fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
-            ManufacturerBytesError::TrailingBytes { first: 65 }
+            ManufacturerIdError::TrailingBytes { first: 65 }
         ))
     );
 }

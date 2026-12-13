@@ -1,13 +1,13 @@
-//! The MIDI 1.0 wire against the specification's tables: the bytes of every message, the reader
+//! The MIDI 1.0 data format against the specification's tables: the bytes of every message, the reader
 //! of a byte stream with its running status, and the bytes of a System Exclusive message.
 
+use tutti_midi1::data_format::{Bytes, Parser, parse_exact};
 use tutti_midi1::sysex::Byte;
-use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
-use tutti_midi1::wire::{Bytes, Parser, parse_exact};
+use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{Message, MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_voice::{ChannelVoice, NoteNumber},
-    controller::ControllerNumber,
+    channel_voice::{self, NoteNumber},
+    control_change::ControllerNumber,
 };
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
@@ -17,7 +17,7 @@ fn parse(bytes: &[u8]) -> Vec<Message> {
 fn on(ch: u8, note: u8, vel: u8) -> Message {
     Message::ChannelVoice(
         MidiChannel::new(ch).unwrap(),
-        ChannelVoice::note_on(NoteNumber::new(note).unwrap(), U7::new(vel).unwrap()),
+        channel_voice::Message::note_on(NoteNumber::new(note).unwrap(), U7::new(vel).unwrap()),
     )
 }
 
@@ -36,7 +36,7 @@ fn data(b: u8) -> Message {
     Message::SysEx(Byte::Data(U7::new(b).unwrap()))
 }
 
-fn system(s: System) -> Message {
+fn system(s: system::Message) -> Message {
     Message::System(s)
 }
 
@@ -46,16 +46,16 @@ fn system(s: System) -> Message {
 /// encoder and the parser are both held to this one table.
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
-    let cc = |c, v| ChannelVoice::ControlChange {
+    let cc = |c, v| channel_voice::Message::ControlChange {
         controller: ControllerNumber::new(c).unwrap(),
         value: U7::new(v).unwrap(),
     };
     let note = |n| NoteNumber::new(n).unwrap();
-    let voices: [(&[u8], u8, ChannelVoice); 7] = [
+    let voices: [(&[u8], u8, channel_voice::Message); 7] = [
         (
             &[0x83, 0x3C, 0x40],
             3,
-            ChannelVoice::NoteOff {
+            channel_voice::Message::NoteOff {
                 note: note(60),
                 velocity: U7::new(0x40).unwrap(),
             },
@@ -63,7 +63,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0x92, 0x3C, 0x64],
             2,
-            ChannelVoice::NoteOn {
+            channel_voice::Message::NoteOn {
                 note: note(60),
                 velocity: U7::new(100).unwrap(),
             },
@@ -71,7 +71,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0xA4, 0x30, 0x20],
             4,
-            ChannelVoice::PolyPressure {
+            channel_voice::Message::PolyphonicKeyPressure {
                 note: note(0x30),
                 pressure: U7::new(0x20).unwrap(),
             },
@@ -80,18 +80,18 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0xC5, 0x0A],
             5,
-            ChannelVoice::ProgramChange(U7::new(10).unwrap()),
+            channel_voice::Message::ProgramChange(U7::new(10).unwrap()),
         ),
         (
             &[0xDF, 0x40],
             15,
-            ChannelVoice::ChannelPressure(U7::new(0x40).unwrap()),
+            channel_voice::Message::ChannelPressure(U7::new(0x40).unwrap()),
         ),
         // 0x2000 is the centre; the data bytes are 0x00 (low 7) and 0x40 (high 7).
         (
             &[0xE0, 0x00, 0x40],
             0,
-            ChannelVoice::PitchBend(U14::new(0x2000).unwrap()),
+            channel_voice::Message::PitchBend(U14::new(0x2000).unwrap()),
         ),
     ];
     for (wire, channel, voice) in voices {
@@ -101,29 +101,29 @@ fn the_wire_bytes_are_the_spec_tables() {
         assert_eq!(parse(wire), [message], "{wire:02X?}");
     }
 
-    let systems: [(&[u8], System); 10] = [
+    let systems: [(&[u8], system::Message); 10] = [
         (
             &[0xF1, 0x35],
-            System::Common(Common::QuarterFrame(QuarterFrame::from_data(
+            system::Message::Common(Common::QuarterFrame(QuarterFrame::from_data(
                 U7::new(0x35).unwrap(),
             ))),
         ),
         // Song position 0x0101 = 257: low 7 bits 0x01, high 7 bits 0x02.
         (
             &[0xF2, 0x01, 0x02],
-            System::Common(Common::SongPosition(U14::new(0x101).unwrap())),
+            system::Message::Common(Common::SongPositionPointer(U14::new(0x101).unwrap())),
         ),
         (
             &[0xF3, 0x03],
-            System::Common(Common::SongSelect(U7::new(3).unwrap())),
+            system::Message::Common(Common::SongSelect(U7::new(3).unwrap())),
         ),
-        (&[0xF6], System::Common(Common::TuneRequest)),
-        (&[0xF8], System::RealTime(RealTime::TimingClock)),
-        (&[0xFA], System::RealTime(RealTime::Start)),
-        (&[0xFB], System::RealTime(RealTime::Continue)),
-        (&[0xFC], System::RealTime(RealTime::Stop)),
-        (&[0xFE], System::RealTime(RealTime::ActiveSensing)),
-        (&[0xFF], System::RealTime(RealTime::Reset)),
+        (&[0xF6], system::Message::Common(Common::TuneRequest)),
+        (&[0xF8], system::Message::RealTime(RealTime::TimingClock)),
+        (&[0xFA], system::Message::RealTime(RealTime::Start)),
+        (&[0xFB], system::Message::RealTime(RealTime::Continue)),
+        (&[0xFC], system::Message::RealTime(RealTime::Stop)),
+        (&[0xFE], system::Message::RealTime(RealTime::ActiveSensing)),
+        (&[0xFF], system::Message::RealTime(RealTime::Reset)),
     ];
     for (wire, s) in systems {
         assert_eq!(s.to_bytes().as_slice(), wire, "{s:?}");
@@ -133,13 +133,13 @@ fn the_wire_bytes_are_the_spec_tables() {
 
 #[test]
 fn padded_bytes_are_zero_after_the_message() {
-    let program =
-        ChannelVoice::ProgramChange(U7::new(9).unwrap()).to_bytes(MidiChannel::new(2).unwrap());
+    let program = channel_voice::Message::ProgramChange(U7::new(9).unwrap())
+        .to_bytes(MidiChannel::new(2).unwrap());
     assert_eq!(
         (program.padded(), program.as_slice().len()),
         ([0xC2, 9, 0], 2)
     );
-    let clock = System::RealTime(RealTime::TimingClock).to_bytes();
+    let clock = system::Message::RealTime(RealTime::TimingClock).to_bytes();
     assert_eq!((clock.padded(), clock.as_slice().len()), ([0xF8, 0, 0], 1));
 }
 
@@ -150,15 +150,15 @@ fn u14_halves() {
     assert_eq!((U14::MAX.msb().get(), U14::MAX.lsb().get()), (0x7F, 0x7F));
 }
 
-/// `from_halves` is the inverse of `msb` and `lsb` for every 14-bit value.
+/// `from_msb_lsb` is the inverse of `msb` and `lsb` for every 14-bit value.
 #[test]
-fn u14_from_halves_inverts_msb_and_lsb() {
+fn u14_from_msb_lsb_inverts_msb_and_lsb() {
     for raw in 0..=U14::MAX.get() {
         let v = U14::new(raw).unwrap();
-        assert_eq!(U14::from_halves(v.msb(), v.lsb()), v);
+        assert_eq!(U14::from_msb_lsb(v.msb(), v.lsb()), v);
     }
     assert_eq!(
-        U14::from_halves(U7::new(1).unwrap(), U7::new(2).unwrap()).get(),
+        U14::from_msb_lsb(U7::new(1).unwrap(), U7::new(2).unwrap()).get(),
         0x82
     );
 }
@@ -173,7 +173,7 @@ fn running_status_repeats_the_status() {
 
 #[test]
 fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
-    let clock = system(System::RealTime(RealTime::TimingClock));
+    let clock = system(system::Message::RealTime(RealTime::TimingClock));
     assert_eq!(
         parse(&[0x90, 60, 0xF8, 100, 61, 0xF8, 90]),
         [clock, on(0, 60, 100), clock, on(0, 61, 90)]
@@ -184,13 +184,16 @@ fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
 fn system_common_cancels_running_status() {
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF6, 61, 90]),
-        [on(0, 60, 100), system(System::Common(Common::TuneRequest))]
+        [
+            on(0, 60, 100),
+            system(system::Message::Common(Common::TuneRequest))
+        ]
     );
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF1, 5, 61, 90]),
         [
             on(0, 60, 100),
-            system(System::Common(Common::QuarterFrame(
+            system(system::Message::Common(Common::QuarterFrame(
                 QuarterFrame::from_data(U7::new(5).unwrap())
             )))
         ]
@@ -202,7 +205,7 @@ fn system_common_cancels_running_status() {
 fn a_system_common_message_is_not_running_status() {
     assert_eq!(
         parse(&[0xF3, 1, 2, 3]),
-        [system(System::Common(Common::SongSelect(
+        [system(system::Message::Common(Common::SongSelect(
             U7::new(1).unwrap()
         )))]
     );
@@ -257,7 +260,7 @@ fn real_time_inside_sysex_does_not_cut_it() {
     let mut want = vec![
         Message::SysEx(Byte::Start),
         data(1),
-        system(System::RealTime(RealTime::TimingClock)),
+        system(system::Message::RealTime(RealTime::TimingClock)),
     ];
     want.extend([data(2), Message::SysEx(Byte::End)]);
     assert_eq!(parse(&[0xF0, 1, 0xF8, 2, 0xF7]), want);
@@ -285,7 +288,7 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
         [
             Message::SysEx(Byte::Start),
             data(1),
-            system(System::RealTime(RealTime::Start)),
+            system(system::Message::RealTime(RealTime::Start)),
             data(2),
             Message::SysEx(Byte::End)
         ]
@@ -348,7 +351,7 @@ fn a_status_byte_ends_a_sysex_without_an_end_byte() {
         [
             Message::SysEx(Byte::Start),
             data(1),
-            system(System::Common(Common::QuarterFrame(
+            system(system::Message::Common(Common::QuarterFrame(
                 QuarterFrame::from_data(U7::new(0x20).unwrap())
             )))
         ]
@@ -361,7 +364,7 @@ fn message_reads_one_message_and_ignores_the_padding() {
     let program = |p| {
         Message::ChannelVoice(
             MidiChannel::new(0).unwrap(),
-            ChannelVoice::ProgramChange(U7::new(p).unwrap()),
+            channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
         )
     };
     let read = |bytes: &[u8]| parse_exact(bytes);
@@ -371,11 +374,11 @@ fn message_reads_one_message_and_ignores_the_padding() {
     assert_eq!(read(&[0x90, 60, 100, 7]), Some(on(0, 60, 100)));
     assert_eq!(
         read(&[0xF8, 1, 2]),
-        Some(system(System::RealTime(RealTime::TimingClock)))
+        Some(system(system::Message::RealTime(RealTime::TimingClock)))
     );
     assert_eq!(
         read(&[0xF6, 0x90, 0]),
-        Some(system(System::Common(Common::TuneRequest)))
+        Some(system(system::Message::Common(Common::TuneRequest)))
     );
 }
 
@@ -386,27 +389,27 @@ fn message_takes_the_length_the_status_gives() {
     let read = |bytes: &[u8]| parse_exact(bytes);
     assert_eq!(
         read(&[0xF3, 4]),
-        Some(system(System::Common(Common::SongSelect(
+        Some(system(system::Message::Common(Common::SongSelect(
             U7::new(4).unwrap()
         ))))
     );
     assert_eq!(
         read(&[0xF3, 4, 9]),
-        Some(system(System::Common(Common::SongSelect(
+        Some(system(system::Message::Common(Common::SongSelect(
             U7::new(4).unwrap()
         ))))
     );
     assert_eq!(
         read(&[0xF1, 0x35]),
-        Some(system(System::Common(Common::QuarterFrame(
+        Some(system(system::Message::Common(Common::QuarterFrame(
             QuarterFrame::from_data(U7::new(0x35).unwrap())
         ))))
     );
     assert_eq!(
         read(&[0xF2, 1, 2]),
-        Some(system(System::Common(Common::SongPosition(
-            U14::new(0x101).unwrap()
-        ))))
+        Some(system(system::Message::Common(
+            Common::SongPositionPointer(U14::new(0x101).unwrap())
+        )))
     );
     assert_eq!(read(&[0xF2, 1]), None);
     assert_eq!(read(&[0xF3]), None);
@@ -447,7 +450,7 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
     for c in 0..16 {
         let channel = MidiChannel::new(c).unwrap();
         let address = channel;
-        let mut voice = |v: ChannelVoice| {
+        let mut voice = |v: channel_voice::Message| {
             check(
                 &mut parser,
                 Message::ChannelVoice(address, v),
@@ -457,18 +460,20 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
         };
         for d1 in 0..128u8 {
             let note = NoteNumber::new(d1).unwrap();
-            voice(ChannelVoice::ProgramChange(U7::new(d1).unwrap()));
-            voice(ChannelVoice::ChannelPressure(U7::new(d1).unwrap()));
+            voice(channel_voice::Message::ProgramChange(U7::new(d1).unwrap()));
+            voice(channel_voice::Message::ChannelPressure(
+                U7::new(d1).unwrap(),
+            ));
             for d2 in 0..128u8 {
                 let v = U7::new(d2).unwrap();
-                voice(ChannelVoice::NoteOff { note, velocity: v });
-                voice(ChannelVoice::NoteOn { note, velocity: v });
-                voice(ChannelVoice::PolyPressure { note, pressure: v });
-                voice(ChannelVoice::ControlChange {
+                voice(channel_voice::Message::NoteOff { note, velocity: v });
+                voice(channel_voice::Message::NoteOn { note, velocity: v });
+                voice(channel_voice::Message::PolyphonicKeyPressure { note, pressure: v });
+                voice(channel_voice::Message::ControlChange {
                     controller: ControllerNumber::new(d1).unwrap(),
                     value: v,
                 });
-                voice(ChannelVoice::PitchBend(
+                voice(channel_voice::Message::PitchBend(
                     U14::new(u16::from(d1) << 7 | u16::from(d2)).unwrap(),
                 ));
             }
@@ -477,26 +482,26 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
     assert_eq!(checked, 16 * 128 * (2 + 128 * 5));
     for d1 in 0..128u8 {
         for s in [
-            System::Common(Common::QuarterFrame(QuarterFrame::from_data(
+            system::Message::Common(Common::QuarterFrame(QuarterFrame::from_data(
                 U7::new(d1).unwrap(),
             ))),
-            System::Common(Common::SongSelect(U7::new(d1).unwrap())),
+            system::Message::Common(Common::SongSelect(U7::new(d1).unwrap())),
         ] {
             check(&mut parser, system(s), s.to_bytes());
         }
     }
     for v in 0..=U14::MAX.get() {
-        let s = System::Common(Common::SongPosition(U14::new(v).unwrap()));
+        let s = system::Message::Common(Common::SongPositionPointer(U14::new(v).unwrap()));
         check(&mut parser, system(s), s.to_bytes());
     }
     for s in [
-        System::Common(Common::TuneRequest),
-        System::RealTime(RealTime::TimingClock),
-        System::RealTime(RealTime::Start),
-        System::RealTime(RealTime::Continue),
-        System::RealTime(RealTime::Stop),
-        System::RealTime(RealTime::ActiveSensing),
-        System::RealTime(RealTime::Reset),
+        system::Message::Common(Common::TuneRequest),
+        system::Message::RealTime(RealTime::TimingClock),
+        system::Message::RealTime(RealTime::Start),
+        system::Message::RealTime(RealTime::Continue),
+        system::Message::RealTime(RealTime::Stop),
+        system::Message::RealTime(RealTime::ActiveSensing),
+        system::Message::RealTime(RealTime::Reset),
     ] {
         check(&mut parser, system(s), s.to_bytes());
     }
@@ -509,10 +514,13 @@ fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
     use tutti_midi1::system::QuarterFrame;
     for byte in 0..=0x7F {
         let frame = QuarterFrame::from_data(U7::new(byte).unwrap());
-        assert_eq!(frame.piece().get(), byte >> 4, "{byte:#04x}");
+        assert_eq!(frame.message_type().get(), byte >> 4, "{byte:#04x}");
         assert_eq!(frame.nibble().get(), byte & 0x0F, "{byte:#04x}");
         assert_eq!(frame.data(), U7::new(byte).unwrap());
-        assert_eq!(QuarterFrame::new(frame.piece(), frame.nibble()), frame);
+        assert_eq!(
+            QuarterFrame::new(frame.message_type(), frame.nibble()),
+            frame
+        );
     }
-    assert_eq!(tutti_midi1::U4::new(16), None);
+    assert_eq!(tutti_midi1::data_types::U4::new(16), None);
 }

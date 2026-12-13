@@ -2,8 +2,8 @@
 //! (M2-104 section 7.4.7.1) and the channel count of Mono Mode On (section 7.4.6.1).
 
 use tutti_midi1::U7;
-use tutti_midi1::channel_mode::MonoChannels;
-use tutti_midi1::controller::RegisteredData;
+use tutti_midi1::channel_mode::NumberOfChannels;
+use tutti_midi1::parameter_number::DataEntry;
 
 use super::ControlValue;
 
@@ -12,28 +12,28 @@ use super::ControlValue;
 /// (M2-104 section 7.4.7.1, M2-115 section 4.1).
 ///
 /// A controller whose data is the MSB alone (Coarse Tuning, Tuning Program Change, Tuning Bank
-/// Select, the MPE member count) is `RegisteredData::new(msb, U7::MIN)`: the spec has the MSB "in
+/// Select, the MPE member count) is `DataEntry::new(msb, U7::MIN)`: the spec has the MSB "in
 /// the most significant 7 bits" and the bits below "undefined and shall be ignored", which a
 /// sender writes as zeros.
 ///
 /// ```
 /// use tutti_ump::midi1::U7;
-/// use tutti_ump::midi1::controller::RegisteredData;
+/// use tutti_ump::midi1::parameter_number::DataEntry;
 /// use tutti_ump::channel_voice::ControlValue;
 ///
 /// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.
-/// let coarse = RegisteredData::new(U7::new(0x40).unwrap(), U7::MIN);
+/// let coarse = DataEntry::new(U7::new(0x40).unwrap(), U7::MIN);
 /// assert_eq!(ControlValue::from(coarse), ControlValue::CENTER);
 /// ```
-impl From<RegisteredData> for ControlValue {
+impl From<DataEntry> for ControlValue {
     #[inline]
-    fn from(data: RegisteredData) -> Self {
+    fn from(data: DataEntry) -> Self {
         Self::new(u32::from(data.msb().get()) << 25 | u32::from(data.lsb().get()) << 18)
     }
 }
 
 /// The two fields in the top 14 bits of a 32-bit value; the 18 bits below them are ignored.
-impl From<ControlValue> for RegisteredData {
+impl From<ControlValue> for DataEntry {
     #[inline]
     fn from(value: ControlValue) -> Self {
         Self::new(
@@ -44,17 +44,17 @@ impl From<ControlValue> for RegisteredData {
 }
 
 /// The channel count in the top 7 bits of a Control Change 126 value, the other 25 zero.
-impl From<MonoChannels> for ControlValue {
+impl From<NumberOfChannels> for ControlValue {
     #[inline]
-    fn from(channels: MonoChannels) -> Self {
-        RegisteredData::new(channels.to_data_byte(), U7::MIN).into()
+    fn from(channels: NumberOfChannels) -> Self {
+        DataEntry::new(channels.to_data_byte(), U7::MIN).into()
     }
 }
 
 /// The count in the top 7 bits of a MIDI 2.0 Control Change 126's value, the other 25 ignored
 /// (M2-104 section 7.4.6.1); the value past 16 is refused, as the MIDI 1.0 specification defines
 /// no count beyond it.
-impl TryFrom<ControlValue> for MonoChannels {
+impl TryFrom<ControlValue> for NumberOfChannels {
     type Error = ControlValue;
 
     #[inline]
@@ -71,17 +71,14 @@ mod tests {
     /// Spec: m2-104/7.4.7.1#1
     #[test]
     fn registered_data_reads_the_top_fourteen_bits() {
-        let data = RegisteredData::from(ControlValue::new(0xFFFF_FFFF));
+        let data = DataEntry::from(ControlValue::new(0xFFFF_FFFF));
         assert_eq!((data.msb().get(), data.lsb().get()), (127, 127));
         assert_eq!(
-            ControlValue::from(RegisteredData::from_u14(
-                tutti_midi1::U14::new(0x2001).unwrap()
-            ))
-            .get(),
+            ControlValue::from(DataEntry::from_u14(tutti_midi1::U14::new(0x2001).unwrap())).get(),
             0x2001 << 18
         );
         assert_eq!(
-            ControlValue::from(RegisteredData::from(ControlValue::new(0x0003_FFFF))).get(),
+            ControlValue::from(DataEntry::from(ControlValue::new(0x0003_FFFF))).get(),
             0
         );
     }
@@ -93,16 +90,16 @@ mod tests {
         let u7 = |v| U7::new(v).unwrap();
         // Pitch Bend Range of 12 semitones: "HCUs in the most significant 7 bits".
         assert_eq!(
-            ControlValue::from(RegisteredData::new(u7(12), U7::MIN)).get(),
+            ControlValue::from(DataEntry::new(u7(12), U7::MIN)).get(),
             0x1800_0000
         );
         // Then cents in the next 7 bits.
         assert_eq!(
-            ControlValue::from(RegisteredData::new(u7(0), u7(1))).get(),
+            ControlValue::from(DataEntry::new(u7(0), u7(1))).get(),
             0x0004_0000
         );
         assert_eq!(
-            ControlValue::from(RegisteredData::new(U7::MAX, U7::MAX)).get(),
+            ControlValue::from(DataEntry::new(U7::MAX, U7::MAX)).get(),
             0xFFFC_0000
         );
     }

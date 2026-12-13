@@ -46,9 +46,9 @@ use crate::read::{ENDED, Res, u7, u14};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{MidiChannel, U7, U14, U21};
+use tutti_midi1::{MidiChannel, U7, U14, data_types::U21};
 
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use crate::{
     controller_destination_setting, dls, file_dump, file_reference, key_based_instrument_control,
@@ -84,12 +84,13 @@ fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
 }
 
 /// The Identity Reply's fields after its sub-ids (M1 p.40).
-fn identity(input: &mut &[u8]) -> Res<DeviceIdentity> {
-    seq!(DeviceIdentity {
+fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
+    seq!(IdentityReply {
         manufacturer: manufacturer,
-        family: (u7, u7).map(|(a, b)| [a, b]),
-        model: (u7, u7).map(|(a, b)| [a, b]),
-        revision: (u7, u7, u7, u7).map(|(a, b, c, d)| SoftwareRevision::from([a, b, c, d])),
+        family_code: (u7, u7).map(|(a, b)| [a, b]),
+        family_member_code: (u7, u7).map(|(a, b)| [a, b]),
+        software_revision_level: (u7, u7, u7, u7)
+            .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
     })
     .parse_next(input)
 }
@@ -174,7 +175,7 @@ fn mtc(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
 /// fractions and offsets (`0abcdefg 0hijklmn`, `40 00` is the middle).
 fn u14_msb_first(input: &mut &[u8]) -> Res<U14> {
     (u7, u7)
-        .map(|(msb, lsb)| U14::from_halves(msb, lsb))
+        .map(|(msb, lsb)| U14::from_msb_lsb(msb, lsb))
         .parse_next(input)
 }
 

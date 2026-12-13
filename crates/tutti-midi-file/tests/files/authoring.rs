@@ -30,7 +30,7 @@ fn on(tick: u64, key: u8) -> (Tick, Event) {
         Tick::new(tick),
         Event::Midi {
             channel: MidiChannel::MIN,
-            message: tutti_midi1::channel_voice::ChannelVoice::note_on(
+            message: tutti_midi1::channel_voice::Message::note_on(
                 NoteNumber::new(key).unwrap(),
                 U7::new(100).unwrap(),
             ),
@@ -108,12 +108,12 @@ fn a_note_is_an_on_at_its_start_and_an_off_at_its_end() {
     assert_eq!((*t0, *t1), (Tick::new(100), Tick::new(150)));
     assert!(matches!(
         e0,
-        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::Message::NoteOn { note, velocity } }
             if *channel == ch && note.get() == 60 && velocity.get() == 90
     ));
     assert!(matches!(
         e1,
-        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::Message::NoteOff { note, .. } }
             if *channel == ch && note.get() == 60
     ));
     assert_eq!(track.end(), Tick::new(150));
@@ -202,7 +202,7 @@ fn push_refuses_an_event_before_the_last() {
             Tick::new(10),
             Event::Midi {
                 channel: MidiChannel::MIN,
-                message: tutti_midi1::channel_voice::ChannelVoice::note_on(
+                message: tutti_midi1::channel_voice::Message::note_on(
                     NoteNumber::new(60).unwrap(),
                     U7::new(1).unwrap(),
                 ),

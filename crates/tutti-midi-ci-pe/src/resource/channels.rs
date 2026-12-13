@@ -12,7 +12,7 @@ use crate::kind::StandardResource;
 use crate::resource::links;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,7 +22,7 @@ pub struct Cluster {
     /// How many Channels there are in it, the first included (`clusterLength`).
     pub length: fields::Channel,
     /// Its MIDI mode (`clusterMidiMode`).
-    pub mode: ChannelMode,
+    pub mode: channel_mode::Mode,
     /// Its kind (`clusterType`).
     pub kind: ClusterKind,
 }
@@ -35,7 +35,7 @@ impl Cluster {
         Self {
             start,
             length,
-            mode: ChannelMode::OmniOffPoly,
+            mode: channel_mode::Mode::OmniOffPoly,
             kind: ClusterKind::Other,
         }
     }
@@ -129,7 +129,12 @@ impl Entry {
     #[must_use]
     pub fn basic_channel(&self) -> fields::Channel {
         match &self.cluster {
-            Some(c) if matches!(c.mode, ChannelMode::OmniOffPoly | ChannelMode::OmniOffMono) => {
+            Some(c)
+                if matches!(
+                    c.mode,
+                    channel_mode::Mode::OmniOffPoly | channel_mode::Mode::OmniOffMono
+                ) =>
+            {
                 c.start
             }
             _ => self.channel,
@@ -154,7 +159,10 @@ impl Entry {
         if c.last().is_none() {
             return Err(ClusterRuleError::PastLastChannel { start, length });
         }
-        let omni_on = matches!(c.mode, ChannelMode::OmniOnPoly | ChannelMode::OmniOnMono);
+        let omni_on = matches!(
+            c.mode,
+            channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
+        );
         if omni_on && !(length.get() == 16 && (start.get() - 1) % 16 == 0) {
             return Err(ClusterRuleError::NotOneGroup { start, length });
         }
@@ -175,7 +183,10 @@ impl EntryList<Entry> {
         for entry in self {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
-            if matches!(c.mode, ChannelMode::OmniOnPoly | ChannelMode::OmniOnMono) {
+            if matches!(
+                c.mode,
+                channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
+            ) {
                 if groups.contains(&c.start) {
                     return Err(ClusterRuleError::GroupListedTwice { start: c.start });
                 }
@@ -246,7 +257,7 @@ impl ListEntry for Entry {
         if let Some(c) = &self.cluster {
             o.insert("clusterChannelStart", i64::from(c.start.get()).into());
             o.insert("clusterLength", i64::from(c.length.get()).into());
-            if c.mode != ChannelMode::OmniOffPoly {
+            if c.mode != channel_mode::Mode::OmniOffPoly {
                 o.insert("clusterMidiMode", i64::from(c.mode.number()).into());
             }
             if c.kind != ClusterKind::Other {
@@ -287,7 +298,7 @@ impl ListEntry for Entry {
             (Some(start), Some(length)) => Some(Cluster {
                 start,
                 length,
-                mode: mode.unwrap_or(ChannelMode::OmniOffPoly),
+                mode: mode.unwrap_or(channel_mode::Mode::OmniOffPoly),
                 kind: kind.unwrap_or(ClusterKind::Other),
             }),
             (None, None) if mode.is_none() && kind.is_none() => None,

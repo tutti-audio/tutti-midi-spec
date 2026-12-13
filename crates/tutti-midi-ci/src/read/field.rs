@@ -20,6 +20,6 @@ pub(super) fn u7(input: &mut &[u8]) -> Res<U7> {
 /// or has its top bit set.
 pub(super) fn u14(input: &mut &[u8]) -> Res<U14> {
     (u7, u7)
-        .map(|(lsb, msb)| U14::from_halves(msb, lsb))
+        .map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb))
         .parse_next(input)
 }

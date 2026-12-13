@@ -14,7 +14,7 @@
 //! packet's header without decoding it, [`Ump::message_type`], [`Ump::group`],
 //! [`Ump::channel`], [`Ump::is_note_off`] and [`Ump::is_system_real_time`] read it
 //! directly. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel) and
-//! [`ControllerNumber`](crate::midi1::controller::ControllerNumber) are the addresses a
+//! [`ControllerNumber`](crate::midi1::control_change::ControllerNumber) are the addresses a
 //! packet carries, as separate types so that a swapped `(group, channel)` pair does not
 //! compile. A [`Message`] is one defined message, a `Copy` value with no lifetime.
 //! [`packets`] cuts a buffer of concatenated packets (as a native-UMP transport delivers
@@ -29,8 +29,8 @@
 //! - [`utility`]: Utility messages such as Jitter Reduction timestamps and Delta
 //!   Clockstamps (M2-104 section 7.2).
 //! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
-//!   and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
-//!   [`crate::midi1::channel_voice::ChannelVoice`], carried by [`Message`];
+//!   and Channel Voice (7.3) messages are [`crate::midi1::system::Message`] and
+//!   [`crate::midi1::channel_voice::Message`], carried by [`Message`];
 //!   [`channel_voice`] holds the values MIDI 2.0's Channel Voice messages carry.
 //! - [`sysex7`], [`sysex8`]: System Exclusive messages (7.7, 7.8). [`mixed_data_set`]:
 //!   Mixed Data Set messages, for large binary data (7.9). Each has its packets, writers
@@ -142,7 +142,7 @@
 //! [`stream::ProductInstanceId`] when you build one.
 //!
 //! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber),
-//! [`U4`](crate::midi1::U4), [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14),
+//! [`U4`](crate::midi1::data_types::U4), [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14),
 //! [`midi2::Pitch`] and the address types). A public `new` refuses an out-of-range raw
 //! (`new(raw).unwrap()` builds one from a literal or constant, in a `const` too), and
 //! `masked` is the one constructor that masks, for bits a decoder has just framed.

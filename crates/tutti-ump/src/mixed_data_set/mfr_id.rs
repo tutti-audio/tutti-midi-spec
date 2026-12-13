@@ -40,7 +40,7 @@ pub struct MfrId(u16);
 
 impl From<ManufacturerId> for MfrId {
     fn from(id: ManufacturerId) -> Self {
-        let [first, second, third] = id.sysex_bytes().map(U7::get);
+        let [first, second, third] = id.to_bytes().map(U7::get);
         if first == 0 {
             Self(0x8000 | u16::from(second) << 8 | u16::from(third))
         } else {

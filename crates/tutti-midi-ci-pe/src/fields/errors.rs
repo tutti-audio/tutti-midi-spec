@@ -161,7 +161,7 @@ pub enum InvalidValueError {
     ControllerList(#[from] ControllerListError),
     /// Three bytes that are no Manufacturer id (M2-104 §7.1.3).
     #[error(transparent)]
-    ManufacturerId(#[from] ManufacturerBytesError),
+    ManufacturerId(#[from] ManufacturerIdError),
     /// A `ctrlIndex` that does not fit the `ctrlType` (M2-117 Table 5).
     #[error(transparent)]
     ControllerIndex(#[from] ControllerIndexError),

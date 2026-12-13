@@ -1,7 +1,7 @@
 use super::{Body, Entry, StateId, StateSize, StateStamp};
 use crate::resource::list::EntryList;
 
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::data;
 use crate::fields;
@@ -136,7 +136,7 @@ impl ResourceStore {
 #[non_exhaustive]
 pub struct StateDeviceError {
     /// The identity the state was saved with.
-    pub saved: DeviceIdentity,
+    pub saved: IdentityReply,
     /// The identity of the device it was to be restored to.
-    pub peer: DeviceIdentity,
+    pub peer: IdentityReply,
 }

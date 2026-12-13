@@ -6,7 +6,7 @@ use crate::channel_voice::ControlValue;
 use crate::midi2;
 use crate::sysex7;
 use crate::{Address, Message, MidiGroup};
-use tutti_midi1::controller::Rpn;
+use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
@@ -114,13 +114,16 @@ fn a_second_start_ends_the_first_and_real_time_does_not_cut() {
 
 #[test]
 fn framing_adds_the_delimiters_and_knows_its_length() {
-    let f = frame(&[1u8, 2, 3]);
+    let f = system_exclusive(&[1u8, 2, 3]);
     assert_eq!(f.len(), 5);
     assert_eq!(f.collect::<Vec<_>>(), [0xF0, 1, 2, 3, 0xF7]);
-    assert_eq!(frame::<u8>(&[]).collect::<Vec<_>>(), [0xF0, 0xF7]);
+    assert_eq!(
+        system_exclusive::<u8>(&[]).collect::<Vec<_>>(),
+        [0xF0, 0xF7]
+    );
 
     let payload = [U7::new(9).unwrap()];
-    let mut f = frame(&payload);
+    let mut f = system_exclusive(&payload);
     assert_eq!(f.len(), 3);
     assert_eq!(f.next(), Some(0xF0));
     assert_eq!(f.len(), 2);

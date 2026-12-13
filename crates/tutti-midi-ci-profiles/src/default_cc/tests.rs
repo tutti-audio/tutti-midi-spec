@@ -1,7 +1,7 @@
 use crate::common::Levels as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile_initiator as ci_profile_initiator;
-use tutti_midi1::controller::ControllerNumber;
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;
@@ -889,33 +889,36 @@ fn a_function_has_the_name_cc_number_gives_its_number() {
     // One name per concept: a number `ControllerNumber` names has the function of the same name.
     for (number, function) in [
         (ControllerNumber::BANK_SELECT, F::BankSelect),
-        (ControllerNumber::MOD_WHEEL, F::ModWheel),
-        (ControllerNumber::BREATH, F::Breath),
-        (ControllerNumber::FOOT, F::Foot),
+        (ControllerNumber::MODULATION_WHEEL, F::ModWheel),
+        (ControllerNumber::BREATH_CONTROLLER, F::Breath),
+        (ControllerNumber::FOOT_CONTROLLER, F::Foot),
         (ControllerNumber::PORTAMENTO_TIME, F::PortamentoTime),
-        (ControllerNumber::DATA_ENTRY, F::DataEntry),
-        (ControllerNumber::VOLUME, F::Volume),
+        (ControllerNumber::DATA_ENTRY_MSB, F::DataEntry),
+        (ControllerNumber::CHANNEL_VOLUME, F::Volume),
         (ControllerNumber::BALANCE, F::Balance),
         (ControllerNumber::PAN, F::Pan),
         (ControllerNumber::EXPRESSION, F::Expression),
         (ControllerNumber::BANK_SELECT_LSB, F::BankSelect),
         (ControllerNumber::DATA_ENTRY_LSB, F::DataEntry),
-        (ControllerNumber::RESONANCE, F::Resonance),
-        (ControllerNumber::RELEASE_TIME, F::ReleaseTime),
-        (ControllerNumber::ATTACK_TIME, F::AttackTime),
-        (ControllerNumber::BRIGHTNESS, F::Brightness),
-        (ControllerNumber::SUSTAIN, F::Sustain),
-        (ControllerNumber::PORTAMENTO_SWITCH, F::PortamentoSwitch),
+        (ControllerNumber::SOUND_CONTROLLER_2, F::Resonance),
+        (ControllerNumber::SOUND_CONTROLLER_3, F::ReleaseTime),
+        (ControllerNumber::SOUND_CONTROLLER_4, F::AttackTime),
+        (ControllerNumber::SOUND_CONTROLLER_5, F::Brightness),
+        (ControllerNumber::DAMPER_PEDAL, F::Sustain),
+        (ControllerNumber::PORTAMENTO_ON_OFF, F::PortamentoSwitch),
         (ControllerNumber::SOSTENUTO, F::Sostenuto),
         (ControllerNumber::SOFT_PEDAL, F::SoftPedal),
-        (ControllerNumber::LEGATO, F::Legato),
+        (ControllerNumber::LEGATO_FOOTSWITCH, F::Legato),
         (ControllerNumber::PORTAMENTO_CONTROL, F::PortamentoControl),
-        (ControllerNumber::VELOCITY_PREFIX, F::VelocityPrefix),
+        (
+            ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX,
+            F::VelocityPrefix,
+        ),
         (ControllerNumber::ALL_SOUND_OFF, F::AllSoundOff),
-        (ControllerNumber::RESET_ALL, F::ResetAll),
+        (ControllerNumber::RESET_ALL_CONTROLLERS, F::ResetAll),
         (ControllerNumber::ALL_NOTES_OFF, F::AllNotesOff),
-        (ControllerNumber::REVERB_SEND, F::ReverbSend),
-        (ControllerNumber::CHORUS_SEND, F::ChorusSend),
+        (ControllerNumber::EFFECTS_1_DEPTH, F::ReverbSend),
+        (ControllerNumber::EFFECTS_3_DEPTH, F::ChorusSend),
         (ControllerNumber::NRPN_LSB, F::NrpnSelect),
         (ControllerNumber::NRPN_MSB, F::NrpnSelect),
         (ControllerNumber::RPN_LSB, F::RpnSelect),
@@ -929,7 +932,7 @@ fn a_function_has_the_name_cc_number_gives_its_number() {
 fn the_part_of_a_fine_control_follows_cc_number_lsb() {
     for n in 0..32 {
         let msb = ControllerNumber::new(n).unwrap();
-        let lsb = msb.lsb_controller().unwrap();
+        let lsb = msb.lsb().unwrap();
         assert_eq!(SuggestedCc::from(msb).part(), CcPart::Msb);
         assert_eq!(SuggestedCc::from(lsb).part(), CcPart::Lsb);
     }

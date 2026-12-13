@@ -9,7 +9,7 @@ use crate::Form;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::stream::Protocol;
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 /// A UMP version (Table 5).
 ///
@@ -268,7 +268,7 @@ pub enum Stream {
     /// Endpoint Info Notification.
     EndpointInfo(EndpointInfo),
     /// Device Identity Notification.
-    DeviceIdentity(DeviceIdentity),
+    IdentityReply(IdentityReply),
     /// Endpoint Name Notification: 14 UTF-8 bytes, zero-padded.
     EndpointName(Chunk),
     /// Product Instance Id Notification: 14 ASCII bytes, zero-padded.

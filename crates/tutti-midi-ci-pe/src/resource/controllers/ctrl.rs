@@ -1,5 +1,7 @@
 use tutti_midi1::U7;
-use tutti_midi1::{controller::ControllerNumber, controller::Nrpn, controller::Rpn};
+use tutti_midi1::{
+    control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
+};
 use tutti_ump::Message;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
@@ -92,19 +94,19 @@ impl Controller {
         };
         match message {
             Message::Midi1ChannelVoice(_, voice) => match *voice {
-                tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, .. } => {
+                tutti_midi1::channel_voice::Message::ControlChange { controller, .. } => {
                     cc(controller)
                 }
-                tutti_midi1::channel_voice::ChannelVoice::PolyPressure { .. } => {
+                tutti_midi1::channel_voice::Message::PolyphonicKeyPressure { .. } => {
                     self == Self::PolyPressure
                 }
-                tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(_) => {
+                tutti_midi1::channel_voice::Message::ChannelPressure(_) => {
                     self == Self::ChannelPressure
                 }
-                tutti_midi1::channel_voice::ChannelVoice::PitchBend(_) => self == Self::PitchBend,
-                tutti_midi1::channel_voice::ChannelVoice::NoteOff { .. }
-                | tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. }
-                | tutti_midi1::channel_voice::ChannelVoice::ProgramChange(_) => false,
+                tutti_midi1::channel_voice::Message::PitchBend(_) => self == Self::PitchBend,
+                tutti_midi1::channel_voice::Message::NoteOff { .. }
+                | tutti_midi1::channel_voice::Message::NoteOn { .. }
+                | tutti_midi1::channel_voice::Message::ProgramChange(_) => false,
             },
             Message::Midi2ChannelVoice(_, voice) => match *voice {
                 midi2::ChannelVoice::ControlChange { controller, .. } => cc(controller),

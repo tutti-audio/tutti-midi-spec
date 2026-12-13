@@ -16,9 +16,10 @@ use crate::{
     channel_voice::NoteVelocity,
 };
 use tutti_midi1::U7;
-use tutti_midi1::controller::{ChannelEffect, ChannelState, StateValue};
+use tutti_midi1::control_change::{ChannelEffect, ChannelState, StateValue};
 use tutti_midi1::{
-    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
+    channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
+    parameter_number::Rpn,
 };
 
 /// A Registered Per-Note Controller number, one of the controllers defined in M2-104
@@ -310,8 +311,8 @@ impl From<StateValue> for ChannelVoice {
             StateValue::Controller { controller, value } => {
                 Self::control_change(controller, value.into())
             }
-            StateValue::Pressure(pressure) => Self::ChannelPressure(pressure.into()),
-            StateValue::Bend(bend) => Self::PitchBend(bend.into()),
+            StateValue::ChannelPressure(pressure) => Self::ChannelPressure(pressure.into()),
+            StateValue::PitchBend(bend) => Self::PitchBend(bend.into()),
         }
     }
 }
@@ -321,7 +322,7 @@ impl ChannelVoice {
     /// (notes, Polyphonic Pressure, the per-note and relative controllers, Per-Note
     /// Management). A Control Change of a controller that has its own MIDI 2.0 message (Bank
     /// Select, Data Entry and the parameter selects, M2-104 section 7.4.2) is none: it never
-    /// travels as one. See [`ChannelVoice::effect`](tutti_midi1::channel_voice::ChannelVoice::effect) for MIDI 1.0.
+    /// travels as one. See [`ChannelVoice::effect`](tutti_midi1::channel_voice::Message::effect) for MIDI 1.0.
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -331,13 +332,13 @@ impl ChannelVoice {
                 controller.effect()
             }
             Self::ProgramChange { .. } => Some(ChannelEffect::Sets(ChannelState::Program)),
-            Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::Pressure)),
-            Self::PitchBend(_) => Some(ChannelEffect::Sets(ChannelState::Bend)),
+            Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::ChannelPressure)),
+            Self::PitchBend(_) => Some(ChannelEffect::Sets(ChannelState::PitchBend)),
             Self::Registered { controller, .. } => {
                 Some(ChannelEffect::Sets(ChannelState::Registered(controller)))
             }
             Self::Assignable { controller, .. } => {
-                Some(ChannelEffect::Sets(ChannelState::Assignable(controller)))
+                Some(ChannelEffect::Sets(ChannelState::NonRegistered(controller)))
             }
             _ => None,
         }

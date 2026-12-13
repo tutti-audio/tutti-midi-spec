@@ -1,5 +1,5 @@
 use super::*;
-use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode;
 
 /// A raw number that is not a MIDI mode: outside 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
@@ -21,10 +21,10 @@ impl ModeError {
 /// # Errors
 ///
 /// [`ModeError`] for a number outside 1 to 4.
-pub fn midi_mode(number: i64) -> Result<ChannelMode, ModeError> {
+pub fn midi_mode(number: i64) -> Result<channel_mode::Mode, ModeError> {
     u8::try_from(number)
         .ok()
-        .and_then(ChannelMode::new)
+        .and_then(channel_mode::Mode::new)
         .ok_or(ModeError(number))
 }
 

@@ -9,7 +9,7 @@ use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{ChunkUmps, Header, Identity, Packet, Payload};
 use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Message, MidiGroup, Ump};
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
@@ -58,7 +58,7 @@ impl<'a> MixedDataSet<'a> {
 ///
 /// ```
 /// use tutti_ump::MidiGroup;
-/// use tutti_ump::midi1::U4;
+/// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, MfrId, MixedDataSet};
 ///
@@ -213,7 +213,7 @@ struct Skip {
 /// ```
 /// use tutti_ump::{MidiGroup};
 /// use tutti_ump::assembler::Step;
-/// use tutti_ump::midi1::U4;
+/// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
 ///

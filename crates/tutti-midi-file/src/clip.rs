@@ -14,7 +14,7 @@ use tutti_tempo::TempoMap;
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::system::{RealTime, System};
+use tutti_midi1::system::{self, RealTime};
 use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
@@ -232,7 +232,7 @@ impl Sequence {
             start,
             Message::midi1(
                 address,
-                tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
+                tutti_midi1::channel_voice::Message::note_on(note, velocity),
             )
             .into(),
         );
@@ -240,7 +240,7 @@ impl Sequence {
             end.max(start),
             Message::midi1(
                 address,
-                tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
+                tutti_midi1::channel_voice::Message::note_off(note, RELEASE_VELOCITY),
             )
             .into(),
         );
@@ -264,10 +264,10 @@ impl Sequence {
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::clip::Sequence;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::Message;
     ///
-    /// let on = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let on = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// let sequence = Sequence::new().push(Tick::new(10), on)?;
     /// assert!(sequence.push(Tick::new(5), on).is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -723,12 +723,12 @@ fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
             }
             Ok(Message::System(
                 _,
-                System::RealTime(RealTime::TimingClock)
-                | System::RealTime(RealTime::Start)
-                | System::RealTime(RealTime::Continue)
-                | System::RealTime(RealTime::Stop)
-                | System::RealTime(RealTime::ActiveSensing)
-                | System::RealTime(RealTime::Reset),
+                system::Message::RealTime(RealTime::TimingClock)
+                | system::Message::RealTime(RealTime::Start)
+                | system::Message::RealTime(RealTime::Continue)
+                | system::Message::RealTime(RealTime::Stop)
+                | system::Message::RealTime(RealTime::ActiveSensing)
+                | system::Message::RealTime(RealTime::Reset),
             )) => {}
             _ if open.contains_key(&group) => return Some(tick),
             _ => {}

@@ -23,8 +23,8 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
     match ump.decode().ok()? {
         Message::Midi1ChannelVoice(
             address,
-            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, .. }
-            | tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. },
+            tutti_midi1::channel_voice::Message::NoteOn { note, .. }
+            | tutti_midi1::channel_voice::Message::NoteOff { note, .. },
         )
         | Message::Midi2ChannelVoice(address, midi2::ChannelVoice::NoteOff { note, .. })
             if off =>
@@ -33,7 +33,7 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
         }
         Message::Midi1ChannelVoice(
             address,
-            voice @ tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. },
+            voice @ tutti_midi1::channel_voice::Message::NoteOn { .. },
         ) => match midi2::ChannelVoice::try_from(voice) {
             Ok(midi2::ChannelVoice::NoteOn { note, velocity, .. }) => {
                 Some((address, NoteEdge::On(note, velocity)))

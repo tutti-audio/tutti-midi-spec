@@ -4,7 +4,7 @@
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 
-use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use crate::ExpectedJson;
 use crate::fields::{self, Extensions, Fields, ints, list, required_text, text, u7_array};
@@ -18,7 +18,7 @@ use crate::resource::links;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Info {
     /// The manufacturer, family, model and version ids.
-    pub identity: DeviceIdentity,
+    pub identity: IdentityReply,
     /// The name of the manufacturer.
     pub manufacturer: fields::Text,
     /// The name of the product family.
@@ -41,14 +41,17 @@ impl Info {
         let mut o = header::Object::new();
         o.insert(
             "manufacturerId",
-            ints(&id.manufacturer.sysex_bytes().map(U7::get)),
+            ints(&id.manufacturer.to_bytes().map(U7::get)),
         );
         o.insert("manufacturer", self.manufacturer.as_str().into());
-        o.insert("familyId", ints(&id.family.map(U7::get)));
+        o.insert("familyId", ints(&id.family_code.map(U7::get)));
         o.insert("family", self.family.as_str().into());
-        o.insert("modelId", ints(&id.model.map(U7::get)));
+        o.insert("modelId", ints(&id.family_member_code.map(U7::get)));
         o.insert("model", self.model.as_str().into());
-        o.insert("versionId", ints(&id.revision.get().map(U7::get)));
+        o.insert(
+            "versionId",
+            ints(&id.software_revision_level.get().map(U7::get)),
+        );
         o.insert("version", self.version.as_str().into());
         if let Some(serial) = &self.serial_number {
             o.insert("serialNumber", serial.as_str().into());
@@ -83,11 +86,11 @@ impl Info {
             links::Link::from_json(j).map_err(|e| e.fault)
         })?;
         Ok(Self {
-            identity: DeviceIdentity {
+            identity: IdentityReply {
                 manufacturer,
-                family,
-                model,
-                revision: SoftwareRevision::from(revision),
+                family_code: family,
+                family_member_code: model,
+                software_revision_level: SoftwareRevisionLevel::from(revision),
             },
             manufacturer: manufacturer_name,
             family: family_name,

@@ -211,7 +211,7 @@ impl<'a> Replies<'a> {
                 rx_jr: endpoint.capabilities.receive_jr_timestamps(),
                 tx_jr: endpoint.capabilities.transmit_jr_timestamps(),
             })),
-            IDENTITY => endpoint.identity.map(Stream::DeviceIdentity),
+            IDENTITY => endpoint.identity.map(Stream::IdentityReply),
             NAME => {
                 let (form, bytes) = text_packets::<14>(endpoint.name?.as_bytes()).nth(at)?;
                 Some(Stream::EndpointName(Chunk { form, bytes }))

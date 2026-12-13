@@ -35,14 +35,14 @@ impl<'a> Cursor<'a> {
     pub(crate) fn u14_le(&mut self) -> Option<U14> {
         let lsb = self.u7()?;
         let msb = self.u7()?;
-        Some(U14::from_halves(msb, lsb))
+        Some(U14::from_msb_lsb(msb, lsb))
     }
 
     /// A 14-bit value sent most significant byte first.
     pub(crate) fn u14_be(&mut self) -> Option<U14> {
         let msb = self.u7()?;
         let lsb = self.u7()?;
-        Some(U14::from_halves(msb, lsb))
+        Some(U14::from_msb_lsb(msb, lsb))
     }
 
     /// The next `count` bytes.

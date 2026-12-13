@@ -6,9 +6,9 @@
 //! nothing.
 
 use crate::tuning;
-use tutti_midi1::{U7, U14, U21};
+use tutti_midi1::{U7, U14, data_types::U21};
 
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::bits::count_byte;
 
@@ -140,16 +140,16 @@ impl Payload {
         self.put_u7(U7::masked(u8::try_from(check).unwrap_or(0)));
     }
 
-    fn put_identity(&mut self, identity: &DeviceIdentity) {
-        let [a, b, c] = identity.manufacturer.sysex_bytes();
+    fn put_identity(&mut self, identity: &IdentityReply) {
+        let [a, b, c] = identity.manufacturer.to_bytes();
         if identity.manufacturer.is_extended() {
             self.put_u7s([a, b, c]);
         } else {
             self.put_u7(a);
         }
-        self.put_u7s(identity.family);
-        self.put_u7s(identity.model);
-        self.put_u7s(identity.revision.get());
+        self.put_u7s(identity.family_code);
+        self.put_u7s(identity.family_member_code);
+        self.put_u7s(identity.software_revision_level.get());
     }
 
     fn put_tuning_non_real_time(&mut self, message: &tuning::NonRealTime) {
@@ -301,7 +301,7 @@ impl Addressed {
         let mut out = Payload::new();
         let device = self.device_id.device_byte();
         let header = |out: &mut Payload, class: Class| {
-            out.put_u7s([class_of(class).sysex_bytes()[0], device]);
+            out.put_u7s([class_of(class).to_bytes()[0], device]);
         };
         match &self.message {
             Universal::NonRealTime(message) => {

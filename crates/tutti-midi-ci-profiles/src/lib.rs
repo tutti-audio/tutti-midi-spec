@@ -52,7 +52,7 @@
 //! use tutti_midi_ci::discovery::Categories;
 //! use tutti_midi_ci_profiles::common::Spec;
 //! use tutti_midi_ci_profiles::rotary_speaker;
-//! use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+//! use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 //! use tutti_midi1::sysex::ManufacturerId;
 //! use tutti_midi1::{MidiChannel, U7};
 //! use tutti_ump::Instant;
@@ -60,11 +60,11 @@
 //! fn u7(n: u8) -> U7 {
 //!     U7::new(n).unwrap()
 //! }
-//! let identity = DeviceIdentity {
+//! let identity = IdentityReply {
 //!     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-//!     family: [u7(1), u7(2)],
-//!     model: [u7(3), u7(4)],
-//!     revision: SoftwareRevision::from([u7(5), u7(6), u7(7), u7(8)]),
+//!     family_code: [u7(1), u7(2)],
+//!     family_member_code: [u7(3), u7(4)],
+//!     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
 //! };
 //! let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8)
 //!     .categories(Categories::PROFILE_CONFIGURATION);
@@ -119,7 +119,7 @@
 //!
 //! ```
 //! use tutti_midi_ci_profiles::{CcFunction, SuggestedCc};
-//! use tutti_midi1::controller::ControllerNumber;
+//! use tutti_midi1::control_change::ControllerNumber;
 //!
 //! let pan = SuggestedCc::from(ControllerNumber::PAN);
 //! assert_eq!(pan.function(), CcFunction::Pan);

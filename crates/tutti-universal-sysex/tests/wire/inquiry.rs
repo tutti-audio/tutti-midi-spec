@@ -5,7 +5,7 @@ use core::num::NonZeroU8;
 use core::time::Duration;
 
 use tutti_midi_testing::device_identity_one_byte_manufacturer as identity;
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::{Instant, MidiGroup};
 use tutti_universal_sysex::general_information::{Action, Inquiry};
 
@@ -31,12 +31,12 @@ fn begin(group: MidiGroup, now: Instant) -> (Inquiry, Action) {
 
 /// The one action an inquiry takes on a call, or `None` when it takes none.
 trait Drive {
-    fn replied(&mut self, identity: DeviceIdentity) -> Option<Action>;
+    fn replied(&mut self, identity: IdentityReply) -> Option<Action>;
     fn elapsed(&mut self, now: Instant) -> Option<Action>;
 }
 
 impl Drive for Inquiry {
-    fn replied(&mut self, identity: DeviceIdentity) -> Option<Action> {
+    fn replied(&mut self, identity: IdentityReply) -> Option<Action> {
         let mut out = Vec::new();
         self.on_reply(identity, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");

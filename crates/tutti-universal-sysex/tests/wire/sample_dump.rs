@@ -11,7 +11,7 @@ use tutti_universal_sysex::universal;
 use tutti_universal_sysex::universal::{BadChecksum, Checksum, MalformedError, NonRealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
 
-use tutti_midi1::U28;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 
 fn parse(bytes: &[u8]) -> universal::Read {

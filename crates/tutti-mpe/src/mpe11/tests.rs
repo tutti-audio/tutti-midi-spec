@@ -1,7 +1,7 @@
 use super::*;
 use crate::testing::*;
 use tutti_midi1::U7;
-use tutti_midi1::{channel_mode::BendCents, controller::Rpn};
+use tutti_midi1::{parameter_number::Cents, parameter_number::Rpn};
 
 #[test]
 fn the_bend_ranges_are_set_independently() {
@@ -82,7 +82,7 @@ fn mcm(n: u8, mm: u8) -> Mcm {
     Mcm::try_from(
         triple_of(&registered(
             ch(n),
-            Rpn::MPE_CONFIGURATION,
+            Rpn::MPE_CONFIGURATION_MESSAGE,
             u32::from(mm) << 25,
         ))
         .unwrap(),
@@ -367,8 +367,7 @@ mod serde_tests {
     #[test]
     fn the_bend_ranges_keep_their_cents() {
         // 2.5 semitones is not a whole-semitone range, so a semitone round trip would lose it.
-        let fractional =
-            PitchBendSensitivity::new(U7::new(2).unwrap(), BendCents::new(50).unwrap());
+        let fractional = PitchBendSensitivity::new(U7::new(2).unwrap(), Cents::new(50).unwrap());
         let cfg = ranged(Side::Lower, 4, MANAGER, fractional);
         let back: Mpe11Zone = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
         let (manager, member) = (ch(0), ch(1));

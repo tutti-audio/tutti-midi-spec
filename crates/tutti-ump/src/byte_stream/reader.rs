@@ -1,7 +1,7 @@
 //! The reader of a MIDI 1.0 byte stream on a Group.
 
+use tutti_midi1::data_format::Parser;
 use tutti_midi1::sysex::Byte;
-use tutti_midi1::wire::Parser;
 use tutti_midi1::{Message as Midi1, U7};
 
 use crate::Form;
@@ -199,7 +199,7 @@ const fn ends_sysex(byte: u8) -> bool {
 /// ```
 #[must_use]
 pub fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
-    match tutti_midi1::wire::parse_exact(bytes)? {
+    match tutti_midi1::data_format::parse_exact(bytes)? {
         Midi1::ChannelVoice(channel, voice) => Some(Message::Midi1ChannelVoice(
             Address { group, channel },
             voice,

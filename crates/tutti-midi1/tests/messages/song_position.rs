@@ -1,7 +1,7 @@
 //! Song Position Pointer as a value of time (M1 p.30).
 
 use tutti_midi1::U14;
-use tutti_midi1::system::System;
+use tutti_midi1::system;
 use tutti_units::Beat;
 
 /// Spec: m1/song-position-pointer
@@ -9,7 +9,7 @@ use tutti_units::Beat;
 /// so a quarter note is 4 and beat 2.0 is 8; it rounds to the nearest.
 #[test]
 fn a_song_position_counts_sixteenths_rounded_to_the_nearest() {
-    let at = |beat: f64| System::song_position(Beat::new(beat)).map(U14::get);
+    let at = |beat: f64| system::Message::song_position(Beat::new(beat)).map(U14::get);
     assert_eq!(at(0.0), Some(0));
     assert_eq!(at(2.0), Some(8));
     assert_eq!(at(0.37), Some(1));
@@ -20,11 +20,11 @@ fn a_song_position_counts_sixteenths_rounded_to_the_nearest() {
 #[test]
 fn a_song_position_is_some_at_both_edges_of_the_field() {
     assert_eq!(
-        System::song_position(Beat::ZERO),
+        system::Message::song_position(Beat::ZERO),
         Some(U14::new(0).unwrap())
     );
     assert_eq!(
-        System::song_position(Beat::new(16_383.0 / 4.0)),
+        system::Message::song_position(Beat::new(16_383.0 / 4.0)),
         Some(U14::MAX)
     );
     assert_eq!(U14::MAX.get(), 16_383);
@@ -34,15 +34,21 @@ fn a_song_position_is_some_at_both_edges_of_the_field() {
 /// sixteenth, before the start, NaN and infinite, none clamped.
 #[test]
 fn a_song_position_is_none_past_the_field_before_zero_and_for_nan() {
-    assert_eq!(System::song_position(Beat::new(4096.0)), None);
+    assert_eq!(system::Message::song_position(Beat::new(4096.0)), None);
     assert_eq!(
-        System::song_position(Beat::new(16_384.0 / 4.0 - 0.01)),
+        system::Message::song_position(Beat::new(16_384.0 / 4.0 - 0.01)),
         None
     );
-    assert_eq!(System::song_position(Beat::new(1.0e9)), None);
-    assert_eq!(System::song_position(Beat::new(-3.0)), None);
-    assert_eq!(System::song_position(Beat::new(-0.01)), None);
-    assert_eq!(System::song_position(Beat::new(f64::NAN)), None);
-    assert_eq!(System::song_position(Beat::new(f64::INFINITY)), None);
-    assert_eq!(System::song_position(Beat::new(f64::NEG_INFINITY)), None);
+    assert_eq!(system::Message::song_position(Beat::new(1.0e9)), None);
+    assert_eq!(system::Message::song_position(Beat::new(-3.0)), None);
+    assert_eq!(system::Message::song_position(Beat::new(-0.01)), None);
+    assert_eq!(system::Message::song_position(Beat::new(f64::NAN)), None);
+    assert_eq!(
+        system::Message::song_position(Beat::new(f64::INFINITY)),
+        None
+    );
+    assert_eq!(
+        system::Message::song_position(Beat::new(f64::NEG_INFINITY)),
+        None
+    );
 }

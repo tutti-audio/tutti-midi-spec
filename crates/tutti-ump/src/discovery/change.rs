@@ -10,7 +10,7 @@ use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId};
-use tutti_midi1::identity::DeviceIdentity;
+use tutti_midi1::device_inquiry::IdentityReply;
 
 /// One change of an [`Endpoint`], applied by [`Endpoint::change`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -25,7 +25,7 @@ pub enum Change {
     /// Protocols and JR Timestamps" than a Request. A reserved Protocol is not supported.
     Active(stream::Configuration),
     /// A new Device Identity.
-    Identity(DeviceIdentity),
+    Identity(IdentityReply),
     /// A new Endpoint Name.
     Name(EndpointName),
     /// A new Product Instance Id.

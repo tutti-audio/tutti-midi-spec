@@ -12,7 +12,7 @@ use tutti_ump::mixed_data_set::{
     Assembler, ChunkSize, ChunkUmps, Header, Identity, MfrId, MixedDataSet, Packet, Payload,
 };
 
-use tutti_midi1::U4;
+use tutti_midi1::data_types::U4;
 use tutti_ump::{Message, MidiGroup, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
