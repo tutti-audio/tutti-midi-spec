@@ -2,18 +2,26 @@
 //! examples, the refusals, and sequence numbers.
 
 use tutti_midi_network::{
-    AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, DatagramBuilder,
-    Digest, EndpointIdentity, Header, Invitation, Nak, NakReason, NakText, Nonce, ParseError,
-    PingId, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber,
-    SignatureError, UmpData, UmpDataError, UserAuthChallenge, UserAuthState, UserAuthentication,
-    Username, parse,
+    AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
+    DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak, NakReason, NakText, Nonce,
+    ParseError, PingId, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SIGNATURE,
+    SequenceNumber, SignatureError, UmpData, UmpDataError, UserAuthChallenge, UserAuthState,
+    UserAuthentication, Username,
 };
-use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
+use tutti_ump::{Field, Reserved, Ump};
 
 use crate::sim::identity;
 
 const SIG: [u8; 4] = *b"MIDI";
+
+/// The reserved raw a Command Code that is not in Table 8 reads as.
+fn reserved_code(raw: u8) -> Reserved {
+    match Field::<CommandCode>::from_raw(raw) {
+        Field::Reserved(reserved) => reserved,
+        Field::Value(code) => panic!("{raw:#04x} is {code:?}, no reserved code"),
+    }
+}
 
 fn datagram(commands: &[Command]) -> Vec<u8> {
     let mut b = DatagramBuilder::new();
@@ -26,16 +34,16 @@ fn datagram(commands: &[Command]) -> Vec<u8> {
 fn one(bytes: &[u8]) -> Result<Command, tutti_midi_network::Refused> {
     let mut all: Vec<u8> = SIG.to_vec();
     all.extend_from_slice(bytes);
-    let mut it = parse(&all).unwrap();
+    let mut it = Commands::new(&all).unwrap();
     let first = it.next().unwrap();
     assert!(it.next().is_none(), "one command only");
     first
 }
 
 fn cmd_bytes(command: &Command) -> Vec<u8> {
-    let mut v = Vec::new();
-    command.write(&mut v);
-    v
+    let mut words: Vec<u32> = Vec::new();
+    command.encode(&mut words);
+    words.iter().flat_map(|w| w.to_be_bytes()).collect()
 }
 
 /// Spec: m2-124/5.2#1
@@ -103,7 +111,7 @@ fn a_datagram_carries_several_ump_data_commands() {
     ];
     let bytes = datagram(&[a.clone(), b.clone()]);
     assert_eq!(bytes, expected);
-    let parsed: Vec<_> = parse(&bytes).unwrap().map(Result::unwrap).collect();
+    let parsed: Vec<_> = Commands::new(&bytes).unwrap().map(Result::unwrap).collect();
     assert_eq!(parsed, vec![a, b]);
 }
 
@@ -369,10 +377,10 @@ fn every_command_round_trips() {
         Command::UmpData(UmpData::idle(SequenceNumber::new(6))),
     ];
     let bytes = datagram(&commands);
-    let parsed: Vec<_> = parse(&bytes).unwrap().map(Result::unwrap).collect();
+    let parsed: Vec<_> = Commands::new(&bytes).unwrap().map(Result::unwrap).collect();
     assert_eq!(parsed, commands);
     for c in &commands {
-        assert_eq!(c.header().code(), c.code());
+        assert_eq!(c.header().code(), Field::Value(c.code()));
         assert_eq!(
             usize::from(c.header().payload_words()) * 4 + 4,
             cmd_bytes(c).len()
@@ -386,11 +394,11 @@ fn every_command_round_trips() {
 #[test]
 fn a_datagram_without_the_signature_is_ignored_whole() {
     assert_eq!(
-        parse(b"MIDX\xFF\x00\x00\x00").unwrap_err(),
+        Commands::new(b"MIDX\xFF\x00\x00\x00").unwrap_err(),
         SignatureError::Mismatch { found: 0x4D49_4458 }
     );
-    assert_eq!(parse(b"MID").unwrap_err(), SignatureError::TooShort);
-    assert_eq!(parse(b"").unwrap_err(), SignatureError::TooShort);
+    assert_eq!(Commands::new(b"MID").unwrap_err(), SignatureError::TooShort);
+    assert_eq!(Commands::new(b"").unwrap_err(), SignatureError::TooShort);
 }
 
 #[test]
@@ -398,7 +406,7 @@ fn a_command_longer_than_the_datagram_ends_the_datagram() {
     // Header claims a 2-word payload; one word is present.
     let mut all = SIG.to_vec();
     all.extend_from_slice(&[0x20, 0x02, 0, 0, 0, 0, 0, 1]);
-    let mut it = parse(&all).unwrap();
+    let mut it = Commands::new(&all).unwrap();
     assert_eq!(it.next().unwrap().unwrap_err().error, ParseError::Truncated);
     assert!(it.next().is_none());
 }
@@ -407,7 +415,7 @@ fn a_command_longer_than_the_datagram_ends_the_datagram() {
 fn trailing_bytes_short_of_a_header_are_truncated() {
     let mut all = datagram(&[Command::ByeReply]);
     all.extend_from_slice(&[0xF1, 0]);
-    let results: Vec<_> = parse(&all).unwrap().collect();
+    let results: Vec<_> = Commands::new(&all).unwrap().collect();
     assert_eq!(results.len(), 2);
     assert!(results[0].is_ok());
     assert_eq!(
@@ -421,9 +429,9 @@ fn an_unknown_command_code_is_refused_and_the_next_command_still_reads() {
     let mut all = SIG.to_vec();
     all.extend_from_slice(&[0x55, 0x01, 0x00, 0x00, 1, 2, 3, 4]);
     all.extend_from_slice(&cmd_bytes(&Command::ByeReply));
-    let results: Vec<_> = parse(&all).unwrap().collect();
+    let results: Vec<_> = Commands::new(&all).unwrap().collect();
     let refused = results[0].as_ref().unwrap_err();
-    assert_eq!(refused.error, ParseError::UnknownCode(0x55));
+    assert_eq!(refused.error, ParseError::UnknownCode(reserved_code(0x55)));
     assert_eq!(refused.header, Header::from_word(0x5501_0000));
     assert_eq!(results[1], Ok(Command::ByeReply));
 }
@@ -433,7 +441,7 @@ fn a_ping_without_its_payload_word_is_refused_for_length() {
     assert_eq!(
         one(&[0x20, 0x00, 0, 0]).unwrap_err().error,
         ParseError::Length {
-            code: 0x20,
+            code: CommandCode::Ping,
             words: 0
         }
     );
@@ -457,7 +465,7 @@ fn an_invitation_with_no_product_instance_id_is_refused() {
     assert_eq!(
         e.error,
         ParseError::Length {
-            code: 0x01,
+            code: CommandCode::Invitation,
             words: 1
         }
     );
@@ -515,7 +523,7 @@ fn an_invitation_name_over_twenty_five_words_is_refused() {
     assert_eq!(
         one(&bytes).unwrap_err().error,
         ParseError::Length {
-            code: 0x01,
+            code: CommandCode::Invitation,
             words: 27
         }
     );
@@ -567,20 +575,19 @@ fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
 }
 
 #[test]
-fn a_payload_of_the_wrong_length_is_a_length_error_from_command_parse() {
+fn a_payload_of_the_wrong_length_is_a_length_error_from_command_decode() {
     // A Ping's header counts one payload word.
     let header = Header::from_word(0x2001_0000);
     let length = ParseError::Length {
-        code: 0x20,
+        code: CommandCode::Ping,
         words: 1,
     };
     assert_eq!(
-        Command::parse(header, &[0, 0, 0, 7]),
+        Command::decode(header, &[7]),
         Ok(Command::Ping(PingId::new(7)))
     );
-    assert_eq!(Command::parse(header, &[0, 0, 7]), Err(length));
-    assert_eq!(Command::parse(header, &[0, 0, 0, 0, 7]), Err(length));
-    assert_eq!(Command::parse(header, &[]), Err(length));
+    assert_eq!(Command::decode(header, &[0, 7]), Err(length));
+    assert_eq!(Command::decode(header, &[]), Err(length));
 }
 
 /// Spec: m2-124/7.1#3
@@ -591,7 +598,7 @@ fn ump_data_over_sixty_four_words_is_refused() {
     assert_eq!(
         one(&bytes).unwrap_err().error,
         ParseError::Length {
-            code: 0xFF,
+            code: CommandCode::UmpData,
             words: 65
         }
     );
@@ -739,4 +746,128 @@ fn a_leading_byte_order_mark_is_refused_in_every_wire_string() {
     assert!(Username::new("\u{FEFF}Keys").is_none());
     // U+FEFF inside a string is a zero-width no-break space, not a BOM.
     assert!(Username::new("Ke\u{FEFF}ys").is_some());
+}
+
+fn words(command: &Command) -> Vec<u32> {
+    let mut words = Vec::new();
+    command.encode(&mut words);
+    words
+}
+
+/// Spec: m2-124/5.5#1
+#[test]
+fn the_command_codes_are_the_values_of_table_8() {
+    let table: [(CommandCode, u8); 17] = [
+        (CommandCode::UmpData, 0xFF),
+        (CommandCode::Invitation, 0x01),
+        (CommandCode::InvitationWithAuth, 0x02),
+        (CommandCode::InvitationWithUserAuth, 0x03),
+        (CommandCode::Accepted, 0x10),
+        (CommandCode::Pending, 0x11),
+        (CommandCode::AuthRequired, 0x12),
+        (CommandCode::UserAuthRequired, 0x13),
+        (CommandCode::Ping, 0x20),
+        (CommandCode::PingReply, 0x21),
+        (CommandCode::RetransmitRequest, 0x80),
+        (CommandCode::RetransmitError, 0x81),
+        (CommandCode::SessionReset, 0x82),
+        (CommandCode::SessionResetReply, 0x83),
+        (CommandCode::Nak, 0x8F),
+        (CommandCode::Bye, 0xF0),
+        (CommandCode::ByeReply, 0xF1),
+    ];
+    assert_eq!(table.len(), CommandCode::ALL.len());
+    for (code, raw) in table {
+        assert_eq!(code.get(), raw);
+        assert_eq!(Header::new(code, 0, 0).code(), Field::Value(code));
+    }
+}
+
+/// Spec: m2-124/5.4#1
+#[test]
+fn a_header_is_the_code_the_payload_length_and_the_16_bit_data() {
+    let header = Header::new(CommandCode::UmpData, 3, 0x1234);
+    assert_eq!(header.word(), 0xFF03_1234);
+    assert_eq!(
+        (header.payload_words(), header.data()),
+        (3, 0x1234),
+        "Table 7: one byte of length, two of data"
+    );
+}
+
+/// Spec: m2-124/A.1.1
+#[test]
+fn the_invitation_example_is_these_words() {
+    let invitation = Command::Invitation(Invitation {
+        methods: AuthMethods::NONE,
+        identity: identity("MyDev", "8shYe3h5"),
+    });
+    assert_eq!(
+        words(&invitation),
+        [
+            0x0104_0200,
+            0x4D79_4465,
+            0x7600_0000,
+            0x3873_6859,
+            0x6533_6835
+        ]
+    );
+}
+
+/// Spec: m2-124/A.1.2, m2-124/A.1.3
+#[test]
+fn the_ump_data_examples_are_these_words() {
+    let clock = UmpData::new(SequenceNumber::new(0x10), [Ump([0x10F8_0000, 0, 0, 0])]).unwrap();
+    assert_eq!(words(&Command::UmpData(clock)), [0xFF01_0010, 0x10F8_0000]);
+    let on = Ump([0x4590_4000, 0x1234_0000, 0, 0]);
+    let off = Ump([0x4580_4000, 0x0100_0000, 0, 0]);
+    let both = UmpData::new(SequenceNumber::new(0x11), [on, off]).unwrap();
+    assert_eq!(
+        words(&Command::UmpData(both)),
+        [
+            0xFF04_0011,
+            0x4590_4000,
+            0x1234_0000,
+            0x4580_4000,
+            0x0100_0000
+        ]
+    );
+}
+
+/// Spec: m2-124/6.15#1, m2-124/6.16#1, m2-124/6.10#1
+#[test]
+fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
+    let nak = Command::Nak(Box::new(Nak {
+        reason: NakReason::Other,
+        refused: Header::from_word(0),
+        text: NakText::new(&"n".repeat(1016)).unwrap(),
+        text_cut: 0,
+    }));
+    let bye = Command::Bye(Box::new(Bye {
+        reason: ByeReason::Unknown,
+        text: ByeText::new(&"b".repeat(1020)).unwrap(),
+        text_cut: 0,
+    }));
+    let user = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+        digest: Digest::new([7; 32]),
+        username: Username::new(&"u".repeat(988)).unwrap(),
+    }));
+    for command in [nak, bye, user] {
+        let encoded = words(&command);
+        assert_eq!(encoded.len(), 256, "{:?}", command.code());
+        assert_eq!(command.header().payload_words(), 255);
+        assert_eq!(
+            Command::decode(command.header(), &encoded[1..]).unwrap(),
+            command
+        );
+    }
+}
+
+#[test]
+fn a_command_cut_inside_its_header_keeps_the_bytes_it_has_as_the_high_ones() {
+    let mut all = datagram(&[]);
+    all.extend_from_slice(&[0xF1, 0x00]);
+    let refused = Commands::new(&all).unwrap().next().unwrap().unwrap_err();
+    assert_eq!(refused.header, Header::from_word(0xF100_0000));
+    assert_eq!(refused.error, ParseError::Truncated);
 }

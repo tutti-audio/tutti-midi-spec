@@ -9,12 +9,12 @@ use web_time::Instant;
 use proptest::prelude::*;
 use tutti_midi_network::{
     Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
-    Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, HostConfig, Invitation, Nak,
-    NakReason, NakText, NetworkEndpoint, Nonce, ParseError, PingId, RetransmitErrorReason,
-    RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber, SessionConfig, UmpData,
-    UserAuthChallenge, UserAuthState, UserAuthentication, Username, parse,
+    Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, HostConfig,
+    Invitation, Nak, NakReason, NakText, NetworkEndpoint, Nonce, ParseError, PingId,
+    RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber,
+    SessionConfig, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
-use tutti_ump::Ump;
+use tutti_ump::{Field, Ump};
 
 use crate::sim::{host_of, identity};
 
@@ -242,11 +242,11 @@ proptest! {
         bytes in proptest::collection::vec(any::<u8>(), 0..400),
     ) {
         for datagram in [bytes.clone(), signed(&bytes)] {
-            let Ok(commands) = parse(&datagram) else { continue };
+            let Ok(commands) = Commands::new(&datagram) else { continue };
             for command in commands.flatten() {
                 let mut builder = DatagramBuilder::new();
                 builder.push(&command);
-                let again: Vec<_> = parse(&builder.finish()).unwrap().collect();
+                let again: Vec<_> = Commands::new(&builder.finish()).unwrap().collect();
                 prop_assert_eq!(again, vec![Ok(written_whole(command))]);
             }
         }
@@ -256,22 +256,25 @@ proptest! {
     #[test]
     fn an_arbitrary_header_and_payload_never_panic_the_command_reader(
         word in any::<u32>(),
-        payload in proptest::collection::vec(any::<u8>(), 0..1100),
+        payload in proptest::collection::vec(any::<u32>(), 0..280),
     ) {
         let header = Header::from_word(word);
-        let result = Command::parse(header, &payload);
-        if payload.len() != usize::from(header.payload_words()) * 4 {
+        let result = Command::decode(header, &payload);
+        if payload.len() != usize::from(header.payload_words()) {
             prop_assert_eq!(
                 result,
-                Err(ParseError::Length {
-                    code: header.code(),
-                    words: header.payload_words(),
+                Err(match header.code() {
+                    Field::Value(code) => ParseError::Length {
+                        code,
+                        words: header.payload_words(),
+                    },
+                    Field::Reserved(raw) => ParseError::UnknownCode(raw),
                 })
             );
         }
         // The same header over a payload of exactly its length.
-        let exact = vec![0xA5; usize::from(header.payload_words()) * 4];
-        let _ = Command::parse(header, &exact);
+        let exact = vec![0xA5A5_A5A5; usize::from(header.payload_words())];
+        let _ = Command::decode(header, &exact);
     }
 
     /// Every reserved or unused byte of a command written is zero, and so is
@@ -279,8 +282,9 @@ proptest! {
     /// Spec: m2-124/5.3#5, m2-124/5.4#1
     #[test]
     fn every_reserved_field_and_unused_byte_of_a_written_command_is_zero(command in command()) {
-        let mut bytes = Vec::new();
-        command.write(&mut bytes);
+        let mut words: Vec<u32> = Vec::new();
+        command.encode(&mut words);
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).collect();
         for range in reserved_bytes(&command) {
             prop_assert!(
                 bytes[range.clone()].iter().all(|&b| b == 0),
@@ -301,7 +305,7 @@ proptest! {
             builder.push(command);
         }
         let bytes = builder.finish();
-        let read: Vec<_> = parse(&bytes)
+        let read: Vec<_> = Commands::new(&bytes)
             .unwrap()
             .map(|c| c.unwrap())
             .collect();
@@ -331,7 +335,7 @@ fn peer(index: u8) -> SocketAddr {
 /// What an endpoint sent is a datagram a peer reads whole.
 fn assert_readable(endpoint: &mut impl NetworkEndpoint) -> Result<(), TestCaseError> {
     while let Some(transmit) = endpoint.poll_transmit() {
-        let commands = parse(&transmit.payload);
+        let commands = Commands::new(&transmit.payload);
         prop_assert!(commands.is_ok(), "sent without the signature");
         for command in commands.unwrap() {
             prop_assert!(

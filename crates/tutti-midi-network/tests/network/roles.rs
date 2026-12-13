@@ -6,9 +6,9 @@ use std::num::NonZeroUsize;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    Admission, AuthMethods, Bye, ByeReason, Client, Command, Credentials, DatagramBuilder, Digest,
-    Event, Host, HostConfig, Invitation, NetworkEndpoint, PingId, SessionConfig, SessionState,
-    Username, identity_from_txt, parse, txt_properties,
+    Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
+    DatagramBuilder, Digest, Event, Host, HostConfig, Invitation, NetworkEndpoint, PingId,
+    SessionConfig, SessionState, Username, identity_from_txt, txt_properties,
 };
 
 use crate::sim::{host_addr, host_of, identity};
@@ -67,7 +67,7 @@ fn datagram(command: &Command) -> Vec<u8> {
 }
 
 fn commands(bytes: &[u8]) -> Vec<Command> {
-    parse(bytes).unwrap().map(Result::unwrap).collect()
+    Commands::new(bytes).unwrap().map(Result::unwrap).collect()
 }
 
 /// Spec: m2-124/8#1, m2-124/3.2#4

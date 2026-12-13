@@ -3,18 +3,19 @@
 
 use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
 
-use tutti_ump::{BoundedText, BoundedTextError};
+use tutti_ump::{BoundedText, BoundedTextError, Field, Reserved};
 
 /// The most words an Endpoint Name takes in a command: its bytes padded to words.
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
 const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
-use crate::header::code;
+use crate::header::data_of;
 use crate::reason::{auth_state_code, user_auth_state_code};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
-    AuthState, ByeReason, ByeText, Digest, EndpointIdentity, Header, NakReason, NakText, Nonce,
-    RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError, UserAuthState, Username,
+    AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header, NakReason,
+    NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData, UmpDataError, UserAuthState,
+    Username,
 };
 
 /// The authentication methods a Client can answer (M2-124 Table 11): a set of
@@ -235,13 +236,13 @@ pub enum ParseError {
     #[error("the command runs past the end of the datagram")]
     Truncated,
     /// The Command Code is not one this crate knows.
-    #[error("unknown command code {0:#04x}")]
-    UnknownCode(u8),
+    #[error("unknown command code {}", .0.get())]
+    UnknownCode(Reserved),
     /// The payload length is outside what the command allows.
-    #[error("payload of {words} words is not valid for command {code:#04x}")]
+    #[error("payload of {words} words is not valid for command {code:?}")]
     Length {
         /// The Command Code.
-        code: u8,
+        code: CommandCode,
         /// The payload length in words.
         words: u8,
     },
@@ -272,54 +273,72 @@ pub enum ParseError {
     UmpData(#[from] UmpDataError),
 }
 
-fn push_word(out: &mut Vec<u8>, word: u32) {
-    out.extend_from_slice(&word.to_be_bytes());
+/// The words of `bytes`, the last padded with zero.
+fn padded(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
+    bytes.chunks(4).map(|chunk| {
+        let mut word = [0u8; 4];
+        word[..chunk.len()].copy_from_slice(chunk);
+        u32::from_be_bytes(word)
+    })
 }
 
-/// Appends `bytes` padded with zero to a word boundary (at least one word, as
-/// a name takes) and returns the words written.
-fn push_padded(out: &mut Vec<u8>, bytes: &[u8]) -> usize {
-    let words = bytes.len().div_ceil(4).max(1);
-    out.extend_from_slice(bytes);
-    out.resize(out.len() + words * 4 - bytes.len(), 0);
+/// The words a text of `len` bytes takes, padded to a word boundary.
+const fn words_of(len: usize) -> usize {
+    len.div_ceil(4)
+}
+
+/// The words of an identity: the name, then the Product Instance Id, each
+/// padded.
+fn identity_words(identity: &EndpointIdentity) -> impl Iterator<Item = u32> + '_ {
+    padded(identity.name().as_bytes()).chain(padded(identity.instance_id().as_str().as_bytes()))
+}
+
+/// How many words the identity takes, and how many of them are the name.
+fn identity_len(identity: &EndpointIdentity) -> (usize, usize) {
+    let name = words_of(identity.name().as_bytes().len());
+    (name, name + words_of(identity.instance_id().as_str().len()))
+}
+
+/// The bytes of `words` up to the first NUL: the text of a field.
+fn text_bytes(words: &[u32]) -> Vec<u8> {
     words
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .take_while(|&b| b != 0)
+        .collect()
 }
 
-/// Appends `bytes` padded to a word boundary, and no word at all when empty.
-fn push_text(out: &mut Vec<u8>, bytes: &[u8]) -> usize {
-    if bytes.is_empty() {
-        return 0;
+/// The first `N` bytes the `words` hold; `words` hold at least `N` bytes.
+fn bytes_of<const N: usize>(words: &[u32]) -> [u8; N] {
+    let mut out = [0u8; N];
+    for (slot, byte) in out
+        .iter_mut()
+        .zip(words.iter().flat_map(|w| w.to_be_bytes()))
+    {
+        *slot = byte;
     }
-    push_padded(out, bytes)
+    out
 }
 
-fn byte(words: usize) -> u8 {
-    u8::try_from(words).unwrap_or(u8::MAX)
+/// The name and Product Instance Id fields of a payload: the name is
+/// `name_words` words long, the Id the words after it. `None` when the
+/// lengths are outside what M2-124 Tables 10 to 17 allow.
+fn split_identity(name_words: usize, payload: &[u32]) -> Option<(&[u32], &[u32])> {
+    let id_words = payload.len().checked_sub(name_words)?;
+    let in_range =
+        (1..=NAME_WORDS_MAX).contains(&name_words) && (1..=ID_WORDS_MAX).contains(&id_words);
+    in_range.then(|| payload.split_at(name_words))
 }
 
-/// Starts a command packet: the header word, with the payload length patched
-/// in by [`finish`]. Returns the header's offset.
-fn begin(out: &mut Vec<u8>, code: u8, data1: u8, data2: u8) -> usize {
-    let at = out.len();
-    out.extend_from_slice(&[code, 0, data1, data2]);
-    at
-}
-
-fn finish(out: &mut [u8], at: usize) {
-    let payload_words = (out.len() - at - 4) / 4;
-    out[at + 1] = byte(payload_words);
-}
-
-/// The text of a field: bytes up to the first NUL.
-fn trimmed(field: &[u8]) -> &[u8] {
-    let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
-    &field[..end]
-}
-
-fn read_identity(name: &[u8], id: &[u8]) -> Result<EndpointIdentity, ParseError> {
-    let (name, id) = (trimmed(name), trimmed(id));
-    let name = std::str::from_utf8(name).map_err(ParseError::Utf8)?;
-    let id = std::str::from_utf8(id).map_err(ParseError::Utf8)?;
+fn read_identity(
+    name_words: usize,
+    payload: &[u32],
+    bad_length: impl Fn() -> ParseError,
+) -> Result<EndpointIdentity, ParseError> {
+    let (name, id) = split_identity(name_words, payload).ok_or_else(bad_length)?;
+    let (name, id) = (text_bytes(name), text_bytes(id));
+    let name = std::str::from_utf8(&name).map_err(ParseError::Utf8)?;
+    let id = std::str::from_utf8(&id).map_err(ParseError::Utf8)?;
     let name = name.parse().map_err(ParseError::Name)?;
     let id = id.parse().map_err(ParseError::InstanceId)?;
     EndpointIdentity::new(name, id).ok_or(ParseError::EmptyText)
@@ -331,9 +350,9 @@ fn read_identity(name: &[u8], id: &[u8]) -> Result<EndpointIdentity, ParseError>
 /// over-long one cannot occur (the field is the payload, which `MAX` covers).
 /// Constructors of the text types stay strict; only this wire reader is lenient.
 /// The bytes after the cut are counted, so a receiver knows the text is partial.
-fn read_advisory_text<const MAX: usize>(field: &[u8]) -> (BoundedText<0, MAX>, usize) {
-    let field = trimmed(field);
-    let valid = match std::str::from_utf8(field) {
+fn read_advisory_text<const MAX: usize>(words: &[u32]) -> (BoundedText<0, MAX>, usize) {
+    let field = text_bytes(words);
+    let valid = match std::str::from_utf8(&field) {
         Ok(text) => text,
         Err(e) => std::str::from_utf8(&field[..e.valid_up_to()]).unwrap_or_default(),
     };
@@ -343,247 +362,234 @@ fn read_advisory_text<const MAX: usize>(field: &[u8]) -> (BoundedText<0, MAX>, u
     )
 }
 
-fn be16(bytes: &[u8]) -> u16 {
-    u16::from_be_bytes([bytes[0], bytes[1]])
-}
-
 impl Command {
     /// The Command Code.
     #[must_use]
-    pub const fn code(&self) -> u8 {
+    pub const fn code(&self) -> CommandCode {
         match self {
-            Self::Invitation(_) => code::INVITATION,
-            Self::InvitationWithAuth(_) => code::INVITATION_AUTH,
-            Self::InvitationWithUserAuth(_) => code::INVITATION_USER_AUTH,
-            Self::Accepted(_) => code::ACCEPTED,
-            Self::Pending(_) => code::PENDING,
-            Self::AuthRequired(_) => code::AUTH_REQUIRED,
-            Self::UserAuthRequired(_) => code::USER_AUTH_REQUIRED,
-            Self::Ping(_) => code::PING,
-            Self::PingReply(_) => code::PING_REPLY,
-            Self::RetransmitRequest(_) => code::RETRANSMIT_REQUEST,
-            Self::RetransmitError(_) => code::RETRANSMIT_ERROR,
-            Self::SessionReset => code::SESSION_RESET,
-            Self::SessionResetReply => code::SESSION_RESET_REPLY,
-            Self::Nak(_) => code::NAK,
-            Self::Bye(_) => code::BYE,
-            Self::ByeReply => code::BYE_REPLY,
-            Self::UmpData(_) => code::UMP_DATA,
+            Self::Invitation(_) => CommandCode::Invitation,
+            Self::InvitationWithAuth(_) => CommandCode::InvitationWithAuth,
+            Self::InvitationWithUserAuth(_) => CommandCode::InvitationWithUserAuth,
+            Self::Accepted(_) => CommandCode::Accepted,
+            Self::Pending(_) => CommandCode::Pending,
+            Self::AuthRequired(_) => CommandCode::AuthRequired,
+            Self::UserAuthRequired(_) => CommandCode::UserAuthRequired,
+            Self::Ping(_) => CommandCode::Ping,
+            Self::PingReply(_) => CommandCode::PingReply,
+            Self::RetransmitRequest(_) => CommandCode::RetransmitRequest,
+            Self::RetransmitError(_) => CommandCode::RetransmitError,
+            Self::SessionReset => CommandCode::SessionReset,
+            Self::SessionResetReply => CommandCode::SessionResetReply,
+            Self::Nak(_) => CommandCode::Nak,
+            Self::Bye(_) => CommandCode::Bye,
+            Self::ByeReply => CommandCode::ByeReply,
+            Self::UmpData(_) => CommandCode::UmpData,
         }
+    }
+
+    /// The payload length in words. Every field is bounded so that the longest
+    /// command is 255 words: a NAK, a Bye or an Invitation with User
+    /// Authentication whose text fills its field.
+    fn payload_words(&self) -> u8 {
+        let words = match self {
+            Self::Invitation(inv) => identity_len(&inv.identity).1,
+            Self::Accepted(identity) | Self::Pending(identity) => identity_len(identity).1,
+            Self::AuthRequired(c) => 4 + identity_len(&c.identity).1,
+            Self::UserAuthRequired(c) => 4 + identity_len(&c.identity).1,
+            Self::InvitationWithAuth(_) => 8,
+            Self::InvitationWithUserAuth(auth) => 8 + words_of(auth.username.as_str().len()),
+            Self::Ping(_)
+            | Self::PingReply(_)
+            | Self::RetransmitRequest(_)
+            | Self::RetransmitError(_) => 1,
+            Self::SessionReset | Self::SessionResetReply | Self::ByeReply => 0,
+            Self::Nak(nak) => 1 + words_of(nak.text.as_str().len()),
+            Self::Bye(bye) => words_of(bye.text.as_str().len()),
+            Self::UmpData(data) => data.word_count(),
+        };
+        u8::try_from(words).unwrap_or(u8::MAX)
     }
 
     /// The header this command is written with.
     #[must_use]
     pub fn header(&self) -> Header {
-        let mut bytes = Vec::new();
-        self.write(&mut bytes);
-        Header::from_word(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-    }
-
-    /// Appends the Command Packet to `out`: the header and the payload, with
-    /// every reserved byte zero and every string padded with zero to a word.
-    pub fn write(&self, out: &mut Vec<u8>) {
-        let code = self.code();
-        let at = match self {
-            Self::Invitation(inv) => {
-                let at = begin(out, code, 0, inv.methods.bits());
-                let words = write_identity(out, &inv.identity);
-                out[at + 2] = byte(words.0);
-                at
-            }
-            Self::InvitationWithAuth(digest) => {
-                let at = begin(out, code, 0, 0);
-                out.extend_from_slice(&digest.get());
-                at
-            }
-            Self::InvitationWithUserAuth(auth) => {
-                let at = begin(out, code, 0, 0);
-                out.extend_from_slice(&auth.digest.get());
-                push_padded(out, auth.username.as_str().as_bytes());
-                at
-            }
+        let words = self.payload_words();
+        let new = |data| Header::new(self.code(), words, data);
+        let name_words =
+            |identity: &EndpointIdentity| u8::try_from(identity_len(identity).0).unwrap_or(u8::MAX);
+        match self {
+            Self::Invitation(inv) => new(data_of(name_words(&inv.identity), inv.methods.bits())),
             Self::Accepted(identity) | Self::Pending(identity) => {
-                let at = begin(out, code, 0, 0);
-                let words = write_identity(out, identity);
-                out[at + 2] = byte(words.0);
-                at
+                new(data_of(name_words(identity), 0))
             }
             Self::AuthRequired(c) => {
-                let at = begin(out, code, 0, auth_state_code(c.state));
-                out.extend_from_slice(&c.nonce.get());
-                let words = write_identity(out, &c.identity);
-                out[at + 2] = byte(words.0);
-                at
+                new(data_of(name_words(&c.identity), auth_state_code(c.state)))
             }
-            Self::UserAuthRequired(c) => {
-                let at = begin(out, code, 0, user_auth_state_code(c.state));
-                out.extend_from_slice(&c.nonce.get());
-                let words = write_identity(out, &c.identity);
-                out[at + 2] = byte(words.0);
-                at
-            }
-            Self::Ping(id) | Self::PingReply(id) => {
-                let at = begin(out, code, 0, 0);
-                push_word(out, id.get());
-                at
-            }
-            Self::RetransmitRequest(req) => {
-                let at = begin(out, code, 0, 0);
-                out[at + 2..at + 4].copy_from_slice(&req.first.get().to_be_bytes());
-                push_word(out, u32::from(req.count) << 16);
-                at
-            }
-            Self::RetransmitError(err) => {
-                let at = begin(out, code, err.reason.code(), 0);
-                push_word(out, u32::from(err.first.get()) << 16);
-                at
-            }
-            Self::SessionReset | Self::SessionResetReply | Self::ByeReply => begin(out, code, 0, 0),
-            Self::Nak(nak) => {
-                let at = begin(out, code, nak.reason.code(), 0);
-                push_word(out, nak.refused.word());
-                push_text(out, nak.text.as_str().as_bytes());
-                at
-            }
-            Self::Bye(bye) => {
-                let at = begin(out, code, bye.reason.code(), 0);
-                push_text(out, bye.text.as_str().as_bytes());
-                at
-            }
-            Self::UmpData(data) => {
-                let at = begin(out, code, 0, 0);
-                out[at + 2..at + 4].copy_from_slice(&data.sequence().get().to_be_bytes());
-                for word in data.words() {
-                    push_word(out, word);
-                }
-                at
-            }
-        };
-        finish(out, at);
+            Self::UserAuthRequired(c) => new(data_of(
+                name_words(&c.identity),
+                user_auth_state_code(c.state),
+            )),
+            Self::RetransmitRequest(req) => new(req.first.get()),
+            Self::RetransmitError(err) => new(data_of(err.reason.code(), 0)),
+            Self::Nak(nak) => new(data_of(nak.reason.code(), 0)),
+            Self::Bye(bye) => new(data_of(bye.reason.code(), 0)),
+            Self::UmpData(data) => new(data.sequence().get()),
+            Self::InvitationWithAuth(_)
+            | Self::InvitationWithUserAuth(_)
+            | Self::Ping(_)
+            | Self::PingReply(_)
+            | Self::SessionReset
+            | Self::SessionResetReply
+            | Self::ByeReply => new(0),
+        }
     }
 
-    /// The command a header and its payload make. `payload` is the bytes that
-    /// follow the header, as many as its payload length counts in words.
+    /// Appends the Command Packet to `out` as 32-bit words: the header and the
+    /// payload, with every reserved byte zero and every string padded with zero
+    /// to a word.
+    pub fn encode(&self, out: &mut impl Extend<u32>) {
+        out.extend([self.header().word()]);
+        match self {
+            Self::Invitation(inv) => out.extend(identity_words(&inv.identity)),
+            Self::Accepted(identity) | Self::Pending(identity) => {
+                out.extend(identity_words(identity));
+            }
+            Self::AuthRequired(c) => {
+                out.extend(padded(&c.nonce.get()));
+                out.extend(identity_words(&c.identity));
+            }
+            Self::UserAuthRequired(c) => {
+                out.extend(padded(&c.nonce.get()));
+                out.extend(identity_words(&c.identity));
+            }
+            Self::InvitationWithAuth(digest) => out.extend(padded(&digest.get())),
+            Self::InvitationWithUserAuth(auth) => {
+                out.extend(padded(&auth.digest.get()));
+                out.extend(padded(auth.username.as_str().as_bytes()));
+            }
+            Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
+            Self::RetransmitRequest(req) => out.extend([u32::from(req.count) << 16]),
+            Self::RetransmitError(err) => out.extend([u32::from(err.first.get()) << 16]),
+            Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}
+            Self::Nak(nak) => {
+                out.extend([nak.refused.word()]);
+                out.extend(padded(nak.text.as_str().as_bytes()));
+            }
+            Self::Bye(bye) => out.extend(padded(bye.text.as_str().as_bytes())),
+            Self::UmpData(data) => out.extend(data.words()),
+        }
+    }
+
+    /// The command a header and its payload make. `payload` is the words that
+    /// follow the header, as many as its payload length counts.
     /// The text of a Bye or NAK is read leniently (see [`Bye::text`]).
     ///
     /// # Errors
     ///
     /// A [`ParseError`] naming what is wrong: [`ParseError::Length`] when
-    /// `payload` is not the header's payload length in bytes. Reserved bytes
+    /// `payload` is not the header's payload length in words. Reserved bytes
     /// and bits are not read, and payload words past the defined fields are
     /// ignored (M2-124 section 5.3).
-    pub fn parse(header: Header, payload: &[u8]) -> Result<Self, ParseError> {
-        let words = usize::from(header.payload_words());
+    pub fn decode(header: Header, payload: &[u32]) -> Result<Self, ParseError> {
+        let code = match header.code() {
+            Field::Value(code) => code,
+            Field::Reserved(raw) => return Err(ParseError::UnknownCode(raw)),
+        };
         let bad_length = || ParseError::Length {
-            code: header.code(),
+            code,
             words: header.payload_words(),
         };
-        if payload.len() != words * 4 {
+        if payload.len() != usize::from(header.payload_words()) {
             return Err(bad_length());
         }
-        match header.code() {
-            code::INVITATION => {
-                let (name, id) =
-                    split_identity(usize::from(header.data1()), payload).ok_or_else(bad_length)?;
-                Ok(Self::Invitation(Invitation {
-                    methods: AuthMethods::from_bits(header.data2()),
-                    identity: read_identity(name, id)?,
-                }))
+        let name_words = usize::from(header.data1());
+        match code {
+            CommandCode::Invitation => Ok(Self::Invitation(Invitation {
+                methods: AuthMethods::from_bits(header.data2()),
+                identity: read_identity(name_words, payload, bad_length)?,
+            })),
+            CommandCode::InvitationWithAuth => {
+                let (digest, _) = payload.split_first_chunk::<8>().ok_or_else(bad_length)?;
+                Ok(Self::InvitationWithAuth(Digest::new(bytes_of(digest))))
             }
-            code::INVITATION_AUTH => {
-                let digest = payload.get(..32).ok_or_else(bad_length)?;
-                Ok(Self::InvitationWithAuth(read_digest(digest)))
-            }
-            code::INVITATION_USER_AUTH => {
-                let digest = payload.get(..32).ok_or_else(bad_length)?;
-                let name =
-                    std::str::from_utf8(trimmed(&payload[32..])).map_err(ParseError::Utf8)?;
+            CommandCode::InvitationWithUserAuth => {
+                let (digest, name) = payload.split_first_chunk::<8>().ok_or_else(bad_length)?;
+                let name = text_bytes(name);
+                let name = std::str::from_utf8(&name).map_err(ParseError::Utf8)?;
                 let username = name.parse::<Username>().map_err(ParseError::Text)?;
                 Ok(Self::InvitationWithUserAuth(Box::new(UserAuthentication {
-                    digest: read_digest(digest),
+                    digest: Digest::new(bytes_of(digest)),
                     username,
                 })))
             }
-            code::ACCEPTED | code::PENDING => {
-                let (name, id) =
-                    split_identity(usize::from(header.data1()), payload).ok_or_else(bad_length)?;
-                let identity = read_identity(name, id)?;
-                Ok(if header.code() == code::ACCEPTED {
-                    Self::Accepted(identity)
-                } else {
-                    Self::Pending(identity)
-                })
+            CommandCode::Accepted => Ok(Self::Accepted(read_identity(
+                name_words, payload, bad_length,
+            )?)),
+            CommandCode::Pending => Ok(Self::Pending(read_identity(
+                name_words, payload, bad_length,
+            )?)),
+            CommandCode::AuthRequired => {
+                let (nonce, raw_state, identity) = read_challenge(header, payload, bad_length)?;
+                let state = match raw_state {
+                    0 => AuthState::First,
+                    1 => AuthState::DigestWrong,
+                    _ => return Err(ParseError::Reserved),
+                };
+                Ok(Self::AuthRequired(Box::new(AuthChallenge {
+                    state,
+                    nonce,
+                    identity,
+                })))
             }
-            code::AUTH_REQUIRED | code::USER_AUTH_REQUIRED => {
-                let (nonce, rest) = payload.split_first_chunk::<16>().ok_or_else(bad_length)?;
-                let (name, id) =
-                    split_identity(usize::from(header.data1()), rest).ok_or_else(bad_length)?;
-                let nonce = Nonce::from_wire(*nonce).ok_or(ParseError::Nonce)?;
-                let identity = read_identity(name, id)?;
-                if header.code() == code::AUTH_REQUIRED {
-                    let state = match header.data2() {
-                        0 => AuthState::First,
-                        1 => AuthState::DigestWrong,
-                        _ => return Err(ParseError::Reserved),
-                    };
-                    Ok(Self::AuthRequired(Box::new(AuthChallenge {
-                        state,
-                        nonce,
-                        identity,
-                    })))
-                } else {
-                    let state = match header.data2() {
-                        0 => UserAuthState::First,
-                        1 => UserAuthState::DigestWrong,
-                        2 => UserAuthState::UserNotFound,
-                        _ => return Err(ParseError::Reserved),
-                    };
-                    Ok(Self::UserAuthRequired(Box::new(UserAuthChallenge {
-                        state,
-                        nonce,
-                        identity,
-                    })))
-                }
+            CommandCode::UserAuthRequired => {
+                let (nonce, raw_state, identity) = read_challenge(header, payload, bad_length)?;
+                let state = match raw_state {
+                    0 => UserAuthState::First,
+                    1 => UserAuthState::DigestWrong,
+                    2 => UserAuthState::UserNotFound,
+                    _ => return Err(ParseError::Reserved),
+                };
+                Ok(Self::UserAuthRequired(Box::new(UserAuthChallenge {
+                    state,
+                    nonce,
+                    identity,
+                })))
             }
-            code::PING | code::PING_REPLY => {
-                let id = PingId::new(u32::from_be_bytes(
-                    *payload.first_chunk::<4>().ok_or_else(bad_length)?,
-                ));
-                Ok(if header.code() == code::PING {
+            CommandCode::Ping | CommandCode::PingReply => {
+                let id = PingId::new(*payload.first().ok_or_else(bad_length)?);
+                Ok(if code == CommandCode::Ping {
                     Self::Ping(id)
                 } else {
                     Self::PingReply(id)
                 })
             }
-            code::RETRANSMIT_REQUEST => {
-                let count = payload.get(..2).ok_or_else(bad_length)?;
+            CommandCode::RetransmitRequest => {
+                let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitRequest(RetransmitRequest {
                     first: SequenceNumber::new(header.data()),
-                    count: be16(count),
+                    count: (word >> 16) as u16,
                 }))
             }
-            code::RETRANSMIT_ERROR => {
-                let first = payload.get(..2).ok_or_else(bad_length)?;
+            CommandCode::RetransmitError => {
+                let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitError(RetransmitRefusal {
                     reason: RetransmitErrorReason::from_code(header.data1()),
-                    first: SequenceNumber::new(be16(first)),
+                    first: SequenceNumber::new((word >> 16) as u16),
                 }))
             }
-            code::SESSION_RESET => Ok(Self::SessionReset),
-            code::SESSION_RESET_REPLY => Ok(Self::SessionResetReply),
-            code::NAK => {
-                let (refused, text) = payload.split_at_checked(4).ok_or_else(bad_length)?;
+            CommandCode::SessionReset => Ok(Self::SessionReset),
+            CommandCode::SessionResetReply => Ok(Self::SessionResetReply),
+            CommandCode::Nak => {
+                let (refused, text) = payload.split_first().ok_or_else(bad_length)?;
                 let (text, text_cut) = read_advisory_text(text);
                 Ok(Self::Nak(Box::new(Nak {
                     reason: NakReason::from_code(header.data1()),
-                    refused: Header::from_word(u32::from_be_bytes([
-                        refused[0], refused[1], refused[2], refused[3],
-                    ])),
+                    refused: Header::from_word(*refused),
                     text,
                     text_cut,
                 })))
             }
-            code::BYE => {
+            CommandCode::Bye => {
                 let (text, text_cut) = read_advisory_text(payload);
                 Ok(Self::Bye(Box::new(Bye {
                     reason: ByeReason::from_code(header.data1()),
@@ -591,47 +597,27 @@ impl Command {
                     text_cut,
                 })))
             }
-            code::BYE_REPLY => Ok(Self::ByeReply),
-            code::UMP_DATA => {
-                if words > MAX_UMP_DATA_WORDS {
+            CommandCode::ByeReply => Ok(Self::ByeReply),
+            CommandCode::UmpData => {
+                if payload.len() > MAX_UMP_DATA_WORDS {
                     return Err(bad_length());
                 }
-                let words: Vec<u32> = payload
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|w| u32::from_be_bytes(*w))
-                    .collect();
-                UmpData::from_words(SequenceNumber::new(header.data()), &words)
+                UmpData::from_words(SequenceNumber::new(header.data()), payload)
                     .map(Self::UmpData)
                     .map_err(ParseError::UmpData)
             }
-            code => Err(ParseError::UnknownCode(code)),
         }
     }
 }
 
-/// Writes the name, then the Product Instance Id, each padded; returns the
-/// words of each.
-fn write_identity(out: &mut Vec<u8>, identity: &EndpointIdentity) -> (usize, usize) {
-    let name = push_padded(out, identity.name().as_bytes());
-    let id = push_padded(out, identity.instance_id().as_str().as_bytes());
-    (name, id)
-}
-
-/// The name and Product Instance Id fields of a payload: the name is
-/// `name_words` words long, the Id the words after it. `None` when the
-/// lengths are outside what M2-124 Tables 10 to 17 allow.
-fn split_identity(name_words: usize, payload: &[u8]) -> Option<(&[u8], &[u8])> {
-    let total = payload.len() / 4;
-    let id_words = total.checked_sub(name_words)?;
-    let in_range =
-        (1..=NAME_WORDS_MAX).contains(&name_words) && (1..=ID_WORDS_MAX).contains(&id_words);
-    in_range.then(|| payload.split_at(name_words * 4))
-}
-
-fn read_digest(bytes: &[u8]) -> Digest {
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&bytes[..32]);
-    Digest::new(digest)
+/// The nonce, the raw Authentication State and the identity of a challenge.
+fn read_challenge(
+    header: Header,
+    payload: &[u32],
+    bad_length: impl Fn() -> ParseError,
+) -> Result<(Nonce, u8, EndpointIdentity), ParseError> {
+    let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
+    let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
+    let nonce = Nonce::from_wire(bytes_of(nonce)).ok_or(ParseError::Nonce)?;
+    Ok((nonce, header.data2(), identity))
 }

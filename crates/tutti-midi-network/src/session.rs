@@ -16,13 +16,14 @@ use web_time::Instant;
 use tutti_ump::Ump;
 use tutti_units::Losses;
 
-use crate::header::code;
+use crate::CommandCode;
 use crate::link::{Link, Loss};
 use crate::{
     AuthChallenge, AuthFailure, Bye, ByeReason, Command, Digest, EndedBy, EndpointIdentity, Event,
     Header, Invitation, Nak, NakReason, PingId, Retransmit, RetransmitRefusal, RetransmitRequest,
     SendError, SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthentication,
 };
+use tutti_ump::Field;
 
 pub(crate) use client::ClientRole;
 pub(crate) use host::{Capacity, HostRole};
@@ -288,7 +289,7 @@ impl<R: Role> Session<R> {
         match error {
             crate::ParseError::UnknownCode(_) => core.nak(NakReason::NotSupported, header),
             crate::ParseError::Truncated => {}
-            _ if header.code() == code::INVITATION => {
+            _ if header.code() == Field::Value(CommandCode::Invitation) => {
                 if matches!(core.phase, Phase::Idle) {
                     core.refuse(now, ByeReason::ProtocolError);
                 }
@@ -512,7 +513,7 @@ impl<R: Role> Core<R> {
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
         self.count_cut_text(nak.text_cut);
         if nak.reason == NakReason::NotSupported
-            && nak.refused.code() == code::RETRANSMIT_REQUEST
+            && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
             self.link.on_retransmit_refused(now);

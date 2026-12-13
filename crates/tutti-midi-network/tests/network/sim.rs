@@ -6,8 +6,8 @@ use std::time::Duration;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    Client, Command, Credentials, EndpointIdentity, Event, Host, HostConfig, NetworkEndpoint,
-    Nonce, NonceUnavailable, SessionConfig, Transmit, parse,
+    Client, Command, Commands, Credentials, EndpointIdentity, Event, Host, HostConfig,
+    NetworkEndpoint, Nonce, NonceUnavailable, SessionConfig, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -192,7 +192,7 @@ impl Sim {
         self.log
             .iter()
             .filter(|(d, _)| *d == dir)
-            .flat_map(|(_, bytes)| parse(bytes).unwrap().map(|c| c.unwrap()))
+            .flat_map(|(_, bytes)| Commands::new(bytes).unwrap().map(|c| c.unwrap()))
             .collect()
     }
 

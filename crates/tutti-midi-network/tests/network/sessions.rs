@@ -4,16 +4,17 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tutti_midi_test_support::ms;
+use tutti_ump::Field;
 use tutti_units::Losses;
 use web_time::Instant;
 
 use tutti_midi_network::{
     Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, Bye, ByeReason, Client, Command,
-    Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host, HostConfig, IdleInterval,
-    Invitation, MAX_QUEUED_EVENTS, NakReason, NetworkEndpoint, Nonce, NonceUnavailable, PingId,
-    Requests, Retransmit, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SendError,
-    SequenceNumber, SessionConfig, SessionState, Timer, UmpData, UserAuthChallenge, UserAuthState,
-    UserAuthentication, Username,
+    CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host, HostConfig,
+    IdleInterval, Invitation, MAX_QUEUED_EVENTS, NakReason, NetworkEndpoint, Nonce,
+    NonceUnavailable, PingId, Requests, Retransmit, RetransmitErrorReason, RetransmitRefusal,
+    RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState, Timer, UmpData,
+    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
 use crate::sim::{
@@ -221,7 +222,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     sim.host.on_message(other, &inv, sim.now);
     let reply = sim.host.poll_transmit().unwrap();
     assert_eq!(reply.to, other);
-    let commands: Vec<_> = tutti_midi_network::parse(&reply.payload)
+    let commands: Vec<_> = tutti_midi_network::Commands::new(&reply.payload)
         .unwrap()
         .map(Result::unwrap)
         .collect();
@@ -391,7 +392,7 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     }
     let mut saw_bye = false;
     while let Some(t) = sim.host.poll_transmit() {
-        for c in tutti_midi_network::parse(&t.payload)
+        for c in tutti_midi_network::Commands::new(&t.payload)
             .unwrap()
             .map(Result::unwrap)
         {
@@ -722,7 +723,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
     while let Some(t) = sim.client.poll_transmit() {
         last = Some(t);
     }
-    let commands: Vec<_> = tutti_midi_network::parse(&last.unwrap().payload)
+    let commands: Vec<_> = tutti_midi_network::Commands::new(&last.unwrap().payload)
         .unwrap()
         .map(|c| match c.unwrap() {
             Command::UmpData(d) => d.sequence().get(),
@@ -895,7 +896,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == NakReason::NotSupported && n.refused.code() == 0x80
+                Command::Nak(n) if n.reason == NakReason::NotSupported && n.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             ))
     );
     assert!(sim.host_events.contains(&Event::DataLost {
@@ -1024,7 +1025,7 @@ fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
             .all(|(i, u)| *u == note_on(u8::try_from(i % 128).unwrap()))
     );
     let (_, last) = sim.log.last().unwrap();
-    let last_seq = tutti_midi_network::parse(last)
+    let last_seq = tutti_midi_network::Commands::new(last)
         .unwrap()
         .filter_map(|c| match c.unwrap() {
             Command::UmpData(d) => Some(d.sequence()),
@@ -1741,7 +1742,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
         while let Some(t) = sim.host.poll_transmit() {
             assert_eq!(t.to, stranger);
             out.extend(
-                tutti_midi_network::parse(&t.payload)
+                tutti_midi_network::Commands::new(&t.payload)
                     .unwrap()
                     .map(Result::unwrap),
             );
@@ -1921,7 +1922,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         let mut naks = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             naks.extend(
-                tutti_midi_network::parse(&t.payload)
+                tutti_midi_network::Commands::new(&t.payload)
                     .unwrap()
                     .map(Result::unwrap),
             );

@@ -5,7 +5,7 @@
 //! run them are `tutti-midi-network-udp`'s.
 //!
 //! - The wire format: [`Command`] is one Command Packet as a value, written by
-//!   [`Command::write`] and read by [`Command::parse`]; [`parse`] reads a UDP
+//!   [`Command::encode`] and read by [`Command::decode`]; [`Commands::new`] reads a UDP
 //!   payload's signature and yields its commands, [`DatagramBuilder`] writes one.
 //!   Every refusal is a named [`ParseError`] or [`SignatureError`].
 //! - The session machines: [`Client`] and [`Host`] hold the session states of
@@ -92,7 +92,7 @@ pub use command::{
 };
 pub use config::{Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
 pub use datagram::{
-    Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError, parse,
+    Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError,
 };
 pub use discovery::{
     DiscoveryError, InstanceName, InstanceNameError, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
@@ -100,7 +100,7 @@ pub use discovery::{
 };
 pub use endpoint::{Client, Host, HostConfig, MAX_QUEUED_EVENTS, NetworkEndpoint};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
-pub use header::Header;
+pub use header::{CommandCode, Header};
 pub use identity::EndpointIdentity;
 pub use policy::{Admission, Credentials};
 pub use reason::{AuthState, ByeReason, NakReason, RetransmitErrorReason, UserAuthState};

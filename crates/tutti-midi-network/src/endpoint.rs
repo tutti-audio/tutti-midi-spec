@@ -10,10 +10,10 @@ use web_time::Instant;
 use tutti_ump::Ump;
 use tutti_units::Losses;
 
-use crate::datagram::{self, pack};
+use crate::datagram::pack;
 use crate::session::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::{
-    Admission, ByeReason, Credentials, EndpointIdentity, Event, NonceSource, SendError,
+    Admission, ByeReason, Commands, Credentials, EndpointIdentity, Event, NonceSource, SendError,
     SessionConfig, SessionState, Transmit,
 };
 
@@ -116,7 +116,7 @@ const fn is_lifecycle(event: &Event) -> bool {
 /// Feeds the commands of a datagram to a session. A datagram that does not
 /// carry the signature is ignored whole.
 fn feed<R: Role>(session: &mut Session<R>, now: Instant, datagram: &[u8]) {
-    let Ok(mut commands) = datagram::parse(datagram) else {
+    let Ok(mut commands) = Commands::new(datagram) else {
         return;
     };
     while let Some(received) = commands.next_received() {

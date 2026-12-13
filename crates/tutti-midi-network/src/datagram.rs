@@ -5,6 +5,9 @@ use crate::{Command, Header, ParseError};
 /// The word every UDP payload starts with: `MIDI` in ASCII.
 pub const SIGNATURE: u32 = 0x4D49_4449;
 
+/// The most payload words a Command Packet holds: its length is one byte.
+const MAX_PAYLOAD_WORDS: usize = 255;
+
 /// The size past which a UDP payload risks fragmentation (M2-124 section
 /// 5.1.1).
 pub const MAX_DATAGRAM_BYTES: usize = 1400;
@@ -34,7 +37,7 @@ pub struct Refused {
 }
 
 /// The Command Packets of one UDP payload, in order, after its signature is
-/// checked ([`parse`]).
+/// checked ([`Commands::new`]).
 ///
 /// A command that is refused ends only itself, since its length is known; a
 /// command cut short by the end of the payload ends the iteration.
@@ -43,21 +46,23 @@ pub struct Commands<'a> {
     rest: &'a [u8],
 }
 
-/// Checks a UDP payload's signature and returns its commands.
-///
-/// # Errors
-///
-/// [`SignatureError`] when the payload does not start with the signature: the
-/// whole payload is to be ignored.
-pub fn parse(datagram: &[u8]) -> Result<Commands<'_>, SignatureError> {
-    let (word, rest) = datagram
-        .split_first_chunk::<4>()
-        .ok_or(SignatureError::TooShort)?;
-    let found = u32::from_be_bytes(*word);
-    if found != SIGNATURE {
-        return Err(SignatureError::Mismatch { found });
+impl<'a> Commands<'a> {
+    /// The commands of a UDP payload, after its signature is checked.
+    ///
+    /// # Errors
+    ///
+    /// [`SignatureError`] when the payload does not start with the signature: the
+    /// whole payload is to be ignored.
+    pub fn new(datagram: &'a [u8]) -> Result<Self, SignatureError> {
+        let (word, rest) = datagram
+            .split_first_chunk::<4>()
+            .ok_or(SignatureError::TooShort)?;
+        let found = u32::from_be_bytes(*word);
+        if found != SIGNATURE {
+            return Err(SignatureError::Mismatch { found });
+        }
+        Ok(Self { rest })
     }
-    Ok(Commands { rest })
 }
 
 impl Commands<'_> {
@@ -68,17 +73,16 @@ impl Commands<'_> {
             return None;
         }
         let Some((word, after)) = self.rest.split_first_chunk::<4>() else {
-            let partial = self.rest.iter().fold(0u32, |w, b| w << 8 | u32::from(*b));
+            let header = Header::from_prefix(self.rest);
             self.rest = &[];
             return Some(Err(Refused {
-                header: Header::from_word(partial),
+                header,
                 error: ParseError::Truncated,
             }));
         };
         let header = Header::from_word(u32::from_be_bytes(*word));
-        let Some((payload, after)) =
-            after.split_at_checked(usize::from(header.payload_words()) * 4)
-        else {
+        let words = usize::from(header.payload_words());
+        let Some((bytes, after)) = after.split_at_checked(words * 4) else {
             self.rest = &[];
             return Some(Err(Refused {
                 header,
@@ -86,8 +90,12 @@ impl Commands<'_> {
             }));
         };
         self.rest = after;
+        let mut payload = [0u32; MAX_PAYLOAD_WORDS];
+        for (slot, chunk) in payload.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *slot = u32::from_be_bytes(*chunk);
+        }
         Some(
-            Command::parse(header, payload)
+            Command::decode(header, &payload[..words])
                 .map(|command| (header, command))
                 .map_err(|error| Refused { header, error }),
         )
@@ -106,7 +114,7 @@ impl Iterator for Commands<'_> {
 /// A UDP payload under construction: the signature, then commands.
 #[derive(Clone, Debug)]
 pub struct DatagramBuilder {
-    bytes: Vec<u8>,
+    words: Vec<u32>,
 }
 
 impl Default for DatagramBuilder {
@@ -120,31 +128,31 @@ impl DatagramBuilder {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            bytes: SIGNATURE.to_be_bytes().to_vec(),
+            words: vec![SIGNATURE],
         }
     }
 
     /// Appends a command.
     pub fn push(&mut self, command: &Command) {
-        command.write(&mut self.bytes);
+        command.encode(&mut self.words);
     }
 
     /// The payload's size so far, in bytes.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.bytes.len()
+        self.words.len() * 4
     }
 
     /// Whether no command has been appended.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.bytes.len() == 4
+        self.words.len() == 1
     }
 
     /// The payload.
     #[must_use]
     pub fn finish(self) -> Vec<u8> {
-        self.bytes
+        self.words.iter().flat_map(|w| w.to_be_bytes()).collect()
     }
 }
 
@@ -154,14 +162,14 @@ impl DatagramBuilder {
 pub(crate) fn pack(commands: &[Command]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     let mut current = DatagramBuilder::new();
-    let mut scratch = Vec::new();
+    let mut scratch: Vec<u32> = Vec::new();
     for command in commands {
         scratch.clear();
-        command.write(&mut scratch);
-        if !current.is_empty() && current.len() + scratch.len() > MAX_DATAGRAM_BYTES {
+        command.encode(&mut scratch);
+        if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_DATAGRAM_BYTES {
             out.push(std::mem::take(&mut current).finish());
         }
-        current.bytes.extend_from_slice(&scratch);
+        current.words.extend_from_slice(&scratch);
     }
     if !current.is_empty() {
         out.push(current.finish());

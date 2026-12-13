@@ -1,39 +1,96 @@
-//! [`Header`]: the first word of a Command Packet, and the Command Codes it carries.
+//! [`Header`]: the first word of a Command Packet, and the [`CommandCode`] it
+//! carries.
 
-/// Command Codes (M2-124 Table 8).
-pub(crate) mod code {
-    pub(crate) const INVITATION: u8 = 0x01;
-    pub(crate) const INVITATION_AUTH: u8 = 0x02;
-    pub(crate) const INVITATION_USER_AUTH: u8 = 0x03;
-    pub(crate) const ACCEPTED: u8 = 0x10;
-    pub(crate) const PENDING: u8 = 0x11;
-    pub(crate) const AUTH_REQUIRED: u8 = 0x12;
-    pub(crate) const USER_AUTH_REQUIRED: u8 = 0x13;
-    pub(crate) const PING: u8 = 0x20;
-    pub(crate) const PING_REPLY: u8 = 0x21;
-    pub(crate) const RETRANSMIT_REQUEST: u8 = 0x80;
-    pub(crate) const RETRANSMIT_ERROR: u8 = 0x81;
-    pub(crate) const SESSION_RESET: u8 = 0x82;
-    pub(crate) const SESSION_RESET_REPLY: u8 = 0x83;
-    pub(crate) const NAK: u8 = 0x8F;
-    pub(crate) const BYE: u8 = 0xF0;
-    pub(crate) const BYE_REPLY: u8 = 0xF1;
-    pub(crate) const UMP_DATA: u8 = 0xFF;
+use tutti_midi_derive::WireEnum;
+use tutti_ump::Field;
+
+/// A Command Code (M2-124 Table 8): which Command Packet follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum CommandCode {
+    /// Invitation (Client to Host, section 6.4).
+    #[wire(0x01)]
+    Invitation,
+    /// Invitation with Authentication (Client to Host, section 6.9).
+    #[wire(0x02)]
+    InvitationWithAuth,
+    /// Invitation with User Authentication (Client to Host, section 6.10).
+    #[wire(0x03)]
+    InvitationWithUserAuth,
+    /// Invitation Reply: Accepted (Host to Client, section 6.5).
+    #[wire(0x10)]
+    Accepted,
+    /// Invitation Reply: Pending (Host to Client, section 6.6).
+    #[wire(0x11)]
+    Pending,
+    /// Invitation Reply: Authentication Required (Host to Client, section 6.7).
+    #[wire(0x12)]
+    AuthRequired,
+    /// Invitation Reply: User Authentication Required (Host to Client, section
+    /// 6.8).
+    #[wire(0x13)]
+    UserAuthRequired,
+    /// Ping (section 6.13).
+    #[wire(0x20)]
+    Ping,
+    /// Ping Reply (section 6.14).
+    #[wire(0x21)]
+    PingReply,
+    /// Retransmit Request (section 7.2.3).
+    #[wire(0x80)]
+    RetransmitRequest,
+    /// Retransmit Error (section 7.2.4).
+    #[wire(0x81)]
+    RetransmitError,
+    /// Session Reset (section 6.11).
+    #[wire(0x82)]
+    SessionReset,
+    /// Session Reset Reply (section 6.12).
+    #[wire(0x83)]
+    SessionResetReply,
+    /// NAK (section 6.15).
+    #[wire(0x8F)]
+    Nak,
+    /// Bye (section 6.16).
+    #[wire(0xF0)]
+    Bye,
+    /// Bye Reply (section 6.17).
+    #[wire(0xF1)]
+    ByeReply,
+    /// UMP Data (section 7.1).
+    #[wire(0xFF)]
+    UmpData,
 }
 
 /// The first word of a Command Packet: the Command Code, the payload length in
 /// 32-bit words and 16 bits of command-specific data (M2-124 Table 7).
 ///
 /// A NAK carries the header of the command it refuses, so the header is a
-/// value of its own.
+/// value of its own, and it keeps the Command Code it was read with: a code
+/// this crate does not know reads as a reserved [`Field`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Header(u32);
 
 impl Header {
+    /// The header of a command with `code`, `payload_words` words of payload
+    /// and the 16-bit command-specific `data`.
+    #[must_use]
+    pub const fn new(code: CommandCode, payload_words: u8, data: u16) -> Self {
+        Self((code.get() as u32) << 24 | (payload_words as u32) << 16 | data as u32)
+    }
+
     /// The header read from its word.
     #[must_use]
     pub const fn from_word(word: u32) -> Self {
         Self(word)
+    }
+
+    /// The header read from the 1 to 3 bytes of a command cut short by the end
+    /// of its datagram: the bytes that are present, most significant first.
+    pub(crate) fn from_prefix(bytes: &[u8]) -> Self {
+        let mut word = [0u8; 4];
+        let present = bytes.len().min(word.len());
+        word[..present].copy_from_slice(&bytes[..present]);
+        Self(u32::from_be_bytes(word))
     }
 
     /// The header's word.
@@ -42,10 +99,10 @@ impl Header {
         self.0
     }
 
-    /// The Command Code.
+    /// The Command Code, or the reserved raw of one this crate does not know.
     #[must_use]
-    pub const fn code(self) -> u8 {
-        (self.0 >> 24) as u8
+    pub fn code(self) -> Field<CommandCode> {
+        Field::from_raw((self.0 >> 24) as u8)
     }
 
     /// The payload length in 32-bit words.
@@ -60,11 +117,18 @@ impl Header {
         self.0 as u16
     }
 
+    /// Command Specific Data 1: the high byte of [`data`](Self::data).
     pub(crate) const fn data1(self) -> u8 {
         (self.0 >> 8) as u8
     }
 
+    /// Command Specific Data 2: the low byte of [`data`](Self::data).
     pub(crate) const fn data2(self) -> u8 {
         self.0 as u8
     }
+}
+
+/// The 16-bit Command Specific Data of a command that splits it into two bytes.
+pub(crate) const fn data_of(data1: u8, data2: u8) -> u16 {
+    u16::from_be_bytes([data1, data2])
 }
