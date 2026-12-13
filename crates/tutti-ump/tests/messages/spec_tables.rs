@@ -168,7 +168,7 @@ fn function_block_fields() {
             midi1: midi1.map(Into::into),
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
-            midi_ci_version: function_block::MidiCi::None,
+            midi_ci_version: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
         }))
     };

@@ -1007,7 +1007,7 @@ fn stream_function_blocks() {
             midi1: Some(Midi1Bandwidth::Restricted.into()),
             first_group: MidiGroup::new(4).unwrap().into(),
             groups_spanned: GroupSpan::new(2).unwrap().into(),
-            midi_ci_version: CiVersion::new(1).unwrap().into(),
+            midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
             max_sysex8_streams: sysex8::MaxStreams::new(16),
         })),
     );
@@ -1021,7 +1021,7 @@ fn stream_function_blocks() {
             midi1: Some(Midi1Bandwidth::Unrestricted.into()),
             first_group: MidiGroup::new(15).unwrap().into(),
             groups_spanned: GroupSpan::new(16).unwrap().into(),
-            midi_ci_version: function_block::MidiCi::None,
+            midi_ci_version: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
         })),
     );

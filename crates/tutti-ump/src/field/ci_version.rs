@@ -1,8 +1,6 @@
 //! [`CiVersion`]: the MIDI-CI Message Format Version a message or a Function
 //! Block declares.
 
-use tutti_units::Unit;
-
 /// The Message Format Version byte (M2-101 §5.2.1, §5.3, §5.4): `0x01` to
 /// `0x1F`.
 ///
@@ -19,3 +17,17 @@ use tutti_units::Unit;
     valid = |raw| raw != 0 && raw & 0xE0 == 0
 ))]
 pub struct CiVersion(u8);
+
+use crate::Field;
+use tutti_units::Unit;
+
+/// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),
+/// the version when it is one, else the reserved raw as read.
+pub(crate) fn read(raw: u8) -> Option<Field<CiVersion>> {
+    (raw != 0).then(|| Field::from_raw(raw))
+}
+
+/// The Function Block Info byte of `version`.
+pub(crate) fn raw(version: Option<Field<CiVersion>>) -> u8 {
+    version.map_or(0, |field| field.raw(CiVersion::get))
+}
