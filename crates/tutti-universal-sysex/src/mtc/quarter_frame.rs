@@ -17,15 +17,14 @@ impl QuarterFrameCycle {
     /// for each Quarter Frame it reads.
     #[must_use]
     pub const fn with(mut self, frame: QuarterFrame) -> Self {
-        self.0[frame.piece().get() as usize] = U4::masked(frame.nibble().get());
+        self.0[frame.piece().get() as usize] = frame.nibble();
         self
     }
 
     /// The Quarter Frame of `piece`.
     #[must_use]
     pub const fn frame(&self, piece: QuarterFramePiece) -> QuarterFrame {
-        let nibble = self.0[piece.get() as usize].get();
-        QuarterFrame::masked(piece, U7::masked(nibble))
+        QuarterFrame::new(piece, self.0[piece.get() as usize])
     }
 
     /// The eight Quarter Frames, in piece order.

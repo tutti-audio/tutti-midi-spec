@@ -15,7 +15,7 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{QuarterFrame, QuarterFramePiece};
-use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U4, U7};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
@@ -395,13 +395,10 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
         .iter()
         .zip(0u8..)
         .fold(QuarterFrameCycle::ZERO, |cycle, (&nibble, piece)| {
-            cycle.with(
-                QuarterFrame::new(
-                    QuarterFramePiece::new(piece).unwrap(),
-                    U7::new(nibble).unwrap(),
-                )
-                .unwrap(),
-            )
+            cycle.with(QuarterFrame::new(
+                QuarterFramePiece::new(piece).unwrap(),
+                U4::new(nibble).unwrap(),
+            ))
         })
 }
 
@@ -2856,9 +2853,8 @@ mod properties {
             let frame = |piece: u8| {
                 QuarterFrame::new(
                     QuarterFramePiece::new(piece).unwrap(),
-                    U7::new(nibbles[usize::from(piece)]).unwrap(),
+                    U4::new(nibbles[usize::from(piece)]).unwrap(),
                 )
-                .unwrap()
             };
             let shuffled = order.iter().fold(QuarterFrameCycle::ZERO, |cycle, &p| cycle.with(frame(p)));
             prop_assert_eq!(shuffled, cycle_of(nibbles));

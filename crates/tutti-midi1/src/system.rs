@@ -4,7 +4,7 @@ use tutti_units::{Beat, Real};
 
 use tutti_units::Unit;
 
-use crate::{U7, U14};
+use crate::{U4, U7, U14};
 
 /// Which of the eight pieces of a MIDI Time Code cycle a Quarter Frame carries: `0` to `7`, the
 /// three bits above its nibble (MIDI 1.0 Detailed Specification, MIDI Time Code).
@@ -37,19 +37,10 @@ impl QuarterFrame {
         Self(data)
     }
 
-    /// The Quarter Frame of `piece` carrying `nibble`; `None` for a nibble above 15.
+    /// The Quarter Frame of `piece` carrying `nibble`.
     #[must_use]
-    pub const fn new(piece: QuarterFramePiece, nibble: U7) -> Option<Self> {
-        if nibble.get() > 0x0F {
-            return None;
-        }
-        Some(Self(U7::masked(piece.get() << 4 | nibble.get())))
-    }
-
-    /// The Quarter Frame of `piece` carrying the low four bits of `nibble`.
-    #[must_use]
-    pub const fn masked(piece: QuarterFramePiece, nibble: U7) -> Self {
-        Self(U7::masked(piece.get() << 4 | nibble.get() & 0x0F))
+    pub const fn new(piece: QuarterFramePiece, nibble: U4) -> Self {
+        Self(U7::masked(piece.get() << 4 | nibble.get()))
     }
 
     /// The data byte, `0nnn dddd`.
@@ -67,8 +58,8 @@ impl QuarterFrame {
 
     /// The four bits of time code it carries, `0` to `15`.
     #[must_use]
-    pub const fn nibble(self) -> U7 {
-        U7::masked(self.0.get() & 0x0F)
+    pub const fn nibble(self) -> U4 {
+        U4::masked(self.0.get())
     }
 }
 

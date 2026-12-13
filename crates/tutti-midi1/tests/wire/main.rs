@@ -491,11 +491,7 @@ fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
         assert_eq!(frame.piece().get(), byte >> 4, "{byte:#04x}");
         assert_eq!(frame.nibble().get(), byte & 0x0F, "{byte:#04x}");
         assert_eq!(frame.data(), U7::new(byte).unwrap());
-        assert_eq!(
-            QuarterFrame::new(frame.piece(), frame.nibble()),
-            Some(frame)
-        );
+        assert_eq!(QuarterFrame::new(frame.piece(), frame.nibble()), frame);
     }
-    let piece = tutti_midi1::system::QuarterFramePiece::new(1).unwrap();
-    assert_eq!(QuarterFrame::new(piece, U7::new(16).unwrap()), None);
+    assert_eq!(tutti_midi1::U4::new(16), None);
 }
