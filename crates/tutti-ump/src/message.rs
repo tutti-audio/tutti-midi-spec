@@ -8,6 +8,7 @@ use crate::stream::Stream;
 use crate::utility::Utility;
 use crate::{Address, MessageType, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::controller::ChannelEffect;
 use tutti_midi1::system::System;
 
@@ -68,6 +69,45 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
+    /// The Channel and note a Channel Voice message of either protocol starts, or `None` for
+    /// any other message: a note is named by its Group, Channel and Note Number whichever
+    /// protocol carries it (M2-104 Appendix D.3 translates the two field for field). See
+    /// [`midi1::channel_voice::ChannelVoice::starts`](tutti_midi1::channel_voice::ChannelVoice::starts)
+    /// and [`midi2::ChannelVoice::starts`] for what starts one in each.
+    #[must_use]
+    pub const fn starts(&self) -> Option<(Address, NoteNumber)> {
+        match *self {
+            Self::Midi1ChannelVoice(address, voice) => match voice.starts() {
+                Some(note) => Some((address, note)),
+                None => None,
+            },
+            Self::Midi2ChannelVoice(address, voice) => match voice.starts() {
+                Some(note) => Some((address, note)),
+                None => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The Channel and note a Channel Voice message of either protocol ends, or `None` for any
+    /// other message. A MIDI 1.0 Note On at velocity 0 ends its note and a MIDI 2.0 one starts
+    /// it (see [`starts`](Self::starts)); [`Ump::is_note_off`] reads the same fact off a
+    /// packet.
+    #[must_use]
+    pub const fn ends(&self) -> Option<(Address, NoteNumber)> {
+        match *self {
+            Self::Midi1ChannelVoice(address, voice) => match voice.ends() {
+                Some(note) => Some((address, note)),
+                None => None,
+            },
+            Self::Midi2ChannelVoice(address, voice) => match voice.ends() {
+                Some(note) => Some((address, note)),
+                None => None,
+            },
+            _ => None,
+        }
+    }
+
     /// What a Channel Voice message of either protocol does to its channel's state, or `None`
     /// when it is no channel state or is no Channel Voice message (see
     /// [`ChannelEffect::of`] and [`midi2::ChannelVoice::effect`]).

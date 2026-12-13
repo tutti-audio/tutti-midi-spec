@@ -74,4 +74,27 @@ impl ChannelVoice {
     pub const fn control_change(controller: ControllerNumber, value: U7) -> Self {
         Self::ControlChange { controller, value }
     }
+
+    /// The note this message starts: a Note On with a velocity above 0, since "a velocity of 0
+    /// = Note Off" (MIDI 1.0 Detailed Specification, Note On).
+    #[inline]
+    #[must_use]
+    pub const fn starts(&self) -> Option<NoteNumber> {
+        match *self {
+            Self::NoteOn { note, velocity } if velocity.get() != 0 => Some(note),
+            _ => None,
+        }
+    }
+
+    /// The note this message ends: a Note Off, or a Note On with a velocity of 0 (MIDI 1.0
+    /// Detailed Specification, Note On: "a velocity of 0 = Note Off").
+    #[inline]
+    #[must_use]
+    pub const fn ends(&self) -> Option<NoteNumber> {
+        match *self {
+            Self::NoteOff { note, .. } => Some(note),
+            Self::NoteOn { note, velocity } if velocity.get() == 0 => Some(note),
+            _ => None,
+        }
+    }
 }

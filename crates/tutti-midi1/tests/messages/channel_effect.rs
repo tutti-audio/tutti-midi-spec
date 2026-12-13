@@ -98,3 +98,21 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
     assert_eq!(ChannelState::Program.reset_value(), None);
     assert_eq!(ChannelState::RESET_ALL_CONTROLLERS.len(), 11);
 }
+
+/// "A velocity of 0 = Note Off" (MIDI 1.0 Detailed Specification, Note On): a Note On starts a
+/// note above velocity 0 and ends it at 0, and a Note Off ends it.
+#[test]
+fn a_note_on_at_velocity_zero_ends_its_note() {
+    let key = NoteNumber::new(60).unwrap();
+    let on = |velocity: u8| ChannelVoice::note_on(key, U7::new(velocity).unwrap());
+    assert_eq!((on(1).starts(), on(1).ends()), (Some(key), None));
+    assert_eq!((on(127).starts(), on(127).ends()), (Some(key), None));
+    assert_eq!((on(0).starts(), on(0).ends()), (None, Some(key)));
+    let off = ChannelVoice::note_off(key, U7::new(64).unwrap());
+    assert_eq!((off.starts(), off.ends()), (None, Some(key)));
+    let pressure = ChannelVoice::PolyPressure {
+        note: key,
+        pressure: U7::MAX,
+    };
+    assert_eq!((pressure.starts(), pressure.ends()), (None, None));
+}

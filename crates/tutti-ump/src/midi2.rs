@@ -363,6 +363,28 @@ impl ChannelVoice {
         Self::ControlChange { controller, value }
     }
 
+    /// The note this message starts: a Note On, whatever its velocity, since in the MIDI 2.0
+    /// Protocol "a velocity value of zero does not function as a Note Off" (M2-104 section
+    /// 7.4.2).
+    #[inline]
+    #[must_use]
+    pub const fn starts(&self) -> Option<NoteNumber> {
+        match *self {
+            Self::NoteOn { note, .. } => Some(note),
+            _ => None,
+        }
+    }
+
+    /// The note this message ends: a Note Off (M2-104 section 7.4.2).
+    #[inline]
+    #[must_use]
+    pub const fn ends(&self) -> Option<NoteNumber> {
+        match *self {
+            Self::NoteOff { note, .. } => Some(note),
+            _ => None,
+        }
+    }
+
     /// The note a message addresses: the one in byte 3 of a Note On or Off,
     /// Polyphonic Pressure, Per-Note Pitch Bend, a Registered or Assignable
     /// Per-Note Controller or Per-Note Management (M2-104 section 7.4). `None`

@@ -42,6 +42,7 @@ mod flex_setup;
 // MIDI 1.0 rules the crate states once.
 mod channel_effect;
 mod mono_mode;
+mod note_start_end;
 
 // Appendix C: when a Sender owes Per-Note Management.
 mod per_note_management;
