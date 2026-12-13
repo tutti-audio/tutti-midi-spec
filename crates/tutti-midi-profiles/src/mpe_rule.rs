@@ -7,7 +7,7 @@ use tutti_midi_ci::{
 };
 use tutti_ump::MidiChannel;
 
-use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan};
+use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan, ProfileZone};
 
 /// The MPE Profile zones a [`ProfileTable`] has enabled, and the ones it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -53,7 +53,7 @@ fn enabled_zones(table: &ProfileTable) -> impl Iterator<Item = (MidiChannel, Mpe
         let CiDeviceId::Channel(manager) = address else {
             return None;
         };
-        let entry = table.get(address, ProfileId::MPE)?;
+        let entry = table.get(address, ProfileZone::PROFILE)?;
         let count = (entry.state() == ProfileState::Enabled)
             .then(|| entry.channels())
             .flatten()?;
@@ -88,7 +88,7 @@ impl ProfileRule for MpeProfileRule {
         profile: ProfileId,
         channels: ProfileChannels,
     ) -> bool {
-        let (ProfileId::MPE, CiDeviceId::Channel(manager)) = (profile, address) else {
+        let (ProfileZone::PROFILE, CiDeviceId::Channel(manager)) = (profile, address) else {
             return true;
         };
         let Some(candidate) = zone(manager, channels) else {

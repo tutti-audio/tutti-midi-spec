@@ -63,8 +63,8 @@ pub struct PeVersion {
 impl PeVersion {
     /// Common Rules versions 1.0 and 1.1, which Table 31 gives `0x00` and `0x00`.
     pub const COMMON_RULES_1_1: Self = Self {
-        major: U7::new(0).unwrap(),
-        minor: U7::new(0).unwrap(),
+        major: U7::MIN,
+        minor: U7::MIN,
     };
 }
 

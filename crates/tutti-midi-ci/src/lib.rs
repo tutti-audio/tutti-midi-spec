@@ -127,15 +127,20 @@ pub fn is_property_exchange(payload: &[u8]) -> bool {
     matches!(
         payload,
         [class, _, CI_SUB_ID_1, sub_id2, ..]
-            if is_universal_non_real_time(*class) && U7::new(*sub_id2)
+            if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id2)
                 .is_some_and(|id| (SUB_ID2_PE_CAPABILITIES_INQUIRY..=SUB_ID2_PE_NOTIFY).contains(&id))
     )
 }
 
-/// Whether `byte` is the Universal Non-Real Time id (M1 p.34), the first byte of every MIDI-CI
+/// The one-byte System Exclusive id a message's first byte is.
+pub(crate) fn class_of(byte: u8) -> Option<ManufacturerId> {
+    ManufacturerId::new(u16::from(byte))
+}
+
+/// Whether `class` is the Universal Non-Real Time id (M1 p.34), the first byte of every MIDI-CI
 /// message (M2-101 section 5.2.1).
-pub(crate) fn is_universal_non_real_time(byte: u8) -> bool {
-    ManufacturerId::new(u16::from(byte)) == Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME)
+pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
+    class == ManufacturerId::UNIVERSAL_NON_REAL_TIME
 }
 
 /// Whether the SysEx7 `payload` begins a Set Profile On message: Universal
@@ -146,7 +151,8 @@ pub fn is_set_profile_on(payload: &[u8]) -> bool {
     matches!(
         payload,
         [class, _, CI_SUB_ID_1, sub_id2, ..]
-            if is_universal_non_real_time(*class) && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
+            if class_of(*class).is_some_and(is_universal_non_real_time)
+                && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
     )
 }
 

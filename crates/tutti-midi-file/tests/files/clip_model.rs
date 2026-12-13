@@ -697,6 +697,15 @@ const GM2: [u8; 5] = [0x7E, 0x00, 0x00, 0x01, 0x01];
 /// The MPE Profile (M2-120 section 3.2).
 const MPE: [u8; 5] = [0x7E, 0x31, 0x00, 0x01, 0x01];
 
+fn mpe_profile() -> ProfileId {
+    ProfileId::from_bytes(MPE).unwrap()
+}
+
+/// The General MIDI 2 Function Block Profile (M2-118 Table 4).
+fn gm2_function_block_profile() -> ProfileId {
+    ProfileId::from_bytes([0x7E, 0x00, 0x00, 0x01, 0x01]).unwrap()
+}
+
 fn set_profile_on() -> Vec<Ump> {
     set_profile_on_of(GM2)
 }
@@ -1445,18 +1454,18 @@ fn the_headers_profile_is_read_typed() {
         vec![
             ProfileOnRequest {
                 target: ProfileTarget::Group,
-                profile: ProfileId::GM2_FUNCTION_BLOCK
+                profile: gm2_function_block_profile()
             },
             ProfileOnRequest {
                 target: ProfileTarget::Channel {
                     channel: MidiChannel::new(2).unwrap(),
                     channels: ProfileChannels::new(15).unwrap()
                 },
-                profile: ProfileId::MPE
+                profile: mpe_profile()
             },
             ProfileOnRequest {
                 target: ProfileTarget::FunctionBlock,
-                profile: ProfileId::GM2_FUNCTION_BLOCK
+                profile: gm2_function_block_profile()
             },
         ]
     );
@@ -1478,7 +1487,7 @@ fn a_version_1_set_profile_on_loads_with_no_channels() {
                 channel: MidiChannel::new(3).unwrap(),
                 channels: ProfileChannels::new(0).unwrap()
             },
-            profile: ProfileId::MPE
+            profile: mpe_profile()
         }]
     );
 }
@@ -1515,7 +1524,7 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
 fn a_profile_is_written_at_the_start_of_the_header() {
     let on = ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: mpe_profile(),
     };
     let with_program = read_clip(clip(&with_header(&[dcs(0), program_change()]))).unwrap();
     let header = with_program.header().clone().profile_on(on);
@@ -1532,7 +1541,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
     // A second Profile goes after the first and before the other messages.
     let second = ProfileOnRequest {
         target: ProfileTarget::FunctionBlock,
-        profile: ProfileId::GM2_FUNCTION_BLOCK,
+        profile: gm2_function_block_profile(),
     };
     let both = file.header().clone().profile_on(second);
     assert_eq!(both.profiles(), vec![on, second]);
@@ -1660,7 +1669,7 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
     .into();
     let header = ClipHeader::new().profile_on(ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: mpe_profile(),
     });
     assert!(!header.messages().is_empty());
     let sequence = ClipSequence::new().push(Tick(48), note).unwrap();
@@ -1697,7 +1706,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     ];
     let profile = ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: mpe_profile(),
     };
     let header = messages
         .into_iter()

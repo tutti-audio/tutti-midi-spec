@@ -90,7 +90,7 @@ impl ClipHeader {
     /// use tutti_midi_ci::{ProfileId, ProfileOnRequest, ProfileTarget};
     /// use tutti_midi_file::ClipHeader;
     ///
-    /// let on = ProfileOnRequest { target: ProfileTarget::Group, profile: ProfileId::MPE };
+    /// let on = ProfileOnRequest { target: ProfileTarget::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
     /// let header = ClipHeader::new().profile_on(on);
     /// assert_eq!(header.profiles(), vec![on]);
     /// ```

@@ -1,7 +1,7 @@
 //! The Note On Orchestral Articulation Profile (M2-123) in MIDI-CI.
 //!
 //! The Profile is a Single Channel Profile (M2-123 §3.1) with one Level
-//! (§3.2.2), [`ProfileId::ARTICULATION`]; [`NoteArticulation::enabled_on`] says
+//! (§3.2.2), [`NoteArticulation::PROFILE`]; [`NoteArticulation::enabled_on`] says
 //! whether a peer has it enabled on a channel. While it is enabled a Note On's
 //! attribute is an articulation, which [`NoteArticulation`] types;
 //! [`NoteArticulation::read`] reads it only then, because the Profile defines
@@ -34,17 +34,31 @@ pub use orchestral::{
 
 use tutti_midi_ci::{
     CiDeviceId, InquiryTarget, ProfileDataError, ProfileId, ProfileState, ProfileTable,
-    SevenBitData,
+    SevenBitData, StandardProfile,
 };
 
+/// The Profile Number Bank (M2-123 Table 4).
+const BANK: U7 = U7::new(0x21).unwrap();
+/// The Profile Number.
+const NUMBER: U7 = U7::new(0x01).unwrap();
+
 impl NoteArticulation {
-    /// Whether the Profile ([`ProfileId::ARTICULATION`], M2-123 §3.2: Level
+    /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
+    /// `0x01`, level `0x01`.
+    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
+        BANK,
+        NUMBER,
+        crate::VERSION_ONE,
+        crate::LEVEL_ONE,
+    ));
+
+    /// Whether the Profile ([`NoteArticulation::PROFILE`], M2-123 §3.2: Level
     /// `0x01`, the one Level §3.2.2 defines) is enabled on `channel` in `table`.
     /// The Profile works per channel (§3.1), so only a channel address counts.
     #[must_use]
     pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
         table
-            .get(CiDeviceId::Channel(channel), ProfileId::ARTICULATION)
+            .get(CiDeviceId::Channel(channel), Self::PROFILE)
             .is_some_and(|entry| entry.state() == ProfileState::Enabled)
     }
 

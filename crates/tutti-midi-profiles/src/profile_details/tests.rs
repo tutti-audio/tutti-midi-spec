@@ -96,7 +96,7 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     let mut bytes = vec![0u8; 130];
     bytes[0] = 0b101;
     bytes[2] = 3;
-    let got = data(&bytes).decode(ProfileId::ARTICULATION, FEATURES);
+    let got = data(&bytes).decode(NoteArticulation::PROFILE, FEATURES);
     let Some(ProfileDetails::Articulation(details)) = got else {
         panic!("not an articulation reply: {got:?}");
     };
@@ -110,7 +110,7 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     let mut bytes = vec![0u8; 96];
     bytes[0] = 2;
     let got = data(&bytes).decode(
-        ProfileId::ARTICULATION,
+        NoteArticulation::PROFILE,
         InquiryTarget::new(U7::new(0x40).unwrap()),
     );
     assert!(
@@ -132,7 +132,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
         organ.decode(ORGAN, InquiryTarget::new(U7::new(0x40).unwrap())),
         None
     );
-    assert_eq!(organ.decode(ProfileId::ARTICULATION, FEATURES), None);
+    assert_eq!(organ.decode(NoteArticulation::PROFILE, FEATURES), None);
 
     // Ten bytes that are a valid drum reply are not an organ's or an
     // articulation's.
@@ -140,7 +140,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
     drum[0] = 1;
     let drum = data(&drum);
     assert_eq!(drum.decode(ORGAN, FEATURES), None);
-    assert_eq!(drum.decode(ProfileId::ARTICULATION, FEATURES), None);
+    assert_eq!(drum.decode(NoteArticulation::PROFILE, FEATURES), None);
     assert!(drum.decode(id(0x20, 0x03, 0x01, 0x00), FEATURES).is_some());
 
     // A reserved bit is not read as a reply.
@@ -155,12 +155,12 @@ fn a_reply_of_the_wrong_length_is_none_whatever_the_profile() {
         None
     );
     assert_eq!(
-        data(&[0u8; 129]).decode(ProfileId::ARTICULATION, FEATURES),
+        data(&[0u8; 129]).decode(NoteArticulation::PROFILE, FEATURES),
         None
     );
     assert_eq!(
         data(&[0u8; 95]).decode(
-            ProfileId::ARTICULATION,
+            NoteArticulation::PROFILE,
             InquiryTarget::new(U7::new(0x40).unwrap())
         ),
         None
@@ -185,7 +185,7 @@ fn a_drum_reply_under_an_unknown_target_is_none() {
 fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     // M2-120 Table 8: the bitmap's bit 0 is the Channel Response Type Notification.
     let reply = data(&[0x01, 0x01, 0x00, 0x00]);
-    let Some(ProfileDetails::Mpe(features)) = reply.decode(ProfileId::MPE, FEATURES) else {
+    let Some(ProfileDetails::Mpe(features)) = reply.decode(ProfileZone::PROFILE, FEATURES) else {
         panic!("the features of the MPE Profile are typed")
     };
     assert!(features.channel_response_notification);

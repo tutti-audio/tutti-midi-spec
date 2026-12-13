@@ -5,7 +5,7 @@
 //! [`ProfileDetails::decode`] reads it by that pair and by nothing else, never by
 //! its length.
 
-use crate::MpeFeatures;
+use crate::{MpeFeatures, NoteArticulation, ProfileZone};
 
 use super::{
     ArticulationDetails, CustomSounds, DrumFeatures, DrumNoteMapLevel, OrganFeatures, OrganLevel,
@@ -59,9 +59,11 @@ impl ProfileDetails {
             && target == DrumFeatures::INQUIRY_TARGET
         {
             DrumFeatures::from_data(bytes).map(Self::Drum)
-        } else if profile == ProfileId::MPE && target.get().get() == MpeFeatures::INQUIRY_TARGET {
+        } else if profile == ProfileZone::PROFILE
+            && target.get().get() == MpeFeatures::INQUIRY_TARGET
+        {
             MpeFeatures::from_data(bytes).map(Self::Mpe)
-        } else if profile == ProfileId::ARTICULATION {
+        } else if profile == NoteArticulation::PROFILE {
             if target == ArticulationDetails::TARGET {
                 ArticulationDetails::try_from(data)
                     .ok()

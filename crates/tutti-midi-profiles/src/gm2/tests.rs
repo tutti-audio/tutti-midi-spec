@@ -9,7 +9,7 @@ use tutti_midi_ci::*;
 fn the_function_block_profile_id_is_7e_00_00_01_01() {
     // M2-118 Table 4.
     assert_eq!(
-        ProfileId::GM2_FUNCTION_BLOCK.to_bytes(),
+        Gm2FunctionBlock::PROFILE.to_bytes(),
         [0x7E, 0x00, 0x00, 0x01, 0x01]
     );
 }
@@ -18,7 +18,7 @@ fn the_function_block_profile_id_is_7e_00_00_01_01() {
 fn the_single_channel_profile_id_is_7e_20_02_01_01() {
     // M2-119 Table 4.
     assert_eq!(
-        ProfileId::GM2_SINGLE_CHANNEL.to_bytes(),
+        Gm2SingleChannel::PROFILE.to_bytes(),
         [0x7E, 0x20, 0x02, 0x01, 0x01]
     );
 }
@@ -62,31 +62,19 @@ fn a_function_block_gives_16_channels_for_each_group_it_spans() {
 
 #[test]
 fn the_function_block_profile_counts_only_when_enabled_on_the_block() {
-    let on = profile_table(
-        CiDeviceId::FunctionBlock,
-        ProfileId::GM2_FUNCTION_BLOCK,
-        true,
-    );
+    let on = profile_table(CiDeviceId::FunctionBlock, Gm2FunctionBlock::PROFILE, true);
     assert!(Gm2FunctionBlock::enabled_on(&on));
-    let off = profile_table(
-        CiDeviceId::FunctionBlock,
-        ProfileId::GM2_FUNCTION_BLOCK,
-        false,
-    );
+    let off = profile_table(CiDeviceId::FunctionBlock, Gm2FunctionBlock::PROFILE, false);
     assert!(!Gm2FunctionBlock::enabled_on(&off));
-    let on_channel = profile_table(channel(0), ProfileId::GM2_FUNCTION_BLOCK, true);
+    let on_channel = profile_table(channel(0), Gm2FunctionBlock::PROFILE, true);
     assert!(!Gm2FunctionBlock::enabled_on(&on_channel));
-    let single = profile_table(
-        CiDeviceId::FunctionBlock,
-        ProfileId::GM2_SINGLE_CHANNEL,
-        true,
-    );
+    let single = profile_table(CiDeviceId::FunctionBlock, Gm2SingleChannel::PROFILE, true);
     assert!(!Gm2FunctionBlock::enabled_on(&single));
 }
 
 #[test]
 fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
-    let on = profile_table(channel(4), ProfileId::GM2_SINGLE_CHANNEL, true);
+    let on = profile_table(channel(4), Gm2SingleChannel::PROFILE, true);
     assert!(Gm2SingleChannel::enabled_on(
         &on,
         MidiChannel::new(4).unwrap()
@@ -95,16 +83,12 @@ fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
         &on,
         MidiChannel::new(5).unwrap()
     ));
-    let off = profile_table(channel(4), ProfileId::GM2_SINGLE_CHANNEL, false);
+    let off = profile_table(channel(4), Gm2SingleChannel::PROFILE, false);
     assert!(!Gm2SingleChannel::enabled_on(
         &off,
         MidiChannel::new(4).unwrap()
     ));
-    let block = profile_table(
-        CiDeviceId::FunctionBlock,
-        ProfileId::GM2_SINGLE_CHANNEL,
-        true,
-    );
+    let block = profile_table(CiDeviceId::FunctionBlock, Gm2SingleChannel::PROFILE, true);
     assert!(!Gm2SingleChannel::enabled_on(
         &block,
         MidiChannel::new(4).unwrap()

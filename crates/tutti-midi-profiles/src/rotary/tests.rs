@@ -8,7 +8,7 @@ use tutti_midi_ci::*;
 fn the_profile_id_is_7e_22_00_01_01() {
     // M2-122 Table 4.
     assert_eq!(
-        ProfileId::ROTARY_SPEAKER.to_bytes(),
+        RotarySpeaker::PROFILE.to_bytes(),
         [0x7E, 0x22, 0x00, 0x01, 0x01]
     );
 }
@@ -80,18 +80,18 @@ fn only_speed_is_required_and_the_value_kinds_follow_the_tables() {
 
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
-    let on = profile_table(channel(2), ProfileId::ROTARY_SPEAKER, true);
+    let on = profile_table(channel(2), RotarySpeaker::PROFILE, true);
     assert!(RotarySpeaker::enabled_on(&on, MidiChannel::new(2).unwrap()));
     assert!(!RotarySpeaker::enabled_on(
         &on,
         MidiChannel::new(3).unwrap()
     ));
-    let off = profile_table(channel(2), ProfileId::ROTARY_SPEAKER, false);
+    let off = profile_table(channel(2), RotarySpeaker::PROFILE, false);
     assert!(!RotarySpeaker::enabled_on(
         &off,
         MidiChannel::new(2).unwrap()
     ));
-    let group = profile_table(CiDeviceId::Group, ProfileId::ROTARY_SPEAKER, true);
+    let group = profile_table(CiDeviceId::Group, RotarySpeaker::PROFILE, true);
     assert!(!RotarySpeaker::enabled_on(
         &group,
         MidiChannel::new(2).unwrap()

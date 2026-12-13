@@ -16,14 +16,14 @@ fn counts(raw: [u8; 16]) -> SubclassCounts {
 }
 
 fn table(address: CiDeviceId, enabled: bool) -> ProfileTable {
-    testing::profile_table(address, ProfileId::ARTICULATION, enabled)
+    testing::profile_table(address, NoteArticulation::PROFILE, enabled)
 }
 
 #[test]
 fn the_profile_id_is_7e_21_01_01_01() {
     // M2-123 §3.2, Table 4.
     assert_eq!(
-        ProfileId::ARTICULATION.to_bytes(),
+        NoteArticulation::PROFILE.to_bytes(),
         [0x7E, 0x21, 0x01, 0x01, 0x01]
     );
 }
@@ -43,7 +43,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
         ch
     ));
     // Another Profile enabled on the channel is not this one.
-    let other = testing::profile_table(channel(5), ProfileId::MPE, true);
+    let other = testing::profile_table(channel(5), ProfileZone::PROFILE, true);
     assert!(!NoteArticulation::enabled_on(&other, ch));
 }
 
@@ -261,7 +261,7 @@ fn the_details_reply_travels_in_the_profile_details_message() {
     let reply = CiMessage::ProfileDetailsReply {
         header: header_on(channel(2)),
         destination: Muid::new(testing::PEER).unwrap(),
-        profile: ProfileId::ARTICULATION,
+        profile: NoteArticulation::PROFILE,
         target: ArticulationDetails::TARGET,
         data: details(ArticulationFeatures::default()).to_data(),
     };

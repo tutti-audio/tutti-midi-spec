@@ -4,7 +4,7 @@ use tutti_ump::{MidiChannel, U7};
 
 use super::{
     AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
-    ProfileAction, ProfileChannels, ProfileTarget, StatusMessage, TimeoutWait, Unread,
+    ProfileAction, ProfileChannels, ProfileId, ProfileTarget, StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
@@ -164,4 +164,9 @@ impl Action for ProfileAction {
 /// The messages among `actions`, in order.
 pub(super) fn sent<A: Action>(actions: &[A]) -> Vec<&CiMessage> {
     actions.iter().filter_map(Action::message).collect()
+}
+
+/// A Standard Defined Profile Id: bank `0x31`, number `0x00`, version `0x01`, level `0x01`.
+pub(super) fn standard_profile() -> ProfileId {
+    ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap()
 }

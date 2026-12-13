@@ -1,7 +1,9 @@
 use proptest::prelude::*;
 use tutti_ump::{ManufacturerId, MidiChannel, U7, U14, U28};
 
-use super::super::testing::{DST, SRC, channel, decoded, header_on, preamble, to_dst, unread};
+use super::super::testing::{
+    DST, SRC, channel, decoded, header_on, preamble, standard_profile, to_dst, unread,
+};
 use super::super::*;
 
 const BROADCAST: [u8; 4] = [0x7F; 4];
@@ -44,16 +46,6 @@ fn a_standard_profile_id_is_7e_bank_number_version_level() {
             U7::new(3).unwrap(),
             U7::new(4).unwrap()
         )
-    );
-}
-
-/// M2-120 Table 4: the MPE Profile's five bytes.
-#[test]
-fn the_mpe_profile_id_is_table_4_of_m2_120() {
-    assert_eq!(ProfileId::MPE.to_bytes(), [0x7E, 0x31, 0x00, 0x01, 0x01]);
-    assert_eq!(
-        ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]),
-        Some(ProfileId::MPE)
     );
 }
 
@@ -807,7 +799,7 @@ fn a_profile_on_request_is_table_24_with_broadcast_muids() {
             channel: MidiChannel::new(2).unwrap(),
             channels: ProfileChannels::new(0x81).unwrap(),
         },
-        profile: ProfileId::MPE,
+        profile: standard_profile(),
     };
     assert_eq!(
         on.encode(),
@@ -818,7 +810,7 @@ fn a_profile_on_request_is_table_24_with_broadcast_muids() {
     );
     let group = ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: standard_profile(),
     };
     assert_eq!(group.encode()[1], 0x7E);
     assert_eq!(group.encode()[18..], [0, 0]);
@@ -859,7 +851,7 @@ fn a_profile_on_request_has_the_body_of_the_message_on_a_link() {
 fn a_profile_on_request_is_cut_into_sysex7_packets() {
     let on = ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: standard_profile(),
     };
     let packets: Vec<_> = on.packets(tutti_ump::MidiGroup::new(3).unwrap()).collect();
     assert_eq!(packets.len(), 4);
@@ -875,7 +867,7 @@ fn a_profile_on_request_is_cut_into_sysex7_packets() {
 /// Spec: m2-116/6.2#2
 #[test]
 fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
-    let id = ProfileId::MPE.to_bytes();
+    let id = standard_profile().to_bytes();
     let v2 = [id.as_slice(), &[5, 0]].concat();
     let real = ProfileOnRequest::try_from(&set_profile_on_payload(0x01, 2, [1, 2, 3, 4], &v2)[..]);
     assert_eq!(
@@ -885,7 +877,7 @@ fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
                 channel: MidiChannel::new(1).unwrap(),
                 channels: ProfileChannels::new(5).unwrap()
             },
-            profile: ProfileId::MPE
+            profile: standard_profile()
         })
     );
     // A Source of Broadcast too: a link would refuse it.
@@ -894,7 +886,7 @@ fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
         v1,
         Ok(ProfileOnRequest {
             target: ProfileTarget::FunctionBlock,
-            profile: ProfileId::MPE
+            profile: standard_profile()
         })
     );
 }
@@ -902,7 +894,7 @@ fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
 /// Each fault the bytes can have is its own error.
 #[test]
 fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
-    let id = ProfileId::MPE.to_bytes();
+    let id = standard_profile().to_bytes();
     let body = [id.as_slice(), &[0, 0]].concat();
     let decode = |device, version, body: &[u8]| {
         ProfileOnRequest::try_from(&set_profile_on_payload(device, version, BROADCAST, body)[..])
@@ -911,7 +903,7 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
         decode(0x7E, 2, &body),
         Ok(ProfileOnRequest {
             target: ProfileTarget::Group,
-            profile: ProfileId::MPE
+            profile: standard_profile()
         })
     );
     assert_eq!(decode(0x7E, 0, &body), Err(SetProfileOnError::Version(0)));
@@ -957,7 +949,7 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
 fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
     let bytes = ProfileOnRequest {
         target: ProfileTarget::Group,
-        profile: ProfileId::MPE,
+        profile: standard_profile(),
     }
     .encode();
     let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {

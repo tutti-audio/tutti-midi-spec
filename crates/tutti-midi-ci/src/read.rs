@@ -51,7 +51,7 @@ use super::{
     CI_SUB_ID_1, CiCategories, CiDeviceId, CiHeader, DataControl, Destination, DeviceBody,
     DiscoveryData, InquiryTarget, MaxSysexSize, MessageText, Muid, ProcessFeatures,
     ProfileChannels, ProfileFormat, ProfileId, ProfileList, ProfileLists, ReplyData, ReplyVersion2,
-    ReportScope, SevenBitData, is_universal_non_real_time,
+    ReportScope, SevenBitData, class_of, is_universal_non_real_time,
 };
 
 use super::discovery::NO_FUNCTION_BLOCK_WIRE;
@@ -92,7 +92,7 @@ pub(super) fn preamble(bytes: &[u8]) -> Option<(Preamble, &[u8])> {
 
 fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
     seq!(Preamble {
-        _: any.verify(|&class| is_universal_non_real_time(class)),
+        _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
         device_id: any,
         _: literal(CI_SUB_ID_1),
         sub_id2: any,

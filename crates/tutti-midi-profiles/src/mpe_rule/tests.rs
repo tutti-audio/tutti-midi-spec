@@ -12,6 +12,19 @@ use web_time::Instant;
 use super::*;
 use crate::testing::{OURS, PEER, channel, header_from, sent, target_at};
 
+/// M2-120 Table 4: the MPE Profile's five bytes.
+#[test]
+fn the_mpe_profile_id_is_table_4_of_m2_120() {
+    assert_eq!(
+        ProfileZone::PROFILE.to_bytes(),
+        [0x7E, 0x31, 0x00, 0x01, 0x01]
+    );
+    assert_eq!(
+        ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]),
+        Some(ProfileZone::PROFILE)
+    );
+}
+
 fn zone(manager: u8, channels: u8) -> MpeZoneSpan {
     MpeZoneSpan::new(
         MidiChannel::new(manager).unwrap(),
@@ -70,8 +83,14 @@ fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
 #[test]
 fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     let mut i = known();
-    i.on_message(&enabled(channel(8), ProfileId::MPE, 3), Instant::now());
-    i.on_message(&enabled(channel(0), ProfileId::MPE, 4), Instant::now());
+    i.on_message(
+        &enabled(channel(8), ProfileZone::PROFILE, 3),
+        Instant::now(),
+    );
+    i.on_message(
+        &enabled(channel(0), ProfileZone::PROFILE, 4),
+        Instant::now(),
+    );
     let found = mpe_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4), zone(8, 3)]);
@@ -83,8 +102,14 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
 #[test]
 fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     let mut i = known();
-    i.on_message(&enabled(channel(0), ProfileId::MPE, 4), Instant::now());
-    i.on_message(&enabled(channel(2), ProfileId::MPE, 3), Instant::now());
+    i.on_message(
+        &enabled(channel(0), ProfileZone::PROFILE, 4),
+        Instant::now(),
+    );
+    i.on_message(
+        &enabled(channel(2), ProfileZone::PROFILE, 3),
+        Instant::now(),
+    );
     let found = mpe_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4)]);
@@ -103,13 +128,22 @@ fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
 #[test]
 fn an_mpe_profile_that_makes_no_zone_is_not_one() {
     let mut i = known();
-    i.on_message(&enabled(channel(0), ProfileId::MPE, 1), Instant::now());
-    i.on_message(&disabled(channel(4), ProfileId::MPE, 4), Instant::now());
     i.on_message(
-        &enabled(CiDeviceId::Group, ProfileId::MPE, 4),
+        &enabled(channel(0), ProfileZone::PROFILE, 1),
         Instant::now(),
     );
-    i.on_message(&reply(channel(8), &[ProfileId::MPE], &[]), Instant::now());
+    i.on_message(
+        &disabled(channel(4), ProfileZone::PROFILE, 4),
+        Instant::now(),
+    );
+    i.on_message(
+        &enabled(CiDeviceId::Group, ProfileZone::PROFILE, 4),
+        Instant::now(),
+    );
+    i.on_message(
+        &reply(channel(8), &[ProfileZone::PROFILE], &[]),
+        Instant::now(),
+    );
     assert_eq!(mpe_zones(i.table()), EnabledMpeZones::default());
 }
 
@@ -190,29 +224,29 @@ fn mpe() -> ProfileOfferEntry {
 #[test]
 fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     let offer = ProfileOffer::try_from(vec![
-        (channel(0), ProfileId::MPE, mpe()),
-        (channel(7), ProfileId::MPE, mpe()),
-        (channel(8), ProfileId::MPE, mpe()),
+        (channel(0), ProfileZone::PROFILE, mpe()),
+        (channel(7), ProfileZone::PROFILE, mpe()),
+        (channel(8), ProfileZone::PROFILE, mpe()),
     ])
     .unwrap();
     let (mut device, own) = device(&offer);
     let now = Instant::now();
-    let first = device.on_message(&set_on(own, channel(0), 8, ProfileId::MPE), now);
+    let first = device.on_message(&set_on(own, channel(0), 8, ProfileZone::PROFILE), now);
     assert_eq!(reports(&first)[0].0, ProfileState::Enabled);
     // Channels 8..=15 follow Manager 0's zone of 8 Channels: a zone from Channel 7 is shared.
-    let second = device.on_message(&set_on(own, channel(7), 4, ProfileId::MPE), now);
+    let second = device.on_message(&set_on(own, channel(7), 4, ProfileZone::PROFILE), now);
     assert_eq!(
         reports(&second),
         [(
             ProfileState::Disabled,
             channel(7),
-            ProfileId::MPE,
+            ProfileZone::PROFILE,
             ProfileChannels::new(15).unwrap()
         )]
     );
     assert_eq!(second.len(), 1);
     // A zone clear of the first is accepted, and the two are held together.
-    let clear = device.on_message(&set_on(own, channel(8), 8, ProfileId::MPE), now);
+    let clear = device.on_message(&set_on(own, channel(8), 8, ProfileZone::PROFILE), now);
     assert_eq!(
         reports(&clear)[0].0,
         ProfileState::Enabled,
@@ -225,9 +259,12 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
 
 #[test]
 fn an_mpe_count_that_is_no_zone_is_refused() {
-    let offer = ProfileOffer::try_from(vec![(channel(0), ProfileId::MPE, mpe())]).unwrap();
+    let offer = ProfileOffer::try_from(vec![(channel(0), ProfileZone::PROFILE, mpe())]).unwrap();
     let (mut device, own) = device(&offer);
-    let actions = device.on_message(&set_on(own, channel(0), 1, ProfileId::MPE), Instant::now());
+    let actions = device.on_message(
+        &set_on(own, channel(0), 1, ProfileZone::PROFILE),
+        Instant::now(),
+    );
     assert_eq!(reports(&actions)[0].0, ProfileState::Disabled);
 }
 
@@ -239,14 +276,14 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
         ProfileOffer::try_from(
             zones
                 .iter()
-                .map(|&(at, n)| (channel(at), ProfileId::MPE, mpe(n)))
+                .map(|&(at, n)| (channel(at), ProfileZone::PROFILE, mpe(n)))
                 .collect::<Vec<_>>(),
         )
         .and_then(|offer| offer.admitted(&MpeProfileRule))
     };
     let refused = |at: u8| OfferError::NotAdmitted {
         address: channel(at),
-        profile: ProfileId::MPE,
+        profile: ProfileZone::PROFILE,
     };
     // One Channel is a Manager alone; Channel 15 with two runs past Channel 16.
     assert_eq!(mpe_at(&[(0, 1)]), Err(refused(0)));
@@ -258,10 +295,10 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
     assert!(mpe_at(&[(0, 8), (0, 4)]).is_ok());
     assert!(
         ProfileOffer::try_from(vec![
-            (channel(0), ProfileId::MPE, mpe(8)),
+            (channel(0), ProfileZone::PROFILE, mpe(8)),
             (
                 channel(7),
-                ProfileId::MPE,
+                ProfileZone::PROFILE,
                 ProfileOfferEntry::new(ProfileChannels::new(15).unwrap())
             ),
         ])
@@ -275,13 +312,16 @@ fn a_refusal_the_table_already_holds_never_blocks_a_zone_that_is_clear() {
     // Two enabled zones that share Channels, which an admitted offer cannot make.
     let mpe_enabled = |count| mpe().enabled(ProfileChannels::new(count).unwrap());
     let offer = ProfileOffer::try_from(vec![
-        (channel(0), ProfileId::MPE, mpe_enabled(8)),
-        (channel(4), ProfileId::MPE, mpe_enabled(4)),
-        (channel(12), ProfileId::MPE, mpe()),
+        (channel(0), ProfileZone::PROFILE, mpe_enabled(8)),
+        (channel(4), ProfileZone::PROFILE, mpe_enabled(4)),
+        (channel(12), ProfileZone::PROFILE, mpe()),
     ])
     .unwrap();
     let (mut device, own) = device(&offer);
     assert!(!mpe_zones(device.profiles()).refused.is_empty());
-    let actions = device.on_message(&set_on(own, channel(12), 2, ProfileId::MPE), Instant::now());
+    let actions = device.on_message(
+        &set_on(own, channel(12), 2, ProfileZone::PROFILE),
+        Instant::now(),
+    );
     assert_eq!(reports(&actions)[0].0, ProfileState::Enabled);
 }

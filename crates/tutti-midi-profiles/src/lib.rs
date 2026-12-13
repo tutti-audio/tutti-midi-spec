@@ -32,6 +32,11 @@ mod profile_details;
 mod rotary;
 mod two_state;
 
+/// The Profile Version of every Profile Id here (Table 4 of each Profile's specification).
+const VERSION_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
+/// The Profile Level of every Profile Id here.
+const LEVEL_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
+
 #[cfg(test)]
 mod testing;
 
