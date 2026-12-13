@@ -7,9 +7,12 @@
 //! controllers. A Per-Note Management message sent first detaches the earlier notes and
 //! resets the controllers to their defaults, so the new note starts clean.
 //!
-//! A [`Sender`] reads the Channel Voice messages a Sender is about to send, in order, and
-//! says when one is owed under its [`Scheme`]. It holds what it has seen per Group, Channel
-//! and Note Number, allocates nothing after construction, reads no clock and sends nothing.
+//! C.2: "the Sender inserts a Per-Note Management message with Detach bit set before any new
+//! Note On message", ahead of the Per-Note Controllers that set the note up (Figure 91). C.3
+//! (Note Number Rotation) sends it "before sending every Note On message" alike. A [`Sender`]
+//! reads the Channel Voice messages a Sender is about to send, in order, and says when one is
+//! owed. It holds what it has seen per Group, Channel and Note Number, allocates nothing after
+//! construction, reads no clock and sends nothing.
 
 use alloc::boxed::Box;
 
@@ -20,38 +23,6 @@ use crate::Address;
 
 /// Sixteen Groups of sixteen Channels.
 const ADDRESSES: usize = 256;
-
-/// The Appendix C way a Sender keeps the notes of one Note Number apart, and the Per-Note
-/// Management message it inserts. The spec fixes the position of the message, not its
-/// flags: C.2 says "with Detach bit set" and C.3 names no flag, so the caller names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Scheme {
-    /// C.2, "Using a MIDI 2.0 Per-Note Management Message Before Note On to Reallocate
-    /// Per-Note Expression", read as: only where a key's controllers are still attached.
-    /// A key is attached once it is struck, and stays so until a management message
-    /// detaches it. Management is owed when a new note begins on an attached key whose
-    /// controllers were touched since its strike: at a Note On, or at the first Per-Note
-    /// Controller after the Note Off, which sets up the next note. A key nothing was sent
-    /// to owes none. (C.2 itself says "before any new Note On"; leaving it out where
-    /// there is nothing to detach is this variant's reading.)
-    Reallocation(PerNoteManagement),
-    /// C.3, "Note Number Rotation": "the Sender sends Per-Note Management message before
-    /// sending every Note On message", the first included, whatever was sent to the key.
-    /// Management is owed at the start of each note's setup: its first Per-Note Controller
-    /// while the key does not sound, or its Note On when no setup controller came first.
-    Rotation(PerNoteManagement),
-}
-
-impl Scheme {
-    /// The management the scheme sends.
-    #[must_use]
-    pub const fn management(self) -> PerNoteManagement {
-        match self {
-            Self::Reallocation(management) | Self::Rotation(management) => management,
-        }
-    }
-}
 
 /// A set of the 128 Note Numbers.
 #[derive(Clone, Copy, Debug, Default)]
@@ -76,52 +47,43 @@ impl Notes {
 /// The keys of one channel, a member per Note Number.
 #[derive(Clone, Copy, Debug, Default)]
 struct Keys {
-    /// Struck, and not yet detached: a note on the number may still answer the controllers.
-    struck: Notes,
     /// A Note On with no Note Off since.
     sounding: Notes,
-    /// A Per-Note Controller was sent since the strike.
-    touched: Notes,
     /// Managed since the last strike: the next note's setup has begun.
     managed: Notes,
 }
 
-impl Keys {
-    /// The controllers of the number are detached: nothing is attached.
-    fn detach(&mut self, note: NoteNumber) {
-        self.struck.remove(note);
-        self.touched.remove(note);
-    }
-}
-
-/// Decides, message by message, when a Per-Note Management message is owed, by its
-/// [`Scheme`].
+/// Decides, message by message, when a Per-Note Management message is owed: before the
+/// setup of each new note, which is its first Per-Note Controller while the key does not
+/// sound or, when no setup controller comes first, its Note On.
 ///
 /// A controller sent while a note sounds belongs to it and owes nothing. A management
-/// message the Sender sends itself counts as the management owed.
+/// message the Sender sends itself counts as the management owed. The spec gives the
+/// position of the message and its Detach bit; which of the S (reset) flag goes with it is
+/// the caller's `management`.
 #[derive(Clone, Debug)]
 pub struct Sender {
-    scheme: Scheme,
+    management: PerNoteManagement,
     channels: Box<[Keys; ADDRESSES]>,
 }
 
 impl Sender {
-    /// A Sender that follows `scheme`.
+    /// A Sender that inserts `management`, which should detach (C.2: "with Detach bit set").
     #[must_use]
-    pub fn new(scheme: Scheme) -> Self {
+    pub fn new(management: PerNoteManagement) -> Self {
         Self {
-            scheme,
+            management,
             channels: Box::new([Keys::default(); ADDRESSES]),
         }
     }
 
-    /// The scheme it follows.
+    /// The management it inserts.
     #[must_use]
-    pub const fn scheme(&self) -> Scheme {
-        self.scheme
+    pub const fn management(&self) -> PerNoteManagement {
+        self.management
     }
 
-    /// Forgets every key: nothing is attached.
+    /// Forgets every key.
     pub fn clear(&mut self) {
         self.channels.fill(Keys::default());
     }
@@ -131,17 +93,10 @@ impl Sender {
     /// a Per-Note message owes none.
     pub fn before(&mut self, address: Address, message: &ChannelVoice) -> Option<ChannelVoice> {
         let keys = &mut self.channels[address.group.index() * 16 + address.channel.index()];
-        let management = self.scheme.management();
-        let rotation = matches!(self.scheme, Scheme::Rotation(_));
+        let management = self.management;
         match *message {
             ChannelVoice::NoteOn { note, .. } => {
-                let owed = if rotation {
-                    !keys.managed.contains(note)
-                } else {
-                    keys.struck.contains(note) && keys.touched.contains(note)
-                };
-                keys.detach(note);
-                keys.struck.insert(note);
+                let owed = !keys.managed.contains(note);
                 keys.sounding.insert(note);
                 keys.managed.remove(note);
                 owed.then(|| management.voice(note))
@@ -151,7 +106,6 @@ impl Sender {
                 None
             }
             ChannelVoice::PerNoteManagement { note, .. } => {
-                keys.detach(note);
                 keys.managed.insert(note);
                 None
             }
@@ -160,18 +114,9 @@ impl Sender {
             | ChannelVoice::PolyPressure { note, .. }
             | ChannelVoice::PerNotePitchBend { note, .. } => {
                 if keys.sounding.contains(note) {
-                    keys.touched.insert(note);
                     return None;
                 }
-                if rotation {
-                    let owed = keys.managed.insert(note);
-                    return owed.then(|| management.voice(note));
-                }
-                if !keys.struck.contains(note) {
-                    return None;
-                }
-                let owed = keys.touched.contains(note);
-                keys.detach(note);
+                let owed = keys.managed.insert(note);
                 owed.then(|| management.voice(note))
             }
             _ => None,
