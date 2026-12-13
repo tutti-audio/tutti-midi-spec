@@ -12,7 +12,7 @@ use tutti_midi_file::smf::header::{
 };
 use tutti_midi_file::smf::meta::MicrosecondsPerQuarterNote;
 use tutti_midi_file::smf::track::Event;
-use tutti_midi_file::smf::{Clock, meta, to_clip};
+use tutti_midi_file::smf::{Time, meta, to_clip};
 use tutti_music::SmpteFrameRate;
 use tutti_tempo::TempoMap;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
@@ -26,7 +26,7 @@ fn read(bytes: &[u8]) -> Smf {
 /// The sequence of one timeline of `file`, an SMPTE file.
 fn smpte(file: &Smf) -> smf::Sequence<'_> {
     let sequence = sequence(file);
-    assert!(matches!(sequence.clock(), Clock::Smpte(_)));
+    assert!(matches!(sequence.time(), Time::Smpte(_)));
     sequence
 }
 
@@ -126,20 +126,20 @@ fn an_smpte_tick_is_a_fixed_fraction_of_a_second() {
             fps,
             ticks_per_frame,
         }));
-        assert_eq!(smpte(&file).clock().seconds_at(Tick::new(0)), Seconds::ZERO);
+        assert_eq!(smpte(&file).time().seconds_at(Tick::new(0)), Seconds::ZERO);
         assert_eq!(
-            smpte(&file).clock().seconds_at(Tick::new(ticks_per_second)),
+            smpte(&file).time().seconds_at(Tick::new(ticks_per_second)),
             Seconds::new(1.0)
         );
         assert_eq!(
             smpte(&file)
-                .clock()
+                .time()
                 .seconds_at(Tick::new(3 * ticks_per_second)),
             Seconds::new(3.0)
         );
         assert_eq!(
             smpte(&file)
-                .clock()
+                .time()
                 .seconds_at(Tick::new(ticks_per_second / 2)),
             Seconds::new(0.5),
             "{fps} x {ticks_per_frame}"
@@ -150,7 +150,7 @@ fn an_smpte_tick_is_a_fixed_fraction_of_a_second() {
         ticks_per_frame: 40,
     }));
     assert_eq!(
-        smpte(&ms).clock().seconds_at(Tick::new(2_500)),
+        smpte(&ms).time().seconds_at(Tick::new(2_500)),
         Seconds::new(2.5)
     );
 }
@@ -166,11 +166,11 @@ fn the_drop_frame_rate_is_30000_over_1001() {
         ticks_per_frame: 4,
     }));
     assert_eq!(
-        smpte(&file).clock().seconds_at(Tick::new(120_000)),
+        smpte(&file).time().seconds_at(Tick::new(120_000)),
         Seconds::new(1_001.0)
     );
     assert_eq!(
-        smpte(&file).clock().seconds_at(Tick::new(240_000)),
+        smpte(&file).time().seconds_at(Tick::new(240_000)),
         Seconds::new(2_002.0)
     );
 }
@@ -214,16 +214,16 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
         }
     );
     assert_eq!(
-        smpte.clock().seconds_at(smpte.end_of_track()),
+        smpte.time().seconds_at(smpte.end_of_track()),
         Seconds::new(2.5)
     );
-    // A quarter-note grid does not exist: the clock holds the rate and ticks
+    // A quarter-note grid does not exist: the time holds the rate and ticks
     // per frame and no tempo map, and there is no clip.
-    let Clock::Smpte(clock) = smpte.clock() else {
-        panic!("an SMPTE clock");
+    let Time::Smpte(smpte_time) = smpte.time() else {
+        panic!("SMPTE time");
     };
-    assert_eq!(clock.frames_per_second(), SmpteFrameRate::Fps25);
-    assert_eq!(clock.ticks_per_frame(), TicksPerFrame::new(40).unwrap());
+    assert_eq!(smpte_time.frames_per_second(), SmpteFrameRate::Fps25);
+    assert_eq!(smpte_time.ticks_per_frame(), TicksPerFrame::new(40).unwrap());
     assert_eq!(file.to_clip().map(drop), Err(to_clip::Error::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(

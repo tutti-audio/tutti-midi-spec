@@ -6,7 +6,7 @@ use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf::header::{Division, FirstTrack, Format, Pattern};
 use tutti_midi_file::smf::track::{Event, Track};
-use tutti_midi_file::smf::{Clock, Metrical, meta, read, sysex};
+use tutti_midi_file::smf::{Time, Metrical, meta, read, sysex};
 use tutti_midi_file::{clip, smf};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -37,15 +37,15 @@ pub(crate) fn sequence(file: &Smf) -> smf::Sequence<'_> {
     file.sequences().next().expect("a file has a sequence")
 }
 
-/// The metrical clock of `file`'s one timeline: a test of a metrical file of
+/// The metrical time of `file`'s one timeline: a test of a metrical file of
 /// format 0 or 1 reads its beats, tempo map and meter through it.
 pub(crate) fn metrical(file: &Smf) -> &Metrical {
     metrical_of(sequence(file))
 }
 
-/// The metrical clock of `sequence`.
+/// The metrical time of `sequence`.
 pub(crate) fn metrical_of(sequence: smf::Sequence<'_>) -> &Metrical {
-    let Clock::Metrical(metrical) = sequence.clock() else {
+    let Time::Metrical(metrical) = sequence.time() else {
         panic!("a metrical file");
     };
     metrical

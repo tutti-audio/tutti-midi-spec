@@ -331,7 +331,7 @@ fn format_2_keeps_its_sequences_apart() {
     let seconds = |tick: u64| -> Vec<Seconds> {
         sequences
             .iter()
-            .map(|s| s.clock().seconds_at(Tick::new(tick * u64::from(BEAT))))
+            .map(|s| s.time().seconds_at(Tick::new(tick * u64::from(BEAT))))
             .collect()
     };
     assert_eq!(seconds(1), [Seconds::new(0.5), Seconds::new(1.0)]);
@@ -409,10 +409,10 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
             .tempo_at(Beat::new(1.0)),
         Bpm::new(60.0).unwrap()
     );
-    assert_eq!(sequences[0].clock().seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[0].clock().seconds_at(at(3)), Seconds::new(1.5));
-    assert_eq!(sequences[1].clock().seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[1].clock().seconds_at(at(3)), Seconds::new(2.5));
+    assert_eq!(sequences[0].time().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[0].time().seconds_at(at(3)), Seconds::new(1.5));
+    assert_eq!(sequences[1].time().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[1].time().seconds_at(at(3)), Seconds::new(2.5));
 }
 
 /// Format 1: the tracks stay apart and named, and the merged view is sorted by

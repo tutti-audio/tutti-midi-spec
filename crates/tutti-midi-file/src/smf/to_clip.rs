@@ -19,7 +19,7 @@ use tutti_ump::{Group, Message, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::Clock;
+use super::Time;
 #[cfg(doc)]
 use super::Sequence;
 use crate::Clip;
@@ -639,7 +639,7 @@ impl Smf {
         else {
             return Err(Error::Format2);
         };
-        let Clock::Metrical(metrical) = sequence.clock() else {
+        let Time::Metrical(metrical) = sequence.time() else {
             return Err(Error::Smpte);
         };
         let tpq = TicksPerQuarterNote::from(metrical.ticks_per_quarter_note());
