@@ -9,17 +9,18 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::{Address, Group, Message, Ump};
 
-use crate::zone::{Layout, Side};
-use crate::{Mcm, MemberCount, Mpe11Zone};
+use crate::Zone;
+use crate::mcm;
+use crate::zone::{Configuration, Kind, MemberCount};
 
 /// The MPE Configuration Message of `zone` in the first Group, as ump carries it: a MIDI 2.0
 /// Registered Controller of the triple the message is written to.
-pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
-    ump_of(Mcm::Configure(zone.layout()))
+pub(crate) fn mcm_of(zone: Zone) -> Ump {
+    ump_of(mcm::Message::Configure(zone.configuration()))
 }
 
 /// `mcm` as a MIDI 2.0 Registered Controller in the first Group, its count in the top 7 bits.
-pub(crate) fn ump_of(mcm: Mcm) -> Ump {
+pub(crate) fn ump_of(mcm: mcm::Message) -> Ump {
     let (channel, parameter, data) = <(MidiChannel, Rpn, DataEntry)>::from(mcm);
     Message::Midi2ChannelVoice(
         Address {
@@ -51,37 +52,37 @@ pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, DataEntry)> {
     ))
 }
 
-pub(crate) const MANAGER: PitchBendSensitivity = Mpe11Zone::MANAGER_DEFAULT;
-pub(crate) const MEMBER: PitchBendSensitivity = Mpe11Zone::MEMBER_DEFAULT;
+pub(crate) const MANAGER: PitchBendSensitivity = Zone::MANAGER_CHANNEL_DEFAULT;
+pub(crate) const MEMBER: PitchBendSensitivity = Zone::MEMBER_CHANNEL_DEFAULT;
 
 pub(crate) fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-pub(crate) fn layout(side: Side, n: u8) -> Layout {
-    Layout::new(side, MemberCount::new(n).unwrap())
+pub(crate) fn configuration(kind: Kind, n: u8) -> Configuration {
+    Configuration::new(kind, MemberCount::new(n).unwrap())
 }
 
-pub(crate) fn zone(side: Side, n: u8) -> Mpe11Zone {
-    Mpe11Zone::from(layout(side, n))
+pub(crate) fn zone(kind: Kind, n: u8) -> Zone {
+    Zone::from(configuration(kind, n))
 }
 
 pub(crate) fn ranged(
-    side: Side,
+    kind: Kind,
     n: u8,
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
-) -> Mpe11Zone {
-    zone(side, n)
-        .manager_sensitivity(manager)
-        .member_sensitivity(member)
+) -> Zone {
+    zone(kind, n)
+        .manager_channel_pitch_bend_sensitivity(manager)
+        .member_channel_pitch_bend_sensitivity(member)
 }
 
 /// The Pitch Bend Sensitivities of the Manager Channel and of the Member Channels of `zone`.
-pub(crate) fn sensitivities(zone: Mpe11Zone) -> (PitchBendSensitivity, PitchBendSensitivity) {
+pub(crate) fn sensitivities(zone: Zone) -> (PitchBendSensitivity, PitchBendSensitivity) {
     (
-        zone.bend_sensitivity(zone.layout().manager_channel()),
-        zone.bend_sensitivity(zone.layout().first_member()),
+        zone.pitch_bend_sensitivity(zone.configuration().manager_channel()),
+        zone.pitch_bend_sensitivity(zone.configuration().lowest_member_channel()),
     )
 }
 

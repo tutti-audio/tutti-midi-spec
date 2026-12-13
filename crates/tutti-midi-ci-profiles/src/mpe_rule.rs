@@ -11,7 +11,7 @@ use tutti_midi_ci::{
     profile_rule as ci_profile_rule,
 };
 use tutti_midi1::MidiChannel;
-use tutti_mpe::zone::Span;
+use tutti_mpe::profile;
 
 use crate::{ZoneSet, common::Spec, mpe};
 
@@ -19,20 +19,20 @@ use crate::{ZoneSet, common::Spec, mpe};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnabledMpeZones {
     /// The zones held together, or `None` with no zone.
-    pub zones: Option<ZoneSet<Span>>,
+    pub zones: Option<ZoneSet<profile::Zone>>,
     /// Each zone left out, as the overlap with the zone held that refused it.
     pub refused: Vec<mpe::OverlapError>,
 }
 
 /// The zone of the MPE Profile enabled on `manager` for `count` Channels, if it is one: two
 /// Channels at least, and the zone ends by Channel 16.
-fn zone(manager: MidiChannel, count: ci_profile::Channels) -> Option<Span> {
+fn zone(manager: MidiChannel, count: ci_profile::Channels) -> Option<profile::Zone> {
     mpe::from_number_of_channels(manager, count)
 }
 
 /// The zones of `zones`, in order, held together; one that shares a Channel with the zones held
 /// is left out and listed in [`refused`](EnabledMpeZones::refused).
-fn held_together(zones: impl IntoIterator<Item = Span>) -> EnabledMpeZones {
+fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledMpeZones {
     let mut found = EnabledMpeZones::default();
     for zone in zones {
         found.zones = match found.zones {
@@ -53,7 +53,7 @@ fn held_together(zones: impl IntoIterator<Item = Span>) -> EnabledMpeZones {
 /// Manager first.
 fn enabled_zones(
     table: &ci_profile_initiator::Table,
-) -> impl Iterator<Item = (MidiChannel, Span)> + '_ {
+) -> impl Iterator<Item = (MidiChannel, profile::Zone)> + '_ {
     table.addresses().filter_map(|address| {
         let DeviceId::Channel(manager) = address else {
             return None;
@@ -187,8 +187,8 @@ pub enum TableError {
 /// ```
 pub fn strict_mpe_zones(
     table: &ci_profile_initiator::Table,
-) -> Result<Option<ZoneSet<Span>>, TableError> {
-    let mut zones: Option<ZoneSet<Span>> = None;
+) -> Result<Option<ZoneSet<profile::Zone>>, TableError> {
+    let mut zones: Option<ZoneSet<profile::Zone>> = None;
     for address in table.addresses() {
         let Some(entry) = table.get(address, mpe::Zone::PROFILE) else {
             continue;
@@ -241,7 +241,7 @@ impl ci_profile_rule::Rule for Rule {
         !held_together(zones.into_iter().map(|(_, zone)| zone))
             .refused
             .iter()
-            .any(|o| o.held.manager() == manager || o.added.manager() == manager)
+            .any(|o| o.held.manager_channel() == manager || o.added.manager_channel() == manager)
     }
 }
 

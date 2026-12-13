@@ -1,6 +1,6 @@
 use super::*;
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_mpe::{MemberCount, zone::Span};
+use tutti_mpe::{profile, zone::MemberCount};
 use tutti_ump::midi2;
 
 fn ch(n: u8) -> MidiChannel {
@@ -10,7 +10,7 @@ fn ch(n: u8) -> MidiChannel {
 /// A zone of four Channels from Channel 1: the Manager and Members on 2 to 4.
 fn tracker() -> ControlTracker {
     ControlTracker::new(Zone::new(
-        Span::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
+        profile::Zone::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
         Zone::DEFAULT_RANGE,
     ))
 }
@@ -77,7 +77,7 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
 fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() {
     let mut t = tracker();
     let zone = Zone::new(
-        Span::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
+        profile::Zone::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
         Zone::DEFAULT_RANGE,
     );
     assert_eq!(t.pitch_bend_total(ch(1)).unwrap().get(), 0.0);

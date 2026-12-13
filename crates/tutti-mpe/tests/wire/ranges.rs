@@ -1,6 +1,6 @@
 //! The range-checked values this crate owns keep the range contract.
 
-use tutti_mpe::MemberCount;
+use tutti_mpe::zone::MemberCount;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract, check_range_serde};
 
 /// **A zone has 1 to 15 member channels** (RP-053): the count type holds exactly

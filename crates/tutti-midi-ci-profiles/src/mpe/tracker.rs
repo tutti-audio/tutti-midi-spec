@@ -41,14 +41,14 @@ pub struct NoteControls {
 /// ```
 /// use tutti_midi_ci_profiles::mpe::{ControlTracker, Zone};
 /// use tutti_midi1::MidiChannel;
-/// use tutti_mpe::MemberCount;
-/// use tutti_mpe::zone::Span;
+/// use tutti_mpe::zone::MemberCount;
+/// use tutti_mpe::profile;
 /// use tutti_ump::midi2::BendValue;
 /// use tutti_ump::midi2::ChannelVoice;
 ///
 /// let manager = MidiChannel::new(0).unwrap();
 /// let member = MidiChannel::new(1).unwrap();
-/// let span = Span::new(manager, MemberCount::new(3).unwrap()).unwrap();
+/// let span = profile::Zone::new(manager, MemberCount::new(3).unwrap()).unwrap();
 /// let mut tracker = ControlTracker::new(Zone::new(span, Zone::DEFAULT_RANGE));
 ///
 /// // A Pitch Bend received before any note is kept.
@@ -119,9 +119,9 @@ impl ControlTracker {
     #[must_use]
     pub fn note_controls(&self, member: MidiChannel) -> Option<NoteControls> {
         let span = self.zone.span();
-        (member != span.manager()).then_some(())?;
+        (member != span.manager_channel()).then_some(())?;
         Some(NoteControls {
-            manager: self.values(span.manager())?,
+            manager: self.values(span.manager_channel())?,
             member: self.values(member)?,
         })
     }

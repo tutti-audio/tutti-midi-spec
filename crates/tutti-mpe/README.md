@@ -4,20 +4,20 @@
 [![docs.rs](https://docs.rs/tutti-mpe/badge.svg)](https://docs.rs/tutti-mpe)
 [![license](https://img.shields.io/crates/l/tutti-mpe.svg)](#license)
 
-MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone layout (MIDI Association specification RP-053, also called M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `zone::Span`.
+MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone configuration (MIDI Association specification RP-053, also called M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `profile::Zone`.
 
 The MPE Configuration Message that activates the Lower Zone with 7 Member Channels:
 
 ```
 use tutti_midi1::{MidiChannel, parameter_number::{DataEntry, Rpn}};
-use tutti_mpe::{Mcm, MemberCount, zone::{Layout, Side}};
+use tutti_mpe::{mcm::Message, zone::{Configuration, Kind, MemberCount}};
 
 // Activate the Lower Zone with 7 Member Channels.
-let mcm = Mcm::Configure(Layout::new(Side::Lower, MemberCount::new(7).unwrap()));
-let (channel, rpn, data): (MidiChannel, Rpn, DataEntry) = mcm.into();
-assert_eq!(channel, Side::Lower.manager_channel());
+let message = Message::Configure(Configuration::new(Kind::Lower, MemberCount::new(7).unwrap()));
+let (channel, rpn, data): (MidiChannel, Rpn, DataEntry) = message.into();
+assert_eq!(channel, Kind::Lower.manager_channel());
 assert_eq!(rpn, Rpn::MPE_CONFIGURATION_MESSAGE);
-assert_eq!(Mcm::try_from((channel, rpn, data)), Ok(mcm));
+assert_eq!(Message::try_from((channel, rpn, data)), Ok(message));
 ```
 
 It builds on [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-units`](https://docs.rs/tutti-units). `no_std` with `alloc`.
