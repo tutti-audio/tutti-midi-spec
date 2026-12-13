@@ -1,0 +1,137 @@
+use super::{StateId, StateRev, StateSize, UnixSeconds, integer_json, unix_seconds};
+use crate::resource::list::{EntryList, ListEntry};
+use tutti_midi_derive::TextEnum;
+
+use crate::data::PeData;
+use crate::fields::{Fields, PeDataError, PeExtensions, PeText, integer, required_text, text};
+use crate::kind::StandardResource;
+use tutti_midi_ci::UnlistedTextError;
+use tutti_midi_ci::{PeJson, PeObject};
+
+/// The states M2-111 Appendix A suggests for an instrument. A device is not
+/// limited to them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
+pub enum CommonState {
+    /// `fullState`: everything, including every other state.
+    #[text("fullState")]
+    Full,
+    /// `allNonSystem`: everything but the system settings.
+    #[text("allNonSystem")]
+    AllNonSystem,
+    /// `buffer`: the working settings, the edit buffer.
+    #[text("buffer")]
+    Buffer,
+    /// `system`: the system, global and utility settings.
+    #[text("system")]
+    System,
+    /// `programs`: every Program.
+    #[text("programs")]
+    Programs,
+    /// `sequences`: the sequences, loops and MIDI files.
+    #[text("sequences")]
+    Sequences,
+    /// `arpeggios`: the arpeggiator algorithms.
+    #[text("arpeggios")]
+    Arpeggios,
+    /// `samples`: the audio samples.
+    #[text("samples")]
+    Samples,
+    /// `effects`: every effect Program.
+    #[text("effects")]
+    Effects,
+}
+
+/// One state a device lists (M2-111 §2.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PeStateEntry {
+    /// The id the State Resource takes as `resId`.
+    pub state_id: StateId,
+    /// The name of the state.
+    pub title: PeText,
+    /// The device's mark of its content.
+    pub rev: Option<StateRev>,
+    /// When the device last changed it.
+    pub timestamp: Option<UnixSeconds>,
+    /// A description, in CommonMark (M2-103 §6.1.3).
+    pub description: Option<String>,
+    /// The size of the state in bytes.
+    pub size: Option<StateSize>,
+    /// The manufacturer-specific properties.
+    pub extensions: PeExtensions,
+}
+
+impl PeStateEntry {
+    /// An entry with an id and a title, and nothing else.
+    #[must_use]
+    pub fn new(state_id: StateId, title: PeText) -> Self {
+        Self {
+            state_id,
+            title,
+            rev: None,
+            timestamp: None,
+            description: None,
+            size: None,
+            extensions: PeExtensions::default(),
+        }
+    }
+}
+
+impl ListEntry for PeStateEntry {
+    const RESOURCE: StandardResource = StandardResource::StateList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::StateList(list)
+    }
+
+    fn to_json(&self) -> PeJson {
+        let mut o = PeObject::new();
+        o.insert("title", self.title.as_str().into());
+        o.insert("stateId", self.state_id.as_str().into());
+        if let Some(rev) = &self.rev {
+            o.insert("stateRev", rev.as_str().into());
+        }
+        if let Some(t) = self.timestamp {
+            o.insert("timestamp", integer_json(t.get()));
+        }
+        if let Some(d) = &self.description {
+            o.insert("description", d.as_str().into());
+        }
+        if let Some(s) = self.size {
+            o.insert("size", integer_json(s.get()));
+        }
+        self.extensions.write(&mut o);
+        PeJson::Object(o)
+    }
+
+    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+        let mut f = Fields::new(json, "StateList entry")?;
+        let title = required_text(&mut f, "title")?;
+        let id = f.required("stateId", "a string", text)?.to_owned();
+        let state_id = StateId::try_from(id).map_err(|e| f.invalid("stateId", e))?;
+        let rev = f.optional("stateRev", "a string", |j| text(j).map(StateRev::from))?;
+        let timestamp = f.optional("timestamp", "an integer", unix_seconds)?;
+        let description = f.optional("description", "a string", |j| text(j).map(str::to_owned))?;
+        let size = f.optional("size", "an integer", |j| {
+            u64::try_from(integer(j)?).ok().and_then(StateSize::new)
+        })?;
+        Ok(Self {
+            state_id,
+            title,
+            rev,
+            timestamp,
+            description,
+            size,
+            extensions: f.finish()?,
+        })
+    }
+}
+
+/// The Property Data of StateList: the states a device has (M2-111 §2.3).
+impl EntryList<PeStateEntry> {
+    /// The entry of the state `id`.
+    #[must_use]
+    pub fn entry(&self, id: &StateId) -> Option<&PeStateEntry> {
+        self.as_slice().iter().find(|e| e.state_id == *id)
+    }
+}

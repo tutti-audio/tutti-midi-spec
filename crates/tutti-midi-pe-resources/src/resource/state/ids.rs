@@ -1,0 +1,100 @@
+use std::fmt;
+use tutti_midi_derive::CheckedText;
+
+use tutti_ump::BoundedText;
+use tutti_units::Unit;
+
+use crate::fields::integer;
+use tutti_midi_ci::PeJson;
+use tutti_midi_ci::{PeTextError, ResourceId};
+
+/// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
+/// counted, as the `timestamp` of a state is (M2-111 §2.3). The
+/// largest value is the largest JSON integer the crate reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 63))]
+pub struct UnixSeconds(u64);
+
+/// The size of a state in bytes, the `size` of a StateList entry (M2-111 §2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[unit(range(
+    what = "a state size (below 2^63)",
+    valid = |raw| raw <= 0x7FFF_FFFF_FFFF_FFFF
+))]
+pub struct StateSize(u64);
+
+/// The id of a state: 1 to 36 characters of letters, digits and `_`. The spec's
+/// text says `a-z`, `0-9` and `_` (M2-111 §2.3) and its own ids have capitals
+/// (`fullState`, Appendix A), so the letters are those of a Resource ID, which
+/// a State inquiry names it as (`resId`, M2-103 Table 13).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "String", into = "String")
+)]
+#[checked_text(error = PeTextError, check = |t| ResourceId::try_from(t).map(drop))]
+pub struct StateId(BoundedText<1, 36>);
+
+/// The device's own mark of the content of a state, the `stateRev` of a
+/// StateList entry and of a State reply (M2-111 §2.3, §3.1.1). Any text,
+/// unbounded, so owned.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "String", into = "String"))]
+pub struct StateRev(String);
+
+impl StateRev {
+    /// The text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for StateRev {
+    fn from(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+}
+
+impl From<String> for StateRev {
+    fn from(text: String) -> Self {
+        Self(text)
+    }
+}
+
+impl From<StateRev> for String {
+    fn from(rev: StateRev) -> String {
+        rev.0
+    }
+}
+
+impl fmt::Display for StateRev {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl StateId {
+    /// `fullState`: the state that holds the whole of a device's settings
+    /// (M2-111 Appendix A).
+    pub const FULL_STATE: Self = Self(BoundedText::of("fullState"));
+
+    /// The `resId` an inquiry for the State names.
+    #[must_use]
+    pub fn resource_id(&self) -> ResourceId {
+        // A state id is a subset of a Resource ID, which a test holds.
+        ResourceId::new(self.as_str()).unwrap_or_else(|| unreachable!("a state id is a resId"))
+    }
+}
+
+pub(super) fn integer_json(value: u64) -> PeJson {
+    // Both ranged types stop at `i64::MAX`.
+    PeJson::Integer(i64::try_from(value).unwrap_or(i64::MAX))
+}
+
+pub(super) fn unix_seconds(json: &PeJson) -> Option<UnixSeconds> {
+    UnixSeconds::new(u64::try_from(integer(json)?).ok()?)
+}
