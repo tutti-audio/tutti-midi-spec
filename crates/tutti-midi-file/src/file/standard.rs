@@ -8,7 +8,7 @@ use super::{
     specify_tempo_and_meter, tempo_map,
 };
 use crate::midi_file::write_bytes;
-use crate::smf::SmfDivision;
+use crate::smf::{SmfDivision, SmfParts, Source};
 use crate::{SmfReadError, TracksError, WriteError, smf};
 
 /// A Standard MIDI File (SMF 1.0, RP-001), with every event it holds.
@@ -110,21 +110,21 @@ impl StandardMidiFile {
     /// pattern, as SMF 1.0 section 2.1 lets a reader.
     #[must_use = "an Err means no file was built"]
     pub fn new(division: SmfDivision, layout: Layout) -> Result<Self, TracksError> {
-        let (format, tracks, openings, copyright) = layout.into_parts();
-        Self::build(format, division, tracks, openings, copyright, true)
+        Self::build(layout.into_parts(division))
     }
 
-    /// The file of `tracks`, held to the format's rules. `authoring` adds
-    /// the rules a writer keeps ([`check_smf`]): a read keeps a file that
-    /// breaks them.
-    fn build(
-        format: SmfFormat,
-        division: SmfDivision,
-        mut tracks: Vec<Track>,
-        openings: Vec<Opening>,
-        copyright: Option<Box<[u8]>>,
-        authoring: bool,
-    ) -> Result<Self, TracksError> {
+    /// The file of `tracks`, held to the format's rules. A file `source`d from
+    /// authoring is held to the rules a writer keeps ([`check_smf`]) too: a read
+    /// keeps a file that breaks them, and lists what it repaired.
+    fn build(parts: SmfParts) -> Result<Self, TracksError> {
+        let SmfParts {
+            format,
+            division,
+            mut tracks,
+            openings,
+            copyright,
+            source,
+        } = parts;
         if tracks.is_empty() {
             return Err(TracksError::NoTracks);
         }
@@ -136,7 +136,7 @@ impl StandardMidiFile {
         for (i, track) in tracks.iter().enumerate() {
             check_run(i, track.events(), track.end())?;
         }
-        if authoring {
+        if matches!(source, Source::Authored) {
             check_smf(format, &tracks)?;
         }
         let defaulted = specify_tempo_and_meter(format, &mut tracks);
@@ -159,7 +159,14 @@ impl StandardMidiFile {
             openings,
             copyright,
             tempo_maps,
-            repairs: if authoring { Vec::new() } else { defaulted },
+            repairs: match source {
+                Source::Authored => Vec::new(),
+                Source::Read(mut repairs) => {
+                    repairs.extend(defaulted);
+                    repairs.sort_by_key(ReadRepair::track);
+                    repairs
+                }
+            },
         })
     }
 
@@ -172,20 +179,7 @@ impl StandardMidiFile {
     /// - [`SmfReadError::Tracks`] if the tempo events do not make a
     ///   [`TempoMap`].
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, SmfReadError> {
-        let parts = smf::read(bytes)?;
-        let mut file = Self::build(
-            parts.format,
-            parts.division,
-            parts.tracks,
-            parts.openings,
-            parts.copyright,
-            false,
-        )?;
-        let defaulted = std::mem::take(&mut file.repairs);
-        file.repairs = parts.repairs;
-        file.repairs.extend(defaulted);
-        file.repairs.sort_by_key(ReadRepair::track);
-        Ok(file)
+        Ok(Self::build(smf::read(bytes)?)?)
     }
 
     /// The file as bytes: every event written back at its tick. The

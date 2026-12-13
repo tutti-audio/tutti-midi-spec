@@ -191,7 +191,7 @@ impl SmfDivision {
     }
 }
 
-/// What an SMF holds, read: the header's format and division and the tracks.
+/// What an SMF holds, read or authored: the header's format and division and the tracks.
 pub(crate) struct SmfParts {
     pub(crate) format: SmfFormat,
     pub(crate) division: SmfDivision,
@@ -200,6 +200,15 @@ pub(crate) struct SmfParts {
     pub(crate) openings: Vec<Opening>,
     /// The notice of the first track.
     pub(crate) copyright: Option<Box<[u8]>>,
-    /// What the read changed to make the tracks writable.
-    pub(crate) repairs: Vec<ReadRepair>,
+    /// Where the parts came from.
+    pub(crate) source: Source,
+}
+
+/// Where the parts of a file being built came from.
+pub(crate) enum Source {
+    /// A caller's [`Layout`](crate::Layout): held to the rules a writer keeps.
+    Authored,
+    /// A read, with what it changed to make the tracks writable: a read keeps a
+    /// file that breaks those rules.
+    Read(Vec<ReadRepair>),
 }

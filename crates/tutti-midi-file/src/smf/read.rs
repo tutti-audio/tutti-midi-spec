@@ -56,7 +56,9 @@ use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
 
 use tutti_ump::midi1::parse_exact;
 
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts};
+use super::{
+    ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts, Source,
+};
 use crate::file::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
     SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
@@ -654,6 +656,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, SmfReadError> {
         tracks,
         openings,
         copyright,
-        repairs,
+        source: Source::Read(repairs),
     })
 }

@@ -3,6 +3,7 @@ use super::StandardMidiFile;
 use super::{Lead, Opening, SmfFormat, SmpteOffset, Track};
 #[cfg(doc)]
 use crate::TracksError;
+use crate::smf::{SmfDivision, SmfParts, Source};
 
 /// The first track of a format 0 or 1 file: a [`Track`] and the three metas
 /// SMF 1.0 section 3.3 puts in the first track, the file's Sequence Number,
@@ -127,10 +128,11 @@ pub enum Layout {
 }
 
 impl Layout {
-    /// The format, the tracks in file order, each one's opening metas, and
-    /// the notice written in the first.
-    pub(super) fn into_parts(self) -> (SmfFormat, Vec<Track>, Vec<Opening>, Option<Box<[u8]>>) {
-        match self {
+    /// The parts of a file of `division` holding these tracks: the format, the
+    /// tracks in file order, each one's opening metas, and the notice written
+    /// in the first.
+    pub(super) fn into_parts(self, division: SmfDivision) -> SmfParts {
+        let (format, tracks, openings, copyright) = match self {
             Self::Format0(lead) => (
                 SmfFormat::SingleTrack,
                 vec![lead.track],
@@ -149,12 +151,23 @@ impl Layout {
             Self::Format2 {
                 copyright,
                 patterns,
-            } => (
-                SmfFormat::Sequential,
-                patterns.iter().map(|p| p.track.clone()).collect(),
-                patterns.iter().map(|p| p.opening).collect(),
-                copyright.map(|notice| notice.as_bytes().into()),
-            ),
+            } => {
+                let (tracks, openings) = patterns.into_iter().map(|p| (p.track, p.opening)).unzip();
+                (
+                    SmfFormat::Sequential,
+                    tracks,
+                    openings,
+                    copyright.map(|notice| notice.as_bytes().into()),
+                )
+            }
+        };
+        SmfParts {
+            format,
+            division,
+            tracks,
+            openings,
+            copyright,
+            source: Source::Authored,
         }
     }
 }
