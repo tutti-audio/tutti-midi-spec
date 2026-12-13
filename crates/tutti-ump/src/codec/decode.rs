@@ -72,8 +72,39 @@ impl Ump {
     ///
     /// # Errors
     ///
-    /// [`Unknown`], holding the words, for a reserved message type, an
-    /// undefined status, or a reserved value in a defined field.
+    /// Returns [`Unknown`], which holds the packet's words, for a reserved message
+    /// type, an undefined status or opcode, a count that does not fit its packet,
+    /// a MIDI 1.0 data byte with its high bit set, or a numeric field outside its
+    /// bounds that has no reserved form (a Mixed Data Set chunk size or manufacturer
+    /// id, a System Exclusive byte count). A reserved value in an enumerated field the
+    /// specification defines does not fail: it is kept as
+    /// [`reserved::Field::Reserved`](crate::reserved::Field::Reserved), or as the
+    /// reserved variant of its enumeration, and re-encodes unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::stream::Stream;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// // Control Change 7 = 64 on group 0, channel 0.
+    /// let packet = Ump::masked([0x20B0_0740, 0, 0, 0]);
+    /// assert!(matches!(packet.decode(), Ok(Message::Midi1ChannelVoice(..))));
+    ///
+    /// // An Endpoint Info message that claims 40 Function Blocks, a count the
+    /// // specification reserves (the most is 32): it decodes, keeping the number.
+    /// let info = Ump::masked([0xF001_0101, 40 << 24, 0, 0]);
+    /// let Ok(Message::Stream(Stream::EndpointInfo(info))) = info.decode() else {
+    ///     unreachable!()
+    /// };
+    /// assert!(matches!(info.function_blocks, Field::Reserved(r) if r.get() == 40));
+    ///
+    /// // A System Exclusive 7 packet that claims 7 data bytes, one more than a packet
+    /// // holds, cannot be framed: the packet comes back in `Unknown`.
+    /// let bad = Ump::masked([0x3007_0000, 0, 0, 0]);
+    /// assert_eq!(bad.decode().unwrap_err().ump(), bad);
+    /// ```
     pub fn decode(self) -> Result<Message, Unknown> {
         let w = self.raw();
         let message = match w[0] >> 28 {

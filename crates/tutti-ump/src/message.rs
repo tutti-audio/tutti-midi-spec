@@ -12,17 +12,18 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::controller::ChannelEffect;
 use tutti_midi1::system::System;
 
-/// One UMP, decoded.
+/// A decoded Universal MIDI Packet: one variant for each message type of the
+/// specification.
 ///
-/// `Midi1` and `Midi2` are different message types on the wire and stay
-/// different here. Utility and Stream messages have no group (M2-104 §2.1.2),
-/// so they carry none.
+/// A MIDI 1.0 channel voice message and a MIDI 2.0 one are different variants,
+/// because they are different message types on the wire; [`Message::channel_voice`]
+/// gives both as the MIDI 2.0 form. Utility and UMP Stream messages have no Group
+/// (M2-104 section 2.1.2), so their variants carry none.
 ///
-/// Exhaustive on purpose, as [`crate::midi1::channel_voice::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
-/// closes the set of message types, and [`Unknown`] carries a packet no
-/// revision defined (or this crate cannot frame), so a later revision is not a
-/// new variant. A consumer that matches on it, and on the voice messages, is
-/// made to decide what a new message means when one is added here.
+/// This enum is exhaustive, as are [`crate::midi1::channel_voice::ChannelVoice`]
+/// and [`crate::midi2::ChannelVoice`]: the packet format has a fixed set of
+/// message types, and a packet this crate does not know is [`Unknown`], so a
+/// match needs no wildcard arm for future revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Message {
@@ -46,14 +47,15 @@ pub enum Message {
     Stream(Stream),
 }
 
-/// A packet no definition covers: a reserved message type, a defined type
-/// with an undefined status, or a defined message with a reserved value in a
-/// field. The words are kept, so a later revision's message can be forwarded
-/// unchanged.
+/// A packet that [`Ump::decode`] cannot read as a message, with its words kept.
 ///
-/// It implements [`Error`](core::error::Error), as the `Err` of
-/// [`Ump::decode`], but it is not named `...Error`: it is a packet to forward,
-/// not a failure of the caller's.
+/// It is returned for a reserved message type, an undefined status or opcode,
+/// or a packet that cannot be framed (see [`Ump::decode`]). A reserved value in
+/// an enumerated field is not `Unknown`: it decodes, keeping the value. Pass an
+/// `Unknown` on unchanged rather than drop it, so a message from a later
+/// revision of the specification is forwarded intact. It implements
+/// [`Error`](core::error::Error) so that it works with `?`, but it is not a
+/// failure of your program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no defined message in the packet {}", .0)]
 pub struct Unknown(pub(crate) Ump);

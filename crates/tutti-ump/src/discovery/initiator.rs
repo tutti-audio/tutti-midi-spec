@@ -3,10 +3,10 @@
 //! [`Initiator`] asks a peer Endpoint what it is, selects the Protocol and JR Timestamps,
 //! and reads its Function Blocks. [`Endpoint::respond`](super::Endpoint::respond) is the other side.
 //!
-//! An [`Initiator`] is a state machine over received messages and time. It reads no clock
-//! and sends nothing itself: every step extends the caller's `out` with the [`Action`]s it
-//! takes (a packet to send, or the end), and time comes in as the `now` the caller reads
-//! (an [`Instant`] on a clock it chooses).
+//! An [`Initiator`] tracks a conversation with a peer from the messages received and the
+//! time. It takes the current time as an argument (an [`Instant`]) and sends nothing
+//! itself: every step extends the caller's `out` with the [`Action`]s to take (a packet
+//! to send, or the end).
 //!
 //! 1. **UMP Endpoint Discovery** (Table 4 step 2): ask for everything, and read Endpoint
 //!    Info, Device Identity, Endpoint Name, Product Instance Id and the Stream

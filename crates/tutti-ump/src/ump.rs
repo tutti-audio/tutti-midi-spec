@@ -65,21 +65,17 @@ impl MessageType {
     }
 }
 
-/// One Universal MIDI Packet: four 32-bit words, of which the message type in
-/// the top nibble of the first word says how many are meaningful
-/// ([`words`](Self::words)). Unused words are zero: every constructor
-/// ([`masked`](Self::masked), [`from_words`](Self::from_words), `TryFrom<[u32; 4]>`, a
-/// [`Message`](crate::Message)) makes them so, and the field is private, so two packets that
-/// carry the same message are equal.
+/// One Universal MIDI Packet, stored as four 32-bit words.
 ///
-/// The type is storage. It names no message and checks no field. Its readers
-/// (the header fields and [`is_note_off`](Self::is_note_off)) are the
-/// packet-level bit reads that consumers without a decoded `Message` need;
-/// each agrees with [`decode`](Self::decode) and `From<Message> for Ump` on
-/// every packet.
+/// A packet uses one to four of them, set by its message type (the top four bits
+/// of the first word; see [`words`](Self::words)). The rest are always zero, so two
+/// packets with the same contents compare equal. A `Ump` does not check the message:
+/// use [`decode`](Self::decode) for that.
 ///
-/// `NoUninit`, so a block of packets crosses a process boundary as one copy out; it is no
-/// `Pod`, as a copy in could set a word the type leaves zero.
+/// `Ump` implements `bytemuck::NoUninit`, so a slice of packets can be viewed as bytes
+/// (for example to send over a socket). It does not implement `Pod`, because arbitrary
+/// bytes could set words the type requires to be zero; build one with
+/// [`from_words`](Self::from_words) or [`masked`](Self::masked) instead.
 ///
 /// [`Debug`](core::fmt::Debug) writes the words its message type uses, in hex,
 /// as [`Display`](core::fmt::Display) does: `Ump(40903C00 80000000)`. With the
@@ -290,7 +286,12 @@ impl From<Ump> for [u32; 4] {
 impl TryFrom<[u32; 4]> for Ump {
     type Error = WordsError;
 
-    /// The packet of four words whose words past the message type's size are zero.
+    /// Creates the packet of four words whose words past the message type's size are zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WordsError::PaddingNotZero`] if a word past the message type's size
+    /// is not zero.
     fn try_from(words: [u32; 4]) -> Result<Self, WordsError> {
         let ump = Self::masked(words);
         if ump.0 == words {

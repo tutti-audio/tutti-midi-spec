@@ -12,7 +12,7 @@
 //! (Note Number Rotation) sends it "before sending every Note On message" alike. A [`Sender`]
 //! reads the Channel Voice messages a Sender is about to send, in order, and says when one is
 //! owed. It holds what it has seen per Group, Channel and Note Number, allocates nothing after
-//! construction, reads no clock and sends nothing.
+//! construction and sends nothing.
 
 use alloc::boxed::Box;
 

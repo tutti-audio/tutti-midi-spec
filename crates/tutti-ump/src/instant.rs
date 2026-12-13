@@ -1,24 +1,36 @@
-//! A point in time on the caller's clock.
+//! A point in time, without a clock.
 
 use core::ops::{Add, AddAssign, Sub, SubAssign};
 use core::time::Duration;
 
-/// A point in time on the caller's clock, as microseconds since an origin the caller chooses.
+/// A point in time, measured in microseconds from an origin you choose.
 ///
-/// A library reads no clock, so every machine that waits takes the `now` it is asked at
-/// as an `Instant`, and answers its `deadline()` as one. Instants taken from one origin
-/// compare, subtract and add; instants from two origins do not, and nothing detects the
-/// mix. A [`Duration`] is the span between two instants.
+/// `Instant` does not read a clock, and there is no `Instant::now`. Types in this
+/// crate that wait for something, such as a reply or a timeout, take the current
+/// time as an argument instead, and report when they next need to be called back as
+/// an `Instant`. You create instants from whatever clock your program uses.
 ///
-/// The app builds an instant at its edge from whatever clock it owns. With a monotonic
-/// `std::time::Instant` read once as `origin`:
-/// `Instant::from_micros(now.duration_since(origin).as_micros() as u64)`. No adapter is
-/// shipped.
+/// Instants are only meaningful relative to one another: compare or subtract only
+/// instants measured from the same origin. Mixing origins is not detected. A
+/// [`Duration`] is the span between two instants.
 ///
-/// The resolution is one microsecond. A [`Duration`] added to or taken from an instant is
-/// rounded up to whole microseconds, so an instant a span away is never nearer than the
-/// span: a deadline is never earlier than the timeout it was set from. A span between two
-/// instants is whole microseconds.
+/// The resolution is one microsecond. Adding a [`Duration`] to an instant, or
+/// subtracting one, rounds it up to whole microseconds, so a deadline is never earlier
+/// than the timeout it was set from. A span between two instants is whole microseconds.
+///
+/// # Examples
+///
+/// Making instants from a monotonic `std::time::Instant`, read once as the origin:
+///
+/// ```
+/// use std::time::Instant as StdInstant;
+/// use tutti_ump::Instant;
+///
+/// let origin = StdInstant::now();
+/// let now = Instant::from_micros(origin.elapsed().as_micros() as u64);
+/// let later = now + core::time::Duration::from_millis(1);
+/// assert!(later > now);
+/// ```
 ///
 /// ```
 /// use core::time::Duration;
@@ -35,19 +47,29 @@ use core::time::Duration;
 pub struct Instant(u64);
 
 impl Instant {
-    /// The instant `micros` microseconds after the origin.
+    /// Creates the instant `micros` microseconds after the origin.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Instant;
+    ///
+    /// assert_eq!(Instant::from_micros(1_500).as_micros(), 1_500);
+    /// ```
     #[must_use]
     pub const fn from_micros(micros: u64) -> Self {
         Self(micros)
     }
 
-    /// Microseconds since the origin.
+    /// Returns the number of microseconds since the origin.
     #[must_use]
     pub const fn as_micros(self) -> u64 {
         self.0
     }
 
-    /// This instant `span` later, or `None` when it passes `u64::MAX` microseconds.
+    /// Returns `Some(t)` where `t` is this instant plus `span`, rounded up to whole
+    /// microseconds, or `None` if it cannot be represented (it would pass `u64::MAX`
+    /// microseconds).
     #[must_use]
     pub const fn checked_add(self, span: Duration) -> Option<Self> {
         let Some(micros) = micros(span) else {
@@ -59,7 +81,8 @@ impl Instant {
         }
     }
 
-    /// This instant `span` earlier, or `None` when it passes the origin.
+    /// Returns `Some(t)` where `t` is this instant minus `span`, rounded up to whole
+    /// microseconds, or `None` if the result would be before the origin.
     #[must_use]
     pub const fn checked_sub(self, span: Duration) -> Option<Self> {
         let Some(micros) = micros(span) else {
@@ -71,7 +94,19 @@ impl Instant {
         }
     }
 
-    /// The span from `earlier` to this instant, or `None` when `earlier` is later.
+    /// Returns the amount of time elapsed from `earlier` to this instant, or `None`
+    /// if `earlier` is later than this instant.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use core::time::Duration;
+    /// use tutti_ump::Instant;
+    ///
+    /// let (a, b) = (Instant::from_micros(10), Instant::from_micros(25));
+    /// assert_eq!(b.checked_duration_since(a), Some(Duration::from_micros(15)));
+    /// assert_eq!(a.checked_duration_since(b), None);
+    /// ```
     #[must_use]
     pub const fn checked_duration_since(self, earlier: Self) -> Option<Duration> {
         match self.0.checked_sub(earlier.0) {
@@ -80,7 +115,8 @@ impl Instant {
         }
     }
 
-    /// The span from `earlier` to this instant, zero when `earlier` is later.
+    /// Returns the amount of time elapsed from `earlier` to this instant, or zero if
+    /// `earlier` is later than this instant.
     #[must_use]
     pub const fn saturating_duration_since(self, earlier: Self) -> Duration {
         match self.checked_duration_since(earlier) {
@@ -89,8 +125,8 @@ impl Instant {
         }
     }
 
-    /// The span from `earlier` to this instant, zero when `earlier` is later (as
-    /// `std::time::Instant::duration_since` does).
+    /// Returns the amount of time elapsed from `earlier` to this instant, or zero if
+    /// `earlier` is later than this instant. It does not panic.
     #[must_use]
     pub const fn duration_since(self, earlier: Self) -> Duration {
         self.saturating_duration_since(earlier)
@@ -119,6 +155,9 @@ impl Add<Duration> for Instant {
     }
 }
 
+/// # Panics
+///
+/// Panics when the result is out of range, as [`Add`] does.
 impl AddAssign<Duration> for Instant {
     fn add_assign(&mut self, span: Duration) {
         *self = *self + span;
@@ -137,6 +176,9 @@ impl Sub<Duration> for Instant {
     }
 }
 
+/// # Panics
+///
+/// Panics when the result is out of range, as [`Sub`] does.
 impl SubAssign<Duration> for Instant {
     fn sub_assign(&mut self, span: Duration) {
         *self = *self - span;

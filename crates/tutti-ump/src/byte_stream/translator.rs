@@ -254,11 +254,11 @@ impl Channel {
 ///
 /// A CC 6 with no CC 38 after it waits for a trigger, which a stream that ends never
 /// sends: [`flush`](Self::flush) sends what is still waiting. D.3.3's short timeout
-/// after a CC 6 is not built, since the translator reads no clock. A
+/// after a CC 6 is not built, since the translator takes no time argument. A
 /// [`reset_group`](Self::reset_group) is for a transport that delimits the stream of
 /// one Group.
 ///
-/// It allocates nothing and holds no clock.
+/// It allocates nothing.
 ///
 /// ```
 /// use tutti_ump::{Address, Message, MidiGroup, Ump};

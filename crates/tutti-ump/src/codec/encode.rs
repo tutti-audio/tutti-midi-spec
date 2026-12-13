@@ -31,6 +31,27 @@ impl From<Stream> for Ump {
     }
 }
 
+/// Encodes a message as its packet.
+///
+/// Reserved bits are written as zero, and a [`reserved::Field::Reserved`](crate::reserved::Field::Reserved)
+/// value is written back as it was read, so `Ump::from(ump.decode().unwrap()) == ump` for any packet that
+/// decodes and whose reserved bits are zero.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+/// use tutti_ump::midi2::ChannelVoice;
+/// use tutti_ump::{Message, Ump};
+///
+/// let note_on = Message::midi2(
+///     MidiChannel::MIN,
+///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+/// );
+/// let packet = Ump::from(note_on);
+/// assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+/// ```
 impl From<Message> for Ump {
     fn from(message: Message) -> Ump {
         let w = match message {
