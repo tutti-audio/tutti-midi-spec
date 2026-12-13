@@ -20,7 +20,7 @@ use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
-use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Timestamp, Utility};
+use tutti_ump::utility::{Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use tutti_ump::{Address, Field, Form, Message, MidiGroup};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 use tutti_ump::{channel_voice::BendValue, channel_voice::ControlValue};
@@ -389,7 +389,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         Utility::JrClock(Timestamp::new(0x1234)),
         Utility::JrTimestamp(Timestamp::new(0x0100)),
         Utility::TicksPerQuarterNote(TicksPerQuarterNote::new(96).unwrap()),
-        Utility::DeltaClockstamp(DeltaClockstamp::masked(5)),
+        Utility::DeltaClockstamp(Ticks::masked(5)),
     ]
     .map(|u| tutti_ump::Ump::from(Message::Utility(u)));
     for (packets, expected) in [

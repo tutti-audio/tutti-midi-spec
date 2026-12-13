@@ -22,7 +22,7 @@ pub enum Utility {
     /// A Ticks Per Quarter Note of the reserved `0`, as read from the wire.
     ReservedTicksPerQuarterNote(Reserved),
     /// Ticks since the last event.
-    DeltaClockstamp(DeltaClockstamp),
+    DeltaClockstamp(Ticks),
 }
 
 /// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
@@ -38,4 +38,4 @@ pub struct TicksPerQuarterNote(u16);
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 20))]
-pub struct DeltaClockstamp(u32);
+pub struct Ticks(u32);

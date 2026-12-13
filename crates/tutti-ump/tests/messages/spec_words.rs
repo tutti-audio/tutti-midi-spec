@@ -35,7 +35,7 @@ use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::utility::{DeltaClockstamp, Timestamp, Utility};
+use tutti_ump::utility::{Ticks, Timestamp, Utility};
 use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, Ump};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
@@ -93,15 +93,11 @@ fn utility() {
     // Delta Clockstamp: status 4, 20 bits in 19-0.
     pin(
         [0x0041_2345, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(
-            DeltaClockstamp::new(0x1_2345).unwrap(),
-        )),
+        Message::Utility(Utility::DeltaClockstamp(Ticks::new(0x1_2345).unwrap())),
     );
     pin(
         [0x004F_FFFF, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(
-            DeltaClockstamp::new(0xF_FFFF).unwrap(),
-        )),
+        Message::Utility(Utility::DeltaClockstamp(Ticks::new(0xF_FFFF).unwrap())),
     );
 }
 

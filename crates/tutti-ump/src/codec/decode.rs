@@ -35,7 +35,7 @@ use crate::{
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
-use crate::utility::{DeltaClockstamp, TicksPerQuarterNote, Timestamp, Utility};
+use crate::utility::{Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Field, Form, Message, MidiGroup, Reserved, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
@@ -151,9 +151,7 @@ fn utility(w0: u32) -> Option<Utility> {
             Some(ticks) => Utility::TicksPerQuarterNote(ticks),
             None => Utility::ReservedTicksPerQuarterNote(Reserved::wire(0)),
         }),
-        0x4 => Some(Utility::DeltaClockstamp(DeltaClockstamp::masked(
-            w0 & 0xf_ffff,
-        ))),
+        0x4 => Some(Utility::DeltaClockstamp(Ticks::masked(w0 & 0xf_ffff))),
         _ => None,
     }
 }

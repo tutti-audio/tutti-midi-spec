@@ -1,4 +1,4 @@
-//! The bit-width fields (`U4`, `U7`, `U14`, `U28`, `NoteNumber`, `DeltaClockstamp`) and the
+//! The bit-width fields (`U4`, `U7`, `U14`, `U28`, `NoteNumber`, `Ticks`) and the
 //! bounded ones keep the range-checked contract: `new` and `TryFrom` refuse
 //! outside the range and agree, `get` and `From` give the
 //! raw back, `masked` keeps the low bits of a bit-width field, and serde (feature
@@ -15,7 +15,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mixed_data_set::MfrId;
 use tutti_ump::mixed_data_set::{ChunkSize, ChunkUmps};
-use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote};
+use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
 use tutti_ump::{CiVersion, MidiGroup, U28};
 use tutti_units::OutOfRange;
 
@@ -48,7 +48,7 @@ fn each_bit_width_field_holds_zero_to_all_bits_set() {
     bit_field!(U14, u16, 14);
     bit_field!(U28, u32, 28);
     bit_field!(NoteNumber, u8, 7);
-    bit_field!(DeltaClockstamp, u32, 20);
+    bit_field!(Ticks, u32, 20);
     bit_field!(MidiChannel, u8, 4);
     bit_field!(MidiGroup, u8, 4);
     bit_field!(ControllerNumber, u8, 7);
@@ -164,7 +164,7 @@ fn serde_refuses_what_new_refuses() {
     assert_eq!(serde_json::from_str::<U14>("16383").unwrap(), U14::MAX);
     assert!(serde_json::from_str::<U14>("16384").is_err());
     assert!(serde_json::from_str::<NoteNumber>("200").is_err());
-    assert!(serde_json::from_str::<DeltaClockstamp>("1048576").is_err());
+    assert!(serde_json::from_str::<Ticks>("1048576").is_err());
     assert!(serde_json::from_str::<U4>("16").is_err());
     assert!(serde_json::from_str::<ChunkSize>("33").is_err());
     assert_eq!(serde_json::from_str::<ChunkSize>("34").unwrap().get(), 34);
