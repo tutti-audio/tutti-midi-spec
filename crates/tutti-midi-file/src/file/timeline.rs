@@ -4,7 +4,7 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::MetricalView;
-use super::{SmfEvent, SysEx, channel_packet};
+use super::{Part, SmfEvent, SysEx, SysexRun, Then, channel_packet};
 
 /// Events as the packets a clip plays ([`MetricalView::timeline`]), and the events
 /// that gave none.
@@ -35,47 +35,25 @@ pub enum TimelineDrop {
     NotSevenBit,
 }
 
-/// The bytes of a System Exclusive message run, `F7` terminated.
-pub(crate) fn ends_in_f7(data: &[u8]) -> bool {
-    data.last() == Some(&0xF7)
-}
-
 impl SmfTimeline {
     /// The packets of `events`, by [`MetricalView::timeline`]'s rule.
     pub(super) fn of<'a>(events: impl Iterator<Item = (Beat, &'a SmfEvent)>) -> Self {
         let mut timeline = Self::default();
-        // The parts of the divided message being read: its `F0` event, then
-        // the `F7` events after it.
-        let mut open: Vec<(Beat, &SmfEvent)> = Vec::new();
+        let mut run = SysexRun::new();
         for (beat, event) in events {
-            match event {
-                SmfEvent::SysEx(sysex) => {
-                    timeline.abandon(&mut open);
-                    match sysex {
-                        SysEx::Complete(_) => timeline.complete(&[(beat, event)]),
-                        SysEx::Start(_) => open.push((beat, event)),
-                    }
-                }
-                SmfEvent::Escape(_) if open.is_empty() => {
-                    timeline.discard(beat, event, TimelineDrop::BareEscape);
-                }
-                SmfEvent::Escape(data) => {
-                    open.push((beat, event));
-                    if ends_in_f7(data) {
-                        timeline.complete(&open);
-                        open.clear();
-                    }
-                }
-                SmfEvent::Channel { channel, message } => {
-                    timeline.abandon(&mut open);
-                    timeline
-                        .packets
-                        .push((beat, channel_packet(*channel, *message)));
-                }
-                SmfEvent::Meta(_) => {}
+            let fed = run.feed(Part::of(event), (beat, event));
+            timeline.abandon(fed.interrupted);
+            match (event, fed.then) {
+                (SmfEvent::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),
+                (_, Then::Closed(parts)) => timeline.complete(&parts),
+                (_, Then::Bare) => timeline.discard(beat, event, TimelineDrop::BareEscape),
+                (SmfEvent::Channel { channel, message }, _) => timeline
+                    .packets
+                    .push((beat, channel_packet(*channel, *message))),
+                _ => {}
             }
         }
-        timeline.abandon(&mut open);
+        timeline.abandon(run.finish());
         timeline
     }
 
@@ -84,8 +62,8 @@ impl SmfTimeline {
     }
 
     /// Reports the divided message left unfinished, if one is open.
-    fn abandon(&mut self, open: &mut Vec<(Beat, &SmfEvent)>) {
-        for (beat, event) in open.drain(..) {
+    fn abandon(&mut self, open: Vec<(Beat, &SmfEvent)>) {
+        for (beat, event) in open {
             self.dropped
                 .push((beat, event.clone(), TimelineDrop::Unfinished));
         }

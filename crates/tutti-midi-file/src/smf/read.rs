@@ -56,12 +56,12 @@ use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
 
 use tutti_ump::midi1::parse_exact;
 
-use super::{META_STATUS, MetaType, SmfDivision, SmfParts};
-use crate::file::split_extra;
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, SYSEX_STATUS, SmfDivision, SmfParts};
 use crate::file::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
     SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
+use crate::file::{Part, SysexRun, split_extra};
 use crate::{SmfParseError, SmfReadError};
 
 type Res<T> = std::result::Result<T, ContextError<SmfParseError>>;
@@ -322,7 +322,7 @@ fn meta(input: &mut &[u8]) -> Res<Item> {
 /// the first packet of a divided message. `None` for a byte of 128 or more.
 fn sysex(data: &[u8]) -> Option<SysEx> {
     match data.split_last() {
-        Some((0xF7, whole)) => SysEx::complete(whole),
+        Some((&ESCAPE_STATUS, whole)) => SysEx::complete(whole),
         _ => SysEx::start(data),
     }
 }
@@ -341,14 +341,14 @@ fn event<'a>(
     (vlq, status).flat_map(|(delta, status)| {
         dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<SmfParseError>>(status);
             META_STATUS => meta.map(|e| (e, None)),
-            0xF0 => counted(vlq).map(|d| {
+            SYSEX_STATUS => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),
                     |sysex| Item::Event(SmfEvent::SysEx(sysex)),
                 );
                 (item, None)
             }),
-            0xF7 => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), None)),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), None)),
             0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Some(status))),
             _ => refuse(SmfParseError::SystemStatus),
         }
@@ -445,43 +445,33 @@ fn settle(track: &mut Leads, lead: Lead, tick: Tick, leading: bool) -> Option<(L
 /// by a channel message or another `F0` event, or never end in an `F7` packet
 /// (SMF 1.0 section 3): the first packet becomes a whole message.
 ///
-/// `raw` are the events that are an `F0` event read as an escape.
+/// `raw`, in ascending order, are the events that are an `F0` event read as an escape.
 fn close_sysex(
     track: usize,
     events: &mut [(Tick, SmfEvent)],
     raw: &[usize],
     changes: &mut Vec<ReadRepair>,
 ) {
-    let mut close = |events: &mut [(Tick, SmfEvent)], index: usize| {
-        let (at, event) = &mut events[index];
+    let mut close = |events: &mut [(Tick, SmfEvent)], parts: &[usize]| {
+        let Some(&first) = parts.first() else {
+            return;
+        };
+        let (at, event) = &mut events[first];
         if let SmfEvent::SysEx(SysEx::Start(data)) = event {
             *event = SmfEvent::SysEx(SysEx::Complete(std::mem::take(data)));
             changes.push(ReadRepair::SysExClosed { track, at: *at });
         }
     };
-    let mut open: Option<usize> = None;
+    let mut run = SysexRun::new();
     for index in 0..events.len() {
-        match &events[index].1 {
-            SmfEvent::SysEx(_) | SmfEvent::Channel { .. } => {
-                if let Some(first) = open.take() {
-                    close(events, first);
-                }
-                if matches!(events[index].1, SmfEvent::SysEx(SysEx::Start(_))) {
-                    open = Some(index);
-                }
-            }
-            SmfEvent::Escape(_) if raw.contains(&index) => {
-                if let Some(first) = open.take() {
-                    close(events, first);
-                }
-            }
-            SmfEvent::Escape(data) if data.last() == Some(&0xF7) => open = None,
-            _ => {}
-        }
+        let part = if raw.binary_search(&index).is_ok() {
+            Part::Raw
+        } else {
+            Part::of(&events[index].1)
+        };
+        close(events, &run.feed(part, index).interrupted);
     }
-    if let Some(first) = open {
-        close(events, first);
-    }
+    close(events, &run.finish());
 }
 
 /// A track body: its events at absolute ticks, its end, and what was changed
@@ -522,7 +512,9 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
             Item::EightBitSysEx(data) => {
                 leading = false;
                 raw.push(events.len());
-                let bytes = std::iter::once(0xF0).chain(data.iter().copied()).collect();
+                let bytes = std::iter::once(SYSEX_STATUS)
+                    .chain(data.iter().copied())
+                    .collect();
                 events.push((tick, SmfEvent::Escape(bytes)));
                 changes.push(ReadRepair::SysExEscaped {
                     track: index,

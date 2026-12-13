@@ -14,6 +14,7 @@ use tutti_ump::flex::{
     SharpsFlats,
 };
 use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, PlainTextKind, SyllableError, flex_text_packets};
+use tutti_ump::midi1::frame;
 use tutti_ump::sysex::{Sysex7Message, Sysex7Payload};
 use tutti_ump::{BoundedText, Field, Message, MidiGroup, TicksPerQuarterNote, Ump};
 
@@ -386,7 +387,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             if is_property_exchange(payload) {
                 return Err(DropReason::PropertyExchange);
             }
-            let whole: Vec<u8> = std::iter::once(0xF0).chain(body).chain([0xF7]).collect();
+            let whole: Vec<u8> = frame(&body).collect();
             let message =
                 Sysex7Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())

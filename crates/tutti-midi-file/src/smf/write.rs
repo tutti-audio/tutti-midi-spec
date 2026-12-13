@@ -12,7 +12,9 @@
 
 use tutti_ump::midi1::Midi1Bytes;
 
-use super::{META_STATUS, MetaType, SmfDivision, VLQ_MAX};
+use tutti_ump::midi1::frame;
+
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, SYSEX_STATUS, SmfDivision, VLQ_MAX};
 use crate::TracksError;
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
@@ -151,18 +153,16 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
 fn encode(event: &SmfEvent) -> Encoded {
     match event {
         SmfEvent::Channel { channel, message } => Encoded::Channel(message.bytes(*channel)),
-        SmfEvent::SysEx(SysEx::Complete(data)) => counted(
-            &[0xF0],
-            &data
-                .iter()
-                .map(|b| b.get())
-                .chain([0xF7])
-                .collect::<Vec<u8>>(),
-        ),
-        SmfEvent::SysEx(SysEx::Start(data)) => {
-            counted(&[0xF0], &data.iter().map(|b| b.get()).collect::<Vec<u8>>())
+        // `F0`, then the length of the rest: the payload and its `F7`.
+        SmfEvent::SysEx(SysEx::Complete(data)) => {
+            let framed: Vec<u8> = frame(data).collect();
+            counted(&[SYSEX_STATUS], &framed[1..])
         }
-        SmfEvent::Escape(data) => counted(&[0xF7], data),
+        SmfEvent::SysEx(SysEx::Start(data)) => counted(
+            &[SYSEX_STATUS],
+            &data.iter().map(|b| b.get()).collect::<Vec<u8>>(),
+        ),
+        SmfEvent::Escape(data) => counted(&[ESCAPE_STATUS], data),
         SmfEvent::Meta(meta) => {
             let (kind, data) = meta_parts(meta);
             counted(&[META_STATUS, kind], &data)

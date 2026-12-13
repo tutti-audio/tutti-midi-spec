@@ -1,4 +1,5 @@
-use super::{META_STATUS, MetaType};
+use super::MetaType;
+use crate::smf::META_STATUS;
 use crate::{OtherMetaKind, TextKind};
 
 /// SMF 1.0 section 3.3 lists the meta event types: `00` Sequence Number, `01` to

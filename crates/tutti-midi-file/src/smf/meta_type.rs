@@ -2,9 +2,6 @@
 
 use tutti_midi_derive::WireEnum;
 
-/// The `FF` that opens a meta event.
-pub(crate) const META_STATUS: u8 = 0xFF;
-
 /// The type byte of a meta event the model types, bar the text events
 /// ([`TextKind`](crate::TextKind)): the discriminants are the bytes.
 ///

@@ -26,7 +26,18 @@ mod meta_type;
 mod read;
 mod write;
 
-pub(crate) use meta_type::{META_STATUS, MetaType};
+pub(crate) use meta_type::MetaType;
+
+/// The status byte of a System Exclusive event: `F0` and a length, then the bytes
+/// that follow, the last packet of a divided message ending in `F7` (SMF 1.0 section 3.2).
+pub(crate) const SYSEX_STATUS: u8 = 0xF0;
+
+/// The status byte of an escape event: `F7` and a length, then the bytes to
+/// transmit (SMF 1.0 section 3.2).
+pub(crate) const ESCAPE_STATUS: u8 = 0xF7;
+
+/// The status byte of a meta event: `FF`, a type and a length (SMF 1.0 section 3.3).
+pub(crate) const META_STATUS: u8 = 0xFF;
 
 /// The widest value a variable-length quantity holds: 28 bits (SMF 1.0 section 1.1).
 pub(crate) const VLQ_MAX: u64 = 0x0FFF_FFFF;

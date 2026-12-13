@@ -1,5 +1,5 @@
-use super::timeline::ends_in_f7;
-use super::{Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
+use super::sysex_run::{Part, SysexRun};
+use super::{Meta, SmfEvent, SmfFormat, Tick, Track};
 use crate::{TracksError, smf};
 
 /// The rules of one track `track` and where it `end`s: no gap past the
@@ -35,24 +35,23 @@ pub(crate) fn check_run(
 /// format 1 file are in its first track.
 pub(crate) fn check_smf(format: SmfFormat, tracks: &[Track]) -> Result<(), TracksError> {
     for (track, body) in tracks.iter().enumerate() {
-        // The tick of the first packet of a divided message not yet ended by an `F7`.
-        let mut open: Option<Tick> = None;
+        let mut run = SysexRun::new();
         for &(at, ref event) in body.events() {
-            match event {
-                SmfEvent::SysEx(_) | SmfEvent::Channel { .. } if open.is_some() => {
-                    return Err(TracksError::SysExInterrupted { track, at });
-                }
-                SmfEvent::SysEx(SysEx::Start(_)) => open = Some(at),
-                SmfEvent::Escape(data) if open.is_some() && ends_in_f7(data) => open = None,
-                SmfEvent::Meta(Meta::Tempo { .. } | Meta::TimeSignature { .. })
-                    if format == SmfFormat::Parallel && track > 0 =>
-                {
-                    return Err(TracksError::TempoMapNotInFirstTrack { track, at });
-                }
-                _ => {}
+            let fed = run.feed(Part::of(event), at);
+            if !fed.interrupted.is_empty() {
+                return Err(TracksError::SysExInterrupted { track, at });
+            }
+            if format == SmfFormat::Parallel
+                && track > 0
+                && matches!(
+                    event,
+                    SmfEvent::Meta(Meta::Tempo { .. } | Meta::TimeSignature { .. })
+                )
+            {
+                return Err(TracksError::TempoMapNotInFirstTrack { track, at });
             }
         }
-        if let Some(at) = open {
+        if let Some(&at) = run.finish().first() {
             return Err(TracksError::SysExNotEnded { track, at });
         }
     }
