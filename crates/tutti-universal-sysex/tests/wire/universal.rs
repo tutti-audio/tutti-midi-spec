@@ -35,6 +35,11 @@ fn heard(bytes: &[u8]) -> Addressed {
     }
 }
 
+/// The base-set Command or Information Field name `code`.
+fn name(code: u8) -> machine_control::Name {
+    machine_control::Name::base(U7::new(code).unwrap()).unwrap()
+}
+
 fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
     bytes.map(|byte| U7::new(byte).unwrap())
 }
@@ -1262,9 +1267,7 @@ mod mmc {
     fn a_locate_can_name_a_register() {
         assert_eq!(
             one_command(&[0x44, 0x02, 0x00, 0x08]),
-            machine_control::Command::Locate(machine_control::Locate::Field(
-                machine_control::Name::of(0x08)
-            ))
+            machine_control::Command::Locate(machine_control::Locate::Field(name(0x08)))
         );
     }
 
@@ -1324,28 +1327,19 @@ mod mmc {
         let machine_control::Command::Read(names) = one_command(&[0x42, 0x01, 0x01]) else {
             panic!()
         };
-        assert_eq!(
-            names.iter().collect::<Vec<_>>(),
-            [machine_control::Name::of(0x01)]
-        );
+        assert_eq!(names.iter().collect::<Vec<_>>(), [name(0x01)]);
         let machine_control::Command::Update(machine_control::Update::Begin(names)) =
             one_command(&[0x43, 0x02, 0x00, 0x48])
         else {
             panic!()
         };
-        assert_eq!(
-            names.iter().collect::<Vec<_>>(),
-            [machine_control::Name::of(0x48)]
-        );
+        assert_eq!(names.iter().collect::<Vec<_>>(), [name(0x48)]);
         let machine_control::Command::Update(machine_control::Update::End(names)) =
             one_command(&[0x43, 0x02, 0x01, 0x7F])
         else {
             panic!()
         };
-        assert_eq!(
-            names.iter().collect::<Vec<_>>(),
-            [machine_control::Name::of(0x7F)]
-        );
+        assert_eq!(names.iter().collect::<Vec<_>>(), [name(0x7F)]);
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
             universal::Read::Malformed {
@@ -1509,7 +1503,7 @@ mod mmc {
         let (_, commands) = to_commands(0x7F, &[0x0E, 0x56, 0x02, 0x01, 0x02, 0x00, 0x01, 0x02]);
         assert_eq!(commands.len(), 4, "{commands:?}");
         assert!(
-            matches!(commands[0], machine_control::Command::Reserved(r) if r.name == machine_control::Name::of(0x0E))
+            matches!(commands[0], machine_control::Command::Reserved(r) if r.name == name(0x0E))
         );
         assert!(
             matches!(commands[1], machine_control::Command::Reserved(r) if r.data.as_slice() == seven(&[1, 2]))
@@ -1703,21 +1697,12 @@ mod mmc {
         };
         assert_eq!((s.major.get(), s.minor.get()), (1, 0));
         for supported in [0x01, 0x06, 0x07, 0x0C, 0x0D] {
-            assert!(
-                s.commands.supports(machine_control::Name::of(supported)),
-                "{supported:02X}"
-            );
+            assert!(s.commands.supports(name(supported)), "{supported:02X}");
         }
-        assert!(!s.commands.supports(machine_control::Name::of(0x08)));
-        assert!(
-            s.commands.supports(machine_control::Name::of(0x44)),
-            "LOCATE: byte 10, bit 4"
-        );
-        assert!(
-            s.fields.supports(machine_control::Name::of(0x48)),
-            "MOTION CONTROL TALLY"
-        );
-        assert!(!s.fields.supports(machine_control::Name::of(0x49)));
+        assert!(!s.commands.supports(name(0x08)));
+        assert!(s.commands.supports(name(0x44)), "LOCATE: byte 10, bit 4");
+        assert!(s.fields.supports(name(0x48)), "MOTION CONTROL TALLY");
+        assert!(!s.fields.supports(name(0x49)));
         // Written back, the same bytes.
         let mut list = machine_control::Sequence::<machine_control::InfoField>::new();
         list.push(&machine_control::InfoField::Signature(s))
@@ -1937,14 +1922,12 @@ mod mmc {
     #[test]
     fn what_is_written_is_what_is_read() {
         let commands = [
-            machine_control::Command::Locate(machine_control::Locate::Field(
-                machine_control::Name::of(0x09),
-            )),
+            machine_control::Command::Locate(machine_control::Locate::Field(name(0x09))),
             machine_control::Command::Update(machine_control::Update::Begin({
                 let mut n =
                     tutti_universal_sysex::machine_control::Sequence::<machine_control::Name>::new(
                     );
-                n.push(&machine_control::Name::of(0x48)).unwrap();
+                n.push(&name(0x48)).unwrap();
                 n
             })),
             machine_control::Command::Step(machine_control::Step::new(
@@ -1961,15 +1944,15 @@ mod mmc {
                 tutti_universal_sysex::machine_control::mtc::Action::Follow,
             ),
             machine_control::Command::Move(tutti_universal_sysex::machine_control::Move {
-                destination: machine_control::Name::of(0x08),
-                source: machine_control::Name::of(0x01),
+                destination: name(0x08),
+                source: name(0x01),
             }),
             machine_control::Command::Add(tutti_universal_sysex::machine_control::Arithmetic {
-                destination: machine_control::Name::of(0x09),
-                first: machine_control::Name::of(0x08),
-                second: machine_control::Name::of(0x0A),
+                destination: name(0x09),
+                first: name(0x08),
+                second: name(0x0A),
             }),
-            machine_control::Command::DropFrameAdjust(machine_control::Name::of(0x09)),
+            machine_control::Command::DropFrameAdjust(name(0x09)),
             machine_control::Command::Event(tutti_universal_sysex::machine_control::Event::Test(
                 machine_control::Slot::new(1).unwrap(),
             )),

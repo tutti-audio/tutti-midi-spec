@@ -699,20 +699,6 @@ impl Name {
         Self::new(Extension::Base, code)
     }
 
-    /// The base-set name for a literal or a constant.
-    ///
-    /// # Panics
-    ///
-    /// For 0 or a byte over 127; in a `const` that is a compile error.
-    #[must_use]
-    #[track_caller]
-    pub const fn of(code: u8) -> Self {
-        match Self::base(U7::new(code).unwrap()) {
-            Some(name) => name,
-            None => panic!("a name is 01 to 7F"),
-        }
-    }
-
     /// The extension level.
     #[must_use]
     pub const fn extension(self) -> Extension {

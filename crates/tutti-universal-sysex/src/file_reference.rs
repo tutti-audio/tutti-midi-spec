@@ -283,10 +283,9 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SelectData(InlineList<U7, MAX_SELECT_BYTES>);
 
-impl SelectData {
+impl From<&Selection> for SelectData {
     /// The bytes of `selection`.
-    #[must_use]
-    pub fn of(selection: &Selection) -> Self {
+    fn from(selection: &Selection) -> Self {
         let mut payload = universal::Payload::new();
         payload.put_selection(selection);
         Self(
@@ -294,7 +293,9 @@ impl SelectData {
                 .unwrap_or_else(|| InlineList::with_filler(U7::MIN)),
         )
     }
+}
 
+impl SelectData {
     /// The bytes sent.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {

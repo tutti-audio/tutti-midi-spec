@@ -68,7 +68,7 @@ pub enum TimeCodeName {
 
 impl From<TimeCodeName> for Name {
     fn from(name: TimeCodeName) -> Self {
-        Name::of(name.get())
+        Name::base(U7::masked(name.get())).expect("a time code name is 01 to 7F")
     }
 }
 
