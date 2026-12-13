@@ -6,7 +6,7 @@
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
 //! `mode_response`.
 
-use tutti_ump::{ControlValue, ControllerNumber, ResetAllControllers, Voice2};
+use tutti_ump::{ControlValue, ControllerNumber, Midi2ChannelVoice, ResetAllControllers};
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.
@@ -62,9 +62,9 @@ impl ModeMessage {
 
     /// The Mode message `voice` is, or `None` for any other message.
     #[must_use]
-    pub fn of_voice(voice: Voice2) -> Option<Self> {
+    pub fn of_voice(voice: Midi2ChannelVoice) -> Option<Self> {
         match voice {
-            Voice2::ControlChange { controller, .. } => Self::of_controller(controller),
+            Midi2ChannelVoice::ControlChange { controller, .. } => Self::of_controller(controller),
             _ => None,
         }
     }
@@ -143,10 +143,10 @@ impl ProfileReset {
     /// Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
     /// ([`KEPT_BY_NAME`](tutti_ump::ResetAllControllers::KEPT_BY_NAME)).
     #[must_use]
-    pub fn keeps(voice: Voice2) -> bool {
+    pub fn keeps(voice: Midi2ChannelVoice) -> bool {
         match voice {
-            Voice2::ProgramChange { .. } => true,
-            Voice2::ControlChange { controller, .. } => {
+            Midi2ChannelVoice::ProgramChange { .. } => true,
+            Midi2ChannelVoice::ControlChange { controller, .. } => {
                 controller == ControllerNumber::EXPRESSION
                     || ResetAllControllers::KEPT_BY_NAME.contains(&controller)
             }

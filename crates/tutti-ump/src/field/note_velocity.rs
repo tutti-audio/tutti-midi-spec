@@ -16,14 +16,14 @@ use crate::{U7, U14};
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{Message, MidiChannel, NoteNumber, NoteVelocity, Voice2};
+/// use tutti_ump::{Message, MidiChannel, NoteNumber, NoteVelocity, Midi2ChannelVoice};
 ///
 /// // Half of the 16-bit range, which is a MIDI 1.0 velocity of 64.
-/// let on = Message::Midi2(
+/// let on = Message::Midi2ChannelVoice(
 ///     MidiChannel::MIN.into(),
-///     Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+///     Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
 /// );
-/// assert!(matches!(on, Message::Midi2(..)));
+/// assert!(matches!(on, Message::Midi2ChannelVoice(..)));
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

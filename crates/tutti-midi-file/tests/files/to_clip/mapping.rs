@@ -72,8 +72,8 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
     assert_eq!((&a.1, &b.1), (&sig, &metronome));
     // The Metronome's accent parts add up to the Time Signature's beats.
     let (
-        Some(Message::Flex(_, Flex::SetTimeSignature(time))),
-        Some(Message::Flex(_, Flex::SetMetronome(click))),
+        Some(Message::FlexData(_, Flex::SetTimeSignature(time))),
+        Some(Message::FlexData(_, Flex::SetMetronome(click))),
     ) = (message(&a.1), message(&b.1))
     else {
         panic!("{a:?} {b:?}")
@@ -108,7 +108,7 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
         let key = events_of(&clip)
             .iter()
             .find_map(|(_, e)| match message(e) {
-                Some(Message::Flex(_, Flex::SetKeySignature(a, k))) => Some((a, k)),
+                Some(Message::FlexData(_, Flex::SetKeySignature(a, k))) => Some((a, k)),
                 _ => None,
             })
             .unwrap();
@@ -160,7 +160,7 @@ fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     );
     let ticks: Vec<u64> = events_of(&clip)
         .iter()
-        .filter(|(_, e)| matches!(message(e), Some(Message::Flex(_, Flex::Text { .. }))))
+        .filter(|(_, e)| matches!(message(e), Some(Message::FlexData(_, Flex::Text { .. }))))
         .map(|(t, _)| t.get())
         .collect();
     assert_eq!(ticks, [0, 0, 10]);
@@ -204,7 +204,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
     assert_eq!(stamp(&packets[start - 1]), Some(0));
     assert!(matches!(
         packets[start + 1],
-        Message::Flex(_, Flex::SetTempo(DEFAULT_TEMPO))
+        Message::FlexData(_, Flex::SetTempo(DEFAULT_TEMPO))
     ));
 }
 
@@ -283,7 +283,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
     let clip = shared(&smf).to_clip().unwrap().clip;
     let notes: Vec<(u64, Ump)> = events_of(&clip)
         .iter()
-        .filter(|(_, e)| matches!(message(e), Some(Message::Midi1(..))))
+        .filter(|(_, e)| matches!(message(e), Some(Message::Midi1ChannelVoice(..))))
         .map(|(t, e)| (t.get(), *e))
         .collect();
     assert_eq!(
@@ -394,7 +394,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
     let tempos: Vec<_> = events_of(&clip)
         .iter()
         .filter_map(|(_, e)| match message(e) {
-            Some(Message::Flex(_, Flex::SetTempo(t))) => Some(t),
+            Some(Message::FlexData(_, Flex::SetTempo(t))) => Some(t),
             _ => None,
         })
         .collect();

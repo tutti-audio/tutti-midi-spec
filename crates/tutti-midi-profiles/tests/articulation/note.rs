@@ -8,8 +8,8 @@ use tutti_midi_profiles::{
     NoteEnding, NoteOffArticulation, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
 };
 use tutti_ump::{
-    Address, Attribute, Field, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Pitch,
-    U4, Ump, Voice2,
+    Address, Attribute, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
+    NoteVelocity, Pitch, U4, Ump,
 };
 
 fn u4(raw: u8) -> U4 {
@@ -414,12 +414,12 @@ fn table_17_note_off_subclasses() {
     }
 }
 
-fn word_of(voice: Voice2) -> [u32; 4] {
+fn word_of(voice: Midi2ChannelVoice) -> [u32; 4] {
     let address = Address {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
-    <[u32; 4]>::from(Ump::from(Message::Midi2(address, voice)))
+    <[u32; 4]>::from(Ump::from(Message::Midi2ChannelVoice(address, voice)))
 }
 
 /// Note On words: bits 31-28 type 4, 27-24 group 0, 23-20 status 9, 19-16
@@ -488,7 +488,7 @@ fn note_on_words_follow_figure_1() {
         let voice = articulation.note_on(note, NoteVelocity::new(velocity));
         assert_eq!(word_of(voice), [w0, w1, 0, 0], "{articulation:?}");
         let decoded = Ump::masked([w0, w1, 0, 0]).decode().unwrap();
-        let Message::Midi2(_, voice) = decoded else {
+        let Message::Midi2ChannelVoice(_, voice) = decoded else {
             panic!("{decoded:?}")
         };
         assert_eq!(NoteArticulation::try_from(&voice), Ok(articulation));
@@ -627,12 +627,12 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
         NoteArticulation::try_from(attr(0x20, 0)),
         Err(ArticulationError::NotAnArticulation(0x20))
     );
-    let off = Voice2::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let off = Midi2ChannelVoice::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteArticulation::try_from(&off),
         Err(ArticulationError::NotANoteOn)
     );
-    let on = Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
+    let on = Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteOffArticulation::from_note_off(&on),
         Err(ArticulationError::NotANoteOff)
@@ -705,7 +705,7 @@ fn attr(kind: u8, data: u16) -> Attribute {
         0,
     ]);
     match packet.decode() {
-        Ok(Message::Midi2(_, Voice2::NoteOn { attribute, .. })) => attribute,
+        Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::NoteOn { attribute, .. })) => attribute,
         other => panic!("{other:?}"),
     }
 }

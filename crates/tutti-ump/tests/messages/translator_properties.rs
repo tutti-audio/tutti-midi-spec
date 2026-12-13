@@ -55,8 +55,8 @@ proptest! {
                     prop_assert!(out.decode().is_ok(), "{:08x?} -> {:08x?}", <[u32; 4]>::from(ump), <[u32; 4]>::from(out));
                 }
                 match ump.decode() {
-                    Ok(Message::Midi1(address, _)) => {
-                        prop_assert!(matches!(out.decode(), Ok(Message::Midi2(a, _)) if a == address));
+                    Ok(Message::Midi1ChannelVoice(address, _)) => {
+                        prop_assert!(matches!(out.decode(), Ok(Message::Midi2ChannelVoice(a, _)) if a == address));
                     }
                     _ => prop_assert_eq!(out, ump),
                 }
@@ -66,7 +66,7 @@ proptest! {
         translator.flush(&mut sent);
         let flushed = sent
             .iter()
-            .filter(|out| matches!(out.decode(), Ok(Message::Midi2(..))))
+            .filter(|out| matches!(out.decode(), Ok(Message::Midi2ChannelVoice(..))))
             .count();
         let mut waiting: Vec<Ump> = Vec::new();
         translator.flush(&mut waiting);

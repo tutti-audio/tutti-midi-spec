@@ -13,8 +13,8 @@ use tutti_ump::flex::FlexTextKind;
 use tutti_ump::flex::{Flex, FlexAddress};
 use tutti_ump::stream::Stream;
 use tutti_ump::{
-    Address, Form, Message, MidiGroup, NoteNumber, System, TicksPerQuarterNote, U7, Ump, Unknown,
-    Voice1,
+    Address, Form, Message, Midi1ChannelVoice, MidiGroup, NoteNumber, System, TicksPerQuarterNote,
+    U7, Ump, Unknown,
 };
 use tutti_units::{Beat, Bpm, Seconds};
 
@@ -218,11 +218,11 @@ impl ClipSequence {
         let address = address.into();
         self.run.place(
             start,
-            Message::midi1(address, Voice1::note_on(note, velocity)).into(),
+            Message::midi1(address, Midi1ChannelVoice::note_on(note, velocity)).into(),
         );
         self.run.place(
             end.max(start),
-            Message::midi1(address, Voice1::note_off(note, RELEASE_VELOCITY)).into(),
+            Message::midi1(address, Midi1ChannelVoice::note_off(note, RELEASE_VELOCITY)).into(),
         );
         self
     }
@@ -577,10 +577,10 @@ pub(crate) enum Statement {
 impl Statement {
     pub(crate) fn of(ump: Ump) -> Self {
         match ump.decode() {
-            Ok(Message::Flex(_, Flex::SetTempo(field))) => {
+            Ok(Message::FlexData(_, Flex::SetTempo(field))) => {
                 field.bpm().map_or(Self::Unused, Self::Tempo)
             }
-            Ok(Message::Flex(_, Flex::SetTimeSignature(field))) => {
+            Ok(Message::FlexData(_, Flex::SetTimeSignature(field))) => {
                 Self::Meter(Stated::flex(&field))
             }
             _ => Self::Unused,
@@ -667,7 +667,7 @@ fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
             continue;
         };
         match ump.decode() {
-            Ok(Message::Flex(
+            Ok(Message::FlexData(
                 _,
                 Flex::Text {
                     address,

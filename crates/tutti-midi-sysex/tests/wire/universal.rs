@@ -9,7 +9,7 @@ use tutti_midi_sysex::{
     UniversalReader, read,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::Voice1;
+use tutti_ump::Midi1ChannelVoice;
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 use tutti_ump::sysex::{Sysex7Message, Sysex7Packets, Sysex7Payload};
 use tutti_ump::{
@@ -670,14 +670,14 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
             group: MidiGroup::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
     ));
     let other_group_note = Ump::from(Message::midi1(
         Address {
             group: MidiGroup::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
     ));
     let umps = packets(0, &REPLY);
     let mut r = reader(0);

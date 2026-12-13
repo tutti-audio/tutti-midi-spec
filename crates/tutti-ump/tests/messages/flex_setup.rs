@@ -13,7 +13,7 @@ fn head(group: u32, status: u32) -> u32 {
 }
 
 fn setup(flex: Flex) -> Ump {
-    Ump::from(Message::Flex(MidiGroup::new(2).unwrap(), flex))
+    Ump::from(Message::FlexData(MidiGroup::new(2).unwrap(), flex))
 }
 
 /// The three setup messages as written carry Format 0 and Address 1, and are
@@ -56,7 +56,7 @@ fn other_formats_and_addresses_are_not_setup_messages() {
         let valid = Ump::masked([head(0, status), 0x0102_0304, 0, 0]);
         assert!(matches!(
             valid.decode(),
-            Ok(Message::Flex(
+            Ok(Message::FlexData(
                 _,
                 Flex::SetTempo(_) | Flex::SetTimeSignature(_) | Flex::SetMetronome(_)
             ))
@@ -76,7 +76,7 @@ fn other_formats_and_addresses_are_not_setup_messages() {
             assert!(
                 !matches!(
                     bad.decode(),
-                    Ok(Message::Flex(
+                    Ok(Message::FlexData(
                         _,
                         Flex::SetTempo(_) | Flex::SetTimeSignature(_) | Flex::SetMetronome(_)
                     ))
@@ -102,7 +102,7 @@ fn part(n: u8) -> NonZeroU8 {
 fn the_bar_accents_are_the_parts_of_the_bar() {
     let word = |a: u8, b: u8, c: u8| [head(2, 0x0002), u32::from_be_bytes([24, a, b, c]), 0, 0];
     let accents = |a: u8, b: u8, c: u8| match Ump::masked(word(a, b, c)).decode() {
-        Ok(Message::Flex(_, Flex::SetMetronome(m))) => {
+        Ok(Message::FlexData(_, Flex::SetMetronome(m))) => {
             assert_eq!(m.clocks_per_click, 24);
             m.accents
         }
@@ -140,7 +140,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         // The clocks and the subdivisions are still there, and the packet
         // re-encodes to the words it came from.
         let packet = Ump::masked([word(a, b, c)[0], word(a, b, c)[1], 0x0200_0000, 0]);
-        let Ok(message @ Message::Flex(_, Flex::SetMetronome(m))) = packet.decode() else {
+        let Ok(message @ Message::FlexData(_, Flex::SetMetronome(m))) = packet.decode() else {
             panic!("{a} {b} {c}")
         };
         assert_eq!((m.clocks_per_click, m.subdivision_1), (24, 2));

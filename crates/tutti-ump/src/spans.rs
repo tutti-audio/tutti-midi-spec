@@ -74,7 +74,7 @@ fn part(ump: Ump) -> Part {
         Ok(Message::Data128(_, Data128::MixedDataHeader(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))
         }
-        Ok(Message::Flex(
+        Ok(Message::FlexData(
             group,
             Flex::Text {
                 address,

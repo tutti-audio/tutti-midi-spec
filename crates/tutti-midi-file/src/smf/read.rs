@@ -26,7 +26,7 @@
 //! # What decodes a message
 //!
 //! The combinators frame the file; a channel message is `tutti-ump`'s: its
-//! data-byte count is `Voice1::data_len` and the status and data bytes become
+//! data-byte count is `Midi1ChannelVoice::data_len` and the status and data bytes become
 //! a message through `parse_exact`, the one-message decode. Track
 //! bytes are never fed to `Midi1Parser::feed` as a stream: in a file the delta
 //! bytes would read as running-status data and `FF` (meta) as a real-time
@@ -52,7 +52,7 @@ use winnow::combinator::{alt, dispatch, eof, fail, peek, repeat};
 use winnow::error::ContextError;
 use winnow::token::{literal, take};
 
-use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
+use tutti_ump::{ManufacturerId, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, U7};
 
 use tutti_ump::midi1::parse_exact;
 
@@ -181,10 +181,10 @@ fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), SmfReadError> {
 
 // ---- events ----------------------------------------------------------------
 
-/// The data bytes of a channel status (how many is `Voice1::data_len`'s) as a
+/// The data bytes of a channel status (how many is `Midi1ChannelVoice::data_len`'s) as a
 /// channel message. `parse_exact` owns the status bit layout.
 fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfParseError>> {
-    let count = Voice1::data_len(status).map_or(0, usize::from);
+    let count = Midi1ChannelVoice::data_len(status).map_or(0, usize::from);
     take(count)
         .verify_map(move |data: &[u8]| {
             let bytes = match *data {
@@ -193,7 +193,7 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], SmfEvent, ContextError<SmfPa
                 _ => return None,
             };
             match parse_exact(MidiGroup::MIN, &bytes)? {
-                Message::Midi1(address, message) => Some(SmfEvent::Channel {
+                Message::Midi1ChannelVoice(address, message) => Some(SmfEvent::Channel {
                     channel: address.channel,
                     message,
                 }),

@@ -5,8 +5,8 @@
 use crate::field::scale;
 use crate::midi1::Midi1Bytes;
 use crate::{
-    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MidiChannel,
-    NoteVelocity, U7, U14, Voice1, Voice2,
+    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, Midi1ChannelVoice,
+    Midi2ChannelVoice, MidiChannel, NoteVelocity, U7, U14,
 };
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
@@ -142,29 +142,33 @@ impl ExtremeValues {
     fn voice(
         self,
         address: Address,
-        voice: Voice2,
+        voice: Midi2ChannelVoice,
     ) -> Result<[Option<Midi1Bytes>; 4], NoMidi1FormError> {
         let channel = address.channel;
         let none = None;
-        let one = |voice: Voice1| [Some(voice.bytes(channel)), none, none, none];
+        let one = |voice: Midi1ChannelVoice| [Some(voice.bytes(channel)), none, none, none];
         Ok(match voice {
-            Voice2::NoteOn { note, velocity, .. } => one(Voice1::NoteOn {
+            Midi2ChannelVoice::NoteOn { note, velocity, .. } => one(Midi1ChannelVoice::NoteOn {
                 note,
                 velocity: self.seven(velocity.to_note_on_u7(), u32::from(velocity.get()), 16),
             }),
-            Voice2::NoteOff { note, velocity, .. } => one(Voice1::NoteOff {
+            Midi2ChannelVoice::NoteOff { note, velocity, .. } => one(Midi1ChannelVoice::NoteOff {
                 note,
                 velocity: self.seven(velocity.to_u7(), u32::from(velocity.get()), 16),
             }),
-            Voice2::PolyPressure { note, value } => one(Voice1::PolyPressure {
-                note,
-                pressure: self.seven(value.to_u7(), value.get(), 32),
-            }),
-            Voice2::ControlChange { controller, value } => one(Voice1::ControlChange {
-                controller,
-                value: self.seven(value.to_u7(), value.get(), 32),
-            }),
-            Voice2::ProgramChange {
+            Midi2ChannelVoice::PolyPressure { note, value } => {
+                one(Midi1ChannelVoice::PolyPressure {
+                    note,
+                    pressure: self.seven(value.to_u7(), value.get(), 32),
+                })
+            }
+            Midi2ChannelVoice::ControlChange { controller, value } => {
+                one(Midi1ChannelVoice::ControlChange {
+                    controller,
+                    value: self.seven(value.to_u7(), value.get(), 32),
+                })
+            }
+            Midi2ChannelVoice::ProgramChange {
                 program,
                 bank: Some(bank),
             } => {
@@ -172,41 +176,42 @@ impl ExtremeValues {
                 [
                     Some(msb),
                     Some(lsb),
-                    Some(Voice1::ProgramChange(program).bytes(channel)),
+                    Some(Midi1ChannelVoice::ProgramChange(program).bytes(channel)),
                     none,
                 ]
             }
-            Voice2::ProgramChange {
+            Midi2ChannelVoice::ProgramChange {
                 program,
                 bank: None,
-            } => one(Voice1::ProgramChange(program)),
-            Voice2::ChannelPressure(value) => one(Voice1::ChannelPressure(self.seven(
-                value.to_u7(),
-                value.get(),
-                32,
-            ))),
-            Voice2::PitchBend(bend) => {
-                one(Voice1::PitchBend(self.fourteen(bend.to_u14(), bend.get())))
-            }
-            Voice2::Registered { controller, value } => parameter_run(
+            } => one(Midi1ChannelVoice::ProgramChange(program)),
+            Midi2ChannelVoice::ChannelPressure(value) => one(Midi1ChannelVoice::ChannelPressure(
+                self.seven(value.to_u7(), value.get(), 32),
+            )),
+            Midi2ChannelVoice::PitchBend(bend) => one(Midi1ChannelVoice::PitchBend(
+                self.fourteen(bend.to_u14(), bend.get()),
+            )),
+            Midi2ChannelVoice::Registered { controller, value } => parameter_run(
                 channel,
                 (ControllerNumber::RPN_MSB, controller.bank()),
                 (ControllerNumber::RPN_LSB, controller.index()),
                 self.registered(controller.index(), value),
             ),
-            Voice2::Assignable { controller, value } => parameter_run(
+            Midi2ChannelVoice::Assignable { controller, value } => parameter_run(
                 channel,
                 (ControllerNumber::NRPN_MSB, controller.bank()),
                 (ControllerNumber::NRPN_LSB, controller.index()),
                 self.assignable(value),
             ),
-            Voice2::RegisteredPerNote { .. }
-            | Voice2::AssignablePerNote { .. }
-            | Voice2::PerNotePitchBend { .. } => return Err(NoMidi1FormError::PerNote),
-            Voice2::RelativeRegistered { .. } | Voice2::RelativeAssignable { .. } => {
+            Midi2ChannelVoice::RegisteredPerNote { .. }
+            | Midi2ChannelVoice::AssignablePerNote { .. }
+            | Midi2ChannelVoice::PerNotePitchBend { .. } => return Err(NoMidi1FormError::PerNote),
+            Midi2ChannelVoice::RelativeRegistered { .. }
+            | Midi2ChannelVoice::RelativeAssignable { .. } => {
                 return Err(NoMidi1FormError::Relative);
             }
-            Voice2::PerNoteManagement { .. } => return Err(NoMidi1FormError::PerNoteManagement),
+            Midi2ChannelVoice::PerNoteManagement { .. } => {
+                return Err(NoMidi1FormError::PerNoteManagement);
+            }
         })
     }
 }
@@ -239,63 +244,63 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// them for that reason.
 ///
 /// ```
-/// use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, NoteVelocity, U7, Voice1, Voice2};
+/// use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, NoteVelocity, U7, Midi1ChannelVoice, Midi2ChannelVoice};
 ///
 /// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
-/// let volume = Voice1::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
+/// let volume = Midi1ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
 /// assert_eq!(
-///     Voice2::from(volume),
-///     Voice2::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX)),
+///     Midi2ChannelVoice::from(volume),
+///     Midi2ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX)),
 /// );
 /// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
 /// let note = NoteNumber::new(60).unwrap();
-/// let Voice2::NoteOff { velocity, .. } = Voice2::from(Voice1::note_on(note, U7::MIN)) else {
+/// let Midi2ChannelVoice::NoteOff { velocity, .. } = Midi2ChannelVoice::from(Midi1ChannelVoice::note_on(note, U7::MIN)) else {
 ///     unreachable!()
 /// };
 /// assert_eq!(velocity, NoteVelocity::new(0x8000));
 /// ```
-impl From<Voice1> for Voice2 {
+impl From<Midi1ChannelVoice> for Midi2ChannelVoice {
     #[inline]
-    fn from(voice: Voice1) -> Self {
+    fn from(voice: Midi1ChannelVoice) -> Self {
         match voice {
-            Voice1::NoteOn { note, velocity } if velocity.get() == 0 => Self::NoteOff {
+            Midi1ChannelVoice::NoteOn { note, velocity } if velocity.get() == 0 => Self::NoteOff {
                 note,
                 velocity: NOTE_ON_ZERO_RELEASE,
                 attribute: Attribute::None,
             },
-            Voice1::NoteOn { note, velocity } => Self::NoteOn {
+            Midi1ChannelVoice::NoteOn { note, velocity } => Self::NoteOn {
                 note,
                 velocity: NoteVelocity::from(velocity),
                 attribute: Attribute::None,
             },
-            Voice1::NoteOff { note, velocity } => Self::NoteOff {
+            Midi1ChannelVoice::NoteOff { note, velocity } => Self::NoteOff {
                 note,
                 velocity: NoteVelocity::from(velocity),
                 attribute: Attribute::None,
             },
-            Voice1::PolyPressure { note, pressure } => Self::PolyPressure {
+            Midi1ChannelVoice::PolyPressure { note, pressure } => Self::PolyPressure {
                 note,
                 value: ControlValue::from(pressure),
             },
-            Voice1::ControlChange { controller, value } => Self::ControlChange {
+            Midi1ChannelVoice::ControlChange { controller, value } => Self::ControlChange {
                 controller,
                 value: ControlValue::from(value),
             },
-            Voice1::ProgramChange(program) => Self::ProgramChange {
+            Midi1ChannelVoice::ProgramChange(program) => Self::ProgramChange {
                 program,
                 bank: None,
             },
-            Voice1::ChannelPressure(pressure) => {
+            Midi1ChannelVoice::ChannelPressure(pressure) => {
                 Self::ChannelPressure(ControlValue::from(pressure))
             }
-            Voice1::PitchBend(bend) => Self::PitchBend(BendValue::from(bend)),
+            Midi1ChannelVoice::PitchBend(bend) => Self::PitchBend(BendValue::from(bend)),
         }
     }
 }
 
 impl Message {
     /// This message as MIDI 2.0 when it is a MIDI 1.0 channel voice message
-    /// (`Voice2::from`, address kept); every other message as it came.
+    /// (`Midi2ChannelVoice::from`, address kept); every other message as it came.
     ///
     /// Stateless: a Control Change that is part of a Bank Select, Data Entry or RPN
     /// or NRPN run is refused, because only a translator that sees the whole run can
@@ -308,39 +313,41 @@ impl Message {
     #[inline]
     pub fn to_midi2(self) -> Result<Self, IgnoredInMidi2Error> {
         Ok(match self {
-            Self::Midi1(_, Voice1::ControlChange { controller, .. })
+            Self::Midi1ChannelVoice(_, Midi1ChannelVoice::ControlChange { controller, .. })
                 if controller.is_ignored_in_midi2() =>
             {
                 return Err(IgnoredInMidi2Error(controller));
             }
-            Self::Midi1(address, voice) => Self::Midi2(address, Voice2::from(voice)),
+            Self::Midi1ChannelVoice(address, voice) => {
+                Self::Midi2ChannelVoice(address, Midi2ChannelVoice::from(voice))
+            }
             other => other,
         })
     }
 
     /// The channel voice message this message carries, as the MIDI 2.0 message it means, whichever
-    /// protocol it was sent in: a MIDI 2.0 one as it is, a MIDI 1.0 one by `Voice2::from`
+    /// protocol it was sent in: a MIDI 2.0 one as it is, a MIDI 1.0 one by `Midi2ChannelVoice::from`
     /// (so its Note On at velocity 0 is a Note Off, while a MIDI 2.0 Note On at velocity 0 stays a
     /// Note On, M2-104 Appendix D.3.1). `None` for every other message, and for a MIDI 1.0 Control
     /// Change that a MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects,
     /// [`to_midi2`](Self::to_midi2)'s refusal): a [`Midi2Translator`](crate::midi1::Midi2Translator)
     /// assembles those into the messages they stand for.
     ///
-    /// What an instrument reads: one match on [`Voice2`] in place of the same arms for
+    /// What an instrument reads: one match on [`Midi2ChannelVoice`] in place of the same arms for
     /// `Midi1` and `Midi2`.
     ///
     /// ```
-    /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Ump, Voice1, Voice2};
+    /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Ump, Midi1ChannelVoice, Midi2ChannelVoice};
     ///
-    /// let on = Message::midi1(MidiChannel::MIN, Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
-    /// let Some((_, Voice2::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
+    /// let on = Message::midi1(MidiChannel::MIN, Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
+    /// let Some((_, Midi2ChannelVoice::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
     /// assert_eq!(velocity.get(), 0x8000);
     /// ```
     #[inline]
     #[must_use]
-    pub fn channel_voice(self) -> Option<(Address, Voice2)> {
+    pub fn channel_voice(self) -> Option<(Address, Midi2ChannelVoice)> {
         match self.to_midi2().ok()? {
-            Self::Midi2(address, voice) => Some((address, voice)),
+            Self::Midi2ChannelVoice(address, voice) => Some((address, voice)),
             _ => None,
         }
     }
@@ -379,12 +386,12 @@ impl Message {
     ///
     /// ```
     /// use tutti_ump::midi1::ExtremeValues;
-    /// use tutti_ump::{Address, Bank, Message, MidiChannel, MidiGroup, U7, Voice2};
+    /// use tutti_ump::{Address, Bank, Message, MidiChannel, MidiGroup, U7, Midi2ChannelVoice};
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
-    /// let program = Voice2::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
-    /// let sent: Vec<Vec<u8>> = Message::Midi2(to, program)
+    /// let program = Midi2ChannelVoice::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
+    /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, program)
     ///     .to_midi1(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
@@ -397,14 +404,14 @@ impl Message {
     ///
     /// ```
     /// use tutti_ump::midi1::ExtremeValues;
-    /// use tutti_ump::{Address, ControlValue, Message, MidiChannel, MidiGroup, Rpn, Voice2};
+    /// use tutti_ump::{Address, ControlValue, Message, MidiChannel, MidiGroup, Rpn, Midi2ChannelVoice};
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
-    /// let bend_range = Voice2::Registered {
+    /// let bend_range = Midi2ChannelVoice::Registered {
     ///     controller: Rpn::PITCH_BEND_SENSITIVITY,
     ///     value: ControlValue::new(12 << 25),
     /// };
-    /// let sent: Vec<Vec<u8>> = Message::Midi2(to, bend_range)
+    /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, bend_range)
     ///     .to_midi1(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
@@ -419,13 +426,15 @@ impl Message {
     ) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
         let none = None;
         let slots = match self {
-            Self::Midi1(address, voice) => [Some(voice.bytes(address.channel)), none, none, none],
+            Self::Midi1ChannelVoice(address, voice) => {
+                [Some(voice.bytes(address.channel)), none, none, none]
+            }
             Self::System(_, system) => [Some(system.bytes()), none, none, none],
-            Self::Midi2(address, voice) => extremes.voice(address, voice)?,
+            Self::Midi2ChannelVoice(address, voice) => extremes.voice(address, voice)?,
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
             Self::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
             Self::Data128(..) => return Err(NoMidi1FormError::Data128),
-            Self::Flex(..) => return Err(NoMidi1FormError::Flex),
+            Self::FlexData(..) => return Err(NoMidi1FormError::Flex),
             Self::Stream(_) => return Err(NoMidi1FormError::Stream),
         };
         Ok(slots.into_iter().flatten())
@@ -440,7 +449,9 @@ fn parameter_run(
     (lsb_select, lsb): (ControllerNumber, U7),
     data: U14,
 ) -> [Option<Midi1Bytes>; 4] {
-    let cc = |controller, value| Some(Voice1::control_change(controller, value).bytes(channel));
+    let cc = |controller, value| {
+        Some(Midi1ChannelVoice::control_change(controller, value).bytes(channel))
+    };
     [
         cc(msb_select, msb),
         cc(lsb_select, lsb),

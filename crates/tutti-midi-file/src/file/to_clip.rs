@@ -269,7 +269,7 @@ enum Rank {
 }
 
 fn flex(flex: Flex) -> Ump {
-    Message::Flex(MidiGroup::MIN, flex).into()
+    Message::FlexData(MidiGroup::MIN, flex).into()
 }
 
 /// The Set Tempo message of `micros_per_quarter`, `None` for the zero that is
@@ -474,7 +474,7 @@ impl Shared<'_> {
     ///
     /// | SMF | clip |
     /// |---|---|
-    /// | channel message | the same [`Message::Midi1`] packet, the first Group |
+    /// | channel message | the same [`Message::Midi1ChannelVoice`] packet, the first Group |
     /// | Set Tempo `FF 51`, us per quarter | Flex Set Tempo, `us * 100` (10 ns units per quarter) |
     /// | Time Signature `FF 58` | Flex Set Time Signature (numerator, denominator power, 32nds per quarter) then Flex Set Metronome (clocks per click; the bar undivided, its one accent part the numerator; no subdivisions) |
     /// | Key Signature `FF 59` | Flex Set Key Signature: the sharps or flats, and the tonic's letter from the circle of fifths (a minor key's from the major key 3 sharps up) |

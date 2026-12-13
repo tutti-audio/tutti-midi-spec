@@ -4,19 +4,19 @@ use crate::{ControlValue, U7, U14};
 
 /// The address of a Registered Controller (RPN): a 7-bit bank and a 7-bit
 /// index (M2-104 section 7.4.7): what a
-/// [`Voice2::Registered`](crate::Voice2::Registered) carries.
+/// [`Midi2ChannelVoice::Registered`](crate::Midi2ChannelVoice::Registered) carries.
 ///
 /// The addresses of the controllers this crate types are named constants; any other address is
 /// [`new`](Self::new).
 ///
 /// ```
-/// use tutti_ump::{ControlValue, Rpn, U7, Voice2};
+/// use tutti_ump::{ControlValue, Rpn, U7, Midi2ChannelVoice};
 ///
-/// let message = Voice2::Registered {
+/// let message = Midi2ChannelVoice::Registered {
 ///     controller: Rpn::new(U7::new(0).unwrap(), U7::new(7).unwrap()),
 ///     value: ControlValue::new(24 << 25),
 /// };
-/// let Voice2::Registered { controller, .. } = message else { unreachable!() };
+/// let Midi2ChannelVoice::Registered { controller, .. } = message else { unreachable!() };
 /// assert_eq!(controller, Rpn::PER_NOTE_PITCH_BEND_SENSITIVITY);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -118,7 +118,7 @@ impl Rpn {
 
 /// The address of an Assignable Controller (NRPN): a 7-bit bank and a 7-bit
 /// index (M2-104 section 7.4.7), what a
-/// [`Voice2::Assignable`](crate::Voice2::Assignable) carries. The spec gives
+/// [`Midi2ChannelVoice::Assignable`](crate::Midi2ChannelVoice::Assignable) carries. The spec gives
 /// the addresses no meaning: a device assigns them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

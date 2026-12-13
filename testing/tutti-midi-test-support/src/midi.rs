@@ -1,4 +1,4 @@
-//! Builders for MIDI tests: one library call puts a `Voice1` or `Voice2` constructor at an
+//! Builders for MIDI tests: one library call puts a `Midi1ChannelVoice` or `Midi2ChannelVoice` constructor at an
 //! address with `Message::midi1` or `Message::midi2` and returns the [`Ump`]. A builder takes
 //! a note as a bare `u8` where a test writes a literal, and panics on a number the field type
 //! refuses.
@@ -6,7 +6,9 @@
 use std::time::Duration;
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 use tutti_ump::sysex::Sysex7Payload;
-use tutti_ump::{Address, ManufacturerId, Message, NoteNumber, NoteVelocity, U7, Ump, Voice2};
+use tutti_ump::{
+    Address, ManufacturerId, Message, Midi2ChannelVoice, NoteNumber, NoteVelocity, U7, Ump,
+};
 
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (M1 p.40's
 /// Identity Reply), with family `01 02`, model `03 04` and revision `05 06 07 08`.
@@ -36,7 +38,7 @@ pub fn ms(n: u64) -> Duration {
 pub fn note_on(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
     Message::midi2(
         address,
-        Voice2::note_on(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
+        Midi2ChannelVoice::note_on(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
     )
     .into()
 }
@@ -49,7 +51,7 @@ pub fn note_on(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
 pub fn note_off(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
     Message::midi2(
         address,
-        Voice2::note_off(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
+        Midi2ChannelVoice::note_off(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
     )
     .into()
 }

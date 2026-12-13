@@ -1,6 +1,6 @@
 //! `measure` is the length `write` produces.
 
-use tutti_ump::{MidiChannel, NoteNumber, U7, Voice1};
+use tutti_ump::{Midi1ChannelVoice, MidiChannel, NoteNumber, U7};
 
 use super::{measure, write};
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, TextKind, Tick, Track};
@@ -9,7 +9,7 @@ use crate::smf::SmfDivision;
 fn note_on(key: u8) -> SmfEvent {
     SmfEvent::Channel {
         channel: MidiChannel::new(0).unwrap(),
-        message: Voice1::note_on(NoteNumber::new(key).unwrap(), U7::new(64).unwrap()),
+        message: Midi1ChannelVoice::note_on(NoteNumber::new(key).unwrap(), U7::new(64).unwrap()),
     }
 }
 

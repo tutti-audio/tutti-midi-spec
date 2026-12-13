@@ -16,7 +16,7 @@ const G0: MidiGroup = MidiGroup::new(0).unwrap();
 fn packet(group: MidiGroup, kind: FlexTextKind, form: Form, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 12];
     padded[..bytes.len()].copy_from_slice(bytes);
-    Ump::from(Message::Flex(
+    Ump::from(Message::FlexData(
         group,
         Flex::Text {
             address: FlexAddress::Group,
@@ -69,7 +69,7 @@ fn a_written_text_reads_back_whole() {
 fn a_message_names_where_it_came_from() {
     let mut a = assembler(1);
     let g = MidiGroup::new(5).unwrap();
-    let ump = Ump::from(Message::Flex(
+    let ump = Ump::from(Message::FlexData(
         g,
         Flex::Text {
             address: FlexAddress::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
@@ -137,7 +137,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     let mut bytes = [0u8; 12];
     bytes[..2].copy_from_slice(b"ab");
     bytes[5] = b'z';
-    let complete = Ump::from(Message::Flex(
+    let complete = Ump::from(Message::FlexData(
         G0,
         Flex::Text {
             address: FlexAddress::Group,
@@ -147,7 +147,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
         },
     ));
     assert_eq!(text(&mut a, complete), None);
-    let end = Ump::from(Message::Flex(
+    let end = Ump::from(Message::FlexData(
         G0,
         Flex::Text {
             address: FlexAddress::Group,
@@ -211,7 +211,10 @@ fn another_message_of_the_group_drops_the_open_one() {
     for (other, counted) in [
         (Ump::from(Message::System(G0, System::TuneRequest)), 1),
         (
-            Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(500_000)))),
+            Ump::from(Message::FlexData(
+                G0,
+                Flex::SetTempo(FlexTempo::new(500_000)),
+            )),
             1,
         ),
         (packet(G0, FlexTextKind::Composer, Form::Complete, b"x"), 1),
@@ -312,7 +315,7 @@ fn orphans_are_counted_and_other_umps_pass() {
     let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
     assert_eq!(step, Step::Held);
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
-    let tempo = Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(1))));
+    let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(FlexTempo::new(1))));
     assert_eq!(a.push(tempo), Step::Unrelated);
 }
 
@@ -367,7 +370,7 @@ mod counted_once {
         assert_eq!(all.len(), 3);
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
-        let tempo = Ump::from(Message::Flex(G0, Flex::SetTempo(FlexTempo::new(1))));
+        let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(FlexTempo::new(1))));
         assert_eq!(a.push(tempo), Step::Unrelated);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));

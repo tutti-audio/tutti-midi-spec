@@ -1,4 +1,4 @@
-use tutti_ump::{MidiChannel, NoteNumber, TicksPerQuarterNote, U7, Voice1};
+use tutti_ump::{Midi1ChannelVoice, MidiChannel, NoteNumber, TicksPerQuarterNote, U7};
 use tutti_units::Beat;
 
 #[cfg(doc)]
@@ -117,14 +117,14 @@ impl Track {
             start,
             SmfEvent::Channel {
                 channel,
-                message: Voice1::note_on(note, velocity),
+                message: Midi1ChannelVoice::note_on(note, velocity),
             },
         );
         self.run.place(
             end.max(start),
             SmfEvent::Channel {
                 channel,
-                message: Voice1::note_off(note, RELEASE_VELOCITY),
+                message: Midi1ChannelVoice::note_off(note, RELEASE_VELOCITY),
             },
         );
         self

@@ -1,18 +1,18 @@
 use super::*;
 use crate::testing::*;
 use tutti_ump::midi1::{ExtremeValues, Midi2Translator};
-use tutti_ump::{ControllerNumber, NoteNumber, NoteVelocity, Voice1, Voice2};
+use tutti_ump::{ControllerNumber, Midi1ChannelVoice, Midi2ChannelVoice, NoteNumber, NoteVelocity};
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
 fn midi1(bytes: [u8; 3]) -> Ump {
     let [status, controller, value] = bytes;
     assert_eq!(status & 0xF0, 0xB0, "a Control Change");
-    Message::Midi1(
+    Message::Midi1ChannelVoice(
         Address {
             group: MidiGroup::MIN,
             channel: MidiChannel::masked(status & 0x0F),
         },
-        Voice1::ControlChange {
+        Midi1ChannelVoice::ControlChange {
             controller: ControllerNumber::new(controller).unwrap(),
             value: U7::new(value).unwrap(),
         },
@@ -107,12 +107,12 @@ fn a_message_on_another_channel_than_a_manager_is_refused() {
 /// Each way a packet is no MCM is its own error.
 #[test]
 fn a_packet_that_is_no_mcm_is_refused_by_name() {
-    let note: Ump = Message::Midi2(
+    let note: Ump = Message::Midi2ChannelVoice(
         Address {
             group: MidiGroup::MIN,
             channel: ch(0),
         },
-        Voice2::NoteOn {
+        Midi2ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x8000),
             attribute: tutti_ump::Attribute::None,

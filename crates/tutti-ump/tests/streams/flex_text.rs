@@ -26,7 +26,7 @@ fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
         &text(s),
     )
     .map(|ump| {
-        let Ok(Message::Flex(
+        let Ok(Message::FlexData(
             group,
             Flex::Text {
                 address,
@@ -137,7 +137,7 @@ type Seen = Vec<(MidiGroup, FlexAddress, FlexTextKind, Form)>;
 fn seen(packets: impl Iterator<Item = Ump>) -> Seen {
     packets
         .map(|ump| match ump.decode() {
-            Ok(Message::Flex(
+            Ok(Message::FlexData(
                 group,
                 Flex::Text {
                     address,

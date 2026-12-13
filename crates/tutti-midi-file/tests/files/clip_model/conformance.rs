@@ -318,10 +318,13 @@ fn a_written_clip_stamps_every_message_and_ends_the_header_at_start_of_clip() {
 fn is_note(packet: &Ump) -> bool {
     matches!(
         packet.decode(),
-        Ok(
-            Message::Midi1(_, Voice1::NoteOn { .. } | Voice1::NoteOff { .. })
-                | Message::Midi2(_, Voice2::NoteOn { .. } | Voice2::NoteOff { .. })
-        )
+        Ok(Message::Midi1ChannelVoice(
+            _,
+            Midi1ChannelVoice::NoteOn { .. } | Midi1ChannelVoice::NoteOff { .. }
+        ) | Message::Midi2ChannelVoice(
+            _,
+            Midi2ChannelVoice::NoteOn { .. } | Midi2ChannelVoice::NoteOff { .. }
+        ))
     )
 }
 
@@ -437,12 +440,12 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     // A note of another Group, and a message of another Group, are not in
     // the way.
     let mut other_note = note;
-    other_note.1 = Message::Midi1(
+    other_note.1 = Message::Midi1ChannelVoice(
         Address {
             group: MidiGroup::new(4).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        tutti_ump::Voice1::NoteOn {
+        tutti_ump::Midi1ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap(),
         },
@@ -450,7 +453,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     .into();
     assert_eq!(interrupted(with(other_note)), None);
     let mut elsewhere = with(note);
-    elsewhere[1].1 = Message::Flex(
+    elsewhere[1].1 = Message::FlexData(
         MidiGroup::new(1).unwrap(),
         Flex::Text {
             address: tutti_ump::flex::FlexAddress::Group,
@@ -463,7 +466,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     assert_eq!(interrupted(elsewhere), None);
     // A Complete message of the Group, or a Start of another text, interrupts.
     let mut complete = with((Tick::new(15), composer[2].1));
-    complete[1].1 = Message::Flex(
+    complete[1].1 = Message::FlexData(
         MidiGroup::MIN,
         Flex::Text {
             address: tutti_ump::flex::FlexAddress::Group,

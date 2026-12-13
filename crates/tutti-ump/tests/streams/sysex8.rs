@@ -4,7 +4,7 @@
 //! spec's fields as well as against the writer.
 
 use tutti_ump::sysex::{Sysex7Packet, Sysex8Assembler, Sysex8Packets, Sysex8StreamId};
-use tutti_ump::{Data128, Form, Message, MidiChannel, MidiGroup, Step, Ump, Voice1};
+use tutti_ump::{Data128, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -224,12 +224,12 @@ fn streams_and_groups_are_independent() {
 #[test]
 fn other_messages_inside_a_message_end_nothing() {
     let mut a = assembler(1);
-    let note = Ump::from(Message::Midi1(
+    let note = Ump::from(Message::Midi1ChannelVoice(
         tutti_ump::Address {
             group: G0,
             channel: MidiChannel::new(0).unwrap(),
         },
-        Voice1::NoteOn {
+        Midi1ChannelVoice::NoteOn {
             note: tutti_ump::NoteNumber::new(60).unwrap(),
             velocity: tutti_ump::U7::new(64).unwrap(),
         },

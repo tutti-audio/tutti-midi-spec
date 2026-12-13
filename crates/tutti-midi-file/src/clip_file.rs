@@ -308,7 +308,7 @@ impl Lead {
     /// a message that is not it ends the look.
     fn rides_start(&mut self, tick: Tick, ump: Ump) -> bool {
         let flex = match ump.decode() {
-            Ok(Message::Flex(_, flex)) if tick == Tick::new(0) => Some(flex),
+            Ok(Message::FlexData(_, flex)) if tick == Tick::new(0) => Some(flex),
             _ => None,
         };
         let (rides, next) = match (*self, flex) {
@@ -326,7 +326,7 @@ impl Lead {
 /// Continue and `next` a Continue or an End.
 fn continues_text(previous: Ump, next: Ump) -> bool {
     let (
-        Ok(Message::Flex(
+        Ok(Message::FlexData(
             group_p,
             Flex::Text {
                 address: addr_p,
@@ -335,7 +335,7 @@ fn continues_text(previous: Ump, next: Ump) -> bool {
                 ..
             },
         )),
-        Ok(Message::Flex(
+        Ok(Message::FlexData(
             group_n,
             Flex::Text {
                 address: addr_n,

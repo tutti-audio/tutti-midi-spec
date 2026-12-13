@@ -26,13 +26,13 @@ fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
 }
 
 fn is_tempo(e: &Ump) -> bool {
-    matches!(message(e), Some(Message::Flex(_, Flex::SetTempo(_))))
+    matches!(message(e), Some(Message::FlexData(_, Flex::SetTempo(_))))
 }
 
 fn is_signature(e: &Ump) -> bool {
     matches!(
         message(e),
-        Some(Message::Flex(_, Flex::SetTimeSignature(_)))
+        Some(Message::FlexData(_, Flex::SetTimeSignature(_)))
     )
 }
 
@@ -170,7 +170,11 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
     let [sig, metronome] = signature_events(2, 2, 8, 24);
     // The default 4/4 at tick 0, then the later signature at 384.
     let got = flex_events(&done.clip, |e| {
-        is_signature(e) || matches!(message(e), Some(Message::Flex(_, Flex::SetMetronome(_))))
+        is_signature(e)
+            || matches!(
+                message(e),
+                Some(Message::FlexData(_, Flex::SetMetronome(_)))
+            )
     });
     let [default_sig, default_metronome] = signature_events(4, 2, 8, 24);
     assert_eq!(
@@ -349,7 +353,7 @@ fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
     events_of(file)
         .iter()
         .filter_map(|(tick, e)| match message(e) {
-            Some(Message::Flex(
+            Some(Message::FlexData(
                 _,
                 Flex::Text {
                     kind: FlexTextKind::Lyrics,

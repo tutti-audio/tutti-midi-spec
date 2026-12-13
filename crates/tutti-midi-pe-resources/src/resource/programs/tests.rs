@@ -144,7 +144,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         panic!("not ProgramList");
     };
     let u7 = |n| tutti_ump::U7::new(n).unwrap();
-    let cc = |n, value| tutti_ump::Voice1::ControlChange {
+    let cc = |n, value| tutti_ump::Midi1ChannelVoice::ControlChange {
         controller: tutti_ump::ControllerNumber::new(n).unwrap(),
         value: u7(value),
     };
@@ -153,7 +153,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         [
             cc(0, 121),
             cc(32, 2),
-            tutti_ump::Voice1::ProgramChange(u7(49))
+            tutti_ump::Midi1ChannelVoice::ProgramChange(u7(49))
         ]
     );
 }

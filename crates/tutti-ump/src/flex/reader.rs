@@ -135,7 +135,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     pub fn push(&mut self, ump: Ump) -> Step<FlexText<'_>> {
-        let Ok(Message::Flex(
+        let Ok(Message::FlexData(
             group,
             Flex::Text {
                 address,

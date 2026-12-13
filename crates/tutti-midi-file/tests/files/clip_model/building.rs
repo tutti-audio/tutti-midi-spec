@@ -114,16 +114,16 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let message = |on: bool| {
         let (note, velocity) = (NoteNumber::new(64).unwrap(), U7::new(90).unwrap());
         if on {
-            Voice1::NoteOn { note, velocity }
+            Midi1ChannelVoice::NoteOn { note, velocity }
         } else {
-            Voice1::NoteOff { note, velocity }
+            Midi1ChannelVoice::NoteOff { note, velocity }
         }
     };
     let smf_event = |on| SmfEvent::Channel {
         channel: MidiChannel::MIN,
         message: message(on),
     };
-    let packet = |on| Message::Midi1(Address::from(MidiChannel::MIN), message(on));
+    let packet = |on| Message::Midi1ChannelVoice(Address::from(MidiChannel::MIN), message(on));
     let smf = crate::common::format0(
         SMF_DIVISION,
         common::track(vec![(0, smf_event(true)), (96, smf_event(false))]),

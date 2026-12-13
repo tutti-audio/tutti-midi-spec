@@ -19,8 +19,8 @@ use tutti_ump::ControlValue;
 use tutti_ump::flex::{Flex, FlexTempo};
 use tutti_ump::stream::Stream;
 use tutti_ump::{
-    Address, DeltaClockstamp, JrTicks, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity,
-    TicksPerQuarterNote, U7, Ump, Utility, Voice1, Voice2,
+    Address, DeltaClockstamp, JrTicks, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel,
+    MidiGroup, NoteNumber, NoteVelocity, TicksPerQuarterNote, U7, Ump, Utility,
 };
 use tutti_units::{Beat, Bpm, Seconds};
 
@@ -59,7 +59,7 @@ fn off(note: u8) -> Ump {
     note_off(MidiChannel::MIN, note, 0)
 }
 fn set_tempo(bpm: f64) -> Ump {
-    Message::Flex(
+    Message::FlexData(
         MidiGroup::MIN,
         Flex::SetTempo(FlexTempo::new((6.0e9 / bpm) as u32)),
     )
@@ -433,9 +433,9 @@ fn then(parts: &[&[Ump]]) -> Vec<Ump> {
 }
 
 fn program_change() -> Ump {
-    Message::Midi1(
+    Message::Midi1ChannelVoice(
         Address::from(MidiChannel::MIN),
-        Voice1::ProgramChange(U7::new(5).unwrap()),
+        Midi1ChannelVoice::ProgramChange(U7::new(5).unwrap()),
     )
     .into()
 }
@@ -443,7 +443,7 @@ fn program_change() -> Ump {
 /// A Flex Data Set Time Signature (M2-104 section 7.5.4): the denominator
 /// field is the power of two, 2 for a quarter and 3 for an eighth.
 fn signature(numerator: u8, denominator: u8) -> Ump {
-    Message::Flex(
+    Message::FlexData(
         MidiGroup::MIN,
         Flex::SetTimeSignature(tutti_ump::flex::FlexTimeSignature {
             numerator,

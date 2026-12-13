@@ -9,8 +9,8 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::midi1::{Midi1Parser, parse_exact};
 use tutti_ump::sysex::Sysex7Packet;
 use tutti_ump::{
-    Address, ControllerNumber, Form, Message, MidiChannel, MidiGroup, NoteNumber, System, U7, U14,
-    Voice1,
+    Address, ControllerNumber, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup,
+    NoteNumber, System, U7, U14,
 };
 
 /// A small, fast generator: the same stream for the same seed.
@@ -126,7 +126,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
             }
         }
         let note = parser.push_all(&[0x90, 60, 100]).next();
-        assert!(matches!(note, Some(Message::Midi1(..))));
+        assert!(matches!(note, Some(Message::Midi1ChannelVoice(..))));
         let mut after = None;
         for message in parser.push_all(&[0xF0, 1, 0xF7]) {
             assert!(after.replace(message).is_none());
@@ -158,25 +158,27 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
     };
     let note = NoteNumber::new(rng.byte(128)).unwrap();
     let voice = match rng.below(7) {
-        0 => Voice1::NoteOff {
+        0 => Midi1ChannelVoice::NoteOff {
             note,
             velocity: u7(rng),
         },
-        1 => Voice1::NoteOn {
+        1 => Midi1ChannelVoice::NoteOn {
             note,
             velocity: u7(rng),
         },
-        2 => Voice1::PolyPressure {
+        2 => Midi1ChannelVoice::PolyPressure {
             note,
             pressure: u7(rng),
         },
-        3 => Voice1::ControlChange {
+        3 => Midi1ChannelVoice::ControlChange {
             controller: ControllerNumber::new(rng.byte(128)).unwrap(),
             value: u7(rng),
         },
-        4 => Voice1::ProgramChange(u7(rng)),
-        5 => Voice1::ChannelPressure(u7(rng)),
-        _ => Voice1::PitchBend(U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap()),
+        4 => Midi1ChannelVoice::ProgramChange(u7(rng)),
+        5 => Midi1ChannelVoice::ChannelPressure(u7(rng)),
+        _ => Midi1ChannelVoice::PitchBend(
+            U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
+        ),
     };
     let wire = voice.bytes(channel);
     let wire = wire.as_slice();
@@ -184,7 +186,7 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
     let repeat = *previous == Some(wire[0]) && rng.below(2) == 0;
     let data = if repeat { &wire[1..] } else { wire };
     *previous = Some(wire[0]);
-    push_tagged(out, data, Message::Midi1(address, voice));
+    push_tagged(out, data, Message::Midi1ChannelVoice(address, voice));
 }
 
 fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
@@ -310,18 +312,22 @@ fn generated_streams_read_back_to_their_messages() {
     assert!(sysex_packets > 10_000, "{sysex_packets}");
 }
 
-/// `Voice1::data_len` is the MIDI 1.0 table: Program Change and Channel
+/// `Midi1ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
 /// Pressure take one data byte, the other channel voice statuses two, and
 /// nothing else has a count.
 #[test]
 fn a_channel_status_says_how_many_data_bytes_follow() {
-    use tutti_ump::Voice1;
+    use tutti_ump::Midi1ChannelVoice;
     for status in 0..=255u8 {
         let expected = match status {
             0x80..=0xBF | 0xE0..=0xEF => Some(2),
             0xC0..=0xDF => Some(1),
             _ => None,
         };
-        assert_eq!(Voice1::data_len(status), expected, "status {status:#04x}");
+        assert_eq!(
+            Midi1ChannelVoice::data_len(status),
+            expected,
+            "status {status:#04x}"
+        );
     }
 }

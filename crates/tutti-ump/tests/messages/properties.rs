@@ -13,7 +13,7 @@
 use crate::common;
 
 use proptest::prelude::*;
-use tutti_ump::{Message, System, Ump, Utility, Voice1, Voice2};
+use tutti_ump::{Message, Midi1ChannelVoice, Midi2ChannelVoice, System, Ump, Utility};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
     any::<[u32; 4]>()
@@ -267,9 +267,9 @@ proptest! {
             _ => {}
         }
         let by_decode = match Ump::masked(w).decode() {
-            Ok(Message::Midi1(_, Voice1::NoteOff { .. })) => true,
-            Ok(Message::Midi1(_, Voice1::NoteOn { velocity, .. })) => velocity.get() == 0,
-            Ok(Message::Midi2(_, Voice2::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, Midi1ChannelVoice::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, Midi1ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
+            Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::NoteOff { .. })) => true,
             _ => false,
         };
         prop_assert_eq!(Ump::masked(w).is_note_off(), by_decode, "{:08x?}", w);
@@ -341,10 +341,10 @@ proptest! {
         if let Ok(message) = ump.decode() {
             let (group, address, jr) = match message {
                 Message::Utility(u) => (None, None, matches!(u, Utility::JrClock(_) | Utility::JrTimestamp(_))),
-                Message::System(g, _) | Message::Sysex7(g, _) | Message::Data128(g, _) | Message::Flex(g, _) => {
+                Message::System(g, _) | Message::Sysex7(g, _) | Message::Data128(g, _) | Message::FlexData(g, _) => {
                     (Some(g), None, false)
                 }
-                Message::Midi1(a, _) | Message::Midi2(a, _) => (Some(a.group), Some(a), false),
+                Message::Midi1ChannelVoice(a, _) | Message::Midi2ChannelVoice(a, _) => (Some(a.group), Some(a), false),
                 Message::Stream(_) => (None, None, false),
             };
             prop_assert_eq!(ump.group(), group, "{:08x?}", w);
@@ -396,7 +396,7 @@ fn the_shaped_generator_reaches_every_flex_text_kind() {
     let mut kinds = HashSet::new();
     for _ in 0..20_000 {
         let w = strategy.new_tree(&mut runner).unwrap().current();
-        if let Ok(Message::Flex(_, Flex::Text { kind, .. })) = Ump::masked(w).decode() {
+        if let Ok(Message::FlexData(_, Flex::Text { kind, .. })) = Ump::masked(w).decode() {
             kinds.insert(format!("{kind:?}"));
         }
     }

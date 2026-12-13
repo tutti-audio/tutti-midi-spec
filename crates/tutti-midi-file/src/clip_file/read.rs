@@ -329,7 +329,7 @@ fn flex_at_zero<'a>(
     is: fn(&Flex) -> bool,
 ) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<Cause>>> {
     (gap, any).verify_map(move |(before, p): (Gap, Packet)| match p.kind {
-        Kind::Message(Message::Flex(_, ref flex)) if is(flex) && before.ticks() == 0 => {
+        Kind::Message(Message::FlexData(_, ref flex)) if is(flex) && before.ticks() == 0 => {
             Some(Timed {
                 delta: 0,
                 ump: p.ump,
@@ -370,7 +370,7 @@ fn header_message<'a>(
     move |input: &mut Input<'a>| {
         let (timed, kind, start) = message.parse_next(input)?;
         match kind {
-            Kind::Message(Message::Flex(_, ref flex)) if is_set_tempo(flex) => halt(
+            Kind::Message(Message::FlexData(_, ref flex)) if is_set_tempo(flex) => halt(
                 if tempo {
                     Fault::DuplicateHeaderTempo
                 } else {
@@ -379,7 +379,7 @@ fn header_message<'a>(
                 start,
             )
             .parse_next(input),
-            Kind::Message(Message::Flex(_, ref flex)) if is_set_time_signature(flex) => halt(
+            Kind::Message(Message::FlexData(_, ref flex)) if is_set_time_signature(flex) => halt(
                 if signature {
                     Fault::DuplicateHeaderTimeSignature
                 } else {

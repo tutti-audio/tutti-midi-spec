@@ -204,9 +204,9 @@ fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
 fn a_packet_no_definition_covers_is_listed_not_played() {
     // Message type 0x6 is reserved: nothing decodes it.
     let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
-    let known: Ump = Message::Midi2(
+    let known: Ump = Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        tutti_ump::Voice2::ChannelPressure(ControlValue::MIN),
+        tutti_ump::Midi2ChannelVoice::ChannelPressure(ControlValue::MIN),
     )
     .into();
     let clip = ClipFile::new(
@@ -232,9 +232,9 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
 /// Spec: m2-116/6#3
 #[test]
 fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
-    let note: Ump = Message::Midi2(
+    let note: Ump = Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        tutti_ump::Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
+        tutti_ump::Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
     )
     .into();
     let header = ClipHeader::new().profile_on(ProfileOnRequest {
@@ -254,8 +254,9 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
 /// messages, which are the header's profiles.
 #[test]
 fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
-    let zero_tempo: Ump = Message::Flex(MidiGroup::MIN, Flex::SetTempo(FlexTempo::new(0))).into();
-    let metronome: Ump = Message::Flex(
+    let zero_tempo: Ump =
+        Message::FlexData(MidiGroup::MIN, Flex::SetTempo(FlexTempo::new(0))).into();
+    let metronome: Ump = Message::FlexData(
         MidiGroup::MIN,
         Flex::SetMetronome(tutti_ump::flex::Metronome {
             clocks_per_click: 24,

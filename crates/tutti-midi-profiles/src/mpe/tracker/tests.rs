@@ -14,12 +14,12 @@ fn tracker() -> MpeControlTracker {
     ))
 }
 
-fn pressure(value: u32) -> Voice2 {
-    Voice2::ChannelPressure(ControlValue::new(value))
+fn pressure(value: u32) -> Midi2ChannelVoice {
+    Midi2ChannelVoice::ChannelPressure(ControlValue::new(value))
 }
 
-fn timbre(value: u32) -> Voice2 {
-    Voice2::control_change(ControllerNumber::BRIGHTNESS, ControlValue::new(value))
+fn timbre(value: u32) -> Midi2ChannelVoice {
+    Midi2ChannelVoice::control_change(ControllerNumber::BRIGHTNESS, ControlValue::new(value))
 }
 
 /// M2-120 §4.3, §4.4, §4.5: a value received while no note plays is the one a note starts from,
@@ -28,10 +28,13 @@ fn timbre(value: u32) -> Voice2 {
 #[test]
 fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
     let mut t = tracker();
-    assert!(t.record(ch(0), Voice2::PitchBend(BendValue::new(0x9000_0000))));
+    assert!(t.record(
+        ch(0),
+        Midi2ChannelVoice::PitchBend(BendValue::new(0x9000_0000))
+    ));
     assert!(t.record(ch(2), pressure(5)));
     assert!(t.record(ch(2), timbre(7)));
-    assert!(t.record(ch(2), Voice2::PitchBend(BendValue::MAX)));
+    assert!(t.record(ch(2), Midi2ChannelVoice::PitchBend(BendValue::MAX)));
     let note = t.note_controls(ch(2)).unwrap();
     assert_eq!(note.manager.pitch_bend, Some(BendValue::new(0x9000_0000)));
     assert_eq!(note.manager.pressure, None);
@@ -76,17 +79,17 @@ fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() 
     assert_eq!(t.pitch_bend_total(ch(1)).unwrap().get(), 0.0);
     t.record(
         ch(0),
-        Voice2::PitchBend(zone.bend_value(Semitones::new(2.0))),
+        Midi2ChannelVoice::PitchBend(zone.bend_value(Semitones::new(2.0))),
     );
     t.record(
         ch(1),
-        Voice2::PitchBend(zone.bend_value(Semitones::new(7.0))),
+        Midi2ChannelVoice::PitchBend(zone.bend_value(Semitones::new(7.0))),
     );
     assert!((t.pitch_bend_total(ch(1)).unwrap().get() - 9.0).abs() < 1e-6);
     // A later Manager bend replaces the earlier one: the variables are state, not a running sum.
     t.record(
         ch(0),
-        Voice2::PitchBend(zone.bend_value(Semitones::new(-1.0))),
+        Midi2ChannelVoice::PitchBend(zone.bend_value(Semitones::new(-1.0))),
     );
     assert!((t.pitch_bend_total(ch(1)).unwrap().get() - 6.0).abs() < 1e-6);
 }
@@ -97,7 +100,7 @@ fn a_channel_outside_the_zone_or_a_message_that_is_no_expression_is_not_recorded
     assert!(!t.record(ch(5), pressure(1)));
     assert!(!t.record(
         ch(1),
-        Voice2::control_change(ControllerNumber::VOLUME, ControlValue::MAX)
+        Midi2ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::MAX)
     ));
     assert_eq!(t.values(ch(5)), None);
     assert_eq!(t.note_controls(ch(0)), None, "the Manager is no Member");

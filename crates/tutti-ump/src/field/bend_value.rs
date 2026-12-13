@@ -15,10 +15,10 @@ use crate::field::scale;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{BendValue, Message, MidiChannel, Voice2};
+/// use tutti_ump::{BendValue, Message, MidiChannel, Midi2ChannelVoice};
 ///
-/// let bend = Message::Midi2(MidiChannel::MIN.into(), Voice2::PitchBend(BendValue::CENTER));
-/// assert!(matches!(bend, Message::Midi2(..)));
+/// let bend = Message::Midi2ChannelVoice(MidiChannel::MIN.into(), Midi2ChannelVoice::PitchBend(BendValue::CENTER));
+/// assert!(matches!(bend, Message::Midi2ChannelVoice(..)));
 /// assert_eq!(BendValue::CENTER.get(), 0x8000_0000);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

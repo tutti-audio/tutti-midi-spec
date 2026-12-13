@@ -10,8 +10,8 @@ use crate::stream::{
 };
 use crate::sysex::Sysex7Packet;
 use crate::{
-    Address, Attribute, Data128, Field, Form, Message, MidiGroup, RegisteredPerNoteController,
-    System, U7, Ump, Utility, Voice1, Voice2,
+    Address, Attribute, Data128, Field, Form, Message, Midi1ChannelVoice, Midi2ChannelVoice,
+    MidiGroup, RegisteredPerNoteController, System, U7, Ump, Utility,
 };
 use core::num::NonZeroU16;
 
@@ -26,11 +26,11 @@ impl From<Message> for Ump {
         let w = match message {
             Message::Utility(u) => [utility(u), 0, 0, 0],
             Message::System(g, s) => [system(g, s), 0, 0, 0],
-            Message::Midi1(a, v) => [voice1(a, v), 0, 0, 0],
+            Message::Midi1ChannelVoice(a, v) => [voice1(a, v), 0, 0, 0],
             Message::Sysex7(g, p) => sysex7(g, p),
-            Message::Midi2(a, v) => voice2(a, v),
+            Message::Midi2ChannelVoice(a, v) => voice2(a, v),
             Message::Data128(g, d) => data128(g, d),
-            Message::Flex(g, f) => flex(g, f),
+            Message::FlexData(g, f) => flex(g, f),
             Message::Stream(s) => stream(s),
         };
         Ump::masked(w)
@@ -95,17 +95,19 @@ fn system(g: MidiGroup, s: System) -> u32 {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(a: Address, v: Voice1) -> u32 {
+fn voice1(a: Address, v: Midi1ChannelVoice) -> u32 {
     let (opcode, d1, d2) = match v {
-        Voice1::NoteOff { note, velocity } => (0x8, u32::from(note.get()), u7(velocity)),
-        Voice1::NoteOn { note, velocity } => (0x9, u32::from(note.get()), u7(velocity)),
-        Voice1::PolyPressure { note, pressure } => (0xA, u32::from(note.get()), u7(pressure)),
-        Voice1::ControlChange { controller, value } => {
+        Midi1ChannelVoice::NoteOff { note, velocity } => (0x8, u32::from(note.get()), u7(velocity)),
+        Midi1ChannelVoice::NoteOn { note, velocity } => (0x9, u32::from(note.get()), u7(velocity)),
+        Midi1ChannelVoice::PolyPressure { note, pressure } => {
+            (0xA, u32::from(note.get()), u7(pressure))
+        }
+        Midi1ChannelVoice::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), u7(value))
         }
-        Voice1::ProgramChange(p) => (0xC, u7(p), 0),
-        Voice1::ChannelPressure(p) => (0xD, u7(p), 0),
-        Voice1::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
+        Midi1ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
+        Midi1ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
+        Midi1ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
     };
     address(0x2, a, opcode) | (d1 << 8) | d2
 }
@@ -159,10 +161,10 @@ fn attribute(a: Attribute) -> (u32, u32) {
     (u32::from(kind), u32::from(data))
 }
 
-fn voice2(a: Address, v: Voice2) -> [u32; 4] {
+fn voice2(a: Address, v: Midi2ChannelVoice) -> [u32; 4] {
     // (opcode, byte 3, byte 4, data word)
     let (opcode, b3, b4, data) = match v {
-        Voice2::RegisteredPerNote {
+        Midi2ChannelVoice::RegisteredPerNote {
             note,
             controller,
             value,
@@ -172,7 +174,7 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
             u32::from(controller.raw(RegisteredPerNoteController::number)),
             value.get(),
         ),
-        Voice2::AssignablePerNote {
+        Midi2ChannelVoice::AssignablePerNote {
             note,
             controller,
             value,
@@ -182,32 +184,34 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
             u32::from(controller),
             value.get(),
         ),
-        Voice2::Registered { controller, value } => (
+        Midi2ChannelVoice::Registered { controller, value } => (
             0x2,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        Voice2::Assignable { controller, value } => (
+        Midi2ChannelVoice::Assignable { controller, value } => (
             0x3,
             u7(controller.bank()),
             u7(controller.index()),
             value.get(),
         ),
-        Voice2::RelativeRegistered { controller, delta } => (
+        Midi2ChannelVoice::RelativeRegistered { controller, delta } => (
             0x4,
             u7(controller.bank()),
             u7(controller.index()),
             delta as u32,
         ),
-        Voice2::RelativeAssignable { controller, delta } => (
+        Midi2ChannelVoice::RelativeAssignable { controller, delta } => (
             0x5,
             u7(controller.bank()),
             u7(controller.index()),
             delta as u32,
         ),
-        Voice2::PerNotePitchBend { note, value } => (0x6, u32::from(note.get()), 0, value.get()),
-        Voice2::NoteOff {
+        Midi2ChannelVoice::PerNotePitchBend { note, value } => {
+            (0x6, u32::from(note.get()), 0, value.get())
+        }
+        Midi2ChannelVoice::NoteOff {
             note,
             velocity,
             attribute: at,
@@ -220,7 +224,7 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
                 (u32::from(velocity.get()) << 16) | d,
             )
         }
-        Voice2::NoteOn {
+        Midi2ChannelVoice::NoteOn {
             note,
             velocity,
             attribute: at,
@@ -233,20 +237,22 @@ fn voice2(a: Address, v: Voice2) -> [u32; 4] {
                 (u32::from(velocity.get()) << 16) | d,
             )
         }
-        Voice2::PolyPressure { note, value } => (0xA, u32::from(note.get()), 0, value.get()),
-        Voice2::ControlChange { controller, value } => {
+        Midi2ChannelVoice::PolyPressure { note, value } => {
+            (0xA, u32::from(note.get()), 0, value.get())
+        }
+        Midi2ChannelVoice::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), 0, value.get())
         }
-        Voice2::ProgramChange { program, bank } => {
+        Midi2ChannelVoice::ProgramChange { program, bank } => {
             let (valid, msb, lsb) = match bank {
                 Some(b) => (1, u7(b.msb), u7(b.lsb)),
                 None => (0, 0, 0),
             };
             (0xC, 0, valid, (u7(program) << 24) | (msb << 8) | lsb)
         }
-        Voice2::ChannelPressure(value) => (0xD, 0, 0, value.get()),
-        Voice2::PitchBend(value) => (0xE, 0, 0, value.get()),
-        Voice2::PerNoteManagement { note, management } => (
+        Midi2ChannelVoice::ChannelPressure(value) => (0xD, 0, 0, value.get()),
+        Midi2ChannelVoice::PitchBend(value) => (0xE, 0, 0, value.get()),
+        Midi2ChannelVoice::PerNoteManagement { note, management } => (
             0xF,
             u32::from(note.get()),
             (u32::from(management.detaches()) << 1) | u32::from(management.resets()),

@@ -46,9 +46,9 @@ fn a_message_before_the_dctpq_is_refused() {
 /// Spec: m2-116/6#7, m2-116/6.1#1, m2-116/6.3#1, m2-116/2#1
 #[test]
 fn a_header_with_program_change_cc_and_sysex_round_trips() {
-    let control = Ump::from(Message::Midi2(
+    let control = Ump::from(Message::Midi2ChannelVoice(
         Address::from(MidiChannel::MIN),
-        tutti_ump::Voice2::ControlChange {
+        tutti_ump::Midi2ChannelVoice::ControlChange {
             controller: tutti_ump::ControllerNumber::new(7).unwrap(),
             value: ControlValue::CENTER,
         },

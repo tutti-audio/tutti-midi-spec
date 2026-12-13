@@ -46,7 +46,7 @@ fn text(kind: TextKind, s: &str) -> SmfEvent {
 }
 
 fn flex(f: Flex) -> Ump {
-    Message::Flex(MidiGroup::MIN, f).into()
+    Message::FlexData(MidiGroup::MIN, f).into()
 }
 
 fn format0(events: Vec<(u64, SmfEvent)>) -> StandardMidiFile {
@@ -104,7 +104,7 @@ fn flex_texts(file: &ClipFile) -> Vec<(FlexTextKind, Form, Vec<u8>)> {
     events_of(file)
         .iter()
         .filter_map(|(_, e)| match message(e) {
-            Some(Message::Flex(
+            Some(Message::FlexData(
                 _,
                 Flex::Text {
                     kind, form, bytes, ..

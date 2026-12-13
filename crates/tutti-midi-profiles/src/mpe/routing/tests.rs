@@ -19,19 +19,19 @@ const O: Requirement = Requirement::Optional;
 const P: Requirement = Requirement::Prohibited;
 const U: Requirement = Requirement::Undefined;
 
-fn cc(controller: ControllerNumber) -> Voice2 {
-    Voice2::control_change(controller, ControlValue::MIN)
+fn cc(controller: ControllerNumber) -> Midi2ChannelVoice {
+    Midi2ChannelVoice::control_change(controller, ControlValue::MIN)
 }
 
-fn rpn(bank: u8, index: u8) -> Voice2 {
-    Voice2::Registered {
+fn rpn(bank: u8, index: u8) -> Midi2ChannelVoice {
+    Midi2ChannelVoice::Registered {
         controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
         value: ControlValue::MIN,
     }
 }
 
-fn note_on() -> Voice2 {
-    Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000))
+fn note_on() -> Midi2ChannelVoice {
+    Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000))
 }
 
 /// M2-120 Table 15, one row per message: Manager Tx, Manager Rx, Member Tx, Member Rx. The rows
@@ -41,10 +41,16 @@ fn note_on() -> Voice2 {
 /// m2-120/4.7#13, m2-120/4.7#14, m2-120/4.7#15, m2-120/4.7#16
 #[test]
 fn table_15_is_the_requirement_of_each_message_on_each_channel() {
-    let rows: [(Voice2, [Requirement; 4]); 14] = [
+    let rows: [(Midi2ChannelVoice, [Requirement; 4]); 14] = [
         (rpn(0, 0), [O, M, P, P]),
-        (Voice2::PitchBend(BendValue::CENTER), [O, M, O, M]),
-        (Voice2::ChannelPressure(ControlValue::MIN), [O, M, O, M]),
+        (
+            Midi2ChannelVoice::PitchBend(BendValue::CENTER),
+            [O, M, O, M],
+        ),
+        (
+            Midi2ChannelVoice::ChannelPressure(ControlValue::MIN),
+            [O, M, O, M],
+        ),
         (rpn(0x20, 0x20), [O, M, O, M]),
         (cc(ControllerNumber::BRIGHTNESS), [O, M, O, M]),
         (rpn(0x20, 0x21), [O, M, O, M]),
@@ -89,7 +95,7 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
 /// Spec: m2-120/4.6#1, m2-120/4.6#2, m2-120/4.6#3, m2-120/4.6#4
 #[test]
 fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
-    let program = Voice2::ProgramChange {
+    let program = Midi2ChannelVoice::ProgramChange {
         program: U7::MIN,
         bank: None,
     };
@@ -153,8 +159,8 @@ fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
 fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes() {
     let routing = routing(ChannelResponse::Polyphonic);
     for voice in [
-        Voice2::PitchBend(BendValue::CENTER),
-        Voice2::ChannelPressure(ControlValue::MIN),
+        Midi2ChannelVoice::PitchBend(BendValue::CENTER),
+        Midi2ChannelVoice::ChannelPressure(ControlValue::MIN),
         cc(ControllerNumber::BRIGHTNESS),
         rpn(0x20, 0x20),
         rpn(0x20, 0x21),
@@ -200,11 +206,11 @@ fn mode_messages_are_answered_where_section_4_7_says() {
 #[test]
 fn key_pressure_and_per_note_controllers_are_undefined() {
     let routing = routing(ChannelResponse::Polyphonic);
-    let key_pressure = Voice2::PolyPressure {
+    let key_pressure = Midi2ChannelVoice::PolyPressure {
         note: NoteNumber::new(60).unwrap(),
         value: ControlValue::MIN,
     };
-    let per_note = Voice2::PerNotePitchBend {
+    let per_note = Midi2ChannelVoice::PerNotePitchBend {
         note: NoteNumber::new(60).unwrap(),
         value: BendValue::CENTER,
     };
@@ -224,10 +230,10 @@ fn a_channel_outside_the_zone_has_no_role() {
     assert_eq!(routing.role(ch(0)), Some(MpeRole::Manager));
     assert_eq!(routing.role(ch(3)), Some(MpeRole::Member));
     assert_eq!(routing.role(ch(4)), None);
-    let voice = Voice2::PitchBend(BendValue::CENTER);
+    let voice = Midi2ChannelVoice::PitchBend(BendValue::CENTER);
     assert_eq!(routing.sending(ch(4), voice), None);
     assert_eq!(routing.receive(ch(4), voice), None);
-    let on = Voice2::NoteOn {
+    let on = Midi2ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: NoteVelocity::new(1),
         attribute: Attribute::None,

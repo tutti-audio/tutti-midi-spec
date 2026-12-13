@@ -83,7 +83,7 @@ fn a_wall_clock_clip_has_a_millisecond_tick() {
     let events = &file.sequence().events();
     let note = events
         .iter()
-        .find(|(_, e)| matches!(e.decode(), Ok(Message::Midi2(..))))
+        .find(|(_, e)| matches!(e.decode(), Ok(Message::Midi2ChannelVoice(..))))
         .unwrap();
     assert_eq!(note.0, Tick::new(2500));
     let seconds = file.seconds_at(note.0).get();

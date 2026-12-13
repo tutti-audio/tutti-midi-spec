@@ -2,7 +2,7 @@
 //! Controller: [`MpeExpression`] (M2-120 sections 4.8 and 4.9, Table 9).
 
 use crate::ControllerSupport;
-use tutti_ump::{ControlValue, ControllerNumber, Rpn, U7, Voice2};
+use tutti_ump::{ControlValue, ControllerNumber, Midi2ChannelVoice, Rpn, U7};
 
 /// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,
 /// from the centre `0x8000_0000` up (M2-120 section 4.9: "send only the upper half of the total
@@ -30,14 +30,14 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
 ///
 /// ```
 /// use tutti_midi_profiles::{ControllerSupport, MpeExpression};
-/// use tutti_ump::{ControlValue, Voice2};
+/// use tutti_ump::{ControlValue, Midi2ChannelVoice};
 ///
 /// let full = MpeExpression::Pressure
 ///     .form(ControllerSupport::Bipolar, ControlValue::MAX)
 ///     .unwrap();
 /// assert_eq!(
 ///     MpeExpression::control_change_form(full),
-///     Voice2::ChannelPressure(ControlValue::new(0xFFFF_FFFE))
+///     Midi2ChannelVoice::ChannelPressure(ControlValue::new(0xFFFF_FFFE))
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -72,7 +72,11 @@ impl MpeExpression {
     /// `None` when it does not use the control. A receiver of the bipolar form
     /// is sent that form and never the Control Change one (section 4.9).
     #[must_use]
-    pub fn form(self, support: ControllerSupport, value: ControlValue) -> Option<Voice2> {
+    pub fn form(
+        self,
+        support: ControllerSupport,
+        value: ControlValue,
+    ) -> Option<Midi2ChannelVoice> {
         match support {
             ControllerSupport::Unsupported => None,
             ControllerSupport::ControlChange => Some(self.control_change(value)),
@@ -82,10 +86,10 @@ impl MpeExpression {
 
     /// The message of the Control Change form: Channel Pressure, or Control
     /// Change 74.
-    const fn control_change(self, value: ControlValue) -> Voice2 {
+    const fn control_change(self, value: ControlValue) -> Midi2ChannelVoice {
         match self {
-            Self::Pressure => Voice2::ChannelPressure(value),
-            Self::ThirdDimension => Voice2::ControlChange {
+            Self::Pressure => Midi2ChannelVoice::ChannelPressure(value),
+            Self::ThirdDimension => Midi2ChannelVoice::ControlChange {
                 controller: ControllerNumber::BRIGHTNESS,
                 value,
             },
@@ -95,14 +99,14 @@ impl MpeExpression {
     /// The message of the bipolar form, carrying what `value` is of the
     /// Control Change form: unsigned, centred at `0x8000_0000` (section 4.9).
     #[must_use]
-    fn bipolar(self, value: ControlValue) -> Voice2 {
+    fn bipolar(self, value: ControlValue) -> Midi2ChannelVoice {
         let data = match self {
             // A property that is not bipolar is sent as the upper half only.
             Self::Pressure => in_upper_half(value).get(),
             // Control Change 74 is centred at `0x8000_0000` already.
             Self::ThirdDimension => value.get(),
         };
-        Voice2::Registered {
+        Midi2ChannelVoice::Registered {
             controller: self.bipolar_rpn(),
             value: ControlValue::new(data),
         }
@@ -112,14 +116,14 @@ impl MpeExpression {
     /// either form, or `None` for any other message. A bipolar Pressure below
     /// the centre is `0`: Pressure has no lower half.
     #[must_use]
-    pub(crate) fn read(voice: Voice2) -> Option<(Self, ControlValue)> {
+    pub(crate) fn read(voice: Midi2ChannelVoice) -> Option<(Self, ControlValue)> {
         match voice {
-            Voice2::ChannelPressure(value) => Some((Self::Pressure, value)),
-            Voice2::ControlChange {
+            Midi2ChannelVoice::ChannelPressure(value) => Some((Self::Pressure, value)),
+            Midi2ChannelVoice::ControlChange {
                 controller: ControllerNumber::BRIGHTNESS,
                 value,
             } => Some((Self::ThirdDimension, value)),
-            Voice2::Registered { controller, value } => {
+            Midi2ChannelVoice::Registered { controller, value } => {
                 let control = Self::of_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
@@ -135,9 +139,9 @@ impl MpeExpression {
     /// `voice` as the Control Change form of the control it carries bipolar,
     /// or as it is when it carries none.
     #[must_use]
-    pub fn control_change_form(voice: Voice2) -> Voice2 {
+    pub fn control_change_form(voice: Midi2ChannelVoice) -> Midi2ChannelVoice {
         match voice {
-            Voice2::Registered { .. } => {
+            Midi2ChannelVoice::Registered { .. } => {
                 Self::read(voice).map_or(voice, |(control, value)| control.control_change(value))
             }
             _ => voice,

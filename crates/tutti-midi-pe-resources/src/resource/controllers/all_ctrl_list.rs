@@ -57,7 +57,7 @@ impl EntryList<PeAllCtrlEntry> {
         message: &'a Message,
     ) -> impl Iterator<Item = &'a PeAllCtrlEntry> + 'a {
         let channel = match message {
-            Message::Midi1(address, _) | Message::Midi2(address, _) => {
+            Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) => {
                 PeChannel::of(first_group, *address)
             }
             _ => None,

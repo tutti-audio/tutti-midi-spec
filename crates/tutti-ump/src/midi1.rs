@@ -2,9 +2,9 @@
 //! reader that turns a byte stream into [`Message`]s.
 //!
 //! Every status byte and bit position of the MIDI 1.0 wire lives here.
-//! [`Voice1::bytes`] and [`System::bytes`] write it; [`Midi1Parser`] reads it
+//! [`Midi1ChannelVoice::bytes`] and [`System::bytes`] write it; [`Midi1Parser`] reads it
 //! one byte at a time, with bounded state and no allocation. The stateless translation
-//! to and from MIDI 2.0 values is `Voice2::from` and [`Message::to_midi1`]; the
+//! to and from MIDI 2.0 values is `Midi2ChannelVoice::from` and [`Message::to_midi1`]; the
 //! stateful translation to MIDI 2.0 (Appendix D.3) is [`Midi2Translator`].
 
 mod translation;
@@ -18,8 +18,8 @@ use core::slice;
 
 use crate::sysex::Sysex7Packet;
 use crate::{
-    Address, Bank, ControllerNumber, Form, Message, MidiChannel, MidiGroup, NoteNumber, System, U7,
-    U14, Voice1,
+    Address, Bank, ControllerNumber, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup,
+    NoteNumber, System, U7, U14,
 };
 
 // ---- bytes out ---------------------------------------------------------------
@@ -68,7 +68,7 @@ impl Midi1Bytes {
     }
 }
 
-impl Voice1 {
+impl Midi1ChannelVoice {
     /// How many data bytes follow a channel voice `status` byte: one for a
     /// Program Change (`C0`..`CF`) or Channel Pressure (`D0`..`DF`), two for
     /// the rest of `80`..`EF`. `None` for a data byte (top bit clear) and for
@@ -315,7 +315,7 @@ pub struct Midi1Parser {
 /// use tutti_ump::{Message, MidiGroup};
 /// use tutti_ump::midi1::{parse_exact};
 ///
-/// assert!(matches!(parse_exact(MidiGroup::MIN, &[0x90, 60, 100, 0]), Some(Message::Midi1(..))));
+/// assert!(matches!(parse_exact(MidiGroup::MIN, &[0x90, 60, 100, 0]), Some(Message::Midi1ChannelVoice(..))));
 /// assert_eq!(parse_exact(MidiGroup::MIN, &[0x90, 60]), None);
 /// ```
 #[must_use]
@@ -458,27 +458,27 @@ fn short(group: MidiGroup, status: u8, d1: u8, d2: u8) -> Option<Message> {
     };
     let note = || NoteNumber::new(d1);
     let voice = match status >> 4 {
-        0x8 => Voice1::NoteOff {
+        0x8 => Midi1ChannelVoice::NoteOff {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0x9 => Voice1::NoteOn {
+        0x9 => Midi1ChannelVoice::NoteOn {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0xA => Voice1::PolyPressure {
+        0xA => Midi1ChannelVoice::PolyPressure {
             note: note()?,
             pressure: u7(d2)?,
         },
-        0xB => Voice1::ControlChange {
+        0xB => Midi1ChannelVoice::ControlChange {
             controller: ControllerNumber::new(d1)?,
             value: u7(d2)?,
         },
-        0xC => Voice1::ProgramChange(u7(d1)?),
-        0xD => Voice1::ChannelPressure(u7(d1)?),
-        _ => Voice1::PitchBend(u14()?),
+        0xC => Midi1ChannelVoice::ProgramChange(u7(d1)?),
+        0xD => Midi1ChannelVoice::ChannelPressure(u7(d1)?),
+        _ => Midi1ChannelVoice::PitchBend(u14()?),
     };
-    Some(Message::Midi1(address, voice))
+    Some(Message::Midi1ChannelVoice(address, voice))
 }
 
 #[cfg(test)]

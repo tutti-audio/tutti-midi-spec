@@ -1,5 +1,5 @@
-//! The channel voice messages: MIDI 1.0 ([`Voice1`], M2-104 section 7.3) and MIDI 2.0
-//! ([`Voice2`], section 7.4), with the per-note controllers they carry.
+//! The channel voice messages: MIDI 1.0 ([`Midi1ChannelVoice`], M2-104 section 7.3) and MIDI 2.0
+//! ([`Midi2ChannelVoice`], section 7.4), with the per-note controllers they carry.
 
 use crate::{
     Attribute, BendValue, ControlValue, ControllerNumber, Field, NoteNumber, NoteVelocity, Nrpn,
@@ -15,7 +15,7 @@ use crate::{
 /// that ignores one is a match that should not compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Voice1 {
+pub enum Midi1ChannelVoice {
     /// Note Off.
     NoteOff {
         /// The note.
@@ -52,7 +52,7 @@ pub enum Voice1 {
     PitchBend(U14),
 }
 
-impl Voice1 {
+impl Midi1ChannelVoice {
     /// A Note On. At velocity 0 it is still a Note On here (a receiver reads
     /// it as a Note Off, M2-104 section 7.3.2).
     #[inline]
@@ -239,8 +239,8 @@ impl PerNoteManagement {
 
     /// The Per-Note Management message for `note`.
     #[must_use]
-    pub const fn voice(self, note: NoteNumber) -> Voice2 {
-        Voice2::PerNoteManagement {
+    pub const fn voice(self, note: NoteNumber) -> Midi2ChannelVoice {
+        Midi2ChannelVoice::PerNoteManagement {
             note,
             management: self,
         }
@@ -254,7 +254,7 @@ impl PerNoteManagement {
 /// an instrument that would otherwise ignore it without anyone choosing to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Voice2 {
+pub enum Midi2ChannelVoice {
     /// Registered Per-Note Controller.
     RegisteredPerNote {
         /// The note.
@@ -362,7 +362,7 @@ pub enum Voice2 {
     },
 }
 
-impl Voice2 {
+impl Midi2ChannelVoice {
     /// A Note On with no attribute.
     #[inline]
     #[must_use]

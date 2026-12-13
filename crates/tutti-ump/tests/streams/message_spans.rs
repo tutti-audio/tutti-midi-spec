@@ -160,7 +160,7 @@ fn a_ninth_open_run_ends_the_message_before_it() {
 #[test]
 fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
     let text = |form| {
-        Ump::from(Message::Flex(
+        Ump::from(Message::FlexData(
             G,
             Flex::Text {
                 address: FlexAddress::Group,
@@ -207,7 +207,7 @@ fn a_stream_text_is_one_message_from_start_to_end() {
 #[test]
 fn a_flex_text_is_one_message_from_start_to_end() {
     let text = |form| {
-        Ump::from(Message::Flex(
+        Ump::from(Message::FlexData(
             G,
             Flex::Text {
                 address: FlexAddress::Group,

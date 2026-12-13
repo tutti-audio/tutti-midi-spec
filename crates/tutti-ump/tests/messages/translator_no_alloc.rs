@@ -6,8 +6,8 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::midi1::{ExtremeValues, Midi2Translator};
 use tutti_ump::sysex::Sysex7Packet;
 use tutti_ump::{
-    Bank, BendValue, ControlValue, ControllerNumber, Form, Message, MidiGroup, NoteNumber,
-    NoteVelocity, Nrpn, Rpn, U7, Voice1, Voice2,
+    Bank, BendValue, ControlValue, ControllerNumber, Form, Message, Midi1ChannelVoice,
+    Midi2ChannelVoice, MidiGroup, NoteNumber, NoteVelocity, Nrpn, Rpn, U7,
 };
 
 fn note() -> NoteNumber {
@@ -34,16 +34,16 @@ fn the_midi_2_translator_allocates_nothing() {
         // Bank Select 1/2 rides on the Program Change.
         cc(ControllerNumber::BANK_SELECT, 1),
         cc(ControllerNumber::BANK_SELECT_LSB, 2),
-        Message::midi1(A, Voice1::ProgramChange(U7::new(3).unwrap())).into(),
+        Message::midi1(A, Midi1ChannelVoice::ProgramChange(U7::new(3).unwrap())).into(),
         // A High Resolution Velocity Prefix, then its Note On.
         cc(ControllerNumber::VELOCITY_PREFIX, 5),
-        Message::midi1(A, Voice1::note_on(note(), U7::new(100).unwrap())).into(),
+        Message::midi1(A, Midi1ChannelVoice::note_on(note(), U7::new(100).unwrap())).into(),
         // A Control Change with no state, a MIDI 2.0 message and an ignored MIDI 2.0 CC.
         cc(ControllerNumber::new(7).unwrap(), 90),
-        Message::midi2(A, Voice2::note_on(note(), NoteVelocity::MAX)).into(),
+        Message::midi2(A, Midi2ChannelVoice::note_on(note(), NoteVelocity::MAX)).into(),
         Message::midi2(
             A,
-            Voice2::control_change(ControllerNumber::DATA_ENTRY, ControlValue::MIN),
+            Midi2ChannelVoice::control_change(ControllerNumber::DATA_ENTRY, ControlValue::MIN),
         )
         .into(),
         // Reset All Controllers passes on and drops the waiting CC 6.
@@ -78,21 +78,21 @@ fn to_midi1_allocates_nothing() {
     let input: [Message; 6] = [
         Message::midi2(
             A,
-            Voice2::Registered {
+            Midi2ChannelVoice::Registered {
                 controller: Rpn::PITCH_BEND_SENSITIVITY,
                 value: ControlValue::new(12 << 25),
             },
         ),
         Message::midi2(
             A,
-            Voice2::Assignable {
+            Midi2ChannelVoice::Assignable {
                 controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
                 value: ControlValue::new(1 << 31),
             },
         ),
         Message::midi2(
             A,
-            Voice2::ProgramChange {
+            Midi2ChannelVoice::ProgramChange {
                 program: U7::new(3).unwrap(),
                 bank: Some(Bank {
                     msb: U7::new(1).unwrap(),
@@ -102,13 +102,13 @@ fn to_midi1_allocates_nothing() {
         ),
         Message::midi2(
             A,
-            Voice2::PerNotePitchBend {
+            Midi2ChannelVoice::PerNotePitchBend {
                 note: note(),
                 value: BendValue::CENTER,
             },
         ),
         Message::Sysex7(A.group, sysex),
-        Message::midi2(A, Voice2::note_on(note(), NoteVelocity::MAX)),
+        Message::midi2(A, Midi2ChannelVoice::note_on(note(), NoteVelocity::MAX)),
     ];
     let mut messages = 0;
     let mut bytes = 0;

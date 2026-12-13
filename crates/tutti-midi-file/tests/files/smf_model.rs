@@ -20,7 +20,7 @@ use tutti_midi_file::{
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLargeError, TracksError,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, U7, U14, Voice1};
+use tutti_ump::{Midi1ChannelVoice, MidiChannel, MidiGroup, NoteNumber, U7, U14};
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;
@@ -31,7 +31,7 @@ fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
     build_smf(format, Division::Metrical(TPQ), tracks)
 }
 
-fn voice(channel: u8, voice: Voice1) -> SmfEvent {
+fn voice(channel: u8, voice: Midi1ChannelVoice) -> SmfEvent {
     SmfEvent::Channel {
         channel: MidiChannel::new(channel).unwrap(),
         message: voice,
@@ -41,14 +41,14 @@ fn voice(channel: u8, voice: Voice1) -> SmfEvent {
 fn on(channel: u8, key: u8, vel: u8) -> SmfEvent {
     voice(
         channel,
-        Voice1::note_on(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
+        Midi1ChannelVoice::note_on(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
     )
 }
 
 fn off(channel: u8, key: u8, vel: u8) -> SmfEvent {
     voice(
         channel,
-        Voice1::note_off(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
+        Midi1ChannelVoice::note_off(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
     )
 }
 
@@ -194,7 +194,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
                 Tick::new(10),
                 voice(
                     0,
-                    Voice1::PolyPressure {
+                    Midi1ChannelVoice::PolyPressure {
                         note: NoteNumber::new(60).unwrap(),
                         pressure: U7::new(33).unwrap()
                     }
@@ -203,7 +203,10 @@ fn every_event_kind_survives_a_read_and_a_write() {
         );
         assert_eq!(
             at(20).1,
-            voice(4, Voice1::PitchBend(U14::new(0x40 << 7 | 0x01).unwrap()))
+            voice(
+                4,
+                Midi1ChannelVoice::PitchBend(U14::new(0x40 << 7 | 0x01).unwrap())
+            )
         );
         assert_eq!(
             at(21).1,

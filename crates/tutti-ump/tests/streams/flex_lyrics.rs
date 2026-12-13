@@ -36,14 +36,14 @@ fn syllable(text: &str) -> Syllable {
 fn parts(kind: LyricKind, text: &str) -> Vec<(Form, [u8; 12])> {
     flex_lyric_packets(G0, FlexAddress::Group, kind, &syllable(text))
         .map(|ump| match ump.decode() {
-            Ok(Message::Flex(_, Flex::Text { form, bytes, .. })) => (form, bytes),
+            Ok(Message::FlexData(_, Flex::Text { form, bytes, .. })) => (form, bytes),
             other => panic!("not Flex text: {other:?}"),
         })
         .collect()
 }
 
 fn packet(kind: FlexTextKind, form: Form, bytes: [u8; 12]) -> Ump {
-    Ump::from(Message::Flex(
+    Ump::from(Message::FlexData(
         G0,
         Flex::Text {
             address: FlexAddress::Group,

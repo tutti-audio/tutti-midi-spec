@@ -4,8 +4,8 @@
 use core::cmp::Ordering;
 use tutti_ump::stream::{Stream, UmpVersion};
 use tutti_ump::{
-    Address, BendValue, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
-    NoteNumber, Ump, Voice2,
+    Address, BendValue, ControlValue, ControllerNumber, Message, Midi2ChannelVoice, MidiChannel,
+    MidiGroup, NoteNumber, Ump,
 };
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
@@ -16,9 +16,9 @@ fn the_bend_centre_is_the_middle_of_the_word() {
     assert_eq!(BendValue::CENTER.get(), 0x8000_0000);
     assert_eq!(BendValue::MAX.get(), u32::MAX);
     let word = |bend| {
-        Ump::from(Message::Midi2(
+        Ump::from(Message::Midi2ChannelVoice(
             MidiChannel::MIN.into(),
-            Voice2::PitchBend(bend),
+            Midi2ChannelVoice::PitchBend(bend),
         ))
         .words()[1]
     };
@@ -30,15 +30,17 @@ fn the_bend_centre_is_the_middle_of_the_word() {
 #[test]
 fn every_word_is_a_control_value() {
     for raw in [0, 1, 0x7FFF_FFFF, 0x8000_0000, u32::MAX] {
-        let packet = Ump::from(Message::Midi2(
+        let packet = Ump::from(Message::Midi2ChannelVoice(
             MidiChannel::MIN.into(),
-            Voice2::ControlChange {
+            Midi2ChannelVoice::ControlChange {
                 controller: ControllerNumber::VOLUME,
                 value: ControlValue::new(raw),
             },
         ));
         assert_eq!(packet.words()[1], raw);
-        let Ok(Message::Midi2(_, Voice2::ControlChange { value, .. })) = packet.decode() else {
+        let Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::ControlChange { value, .. })) =
+            packet.decode()
+        else {
             panic!("a Control Change decodes as one");
         };
         assert_eq!(u32::from(value), raw);
@@ -50,14 +52,16 @@ fn every_word_is_a_control_value() {
 /// 7.4.7): it decodes into a `BendValue`.
 #[test]
 fn a_per_note_bend_decodes_to_a_bend() {
-    let packet = Ump::from(Message::Midi2(
+    let packet = Ump::from(Message::Midi2ChannelVoice(
         MidiChannel::MIN.into(),
-        Voice2::PerNotePitchBend {
+        Midi2ChannelVoice::PerNotePitchBend {
             note: NoteNumber::new(60).unwrap(),
             value: BendValue::new(0x9000_0000),
         },
     ));
-    let Ok(Message::Midi2(_, Voice2::PerNotePitchBend { value, .. })) = packet.decode() else {
+    let Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::PerNotePitchBend { value, .. })) =
+        packet.decode()
+    else {
         panic!("a Per-Note Pitch Bend decodes as one");
     };
     assert_eq!(value, BendValue::new(0x9000_0000));

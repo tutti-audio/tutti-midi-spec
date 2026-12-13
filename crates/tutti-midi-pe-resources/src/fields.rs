@@ -8,7 +8,8 @@ use tutti_units::OutOfRange;
 use tutti_units::Unit;
 
 use tutti_ump::{
-    Address, Bank, ControllerNumber, ManufacturerBytesError, MidiChannel, MidiGroup, U7, Voice1,
+    Address, Bank, ControllerNumber, ManufacturerBytesError, Midi1ChannelVoice, MidiChannel,
+    MidiGroup, U7,
 };
 
 use tutti_midi_derive::{CheckedText, TextEnum, WireEnum};

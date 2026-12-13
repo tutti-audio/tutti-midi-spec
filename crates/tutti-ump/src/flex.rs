@@ -473,7 +473,7 @@ pub fn flex_recording_date_packets(
 /// let mut packets =
 ///     flex_text_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, PlainTextKind::Copyright, &text);
 /// assert_eq!(packets.len(), 2);
-/// let Ok(Message::Flex(_, Flex::Text { form, .. })) = packets.next().unwrap().decode() else {
+/// let Ok(Message::FlexData(_, Flex::Text { form, .. })) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(form, Form::Start);
@@ -552,7 +552,7 @@ fn flex_ump(
     kind: FlexTextKind,
     (form, bytes): (Form, [u8; BYTES_PER_PACKET]),
 ) -> Ump {
-    Ump::from(Message::Flex(
+    Ump::from(Message::FlexData(
         group,
         Flex::Text {
             address,

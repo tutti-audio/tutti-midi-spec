@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ControlValue, Rpn, Ump, Voice2};
+use crate::{ControlValue, Midi2ChannelVoice, Rpn, Ump};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
     Midi1Parser::new(MidiGroup::MIN).push_all(bytes).collect()
@@ -8,7 +8,7 @@ fn parse(bytes: &[u8]) -> Vec<Message> {
 fn on(ch: u8, note: u8, vel: u8) -> Message {
     Message::midi1(
         MidiChannel::new(ch).unwrap(),
-        Voice1::note_on(NoteNumber::new(note).unwrap(), U7::new(vel).unwrap()),
+        Midi1ChannelVoice::note_on(NoteNumber::new(note).unwrap(), U7::new(vel).unwrap()),
     )
 }
 
@@ -28,16 +28,16 @@ fn system(s: System) -> Message {
 /// encoder and the parser are both held to this one table.
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
-    let cc = |c, v| Voice1::ControlChange {
+    let cc = |c, v| Midi1ChannelVoice::ControlChange {
         controller: ControllerNumber::new(c).unwrap(),
         value: U7::new(v).unwrap(),
     };
     let note = |n| NoteNumber::new(n).unwrap();
-    let voices: [(&[u8], u8, Voice1); 7] = [
+    let voices: [(&[u8], u8, Midi1ChannelVoice); 7] = [
         (
             &[0x83, 0x3C, 0x40],
             3,
-            Voice1::NoteOff {
+            Midi1ChannelVoice::NoteOff {
                 note: note(60),
                 velocity: U7::new(0x40).unwrap(),
             },
@@ -45,7 +45,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0x92, 0x3C, 0x64],
             2,
-            Voice1::NoteOn {
+            Midi1ChannelVoice::NoteOn {
                 note: note(60),
                 velocity: U7::new(100).unwrap(),
             },
@@ -53,7 +53,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0xA4, 0x30, 0x20],
             4,
-            Voice1::PolyPressure {
+            Midi1ChannelVoice::PolyPressure {
                 note: note(0x30),
                 pressure: U7::new(0x20).unwrap(),
             },
@@ -62,24 +62,24 @@ fn the_wire_bytes_are_the_spec_tables() {
         (
             &[0xC5, 0x0A],
             5,
-            Voice1::ProgramChange(U7::new(10).unwrap()),
+            Midi1ChannelVoice::ProgramChange(U7::new(10).unwrap()),
         ),
         (
             &[0xDF, 0x40],
             15,
-            Voice1::ChannelPressure(U7::new(0x40).unwrap()),
+            Midi1ChannelVoice::ChannelPressure(U7::new(0x40).unwrap()),
         ),
         // 0x2000 is the centre; the data bytes are 0x00 (low 7) and 0x40 (high 7).
         (
             &[0xE0, 0x00, 0x40],
             0,
-            Voice1::PitchBend(U14::new(0x2000).unwrap()),
+            Midi1ChannelVoice::PitchBend(U14::new(0x2000).unwrap()),
         ),
     ];
     for (wire, channel, voice) in voices {
         let channel = MidiChannel::new(channel).unwrap();
         assert_eq!(voice.bytes(channel).as_slice(), wire, "{voice:?}");
-        let message = Message::Midi1(
+        let message = Message::Midi1ChannelVoice(
             Address {
                 group: MidiGroup::MIN,
                 channel,
@@ -113,7 +113,8 @@ fn the_wire_bytes_are_the_spec_tables() {
 
 #[test]
 fn padded_bytes_are_zero_after_the_message() {
-    let program = Voice1::ProgramChange(U7::new(9).unwrap()).bytes(MidiChannel::new(2).unwrap());
+    let program =
+        Midi1ChannelVoice::ProgramChange(U7::new(9).unwrap()).bytes(MidiChannel::new(2).unwrap());
     assert_eq!(
         (program.padded(), program.as_slice().len()),
         ([0xC2, 9, 0], 2)
@@ -238,7 +239,7 @@ fn the_group_is_the_parsers() {
     let groups: Vec<MidiGroup> = messages
         .iter()
         .map(|m| match *m {
-            Message::Midi1(a, _) => a.group,
+            Message::Midi1ChannelVoice(a, _) => a.group,
             Message::System(group, _) | Message::Sysex7(group, _) => group,
             other => panic!("{other:?}"),
         })
@@ -248,7 +249,9 @@ fn the_group_is_the_parsers() {
     assert!(groups.iter().all(|&group| group == g), "{groups:?}");
     for bytes in [&[0x90u8, 60, 100][..], &[0xF3, 4], &[0xF6], &[0xFA]] {
         let message = parse_exact(g, bytes).expect("a message");
-        let (Message::Midi1(Address { group, .. }, _) | Message::System(group, _)) = message else {
+        let (Message::Midi1ChannelVoice(Address { group, .. }, _) | Message::System(group, _)) =
+            message
+        else {
             panic!("{message:?}");
         };
         assert_eq!(group, g, "{bytes:02X?}");
@@ -403,12 +406,12 @@ fn a_status_byte_ends_a_sysex_without_an_end_packet() {
 #[test]
 fn message_reads_one_message_and_ignores_the_padding() {
     let program = |p| {
-        Message::Midi1(
+        Message::Midi1ChannelVoice(
             Address {
                 group: MidiGroup::MIN,
                 channel: MidiChannel::new(0).unwrap(),
             },
-            Voice1::ProgramChange(U7::new(p).unwrap()),
+            Midi1ChannelVoice::ProgramChange(U7::new(p).unwrap()),
         )
     };
     let read = |bytes: &[u8]| parse_exact(MidiGroup::MIN, bytes);
@@ -485,24 +488,28 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
             group: MidiGroup::MIN,
             channel,
         };
-        let mut voice = |v: Voice1| {
-            check(&mut parser, Message::Midi1(address, v), v.bytes(channel));
+        let mut voice = |v: Midi1ChannelVoice| {
+            check(
+                &mut parser,
+                Message::Midi1ChannelVoice(address, v),
+                v.bytes(channel),
+            );
             checked += 1;
         };
         for d1 in 0..128u8 {
             let note = NoteNumber::new(d1).unwrap();
-            voice(Voice1::ProgramChange(U7::new(d1).unwrap()));
-            voice(Voice1::ChannelPressure(U7::new(d1).unwrap()));
+            voice(Midi1ChannelVoice::ProgramChange(U7::new(d1).unwrap()));
+            voice(Midi1ChannelVoice::ChannelPressure(U7::new(d1).unwrap()));
             for d2 in 0..128u8 {
                 let v = U7::new(d2).unwrap();
-                voice(Voice1::NoteOff { note, velocity: v });
-                voice(Voice1::NoteOn { note, velocity: v });
-                voice(Voice1::PolyPressure { note, pressure: v });
-                voice(Voice1::ControlChange {
+                voice(Midi1ChannelVoice::NoteOff { note, velocity: v });
+                voice(Midi1ChannelVoice::NoteOn { note, velocity: v });
+                voice(Midi1ChannelVoice::PolyPressure { note, pressure: v });
+                voice(Midi1ChannelVoice::ControlChange {
                     controller: ControllerNumber::new(d1).unwrap(),
                     value: v,
                 });
-                voice(Voice1::PitchBend(
+                voice(Midi1ChannelVoice::PitchBend(
                     U14::new(u16::from(d1) << 7 | u16::from(d2)).unwrap(),
                 ));
             }
@@ -629,12 +636,12 @@ fn a_data_byte_with_bit_7_set_is_read_by_its_low_seven_bits() {
 /// A controller's four Control Changes are the longest run one message makes (D.2.3).
 #[test]
 fn a_registered_controller_is_four_control_changes_of_three_bytes() {
-    let rpn = Message::Midi2(
+    let rpn = Message::Midi2ChannelVoice(
         Address {
             group: MidiGroup::MIN,
             channel: MidiChannel::MIN,
         },
-        Voice2::Registered {
+        Midi2ChannelVoice::Registered {
             controller: Rpn::PITCH_BEND_SENSITIVITY,
             value: ControlValue::new(12 << 25),
         },

@@ -9,7 +9,9 @@ mod voice;
 pub use data128::Data128;
 pub use system::System;
 pub use utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
-pub use voice::{Bank, PerNoteManagement, RegisteredPerNoteController, Voice1, Voice2};
+pub use voice::{
+    Bank, Midi1ChannelVoice, Midi2ChannelVoice, PerNoteManagement, RegisteredPerNoteController,
+};
 
 use crate::flex::Flex;
 use crate::stream::Stream;
@@ -22,7 +24,7 @@ use crate::{Address, MidiGroup, Ump};
 /// different here. Utility and Stream messages have no group (M2-104 §2.1.2),
 /// so they carry none.
 ///
-/// Exhaustive on purpose, as [`Voice1`] and [`Voice2`] are: the wire format
+/// Exhaustive on purpose, as [`Midi1ChannelVoice`] and [`Midi2ChannelVoice`] are: the wire format
 /// closes the set of message types, and [`Unknown`] carries a packet no
 /// revision defined (or this crate cannot frame), so a later revision is not a
 /// new variant. A consumer that matches on it, and on the voice messages, is
@@ -35,15 +37,15 @@ pub enum Message {
     /// Message type `0x1`.
     System(MidiGroup, System),
     /// Message type `0x2`.
-    Midi1(Address, Voice1),
+    Midi1ChannelVoice(Address, Midi1ChannelVoice),
     /// Message type `0x3`: one System Exclusive packet.
     Sysex7(MidiGroup, Sysex7Packet),
     /// Message type `0x4`.
-    Midi2(Address, Voice2),
+    Midi2ChannelVoice(Address, Midi2ChannelVoice),
     /// Message type `0x5`: System Exclusive 8 and Mixed Data Set.
     Data128(MidiGroup, Data128),
     /// Message type `0xD`.
-    Flex(MidiGroup, Flex),
+    FlexData(MidiGroup, Flex),
     /// Message type `0xF`.
     Stream(Stream),
 }
@@ -75,15 +77,15 @@ impl Message {
     /// a bare [`MidiChannel`](crate::MidiChannel) addresses the first Group.
     ///
     /// ```
-    /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Voice1};
+    /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Midi1ChannelVoice};
     ///
-    /// let note = Message::midi1(MidiChannel::MIN, Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let note = Message::midi1(MidiChannel::MIN, Midi1ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// # let _ = note;
     /// ```
     #[inline]
     #[must_use]
-    pub fn midi1(address: impl Into<Address>, voice: Voice1) -> Self {
-        Self::Midi1(address.into(), voice)
+    pub fn midi1(address: impl Into<Address>, voice: Midi1ChannelVoice) -> Self {
+        Self::Midi1ChannelVoice(address.into(), voice)
     }
 
     /// A MIDI 2.0 channel voice message (message type `0x4`) at `address`;
@@ -91,22 +93,22 @@ impl Message {
     /// a MIDI 2.0 field through M2-115's scaling, not by a shift.
     ///
     /// ```
-    /// use tutti_ump::{Address, BendValue, MidiChannel, MidiGroup, Message, NoteNumber, NoteVelocity, Voice2};
+    /// use tutti_ump::{Address, BendValue, MidiChannel, MidiGroup, Message, NoteNumber, NoteVelocity, Midi2ChannelVoice};
     ///
     /// let channel = MidiChannel::new(3).unwrap();
     /// let note = Message::midi2(
     ///     channel,
-    ///     Voice2::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0xC000)),
+    ///     Midi2ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0xC000)),
     /// );
     /// let bend = Message::midi2(
     ///     Address { group: MidiGroup::new(2).unwrap(), channel },
-    ///     Voice2::PitchBend(BendValue::CENTER),
+    ///     Midi2ChannelVoice::PitchBend(BendValue::CENTER),
     /// );
     /// # let _ = (note, bend);
     /// ```
     #[inline]
     #[must_use]
-    pub fn midi2(address: impl Into<Address>, voice: Voice2) -> Self {
-        Self::Midi2(address.into(), voice)
+    pub fn midi2(address: impl Into<Address>, voice: Midi2ChannelVoice) -> Self {
+        Self::Midi2ChannelVoice(address.into(), voice)
     }
 }

@@ -22,8 +22,9 @@ use tutti_ump::stream::{
 };
 use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{
-    Address, Attribute, CiVersion, Field, Message, MidiChannel, MidiGroup, NoteNumber,
-    NoteVelocity, Pitch, Protocol, RegisteredPerNoteController, U4, Ump, Unknown, Utility, Voice2,
+    Address, Attribute, CiVersion, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup,
+    NoteNumber, NoteVelocity, Pitch, Protocol, RegisteredPerNoteController, U4, Ump, Unknown,
+    Utility,
 };
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
@@ -234,7 +235,7 @@ fn read(words: [u32; 4]) -> Message {
 
 fn flex_of(words: [u32; 4]) -> Flex {
     match read(words) {
-        Message::Flex(_, flex) => flex,
+        Message::FlexData(_, flex) => flex,
         other => panic!("{other:?}"),
     }
 }
@@ -291,7 +292,7 @@ fn reserved_values_are_kept() {
         ([0x4192_3C04u32, 0xABCD_1234, 0, 0], true, 4u8, 0x1234u16),
         ([0x4182_3CFF, 0x0001_FFFF, 0, 0], false, 0xFF, 0xFFFF),
     ] {
-        let Message::Midi2(address, voice) = read(words) else {
+        let Message::Midi2ChannelVoice(address, voice) = read(words) else {
             panic!("{words:08x?}")
         };
         assert_eq!(
@@ -301,16 +302,19 @@ fn reserved_values_are_kept() {
                 channel: ch(2)
             }
         );
-        let (Voice2::NoteOn {
+        let (Midi2ChannelVoice::NoteOn {
             note, attribute, ..
         }
-        | Voice2::NoteOff {
+        | Midi2ChannelVoice::NoteOff {
             note, attribute, ..
         }) = voice
         else {
             panic!("{voice:?}")
         };
-        assert_eq!((note, on), (n(60), matches!(voice, Voice2::NoteOn { .. })));
+        assert_eq!(
+            (note, on),
+            (n(60), matches!(voice, Midi2ChannelVoice::NoteOn { .. }))
+        );
         let Attribute::Other(reserved) = attribute else {
             panic!("{attribute:?}")
         };
@@ -320,9 +324,9 @@ fn reserved_values_are_kept() {
     // or not Appendix A defines it, like an RPN, an NRPN or a CC index: 12, which a Profile
     // defines, is no more than a number here.
     for controller in [0u32, 4, 9, 12, 13, 69, 80, 96, 255] {
-        let Message::Midi2(
+        let Message::Midi2ChannelVoice(
             _,
-            Voice2::RegisteredPerNote {
+            Midi2ChannelVoice::RegisteredPerNote {
                 controller: read_as,
                 ..
             },
@@ -537,7 +541,7 @@ fn a_defined_message_has_no_unknown_form() {
     for words in [[0u32; 4], [0x2090_3C40, 0, 0, 0], [0xF020_0000, 0, 0, 0]] {
         assert!(matches!(
             Ump::masked(words).decode(),
-            Ok(Message::Utility(_) | Message::Midi1(..) | Message::Stream(_))
+            Ok(Message::Utility(_) | Message::Midi1ChannelVoice(..) | Message::Stream(_))
         ));
     }
 }
@@ -627,9 +631,9 @@ fn a_constructed_message_encodes_no_reserved_value() {
         Attribute::Profile(0x1234),
         Attribute::Pitch(Pitch::from_q7_9(0x3C00)),
     ] {
-        round_trip(Message::Midi2(
+        round_trip(Message::Midi2ChannelVoice(
             address,
-            Voice2::NoteOn {
+            Midi2ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(0x8000),
                 attribute,
@@ -643,9 +647,9 @@ fn a_constructed_message_encodes_no_reserved_value() {
             continue;
         };
         named += 1;
-        round_trip(Message::Midi2(
+        round_trip(Message::Midi2ChannelVoice(
             address,
-            Voice2::RegisteredPerNote {
+            Midi2ChannelVoice::RegisteredPerNote {
                 note: NoteNumber::new(60).unwrap(),
                 controller: controller.into(),
                 value: ControlValue::new(7),
@@ -657,7 +661,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
         kind: AlterationKind::None.into(),
         degree: U4::new(0).unwrap(),
     };
-    let flex = |f| Message::Flex(g(6), f);
+    let flex = |f| Message::FlexData(g(6), f);
     let letters = [
         None,
         Some(Letter::A),

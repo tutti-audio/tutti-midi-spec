@@ -4,8 +4,8 @@
 use tutti_units::Losses;
 
 use crate::{
-    Address, Attribute, Bank, ControlValue, ControllerNumber, Message, MidiChannel, MidiGroup,
-    NoteVelocity, Nrpn, Rpn, U7, U14, Ump, Voice1, Voice2,
+    Address, Attribute, Bank, ControlValue, ControllerNumber, Message, Midi1ChannelVoice,
+    Midi2ChannelVoice, MidiChannel, MidiGroup, NoteVelocity, Nrpn, Rpn, U7, U14, Ump,
 };
 
 /// Which parameter number a channel's Data Entry belongs to.
@@ -80,7 +80,11 @@ impl Channel {
     /// A Control Change on this channel: absorbed into a run or a bank, or
     /// translated. The Control Change that sends a run sends it and is itself
     /// absorbed.
-    fn control_change(&mut self, controller: ControllerNumber, value: U7) -> Option<Voice2> {
+    fn control_change(
+        &mut self,
+        controller: ControllerNumber,
+        value: U7,
+    ) -> Option<Midi2ChannelVoice> {
         match controller {
             ControllerNumber::RPN_MSB
             | ControllerNumber::RPN_LSB
@@ -132,7 +136,10 @@ impl Channel {
                 self.bank = Some(Bank { msb, lsb: value });
                 None
             }
-            _ => Some(Voice2::from(Voice1::ControlChange { controller, value })),
+            _ => Some(Midi2ChannelVoice::from(Midi1ChannelVoice::ControlChange {
+                controller,
+                value,
+            })),
         }
     }
 
@@ -140,7 +147,7 @@ impl Channel {
     /// the run before it, with LSB 0), and this one waits for its LSB, or is
     /// sent at once with a CC 38 that came first. With nothing selected, or
     /// after the Null Function, it is not translated (D.3.3).
-    fn data_msb(&mut self, msb: U7) -> Option<Voice2> {
+    fn data_msb(&mut self, msb: U7) -> Option<Midi2ChannelVoice> {
         if self.selected == Selected::None {
             return None;
         }
@@ -161,7 +168,7 @@ impl Channel {
     }
 
     /// A Data Entry LSB: it sends the run with the held CC 6, or waits for one.
-    fn data_lsb(&mut self, lsb: U7) -> Option<Voice2> {
+    fn data_lsb(&mut self, lsb: U7) -> Option<Midi2ChannelVoice> {
         if self.selected == Selected::None {
             return None;
         }
@@ -179,7 +186,7 @@ impl Channel {
 
     /// Sends what a run that is ending has not sent: a CC 6 with no CC 38 after
     /// it (LSB 0), or a CC 38 that never had a CC 6 (MSB 0).
-    fn flush(&mut self) -> Option<Voice2> {
+    fn flush(&mut self) -> Option<Midi2ChannelVoice> {
         match self.entry {
             Entry::Waiting(msb) => {
                 self.entry = Entry::Sent(msb);
@@ -206,15 +213,15 @@ impl Channel {
     }
 
     /// The selected parameter at 14-bit data of `msb` and `lsb`.
-    fn controller(&self, msb: U7, lsb: U7) -> Option<Voice2> {
+    fn controller(&self, msb: U7, lsb: U7) -> Option<Midi2ChannelVoice> {
         let data = U14::from_halves(msb, lsb);
         match self.selected {
             Selected::None => None,
-            Selected::Registered => Some(Voice2::Registered {
+            Selected::Registered => Some(Midi2ChannelVoice::Registered {
                 controller: self.rpn,
                 value: ControlValue::from_registered(self.rpn.index(), data),
             }),
-            Selected::Assignable => Some(Voice2::Assignable {
+            Selected::Assignable => Some(Midi2ChannelVoice::Assignable {
                 controller: self.nrpn,
                 value: ControlValue::from(data),
             }),
@@ -226,7 +233,7 @@ impl Channel {
 ///
 /// State is kept per Group and Channel, and the Group is kept. A MIDI 1.0 channel
 /// voice message becomes the MIDI 2.0 channel voice message it means, by
-/// `Voice2::from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
+/// `Midi2ChannelVoice::from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
 /// messages around it:
 ///
 /// - Registered and Assignable Controllers: a select (CC 101 and 100, or 99 and 98)
@@ -252,11 +259,11 @@ impl Channel {
 ///
 /// ```
 /// use tutti_ump::midi1::Midi2Translator;
-/// use tutti_ump::{Address, ControllerNumber, Message, MidiChannel, MidiGroup, U7, Ump, Voice1, Voice2};
+/// use tutti_ump::{Address, ControllerNumber, Message, MidiChannel, MidiGroup, U7, Ump, Midi1ChannelVoice, Midi2ChannelVoice};
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let cc = |controller: u8, value: u8| {
-///     Ump::from(Message::Midi1(address, Voice1::ControlChange {
+///     Ump::from(Message::Midi1ChannelVoice(address, Midi1ChannelVoice::ControlChange {
 ///         controller: ControllerNumber::new(controller).unwrap(),
 ///         value: U7::new(value).unwrap(),
 ///     }))
@@ -268,7 +275,7 @@ impl Channel {
 ///     out.extend(translator.push(ump));
 /// }
 /// assert_eq!(out.len(), 1);
-/// let Ok(Message::Midi2(_, Voice2::Registered { value, .. })) = out[0].decode() else {
+/// let Ok(Message::Midi2ChannelVoice(_, Midi2ChannelVoice::Registered { value, .. })) = out[0].decode() else {
 ///     unreachable!()
 /// };
 /// // Zero-extended: the semitones are the top 7 bits.
@@ -332,7 +339,9 @@ impl Midi2Translator {
         for (group, row) in MidiGroup::all().zip(&mut self.channels) {
             for (channel, state) in MidiChannel::all().zip(row) {
                 if let Some(voice) = state.flush() {
-                    out.extend([Message::Midi2(Address { group, channel }, voice).into()]);
+                    out.extend([
+                        Message::Midi2ChannelVoice(Address { group, channel }, voice).into(),
+                    ]);
                 }
             }
         }
@@ -345,41 +354,44 @@ impl Midi2Translator {
     #[must_use = "the translation is the returned packet"]
     pub fn push(&mut self, ump: Ump) -> Option<Ump> {
         let (address, voice) = match ump.decode() {
-            Ok(Message::Midi1(address, voice)) => (address, voice),
+            Ok(Message::Midi1ChannelVoice(address, voice)) => (address, voice),
             // The MIDI 2.0 Protocol has messages of its own for what these
             // controllers carry, and a receiver ignores them as Control Change.
-            Ok(Message::Midi2(_, Voice2::ControlChange { controller, .. }))
-                if controller.is_ignored_in_midi2() =>
-            {
+            Ok(Message::Midi2ChannelVoice(
+                _,
+                Midi2ChannelVoice::ControlChange { controller, .. },
+            )) if controller.is_ignored_in_midi2() => {
                 return None;
             }
             _ => return Some(ump),
         };
         let channel = &mut self.channels[address.group.index()][address.channel.index()];
         let voice = match voice {
-            Voice1::ControlChange {
+            Midi1ChannelVoice::ControlChange {
                 controller: ControllerNumber::RESET_ALL,
                 value,
             } => {
                 self.dropped += channel.reset_all();
-                Some(Voice2::from(Voice1::ControlChange {
+                Some(Midi2ChannelVoice::from(Midi1ChannelVoice::ControlChange {
                     controller: ControllerNumber::RESET_ALL,
                     value,
                 }))
             }
-            Voice1::ControlChange { controller, value } => {
+            Midi1ChannelVoice::ControlChange { controller, value } => {
                 channel.control_change(controller, value)
             }
-            Voice1::ProgramChange(program) => Some(Voice2::ProgramChange {
+            Midi1ChannelVoice::ProgramChange(program) => Some(Midi2ChannelVoice::ProgramChange {
                 program,
                 bank: channel.bank,
             }),
-            Voice1::NoteOn { note, velocity } if velocity.get() != 0 => Some(Voice2::NoteOn {
-                note,
-                velocity: channel.velocity(velocity),
-                attribute: Attribute::None,
-            }),
-            Voice1::NoteOff { note, velocity } => Some(Voice2::NoteOff {
+            Midi1ChannelVoice::NoteOn { note, velocity } if velocity.get() != 0 => {
+                Some(Midi2ChannelVoice::NoteOn {
+                    note,
+                    velocity: channel.velocity(velocity),
+                    attribute: Attribute::None,
+                })
+            }
+            Midi1ChannelVoice::NoteOff { note, velocity } => Some(Midi2ChannelVoice::NoteOff {
                 note,
                 velocity: channel.velocity(velocity),
                 attribute: Attribute::None,
@@ -387,12 +399,12 @@ impl Midi2Translator {
             other => {
                 // A Note On at velocity 0 is a Note Off, and the prefix has no
                 // effect on it (CA-031), but the Note On/Off it was for is parsed.
-                if matches!(other, Voice1::NoteOn { .. }) {
+                if matches!(other, Midi1ChannelVoice::NoteOn { .. }) {
                     channel.velocity_low = None;
                 }
-                Some(Voice2::from(other))
+                Some(Midi2ChannelVoice::from(other))
             }
         };
-        voice.map(|voice| Message::Midi2(address, voice).into())
+        voice.map(|voice| Message::Midi2ChannelVoice(address, voice).into())
     }
 }

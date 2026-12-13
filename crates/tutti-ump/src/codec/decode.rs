@@ -29,9 +29,9 @@ use crate::stream::{
 use crate::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use crate::{
     Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, Data128, DeltaClockstamp,
-    Field, Form, JrTicks, ManufacturerId, Message, MidiChannel, MidiGroup, NoteNumber,
-    NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement, Pitch, Reserved, Rpn, System,
-    TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility, Voice1, Voice2,
+    Field, Form, JrTicks, ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice,
+    MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement,
+    Pitch, Reserved, Rpn, System, TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility,
 };
 use core::num::NonZeroU16;
 
@@ -59,11 +59,11 @@ impl Ump {
         let message = match w[0] >> 28 {
             0x0 => utility(w[0]).map(Message::Utility),
             0x1 => system(w[0]).map(|s| Message::System(group(w[0]), s)),
-            0x2 => voice1(w[0]).map(|v| Message::Midi1(address(w[0]), v)),
+            0x2 => voice1(w[0]).map(|v| Message::Midi1ChannelVoice(address(w[0]), v)),
             0x3 => sysex7(w).map(|p| Message::Sysex7(group(w[0]), p)),
-            0x4 => voice2(w).map(|v| Message::Midi2(address(w[0]), v)),
+            0x4 => voice2(w).map(|v| Message::Midi2ChannelVoice(address(w[0]), v)),
             0x5 => data128(w).map(|d| Message::Data128(group(w[0]), d)),
-            0xD => flex(w).map(|f| Message::Flex(group(w[0]), f)),
+            0xD => flex(w).map(|f| Message::FlexData(group(w[0]), f)),
             0xF => stream(w).map(Message::Stream),
             _ => None,
         };
@@ -166,29 +166,29 @@ fn system(w0: u32) -> Option<System> {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(w0: u32) -> Option<Voice1> {
+fn voice1(w0: u32) -> Option<Midi1ChannelVoice> {
     let d1 = u7(w0, 1);
     let d2 = u7(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x8 => Some(Voice1::NoteOff {
+        0x8 => Some(Midi1ChannelVoice::NoteOff {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0x9 => Some(Voice1::NoteOn {
+        0x9 => Some(Midi1ChannelVoice::NoteOn {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0xA => Some(Voice1::PolyPressure {
+        0xA => Some(Midi1ChannelVoice::PolyPressure {
             note: note(w0, 1),
             pressure: d2,
         }),
-        0xB => Some(Voice1::ControlChange {
+        0xB => Some(Midi1ChannelVoice::ControlChange {
             controller: ControllerNumber::masked(d1.get()),
             value: d2,
         }),
-        0xC => Some(Voice1::ProgramChange(d1)),
-        0xD => Some(Voice1::ChannelPressure(d1)),
-        0xE => Some(Voice1::PitchBend(U14::from_halves(d2, d1))),
+        0xC => Some(Midi1ChannelVoice::ProgramChange(d1)),
+        0xD => Some(Midi1ChannelVoice::ChannelPressure(d1)),
+        0xE => Some(Midi1ChannelVoice::PitchBend(U14::from_halves(d2, d1))),
         _ => None,
     }
 }
@@ -270,70 +270,70 @@ fn attribute(kind: u8, data: u16) -> Attribute {
     }
 }
 
-fn voice2(w: [u32; 4]) -> Option<Voice2> {
+fn voice2(w: [u32; 4]) -> Option<Midi2ChannelVoice> {
     let (w0, data) = (w[0], w[1]);
     let index = byte(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x0 => Some(Voice2::RegisteredPerNote {
+        0x0 => Some(Midi2ChannelVoice::RegisteredPerNote {
             note: note(w0, 1),
             controller: Field::from_raw(index),
             value: ControlValue::new(data),
         }),
-        0x1 => Some(Voice2::AssignablePerNote {
+        0x1 => Some(Midi2ChannelVoice::AssignablePerNote {
             note: note(w0, 1),
             controller: index,
             value: ControlValue::new(data),
         }),
-        0x2 => Some(Voice2::Registered {
+        0x2 => Some(Midi2ChannelVoice::Registered {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x3 => Some(Voice2::Assignable {
+        0x3 => Some(Midi2ChannelVoice::Assignable {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             value: ControlValue::new(data),
         }),
-        0x4 => Some(Voice2::RelativeRegistered {
+        0x4 => Some(Midi2ChannelVoice::RelativeRegistered {
             controller: Rpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
-        0x5 => Some(Voice2::RelativeAssignable {
+        0x5 => Some(Midi2ChannelVoice::RelativeAssignable {
             controller: Nrpn::new(u7(w0, 1), u7(w0, 0)),
             delta: data as i32,
         }),
-        0x6 => Some(Voice2::PerNotePitchBend {
+        0x6 => Some(Midi2ChannelVoice::PerNotePitchBend {
             note: note(w0, 1),
             value: BendValue::new(data),
         }),
-        0x8 => Some(Voice2::NoteOff {
+        0x8 => Some(Midi2ChannelVoice::NoteOff {
             note: note(w0, 1),
             velocity: NoteVelocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
-        0x9 => Some(Voice2::NoteOn {
+        0x9 => Some(Midi2ChannelVoice::NoteOn {
             note: note(w0, 1),
             velocity: NoteVelocity::new((data >> 16) as u16),
             attribute: attribute(index, data as u16),
         }),
-        0xA => Some(Voice2::PolyPressure {
+        0xA => Some(Midi2ChannelVoice::PolyPressure {
             note: note(w0, 1),
             value: ControlValue::new(data),
         }),
-        0xB => Some(Voice2::ControlChange {
+        0xB => Some(Midi2ChannelVoice::ControlChange {
             controller: ControllerNumber::masked(byte(w0, 1)),
             value: ControlValue::new(data),
         }),
-        0xC => Some(Voice2::ProgramChange {
+        0xC => Some(Midi2ChannelVoice::ProgramChange {
             program: u7(data, 3),
             bank: flag(w0, 0).then(|| Bank {
                 msb: u7(data, 1),
                 lsb: u7(data, 0),
             }),
         }),
-        0xD => Some(Voice2::ChannelPressure(ControlValue::new(data))),
-        0xE => Some(Voice2::PitchBend(BendValue::new(data))),
+        0xD => Some(Midi2ChannelVoice::ChannelPressure(ControlValue::new(data))),
+        0xE => Some(Midi2ChannelVoice::PitchBend(BendValue::new(data))),
         // D=0 and S=0 has no defined function: it is not a message.
         0xF => PerNoteManagement::from_flags(flag(w0, 1), flag(w0, 0)).map(|management| {
-            Voice2::PerNoteManagement {
+            Midi2ChannelVoice::PerNoteManagement {
                 note: note(w0, 1),
                 management,
             }

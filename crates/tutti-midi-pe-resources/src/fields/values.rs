@@ -151,17 +151,17 @@ impl PeBankProgram {
     /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry
     /// whose `links` declared the Program Collection.
     #[must_use]
-    pub const fn recall(self) -> [Voice1; 3] {
+    pub const fn recall(self) -> [Midi1ChannelVoice; 3] {
         [
-            Voice1::ControlChange {
+            Midi1ChannelVoice::ControlChange {
                 controller: ControllerNumber::BANK_SELECT,
                 value: self.bank.msb,
             },
-            Voice1::ControlChange {
+            Midi1ChannelVoice::ControlChange {
                 controller: ControllerNumber::BANK_SELECT_LSB,
                 value: self.bank.lsb,
             },
-            Voice1::ProgramChange(self.program),
+            Midi1ChannelVoice::ProgramChange(self.program),
         ]
     }
 

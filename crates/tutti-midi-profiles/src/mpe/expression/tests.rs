@@ -1,7 +1,7 @@
 use super::*;
 
-fn rc(expression: MpeExpression, data: u32) -> Voice2 {
-    Voice2::Registered {
+fn rc(expression: MpeExpression, data: u32) -> Midi2ChannelVoice {
+    Midi2ChannelVoice::Registered {
         controller: expression.bipolar_rpn(),
         value: ControlValue::new(data),
     }
@@ -89,7 +89,7 @@ fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
             control.control_change(read)
         );
     }
-    let other = Voice2::Registered {
+    let other = Midi2ChannelVoice::Registered {
         controller: Rpn::PITCH_BEND_SENSITIVITY,
         value,
     };

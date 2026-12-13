@@ -7,16 +7,16 @@ use tutti_midi_profiles::{
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
 use tutti_ump::{
-    Address, ControlValue, Field, Message, MidiChannel, MidiGroup, NoteNumber,
-    RegisteredPerNoteController, Rpn, U7, Ump, Voice2,
+    Address, ControlValue, Field, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
+    RegisteredPerNoteController, Rpn, U7, Ump,
 };
 
-fn words(voice: Voice2) -> [u32; 4] {
+fn words(voice: Midi2ChannelVoice) -> [u32; 4] {
     let address = Address {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
-    <[u32; 4]>::from(Ump::from(Message::Midi2(address, voice)))
+    <[u32; 4]>::from(Ump::from(Message::Midi2ChannelVoice(address, voice)))
 }
 
 /// M2-123 Table 19, one row per subrange: the first and last value and the
@@ -94,7 +94,8 @@ fn the_mute_controls_are_registered_controllers_20_22_and_20_23() {
     assert_eq!(ORCHESTRAL_MUTE_TYPE.index().get(), 0x22);
     assert_eq!(ORCHESTRAL_MUTE_AMOUNT.bank().get(), 0x20);
     assert_eq!(ORCHESTRAL_MUTE_AMOUNT.index().get(), 0x23);
-    let Ok(Message::Midi2(_, voice)) = Ump::masked([0x4020_2022, 0x1800_0000, 0, 0]).decode()
+    let Ok(Message::Midi2ChannelVoice(_, voice)) =
+        Ump::masked([0x4020_2022, 0x1800_0000, 0, 0]).decode()
     else {
         panic!("not a Midi2 message")
     };
@@ -105,7 +106,7 @@ fn the_mute_controls_are_registered_controllers_20_22_and_20_23() {
 fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
     // M2-123 Table 19: 0x80000000 to 0xCFFFFFFF are reserved.
     for value in [0x8000_0000, 0xCFFF_FFFF] {
-        let voice = Voice2::Registered {
+        let voice = Midi2ChannelVoice::Registered {
             controller: ORCHESTRAL_MUTE_TYPE,
             value: ControlValue::new(value),
         };
@@ -114,7 +115,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
         };
         assert_eq!(reserved.value().get(), value);
     }
-    let amount = Voice2::Registered {
+    let amount = Midi2ChannelVoice::Registered {
         controller: ORCHESTRAL_MUTE_AMOUNT,
         value: ControlValue::new(0x1234_5678),
     };
@@ -129,7 +130,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
 #[test]
 fn another_registered_controller_is_not_a_mute_message() {
     for (bank, index) in [(0, 7), (0x20, 0x21), (0x20, 0x24), (0x21, 0x22)] {
-        let voice = Voice2::Registered {
+        let voice = Midi2ChannelVoice::Registered {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(0),
         };
@@ -140,7 +141,7 @@ fn another_registered_controller_is_not_a_mute_message() {
         );
     }
     assert_eq!(
-        MuteMessage::try_from(&Voice2::note_on(
+        MuteMessage::try_from(&Midi2ChannelVoice::note_on(
             NoteNumber::new(60).unwrap(),
             tutti_ump::NoteVelocity::new(0)
         )),
@@ -195,7 +196,8 @@ fn playing_position_is_registered_per_note_controller_0c() {
         words(PlayingPosition::NORMAL.to_voice(NoteNumber::new(60).unwrap())),
         [0x4000_3C0C, 0x8000_0000, 0, 0]
     );
-    let Ok(Message::Midi2(_, voice)) = Ump::masked([0x4000_3C0C, 0x0000_0000, 0, 0]).decode()
+    let Ok(Message::Midi2ChannelVoice(_, voice)) =
+        Ump::masked([0x4000_3C0C, 0x0000_0000, 0, 0]).decode()
     else {
         panic!("not a Midi2 message")
     };
@@ -205,13 +207,13 @@ fn playing_position_is_registered_per_note_controller_0c() {
     );
     assert!(matches!(
         voice,
-        Voice2::RegisteredPerNote {
+        Midi2ChannelVoice::RegisteredPerNote {
             controller: Field::Reserved(controller),
             ..
         } if controller.get() == 0x0C
     ));
     assert_eq!(
-        PlayingPosition::from_voice(&Voice2::RegisteredPerNote {
+        PlayingPosition::from_voice(&Midi2ChannelVoice::RegisteredPerNote {
             note: NoteNumber::new(60).unwrap(),
             controller: Field::Value(RegisteredPerNoteController::Pan),
             value: ControlValue::new(0),

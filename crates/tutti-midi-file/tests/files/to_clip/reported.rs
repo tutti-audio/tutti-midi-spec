@@ -113,7 +113,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         .filter(|(_, e)| {
             matches!(
                 message(e),
-                Some(Message::Flex(_, Flex::SetTimeSignature(_)))
+                Some(Message::FlexData(_, Flex::SetTimeSignature(_)))
             )
         })
         .map(|(t, _)| t.get())

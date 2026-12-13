@@ -16,7 +16,7 @@
 //! Data message. [`SoundSet`] is the two together and applies the fallback of
 //! §6.1 to a requested sound.
 
-use tutti_ump::{MidiChannel, U4, U7, Voice2};
+use tutti_ump::{Midi2ChannelVoice, MidiChannel, U4, U7};
 use tutti_units::Unit;
 
 mod note;
@@ -73,7 +73,7 @@ impl NoteArticulation {
     pub fn read(
         table: &ProfileTable,
         channel: MidiChannel,
-        note_on: &Voice2,
+        note_on: &Midi2ChannelVoice,
     ) -> Option<Result<Self, ArticulationError>> {
         Self::enabled_on(table, channel).then(|| Self::try_from(note_on))
     }

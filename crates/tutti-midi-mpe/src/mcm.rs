@@ -1,7 +1,8 @@
 //! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
 
 use tutti_ump::{
-    Address, Message, MidiChannel, MidiGroup, RegisteredData, Rpn, U7, Ump, Unknown, Voice2,
+    Address, Message, Midi2ChannelVoice, MidiChannel, MidiGroup, RegisteredData, Rpn, U7, Ump,
+    Unknown,
 };
 
 use crate::{MemberCount, MpeZone};
@@ -61,8 +62,10 @@ impl TryFrom<&Ump> for Mcm {
     ///
     /// [`McmError`] names why `ump` is no MCM.
     fn try_from(ump: &Ump) -> Result<Self, McmError> {
-        let Message::Midi2(address, Voice2::Registered { controller, value }) =
-            ump.decode().map_err(McmError::Undefined)?
+        let Message::Midi2ChannelVoice(
+            address,
+            Midi2ChannelVoice::Registered { controller, value },
+        ) = ump.decode().map_err(McmError::Undefined)?
         else {
             return Err(McmError::NotRegisteredController);
         };
@@ -103,12 +106,12 @@ impl Mcm {
             Self::Configure { members, .. } => U7::from(members),
             Self::Disable { .. } => U7::MIN,
         };
-        Message::Midi2(
+        Message::Midi2ChannelVoice(
             Address {
                 group,
                 channel: self.zone().manager_channel(),
             },
-            Voice2::Registered {
+            Midi2ChannelVoice::Registered {
                 controller: Rpn::MPE_CONFIGURATION,
                 value: RegisteredData::new(members, U7::MIN).into(),
             },
