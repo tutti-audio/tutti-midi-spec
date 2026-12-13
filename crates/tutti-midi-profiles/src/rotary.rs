@@ -92,6 +92,17 @@ pub enum RotaryControl {
     Overdrive,
 }
 
+impl RotarySpeaker {
+    /// What a Reset All Controllers message sets (M2-122 §4.2.3.1, numbered 3.2.3.1 in the
+    /// body of the specification): every control the Device supports, to its
+    /// [`default_value`](RotaryControl::default_value). A Device resets the ones it supports.
+    pub fn reset_all_controllers() -> impl Iterator<Item = (RotaryControl, ControlValue)> {
+        RotaryControl::ALL
+            .into_iter()
+            .map(|control| (control, control.default_value()))
+    }
+}
+
 /// The bank of every Registered Controller of the Profile.
 const BANK: U7 = U7::new(0x60).unwrap();
 

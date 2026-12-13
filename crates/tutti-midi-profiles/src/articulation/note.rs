@@ -197,6 +197,24 @@ impl Articulation {
         }
     }
 
+    /// How the Note On declares the note ends, for the articulations whose end the Note On
+    /// decides rather than the Note Off (M2-123 §7.2), or `None` when the Note Off decides: a
+    /// Staccato or Short ends by itself, Legato and Molto Legato join the note to the next, and
+    /// Pitch Fall End and Pitch Rise End end the note in a fall or a rise. A receiver may use it
+    /// to end the note, and a receiver that takes its ending from the Note Off need not.
+    #[must_use]
+    pub const fn declared_ending(self) -> Option<DeclaredEnding> {
+        match self {
+            Self::Short(_) => Some(DeclaredEnding::EndsByItself),
+            Self::Core(CoreSound::Legato | CoreSound::MoltoLegato) => {
+                Some(DeclaredEnding::JoinsNextNote)
+            }
+            Self::Gesture(GestureSound::PitchFallEnd) => Some(DeclaredEnding::PitchFall),
+            Self::Gesture(GestureSound::PitchRiseEnd) => Some(DeclaredEnding::PitchRise),
+            _ => None,
+        }
+    }
+
     /// The 4-bit Subclass value.
     #[must_use]
     pub const fn subclass(self) -> U4 {
@@ -459,6 +477,20 @@ impl NoteArticulation {
             attribute: self.to_attribute(),
         }
     }
+}
+
+/// How a Note On's articulation declares the note ends (M2-123 §7.2), which a receiver may use
+/// in place of a Note Off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeclaredEnding {
+    /// The sound stops by itself, possibly before the Note Off arrives.
+    EndsByItself,
+    /// The end of the note is a transition to the following note, as in Legato.
+    JoinsNextNote,
+    /// The note ends in a pitch fall (Pitch Fall End, §5.2.6).
+    PitchFall,
+    /// The note ends in a pitch rise (Pitch Rise End, §5.2.6).
+    PitchRise,
 }
 
 /// How a note ends, the Subclass of a Note Off (M2-123 §7.1, Table 17). The

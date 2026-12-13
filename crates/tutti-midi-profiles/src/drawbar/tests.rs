@@ -293,3 +293,78 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     want.extend([0x7E, 0x20, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0b1_0101]);
     assert_eq!(reply.encode(), want);
 }
+
+/// M2-121 §5.1.1: the key range is at least 36 to 96, and velocity is ignored by default.
+/// Spec: m2-121/5.1.1#1, m2-121/5.1.1#3, m2-121/5.1.1#4
+#[test]
+fn the_organ_sounds_36_to_96_and_ignores_velocity_by_default() {
+    assert_eq!(
+        (ORGAN_LOWEST_NOTE.get(), ORGAN_HIGHEST_NOTE.get()),
+        (36, 96)
+    );
+    assert!(!OrganLevel::responds_to_velocity(None));
+    assert!(OrganLevel::responds_to_velocity(Some(true)));
+    assert!(!OrganLevel::responds_to_velocity(Some(false)));
+}
+
+/// M2-121 §5.1.3.1 and §5.1.3.2: Volume and Expression each follow the curve of Tables 8 and 9
+/// and the resulting volume depends on both.
+/// Spec: m2-121/5.1.3#1
+#[test]
+fn volume_and_expression_gains_add_in_db() {
+    let full = ControlValue::MAX;
+    let half = ControlValue::CENTER;
+    let db = |volume, expression| OrganLevel::channel_gain(volume, expression).get();
+    assert_eq!(db(full, full), 0.0);
+    assert_eq!(db(half, full), volume_gain(half).get());
+    assert_eq!(db(full, half), volume_gain(half).get());
+    assert!((db(half, half) - 2.0 * volume_gain(half).get()).abs() < 1e-12);
+    assert_eq!(db(ControlValue::MIN, full), f64::NEG_INFINITY);
+    assert_eq!(db(full, ControlValue::MIN), f64::NEG_INFINITY);
+}
+
+/// M2-121 §5.1.4: Mode 3 (Omni Off, Poly), and each Mode message of §5.1.4.1 to §5.1.4.7.
+/// Spec: m2-121/5.1.4#1, m2-121/5.1.4.1#1, m2-121/5.1.4.2#1, m2-121/5.1.4.3#1,
+/// m2-121/5.1.4.4#1, m2-121/5.1.4.4#2, m2-121/5.1.4.5#1, m2-121/5.1.4.5#2,
+/// m2-121/5.1.4.6#1, m2-121/5.1.4.6#2, m2-121/5.1.4.7#1
+#[test]
+fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
+    use crate::{ChannelMode, ModeEffect, ModeMessage, ModeResponse};
+    assert_eq!(OrganLevel::MODE, ChannelMode::OmniOffPoly);
+    assert_eq!(OrganLevel::MODE.number(), 3);
+    let expected = [
+        (ModeMessage::AllSoundOff, ModeEffect::MuteNotes),
+        (
+            ModeMessage::ResetAllControllers,
+            ModeEffect::ResetControllers,
+        ),
+        (ModeMessage::AllNotesOff, ModeEffect::TurnOffNotes),
+        (ModeMessage::OmniModeOff, ModeEffect::TurnOffNotes),
+        (ModeMessage::OmniModeOn, ModeEffect::TurnOffNotes),
+        (ModeMessage::MonoModeOn, ModeEffect::TurnOffNotes),
+        (
+            ModeMessage::PolyModeOn,
+            ModeEffect::TurnOffNotesAndSetMode(ChannelMode::OmniOffPoly),
+        ),
+    ];
+    assert_eq!(expected.map(|e| e.0), ModeMessage::ALL);
+    for (message, effect) in expected {
+        assert_eq!(
+            OrganLevel::mode_response(message),
+            ModeResponse::Defined(effect),
+            "{message:?}"
+        );
+    }
+}
+
+/// M2-121 §6.1.1.1: Hold 1 is CC#64, `0x00000000` to `0x7FFFFFFF` off and `0x80000000` to
+/// `0xFFFFFFFF` on, off by default.
+/// Spec: m2-121/6.1.1#1
+#[test]
+fn hold_1_is_cc_64_and_on_from_the_centre() {
+    assert_eq!(OrganLevel::HOLD_1.get(), 64);
+    assert!(!OrganLevel::holds(OrganLevel::HOLD_1_DEFAULT));
+    assert!(!OrganLevel::holds(ControlValue::new(0x7FFF_FFFF)));
+    assert!(OrganLevel::holds(ControlValue::new(0x8000_0000)));
+    assert!(OrganLevel::holds(ControlValue::MAX));
+}

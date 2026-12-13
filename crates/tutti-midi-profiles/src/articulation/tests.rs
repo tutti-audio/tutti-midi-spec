@@ -1,5 +1,6 @@
 use crate::{
-    Articulation, Classification, CoreSound, CustomClassification, NoteArticulation, ShortSound,
+    Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
+    NoteArticulation, ShortSound,
 };
 use tutti_ump::{MidiChannel, NoteNumber, NoteVelocity, U4, U14, Voice2};
 
@@ -310,6 +311,7 @@ const PIZZICATO: Articulation = Articulation::Short(ShortSound::Pizzicato);
 const STACCATISSIMO: Articulation = Articulation::Short(ShortSound::Staccatissimo);
 const NORMAL_STACCATO: Articulation = Articulation::Short(ShortSound::NormalStaccatoOffString);
 
+/// Spec: m2-123/4.2#1
 #[test]
 fn a_sound_the_receiver_has_is_played_as_requested() {
     // M2-123 §6.1: the fallback applies only when there is no such sound.
@@ -317,7 +319,7 @@ fn a_sound_the_receiver_has_is_played_as_requested() {
     assert_eq!(have.resolve(sound(PIZZICATO, 3)), Some(sound(PIZZICATO, 3)));
 }
 
-/// Spec: m2-123/6.1#2
+/// Spec: m2-123/6.1#2, m2-123/4.2#2
 #[test]
 fn a_missing_variation_falls_back_to_a_variation_of_the_same_subclass() {
     // M2-123 §6.1, first rule: 4 Variations of Pizzicato have indices 0 to 3.
@@ -376,5 +378,39 @@ fn a_receiver_without_the_normal_sustain_has_nothing_to_fall_back_to() {
     assert_eq!(
         have.resolve(sound(Articulation::Core(CoreSound::Legato), 0)),
         Some(sound(Articulation::Core(CoreSound::Legato), 0))
+    );
+}
+
+/// M2-123 §7.2: a Note On's articulation can declare how the note ends: a Staccato or Short ends
+/// by itself, Legato joins the next note, and Pitch Fall End and Pitch Rise End end in a fall or a
+/// rise. The others leave the ending to the Note Off.
+/// Spec: m2-123/7.2#1, m2-123/7.2#2
+#[test]
+fn a_note_on_declares_how_the_note_ends_for_shorts_legato_and_pitch_end_gestures() {
+    let ending = |a: Articulation| a.declared_ending();
+    assert_eq!(
+        ending(Articulation::Short(ShortSound::Staccatissimo)),
+        Some(DeclaredEnding::EndsByItself)
+    );
+    assert_eq!(
+        ending(Articulation::Core(CoreSound::Legato)),
+        Some(DeclaredEnding::JoinsNextNote)
+    );
+    assert_eq!(
+        ending(Articulation::Core(CoreSound::MoltoLegato)),
+        Some(DeclaredEnding::JoinsNextNote)
+    );
+    assert_eq!(
+        ending(Articulation::Gesture(GestureSound::PitchFallEnd)),
+        Some(DeclaredEnding::PitchFall)
+    );
+    assert_eq!(
+        ending(Articulation::Gesture(GestureSound::PitchRiseEnd)),
+        Some(DeclaredEnding::PitchRise)
+    );
+    assert_eq!(ending(Articulation::NORMAL), None);
+    assert_eq!(
+        ending(Articulation::Gesture(GestureSound::PitchFallStart)),
+        None
     );
 }

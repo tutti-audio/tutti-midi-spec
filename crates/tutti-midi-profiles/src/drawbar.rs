@@ -11,15 +11,16 @@
 //! channel.
 
 use core::ops::RangeInclusive;
-use tutti_units::Unit;
+use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{ControlValue, Rpn, U7};
+use tutti_ump::{ControlValue, ControllerNumber, Rpn, U7};
 
 use super::SwitchMeaning;
 use crate::data::Bitmap;
+use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
 use crate::profile::standard;
-use crate::{DataError, ProfileLevel};
+use crate::{ChannelMode, DataError, ProfileLevel, TwoState, volume_gain};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
@@ -47,6 +48,62 @@ impl ProfileLevel for OrganLevel {
             Self::Extended => 0x02,
         };
         standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
+    }
+}
+
+impl OrganLevel {
+    /// The mode every Channel of the Profile runs in: Mode 3, Omni Off, Poly (M2-121 §5.1.4).
+    pub const MODE: ChannelMode = ChannelMode::OmniOffPoly;
+
+    /// Whether the organ responds to the velocity of a Note On and a Note Off, given the user's
+    /// setting if there is one: it does not by default, and a user setting overrides that
+    /// (M2-121 §5.1.1).
+    #[must_use]
+    pub const fn responds_to_velocity(user_setting: Option<bool>) -> bool {
+        match user_setting {
+            Some(setting) => setting,
+            None => false,
+        }
+    }
+
+    /// Hold 1 (Damper/Sustain), CC#64: an optional Control Change whose
+    /// value is a [`TwoState`] (M2-121 §6.1.1.1).
+    pub const HOLD_1: ControllerNumber = ControllerNumber::SUSTAIN;
+
+    /// The value Hold 1 has by default: `0x00000000`, off (M2-121 §6.1.1.1).
+    pub const HOLD_1_DEFAULT: ControlValue = ControlValue::MIN;
+
+    /// Whether a Hold 1 value holds the notes: `0x80000000` to `0xFFFFFFFF` is on, and
+    /// `0x00000000` to `0x7FFFFFFF` off (M2-121 §6.1.1.1).
+    #[must_use]
+    pub fn holds(value: ControlValue) -> bool {
+        TwoState::from(value) == TwoState::High
+    }
+
+    /// The gain Volume (CC#7) and Expression (CC#11) give together: each sets its own gain along
+    /// the curve of [`volume_gain`] and the resulting volume depends on both, so the gains add in
+    /// dB (M2-121 §5.1.3.1 and §5.1.3.2).
+    #[must_use]
+    pub fn channel_gain(volume: ControlValue, expression: ControlValue) -> Db {
+        Db::new(volume_gain(volume).get() + volume_gain(expression).get())
+    }
+
+    /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
+    /// at once, Reset All Controllers resets as
+    /// [`ResetAllControllers`](crate::ResetAllControllers) says, All Notes Off, Omni Mode Off,
+    /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
+    /// the notes off and sets [`MODE`](Self::MODE).
+    #[must_use]
+    pub const fn mode_response(message: ModeMessage) -> ModeResponse {
+        match common_response(message) {
+            Some(response) => response,
+            None => match message {
+                ModeMessage::PolyModeOn => {
+                    ModeResponse::Defined(ModeEffect::TurnOffNotesAndSetMode(Self::MODE))
+                }
+                _ => ModeResponse::Defined(ModeEffect::TurnOffNotes),
+            },
+        }
     }
 }
 
@@ -229,7 +286,7 @@ impl VibratoChorus {
 pub enum OrganValue {
     /// One of the six [`VibratoChorus`] types.
     VibratoChorus,
-    /// A [`TwoState`](super::TwoState), meaning [`OrganOption::switch_meaning`].
+    /// A [`TwoState`], meaning [`OrganOption::switch_meaning`].
     Switch,
     /// `0x00000000` to `0xFFFFFFFF`, none to full.
     Amount,

@@ -97,3 +97,15 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
         MidiChannel::new(2).unwrap()
     ));
 }
+
+/// M2-122 §4.2.3.1 (§3.2.3.1 of the body): Reset All Controllers sets every control to its
+/// default of Tables 5 and 6.
+/// Spec: m2-122/3.2.3.1#1
+#[test]
+fn reset_all_controllers_sets_each_control_to_its_default() {
+    let reset: Vec<(RotaryControl, u32)> = RotarySpeaker::reset_all_controllers()
+        .map(|(control, value)| (control, value.get()))
+        .collect();
+    let table: Vec<(RotaryControl, u32)> = CONTROLS.iter().map(|r| (r.0, r.2)).collect();
+    assert_eq!(reset, table);
+}
