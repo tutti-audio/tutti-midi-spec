@@ -65,7 +65,29 @@ fn fieldless_variants<'a>(
     Ok(data.variants.iter().collect())
 }
 
-/// Writes the range-checked shape of a fieldless enum whose variants each stand for one
+/// Derives conversions between a fieldless enum and the number each variant stands for.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_derive::WireEnum;
+///
+/// #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+/// enum Sign {
+///     #[wire(0x00)]
+///     Positive,
+///     #[wire(0x01)]
+///     Negative,
+/// }
+///
+/// assert_eq!(Sign::new(1), Some(Sign::Negative));
+/// assert_eq!(Sign::Positive.get(), 0);
+/// assert_eq!(Sign::new(2), None);
+/// ```
+///
+/// # Generated items
+///
+/// The derive writes the range-checked shape of a fieldless enum whose variants each stand for one
 /// wire value: `ALL` (every variant, in declaration order), `new`, `get`, `From<Self> for u8` and `TryFrom<u8>`, with the
 /// `tutti_units::RangeChecked` impl that names the refusal.
 ///
@@ -74,8 +96,8 @@ fn fieldless_variants<'a>(
 /// Option<Self>` is `None` for a value no variant has, `const fn get(self)` is the
 /// variant's value, `TryFrom` refuses with `tutti_units::OutOfRange<Self>` (its text lists
 /// the defined values) and `From` goes to the raw. The code names `::tutti_units`, so the
-/// user depends on it. The enum writes its own `derive` list (`Clone, Copy, Debug,
-/// PartialEq, Eq, Hash`).
+/// user depends on it. Your enum must also derive `Clone`, `Copy`, `Debug`,
+/// `PartialEq`, `Eq` and `Hash`.
 ///
 /// A struct, a union, a generic enum, an empty enum, a variant with fields, a variant
 /// without exactly one `#[wire(..)]`, a value that does not fit the repr and a value two

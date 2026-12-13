@@ -6,6 +6,24 @@
 
 Derive macros for the MIDI crates: wire-byte and text enums, and checked text.
 
+Giving each variant of an enum its number:
+
+```
+use tutti_midi_derive::WireEnum;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+enum Sign {
+    #[wire(0x00)]
+    Positive,
+    #[wire(0x01)]
+    Negative,
+}
+
+assert_eq!(Sign::new(1), Some(Sign::Negative));
+assert_eq!(Sign::Positive.get(), 0);
+assert_eq!(Sign::new(2), None);
+```
+
 It is an implementation detail of the spec crates that use it (`tutti-universal-sysex`, `-ci`, `-profiles`, `-pe-resources`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
