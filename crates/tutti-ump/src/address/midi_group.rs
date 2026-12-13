@@ -1,10 +1,9 @@
-//! [`MidiGroup`]: which of a UMP Endpoint's 16 groups a packet travels on.
+//! [`MidiGroup`]: one of the 16 Groups of a UMP Endpoint.
 //!
-//! An address, not a quantity. The Group field is present in every UMP packet
-//! except Utility (type `0x0`) and UMP Stream (type `0xF`) (M2-104 §2.1.2); it
-//! is transport addressing, where a [`MidiChannel`](crate::midi1::MidiChannel) is
-//! voice addressing within a group. Both are 4 bits, and they are distinct
-//! types so that a transposed pair does not compile:
+//! A Group is a separate stream of up to 16 channels, like a MIDI 1.0 cable. Every UMP
+//! packet carries a Group except Utility (type `0x0`) and UMP Stream (type `0xF`)
+//! (M2-104 section 2.1.2). A Group number and a [`MidiChannel`](crate::midi1::MidiChannel)
+//! number are different types so that swapping them does not compile:
 //!
 //! ```compile_fail
 //! # use tutti_ump::MidiGroup;
@@ -15,15 +14,13 @@
 
 use tutti_units::Unit;
 
-/// One of the 16 groups (virtual cables) in a UMP Endpoint.
+/// One of the 16 Groups (virtual cables) in a UMP Endpoint.
 ///
-/// `MIN` is the first group, the only one a single-cable endpoint uses; there is no
-/// `Default`, a caller names the group.
-///
-/// Always in `MIN..=MAX` (`0..=15`): [`new`](Self::new) refuses a larger number, and
-/// [`masked`](Self::masked) is the one constructor that masks. Serialized
-/// as the bare number, read back through `TryFrom<u8>`, so a document
-/// cannot carry a value the type refuses.
+/// A `MidiGroup` is a number from 0 to 15. [`MidiGroup::MIN`] is the first Group, the
+/// only one a single-cable endpoint uses. There is no `Default`: name the Group you
+/// mean. [`new`](Self::new) returns `None` for a larger number. Displayed, it is the
+/// one-based number a person sees (0 is shown as 1). With the `serde` feature it is
+/// serialized as the number 0 to 15, and deserializing a larger number fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
@@ -44,8 +41,8 @@ impl tutti_midi_set::Slot for MidiGroup {
 }
 
 impl MidiGroup {
-    /// The channel or group as an array index, `0..16`: the lane of a table
-    /// with one slot for each of the groups.
+    /// Returns the group number, 0 to 15, as a `usize` for indexing a table with one
+    /// slot for each Group.
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
@@ -65,10 +62,9 @@ impl MidiGroup {
         (Self::MIN.0..=Self::MAX.0).map(MidiGroup)
     }
 
-    /// The group a person numbers `number` (1 to 16: hardware and DAW UIs show
-    /// the first as 1), or `None` outside that. The 1-based door; the wire's
-    /// number is [`new`](Self::new)'s. [`Display`](core::fmt::Display) writes
-    /// the same number back.
+    /// Creates a group from the number a person sees, 1 to 16, or returns `None`
+    /// outside that range. [`MidiGroup::new`] takes the number as sent on the wire, 0
+    /// to 15. [`Display`](core::fmt::Display) writes the one-based number back.
     ///
     /// ```
     /// use tutti_ump::MidiGroup;

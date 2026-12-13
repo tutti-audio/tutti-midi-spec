@@ -1,7 +1,10 @@
-//! What the stream assemblers share: the [`Step`] each push answers with, the
-//! [`LaneCountError`] of building one, and the lane pool of [`sysex7::Assembler`](crate::sysex7::Assembler),
-//! [`sysex8::Assembler`](crate::sysex8::Assembler), [`TextAssembler`](crate::flex::TextAssembler)
-//! and [`Assembler`](crate::mixed_data_set::Assembler).
+//! Shared types of the assemblers, which join the packets of multi-packet messages
+//! ([`sysex7::Assembler`](crate::sysex7::Assembler),
+//! [`sysex8::Assembler`](crate::sysex8::Assembler),
+//! [`TextAssembler`](crate::flex::TextAssembler) and
+//! [`Assembler`](crate::mixed_data_set::Assembler)): [`Step`] is the result of each
+//! `push`, and [`LaneCountError`] is the error from creating one. [`message_len`] and
+//! [`messages`] cut a batch of packets between messages without assembling them.
 
 mod spans;
 
@@ -10,29 +13,28 @@ pub use spans::{message_len, messages};
 use crate::{MidiGroup, Ump};
 use tutti_units::Losses;
 
-/// What one packet did to a stream assembler ([`sysex7::Assembler`](crate::sysex7::Assembler),
-/// [`sysex8::Assembler`](crate::sysex8::Assembler),
-/// [`TextAssembler`](crate::flex::TextAssembler),
-/// [`Assembler`](crate::mixed_data_set::Assembler)): `T` is what the
-/// assembler hands on when a message completes.
+/// The result of giving one packet to an assembler.
+///
+/// `T` is what the assembler hands on when a message completes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step<T> {
-    /// The packet is not of this assembler's kind: the caller reads it as usual.
+    /// The packet is not part of any message this assembler reads; handle it yourself.
     Unrelated,
-    /// A packet of this assembler's kind, taken in with no message to hand on
-    /// yet: the start or middle of one, a packet of one that is being dropped
-    /// (and counted), or one that is not a well-formed packet.
+    /// The packet was consumed, but no message is complete yet: it is the start or middle
+    /// of a message, part of one being discarded (and counted), or not a well-formed
+    /// packet.
     Held,
     /// A message completed.
     Complete(T),
 }
 
-/// Why an assembler cannot be built over the buffer and lane count it was given.
+/// The error returned when an assembler cannot be created over the buffer and lane count it
+/// was given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum LaneCountError {
-    /// More lanes than a UMP stream has Groups: `lanes` were asked for, and at
-    /// most `max` open at once make sense.
+    /// More simultaneous messages were requested (`lanes`) than the `max` of 16 Groups of
+    /// a UMP stream allow.
     #[error("{lanes} lanes asked for, and a stream has at most {max}")]
     TooMany {
         /// The lane count asked for.
@@ -74,7 +76,7 @@ impl<A, D> Slot<A, D> {
     }
 }
 
-/// The most Groups a UMP stream has (M2-104 §2.1.2), so the most slots a pool
+/// The most Groups a UMP stream has (M2-104 section 2.1.2), so the most slots a pool
 /// has and the most lanes it lends.
 const MAX_LANES: usize = 16;
 
@@ -278,7 +280,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
 
     /// `ump` is not a packet of the stream: it loses its Group's message, unless it
     /// is a System Real Time message, which may sit inside a message (M2-104
-    /// §7.7.1; a Flex text message takes a JR Clock message too, §7.5.2, which
+    /// section 7.7.1; a Flex text message takes a JR Clock message too, section 7.5.2, which
     /// has no Group and loses nothing here).
     pub(crate) fn interrupt(&mut self, ump: Ump) {
         if let Some(group) = ump.group()

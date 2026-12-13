@@ -4,13 +4,12 @@ use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Unit;
 
-/// A manufacturer's id in the 16-bit form (MfrID) a Mixed Data Set chunk header carries (M2-104
-/// sections 7.9 and 7.10), and the MIDI 1.0 System Exclusive ids it encodes
-/// ([`ManufacturerId`]): a 7-bit id (one byte, which includes the Special and Universal ids) or
-/// a 21-bit id (`00 xx yy`).
+/// A MIDI manufacturer ID as a 16-bit number, as carried in a Mixed Data Set header
+/// (M2-104 sections 7.9 and 7.10). A one-byte ID `xx` (which includes the Special and
+/// Universal ids) becomes `0x00xx`; a three-byte ID `00 xx yy` becomes `0x8000 | xx << 8 | yy`.
+/// `MfrId` converts to and from [`ManufacturerId`] with [`From`], and [`MfrId::new`] rejects
+/// numbers that are neither form.
 ///
-/// A one-byte id is `0x00xx`. A three-byte id has the high bit of the word set
-/// and its second and third bytes in the high and low bytes: `0x8000 | xx << 8 | yy`.
 /// So a word is a valid id when it is `0x0001..=0x007F`, or when its top bit is set
 /// and bits 14 to 8 and 6 to 0 hold the two 7-bit bytes, and bit 7 is clear:
 /// [`new`](Self::new) refuses any other word and never masks. `0x0000` is Reserved (Table 20)

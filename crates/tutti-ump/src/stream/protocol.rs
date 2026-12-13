@@ -2,7 +2,7 @@
 
 use crate::reserved::Reserved;
 
-/// The MIDI Protocol of a stream (§7.1.6.2). A Protocol number the table
+/// The MIDI Protocol of a stream (section 7.1.6.2). A Protocol number the table
 /// reserves is a [`Field::Reserved`](crate::reserved::Field::Reserved) of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

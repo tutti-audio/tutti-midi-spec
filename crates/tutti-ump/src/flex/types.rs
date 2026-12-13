@@ -37,19 +37,19 @@ pub enum Address {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Letter {
-    /// A.
+    /// The note A.
     A = 1,
-    /// B.
+    /// The note B.
     B = 2,
-    /// C.
+    /// The note C.
     C = 3,
-    /// D.
+    /// The note D.
     D = 4,
-    /// E.
+    /// The note E.
     E = 5,
-    /// F.
+    /// The note F.
     F = 6,
-    /// G.
+    /// The note G.
     G = 7,
 }
 
@@ -124,7 +124,10 @@ pub struct Packet<S> {
     pub bytes: [u8; 12],
 }
 
-/// Flex Data Set Time Signature fields (§7.5.4).
+/// The time signature of a Flex Data message: `numerator` beats per bar,
+/// `denominator` as a negative power of 2 (2 is a quarter note, 3 an eighth),
+/// and `thirty_seconds`, the number of 32nd notes in 24 MIDI clocks
+/// (M2-104 section 7.5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetTimeSignature {
@@ -224,7 +227,8 @@ impl TryFrom<TimeSignature> for SetTimeSignature {
     }
 }
 
-/// Set Metronome fields (§7.5.5).
+/// The metronome settings of a Flex Data message: clocks per click, bar accents
+/// and subdivision clicks (M2-104 section 7.5.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Metronome {
@@ -232,20 +236,20 @@ pub struct Metronome {
     pub clocks_per_click: u8,
     /// How the bar divides, its parts adding up to the bar's beats.
     pub accents: BarAccents,
-    /// Subdivision clicks, first set.
+    /// The number of clicks in the first subdivision group.
     pub subdivision_1: u8,
-    /// Subdivision clicks, second set.
+    /// The number of clicks in the second subdivision group.
     pub subdivision_2: u8,
 }
 
 /// A meter whose beat is not a whole number of MIDI clocks: a Set Metronome counts its
-/// primary click in clocks (§7.5.5), and a 64th note is a clock and a half.
+/// primary click in clocks (section 7.5.5), and a 64th note is a clock and a half.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a beat of 1/{} of a whole note is not a whole number of MIDI clocks", .0.note_value().get())]
 pub struct NoWholeClocksError(pub TimeSignature);
 
 /// The Set Metronome of a metronome that clicks once on each beat of a meter and accents the
-/// bar's first beat (§7.5.5): the primary click is a beat, which is `4 * 24 / note value`
+/// bar's first beat (section 7.5.5): the primary click is a beat, which is `4 * 24 / note value`
 /// MIDI clocks (24 Timing Clocks make a quarter note), the bar is undivided (Part 1 the beats
 /// per bar, Parts 2 and 3 zero) and no subdivision clicks sound. A whole note has one (96
 /// clocks), though its Set Time Signature does not ([`WholeNoteDenominatorError`]).
@@ -284,7 +288,22 @@ impl TryFrom<TimeSignature> for Metronome {
     }
 }
 
-/// Set Key Signature fields (§7.5.7).
+/// The key of a Flex Data message: a number of sharps or flats and the tonic
+/// (M2-104 section 7.5.7).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::flex::{KeySignature, Letter, SharpsFlats};
+/// use tutti_ump::reserved::Field;
+///
+/// // D major: two sharps, tonic D.
+/// let key = KeySignature {
+///     sharps_flats: SharpsFlats::new(2),
+///     tonic: Some(Field::Value(Letter::D)),
+/// };
+/// assert_eq!(key.tonic, Some(Field::Value(Letter::D)));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeySignature {
@@ -407,7 +426,8 @@ pub struct ChordBass {
     pub alterations: [Alteration; 2],
 }
 
-/// Set Chord Name fields (§7.5.8).
+/// A chord of a Flex Data message: its tonic, type, alterations and bass
+/// (M2-104 section 7.5.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordName {
@@ -428,31 +448,31 @@ pub struct ChordName {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum MetadataStatus {
-    /// Status 0.
+    /// Text whose meaning is not defined.
     Unknown = 0x00,
-    /// Status 1.
+    /// The name of the project.
     ProjectName = 0x01,
-    /// Status 2.
+    /// The name of the composition.
     CompositionName = 0x02,
-    /// Status 3.
+    /// The name of the clip.
     ClipName = 0x03,
-    /// Status 4.
+    /// The copyright notice.
     Copyright = 0x04,
-    /// Status 5.
+    /// The composer.
     Composer = 0x05,
-    /// Status 6.
+    /// The lyricist.
     Lyricist = 0x06,
-    /// Status 7.
+    /// The arranger.
     Arranger = 0x07,
-    /// Status 8.
+    /// The publisher.
     Publisher = 0x08,
-    /// Status 9.
+    /// The primary performer.
     PrimaryPerformer = 0x09,
-    /// Status 0xA.
+    /// The accompanying performer.
     AccompanyingPerformer = 0x0a,
-    /// Status 0xB (ISO 8601).
+    /// The recording date, as ISO 8601 text.
     RecordingDate = 0x0b,
-    /// Status 0xC.
+    /// The recording location.
     RecordingLocation = 0x0c,
 }
 
@@ -497,15 +517,15 @@ impl MetadataStatus {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum PerformanceStatus {
-    /// Status 0.
+    /// Text whose meaning is not defined.
     Unknown = 0x00,
-    /// Status 1.
+    /// The lyrics.
     Lyrics = 0x01,
-    /// Status 2.
+    /// The language of the lyrics.
     LyricsLanguage = 0x02,
-    /// Status 3.
+    /// Ruby text: a pronunciation guide for the lyrics.
     Ruby = 0x03,
-    /// Status 4.
+    /// The language of the ruby text.
     RubyLanguage = 0x04,
 }
 

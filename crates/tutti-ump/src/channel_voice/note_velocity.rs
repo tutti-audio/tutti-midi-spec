@@ -16,7 +16,7 @@ use tutti_midi1::{U7, U14};
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::Message;
+/// use tutti_ump::{Message, Ump};
 /// use tutti_ump::midi1::MidiChannel;
 /// use tutti_ump::channel_voice::NoteVelocity;
 /// use tutti_ump::midi1::channel_voice::NoteNumber;
@@ -26,7 +26,7 @@ use tutti_midi1::{U7, U14};
 ///     MidiChannel::MIN.into(),
 ///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
 /// );
-/// assert!(matches!(on, Message::Midi2ChannelVoice(..)));
+/// assert_eq!(Ump::from(on).words()[1] >> 16, 0x8000);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -62,6 +62,15 @@ impl NoteVelocity {
     ///
     /// The map is linear over the whole field, so [`CENTER`](Self::CENTER)
     /// (`0x8000`) is just above one half, not exactly `0.5`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::NoteVelocity;
+    ///
+    /// assert_eq!(NoteVelocity::new(0).velocity().get(), 0.0);
+    /// assert_eq!(NoteVelocity::new(0xFFFF).velocity().get(), 1.0);
+    /// ```
     #[inline]
     #[must_use]
     pub fn velocity(self) -> Velocity {

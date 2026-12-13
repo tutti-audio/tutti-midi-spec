@@ -1,17 +1,22 @@
-//! The UMP Endpoint a device declares and answers for (M2-104 section 7.1): what it
-//! supports, its Function Blocks, its names, and the configuration it is in.
+//! Describing a UMP Endpoint and discovering a peer's.
 //!
-//! An [`Endpoint`] is built by an [`Builder`], which refuses what the spec
-//! forbids, and then answers the Stream messages it receives: [`Endpoint::respond`] turns
-//! one Discovery or Stream Configuration Request into [`Replies`], [`Endpoint::announce`]
-//! writes what a Discovery would ask for without one, and [`Endpoint::change`] applies a
-//! change and returns the notifications the spec asks for or allows. None of them sends,
-//! reads a clock or allocates: the caller sends the packets. The [`Initiator`] is the other
-//! side: it asks a peer's Endpoint what it is (M2-100 Table 4 steps 2 to 4).
+//! A UMP Endpoint is a device's connection point for UMP traffic. This module has two
+//! sides: an [`Endpoint`] describes yours and answers discovery requests about it
+//! ([`Endpoint::respond`]), and an [`Initiator`] asks a remote Endpoint what it is
+//! (M2-100 Table 4 steps 2 to 4). Neither sends or receives anything itself: you pass in
+//! the packets you receive and send the packets they return, and neither reads a clock.
+//! Build an [`Endpoint`] with [`Endpoint::builder`]; the [`Builder`] rejects combinations
+//! the specification forbids.
 //!
-//! The model holds no default. M2-104 names no initial Protocol or JR state, so the builder
-//! takes the Protocol the Endpoint starts in; which Capabilities an app declares and how it
-//! repairs what a peer declares are the caller's.
+//! - [`Endpoint::respond`] turns one Discovery or Stream Configuration Request into
+//!   [`Replies`].
+//! - [`Endpoint::announce`] writes what a Discovery would ask for, without one.
+//! - [`Endpoint::change`] applies a change and returns the notifications the specification
+//!   asks for or allows.
+//!
+//! There are no default values: M2-104 names no initial Protocol or JR state, so you choose
+//! the Protocol the Endpoint starts in and the capabilities it declares (M2-104
+//! section 7.1).
 
 pub mod capabilities;
 mod change;
@@ -36,7 +41,7 @@ use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion}
 use core::fmt;
 use tutti_midi1::identity::DeviceIdentity;
 
-/// The most Function Blocks an Endpoint declares (M2-104 §6.1.1: "up to 32").
+/// The most Function Blocks an Endpoint declares (M2-104 section 6.1.1: "up to 32").
 const MAX_BLOCKS: usize = 32;
 
 /// A Function Block that fills an unused slot of an Endpoint's table. It is never read: the
@@ -46,23 +51,26 @@ const VACANT: function_block::Block = function_block::Block::new(
     GroupRange::single(MidiGroup::MIN),
 );
 
-/// What fills an unused slot of an [`Builder`]'s table.
+/// What fills an unused slot of a [`Builder`]'s table.
 const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
     function_block::Direction::Input,
     GroupRange::single(MidiGroup::MIN),
 );
 
-/// A UMP Endpoint as it declares itself (M2-104 §7.1): Capabilities, the configuration it
+/// A UMP Endpoint as it declares itself (M2-104 section 7.1): Capabilities, the configuration it
 /// is in, an optional identity, name and instance id, and 0 to 32 Function Blocks.
 ///
-/// What the spec forbids is not a value of this type. The number of Function Blocks is
-/// fixed when the Endpoint is built (§7.1.2: "The number of Function Blocks on a UMP
-/// Endpoint shall not change"); a Function Block's number is its position (§7.1.2: "from 0
-/// through NFB-1"); the active Protocol and JR directions are within the Capabilities; and
-/// a static Endpoint (§7.1.2's `S` bit) has only active blocks and never changes one.
+/// An `Endpoint` always satisfies the specification's rules. It has at most 32 Function
+/// Blocks, and their number never changes after it is built (M2-104 section 7.1.2: "The
+/// number of Function Blocks on a UMP Endpoint shall not change"). A Function Block's number
+/// is its position. Its active Protocol and JR Timestamp settings are within its
+/// [`Capabilities`]. If its blocks are *static* (declared unchanging, the `S` bit of
+/// section 7.1.2), none is inactive and none changes.
 ///
-/// With the `serde` feature it is a document of the builder's arguments, read back
-/// through the builder, so a stored Endpoint cannot hold what the builder refuses.
+/// With the `serde` feature it is serialized as the arguments of its builder, so
+/// deserializing it validates it.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::stream::Protocol;
@@ -108,12 +116,12 @@ impl fmt::Debug for Endpoint {
 }
 
 impl Endpoint {
-    /// The UMP version an Endpoint declares: 1.1 (M2-104 §7.1.2: "For this revision of the
+    /// The UMP version an Endpoint declares: 1.1 (M2-104 section 7.1.2: "For this revision of the
     /// specification, set UMP Version Major to 0x01 and UMP Minor to 0x01").
     pub const VERSION: UmpVersion = UmpVersion::V1_1;
 
-    /// A builder of an Endpoint that supports `capabilities` and starts in `protocol`, JR
-    /// Timestamps off.
+    /// Starts building an Endpoint with the given `capabilities`, active in `protocol`.
+    /// JR Timestamps start off. Call [`Builder::build`] to finish.
     pub const fn builder(capabilities: Capabilities, protocol: Protocol) -> Builder {
         Builder {
             capabilities,
@@ -130,15 +138,15 @@ impl Endpoint {
         }
     }
 
-    /// The Capabilities it declares.
+    /// Returns the Capabilities this Endpoint declares.
     #[must_use]
     pub const fn capabilities(&self) -> Capabilities {
         self.capabilities
     }
 
-    /// The configuration it is in: the Protocol and the JR Timestamp directions a Stream
-    /// Configuration Notification reports (§7.1.6.3). Always within
-    /// [`capabilities`](Self::capabilities).
+    /// Returns the configuration this Endpoint is in: the Protocol and the JR Timestamp
+    /// directions a Stream Configuration Notification reports (M2-104 section 7.1.6.3).
+    /// It is always within [`capabilities`](Self::capabilities).
     #[must_use]
     pub const fn configuration(&self) -> stream::Configuration {
         stream::Configuration {
@@ -148,43 +156,44 @@ impl Endpoint {
         }
     }
 
-    /// Its Device Identity, if it declares one (§7.1.3).
+    /// Returns this Endpoint's Device Identity, if it declares one (section 7.1.3).
     #[must_use]
     pub const fn identity(&self) -> Option<&DeviceIdentity> {
         self.identity.as_ref()
     }
 
-    /// Its Endpoint Name, if it declares one (§7.1.4).
+    /// Returns this Endpoint's name, if it declares one (section 7.1.4).
     #[must_use]
     pub const fn name(&self) -> Option<&EndpointName> {
         self.name.as_ref()
     }
 
-    /// Its Product Instance Id, if it declares one (§7.1.5).
+    /// Returns this Endpoint's Product Instance Id, if it declares one (section 7.1.5).
     #[must_use]
     pub const fn instance_id(&self) -> Option<&ProductInstanceId> {
         self.instance_id.as_ref()
     }
 
-    /// Whether its Function Blocks are static (§7.1.2's `S` bit).
+    /// Returns `true` if this Endpoint's Function Blocks are static (the `S` bit of
+    /// section 7.1.2).
     #[must_use]
     pub const fn static_blocks(&self) -> bool {
         self.static_blocks
     }
 
-    /// How many Function Blocks it has: fixed for its life.
+    /// Returns how many Function Blocks this Endpoint has. The number is fixed for its life.
     #[must_use]
     pub const fn block_count(&self) -> function_block::Count {
         self.count
     }
 
-    /// Its Function Blocks, block 0 first.
+    /// Returns this Endpoint's Function Blocks, block 0 first.
     #[must_use]
     pub fn blocks(&self) -> &[function_block::Block] {
         self.blocks.split_at(usize::from(self.count.get())).0
     }
 
-    /// The Function Block numbered `id`, if it has one.
+    /// Returns the Function Block numbered `id`, if this Endpoint has one.
     #[must_use]
     pub fn block(&self, id: function_block::Id) -> Option<&function_block::Block> {
         self.blocks().get(usize::from(id.get()))
@@ -212,7 +221,7 @@ impl Endpoint {
 /// assert_eq!(endpoint.blocks(), [block]);
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[must_use = "an Builder does nothing until `build`"]
+#[must_use = "a Builder does nothing until `build`"]
 pub struct Builder {
     capabilities: Capabilities,
     protocol: Protocol,
@@ -229,47 +238,51 @@ pub struct Builder {
 }
 
 impl Builder {
-    /// Whether the Endpoint starts receiving JR Timestamps. Off by default.
+    /// Sets whether the Endpoint starts out receiving Jitter Reduction (JR) Timestamps.
+    /// The default is off.
     pub const fn rx_jr(mut self, on: bool) -> Self {
         self.rx_jr = on;
         self
     }
 
-    /// Whether the Endpoint starts sending JR Timestamps. Off by default.
+    /// Sets whether the Endpoint starts out sending Jitter Reduction (JR) Timestamps.
+    /// The default is off.
     pub const fn tx_jr(mut self, on: bool) -> Self {
         self.tx_jr = on;
         self
     }
 
-    /// The Device Identity the Endpoint declares (§7.1.3). None by default: the
-    /// Endpoint then answers no `d` bit, since it has no manufacturer or serial to invent.
+    /// Sets the Device Identity the Endpoint declares (M2-104 section 7.1.3). There is none by
+    /// default, and an Endpoint without one answers no Device Identity request, since it
+    /// has no manufacturer or serial number to invent.
     pub const fn identity(mut self, identity: DeviceIdentity) -> Self {
         self.identity = Some(identity);
         self
     }
 
-    /// The Endpoint Name (§7.1.4). None by default, and an empty name is a name.
+    /// Sets the Endpoint Name (section 7.1.4). There is none by default, and an empty name
+    /// is a name.
     pub const fn name(mut self, name: EndpointName) -> Self {
         self.name = Some(name);
         self
     }
 
-    /// The Product Instance Id (§7.1.5: "Devices should declare a Product Instance Id").
-    /// A unique id cannot be defaulted, so declaring one is the caller's.
+    /// Sets the Product Instance Id (section 7.1.5: "Devices should declare a Product
+    /// Instance Id"). There is no default: only you can supply a unique id.
     pub const fn instance_id(mut self, id: ProductInstanceId) -> Self {
         self.instance_id = Some(id);
         self
     }
 
-    /// Declares the Function Blocks static (§7.1.2's `S` bit): none is inactive, and none
-    /// changes after the Endpoint is built.
+    /// Declares that the Function Blocks never change after discovery (the `S` bit of
+    /// section 7.1.2). A static Endpoint cannot have an inactive block.
     pub const fn static_blocks(mut self) -> Self {
         self.static_blocks = true;
         self
     }
 
     /// Appends a Function Block: its number is its position, so the first is 0. A 33rd block
-    /// (M2-104 §6.1.1: "up to 32") is refused by [`build`](Self::build), and so is a block
+    /// (M2-104 section 6.1.1: "up to 32") is refused by [`build`](Self::build), and so is a block
     /// whose User Interface Hint conflicts with its Direction.
     pub fn block(mut self, block: impl Into<function_block::Builder>) -> Self {
         match function_block::Id::new(self.count) {
@@ -302,11 +315,11 @@ impl Builder {
         self
     }
 
-    /// The Endpoint.
+    /// Builds the Endpoint.
     ///
     /// # Errors
     ///
-    /// An [`Error`] when the starting Protocol or a JR direction is not one of the
+    /// Returns an [`Error`] when the starting Protocol or a JR direction is not one of the
     /// Capabilities, a 33rd block was added, a block's User Interface Hint conflicts with its
     /// Direction, or a static Endpoint holds an inactive block.
     pub fn build(self) -> Result<Endpoint, Error> {
@@ -350,14 +363,15 @@ impl Builder {
     }
 }
 
-/// Why an [`Builder`] builds no Endpoint.
+/// The error returned by [`Builder::build`]: the configuration breaks a rule of the
+/// specification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// The starting Protocol is not one the Capabilities support.
     #[error("the starting Protocol {0:?} is not one the Endpoint supports")]
     ProtocolNotSupported(Protocol),
-    /// A JR Timestamp direction starts on that the Capabilities do not support (§7.1.2's
+    /// A JR Timestamp direction starts on that the Capabilities do not support (section 7.1.2's
     /// `RXJR` and `TXJR`).
     #[error(
         "JR Timestamps start on for a direction the Endpoint does not support (receive: {rx}, transmit: {tx})"
@@ -368,7 +382,7 @@ pub enum Error {
         /// Sending JR Timestamps starts on and is not supported.
         tx: bool,
     },
-    /// A 33rd Function Block was added (M2-104 §6.1.1: "A UMP Endpoint may declare up to 32
+    /// A 33rd Function Block was added (M2-104 section 6.1.1: "A UMP Endpoint may declare up to 32
     /// Function Blocks").
     #[error("an Endpoint has at most 32 Function Blocks")]
     TooManyBlocks,
@@ -380,7 +394,7 @@ pub enum Error {
         /// What conflicts.
         source: UiHintError,
     },
-    /// A static Endpoint holds an inactive block (§7.1.8: "shall not have any inactive
+    /// A static Endpoint holds an inactive block (section 7.1.8: "shall not have any inactive
     /// Function Blocks").
     #[error("Function Block {0:?} is inactive in an Endpoint of static Function Blocks")]
     InactiveInStatic(function_block::Id),

@@ -1,6 +1,6 @@
-//! System Exclusive 8 (M2-104 section 7.8): a complete message,
-//! [`Packets`] that writes it as packets, and [`Assembler`] that
-//! reads packets back into it.
+//! System Exclusive 8 (SysEx 8) messages, which carry 8-bit data (M2-104 section 7.8):
+//! [`Message`] is a complete message, [`Packets`] writes one as packets, and [`Assembler`]
+//! reads packets back into one.
 
 use core::iter::FusedIterator;
 
@@ -71,7 +71,7 @@ pub struct Packet {
     bytes: [u8; 13],
 }
 
-/// The `# of bytes` of an abort `End` (§7.8.1), which the serialized form
+/// The `# of bytes` of an abort `End` (section 7.8.1), which the serialized form
 /// keeps as the length.
 #[cfg(feature = "serde")]
 const ABORT_LEN: u8 = 0xF;
@@ -113,7 +113,7 @@ impl Packet {
         })
     }
 
-    /// The abort of `stream_id`'s message (§7.8.1): an `End` with `# of
+    /// The abort of `stream_id`'s message (section 7.8.1): an `End` with `# of
     /// bytes` `0xF` and all data bytes zero.
     #[must_use]
     pub const fn abort(stream_id: StreamId) -> Self {
@@ -126,7 +126,7 @@ impl Packet {
         }
     }
 
-    /// Whether this is the abort of its stream's message (§7.8.1).
+    /// Whether this is the abort of its stream's message (section 7.8.1).
     #[must_use]
     pub const fn is_abort(&self) -> bool {
         self.abort
@@ -151,8 +151,8 @@ impl Packet {
     }
 }
 
-/// A SysEx 8 Stream ID (M2-104 §7.8): the whole byte, `0` to `255`, so every
-/// `u8` is one. A receiver of `N` streams takes `0` to `N - 1`
+/// Identifies one SysEx 8 message among those in progress on a Group (M2-104 section
+/// 7.8). Any `u8` is valid. A receiver of `N` streams takes `0` to `N - 1`
 /// ([`MaxStreams`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -195,9 +195,8 @@ impl From<StreamId> for u8 {
     }
 }
 
-/// How many simultaneous SysEx 8 streams a Function Block takes (`Max Number
-/// of SysEx 8 Streams`, M2-104 §7.1.8): the whole byte, where `0` is no
-/// System Exclusive 8 at all.
+/// How many SysEx 8 messages a Function Block can receive at once (`Max Number of SysEx 8
+/// Streams`, M2-104 section 7.1.8). 0 means it receives none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -229,11 +228,9 @@ impl From<MaxStreams> for u8 {
 /// `# of bytes` counts.
 const BYTES_PER_PACKET: usize = 13;
 
-/// A received System Exclusive 8 message (section 7.8), which a
-/// [`Assembler`] hands back: the Group and Stream ID it travelled on
-/// and its bytes after the Stream ID, which begin with the Manufacturer ID,
-/// Device ID and Sub IDs of the message's protocol and are not interpreted
-/// here.
+/// A System Exclusive 8 message (section 7.8), as returned by an [`Assembler`]: the Group
+/// and Stream ID it travelled on, and `payload`, the message's bytes after the Stream ID.
+/// This crate does not interpret the payload.
 ///
 /// Any byte value is data: that is the point of SysEx8. The Stream ID is the
 /// byte the sender wrote.
@@ -256,11 +253,10 @@ impl AsRef<[u8]> for Packet {
 /// The packets of one SysEx 8 message (section 7.8) on a Stream ID the caller
 /// chose.
 ///
-/// Which Stream ID a message takes, and that two open messages never share one
-/// (section 7.8, "Stream id"), is the caller's when it names the ID with
-/// [`new`](Self::new); [`StreamIds`] hands out IDs no two messages share, and
-/// the packets of [`Stream::packets`] keep theirs in use while the message is
-/// open.
+/// Several SysEx 8 messages can be in progress at once, each on its own Stream ID (section
+/// 7.8, "Stream id"). If you choose IDs yourself with [`Packets::new`], make sure no two
+/// open messages share one; or take IDs from [`StreamIds`], which does that for you, and
+/// the packets of [`Stream::packets`] keep their ID in use while the message is open.
 ///
 /// A payload of up to 13 bytes is one `Complete` packet (an empty one is a
 /// `Complete` that holds the Stream ID alone, `# of bytes` 1). A longer one is
@@ -268,10 +264,10 @@ impl AsRef<[u8]> for Packet {
 /// but the last, which carries one to 13. The packets carry no timing and
 /// nothing is allocated. [`Assembler`] is the inverse.
 ///
-/// A message dropped part-way is open on the receiver until an
-/// [`abort`](Self::abort) or [`end_early`](Self::end_early) ends it (section
-/// 7.8.1); the packets of a [`StreamIds`] stream owe that abort to
-/// [`StreamIds::take_abort`].
+/// If you stop writing a message part-way, the receiver still has it open: end it with
+/// [`abort`](Self::abort) or [`end_early`](Self::end_early) (section 7.8.1). For a
+/// message from a [`StreamIds`] stream, [`StreamIds::take_abort`] gives the packet that
+/// cancels it.
 ///
 /// ```
 /// use tutti_ump::{Message, MidiGroup};
@@ -325,7 +321,7 @@ impl<'a> Packets<'a> {
 
 impl Drop for Packets<'_> {
     /// A leased message dropped part-way is open on the receiver: its ID is
-    /// owed an abort. Any other leased message frees its ID.
+    /// pending an abort. Any other leased message frees its ID.
     fn drop(&mut self) {
         if self.started
             && !self.rest.is_empty()
@@ -359,10 +355,24 @@ impl Iterator for Packets<'_> {
 }
 
 impl Packets<'_> {
-    /// End the message with the abort of section 7.8.1: an End with all data
-    /// bytes zero and `# of bytes` `0xF`, for "the previous data is an
-    /// incomplete message, or the resulting quality of previous data is
-    /// unknown". Written after the packets yielded so far. A leased Stream ID is free again.
+    /// Returns the packet that cancels this message: use it when the data sent so far is
+    /// incomplete or unreliable, and the receiver discards the message. Send it after the
+    /// packets yielded so far. It is an End with all data bytes zero and `# of bytes`
+    /// `0xF` (section 7.8.1). A leased Stream ID is free again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::sysex8::{Packets, StreamId};
+    /// use tutti_ump::{Message, MidiGroup};
+    ///
+    /// let mut packets = Packets::new(MidiGroup::MIN, StreamId::new(0), &[7; 20]);
+    /// let _first = packets.next().unwrap();
+    /// let Ok(Message::SysEx8(_, abort)) = packets.abort().decode() else { unreachable!() };
+    /// assert_eq!(abort.form(), Form::End);
+    /// assert!(abort.bytes().is_empty());
+    /// ```
     pub fn abort(mut self) -> Ump {
         self.lease = None;
         Ump::from(crate::Message::SysEx8(
@@ -371,10 +381,24 @@ impl Packets<'_> {
         ))
     }
 
-    /// End the message early (section 7.8.1): an End with all data bytes zero
-    /// and `# of bytes` `0x1`, for "the Sender knows that the previous data in
-    /// the SysEx8 message is valid"; the Stream ID alone is valid and no
-    /// further data is included. Written after the packets yielded so far. A leased Stream ID is free again.
+    /// Returns an `End` packet with no data: use it to finish the message early when the
+    /// data sent so far is complete and valid. Send it after the packets yielded so far.
+    /// It has all data bytes zero and `# of bytes` `0x1`, the Stream ID alone (section
+    /// 7.8.1). A leased Stream ID is free again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::sysex8::{Packets, StreamId};
+    /// use tutti_ump::{Message, MidiGroup};
+    ///
+    /// let mut packets = Packets::new(MidiGroup::MIN, StreamId::new(0), &[7; 20]);
+    /// let _first = packets.next().unwrap();
+    /// let Ok(Message::SysEx8(_, end)) = packets.end_early().decode() else { unreachable!() };
+    /// assert_eq!(end.form(), Form::End);
+    /// assert!(end.bytes().is_empty());
+    /// ```
     pub fn end_early(mut self) -> Ump {
         self.lease = None;
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.

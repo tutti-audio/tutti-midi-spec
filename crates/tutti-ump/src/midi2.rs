@@ -21,10 +21,10 @@ use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
 
-/// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22). A number the table leaves reserved is a
-/// [`Field::Reserved`] of one, which only the decoder builds, so its message
-/// re-encodes exactly and no sender names one. [`TryFrom<u8>`] names a number
-/// the table defines and refuses a reserved one.
+/// A Registered Per-Note Controller number, one of the controllers defined in M2-104
+/// Appendix A, Table 22. A number the table does not define decodes as a reserved value; see
+/// [`reserved::Field`](crate::reserved::Field). [`TryFrom<u8>`] accepts a number the table
+/// defines and refuses a reserved one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -33,7 +33,7 @@ pub enum RegisteredPerNoteController {
     Modulation = 1,
     /// 2: Breath.
     Breath = 2,
-    /// 3: Pitch 7.25 (§7.4.15.2); the value is a [`Pitch`] in Q7.25.
+    /// 3: Pitch 7.25 (section 7.4.15.2); the value is a [`Pitch`] in Q7.25.
     Pitch = 3,
     /// 7: Volume.
     Volume = 7,
@@ -129,9 +129,11 @@ impl From<RegisteredPerNoteController> for u8 {
     }
 }
 
-/// What a Per-Note Management message does (M2-104 §7.4.5, the D and S option
-/// flags). A message that does neither has no defined function, so it is not a
-/// value of this type, and the decoder refuses it.
+/// What a Per-Note Management message does: `Detach` (the controllers stop affecting notes
+/// already sounding), `Reset` (the controllers return to their defaults), or both
+/// (M2-104 section 7.4.5, the D and S option flags). A message with neither flag set has no
+/// defined function, so it is not a value of this type, and [`Ump::decode`](crate::Ump::decode)
+/// returns it as [`Unknown`](crate::Unknown).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PerNoteManagement {
@@ -180,11 +182,14 @@ impl PerNoteManagement {
     }
 }
 
-/// MIDI 2.0 Channel Voice messages (M2-104 §7.4). Values are the wire's
-/// integers; M2-115 scaling is translation's.
+/// A MIDI 2.0 Channel Voice message: notes, controllers, pressure, pitch bend and program
+/// change (M2-104 section 7.4).
 ///
-/// Exhaustive on purpose: a message added to the set should break the match of
-/// an instrument that would otherwise ignore it without anyone choosing to.
+/// Values are the integers on the wire. To convert them to or from MIDI 1.0's ranges, use
+/// [`Message::to_midi1`](crate::Message::to_midi1) and
+/// [`Message::to_midi2`](crate::Message::to_midi2), or the conversions of the value types
+/// such as [`ControlValue`]. This enum is exhaustive: a match needs no wildcard arm for
+/// future revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ChannelVoice {
@@ -203,19 +208,21 @@ pub enum ChannelVoice {
         note: NoteNumber,
         /// The controller, `0..=255`. Not a [`ControllerNumber`]: a Control Change
         /// index is 7 bits, and this field is a full byte with 256
-        /// controllers (§7.4.4), so a `ControllerNumber` could not hold one above 127.
+        /// controllers (section 7.4.4), so a `ControllerNumber` could not hold one above 127.
         controller: u8,
         /// Its value.
         value: ControlValue,
     },
-    /// Registered Controller (RPN).
+    /// A Registered Controller (the MIDI 2.0 form of an RPN): a parameter chosen by bank and
+    /// index, with a 32-bit value.
     Registered {
         /// Its address: bank (the RPN MSB) and index (the RPN LSB).
         controller: Rpn,
         /// Its value.
         value: ControlValue,
     },
-    /// Assignable Controller (NRPN).
+    /// An Assignable Controller (the MIDI 2.0 form of an NRPN): a parameter chosen by bank
+    /// and index, with a 32-bit value.
     Assignable {
         /// Its address: bank (the NRPN MSB) and index (the NRPN LSB).
         controller: Nrpn,
@@ -226,14 +233,14 @@ pub enum ChannelVoice {
     RelativeRegistered {
         /// Its address.
         controller: Rpn,
-        /// The two's-complement change.
+        /// How much to change the value by, as a signed 32-bit number.
         delta: i32,
     },
     /// Relative Assignable Controller.
     RelativeAssignable {
         /// Its address.
         controller: Nrpn,
-        /// The two's-complement change.
+        /// How much to change the value by, as a signed 32-bit number.
         delta: i32,
     },
     /// Per-Note Pitch Bend, [`BendValue::CENTER`] centred.
@@ -252,7 +259,7 @@ pub enum ChannelVoice {
         /// The attribute.
         attribute: Attribute,
     },
-    /// Note On. Velocity 0 is a Note On (§7.4.2).
+    /// Note On. Velocity 0 is a Note On (section 7.4.2).
     NoteOn {
         /// The note.
         note: NoteNumber,
@@ -290,7 +297,7 @@ pub enum ChannelVoice {
     PerNoteManagement {
         /// The note.
         note: NoteNumber,
-        /// What it does.
+        /// Whether it detaches, resets, or both.
         management: PerNoteManagement,
     },
 }
@@ -335,6 +342,22 @@ impl ChannelVoice {
     }
 
     /// A Note On with no attribute.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::NoteVelocity;
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi2::ChannelVoice;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let on = ChannelVoice::note_on(note, NoteVelocity::new(0));
+    /// // Velocity 0 is still a Note On in MIDI 2.0.
+    /// assert_eq!(on.starts(), Some(note));
+    /// assert_eq!(on.ends(), None);
+    /// let off = ChannelVoice::note_off(note, NoteVelocity::new(0x8000));
+    /// assert_eq!(off.ends(), Some(note));
+    /// ```
     #[inline]
     #[must_use]
     pub const fn note_on(note: NoteNumber, velocity: NoteVelocity) -> Self {
@@ -363,9 +386,9 @@ impl ChannelVoice {
         Self::ControlChange { controller, value }
     }
 
-    /// The note this message starts: a Note On, whatever its velocity, since in the MIDI 2.0
-    /// Protocol "a velocity value of zero does not function as a Note Off" (M2-104 section
-    /// 7.4.2).
+    /// Returns the note this message starts: the note of a Note On, whatever its velocity, or
+    /// `None` for any other message. In the MIDI 2.0 Protocol a velocity of zero is not a Note
+    /// Off (M2-104 section 7.4.2).
     #[inline]
     #[must_use]
     pub const fn starts(&self) -> Option<NoteNumber> {
@@ -375,7 +398,8 @@ impl ChannelVoice {
         }
     }
 
-    /// The note this message ends: a Note Off (M2-104 section 7.4.2).
+    /// Returns the note this message ends: the note of a Note Off, or `None` for any other
+    /// message (M2-104 section 7.4.2).
     #[inline]
     #[must_use]
     pub const fn ends(&self) -> Option<NoteNumber> {
