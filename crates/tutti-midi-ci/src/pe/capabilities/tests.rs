@@ -7,8 +7,9 @@ use crate::pe::{
     ChunkNo, ChunkPosition, ChunkTotal, PeHeader, PeRequest, PeRequestId, PeStatus, ResourceName,
 };
 use crate::testing::decoded;
-use crate::{CiHeader, CiMessage, CiVersion, Decoded, Muid, Unread, UnreadReason};
+use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
 use tutti_midi_test_support::payload;
+use tutti_ump::CiVersion;
 
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
     CiMessage::PropertyExchange {

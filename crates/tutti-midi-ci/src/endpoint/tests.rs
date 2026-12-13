@@ -1,6 +1,6 @@
 use super::super::*;
-use crate::ProductInstanceId;
 use tutti_midi_test_support::payload;
+use tutti_ump::stream::ProductInstanceId;
 
 fn id(text: &str) -> ProductInstanceId {
     ProductInstanceId::new(text).unwrap()

@@ -1,4 +1,5 @@
 use super::*;
+use tutti_ump::U28;
 
 #[test]
 fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {

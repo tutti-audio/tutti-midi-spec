@@ -1029,7 +1029,7 @@ fn a_later_version_report_keeps_the_version_it_carries_with_its_count() {
     let CiMessage::ProfileEnabled { format, .. } = decoded(payload(&bytes)) else {
         panic!("a report")
     };
-    assert_eq!(format.ci_version(), CiVersion::new(3).unwrap());
+    assert_eq!(format.ci_version(), tutti_ump::CiVersion::new(3).unwrap());
     assert_eq!(format.channels(), Some(ProfileChannels::new(5).unwrap()));
 }
 

@@ -36,11 +36,6 @@
 //! before it enables a Profile, which a Profile's crate supplies.
 #![forbid(unsafe_code)]
 
-#[cfg(test)]
-use tutti_ump::stream::ProductInstanceId;
-#[cfg(test)]
-use tutti_ump::{CiVersion, MidiChannel, MidiGroup, U7, U28};
-
 mod action;
 mod decoded;
 mod device;
