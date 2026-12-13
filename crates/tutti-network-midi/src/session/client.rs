@@ -15,7 +15,7 @@ use crate::{
 /// The states of a Client before the Session is established.
 #[derive(Clone, Debug)]
 pub(crate) enum ClientOpening {
-    /// The Invitation, or the answer to a challenge, is repeated.
+    /// The Invitation, or the invitation to a challenge, is repeated.
     Inviting(Repeat),
     /// A Host said Pending: the Client waits, repeating nothing.
     AwaitingAcceptance { until: Instant },
@@ -163,7 +163,7 @@ impl Role for ClientRole {
         header: Header,
         challenge: &UserAuthChallenge,
     ) {
-        let answer = self
+        let invitation = self
             .inviting_credentials(core)
             .and_then(|credentials| credentials.user.as_ref())
             .map(|(username, password)| {
@@ -172,10 +172,10 @@ impl Role for ClientRole {
                     username: *username,
                 })
             });
-        let Some(answer) = answer else {
+        let Some(invitation) = invitation else {
             return core.nak(NakReason::NotExpected, header);
         };
-        // A state the table reserves still carries a challenge to answer.
+        // A state the table reserves still carries a challenge to invitation.
         match challenge.state {
             Field::Value(UserAuthState::DigestWrong) => {
                 return core.authentication_failed(now, AuthFailure::DigestWrong);
@@ -186,7 +186,7 @@ impl Role for ClientRole {
             Field::Value(UserAuthState::First) | Field::Reserved(_) => {}
         }
         core.remote = Some(challenge.identity);
-        let repeat = core.start_repeat(now, Command::InvitationWithUserAuth(answer));
+        let repeat = core.start_repeat(now, Command::InvitationWithUserAuth(invitation));
         core.phase = Phase::Opening(ClientOpening::Inviting(repeat));
     }
 }

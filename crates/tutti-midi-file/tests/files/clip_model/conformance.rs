@@ -300,7 +300,7 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
         // The first word of the Note On, after the clip's words.
         Err(clip::ReadError::Parse {
             word,
-            cause: clip::ParseError::TrailingData,
+            error: clip::ParseError::TrailingData,
         }) if word == (clip(&valid()).len() - 8) / 4
     ));
 }

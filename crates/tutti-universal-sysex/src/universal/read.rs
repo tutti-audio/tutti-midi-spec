@@ -514,7 +514,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
     } = match addressed.parse_next(&mut input) {
         Ok(read) => read,
         Err(ErrMode::Cut(error)) => {
-            let cause = if error
+            let malformation = if error
                 .context()
                 .any(|c| matches!(c, StrContext::Label(TRAILING)))
             {
@@ -530,7 +530,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
             return match payload.get(1).and_then(|&device| U7::new(device)) {
                 Some(device) => Read::Malformed {
                     destination: Recipient::from(device),
-                    cause,
+                    malformation,
                 },
                 None => Read::HeaderTruncated,
             };

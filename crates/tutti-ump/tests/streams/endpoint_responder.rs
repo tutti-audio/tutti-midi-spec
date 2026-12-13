@@ -9,7 +9,7 @@ use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::Ump;
 use tutti_ump::discovery;
 use tutti_ump::discovery::{
-    Capabilities, ChangeError, Endpoint, Outcome, Protocols, Replies, Response,
+    Capabilities, ChangeError, Endpoint, Notification, Protocols, Replies, Response,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
@@ -140,7 +140,7 @@ fn endpoint_info_precedes_stream_configuration() {
     );
     assert!(matches!(
         endpoint.respond(stream(discovery(0))),
-        Some(Response::Answered(replies)) if replies.len() == 0
+        Some(Response::Discovery(replies)) if replies.len() == 0
     ));
 }
 
@@ -320,7 +320,7 @@ fn reserved_filter_bits_of_a_discovery_are_ignored() {
     let words = [0xF000_0101, 0xFFFF_FFE0, 0, 0];
     assert!(matches!(
         endpoint.respond(stream(words)),
-        Some(Response::Answered(replies)) if replies.len() == 0
+        Some(Response::Discovery(replies)) if replies.len() == 0
     ));
 }
 
@@ -339,11 +339,15 @@ fn the_endpoints_own_info_says_version_1_1() {
 
 // ---- Stream Configuration (7.1.6.1 to 7.1.6.3) ----------------------------------------------
 
-fn configured(response: Option<Response<'_>>) -> (Outcome, Vec<Ump>) {
-    let Some(Response::Configured { outcome, replies }) = response else {
+fn configured(response: Option<Response<'_>>) -> (Notification, Vec<Ump>) {
+    let Some(Response::Configuration {
+        notification,
+        replies,
+    }) = response
+    else {
         panic!("not a Stream Configuration answer");
     };
-    (outcome, replies.collect())
+    (notification, replies.collect())
 }
 
 /// "If a Stream Configuration Request message was sent the Receiver replies with a Stream
@@ -353,8 +357,10 @@ fn configured(response: Option<Response<'_>>) -> (Outcome, Vec<Ump>) {
 #[test]
 fn a_supported_configuration_is_granted() {
     let mut endpoint = fixture();
-    let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
-    assert!(matches!(outcome, Outcome::Granted(asked) if asked == endpoint.configuration()));
+    let (notification, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
+    assert!(
+        matches!(notification, Notification::Confirmed(requested) if requested == endpoint.configuration())
+    );
     assert_eq!(replies, [Ump::masked([0xF006_0203, 0, 0, 0])]);
     assert_eq!(
         endpoint.configuration().protocol,
@@ -371,12 +377,12 @@ fn a_supported_configuration_is_granted() {
 fn an_unsupported_protocol_keeps_the_current_one() {
     let caps = Capabilities::new(Protocols::Midi1);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
-    let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
-    let Outcome::Reduced { asked, active } = outcome else {
-        panic!("granted");
+    let (notification, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
+    let Notification::Current { requested, current } = notification else {
+        panic!("confirmed");
     };
-    assert_eq!(asked.protocol, Field::Value(Protocol::Midi2));
-    assert_eq!(active.protocol, Field::Value(Protocol::Midi1));
+    assert_eq!(requested.protocol, Field::Value(Protocol::Midi2));
+    assert_eq!(current.protocol, Field::Value(Protocol::Midi1));
     assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
@@ -389,9 +395,9 @@ fn each_part_of_a_request_is_taken_or_kept() {
     let caps = Capabilities::new(Protocols::Both).tx_jr(true);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     // Protocol 2, RXJR and TXJR.
-    let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
-    assert!(matches!(outcome, Outcome::Reduced { .. }));
-    // Protocol 2 granted, RXJR not, TXJR granted.
+    let (notification, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
+    assert!(matches!(notification, Notification::Current { .. }));
+    // Protocol 2 confirmed, RXJR not, TXJR confirmed.
     assert_eq!(replies, [Ump::masked([0xF006_0201, 0, 0, 0])]);
 }
 
@@ -401,8 +407,8 @@ fn each_part_of_a_request_is_taken_or_kept() {
 fn turning_jr_off_is_always_granted() {
     let mut endpoint = fixture();
     let _ = ask(&mut endpoint, [0xF005_0203, 0, 0, 0]);
-    let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
-    assert!(matches!(outcome, Outcome::Granted(_)));
+    let (notification, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
+    assert!(matches!(notification, Notification::Confirmed(_)));
     assert_eq!(replies, [Ump::masked([0xF006_0200, 0, 0, 0])]);
 }
 
@@ -414,8 +420,8 @@ fn turning_jr_off_is_always_granted() {
 #[test]
 fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
     let mut endpoint = fixture();
-    let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0300, 0, 0, 0])));
-    assert!(matches!(outcome, Outcome::Reduced { .. }));
+    let (notification, replies) = configured(endpoint.respond(stream([0xF005_0300, 0, 0, 0])));
+    assert!(matches!(notification, Notification::Current { .. }));
     assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
@@ -511,7 +517,7 @@ fn the_largest_answer_is_256_packets() {
         ));
     }
     let mut endpoint = builder.build().unwrap();
-    let Some(Response::Answered(replies)) = endpoint.respond(stream(block_discovery(0xFF, 3)))
+    let Some(Response::Discovery(replies)) = endpoint.respond(stream(block_discovery(0xFF, 3)))
     else {
         panic!("not answered");
     };
@@ -546,7 +552,7 @@ fn the_largest_answer_is_256_packets() {
 #[test]
 fn the_length_of_the_replies_is_what_remains() {
     let mut endpoint = fixture();
-    let Some(Response::Answered(mut replies)) =
+    let Some(Response::Discovery(mut replies)) =
         endpoint.respond(stream(discovery(E | D | N | I | S)))
     else {
         panic!("not answered");
@@ -570,7 +576,7 @@ fn a_block_the_endpoint_does_not_have_is_answered_with_nothing() {
         assert!(
             matches!(
                 endpoint.respond(stream(block_discovery(number, 3))),
-                Some(Response::Answered(replies)) if replies.len() == 0
+                Some(Response::Discovery(replies)) if replies.len() == 0
             ),
             "{number:#x}"
         );
@@ -1094,7 +1100,7 @@ fn respond_takes_a_packet_and_ignores_one_that_is_no_stream_message() {
     assert!(endpoint.respond(note_on).is_none());
     let discovery = Ump::masked([0xF000_0101, 0x1F, 0, 0]);
     let from_packet: Vec<Ump> = match endpoint.respond(discovery) {
-        Some(Response::Answered(replies)) => replies.into_iter().collect(),
+        Some(Response::Discovery(replies)) => replies.into_iter().collect(),
         other => panic!("{other:?}"),
     };
     assert_eq!(from_packet.len(), 5);

@@ -19,7 +19,7 @@ use crate::{
 };
 
 use crate::tests::sim::{
-    Direction, Fate, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
+    Delivery, Direction, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
     max_queued_events, note_on, session_config, session_config_with,
 };
 
@@ -132,12 +132,12 @@ fn a_declined_invitation_ends_with_the_user_declined_reason() {
 fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
     let mut sim = Sim::open();
     let mut dropped = 0;
-    sim.set_fate(move |dir, _| {
+    sim.set_delivery(move |dir, _| {
         if dir == Direction::HostToClient && dropped < 1 {
             dropped += 1;
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.connect();
@@ -156,7 +156,7 @@ fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
 #[test]
 fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
     let mut sim = Sim::open();
-    sim.set_fate(|_, _| Fate::Drop);
+    sim.set_delivery(|_, _| Delivery::Drop);
     sim.connect();
     sim.advance(Duration::from_secs(5));
     let sent = sim.commands(Direction::ClientToHost);
@@ -328,7 +328,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestWrong
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -535,12 +535,12 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     );
     // The first challenge is lost, so the client repeats its invitation.
     let mut dropped = false;
-    sim.set_fate(move |dir, _| {
+    sim.set_delivery(move |dir, _| {
         if dir == Direction::HostToClient && !dropped {
             dropped = true;
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.connect();
@@ -633,7 +633,7 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::UserNotFound
+        failure: AuthFailure::UserNotFound
     }));
 }
 
@@ -663,14 +663,14 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
             identity: identity("Guess", "G-1"),
         }));
         sim.host.on_message(guesser, &invitation, start);
-        let answer = datagram(&Command::InvitationWithUserAuth(Box::new(
+        let reply = datagram(&Command::InvitationWithUserAuth(Box::new(
             UserAuthentication {
                 digest: Digest::new([0; 32]),
                 username: Username::new(user).unwrap(),
             },
         )));
         while sim.host.poll_transmit().is_some() {}
-        sim.host.on_message(guesser, &answer, start);
+        sim.host.on_message(guesser, &reply, start);
         let mut sent = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             sent.extend(
@@ -691,7 +691,7 @@ fn a_wrong_password_is_told_the_digest_is_wrong() {
     sim.advance(ms(150));
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        cause: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestWrong
     }));
 }
 
@@ -849,16 +849,16 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
 fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_request() {
     let mut sim = established();
     let mut seen = 0;
-    sim.set_fate(move |dir, _| {
+    sim.set_delivery(move |dir, _| {
         if dir != Direction::ClientToHost {
-            return Fate::Deliver;
+            return Delivery::Deliver;
         }
         seen += 1;
         // The second and third datagrams are lost.
         if seen == 2 || seen == 3 {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     let notes: Vec<_> = (60..64).map(note_on).collect();
@@ -891,16 +891,16 @@ fn lossy_sim_with(host: HostConfig, client: SessionConfig, lost: Vec<usize>) -> 
     sim.host_events.clear();
     sim.log.clear();
     let mut seen = 0;
-    sim.set_fate(move |dir, bytes| {
+    sim.set_delivery(move |dir, bytes| {
         let is_data = bytes.len() > 8 && bytes[4] == 0xFF;
         if dir != Direction::ClientToHost || !is_data {
-            return Fate::Deliver;
+            return Delivery::Deliver;
         }
         seen += 1;
         if lost.contains(&seen) {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim
@@ -1087,11 +1087,11 @@ fn a_gap_that_is_never_filled_is_given_up_after_the_requests_are_spent() {
 #[test]
 fn duplicated_datagrams_deliver_each_ump_once() {
     let mut sim = established();
-    sim.set_fate(|dir, _| {
+    sim.set_delivery(|dir, _| {
         if dir == Direction::ClientToHost {
-            Fate::Twice
+            Delivery::Twice
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     let notes: Vec<_> = (60..64).map(note_on).collect();
@@ -1487,11 +1487,11 @@ fn a_ping_reply_nobody_asked_for_gets_a_bad_ping_reply_nak() {
 #[test]
 fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
     let mut sim = established();
-    sim.set_fate(|dir, _| {
+    sim.set_delivery(|dir, _| {
         if dir == Direction::HostToClient {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.advance(Duration::from_secs(20));
@@ -1742,11 +1742,11 @@ fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
 #[test]
 fn no_data_is_sent_while_a_reset_is_pending_and_the_reset_is_repeated() {
     let mut sim = established();
-    sim.set_fate(|dir, _| {
+    sim.set_delivery(|dir, _| {
         if dir == Direction::HostToClient {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.client.session_reset(sim.now);
@@ -1771,11 +1771,11 @@ fn no_data_is_sent_while_a_reset_is_pending_and_the_reset_is_repeated() {
 #[test]
 fn an_unanswered_reset_ends_the_session_with_a_timeout_bye() {
     let mut sim = established();
-    sim.set_fate(|dir, _| {
+    sim.set_delivery(|dir, _| {
         if dir == Direction::HostToClient {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.client.session_reset(sim.now);
@@ -2000,10 +2000,10 @@ fn a_host_naks_a_pending_or_a_challenge_as_not_expected() {
     }
 }
 
-/// A Host that challenged with one method refuses an answer of the other as not
+/// A Host that challenged with one method refuses an reply of the other as not
 /// expected, quoting the header, keeps the challenge and counts no failure: the
 /// next wrong digest of the right method is the first failure, delayed 100 ms.
-/// (No M2-124 id covers an answer of the wrong method.)
+/// (No M2-124 id covers an reply of the wrong method.)
 #[test]
 fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
     let rosa = Username::new("Rosa").unwrap();
@@ -2189,7 +2189,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
             CommandCode::InvitationWithUserAuth,
         ),
     ];
-    for (credentials, challenge, answer) in cases {
+    for (credentials, challenge, reply) in cases {
         let mut sim = Sim::new(host_with(Admission::Confirm), credentials, session_config());
         sim.client.connect(sim.now);
         sim.client
@@ -2200,7 +2200,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
             .iter()
             .map(Command::code)
             .collect();
-        assert_eq!(sent.last(), Some(&answer), "{challenge:?}");
+        assert_eq!(sent.last(), Some(&reply), "{challenge:?}");
         assert!(naks_from_client(&sim).is_empty());
     }
 }
@@ -2269,11 +2269,11 @@ fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected(
         session_config_with(2_000, 256, 1),
     );
     sim.connect();
-    sim.set_fate(|dir, _| {
+    sim.set_delivery(|dir, _| {
         if dir == Direction::HostToClient {
-            Fate::Drop
+            Delivery::Drop
         } else {
-            Fate::Deliver
+            Delivery::Deliver
         }
     });
     sim.log.clear();

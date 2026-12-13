@@ -643,7 +643,7 @@ fn a_zero_division_is_refused() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            cause: smf::ParseError::ZeroTicksPerBeat
+            error: smf::ParseError::ZeroTicksPerBeat
         })
     ));
 }
@@ -686,7 +686,7 @@ fn a_chunk_cut_short_is_truncated() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: smf::ParseError::ChunkCutOff
+            error: smf::ParseError::ChunkCutOff
         })
     ));
     // Cut inside the 8-byte chunk header of the track.
@@ -695,7 +695,7 @@ fn a_chunk_cut_short_is_truncated() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 14,
-            cause: smf::ParseError::ChunkCutOff
+            error: smf::ParseError::ChunkCutOff
         })
     ));
 }
@@ -719,7 +719,7 @@ fn a_file_missing_a_track_is_truncated() {
         Err(smf::ReadError::Parse {
             track: None,
             offset,
-            cause: smf::ParseError::TracksCutOff
+            error: smf::ParseError::TracksCutOff
         }) if offset == one.len()
     ));
 }
@@ -737,7 +737,7 @@ fn a_track_that_ends_mid_event_is_a_parse_error() {
         Err(smf::ReadError::Parse {
             track: Some(0),
             offset: 22,
-            cause: smf::ParseError::ChannelData
+            error: smf::ParseError::ChannelData
         })
     ));
 }
@@ -755,7 +755,7 @@ fn a_meta_event_longer_than_its_chunk_is_an_event_cut_off() {
             smf::ReadError::Parse {
                 track: Some(0),
                 offset: 22,
-                cause: smf::ParseError::EventCutOff
+                error: smf::ParseError::EventCutOff
             }
         ),
         "{err:?}"
@@ -777,7 +777,7 @@ fn a_chunk_past_the_declared_tracks_is_named_where_it_starts() {
         Err(smf::ReadError::Parse {
             track: None,
             offset,
-            cause: smf::ParseError::ExtraTracks
+            error: smf::ParseError::ExtraTracks
         }) if offset == second
     ));
 }

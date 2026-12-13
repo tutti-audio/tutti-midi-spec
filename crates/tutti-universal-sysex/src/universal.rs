@@ -279,12 +279,12 @@ pub enum Error {
     #[error("a Universal message that ends before its device id")]
     HeaderTruncated,
     /// A recognised message whose body does not parse.
-    #[error("a malformed message for {destination:?}: {cause}")]
+    #[error("a malformed message for {destination:?}: {malformation}")]
     Malformed {
         /// Whose message it was.
         destination: Recipient,
         /// What is wrong with the body.
-        cause: Malformation,
+        malformation: Malformation,
     },
     /// A message whose checksum does not hold.
     #[error("a message whose checksum does not hold")]
@@ -327,7 +327,13 @@ impl TryFrom<Read> for Addressed {
             }),
             Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
             Read::Unrecognized => Err(Error::Unrecognized),
-            Read::Malformed { destination, cause } => Err(Error::Malformed { destination, cause }),
+            Read::Malformed {
+                destination,
+                malformation,
+            } => Err(Error::Malformed {
+                destination,
+                malformation,
+            }),
             Read::HeaderTruncated => Err(Error::HeaderTruncated),
             Read::Foreign => Err(Error::Foreign),
         }
@@ -378,7 +384,7 @@ pub enum Read {
         /// The recipient in the header: whose message it was.
         destination: Recipient,
         /// What is wrong with the body.
-        cause: Malformation,
+        malformation: Malformation,
     },
     /// Universal (`7E` or `7F`) that ends before its Device ID, so no one is named.
     HeaderTruncated,

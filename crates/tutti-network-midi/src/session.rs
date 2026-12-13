@@ -519,7 +519,7 @@ impl<R: Role> Core<R> {
             && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
-            self.link.on_retransmit_refused(now);
+            self.link.on_retransmit_not_supported(now);
         }
         self.events.push(Event::Nak {
             peer: self.peer,
@@ -547,10 +547,10 @@ impl<R: Role> Core<R> {
         }
     }
 
-    fn authentication_failed(&mut self, now: Instant, cause: AuthFailure) {
+    fn authentication_failed(&mut self, now: Instant, failure: AuthFailure) {
         self.events.push(Event::AuthenticationFailed {
             peer: self.peer,
-            cause,
+            failure,
         });
         self.close(now, ByeReason::InvitationCanceled);
     }

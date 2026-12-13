@@ -5,7 +5,7 @@ use std::sync::Arc;
 use web_time::Instant;
 
 use super::{Core, Phase, Role, Session};
-use crate::challenge::{Answer, Challenge, Verdict};
+use crate::challenge::{AuthInvitation, Authentication, Challenge};
 use crate::{
     Admission, AuthThrottle, ByeReason, Command, Digest, EndpointIdentity, Event, Header,
     Invitation, NakReason, Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
@@ -146,15 +146,15 @@ impl HostRole {
         core: &mut Core<Self>,
         now: Instant,
         header: Header,
-        answer: Answer<'_>,
+        invitation: AuthInvitation<'_>,
     ) {
         let local = core.local;
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
-                let state = match c.challenge.judge(&c.nonce, answer) {
-                    Verdict::NotAsked => return core.nak(NakReason::NotExpected, header),
-                    Verdict::Right => return self.admit(core, now),
-                    Verdict::Wrong(state) => state,
+                let state = match c.challenge.authenticate(&c.nonce, invitation) {
+                    Authentication::NotExpected => return core.nak(NakReason::NotExpected, header),
+                    Authentication::Authenticated => return self.admit(core, now),
+                    Authentication::Failed(state) => state,
                 };
                 c.failures += 1;
                 if c.failures >= self.throttle.max_failures.get() {
@@ -266,7 +266,7 @@ impl Role for HostRole {
     }
 
     fn on_auth(&mut self, core: &mut Core<Self>, now: Instant, header: Header, digest: &Digest) {
-        self.authenticate(core, now, header, Answer::Secret(digest));
+        self.authenticate(core, now, header, AuthInvitation::WithAuth(digest));
     }
 
     fn on_user_auth(
@@ -276,6 +276,6 @@ impl Role for HostRole {
         header: Header,
         auth: &UserAuthentication,
     ) {
-        self.authenticate(core, now, header, Answer::User(auth));
+        self.authenticate(core, now, header, AuthInvitation::WithUserAuth(auth));
     }
 }
