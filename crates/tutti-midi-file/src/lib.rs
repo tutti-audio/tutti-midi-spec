@@ -17,11 +17,11 @@
 //! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
 //! | built with | [`StandardMidiFile::new`] over a [`Layout`] | [`ClipFile::new`] over a header and a sequence |
 //! | read with | [`StandardMidiFile::from_bytes`] ([`SmfReadError`]) | [`ClipFile::from_bytes`] ([`ClipReadError`]) |
-//! | converts | [`MetricalView::to_clip`] gives a [`ClipFile`] | |
+//! | converts | [`Shared::to_clip`] gives a [`ClipFile`] | |
 //!
 //! Ticks are integers, so a write is exact. [`StandardMidiFile::timebase`] says
-//! what a tick counts, and the metrical view's [`MetricalView::events`] gives the
-//! merged timeline as [`Beat`](tutti_units::Beat)s; [`MetricalView::timeline`] and
+//! whether its tracks share a timeline, and a [`Sequence`]'s [`events`](Sequence::events) gives the
+//! merged timeline as [`Beat`](tutti_units::Beat)s; [`Sequence::timeline`] and
 //! [`ClipFile::timeline`] give the same as packets for a clip, and
 //! [`Track::notes`] and [`ClipSequence::notes`] pair Note Ons with Note Offs. The
 //! file layer does not translate: a MIDI 1.0 Note On at velocity 0 stays one.
@@ -63,25 +63,25 @@
 //!   ([`ReadRepair::DefaultTempo`], [`ReadRepair::DefaultTimeSignature`]).
 //! - **Truncation is an error** ([`SmfParseError::ChunkCutOff`] and its siblings, with the position it was found at), not a shorter file.
 //! - **Format 2** keeps its sequences apart: [`StandardMidiFile::timebase`] gives
-//!   it [`MetricalSequences`] (or [`SmpteSequences`]), whose sequences each have
-//!   their own tempo map and no merged `events()`, `timeline` or clip exist for
-//!   it. So does a format above 2, which
+//!   it [`Timebase::Sequences`], whose [`Sequence`]s each have
+//!   their own tempo map, and no [`Shared`] timeline, merged across tracks, or clip
+//!   exists for it. So does a format above 2, which
 //!   the specification leaves undefined and a reader may still read as its
 //!   track chunks ([`SmfFormat::Other`]); the format word is written back
 //!   as read.
-//! - **Tempo** is [`MetricalView::tempo_map`], steps at the tick each Set Tempo
+//! - **Tempo** is [`Sequence::tempo_map`], steps at the tick each Set Tempo
 //!   meta event lands on; 120 BPM until the first if none is at the start.
-//!   [`MetricalView::seconds_at`] integrates it. The map is derived from the
+//!   [`Sequence::seconds_at`] integrates it. The map is derived from the
 //!   events, so a Set Tempo stays an event of its track and a write gives it back
 //!   exactly. It is the file's data: a project adopts a file's tempo only through
 //!   an explicit call of its own.
 //! - **SMPTE time is read.** A division with its top bit set
 //!   ([`SmfDivision::Smpte`]) counts ticks of `fps * ticks per frame` a second,
-//!   29.97 being 30000/1001: [`SmpteView::seconds_at`] and [`SmpteView::events`]
-//!   answer in seconds. It has no beat grid and no tempo map of its own, so
-//!   [`StandardMidiFile::timebase`] gives it a [`SmpteView`] whose
-//!   [`timelines`](SmpteView::timelines) takes the tempo map that places its seconds
-//!   on beats; the clip conversion is the [`MetricalView`]'s.
+//!   29.97 being 30000/1001: [`Sequence::seconds_at`] and [`Sequence::events_in_seconds`]
+//!   answer in seconds. It has no beat grid of its own, so its Set Tempo events
+//!   place nothing and its [`Sequence::tempo_map`] is the 120 BPM default;
+//!   [`timelines`](Sequence::timelines) takes the tempo map that places its seconds
+//!   on beats, and it has no clip ([`ToClipError::Smpte`]).
 //!
 //! ## A Clip File
 //!
@@ -104,7 +104,7 @@
 //!   that does not read is refused with [`ClipFileError::ProfileOn`].
 //! - **A clip's first bar starts at Start of Clip**, tick 0 of the sequence. A
 //!   pickup bar is a first bar with a Set Time Signature of its own length, and
-//!   the bar after it starts with a new one; [`MetricalView::to_clip`] keeps both
+//!   the bar after it starts with a new one; [`Shared::to_clip`] keeps both
 //!   on the bar line the pickup's signature makes. The first Set Tempo and Set
 //!   Time Signature at tick 0 are written under the Delta Clockstamp before Start
 //!   of Clip.
@@ -114,7 +114,7 @@
 //!
 //! ## To a Clip File
 //!
-//! [`MetricalView::to_clip`] converts a format 0 or 1 SMF: its meta events become
+//! [`Shared::to_clip`] converts a format 0 or 1 SMF in metrical time: its meta events become
 //! the Flex Data messages of M2-116 Appendix B, and what has no UMP form comes
 //! back in [`Converted::dropped`], never lost silently. A Set Tempo or Time
 //! Signature off the grid a Clip File requires moves to the nearest position and
@@ -133,7 +133,7 @@
 //! Build a file, write it, read it back; the tempo map answers in seconds:
 //!
 //! ```rust
-//! use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Track};
+//! use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
 //! use tutti_units::{Bpm, Seconds};
 //! use tutti_ump::{MidiChannel, NoteNumber, U7};
 //!
@@ -149,18 +149,19 @@
 //! file.write(&mut bytes)?;
 //! let read = StandardMidiFile::from_bytes(&bytes)?;
 //! assert_eq!(read, file);
-//! assert_eq!(read.timebase().metrical().unwrap().seconds_at(Tick(8 * 480)), Seconds::new(6.0));
+//! let Timebase::Shared(shared) = read.timebase() else { panic!("one timeline") };
+//! assert_eq!(shared.sequence().seconds_at(Tick(8 * 480)), Seconds::new(6.0));
 //! let notes = read.tracks()[0].notes();
 //! assert_eq!((notes[0].start, notes[0].end), (Tick(0), Tick(1_440)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! A clip plays a file's messages as they are: [`MetricalView::timeline`] is a [`SmfTimeline`]
+//! A clip plays a file's messages as they are: [`Sequence::timeline`] is a [`SmfTimeline`]
 //! whose `packets` are `(Beat, Ump)` pairs (channel messages as their packets, SysEx
 //! as SysEx7 packets, a divided SysEx as a Start, Continues and an End each at its
-//! own event's beat, meta events left out: the tempo is [`MetricalView::tempo_map`]) and
+//! own event's beat, meta events left out: the tempo is [`Sequence::tempo_map`]) and
 //! whose `dropped` lists the SysEx and escape events no packet holds. A format 2
-//! file has no one timeline, so it has no [`MetricalView`] to ask.
+//! file has no one timeline, so it has no [`Shared`] to ask.
 //!
 //! ### Tempo is the wire's
 //!
@@ -267,11 +268,10 @@ pub use error::{
 pub use fault::SmfParseError;
 pub use file::{
     Altered, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack, LyricChange,
-    MalformedMeta, Meta, MetricalSequence, MetricalSequences, MetricalView, MicrosPerQuarter,
-    Moved, OtherMetaKind, OtherSmfFormat, PairedNote, Pattern, ReadRepair, RefusedTimeSignature,
-    SmfEvent, SmfFormat, SmfPart, SmfTimeline, SmpteFractionalFrames, SmpteOffset, SmpteSequence,
-    SmpteSequences, SmpteView, StandardMidiFile, SysEx, TextKind, Tick, Timebase, TimelineDrop,
-    ToClipError, Track,
+    MalformedMeta, Meta, MicrosPerQuarter, Moved, OtherMetaKind, OtherSmfFormat, PairedNote,
+    Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared, SmfEvent, SmfFormat, SmfPart,
+    SmfTimeline, SmpteFractionalFrames, SmpteOffset, StandardMidiFile, SysEx, TextKind, Tick,
+    Timebase, TimelineDrop, ToClipError, Track,
 };
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;

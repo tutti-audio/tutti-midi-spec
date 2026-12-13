@@ -1,4 +1,4 @@
-//! [`MetricalView::to_clip`]: a Standard MIDI File as a MIDI 2.0 Clip File.
+//! [`Shared::to_clip`]: a Standard MIDI File as a MIDI 2.0 Clip File.
 //!
 //! M2-116 section 3.3: the SMF 1 Meta Events are replaced by new
 //! messages in the UMP Format, mostly Flex Data (message type D), and
@@ -20,9 +20,11 @@ use tutti_ump::{BoundedText, Field, Message, MidiGroup, TicksPerQuarterNote, Ump
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::{Lead, SysEx};
+#[cfg(doc)]
+use super::Sequence;
+use super::{Lead, Shared, SysEx};
 use crate::{
-    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MetricalView, MicrosPerQuarter,
+    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MicrosPerQuarter, SmfDivision,
     SmfEvent, TextKind, Tick,
 };
 
@@ -38,6 +40,10 @@ pub enum ToClipError {
     /// NOOP restarts than the writer holds ([`ClipBuildError::TooLarge`]).
     #[error(transparent)]
     Clip(#[from] ClipBuildError),
+    /// The file is in SMPTE time ([`SmfDivision::Smpte`]): its ticks are
+    /// fractions of a second, and a clip's division is ticks per quarter note.
+    #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
+    Smpte,
 }
 
 /// Why an SMF event has no place in the clip.
@@ -70,7 +76,7 @@ pub enum DropReason {
     /// is its padding, or one past the 384 bytes of a message.
     Text(SyllableError),
     /// A lyric with nothing but breaks and hyphens: it has no syllable, and
-    /// no syllable before it for the break to end (see [`MetricalView::to_clip`]).
+    /// no syllable before it for the break to end (see [`Shared::to_clip`]).
     LyricWithoutSyllable,
     /// A Key Signature past 7 sharps or flats, which the Flex message does
     /// not hold.
@@ -93,7 +99,7 @@ pub enum DropReason {
     PropertyExchange,
     /// A Set Tempo or Time Signature that a later one of its kind replaced:
     /// a clip holds one of each at a position, and the later event wins
-    /// where both land on one (see [`MetricalView::to_clip`]).
+    /// where both land on one (see [`Shared::to_clip`]).
     Superseded,
     /// A meta event of a typed kind whose data the kind does not define
     /// ([`Meta::Malformed`]): its value cannot be read.
@@ -176,7 +182,7 @@ pub struct Moved {
     pub event: SmfEvent,
 }
 
-/// The result of [`MetricalView::to_clip`]: the clip and what it left out.
+/// The result of [`Shared::to_clip`]: the clip and what it left out.
 ///
 /// A conversion that returned the clip alone would lose events without a word
 /// and one that failed on the first would make a file with one marker
@@ -455,7 +461,7 @@ enum Source {
     Lyric(std::result::Result<Vec<Ump>, DropReason>, Vec<LyricChange>),
 }
 
-impl MetricalView<'_> {
+impl Shared<'_> {
     /// A Standard MIDI File of format 0 or 1 (the only formats with one
     /// timeline) as a MIDI 2.0 Clip File (M2-116), its meta events replaced by the UMP messages of Appendix B,
     /// with the events that have no replacement beside it.
@@ -500,7 +506,7 @@ impl MetricalView<'_> {
     /// Nothing else is converted: [`DropReason`] lists what has no successor.
     ///
     /// Format 1's tracks merge into the clip's one sequence by tick, ties in
-    /// track order and then the track's own, as [`events`](MetricalView::events) does.
+    /// track order and then the track's own, as [`events`](Sequence::events) does.
     /// Placement follows M2-116 sections 7.1.1 and 7.1.2: at tick 0 the Set
     /// Tempo messages come first and the Set Time Signature messages (each
     /// with its Set Metronome) next, then the rest; a file with no Set Tempo
@@ -539,13 +545,15 @@ impl MetricalView<'_> {
     ///
     /// # Errors
     ///
-    /// [`ToClipError::Clip`] if the writer cannot hold the clip.
+    /// [`ToClipError::Clip`] if the writer cannot hold the clip and
+    /// [`ToClipError::Smpte`] for a file in SMPTE time.
     #[must_use = "the Converted's `dropped` lists the events the clip lacks"]
     pub fn to_clip(self) -> Result<Converted, ToClipError> {
-        let Self {
-            file,
-            ticks_per_quarter: tpq,
-        } = self;
+        let Self { file, sequence } = self;
+        let SmfDivision::Metrical(ticks) = sequence.division() else {
+            return Err(ToClipError::Smpte);
+        };
+        let tpq = TicksPerQuarterNote::from(ticks);
         // Track order, then the track's own: the stable sort by tick keeps it.
         let mut all: Vec<(Tick, usize, &SmfEvent)> = file
             .tracks()

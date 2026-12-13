@@ -6,7 +6,7 @@
 //! MIDI File is [`Track`]s of `(Tick, SmfEvent)`, the file's division, and the
 //! [`TempoMap`] its tempo events declare. Ticks are integers, so a file read
 //! and written holds the same events with no rounding;
-//! [`MetricalView::events`] is where they become [`Beat`]s.
+//! [`Sequence::events`] is where they become [`Beat`]s.
 //!
 //! The file layer does not translate. An SMF channel message is a MIDI 1.0
 //! [`Voice1`] on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
@@ -23,9 +23,8 @@ mod lead;
 mod meta;
 mod meta_kind;
 mod meter;
-mod metrical;
 mod notes;
-mod smpte;
+mod sequence;
 mod standard;
 mod sysex_run;
 mod tick;
@@ -43,9 +42,8 @@ pub use meta_kind::{
     MalformedMeta, MicrosPerQuarter, OtherMetaKind, SmpteFractionalFrames, SmpteOffset,
 };
 pub use meter::RefusedTimeSignature;
-pub use metrical::{MetricalSequence, MetricalSequences, MetricalView};
 pub use notes::PairedNote;
-pub use smpte::{SmpteSequence, SmpteSequences, SmpteView};
+pub use sequence::{Sequence, Shared};
 pub use standard::StandardMidiFile;
 pub use tick::Tick;
 pub use timebase::Timebase;
@@ -63,4 +61,5 @@ pub(crate) use lead::Opening;
 pub(crate) use meta_kind::{split_extra, with_extra};
 pub(crate) use meter::{Stated, meter_of, stated_of};
 pub(crate) use notes::pair_notes;
+pub(crate) use sequence::{Timing, Timings};
 pub(crate) use sysex_run::{Part, SysexRun, Then};

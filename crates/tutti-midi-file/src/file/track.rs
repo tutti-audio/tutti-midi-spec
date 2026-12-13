@@ -2,7 +2,7 @@ use tutti_ump::{MidiChannel, NoteNumber, TicksPerQuarterNote, U7, Voice1};
 use tutti_units::Beat;
 
 #[cfg(doc)]
-use super::{LeadTrack, MetricalView, Pattern, StandardMidiFile};
+use super::{LeadTrack, Pattern, Sequence, StandardMidiFile};
 use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, channel_packet, pair_notes};
 use crate::OutOfOrder;
 use crate::ordered::Ordered;
@@ -135,7 +135,7 @@ impl Track {
     ///
     /// A second Set Tempo at the same tick is kept, after the first, and not
     /// refused (an SMF may hold any number): the later one governs the file's
-    /// [`tempo_map`](MetricalView::tempo_map), as a sequencer applying them in order
+    /// [`tempo_map`](Sequence::tempo_map), as a sequencer applying them in order
     /// would.
     ///
     /// # Examples
@@ -231,7 +231,7 @@ impl Track {
 
     /// The track's events as the packets a clip plays, at their beats for a
     /// file of division `ticks_per_quarter`, in the track's order. The rule is
-    /// [`MetricalView::timeline`]'s.
+    /// [`Sequence::timeline`]'s.
     pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> SmfTimeline {
         self.timeline_by(|tick| tick.beats(ticks_per_quarter))
     }

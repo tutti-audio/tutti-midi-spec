@@ -3,10 +3,10 @@ use tutti_ump::{MidiGroup, U7, Ump};
 use tutti_units::Beat;
 
 #[cfg(doc)]
-use super::MetricalView;
+use super::Sequence;
 use super::{Part, SmfEvent, SysEx, SysexRun, Then, channel_packet};
 
-/// Events as the packets a clip plays ([`MetricalView::timeline`]), and the events
+/// Events as the packets a clip plays ([`Sequence::timeline`]), and the events
 /// that gave none.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`dropped` lists the events with no packet"]
@@ -20,7 +20,7 @@ pub struct SmfTimeline {
     pub dropped: Vec<(Beat, SmfEvent, TimelineDrop)>,
 }
 
-/// Why an event of [`MetricalView::timeline`] has no packet ([`SmfTimeline::dropped`]).
+/// Why an event of [`Sequence::timeline`] has no packet ([`SmfTimeline::dropped`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TimelineDrop {
@@ -36,7 +36,7 @@ pub enum TimelineDrop {
 }
 
 impl SmfTimeline {
-    /// The packets of `events`, by [`MetricalView::timeline`]'s rule.
+    /// The packets of `events`, by [`Sequence::timeline`]'s rule.
     pub(super) fn of<'a>(events: impl Iterator<Item = (Beat, &'a SmfEvent)>) -> Self {
         let mut timeline = Self::default();
         let mut run = SysexRun::new();

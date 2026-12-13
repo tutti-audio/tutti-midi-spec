@@ -1,9 +1,9 @@
 //! What the file tests share: a track of events and a note.
 
 use tutti_midi_file::{
-    ClipFile, ClipReadError, Layout, LeadTrack, Meta, MetricalSequences, MetricalView, Pattern,
-    ReadRepair, SmfDivision, SmfEvent, SmfReadError, StandardMidiFile, SysEx, Tick, Timebase,
-    Track, TracksError,
+    ClipFile, ClipReadError, Layout, LeadTrack, Meta, Pattern, ReadRepair, Sequence, Shared,
+    SmfDivision, SmfEvent, SmfReadError, StandardMidiFile, SysEx, Tick, Timebase, Track,
+    TracksError,
 };
 use tutti_ump::{MidiChannel, NoteNumber, U7, Voice1};
 
@@ -20,18 +20,26 @@ pub(crate) fn note(channel: u8, key: u8) -> SmfEvent {
     }
 }
 
-/// The metrical view of `file`; a test of a metrical file reads its beats, tempo map and clip
-/// through it.
-pub(crate) fn metrical(file: &StandardMidiFile) -> MetricalView<'_> {
-    file.timebase().metrical().expect("a metrical file")
+/// The one timeline of `file`, a file of format 0 or 1.
+pub(crate) fn shared(file: &StandardMidiFile) -> Shared<'_> {
+    let Timebase::Shared(shared) = file.timebase() else {
+        panic!("a file of one timeline");
+    };
+    shared
 }
 
-/// The independent sequences of `file`, a metrical file of format 2 or above.
-pub(crate) fn sequences(file: &StandardMidiFile) -> MetricalSequences<'_> {
-    let Timebase::MetricalSequences(view) = file.timebase() else {
-        panic!("a metrical file of independent sequences");
+/// The sequence of `file`'s one timeline: a test of a file of format 0 or 1
+/// reads its beats, tempo map and meter through it.
+pub(crate) fn metrical(file: &StandardMidiFile) -> Sequence<'_> {
+    shared(file).sequence()
+}
+
+/// The independent sequences of `file`, a file of format 2 or above.
+pub(crate) fn sequences(file: &StandardMidiFile) -> Vec<Sequence<'_>> {
+    let Timebase::Sequences(sequences) = file.timebase() else {
+        panic!("a file of independent sequences");
     };
-    view
+    sequences
 }
 
 /// A whole SysEx message of the 7-bit `bytes`.

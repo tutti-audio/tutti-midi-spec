@@ -2,14 +2,13 @@
 //! a metrical division, and a format the specification leaves undefined.
 
 use crate::common::{encoded, read_bytes};
-use crate::common::{metrical, sequences};
+use crate::common::{metrical, sequences, shared};
 use crate::support::{Division, RawEvent, build_smf};
 use tutti_midi_file::{
-    Meta, MicrosPerQuarter, OtherSmfFormat, SmfDivision, SmfEvent, SmfFormat, SmfFrameRate,
-    SmfParseError, SmfReadError, SmfTicksPerFrame, SmfTicksPerQuarter, SmpteView, StandardMidiFile,
-    Tick, Timebase,
+    Meta, MicrosPerQuarter, OtherSmfFormat, Sequence, SmfDivision, SmfEvent, SmfFormat,
+    SmfFrameRate, SmfParseError, SmfReadError, SmfTicksPerFrame, SmfTicksPerQuarter,
+    StandardMidiFile, Tick, ToClipError,
 };
-use tutti_music::SmpteFrameRate;
 use tutti_tempo::TempoMap;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::Seconds;
@@ -19,12 +18,11 @@ fn read(bytes: &[u8]) -> StandardMidiFile {
     read_bytes(bytes).expect("reads")
 }
 
-/// The SMPTE view of one timeline of `file`.
-fn smpte(file: &StandardMidiFile) -> SmpteView<'_> {
-    let Timebase::Smpte(view) = file.timebase() else {
-        panic!("an SMPTE file of one timeline");
-    };
-    view
+/// The sequence of one timeline of `file`, an SMPTE file.
+fn smpte(file: &StandardMidiFile) -> Sequence<'_> {
+    let sequence = metrical(file);
+    assert!(matches!(sequence.division(), SmfDivision::Smpte { .. }));
+    sequence
 }
 
 /// A format 0 file of one note at `division`.
@@ -181,10 +179,8 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
         ]],
     );
     let file = read(&bytes);
-    let Timebase::Smpte(smpte) = file.timebase() else {
-        panic!("an SMPTE file");
-    };
-    let at: Vec<Seconds> = smpte.events().map(|(time, _)| time).collect();
+    let smpte = smpte(&file);
+    let at: Vec<Seconds> = smpte.events_in_seconds().map(|(time, _)| time).collect();
     // The tempo, the Time Signature and the two notes.
     assert_eq!(
         at,
@@ -195,11 +191,21 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
             Seconds::new(2.5)
         ]
     );
-    assert_eq!(smpte.fps(), SmpteFrameRate::Fps25);
-    assert_eq!(smpte.ticks_per_frame(), SmfTicksPerFrame::new(40).unwrap());
+    assert_eq!(
+        smpte.division(),
+        SmfDivision::Smpte {
+            fps: SmfFrameRate::Fps25,
+            ticks_per_frame: SmfTicksPerFrame::new(40).unwrap()
+        }
+    );
     assert_eq!(smpte.seconds_at(smpte.end()), Seconds::new(2.5));
-    // A quarter-note grid does not exist: no view of it, so no beat, tempo map or timeline.
-    assert!(file.timebase().metrical().is_none());
+    // A quarter-note grid does not exist: its tempo map is the default, not
+    // the Set Tempo the file carries, and no clip.
+    assert_eq!(
+        smpte.tempo_map().tempo_at(Beat::ZERO),
+        Bpm::new(120.0).unwrap()
+    );
+    assert_eq!(shared(&file).to_clip().map(drop), Err(ToClipError::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(
         file.tracks()[0].events()[0].1,
@@ -229,14 +235,15 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
         ],
     );
     let file = read(&bytes);
-    assert!(file.timebase().metrical().is_none());
-    let Timebase::SmpteSequences(smpte) = file.timebase() else {
-        panic!("SMPTE sequences");
-    };
-    assert_eq!(smpte.fps(), SmpteFrameRate::Fps25);
+    let smpte = sequences(&file);
+    assert!(smpte.iter().all(|s| s.division()
+        == SmfDivision::Smpte {
+            fps: SmfFrameRate::Fps25,
+            ticks_per_frame: SmfTicksPerFrame::new(40).unwrap()
+        }));
     let at: Vec<Vec<Seconds>> = smpte
-        .sequences()
-        .map(|s| s.events().map(|(time, _)| time).collect())
+        .iter()
+        .map(|s| s.events_in_seconds().map(|(time, _)| time).collect())
         .collect();
     // Each sequence starts with the tempo and Time Signature it is given.
     assert_eq!(
@@ -281,8 +288,7 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
     assert_eq!(encoded(&file), bytes);
     // Nothing says the tracks share a timeline, so they are kept apart as a
     // format 2 file's are: one sequence a track, no one-timeline view.
-    assert!(file.timebase().metrical().is_none());
-    assert_eq!(sequences(&file).sequences().len(), 2);
+    assert_eq!(sequences(&file).len(), 2);
 }
 
 /// Every format word reads and writes back as it is, to the largest.
@@ -301,18 +307,17 @@ fn a_format_word_is_kept_whatever_it_is() {
 }
 
 /// An SMPTE file cannot be a Clip File, whose clockstamps are quarter-note
-/// ticks: it has no metrical view to convert from. The same events at a
-/// metrical division convert.
+/// ticks: it refuses the conversion. The same events at a metrical division
+/// convert.
 #[test]
 fn a_file_in_smpte_time_has_no_clip() {
     let smpte = read(&one_note(Division::Smpte {
         fps: -25,
         ticks_per_frame: 40,
     }));
-    assert!(matches!(smpte.timebase(), Timebase::Smpte(_)));
+    assert_eq!(shared(&smpte).to_clip().map(drop), Err(ToClipError::Smpte));
     let file = read(&one_note(Division::Metrical(96)));
-    assert!(matches!(file.timebase(), Timebase::Metrical(_)));
-    assert!(metrical(&file).to_clip().is_ok());
+    assert!(shared(&file).to_clip().is_ok());
 }
 
 /// SMF 1.0 section 2.1: at -25 frames a second and 40 ticks a frame a tick is a
@@ -351,10 +356,10 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
     );
 
     let format_2 = read(&build_smf(2, division, &[track(), track()]));
-    let Timebase::SmpteSequences(sequences) = format_2.timebase() else {
-        panic!("an SMPTE file of independent sequences");
-    };
-    let beats: Vec<_> = sequences.sequences().map(|s| s.timeline(&at_120)).collect();
+    let beats: Vec<_> = sequences(&format_2)
+        .into_iter()
+        .flat_map(|s| s.timelines(&at_120).collect::<Vec<_>>())
+        .collect();
     assert_eq!(note_beats(beats), [Beat::new(2.0); 2]);
 }
 

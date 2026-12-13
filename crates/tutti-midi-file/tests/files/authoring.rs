@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use tutti_midi_file::{
     Meta, MidiFile, OutOfOrder, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind, Tick,
-    TimelineDrop, Track, TracksError,
+    Timebase, TimelineDrop, Track, TracksError,
 };
 use tutti_ump::{
     Form, Message, MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7, Ump, Voice1,
@@ -412,9 +412,12 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
         U7::new(100).unwrap(),
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
-    assert!(f.timebase().metrical().is_none());
+    assert!(matches!(f.timebase(), Timebase::Sequences(_)));
+    let SmfDivision::Metrical(ticks) = sequences(&f)[0].division() else {
+        panic!("a metrical file");
+    };
     let beats: Vec<Beat> = f.tracks()[0]
-        .timeline(sequences(&f).ticks_per_quarter())
+        .timeline(ticks.into())
         .packets
         .into_iter()
         .map(|(b, _)| b)

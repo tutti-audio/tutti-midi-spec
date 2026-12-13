@@ -71,8 +71,7 @@ fn a_later_time_signature_changes_the_meter_at_its_beat() {
 #[test]
 fn a_sequences_meter_is_its_own_tracks() {
     let file = smf(2, &[TWO_METERS, &[0, 0xFF, 0x58, 4, 5, 2, 24, 8]]);
-    let view = sequences(&file);
-    let meters: Vec<_> = view.sequences().map(|s| s.meter_map()).collect();
+    let meters: Vec<_> = sequences(&file).iter().map(|s| s.meter_map()).collect();
     assert_eq!(
         meters[0].signature_at(Beat::new(3.0)),
         TimeSignature::from_numbers(6, 8).unwrap()

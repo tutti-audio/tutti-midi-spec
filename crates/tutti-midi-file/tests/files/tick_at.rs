@@ -1,4 +1,4 @@
-//! The beat-to-tick inverse: `MetricalView::tick_at` and `Tick::from_beat` against
+//! The beat-to-tick inverse: `Tick::from_beat` against
 //! the tick grid of the division (a tick is `1/ticks_per_quarter` of a quarter note).
 
 use crate::common::{metrical, track};
@@ -17,10 +17,10 @@ fn file(ticks_per_quarter: u16) -> StandardMidiFile {
 #[test]
 fn tick_at_inverts_beat_at_for_every_tick_at_each_division() {
     for tpq in [480, 96, 100] {
-        let file = file(tpq);
+        let (file, per_quarter) = (file(tpq), self::tpq(tpq));
         for t in (0..=40_000).chain([1 << 40, (1 << 52) + 1]) {
             assert_eq!(
-                metrical(&file).tick_at(metrical(&file).beat_at(Tick(t))),
+                Tick::from_beat(metrical(&file).beat_at(Tick(t)), per_quarter),
                 Some(Tick(t)),
                 "tick {t} at {tpq}"
             );
@@ -30,15 +30,9 @@ fn tick_at_inverts_beat_at_for_every_tick_at_each_division() {
 
 #[test]
 fn whole_and_fractional_beats_land_on_their_analytic_ticks() {
-    assert_eq!(
-        metrical(&file(480)).tick_at(Beat::new(1.5)),
-        Some(Tick(720))
-    );
-    assert_eq!(metrical(&file(96)).tick_at(Beat::new(4.0)), Some(Tick(384)));
-    assert_eq!(
-        metrical(&file(100)).tick_at(Beat::new(0.25)),
-        Some(Tick(25))
-    );
+    assert_eq!(Tick::from_beat(Beat::new(1.5), tpq(480)), Some(Tick(720)));
+    assert_eq!(Tick::from_beat(Beat::new(4.0), tpq(96)), Some(Tick(384)));
+    assert_eq!(Tick::from_beat(Beat::new(0.25), tpq(100)), Some(Tick(25)));
     assert_eq!(Tick::from_beat(Beat::ZERO, tpq(480)), Some(Tick(0)));
     assert_eq!(Tick::from_beat(Beat::new(-0.0), tpq(480)), Some(Tick(0)));
 }
@@ -78,10 +72,10 @@ fn a_beat_halfway_between_two_ticks_goes_to_the_later() {
 
 #[test]
 fn a_beat_before_zero_is_refused_even_within_half_a_tick() {
-    assert_eq!(metrical(&file(480)).tick_at(Beat::new(-1.0)), None);
-    assert_eq!(metrical(&file(480)).tick_at(Beat::new(-0.25 / 480.0)), None);
+    assert_eq!(Tick::from_beat(Beat::new(-1.0), tpq(480)), None);
+    assert_eq!(Tick::from_beat(Beat::new(-0.25 / 480.0), tpq(480)), None);
     assert_eq!(
-        metrical(&file(480)).tick_at(Beat::new(f64::NEG_INFINITY)),
+        Tick::from_beat(Beat::new(f64::NEG_INFINITY), tpq(480)),
         None
     );
 }

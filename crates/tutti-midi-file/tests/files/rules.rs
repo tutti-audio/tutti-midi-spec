@@ -173,7 +173,7 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
     .unwrap();
     let numbers = |f: &StandardMidiFile| {
         sequences(f)
-            .sequences()
+            .into_iter()
             .map(|s| s.number())
             .collect::<Vec<_>>()
     };

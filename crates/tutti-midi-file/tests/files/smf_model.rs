@@ -18,11 +18,10 @@ use tutti_midi_file::{
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLarge, TracksError,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7, U14, Voice1};
+use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, U7, U14, Voice1};
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;
-const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
 const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
 const BEAT: u32 = TPQ as u32;
 
@@ -128,12 +127,11 @@ fn every_event_kind_survives_a_read_and_a_write() {
             MidiFileKind::detect(&bytes[..]).unwrap(),
             Some(MidiFileKind::StandardMidiFile)
         );
-        let ticks_per_quarter = match file.timebase() {
-            Timebase::Metrical(view) => view.ticks_per_quarter(),
-            Timebase::MetricalSequences(view) => view.ticks_per_quarter(),
-            _ => panic!("a metrical file"),
+        let division = match file.timebase() {
+            Timebase::Shared(shared) => shared.sequence().division(),
+            Timebase::Sequences(sequences) => sequences[0].division(),
         };
-        assert_eq!(ticks_per_quarter, DIVISION);
+        assert_eq!(division, SMF_DIVISION);
 
         let events = &file.tracks()[0].events();
         let at = |i: usize| &events[i];
@@ -291,11 +289,11 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     assert_eq!(&encoded(&file)[8..10], &[0, 2]);
     assert!(
-        file.timebase().metrical().is_none(),
+        matches!(file.timebase(), Timebase::Sequences(_)),
         "no one timeline to ask"
     );
     assert_eq!(file.tracks().len(), 2);
-    let sequences: Vec<_> = sequences(&file).sequences().collect();
+    let sequences = sequences(&file);
     let tempos: Vec<Bpm> = sequences
         .iter()
         .map(|s| s.tempo_map().tempo_at(Beat::ZERO))
@@ -335,7 +333,7 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     // The three events and the Time Signature the file is given.
     assert_eq!(metrical(&parallel).events().count(), 4);
-    assert!(parallel.timebase().metrical().is_some());
+    assert!(matches!(parallel.timebase(), Timebase::Shared(_)));
     assert_eq!(
         metrical(&parallel).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(120.0).unwrap()
@@ -361,7 +359,7 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
             ],
         ],
     ));
-    let sequences: Vec<_> = sequences(&file).sequences().collect();
+    let sequences = sequences(&file);
     let at = |beats: u64| Tick(beats * u64::from(BEAT));
     assert_eq!(
         sequences[0].tempo_map().tempo_at(Beat::new(5.0)),

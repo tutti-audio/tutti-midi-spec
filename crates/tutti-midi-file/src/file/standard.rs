@@ -1,15 +1,14 @@
-use std::sync::Arc;
-
-use tutti_tempo::TempoMap;
-
+#[cfg(doc)]
+use super::SmfEvent;
 use super::{
-    Layout, Lead, MetricalSequences, MetricalView, Opening, ReadRepair, SmfEvent, SmfFormat,
-    SmpteOffset, SmpteSequences, SmpteView, Tick, Timebase, Track, check_run, check_smf, leads,
-    specify_tempo_and_meter, tempo_map,
+    Layout, Lead, Opening, ReadRepair, Sequence, Shared, SmfFormat, SmpteOffset, Timebase, Timing,
+    Timings, Track, check_run, check_smf, leads, specify_tempo_and_meter,
 };
 use crate::midi_file::write_bytes;
 use crate::smf::{Measured, SmfDivision, SmfParts, Source};
 use crate::{SmfReadError, TracksError, WriteError, smf};
+#[cfg(doc)]
+use tutti_tempo::TempoMap;
 
 /// A Standard MIDI File (SMF 1.0, RP-001), with every event it holds.
 ///
@@ -20,20 +19,19 @@ use crate::{SmfReadError, TracksError, WriteError, smf};
 ///
 /// Format 2 files keep their sequences apart, and so do those of a format above
 /// 2: a format 0 or 1 file shares one timeline and a format 2 file has one per
-/// track, so [`timebase`](Self::timebase) hands out a view that merges the
-/// tracks ([`MetricalView`], [`SmpteView`]) for the first and a view of
-/// independent sequences ([`MetricalSequences`], [`SmpteSequences`]) for the
-/// second, and a question about one timeline is asked only of a file that has
-/// one.
+/// track, so [`timebase`](Self::timebase) hands out the one [`Shared`] timeline
+/// that merges the tracks for the first and the independent [`Sequence`]s for
+/// the second, and a question about one timeline is asked only of a file that
+/// has one.
 ///
 /// A file in SMPTE time ([`SmfDivision::Smpte`]) counts its ticks in fractions
-/// of a second and has no beat grid: [`timebase`](Self::timebase) says which
-/// a file is, and only the metrical views have beats of their own, a tempo map
-/// and a clip; an SMPTE file's seconds are placed on beats over a tempo map the
-/// caller gives ([`SmpteView::timelines`]).
+/// of a second and has no beat grid: a [`Sequence`]'s division says which a
+/// file is, and only a metrical one has a tempo map of its own and a clip; an
+/// SMPTE file's seconds are placed on beats over a tempo map the caller gives
+/// ([`Sequence::timelines`]).
 ///
 /// ```
-/// use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Track};
+/// use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
 /// use tutti_units::{Bpm, Seconds};
 /// use tutti_ump::{MidiChannel, NoteNumber, U7};
 ///
@@ -46,8 +44,8 @@ use crate::{SmfReadError, TracksError, WriteError, smf};
 /// file.write(&mut bytes)?;
 /// let again = StandardMidiFile::from_bytes(&bytes)?;
 /// assert_eq!(again, file);
-/// let metrical = again.timebase().metrical().unwrap();
-/// assert_eq!(metrical.seconds_at(Tick(480)), Seconds::new(0.5));
+/// let Timebase::Shared(shared) = again.timebase() else { panic!("one timeline") };
+/// assert_eq!(shared.sequence().seconds_at(Tick(480)), Seconds::new(0.5));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -59,11 +57,10 @@ pub struct StandardMidiFile {
     pub(super) openings: Vec<Opening>,
     /// The copyright notice, written as the first event of the first track.
     pub(super) copyright: Option<Box<[u8]>>,
-    /// One map for a file of one timeline, one per track for a format 2 file;
-    /// none for SMPTE time.
     /// What the writer holds of the tracks: the lengths of its fields.
     measured: Measured,
-    pub(super) tempo_maps: Vec<Arc<TempoMap>>,
+    /// The tempo map and meter of each timeline.
+    timings: Timings,
     /// What a read changed to make the tracks writable.
     pub(super) repairs: Vec<ReadRepair>,
 }
@@ -143,16 +140,15 @@ impl StandardMidiFile {
         }
         let defaulted = specify_tempo_and_meter(format, &mut tracks);
         let measured = smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
-        // A tempo map is a grid of quarter notes: SMPTE time has none.
-        let tempo_maps = match division {
-            SmfDivision::Smpte { .. } => Vec::new(),
-            SmfDivision::Metrical(ticks) if format.shares_timeline() => {
-                vec![tempo_map(ticks.into(), &tracks)?]
-            }
-            SmfDivision::Metrical(ticks) => tracks
-                .iter()
-                .map(|t| tempo_map(ticks.into(), std::slice::from_ref(t)))
-                .collect::<Result<_, _>>()?,
+        let timings = if format.shares_timeline() {
+            Timings::Shared(Timing::of(division, &tracks)?)
+        } else {
+            Timings::PerTrack(
+                tracks
+                    .iter()
+                    .map(|t| Timing::of(division, std::slice::from_ref(t)))
+                    .collect::<Result<_, _>>()?,
+            )
         };
         Ok(Self {
             format,
@@ -161,7 +157,7 @@ impl StandardMidiFile {
             openings,
             copyright,
             measured,
-            tempo_maps,
+            timings,
             repairs: match source {
                 Source::Authored => Vec::new(),
                 Source::Read(mut repairs) => {
@@ -236,35 +232,35 @@ impl StandardMidiFile {
         self.division
     }
 
-    /// The file's time, as what its ticks count and whether its tracks share
-    /// one timeline; each view answers only what its case has.
+    /// The file's time: one [`Shared`] timeline over all its tracks, or each
+    /// track as a [`Sequence`] of its own.
     pub fn timebase(&self) -> Timebase<'_> {
-        let shared = self.format.shares_timeline();
-        match self.division {
-            SmfDivision::Metrical(ticks) if shared => Timebase::Metrical(MetricalView {
+        fn sequence<'a>(
+            file: &'a StandardMidiFile,
+            tracks: &'a [Track],
+            timing: &'a Timing,
+            index: usize,
+        ) -> Sequence<'a> {
+            Sequence {
+                division: file.division,
+                tracks,
+                timing,
+                number: file.openings[index].number_at(index),
+            }
+        }
+        match &self.timings {
+            Timings::Shared(timing) => Timebase::Shared(Shared {
                 file: self,
-                ticks_per_quarter: ticks.into(),
+                sequence: sequence(self, &self.tracks, timing, 0),
             }),
-            SmfDivision::Metrical(ticks) => Timebase::MetricalSequences(MetricalSequences {
-                file: self,
-                ticks_per_quarter: ticks.into(),
-            }),
-            SmfDivision::Smpte {
-                fps,
-                ticks_per_frame,
-            } if shared => Timebase::Smpte(SmpteView {
-                file: self,
-                fps: fps.into(),
-                ticks_per_frame,
-            }),
-            SmfDivision::Smpte {
-                fps,
-                ticks_per_frame,
-            } => Timebase::SmpteSequences(SmpteSequences {
-                file: self,
-                fps: fps.into(),
-                ticks_per_frame,
-            }),
+            Timings::PerTrack(timings) => Timebase::Sequences(
+                self.tracks
+                    .chunks(1)
+                    .zip(timings)
+                    .enumerate()
+                    .map(|(index, (track, timing))| sequence(self, track, timing, index))
+                    .collect(),
+            ),
         }
     }
 
@@ -333,23 +329,5 @@ impl StandardMidiFile {
     #[must_use]
     pub fn smpte_offset(&self, track: usize) -> Option<SmpteOffset> {
         self.openings.get(track)?.smpte_start
-    }
-
-    /// Where the tracks of a file of one timeline end: the longest track's end
-    /// (an SMF's End of Track), at least where the last event lands.
-    pub(super) fn shared_end(&self) -> Tick {
-        self.tracks.iter().map(Track::end).max().unwrap_or_default()
-    }
-
-    /// The events of every track merged by tick (a file of one timeline).
-    pub(super) fn merged(&self) -> Vec<(Tick, &SmfEvent)> {
-        let mut all: Vec<(Tick, &SmfEvent)> = self
-            .tracks
-            .iter()
-            .flat_map(|t| t.events().iter().map(|(tick, event)| (*tick, event)))
-            .collect();
-        // Stable: equal ticks keep track order, then the track's own.
-        all.sort_by_key(|&(tick, _)| tick);
-        all
     }
 }
