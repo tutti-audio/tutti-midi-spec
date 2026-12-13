@@ -27,7 +27,6 @@ OfferError pending the API round of its crate
 PaginationError pending the API round of its crate
 PairedNote pending the API round of its crate
 ParamPathError pending the API round of its crate
-ParseError pending the API round of its crate
 PartialError pending the API round of its crate
 PeBodyError pending the API round of its crate
 PeChunkError pending the API round of its crate
@@ -43,7 +42,6 @@ PeRefusedError pending the API round of its crate
 PeReplyError pending the API round of its crate
 ProfileListError pending the API round of its crate
 ProfileZone pending the API round of its crate
-Refused pending the API round of its crate
 RequestRefusedError pending the API round of its crate
 RestoreError pending the API round of its crate
 SavedStateError pending the API round of its crate
