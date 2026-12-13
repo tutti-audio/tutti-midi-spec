@@ -204,7 +204,7 @@ pub struct Place {
 impl Place {
     /// The Resource, or the entry of one, as a whole.
     #[must_use]
-    pub fn of(what: impl Into<String>) -> Self {
+    pub fn new(what: impl Into<String>) -> Self {
         Self {
             what: what.into(),
             property: None,
@@ -242,7 +242,7 @@ impl fmt::Display for Place {
 
 impl From<&str> for Place {
     fn from(what: &str) -> Self {
-        Self::of(what)
+        Self::new(what)
     }
 }
 

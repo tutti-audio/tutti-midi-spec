@@ -112,7 +112,7 @@ impl<'a> Fields<'a> {
     }
 
     pub(crate) fn fail(&self, name: &str, fault: ValueError) -> DataError {
-        DataError::new(Place::of(self.what).property(name), fault)
+        DataError::new(Place::new(self.what).property(name), fault)
     }
 
     /// The fault of the property `name` whose value is invalid for `why`.
@@ -179,12 +179,12 @@ impl<'a> Fields<'a> {
         for (name, value) in self.left {
             let valid = PropertyName::try_from(name).map_err(|e| {
                 DataError::new(
-                    Place::of(self.what).property(name),
+                    Place::new(self.what).property(name),
                     ValueError::NotValid(e.into()),
                 )
             })?;
             if valid.as_str().starts_with("x-") {
-                let place = Place::of(self.what).property(name);
+                let place = Place::new(self.what).property(name);
                 extensions.insert(valid, value.clone()).map_err(|e| {
                     DataError::new(place, ValueError::NotValid(InvalidValueError::Extension(e)))
                 })?;

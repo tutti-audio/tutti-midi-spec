@@ -208,7 +208,7 @@ fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
     assert!(decode(StandardResource::AllCtrlList, twice).is_err());
     // The fault is the list's, and the repeat names its controller and Channel.
     let error = fails(StandardResource::AllCtrlList, twice);
-    assert_eq!(error.place, Place::of("AllCtrlList"));
+    assert_eq!(error.place, Place::new("AllCtrlList"));
     assert_eq!(error.place.at_property(), None);
     let data::Property::AllCtrlList(pair_list) = round_trips(StandardResource::AllCtrlList, pair)
     else {
@@ -522,7 +522,7 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
             .is_none()
     );
     assert_eq!(
-        fields::Channel::of(
+        fields::Channel::from_address(
             group(2),
             tutti_ump::Address {
                 group: group(3),

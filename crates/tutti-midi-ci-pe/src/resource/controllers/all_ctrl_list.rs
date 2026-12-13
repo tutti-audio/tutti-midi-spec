@@ -58,7 +58,7 @@ impl EntryList<AllCtrlEntry> {
     ) -> impl Iterator<Item = &'a AllCtrlEntry> + 'a {
         let channel = match message {
             Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) => {
-                fields::Channel::of(first_group, *address)
+                fields::Channel::from_address(first_group, *address)
             }
             _ => None,
         };

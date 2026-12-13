@@ -116,7 +116,7 @@ impl ListEntry for ChCtrlEntry {
         match ctrl.controller {
             Controller::ControlChange(index) => Ok(Self::with_default_cc_map(ctrl, index)),
             _ => Err(fields::DataError::new(
-                Place::of("ChCtrlList entry").property("defaultCCMap"),
+                Place::new("ChCtrlList entry").property("defaultCCMap"),
                 fields::ValueError::NotValid(InvalidValueError::NotControlChange),
             )),
         }

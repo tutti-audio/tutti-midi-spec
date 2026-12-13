@@ -174,7 +174,7 @@ impl StateStamp {
         let rev = match extra.get("stateRev") {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
                 fields::DataError::new(
-                    Place::of("State").property("stateRev"),
+                    Place::new("State").property("stateRev"),
                     fields::ValueError::WrongType(ExpectedJson::String),
                 )
             })?),
@@ -182,7 +182,7 @@ impl StateStamp {
         };
         let timestamp = match extra.get("timestamp") {
             Some(json) => {
-                let place = Place::of("State").property("timestamp");
+                let place = Place::new("State").property("timestamp");
                 let header::Json::Integer(n) = json else {
                     return Err(fields::DataError::new(
                         place,

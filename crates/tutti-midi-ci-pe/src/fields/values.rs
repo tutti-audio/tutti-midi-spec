@@ -15,7 +15,7 @@ impl Channel {
     /// is, counted from the first Channel of the first Group and on across the Groups
     /// (M2-105 Table 10), or `None` for an address of a Group before `first_group`.
     #[must_use]
-    pub fn of(first_group: MidiGroup, address: Address) -> Option<Self> {
+    pub fn from_address(first_group: MidiGroup, address: Address) -> Option<Self> {
         let groups = address.group.get().checked_sub(first_group.get())?;
         Self::new(u16::from(groups) * 16 + u16::from(address.channel.get()) + 1)
     }
