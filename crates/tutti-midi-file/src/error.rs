@@ -139,9 +139,9 @@ pub enum ClipBuildError {
         /// Which rule it broke.
         refusal: ClipRefusal,
     },
-    /// A gap needs more Null restarts than the writer holds. The writer's
+    /// A gap needs more NOOP restarts than the writer holds. The writer's
     /// bound on what it allocates is not M2-116's: the format holds any gap
-    /// with Null restarts (section 3.2.2), and the writer refuses a gap whose
+    /// with NOOP restarts (section 3.2.2), and the writer refuses a gap whose
     /// restarts alone would be over 4 GB.
     #[error("the clip is larger than the writer holds")]
     TooLarge,

@@ -51,7 +51,6 @@ use crate::ordered::Ordered;
 use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
 use tutti_ump::flex::{Flex, FlexTextKind};
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{DeltaClockstamp, Form, Message, TicksPerQuarterNote, Ump, Utility};
 
 mod profile;
@@ -77,7 +76,7 @@ pub(crate) struct ParsedClip {
     /// before the sequence).
     pub(crate) header: Vec<(Tick, Ump)>,
     /// Every packet between Start of Clip and End of Clip that is not itself
-    /// structure (a DCS, a Null, a JR message, the DCTPQ), at its absolute
+    /// structure (a DCS, a NOOP, a JR message, the DCTPQ), at its absolute
     /// tick, in file order.
     pub(crate) events: Vec<(Tick, Ump)>,
     /// The tick of End of Clip: the clip's length.
@@ -200,10 +199,10 @@ pub(crate) fn property_exchange(message: &Message) -> bool {
         return false;
     };
     matches!(packet.status(), Form::Complete | Form::Start)
-        && Sysex7Payload::try_from(packet.bytes()).is_ok_and(is_property_exchange)
+        && is_property_exchange(packet.payload())
 }
 
-/// Serializes a clip: the leading Set Profile On packets (no DCS), the DCTPQ,
+/// Writes a clip: the leading Set Profile On packets (no DCS), the DCTPQ,
 /// the rest of the header, Start of Clip, each event behind its Delta
 /// Clockstamp, and End of Clip behind the DCS that makes the clip as long as
 /// the sequence's end. `header` is on its own clock; its end is where Start of
@@ -254,7 +253,7 @@ pub(crate) fn write(
     // of the sequence, which use the one before Start of Clip (sections 7.1.1
     // and 7.1.2).
     // A DCS field is only 20 bits, so a delta beyond `DCS_MAX` is expressed as
-    // DCS*NOOP restarts (M2-116 section 3.2.2): see `push_delta`.
+    // DCS and NOOP restarts (M2-116 section 3.2.2): see `push_delta`.
     let mut previous: Option<Ump> = None;
     let mut lead = Lead::Tempo;
     for (delta, tick, &ump) in sequence.deltas() {
@@ -366,22 +365,24 @@ fn push_words(out: &mut Vec<u8>, words: &[u32]) {
 /// Widest value a single 20-bit Delta Clockstamp field can carry.
 const DCS_MAX: u64 = 0x000F_FFFF;
 
+/// The Delta Clockstamp of `ticks`, of which its 20-bit field keeps the low
+/// bits: callers pass a count of at most `DCS_MAX`.
 fn delta_clockstamp(ticks: u64) -> Ump {
     Ump::from(Message::Utility(Utility::DeltaClockstamp(
-        DeltaClockstamp::masked((ticks & DCS_MAX) as u32),
+        DeltaClockstamp::masked(ticks as u32),
     )))
 }
 
-/// Emit `ticks` as Delta Clockstamps, restarting the count with a NOOP each
+/// Writes `ticks` as Delta Clockstamps, restarting the count with a NOOP message each
 /// time a gap exceeds the 20-bit DCS field.
 ///
 /// M2-116 section 3.2.2 (identically M2-104-UM section 7.2.3.2): when no
 /// message has occurred during the previous 1,048,575 ticks, the writer inserts
-/// a Delta Clockstamp followed by a Null message to restart the count, and the
-/// next Delta Clockstamp counts the ticks since that Null message.
+/// a Delta Clockstamp followed by a NOOP message to restart the count, and the
+/// next Delta Clockstamp counts the ticks since that NOOP message.
 ///
 /// So consecutive DCSs do **not** accumulate: each one is the count since the
-/// last event, and a NOOP is what makes a long gap expressible as a sequence of
+/// last event, and a NOOP message is what makes a long gap expressible as a sequence of
 /// restarts. `0` still emits exactly one (zero) DCS.
 fn push_delta(out: &mut Vec<u8>, ticks: u64) {
     let restarts = restarts(ticks);
@@ -392,14 +393,14 @@ fn push_delta(out: &mut Vec<u8>, ticks: u64) {
     push_words(out, delta_clockstamp(ticks - restarts * DCS_MAX).words());
 }
 
-/// How many Delta Clockstamp and Null pairs restart the count over a gap of
+/// How many Delta Clockstamp and NOOP pairs restart the count over a gap of
 /// `ticks`: the Delta Clockstamps before the last carry `DCS_MAX` each, so a
 /// gap of exactly `DCS_MAX` or `n * DCS_MAX` needs `n - 1`.
 fn restarts(ticks: u64) -> u64 {
     ticks.saturating_sub(1) / DCS_MAX
 }
 
-/// The bytes of the Delta Clockstamp and Null pairs that restart the count
+/// The bytes of the Delta Clockstamp and NOOP pairs that restart the count
 /// over `ticks` of gap (8 bytes a restart): what a gap of that length costs to
 /// write beyond its own Delta Clockstamp.
 pub(crate) fn restart_bytes(ticks: Tick) -> u64 {

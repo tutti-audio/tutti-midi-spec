@@ -351,7 +351,7 @@ impl ClipFile {
     /// structure (Start or End of Clip), the header or the sequence holds a
     /// MIDI-CI Property Exchange message (sections 6.4 and 7.2), the header
     /// breaks a rule of sections 6.1 to 6.1.2 (a second Set Tempo or Set Time
-    /// Signature, one misplaced or not at delta 0), a gap needs more Null
+    /// Signature, one misplaced or not at delta 0), a gap needs more NOOP
     /// restarts than the writer holds, or the Set Tempo messages do not make a
     /// [`TempoMap`].
     ///
@@ -403,7 +403,7 @@ impl ClipFile {
     /// Decodes a complete Clip File from `bytes`: `SMF2CLIP` and the packets
     /// after it.
     ///
-    /// A read leaves out what is no event: the Null messages (a write puts
+    /// A read leaves out what is no event: the NOOP messages (a write puts
     /// them back where a long gap needs them), the JR Clock and JR Timestamp
     /// messages, and the Utility messages M2-104 does not define. A packet no
     /// definition covers is kept as its words, so it writes back unchanged.

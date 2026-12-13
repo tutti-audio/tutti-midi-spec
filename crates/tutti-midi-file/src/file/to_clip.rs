@@ -33,7 +33,7 @@ mod lyrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToClipError {
-    /// A gap in the file needs more Null restarts than the writer holds
+    /// A gap in the file needs more NOOP restarts than the writer holds
     /// ([`ClipBuildError::TooLarge`](crate::ClipBuildError::TooLarge)).
     #[error("the clip is larger than the writer holds")]
     TooLarge,

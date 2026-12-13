@@ -24,7 +24,7 @@
 //! event     := gap Message                             -- sections 3.2.2, 7.2
 //! end       := gap EndOfClip                           -- section 7
 //! eof                                                  -- section 7.3
-//! gap       := ( DCS | Null | JR | undefined Utility )*
+//! gap       := ( DCS | NOOP | JR | undefined Utility )*
 //! ```
 //!
 //! The magic, the 32-bit alignment and a packet cut off at the end are checked
@@ -42,7 +42,6 @@ use winnow::token::any;
 use tutti_ump::{Form, Message, MessageType, TicksPerQuarterNote, Ump, Utility, split_stream};
 
 use tutti_ump::flex::Flex;
-use tutti_ump::sysex::Sysex7Payload;
 
 use tutti_ump::stream::Stream;
 
@@ -86,7 +85,7 @@ type Res<T> = ModalResult<T, ContextError<Cause>>;
 enum Kind {
     /// A Delta Clockstamp and its ticks (M2-116 section 3.2.2).
     Dcs(u32),
-    /// The Null message, which restarts the delta count.
+    /// The NOOP message, which restarts the delta count.
     Noop,
     /// The DCTPQ and its ticks per quarter note; `None` for the reserved 0.
     Dctpq(Option<TicksPerQuarterNote>),
@@ -150,13 +149,13 @@ fn halt_here<'a, T>(fault: Fault) -> impl FnMut(&mut Input<'a>) -> Res<T> {
 
 /// The timing packets between two messages: a Delta Clockstamp sets the time of
 /// all following messages up to the next one (M2-116 section 3.2.2), and a DCS *replaces* the
-/// count since the last event, so only a Null message, which restarts the
+/// count since the last event, so only a NOOP message, which restarts the
 /// count, carries what came before it forward.
 #[derive(Clone, Copy, Debug, Default)]
 struct Gap {
-    /// The value of the last DCS, if no Null message came after it.
+    /// The value of the last DCS, if no NOOP message came after it.
     dcs: Option<u32>,
-    /// What Null messages have closed off.
+    /// What NOOP messages have closed off.
     banked: u64,
     /// The last DCS's ticks.
     pending: u32,
@@ -203,8 +202,7 @@ fn profile_on_status(message: &Message) -> Option<Form> {
         return None;
     };
     let first = matches!(packet.status(), Form::Complete | Form::Start);
-    (first && Sysex7Payload::try_from(packet.bytes()).is_ok_and(is_set_profile_on))
-        .then(|| packet.status())
+    (first && is_set_profile_on(packet.payload())).then(|| packet.status())
 }
 
 fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {

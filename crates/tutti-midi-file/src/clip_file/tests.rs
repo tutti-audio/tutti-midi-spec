@@ -4,12 +4,12 @@ use super::{DCS_MAX, push_delta, restart_bytes};
 use crate::Tick;
 use crate::ordered::Ordered;
 
-/// Bytes of one Delta Clockstamp or one Null: each is a single 32-bit Utility
+/// Bytes of one Delta Clockstamp or one NOOP: each is a single 32-bit Utility
 /// packet (M2-104 section 7.2).
 const UTILITY_PACKET_BYTES: u64 = 4;
 
 /// M2-116 section 3.2.2: a gap past the 20-bit Delta Clockstamp field is a
-/// Delta Clockstamp of the field's maximum and a Null, repeated until the
+/// Delta Clockstamp of the field's maximum and a NOOP, repeated until the
 /// remainder fits one Delta Clockstamp. A gap of `g` ticks takes
 /// `ceil(g / DCS_MAX) - 1` pairs (none for 0), each two 32-bit packets, so a gap
 /// that is an exact multiple of the field takes one pair fewer than
