@@ -107,20 +107,35 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Writes `ALL`, `as_str`, `new` and `TryFrom<&str>` for a fieldless enum whose variants each stand
-/// for one text.
+/// Writes `ALL`, `as_str`, `new`, `TryFrom<&str>`, `FromStr` and `Display` for a fieldless enum whose
+/// variants each stand for one text.
 ///
-/// The text is a variant attribute, `#[text("cc")]`, a string literal, and
-/// `#[text_enum(error = UnlistedText)]` on the enum names the error struct, which has one
-/// field `allowed: &'static [&'static str]`: every text in declaration order. `ALL` is every
-/// variant in declaration order, `const fn
-/// as_str(self) -> &'static str` is the variant's text, `new(&str) -> Option<Self>` and
-/// `TryFrom<&str>` read a text back. The enum writes its own `derive` list (`Clone, Copy,
-/// Debug, PartialEq, Eq, Hash`). See [`WireEnum`] for why this is a derive of its own.
+/// The text is a variant attribute, `#[text("cc")]`, a string literal. A refused text is
+/// answered with the enum's own error, a struct `<Name>Error` the derive writes (visible as
+/// the enum is) with one field `allowed: &'static [&'static str]`, every text in declaration
+/// order, and `Display` and `Error` impls. `#[text_enum(error = Shared)]` names an error
+/// struct of that shape instead, for enums that share one. `ALL` is every variant in
+/// declaration order, `const fn as_str(self) -> &'static str` is the variant's text,
+/// `new(&str) -> Option<Self>`, `TryFrom<&str>` and `FromStr` read a text back, and `Display`
+/// writes it. The enum writes its own `derive` list (`Clone, Copy, Debug, PartialEq, Eq,
+/// Hash`); without one the code does not compile, and the error names the enum and says what
+/// it needs. See [`WireEnum`] for why this is a derive of its own.
 ///
 /// A struct, a union, a generic enum, an empty enum, a variant with fields, a variant
-/// without exactly one `#[text(..)]`, a value that is no string, a missing `error` and a
-/// text two variants share are compile errors that name the type and the reason.
+/// without exactly one `#[text(..)]`, a value that is no string and a text two variants
+/// share are compile errors that name the type and the reason.
+///
+/// An enum that lacks one of the derives does not compile, and the error names the enum:
+///
+/// ```compile_fail
+/// use tutti_midi_derive::TextEnum;
+///
+/// #[derive(Debug, TextEnum)]
+/// enum Kind {
+///     #[text("cc")]
+///     ControlChange,
+/// }
+/// ```
 #[proc_macro_derive(TextEnum, attributes(text, text_enum))]
 pub fn derive_text_enum(input: TokenStream) -> TokenStream {
     valued_enum::expand_text(input.into())

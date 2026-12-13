@@ -204,3 +204,27 @@ fn a_text_enum_reads_each_text_back_as_its_variant() {
     }
     assert_eq!(Kind::new("CC"), None);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+enum Mode {
+    #[text("on")]
+    On,
+    #[text("off")]
+    Off,
+}
+
+/// The derive writes the refusal, and `Display` and `FromStr` agree with `as_str` and `new`.
+#[test]
+fn a_text_enum_without_an_error_attribute_writes_its_own_refusal_and_string_impls() {
+    assert_eq!(Mode::On.to_string(), "on");
+    assert_eq!("off".parse::<Mode>(), Ok(Mode::Off));
+    let refused = "dim".parse::<Mode>().unwrap_err();
+    assert_eq!(
+        refused,
+        ModeError {
+            allowed: &["on", "off"]
+        }
+    );
+    assert_eq!(refused.to_string(), "not one of on, off");
+    assert_eq!(Mode::try_from("dim"), Err(refused));
+}

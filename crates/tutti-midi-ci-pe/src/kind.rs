@@ -226,12 +226,6 @@ fn names_a_list(name: &str) -> bool {
     name.ends_with("List")
 }
 
-impl fmt::Display for StandardResource {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 /// The name of a Resource no AMEI/MMA specification this crate models defines
 /// and that is not manufacturer-specific. A companion specification may define
 /// it, with defaults this crate does not know, so its entry declares its own.
