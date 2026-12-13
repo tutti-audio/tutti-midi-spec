@@ -28,7 +28,8 @@ use tutti_units::Unit;
 
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::{CiVersion, U28};
+use tutti_ump::U28;
+use tutti_ump::function_block::CiVersion;
 
 use super::{
     CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, Whole, encode_preamble,

@@ -19,7 +19,7 @@ use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::sysex7;
 
 use tutti_midi1::{U7, U14};
-use tutti_ump::CiVersion;
+use tutti_ump::function_block::CiVersion;
 
 /// A decoded MIDI-CI message: its [`CiHeader`] plus a typed body. Non-exhaustive:
 /// a message kind this codec does not model decodes to an [`Unread`] with

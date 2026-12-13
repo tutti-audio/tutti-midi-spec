@@ -28,10 +28,11 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
+use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Address, CiVersion, Field, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Field, Message, MidiGroup, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.

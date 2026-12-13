@@ -2,7 +2,8 @@
 
 use crate::{CI_VERSION, CiDeviceId, encode_preamble};
 use tutti_midi1::U7;
-use tutti_ump::{CiVersion, U28};
+use tutti_ump::U28;
+use tutti_ump::function_block::CiVersion;
 use tutti_units::Unit;
 
 /// A 28-bit **MIDI Unique Identifier** (M2-101 §3.3): the random address a CI

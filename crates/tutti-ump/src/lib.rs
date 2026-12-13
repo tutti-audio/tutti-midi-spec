@@ -178,7 +178,7 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
-pub use field::{BoundedText, BoundedTextError, CiVersion, Field, Reserved, U28};
+pub use field::{BoundedText, BoundedTextError, Field, Reserved, U28};
 pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};

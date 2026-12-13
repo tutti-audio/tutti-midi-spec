@@ -12,11 +12,12 @@ use tutti_midi1::{
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::flex::{ChordType, SharpsFlats};
 use tutti_ump::function_block;
+use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mixed_data_set::MfrId;
 use tutti_ump::mixed_data_set::{ChunkSize, ChunkUmps};
 use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
-use tutti_ump::{CiVersion, MidiGroup, U28};
+use tutti_ump::{MidiGroup, U28};
 use tutti_units::OutOfRange;
 
 /// Every bit-width field: valid up to its all-ones value, refused above it.

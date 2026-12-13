@@ -5,8 +5,9 @@ use tutti_midi1::identity::DeviceIdentity;
 use tutti_midi1::identity::SoftwareRevision;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
+use tutti_ump::MidiGroup;
+use tutti_ump::function_block::CiVersion;
 use tutti_ump::stream::ProductInstanceId;
-use tutti_ump::{CiVersion, MidiGroup};
 use tutti_units::OutOfRange;
 
 /// Spec: m2-101/3.3#1

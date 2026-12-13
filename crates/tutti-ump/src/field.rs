@@ -6,12 +6,10 @@
 //! through `masked`; a bounded value out of range it reads as a `Field::Reserved`.
 
 mod bounded_text;
-pub(crate) mod ci_version;
 mod reserved;
 pub(crate) mod scale;
 
 pub use bounded_text::{BoundedText, BoundedTextError};
-pub use ci_version::CiVersion;
 pub use reserved::{Field, Reserved};
 
 use tutti_midi1::Septets;

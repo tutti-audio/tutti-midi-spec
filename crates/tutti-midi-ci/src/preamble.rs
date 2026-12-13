@@ -2,7 +2,7 @@
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::CiVersion;
+use tutti_ump::function_block::CiVersion;
 use tutti_ump::sysex7;
 
 use crate::{

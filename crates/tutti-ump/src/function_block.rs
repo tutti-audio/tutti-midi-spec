@@ -1,13 +1,15 @@
 //! The Function Blocks an Endpoint declares (M2-104 sections 6.1 and 7.1.8).
 
+pub(crate) mod ci_version;
 mod types;
 
+pub use ci_version::CiVersion;
 pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
 
 use crate::stream::BlockName;
 use crate::sysex8;
 
-use crate::{CiVersion, Field, MidiGroup, Reserved};
+use crate::{Field, MidiGroup, Reserved};
 
 /// A Function Block Info Notification (§7.1.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
