@@ -781,9 +781,9 @@ fn texts_refuse_a_nul_and_overlong_input() {
     assert!(ByeText::new(&"x".repeat(1020)).is_some());
     assert!(NakText::new(&"x".repeat(1017)).is_none());
     assert!(NakText::new(&"x".repeat(1016)).is_some());
-    assert!(Username::new("").is_none());
-    assert!(Username::new(&"u".repeat(989)).is_none());
-    assert!(Username::new(&"u".repeat(988)).is_some());
+    assert!(Username::new("").is_err());
+    assert!(Username::new(&"u".repeat(989)).is_err());
+    assert!(Username::new(&"u".repeat(988)).is_ok());
 }
 
 /// Advisory text: what is UTF-8 is kept.
@@ -882,9 +882,9 @@ fn a_string_that_fills_its_command_to_the_last_byte_is_read_whole() {
 fn a_leading_byte_order_mark_is_refused_in_every_wire_string() {
     assert!(ByeText::new("\u{FEFF}Keys").is_none());
     assert!(NakText::new("\u{FEFF}Keys").is_none());
-    assert!(Username::new("\u{FEFF}Keys").is_none());
+    assert!(Username::new("\u{FEFF}Keys").is_err());
     // U+FEFF inside a string is a zero-width no-break space, not a BOM.
-    assert!(Username::new("Ke\u{FEFF}ys").is_some());
+    assert!(Username::new("Ke\u{FEFF}ys").is_ok());
 }
 
 fn words(command: &Command) -> Vec<u32> {

@@ -199,7 +199,7 @@ fn sysex7(w: [u32; 4]) -> Option<Sysex7Packet> {
     }
     let bytes = bytes_at::<6>(w, 2);
     // Bytes past `# of bytes` are reserved; those within it are data.
-    Sysex7Packet::new(status, &bytes[..usize::from(len)])
+    Sysex7Packet::new(status, &bytes[..usize::from(len)]).ok()
 }
 
 // ---- Data 128 --------------------------------------------------------------
@@ -224,7 +224,8 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
                 sysex_status(status)?,
                 stream_id,
                 &bytes[..usize::from(low) - 1],
-            )?;
+            )
+            .ok()?;
             Some(Data128::Sysex8(p))
         }
         0x8 => Some(Data128::MixedDataHeader(MixedDataHeader {

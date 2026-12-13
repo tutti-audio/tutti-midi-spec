@@ -11,31 +11,29 @@ fn collect<const W: usize>(bytes: &[u8]) -> Vec<(Form, [u8; W])> {
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.5#6, m2-104/7.1.9#5, m2-124/4.4#6
 #[test]
 fn a_name_holds_exactly_what_its_packets_carry() {
-    assert!(EndpointName::new(&"a".repeat(98)).is_some());
-    assert!(EndpointName::new(&"a".repeat(99)).is_none());
-    assert!(BlockName::new(&"a".repeat(91)).is_some());
-    assert!(BlockName::new(&"a".repeat(92)).is_none());
-    assert!(ProductInstanceId::new(&"a".repeat(42)).is_some());
-    assert!(ProductInstanceId::new(&"a".repeat(43)).is_none());
+    assert!(EndpointName::new(&"a".repeat(98)).is_ok());
+    assert!(EndpointName::new(&"a".repeat(99)).is_err());
+    assert!(BlockName::new(&"a".repeat(91)).is_ok());
+    assert!(BlockName::new(&"a".repeat(92)).is_err());
+    assert!(ProductInstanceId::new(&"a".repeat(42)).is_ok());
+    assert!(ProductInstanceId::new(&"a".repeat(43)).is_err());
 }
 
 /// Spec: m2-104/7.1.4, m2-104/7.1.5: the text bytes of a message are UTF-8, and an Id's are ASCII
 /// `32..=126`; the two types read them, and give them back, the same way.
 #[test]
 fn a_name_and_an_instance_id_have_one_method_set() {
-    let name = EndpointName::from_bytes(b"Pi\xC3\xA8ce").unwrap();
+    let name = EndpointName::new("Pi\u{e8}ce").unwrap();
     assert_eq!(
         (name.as_str(), name.as_bytes()),
         ("Pi\u{e8}ce", "Pi\u{e8}ce".as_bytes())
     );
-    assert!(EndpointName::from_bytes(&[0xFF]).is_none());
-    assert!(EndpointName::from_bytes(b"a\0b").is_none());
     let id = ProductInstanceId::from_bytes(b"SN-0001").unwrap();
     assert_eq!(
         (id.as_str(), id.as_bytes()),
         ("SN-0001", b"SN-0001".as_slice())
     );
-    assert!(ProductInstanceId::from_bytes(&[0xFF]).is_none());
+    assert!(ProductInstanceId::from_bytes(&[0xFF]) == Err(InstanceIdError::NotUtf8));
     assert!(!id.is_empty());
     assert!(ProductInstanceId::new("").unwrap().is_empty());
     assert_eq!(format!("{id:?}"), "\"SN-0001\"");
@@ -43,7 +41,7 @@ fn a_name_and_an_instance_id_have_one_method_set() {
 
 #[test]
 fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
-    assert!(EndpointName::new("a\0b").is_none());
+    assert!(EndpointName::new("a\0b").is_err());
     assert_eq!(EndpointName::new("").unwrap().as_str(), "");
     assert!(EndpointName::new("").unwrap().is_empty());
     assert_eq!(EndpointName::new("Pièce 5").unwrap().as_str(), "Pièce 5");
@@ -56,22 +54,21 @@ fn a_name_is_refused_unless_it_is_in_nfc() {
     // "e" and a combining acute accent are not NFC: the one character "é" is.
     let decomposed = "Cafe\u{301}";
     let composed = "Caf\u{e9}";
-    assert_eq!(EndpointName::parse(decomposed), Err(NameError::NotNfc));
-    assert_eq!(BlockName::parse(decomposed), Err(NameError::NotNfc));
-    assert_eq!(EndpointName::new(decomposed), None);
-    assert_eq!(EndpointName::from_bytes(decomposed.as_bytes()), None);
+    assert_eq!(EndpointName::new(decomposed), Err(NameError::NotNfc));
+    assert_eq!(BlockName::new(decomposed), Err(NameError::NotNfc));
+    assert!(EndpointName::new(decomposed).is_err());
     assert_eq!(EndpointName::new(composed).unwrap().as_str(), composed);
     // The bound is on the bytes given: 49 composed "é" are 98 bytes and fit an Endpoint Name,
     // a fiftieth does not.
-    assert!(EndpointName::new(&"\u{e9}".repeat(49)).is_some());
+    assert!(EndpointName::new(&"\u{e9}".repeat(49)).is_ok());
     assert_eq!(
-        EndpointName::parse(&"\u{e9}".repeat(50)),
+        EndpointName::new(&"\u{e9}".repeat(50)),
         Err(NameError::Text(BoundedTextError::TooLong { max: 98 }))
     );
     // Hangul jamo that compose into a syllable are not NFC, the syllable is.
-    assert!(EndpointName::new("\u{ac00}").is_some());
+    assert!(EndpointName::new("\u{ac00}").is_ok());
     assert_eq!(
-        EndpointName::parse("\u{1100}\u{1161}"),
+        EndpointName::new("\u{1100}\u{1161}"),
         Err(NameError::NotNfc)
     );
 }
@@ -80,19 +77,19 @@ fn a_name_is_refused_unless_it_is_in_nfc() {
 #[test]
 fn a_leading_byte_order_mark_is_refused() {
     let bom = "\u{FEFF}Piano";
-    assert!(EndpointName::new(bom).is_none());
-    assert!(BlockName::new(bom).is_none());
-    assert!(EndpointName::new("Piano").is_some());
+    assert!(EndpointName::new(bom).is_err());
+    assert!(BlockName::new(bom).is_err());
+    assert!(EndpointName::new("Piano").is_ok());
 }
 
 // §7.1.5: ASCII 32 to 126.
 /// Spec: m2-104/7.1.5#4
 #[test]
 fn an_instance_id_is_printable_ascii() {
-    assert!(ProductInstanceId::new(" ~").is_some());
-    assert!(ProductInstanceId::new("\u{1f}").is_none());
-    assert!(ProductInstanceId::new("\u{7f}").is_none());
-    assert!(ProductInstanceId::new("é").is_none());
+    assert!(ProductInstanceId::new(" ~").is_ok());
+    assert!(ProductInstanceId::new("\u{1f}").is_err());
+    assert!(ProductInstanceId::new("\u{7f}").is_err());
+    assert!(ProductInstanceId::new("é").is_err());
 }
 
 // §7.1.4: a message under 15 bytes is Complete, else a Start, up to five
@@ -156,32 +153,32 @@ fn the_longest_names_are_seven_seven_and_three_packets() {
 #[test]
 fn a_refused_text_says_why() {
     assert_eq!(
-        EndpointName::parse(&"a".repeat(99)),
+        EndpointName::new(&"a".repeat(99)),
         Err(NameError::Text(BoundedTextError::TooLong { max: 98 }))
     );
     assert_eq!(
-        BlockName::parse(&"a".repeat(92)),
+        BlockName::new(&"a".repeat(92)),
         Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
     assert_eq!(
-        EndpointName::parse("a\0b"),
+        EndpointName::new("a\0b"),
         Err(NameError::Text(BoundedTextError::Nul))
     );
     assert_eq!(
-        EndpointName::parse("\u{FEFF}Keys"),
+        EndpointName::new("\u{FEFF}Keys"),
         Err(NameError::Text(BoundedTextError::Bom))
     );
-    assert_eq!(EndpointName::parse("Cafe\u{301}"), Err(NameError::NotNfc));
+    assert_eq!(EndpointName::new("Cafe\u{301}"), Err(NameError::NotNfc));
     assert_eq!(
-        ProductInstanceId::parse("a\0"),
+        ProductInstanceId::new("a\0"),
         Err(InstanceIdError::NotPrintableAscii)
     );
     assert_eq!(
-        ProductInstanceId::parse("caf\u{e9}"),
+        ProductInstanceId::new("caf\u{e9}"),
         Err(InstanceIdError::NotPrintableAscii)
     );
     assert_eq!(
-        ProductInstanceId::parse(&"a".repeat(43)),
+        ProductInstanceId::new(&"a".repeat(43)),
         Err(InstanceIdError::Text(BoundedTextError::TooLong { max: 42 }))
     );
 }
@@ -215,13 +212,12 @@ fn product_instance_ids_order_by_their_text() {
 #[test]
 fn a_character_straddling_the_bound_is_refused_not_split() {
     let straddling = format!("{}é", "a".repeat(90));
-    assert_eq!(
-        BlockName::new(&straddling),
-        None,
+    assert!(
+        BlockName::new(&straddling).is_err(),
         "an e-acute across byte 91 is refused"
     );
     assert_eq!(
-        BlockName::parse(&straddling),
+        BlockName::new(&straddling),
         Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
     let exact = format!("{}é", "a".repeat(89));
@@ -270,7 +266,7 @@ fn an_empty_instance_id_is_accepted() {
 fn an_instance_id_names_its_character_before_its_length() {
     let both = format!("{}\u{7f}", "a".repeat(50));
     assert_eq!(
-        ProductInstanceId::parse(&both),
+        ProductInstanceId::new(&both),
         Err(InstanceIdError::NotPrintableAscii)
     );
 }
@@ -295,10 +291,13 @@ fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
     // The NUL is in the cut-off tail.
     assert_eq!(
         BlockName::truncated(&format!("{}\0", "a".repeat(100))),
-        None
+        Err(NameError::Text(BoundedTextError::Nul))
     );
-    assert_eq!(BlockName::truncated("\u{FEFF}a"), None);
-    assert_eq!(BlockName::truncated(""), Some(BlockName::EMPTY));
+    assert_eq!(
+        BlockName::truncated("\u{FEFF}a"),
+        Err(NameError::Text(BoundedTextError::Bom))
+    );
+    assert_eq!(BlockName::truncated(""), Ok(BlockName::EMPTY));
 }
 
 /// Spec: m2-104/1.8#1. The display cut composes before it cuts: 49 "e" with a combining

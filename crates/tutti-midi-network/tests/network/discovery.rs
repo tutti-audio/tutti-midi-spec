@@ -45,7 +45,7 @@ fn the_instance_name_is_the_id_a_dash_and_the_name() {
 /// Spec: rfc6763/4.1.1
 #[test]
 fn an_instance_name_holds_63_octets_not_64() {
-    assert!(InstanceName::new(&"i".repeat(63)).is_some());
+    assert!(InstanceName::new(&"i".repeat(63)).is_ok());
     assert_eq!(
         "i".repeat(64).parse::<InstanceName>(),
         Err(BoundedTextError::TooLong { max: 63 })
@@ -59,7 +59,7 @@ fn an_instance_name_holds_63_octets_not_64() {
     // are 63; one more two-octet character is 65.
     let at_edge = format!("{}x", "é".repeat(31));
     assert_eq!(at_edge.len(), 63);
-    assert!(InstanceName::new(&at_edge).is_some());
+    assert!(InstanceName::new(&at_edge).is_ok());
     let past = format!("{}x", "é".repeat(32));
     assert_eq!(past.len(), 65);
     assert_eq!(

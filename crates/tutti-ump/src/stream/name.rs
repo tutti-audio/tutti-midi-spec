@@ -16,6 +16,9 @@ pub enum InstanceIdError {
     /// The text holds a character outside ASCII `32..=126` (a NUL included).
     #[error("the text holds a byte outside printable ASCII (32 to 126)")]
     NotPrintableAscii,
+    /// The bytes are not UTF-8.
+    #[error("the bytes are not UTF-8")]
+    NotUtf8,
     /// The text is longer than the Id's bound.
     #[error(transparent)]
     Text(#[from] BoundedTextError),
@@ -80,12 +83,20 @@ impl<const N: usize> Name<N> {
     /// empty text is one `Complete` packet of zeros.
     pub const EMPTY: Self = Self(BoundedText::of(""));
 
-    /// The name, or `None` when the text is longer than `N` bytes, holds a NUL,
-    /// starts with a Byte Order Mark or is not in NFC (§1.8). [`FromStr`] says
-    /// which.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        Self::parse(text).ok()
+    /// The name, or why the text is not one.
+    ///
+    /// # Errors
+    ///
+    /// [`BoundedTextError::Bom`] for a leading Byte Order Mark, [`BoundedTextError::Nul`] for
+    /// a NUL, [`BoundedTextError::TooLong`] when the text is longer than `N` bytes (each as
+    /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC (§1.8).
+    pub fn new(text: &str) -> Result<Self, NameError> {
+        let held = text.parse().map(Self)?;
+        if is_nfc(text) {
+            Ok(held)
+        } else {
+            Err(NameError::NotNfc)
+        }
     }
 
     /// The name for display: `text` composed to NFC (§1.8), and cut at the last character
@@ -94,18 +105,20 @@ impl<const N: usize> Name<N> {
     /// a user typed or a peer sent goes through [`new`](Self::new), which refuses a longer
     /// one and text that is not composed.
     ///
-    /// `None` for a leading Byte Order Mark or a NUL anywhere in the text, the cut-off tail
-    /// included, which no name holds; never for length.
+    /// # Errors
+    ///
+    /// [`BoundedTextError::Bom`] for a leading Byte Order Mark and [`BoundedTextError::Nul`] for a
+    /// NUL anywhere in the text, the cut-off tail included, which no name holds; never for
+    /// length.
     ///
     /// ```
     /// use tutti_ump::stream::BlockName;
     ///
     /// let name = BlockName::truncated(&"a".repeat(200)).unwrap();
     /// assert_eq!(name.as_str(), "a".repeat(91));
-    /// assert_eq!(BlockName::truncated("a\0"), None);
+    /// assert!(BlockName::truncated("a\0").is_err());
     /// ```
-    #[must_use]
-    pub fn truncated(text: &str) -> Option<Self> {
+    pub fn truncated(text: &str) -> Result<Self, NameError> {
         let composed: Cow<'_, str> = if is_nfc(text) {
             Cow::Borrowed(text)
         } else {
@@ -115,33 +128,13 @@ impl<const N: usize> Name<N> {
         while !composed.is_char_boundary(end) {
             end -= 1;
         }
-        if composed.contains('\0') || composed.starts_with('\u{FEFF}') {
-            return None;
+        if composed.contains('\0') {
+            return Err(BoundedTextError::Nul.into());
+        }
+        if composed.starts_with('\u{FEFF}') {
+            return Err(BoundedTextError::Bom.into());
         }
         Self::new(&composed[..end])
-    }
-
-    /// The name a Stream message's `bytes` hold, or `None` for bytes that are
-    /// not UTF-8 or that [`new`](Self::new) refuses.
-    #[must_use]
-    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        Self::new(core::str::from_utf8(bytes).ok()?)
-    }
-
-    /// The name, or why the text is not one.
-    ///
-    /// # Errors
-    ///
-    /// [`BoundedTextError::Bom`] for a leading Byte Order Mark, [`BoundedTextError::Nul`] for
-    /// a NUL, [`BoundedTextError::TooLong`] when the text is longer than `N` bytes (each as
-    /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC.
-    fn parse(text: &str) -> Result<Self, NameError> {
-        let held = text.parse().map(Self)?;
-        if is_nfc(text) {
-            Ok(held)
-        } else {
-            Err(NameError::NotNfc)
-        }
     }
 
     /// The text.
@@ -185,7 +178,7 @@ impl<const N: usize> TryFrom<String> for Name<N> {
     type Error = NameError;
 
     fn try_from(text: String) -> Result<Self, NameError> {
-        Self::parse(&text)
+        Self::new(&text)
     }
 }
 
@@ -199,7 +192,7 @@ impl<const N: usize> FromStr for Name<N> {
     type Err = NameError;
 
     fn from_str(text: &str) -> Result<Self, NameError> {
-        Self::parse(text)
+        Self::new(text)
     }
 }
 
@@ -223,36 +216,31 @@ impl TryFrom<String> for ProductInstanceId {
     type Error = InstanceIdError;
 
     fn try_from(text: String) -> Result<Self, InstanceIdError> {
-        Self::parse(&text)
+        Self::new(&text)
     }
 }
 
 impl ProductInstanceId {
-    /// The Id, or `None` when it is longer than 42 bytes or holds a byte
-    /// outside `32..=126`. [`FromStr`] says which.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        Self::parse(text).ok()
-    }
-
     /// The Id, or why the text is not one.
     ///
     /// # Errors
     ///
     /// [`InstanceIdError::NotPrintableAscii`] for any byte outside `32..=126`
     /// (a NUL included), [`InstanceIdError::Text`] past 42 bytes.
-    fn parse(text: &str) -> Result<Self, InstanceIdError> {
+    pub fn new(text: &str) -> Result<Self, InstanceIdError> {
         if !text.bytes().all(|b| (32..=126).contains(&b)) {
             return Err(InstanceIdError::NotPrintableAscii);
         }
         Ok(text.parse().map(Self)?)
     }
 
-    /// The Id a Stream message's `bytes` hold, or `None` for bytes that are
-    /// not UTF-8, longer than 42 or outside `32..=126`.
-    #[must_use]
-    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        Self::parse(core::str::from_utf8(bytes).ok()?).ok()
+    /// The Id a Stream message's `bytes` hold.
+    ///
+    /// # Errors
+    ///
+    /// [`InstanceIdError::NotUtf8`] for bytes that are not UTF-8, else as [`new`](Self::new).
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, InstanceIdError> {
+        Self::new(core::str::from_utf8(bytes).map_err(|_| InstanceIdError::NotUtf8)?)
     }
 
     /// The text.
@@ -296,7 +284,7 @@ impl FromStr for ProductInstanceId {
     type Err = InstanceIdError;
 
     fn from_str(text: &str) -> Result<Self, InstanceIdError> {
-        Self::parse(text)
+        Self::new(text)
     }
 }
 

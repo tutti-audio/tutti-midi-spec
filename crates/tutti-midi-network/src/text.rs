@@ -46,7 +46,7 @@ impl<const MAX: usize> AdvisoryText<MAX> {
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         Some(Self {
-            text: BoundedText::new(text)?,
+            text: BoundedText::new(text).ok()?,
             cut: None,
         })
     }

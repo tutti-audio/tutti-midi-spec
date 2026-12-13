@@ -243,7 +243,7 @@ impl Run {
             };
             self.started = true;
             self.len = 0;
-            Sysex7Packet::new(status, &self.bytes)
+            Sysex7Packet::new(status, &self.bytes).ok()
         });
         self.bytes[usize::from(self.len)] = byte;
         self.len += 1;
@@ -257,7 +257,7 @@ impl Run {
         } else {
             Form::Complete
         };
-        Sysex7Packet::new(status, &self.bytes[..usize::from(self.len)])
+        Sysex7Packet::new(status, &self.bytes[..usize::from(self.len)]).ok()
     }
 }
 

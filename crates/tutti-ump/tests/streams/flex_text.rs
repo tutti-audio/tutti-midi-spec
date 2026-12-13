@@ -447,18 +447,18 @@ fn the_flex_text_types_build_from_a_str_with_new() {
         "John Lennon"
     );
     for bad in ["", "a, b", "a\0"] {
-        assert!(Entry::new(bad).is_none(), "{bad:?}");
+        assert!(Entry::new(bad).is_err(), "{bad:?}");
     }
     assert_eq!(SyllableBody::new("la").unwrap().as_str(), "la");
     assert_eq!(SyllableBody::new("").unwrap().as_str(), "");
     for bad in ["a b", "a\r", "a\n", "a\0"] {
-        assert!(SyllableBody::new(bad).is_none(), "{bad:?}");
+        assert!(SyllableBody::new(bad).is_err(), "{bad:?}");
     }
     assert_eq!(
         Iso8601Date::new("2026-11-15").unwrap().as_str(),
         "2026-11-15"
     );
     for bad in ["11/15/2026", "2026-13", ""] {
-        assert!(Iso8601Date::new(bad).is_none(), "{bad:?}");
+        assert!(Iso8601Date::new(bad).is_err(), "{bad:?}");
     }
 }

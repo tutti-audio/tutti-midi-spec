@@ -605,6 +605,7 @@ impl CiMessage {
                 None => None,
                 Some((raw, data)) => match EndpointStatus::new(raw) {
                     Some(EndpointStatus::ProductInstanceId) => ProductInstanceId::from_bytes(data)
+                        .ok()
                         .map(|id| CiMessage::EndpointReply {
                             header,
                             destination,

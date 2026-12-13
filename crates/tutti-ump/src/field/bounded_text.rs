@@ -48,11 +48,11 @@ pub enum BoundedTextError {
 /// assert_eq!("".parse::<Name>(), Err(BoundedTextError::TooShort { min: 1 }));
 /// assert_eq!("123456789".parse::<Name>(), Err(BoundedTextError::TooLong { max: 8 }));
 /// // "é" is two bytes, so four of them are eight and five are ten.
-/// assert!(Name::new("éééé").is_some());
-/// assert!(Name::new("ééééé").is_none());
+/// assert!(Name::new("éééé").is_ok());
+/// assert!(Name::new("ééééé").is_err());
 /// // A leading byte order mark is refused; U+FEFF inside the text is kept.
 /// assert_eq!("\u{FEFF}a".parse::<Name>(), Err(BoundedTextError::Bom));
-/// assert!(Name::new("a\u{FEFF}b").is_some());
+/// assert!(Name::new("a\u{FEFF}b").is_ok());
 /// ```
 ///
 /// A bound that cannot hold is a compile error:
@@ -85,21 +85,14 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
         assert!(MIN <= MAX, "BoundedText: MIN must not exceed MAX");
     };
 
-    /// The text `text`, or `None` for a NUL, a leading U+FEFF or a length
-    /// outside `MIN..=MAX` bytes; never truncates. [`TryFrom`] says why.
-    #[must_use]
-    pub const fn new(text: &str) -> Option<Self> {
-        match Self::check(text) {
-            Ok(text) => Some(text),
-            Err(_) => None,
-        }
-    }
-
-    /// The text `text`, or why it is not one: [`BoundedTextError::Nul`] for a NUL,
-    /// [`BoundedTextError::Bom`] for a leading U+FEFF,
+    /// The text `text`, or why it is not one; never truncates.
+    ///
+    /// # Errors
+    ///
+    /// [`BoundedTextError::Nul`] for a NUL, [`BoundedTextError::Bom`] for a leading U+FEFF,
     /// [`BoundedTextError::TooShort`] under `MIN` bytes, [`BoundedTextError::TooLong`] over
     /// `MAX` bytes.
-    const fn check(text: &str) -> Result<Self, BoundedTextError> {
+    pub const fn new(text: &str) -> Result<Self, BoundedTextError> {
         let () = Self::BOUNDS;
         let src = text.as_bytes();
         let len = src.len();
@@ -141,8 +134,8 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
     #[must_use]
     pub const fn of(text: &'static str) -> Self {
         match Self::new(text) {
-            Some(text) => text,
-            None => panic!("the literal is not a BoundedText of this size"),
+            Ok(text) => text,
+            Err(_) => panic!("the literal is not a BoundedText of this size"),
         }
     }
 
@@ -174,7 +167,7 @@ impl<const MIN: usize, const MAX: usize> FromStr for BoundedText<MIN, MAX> {
 
     /// Agrees with [`BoundedText::new`], and says why a string is refused.
     fn from_str(text: &str) -> Result<Self, BoundedTextError> {
-        Self::check(text)
+        Self::new(text)
     }
 }
 
@@ -258,8 +251,7 @@ mod tests {
             "\0",
         ];
         for case in cases {
-            assert_eq!(Name::new(case), case.parse::<Name>().ok(), "{case:?}");
-            assert_eq!(Name::new(case).is_none(), case.parse::<Name>().is_err());
+            assert_eq!(Name::new(case), case.parse::<Name>(), "{case:?}");
         }
         assert_eq!("a\0b".parse::<Name>(), Err(BoundedTextError::Nul));
     }
@@ -268,12 +260,12 @@ mod tests {
     fn a_leading_byte_order_mark_is_refused_and_one_inside_is_kept() {
         assert_eq!("\u{FEFF}".parse::<Name>(), Err(BoundedTextError::Bom));
         assert_eq!("\u{FEFF}ab".parse::<Name>(), Err(BoundedTextError::Bom));
-        assert_eq!(Name::new("\u{FEFF}ab"), None);
+        assert!(Name::new("\u{FEFF}ab").is_err());
         assert_eq!(Name::new("a\u{FEFF}b").unwrap().as_str(), "a\u{FEFF}b");
         assert_eq!(Name::new("ab\u{FEFF}").unwrap().as_str(), "ab\u{FEFF}");
         // Another character that starts with 0xEF is not a BOM.
-        assert!(Name::new("\u{FF21}").is_some());
-        assert!(BoundedText::<0, 8>::new("\u{FEFF}").is_none());
+        assert!(Name::new("\u{FF21}").is_ok());
+        assert!(BoundedText::<0, 8>::new("\u{FEFF}").is_err());
     }
 
     #[test]

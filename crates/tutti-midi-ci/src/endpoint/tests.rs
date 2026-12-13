@@ -69,7 +69,7 @@ fn an_empty_and_a_forty_two_byte_id_round_trip() {
 #[test]
 fn an_id_over_forty_two_bytes_is_refused_on_the_wire() {
     let long = "x".repeat(43);
-    assert_eq!(ProductInstanceId::new(&long), None);
+    assert!(ProductInstanceId::new(&long).is_err());
     let mut bytes = reply("").encode().to_vec();
     bytes.truncate(bytes.len() - 2);
     bytes.extend([43, 0]);

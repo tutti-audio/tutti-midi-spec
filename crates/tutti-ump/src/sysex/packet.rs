@@ -18,6 +18,23 @@ pub struct Sysex7Packet {
     bytes: [U7; 6],
 }
 
+/// Why the data is not a [`Sysex7Packet`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum Sysex7PacketError {
+    /// More than 6 data bytes.
+    #[error("a SysEx7 packet holds at most 6 bytes")]
+    TooLong,
+    /// A byte of 128 or more.
+    #[error("a SysEx7 packet's bytes are 7-bit")]
+    NotSevenBit,
+}
+
+/// More than 13 data bytes: the data is not a [`Sysex8Packet`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("a SysEx8 packet holds at most 13 bytes")]
+pub struct Sysex8PacketTooLong;
+
 /// Why the serialized fields of a SysEx7 or SysEx8 packet are refused.
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -101,17 +118,21 @@ impl Sysex7Packet {
         }
     }
 
-    /// The packet, or `None` for more than 6 bytes or a byte of 128 or more.
-    #[must_use]
-    pub fn new(status: Form, data: &[u8]) -> Option<Self> {
+    /// The packet of `status` and `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Sysex7PacketError::TooLong`] for more than 6 bytes and
+    /// [`Sysex7PacketError::NotSevenBit`] for a byte of 128 or more.
+    pub fn new(status: Form, data: &[u8]) -> Result<Self, Sysex7PacketError> {
         if data.len() > 6 {
-            return None;
+            return Err(Sysex7PacketError::TooLong);
         }
         let mut bytes = [U7::default(); 6];
         for (slot, &b) in bytes.iter_mut().zip(data) {
-            *slot = U7::new(b)?;
+            *slot = U7::new(b).ok_or(Sysex7PacketError::NotSevenBit)?;
         }
-        Some(Self {
+        Ok(Self {
             status,
             len: data.len() as u8,
             bytes,
@@ -181,15 +202,22 @@ impl Sysex8Packet {
         (packet, rest)
     }
 
-    /// The packet, or `None` for more than 13 data bytes.
-    #[must_use]
-    pub fn new(status: Form, stream_id: Sysex8StreamId, data: &[u8]) -> Option<Self> {
+    /// The packet of `status`, `stream_id` and `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Sysex8PacketTooLong`] for more than 13 data bytes.
+    pub fn new(
+        status: Form,
+        stream_id: Sysex8StreamId,
+        data: &[u8],
+    ) -> Result<Self, Sysex8PacketTooLong> {
         if data.len() > 13 {
-            return None;
+            return Err(Sysex8PacketTooLong);
         }
         let mut bytes = [0; 13];
         bytes[..data.len()].copy_from_slice(data);
-        Some(Self {
+        Ok(Self {
             status,
             stream_id,
             len: data.len() as u8,

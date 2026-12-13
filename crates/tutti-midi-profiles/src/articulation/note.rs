@@ -27,7 +27,10 @@ use super::{
 
 /// The attribute of an articulation type `kind` (`0x10..=0x1F`) with `data`.
 const fn other_attribute(kind: u8, data: u16) -> Attribute {
-    Attribute::Other(OtherAttribute::new(kind, data).expect("an articulation type is 0x10..=0x1F"))
+    match OtherAttribute::new(kind, data) {
+        Ok(other) => Attribute::Other(other),
+        Err(_) => panic!("an articulation type is 0x10..=0x1F"),
+    }
 }
 
 /// The attribute type and data of an attribute. A type below `0x04` is one M2-104

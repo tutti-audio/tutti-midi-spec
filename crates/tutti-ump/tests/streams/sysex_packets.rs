@@ -184,9 +184,9 @@ fn a_sysex7_packet_holds_exactly_the_bytes_it_was_made_from() {
 /// and every byte value.
 #[test]
 fn a_sysex_packet_refuses_more_than_its_capacity() {
-    assert!(Sysex7Packet::new(Complete, &[0; 7]).is_none());
-    assert!(Sysex7Packet::new(Complete, &[0x80]).is_none());
-    assert!(Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0xFF; 14]).is_none());
+    assert!(Sysex7Packet::new(Complete, &[0; 7]).is_err());
+    assert!(Sysex7Packet::new(Complete, &[0x80]).is_err());
+    assert!(Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0xFF; 14]).is_err());
     let full = Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0xFF; 13]).unwrap();
     assert_eq!(full.bytes(), [0xFF; 13]);
 }
@@ -396,5 +396,24 @@ fn a_twelve_byte_part_is_two_full_packets() {
             (Continue, twelve[..6].to_vec()),
             (End, twelve[6..].to_vec())
         ]
+    );
+}
+
+/// The refusal of a packet names its cause, not only that there is one.
+#[test]
+fn a_refused_sysex_packet_names_its_cause() {
+    use tutti_ump::sysex::{Sysex7PacketError, Sysex8PacketTooLong};
+
+    assert_eq!(
+        Sysex7Packet::new(Complete, &[0; 7]),
+        Err(Sysex7PacketError::TooLong)
+    );
+    assert_eq!(
+        Sysex7Packet::new(Complete, &[0x80]),
+        Err(Sysex7PacketError::NotSevenBit)
+    );
+    assert_eq!(
+        Sysex8Packet::new(Complete, Sysex8StreamId::new(0), &[0; 14]),
+        Err(Sysex8PacketTooLong)
     );
 }

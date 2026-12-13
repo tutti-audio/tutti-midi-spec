@@ -69,14 +69,16 @@ pub struct OtherAttribute {
 pub struct OtherAttributeError(pub u8);
 
 impl OtherAttribute {
-    /// The attribute of type `kind` and `data`, or `None` for a `kind` below
-    /// `0x04`, which M2-104 defines.
-    #[must_use]
-    pub const fn new(kind: u8, data: u16) -> Option<Self> {
+    /// The attribute of type `kind` and `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`OtherAttributeError`] for a `kind` below `0x04`, which M2-104 defines.
+    pub const fn new(kind: u8, data: u16) -> Result<Self, OtherAttributeError> {
         if kind < 0x04 {
-            None
+            Err(OtherAttributeError(kind))
         } else {
-            Some(Self { kind, data })
+            Ok(Self { kind, data })
         }
     }
 
@@ -104,7 +106,7 @@ impl TryFrom<(u8, u16)> for OtherAttribute {
     type Error = OtherAttributeError;
 
     fn try_from((kind, data): (u8, u16)) -> Result<Self, Self::Error> {
-        Self::new(kind, data).ok_or(OtherAttributeError(kind))
+        Self::new(kind, data)
     }
 }
 
@@ -121,7 +123,7 @@ mod tests {
     #[test]
     fn an_other_attribute_is_a_type_from_four_up() {
         for kind in 0..4 {
-            assert_eq!(OtherAttribute::new(kind, 7), None);
+            assert_eq!(OtherAttribute::new(kind, 7), Err(OtherAttributeError(kind)));
             assert_eq!(
                 OtherAttribute::try_from((kind, 7)),
                 Err(OtherAttributeError(kind))

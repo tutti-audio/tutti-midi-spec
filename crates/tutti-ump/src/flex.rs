@@ -71,6 +71,12 @@ pub struct Entry(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 impl core::str::FromStr for Entry {
     type Err = EntryError;
 
+    fn from_str(entry: &str) -> Result<Self, EntryError> {
+        Self::new(entry)
+    }
+}
+
+impl Entry {
     /// The entry `entry`.
     ///
     /// # Errors
@@ -78,7 +84,7 @@ impl core::str::FromStr for Entry {
     /// [`EntryError::Empty`] for an empty entry and [`EntryError::Comma`]
     /// for a comma; otherwise [`EntryError::Text`], for a NUL, a leading byte
     /// order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
-    fn from_str(entry: &str) -> Result<Self, EntryError> {
+    pub fn new(entry: &str) -> Result<Self, EntryError> {
         if entry.is_empty() {
             return Err(EntryError::Empty);
         }
@@ -86,16 +92,6 @@ impl core::str::FromStr for Entry {
             return Err(EntryError::Comma);
         }
         Ok(entry.parse().map(Self)?)
-    }
-}
-
-impl Entry {
-    /// The entry `entry`, or `None` for an empty one, one with a comma, a NUL, a
-    /// leading byte order mark or more than [`FLEX_TEXT_MAX_LEN`] bytes.
-    /// [`FromStr`](core::str::FromStr) says which.
-    #[must_use]
-    pub fn new(entry: &str) -> Option<Self> {
-        entry.parse().ok()
     }
 
     /// The entries as one text, separated by a comma and a space: "John
@@ -152,6 +148,12 @@ pub struct Iso8601DateError;
 impl core::str::FromStr for Iso8601Date {
     type Err = Iso8601DateError;
 
+    fn from_str(text: &str) -> Result<Self, Iso8601DateError> {
+        Self::new(text)
+    }
+}
+
+impl Iso8601Date {
     /// Parses `text`: a year (`2026`), a month (`2026-11`), a calendar date
     /// (`2026-11-15`, `20261115`), an ordinal date (`2026-319`, `2026319`) or
     /// a week date (`2026-W46`, `2026-W46-7`, `2026W467`). A date to the day
@@ -175,20 +177,11 @@ impl core::str::FromStr for Iso8601Date {
     /// assert!("2026-11-15T10:30:00+09:00".parse::<Iso8601Date>().is_ok());
     /// assert!("11/15/2026".parse::<Iso8601Date>().is_err());
     /// ```
-    fn from_str(text: &str) -> Result<Self, Iso8601DateError> {
+    pub fn new(text: &str) -> Result<Self, Iso8601DateError> {
         if !is_date_with_optional_time(text) {
             return Err(Iso8601DateError);
         }
         text.parse().map(Self).map_err(|_| Iso8601DateError)
-    }
-}
-
-impl Iso8601Date {
-    /// The date `text`, or `None` for text that is no ISO 8601 date with an
-    /// optional time ([`FromStr`](core::str::FromStr) lists the forms).
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        text.parse().ok()
     }
 
     /// The text it was parsed from.
@@ -327,6 +320,12 @@ pub struct SyllableBody(BoundedText<0, FLEX_TEXT_MAX_LEN>);
 impl core::str::FromStr for SyllableBody {
     type Err = SyllableError;
 
+    fn from_str(body: &str) -> Result<Self, SyllableError> {
+        Self::new(body)
+    }
+}
+
+impl SyllableBody {
     /// The syllable `body`.
     ///
     /// # Errors
@@ -334,7 +333,7 @@ impl core::str::FromStr for SyllableBody {
     /// [`SyllableError::Separator`] for a space, carriage return or line
     /// feed; otherwise [`SyllableError::Text`], for a NUL or a body past
     /// [`FLEX_TEXT_MAX_LEN`] bytes less the two of the longest end.
-    fn from_str(body: &str) -> Result<Self, SyllableError> {
+    pub fn new(body: &str) -> Result<Self, SyllableError> {
         if body.contains([' ', '\r', '\n']) {
             return Err(SyllableError::Separator);
         }
@@ -345,15 +344,6 @@ impl core::str::FromStr for SyllableBody {
             .into());
         }
         Ok(body.parse().map(Self)?)
-    }
-}
-
-impl SyllableBody {
-    /// The syllable `body`, or `None` for one with a space, carriage return,
-    /// line feed or NUL, or too long. [`FromStr`](core::str::FromStr) says which.
-    #[must_use]
-    pub fn new(body: &str) -> Option<Self> {
-        body.parse().ok()
     }
 
     /// The syllable.

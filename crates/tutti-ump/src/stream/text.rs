@@ -219,11 +219,11 @@ impl StreamTextAssembler {
     }
 
     /// The name a finished text became, or the refusal counted.
-    fn checked<T>(refused: &mut Losses, name: Option<T>) -> Option<T> {
-        if name.is_none() {
+    fn checked<T, E>(refused: &mut Losses, name: Result<T, E>) -> Option<T> {
+        if name.is_err() {
             *refused += Losses::lost(1);
         }
-        name
+        name.ok()
     }
 
     /// Messages lost since this assembler was made, each counted once, when it
