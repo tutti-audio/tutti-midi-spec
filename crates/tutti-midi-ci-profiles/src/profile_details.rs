@@ -15,8 +15,8 @@ use tutti_midi1::U14;
 use {
     super::{CustomSounds, DataError},
     crate::{
-        articulation::{self, DetailsError},
-        drawbar, drum_map,
+        drawbar_organ, drum_note_map,
+        orchestral_articulation::{self, DetailsError},
     },
 };
 
@@ -28,13 +28,13 @@ pub enum ProfileDetails {
     /// Profile.
     Channels(ChannelsDetail),
     /// The Drawbar Organ Profile's optional features (M2-121 §4.2).
-    Organ(drawbar::Features),
+    Organ(drawbar_organ::Features),
     /// The Default Drum Note Map Profile's optional features and sounds
     /// (M2-125 §7.1.3).
-    Drum(drum_map::Features),
+    Drum(drum_note_map::Features),
     /// The Note On Orchestral Articulation Profile's features and Variations
     /// (M2-123 §9.1).
-    Articulation(articulation::Details),
+    Articulation(orchestral_articulation::Details),
     /// The Articulation Profile's custom sounds (M2-123 §9.2).
     ArticulationCustom(CustomSounds),
     /// The MPE Profile's optional features (M2-120 §3.7, Table 8).
@@ -88,20 +88,22 @@ impl ProfileDetails {
             });
         }
         let bytes = data.as_bytes();
-        if drawbar::Level::of_profile(profile).is_some()
-            && target == drawbar::Features::INQUIRY_TARGET
+        if drawbar_organ::Level::of_profile(profile).is_some()
+            && target == drawbar_organ::Features::INQUIRY_TARGET
         {
-            Ok(Self::Organ(drawbar::Features::from_data(bytes)?))
-        } else if drum_map::Level::of_profile(profile).is_some()
-            && target == drum_map::Features::INQUIRY_TARGET
+            Ok(Self::Organ(drawbar_organ::Features::from_data(bytes)?))
+        } else if drum_note_map::Level::of_profile(profile).is_some()
+            && target == drum_note_map::Features::INQUIRY_TARGET
         {
-            Ok(Self::Drum(drum_map::Features::from_data(bytes)?))
+            Ok(Self::Drum(drum_note_map::Features::from_data(bytes)?))
         } else if profile == mpe::Zone::PROFILE && target == mpe::Features::INQUIRY_TARGET {
             Ok(Self::Mpe(mpe::Features::from_data(bytes)?))
         } else if profile == NoteArticulation::PROFILE
-            && target == articulation::Details::INQUIRY_TARGET
+            && target == orchestral_articulation::Details::INQUIRY_TARGET
         {
-            Ok(Self::Articulation(articulation::Details::from_data(bytes)?))
+            Ok(Self::Articulation(
+                orchestral_articulation::Details::from_data(bytes)?,
+            ))
         } else if profile == NoteArticulation::PROFILE && target == CustomSounds::INQUIRY_TARGET {
             Ok(Self::ArticulationCustom(CustomSounds::from_data(bytes)?))
         } else {

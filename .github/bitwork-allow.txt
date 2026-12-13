@@ -10,10 +10,10 @@ crates/tutti-midi-file/src/smf/read.rs 3 the SMF variable-length quantity (SMF 1
 crates/tutti-midi-file/src/smf/running.rs 1 the SMF status-byte test for running status
 crates/tutti-midi-file/src/smf/write.rs 3 the SMF variable-length quantity and chunk length (SMF 1.0 spec): a codec
 crates/tutti-midi-ci-pe/src/client.rs 1 a power-of-two size limit
-crates/tutti-midi-ci-profiles/src/articulation/note.rs 10 the Note On/Off articulation word (MIDI-CI Profile spec): a codec
-crates/tutti-midi-ci-profiles/src/articulation/orchestral.rs 2 the orchestral articulation value shift (profile spec): a codec
+crates/tutti-midi-ci-profiles/src/orchestral_articulation/note.rs 10 the Note On/Off articulation word (MIDI-CI Profile spec): a codec
+crates/tutti-midi-ci-profiles/src/orchestral_articulation/orchestral.rs 2 the orchestral articulation value shift (profile spec): a codec
 crates/tutti-midi-ci-profiles/src/data.rs 4 the profile data bit set and 7-bit packing
-crates/tutti-midi-ci-profiles/src/drum_map.rs 3 the drum-map instrument bit mask and enum discriminant
+crates/tutti-midi-ci-profiles/src/drum_note_map.rs 3 the drum-map instrument bit mask and enum discriminant
 crates/tutti-midi-ci-profiles/src/mpe/expression.rs 1 the MPE expression halving and widening
 crates/tutti-midi-set/src/bits.rs 3 the bit-set storage operations over integer widths (the crate is bit sets)
 crates/tutti-universal-sysex/src/bits.rs 8 the flag byte codec (Bits) and the MMC speed split, which no other crate shares; the generic septet codecs are tutti-ump's

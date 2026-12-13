@@ -1,7 +1,7 @@
 use crate::profile::Spec as _;
-use crate::rotary::Control;
-use crate::rotary::Profile;
-use crate::rotary::Value;
+use crate::rotary_speaker::Control;
+use crate::rotary_speaker::Profile;
+use crate::rotary_speaker::Value;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};

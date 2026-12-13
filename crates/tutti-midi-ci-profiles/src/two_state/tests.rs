@@ -45,11 +45,11 @@ fn each_meaning_names_its_two_states() {
 fn the_organ_switches_mean_what_section_6_1_2_says() {
     // M2-121 §6.1.2.2 to §6.1.2.6; the type and the amounts are not switches.
     use SwitchMeaning::*;
-    let meaning = |option: drawbar::Optional| match option.value_kind() {
-        drawbar::Value::Switch(meaning) => Some(meaning),
+    let meaning = |option: drawbar_organ::Optional| match option.value_kind() {
+        drawbar_organ::Value::Switch(meaning) => Some(meaning),
         _ => None,
     };
-    let meanings = drawbar::Optional::ALL.map(meaning);
+    let meanings = drawbar_organ::Optional::ALL.map(meaning);
     assert_eq!(
         meanings,
         [
@@ -69,15 +69,15 @@ fn the_organ_switches_mean_what_section_6_1_2_says() {
 fn the_rotary_switches_mean_what_tables_5_and_6_say() {
     // M2-122: Speed slow/fast, Effect off/on, Brake rotate/stop.
     use SwitchMeaning::*;
-    for control in rotary::Control::ALL {
+    for control in rotary_speaker::Control::ALL {
         let want = match control {
-            rotary::Control::Speed => Some(SlowFast),
-            rotary::Control::Effect => Some(OffOn),
-            rotary::Control::Brake => Some(RotateStop),
+            rotary_speaker::Control::Speed => Some(SlowFast),
+            rotary_speaker::Control::Effect => Some(OffOn),
+            rotary_speaker::Control::Brake => Some(RotateStop),
             _ => None,
         };
         let got = match control.value_kind() {
-            rotary::Value::Switch(meaning) => Some(meaning),
+            rotary_speaker::Value::Switch(meaning) => Some(meaning),
             _ => None,
         };
         assert_eq!(got, want, "{control:?}");

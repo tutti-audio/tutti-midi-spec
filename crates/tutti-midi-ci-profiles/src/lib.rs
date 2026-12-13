@@ -4,8 +4,8 @@
 //!
 //! [`SuggestedCc`] is the table of the Default Control Change Mapping Profile (M2-113), the
 //! functions it suggests for each Control Change. The Default Drum Note Map
-//! ([`drum_map::Instrument`], M2-125), Drawbar Organ ([`Drawbar`], M2-121) and Rotary Speaker
-//! ([`rotary::Control`], M2-122) Profiles are the same kind of table, [`gm2::FunctionBlock`] and
+//! ([`drum_note_map::Instrument`], M2-125), Drawbar Organ ([`Drawbar`], M2-121) and Rotary Speaker
+//! ([`rotary_speaker::Control`], M2-122) Profiles are the same kind of table, [`gm2::FunctionBlock`] and
 //! [`gm2::SingleChannel`] say whether a peer has General MIDI 2 enabled (M2-118, M2-119), and the
 //! Note On Orchestral Articulation Profile (M2-123) is [`Articulation`] and its types.
 //! [`ProfileDetails`] reads the Profile Details Reply of the Profiles here.
@@ -30,8 +30,8 @@
 //! specification defines one, and its rule where it has one:
 //!
 //! - **The Profile Id** is [`profile::Spec::PROFILE`] for a Profile of one Id, and a Profile whose
-//!   Id carries its Level is a [`profile::Levels`] enum ([`DefaultCcLevel`], [`drawbar::Level`],
-//!   [`drum_map::Level`]) with [`profile`](profile::Levels::profile) per Level. Both give
+//!   Id carries its Level is a [`profile::Levels`] enum ([`DefaultCcLevel`], [`drawbar_organ::Level`],
+//!   [`drum_note_map::Level`]) with [`profile`](profile::Levels::profile) per Level. Both give
 //!   `enabled_at` and `enabled_on` over a [`profile_initiator::Table`](tutti_midi_ci::profile_initiator::Table).
 //! - **The Details and Specific Data** are `INQUIRY_TARGET`, `DATA_LEN`, `from_data` and `to_data` over the data bytes, through
 //!   the one bitmap codec for a bitmap, and a [`DataError`] that says what is wrong with data that
@@ -48,34 +48,41 @@
 //!
 //! - [`gm2::FunctionBlock`] is on a whole Function Block, so its address is
 //!   [`ADDRESS`](gm2::FunctionBlock::ADDRESS) and its `enabled_on` takes no Channel.
-//! - [`DefaultCcLevel`], [`drawbar::Level`] and [`drum_map::Level`] have several Levels because their
+//! - [`DefaultCcLevel`], [`drawbar_organ::Level`] and [`drum_note_map::Level`] have several Levels because their
 //!   specifications define several Profile Ids.
 //! - [`NoteArticulation`] has two Details targets (features, and the custom sounds) and no Profile
 //!   Specific Data message, because the articulation rides each Note On's attribute.
 //! - [`mpe::Zone`] spans a Manager and Member Channels, so it has the Number of Channels of
 //!   Set Profile On in its [`tutti_mpe::zone::Span`], the Profile Specific Data message
 //!   [`ChannelResponse`], and the rule that zones share no Channel.
-//! - [`rotary::Profile`], [`gm2::SingleChannel`] and the two-state switches have no Details: their
+//! - [`rotary_speaker::Profile`], [`gm2::SingleChannel`] and the two-state switches have no Details: their
 //!   specifications define none.
 
 #![forbid(unsafe_code)]
 
-pub mod articulation;
 mod curve;
 mod data;
 mod default_cc;
-pub mod drawbar;
-pub mod drum_map;
+pub mod drawbar_organ;
+pub mod drum_note_map;
 pub mod gm2;
 pub mod mode;
 pub mod mpe;
 pub mod mpe_rule;
+pub mod orchestral_articulation;
 pub mod profile;
 pub mod profile_details;
-pub mod rotary;
+pub mod rotary_speaker;
 mod two_state;
 
-pub use articulation::{
+pub use curve::{send_level, volume_gain};
+pub use data::DataError;
+pub use default_cc::{CcFunction, CcPart, CcReset, CcValue, DefaultCcLevel, SuggestedCc};
+pub use drawbar_organ::{
+    Drawbar, ORGAN_HIGHEST_NOTE, ORGAN_LOWEST_NOTE, ORGAN_REFERENCE_NOTE, VibratoChorus,
+};
+pub use drum_note_map::MutuallyExclusiveSet;
+pub use orchestral_articulation::{
     Articulation, Classification, ColorSound, CoreSound, CustomClassification, CustomSounds,
     DeclaredEnding, EffectSound, GestureSound, IntervallicTrill, MuteAmount, MuteError,
     MuteMessage, MuteState, MuteType, MuteTypeError, NoteArticulation, NoteEnding,
@@ -83,13 +90,6 @@ pub use articulation::{
     SameNoteSound, ShortSound, Sound, SoundSet, StringAssignment, Stroke, SubclassCounts,
     VariationCount,
 };
-pub use curve::{send_level, volume_gain};
-pub use data::DataError;
-pub use default_cc::{CcFunction, CcPart, CcReset, CcValue, DefaultCcLevel, SuggestedCc};
-pub use drawbar::{
-    Drawbar, ORGAN_HIGHEST_NOTE, ORGAN_LOWEST_NOTE, ORGAN_REFERENCE_NOTE, VibratoChorus,
-};
-pub use drum_map::MutuallyExclusiveSet;
 
 pub use mode::{ModeEffect, ModeMessage, ModeResponse};
 pub use mpe::{

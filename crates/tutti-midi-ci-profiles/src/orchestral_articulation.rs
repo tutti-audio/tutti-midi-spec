@@ -254,7 +254,7 @@ impl Details {
     /// The Target Data of the reply (§9.1.2, Tables 21 and 22).
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::articulation::Details;
+    /// use tutti_midi_ci_profiles::orchestral_articulation::Details;
     ///
     /// // The bitmap and 16 counts for each of eight Classifications.
     /// let data = Details::default().to_data();

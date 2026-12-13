@@ -1,6 +1,6 @@
-use crate::articulation::Details;
-use crate::articulation::DetailsError;
-use crate::articulation::Features;
+use crate::orchestral_articulation::Details;
+use crate::orchestral_articulation::DetailsError;
+use crate::orchestral_articulation::Features;
 use crate::profile::Spec as _;
 use crate::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
@@ -83,7 +83,9 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
         midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
     assert_eq!(
         NoteArticulation::read(&table(channel(5), true), ch, &plain),
-        Some(Err(crate::articulation::Error::NotAnArticulation(0x00)))
+        Some(Err(
+            crate::orchestral_articulation::Error::NotAnArticulation(0x00)
+        ))
     );
 }
 

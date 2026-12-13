@@ -1,8 +1,8 @@
-use crate::drawbar::Features;
-use crate::drawbar::Level;
-use crate::drawbar::Optional;
-use crate::drawbar::Setting;
-use crate::drawbar::Value;
+use crate::drawbar_organ::Features;
+use crate::drawbar_organ::Level;
+use crate::drawbar_organ::Optional;
+use crate::drawbar_organ::Setting;
+use crate::drawbar_organ::Value;
 use crate::profile::Levels as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;

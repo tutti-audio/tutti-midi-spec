@@ -1,4 +1,4 @@
-use crate::articulation::DetailsError;
+use crate::orchestral_articulation::DetailsError;
 use crate::profile::Spec as _;
 use crate::profile_details::Error;
 use tutti_midi_ci::profile as ci_profile;
@@ -66,7 +66,7 @@ fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
 fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     // D0 soft pedal, D2 percussion, D4 crosstalk.
     let reply = data(&[0b1_0101]);
-    let want = ProfileDetails::Organ(drawbar::Features {
+    let want = ProfileDetails::Organ(drawbar_organ::Features {
         soft_pedal: true,
         percussion: true,
         crosstalk: true,

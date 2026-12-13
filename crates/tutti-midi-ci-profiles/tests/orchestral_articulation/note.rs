@@ -5,7 +5,7 @@
 use tutti_midi_ci_profiles::{
     Articulation, Classification, ColorSound, CoreSound, CustomClassification as Cc, EffectSound,
     GestureSound, IntervallicTrill, NoteArticulation, NoteEnding, NoteOffArticulation, RunSound,
-    SameNoteSound, ShortSound, StringAssignment, Stroke, articulation,
+    SameNoteSound, ShortSound, StringAssignment, Stroke, orchestral_articulation,
 };
 use tutti_midi1::MidiChannel;
 use tutti_midi1::U4;
@@ -303,10 +303,10 @@ fn table_7_classifications_by_attribute_type() {
         let expected = rows.iter().find(|(k, _)| *k == kind).map(|(_, c)| *c);
         match (Classification::try_from(kind), expected) {
             (Ok(got), Some(want)) => assert_eq!(got, want, "{kind:#x}"),
-            (Err(articulation::Error::ReservedClassification(k)), None) => {
+            (Err(orchestral_articulation::Error::ReservedClassification(k)), None) => {
                 assert!(matches!(kind, 0x18 | 0x19) && k == kind, "{kind:#x}");
             }
-            (Err(articulation::Error::NotAnArticulation(k)), None) => {
+            (Err(orchestral_articulation::Error::NotAnArticulation(k)), None) => {
                 assert!(!matches!(kind, 0x10..=0x1F) && k == kind, "{kind:#x}");
             }
             (got, want) => panic!("{kind:#x}: {got:?} against {want:?}"),
@@ -412,7 +412,7 @@ fn table_17_note_off_subclasses() {
             }
             None => assert_eq!(
                 NoteOffArticulation::try_from(attribute),
-                Err(articulation::Error::ReservedEnding(u4(raw)))
+                Err(orchestral_articulation::Error::ReservedEnding(u4(raw)))
             ),
         }
     }
@@ -595,7 +595,7 @@ fn a_reserved_subclass_is_refused_with_its_classification() {
             let attribute = attr(kind, u16::from(subclass) << 12);
             assert_eq!(
                 NoteArticulation::try_from(attribute),
-                Err(articulation::Error::ReservedSubclass {
+                Err(orchestral_articulation::Error::ReservedSubclass {
                     classification: Classification::try_from(kind).unwrap(),
                     subclass: u4(subclass),
                 }),
@@ -612,39 +612,39 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
     for kind in [0x18, 0x19] {
         assert_eq!(
             NoteArticulation::try_from(attr(kind, 0)),
-            Err(articulation::Error::ReservedClassification(kind))
+            Err(orchestral_articulation::Error::ReservedClassification(kind))
         );
     }
     assert_eq!(
         NoteArticulation::try_from(Attribute::None),
-        Err(articulation::Error::NotAnArticulation(0x00))
+        Err(orchestral_articulation::Error::NotAnArticulation(0x00))
     );
     assert_eq!(
         NoteArticulation::try_from(Attribute::Manufacturer(0x1000)),
-        Err(articulation::Error::NotAnArticulation(0x01))
+        Err(orchestral_articulation::Error::NotAnArticulation(0x01))
     );
     assert_eq!(
         NoteArticulation::try_from(Attribute::Pitch(Pitch::from_q7_9(0))),
-        Err(articulation::Error::NotAnArticulation(0x03))
+        Err(orchestral_articulation::Error::NotAnArticulation(0x03))
     );
     assert_eq!(
         NoteArticulation::try_from(attr(0x20, 0)),
-        Err(articulation::Error::NotAnArticulation(0x20))
+        Err(orchestral_articulation::Error::NotAnArticulation(0x20))
     );
     let off = midi2::ChannelVoice::note_off(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteArticulation::try_from(&off),
-        Err(articulation::Error::NotANoteOn)
+        Err(orchestral_articulation::Error::NotANoteOn)
     );
     let on = midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0));
     assert_eq!(
         NoteOffArticulation::from_note_off(&on),
-        Err(articulation::Error::NotANoteOff)
+        Err(orchestral_articulation::Error::NotANoteOff)
     );
     // A Note Off carries only type 0x10 of the Profile (Table 16).
     assert_eq!(
         NoteOffArticulation::try_from(attr(0x11, 0)),
-        Err(articulation::Error::NotAnArticulation(0x11))
+        Err(orchestral_articulation::Error::NotAnArticulation(0x11))
     );
 }
 
@@ -656,14 +656,14 @@ fn a_reserved_bit_of_the_data_is_refused() {
     for bit in [0x0020, 0x0010] {
         assert_eq!(
             NoteArticulation::try_from(attr(0x10, bit)),
-            Err(articulation::Error::ReservedBits(bit))
+            Err(orchestral_articulation::Error::ReservedBits(bit))
         );
     }
     // Note Off: bits 7 to 3 (Figure 2).
     for bit in [0x0080, 0x0040, 0x0020, 0x0010, 0x0008] {
         assert_eq!(
             NoteOffArticulation::try_from(attr(0x10, bit)),
-            Err(articulation::Error::ReservedBits(bit))
+            Err(orchestral_articulation::Error::ReservedBits(bit))
         );
     }
 }
