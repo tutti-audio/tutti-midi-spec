@@ -6,7 +6,7 @@ use crate::mds;
 use crate::midi2;
 use crate::stream::Stream;
 use crate::utility::Utility;
-use crate::{Address, Form, MidiGroup, Ump};
+use crate::{Address, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
 use tutti_midi1::system::System;
 
@@ -67,43 +67,6 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
-    /// The message a MIDI 1.0 byte stream's reader yielded, on `group`: MIDI 1.0 has no group, so
-    /// a stream is one cable and the group is a property of the port it came in on. A Channel
-    /// Voice message is message type `0x2`, a System message type `0x1`, and a run of System
-    /// Exclusive bytes a SysEx7 packet (type `0x3`) that begins, continues or ends its message as
-    /// the run does.
-    ///
-    /// ```
-    /// use tutti_midi1::wire::Parser;
-    /// use tutti_ump::{Message, MidiGroup};
-    ///
-    /// let mut parser = Parser::new();
-    /// let group = MidiGroup::new(2).unwrap();
-    /// let note_on: Vec<Message> = parser
-    ///     .push_all(&[0x90, 60, 100])
-    ///     .map(|message| Message::from_midi1(group, message))
-    ///     .collect();
-    /// assert!(matches!(note_on[..], [Message::Midi1ChannelVoice(address, _)] if address.group == group));
-    /// ```
-    #[must_use]
-    pub fn from_midi1(group: MidiGroup, message: tutti_midi1::Message) -> Self {
-        match message {
-            tutti_midi1::Message::ChannelVoice(channel, voice) => {
-                Self::Midi1ChannelVoice(Address { group, channel }, voice)
-            }
-            tutti_midi1::Message::System(system) => Self::System(group, system),
-            tutti_midi1::Message::SysEx(chunk) => {
-                let form = match (chunk.begins(), chunk.ends()) {
-                    (true, true) => Form::Complete,
-                    (true, false) => Form::Start,
-                    (false, false) => Form::Continue,
-                    (false, true) => Form::End,
-                };
-                Self::SysEx7(group, sysex7::Packet::of_chunk(form, chunk.bytes()))
-            }
-        }
-    }
-
     /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
     /// a bare [`MidiChannel`](tutti_midi1::MidiChannel) addresses the first Group.
     ///

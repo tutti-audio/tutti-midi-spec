@@ -3,13 +3,14 @@
 //!
 //! The stateless translation to and from MIDI 2.0 values is `crate::midi2::ChannelVoice::from` and
 //! [`Message::to_midi1`](crate::Message::to_midi1); the stateful translation to MIDI 2.0
-//! (Appendix D.3) is [`Translator`]. A byte-stream reader's messages reach a Group through
-//! [`Message::from_midi1`](crate::Message::from_midi1).
+//! (Appendix D.3) is [`Translator`]. The bytes of a port reach a Group through [`Reader`].
 
+mod reader;
 mod translation;
 mod translator;
 
 use crate::sysex7;
+pub use reader::{Reader, parse_exact};
 pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, ignored_in_midi2};
 pub use translator::Translator;
 

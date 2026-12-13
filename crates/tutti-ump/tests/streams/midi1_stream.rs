@@ -1,12 +1,12 @@
-//! `tutti_ump::Parser` on streams: hostile bytes under `assert_no_alloc`, a long
+//! `tutti_ump::byte_stream::Reader` on streams: hostile bytes under `assert_no_alloc`, a long
 //! SysEx in flight, and generated streams (running status, real-time bytes
 //! anywhere, SysEx of every length) read back to the messages that made them.
 //!
 //! The expected messages of the generated streams come from how the stream was
 //! built, not from a second parser.
 
-use crate::common::midi1::{Parser, parse_exact};
 use assert_no_alloc::assert_no_alloc;
+use tutti_ump::byte_stream::{Reader, parse_exact};
 use tutti_ump::sysex7;
 
 use tutti_midi1::system::System;
@@ -52,7 +52,7 @@ fn every_three_byte_stream_is_survived() {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
-                    let mut parser = Parser::new(MidiGroup::MIN);
+                    let mut parser = Reader::new(MidiGroup::MIN);
                     messages += parser.push_all(&[a, b, c]).count() as u64;
                 }
             }
@@ -67,7 +67,7 @@ fn every_three_byte_stream_is_survived() {
 #[test]
 fn seeded_random_bytes_are_survived() {
     let mut rng = Rng(0x1234_5678_9ABC_DEF1);
-    let mut parser = Parser::new(MidiGroup::MIN);
+    let mut parser = Reader::new(MidiGroup::MIN);
     let mut block = vec![0u8; 1 << 20];
     let mut messages = 0u64;
     for _ in 0..16 {
@@ -103,7 +103,7 @@ fn shaped_byte(rng: &mut Rng) -> u8 {
 #[test]
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
-        let mut parser = Parser::new(MidiGroup::MIN);
+        let mut parser = Reader::new(MidiGroup::MIN);
         assert_eq!(parser.push_all(&[0xF7, 1, 2]).count(), 0);
         assert_eq!(parser.push_all(&[0x90, 60]).count(), 0);
         assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
@@ -115,7 +115,7 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
 /// nothing, streams its packets out, and the next message is clean.
 #[test]
 fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
-    let mut parser = Parser::new(MidiGroup::MIN);
+    let mut parser = Reader::new(MidiGroup::MIN);
     let mut packets = 0u32;
     assert_no_alloc(|| {
         assert_eq!(parser.push(0xF0), None);
@@ -294,11 +294,11 @@ fn generated_streams_read_back_to_their_messages() {
             .filter(|m| matches!(m, Message::SysEx7(..)))
             .count() as u32;
 
-        let got: Vec<Message> = Parser::new(MidiGroup::MIN).push_all(&bytes).collect();
+        let got: Vec<Message> = Reader::new(MidiGroup::MIN).push_all(&bytes).collect();
         assert_eq!(got, want, "{bytes:02X?}");
 
         // The same stream cut into pieces reads the same.
-        let mut parser = Parser::new(MidiGroup::MIN);
+        let mut parser = Reader::new(MidiGroup::MIN);
         let mut pieces = Vec::new();
         let mut rest = &bytes[..];
         while !rest.is_empty() {

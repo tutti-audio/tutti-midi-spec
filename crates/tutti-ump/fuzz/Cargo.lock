@@ -351,6 +351,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-midi1"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "thiserror",
+ "tutti-music",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-music"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-units?rev=1f5d682cfe13cae4962b73d5739c7e87c8972106#1f5d682cfe13cae4962b73d5739c7e87c8972106"
@@ -386,6 +396,7 @@ dependencies = [
  "bytemuck",
  "libm",
  "thiserror",
+ "tutti-midi1",
  "tutti-music",
  "tutti-units",
  "unicode-normalization",

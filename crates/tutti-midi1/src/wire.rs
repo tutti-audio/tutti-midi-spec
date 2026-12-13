@@ -8,7 +8,7 @@ use core::iter::FusedIterator;
 use core::slice;
 
 use crate::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
-use crate::sysex::Chunk;
+use crate::sysex::Byte;
 use crate::system::System;
 use crate::{Message, MidiChannel, U7, U14};
 
@@ -173,43 +173,6 @@ impl<B: Copy + Into<u8>> FusedIterator for Framed<'_, B> {}
 
 // ---- bytes in ------------------------------------------------------------------
 
-/// The SysEx payload not yet sent: up to one packet's worth, held until a
-/// seventh byte or the `0xF7` says whether it is the first, a middle or the
-/// last packet.
-#[derive(Clone, Copy, Debug)]
-struct Run {
-    bytes: [U7; Chunk::CAPACITY],
-    len: u8,
-    /// A chunk that begins the message has gone out.
-    started: bool,
-}
-
-impl Run {
-    const EMPTY: Self = Self {
-        bytes: [U7::MIN; Chunk::CAPACITY],
-        len: 0,
-        started: false,
-    };
-
-    /// Takes a payload byte; the packet it pushes out when the run is full.
-    fn push(&mut self, byte: U7) -> Option<Chunk> {
-        let full = (usize::from(self.len) == Chunk::CAPACITY).then(|| {
-            let chunk = Chunk::new(&self.bytes, !self.started, false);
-            self.started = true;
-            self.len = 0;
-            chunk
-        });
-        self.bytes[usize::from(self.len)] = byte;
-        self.len += 1;
-        full
-    }
-
-    /// The last packet, at the `0xF7`.
-    fn finish(self) -> Chunk {
-        Chunk::new(&self.bytes[..usize::from(self.len)], !self.started, true)
-    }
-}
-
 /// What the parser is reading.
 #[derive(Clone, Copy, Debug)]
 enum State {
@@ -218,12 +181,9 @@ enum State {
     /// A channel or system common message: its status and the data bytes read
     /// so far. A channel message stays open once complete, which is running
     /// status.
-    Short {
-        status: u8,
-        data: [u8; 2],
-        have: u8,
-    },
-    Sysex(Run),
+    Short { status: u8, data: [u8; 2], have: u8 },
+    /// Between `0xF0` and `0xF7`.
+    Sysex,
 }
 
 /// Reads MIDI 1.0 bytes, one at a time, into [`Message`]s.
@@ -233,12 +193,11 @@ enum State {
 ///   (MIDI 1.0 detailed specification, table of running status rules).
 /// - **Real-time bytes** (`0xF8..=0xFF`) come out at once, wherever they sit,
 ///   and touch nothing else: not a message half read, not a SysEx in flight.
-/// - **SysEx** comes out as [`Chunk`]s as its bytes arrive: a chunk that begins it
-///   once a seventh byte shows the message is longer than a packet, `Continue`
-///   for each six after, and `End` (or `Complete` for a short message) at the
-///   `0xF7`. A status byte other than a real-time one or `0xF7` ends the
-///   message with no `End`: M2-104 section 7.7.1 says the next message on the
-///   group terminates it, and the receiver of the packets drops the open one.
+/// - **SysEx** comes out a byte at a time: [`Byte::Start`] at `0xF0`, a [`Byte::Data`] for
+///   each data byte and [`Byte::End`] at `0xF7`, with no buffer and no length bound. A status
+///   byte other than a real-time one or `0xF7` ends the message with no `End`: the reader
+///   forgets it and yields the status byte's own message, if it is one, which is how the
+///   consumer learns the message was cut (a `0xF0` while one is open yields another `Start`).
 /// - **Stray bytes** (a data byte with no status, an undefined status, a lone
 ///   `0xF7`) produce nothing.
 ///
@@ -314,7 +273,7 @@ impl Parser {
             0x00..=0x7F => self.data(byte),
             0xF8..=0xFF => self.real_time(byte),
             0xF7 => match core::mem::replace(&mut self.state, State::Idle) {
-                State::Sysex(run) => Some(Message::SysEx(run.finish())),
+                State::Sysex => Some(Message::SysEx(Byte::End)),
                 State::Idle | State::Short { .. } => None,
             },
             _ => self.status(byte),
@@ -342,7 +301,7 @@ impl Parser {
     /// A status byte other than `0xF7` and real-time: what was open is dropped.
     fn status(&mut self, byte: u8) -> Option<Message> {
         self.state = match byte {
-            0xF0 => State::Sysex(Run::EMPTY),
+            0xF0 => State::Sysex,
             0xF4..=0xF6 => State::Idle,
             _ => State::Short {
                 status: byte,
@@ -350,13 +309,17 @@ impl Parser {
                 have: 0,
             },
         };
-        (byte == 0xF6).then_some(Message::System(System::TuneRequest))
+        match byte {
+            0xF0 => Some(Message::SysEx(Byte::Start)),
+            0xF6 => Some(Message::System(System::TuneRequest)),
+            _ => None,
+        }
     }
 
     fn data(&mut self, byte: u8) -> Option<Message> {
         match &mut self.state {
             State::Idle => None,
-            State::Sysex(run) => run.push(U7::masked(byte)).map(Message::SysEx),
+            State::Sysex => Some(Message::SysEx(Byte::Data(U7::masked(byte)))),
             State::Short { status, data, have } => {
                 data[usize::from(*have)] = byte;
                 *have += 1;

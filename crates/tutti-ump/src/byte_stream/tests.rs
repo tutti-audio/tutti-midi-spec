@@ -6,14 +6,10 @@ use crate::midi2;
 use crate::sysex7;
 use crate::{Address, Form, Message, MidiGroup};
 use tutti_midi1::channel_voice::Rpn;
-use tutti_midi1::wire::{Parser, parse_exact};
 use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
-    Parser::new()
-        .push_all(bytes)
-        .map(|message| Message::from_midi1(MidiGroup::MIN, message))
-        .collect()
+    Reader::new(MidiGroup::MIN).push_all(bytes).collect()
 }
 
 // ---- spec-literal wire bytes ----------------------------------------------------
@@ -42,10 +38,7 @@ fn the_group_is_the_parsers() {
     wire.extend([0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF]);
     wire.extend([0xF0, 1, 0xF7]);
     wire.extend((0xF0..=0xF0).chain(1..=13).chain([0xF7]));
-    let messages: Vec<Message> = Parser::new()
-        .push_all(&wire)
-        .map(|message| Message::from_midi1(g, message))
-        .collect();
+    let messages: Vec<Message> = Reader::new(g).push_all(&wire).collect();
     let groups: Vec<MidiGroup> = messages
         .iter()
         .map(|m| match *m {
@@ -58,7 +51,7 @@ fn the_group_is_the_parsers() {
     assert_eq!(groups.len(), 1 + 3 + 1 + 6 + 1 + 3);
     assert!(groups.iter().all(|&group| group == g), "{groups:?}");
     for bytes in [&[0x90u8, 60, 100][..], &[0xF3, 4], &[0xF6], &[0xFA]] {
-        let message = Message::from_midi1(g, parse_exact(bytes).expect("a message"));
+        let message = parse_exact(g, bytes).expect("a message");
         let (Message::Midi1ChannelVoice(Address { group, .. }, _) | Message::System(group, _)) =
             message
         else {

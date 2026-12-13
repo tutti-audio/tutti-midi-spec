@@ -1,7 +1,6 @@
 //! What the stream tests share.
 
 pub(crate) mod endpoint;
-pub(crate) mod midi1;
 
 /// `len` 7-bit bytes counting up from 0 and wrapping at 128: valid SysEx7 data of any
 /// length.

@@ -1,8 +1,8 @@
 //! The MIDI 1.0 wire against the specification's tables: the bytes of every message, the reader
-//! of a byte stream with its running status, and the chunks of a System Exclusive message.
+//! of a byte stream with its running status, and the bytes of a System Exclusive message.
 
 use tutti_midi1::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
-use tutti_midi1::sysex::Chunk;
+use tutti_midi1::sysex::Byte;
 use tutti_midi1::system::System;
 use tutti_midi1::wire::{Bytes, Parser, parse_exact};
 use tutti_midi1::{Message, MidiChannel, U7, U14};
@@ -18,29 +18,19 @@ fn on(ch: u8, note: u8, vel: u8) -> Message {
     )
 }
 
-fn chunk(data: &[u8], begins: bool, ends: bool) -> Message {
-    let data: Vec<U7> = data.iter().map(|&b| U7::new(b).unwrap()).collect();
-    Message::SysEx(Chunk::new(&data, begins, ends))
+/// The bytes of a whole System Exclusive message, as the reader yields them.
+fn sysex(data: &[u8]) -> Vec<Message> {
+    let mut out = vec![Message::SysEx(Byte::Start)];
+    out.extend(
+        data.iter()
+            .map(|&b| Message::SysEx(Byte::Data(U7::new(b).unwrap()))),
+    );
+    out.push(Message::SysEx(Byte::End));
+    out
 }
 
-/// A whole message in one chunk.
-fn complete(data: &[u8]) -> Message {
-    chunk(data, true, true)
-}
-
-/// The first chunk of a longer message.
-fn start(data: &[u8]) -> Message {
-    chunk(data, true, false)
-}
-
-/// A middle chunk.
-fn carry(data: &[u8]) -> Message {
-    chunk(data, false, false)
-}
-
-/// The last chunk of a longer message.
-fn end(data: &[u8]) -> Message {
-    chunk(data, false, true)
+fn data(b: u8) -> Message {
+    Message::SysEx(Byte::Data(U7::new(b).unwrap()))
 }
 
 fn system(s: System) -> Message {
@@ -230,41 +220,33 @@ fn note_on_with_velocity_zero_stays_a_note_on() {
     assert_eq!(parse(&[0x90, 60, 0]), [on(0, 60, 0)]);
 }
 
-/// The split points are M2-104 Table 18's: six bytes to a packet.
+/// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no run.
 #[test]
-fn sysex_comes_out_in_packets_of_six() {
+fn sysex_comes_out_a_byte_at_a_time() {
     let msg = |n: u8| {
         let mut v = vec![0xF0];
         v.extend(1..=n);
         v.push(0xF7);
         v
     };
-    assert_eq!(parse(&msg(0)), [complete(&[])]);
-    assert_eq!(parse(&msg(6)), [complete(&[1, 2, 3, 4, 5, 6])]);
-    assert_eq!(parse(&msg(7)), [start(&[1, 2, 3, 4, 5, 6]), end(&[7])]);
-    assert_eq!(
-        parse(&msg(12)),
-        [start(&[1, 2, 3, 4, 5, 6]), end(&[7, 8, 9, 10, 11, 12])]
-    );
-    assert_eq!(
-        parse(&msg(13)),
-        [
-            start(&[1, 2, 3, 4, 5, 6]),
-            carry(&[7, 8, 9, 10, 11, 12]),
-            end(&[13])
-        ]
-    );
+    for n in [0u8, 1, 6, 7, 13, 100] {
+        let data: Vec<u8> = (1..=n).collect();
+        assert_eq!(parse(&msg(n)), sysex(&data));
+    }
 }
 
 /// Real-time bytes in a SysEx come out and the message goes on; an undefined
 /// one is dropped and is not payload.
 #[test]
 fn real_time_inside_sysex_does_not_cut_it() {
-    assert_eq!(
-        parse(&[0xF0, 1, 0xF8, 2, 0xF7]),
-        [system(System::TimingClock), complete(&[1, 2])]
-    );
-    assert_eq!(parse(&[0xF0, 1, 0xF9, 0xFD, 2, 0xF7]), [complete(&[1, 2])]);
+    let mut want = vec![
+        Message::SysEx(Byte::Start),
+        data(1),
+        system(System::TimingClock),
+    ];
+    want.extend([data(2), Message::SysEx(Byte::End)]);
+    assert_eq!(parse(&[0xF0, 1, 0xF8, 2, 0xF7]), want);
+    assert_eq!(parse(&[0xF0, 1, 0xF9, 0xFD, 2, 0xF7]), sysex(&[1, 2]));
 }
 
 /// A SysEx in flight survives the parser being fed in pieces, down to a byte
@@ -272,24 +254,30 @@ fn real_time_inside_sysex_does_not_cut_it() {
 #[test]
 fn a_sysex_carries_across_calls_and_two_share_a_call() {
     let mut p = Parser::new();
-    let mut out: Vec<Message> = p.push_all(&[0xF0, 1, 2, 3, 4, 5, 6, 7]).collect();
-    out.extend(p.push_all(&[8, 0xF7, 0x90, 60]));
+    let mut out: Vec<Message> = p.push_all(&[0xF0, 1, 2]).collect();
+    out.extend(p.push_all(&[3, 0xF7, 0x90, 60]));
     out.extend(p.push_all(&[100]));
-    assert_eq!(
-        out,
-        [start(&[1, 2, 3, 4, 5, 6]), end(&[7, 8]), on(0, 60, 100)]
-    );
-    // A real-time byte that is a call of its own does not end the run.
+    let mut want = sysex(&[1, 2, 3]);
+    want.push(on(0, 60, 100));
+    assert_eq!(out, want);
+    // A real-time byte that is a call of its own does not end the message.
     let mut p = Parser::new();
     let mut out: Vec<Message> = p.push_all(&[0xF0, 1]).collect();
     out.extend(p.push_all(&[0xFA]));
     out.extend(p.push_all(&[2, 0xF7]));
-    assert_eq!(out, [system(System::Start), complete(&[1, 2])]);
     assert_eq!(
-        parse(&[0xF0, 1, 2, 0xF7, 0xF0, 3, 4, 0xF7]),
-        [complete(&[1, 2]), complete(&[3, 4])]
+        out,
+        [
+            Message::SysEx(Byte::Start),
+            data(1),
+            system(System::Start),
+            data(2),
+            Message::SysEx(Byte::End)
+        ]
     );
-    assert_eq!(parse(&[0xF0, 1, 0xF7, 0xF0, 2]), [complete(&[1])]);
+    let mut two = sysex(&[1, 2]);
+    two.extend(sysex(&[3, 4]));
+    assert_eq!(parse(&[0xF0, 1, 2, 0xF7, 0xF0, 3, 4, 0xF7]), two);
 }
 
 /// `end_of_message` ends a short message and running status, not a SysEx.
@@ -299,7 +287,7 @@ fn end_of_message_keeps_a_sysex_open() {
     let mut out: Vec<Message> = p.push_all(&[0x90, 60, 0xF0, 1]).collect();
     p.end_of_message();
     out.extend(p.push_all(&[2, 0xF7, 61, 90]));
-    assert_eq!(out, [complete(&[1, 2])]);
+    assert_eq!(out, sysex(&[1, 2]));
 
     let mut p = Parser::new();
     let mut out: Vec<Message> = p.push_all(&[0x90, 60, 100]).collect();
@@ -312,35 +300,41 @@ fn end_of_message_keeps_a_sysex_open() {
     );
 }
 
-/// A new `0xF0` while one is open drops the first: the dropped bytes never
-/// reach the next message, and the next message is whole.
+/// A new `0xF0` while one is open is another `Start`: the consumer drops what it held.
 #[test]
-fn a_second_f0_drops_the_open_message() {
-    assert_eq!(parse(&[0xF0, 1, 2, 0xF0, 3, 0xF7]), [complete(&[3])]);
-    // A long one cut by an `0xF0`: its `Start` was already out, it gets no
-    // `End`, and the next message is a `Complete` of its own.
-    assert_eq!(
-        parse(&[0xF0, 1, 2, 3, 4, 5, 6, 7, 0xF0, 9, 0xF7]),
-        [start(&[1, 2, 3, 4, 5, 6]), complete(&[9])]
-    );
+fn a_second_f0_is_another_start() {
+    let mut want = vec![Message::SysEx(Byte::Start), data(1), data(2)];
+    want.extend(sysex(&[3]));
+    assert_eq!(parse(&[0xF0, 1, 2, 0xF0, 3, 0xF7]), want);
 }
 
-/// A channel or common status inside a SysEx ends it with no `End` packet
+/// A channel or common status inside a SysEx ends it with no `End` byte
 /// (M2-104 section 7.7.1), the late `0xF7` is a lone one, and the next run is
 /// clean.
 #[test]
-fn a_status_byte_ends_a_sysex_without_an_end_packet() {
+fn a_status_byte_ends_a_sysex_without_an_end_byte() {
     assert_eq!(
-        parse(&[0xF0, 1, 2, 3, 4, 5, 6, 7, 0x90, 60, 100]),
-        [start(&[1, 2, 3, 4, 5, 6]), on(0, 60, 100)]
+        parse(&[0xF0, 1, 0x90, 60, 100]),
+        [Message::SysEx(Byte::Start), data(1), on(0, 60, 100)]
     );
+    let mut want = vec![
+        Message::SysEx(Byte::Start),
+        data(1),
+        data(2),
+        on(0, 60, 100),
+    ];
+    want.extend(sysex(&[5]));
     assert_eq!(
         parse(&[0xF0, 1, 2, 0x90, 60, 100, 0xF7, 0xF0, 5, 0xF7]),
-        [on(0, 60, 100), complete(&[5])]
+        want
     );
     assert_eq!(
         parse(&[0xF0, 1, 0xF1, 0x20, 0xF7]),
-        [system(System::TimeCode(U7::new(0x20).unwrap()))]
+        [
+            Message::SysEx(Byte::Start),
+            data(1),
+            system(System::TimeCode(U7::new(0x20).unwrap()))
+        ]
     );
 }
 
