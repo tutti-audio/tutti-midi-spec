@@ -297,18 +297,6 @@ impl Client {
     pub fn deadline(&self) -> Option<Instant> {
         self.session.deadline()
     }
-
-    /// Ends every Session with a Bye, as an endpoint that powers down does
-    /// ([`ByeReason::PowerDown`]).
-    ///
-    /// # Panics
-    ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
-    pub fn close_all(&mut self, now: Instant) {
-        self.close(now, ByeReason::PowerDown);
-    }
 }
 
 /// The most events a [`Client`] or a [`Host`] keeps for you to poll. A data event that finds the
@@ -538,6 +526,16 @@ impl Host {
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
+
+    /// Returns the peer address of each Session this Host holds, an Invitation still
+    /// waiting for an answer included.
+    ///
+    /// A Host holds one Session per Client (M2-124 3.2, 8). Ending one is
+    /// [`close`](Self::close) with its peer; M2-124 6.16 defines a Bye for one Session and no
+    /// operation that ends all of them. The order is unspecified.
+    pub fn sessions(&self) -> impl Iterator<Item = SocketAddr> + '_ {
+        self.sessions.keys().copied()
+    }
 }
 
 impl Host {
@@ -636,20 +634,5 @@ impl Host {
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.sessions.values().filter_map(Session::deadline).min()
-    }
-
-    /// Ends every Session with a Bye, as an endpoint that powers down does
-    /// ([`ByeReason::PowerDown`]).
-    ///
-    /// # Panics
-    ///
-    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
-    /// adding a session timer to it overflows. Instants from a real clock, measured from
-    /// a recent origin, are never that large.
-    pub fn close_all(&mut self, now: Instant) {
-        let peers: Vec<SocketAddr> = self.sessions.keys().copied().collect();
-        for peer in peers {
-            self.close(now, peer, ByeReason::PowerDown);
-        }
     }
 }

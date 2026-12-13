@@ -1645,9 +1645,22 @@ fn a_bye_from_a_peer_in_no_session_is_still_answered() {
 
 /// Spec: m2-124/6.16#1
 #[test]
-fn a_host_that_powers_down_ends_every_session() {
+fn a_client_that_powers_down_ends_its_session_with_the_power_down_reason() {
     let mut sim = established();
-    sim.host.close_all(sim.now);
+    sim.client.close(sim.now, ByeReason::PowerDown);
+    sim.flush();
+    assert!(sim.host_events.contains(&Event::Closed {
+        peer: client_addr(),
+        ended_by: EndedBy::Remote,
+        reason: MaybeReserved::Value(ByeReason::PowerDown)
+    }));
+}
+
+/// Spec: m2-124/6.16#1
+#[test]
+fn a_host_that_powers_down_ends_its_session_with_the_power_down_reason() {
+    let mut sim = established();
+    sim.host.close(sim.now, client_addr(), ByeReason::PowerDown);
     sim.flush();
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),

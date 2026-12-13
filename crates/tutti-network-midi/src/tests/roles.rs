@@ -109,6 +109,37 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     assert_eq!(received, [0, 1, 0]);
 }
 
+/// Spec: m2-124/3.2#4, m2-124/8#1
+#[test]
+fn a_host_lists_the_peers_of_its_pending_and_established_sessions_and_drops_a_closed_one() {
+    let now = Instant::from_micros(0);
+    let mut config = host_config(identity("Studio", "HOST-1"));
+    config = config.admission(Admission::Confirm);
+    let mut host = host_of(config);
+    let mut peers = vec![peer(50_000, "A", "A-1", now), peer(50_001, "B", "B-1", now)];
+    for p in &mut peers {
+        p.client.connect(now);
+    }
+    pump(&mut host, &mut peers, now);
+    let mut listed: Vec<SocketAddr> = host.sessions().collect();
+    listed.sort();
+    assert_eq!(
+        listed,
+        [peers[0].addr, peers[1].addr],
+        "both Invitations are pending"
+    );
+
+    host.accept(now, peers[0].addr);
+    pump(&mut host, &mut peers, now);
+    assert_eq!(peers[0].client.state(), SessionState::Established);
+    assert_eq!(peers[1].client.state(), SessionState::PendingInvitation);
+    assert_eq!(host.sessions().count(), 2, "one established, one pending");
+
+    host.close(now, peers[0].addr, ByeReason::PowerDown);
+    pump(&mut host, &mut peers, now);
+    assert_eq!(host.sessions().collect::<Vec<_>>(), [peers[1].addr]);
+}
+
 /// Spec: m2-124/8#2, m2-124/8#3
 #[test]
 fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends() {
