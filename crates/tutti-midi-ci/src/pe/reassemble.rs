@@ -148,6 +148,27 @@ pub struct PeRefusedError {
     pub send: Option<PeSignal>,
 }
 
+impl PeRefusedError {
+    /// A chunk refused for `error`, with nothing to send.
+    const fn silent(error: PeReassemblyError) -> Self {
+        Self { error, send: None }
+    }
+
+    /// A chunk refused for `error`, which the receiver answers with `signal`.
+    const fn answered(error: PeReassemblyError, signal: PeSignal) -> Self {
+        Self {
+            error,
+            send: Some(signal),
+        }
+    }
+
+    /// A chunk of message `request_id` refused for `error`, which the receiver
+    /// answers as out of sequence (M2-103 §12.2.2).
+    const fn out_of_sequence(error: PeReassemblyError, request_id: PeRequestId) -> Self {
+        Self::answered(error, PeSignal::OutOfSequence { request_id })
+    }
+}
+
 /// A message whose next chunk did not come in time (M2-103 §12.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PeExpired {
@@ -295,7 +316,6 @@ impl PeReassembler {
         self.streams
             .retain(|s| !(s.key == key && deadline_passed(s.wait, now)));
         let at = self.streams.iter().position(|s| s.key == key);
-        let refuse = |error, send| Err(PeRefusedError { error, send });
         let number = match chunk.position() {
             ChunkPosition::Abandoned => {
                 return match at {
@@ -303,10 +323,10 @@ impl PeReassembler {
                         self.streams.remove(at);
                         Ok(PeStep::Abandoned)
                     }
-                    None => refuse(
+                    None => Err(PeRefusedError::out_of_sequence(
                         PeReassemblyError::NoMessage(id),
-                        Some(PeSignal::OutOfSequence { request_id: id }),
-                    ),
+                        id,
+                    )),
                 };
             }
             ChunkPosition::Number(n) => n,
@@ -319,14 +339,16 @@ impl PeReassembler {
                 return if stream.last == ChunkNo::FIRST {
                     Ok(Self::repeat(stream))
                 } else {
-                    refuse(PeReassemblyError::RequestIdInUse(id), None)
+                    Err(PeRefusedError::silent(PeReassemblyError::RequestIdInUse(
+                        id,
+                    )))
                 };
             }
             (None, false) => {
-                return refuse(
+                return Err(PeRefusedError::out_of_sequence(
                     PeReassemblyError::NoMessage(id),
-                    Some(PeSignal::OutOfSequence { request_id: id }),
-                );
+                    id,
+                ));
             }
             (Some(at), false) => {
                 let stream = &self.streams[at];
@@ -337,13 +359,13 @@ impl PeReassembler {
                 let expected = last.next();
                 if expected != Some(number) {
                     self.streams.remove(at);
-                    return refuse(
+                    return Err(PeRefusedError::out_of_sequence(
                         PeReassemblyError::OutOfSequence {
                             expected: expected.unwrap_or(last),
                             got: number,
                         },
-                        Some(PeSignal::OutOfSequence { request_id: id }),
-                    );
+                        id,
+                    ));
                 }
                 at
             }
@@ -362,14 +384,12 @@ impl PeReassembler {
     ) -> Result<usize, PeRefusedError> {
         let id = chunk.request_id();
         if self.streams.len() >= usize::from(self.limits.streams.get()) {
-            return Err(PeRefusedError {
-                error: PeReassemblyError::TooManyStreams(self.limits.streams),
-                send: None,
-            });
+            return Err(PeRefusedError::silent(PeReassemblyError::TooManyStreams(
+                self.limits.streams,
+            )));
         }
-        let header = PeHeader::try_from(chunk.header()).map_err(|e| PeRefusedError {
-            error: e.into(),
-            send: Some(PeSignal::Malformed { request_id: id }),
+        let header = PeHeader::try_from(chunk.header()).map_err(|e| {
+            PeRefusedError::answered(e.into(), PeSignal::Malformed { request_id: id })
         })?;
         let asks = match &header {
             PeHeader::Request(r) | PeHeader::Subscription(PeSubscription::Start(r)) => {
@@ -417,9 +437,9 @@ impl PeReassembler {
         now: Instant,
     ) -> Result<PeStep, PeRefusedError> {
         let id = chunk.request_id();
-        let drop_with = |this: &mut Self, error, send| {
+        let drop_with = |this: &mut Self, refused: PeRefusedError| {
             this.streams.remove(at);
-            Err(PeRefusedError { error, send })
+            Err(refused)
         };
         let stream = &self.streams[at];
         // The chunk is final when it names itself as the last; otherwise it
@@ -431,8 +451,7 @@ impl PeReassembler {
             _ => {
                 return drop_with(
                     self,
-                    PeReassemblyError::CountMismatch,
-                    Some(PeSignal::OutOfSequence { request_id: id }),
+                    PeRefusedError::out_of_sequence(PeReassemblyError::CountMismatch, id),
                 );
             }
         };
@@ -453,8 +472,10 @@ impl PeReassembler {
             };
             return drop_with(
                 self,
-                PeReassemblyError::Overflow(self.limits.bytes),
-                Some(PeSignal::Terminate { request_id: id, by }),
+                PeRefusedError::answered(
+                    PeReassemblyError::Overflow(self.limits.bytes),
+                    PeSignal::Terminate { request_id: id, by },
+                ),
             );
         }
         let stream = &mut self.streams[at];
