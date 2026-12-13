@@ -32,7 +32,7 @@
 //!
 //! The Profile Configuration mechanism is here; what each Profile defines (the Default
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral
-//! Articulation and MPE Profiles) is `tutti-midi-profiles`'. A device asks a [`ProfileRule`]
+//! Articulation and MPE Profiles) is `tutti-midi-ci-profiles`'. A device asks a [`ProfileRule`]
 //! before it enables a Profile, which a Profile's crate supplies.
 #![forbid(unsafe_code)]
 

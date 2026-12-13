@@ -6,7 +6,7 @@
 
 Derive macros for the MIDI crates: wire-byte and text enums, and checked text.
 
-It is an implementation detail of the spec crates that use it (`tutti-midi-sysex`, `-ci`, `-profiles`, `-pe-resources`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
+It is an implementation detail of the spec crates that use it (`tutti-universal-sysex`, `-ci`, `-profiles`, `-pe-resources`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

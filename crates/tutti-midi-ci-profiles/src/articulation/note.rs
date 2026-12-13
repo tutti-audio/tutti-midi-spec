@@ -1,0 +1,665 @@
+//! The Note On Orchestral Articulation Profile's fields (M2-123), carried in a
+//! MIDI 2.0 Note On's attribute.
+//!
+//! While the Profile is enabled, a Note On's attribute type `0x10` to `0x1F` is
+//! the Classification of the articulation, and the 16-bit attribute data is
+//! the Subclass, Variation, stroke direction, round-robin reset and string
+//! (M2-123 §4.1, Figure 1). [`NoteArticulation`] is that Note On, with every
+//! field typed so a value the specification reserves cannot be written;
+//! `NoteArticulation`'s `TryFrom<Attribute>` refuses one on the wire with an
+//! [`ArticulationError`]. [`NoteOffArticulation`] is the Note Off's side
+//! (§7, Figure 2). Whether the Profile is enabled is a MIDI-CI matter, not
+//! this module's.
+//!
+//! The Profile's controllers (M2-123 §8) are the orchestral module's:
+//! [`MuteType`](crate::MuteType) and [`MuteAmount`](crate::MuteAmount), two
+//! Registered Controllers read through [`MuteMessage`](crate::MuteMessage),
+//! [`MuteState`](crate::MuteState) a receiver's state of them, and
+//! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
+
+use tutti_midi_derive::WireEnum;
+use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::midi2;
+use tutti_ump::midi2::{Attribute, OtherAttribute};
+use tutti_ump::{Field, U4};
+
+use super::{
+    ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
+    ShortSound,
+};
+
+/// The attribute of an articulation type `kind` (`0x10..=0x1F`) with `data`.
+const fn other_attribute(kind: u8, data: u16) -> Attribute {
+    match OtherAttribute::new(kind, data) {
+        Ok(other) => Attribute::Other(other),
+        Err(_) => panic!("an articulation type is 0x10..=0x1F"),
+    }
+}
+
+/// The attribute type and data of an attribute. A type below `0x04` is one M2-104
+/// defines, whose data no articulation reads: it is `0`, so the type alone is
+/// refused.
+const fn wire_parts(attribute: Attribute) -> (u8, u16) {
+    match attribute {
+        Attribute::Other(other) => (other.kind(), other.data()),
+        Attribute::None => (0x00, 0),
+        Attribute::Manufacturer(_) => (0x01, 0),
+        Attribute::Profile(_) => (0x02, 0),
+        Attribute::Pitch(_) => (0x03, 0),
+    }
+}
+
+/// One of the six Classifications `0x1A` to `0x1F` for custom, library or device
+/// specific sounds (M2-123 §5.2.10), whose Subclass the manufacturer indexes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum CustomClassification {
+    /// `0x1A`, Classification 11.
+    #[wire(0x1A)]
+    C1A,
+    /// `0x1B`, Classification 12.
+    #[wire(0x1B)]
+    C1B,
+    /// `0x1C`, Classification 13.
+    #[wire(0x1C)]
+    C1C,
+    /// `0x1D`, Classification 14.
+    #[wire(0x1D)]
+    C1D,
+    /// `0x1E`, Classification 15.
+    #[wire(0x1E)]
+    C1E,
+    /// `0x1F`, Classification 16.
+    #[wire(0x1F)]
+    C1F,
+}
+
+/// A Classification of articulation, set by the attribute type (M2-123 §5.1,
+/// Table 7). Attribute types `0x18` and `0x19` are reserved and are not one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Classification {
+    /// `0x10`: Core Sounds - Sustains and Strikes.
+    Core,
+    /// `0x11`: Staccatos and Shorts.
+    Shorts,
+    /// `0x12`: Same Note Trills/Repeats.
+    SameNote,
+    /// `0x13`: Intervallic Trills.
+    IntervallicTrills,
+    /// `0x14`: Additional Colors - Sustained.
+    SustainedColors,
+    /// `0x15`: Pitch and Dynamic Gestures.
+    Gestures,
+    /// `0x16`: Scales, Runs and Arpeggios.
+    Runs,
+    /// `0x17`: Effects and Noises.
+    Effects,
+    /// `0x1A` to `0x1F`: custom sounds.
+    Custom(CustomClassification),
+}
+
+impl Classification {
+    /// The eight defined Classifications, in the order of the attribute type.
+    pub const STANDARD: &'static [Self] = &[
+        Self::Core,
+        Self::Shorts,
+        Self::SameNote,
+        Self::IntervallicTrills,
+        Self::SustainedColors,
+        Self::Gestures,
+        Self::Runs,
+        Self::Effects,
+    ];
+
+    /// The attribute type, `0x10` to `0x17` or `0x1A` to `0x1F`.
+    #[must_use]
+    pub const fn attribute_type(self) -> u8 {
+        match self {
+            Self::Core => 0x10,
+            Self::Shorts => 0x11,
+            Self::SameNote => 0x12,
+            Self::IntervallicTrills => 0x13,
+            Self::SustainedColors => 0x14,
+            Self::Gestures => 0x15,
+            Self::Runs => 0x16,
+            Self::Effects => 0x17,
+            Self::Custom(custom) => custom.get(),
+        }
+    }
+}
+
+impl TryFrom<u8> for Classification {
+    type Error = ArticulationError;
+
+    /// The Classification an attribute type names.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError::ReservedClassification`] for `0x18` and `0x19`;
+    /// [`ArticulationError::NotAnArticulation`] for a type outside `0x10` to
+    /// `0x1F`.
+    fn try_from(kind: u8) -> Result<Self, ArticulationError> {
+        match kind {
+            0x10 => Ok(Self::Core),
+            0x11 => Ok(Self::Shorts),
+            0x12 => Ok(Self::SameNote),
+            0x13 => Ok(Self::IntervallicTrills),
+            0x14 => Ok(Self::SustainedColors),
+            0x15 => Ok(Self::Gestures),
+            0x16 => Ok(Self::Runs),
+            0x17 => Ok(Self::Effects),
+            0x18 | 0x19 => Err(ArticulationError::ReservedClassification(kind)),
+            0x1A..=0x1F => match CustomClassification::new(kind) {
+                Some(custom) => Ok(Self::Custom(custom)),
+                None => Err(ArticulationError::NotAnArticulation(kind)),
+            },
+            _ => Err(ArticulationError::NotAnArticulation(kind)),
+        }
+    }
+}
+
+/// An articulation: a Classification and the Subclass within it (M2-123 §5.2).
+/// Each Classification has its own table, so a Subclass of one cannot be
+/// written under another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Articulation {
+    /// Classification `0x10`.
+    Core(CoreSound),
+    /// Classification `0x11`.
+    Short(ShortSound),
+    /// Classification `0x12`.
+    SameNote(SameNoteSound),
+    /// Classification `0x13`.
+    IntervallicTrill(IntervallicTrill),
+    /// Classification `0x14`.
+    Color(ColorSound),
+    /// Classification `0x15`.
+    Gesture(GestureSound),
+    /// Classification `0x16`.
+    Run(RunSound),
+    /// Classification `0x17`.
+    Effect(EffectSound),
+    /// Classifications `0x1A` to `0x1F`: the manufacturer indexes the Subclass.
+    Custom(CustomClassification, U4),
+}
+
+impl Articulation {
+    /// The articulation of a Normal Sustains and Strikes note, Subclass `0x0` of
+    /// Classification `0x10`: the sound M2-123 §6.1 falls back to.
+    pub const NORMAL: Self = Self::Core(CoreSound::NormalPart1);
+
+    /// The Classification.
+    #[must_use]
+    pub const fn classification(self) -> Classification {
+        match self {
+            Self::Core(_) => Classification::Core,
+            Self::Short(_) => Classification::Shorts,
+            Self::SameNote(_) => Classification::SameNote,
+            Self::IntervallicTrill(_) => Classification::IntervallicTrills,
+            Self::Color(_) => Classification::SustainedColors,
+            Self::Gesture(_) => Classification::Gestures,
+            Self::Run(_) => Classification::Runs,
+            Self::Effect(_) => Classification::Effects,
+            Self::Custom(custom, _) => Classification::Custom(custom),
+        }
+    }
+
+    /// How the Note On declares the note ends, for the articulations whose end the Note On
+    /// decides rather than the Note Off (M2-123 §7.2), or `None` when the Note Off decides: a
+    /// Staccato or Short ends by itself, Legato and Molto Legato join the note to the next, and
+    /// Pitch Fall End and Pitch Rise End end the note in a fall or a rise. A receiver may use it
+    /// to end the note, and a receiver that takes its ending from the Note Off need not.
+    #[must_use]
+    pub const fn declared_ending(self) -> Option<DeclaredEnding> {
+        match self {
+            Self::Short(_) => Some(DeclaredEnding::EndsByItself),
+            Self::Core(CoreSound::Legato | CoreSound::MoltoLegato) => {
+                Some(DeclaredEnding::JoinsNextNote)
+            }
+            Self::Gesture(GestureSound::PitchFallEnd) => Some(DeclaredEnding::PitchFall),
+            Self::Gesture(GestureSound::PitchRiseEnd) => Some(DeclaredEnding::PitchRise),
+            _ => None,
+        }
+    }
+
+    /// The 4-bit Subclass value.
+    #[must_use]
+    pub const fn subclass(self) -> U4 {
+        match self {
+            Self::Core(s) => U4::masked(s.get()),
+            Self::Short(s) => U4::masked(s.get()),
+            Self::SameNote(s) => U4::masked(s.get()),
+            Self::IntervallicTrill(s) => U4::masked(s.get()),
+            Self::Color(s) => U4::masked(s.get()),
+            Self::Gesture(s) => U4::masked(s.get()),
+            Self::Run(s) => U4::masked(s.get()),
+            Self::Effect(s) => U4::masked(s.get()),
+            Self::Custom(_, subclass) => subclass,
+        }
+    }
+
+    /// The articulation of a Classification and Subclass.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError::ReservedSubclass`] when the Classification's table
+    /// reserves the Subclass.
+    pub fn from_parts(
+        classification: Classification,
+        subclass: U4,
+    ) -> Result<Self, ArticulationError> {
+        let reserved = ArticulationError::ReservedSubclass {
+            classification,
+            subclass,
+        };
+        let raw = subclass.get();
+        match classification {
+            Classification::Core => CoreSound::new(raw).map(Self::Core),
+            Classification::Shorts => ShortSound::new(raw).map(Self::Short),
+            Classification::SameNote => SameNoteSound::new(raw).map(Self::SameNote),
+            Classification::IntervallicTrills => {
+                IntervallicTrill::new(raw).map(Self::IntervallicTrill)
+            }
+            Classification::SustainedColors => ColorSound::new(raw).map(Self::Color),
+            Classification::Gestures => GestureSound::new(raw).map(Self::Gesture),
+            Classification::Runs => RunSound::new(raw).map(Self::Run),
+            Classification::Effects => EffectSound::new(raw).map(Self::Effect),
+            Classification::Custom(custom) => Some(Self::Custom(custom, subclass)),
+        }
+        .ok_or(reserved)
+    }
+}
+
+/// The stroke direction of a Note On (M2-123 §4.1, Table 5): the bowing or
+/// plucking direction, or the hand that strikes. The value `0x3` is reserved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
+pub enum Stroke {
+    /// `0x0`: determined by the receiver.
+    #[default]
+    #[wire(0x0)]
+    Automatic,
+    /// `0x1`: down stroke, right hand pizzicato or right-hand strike.
+    #[wire(0x1)]
+    Down,
+    /// `0x2`: up stroke, left hand pizzicato or left-hand strike.
+    #[wire(0x2)]
+    Up,
+}
+
+/// The string a note is played on (M2-123 §4.1, Table 6; §7.1, Table 18). For an
+/// instrument without strings `First` to `Other` may mean alternate fingerings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
+pub enum StringAssignment {
+    /// `0x0`: none; the receiver may determine it.
+    #[default]
+    #[wire(0x0)]
+    Unassigned,
+    /// `0x1`: the first string, highest pitched.
+    #[wire(0x1)]
+    First,
+    /// `0x2`: the second string.
+    #[wire(0x2)]
+    Second,
+    /// `0x3`: the third string.
+    #[wire(0x3)]
+    Third,
+    /// `0x4`: the fourth string.
+    #[wire(0x4)]
+    Fourth,
+    /// `0x5`: the fifth string.
+    #[wire(0x5)]
+    Fifth,
+    /// `0x6`: the sixth string.
+    #[wire(0x6)]
+    Sixth,
+    /// `0x7`: another string.
+    #[wire(0x7)]
+    Other,
+}
+
+/// Why an attribute is not an articulation of this Profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum ArticulationError {
+    /// The attribute type is not `0x10` to `0x1F` (Note On) or `0x10` (Note
+    /// Off): a receiver chooses the articulation itself (M2-123 §5.1).
+    #[error("attribute type {0:#04x} is not an articulation")]
+    NotAnArticulation(u8),
+    /// The message is not a Note On.
+    #[error("the message is not a Note On")]
+    NotANoteOn,
+    /// The message is not a Note Off.
+    #[error("the message is not a Note Off")]
+    NotANoteOff,
+    /// Attribute types `0x18` and `0x19` are reserved (M2-123 §5.2.9).
+    #[error("attribute type {0:#04x} is a reserved Classification")]
+    ReservedClassification(u8),
+    /// The Classification's table reserves the Subclass (M2-123 §5.2).
+    #[error("Subclass {} of {classification:?} is reserved", .subclass.get())]
+    ReservedSubclass {
+        /// The Classification.
+        classification: Classification,
+        /// The Subclass.
+        subclass: U4,
+    },
+    /// The Note Off Subclass is one Table 17 reserves.
+    #[error("Note Off Subclass {} is reserved", .0.get())]
+    ReservedEnding(U4),
+    /// A reserved bit of the attribute data is set (M2-123 Figures 1 and 2).
+    #[error("reserved attribute data bits {0:#06x} are set")]
+    ReservedBits(u16),
+}
+
+/// The 16 bits of an articulation's attribute data: the one place the position of each field is.
+/// A Note On's (M2-123 Figure 1) are Subclass 15-12, Variation 11-8, direction 7-6, reserved 5-4,
+/// reset round robin 3 and string 2-0; a Note Off's (Figure 2) Subclass 15-12, Variation 11-8,
+/// reserved 7-3 and string 2-0.
+#[derive(Clone, Copy)]
+struct AttributeData(u16);
+
+/// The raw stroke bits of a stroke field.
+const fn stroke_raw(stroke: Field<Stroke>) -> u8 {
+    match stroke {
+        Field::Value(stroke) => stroke.get(),
+        Field::Reserved(raw) => raw.get(),
+    }
+}
+
+impl AttributeData {
+    /// The bits a Note On reserves.
+    const ON_RESERVED: u16 = 0x0030;
+    /// The bits a Note Off reserves.
+    const OFF_RESERVED: u16 = 0x00F8;
+
+    const fn of_on(note: NoteArticulation) -> Self {
+        Self(
+            Self::head(note.articulation.subclass(), note.variation)
+                | (stroke_raw(note.stroke) as u16) << 6
+                | (note.reset_round_robin as u16) << 3
+                | note.string.get() as u16,
+        )
+    }
+
+    const fn of_off(note: NoteOffArticulation) -> Self {
+        Self(Self::head(U4::masked(note.ending.get()), note.variation) | note.string.get() as u16)
+    }
+
+    /// The Subclass and Variation fields.
+    const fn head(subclass: U4, variation: U4) -> u16 {
+        (subclass.get() as u16) << 12 | (variation.get() as u16) << 8
+    }
+
+    const fn subclass(self) -> U4 {
+        U4::masked((self.0 >> 12) as u8)
+    }
+
+    const fn variation(self) -> U4 {
+        U4::masked((self.0 >> 8) as u8)
+    }
+
+    /// The stroke direction: `0x3`, which Table 5 reserves, is kept as the raw read.
+    fn stroke(self) -> Field<Stroke> {
+        Field::from_raw((self.0 >> 6 & 0x3) as u8)
+    }
+
+    const fn reset_round_robin(self) -> bool {
+        self.0 >> 3 & 1 == 1
+    }
+
+    /// The string: every value of the three bits is one.
+    const fn string(self) -> StringAssignment {
+        match StringAssignment::new((self.0 & 0x7) as u8) {
+            Some(string) => string,
+            None => StringAssignment::Other,
+        }
+    }
+
+    /// The reserved bits a Note On sets.
+    const fn on_reserved(self) -> u16 {
+        self.0 & Self::ON_RESERVED
+    }
+
+    /// The reserved bits a Note Off sets.
+    const fn off_reserved(self) -> u16 {
+        self.0 & Self::OFF_RESERVED
+    }
+}
+
+/// A Note On's articulation under the Profile (M2-123 §4.1): the attribute type
+/// and data of Figure 1, with the Classification, Subclass, Variation, stroke,
+/// round-robin reset and string typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NoteArticulation {
+    /// The Classification and Subclass.
+    pub articulation: Articulation,
+    /// Which of the Subclass's up to 16 Variations.
+    pub variation: U4,
+    /// The stroke direction. The reserved `0x3` a sender wrote is kept, so a forwarder writes it
+    /// back as it was.
+    pub stroke: Field<Stroke>,
+    /// The receiver plays its first round-robin sound and restarts the
+    /// sequence.
+    pub reset_round_robin: bool,
+    /// The string.
+    pub string: StringAssignment,
+}
+
+impl NoteArticulation {
+    /// An articulation with its first Variation, an automatic stroke, no
+    /// round-robin reset and no string.
+    #[must_use]
+    pub const fn new(articulation: Articulation) -> Self {
+        Self {
+            articulation,
+            variation: U4::masked(0),
+            stroke: Field::Value(Stroke::Automatic),
+            reset_round_robin: false,
+            string: StringAssignment::Unassigned,
+        }
+    }
+
+    /// The attribute of a Note On carrying this articulation: type `0x10` to
+    /// `0x1F` and the data of Figure 1.
+    #[must_use]
+    pub const fn to_attribute(self) -> Attribute {
+        other_attribute(
+            self.articulation.classification().attribute_type(),
+            AttributeData::of_on(self).0,
+        )
+    }
+
+    /// A Note On of `note` carrying this articulation.
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+    /// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
+    ///
+    /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
+    /// let note_on = articulation.note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000));
+    /// assert_eq!(NoteArticulation::try_from(&note_on), Ok(articulation));
+    /// assert!(matches!(note_on, tutti_ump::midi2::ChannelVoice::NoteOn { .. }));
+    /// ```
+    #[must_use]
+    pub const fn note_on(self, note: NoteNumber, velocity: NoteVelocity) -> midi2::ChannelVoice {
+        midi2::ChannelVoice::NoteOn {
+            note,
+            velocity,
+            attribute: self.to_attribute(),
+        }
+    }
+}
+
+/// How a Note On's articulation declares the note ends (M2-123 §7.2), which a receiver may use
+/// in place of a Note Off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeclaredEnding {
+    /// The sound stops by itself, possibly before the Note Off arrives.
+    EndsByItself,
+    /// The end of the note is a transition to the following note, as in Legato.
+    JoinsNextNote,
+    /// The note ends in a pitch fall (Pitch Fall End, §5.2.6).
+    PitchFall,
+    /// The note ends in a pitch rise (Pitch Rise End, §5.2.6).
+    PitchRise,
+}
+
+/// How a note ends, the Subclass of a Note Off (M2-123 §7.1, Table 17). The
+/// values `0x5` to `0xF` are reserved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum NoteEnding {
+    /// `0x0`: no Note Off sample.
+    #[wire(0x0)]
+    NoSample,
+    /// `0x1`: a soft ending.
+    #[wire(0x1)]
+    Soft,
+    /// `0x2`: a hard ending.
+    #[wire(0x2)]
+    Hard,
+    /// `0x3`: a pitch rise, such as a doit.
+    #[wire(0x3)]
+    PitchRise,
+    /// `0x4`: a pitch fall.
+    #[wire(0x4)]
+    PitchFall,
+}
+
+impl TryFrom<Attribute> for NoteArticulation {
+    type Error = ArticulationError;
+
+    /// The articulation a Note On attribute carries.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError`] when the attribute type is not an articulation's,
+    /// or names a reserved Classification or Subclass, or sets a reserved bit; a
+    /// reserved stroke is kept in [`NoteArticulation::stroke`].
+    fn try_from(attribute: Attribute) -> Result<Self, ArticulationError> {
+        let (kind, data) = wire_parts(attribute);
+        let classification = Classification::try_from(kind)?;
+        let data = AttributeData(data);
+        let articulation = Articulation::from_parts(classification, data.subclass())?;
+        let stroke = data.stroke();
+        match data.on_reserved() {
+            0 => Ok(Self {
+                articulation,
+                variation: data.variation(),
+                stroke,
+                reset_round_robin: data.reset_round_robin(),
+                string: data.string(),
+            }),
+            bits => Err(ArticulationError::ReservedBits(bits)),
+        }
+    }
+}
+
+impl TryFrom<&midi2::ChannelVoice> for NoteArticulation {
+    type Error = ArticulationError;
+
+    /// The articulation of a Note On.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError::NotANoteOn`] for a message that is not a Note On,
+    /// and the errors of `NoteArticulation`'s `TryFrom<Attribute>`.
+    fn try_from(message: &midi2::ChannelVoice) -> Result<Self, ArticulationError> {
+        match message {
+            midi2::ChannelVoice::NoteOn { attribute, .. } => Self::try_from(*attribute),
+            _ => Err(ArticulationError::NotANoteOn),
+        }
+    }
+}
+
+/// A Note Off's articulation under the Profile (M2-123 §7.1, Figure 2). The
+/// release time is the Note Off's velocity, which the message carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NoteOffArticulation {
+    /// How the note ends.
+    pub ending: NoteEnding,
+    /// Which of the ending's up to 16 Variations.
+    pub variation: U4,
+    /// Which string's note ends.
+    pub string: StringAssignment,
+}
+
+impl NoteOffArticulation {
+    /// The release time of `0x0000`, the receiver's longest release (M2-123 section 7.1): the
+    /// Note Off's 16-bit velocity carries the release time.
+    pub const LONGEST_RELEASE: NoteVelocity = NoteVelocity::MIN;
+
+    /// The release time of `0x8000`, the natural release of the chosen sound, and what a sender
+    /// that cannot vary the release time sends (M2-123 section 7.1). The receiver applies the
+    /// release time only when it declared Note Off velocity support in its Profile Details
+    /// reply.
+    pub const DEFAULT_RELEASE: NoteVelocity = NoteVelocity::CENTER;
+
+    /// The release time of `0xFFFF`, an immediate release (M2-123 section 7.1). Every value
+    /// between the anchors is a release time the receiver orders.
+    pub const SHORTEST_RELEASE: NoteVelocity = NoteVelocity::new(0xFFFF);
+
+    /// The attribute type of a Note Off that carries the Profile's fields
+    /// (M2-123 Table 16).
+    pub const ATTRIBUTE_TYPE: u8 = 0x10;
+
+    /// The attribute of a Note Off carrying this articulation.
+    #[must_use]
+    pub const fn to_attribute(self) -> Attribute {
+        other_attribute(Self::ATTRIBUTE_TYPE, AttributeData::of_off(self).0)
+    }
+
+    /// A Note Off of `note` with release time `release` carrying this articulation.
+    #[must_use]
+    pub const fn note_off(self, note: NoteNumber, release: NoteVelocity) -> midi2::ChannelVoice {
+        midi2::ChannelVoice::NoteOff {
+            note,
+            velocity: release,
+            attribute: self.to_attribute(),
+        }
+    }
+
+    /// The articulation and release time of a Note Off.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError::NotANoteOff`] for a message that is not a Note Off,
+    /// and the errors of `NoteOffArticulation`'s `TryFrom<Attribute>`.
+    pub fn from_note_off(
+        message: &midi2::ChannelVoice,
+    ) -> Result<(Self, NoteVelocity), ArticulationError> {
+        match message {
+            midi2::ChannelVoice::NoteOff {
+                velocity,
+                attribute,
+                ..
+            } => Ok((Self::try_from(*attribute)?, *velocity)),
+            _ => Err(ArticulationError::NotANoteOff),
+        }
+    }
+}
+
+impl TryFrom<Attribute> for NoteOffArticulation {
+    type Error = ArticulationError;
+
+    /// The articulation a Note Off attribute carries.
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationError`] when the attribute type is not `0x10`, the Subclass
+    /// is reserved, or a reserved bit is set.
+    fn try_from(attribute: Attribute) -> Result<Self, ArticulationError> {
+        let (kind, data) = wire_parts(attribute);
+        if kind != NoteOffArticulation::ATTRIBUTE_TYPE {
+            return Err(ArticulationError::NotAnArticulation(kind));
+        }
+        let data = AttributeData(data);
+        let ending = NoteEnding::new(data.subclass().get())
+            .ok_or(ArticulationError::ReservedEnding(data.subclass()))?;
+        match data.off_reserved() {
+            0 => Ok(Self {
+                ending,
+                variation: data.variation(),
+                string: data.string(),
+            }),
+            bits => Err(ArticulationError::ReservedBits(bits)),
+        }
+    }
+}

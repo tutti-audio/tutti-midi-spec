@@ -1,0 +1,958 @@
+//! The registered Universal messages added after the General MIDI set: DLS control, File Reference,
+//! MIDI Visual Control, Global Parameter Control, Controller Destination, Key-Based Instrument
+//! Control, Scalable Polyphony MIP and Mobile Phone Control. Each test is a literal message of
+//! its specification, read and written back byte for byte.
+
+use tutti_ump::sysex7;
+use tutti_universal_sysex::controller_destination::{
+    ControlSource, ControlledParameter, ControllerDestination, Destination, DestinationController,
+};
+use tutti_universal_sysex::dls::DlsControl;
+use tutti_universal_sysex::file_reference::{
+    BankOffset, FileReference, InstrumentMap, InstrumentSelection, MapFlags, OpenFile,
+    ReferenceFormat, ReferenceType, ReferenceUrl, Selection, WavSelection,
+};
+use tutti_universal_sysex::global_parameter::{
+    GlobalParameter, GlobalParameterControl, ParameterWidth, SlotNumber, SlotPath, ValueWidth,
+};
+use tutti_universal_sysex::key_based::{KeyBasedControl, KeyControl, KeyController};
+use tutti_universal_sysex::mobile_phone::{
+    ALL_INSTANCES, DeviceClass, FollowRange, FollowRanges, MobilePhoneControl, PhoneClass,
+    PhoneCommand, Rgb,
+};
+use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipError, MipTable, MipValue};
+use tutti_universal_sysex::visual_control::{
+    EffectControlNumber, MvcAssignment, MvcController, MvcReceive, MvcSetting, MvcSpeedRange,
+    VisualControl,
+};
+use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, UniversalRead, read};
+
+use tutti_ump::channel_voice::NoteNumber;
+use tutti_ump::{Field, MidiChannel, U7, U14, U28};
+
+fn parse(bytes: &[u8]) -> UniversalRead {
+    read(sysex7::Message::try_from(bytes).expect("a framed message"))
+}
+
+fn written(destination: Recipient, message: Universal) -> Vec<u8> {
+    let payload = Addressed {
+        destination,
+        message,
+    }
+    .payload();
+    let mut bytes = vec![0xF0];
+    bytes.extend(payload.as_slice().iter().map(|b| b.get()));
+    bytes.push(0xF7);
+    bytes
+}
+
+/// `bytes` read as `message` for `destination`, and `message` written as `bytes`.
+#[track_caller]
+fn both_ways(bytes: &[u8], destination: Recipient, message: Universal) {
+    assert_eq!(
+        parse(bytes),
+        UniversalRead::Universal(Addressed {
+            destination,
+            message
+        })
+    );
+    assert_eq!(written(destination, message), bytes);
+}
+
+fn all_call() -> Recipient {
+    Recipient::AllCall
+}
+
+fn u7(raw: u8) -> U7 {
+    U7::new(raw).unwrap()
+}
+
+fn u14(raw: u16) -> U14 {
+    U14::new(raw).unwrap()
+}
+
+fn channel(raw: u8) -> MidiChannel {
+    MidiChannel::new(raw).unwrap()
+}
+
+fn note(raw: u8) -> NoteNumber {
+    NoteNumber::new(raw).unwrap()
+}
+
+mod dls {
+    use super::*;
+
+    /// The four sub-IDs of Non-Real Time `0A` (the MIDI.org table).
+    ///
+    /// Spec: midi-org-universal/nrt-0a#1
+    #[test]
+    fn the_four_dls_messages_are_their_table_sub_ids() {
+        for (sub, message) in [
+            (0x01, DlsControl::On),
+            (0x02, DlsControl::Off),
+            (0x03, DlsControl::VoiceAllocationOff),
+            (0x04, DlsControl::VoiceAllocationOn),
+        ] {
+            both_ways(
+                &[0xF0, 0x7E, 0x7F, 0x0A, sub, 0xF7],
+                all_call(),
+                Universal::Dls(message),
+            );
+        }
+    }
+
+    /// Spec: midi-org-universal/nrt-0a#2
+    #[test]
+    fn a_dls_message_with_data_or_an_unknown_sub_id_is_not_read() {
+        assert!(matches!(
+            parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x01, 0x00, 0xF7]),
+            UniversalRead::Malformed {
+                cause: Malformation::TrailingBytes,
+                ..
+            }
+        ));
+        assert!(!matches!(
+            parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x05, 0xF7]),
+            UniversalRead::Universal(_)
+        ));
+    }
+}
+
+mod controller_destination {
+    use super::*;
+
+    /// CA-022's example: Channel Pressure on Channel 7 to pitch (`42`), filter cutoff (`60`) and
+    /// LFO amplitude depth (`20`).
+    ///
+    /// Spec: ca-022/example#1
+    #[test]
+    fn the_channel_pressure_example_reads_and_writes() {
+        let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(6));
+        let message = [(0x00, 0x42), (0x01, 0x60), (0x05, 0x20)].into_iter().fold(
+            message,
+            |message, (parameter, range)| {
+                message
+                    .with_destination(Destination {
+                        parameter: Field::from_raw(parameter),
+                        range: u7(range),
+                    })
+                    .unwrap()
+            },
+        );
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x06, 0x00, 0x42, 0x01, 0x60, 0x05, 0x20, 0xF7,
+            ],
+            all_call(),
+            Universal::ControllerDestination(message),
+        );
+        assert_eq!(
+            message.destinations()[1].parameter,
+            Field::Value(ControlledParameter::FilterCutoff)
+        );
+    }
+
+    /// Sub-ID#2 `03` carries the Control Change number after the Channel; `02` is key pressure.
+    ///
+    /// Spec: ca-022/3#1
+    #[test]
+    fn a_control_change_source_carries_its_controller() {
+        let message = ControllerDestination::new(
+            ControlSource::ControlChange(DestinationController::new(0x01).unwrap()),
+            channel(0),
+        );
+        both_ways(
+            &[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x01, 0xF7],
+            all_call(),
+            Universal::ControllerDestination(message),
+        );
+        both_ways(
+            &[0xF0, 0x7F, 0x7F, 0x09, 0x02, 0x0F, 0xF7],
+            all_call(),
+            Universal::ControllerDestination(ControllerDestination::new(
+                ControlSource::PolyKeyPressure,
+                channel(15),
+            )),
+        );
+    }
+
+    /// A parameter the table reserves is kept; a controller outside `01` to `1F` and `40` to `5F`
+    /// is not read.
+    ///
+    /// Spec: ca-022/3#2
+    #[test]
+    fn a_reserved_parameter_is_kept_and_a_bad_controller_is_refused() {
+        let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(1))
+            .with_destination(Destination {
+                parameter: Field::from_raw(0x06),
+                range: u7(0x10),
+            })
+            .unwrap();
+        both_ways(
+            &[0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x01, 0x06, 0x10, 0xF7],
+            all_call(),
+            Universal::ControllerDestination(message),
+        );
+        assert!(matches!(
+            parse(&[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x20, 0xF7]),
+            UniversalRead::Malformed { .. }
+        ));
+    }
+}
+
+mod key_based {
+    use super::*;
+
+    /// CA-023's form `0A 01 0n kk [nn vv]`: key 36 of Channel 10 with Volume and Pan.
+    ///
+    /// Spec: ca-023/1#1
+    #[test]
+    fn a_key_based_message_is_channel_key_and_pairs() {
+        let message = KeyBasedControl::new(channel(9), note(36))
+            .with_control(KeyControl {
+                controller: KeyController::VOLUME,
+                value: u7(0x40),
+            })
+            .unwrap()
+            .with_control(KeyControl {
+                controller: KeyController::PAN,
+                value: u7(0x20),
+            })
+            .unwrap();
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x0A, 0x01, 0x09, 0x24, 0x07, 0x40, 0x0A, 0x20, 0xF7,
+            ],
+            all_call(),
+            Universal::KeyBasedControl(message),
+        );
+    }
+
+    /// The controllers CA-023 excludes (Bank Select, Data Entry, RPN and NRPN, Mode Change) are
+    /// not read.
+    ///
+    /// Spec: ca-023/1#2
+    #[test]
+    fn an_excluded_controller_is_refused() {
+        for excluded in [0x00, 0x06, 0x20, 0x26, 0x60, 0x65, 0x7A, 0x7F] {
+            assert!(
+                matches!(
+                    parse(&[
+                        0xF0, 0x7F, 0x7F, 0x0A, 0x01, 0x00, 0x3C, excluded, 0x40, 0xF7
+                    ]),
+                    UniversalRead::Malformed { .. }
+                ),
+                "{excluded:02X}"
+            );
+        }
+    }
+}
+
+mod scalable_polyphony {
+    use super::*;
+
+    const TABLE: [(u8, u8); 16] = [
+        (0x00, 0x04),
+        (0x09, 0x09),
+        (0x01, 0x0A),
+        (0x02, 0x0C),
+        (0x03, 0x0C),
+        (0x0A, 0x10),
+        (0x04, 0x11),
+        (0x08, 0x14),
+        (0x05, 0x1A),
+        (0x07, 0x1A),
+        (0x06, 0x1A),
+        (0x0B, 0x1A),
+        (0x0C, 0x1A),
+        (0x0D, 0x1A),
+        (0x0E, 0x1A),
+        (0x0F, 0x1A),
+    ];
+
+    fn table(pairs: &[(u8, u8)]) -> Result<MipTable, MipError> {
+        pairs.iter().try_fold(MipTable::new(), |table, &(cc, vv)| {
+            table.with_pair(ChannelMip {
+                channel: channel(cc),
+                polyphony: MipValue::new(vv).unwrap(),
+            })
+        })
+    }
+
+    /// The MIP message SP-MIDI 1.0b section 2.2.1 builds from its Figure 2 table.
+    ///
+    /// Spec: spmidi-1.0b/2.2.1#1
+    #[test]
+    fn the_section_2_2_1_mip_message_reads_and_writes() {
+        let mut bytes = vec![0xF0, 0x7F, 0x7F, 0x0B, 0x01];
+        bytes.extend(TABLE.iter().flat_map(|&(cc, vv)| [cc, vv]));
+        bytes.push(0xF7);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::ScalablePolyphony(table(&TABLE).unwrap()),
+        );
+    }
+
+    /// Section 3.1.3: a Channel appears once and the values never decrease; 17 pairs do not fit.
+    ///
+    /// Spec: spmidi-1.0b/3.1.3#1
+    #[test]
+    fn an_invalid_table_is_refused() {
+        assert_eq!(
+            table(&[(0, 4), (0, 5)]).unwrap_err(),
+            MipError::RepeatedChannel
+        );
+        assert_eq!(table(&[(0, 5), (1, 4)]).unwrap_err(), MipError::Decreasing);
+        assert!(matches!(
+            parse(&[0xF0, 0x7F, 0x7F, 0x0B, 0x01, 0x00, 0x05, 0x01, 0x04, 0xF7]),
+            UniversalRead::Malformed { .. }
+        ));
+    }
+
+    /// Section 3.3: a MIP value of `0` is reserved.
+    ///
+    /// Spec: spmidi-1.0b/3.3#1
+    #[test]
+    fn a_zero_mip_value_is_refused() {
+        assert!(MipValue::new(0).is_none());
+        assert!(matches!(
+            parse(&[0xF0, 0x7F, 0x7F, 0x0B, 0x01, 0x00, 0x00, 0xF7]),
+            UniversalRead::Malformed { .. }
+        ));
+    }
+}
+
+mod mobile_phone {
+    use super::*;
+
+    fn standard(class: DeviceClass) -> PhoneClass {
+        PhoneClass::Standard(Field::Value(class))
+    }
+
+    /// RP-046 section 3.1: Reset every device.
+    ///
+    /// Spec: rp-046/3.1#1
+    #[test]
+    fn reset_all_devices() {
+        both_ways(
+            &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x7F, 0x7F, 0x02, 0xF7],
+            all_call(),
+            Universal::MobilePhone(MobilePhoneControl {
+                class: standard(DeviceClass::All),
+                index: ALL_INSTANCES,
+                command: PhoneCommand::Reset,
+            }),
+        );
+    }
+
+    /// RP-046 sections 3.2 and 3.3: the ring vibrator on and off.
+    ///
+    /// Spec: rp-046/3.2#1
+    #[test]
+    fn the_ring_vibrator_turns_on_and_off() {
+        for (cmd, command) in [(0x03, PhoneCommand::On), (0x04, PhoneCommand::Off)] {
+            both_ways(
+                &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, cmd, 0xF7],
+                all_call(),
+                Universal::MobilePhone(MobilePhoneControl {
+                    class: standard(DeviceClass::Vibrator),
+                    index: u7(0),
+                    command,
+                }),
+            );
+        }
+    }
+
+    /// RP-046 section 3.4: LED 4 to purple.
+    ///
+    /// Spec: rp-046/3.4#1
+    #[test]
+    fn led_4_is_set_to_purple() {
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x03, 0x04, 0x06, 0x7F, 0x00, 0x7F, 0xF7,
+            ],
+            all_call(),
+            Universal::MobilePhone(MobilePhoneControl {
+                class: standard(DeviceClass::Led),
+                index: u7(4),
+                command: PhoneCommand::SetColor(Rgb {
+                    red: u7(0x7F),
+                    green: u7(0),
+                    blue: u7(0x7F),
+                }),
+            }),
+        );
+    }
+
+    /// RP-046 section 3.5: LED 4 follows Channel 4 (all notes) and Channel 8 (middle C only).
+    ///
+    /// Spec: rp-046/3.5#1
+    #[test]
+    fn led_4_follows_two_channels() {
+        let ranges = FollowRanges::new(&[
+            FollowRange {
+                channel: channel(3),
+                low_note: note(0),
+                high_note: note(127),
+            },
+            FollowRange {
+                channel: channel(7),
+                low_note: note(64),
+                high_note: note(64),
+            },
+        ])
+        .unwrap();
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x03, 0x04, 0x05, 0x03, 0x00, 0x7F, 0x07, 0x40, 0x40,
+                0xF7,
+            ],
+            all_call(),
+            Universal::MobilePhone(MobilePhoneControl {
+                class: standard(DeviceClass::Led),
+                index: u7(4),
+                command: PhoneCommand::FollowChannels(ranges),
+            }),
+        );
+    }
+
+    /// A reserved class and command are kept as read (section 2.2 and 2.4).
+    ///
+    /// Spec: rp-046/2.2#1
+    #[test]
+    fn a_reserved_class_is_kept() {
+        let read = parse(&[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x20, 0x00, 0x07, 0x40, 0xF7]);
+        let UniversalRead::Universal(Addressed {
+            message: Universal::MobilePhone(message),
+            ..
+        }) = read
+        else {
+            panic!("{read:?}");
+        };
+        assert_eq!(message.class, PhoneClass::Standard(Field::from_raw(0x20)));
+        assert_eq!(message.command, PhoneCommand::SetLevel(u7(0x40)));
+    }
+}
+
+mod global_parameter {
+    use super::*;
+
+    /// CA-024's mixer example: slot path `01 47`, `02 03`, a 1-byte id `04` and a 2-byte value
+    /// sent least significant byte first.
+    ///
+    /// Spec: ca-024/example#1
+    #[test]
+    fn the_insert_effect_example_reads_and_writes() {
+        let path = SlotPath::top()
+            .then(SlotNumber(U14::from_halves(u7(0x01), u7(0x47))))
+            .unwrap()
+            .then(SlotNumber(U14::from_halves(u7(0x02), u7(0x03))))
+            .unwrap();
+        let message = GlobalParameterControl::new(
+            path,
+            ParameterWidth::new(1).unwrap(),
+            ValueWidth::new(2).unwrap(),
+        )
+        .with_parameter(GlobalParameter {
+            id: U28::new(4).unwrap(),
+            value: U28::new(0x12 | (0x34 << 7)).unwrap(),
+        })
+        .unwrap();
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x02, 0x01, 0x02, 0x01, 0x47, 0x02, 0x03, 0x04, 0x12,
+                0x34, 0xF7,
+            ],
+            all_call(),
+            Universal::GlobalParameter(message),
+        );
+    }
+
+    /// CA-024's General MIDI Level 2 reverb slot `01 01`, with a two-byte id sent most
+    /// significant byte first.
+    ///
+    /// Spec: ca-024/reverb#1
+    #[test]
+    fn the_reverb_slot_with_a_two_byte_id_is_most_significant_first() {
+        let message = GlobalParameterControl::new(
+            SlotPath::gm2_reverb(),
+            ParameterWidth::new(2).unwrap(),
+            ValueWidth::new(1).unwrap(),
+        )
+        .with_parameter(GlobalParameter {
+            id: U28::new(0x0102).unwrap(),
+            value: U28::new(0x40).unwrap(),
+        })
+        .unwrap();
+        both_ways(
+            &[
+                0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x01, 0x02, 0x01, 0x01, 0x01, 0x02, 0x02, 0x40, 0xF7,
+            ],
+            all_call(),
+            Universal::GlobalParameter(message),
+        );
+    }
+
+    /// No slot path addresses the top-level parameters; an id wider than its width is not built.
+    ///
+    /// Spec: ca-024/1#1
+    #[test]
+    fn an_empty_path_is_top_level_and_a_wide_id_is_refused() {
+        let message = GlobalParameterControl::new(
+            SlotPath::top(),
+            ParameterWidth::new(1).unwrap(),
+            ValueWidth::new(1).unwrap(),
+        );
+        both_ways(
+            &[0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x00, 0x01, 0x01, 0xF7],
+            all_call(),
+            Universal::GlobalParameter(message),
+        );
+        assert!(
+            message
+                .with_parameter(GlobalParameter {
+                    id: U28::new(0x80).unwrap(),
+                    value: U28::new(0).unwrap(),
+                })
+                .is_err()
+        );
+        assert!(matches!(
+            parse(&[0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x00, 0x01, 0x01, 0x05, 0xF7]),
+            UniversalRead::Malformed { .. }
+        ));
+    }
+}
+
+mod visual_control {
+    use super::*;
+
+    fn sum(body: &[u8]) -> u8 {
+        let total: u32 = body.iter().map(|b| u32::from(*b)).sum();
+        u8::try_from((128 - total % 128) % 128).unwrap()
+    }
+
+    /// RP-050 section 2.3.4's ON: `{[10 00 00] 01} SUM`.
+    ///
+    /// Spec: rp-050/2.3.4#1
+    #[test]
+    fn mvc_on_and_off_carry_their_checksum() {
+        for (on, data) in [(true, 0x01), (false, 0x00)] {
+            let body = [0x10, 0x00, 0x00, data];
+            let mut bytes = vec![0xF0, 0x7E, 0x00, 0x0C, 0x01];
+            bytes.extend(body);
+            bytes.extend([sum(&body), 0xF7]);
+            both_ways(
+                &bytes,
+                Recipient::Device(tutti_universal_sysex::SysexDeviceId::new(0).unwrap()),
+                Universal::VisualControl(if on {
+                    VisualControl::on()
+                } else {
+                    VisualControl::off()
+                }),
+            );
+        }
+        // The checksum of `{[10 00 00] 01}` is 6F.
+        assert_eq!(sum(&[0x10, 0x00, 0x00, 0x01]), 0x6F);
+    }
+
+    /// RP-050 section 2.3.3's example: `{[10 00 01] 0E 0E}`, the clip and effect Channels 15.
+    ///
+    /// Spec: rp-050/2.3.3#1
+    #[test]
+    fn two_consecutive_settings_share_one_address() {
+        let message = VisualControl::new(MvcSetting::ClipChannel(MvcReceive::Channel(channel(14))))
+            .then(MvcSetting::EffectChannel(MvcReceive::Channel(channel(14))))
+            .unwrap();
+        both_ways(
+            &[
+                0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x01, 0x0E, 0x0E, 0x53, 0xF7,
+            ],
+            all_call(),
+            Universal::VisualControl(message),
+        );
+        assert!(
+            VisualControl::on()
+                .then(MvcSetting::KeyboardLower(note(0)))
+                .is_none()
+        );
+    }
+
+    /// RP-050 section 2.3.9's `{[10 30 01] 02}`: a Playback Speed Control Range.
+    ///
+    /// Spec: rp-050/2.3.9#1
+    #[test]
+    fn a_playback_speed_range_is_a_code_and_a_reserved_one_is_kept() {
+        let body = [0x10, 0x30, 0x01, 0x02];
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0C, 0x01];
+        bytes.extend(body);
+        bytes.extend([sum(&body), 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedRange(
+                Field::Value(MvcSpeedRange::ZeroToFour),
+            ))),
+        );
+        let reserved = [0x10, 0x30, 0x01, 0x0A];
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0C, 0x01];
+        bytes.extend(reserved);
+        bytes.extend([sum(&reserved), 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedRange(
+                Field::from_raw(0x0A),
+            ))),
+        );
+    }
+
+    /// An assignment is its 8-bit value as two nibbles, most significant first: `D0` is Channel
+    /// Pressure and a Control Change number is itself.
+    ///
+    /// Spec: rp-050/2.3.2#1
+    #[test]
+    fn an_assignment_is_two_nibbles() {
+        let body = [0x10, 0x10, 0x00, 0x0D, 0x00];
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0C, 0x01];
+        bytes.extend(body);
+        bytes.extend([sum(&body), 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedControl(
+                MvcAssignment::Aftertouch,
+            ))),
+        );
+        let body = [0x10, 0x20, 0x00, 0x04, 0x07];
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0C, 0x01];
+        bytes.extend(body);
+        bytes.extend([sum(&body), 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::VisualControl(VisualControl::new(MvcSetting::EffectControl(
+                EffectControlNumber::new(1).unwrap(),
+                MvcAssignment::ControlChange(MvcController::new(0x47).unwrap()),
+            ))),
+        );
+    }
+
+    /// A wrong checksum is read as the message with its error, not as a message.
+    ///
+    /// Spec: rp-050/2.3.2#2
+    #[test]
+    fn a_wrong_checksum_is_not_a_message() {
+        let read = parse(&[
+            0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x00, 0x01, 0x00, 0xF7,
+        ]);
+        assert!(
+            matches!(read, UniversalRead::BadChecksum { .. }),
+            "{read:?}"
+        );
+    }
+}
+
+mod file_reference {
+    use super::*;
+
+    fn open_file(format: ReferenceFormat, url: &str) -> OpenFile {
+        OpenFile {
+            file_type: ReferenceType {
+                format,
+                lowercase: false,
+            },
+            url: ReferenceUrl::new(url).unwrap(),
+        }
+    }
+
+    /// CA-018 OPEN FILE: `<ctx>` and `<len>` least significant byte first, `<len>` the type and the
+    /// NUL-terminated URL.
+    ///
+    /// Spec: ca-018/open#1
+    #[test]
+    fn open_file_is_context_length_type_and_url() {
+        // `<len>` is 10: the type (4), the URL `a.dls` (5) and its NUL.
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0B, 0x01, 0x05, 0x00, 0x0A, 0x00];
+        bytes.extend(*b"DLS a.dls");
+        bytes.extend([0x00, 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::FileReference(FileReference::Open {
+                context: u14(5),
+                file: open_file(ReferenceFormat::Dls, "a.dls"),
+            }),
+        );
+    }
+
+    /// CA-018 CLOSE FILE: `<ctx> 00 00`.
+    ///
+    /// Spec: ca-018/close#1
+    #[test]
+    fn close_file_is_a_context_and_a_zero_length() {
+        both_ways(
+            &[0xF0, 0x7E, 0x7F, 0x0B, 0x04, 0x01, 0x01, 0x00, 0x00, 0xF7],
+            all_call(),
+            Universal::FileReference(FileReference::Close { context: u14(0x81) }),
+        );
+    }
+
+    /// The selection of a DLS file: a count and 8-byte maps (CA-018 Select Contents).
+    ///
+    /// Spec: ca-018/open#2
+    #[test]
+    fn open_and_select_carries_instrument_maps() {
+        let map = InstrumentMap {
+            destination_bank: u14(0x0081),
+            destination_program: u7(0x02),
+            source_bank: u14(0),
+            source_program: u7(0x03),
+            flags: MapFlags {
+                source_drum: true,
+                destination_drum: false,
+            },
+            volume: u7(0x7F),
+        };
+        let selection = InstrumentSelection::from_file().with_map(map).unwrap();
+        // `<len>` is 19: the type (4), `b.sf2` and its NUL (6), the count (1) and the map (8).
+        let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0B, 0x03, 0x00, 0x00, 0x13, 0x00];
+        bytes.extend(*b"SF2 b.sf2");
+        bytes.extend([0x00, 0x01]);
+        bytes.extend([0x01, 0x01, 0x02, 0x00, 0x00, 0x03, 0x01, 0x7F, 0xF7]);
+        both_ways(
+            &bytes,
+            all_call(),
+            Universal::FileReference(FileReference::OpenAndSelect {
+                context: u14(0),
+                file: open_file(ReferenceFormat::Sf2, "b.sf2"),
+                selection: Selection::Instruments(selection),
+            }),
+        );
+    }
+
+    /// CA-028: a selection of count `0` followed by `00 01 03 00 <bank> <flags>` maps the whole file at
+    /// a bank offset.
+    ///
+    /// Spec: ca-028/1#1
+    #[test]
+    fn a_zero_count_selection_with_the_bank_offset_extension() {
+        let selection = InstrumentSelection::offset_by(BankOffset {
+            bank: u14(0x0002),
+            drum: true,
+        });
+        let message = FileReference::OpenAndSelect {
+            context: u14(1),
+            file: open_file(ReferenceFormat::Dls, "x"),
+            selection: Selection::Instruments(selection),
+        };
+        let bytes = written(all_call(), Universal::FileReference(message));
+        let tail = &bytes[bytes.len() - 9..];
+        assert_eq!(tail, [0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x02, 0x01, 0xF7]);
+        assert_eq!(
+            parse(&bytes),
+            UniversalRead::Universal(Addressed {
+                destination: all_call(),
+                message: Universal::FileReference(message)
+            })
+        );
+    }
+
+    /// A message whose `<len>` is not what follows is malformed.
+    ///
+    /// Spec: ca-018/1#2
+    #[test]
+    fn a_length_that_is_not_the_remaining_bytes_is_malformed() {
+        assert!(matches!(
+            parse(&[0xF0, 0x7E, 0x7F, 0x0B, 0x04, 0x01, 0x00, 0x01, 0x00, 0xF7]),
+            UniversalRead::Malformed { .. }
+        ));
+    }
+
+    /// CA-018's WAV select: bank, program, base, low, high and the fine tuning, LSB first.
+    ///
+    /// Spec: ca-018/wav#1
+    #[test]
+    fn a_wav_selection_is_read_for_the_wav_format() {
+        let selection = WavSelection {
+            destination_bank: u14(0),
+            destination_program: u7(1),
+            base_note: note(60),
+            low_key: note(0),
+            high_key: note(127),
+            fine_tuning: u14(0x2000),
+            volume: u7(0x7F),
+        };
+        let message = FileReference::OpenAndSelect {
+            context: u14(2),
+            file: open_file(ReferenceFormat::Wav, "w"),
+            selection: Selection::Wav(selection),
+        };
+        let bytes = written(all_call(), Universal::FileReference(message));
+        assert_eq!(
+            bytes[bytes.len() - 10..],
+            [0x00, 0x00, 0x01, 0x3C, 0x00, 0x7F, 0x00, 0x40, 0x7F, 0xF7]
+        );
+        assert_eq!(
+            parse(&bytes),
+            UniversalRead::Universal(Addressed {
+                destination: all_call(),
+                message: Universal::FileReference(message)
+            })
+        );
+    }
+}
+
+/// A list the specification leaves unbounded is bounded by what the longest payload holds: the
+/// message with every slot filled is written and read back, and a pair past it is refused.
+mod longest_payload {
+    use super::*;
+    use tutti_universal_sysex::controller_destination::MAX_DESTINATIONS;
+    use tutti_universal_sysex::file_reference::{MAX_INSTRUMENT_MAPS, MAX_URL_BYTES};
+    use tutti_universal_sysex::global_parameter::{GlobalParameterError, MAX_SLOT_PATH};
+    use tutti_universal_sysex::key_based::MAX_KEY_CONTROLS;
+    use tutti_universal_sysex::mobile_phone::{MAX_FOLLOW_RANGES, MAX_PHONE_DATA, PhoneBytes};
+    use tutti_universal_sysex::{UNIVERSAL_MAX_PAYLOAD, UniversalRead};
+
+    #[track_caller]
+    fn round_trips(message: Universal) {
+        let bytes = written(all_call(), message);
+        assert!(bytes.len() <= UNIVERSAL_MAX_PAYLOAD + 2);
+        assert_eq!(
+            parse(&bytes),
+            UniversalRead::Universal(Addressed {
+                destination: all_call(),
+                message
+            })
+        );
+    }
+
+    /// Spec: ca-023/1#4
+    #[test]
+    fn key_based_pairs_fill_the_payload() {
+        let control = KeyControl {
+            controller: KeyController::VOLUME,
+            value: u7(0x40),
+        };
+        let mut message = KeyBasedControl::new(channel(0), note(0));
+        for _ in 0..MAX_KEY_CONTROLS {
+            message = message.with_control(control).unwrap();
+        }
+        round_trips(Universal::KeyBasedControl(message));
+        assert!(message.with_control(control).is_none());
+    }
+
+    /// Spec: ca-022/3#3
+    #[test]
+    fn controller_destination_pairs_fill_the_payload() {
+        let destination = Destination {
+            parameter: Field::Value(ControlledParameter::Pitch),
+            range: u7(0x40),
+        };
+        let mut message = ControllerDestination::new(
+            ControlSource::ControlChange(DestinationController::new(0x10).unwrap()),
+            channel(0),
+        );
+        for _ in 0..MAX_DESTINATIONS {
+            message = message.with_destination(destination).unwrap();
+        }
+        round_trips(Universal::ControllerDestination(message));
+        assert!(message.with_destination(destination).is_none());
+    }
+
+    /// `sw` is a seven-bit count, so a path has up to 127 entries; the pairs after it fill what
+    /// the payload has left.
+    ///
+    /// Spec: ca-024/1#3
+    #[test]
+    fn a_global_parameter_path_and_pairs_fill_the_payload() {
+        let mut path = SlotPath::top();
+        for _ in 0..MAX_SLOT_PATH {
+            path = path.then(SlotNumber(u14(1))).unwrap();
+        }
+        assert!(path.then(SlotNumber(u14(1))).is_none());
+        let pair = GlobalParameter {
+            id: U28::new(1).unwrap(),
+            value: U28::new(2).unwrap(),
+        };
+        let mut message = GlobalParameterControl::new(
+            path,
+            ParameterWidth::new(1).unwrap(),
+            ValueWidth::new(1).unwrap(),
+        );
+        // 7F, the device ID, 5 header bytes and 2 per path entry leave 256 bytes of 2-byte pairs.
+        for _ in 0..(UNIVERSAL_MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
+            message = message.with_parameter(pair).unwrap();
+        }
+        round_trips(Universal::GlobalParameter(message));
+        assert_eq!(
+            message.with_parameter(pair),
+            Err(GlobalParameterError::Full)
+        );
+    }
+
+    /// Spec: rp-046/3.4#2
+    #[test]
+    fn mobile_phone_lists_fill_the_payload() {
+        let range = FollowRange {
+            channel: channel(1),
+            low_note: note(0),
+            high_note: note(127),
+        };
+        let ranges = FollowRanges::new(&[range; MAX_FOLLOW_RANGES]).unwrap();
+        assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
+        round_trips(Universal::MobilePhone(MobilePhoneControl {
+            class: PhoneClass::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                class: u7(3),
+            },
+            index: ALL_INSTANCES,
+            command: PhoneCommand::FollowChannels(ranges),
+        }));
+        let data = PhoneBytes::new(&[u7(5); MAX_PHONE_DATA]).unwrap();
+        assert!(PhoneBytes::new(&[u7(5); MAX_PHONE_DATA + 1]).is_none());
+        round_trips(Universal::MobilePhone(MobilePhoneControl {
+            class: PhoneClass::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                class: u7(3),
+            },
+            index: ALL_INSTANCES,
+            command: PhoneCommand::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                data,
+            },
+        }));
+    }
+
+    /// An Open File and Select Contents message with the longest URL and every map.
+    ///
+    /// Spec: ca-018/open#2
+    #[test]
+    fn a_selection_with_the_longest_url_fills_the_payload() {
+        let map = InstrumentMap {
+            destination_bank: u14(1),
+            destination_program: u7(2),
+            source_bank: u14(3),
+            source_program: u7(4),
+            flags: MapFlags::default(),
+            volume: u7(0x7F),
+        };
+        let mut selection = InstrumentSelection::from_file();
+        for _ in 0..MAX_INSTRUMENT_MAPS {
+            selection = selection.with_map(map).unwrap();
+        }
+        assert!(selection.with_map(map).is_none());
+        round_trips(Universal::FileReference(FileReference::OpenAndSelect {
+            context: u14(1),
+            file: OpenFile {
+                file_type: ReferenceType {
+                    format: ReferenceFormat::Dls,
+                    lowercase: false,
+                },
+                url: ReferenceUrl::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
+            },
+            selection: Selection::Instruments(selection),
+        }));
+    }
+}

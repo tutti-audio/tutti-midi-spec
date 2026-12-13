@@ -2,9 +2,9 @@
 //! 24-bit tempo, the SMPTE Offset, the type byte of an untyped meta event, and a
 //! meta event the reader could not type.
 
-use tutti_midi_sysex::{MtcLabels, MtcRate, MtcTimeCode};
 use tutti_music::SmpteTimecode;
 use tutti_ump::U7;
+use tutti_universal_sysex::{MtcLabels, MtcRate, MtcTimeCode};
 
 use crate::TextKind;
 use crate::smf::MetaType;

@@ -1061,6 +1061,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-midi-ci-pe"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tutti-midi-ci",
+ "tutti-midi-ci-pe",
+ "tutti-midi-derive",
+ "tutti-midi-testing",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
+ "web-time",
+]
+
+[[package]]
+name = "tutti-midi-ci-profiles"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tutti-midi-ci",
+ "tutti-midi-ci-profiles",
+ "tutti-midi-derive",
+ "tutti-midi-set",
+ "tutti-midi-testing",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
+ "tutti-universal-sysex",
+ "web-time",
+]
+
+[[package]]
 name = "tutti-midi-derive"
 version = "0.1.0"
 dependencies = [
@@ -1079,80 +1115,15 @@ dependencies = [
  "thiserror",
  "tutti-midi-ci",
  "tutti-midi-derive",
- "tutti-midi-sysex",
  "tutti-midi-testing",
  "tutti-music",
  "tutti-tempo",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
+ "tutti-universal-sysex",
  "unicode-normalization",
  "winnow",
-]
-
-[[package]]
-name = "tutti-midi-mpe"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tutti-midi-mpe",
- "tutti-test-support",
- "tutti-ump",
- "tutti-units",
-]
-
-[[package]]
-name = "tutti-midi-network"
-version = "0.1.0"
-dependencies = [
- "bitflags",
- "proptest",
- "sha2",
- "thiserror",
- "tutti-midi-derive",
- "tutti-midi-testing",
- "tutti-test-support",
- "tutti-ump",
- "tutti-units",
- "web-time",
-]
-
-[[package]]
-name = "tutti-midi-pe-resources"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tutti-midi-ci",
- "tutti-midi-derive",
- "tutti-midi-pe-resources",
- "tutti-midi-testing",
- "tutti-test-support",
- "tutti-ump",
- "tutti-units",
- "web-time",
-]
-
-[[package]]
-name = "tutti-midi-profiles"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tutti-midi-ci",
- "tutti-midi-derive",
- "tutti-midi-profiles",
- "tutti-midi-set",
- "tutti-midi-sysex",
- "tutti-midi-testing",
- "tutti-test-support",
- "tutti-ump",
- "tutti-units",
- "web-time",
 ]
 
 [[package]]
@@ -1166,30 +1137,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "tutti-midi-sysex"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "bytemuck",
- "proptest",
- "serde",
- "serde_json",
- "thiserror",
- "tutti-midi-derive",
- "tutti-midi-set",
- "tutti-midi-sysex",
- "tutti-music",
- "tutti-test-support",
- "tutti-ump",
- "tutti-units",
- "winnow",
-]
-
-[[package]]
 name = "tutti-midi-testing"
 version = "0.1.0"
 dependencies = [
  "tutti-ump",
+]
+
+[[package]]
+name = "tutti-mpe"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tutti-mpe",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
 ]
 
 [[package]]
@@ -1201,6 +1165,22 @@ dependencies = [
  "serde",
  "thiserror",
  "tutti-units",
+]
+
+[[package]]
+name = "tutti-network-midi"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "proptest",
+ "sha2",
+ "thiserror",
+ "tutti-midi-derive",
+ "tutti-midi-testing",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
+ "web-time",
 ]
 
 [[package]]
@@ -1279,6 +1259,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "tutti-universal-sysex"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+ "bytemuck",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tutti-midi-derive",
+ "tutti-midi-set",
+ "tutti-music",
+ "tutti-test-support",
+ "tutti-ump",
+ "tutti-units",
+ "tutti-universal-sysex",
+ "winnow",
 ]
 
 [[package]]

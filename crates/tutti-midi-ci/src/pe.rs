@@ -31,7 +31,7 @@
 //! [`PeCall`], each ending in a [`PeOutcome`]. The messages it sends and reads are
 //! [`CiMessage::PropertyExchange`](crate::CiMessage::PropertyExchange).
 //!
-//! The standard Resources ride on that, typed in `tutti-midi-pe-resources`; [`PartialUpdate`] is a
+//! The standard Resources ride on that, typed in `tutti-midi-ci-pe`; [`PartialUpdate`] is a
 //! Partial Set or `partial` update, applied to the data.
 //!
 //! ```
