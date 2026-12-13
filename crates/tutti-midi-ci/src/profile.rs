@@ -26,9 +26,9 @@
 use tutti_ump::sysex7;
 use tutti_units::Unit;
 
+use tutti_midi1::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::U28;
 use tutti_ump::function_block::CiVersion;
 
 use super::{

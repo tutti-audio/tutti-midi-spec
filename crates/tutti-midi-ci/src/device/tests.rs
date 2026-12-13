@@ -20,8 +20,8 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
 
 use tutti_midi1::U14;
+use tutti_midi1::U28;
 use tutti_midi1::identity::SoftwareRevision;
-use tutti_ump::U28;
 use tutti_units::Losses;
 
 fn identity() -> DeviceIdentity {

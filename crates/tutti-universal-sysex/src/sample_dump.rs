@@ -33,8 +33,8 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
+use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7, U14};
-use tutti_ump::U28;
 use tutti_ump::reserved::Field;
 use tutti_units::Unit;
 

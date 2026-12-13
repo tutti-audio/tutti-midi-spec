@@ -18,8 +18,8 @@
 //! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
 //! turns it into [`Universal::GlobalParameter`](crate::Universal::GlobalParameter).
 
+use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7, U14};
-use tutti_ump::U28;
 use tutti_units::Unit;
 
 use crate::cursor::run;

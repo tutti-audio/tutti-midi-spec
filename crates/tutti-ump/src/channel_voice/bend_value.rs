@@ -2,7 +2,7 @@
 
 use tutti_units::Bipolar;
 
-use crate::field::scale;
+use crate::scale;
 use tutti_midi1::U14;
 
 /// The 32-bit value of a MIDI 2.0 Pitch Bend or Per-Note Pitch Bend (M2-104

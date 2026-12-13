@@ -1,8 +1,8 @@
 use proptest::prelude::*;
 use tutti_midi_testing::payload;
+use tutti_midi1::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::U28;
 
 use super::super::testing::{
     DST, SRC, channel, decoded, header_on, preamble, standard_profile, to_dst, unread,

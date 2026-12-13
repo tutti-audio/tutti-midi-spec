@@ -21,8 +21,8 @@ use winnow::Parser;
 use winnow::combinator::{alt, fail, peek};
 use winnow::token::any;
 
+use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7};
-use tutti_ump::U28;
 
 use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,

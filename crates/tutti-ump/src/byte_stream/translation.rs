@@ -2,8 +2,8 @@
 //! messages (M2-104 Appendix D, M2-115 section 3): `From` and `TryFrom` on the
 //! voice types, and the methods that apply them to a [`Message`] or a packet.
 
-use crate::field::scale;
 use crate::midi2;
+use crate::scale;
 
 use crate::midi2::Attribute;
 use crate::{Address, Message};

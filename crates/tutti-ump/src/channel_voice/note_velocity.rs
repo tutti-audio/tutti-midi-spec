@@ -2,7 +2,7 @@
 
 use tutti_units::Velocity;
 
-use crate::field::scale;
+use crate::scale;
 use tutti_midi1::{U7, U14};
 
 /// The 16-bit velocity of a MIDI 2.0 Note On or Note Off (M2-104 section 7.4.2).

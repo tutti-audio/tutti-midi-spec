@@ -41,7 +41,7 @@ mod read;
 mod write;
 
 use tutti_midi1::U7;
-use tutti_ump::U28;
+use tutti_midi1::U28;
 
 use crate::SysexDeviceId;
 use crate::inline_list::InlineList;

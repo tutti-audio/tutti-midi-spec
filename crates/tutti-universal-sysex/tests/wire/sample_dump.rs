@@ -13,8 +13,8 @@ use tutti_universal_sysex::{
     Addressed, BadChecksum, Checksum, Recipient, SysexDeviceId, Universal, UniversalRead, read,
 };
 
+use tutti_midi1::U28;
 use tutti_midi1::{U7, U14};
-use tutti_ump::U28;
 
 fn parse(bytes: &[u8]) -> UniversalRead {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))

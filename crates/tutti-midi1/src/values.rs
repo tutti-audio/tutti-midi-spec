@@ -1,5 +1,5 @@
 //! The wire-width integers MIDI 1.0 carries: a 4-bit nibble, a 7-bit data byte, the 14-bit value of two data
-//! bytes and the 21-bit value of three, each a value of a stated range, so a field cannot hold
+//! bytes, the 21-bit value of three and the 28-bit value of four, each a value of a stated range, so a field cannot hold
 //! one the wire cannot carry.
 //!
 //! The public constructor refuses a value out of range, and no constructor stores one.
@@ -44,6 +44,43 @@ pub struct U7(u8);
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
 pub struct U14(u16);
+
+/// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 28))]
+pub struct U28(u32);
+
+impl U28 {
+    /// The four 7-bit wire bytes, least significant first.
+    #[inline]
+    #[must_use]
+    pub const fn to_le7(self) -> [u8; 4] {
+        Septets::masked_le7(self.0 as u64)
+    }
+
+    /// The value of a length, or `None` above 28 bits.
+    #[inline]
+    #[must_use]
+    pub const fn from_len(len: usize) -> Option<Self> {
+        if len <= Self::MAX.0 as usize {
+            Some(Self(len as u32))
+        } else {
+            None
+        }
+    }
+
+    /// The value of four 7-bit wire bytes, least significant first, or `None`
+    /// when a byte has its top bit set.
+    #[inline]
+    #[must_use]
+    pub const fn from_le7(bytes: [u8; 4]) -> Option<Self> {
+        match Septets::from_le7_array(bytes) {
+            Some(septets) => Self::new(septets.get() as u32),
+            None => None,
+        }
+    }
+}
 
 /// A 21-bit value (`0..=0x1F_FFFF`): three 7-bit data bytes, as a MIDI Tuning
 /// frequency, a Sample Dump period, length or loop point, or a channel mask
@@ -167,7 +204,7 @@ impl U7 {
 
 #[cfg(test)]
 mod tests {
-    use super::{U4, U7, U14, U21};
+    use super::{U4, U7, U14, U21, U28};
 
     #[test]
     fn a_u14_is_two_seven_bit_bytes_least_significant_first() {
@@ -230,5 +267,27 @@ mod tests {
         let [low, high] = U4::nibbles_of(0xA5);
         assert_eq!((low.get(), high.get()), (5, 0xA));
         assert_eq!(U4::byte_of(low, high), 0xA5);
+    }
+
+    #[test]
+    fn a_u28_is_four_seven_bit_bytes_least_significant_first() {
+        assert_eq!(U28::new(0x0FFF_FFFF).unwrap().to_le7(), [0x7F; 4]);
+        assert_eq!(U28::new(1 << 21).unwrap().to_le7(), [0, 0, 0, 1]);
+        assert_eq!(
+            U28::from_le7([1, 2, 3, 4]),
+            Some(U28::new(1 | 2 << 7 | 3 << 14 | 4 << 21).unwrap())
+        );
+        assert_eq!(U28::new(0x1000_0000), None);
+        for at in 0..4 {
+            let mut bytes = [0u8; 4];
+            bytes[at] = 0x80;
+            assert_eq!(U28::from_le7(bytes), None);
+        }
+    }
+
+    #[test]
+    fn a_length_is_refused_above_the_28_bit_width() {
+        assert_eq!(U28::from_len(0x0FFF_FFFF), Some(U28::MAX));
+        assert_eq!(U28::from_len(0x1000_0000), None);
     }
 }
