@@ -42,7 +42,9 @@ fn nak_carries_its_version_2_details_and_text() {
         SUB_ID2_DISCOVERY,
         NakStatus::Busy(TimeoutWait::new(9).unwrap()),
     )
-    .details([1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()))
+    .details(StatusDetails::from(
+        [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
+    ))
     .message(text("body one byte short"));
     let msg = CiMessage::Nak {
         header: header(),
@@ -72,7 +74,7 @@ fn an_empty_pre_1_2_nak_still_decodes() {
     let nak = StatusMessage::<NakStatus>::decode_body(&[]).expect("empty NAK decodes");
     assert_eq!(nak.original_sub_id2, U7::new(0).unwrap());
     assert_eq!(nak.status, NakStatus::Nak);
-    assert_eq!(nak.details, [U7::new(0).unwrap(); 5]);
+    assert_eq!(nak.details, StatusDetails::default());
     assert!(nak.message.is_empty());
 
     // ...and a v1-length NAK (the three original bytes) too.
@@ -160,7 +162,9 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
         U7::new(0x34).unwrap(),
         AckStatus::TimeoutWait(TimeoutWait::new(25).unwrap()),
     ) // 2.5 s
-    .details([7, 0, 3, 0, 0].map(|raw| U7::new(raw).unwrap()))
+    .details(StatusDetails::from(
+        [7, 0, 3, 0, 0].map(|raw| U7::new(raw).unwrap()),
+    ))
     .message(text("Accepted Beat"));
     let msg = CiMessage::Ack {
         header: header(),
@@ -288,7 +292,9 @@ fn an_ack_body_is_table_13_and_both_kinds_display_their_status() {
         U7::new(0x34).unwrap(),
         AckStatus::TimeoutWait(TimeoutWait::new(25).unwrap()),
     )
-    .details([1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()))
+    .details(StatusDetails::from(
+        [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
+    ))
     .message(text("hi"));
     let mut body = Vec::new();
     ack.encode_body(&mut body);
@@ -300,4 +306,33 @@ fn an_ack_body_is_table_13_and_both_kinds_display_their_status() {
     assert_eq!(ack.to_string(), "Ack with status 0x10");
     let nak = StatusMessage::new(U7::new(1).unwrap(), NakStatus::Malformed);
     assert_eq!(nak.to_string(), "Nak with status 0x41");
+}
+
+// M2-101 §5.10.3, §5.11.3 and M2-103 §12: a Property Exchange message's Details are
+// its Request ID, the 14-bit Chunk number least significant byte first, and two
+// reserved bytes; any other five bytes are held as they came.
+#[test]
+fn the_details_of_a_property_exchange_transaction_hold_its_request_id_and_chunk() {
+    let request_id = PeRequestId::new(0x2A).unwrap();
+    let chunk = ChunkNo::new(0x102);
+    let details = StatusDetails::property_exchange(request_id, chunk);
+    assert_eq!(details.get().map(U7::get), [0x2A, 0x02, 0x02, 0, 0]);
+    assert_eq!(details.as_property_exchange(), Some((request_id, chunk)));
+    assert_eq!(
+        StatusDetails::property_exchange(request_id, None)
+            .get()
+            .map(U7::get),
+        [0x2A, 0, 0, 0, 0]
+    );
+    let other = StatusDetails::from([5, 6, 7, 8, 9].map(|raw| U7::new(raw).unwrap()));
+    assert_eq!(other.get().map(U7::get), [5, 6, 7, 8, 9]);
+}
+
+#[test]
+fn the_details_name_a_profile_or_are_zero() {
+    let profile = ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    assert!(StatusDetails::profile(profile).names_profile(profile));
+    assert!(StatusDetails::default().names_profile(profile));
+    let other = ProfileId::from_bytes([0x7E, 0x32, 0x00, 0x01, 0x01]).unwrap();
+    assert!(!StatusDetails::profile(other).names_profile(profile));
 }

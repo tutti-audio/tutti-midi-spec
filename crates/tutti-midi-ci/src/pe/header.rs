@@ -431,6 +431,7 @@ pub enum PeHeader {
 
 /// Header Data that is not a header.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum PeHeaderError {
     /// The Header Data is longer than its 14-bit length holds.
     #[error("the header is {len} bytes and a header holds at most {PE_MAX_HEADER_LEN}")]

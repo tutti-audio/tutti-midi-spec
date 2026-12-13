@@ -786,7 +786,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         assert_eq!(*destination, Muid::new(PEER).unwrap());
         assert_eq!(nak.original_sub_id2, U7::new(sub).unwrap());
         assert_eq!(nak.status, NakStatus::ProfileNotSupported);
-        assert_eq!(nak.details.map(U7::get), [0x7E, 1, 2, 3, 4]);
+        assert_eq!(nak.details.get().map(U7::get), [0x7E, 1, 2, 3, 4]);
     }
 }
 

@@ -338,7 +338,7 @@ fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
             }
             _ => unreachable!(),
         };
-        assert_eq!(nak.details.map(|b| b.get()), wanted.to_bytes());
+        assert_eq!(nak.details.get().map(|b| b.get()), wanted.to_bytes());
     }
 }
 
@@ -686,7 +686,7 @@ fn an_inquiry_target_that_is_not_the_number_of_channels_is_nakked() {
             panic!("a NAK, got {actions:?}");
         };
         assert_eq!(nak.status, NakStatus::Nak);
-        assert_eq!(nak.details.map(|b| b.get()), piano().to_bytes());
+        assert_eq!(nak.details.get().map(|b| b.get()), piano().to_bytes());
     }
 }
 

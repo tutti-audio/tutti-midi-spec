@@ -125,6 +125,17 @@ pub(super) fn json(out: &mut String, value: &PeJson) {
     }
 }
 
+impl PeJson {
+    /// The compact text of the value: no whitespace, every character beyond
+    /// printable ASCII escaped as UTF-16 (§6.1.1).
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = String::new();
+        json(&mut out, self);
+        out.into_bytes()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

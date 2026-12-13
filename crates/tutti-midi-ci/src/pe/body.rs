@@ -19,6 +19,7 @@ pub struct BodyLimit(usize);
 
 /// A body that cannot be encoded or decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum PeBodyError {
     /// ASCII Property Data holds 7-bit bytes only.
     #[error("byte {at} is not 7-bit ASCII")]

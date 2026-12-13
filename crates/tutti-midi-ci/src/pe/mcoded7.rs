@@ -27,6 +27,7 @@ const GROUP: usize = 7;
 
 /// Why a buffer could not be encoded or decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Mcoded7Error {
     /// The output slice is shorter than the result.
     #[error("the output holds {have} bytes and the result takes {need}")]

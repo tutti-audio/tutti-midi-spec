@@ -22,8 +22,8 @@ fn nak(signal: PeSignal, transaction: PeTransaction) -> StatusMessage<NakStatus>
     }
 }
 
-fn raw(details: &[U7; 5]) -> [u8; 5] {
-    details.map(U7::get)
+fn raw(details: &StatusDetails) -> [u8; 5] {
+    details.get().map(U7::get)
 }
 
 // M2-103 §12.2.1, Table 61: ACK 0x10, the status data the wait in tenths of a

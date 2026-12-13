@@ -1,9 +1,7 @@
 //! The Property Data of a JSON Resource as a value: [`PeJson`], and the reader
 //! and writer of its text (M2-103 §6.1).
 
-use super::json;
 use super::pairs::Pairs;
-use super::write;
 
 /// The deepest nesting of arrays and objects the reader accepts. Property Data
 /// arrives from a peer, so the depth the reader recurses to is bounded.
@@ -156,31 +154,7 @@ pub struct PeJsonError {
     pub offset: usize,
 }
 
-impl TryFrom<&[u8]> for PeJson {
-    type Error = PeJsonError;
-
-    /// Reads the JSON text `bytes`: any whitespace between tokens, strings
-    /// of 7-bit ASCII with `\u` escapes (§6.1.1), each name once in an object
-    /// and a nesting of at most [`PE_JSON_MAX_DEPTH`].
-    ///
-    /// # Errors
-    ///
-    /// [`PeJsonError`] with the offset where the text stopped being the grammar.
-    fn try_from(bytes: &[u8]) -> Result<Self, PeJsonError> {
-        json::document(bytes).map_err(|offset| PeJsonError { offset })
-    }
-}
-
 impl PeJson {
-    /// The compact text of the value: no whitespace, every character beyond
-    /// printable ASCII escaped as UTF-16 (§6.1.1).
-    #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = String::new();
-        write::json(&mut out, self);
-        out.into_bytes()
-    }
-
     /// Whether this is a number, a boolean or a string: what a header property
     /// and a change of a Partial Set may be (M2-103 §7.1.1, §10).
     #[must_use]

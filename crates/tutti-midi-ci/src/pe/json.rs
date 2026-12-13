@@ -30,7 +30,7 @@ use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
 use super::super::escape::{hex4, simple_escape};
-use super::tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeObject};
+use super::tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeJsonError, PeObject};
 
 type Res<T> = winnow::ModalResult<T, ContextError>;
 
@@ -200,4 +200,19 @@ pub(super) fn document(bytes: &[u8]) -> Result<PeJson, usize> {
     (|i: &mut &[u8]| node(i, 0, Grammar::Data))
         .parse(bytes)
         .map_err(|e| e.offset())
+}
+
+impl TryFrom<&[u8]> for PeJson {
+    type Error = PeJsonError;
+
+    /// Reads the JSON text `bytes`: any whitespace between tokens, strings
+    /// of 7-bit ASCII with `\u` escapes (§6.1.1), each name once in an object
+    /// and a nesting of at most [`PE_JSON_MAX_DEPTH`].
+    ///
+    /// # Errors
+    ///
+    /// [`PeJsonError`] with the offset where the text stopped being the grammar.
+    fn try_from(bytes: &[u8]) -> Result<Self, PeJsonError> {
+        document(bytes).map_err(|offset| PeJsonError { offset })
+    }
 }

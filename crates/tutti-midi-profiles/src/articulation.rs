@@ -33,8 +33,7 @@ pub use orchestral::{
 };
 
 use tutti_midi_ci::{
-    CiDeviceId, InquiryTarget, ProfileDataError, ProfileId, ProfileState, ProfileTable,
-    SevenBitData, StandardProfile,
+    CiDeviceId, InquiryTarget, ProfileId, ProfileState, ProfileTable, SevenBitData, StandardProfile,
 };
 
 /// The Profile Number Bank (M2-123 Table 4).
@@ -212,12 +211,8 @@ fn write_counts(classes: &[SubclassCounts], out: &mut Vec<u8>) {
 
 /// The data, whose bytes are 7-bit by construction.
 fn data(bytes: Vec<u8>) -> SevenBitData<U14> {
-    match SevenBitData::<U14>::try_from(bytes) {
-        Ok(data) => data,
-        Err(ProfileDataError::NotSevenBit | ProfileDataError::TooLong) => {
-            unreachable!("the bitmap bytes are 7-bit and the counts at most 16, 130 bytes long")
-        }
-    }
+    SevenBitData::<U14>::try_from(bytes)
+        .expect("the bitmap bytes are 7-bit and the counts at most 16, 130 bytes long")
 }
 
 impl TryFrom<&SevenBitData<U14>> for ArticulationDetails {

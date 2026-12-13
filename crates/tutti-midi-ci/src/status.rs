@@ -6,7 +6,7 @@ use std::vec::Vec;
 
 use tutti_ump::{U7, U14};
 
-use super::{MessageText, ProfileId, TimeoutWait};
+use super::{ChunkNo, MessageText, PeRequestId, ProfileId, TimeoutWait};
 
 /// Which device ends a transaction with a Terminate NAK (M2-103 §12.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,13 +55,70 @@ pub struct StatusMessage<S: StatusCode> {
     pub original_sub_id2: U7,
     /// The status code and its data: why.
     pub status: S,
-    /// The details for each Sub ID Classification: 5 bytes whose meaning
-    /// depends on the original sub-ID#2 (the Profile ID, or a Property
-    /// Exchange stream id and chunk number; reserved for Process
-    /// Inquiry). Zero when a transaction has no detail to add.
-    pub details: [U7; 5],
+    /// The details for each Sub ID Classification: zero when a transaction has no
+    /// detail to add.
+    pub details: StatusDetails,
     /// The human-readable reason (Message Length and Message Text).
     pub message: MessageText,
+}
+
+/// The five Details bytes of an ACK or a NAK (M2-101 §5.10.3, §5.11.3): their
+/// meaning depends on the original sub-ID#2. A Profile message has the Profile Id;
+/// a Property Exchange message has its Request ID and Chunk number (M2-103 §12);
+/// Process Inquiry's are reserved. Any five 7-bit bytes are held as they came, so
+/// every status read writes back as it was.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct StatusDetails([U7; 5]);
+
+impl StatusDetails {
+    /// The Details naming `profile`.
+    #[must_use]
+    pub fn profile(profile: ProfileId) -> Self {
+        Self(profile.to_bytes().map(U7::masked))
+    }
+
+    /// The Details of a Property Exchange transaction: its Request ID, the 14-bit
+    /// number of the Chunk the message is about (0 for none), and two reserved bytes.
+    #[must_use]
+    pub fn property_exchange(request_id: PeRequestId, chunk: Option<ChunkNo>) -> Self {
+        let chunk = chunk.map_or(U14::MIN, U14::from);
+        Self([
+            U7::from(request_id),
+            chunk.lsb(),
+            chunk.msb(),
+            U7::MIN,
+            U7::MIN,
+        ])
+    }
+
+    /// The five bytes as they go on the wire.
+    #[must_use]
+    pub const fn get(self) -> [U7; 5] {
+        self.0
+    }
+
+    /// The Request ID and Chunk number of a Property Exchange transaction, or `None`
+    /// when the first byte is no Request ID or the Chunk number is no 14-bit value.
+    #[must_use]
+    pub fn as_property_exchange(self) -> Option<(PeRequestId, Option<ChunkNo>)> {
+        let [request_id, lsb, msb, ..] = self.0;
+        let request_id = PeRequestId::new(request_id.get())?;
+        let chunk = U14::from_le7([lsb.get(), msb.get()])?;
+        Some((request_id, ChunkNo::new(chunk.get())))
+    }
+
+    /// Whether the Details name `profile` or are zeroes, which a peer with nothing to
+    /// name sends.
+    pub(crate) fn names_profile(self, profile: ProfileId) -> bool {
+        let bytes = self.0.map(U7::get);
+        bytes == profile.to_bytes() || bytes == [0; 5]
+    }
+}
+
+impl From<[U7; 5]> for StatusDetails {
+    fn from(bytes: [U7; 5]) -> Self {
+        Self(bytes)
+    }
 }
 
 impl<S: StatusCode> ::std::fmt::Display for StatusMessage<S> {
@@ -89,7 +146,7 @@ impl<S: StatusCode> StatusMessage<S> {
 
     /// With the 5-byte detail block.
     #[must_use]
-    pub fn details(mut self, details: [U7; 5]) -> Self {
+    pub fn details(mut self, details: StatusDetails) -> Self {
         self.details = details;
         self
     }
@@ -101,11 +158,9 @@ impl<S: StatusCode> StatusMessage<S> {
         self
     }
 
-    /// Whether the five details name `profile` (§5.10.3, §5.11.3) or are zeroes,
-    /// which a peer with nothing to name sends.
+    /// Whether the details name `profile` (§5.10.3, §5.11.3) or are zeroes.
     pub(crate) fn names_profile(&self, profile: ProfileId) -> bool {
-        let bytes = self.details.map(U7::get);
-        bytes == profile.to_bytes() || bytes == [0; 5]
+        self.details.names_profile(profile)
     }
 
     /// The body of Table 13 or Table 15.
@@ -115,7 +170,7 @@ impl<S: StatusCode> StatusMessage<S> {
             self.status.code().get(),
             self.status.data().get(),
         ]);
-        out.extend(self.details.iter().map(|d| d.get()));
+        out.extend(self.details.get().map(U7::get));
         let mut text = Vec::new();
         self.message.encode(&mut text);
         // The length is a 14-bit field; the text of a message we hold
@@ -135,7 +190,7 @@ impl<S: StatusCode> StatusMessage<S> {
         Some(Self {
             original_sub_id2: status.sub_id2,
             status: S::from_wire(status.status_code, status.status_data),
-            details: status.details,
+            details: StatusDetails(status.details),
             message: status.message,
         })
     }

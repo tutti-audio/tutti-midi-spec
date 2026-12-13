@@ -11,6 +11,7 @@ use tutti_ump::{CiVersion, U7, U28};
 use tutti_units::Unit;
 
 use super::CI_VERSION;
+use super::read::NO_FUNCTION_BLOCK_WIRE;
 
 /// Sub-ID#2: Discovery message (M2-101 §5.5).
 pub const SUB_ID2_DISCOVERY: U7 = U7::new(0x70).unwrap();
@@ -44,11 +45,6 @@ bitflags! {
         const PROCESS_INQUIRY = 1 << 4;
     }
 }
-
-/// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: used when the
-/// device is not associated with a Function Block, for example on a MIDI 1.0
-/// byte stream). [`ReplyVersion2::function_block`] is `None` for it.
-pub(crate) const NO_FUNCTION_BLOCK_WIRE: u8 = 0x7F;
 
 /// The Receivable Maximum SysEx Message Size (M2-101 §5.5.3): 28 bits, and at
 /// least 128.

@@ -26,6 +26,7 @@ const RESERVED: &[&str] = &[
 
 /// A property that cannot be an extra property of a header.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum PeExtraError {
     /// The name is one the header types carry as a field.
     #[error("{0:?} is a property of the header types, not an extra property")]

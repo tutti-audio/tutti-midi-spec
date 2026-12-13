@@ -11,6 +11,7 @@ use super::write::escaped_len;
 
 /// Why a text is not a Property Exchange text type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum PeTextError {
     /// The text is empty where the type needs at least one character.
     #[error("the text is empty")]
@@ -49,6 +50,7 @@ pub struct UnlistedTextError {
 
 /// Why a text is not a [`PropertyName`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum PropertyNameError {
     /// The text breaks a limit every Property Exchange text has.
     #[error(transparent)]

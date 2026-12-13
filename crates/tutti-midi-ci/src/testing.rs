@@ -4,7 +4,8 @@ use tutti_ump::{MidiChannel, U7};
 
 use super::{
     AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
-    ProfileAction, ProfileChannels, ProfileId, ProfileTarget, StatusMessage, TimeoutWait, Unread,
+    ProfileAction, ProfileChannels, ProfileId, ProfileTarget, StatusDetails, StatusMessage,
+    TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
@@ -95,7 +96,9 @@ pub(super) fn nak_with(
     Decoded::Message(CiMessage::Nak {
         header: header_from(PEER, address),
         destination: Muid::new(OURS).unwrap(),
-        nak: StatusMessage::new(original, status).details(details.map(|raw| U7::new(raw).unwrap())),
+        nak: StatusMessage::new(original, status).details(StatusDetails::from(
+            details.map(|raw| U7::new(raw).unwrap()),
+        )),
     })
 }
 
@@ -119,7 +122,9 @@ pub(super) fn wait_with(
             original,
             AckStatus::TimeoutWait(TimeoutWait::new(tenths).unwrap()),
         )
-        .details(details.map(|raw| U7::new(raw).unwrap())),
+        .details(StatusDetails::from(
+            details.map(|raw| U7::new(raw).unwrap()),
+        )),
     })
 }
 

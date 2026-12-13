@@ -571,7 +571,7 @@ fn a_malformed_profile_message_is_unread_and_nakked_0x41_on_its_address() {
 fn a_nak_for_an_unsupported_profile_carries_status_04_and_the_profile_id() {
     // §5.11.3: for Profile Configuration the 5 detail bytes are the Profile Id.
     let nak = StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
-        .details(piano().to_bytes().map(|raw| U7::new(raw).unwrap()));
+        .details(StatusDetails::profile(piano()));
     let message = CiMessage::Nak {
         header: header_on(channel(1)),
         destination: Muid::new(DST).unwrap(),

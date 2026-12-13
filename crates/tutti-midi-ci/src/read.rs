@@ -54,8 +54,6 @@ use super::{
     ReportScope, SevenBitData, class_of, is_universal_non_real_time,
 };
 
-use super::discovery::NO_FUNCTION_BLOCK_WIRE;
-
 /// The fixed fields of a message as the wire gives them, before any is checked:
 /// what an [`Unread`](super::Unread) keeps.
 pub(super) struct Preamble {
@@ -102,6 +100,11 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
     })
     .parse_next(input)
 }
+
+/// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: used when the
+/// device is not associated with a Function Block, for example on a MIDI 1.0
+/// byte stream). [`ReplyVersion2::function_block`] is `None` for it.
+pub(crate) const NO_FUNCTION_BLOCK_WIRE: u8 = 0x7F;
 
 /// The three-byte manufacturer id.
 fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {

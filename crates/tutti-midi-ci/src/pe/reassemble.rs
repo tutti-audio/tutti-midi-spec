@@ -103,6 +103,7 @@ pub enum PeStep {
 
 /// Why a chunk is refused.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum PeReassemblyError {
     /// A first chunk for a Request ID whose message is still being received
     /// (M2-103 §5.3: an ID is reused only after its transaction is complete).

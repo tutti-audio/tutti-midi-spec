@@ -664,7 +664,7 @@ fn a_nak_from_another_muid_resolves_nothing() {
         header: header_from(OTHER, CiDeviceId::Group),
         destination: Muid::new(OURS).unwrap(),
         nak: StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
-            .details(profile(1).to_bytes().map(|raw| U7::new(raw).unwrap())),
+            .details(StatusDetails::profile(profile(1))),
     });
     assert!(i.on_message(&foreign, now).is_empty());
 }
@@ -958,7 +958,7 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
                 U7::new(0x22).unwrap(),
                 AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
             )
-            .details(profile(1).to_bytes().map(|raw| U7::new(raw).unwrap())),
+            .details(StatusDetails::profile(profile(1))),
         }),
         Decoded::Message(CiMessage::Ack {
             header: header_from(PEER, CiDeviceId::Group),
@@ -967,7 +967,7 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
                 U7::new(0x22).unwrap(),
                 AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
             )
-            .details(profile(1).to_bytes().map(|raw| U7::new(raw).unwrap())),
+            .details(StatusDetails::profile(profile(1))),
         }),
     ] {
         assert!(i.on_message(&ack, now).is_empty());
@@ -1015,7 +1015,7 @@ fn a_success_ack_does_not_end_a_set() {
         header: header_from(PEER, CiDeviceId::Group),
         destination: Muid::new(OURS).unwrap(),
         ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
-            .details(profile(1).to_bytes().map(|raw| U7::new(raw).unwrap())),
+            .details(StatusDetails::profile(profile(1))),
     });
     assert!(i.on_message(&ack, now).is_empty());
     assert_eq!(i.deadline(), Some(now + PEER_REPLY_TIMEOUT));

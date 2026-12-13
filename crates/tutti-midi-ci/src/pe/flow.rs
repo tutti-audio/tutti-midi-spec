@@ -8,10 +8,10 @@
 
 use std::time::Duration;
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{U7, U14};
+use tutti_ump::U7;
 
 use super::chunk::{ChunkNo, PeRequestId};
-use crate::{AckStatus, NakStatus, PeTerminator, StatusMessage, TimeoutWait};
+use crate::{AckStatus, NakStatus, PeTerminator, StatusDetails, StatusMessage, TimeoutWait};
 
 /// The time that may pass between the chunks of a message, and before a reply to
 /// an inquiry: under 3 seconds (M2-103 §12.2).
@@ -175,16 +175,8 @@ impl PeSignal {
     #[must_use]
     pub fn answer(self, transaction: PeTransaction) -> PeAnswer {
         let sub_id2 = U7::masked(transaction.get());
-        let detail = |chunk: Option<ChunkNo>| {
-            let chunk = chunk.map_or(U14::MIN, U14::from);
-            [
-                U7::from(self.request_id()),
-                chunk.lsb(),
-                chunk.msb(),
-                U7::MIN,
-                U7::MIN,
-            ]
-        };
+        let detail =
+            |chunk: Option<ChunkNo>| StatusDetails::property_exchange(self.request_id(), chunk);
         let ack = |status: AckStatus, chunk| {
             PeAnswer::Ack(StatusMessage::new(sub_id2, status).details(detail(chunk)))
         };
@@ -207,7 +199,7 @@ impl PeSignal {
     #[must_use]
     pub fn from_ack(ack: &StatusMessage<AckStatus>) -> Option<(PeTransaction, Self)> {
         let transaction = PeTransaction::new(ack.original_sub_id2.get())?;
-        let (request_id, chunk) = pe_request(&ack.details)?;
+        let (request_id, chunk) = ack.details.as_property_exchange()?;
         let signal = match ack.status {
             AckStatus::TimeoutWait(wait) => Self::TimeoutWait {
                 request_id,
@@ -228,7 +220,7 @@ impl PeSignal {
     #[must_use]
     pub fn from_nak(nak: &StatusMessage<NakStatus>) -> Option<(PeTransaction, Self)> {
         let transaction = PeTransaction::new(nak.original_sub_id2.get())?;
-        let (request_id, chunk) = pe_request(&nak.details)?;
+        let (request_id, chunk) = nak.details.as_property_exchange()?;
         let signal = match nak.status {
             NakStatus::ResendLastChunk => Self::Resend {
                 request_id,
@@ -247,11 +239,5 @@ impl PeSignal {
 /// The Request ID and chunk number the five details of an ACK or a NAK carry for
 /// Property Exchange (M2-101 §5.10.3), or `None` when they are not a Request ID and a
 /// chunk number.
-fn pe_request(details: &[U7; 5]) -> Option<(PeRequestId, Option<ChunkNo>)> {
-    let request_id = PeRequestId::new(details[0].get())?;
-    let chunk = U14::from_le7([details[1].get(), details[2].get()])?;
-    Some((request_id, ChunkNo::new(chunk.get())))
-}
-
 #[cfg(test)]
 mod tests;

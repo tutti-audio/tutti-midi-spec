@@ -108,7 +108,7 @@ pub use profile::{
 pub use profile_responder::{OfferError, ProfileOffer, ProfileOfferEntry};
 pub use profile_rule::{AdmitAll, ProfileRule};
 pub use seven_bit::{LengthField, ProfileDataError, SevenBitData};
-pub use status::{AckStatus, NakStatus, PeTerminator, StatusCode, StatusMessage};
+pub use status::{AckStatus, NakStatus, PeTerminator, StatusCode, StatusDetails, StatusMessage};
 pub use text::MessageText;
 pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait};
 pub(crate) use wait::{deadline_passed, sooner};
@@ -1326,7 +1326,7 @@ pub(crate) fn nak_message(
         header: from,
         destination,
         nak: match profile {
-            Some(profile) => nak.details(profile.to_bytes().map(U7::masked)),
+            Some(profile) => nak.details(StatusDetails::profile(profile)),
             None => nak,
         },
     }

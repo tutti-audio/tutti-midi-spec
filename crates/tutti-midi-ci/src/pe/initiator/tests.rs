@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use web_time::Instant;
 
-use crate::PeTerminator;
 use crate::StatusCode;
+use crate::{PeTerminator, StatusDetails};
 use tutti_ump::U7;
 
 use super::super::*;
@@ -132,8 +132,8 @@ fn acks(actions: &[PeAction]) -> Vec<&StatusMessage<AckStatus>> {
         .collect()
 }
 
-fn raw(details: &[U7; 5]) -> [u8; 5] {
-    details.map(U7::get)
+fn raw(details: &StatusDetails) -> [u8; 5] {
+    details.get().map(U7::get)
 }
 
 fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
