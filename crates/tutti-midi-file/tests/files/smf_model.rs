@@ -134,7 +134,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         let bytes = smf(format, &tracks);
         let file = read(&bytes);
         assert_eq!(
-            MidiFileKind::detect(&bytes[..]).unwrap(),
+            MidiFileKind::from_bytes(&bytes),
             Some(MidiFileKind::StandardMidiFile)
         );
         let division = match file.timebase() {
@@ -1043,29 +1043,6 @@ fn the_widest_delta_round_trips() {
     let file =
         crate::common::format0(SMF_DIVISION, track(vec![(0x0FFF_FFFF, on(0, 60, 1))])).unwrap();
     assert_eq!(read(&encoded(&file)), file);
-}
-
-/// A file written to an opened file reads back from it, and a source that
-/// fails is an I/O error.
-#[test]
-fn a_file_reads_and_writes_an_opened_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("x.mid");
-    let file = crate::common::format0(SMF_DIVISION, track(vec![(0, on(0, 60, 1))])).unwrap();
-    file.write(std::fs::File::create(&path).unwrap()).unwrap();
-    assert_eq!(
-        MidiFile::read(std::fs::File::open(&path).unwrap()).unwrap(),
-        MidiFile::Standard(file)
-    );
-    assert!(matches!(
-        std::fs::File::open(dir.path().join("absent.mid")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound
-    ));
-    // A directory opens but does not read.
-    assert!(matches!(
-        MidiFile::read(std::fs::File::open(dir.path()).unwrap()),
-        Err(ReadError::Io(_))
-    ));
 }
 
 /// Spec: smf/chunks#11

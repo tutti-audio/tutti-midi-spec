@@ -120,16 +120,17 @@
 //! is listed in [`Converted::moved`]. There is no conversion the other way, and a
 //! [`ClipFile`] has none to a clip: it is one already.
 //!
-//! [`MidiFile::read`] and [`MidiFileKind::detect`] take any `impl Read` (no
-//! seek is needed) and [`StandardMidiFile::write`] and [`ClipFile::write`] any
-//! `impl Write`. The app opens the file and, to replace one atomically, writes a
-//! temporary file beside it and moves it into place. [`MidiFileKind::detect`] tells
-//! the two kinds apart by magic, not by extension. Nothing here touches an OS MIDI
-//! API.
+//! The crate holds no I/O. A file is read from `&[u8]` ([`MidiFile::from_bytes`],
+//! [`StandardMidiFile::from_bytes`], [`ClipFile::from_bytes`]) and written as a
+//! `Vec<u8>` ([`StandardMidiFile::to_bytes`], [`ClipFile::to_bytes`],
+//! [`MidiFile::to_bytes`]), as `u32::from_le_bytes` and `to_le_bytes` do. The app
+//! reads and writes the bytes: `std::fs`, or an atomic replace through a
+//! temporary file beside the target. [`MidiFileKind::from_bytes`] tells the two
+//! kinds apart by magic, not by extension. Nothing here touches an OS MIDI API.
 //!
 //! ## Quick start
 //!
-//! Build a file, write it, read it back; the tempo map answers in seconds:
+//! Build a file, take its bytes, read it back; the tempo map answers in seconds:
 //!
 //! ```rust
 //! use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
@@ -145,9 +146,7 @@
 //!     .meta(four_quarters, Meta::tempo(Bpm::new(60.0).unwrap()).unwrap());
 //! let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 //!
-//! let mut bytes = Vec::new();
-//! file.write(&mut bytes)?;
-//! let read = StandardMidiFile::from_bytes(&bytes)?;
+//! let read = StandardMidiFile::from_bytes(&file.to_bytes())?;
 //! assert_eq!(read, file);
 //! let Timebase::Shared(shared) = read.timebase() else { panic!("one timeline") };
 //! assert_eq!(shared.sequence().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
@@ -221,26 +220,20 @@
 //! let _ = clip.format();
 //! ```
 //!
-//! ### Reading from a file
+//! ### Reading a file
 //!
 //! ```rust,no_run
-//! use std::io::{Seek, SeekFrom};
-//! use tutti_midi_file::{MidiFile, MidiFileKind};
+//! use tutti_midi_file::MidiFile;
 //!
 //! // Which kind? By magic bytes, not by extension: a `.mid` extension on a
 //! // Clip File is a real thing that happens.
-//! let mut song = std::fs::File::open("song.mid")?;
-//! let kind = MidiFileKind::detect(&mut song)?;
-//! song.seek(SeekFrom::Start(0))?;
-//! if kind.is_some() {
-//!     match MidiFile::read(song)? {
-//!         MidiFile::Standard(file) => {
-//!             for track in file.tracks() {
-//!                 println!("{:?}: {} notes", track.name(), track.notes().len());
-//!             }
+//! match MidiFile::from_bytes(&std::fs::read("song.mid")?)? {
+//!     MidiFile::Standard(file) => {
+//!         for track in file.tracks() {
+//!             println!("{:?}: {} notes", track.name(), track.notes().len());
 //!         }
-//!         MidiFile::Clip(file) => println!("a clip of {} notes", file.sequence().notes().len()),
 //!     }
+//!     MidiFile::Clip(file) => println!("a clip of {} notes", file.sequence().notes().len()),
 //! }
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -263,7 +256,7 @@ pub use clip_file::ClipFileError;
 pub use config::{OutOfOrderError, TracksError};
 pub use error::{
     ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, ReadError, SmfReadError,
-    TooLargeError, WriteError,
+    TooLargeError,
 };
 pub use fault::SmfParseError;
 pub use file::{

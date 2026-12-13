@@ -131,7 +131,7 @@ fn sequence(events: Vec<(u64, Ump)>) -> ClipSequence {
 fn a_clip_reads_at_absolute_ticks() {
     let file = read_clip(clip(&valid())).unwrap();
     assert_eq!(
-        MidiFileKind::detect(&encoded_clip(&file)[..]).unwrap(),
+        MidiFileKind::from_bytes(&encoded_clip(&file)),
         Some(MidiFileKind::ClipFile)
     );
     assert_eq!(file.ticks_per_quarter(), DIVISION);

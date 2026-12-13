@@ -4,9 +4,8 @@ use super::{
     Layout, Lead, Opening, ReadRepair, Sequence, Shared, SmfFormat, SmpteOffset, Timebase, Timing,
     Timings, Track, check_run, check_smf, leads, specify_tempo_and_meter,
 };
-use crate::midi_file::write_bytes;
 use crate::smf::{Measured, SmfDivision, SmfParts, Source};
-use crate::{SmfReadError, TracksError, WriteError, smf};
+use crate::{SmfReadError, TracksError, smf};
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
@@ -41,9 +40,7 @@ use tutti_tempo::TempoMap;
 ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 ///
-/// let mut bytes = Vec::new();
-/// file.write(&mut bytes)?;
-/// let again = StandardMidiFile::from_bytes(&bytes)?;
+/// let again = StandardMidiFile::from_bytes(&file.to_bytes())?;
 /// assert_eq!(again, file);
 /// let Timebase::Shared(shared) = again.timebase() else { panic!("one timeline") };
 /// assert_eq!(shared.sequence().seconds_at(Tick::new(480)), Seconds::new(0.5));
@@ -182,10 +179,23 @@ impl StandardMidiFile {
         Ok(Self::build(smf::read(bytes)?)?)
     }
 
-    /// The file as bytes: every event written back at its tick. The
-    /// constructors have checked everything the writer needs, so this cannot
-    /// fail.
-    fn encode(&self) -> Vec<u8> {
+    /// The file as bytes: every event written back at its tick, in one
+    /// piece. Running status and the spelling of a Delta Clockstamp may differ
+    /// from the file it was read from; a read of the result is equal to this
+    /// file. The constructors have checked everything the writer needs, so
+    /// this cannot fail.
+    ///
+    /// I/O is the app's: it writes the bytes to a file, atomically if it
+    /// replaces one.
+    ///
+    /// ```
+    /// # use tutti_midi_file::{LeadTrack, Layout, SmfDivision, StandardMidiFile, Track};
+    /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(Track::new())))?;
+    /// assert_eq!(StandardMidiFile::from_bytes(&file.to_bytes())?, file);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
         smf::write(
             self.format,
             self.division,
@@ -193,32 +203,6 @@ impl StandardMidiFile {
             &leads(&self.tracks, &self.openings, self.copyright.as_deref()),
             &self.measured,
         )
-    }
-
-    /// Writes the file to `dst` (any [`Write`](std::io::Write), such as a
-    /// `&mut Vec<u8>` or an opened file): every event
-    /// written back at its tick. Running status and the spelling of a Delta
-    /// Clockstamp may differ from the file it was read from; a read of the
-    /// result is equal to this file.
-    ///
-    /// The writer receives the whole file in one `write_all`. Replacing a path
-    /// atomically is the app's: it writes to a temporary file and moves it into
-    /// place.
-    ///
-    /// ```
-    /// # use tutti_midi_file::{LeadTrack, Layout, SmfDivision, StandardMidiFile, Track};
-    /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(Track::new())))?;
-    /// let mut bytes = Vec::new();
-    /// file.write(&mut bytes)?;
-    /// assert_eq!(StandardMidiFile::from_bytes(&bytes)?, file);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`WriteError::Writer`] if the writer fails.
-    pub fn write(&self, dst: impl std::io::Write) -> Result<(), WriteError> {
-        write_bytes(&self.encode(), dst)
     }
 
     /// The SMF format word.

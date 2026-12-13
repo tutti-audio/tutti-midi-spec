@@ -210,14 +210,10 @@ pub(crate) fn read_clip(bytes: impl AsRef<[u8]>) -> Result<ClipFile, ClipReadErr
 
 /// `file` written to a `Vec`.
 pub(crate) fn encoded(file: &StandardMidiFile) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    file.write(&mut bytes).expect("a Vec takes the write");
-    bytes
+    file.to_bytes()
 }
 
 /// `file` written to a `Vec`.
 pub(crate) fn encoded_clip(file: &ClipFile) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    file.write(&mut bytes).expect("a Vec takes the write");
-    bytes
+    file.to_bytes()
 }

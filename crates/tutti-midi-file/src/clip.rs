@@ -22,11 +22,10 @@ use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};
-use crate::midi_file::write_bytes;
 use crate::ordered::Ordered;
 use crate::{
     ClipBuildError, ClipFileError, ClipPart, ClipReadError, ClipRefusalError, OutOfOrderError,
-    PairedNote, RefusedTimeSignature, Tick, TooLargeError, WriteError, clip_file,
+    PairedNote, RefusedTimeSignature, Tick, TooLargeError, clip_file,
 };
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
@@ -326,9 +325,7 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), sequence)?;
 ///
-/// let mut bytes = Vec::new();
-/// clip.write(&mut bytes)?;
-/// assert_eq!(ClipFile::from_bytes(&bytes)?, clip);
+/// assert_eq!(ClipFile::from_bytes(&clip.to_bytes())?, clip);
 /// assert_eq!(clip.end(), Tick::new(96));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -452,19 +449,14 @@ impl ClipFile {
         )?)
     }
 
-    /// Writes the file to `dst` (any [`Write`](std::io::Write), such as a
-    /// `&mut Vec<u8>` or an opened file): every packet
-    /// written back at its tick, the spelling of a Delta Clockstamp possibly
-    /// different from the file it was read from; a read of the result is
-    /// equal to this file. The whole file is one `write_all`, as
-    /// [`StandardMidiFile::write`](crate::StandardMidiFile::write) describes.
-    ///
-    /// # Errors
-    ///
-    /// [`WriteError`], as [`StandardMidiFile::write`](crate::StandardMidiFile::write).
-    pub fn write(&self, dst: impl std::io::Write) -> Result<(), WriteError> {
-        let bytes = clip_file::write(self.ticks_per_quarter, &self.header.run, &self.sequence.run);
-        write_bytes(&bytes, dst)
+    /// The file as bytes: every packet written back at its tick, the
+    /// spelling of a Delta Clockstamp possibly different from the file it was
+    /// read from; a read of the result is equal to this file. As
+    /// [`StandardMidiFile::to_bytes`](crate::StandardMidiFile::to_bytes), it
+    /// cannot fail.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        clip_file::write(self.ticks_per_quarter, &self.header.run, &self.sequence.run)
     }
 
     /// The division: ticks per quarter note (the DCTPQ).

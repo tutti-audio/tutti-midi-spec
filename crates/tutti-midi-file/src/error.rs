@@ -1,22 +1,18 @@
 //! What a read or a write of a file refused: [`ReadError`] and its kinds' errors,
-//! the errors of building a Clip File, and [`WriteError`].
+//! and the errors of building a Clip File.
 
 use thiserror::Error;
 
 use crate::{ClipFileError, SmfParseError, Tick, TracksError};
 
 /// Why a MIDI file of a kind the caller did not know could not be read
-/// ([`MidiFile::read`](crate::MidiFile::read)).
+/// ([`MidiFile::from_bytes`](crate::MidiFile::from_bytes)).
 ///
 /// A file that is cut off is an error and never a shorter file: what was read
 /// before the end is not returned.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum ReadError {
-    /// The source could not be opened or read.
-    #[error("could not read the file")]
-    Io(#[source] std::io::Error),
-
     /// The leading bytes match neither kind's magic, so no decoder ran.
     /// Distinct from a parse failure: "this is not a MIDI file" is a different
     /// thing to fix than "this MIDI file is malformed".
@@ -161,15 +157,6 @@ pub enum ClipRefusalError {
     /// Start and End of Clip are the Clip File's own structure.
     #[error("Start of Clip and End of Clip are the Clip File's own structure")]
     Structure,
-}
-
-/// Why a file could not be written ([`StandardMidiFile::write`](crate::StandardMidiFile::write) and [`ClipFile::write`](crate::ClipFile::write)).
-#[derive(Error, Debug)]
-#[non_exhaustive]
-pub enum WriteError {
-    /// The writer given to the write failed.
-    #[error("could not write to the writer")]
-    Writer(#[source] std::io::Error),
 }
 
 #[cfg(test)]

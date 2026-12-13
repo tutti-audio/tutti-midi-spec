@@ -1,8 +1,8 @@
 //! [`StandardMidiFile`]: a Standard MIDI File, lossless, with a tempo map.
 //!
 //! `.mid` is worn by a Standard MIDI File and a MIDI 2.0 Clip File alike, so
-//! which decoder runs is decided by the leading bytes ([`MidiFileKind::detect`](crate::MidiFileKind::detect)),
-//! never by the name ([`MidiFile::read`](crate::MidiFile::read)). A Standard
+//! which decoder runs is decided by the leading bytes ([`MidiFileKind::from_bytes`](crate::MidiFileKind::from_bytes)),
+//! never by the name ([`MidiFile::from_bytes`](crate::MidiFile::from_bytes)). A Standard
 //! MIDI File is [`Track`]s of `(Tick, SmfEvent)`, the file's division, and the
 //! [`TempoMap`](tutti_tempo::TempoMap) its tempo events declare. Ticks are integers, so a file read
 //! and written holds the same events with no rounding;

@@ -1114,7 +1114,6 @@ dependencies = [
 name = "tutti-midi-file"
 version = "0.1.0"
 dependencies = [
- "tempfile",
  "thiserror",
  "tutti-midi-ci",
  "tutti-midi-derive",
