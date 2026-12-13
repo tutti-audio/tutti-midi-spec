@@ -30,7 +30,6 @@ pub fn midi_mode(number: i64) -> Result<ChannelMode, ModeError> {
 
 /// The kind of a Cluster of Channels (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum ClusterKind {
     /// `other`: any Cluster.
     #[text("other")]
@@ -45,7 +44,6 @@ pub enum ClusterKind {
 
 /// The kind of a controller message (M2-117 Table 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum CtrlKind {
     /// `cc`: Control Change.
     #[text("cc")]
@@ -78,7 +76,6 @@ pub enum CtrlKind {
 
 /// The kind of value a controller sends or recognizes (M2-117 Table 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum CtrlValueKind {
     /// `absolute`: absolute values, the default.
     #[text("absolute")]
@@ -98,7 +95,6 @@ pub enum CtrlValueKind {
 /// map and so is a [`CtrlControl`](crate::CtrlControl) of its own (M2-117
 /// §2.1.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum TypeHint {
     /// `continuous`: a contiguous set of values.
     #[text("continuous")]

@@ -98,9 +98,30 @@ pub enum InvalidValueError {
     /// A text that is no property name.
     #[error(transparent)]
     PropertyName(#[from] PropertyNameError),
-    /// A text that none of the values of a closed set.
+    /// A text that is no `clusterType`.
     #[error(transparent)]
-    Unlisted(#[from] UnlistedTextError),
+    ClusterKind(#[from] ClusterKindError),
+    /// A text that is no `ctrlType`.
+    #[error(transparent)]
+    CtrlKind(#[from] CtrlKindError),
+    /// A text that is no `typeHint`.
+    #[error(transparent)]
+    TypeHint(#[from] TypeHintError),
+    /// A text that is no value kind of a controller.
+    #[error(transparent)]
+    CtrlValueKind(#[from] CtrlValueKindError),
+    /// A text that is no `confirmType`.
+    #[error(transparent)]
+    ConfirmType(#[from] ConfirmTypeError),
+    /// A text that is no `confirmIcon`.
+    #[error(transparent)]
+    ConfirmIcon(#[from] ConfirmIconError),
+    /// A text that is no `canSet`.
+    #[error(transparent)]
+    CanSet(#[from] CanSetError),
+    /// A text that is no encoding.
+    #[error(transparent)]
+    Mutual(#[from] MutualError),
     /// A number that is no Channel of a Function Block.
     #[error(transparent)]
     FunctionBlockChannel(#[from] OutOfRange<Channel>),

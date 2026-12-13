@@ -41,14 +41,6 @@ pub enum TextError {
     Bounded(#[from] BoundedTextError),
 }
 
-/// Text that is none of the values a closed set of property values names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("not one of {}", .allowed.join(", "))]
-pub struct UnlistedTextError {
-    /// The values the property has.
-    pub allowed: &'static [&'static str],
-}
-
 /// Why a text is not a [`PropertyName`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]

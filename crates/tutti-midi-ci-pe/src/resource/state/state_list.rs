@@ -6,13 +6,11 @@ use tutti_midi_derive::TextEnum;
 use crate::data;
 use crate::fields::{self, Extensions, Fields, integer, required_text, text};
 use crate::header;
-use crate::header::UnlistedTextError;
 use crate::kind::StandardResource;
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
 /// limited to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum CommonState {
     /// `fullState`: everything, including every other state.
     #[text("fullState")]

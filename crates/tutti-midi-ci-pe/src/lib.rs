@@ -81,14 +81,15 @@ pub use client::{
 };
 pub use data::OpaqueBody;
 pub use fields::{
-    ClusterKind, Conflict, CtrlKind, CtrlValueKind, ExpectedJson, ExtensionError,
-    InvalidValueError, ModeId, ParamPath, ParamPathError, Place, Priority, RoleName,
-    SignificantBits, StepCount, TypeHint, midi_mode,
+    ClusterKind, ClusterKindError, Conflict, CtrlKind, CtrlKindError, CtrlValueKind,
+    CtrlValueKindError, ExpectedJson, ExtensionError, InvalidValueError, ModeId, ParamPath,
+    ParamPathError, Place, Priority, RoleName, SignificantBits, StepCount, TypeHint, TypeHintError,
+    midi_mode,
 };
 
 pub use kind::{
-    CanSet, CustomResource, ResIdUse, ResourceDefaults, StandardResource, UnmodelledResource,
-    UntypedResource,
+    CanSet, CanSetError, CustomResource, ResIdUse, ResourceDefaults, StandardResource,
+    UnmodelledResource, UntypedResource,
 };
 pub use request::{
     ActionError, RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody,
@@ -99,7 +100,8 @@ pub use resource::controllers::{
 };
 
 pub use resource::links::{
-    ColumnSource, ConfirmIcon, ConfirmType, Confirmation, LinkRole, SelectorAction, SimpleAction,
+    ColumnSource, ConfirmIcon, ConfirmIconError, ConfirmType, ConfirmTypeError, Confirmation,
+    LinkRole, SelectorAction, SimpleAction,
 };
 pub use resource::list::EntryList;
 pub use resource::programs::ProgramCategory;

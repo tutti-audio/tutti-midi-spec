@@ -15,9 +15,12 @@ use tutti_ump::{Address, MidiGroup};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
+use crate::encoding::MutualError;
 use crate::header::{self, JsonError};
-use crate::header::{PropertyName, PropertyNameError, UnlistedTextError};
+use crate::header::{PropertyName, PropertyNameError};
+use crate::kind::CanSetError;
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
+use crate::resource::links::{ConfirmIconError, ConfirmTypeError};
 use crate::resource::resource_list::EntryError;
 
 mod enums;

@@ -1,9 +1,9 @@
 //! Tests of the resource resource_list.
 
 use crate::encoding::Mutual;
+use crate::encoding::MutualError;
 use crate::header;
 use crate::header::MediaType;
-use crate::header::UnlistedTextError;
 use crate::resource::links;
 use crate::testing::*;
 use crate::*;
@@ -78,7 +78,7 @@ fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
     );
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Unlisted(UnlistedTextError { allowed }))
+        fields::ValueError::NotValid(InvalidValueError::Mutual(MutualError { allowed }))
             if allowed.contains(&"Mcoded7")
     ));
 }

@@ -7,14 +7,12 @@ use tutti_units::Unit;
 
 use tutti_midi_derive::TextEnum;
 
-use crate::header::UnlistedTextError;
 use mcoded7::Mcoded7Error;
 
 pub mod mcoded7;
 
 /// The encoding of Property Data (M2-103 §6.1.6, Table 12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum Mutual {
     /// Uncompressed and unencoded; 7-bit data.
     #[text("ASCII")]

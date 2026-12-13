@@ -4,7 +4,6 @@
 use std::fmt;
 
 use crate::header::ResourceName;
-use crate::header::UnlistedTextError;
 use tutti_midi_derive::TextEnum;
 
 /// What a ResourceList entry declares for a Resource when it names nothing
@@ -25,7 +24,6 @@ pub struct ResourceDefaults {
 
 /// What Set Property Data may do to a Resource (M2-103 §14.2, Table 79).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum CanSet {
     /// `none`: the Resource is read only.
     #[text("none")]
@@ -65,7 +63,6 @@ impl CustomResource {
 /// `canGet`, `canSet`, `requireResId`, `canPaginate` or `schema`: they are the
 /// defaults of the Resource (M2-103 §14.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 #[non_exhaustive]
 pub enum StandardResource {
     /// `ResourceList`: the Resources a device has (M2-103 §14).

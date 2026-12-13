@@ -1,11 +1,9 @@
-use crate::header::UnlistedTextError;
 use tutti_midi_derive::TextEnum;
 
 /// A category M2-107 Appendix A suggests for the `category` property of a Program.
 /// A device is not limited to them: `category` holds any string, and a device may
 /// define its own (M2-107 §2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum ProgramCategory {
     /// `Piano`: acoustic pianos: grand, upright, etc.
     #[text("Piano")]

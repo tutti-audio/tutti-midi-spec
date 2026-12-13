@@ -3,7 +3,7 @@
 use crate::Conflict;
 use crate::ExpectedJson;
 use crate::fields::{self, Extensions, Fields, InvalidValueError, RoleName, boolean, text};
-use crate::header::{self, UnlistedTextError};
+use crate::header;
 use crate::header::{PropertyName, ResourceId, ResourceName};
 use crate::kind;
 use tutti_midi_derive::TextEnum;
@@ -26,7 +26,6 @@ pub enum LinkRole {
 
 /// The kind of confirmation box of an Action (`confirmType`, M2-103 Table 68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum ConfirmType {
     /// `okcancel`: OK and Cancel.
     #[text("okcancel")]
@@ -38,7 +37,6 @@ pub enum ConfirmType {
 
 /// The icon of a confirmation box (`confirmIcon`, M2-103 Table 68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
 pub enum ConfirmIcon {
     /// `exclamation`.
     #[text("exclamation")]

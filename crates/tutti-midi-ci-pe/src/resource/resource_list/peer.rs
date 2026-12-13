@@ -1,4 +1,5 @@
 use super::*;
+use crate::encoding::MutualError;
 
 impl ResourceEntry {
     /// Checks an entry a peer sent. A standard Resource keeps its defaults of
@@ -110,7 +111,7 @@ impl ResourceEntry {
 
 /// The encoding a ResourceList names. The spec spells Mcoded7 with a capital C
 /// once (M2-103 Table 82), so the names are read without regard to case.
-pub(super) fn encoding_of(text: &str) -> Result<Mutual, UnlistedTextError> {
+pub(super) fn encoding_of(text: &str) -> Result<Mutual, MutualError> {
     let unlisted = match Mutual::try_from(text) {
         Ok(encoding) => return Ok(encoding),
         Err(unlisted) => unlisted,

@@ -8,7 +8,6 @@ use crate::ExpectedJson;
 use crate::encoding::Mutual;
 use crate::fields::{self, Extensions, Fields, list, text};
 use crate::header;
-use crate::header::UnlistedTextError;
 use crate::header::{MediaType, ResourceName};
 use crate::kind::{
     self, CanSet, CustomResource, StandardResource, UnmodelledResource, UntypedResource,

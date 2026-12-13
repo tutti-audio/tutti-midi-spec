@@ -12,7 +12,7 @@ mod write;
 
 pub use limits::{
     MediaType, Message, PropertyName, PropertyNameError, ResourceId, ResourceName, SubscribeId,
-    TextError, UnlistedTextError,
+    TextError,
 };
 pub use pairs::Pairs;
 pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, PartialValue};

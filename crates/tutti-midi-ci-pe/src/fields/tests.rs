@@ -4,7 +4,6 @@ use crate::fields::DataError;
 use crate::fields::Extensions;
 use crate::fields::ValueError;
 use crate::header;
-use crate::header::UnlistedTextError;
 use crate::testing::*;
 use crate::*;
 use crate::{CtrlKind, CtrlValueKind};
@@ -20,7 +19,7 @@ fn a_text_enum_reads_back_its_values_and_lists_them_for_other_text() {
     let refused = CtrlValueKind::try_from("never").expect_err("not a value kind");
     assert_eq!(
         refused,
-        UnlistedTextError {
+        CtrlValueKindError {
             allowed: &["absolute", "relative", "both", "none"],
         }
     );
