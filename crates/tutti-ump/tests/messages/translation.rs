@@ -3,7 +3,6 @@
 //! The expected bytes are written out from M2-104 Appendix D and M2-115, or
 //! follow from `tutti_ump::midi2::ChannelVoice::try_from` and the figures pinned below.
 
-use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
 use tutti_ump::flex;
 use tutti_ump::flex::Data;
@@ -53,9 +52,9 @@ fn voice1(
     let mut sent = Message::Midi2ChannelVoice(address(0), voice).to_midi1(mode)?;
     let bytes = sent.next().expect("one MIDI 1.0 message");
     assert!(sent.next().is_none(), "{voice:?}");
-    let mut parser = byte_stream::Parser::new(MidiGroup::MIN);
+    let mut parser = tutti_midi1::wire::Parser::new();
     let mut read = bytes.as_slice().iter().filter_map(|&b| parser.push(b));
-    let Some(Message::Midi1ChannelVoice(_, voice)) = read.next() else {
+    let Some(tutti_midi1::Message::ChannelVoice(_, voice)) = read.next() else {
         panic!("{bytes:?} is not a channel voice message");
     };
     Ok(voice)

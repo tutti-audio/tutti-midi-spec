@@ -170,3 +170,8 @@ pub(crate) fn cases(default: u32) -> u32 {
         Err(e) => panic!("PROPTEST_CASES is unreadable: {e}"),
     }
 }
+
+/// The one MIDI 1.0 message at the start of `bytes`, on `group`.
+pub(crate) fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
+    tutti_midi1::wire::parse_exact(bytes).map(|message| Message::from_midi1(group, message))
+}

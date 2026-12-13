@@ -2,7 +2,7 @@
 //! `tutti_midi1::channel_voice::ChannelVoice` and `tutti_ump::midi2::ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
 //! Timing Clock rate.
 
-use tutti_ump::byte_stream::parse_exact;
+use crate::common::parse_exact;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 

@@ -3,10 +3,11 @@
 //! core rules of section 3.2, each over every value (128 seven-bit values and
 //! 16,384 fourteen-bit values).
 
+use crate::common::parse_exact;
 use tutti_midi1::system;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
-use tutti_ump::byte_stream::{IgnoredInMidi2Error, parse_exact};
+use tutti_ump::byte_stream::IgnoredInMidi2Error;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Message, MessageType, MidiGroup, Ump};

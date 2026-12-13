@@ -1,16 +1,18 @@
 #![no_main]
-//! Any bytes fed to a `tutti_ump::byte_stream::Parser` must not panic, and every message it yields is one the codec
-//! writes and reads back unchanged.
+//! Any bytes fed to a `tutti_midi1::wire::Parser` must not panic, and every message it yields,
+//! on a Group, is one the codec writes and reads back unchanged.
 
-use tutti_ump::byte_stream;
 use libfuzzer_sys::fuzz_target;
+use tutti_midi1::wire::Parser;
 
-use tutti_ump::{MidiGroup, Ump};
+use tutti_ump::{Message, MidiGroup, Ump};
 
 fuzz_target!(|input: (u8, &[u8])| {
     let (group, bytes) = input;
-    let mut parser = byte_stream::Parser::new(MidiGroup::masked(group));
+    let group = MidiGroup::masked(group);
+    let mut parser = Parser::new();
     for message in parser.push_all(bytes) {
+        let message = Message::from_midi1(group, message);
         assert_eq!(Ump::from(message).decode(), Ok(message));
     }
     parser.end_of_message();

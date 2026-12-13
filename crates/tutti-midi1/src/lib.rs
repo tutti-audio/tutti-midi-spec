@@ -26,11 +26,13 @@
 pub mod channel_mode;
 pub mod channel_voice;
 pub mod identity;
+mod message;
 mod midi_channel;
 pub mod sysex;
 pub mod system;
 mod values;
 pub mod wire;
 
+pub use message::Message;
 pub use midi_channel::MidiChannel;
 pub use values::{U7, U14, U21};

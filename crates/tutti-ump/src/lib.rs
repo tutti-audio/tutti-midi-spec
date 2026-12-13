@@ -2,11 +2,14 @@
 //! that carries both MIDI 1.0 and MIDI 2.0 messages.
 //!
 //! It has typed values for groups, channels and controller numbers, decodes and encodes
-//! messages, parses MIDI 1.0 byte streams, handles SysEx and translates between MIDI 1.0
+//! messages, handles SysEx and translates between MIDI 1.0
 //! and MIDI 2.0 messages by M2-104 Appendix D's Default Translation. It is `no_std`, needs `alloc`
 //! and does no I/O.
 //!
 //! # Dependencies
+//!
+//! The MIDI 1.0 values and messages this crate carries (`U7`, `MidiChannel`, `ChannelVoice`, `System`
+//! and kin) come from [`tutti_midi1`], re-exported at the root like the two below.
 //!
 //! The units and musical types in this crate's signatures (`Bpm`, `Seconds`, `Note` and
 //! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
@@ -57,8 +60,7 @@
 //! - [`stream`]: the UMP Stream messages (7.1); [`discovery`]: the Endpoint that
 //!   answers them and the reader of a peer's (section 5); [`function_block`]
 //!   (section 6).
-//! - [`byte_stream`]: MIDI 1.0 on the byte wire, the parser, the framing and the
-//!   translation between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless
+//! - [`byte_stream`]: the translation between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless
 //!   conversions ([`Message::to_midi2`]), the stateful [`byte_stream::Translator`]
 //!   (D.3: RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and
 //!   Reset All Controllers) and [`Message::to_midi1`] (D.2, with the run of four

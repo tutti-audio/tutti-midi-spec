@@ -1,4 +1,3 @@
-use tutti_ump::byte_stream;
 # tutti-ump
 
 [![crates.io](https://img.shields.io/crates/v/tutti-ump.svg)](https://crates.io/crates/tutti-ump)
@@ -8,7 +7,7 @@ use tutti_ump::byte_stream;
 
 This crate stores and reads MIDI 2.0's Universal MIDI Packet, the 32-bit-word format that carries both MIDI 1.0 and MIDI 2.0 messages.
 
-It has typed values for groups, channels and controller numbers, decodes and encodes messages, parses MIDI 1.0 byte streams, handles SysEx, and translates between MIDI 1.0 and MIDI 2.0 messages by M2-104 Appendix D's Default Translation (the stateless conversions, the stateful `byte_stream::Translator` for RPN/NRPN, Bank Select and High Resolution Velocity runs, and `Message::to_midi1` for the way back). It is `no_std` (it needs `alloc`) and does no I/O. Among the tutti crates it depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), and their types appear in its signatures (`flex::SetTempo::from_bpm(Bpm)`, `Note`, `Seconds`). It re-exports both at its root as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so use those and the versions agree; a `tutti-units` of your own must match this crate's.
+It has typed values for groups, channels and controller numbers, decodes and encodes messages, handles SysEx, and translates between MIDI 1.0 and MIDI 2.0 messages by M2-104 Appendix D's Default Translation (the stateless conversions, the stateful `byte_stream::Translator` for RPN/NRPN, Bank Select and High Resolution Velocity runs, and `Message::to_midi1` for the way back). It is `no_std` (it needs `alloc`) and does no I/O. The MIDI 1.0 values and messages it carries are [tutti-midi1](https://crates.io/crates/tutti-midi1)'s, which it re-exports at its root as `tutti_ump::tutti_midi1` (that crate also holds the byte-stream parser, and `Message::from_midi1` puts its messages on a Group). Among the tutti crates it also depends on [tutti-units](https://github.com/tutti-audio/tutti-units) and `tutti-music` (from the same repository), and their types appear in its signatures (`flex::SetTempo::from_bpm(Bpm)`, `Note`, `Seconds`). It re-exports both at its root as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so use those and the versions agree; a `tutti-units` of your own must match this crate's.
 
 ## Features
 
@@ -21,7 +20,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 
 - `decode`: any 16 bytes decode without a panic, and what decodes survives an encode and a second decode.
 - `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `dropped` never decreases.
-- `midi1_parser`: arbitrary bytes through `byte_stream::Parser` never panic, and every message it yields reads back from its packet unchanged.
+- `midi1_parser`: arbitrary bytes through `tutti_midi1::wire::Parser` never panic, and every message it yields reads back from its packet unchanged.
 - `packets`: arbitrary words are cut into the packets their message types give, in order, with no panic, and what is left is the words of a truncated packet.
 
 ## Minimum Rust version

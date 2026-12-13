@@ -3,8 +3,9 @@
 use crate::common;
 use tutti_ump::byte_stream;
 
+use crate::common::parse_exact;
 use proptest::prelude::*;
-use tutti_ump::byte_stream::{ExtremeValues, parse_exact};
+use tutti_ump::byte_stream::ExtremeValues;
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// A packet of any bits, or a channel voice packet of either protocol with the status, the
