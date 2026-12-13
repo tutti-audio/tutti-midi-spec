@@ -25,3 +25,4 @@ proc-macro2 = "1.0.91"
 
 [dev-dependencies]
 tutti-units = { workspace = true }
+tutti-test-support = { workspace = true }
