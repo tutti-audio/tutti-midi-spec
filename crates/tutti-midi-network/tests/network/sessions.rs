@@ -196,6 +196,7 @@ fn a_repeated_invitation_in_an_established_session_is_accepted_again() {
     assert_eq!(sim.host.state(client_addr()), SessionState::Established);
 }
 
+/// Spec: m2-124/6.4#17
 #[test]
 fn a_malformed_invitation_is_a_protocol_error_bye() {
     let mut sim = Sim::open();
@@ -499,6 +500,7 @@ fn no_nonce() -> Result<Nonce, NonceError> {
 
 // A Host that cannot get random bytes for a challenge refuses the Invitation
 // that needed it, and tells its application why; it does not panic.
+/// Spec: m2-124/6.7#1
 #[test]
 fn a_host_without_a_nonce_refuses_the_invitation_that_needs_one() {
     let mut sim = Sim::with_nonces(
@@ -629,6 +631,7 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
     }));
 }
 
+/// Spec: m2-124/6.9#4
 #[test]
 fn a_wrong_password_is_told_the_digest_is_wrong() {
     let mut sim = users_sim("Rosa", "nope");
@@ -789,6 +792,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
     );
 }
 
+/// Spec: m2-124/7.2.2#1
 #[test]
 fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_request() {
     let mut sim = established();
@@ -973,6 +977,8 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
 
 /// The wait between requests doubles from `reorder_wait`, and an hour is the
 /// most any wait is, so the doubling never overflows an `Instant`.
+///
+/// Spec: m2-124/7.2.3#3
 #[test]
 fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     let hour = Duration::from_secs(60 * 60);
@@ -1006,6 +1012,7 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     assert_eq!(requests(&sim), 3);
 }
 
+/// Spec: m2-124/7.2.3#3
 #[test]
 fn a_gap_that_is_never_filled_is_given_up_after_the_requests_are_spent() {
     // Every retransmission is lost as well.
@@ -1043,6 +1050,7 @@ fn duplicated_datagrams_deliver_each_ump_once() {
     assert_eq!(Sim::umps(&sim.host_events), notes);
 }
 
+/// Spec: m2-124/7.1#5, m2-124/7.2#1
 #[test]
 fn commands_arriving_out_of_order_are_delivered_in_order() {
     let mut sim = Sim::new(
@@ -1066,6 +1074,7 @@ fn commands_arriving_out_of_order_are_delivered_in_order() {
     assert_eq!(Sim::umps(&sim.host_events), notes);
 }
 
+/// Spec: m2-124/7.1#4, m2-124/7.2.3#8
 #[test]
 fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
     let mut sim = established();
@@ -1356,6 +1365,7 @@ fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interva
 
 // ---- Keep-alive ----
 
+/// Spec: m2-124/6.13#1, m2-124/6.13#2, m2-124/6.14#1
 #[test]
 fn quiet_peers_ping_each_other_and_keep_the_session_alive() {
     let mut sim = established();
@@ -1584,6 +1594,7 @@ fn a_bye_from_a_peer_in_no_session_is_still_answered() {
     assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
 }
 
+/// Spec: m2-124/6.16#1
 #[test]
 fn a_host_that_powers_down_ends_every_session() {
     let mut sim = established();
@@ -1797,6 +1808,7 @@ fn a_client_ignores_datagrams_from_any_address_but_its_host() {
     assert_eq!(sim.client.state(), SessionState::Established);
 }
 
+/// Spec: m2-124/3.2#4
 #[test]
 fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no_entry() {
     let mut sim = Sim::open();
@@ -1837,6 +1849,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
     assert_eq!(sim.host.state(stranger), SessionState::Idle);
 }
 
+/// Spec: m2-124/8#2, m2-124/8#3
 #[test]
 fn only_an_invitation_below_capacity_creates_a_host_entry() {
     let mut sim = Sim::open();
@@ -1844,6 +1857,7 @@ fn only_an_invitation_below_capacity_creates_a_host_entry() {
     assert_eq!(sim.host.session_count(), 1);
 }
 
+/// Spec: m2-124/7.2.3#1
 #[test]
 fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     let mut host = host_config(identity("Studio", "HOST-1"));
@@ -2136,6 +2150,8 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
 }
 
 /// How far ahead a command may be and still wait is the application's figure.
+///
+/// Spec: m2-124/7.1#5
 #[test]
 fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
     let ahead = |window: u16| {

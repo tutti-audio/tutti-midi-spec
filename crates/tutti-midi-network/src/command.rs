@@ -605,6 +605,6 @@ fn read_challenge(
 ) -> Result<(Nonce, EndpointIdentity), ParseError> {
     let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
     let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
-    let nonce = Nonce::from_wire(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
+    let nonce = Nonce::received(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
     Ok((nonce, identity))
 }

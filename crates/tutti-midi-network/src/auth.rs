@@ -22,11 +22,8 @@ const UNBIASED_BELOW: u8 = 2 * PRINTABLE_COUNT;
 pub struct Nonce([u8; 16]);
 
 impl Nonce {
-    /// The nonce with these bytes, or `None` when one is outside `32..=126`.
-    ///
-    /// The nonces this crate issues follow the specification's range for a
-    /// sender (M2-124 section 6.7). A nonce received from a peer is read
-    /// leniently: any ASCII is taken.
+    /// A nonce this crate issues: the bytes of printable ASCII (`32..=126`) the
+    /// specification requires of a sender (M2-124 section 6.7), or `None` when one is outside it.
     #[must_use]
     pub fn new(bytes: [u8; 16]) -> Option<Self> {
         bytes
@@ -35,11 +32,9 @@ impl Nonce {
             .then_some(Self(bytes))
     }
 
-    /// A nonce a peer sent: any ASCII bytes. The range is a requirement on the
-    /// sender, and a received nonce is only hashed with the secret, so reading
-    /// one outside it costs nothing; the Client answers with the digest of the
-    /// bytes it was given.
-    pub(crate) fn from_wire(bytes: [u8; 16]) -> Option<Self> {
+    /// A nonce a peer sent, any ASCII bytes, or `None` for a byte past ASCII. The range is a
+    /// requirement on the sender; the Client answers with the digest of the bytes it was given.
+    pub(crate) fn received(bytes: [u8; 16]) -> Option<Self> {
         bytes.is_ascii().then_some(Self(bytes))
     }
 

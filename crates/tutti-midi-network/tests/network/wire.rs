@@ -74,6 +74,7 @@ fn invitation_matches_the_specification_example_byte_for_byte() {
     assert_eq!(one(&expected[4..]).unwrap(), inv);
 }
 
+/// Spec: m2-124/A.1.2
 #[test]
 fn ump_data_matches_the_timing_clock_example() {
     // M2-124 A.1.2: sequence 0x0010, one Timing Clock word on group 0.
@@ -117,6 +118,7 @@ fn a_datagram_carries_several_ump_data_commands() {
     assert_eq!(parsed, vec![a, b]);
 }
 
+/// Spec: m2-124/7.2.1#1
 #[test]
 fn zero_length_ump_data_is_a_header_alone() {
     let idle = Command::UmpData(UmpData::idle(SequenceNumber::new(7)));
@@ -127,6 +129,7 @@ fn zero_length_ump_data_is_a_header_alone() {
     assert_eq!(d.word_count(), 0);
 }
 
+/// Spec: m2-124/6.11#8, m2-124/6.12#1, m2-124/6.17#1
 #[test]
 fn session_commands_without_payload_are_a_zero_length_header() {
     assert_eq!(cmd_bytes(&Command::SessionReset), [0x82, 0, 0, 0]);
@@ -134,6 +137,7 @@ fn session_commands_without_payload_are_a_zero_length_header() {
     assert_eq!(cmd_bytes(&Command::ByeReply), [0xF1, 0, 0, 0]);
 }
 
+/// Spec: m2-124/6.13#4, m2-124/6.14#4
 #[test]
 fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
     assert_eq!(
@@ -146,6 +150,7 @@ fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
     );
 }
 
+/// Spec: m2-124/7.2.3#1, m2-124/7.2.3#4
 #[test]
 fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_payload() {
     let req = Command::RetransmitRequest(RetransmitRequest {
@@ -156,6 +161,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
     assert_eq!(one(&cmd_bytes(&req)).unwrap(), req);
 }
 
+/// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
 #[test]
 fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payload() {
     let err = Command::RetransmitError(RetransmitRefusal {
@@ -284,6 +290,7 @@ fn the_reason_and_state_values_are_those_of_the_tables() {
     }
 }
 
+/// Spec: m2-124/6.5#5, m2-124/6.5#8, m2-124/6.6#1
 #[test]
 fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
     let id = identity("Studio", "HOST-1");
@@ -300,6 +307,7 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
     assert_eq!(one(&cmd_bytes(&accepted)).unwrap(), accepted);
 }
 
+/// Spec: m2-124/6.7#1, m2-124/6.7#12, m2-124/6.7#14
 #[test]
 fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_name() {
     let nonce = Nonce::new(*b"nUWrn*@#$hjfwnkL").unwrap();
@@ -316,6 +324,7 @@ fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_n
     assert_eq!(one(&bytes).unwrap(), c);
 }
 
+/// Spec: m2-124/6.8#1, m2-124/6.8#10
 #[test]
 fn user_authentication_required_has_three_states() {
     for (state, byte) in [
@@ -335,6 +344,7 @@ fn user_authentication_required_has_three_states() {
     }
 }
 
+/// Spec: m2-124/6.9#1, m2-124/6.9#8
 #[test]
 fn invitation_with_authentication_is_the_digest_alone_in_eight_words() {
     let digest = Digest::new([7; 32]);
@@ -343,6 +353,7 @@ fn invitation_with_authentication_is_the_digest_alone_in_eight_words() {
     assert_eq!(&bytes[4..], [7; 32]);
 }
 
+/// Spec: m2-124/6.10#1, m2-124/6.10#10, m2-124/5.3#2
 #[test]
 fn invitation_with_user_authentication_appends_the_padded_username() {
     let auth = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
@@ -355,6 +366,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
     assert_eq!(one(&bytes).unwrap(), auth);
 }
 
+/// Spec: m2-124/6.4#10, m2-124/6.4#11, m2-124/5.3#6
 #[test]
 fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     let both = Command::Invitation(Invitation {
@@ -370,6 +382,7 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     assert_eq!(inv.methods.bits(), 0b11);
 }
 
+/// Spec: m2-124/4.4#6, m2-124/4.4#11, m2-124/6.4#14
 #[test]
 fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
     let name = "n".repeat(98);
@@ -486,6 +499,7 @@ fn trailing_bytes_short_of_a_header_are_truncated() {
     );
 }
 
+/// Spec: m2-124/5.5#1
 #[test]
 fn an_unknown_command_code_is_refused_and_the_next_command_still_reads() {
     let mut all = SIG.to_vec();
@@ -520,6 +534,7 @@ fn payload_words_past_the_defined_fields_are_ignored() {
     );
 }
 
+/// Spec: m2-124/6.4#17, m2-124/6.4#18
 #[test]
 fn an_invitation_with_no_product_instance_id_is_refused() {
     // Name 1 word, id none: payload length 1.
@@ -567,6 +582,7 @@ fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
     );
 }
 
+/// Spec: m2-124/5.3#1, m2-124/6.4#14
 #[test]
 fn an_invitation_name_that_is_not_utf8_is_refused() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, 0xFF, 0xFE, 0, 0, b'i', 0, 0, 0]).unwrap_err();
@@ -574,6 +590,8 @@ fn an_invitation_name_that_is_not_utf8_is_refused() {
 }
 
 /// The Endpoint Name field is 98 bytes at most (M2-104): 25 words hold 100.
+///
+/// Spec: m2-124/4.4#6, m2-124/6.4#14
 #[test]
 fn an_invitation_name_over_98_bytes_in_its_25_words_is_refused_as_a_name() {
     let mut bytes = vec![0x01, 26, 25, 0x00];
@@ -586,6 +604,8 @@ fn an_invitation_name_over_98_bytes_in_its_25_words_is_refused_as_a_name() {
 }
 
 /// A user name that is empty is no user name.
+///
+/// Spec: m2-124/6.10#11
 #[test]
 fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
     let auth = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
@@ -608,6 +628,7 @@ fn a_product_instance_id_outside_printable_ascii_is_refused() {
     assert!(matches!(e.error, ParseError::InstanceId(_)));
 }
 
+/// Spec: m2-124/4.4#6
 #[test]
 fn an_invitation_name_over_twenty_five_words_is_refused() {
     let mut bytes = vec![0x01, 27, 26, 0x00];
@@ -720,6 +741,7 @@ fn ump_data_over_sixty_four_words_is_refused() {
     );
 }
 
+/// Spec: m2-124/7.1#9
 #[test]
 fn ump_data_that_ends_inside_a_packet_is_refused() {
     // A MIDI 2.0 channel voice packet is two words; one is present.
@@ -794,11 +816,13 @@ fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
 
 // ---- Sequence numbers ----
 
+/// Spec: m2-124/7.1#4, m2-124/7.2.3#8
 #[test]
 fn sequence_numbers_wrap_to_zero_after_ffff() {
     assert_eq!(SequenceNumber::new(0xFFFF).next(), SequenceNumber::ZERO);
 }
 
+/// Spec: m2-124/7.1#5, m2-124/7.2.3#8
 #[test]
 fn distance_reads_a_number_just_past_the_wrap_as_ahead() {
     let before = SequenceNumber::new(0xFFFE);
