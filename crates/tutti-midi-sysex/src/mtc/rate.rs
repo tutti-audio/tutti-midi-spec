@@ -31,9 +31,6 @@ pub enum MtcRate {
 }
 
 impl MtcRate {
-    /// Every rate, in code order.
-    pub const ALL: [Self; 4] = [Self::Fps24, Self::Fps25, Self::Fps2997Df, Self::Fps30];
-
     /// The hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53): the rate
     /// code over the five hour bits. This pair is the one home of the layout.
     #[must_use]

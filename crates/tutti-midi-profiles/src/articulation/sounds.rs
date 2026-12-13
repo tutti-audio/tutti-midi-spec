@@ -1,7 +1,6 @@
 //! The Subclasses of the eight Classifications `0x10` to `0x17` (M2-123 §5.2, Tables 8 to 15).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::U4;
 
 /// The Subclasses of Classification `0x10`, Core Sounds - Sustains and
 /// Strikes (M2-123 §5.2.1, Table 8).
@@ -41,35 +40,6 @@ pub enum CoreSound {
     /// `0xA`: Synchronized Vibrato.
     #[wire(0xA)]
     SynchronizedVibrato,
-}
-
-impl CoreSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::NormalPart1,
-        Self::NormalPart2,
-        Self::Legato,
-        Self::MoltoLegato,
-        Self::Glissando,
-        Self::Detache,
-        Self::Marcato,
-        Self::Martele,
-        Self::SenzaVibrato,
-        Self::ConVibrato,
-        Self::SynchronizedVibrato,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
 }
 
 /// The Subclasses of Classification `0x11`, Staccatos and Shorts (M2-123
@@ -126,40 +96,6 @@ pub enum ShortSound {
     Jete,
 }
 
-impl ShortSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::NormalStaccatoOffString,
-        Self::NormalStaccatoOnString,
-        Self::SlurredStaccato,
-        Self::AccentedStaccato,
-        Self::Staccatissimo,
-        Self::Spiccato,
-        Self::Sautille,
-        Self::Martellato,
-        Self::LongStaccato,
-        Self::Portato,
-        Self::Pizzicato,
-        Self::BartokPizzicato,
-        Self::ColLegnoBattuto,
-        Self::ColLegnoGestrichen,
-        Self::StringHandTap,
-        Self::Jete,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
-}
-
 /// The Subclasses of Classification `0x12`, Same Note Trills/Repeats
 /// (M2-123 §5.2.3, Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -194,34 +130,6 @@ pub enum SameNoteSound {
     /// `0x9`: Faster Repeats.
     #[wire(0x9)]
     FasterRepeats,
-}
-
-impl SameNoteSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::Tremolo,
-        Self::Growl,
-        Self::OtherColoristicTremolo,
-        Self::OneNoteTrill,
-        Self::Repeats2,
-        Self::Repeats3,
-        Self::Repeats4,
-        Self::Repeats5,
-        Self::Repeats6,
-        Self::FasterRepeats,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
 }
 
 /// The Subclasses of Classification `0x13`, Intervallic Trills (M2-123
@@ -274,38 +182,6 @@ pub enum IntervallicTrill {
     Octave,
 }
 
-impl IntervallicTrill {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::HalfStepClassical,
-        Self::HalfStepBaroque,
-        Self::WholeStepClassical,
-        Self::WholeStepBaroque,
-        Self::MinorThird,
-        Self::MajorThird,
-        Self::PerfectFourth,
-        Self::Tritone,
-        Self::PerfectFifth,
-        Self::MinorSixth,
-        Self::MajorSixth,
-        Self::MinorSeventh,
-        Self::MajorSeventh,
-        Self::Octave,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
-}
-
 /// The Subclasses of Classification `0x14`, Additional Colors - Sustained
 /// (M2-123 §5.2.5, Table 12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -337,33 +213,6 @@ pub enum ColorSound {
     /// `0x8`: Singing into Instrument.
     #[wire(0x8)]
     SingingIntoInstrument,
-}
-
-impl ColorSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::HarmonicsNatural,
-        Self::HarmonicsArtificial,
-        Self::ColLegnoTratto,
-        Self::Flautando,
-        Self::PolyphonyOctaves,
-        Self::PolyphonyChords,
-        Self::Cuivre,
-        Self::Lontano,
-        Self::SingingIntoInstrument,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
 }
 
 /// The Subclasses of Classification `0x15`, Pitch and Dynamic Gestures
@@ -412,38 +261,6 @@ pub enum GestureSound {
     /// `0xD`: Sfz Crescendo.
     #[wire(0xD)]
     SfzCrescendo,
-}
-
-impl GestureSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::PitchFallEnd,
-        Self::PitchFallStart,
-        Self::PitchRiseEnd,
-        Self::PitchRiseStart,
-        Self::BlueNoteDown,
-        Self::BlueNoteUp,
-        Self::GraceNotesClassical,
-        Self::GraceNotesBaroque,
-        Self::Shakes,
-        Self::Crescendo,
-        Self::Decrescendo,
-        Self::CrescendoDecrescendo,
-        Self::DecrescendoCrescendo,
-        Self::SfzCrescendo,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
 }
 
 /// The Subclasses of Classification `0x16`, Scales, Runs and Arpeggios
@@ -500,40 +317,6 @@ pub enum RunSound {
     Other,
 }
 
-impl RunSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::PlayableRuns,
-        Self::PlayableTremolos,
-        Self::PlayableGlissando,
-        Self::Major,
-        Self::Minor,
-        Self::Dominant7th,
-        Self::DiminishedWholeHalf,
-        Self::DiminishedHalfWhole,
-        Self::WholeToneOnC,
-        Self::WholeToneOnCSharp,
-        Self::PentatonicMajor,
-        Self::PentatonicMinor,
-        Self::Lydian,
-        Self::LydianFlat7,
-        Self::Chromatic,
-        Self::Other,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
-}
-
 /// The Subclasses of Classification `0x17`, Effects and Noises (M2-123
 /// §5.2.8, Table 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -586,38 +369,4 @@ pub enum EffectSound {
     /// `0xF`: Click.
     #[wire(0xF)]
     Click,
-}
-
-impl EffectSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::AssortedSustained,
-        Self::BehindTheBridge,
-        Self::RandomPizzicato,
-        Self::HarmonicGlissando,
-        Self::RandomGlissando,
-        Self::ShortPizzicato,
-        Self::MechanicalSustained,
-        Self::MechanicalShort,
-        Self::FingerGlide,
-        Self::FretBuzz,
-        Self::Thump,
-        Self::Knock,
-        Self::Slap,
-        Self::Pop,
-        Self::Tap,
-        Self::Click,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
 }

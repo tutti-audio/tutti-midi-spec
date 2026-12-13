@@ -332,7 +332,7 @@ impl CustomSounds {
     /// The counts of a custom Classification.
     #[must_use]
     pub const fn counts(&self, classification: CustomClassification) -> &SubclassCounts {
-        &self.0[(classification.attribute_type() - 0x1A) as usize]
+        &self.0[(classification.get() - 0x1A) as usize]
     }
 
     /// The Target Data of the reply (§9.2.2, Tables 24 and 25).

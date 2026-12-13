@@ -154,6 +154,7 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
     sorted.sort_unstable();
     let listed: Vec<String> = sorted.into_iter().map(|v| repr.hex(v)).collect();
     let range = format!("one of {}", listed.join(", "));
+    let count = names.len();
     Ok(quote! {
         impl ::tutti_units::RangeChecked for #ty {
             type Raw = #raw;
@@ -162,6 +163,9 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
 
         impl #ty {
+            /// Every variant, in declaration order.
+            pub const ALL: [Self; #count] = [#(Self::#names),*];
+
             /// The variant a wire value names, or `None` for a value the
             /// specification leaves undefined.
             #[must_use]

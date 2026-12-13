@@ -214,32 +214,6 @@ pub enum MuteError {
 }
 
 impl MuteType {
-    /// Every Mute Type, in the order of its subrange.
-    pub const ALL: &'static [Self] = &[
-        Self::NoMute,
-        Self::Straight,
-        Self::Practice,
-        Self::Cup,
-        Self::WahStemIn,
-        Self::WahStemExtended,
-        Self::WahStemRemoved,
-        Self::Plunger,
-        Self::Bucket,
-        Self::Mica,
-        Self::Solotone,
-        Self::Whispa,
-        Self::Hat,
-        Self::Hand,
-        Self::Stopped,
-        Self::IntoTheStand,
-        Self::Manufacturer1,
-        Self::Manufacturer2,
-        Self::Manufacturer3,
-        Self::Manufacturer4,
-        Self::Manufacturer5,
-        Self::Manufacturer6,
-    ];
-
     /// The first value of the subrange: what a sender writes, since every value
     /// of a subrange means the same.
     #[must_use]

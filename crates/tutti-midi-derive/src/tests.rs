@@ -26,6 +26,18 @@ fn text_refusal(input: proc_macro2::TokenStream) -> String {
         .to_string()
 }
 
+/// A wire enum writes `ALL`, every variant in declaration order (not in byte order).
+#[test]
+fn a_wire_enum_lists_every_variant_in_declaration_order() {
+    let out = wire_out(quote! {
+        enum Sign { #[wire(0x7F)] Negative, #[wire(0)] Positive, #[wire(5)] Other }
+    });
+    assert!(
+        out.contains("pub const ALL : [Self ; 3usize] = [Self :: Negative , Self :: Positive , Self :: Other]"),
+        "{out}"
+    );
+}
+
 /// A wire enum writes `new`, `get`, `From` and `TryFrom` over each variant's byte, as written,
 /// and the `RangeChecked` text of the refusal lists the defined bytes in order.
 #[test]

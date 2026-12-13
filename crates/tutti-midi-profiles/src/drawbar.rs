@@ -101,19 +101,6 @@ pub enum Drawbar {
 const BANK: U7 = U7::new(0x40).unwrap();
 
 impl Drawbar {
-    /// Every drawbar, in order of footage from the lowest partial.
-    pub const ALL: [Self; 9] = [
-        Self::Feet16,
-        Self::Feet5And1Third,
-        Self::Feet8,
-        Self::Feet4,
-        Self::Feet2And2Thirds,
-        Self::Feet2,
-        Self::Feet1And3Fifths,
-        Self::Feet1And1Third,
-        Self::Feet1,
-    ];
-
     /// The Registered Controller that sets the drawbar (Table 7).
     #[must_use]
     pub const fn controller(self) -> Rpn {
@@ -279,18 +266,6 @@ pub enum OrganOption {
 }
 
 impl OrganOption {
-    /// Every optional controller, in order of index.
-    pub const ALL: [Self; 8] = [
-        Self::VibratoChorusType,
-        Self::VibratoChorusOn,
-        Self::PercussionOn,
-        Self::PercussionSoft,
-        Self::PercussionFast,
-        Self::PercussionThird,
-        Self::KeyClick,
-        Self::Crosstalk,
-    ];
-
     /// The Registered Controller (Table 10).
     #[must_use]
     pub const fn controller(self) -> Rpn {

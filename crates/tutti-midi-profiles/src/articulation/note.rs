@@ -67,31 +67,6 @@ pub enum CustomClassification {
     C1F,
 }
 
-impl CustomClassification {
-    /// Every custom Classification, in the order of the attribute type.
-    pub const ALL: &'static [Self] = &[
-        Self::C1A,
-        Self::C1B,
-        Self::C1C,
-        Self::C1D,
-        Self::C1E,
-        Self::C1F,
-    ];
-
-    /// The attribute type, `0x1A` to `0x1F`.
-    #[must_use]
-    pub const fn attribute_type(self) -> u8 {
-        self.get()
-    }
-
-    /// The Classification for an attribute type, or `None` outside `0x1A` to
-    /// `0x1F`.
-    #[must_use]
-    pub const fn from_attribute_type(kind: u8) -> Option<Self> {
-        Self::new(kind)
-    }
-}
-
 /// A Classification of articulation, set by the attribute type (M2-123 §5.1,
 /// Table 7). Attribute types `0x18` and `0x19` are reserved and are not one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -141,7 +116,7 @@ impl Classification {
             Self::Gestures => 0x15,
             Self::Runs => 0x16,
             Self::Effects => 0x17,
-            Self::Custom(custom) => custom.attribute_type(),
+            Self::Custom(custom) => custom.get(),
         }
     }
 }
@@ -167,7 +142,7 @@ impl TryFrom<u8> for Classification {
             0x16 => Ok(Self::Runs),
             0x17 => Ok(Self::Effects),
             0x18 | 0x19 => Err(ArticulationError::ReservedClassification(kind)),
-            0x1A..=0x1F => match CustomClassification::from_attribute_type(kind) {
+            0x1A..=0x1F => match CustomClassification::new(kind) {
                 Some(custom) => Ok(Self::Custom(custom)),
                 None => Err(ArticulationError::NotAnArticulation(kind)),
             },
@@ -226,14 +201,14 @@ impl Articulation {
     #[must_use]
     pub const fn subclass(self) -> U4 {
         match self {
-            Self::Core(s) => s.subclass(),
-            Self::Short(s) => s.subclass(),
-            Self::SameNote(s) => s.subclass(),
-            Self::IntervallicTrill(s) => s.subclass(),
-            Self::Color(s) => s.subclass(),
-            Self::Gesture(s) => s.subclass(),
-            Self::Run(s) => s.subclass(),
-            Self::Effect(s) => s.subclass(),
+            Self::Core(s) => U4::masked(s.get()),
+            Self::Short(s) => U4::masked(s.get()),
+            Self::SameNote(s) => U4::masked(s.get()),
+            Self::IntervallicTrill(s) => U4::masked(s.get()),
+            Self::Color(s) => U4::masked(s.get()),
+            Self::Gesture(s) => U4::masked(s.get()),
+            Self::Run(s) => U4::masked(s.get()),
+            Self::Effect(s) => U4::masked(s.get()),
             Self::Custom(_, subclass) => subclass,
         }
     }
@@ -250,7 +225,7 @@ impl Articulation {
     ) -> Result<Self, ArticulationError> {
         macro_rules! row {
             ($variant:ident, $table:ident) => {
-                match $table::from_subclass(subclass) {
+                match $table::new(subclass.get()) {
                     Some(row) => Ok(Self::$variant(row)),
                     None => Err(ArticulationError::ReservedSubclass {
                         classification,
@@ -379,7 +354,7 @@ impl AttributeData {
     }
 
     const fn of_off(note: NoteOffArticulation) -> Self {
-        Self(Self::head(note.ending.subclass(), note.variation) | note.string.get() as u16)
+        Self(Self::head(U4::masked(note.ending.get()), note.variation) | note.string.get() as u16)
     }
 
     /// The Subclass and Variation fields.
@@ -553,29 +528,6 @@ impl TryFrom<&Voice2> for NoteArticulation {
     }
 }
 
-impl NoteEnding {
-    /// Every ending, in the order of the Subclass value.
-    pub const ALL: &'static [Self] = &[
-        Self::NoSample,
-        Self::Soft,
-        Self::Hard,
-        Self::PitchRise,
-        Self::PitchFall,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self.get())
-    }
-
-    /// The ending of a Note Off Subclass, or `None` when Table 17 reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        Self::new(subclass.get())
-    }
-}
-
 /// A Note Off's release time (M2-123 §7.1), carried as the message's 16-bit
 /// release velocity: [`LONGEST`](Self::LONGEST) is the receiver's longest
 /// release, [`DEFAULT`](Self::DEFAULT) the natural release of the chosen sound
@@ -683,7 +635,7 @@ impl TryFrom<Attribute> for NoteOffArticulation {
             return Err(ArticulationError::NotAnArticulation(kind));
         }
         let data = AttributeData(data);
-        let ending = NoteEnding::from_subclass(data.subclass())
+        let ending = NoteEnding::new(data.subclass().get())
             .ok_or(ArticulationError::ReservedEnding(data.subclass()))?;
         match data.off_reserved() {
             0 => Ok(Self {

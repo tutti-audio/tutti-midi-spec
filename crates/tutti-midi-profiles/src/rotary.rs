@@ -96,24 +96,6 @@ pub enum RotaryControl {
 const BANK: U7 = U7::new(0x60).unwrap();
 
 impl RotaryControl {
-    /// Every control, in order of index.
-    pub const ALL: [Self; 14] = [
-        Self::Speed,
-        Self::Effect,
-        Self::Brake,
-        Self::HornSlowSpeed,
-        Self::HornFastSpeed,
-        Self::WooferSlowSpeed,
-        Self::WooferFastSpeed,
-        Self::HornAccelerateTime,
-        Self::HornDecelerateTime,
-        Self::WooferAccelerateTime,
-        Self::WooferDecelerateTime,
-        Self::HornLevel,
-        Self::WooferLevel,
-        Self::Overdrive,
-    ];
-
     /// The Registered Controller.
     #[must_use]
     pub const fn controller(self) -> Rpn {
