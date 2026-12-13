@@ -23,7 +23,7 @@ use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::flex::{Data, SetTempo};
 use tutti_ump::stream::Stream;
-use tutti_ump::utility::{Ticks, TicksPerQuarterNote, Timestamp, Utility};
+use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 
@@ -42,7 +42,9 @@ fn utility(u: Utility) -> Ump {
     Message::Utility(u).into()
 }
 fn dcs(ticks: u32) -> Ump {
-    utility(Utility::DeltaClockstamp(Ticks::masked(ticks)))
+    utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
+        Ticks::masked(ticks),
+    )))
 }
 /// A Ticks Per Quarter Note packet, a reserved zero included: a sender cannot
 /// name zero, so the packet is built from its words.

@@ -15,7 +15,7 @@ use crate::sysex7;
 use crate::sysex8;
 
 use crate::midi2::{Attribute, RegisteredPerNoteController};
-use crate::utility::Utility;
+use crate::utility::{DeltaClockstamp, Jr, Utility};
 use crate::{Address, Field, Form, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
@@ -74,11 +74,15 @@ fn pack<const N: usize>(head: u32, at: usize, bytes: [u8; N]) -> [u32; 4] {
 fn utility(u: Utility) -> u32 {
     match u {
         Utility::Noop => 0,
-        Utility::JrClock(t) => (0x1 << 20) | u32::from(t.get()),
-        Utility::JrTimestamp(t) => (0x2 << 20) | u32::from(t.get()),
-        Utility::TicksPerQuarterNote(n) => (0x3 << 20) | u32::from(n.get()),
-        Utility::ReservedTicksPerQuarterNote(r) => (0x3 << 20) | u32::from(r.get()),
-        Utility::DeltaClockstamp(t) => (0x4 << 20) | t.get(),
+        Utility::Jr(Jr::Clock(t)) => (0x1 << 20) | u32::from(t.get()),
+        Utility::Jr(Jr::Timestamp(t)) => (0x2 << 20) | u32::from(t.get()),
+        Utility::DeltaClockstamp(DeltaClockstamp::TicksPerQuarterNote(n)) => {
+            (0x3 << 20) | u32::from(n.get())
+        }
+        Utility::DeltaClockstamp(DeltaClockstamp::ReservedTicksPerQuarterNote(r)) => {
+            (0x3 << 20) | u32::from(r.get())
+        }
+        Utility::DeltaClockstamp(DeltaClockstamp::Ticks(t)) => (0x4 << 20) | t.get(),
     }
 }
 

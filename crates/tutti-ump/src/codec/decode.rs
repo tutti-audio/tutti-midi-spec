@@ -35,7 +35,7 @@ use crate::{
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
-use crate::utility::{Ticks, TicksPerQuarterNote, Timestamp, Utility};
+use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Field, Form, Message, MidiGroup, Reserved, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
@@ -145,13 +145,17 @@ fn utility(w0: u32) -> Option<Utility> {
     let low16 = w0 as u16;
     match (w0 >> 20) & 0xf {
         0x0 => Some(Utility::Noop),
-        0x1 => Some(Utility::JrClock(Timestamp::new(low16))),
-        0x2 => Some(Utility::JrTimestamp(Timestamp::new(low16))),
+        0x1 => Some(Utility::Jr(Jr::Clock(Timestamp::new(low16)))),
+        0x2 => Some(Utility::Jr(Jr::Timestamp(Timestamp::new(low16)))),
         0x3 => Some(match TicksPerQuarterNote::new(low16) {
-            Some(ticks) => Utility::TicksPerQuarterNote(ticks),
-            None => Utility::ReservedTicksPerQuarterNote(Reserved::wire(0)),
+            Some(ticks) => Utility::DeltaClockstamp(DeltaClockstamp::TicksPerQuarterNote(ticks)),
+            None => Utility::DeltaClockstamp(DeltaClockstamp::ReservedTicksPerQuarterNote(
+                Reserved::wire(0),
+            )),
         }),
-        0x4 => Some(Utility::DeltaClockstamp(Ticks::masked(w0 & 0xf_ffff))),
+        0x4 => Some(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
+            Ticks::masked(w0 & 0xf_ffff),
+        ))),
         _ => None,
     }
 }

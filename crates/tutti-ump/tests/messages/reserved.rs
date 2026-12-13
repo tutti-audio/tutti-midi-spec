@@ -29,7 +29,7 @@ use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
-use tutti_ump::utility::Utility;
+use tutti_ump::utility::{DeltaClockstamp, Utility};
 use tutti_ump::{Address, CiVersion, Field, Message, MidiGroup, Protocol, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
@@ -283,14 +283,16 @@ fn reserved_values_are_kept() {
     let n = |v| NoteNumber::new(v).unwrap();
 
     // A Delta Clockstamp Ticks Per Quarter Note of 0 is reserved (§7.2.3.1).
-    let Message::Utility(Utility::ReservedTicksPerQuarterNote(zero)) = read([0x0030_0000, 0, 0, 0])
+    let Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::ReservedTicksPerQuarterNote(
+        zero,
+    ))) = read([0x0030_0000, 0, 0, 0])
     else {
         panic!("a reserved Ticks Per Quarter Note")
     };
     assert_eq!(zero.get(), 0);
     assert!(matches!(
         read([0x0030_01E0, 0, 0, 0]),
-        Message::Utility(Utility::TicksPerQuarterNote(t)) if t.get() == 480
+        Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::TicksPerQuarterNote(t))) if t.get() == 480
     ));
     // Attribute types 4 to 255 are reserved (Table 8): the data is kept too.
     for (words, on, kind, data) in [

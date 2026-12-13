@@ -10,8 +10,8 @@ fn what_a_clip_cannot_hold_is_refused() {
         Message::Stream(Stream::StartOfClip),
         Message::Stream(Stream::EndOfClip),
         Message::Utility(Utility::Noop),
-        Message::Utility(Utility::TicksPerQuarterNote(
-            TicksPerQuarterNote::new(1).unwrap(),
+        Message::Utility(Utility::DeltaClockstamp(
+            DeltaClockstamp::TicksPerQuarterNote(TicksPerQuarterNote::new(1).unwrap()),
         )),
     ] {
         let refusal = if matches!(structure, Message::Stream(_)) {

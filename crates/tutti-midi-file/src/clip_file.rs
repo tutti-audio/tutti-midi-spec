@@ -52,7 +52,7 @@ use crate::ordered::Ordered;
 use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
 use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
-use tutti_ump::utility::{Ticks, TicksPerQuarterNote, Utility};
+use tutti_ump::utility::{DeltaClockstamp, Ticks, TicksPerQuarterNote, Utility};
 use tutti_ump::{Form, Message, Ump};
 
 mod profile;
@@ -371,7 +371,9 @@ const DCS_MAX: u64 = 0x000F_FFFF;
 fn delta_clockstamp(ticks: u64) -> Ump {
     let in_field = u32::try_from(ticks).ok().and_then(Ticks::new);
     let stamp = in_field.expect("a Delta Clockstamp count is at most DCS_MAX");
-    Ump::from(Message::Utility(Utility::DeltaClockstamp(stamp)))
+    Ump::from(Message::Utility(Utility::DeltaClockstamp(
+        DeltaClockstamp::Ticks(stamp),
+    )))
 }
 
 /// Writes `ticks` as Delta Clockstamps, restarting the count with a NOOP message each
@@ -409,8 +411,8 @@ pub(crate) fn restart_bytes(ticks: Tick) -> u64 {
 }
 
 fn dctpq(ticks_per_quarter: TicksPerQuarterNote) -> Ump {
-    Ump::from(Message::Utility(Utility::TicksPerQuarterNote(
-        ticks_per_quarter,
+    Ump::from(Message::Utility(Utility::DeltaClockstamp(
+        DeltaClockstamp::TicksPerQuarterNote(ticks_per_quarter),
     )))
 }
 

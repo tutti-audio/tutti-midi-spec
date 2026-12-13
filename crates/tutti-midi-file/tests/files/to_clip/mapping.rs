@@ -195,7 +195,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
         .map(|u| u.decode().expect("a defined message"))
         .collect();
     let stamp = |p: &Message| match p {
-        Message::Utility(Utility::DeltaClockstamp(t)) => Some(t.get()),
+        Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(t))) => Some(t.get()),
         _ => None,
     };
     let start = packets

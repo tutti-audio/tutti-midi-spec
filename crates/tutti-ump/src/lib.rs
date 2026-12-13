@@ -81,7 +81,7 @@
 //! kept as a [`Reserved`] in a [`Field`] of the enumeration, which only the decoder builds: a later revision's
 //! message stays readable and re-encodes exactly, and no sender can name a
 //! reserved value (M2-104 section 2.1.3). The same holds for a reserved Ticks
-//! Per Quarter Note ([`utility::Utility::ReservedTicksPerQuarterNote`]), a reserved
+//! Per Quarter Note ([`utility::DeltaClockstamp::ReservedTicksPerQuarterNote`]), a reserved
 //! Function Block count ([`Field::Reserved`]), accents of a shape
 //! Set Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type
 //! past M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as

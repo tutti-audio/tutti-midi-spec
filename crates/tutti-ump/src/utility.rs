@@ -13,21 +13,37 @@ pub use timestamp::Timestamp;
 pub enum Utility {
     /// No operation.
     Noop,
-    /// The sender's clock (wraps).
-    JrClock(Timestamp),
-    /// The time of the following messages.
-    JrTimestamp(Timestamp),
-    /// Delta Clockstamp ticks per quarter note.
+    /// Jitter Reduction (§7.2.2).
+    Jr(Jr),
+    /// Delta Clockstamp (§7.2.3).
+    DeltaClockstamp(DeltaClockstamp),
+}
+
+/// Jitter Reduction Utility messages (M2-104 §7.2.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Jr {
+    /// JR Clock: the sender's clock (wraps).
+    Clock(Timestamp),
+    /// JR Timestamp: the time of the following messages.
+    Timestamp(Timestamp),
+}
+
+/// Delta Clockstamp Utility messages (M2-104 §7.2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum DeltaClockstamp {
+    /// Ticks per quarter note.
     TicksPerQuarterNote(TicksPerQuarterNote),
     /// A Ticks Per Quarter Note of the reserved `0`, as read from the wire.
     ReservedTicksPerQuarterNote(Reserved),
     /// Ticks since the last event.
-    DeltaClockstamp(Ticks),
+    Ticks(Ticks),
 }
 
 /// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
 /// §7.2.3.1); `0` is reserved. A zero read from the wire is a
-/// [`Utility::ReservedTicksPerQuarterNote`],
+/// [`DeltaClockstamp::ReservedTicksPerQuarterNote`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

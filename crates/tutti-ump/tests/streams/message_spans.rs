@@ -172,9 +172,9 @@ fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
             },
         ))
     };
-    let clock = Ump::from(Message::Utility(utility::Utility::JrClock(
+    let clock = Ump::from(Message::Utility(utility::Utility::Jr(utility::Jr::Clock(
         utility::Timestamp::new(9),
-    )));
+    ))));
     assert_eq!(lens(&[text(Form::Start), clock, text(Form::End)]), [3]);
 }
 
@@ -188,8 +188,8 @@ fn a_sysex8_run_is_closed_by_its_own_stream() {
 #[test]
 fn a_utility_packet_inside_a_run_belongs_to_it_and_one_after_it_does_not() {
     use Form::{End, Start};
-    let stamp = Ump::from(Message::Utility(utility::Utility::JrTimestamp(
-        utility::Timestamp::new(5),
+    let stamp = Ump::from(Message::Utility(utility::Utility::Jr(
+        utility::Jr::Timestamp(utility::Timestamp::new(5)),
     )));
     let batch = [sysex7(Start), stamp, sysex7(End), stamp, note()];
     assert_eq!(lens(&batch), [3, 1, 1]);

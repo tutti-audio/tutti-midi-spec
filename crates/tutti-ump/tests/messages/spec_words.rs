@@ -35,7 +35,7 @@ use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::utility::{Ticks, Timestamp, Utility};
+use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
 use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, Ump};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
@@ -76,28 +76,32 @@ fn utility() {
     // JR Clock: status 1, time in bits 15-0.
     pin(
         [0x0010_1234, 0, 0, 0],
-        Message::Utility(Utility::JrClock(Timestamp::new(0x1234))),
+        Message::Utility(Utility::Jr(Jr::Clock(Timestamp::new(0x1234)))),
     );
     // JR Timestamp: status 2.
     pin(
         [0x0020_ABCD, 0, 0, 0],
-        Message::Utility(Utility::JrTimestamp(Timestamp::new(0xABCD))),
+        Message::Utility(Utility::Jr(Jr::Timestamp(Timestamp::new(0xABCD)))),
     );
     // Delta Clockstamp Ticks Per Quarter Note: status 3, 480 = 0x01E0.
     pin(
         [0x0030_01E0, 0, 0, 0],
-        Message::Utility(Utility::TicksPerQuarterNote(
-            TicksPerQuarterNote::new(480).unwrap(),
+        Message::Utility(Utility::DeltaClockstamp(
+            DeltaClockstamp::TicksPerQuarterNote(TicksPerQuarterNote::new(480).unwrap()),
         )),
     );
     // Delta Clockstamp: status 4, 20 bits in 19-0.
     pin(
         [0x0041_2345, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(Ticks::new(0x1_2345).unwrap())),
+        Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
+            Ticks::new(0x1_2345).unwrap(),
+        ))),
     );
     pin(
         [0x004F_FFFF, 0, 0, 0],
-        Message::Utility(Utility::DeltaClockstamp(Ticks::new(0xF_FFFF).unwrap())),
+        Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
+            Ticks::new(0xF_FFFF).unwrap(),
+        ))),
     );
 }
 

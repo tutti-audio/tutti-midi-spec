@@ -39,7 +39,7 @@ use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};
 use winnow::error::{ContextError, ModalResult};
 use winnow::token::any;
 
-use tutti_ump::utility::{TicksPerQuarterNote, Utility};
+use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
 use tutti_ump::{Form, Message, MessageType, Ump, packets};
 
 use tutti_ump::flex::Data;
@@ -110,11 +110,17 @@ struct Packet {
 
 fn classify(ump: Ump) -> Packet {
     let kind = match ump.decode() {
-        Ok(Message::Utility(Utility::DeltaClockstamp(ticks))) => Kind::Dcs(ticks.get()),
-        Ok(Message::Utility(Utility::TicksPerQuarterNote(ticks))) => Kind::Dctpq(Some(ticks)),
-        Ok(Message::Utility(Utility::ReservedTicksPerQuarterNote(_))) => Kind::Dctpq(None),
+        Ok(Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(ticks)))) => {
+            Kind::Dcs(ticks.get())
+        }
+        Ok(Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::TicksPerQuarterNote(
+            ticks,
+        )))) => Kind::Dctpq(Some(ticks)),
+        Ok(Message::Utility(Utility::DeltaClockstamp(
+            DeltaClockstamp::ReservedTicksPerQuarterNote(_),
+        ))) => Kind::Dctpq(None),
         Ok(Message::Utility(Utility::Noop)) => Kind::Noop,
-        Ok(Message::Utility(Utility::JrClock(_) | Utility::JrTimestamp(_))) => Kind::Pad,
+        Ok(Message::Utility(Utility::Jr(_))) => Kind::Pad,
         Err(_) if ump.message_type() == MessageType::Utility => Kind::Pad,
         Ok(Message::Stream(Stream::StartOfClip)) => Kind::StartOfClip,
         Ok(Message::Stream(Stream::EndOfClip)) => Kind::EndOfClip,

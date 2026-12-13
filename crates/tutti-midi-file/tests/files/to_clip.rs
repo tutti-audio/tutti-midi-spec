@@ -26,7 +26,7 @@ use tutti_ump::flex::{
 use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::stream::Stream;
-use tutti_ump::utility::Utility;
+use tutti_ump::utility::{DeltaClockstamp, Utility};
 use tutti_ump::{BoundedTextError, Field, Form, Message, MidiGroup, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
