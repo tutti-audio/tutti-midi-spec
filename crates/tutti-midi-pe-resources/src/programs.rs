@@ -1,10 +1,13 @@
 //! ProgramList (M2-107 §2) and ModeList (M2-106 §2).
 
+use crate::data::PeData;
 use crate::fields::{
     Fields, ModeId, PeBankProgram, PeDataError, PeDataValueError, PeExtensions, PeText, list,
     required_text, text,
 };
+use crate::kind::StandardResource;
 use crate::link::PeLink;
+use crate::list::EntryList;
 use crate::list::ListEntry;
 use tutti_midi_ci::{PeJson, PeObject};
 
@@ -42,6 +45,16 @@ impl PeProgramEntry {
 }
 
 impl ListEntry for PeProgramEntry {
+    const RESOURCE: StandardResource = StandardResource::ProgramList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::ProgramList(list)
+    }
+
+    fn links(&self) -> &[PeLink] {
+        &self.links
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("title", self.title.as_str().into());
@@ -123,6 +136,12 @@ impl PeModeEntry {
 }
 
 impl ListEntry for PeModeEntry {
+    const RESOURCE: StandardResource = StandardResource::ModeList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::ModeList(list)
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("modeId", self.mode_id.as_str().into());

@@ -1041,7 +1041,10 @@ fn decode(resource: impl Into<PeResource>, response: &PeResponse) -> Result<PeDa
         Some(media_type) => PeData::decode_bytes(resource, Some(media_type), &response.body)?,
         None => PeData::decode(resource, &parse(response)?)?,
     };
-    Ok(data.read_header(&response.header.extra)?)
+    match data {
+        PeData::State(state) => Ok(PeData::State(state.read_header(&response.header.extra)?)),
+        other => Ok(other),
+    }
 }
 
 fn read_full(

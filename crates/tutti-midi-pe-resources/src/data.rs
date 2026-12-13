@@ -1,26 +1,22 @@
 //! [`PeData`]: the Property Data of a Resource, typed.
 
+use std::iter;
+
+use tutti_midi_ci::{MediaType, PeJson};
 use tutti_ump::MidiChannel;
 
 use crate::entry::PeResourceList;
-use crate::fields::{InvalidValueError, PeDataError, PeDataValueError};
-use crate::fields::{ModeId, PeMidiMode};
+use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError, PeMidiMode};
 use crate::info::{PeDeviceInfo, PeJsonSchema};
 use crate::kind::{PeResource, StandardResource, UntypedResource};
 use crate::link::PeLink;
 use crate::list::EntryList;
-use crate::simple::{
-    bool_from, channel_from, channel_json, channel_mode_from, channel_mode_json, current_mode_from,
-    current_mode_json,
-};
+use crate::spec::{self, Encode, Resource};
 use crate::state::PeState;
 use crate::{
     PeAllCtrlEntry, PeChCtrlEntry, PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry,
-    PeStateEntry,
+    PeStateEntry, simple,
 };
-use tutti_midi_ci::MediaType;
-use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::PeJson;
 
 /// What the Property Data of a Resource without a type holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -193,103 +189,83 @@ pub enum PeData {
     Opaque(PeOpaque),
 }
 
-fn items(resource: StandardResource, json: &PeJson) -> Result<&[PeJson], PeDataError> {
-    json.as_array()
-        .ok_or_else(|| PeDataError::new(resource.as_str(), PeDataValueError::WrongType("an array")))
+/// What the Property Data of a Resource is to the wire: the JSON of a typed
+/// Resource, or the body of one whose data may not be JSON (State, and a Resource
+/// with no type).
+enum Content<'a> {
+    Typed(&'a dyn Encode),
+    Body(&'a OpaqueBody),
 }
 
 impl PeData {
+    /// The Resource and the content of the data: the one match over the
+    /// variants.
+    fn parts(&self) -> (PeResource, Content<'_>) {
+        fn typed<'a>(
+            resource: StandardResource,
+            value: &'a dyn Encode,
+        ) -> (PeResource, Content<'a>) {
+            (PeResource::Standard(resource), Content::Typed(value))
+        }
+        match self {
+            Self::ResourceList(v) => typed(StandardResource::ResourceList, v),
+            Self::DeviceInfo(v) => typed(StandardResource::DeviceInfo, v),
+            Self::ChannelList(v) => typed(StandardResource::ChannelList, v),
+            Self::JsonSchema(v) => typed(StandardResource::JsonSchema, v),
+            Self::ModeList(v) => typed(StandardResource::ModeList, v),
+            Self::CurrentMode(v) => typed(StandardResource::CurrentMode, v),
+            Self::ChannelMode(v) => typed(StandardResource::ChannelMode, v),
+            Self::BasicChannelRx(v) => typed(StandardResource::BasicChannelRx, v),
+            Self::BasicChannelTx(v) => typed(StandardResource::BasicChannelTx, v),
+            Self::ProgramList(v) => typed(StandardResource::ProgramList, v),
+            Self::LocalOn(v) => typed(StandardResource::LocalOn, v),
+            Self::ExternalSync(v) => typed(StandardResource::ExternalSync, v),
+            Self::AllCtrlList(v) => typed(StandardResource::AllCtrlList, v),
+            Self::ChCtrlList(v) => typed(StandardResource::ChCtrlList, v),
+            Self::CtrlMapList(v) => typed(StandardResource::CtrlMapList, v),
+            Self::StateList(v) => typed(StandardResource::StateList, v),
+            Self::State(v) => (
+                PeResource::Standard(StandardResource::State),
+                Content::Body(v.body()),
+            ),
+            Self::Opaque(v) => (
+                PeResource::Untyped(v.resource.clone()),
+                Content::Body(&v.body),
+            ),
+        }
+    }
+
     /// The Resource the data belongs to.
     #[must_use]
     pub fn resource(&self) -> PeResource {
-        match self {
-            Self::ResourceList(_) => PeResource::Standard(StandardResource::ResourceList),
-            Self::DeviceInfo(_) => PeResource::Standard(StandardResource::DeviceInfo),
-            Self::ChannelList(_) => PeResource::Standard(StandardResource::ChannelList),
-            Self::JsonSchema(_) => PeResource::Standard(StandardResource::JsonSchema),
-            Self::ModeList(_) => PeResource::Standard(StandardResource::ModeList),
-            Self::CurrentMode(_) => PeResource::Standard(StandardResource::CurrentMode),
-            Self::ChannelMode(_) => PeResource::Standard(StandardResource::ChannelMode),
-            Self::BasicChannelRx(_) => PeResource::Standard(StandardResource::BasicChannelRx),
-            Self::BasicChannelTx(_) => PeResource::Standard(StandardResource::BasicChannelTx),
-            Self::ProgramList(_) => PeResource::Standard(StandardResource::ProgramList),
-            Self::LocalOn(_) => PeResource::Standard(StandardResource::LocalOn),
-            Self::ExternalSync(_) => PeResource::Standard(StandardResource::ExternalSync),
-            Self::AllCtrlList(_) => PeResource::Standard(StandardResource::AllCtrlList),
-            Self::ChCtrlList(_) => PeResource::Standard(StandardResource::ChCtrlList),
-            Self::CtrlMapList(_) => PeResource::Standard(StandardResource::CtrlMapList),
-            Self::StateList(_) => PeResource::Standard(StandardResource::StateList),
-            Self::State(_) => PeResource::Standard(StandardResource::State),
-            Self::Opaque(opaque) => PeResource::Untyped(opaque.resource.clone()),
-        }
+        self.parts().0
     }
 
     /// The Links the data carries: those of DeviceInfo, and of the entries of a
     /// ChannelList and a ProgramList.
-    pub(super) fn links(&self) -> Vec<&PeLink> {
-        match self {
-            Self::DeviceInfo(info) => info.links.iter().collect(),
-            Self::ChannelList(list) => list.as_slice().iter().flat_map(|e| &e.links).collect(),
-            Self::ProgramList(list) => list.as_slice().iter().flat_map(|e| &e.links).collect(),
-            _ => Vec::new(),
+    pub(super) fn links(&self) -> impl Iterator<Item = &PeLink> {
+        match self.parts().1 {
+            Content::Typed(value) => value.links(),
+            Content::Body(_) => Box::new(iter::empty()),
         }
-    }
-
-    /// The Property Data of a Resource with a type as its JSON, or the body of
-    /// the Resource without one.
-    fn typed_json(&self) -> Result<PeJson, &OpaqueBody> {
-        Ok(match self {
-            Self::ResourceList(v) => v.to_json(),
-            Self::DeviceInfo(v) => v.to_json(),
-            Self::ChannelList(v) => v.to_json(),
-            Self::JsonSchema(v) => v.to_json(),
-            Self::ModeList(v) => v.to_json(),
-            Self::CurrentMode(v) => current_mode_json(v),
-            Self::ChannelMode(v) => channel_mode_json(*v),
-            Self::BasicChannelRx(v) | Self::BasicChannelTx(v) => channel_json(*v),
-            Self::ProgramList(v) => v.to_json(),
-            Self::LocalOn(v) | Self::ExternalSync(v) => PeJson::from(*v),
-            Self::AllCtrlList(v) => v.to_json(),
-            Self::ChCtrlList(v) => v.to_json(),
-            Self::CtrlMapList(v) => v.to_json(),
-            Self::StateList(v) => v.to_json(),
-            Self::State(v) => return Err(v.body()),
-            Self::Opaque(v) => return Err(v.body()),
-        })
     }
 
     /// The Property Data as JSON, or `None` for the data of a Resource that is not
     /// JSON.
     #[must_use]
     pub fn to_json(&self) -> Option<PeJson> {
-        match self.typed_json() {
-            Ok(json) => Some(json),
-            Err(body) => body.json().cloned(),
+        match self.parts().1 {
+            Content::Typed(value) => Some(value.to_json()),
+            Content::Body(body) => body.json().cloned(),
         }
     }
 
     /// The media type of the data when it is not JSON.
     #[must_use]
     pub fn media_type(&self) -> Option<&MediaType> {
-        match self {
-            Self::State(state) => state.body().media_type(),
-            Self::Opaque(opaque) => opaque.body().media_type(),
-            Self::ResourceList(_)
-            | Self::DeviceInfo(_)
-            | Self::ChannelList(_)
-            | Self::JsonSchema(_)
-            | Self::ModeList(_)
-            | Self::CurrentMode(_)
-            | Self::ChannelMode(_)
-            | Self::BasicChannelRx(_)
-            | Self::BasicChannelTx(_)
-            | Self::ProgramList(_)
-            | Self::LocalOn(_)
-            | Self::ExternalSync(_)
-            | Self::AllCtrlList(_)
-            | Self::ChCtrlList(_)
-            | Self::CtrlMapList(_)
-            | Self::StateList(_) => None,
+        match self.parts().1 {
+            Content::Typed(_) => None,
+            Content::Body(body) => body.media_type(),
         }
     }
 
@@ -297,9 +273,9 @@ impl PeData {
     /// none for JSON, and the bytes.
     #[must_use]
     pub fn to_wire(&self) -> (Option<MediaType>, Vec<u8>) {
-        match self.typed_json() {
-            Ok(json) => (None, json.encode()),
-            Err(body) => body.to_wire(),
+        match self.parts().1 {
+            Content::Typed(value) => OpaqueBody::Json(value.to_json()).to_wire(),
+            Content::Body(body) => body.to_wire(),
         }
     }
 
@@ -315,46 +291,27 @@ impl PeData {
         }
     }
 
+    /// The one match over the standard Resources: each is its [`Resource`] row.
     fn decode_standard(resource: StandardResource, json: &PeJson) -> Result<Self, PeDataError> {
-        Ok(match resource {
-            StandardResource::ResourceList => {
-                Self::ResourceList(PeResourceList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::DeviceInfo => Self::DeviceInfo(PeDeviceInfo::from_json(json)?),
-            StandardResource::ChannelList => {
-                Self::ChannelList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::JsonSchema => Self::JsonSchema(PeJsonSchema::from_json(json)?),
-            StandardResource::ModeList => {
-                Self::ModeList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::CurrentMode => Self::CurrentMode(current_mode_from(json)?),
-            StandardResource::ChannelMode => Self::ChannelMode(channel_mode_from(json)?),
-            StandardResource::BasicChannelRx => {
-                Self::BasicChannelRx(channel_from("BasicChannelRx", json)?)
-            }
-            StandardResource::BasicChannelTx => {
-                Self::BasicChannelTx(channel_from("BasicChannelTx", json)?)
-            }
-            StandardResource::ProgramList => {
-                Self::ProgramList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::LocalOn => Self::LocalOn(bool_from("LocalOn", json)?),
-            StandardResource::ExternalSync => Self::ExternalSync(bool_from("ExternalSync", json)?),
-            StandardResource::AllCtrlList => {
-                Self::AllCtrlList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::ChCtrlList => {
-                Self::ChCtrlList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::CtrlMapList => {
-                Self::CtrlMapList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::StateList => {
-                Self::StateList(EntryList::from_items(items(resource, json)?)?)
-            }
-            StandardResource::State => Self::State(PeState::json(json.clone())),
-        })
+        match resource {
+            StandardResource::ResourceList => spec::ResourceList::decode(json),
+            StandardResource::DeviceInfo => spec::DeviceInfo::decode(json),
+            StandardResource::ChannelList => spec::List::<PeChannelEntry>::decode(json),
+            StandardResource::JsonSchema => spec::JsonSchema::decode(json),
+            StandardResource::ModeList => spec::List::<PeModeEntry>::decode(json),
+            StandardResource::CurrentMode => simple::CurrentMode::decode(json),
+            StandardResource::ChannelMode => simple::ChannelMode::decode(json),
+            StandardResource::BasicChannelRx => simple::BasicChannelRx::decode(json),
+            StandardResource::BasicChannelTx => simple::BasicChannelTx::decode(json),
+            StandardResource::ProgramList => spec::List::<PeProgramEntry>::decode(json),
+            StandardResource::LocalOn => simple::LocalOn::decode(json),
+            StandardResource::ExternalSync => simple::ExternalSync::decode(json),
+            StandardResource::AllCtrlList => spec::List::<PeAllCtrlEntry>::decode(json),
+            StandardResource::ChCtrlList => spec::List::<PeChCtrlEntry>::decode(json),
+            StandardResource::CtrlMapList => spec::List::<PeCtrlMapEntry>::decode(json),
+            StandardResource::StateList => spec::List::<PeStateEntry>::decode(json),
+            StandardResource::State => Ok(Self::State(PeState::json(json.clone()))),
+        }
     }
 
     /// Reads the Property Data `bytes` of `resource` that is of `media_type`: JSON
@@ -374,40 +331,24 @@ impl PeData {
         if resource == StandardResource::State {
             return PeState::from_wire(media_type, bytes).map(Self::State);
         }
-        match media_type.and_then(|m| PeBinary::new(m.clone(), bytes.to_vec())) {
-            None => {
-                let json = PeJson::try_from(bytes).map_err(|e| {
-                    PeDataError::new(resource.as_str(), PeDataValueError::NotValid(e.into()))
-                })?;
-                Self::decode(resource, &json)
-            }
-            Some(binary) => match resource {
-                PeResource::Untyped(untyped) => Ok(Self::Opaque(PeOpaque::binary(untyped, binary))),
-                PeResource::Standard(standard) => Err(PeDataError::new(
-                    standard.as_str(),
-                    PeDataValueError::NotValid(InvalidValueError::ResourceIsTyped),
-                )),
-            },
-        }
-    }
-
-    /// Writes the properties of a reply's header the data carries: the revision
-    /// and time of a state (M2-111 §3.2).
-    pub(super) fn write_header(&self, extra: &mut PeExtra) {
-        if let Self::State(state) = self {
-            state.write_header(extra);
-        }
-    }
-
-    /// The data with the properties of a reply's header it takes.
-    ///
-    /// # Errors
-    ///
-    /// [`PeDataError`] for a property the data cannot take.
-    pub(super) fn read_header(self, extra: &PeExtra) -> Result<Self, PeDataError> {
-        match self {
-            Self::State(state) => state.read_header(extra).map(Self::State),
-            other => Ok(other),
+        let Some(media_type) = media_type.filter(|m| !m.is_json()) else {
+            let json = PeJson::try_from(bytes).map_err(|e| {
+                PeDataError::new(resource.as_str(), PeDataValueError::NotValid(e.into()))
+            })?;
+            return Self::decode(resource, &json);
+        };
+        match resource {
+            PeResource::Untyped(untyped) => Ok(Self::Opaque(PeOpaque::binary(
+                untyped,
+                PeBinary {
+                    media_type: media_type.clone(),
+                    bytes: bytes.to_vec(),
+                },
+            ))),
+            PeResource::Standard(standard) => Err(PeDataError::new(
+                standard.as_str(),
+                PeDataValueError::NotValid(InvalidValueError::ResourceIsTyped),
+            )),
         }
     }
 
@@ -422,10 +363,7 @@ impl PeData {
     ) -> Result<Self, PeDataError> {
         let mut all = Vec::new();
         for page in pages {
-            let page_items = page.as_array().ok_or_else(|| {
-                PeDataError::new(resource.as_str(), PeDataValueError::WrongType("an array"))
-            })?;
-            all.extend_from_slice(page_items);
+            all.extend_from_slice(spec::items(resource.as_str(), page)?);
         }
         Self::decode(resource, &PeJson::Array(all))
     }

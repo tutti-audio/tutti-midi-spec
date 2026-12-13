@@ -1,11 +1,14 @@
 //! ChannelList (M2-105 §4): the Channels in use across a device or a Function
 //! Block.
 
+use crate::data::PeData;
 use crate::fields::{
     ClusterKind, Fields, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
     PeMidiMode, PeText, integer, list, narrowed, required_text, text,
 };
+use crate::kind::StandardResource;
 use crate::link::PeLink;
+use crate::list::EntryList;
 use crate::list::ListEntry;
 use tutti_midi_ci::{PeJson, PeObject};
 
@@ -72,6 +75,16 @@ impl PeChannelEntry {
 }
 
 impl ListEntry for PeChannelEntry {
+    const RESOURCE: StandardResource = StandardResource::ChannelList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::ChannelList(list)
+    }
+
+    fn links(&self) -> &[PeLink] {
+        &self.links
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("title", self.title.as_str().into());

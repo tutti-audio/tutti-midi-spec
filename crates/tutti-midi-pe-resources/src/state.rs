@@ -183,6 +183,12 @@ impl PeStateEntry {
 }
 
 impl ListEntry for PeStateEntry {
+    const RESOURCE: StandardResource = StandardResource::StateList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::StateList(list)
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("title", self.title.as_str().into());

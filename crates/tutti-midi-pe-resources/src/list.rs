@@ -1,6 +1,9 @@
 //! The list a list Resource's Property Data holds.
 
+use crate::data::PeData;
 use crate::fields::PeDataError;
+use crate::kind::StandardResource;
+use crate::link::PeLink;
 use crate::{PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry, PeStateEntry};
 use tutti_midi_ci::PeJson;
 
@@ -56,6 +59,17 @@ impl<T> IntoIterator for EntryList<T> {
 
 /// An entry of a list Resource, read from and written to one JSON element.
 pub(super) trait ListEntry: Sized {
+    /// The List Resource the entry is of.
+    const RESOURCE: StandardResource;
+
+    /// The list as the Property Data of its Resource.
+    fn wrap(list: EntryList<Self>) -> PeData;
+
+    /// The Links of the entry.
+    fn links(&self) -> &[PeLink] {
+        &[]
+    }
+
     /// The JSON element of the entry.
     fn to_json(&self) -> PeJson;
 
@@ -69,13 +83,6 @@ pub(super) trait ListEntry: Sized {
 }
 
 impl<T> EntryList<T> {
-    pub(super) fn to_json(&self) -> PeJson
-    where
-        T: ListEntry,
-    {
-        PeJson::Array(self.as_slice().iter().map(T::to_json).collect())
-    }
-
     pub(super) fn from_items(items: &[PeJson]) -> Result<Self, PeDataError>
     where
         T: ListEntry,

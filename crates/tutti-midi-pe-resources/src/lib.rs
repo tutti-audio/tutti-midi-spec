@@ -30,6 +30,7 @@ mod programs;
 mod request;
 mod server;
 mod simple;
+mod spec;
 mod state;
 mod store;
 

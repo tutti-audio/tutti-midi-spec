@@ -5,11 +5,13 @@ use tutti_ump::{
 };
 
 use crate::channels::channel;
+use crate::data::PeData;
 use crate::fields::{
     CtrlKind, CtrlValueKind, Fields, InvalidValueError, ParamPath, PeChannel, PeDataError,
     PeDataValueError, PeExtensions, PeText, Place, Priority, SignificantBits, StepCount, TypeHint,
     boolean, integer, ints, narrowed, required_text, text, u32_json, unsigned32,
 };
+use crate::kind::StandardResource;
 use crate::list::{EntryList, ListEntry};
 use tutti_midi_ci::ResourceId;
 use tutti_midi_ci::{PeJson, PeObject};
@@ -524,6 +526,12 @@ impl TryFrom<Vec<PeAllCtrlEntry>> for EntryList<PeAllCtrlEntry> {
 }
 
 impl ListEntry for PeAllCtrlEntry {
+    const RESOURCE: StandardResource = StandardResource::AllCtrlList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::AllCtrlList(list)
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("channel", i64::from(self.channel.get()).into());
@@ -568,6 +576,12 @@ impl TryFrom<Vec<PeChCtrlEntry>> for EntryList<PeChCtrlEntry> {
 }
 
 impl ListEntry for PeChCtrlEntry {
+    const RESOURCE: StandardResource = StandardResource::ChCtrlList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::ChCtrlList(list)
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         self.ctrl.write(&mut o);
@@ -612,6 +626,12 @@ pub struct PeCtrlMapEntry {
 }
 
 impl ListEntry for PeCtrlMapEntry {
+    const RESOURCE: StandardResource = StandardResource::CtrlMapList;
+
+    fn wrap(list: EntryList<Self>) -> PeData {
+        PeData::CtrlMapList(list)
+    }
+
     fn to_json(&self) -> PeJson {
         let mut o = PeObject::new();
         o.insert("value", control_value_json(self.value));

@@ -104,26 +104,89 @@ pub enum StandardResource {
     State,
 }
 
+/// What the spec says of one standard Resource besides its data type
+/// (M2-103 §8.5, §14.3): the one row of it.
+struct Row {
+    resource: StandardResource,
+    name: &'static str,
+    requires_res_id: bool,
+    can_set: CanSet,
+    can_paginate: bool,
+}
+
+impl Row {
+    /// A read only Resource that needs no `resId` and has no pages: the
+    /// default row.
+    const fn of(resource: StandardResource, name: &'static str) -> Self {
+        Self {
+            resource,
+            name,
+            requires_res_id: false,
+            can_set: CanSet::None,
+            can_paginate: false,
+        }
+    }
+
+    const fn res_id(self) -> Self {
+        Self {
+            requires_res_id: true,
+            ..self
+        }
+    }
+
+    const fn settable(self) -> Self {
+        Self {
+            can_set: CanSet::Full,
+            ..self
+        }
+    }
+
+    const fn paginated(self) -> Self {
+        Self {
+            can_paginate: true,
+            ..self
+        }
+    }
+}
+
+/// The rows, in the order of [`StandardResource`]'s variants.
+const ROWS: [Row; 17] = {
+    use StandardResource as R;
+    [
+        Row::of(R::ResourceList, "ResourceList"),
+        Row::of(R::DeviceInfo, "DeviceInfo"),
+        Row::of(R::ChannelList, "ChannelList"),
+        Row::of(R::JsonSchema, "JSONSchema").res_id(),
+        Row::of(R::ModeList, "ModeList"),
+        Row::of(R::CurrentMode, "CurrentMode").settable(),
+        Row::of(R::ChannelMode, "ChannelMode"),
+        Row::of(R::BasicChannelRx, "BasicChannelRx").settable(),
+        Row::of(R::BasicChannelTx, "BasicChannelTx").settable(),
+        Row::of(R::ProgramList, "ProgramList").res_id().paginated(),
+        Row::of(R::LocalOn, "LocalOn").settable(),
+        Row::of(R::ExternalSync, "ExternalSync").settable(),
+        Row::of(R::AllCtrlList, "AllCtrlList"),
+        Row::of(R::ChCtrlList, "ChCtrlList").res_id(),
+        Row::of(R::CtrlMapList, "CtrlMapList").res_id(),
+        Row::of(R::StateList, "StateList"),
+        Row::of(R::State, "State").res_id().settable(),
+    ]
+};
+
 impl StandardResource {
-    pub(super) const ALL: [Self; 17] = [
-        Self::ResourceList,
-        Self::DeviceInfo,
-        Self::ChannelList,
-        Self::JsonSchema,
-        Self::ModeList,
-        Self::CurrentMode,
-        Self::ChannelMode,
-        Self::BasicChannelRx,
-        Self::BasicChannelTx,
-        Self::ProgramList,
-        Self::LocalOn,
-        Self::ExternalSync,
-        Self::AllCtrlList,
-        Self::ChCtrlList,
-        Self::CtrlMapList,
-        Self::StateList,
-        Self::State,
-    ];
+    pub(super) const ALL: [Self; 17] = {
+        let mut all = [ROWS[0].resource; 17];
+        let mut i = 0;
+        while i < all.len() {
+            all[i] = ROWS[i].resource;
+            i += 1;
+        }
+        all
+    };
+
+    const fn row(self) -> &'static Row {
+        &ROWS[self as usize]
+    }
 
     /// The Resource a name on the wire stands for, or `None` for any other
     /// name.
@@ -135,25 +198,7 @@ impl StandardResource {
     /// The name as the wire writes it.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::ResourceList => "ResourceList",
-            Self::DeviceInfo => "DeviceInfo",
-            Self::ChannelList => "ChannelList",
-            Self::JsonSchema => "JSONSchema",
-            Self::ModeList => "ModeList",
-            Self::CurrentMode => "CurrentMode",
-            Self::ChannelMode => "ChannelMode",
-            Self::BasicChannelRx => "BasicChannelRx",
-            Self::BasicChannelTx => "BasicChannelTx",
-            Self::ProgramList => "ProgramList",
-            Self::LocalOn => "LocalOn",
-            Self::ExternalSync => "ExternalSync",
-            Self::AllCtrlList => "AllCtrlList",
-            Self::ChCtrlList => "ChCtrlList",
-            Self::CtrlMapList => "CtrlMapList",
-            Self::StateList => "StateList",
-            Self::State => "State",
-        }
+        self.row().name
     }
 
     /// Whether the Resource is a List Resource: a name that ends `List`
@@ -168,25 +213,7 @@ impl StandardResource {
     /// entries and so need a `resId`; the others have none.
     #[must_use]
     pub const fn requires_res_id(self) -> bool {
-        match self {
-            Self::ProgramList
-            | Self::ChCtrlList
-            | Self::CtrlMapList
-            | Self::JsonSchema
-            | Self::State => true,
-            Self::ResourceList
-            | Self::DeviceInfo
-            | Self::ChannelList
-            | Self::ModeList
-            | Self::CurrentMode
-            | Self::ChannelMode
-            | Self::BasicChannelRx
-            | Self::BasicChannelTx
-            | Self::LocalOn
-            | Self::ExternalSync
-            | Self::AllCtrlList
-            | Self::StateList => false,
-        }
+        self.row().requires_res_id
     }
 
     /// The name as a header carries it.
@@ -200,37 +227,13 @@ impl StandardResource {
     /// What a ResourceList entry says when it names nothing.
     #[must_use]
     pub const fn defaults(self) -> ResourceDefaults {
-        let base = ResourceDefaults {
+        let row = self.row();
+        ResourceDefaults {
             can_get: true,
-            can_set: CanSet::None,
+            can_set: row.can_set,
             can_subscribe: false,
-            can_paginate: false,
-            require_res_id: self.requires_res_id(),
-        };
-        match self {
-            Self::State
-            | Self::CurrentMode
-            | Self::BasicChannelRx
-            | Self::BasicChannelTx
-            | Self::LocalOn
-            | Self::ExternalSync => ResourceDefaults {
-                can_set: CanSet::Full,
-                ..base
-            },
-            Self::ProgramList => ResourceDefaults {
-                can_paginate: true,
-                ..base
-            },
-            Self::ResourceList
-            | Self::DeviceInfo
-            | Self::ChannelList
-            | Self::JsonSchema
-            | Self::ModeList
-            | Self::ChannelMode
-            | Self::AllCtrlList
-            | Self::ChCtrlList
-            | Self::CtrlMapList
-            | Self::StateList => base,
+            can_paginate: row.can_paginate,
+            require_res_id: row.requires_res_id,
         }
     }
 }
@@ -458,6 +461,13 @@ mod tests {
             let resource = PeResource::from(standard);
             assert_eq!(resource.name().as_str(), standard.as_str());
             assert_eq!(PeResource::from_name(&resource.name()), resource);
+        }
+    }
+
+    #[test]
+    fn each_row_sits_at_its_resources_discriminant() {
+        for (i, row) in super::ROWS.iter().enumerate() {
+            assert_eq!(row.resource as usize, i, "{}", row.name);
         }
     }
 }
