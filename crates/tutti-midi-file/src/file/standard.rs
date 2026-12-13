@@ -234,6 +234,7 @@ impl StandardMidiFile {
 
     /// The file's time: one [`Shared`] timeline over all its tracks, or each
     /// track as a [`Sequence`] of its own.
+    #[must_use]
     pub fn timebase(&self) -> Timebase<'_> {
         fn sequence<'a>(
             file: &'a StandardMidiFile,
@@ -264,6 +265,7 @@ impl StandardMidiFile {
     }
 
     /// The tracks, as the file has them.
+    #[must_use]
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
     }

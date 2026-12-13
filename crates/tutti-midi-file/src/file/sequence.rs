@@ -156,9 +156,8 @@ impl Metrical {
     /// back the exact event, and a zero (no valid tempo) is kept but makes no
     /// step.
     ///
-    /// The map is the file's data. Reading or loading the file leaves a
-    /// session's tempo as it was: a project adopts the map only through an
-    /// explicit call of its own. It is shared: `metrical.tempo_map().clone()`
+    /// The map is the file's data. It is applied to nothing by
+    /// reading or loading the file. It is shared: `metrical.tempo_map().clone()`
     /// is a reference count.
     #[must_use]
     pub fn tempo_map(&self) -> &Arc<TempoMap> {
@@ -171,8 +170,7 @@ impl Metrical {
     /// [`TimeSignature`] holds is not a change:
     /// [`refused_time_signatures`](Self::refused_time_signatures) lists it.
     ///
-    /// Like the tempo map, the meter is the file's data and a project adopts
-    /// it only through an explicit call of its own.
+    /// Like the tempo map, the meter is the file's data and is applied to nothing.
     #[must_use]
     pub fn meter_map(&self) -> &MeterMap {
         &self.meter

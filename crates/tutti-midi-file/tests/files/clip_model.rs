@@ -9,9 +9,9 @@ use tutti_midi_ci::{
     ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget, SetProfileOnError,
 };
 use tutti_midi_file::{
-    ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipSequence,
-    MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError, SmfReadError,
-    StandardMidiFile, Tick, TooLarge,
+    ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipRefusalError,
+    ClipSequence, MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError,
+    SmfReadError, StandardMidiFile, Tick, TooLargeError,
 };
 use tutti_midi_test_support::{note_off, note_on};
 use tutti_music::{BarNumber, TimeSignature};
@@ -539,13 +539,18 @@ fn what_a_clip_cannot_hold_is_refused() {
             TicksPerQuarterNote::new(1).unwrap(),
         )),
     ] {
-        assert!(matches!(
-            one(structure.into()),
-            Err(ClipBuildError::Refused {
-                part: ClipPart::Sequence,
-                ..
-            })
-        ));
+        let refusal = if matches!(structure, Message::Stream(_)) {
+            ClipRefusalError::Structure
+        } else {
+            ClipRefusalError::Utility
+        };
+        assert!(
+            matches!(
+                one(structure.into()),
+                Err(ClipBuildError::Refused { part: ClipPart::Sequence, refusal: got }) if got == refusal
+            ),
+            "{structure:?}"
+        );
     }
 }
 
@@ -580,7 +585,7 @@ fn a_gap_too_long_to_write_is_too_large() {
             ClipHeader::new(),
             ClipSequence::new().ending_at(Tick(u64::MAX))
         ),
-        Err(ClipBuildError::TooLarge(TooLarge))
+        Err(ClipBuildError::TooLarge(TooLargeError))
     );
 }
 

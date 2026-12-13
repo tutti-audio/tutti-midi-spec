@@ -4,7 +4,7 @@ use tutti_units::Beat;
 #[cfg(doc)]
 use super::{LeadTrack, Metrical, Pattern, Sequence, StandardMidiFile};
 use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, channel_packet, pair_notes};
-use crate::OutOfOrder;
+use crate::OutOfOrderError;
 use crate::ordered::Ordered;
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
@@ -160,13 +160,13 @@ impl Track {
     ///
     /// # Errors
     ///
-    /// [`OutOfOrder`] if `tick` is before the last event's, naming both; the
+    /// [`OutOfOrderError`] if `tick` is before the last event's, naming both; the
     /// event is not added.
     pub fn push(
         mut self,
         tick: Tick,
         event: impl Into<SmfEvent>,
-    ) -> std::result::Result<Self, OutOfOrder> {
+    ) -> std::result::Result<Self, OutOfOrderError> {
         self.run.push(tick, event.into())?;
         Ok(self)
     }

@@ -17,7 +17,7 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_midi_file::{
     Meta, MicrosPerQuarter, MidiFile, MidiFileKind, OtherMetaKind, PairedNote, ReadError,
     SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLarge, TracksError,
+    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLargeError, TracksError,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, U7, U14, Voice1};
@@ -1019,7 +1019,7 @@ fn an_event_longer_than_28_bits_is_too_large() {
         )
         .map(drop)
     };
-    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge(TooLarge)));
+    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge(TooLargeError)));
     assert_eq!(sysex((1 << 28) - 1), Ok(()));
 }
 
@@ -1066,4 +1066,16 @@ fn bytes_of_neither_container_are_named_as_such() {
         MidiFile::from_bytes(b""),
         Err(ReadError::UnknownFormat)
     ));
+}
+
+/// A track that ends more than 28 bits after its last event cannot write the delta of its
+/// End of Track meta (SMF 1.0 section 1.1), and the refusal names the track and the end.
+#[test]
+fn an_end_over_28_bits_after_the_last_event_is_refused() {
+    let end = Tick(5 + 0x1000_0000);
+    let late = track(vec![(5, on(0, 60, 1))]).ending_at(end);
+    assert_eq!(
+        crate::common::format0(SMF_DIVISION, late).map(drop),
+        Err(TracksError::EndTooFar { track: 0, end })
+    );
 }
