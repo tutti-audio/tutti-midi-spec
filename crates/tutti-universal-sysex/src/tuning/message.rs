@@ -1,8 +1,8 @@
 //! [`OctaveOffsets`] and [`TuningMessage`]: the messages of sub-ID#1 `08`.
 
 use tutti_midi_set::MidiSet;
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::PitchClass;
-use tutti_ump::{MidiChannel, U7, U14};
 use tutti_units::Cents;
 
 use super::frequency::FRACTION_STEPS;
@@ -86,7 +86,7 @@ pub enum TuningMessage {
     ///
     /// ```compile_fail,E0308
     /// use tutti_universal_sysex::{KeyChanges, TuningMessage};
-    /// use tutti_ump::U7;
+    /// use tutti_midi1::U7;
     ///
     /// let _ = TuningMessage::NoteChange {
     ///     bank: None,

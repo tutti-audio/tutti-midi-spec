@@ -129,7 +129,8 @@ use tutti_ump::sysex7;
 pub use reader::{Heard, UniversalReader};
 pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};
 
-use tutti_ump::{ManufacturerId, U7, U14};
+use tutti_midi1::{U7, U14};
+use tutti_ump::ManufacturerId;
 
 use tutti_ump::stream::DeviceIdentity;
 

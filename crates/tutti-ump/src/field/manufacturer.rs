@@ -1,6 +1,6 @@
 //! [`ManufacturerId`]: the 16-bit manufacturer id of M2-104 section 7.10.
 
-use crate::U7;
+use tutti_midi1::U7;
 use tutti_units::Unit;
 
 /// A manufacturer's id in the 16-bit form (MfrID) that System Exclusive 8,
@@ -20,7 +20,8 @@ use tutti_units::Unit;
 /// the [`TryFrom`] of three bytes refuses three zero bytes.
 ///
 /// ```
-/// use tutti_ump::{ManufacturerId, U7};
+/// use tutti_ump::ManufacturerId;
+/// use tutti_midi1::U7;
 ///
 /// // A 21-bit id, 00 21 09 (Table 21's style of example).
 /// let id = ManufacturerId::try_from([0x00, 0x21, 0x09].map(|raw| U7::new(raw).unwrap())).unwrap();

@@ -32,6 +32,7 @@ thiserror = { workspace = true, features = ["std"] }
 tutti-midi-derive = { workspace = true }
 tutti-midi-set = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
+tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
 winnow = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }

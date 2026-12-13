@@ -19,10 +19,11 @@ default = []
 # `Serialize`/`Deserialize` on every public value type a stored `Message` can
 # contain, field newtypes included: a range-checked one reads back through its
 # own check. `Ump` is its four words.
-serde = ["dep:serde", "tutti-music/serde"]
+serde = ["dep:serde", "tutti-music/serde", "tutti-midi1/serde"]
 
 [dependencies]
 bytemuck = { workspace = true }
+tutti-midi1 = { workspace = true }
 tutti-units = { workspace = true }
 libm = { workspace = true }
 tutti-music = { workspace = true }

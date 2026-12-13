@@ -13,9 +13,10 @@ use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi1;
 use tutti_ump::midi2;
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn};
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// What each input became, one entry per input: a run's controller is sent

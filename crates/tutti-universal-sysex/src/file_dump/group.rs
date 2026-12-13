@@ -1,7 +1,7 @@
 //! The 8-bit to 7-bit packing of a File Dump data packet (M1 p.42): a group of up to seven file
 //! bytes is a sign byte, the first file byte's sign in bit 6, and each byte's low seven bits.
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use crate::bits::Bits;
 

@@ -1,7 +1,7 @@
 //! The Show Control writer: a [`ShowControl`] as the bytes after the Real Time header, the
 //! inverse of the reader field for field.
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::{ShowChecksum, ShowCommand, ShowControl, ShowCue, ShowCueField};
 use crate::universal::write::UniversalPayload;

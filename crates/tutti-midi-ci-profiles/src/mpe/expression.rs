@@ -2,7 +2,7 @@
 //! Controller: [`MpeExpression`] (M2-120 sections 4.8 and 4.9, Table 9).
 
 use crate::ControllerSupport;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::{ControlValue, ControllerNumber, Rpn};
 use tutti_ump::midi2;
 

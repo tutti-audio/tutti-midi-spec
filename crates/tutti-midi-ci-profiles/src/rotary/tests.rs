@@ -1,5 +1,5 @@
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::Rpn;
-use tutti_ump::{MidiChannel, U7};
 
 use super::super::*;
 use tutti_midi_ci::testing::{channel, profile_table};

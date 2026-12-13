@@ -3,7 +3,7 @@
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::PeJson;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 // M2-108 §2.2: ChannelMode is 1 to 4: Omni On Poly, Omni On Mono, Omni Off Poly,
 // Omni Off Mono.

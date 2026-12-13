@@ -2,8 +2,8 @@
 
 use tutti_units::Bipolar;
 
-use crate::U14;
 use crate::field::scale;
+use tutti_midi1::U14;
 
 /// The 32-bit value of a MIDI 2.0 Pitch Bend or Per-Note Pitch Bend (M2-104
 /// sections 7.4.11 and 7.4.7), centred on [`CENTER`](Self::CENTER).
@@ -16,7 +16,8 @@ use crate::field::scale;
 ///
 /// ```
 /// use tutti_ump::channel_voice::BendValue;
-/// use tutti_ump::{Message, MidiChannel};
+/// use tutti_ump::Message;
+/// use tutti_midi1::MidiChannel;
 ///
 /// let bend = Message::Midi2ChannelVoice(MidiChannel::MIN.into(), tutti_ump::midi2::ChannelVoice::PitchBend(BendValue::CENTER));
 /// assert!(matches!(bend, Message::Midi2ChannelVoice(..)));
@@ -110,7 +111,7 @@ impl BendValue {
 ///
 /// ```
 /// use tutti_ump::channel_voice::BendValue;
-/// use tutti_ump::U14;
+/// use tutti_midi1::U14;
 ///
 /// assert_eq!(BendValue::from(U14::new(0x2000).unwrap()), BendValue::CENTER);
 /// ```

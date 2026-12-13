@@ -1,7 +1,7 @@
 //! The latest value of each MPE expression control on each Channel of a zone, kept whether or not
 //! a note is playing (M2-120 §4.3, §4.4, §4.5).
 
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2;
 use tutti_units::Semitones;

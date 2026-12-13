@@ -16,8 +16,9 @@
 //! Data message. [`SoundSet`] is the two together and applies the fallback of
 //! §6.1 to a requested sound.
 
+use tutti_midi1::{MidiChannel, U7};
+use tutti_ump::U4;
 use tutti_ump::midi2;
-use tutti_ump::{MidiChannel, U4, U7};
 use tutti_units::Unit;
 
 mod note;

@@ -2,11 +2,12 @@
 //! whose whole range is the raw.
 
 use core::cmp::Ordering;
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{BendValue, ControlValue, ControllerNumber, NoteNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
 use tutti_ump::stream::{Stream, UmpVersion};
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
 /// 7.4.11), the lowest bend is 0 and the highest is `0xFFFF_FFFF`.
@@ -163,7 +164,7 @@ fn a_packet_debugs_as_the_words_its_message_type_uses() {
 /// (M2-104 section 7.4.7: the address is a bank and an index).
 #[test]
 fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
-    use tutti_ump::U7;
+    use tutti_midi1::U7;
     use tutti_ump::channel_voice::{Nrpn, Rpn};
     let u7 = |v| U7::new(v).unwrap();
     assert_eq!(

@@ -1,6 +1,7 @@
 //! DeviceInfo and JSONSchema (M2-105 §3, §5).
 
-use tutti_ump::{ManufacturerId, U7};
+use tutti_midi1::U7;
+use tutti_ump::ManufacturerId;
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 

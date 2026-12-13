@@ -19,7 +19,7 @@
 use tutti_ump::function_block::GroupSpan;
 
 use tutti_midi_ci::{CiDeviceId, ProfileChannels, ProfileId, ProfileState, ProfileTable};
-use tutti_ump::{MidiChannel, U7, U14};
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_universal_sysex::GeneralMidiMode;
 
 use crate::ProfileSpec;

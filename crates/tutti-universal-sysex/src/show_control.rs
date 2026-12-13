@@ -46,7 +46,7 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{U7, U14};
+use tutti_midi1::{U7, U14};
 use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
@@ -548,7 +548,7 @@ impl ShowStatus {
 ///
 /// ```
 /// use tutti_universal_sysex::show_control::ShowChecksum;
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// let checksum = ShowChecksum::from_bytes(U7::new(0x69).unwrap(), U7::new(0x44).unwrap());
 /// assert_eq!(checksum.to_bytes().map(|b| b.get()), [0x69, 0x44]);

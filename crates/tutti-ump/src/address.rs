@@ -1,10 +1,9 @@
 //! A Group and a Channel within it.
 
-mod midi_channel;
 mod midi_group;
 
-pub use midi_channel::MidiChannel;
 pub use midi_group::MidiGroup;
+use tutti_midi1::MidiChannel;
 
 /// A Group and a Channel within it.
 ///
@@ -22,7 +21,8 @@ pub struct Address {
 /// `MidiChannel`'s `Display`): group 1, channel 10 is `1:10`.
 ///
 /// ```
-/// use tutti_ump::{Address, MidiChannel, MidiGroup};
+/// use tutti_ump::{Address, MidiGroup};
+/// use tutti_midi1::MidiChannel;
 ///
 /// let address = Address { group: MidiGroup::new(0).unwrap(), channel: MidiChannel::new(9).unwrap() };
 /// assert_eq!(address.to_string(), "1:10");

@@ -5,7 +5,7 @@
 //! channels above it, so the zone ends by channel 16.
 
 use crate::{ModeMessage, MpeChannels};
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 /// The channels of one MPE Profile zone: the Manager Channel, which is the
 /// lowest, and the Member Channels above it.

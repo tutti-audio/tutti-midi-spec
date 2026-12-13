@@ -9,7 +9,8 @@ use tutti_universal_sysex::{
     Addressed, MtcRate, MtcTimeCode, Recipient, Universal, UniversalRead, read,
 };
 
-use tutti_ump::{U4, U7};
+use tutti_midi1::U7;
+use tutti_ump::U4;
 
 fn parse(bytes: &[u8]) -> UniversalRead {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))

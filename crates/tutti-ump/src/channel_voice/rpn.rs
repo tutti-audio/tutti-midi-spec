@@ -1,7 +1,7 @@
 //! The addresses of a Registered and an Assignable Parameter Number.
 
 use crate::channel_voice::ControlValue;
-use crate::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// The address of a Registered Controller (RPN): a 7-bit bank and a 7-bit
 /// index (M2-104 section 7.4.7): what a
@@ -12,7 +12,7 @@ use crate::{U7, U14};
 ///
 /// ```
 /// use tutti_ump::channel_voice::{ControlValue, Rpn};
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// let message = tutti_ump::midi2::ChannelVoice::Registered {
 ///     controller: Rpn::new(U7::new(0).unwrap(), U7::new(7).unwrap()),
@@ -186,7 +186,7 @@ impl Nrpn {
 ///
 /// ```
 /// use tutti_ump::channel_voice::RegisteredData;
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// let data = RegisteredData::new(U7::new(2).unwrap(), U7::new(50).unwrap());
 /// assert_eq!(data.to_word(), 2 << 25 | 50 << 18);
@@ -258,7 +258,7 @@ impl RegisteredData {
 ///
 /// ```
 /// use tutti_ump::channel_voice::{ControlValue, RegisteredData};
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.
 /// let coarse = RegisteredData::new(U7::new(0x40).unwrap(), U7::MIN);

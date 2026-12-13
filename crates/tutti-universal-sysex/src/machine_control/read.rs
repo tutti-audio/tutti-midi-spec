@@ -20,7 +20,8 @@ use winnow::Parser;
 use winnow::error::{ContextError, ErrMode};
 use winnow::token::{any, take};
 
-use tutti_ump::{U4, U7};
+use tutti_midi1::U7;
+use tutti_ump::U4;
 
 use super::command::{
     MmcArithmetic, MmcCommand, MmcEvent, MmcGroup, MmcLocate, MmcMaskedWrite, MmcMove,

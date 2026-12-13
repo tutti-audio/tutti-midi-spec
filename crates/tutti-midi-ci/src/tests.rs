@@ -1,11 +1,12 @@
 use super::testing::{SRC, decoded, header, unread};
 use super::*;
 use tutti_midi_testing::payload;
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::ManufacturerId;
 use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::stream::SoftwareRevision;
-use tutti_ump::{CiVersion, MidiChannel, MidiGroup, U7};
+use tutti_ump::{CiVersion, MidiGroup};
 use tutti_units::OutOfRange;
 
 /// Spec: m2-101/3.3#1

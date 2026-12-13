@@ -9,7 +9,8 @@ use crate::midi2;
 
 use crate::channel_voice::{BendValue, ControlValue, ControllerNumber, NoteVelocity};
 use crate::midi2::Attribute;
-use crate::{Address, Message, MidiChannel, U7, U14};
+use crate::{Address, Message};
+use tutti_midi1::{MidiChannel, U7, U14};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
 /// Appendix D.3.1).
@@ -256,7 +257,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 ///
 /// ```
 /// use tutti_ump::channel_voice::{ControlValue, ControllerNumber, NoteNumber, NoteVelocity};
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
 /// let volume = tutti_ump::midi1::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
@@ -351,7 +352,8 @@ impl Message {
     /// `Midi1` and `Midi2`.
     ///
     /// ```
-    /// use tutti_ump::{Message, MidiChannel, U7, Ump};
+    /// use tutti_ump::{Message, Ump};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let on = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
@@ -401,7 +403,8 @@ impl Message {
     ///
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7};
+    /// use tutti_ump::{Address, Message, MidiGroup};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::Bank;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
@@ -420,7 +423,8 @@ impl Message {
     ///
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::{Address, Message, MidiChannel, MidiGroup};
+    /// use tutti_ump::{Address, Message, MidiGroup};
+    /// use tutti_midi1::MidiChannel;
     /// use tutti_ump::channel_voice::{ControlValue, Rpn};
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };

@@ -3,6 +3,7 @@
 //! core rules of section 3.2, each over every value (128 seven-bit values and
 //! 16,384 fourteen-bit values).
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::byte_stream::{IgnoredInMidi2Error, parse_exact};
 use tutti_ump::channel_voice::{
     BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity,
@@ -11,7 +12,7 @@ use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::system;
-use tutti_ump::{Address, Message, MessageType, MidiChannel, MidiGroup, U7, U14, Ump};
+use tutti_ump::{Address, Message, MessageType, MidiGroup, Ump};
 
 /// M2-115 section 3.3 stated bit by bit: up to the centre a left shift; above
 /// it, the low `src - 1` bits repeated, most significant first, into the
@@ -291,7 +292,7 @@ fn every_variant_translates_and_keeps_its_fields() {
 fn the_translated_message_is_a_message() {
     let address = Address {
         group: tutti_ump::MidiGroup::new(5).unwrap(),
-        channel: tutti_ump::MidiChannel::new(9).unwrap(),
+        channel: tutti_midi1::MidiChannel::new(9).unwrap(),
     };
     let voice = midi2::ChannelVoice::from(midi1::ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
@@ -347,7 +348,7 @@ fn bytes_become_a_midi_2_packet() {
     let group = MidiGroup::new(5).unwrap();
     let address = Address {
         group,
-        channel: tutti_ump::MidiChannel::new(9).unwrap(),
+        channel: tutti_midi1::MidiChannel::new(9).unwrap(),
     };
     let on = packet_of(group, &[0x99, 60, 100, 0]).unwrap();
     assert_eq!(

@@ -11,7 +11,7 @@
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_set::{MidiSet, MidiSlot};
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::{ControlValue, ControllerNumber, NoteNumber};
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;

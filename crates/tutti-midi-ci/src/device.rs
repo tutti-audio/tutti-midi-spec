@@ -91,7 +91,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_ump::stream::DeviceIdentity;
 use tutti_units::Losses;
 

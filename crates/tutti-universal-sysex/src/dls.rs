@@ -15,7 +15,7 @@ use tutti_midi_derive::WireEnum;
 use crate::grammar::{Parsed, family};
 use crate::read::Res;
 use crate::universal::write::UniversalPayload;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use winnow::Parser;
 
 /// A DLS control message (Universal Non-Real Time `0A`).

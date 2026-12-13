@@ -145,7 +145,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
     let PeData::ProgramList(list) = round_trips(StandardResource::ProgramList, text) else {
         panic!("not ProgramList");
     };
-    let u7 = |n| tutti_ump::U7::new(n).unwrap();
+    let u7 = |n| tutti_midi1::U7::new(n).unwrap();
     let cc = |n, value| midi1::ChannelVoice::ControlChange {
         controller: channel_voice::ControllerNumber::new(n).unwrap(),
         value: u7(value),

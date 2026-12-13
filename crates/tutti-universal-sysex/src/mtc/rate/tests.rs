@@ -1,5 +1,5 @@
 use super::*;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 /// **MTC's two-bit code names 24, 25, 29.97 drop-frame and 30 (M1 p.53)**: the
 /// code reads back to the rate and the rate to its code, only the low two bits

@@ -6,7 +6,7 @@
 
 use tutti_midi_ci::InquiryTarget;
 use tutti_midi_derive::WireEnum;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use crate::DataError;
 use crate::data::Bitmap;

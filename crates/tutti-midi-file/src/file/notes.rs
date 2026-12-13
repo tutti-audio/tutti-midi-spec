@@ -1,7 +1,8 @@
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::midi1;
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 use super::Tick;
 #[cfg(doc)]

@@ -15,12 +15,13 @@ use crate::StatusCode;
 use crate::{PeStatus, ReplyVersion2};
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
+use tutti_midi1::U7;
 use tutti_ump::ManufacturerId;
-use tutti_ump::U7;
 use tutti_ump::function_block;
 
+use tutti_midi1::U14;
+use tutti_ump::U28;
 use tutti_ump::stream::SoftwareRevision;
-use tutti_ump::{U14, U28};
 use tutti_units::Losses;
 
 fn identity() -> DeviceIdentity {

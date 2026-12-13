@@ -1,7 +1,7 @@
 //! Iteration, collection and extension.
 
 use tutti_midi_set::MidiSet;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 /// A set collects from, extends with and iterates both ways like a
 /// `BTreeSet`, and its iterator knows its length.

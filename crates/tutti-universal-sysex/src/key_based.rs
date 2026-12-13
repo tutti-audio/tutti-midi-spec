@@ -8,8 +8,8 @@
 //! means is for the recommended practice that uses the message (General MIDI Level 2).
 //! [`read()`](fn@crate::read) turns it into [`Universal::KeyBasedControl`](crate::Universal::KeyBasedControl).
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::{MidiChannel, U7};
 use tutti_units::Unit;
 
 use crate::cursor::run;

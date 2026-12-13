@@ -29,12 +29,12 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       # Every crate builds for the web.
-      - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-ump -p tutti-midi-derive -p tutti-midi-set -p tutti-universal-sysex -p tutti-mpe -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-network-midi -p tutti-midi-file
-      # tutti-ump is no_std: build it for a target with no std (alloc comes with it).
-      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-ump
-      - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-ump
+      - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-derive -p tutti-midi-set -p tutti-universal-sysex -p tutti-mpe -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-network-midi -p tutti-midi-file
+      # tutti-midi1 and tutti-ump are no_std: build it for a target with no std (alloc comes with it).
+      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump
+      - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump
 
-  # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump; elsewhere a file needs a row
+  # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump and tutti-midi1; elsewhere a file needs a row
   # in .github/bitwork-allow.txt, and the counts only go down.
   bitwork:
     runs-on: ubuntu-latest
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show
       - run: |
-          for crate in tutti-ump tutti-midi-derive tutti-midi-set tutti-universal-sysex tutti-mpe tutti-midi-ci tutti-midi-ci-profiles tutti-midi-ci-pe tutti-network-midi tutti-midi-file; do
+          for crate in tutti-midi1 tutti-ump tutti-midi-derive tutti-midi-set tutti-universal-sysex tutti-mpe tutti-midi-ci tutti-midi-ci-profiles tutti-midi-ci-pe tutti-network-midi tutti-midi-file; do
             files=$(cargo package -p "$crate" --list --locked)
             for required in Cargo.toml README.md LICENSE-MIT LICENSE-APACHE src/lib.rs; do
               echo "$files" | grep -qx "$required" || { echo "missing from the $crate package: $required"; exit 1; }

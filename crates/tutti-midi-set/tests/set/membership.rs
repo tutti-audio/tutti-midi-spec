@@ -1,8 +1,9 @@
 //! Membership of the slot types of ump.
 
 use tutti_midi_set::MidiSet;
+use tutti_midi1::MidiChannel;
+use tutti_ump::MidiGroup;
 use tutti_ump::function_block;
-use tutti_ump::{MidiChannel, MidiGroup};
 
 #[test]
 fn a_set_holds_each_member_once_and_iterates_them_in_order() {

@@ -2,10 +2,11 @@
 //! (M2-104 section 7.7), and `tutti_ump::sysex7::Packet::bytes`.
 
 use crate::common::payload;
+use tutti_midi1::U7;
 use tutti_ump::sysex7;
 use tutti_ump::sysex7::SysEx7Part;
 use tutti_ump::sysex8;
-use tutti_ump::{Form, Message, MidiGroup, Step, U7, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 /// The packets of a payload of 7-bit values, checked through `tutti_ump::sysex7::Payload::try_from`.

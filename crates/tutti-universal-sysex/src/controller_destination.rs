@@ -14,7 +14,8 @@
 //! [`Universal::ControllerDestination`](crate::Universal::ControllerDestination).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{Field, MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U7};
+use tutti_ump::Field;
 use tutti_units::Unit;
 
 use crate::cursor::run;

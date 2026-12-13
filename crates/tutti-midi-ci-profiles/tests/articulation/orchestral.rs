@@ -6,11 +6,12 @@ use tutti_midi_ci_profiles::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, ORCHESTRAL_MUTE_AMOUNT,
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice;
 use tutti_ump::channel_voice::{ControlValue, NoteNumber, Rpn};
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::{Address, Field, Message, MidiChannel, MidiGroup, U7, Ump};
+use tutti_ump::{Address, Field, Message, MidiGroup, Ump};
 
 fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {

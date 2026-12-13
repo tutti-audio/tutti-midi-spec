@@ -1,5 +1,6 @@
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi1;
-use tutti_ump::{Message, MidiChannel, U7, Ump};
+use tutti_ump::{Message, Ump};
 
 use super::Meta;
 #[cfg(doc)]

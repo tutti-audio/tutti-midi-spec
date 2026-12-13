@@ -4,7 +4,7 @@ use crate::{
     CI_VERSION, CiDeviceId, CiHeader, CiMessage, Destination, Muid, NakStatus, ProfileId,
     SUB_ID2_ACK, SUB_ID2_NAK, StatusDetails, StatusMessage,
 };
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 /// What [`CiMessage::decode`] made of a payload.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

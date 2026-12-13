@@ -1,7 +1,7 @@
 //! [`PitchBendSensitivity`]: the data of Registered Controller 0/0.
 
-use crate::U7;
 use crate::channel_voice::RegisteredData;
+use tutti_midi1::U7;
 use tutti_units::{Semitones, Unit};
 
 /// The cents of a [`PitchBendSensitivity`]: hundredths of a semitone, `0..=99` (M2-104
@@ -27,7 +27,7 @@ impl BendCents {
 ///
 /// ```
 /// use tutti_ump::channel_voice::{BendCents, PitchBendSensitivity, RegisteredData};
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// let range = PitchBendSensitivity::new(U7::new(2).unwrap(), BendCents::new(50).unwrap());
 /// assert_eq!(range.semitones().get(), 2.5);

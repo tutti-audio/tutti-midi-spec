@@ -8,7 +8,7 @@
 //! has its own Id.
 
 use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable, StandardProfile};
-use tutti_ump::{MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U7};
 
 /// The Profile Version of every Profile Id here (Table 4 of each Profile's specification).
 const VERSION_ONE: U7 = U7::new(0x01).unwrap();

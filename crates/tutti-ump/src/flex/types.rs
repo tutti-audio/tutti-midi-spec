@@ -12,7 +12,8 @@ use tutti_music::TimeSignature;
 
 use crate::flex::{BarAccents, SetTempo};
 use crate::system::System;
-use crate::{Field, Form, MidiChannel, Reserved, U4};
+use crate::{Field, Form, Reserved, U4};
+use tutti_midi1::MidiChannel;
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

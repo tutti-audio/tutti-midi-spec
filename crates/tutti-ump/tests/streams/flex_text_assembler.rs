@@ -73,7 +73,7 @@ fn a_message_names_where_it_came_from() {
     let ump = Ump::from(Message::FlexData(
         g,
         Data::Text {
-            address: flex::Address::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
+            address: flex::Address::Channel(tutti_midi1::MidiChannel::new(7).unwrap()),
             kind: flex::TextKind::Composer,
             form: Form::Complete,
             bytes: *b"Bach\0\0\0\0\0\0\0\0",
@@ -86,7 +86,7 @@ fn a_message_names_where_it_came_from() {
         (t.group, t.address, t.kind, t.text),
         (
             g,
-            flex::Address::Channel(tutti_ump::MidiChannel::new(7).unwrap()),
+            flex::Address::Channel(tutti_midi1::MidiChannel::new(7).unwrap()),
             flex::TextKind::Composer,
             "Bach"
         )

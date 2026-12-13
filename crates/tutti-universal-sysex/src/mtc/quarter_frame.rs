@@ -1,6 +1,7 @@
 //! One MTC Quarter Frame and the cycle of eight that states a position (M1 p.53, T-9).
 
-use tutti_ump::{U4, U7};
+use tutti_midi1::U7;
+use tutti_ump::U4;
 use tutti_units::Unit;
 
 use crate::bits::Bits;

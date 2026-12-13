@@ -2,6 +2,7 @@
 //! here from the spec, never read from the code under test.
 
 use crate::common::{A, cc};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
 use tutti_ump::channel_voice::{
@@ -9,7 +10,7 @@ use tutti_ump::channel_voice::{
 };
 use tutti_ump::midi1;
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7};
+use tutti_ump::{Address, Message, MidiGroup};
 
 /// The MIDI 1.0 messages `message` is under `mode`.
 fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {

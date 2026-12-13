@@ -1,7 +1,7 @@
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::midi1;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{MidiChannel, U7};
 use tutti_units::Beat;
 
 #[cfg(doc)]
@@ -52,7 +52,7 @@ impl Track {
     /// ```
     /// use tutti_midi_file::{Meta, Tick, Track};
     /// use tutti_units::Bpm;
-    /// use tutti_ump::{MidiChannel, U7};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
@@ -103,7 +103,8 @@ impl Track {
     ///
     /// ```compile_fail
     /// use tutti_midi_file::{Tick, Track};
-    /// use tutti_ump::{Address, MidiChannel, MidiGroup, U7};
+    /// use tutti_ump::{Address, MidiGroup};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };

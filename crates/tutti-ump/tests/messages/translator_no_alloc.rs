@@ -9,10 +9,11 @@ use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::{
     Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
 };
-use tutti_ump::{Form, Message, MidiGroup, U7};
+use tutti_ump::{Form, Message, MidiGroup};
 
 fn note() -> NoteNumber {
     NoteNumber::new(60).unwrap()

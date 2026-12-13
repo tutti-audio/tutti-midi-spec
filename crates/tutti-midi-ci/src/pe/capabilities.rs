@@ -8,7 +8,7 @@
 use std::fmt;
 use tutti_units::Unit;
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::chunk::PeChunk;
 use super::flow::PeMessageKind;

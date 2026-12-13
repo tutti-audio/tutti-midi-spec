@@ -5,7 +5,8 @@ use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tutti_ump::{ManufacturerId, U7};
+use tutti_midi1::U7;
+use tutti_ump::ManufacturerId;
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 

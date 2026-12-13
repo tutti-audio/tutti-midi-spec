@@ -15,9 +15,10 @@ use tutti_midi_file::{
     Meta, MidiFile, OutOfOrderError, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind,
     Tick, Timebase, TimelineDrop, Track, TracksError,
 };
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Form, Message, MidiChannel, MidiGroup, U7, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Ump};
 use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;

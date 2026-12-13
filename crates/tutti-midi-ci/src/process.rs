@@ -16,7 +16,7 @@
 
 use bitflags::bitflags;
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U7};
 
 use super::CiDeviceId;
 

@@ -72,7 +72,7 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
         for address in [
             CiDeviceId::FunctionBlock,
             CiDeviceId::Group,
-            CiDeviceId::Channel(tutti_ump::MidiChannel::new(3).unwrap()),
+            CiDeviceId::Channel(tutti_midi1::MidiChannel::new(3).unwrap()),
         ] {
             let (mut device, now) = process_device();
             let scope = ReportScope::from_wire(address, 0, 0x3F, 0x1F).unwrap();

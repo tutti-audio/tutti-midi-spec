@@ -5,7 +5,7 @@ use winnow::Parser;
 use winnow::error::ContextError;
 use winnow::token::any;
 
-use tutti_ump::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// The result of a field reader: the value, or a failed read that [`winnow`] backtracks over.
 pub(super) type Res<T> = winnow::ModalResult<T, ContextError>;

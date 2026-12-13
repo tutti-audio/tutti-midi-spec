@@ -3,7 +3,7 @@
 
 use super::group;
 use super::{FileDataPacket, FileDump, FileHeader, FileName, FileRequest, FileType};
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use crate::bits::count_byte;
 use crate::universal::write::UniversalPayload;

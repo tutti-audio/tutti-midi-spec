@@ -33,7 +33,7 @@ use tutti_tempo::TempoMap;
 /// ```
 /// use tutti_midi_file::{LeadTrack, Layout, Meta, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
 /// use tutti_units::{Bpm, Seconds};
-/// use tutti_ump::{MidiChannel, U7};
+/// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_ump::channel_voice::NoteNumber;
 ///
 /// let track = Track::new()

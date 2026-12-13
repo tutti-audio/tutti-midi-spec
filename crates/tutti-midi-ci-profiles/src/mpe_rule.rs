@@ -5,7 +5,7 @@
 use tutti_midi_ci::{
     CiDeviceId, ProfileChannels, ProfileId, ProfileRule, ProfileState, ProfileTable,
 };
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 use crate::{MpeChannels, MpeOverlapError, MpeZoneSpan, ProfileSpec, ProfileZone, ZoneSet};
 

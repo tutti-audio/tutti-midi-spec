@@ -3,7 +3,7 @@
 use tutti_units::Velocity;
 
 use crate::field::scale;
-use crate::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// The 16-bit velocity of a MIDI 2.0 Note On or Note Off (M2-104 section 7.4.2).
 ///
@@ -16,7 +16,8 @@ use crate::{U7, U14};
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{Message, MidiChannel};
+/// use tutti_ump::Message;
+/// use tutti_midi1::MidiChannel;
 /// use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 ///
 /// // Half of the 16-bit range, which is a MIDI 1.0 velocity of 64.
@@ -113,7 +114,7 @@ impl NoteVelocity {
 ///
 /// ```
 /// use tutti_ump::channel_voice::NoteVelocity;
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// assert_eq!(NoteVelocity::from(U7::new(100).unwrap()).get(), 51492);
 /// ```

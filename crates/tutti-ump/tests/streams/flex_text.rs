@@ -3,13 +3,14 @@
 //! entry point holds a message to.
 
 use core::str::FromStr;
+use tutti_midi1::MidiChannel;
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Data, Entry, EntryError, Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody,
     SyllableEnd, TextAssembler,
 };
-use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiChannel, MidiGroup, Ump};
+use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
 
 type Text = BoundedText<0, { flex::TEXT_MAX_LEN }>;
 

@@ -24,15 +24,14 @@ use tutti_ump::stream::{
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn};
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::system::System;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, Utility};
-use tutti_ump::{
-    Address, CiVersion, Form, Message, MidiChannel, MidiGroup, Protocol, U4, U7, U14, Ump,
-};
+use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, U4, Ump};
 use tutti_ump::{ManufacturerId, Unknown};
 
 fn g(n: u8) -> MidiGroup {

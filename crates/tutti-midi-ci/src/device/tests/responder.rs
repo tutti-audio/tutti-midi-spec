@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     use super::super::super::{ProfileChannels, ProfileOffer, ProfileOfferEntry};
-    let channel = CiDeviceId::Channel(tutti_ump::MidiChannel::new(2).unwrap());
+    let channel = CiDeviceId::Channel(tutti_midi1::MidiChannel::new(2).unwrap());
     let (mut device, _, now) = device([OURS]);
     let offer = ProfileOffer::try_from(vec![(
         channel,

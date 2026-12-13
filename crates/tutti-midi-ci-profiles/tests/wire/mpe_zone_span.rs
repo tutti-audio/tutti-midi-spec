@@ -4,7 +4,7 @@
 use tutti_midi_ci_profiles::{
     MpeChannels, MpeOverlapError, MpeZoneSpan, MpeZoneSpanError, ZoneSet,
 };
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()

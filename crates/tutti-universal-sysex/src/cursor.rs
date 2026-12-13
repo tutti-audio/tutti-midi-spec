@@ -1,7 +1,7 @@
 //! [`Cursor`]: a message's payload bytes read field by field, for the grammars whose bodies are
 //! counted lists and bounded text rather than a fixed run of `winnow` parsers.
 
-use tutti_ump::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 use crate::read::{Res, ended_error};
 use winnow::error::{ContextError, ErrMode};

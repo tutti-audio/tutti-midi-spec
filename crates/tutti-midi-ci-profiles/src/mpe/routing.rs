@@ -4,9 +4,9 @@
 //! a [`Requirement`]. [`MpeRouting`] is the zone's table of them, and [`MpeReach`] is which notes
 //! a message a receiver answers affects.
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::{ControllerNumber, Rpn};
 use tutti_ump::midi2;
-use tutti_ump::{MidiChannel, U7};
 
 use crate::{ChannelResponse, ModeMessage, MpeExpression, MpeZoneSpan};
 

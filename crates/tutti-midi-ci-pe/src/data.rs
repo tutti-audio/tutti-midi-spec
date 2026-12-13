@@ -3,7 +3,7 @@
 use std::iter;
 
 use tutti_midi_ci::{MediaType, PeJson};
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError, PeMidiMode};
 use crate::kind::{PeResource, StandardResource, UntypedResource};

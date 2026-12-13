@@ -11,7 +11,7 @@
 //! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
 //! turns it into [`Universal::ScalablePolyphony`](crate::Universal::ScalablePolyphony).
 
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 use tutti_units::Unit;
 
 use crate::cursor::run;
@@ -19,7 +19,7 @@ use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
 use crate::universal::write::UniversalPayload;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use winnow::Parser;
 
 /// The most pairs a MIP message carries: the 16 Channels (section 3.1.3).

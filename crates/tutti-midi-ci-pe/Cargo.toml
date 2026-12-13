@@ -24,6 +24,7 @@ thiserror = { workspace = true, features = ["std"] }
 tutti-midi-ci = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi-derive = { workspace = true }
+tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
 web-time = { workspace = true }
 serde = { version = "1.0.200", optional = true, features = ["derive"] }

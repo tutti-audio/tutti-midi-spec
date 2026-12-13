@@ -33,7 +33,8 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{Field, U7, U14, U28};
+use tutti_midi1::{U7, U14};
+use tutti_ump::{Field, U28};
 use tutti_units::Unit;
 
 use crate::inline_list::InlineList;

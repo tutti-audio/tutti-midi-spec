@@ -14,7 +14,7 @@ use winnow::Parser;
 use winnow::combinator::fail;
 use winnow::token::{any, take_while};
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::group;
 use super::{

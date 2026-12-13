@@ -12,12 +12,13 @@ use tutti_midi_ci::ProfileOnRequest;
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;
 
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
 use tutti_ump::system::System;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Address, Form, Message, MidiGroup, U7, Ump, Unknown};
+use tutti_ump::{Address, Form, Message, MidiGroup, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};
@@ -180,7 +181,7 @@ impl ClipSequence {
     ///
     /// ```
     /// use tutti_midi_file::{ClipSequence, Tick};
-    /// use tutti_ump::{MidiChannel, U7};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let sequence = ClipSequence::new()
@@ -202,7 +203,7 @@ impl ClipSequence {
     }
 
     /// A note: a Note On at `start` and its Note Off at `end`, at `address` (a
-    /// bare [`MidiChannel`](tutti_ump::MidiChannel) is in the first Group).
+    /// bare [`MidiChannel`](tutti_midi1::MidiChannel) is in the first Group).
     /// The Note Off carries the MIDI release velocity of 64, which means none.
     /// An `end` before `start` is `start`: a note of no length.
     ///
@@ -313,7 +314,7 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 ///
 /// ```
 /// use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence, Tick};
-/// use tutti_ump::{MidiChannel, U7};
+/// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_ump::channel_voice::NoteNumber;
 /// use tutti_ump::utility::TicksPerQuarterNote;
 ///

@@ -335,7 +335,7 @@ impl<'a> Sequence<'a> {
     /// ```
     /// use tutti_midi_file::{Clock, LeadTrack, Layout, SmfDivision, StandardMidiFile, Tick, Timebase, Track};
     /// use tutti_units::Beat;
-    /// use tutti_ump::{MidiChannel, U7};
+    /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::NoteNumber;
     ///
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());

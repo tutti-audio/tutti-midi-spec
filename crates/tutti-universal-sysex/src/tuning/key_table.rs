@@ -1,7 +1,7 @@
 //! [`KeyTable`] and [`TuningName`]: a tuning's 128 words and its name.
 
 use alloc::vec::Vec;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::NoteNumber;
 
 use super::{TuningFrequency, TuningListError};

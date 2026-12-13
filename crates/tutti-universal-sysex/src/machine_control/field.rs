@@ -2,7 +2,7 @@
 //! loads (RP-013 pp.44 to 74).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_units::Unit;
 
 use crate::bits::Bits;

@@ -15,14 +15,13 @@ use tutti_ump::stream::Stream;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity};
 use tutti_ump::channel_voice::{BendValue, ControlValue, Rpn};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::system::System;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
-use tutti_ump::{
-    Address, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, U4, U7, U14,
-};
+use tutti_ump::{Address, Field, Form, ManufacturerId, Message, MidiGroup, U4};
 
 fn address(channel: u8) -> Address {
     Address {
@@ -537,11 +536,11 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
+    use tutti_midi1::{U7, U14};
     use tutti_ump::byte_stream::ExtremeValues;
     use tutti_ump::channel_voice::{
         BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity,
     };
-    use tutti_ump::{U7, U14};
 
     let cc = |value: u32| midi2::ChannelVoice::ControlChange {
         controller: ControllerNumber::MOD_WHEEL,

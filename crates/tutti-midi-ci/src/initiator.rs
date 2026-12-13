@@ -74,7 +74,8 @@ use super::TimeoutWait;
 use super::handshake::Handshake;
 use super::link::Link;
 
-use tutti_ump::{U7, U14, U28};
+use tutti_midi1::{U7, U14};
+use tutti_ump::U28;
 
 use super::{
     CiDeviceId, CiHeader, CiMessage, Decoded, Destination, InquiryTarget, Muid, PEER_REPLY_TIMEOUT,

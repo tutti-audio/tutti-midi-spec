@@ -8,7 +8,7 @@ fn a_profile_inquiry_to_us_is_answered_on_its_address_with_both_lists_empty() {
     for address in [
         CiDeviceId::FunctionBlock,
         CiDeviceId::Group,
-        CiDeviceId::Channel(tutti_ump::MidiChannel::new(5).unwrap()),
+        CiDeviceId::Channel(tutti_midi1::MidiChannel::new(5).unwrap()),
     ] {
         let (mut device, _, now) = device([OURS]);
         let inquiry = on(address, PEER, OURS, |header, destination| {
@@ -54,7 +54,7 @@ fn a_profile_inquiry_for_another_muid_is_not_answered() {
 #[test]
 fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id() {
     // M2-101 §5.11.3 (details are the Profile Id), M2-102 §2.4, §2.6, §2.7.
-    let channel = CiDeviceId::Channel(tutti_ump::MidiChannel::new(2).unwrap());
+    let channel = CiDeviceId::Channel(tutti_midi1::MidiChannel::new(2).unwrap());
     let messages = [
         (
             0x22u8,

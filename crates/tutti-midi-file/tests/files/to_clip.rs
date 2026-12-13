@@ -23,11 +23,10 @@ use tutti_ump::flex::{
     BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
 };
 
+use tutti_midi1::MidiChannel;
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::Utility;
-use tutti_ump::{
-    BoundedTextError, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Ump, packets,
-};
+use tutti_ump::{BoundedTextError, Field, Form, ManufacturerId, Message, MidiGroup, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
 mod grid;

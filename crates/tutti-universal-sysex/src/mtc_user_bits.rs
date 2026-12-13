@@ -12,7 +12,8 @@
 use winnow::Parser;
 use winnow::token::any;
 
-use tutti_ump::{U4, U7};
+use tutti_midi1::U7;
+use tutti_ump::U4;
 
 use crate::bits::Bits;
 use crate::read::Res;

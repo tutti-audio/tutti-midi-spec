@@ -10,7 +10,8 @@ pub use pitch::Pitch;
 use crate::channel_voice::{
     Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
 };
-use crate::{Field, Reserved, U7};
+use crate::{Field, Reserved};
+use tutti_midi1::U7;
 
 /// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22). A number the table leaves reserved is a
 /// [`Field::Reserved`] of one, which only the decoder builds, so its message

@@ -1,10 +1,11 @@
 //! The slot of a member of a small numbered range.
 
 use crate::word::Word;
+use tutti_midi1::MidiChannel;
+use tutti_ump::MidiGroup;
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::function_block;
 use tutti_ump::sysex8;
-use tutti_ump::{MidiChannel, MidiGroup};
 
 /// A value that is one slot of a small numbered range, so that a [`MidiSet`](crate::MidiSet) of
 /// it is one bit per slot.

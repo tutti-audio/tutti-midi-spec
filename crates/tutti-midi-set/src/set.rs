@@ -10,7 +10,7 @@ use core::{
 use crate::{MidiSetIter, MidiSlot, word::Word};
 
 /// A set of the members of one small range, one bit each: the sixteen
-/// [`MidiChannel`](tutti_ump::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
+/// [`MidiChannel`](tutti_midi1::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
 /// thirty-two [`function_block::Id`](tutti_ump::function_block::Id)s, the 128 [`NoteNumber`](tutti_ump::channel_voice::NoteNumber)s, the 256
 /// [`sysex8::StreamId`](tutti_ump::sysex8::StreamId)s, or any [`MidiSlot`].
 ///

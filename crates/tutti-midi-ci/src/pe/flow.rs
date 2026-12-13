@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 use tutti_midi_derive::WireEnum;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::chunk::{ChunkNo, PeRequestId};
 use crate::{AckStatus, NakStatus, PeTerminator, StatusDetails, StatusMessage, TimeoutWait};

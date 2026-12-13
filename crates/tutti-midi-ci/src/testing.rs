@@ -6,8 +6,8 @@
     reason = "a fixture panics on a value its test got wrong"
 )]
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::sysex7;
-use tutti_ump::{MidiChannel, U7};
 
 use super::{
     AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,

@@ -4,8 +4,8 @@
 
 use super::header::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN, PeHeader, PeHeaderSizeError, PeStatus};
 use crate::MaxSysexSize;
+use tutti_midi1::{U7, U14};
 use tutti_ump::sysex7::first_non_seven_bit;
-use tutti_ump::{U7, U14};
 use tutti_units::Unit;
 
 /// The most bytes the Property Data of one chunk holds, 16383: its length is a

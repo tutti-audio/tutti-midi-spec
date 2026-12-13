@@ -21,6 +21,7 @@ serde = ["dep:serde", "tutti-ump/serde"]
 
 [dependencies]
 tutti-units = { workspace = true }
+tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }

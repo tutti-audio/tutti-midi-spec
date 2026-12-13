@@ -5,8 +5,8 @@
 //! is arriving.
 
 use tutti_midi_derive::WireEnum;
+use tutti_midi1::U7;
 use tutti_music::SmpteFrameRate;
-use tutti_ump::U7;
 
 use crate::bits::Bits;
 

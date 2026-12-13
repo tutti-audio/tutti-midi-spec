@@ -1,0 +1,36 @@
+[package]
+name = "tutti-midi1"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "The MIDI 1.0 Detailed Specification as Rust values: Channel Voice, Channel Mode, System, SysEx framing, Device Identity and the byte-stream parser, with no UMP"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "midi1", "audio", "real-time", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/", "benches/"]
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# `Serialize`/`Deserialize` on every public value type: a range-checked one reads back
+# through its own check.
+serde = ["dep:serde"]
+
+[dependencies]
+bytemuck = { workspace = true }
+tutti-units = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+proptest = { workspace = true }
+tutti-test-support = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

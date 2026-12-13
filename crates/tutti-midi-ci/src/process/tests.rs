@@ -1,5 +1,5 @@
 use tutti_midi_testing::payload;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 use tutti_units::OutOfRange;
 
 use super::super::testing::{DST, SRC, channel, decoded, header_on, preamble, to_dst, unread};

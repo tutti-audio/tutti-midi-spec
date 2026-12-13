@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::pe::{PeRequest, ResourceName};
-use tutti_ump::U14;
+use tutti_midi1::U14;
 
 /// The smallest Receivable Maximum SysEx Message Size.
 const SMALLEST: MaxSysexSize = MaxSysexSize::new(128).unwrap();

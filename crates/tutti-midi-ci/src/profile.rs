@@ -26,7 +26,8 @@
 use tutti_ump::sysex7;
 use tutti_units::Unit;
 
-use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, U7, U14, U28};
+use tutti_midi1::{MidiChannel, U7, U14};
+use tutti_ump::{CiVersion, ManufacturerId, U28};
 
 use super::{
     CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, Whole, encode_preamble,
@@ -706,7 +707,7 @@ impl ProfileFormat {
 ///
 /// ```
 /// use tutti_midi_ci::{ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget};
-/// use tutti_ump::MidiChannel;
+/// use tutti_midi1::MidiChannel;
 ///
 /// let on = ProfileOnRequest {
 ///     target: ProfileTarget::Channel {

@@ -29,7 +29,7 @@ use winnow::Parser;
 use winnow::combinator::{fail, opt, preceded, repeat};
 use winnow::token::{any, literal, take_while};
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::{
     SHOW_CONTROL_MAX_PAYLOAD, ShowChecksum, ShowCommand, ShowCommandFormat, ShowControl, ShowCue,

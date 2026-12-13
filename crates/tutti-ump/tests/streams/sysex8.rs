@@ -3,11 +3,12 @@
 //! and the assembler's drop counting, checked against packets built from the
 //! spec's fields as well as against the writer.
 
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice;
 use tutti_ump::midi1;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
-use tutti_ump::{Form, Message, MidiChannel, MidiGroup, Step, Ump};
+use tutti_ump::{Form, Message, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -234,7 +235,7 @@ fn other_messages_inside_a_message_end_nothing() {
         },
         midi1::ChannelVoice::NoteOn {
             note: channel_voice::NoteNumber::new(60).unwrap(),
-            velocity: tutti_ump::U7::new(64).unwrap(),
+            velocity: tutti_midi1::U7::new(64).unwrap(),
         },
     ));
     let sx7 = Ump::from(Message::SysEx7(

@@ -7,10 +7,11 @@ use tutti_midi_ci_profiles::{
     CustomClassification as Cc, EffectSound, GestureSound, IntervallicTrill, NoteArticulation,
     NoteEnding, NoteOffArticulation, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
 };
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};
-use tutti_ump::{Address, Field, Message, MidiChannel, MidiGroup, U4, Ump};
+use tutti_ump::{Address, Field, Message, MidiGroup, U4, Ump};
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()

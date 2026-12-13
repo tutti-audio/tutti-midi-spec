@@ -1,8 +1,8 @@
 //! `measure` is the length `write` produces.
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::midi1;
-use tutti_ump::{MidiChannel, U7};
 
 use super::{measure, write};
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, TextKind, Tick, Track};

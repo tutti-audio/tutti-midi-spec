@@ -1,7 +1,7 @@
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
-use tutti_ump::{MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U7};
 use web_time::Instant;
 
 use super::super::testing::{

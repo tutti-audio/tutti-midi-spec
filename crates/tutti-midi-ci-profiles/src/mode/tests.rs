@@ -55,7 +55,7 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         .collect();
     assert_eq!(kept, [0, 7, 10, 11, 32]);
     let program = midi2::ChannelVoice::ProgramChange {
-        program: tutti_ump::U7::MIN,
+        program: tutti_midi1::U7::MIN,
         bank: None,
     };
     assert!(ProfileReset::keeps(program));

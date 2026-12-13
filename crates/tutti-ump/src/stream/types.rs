@@ -6,7 +6,8 @@ use crate::function_block::{self, GroupSpan, Midi1Bandwidth, UiHint};
 use crate::stream;
 use crate::sysex8;
 
-use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved, U7};
+use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved};
+use tutti_midi1::U7;
 
 /// A UMP version (Table 5).
 ///
@@ -106,7 +107,7 @@ pub struct DeviceIdentity {
 /// has; how a product's version text maps onto them is the caller's.
 ///
 /// ```
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 /// use tutti_ump::stream::SoftwareRevision;
 ///
 /// let bytes = [1, 2, 3, 0].map(|byte| U7::new(byte).unwrap());

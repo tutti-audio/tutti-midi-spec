@@ -8,7 +8,8 @@ use tutti_ump::stream::{
 };
 use tutti_ump::sysex8;
 
-use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, U7, Ump};
+use tutti_midi1::U7;
+use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, Ump};
 
 pub(crate) fn group(n: u8) -> MidiGroup {
     MidiGroup::new(n).unwrap()

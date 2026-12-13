@@ -1,9 +1,10 @@
 //! `NoteVelocity`: the whole 16-bit field of a MIDI 2.0 Note On or Note Off,
 //! zero included (M2-104 section 7.4.2).
 
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiChannel, Ump};
+use tutti_ump::{Address, Message, Ump};
 
 /// Every `u16` is a velocity: `new` keeps it and `get` gives it back, and the
 /// bounds are the field's ends.

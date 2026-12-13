@@ -12,7 +12,7 @@ use super::values::{
 };
 use super::{MmcBytes, MmcBytesError};
 use crate::device_id::Recipient;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 type Out<'a> = &'a mut MmcBytes;
 type Done = Result<(), MmcBytesError>;

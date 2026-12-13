@@ -8,7 +8,8 @@ use tutti_units::Losses;
 
 use crate::channel_voice::{Bank, ControlValue, ControllerNumber, NoteVelocity, Nrpn, Rpn};
 use crate::midi2::Attribute;
-use crate::{Address, Message, MidiChannel, MidiGroup, U7, U14, Ump};
+use crate::{Address, Message, MidiGroup, Ump};
+use tutti_midi1::{MidiChannel, U7, U14};
 
 /// Which parameter number a channel's Data Entry belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,7 +260,8 @@ impl Channel {
 /// It allocates nothing and holds no clock.
 ///
 /// ```
-/// use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump};
+/// use tutti_ump::{Address, Message, MidiGroup, Ump};
+/// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_ump::channel_voice::ControllerNumber;
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };

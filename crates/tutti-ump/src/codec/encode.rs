@@ -18,8 +18,9 @@ use crate::sysex8;
 use crate::midi2::{Attribute, RegisteredPerNoteController};
 use crate::system::System;
 use crate::utility::Utility;
-use crate::{Address, Field, Form, Message, MidiGroup, U7, Ump};
+use crate::{Address, Field, Form, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
+use tutti_midi1::U7;
 
 impl From<Stream> for Ump {
     fn from(stream: Stream) -> Ump {

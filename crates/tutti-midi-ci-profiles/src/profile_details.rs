@@ -12,7 +12,7 @@ use super::{
     DrumNoteMapLevel, OrganFeatures, OrganLevel,
 };
 use tutti_midi_ci::{ChannelsDetail, InquiryTarget, ProfileId, SevenBitData};
-use tutti_ump::U14;
+use tutti_midi1::U14;
 
 /// The Inquiry Target Data of a Profile Details reply, typed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -16,7 +16,7 @@ use tutti_universal_sysex::{
     UniversalRead, read,
 };
 
-use tutti_ump::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 fn parse(bytes: &[u8]) -> UniversalRead {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))

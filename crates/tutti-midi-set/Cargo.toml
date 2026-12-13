@@ -20,6 +20,7 @@ default = []
 serde = ["dep:serde"]
 
 [dependencies]
+tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 serde = { workspace = true, optional = true }
 

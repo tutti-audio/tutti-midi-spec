@@ -38,7 +38,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::profile_rule::AdmitAll;
 use super::{

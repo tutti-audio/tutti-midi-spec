@@ -2,7 +2,7 @@
 
 use super::MpeZoneSpan;
 use crate::ProfileZone;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 /// Two zones of a [`ZoneSet`] that share a channel (M2-120 §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]

@@ -2,8 +2,8 @@
 
 use crate::testing::*;
 use crate::*;
+use tutti_midi1::U7;
 use tutti_ump::Field;
-use tutti_ump::U7;
 use tutti_ump::channel_voice;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::ControllerNumber;
@@ -431,7 +431,7 @@ fn midi2(group: u8, channel: u8, voice: midi2::ChannelVoice) -> tutti_ump::Messa
     tutti_ump::Message::Midi2ChannelVoice(
         tutti_ump::Address {
             group: tutti_ump::MidiGroup::new(group).unwrap(),
-            channel: tutti_ump::MidiChannel::new(channel).unwrap(),
+            channel: tutti_midi1::MidiChannel::new(channel).unwrap(),
         },
         voice,
     )
@@ -523,7 +523,7 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
             group(2),
             tutti_ump::Address {
                 group: group(3),
-                channel: tutti_ump::MidiChannel::new(0).unwrap()
+                channel: tutti_midi1::MidiChannel::new(0).unwrap()
             }
         ),
         PeChannel::new(17)
@@ -583,7 +583,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
     );
     // A MIDI 1.0 Control Change and Channel Pressure match the same entries, and a note
     // matches none.
-    let midi1 = |voice| tutti_ump::Message::midi1(tutti_ump::MidiChannel::new(5).unwrap(), voice);
+    let midi1 = |voice| tutti_ump::Message::midi1(tutti_midi1::MidiChannel::new(5).unwrap(), voice);
     assert_eq!(
         titles(&midi1(midi1::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),

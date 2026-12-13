@@ -17,13 +17,14 @@ use tutti_midi_file::{
     SmfReadError, StandardMidiFile, Tick, TooLargeError,
 };
 use tutti_midi_testing::{note_off, note_on};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{BarNumber, TimeSignature};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::flex::{Data, SetTempo};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 
 mod building;

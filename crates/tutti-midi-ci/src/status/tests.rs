@@ -2,7 +2,7 @@ use super::super::testing::{DST, header};
 use super::super::*;
 use crate::{NakStatus, StatusMessage};
 use tutti_midi_testing::payload;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 fn text(s: &str) -> MessageText {
     MessageText::new(s).expect("a text within the bound")

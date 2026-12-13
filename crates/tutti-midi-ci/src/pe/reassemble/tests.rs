@@ -7,7 +7,7 @@ use tutti_midi_testing::collected;
 use super::*;
 use crate::MaxSysexSize;
 use crate::pe::{PeRequest, ResourceName, split_message};
-use tutti_ump::U14;
+use tutti_midi1::U14;
 
 const KIND: PeMessageKind = PeMessageKind::SET_INQUIRY;
 

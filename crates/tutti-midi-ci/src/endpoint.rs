@@ -8,7 +8,7 @@
 //! cannot carry data that disagrees with its status.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::U14;
+use tutti_midi1::U14;
 
 use tutti_ump::stream::ProductInstanceId;
 

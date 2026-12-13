@@ -1,7 +1,7 @@
 //! The flag bytes of Machine Control (RP-013): each field kind's byte as its flags and fields,
 //! written once here for the reader and the writer. A reserved bit set is no byte of the kind.
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::field::{
     GeneratorSetUp, GeneratorTally, McpSuccess, McsSuccess, MmcErrorFlags, MmcEventFlags,

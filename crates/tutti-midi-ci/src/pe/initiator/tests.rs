@@ -9,7 +9,7 @@ use web_time::Instant;
 
 use crate::StatusCode;
 use crate::{PeTerminator, StatusDetails};
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::super::*;
 use crate::MaxSysexSize;

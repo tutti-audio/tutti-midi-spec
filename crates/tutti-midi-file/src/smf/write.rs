@@ -125,7 +125,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
             with_extra(&[channel.get()], extra),
         ),
         Meta::SequencerSpecific { manufacturer, data } => {
-            let id = manufacturer.sysex_bytes().map(tutti_ump::U7::get);
+            let id = manufacturer.sysex_bytes().map(tutti_midi1::U7::get);
             let id_len = if manufacturer.is_extended() { 3 } else { 1 };
             (
                 MetaType::SequencerSpecific.get(),

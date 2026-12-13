@@ -11,9 +11,10 @@ use tutti_ump::byte_stream::parse_exact;
 use tutti_ump::midi1;
 use tutti_ump::sysex7;
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::channel_voice::{ControllerNumber, NoteNumber};
 use tutti_ump::system::System;
-use tutti_ump::{Address, Form, Message, MidiChannel, MidiGroup, U7, U14};
+use tutti_ump::{Address, Form, Message, MidiGroup};
 
 /// A small, fast generator: the same stream for the same seed.
 struct Rng(u64);

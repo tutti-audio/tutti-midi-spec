@@ -2,7 +2,7 @@
 //!
 //! An address, not a quantity: the index selects a controller, and the value
 //! it carries is a [`ControlValue`](crate::channel_voice::ControlValue) (MIDI 2.0) or a
-//! [`U7`](crate::U7) (MIDI 1.0). The index is 7 bits in both protocols
+//! [`U7`](tutti_midi1::U7) (MIDI 1.0). The index is 7 bits in both protocols
 //! (M2-104 §7.4.6), so the range is `0..=127`.
 
 use tutti_units::Unit;

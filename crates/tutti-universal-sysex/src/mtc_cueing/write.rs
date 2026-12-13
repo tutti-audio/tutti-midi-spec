@@ -1,7 +1,7 @@
 //! The MTC Cueing writer: an [`MtcSetUp`] or an [`MtcCueing`] as the bytes after the Universal
 //! header, the inverse of the reader field for field.
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::{CueInfo, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction, MtcSpecial};
 use crate::universal::write::UniversalPayload;
@@ -74,7 +74,7 @@ impl UniversalPayload {
         ]);
     }
 
-    fn put_delete(&mut self, st: u8, time: &MtcCueTime, number: tutti_ump::U14) {
+    fn put_delete(&mut self, st: u8, time: &MtcCueTime, number: tutti_midi1::U14) {
         self.put_all([st]);
         self.put_cue_time(time);
         self.put_u14_lsb_first(number);

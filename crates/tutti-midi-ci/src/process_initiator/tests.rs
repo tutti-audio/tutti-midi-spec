@@ -2,7 +2,7 @@ use std::time::Duration;
 use tutti_midi_testing::collected;
 use web_time::Instant;
 
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 use super::super::testing::{OTHER, OURS, PEER, header_from, nak, sent, wait};
 use super::super::*;

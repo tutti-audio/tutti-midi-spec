@@ -14,7 +14,8 @@ use winnow::Parser;
 use winnow::combinator::fail;
 use winnow::token::any;
 
-use tutti_ump::{U4, U7};
+use tutti_midi1::U7;
+use tutti_ump::U4;
 
 use super::{CueInfo, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction, MtcSpecial};
 use crate::grammar::{Parsed, family};

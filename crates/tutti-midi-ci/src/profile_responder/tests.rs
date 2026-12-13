@@ -2,7 +2,7 @@ use super::super::testing::{OTHER, OURS, PEER, channel, header_from, sent, targe
 use super::super::*;
 use super::{OfferError, ProfileResponder};
 use tutti_midi_testing::collected;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 fn own() -> Muid {
     Muid::new(OURS).unwrap()
@@ -683,8 +683,8 @@ fn an_inquiry_target_that_is_not_the_number_of_channels_is_nakked() {
     let offer = ProfileOffer::try_from(vec![(channel(0), piano(), one())]).unwrap();
     let mut responder = responder(&offer);
     for target in [
-        InquiryTarget::new(tutti_ump::U7::new(0x01).unwrap()),
-        InquiryTarget::new(tutti_ump::U7::new(0x40).unwrap()),
+        InquiryTarget::new(tutti_midi1::U7::new(0x01).unwrap()),
+        InquiryTarget::new(tutti_midi1::U7::new(0x40).unwrap()),
     ] {
         let actions = collected(|out| {
             responder.on_message(

@@ -137,7 +137,7 @@ fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
         MidiGroup::MIN,
-        system::System::TimeCode(tutti_ump::U7::new(0x21).unwrap()),
+        system::System::TimeCode(tutti_midi1::U7::new(0x21).unwrap()),
     ));
     assert_eq!(lens(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);
 }

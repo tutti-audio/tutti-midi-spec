@@ -1,6 +1,6 @@
 //! Commands: what a controller says to a controlled device (RP-013 pp.20 to 43).
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::field::{GeneratorAction, MmcEventFlags, MmcSegment, MtcAction};
 use super::values::{MmcFragment, MmcName, MmcPosition, MmcSelection, MmcSlot, MmcSpeed, MmcStep};

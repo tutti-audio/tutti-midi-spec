@@ -1,6 +1,7 @@
+use tutti_midi1::U7;
 use tutti_ump::sysex7;
 use tutti_ump::sysex7::SysEx7Part;
-use tutti_ump::{MidiGroup, U7, Ump};
+use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Beat;
 
 #[cfg(doc)]

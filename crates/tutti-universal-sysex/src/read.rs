@@ -7,7 +7,8 @@ use winnow::error::{AddContext, ContextError, ErrMode, StrContext};
 use winnow::stream::Stream;
 use winnow::token::{any, take};
 
-use tutti_ump::{U7, U14, U21, U28};
+use tutti_midi1::{U7, U14, U21};
+use tutti_ump::U28;
 
 /// The result of a field reader: the value, or a failed read that [`winnow`] backtracks over.
 pub(crate) type Res<T> = winnow::ModalResult<T, ContextError>;

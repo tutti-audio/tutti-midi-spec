@@ -5,7 +5,7 @@
 use core::fmt;
 use core::marker::PhantomData;
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::field::{MmcSegment, MmcSegmentCount, MmcSegmentPlace};
 use super::values::{MMC_SEGMENT_BYTES, MmcSegmentBytes};
@@ -22,7 +22,7 @@ pub const MMC_MAX_SEGMENTED: usize = MMC_MAX_SEGMENTS * MMC_SEGMENT_BYTES;
 ///
 /// ```
 /// use tutti_universal_sysex::Recipient;
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 /// use tutti_universal_sysex::machine_control::{MmcCommand, MmcSegments, MmcSequence};
 ///
 /// // 100 bytes of PLAY: 45, 45 and 10 of them, counting down from 2.
@@ -195,7 +195,7 @@ impl<'a, T: MmcItem> IntoIterator for MmcString<'a, T> {
 ///
 /// ```
 /// use tutti_universal_sysex::machine_control::{MmcCommand, MmcReassembler, MmcSegments};
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// let string = [U7::new(0x02).unwrap(); 100]; // a hundred PLAYs
 /// let mut reassembler = MmcReassembler::<MmcCommand>::new();

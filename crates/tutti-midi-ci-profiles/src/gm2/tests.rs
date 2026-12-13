@@ -1,4 +1,4 @@
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 use tutti_ump::function_block::GroupSpan;
 
 use super::super::*;

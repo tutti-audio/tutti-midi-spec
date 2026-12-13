@@ -377,7 +377,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
 /// values their specs' Get examples reply with.
 fn simple_resources_store() -> ResourceStore {
     let mut store = ResourceStore::new();
-    let channel = |n| tutti_ump::MidiChannel::new(n).unwrap();
+    let channel = |n| tutti_midi1::MidiChannel::new(n).unwrap();
     for (resource, data) in [
         (
             StandardResource::ChannelMode,
@@ -430,7 +430,7 @@ fn get_answers_the_simple_resources_as_the_specs_examples_do() {
 #[test]
 fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
     let mut link = Link::new(simple_resources_store(), 256);
-    let channel_2 = tutti_ump::MidiChannel::new(1).unwrap();
+    let channel_2 = tutti_midi1::MidiChannel::new(1).unwrap();
     for (resource, data) in [
         (
             StandardResource::BasicChannelRx,

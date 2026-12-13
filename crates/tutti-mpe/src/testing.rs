@@ -1,8 +1,9 @@
 //! Helpers the tests of the zone types share.
 
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{ControlValue, PitchBendSensitivity, Rpn};
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 use crate::{Mcm, MemberCount, Mpe11Zone, MpeZone};
 

@@ -1,7 +1,7 @@
 //! The MIDI 1.0 Channel Voice messages (M2-104 section 7.3).
 
 use crate::channel_voice::{ControllerNumber, NoteNumber};
-use crate::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// MIDI 1.0 Channel Voice messages (M2-104 §7.3). A Note On at velocity 0 is
 /// a Note On here; reading it as a Note Off is translation's.

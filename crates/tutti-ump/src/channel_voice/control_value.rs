@@ -3,7 +3,7 @@
 use tutti_units::Normalized;
 
 use crate::field::scale;
-use crate::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// The 32-bit value of a MIDI 2.0 Control Change, Channel or Polyphonic
 /// Pressure, Registered or Assignable Controller, or Per-Note Controller
@@ -17,7 +17,8 @@ use crate::{U7, U14};
 ///
 /// ```
 /// use tutti_ump::channel_voice::{ControlValue, ControllerNumber};
-/// use tutti_ump::{Message, MidiChannel};
+/// use tutti_ump::Message;
+/// use tutti_midi1::MidiChannel;
 ///
 /// let half = ControlValue::new(0x8000_0000);
 /// let cc = Message::Midi2ChannelVoice(
@@ -98,7 +99,7 @@ impl ControlValue {
     ///
     /// ```
     /// use tutti_ump::channel_voice::ControlValue;
-    /// use tutti_ump::U7;
+    /// use tutti_midi1::U7;
     ///
     /// assert!(ControlValue::from(U7::new(64).unwrap()).is_on());
     /// assert!(!ControlValue::from(U7::new(63).unwrap()).is_on());
@@ -129,7 +130,7 @@ impl ControlValue {
 ///
 /// ```
 /// use tutti_ump::channel_voice::ControlValue;
-/// use tutti_ump::U7;
+/// use tutti_midi1::U7;
 ///
 /// assert_eq!(ControlValue::from(U7::new(127).unwrap()), ControlValue::MAX);
 /// ```

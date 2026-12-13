@@ -3,7 +3,7 @@
 
 use core::ops::Range;
 
-use tutti_ump::{MidiChannel, U7};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_units::Unit;
 
 /// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1) a configuration describes. Channels

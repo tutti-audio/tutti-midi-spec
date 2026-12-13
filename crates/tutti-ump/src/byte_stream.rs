@@ -20,7 +20,8 @@ use core::slice;
 
 use crate::channel_voice::{Bank, ControllerNumber, NoteNumber};
 use crate::system::System;
-use crate::{Address, Form, Message, MidiChannel, MidiGroup, U7, U14};
+use crate::{Address, Form, Message, MidiGroup};
+use tutti_midi1::{MidiChannel, U7, U14};
 
 // ---- bytes out ---------------------------------------------------------------
 

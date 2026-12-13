@@ -1,6 +1,6 @@
 //! The Device ID byte of a MIDI-CI message (M2-101 §3.2).
 
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 /// The Device ID byte of a message (M2-101 §3.2 and Table 5): which Channel,
 /// Group or Function Block it is to or from.

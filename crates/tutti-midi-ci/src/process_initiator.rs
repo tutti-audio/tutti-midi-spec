@@ -51,7 +51,7 @@ use web_time::Instant;
 use super::handshake::Handshake;
 use super::link::Link;
 use super::{PEER_REPLY_TIMEOUT, TimeoutWait};
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use super::{
     CiDeviceId, CiHeader, CiMessage, DataControl, Decoded, Muid, ProcessFeatures, ReportScope,

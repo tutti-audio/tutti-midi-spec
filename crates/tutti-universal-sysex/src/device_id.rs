@@ -1,6 +1,6 @@
 //! A device's own Universal System Exclusive id, and who a message's header names (M1 p.40).
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_units::Unit;
 
 /// A device's own Universal System Exclusive id: `00` to `7E`. `7F` is the

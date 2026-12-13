@@ -40,11 +40,9 @@ use crate::channel_voice::{
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::system::System;
 use crate::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
-use crate::{
-    Address, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Reserved, U4, U7, U14,
-    Ump, Unknown,
-};
+use crate::{Address, Field, Form, ManufacturerId, Message, MidiGroup, Reserved, U4, Ump, Unknown};
 use core::num::NonZeroU16;
+use tutti_midi1::{MidiChannel, U7, U14};
 
 impl TryFrom<Ump> for Message {
     type Error = Unknown;

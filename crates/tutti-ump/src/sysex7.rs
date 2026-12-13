@@ -7,7 +7,8 @@ use alloc::boxed::Box;
 
 use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 
-use crate::{Form, MessageType, MidiGroup, U7, Ump};
+use crate::{Form, MessageType, MidiGroup, Ump};
+use tutti_midi1::U7;
 use tutti_units::Losses;
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.

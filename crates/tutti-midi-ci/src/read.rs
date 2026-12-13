@@ -43,7 +43,7 @@ use winnow::Parser;
 use winnow::combinator::{alt, eof, seq};
 use winnow::token::{any, literal};
 
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 use field::{Res, u7};
 

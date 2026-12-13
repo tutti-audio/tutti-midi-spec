@@ -1,6 +1,6 @@
 use super::*;
 use crate::testing::*;
-use tutti_ump::U7;
+use tutti_midi1::U7;
 
 /// RP-053: a zone has 1 to 15 member channels (a count of 0 in an MCM disables
 /// the zone and is not a zone), so no `MemberCount` is outside that range.

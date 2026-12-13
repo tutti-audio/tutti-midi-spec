@@ -8,8 +8,9 @@ use tutti_ump::midi2;
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 use tutti_ump::sysex7;
 
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
-use tutti_ump::{Address, ManufacturerId, Message, U7, Ump};
+use tutti_ump::{Address, ManufacturerId, Message, Ump};
 
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (M1 p.40's
 /// Identity Reply), with family `01 02`, model `03 04` and revision `05 06 07 08`.

@@ -1,7 +1,7 @@
 use super::*;
 use crate::ModeMessage;
 use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
-use tutti_ump::U7;
+use tutti_midi1::U7;
 use tutti_ump::channel_voice::{BendValue, PitchBendSensitivity};
 use tutti_units::Semitones;
 

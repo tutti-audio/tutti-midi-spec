@@ -4,7 +4,7 @@
 //! [`Resource`] that reads and writes the JSON of its scalar.
 
 use tutti_midi_ci::PeJson;
-use tutti_ump::MidiChannel;
+use tutti_midi1::MidiChannel;
 
 use crate::ExpectedJson;
 use crate::data::PeData;

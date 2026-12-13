@@ -1,5 +1,5 @@
 #!/bin/bash
-# MIDI bit work belongs to tutti-ump. Outside it, non-test source has no shift (`<<`, `>>`),
+# MIDI bit work belongs to tutti-ump and tutti-midi1. Outside it, non-test source has no shift (`<<`, `>>`),
 # no mask (`& 0x..`, `| 0x..`) and no `as u8`/`as u16`/`as u32` cast, except in the files of
 # .github/bitwork-allow.txt. A row is `path count reason`; the count is the file's sites and
 # only goes down: more sites fail with their lines, fewer fail until the row is lowered, and
@@ -11,9 +11,9 @@ set -u
 cd "$(dirname "$0")/../.." || exit 2
 allow=.github/bitwork-allow.txt
 
-# `path:line:text` for every site in the non-test source of every crate but tutti-ump.
+# `path:line:text` for every site in the non-test source of every crate but tutti-ump and tutti-midi1.
 sites() {
-    find crates -path '*/src/*' -name '*.rs' -not -path 'crates/tutti-ump/*' \
+    find crates -path '*/src/*' -name '*.rs' -not -path 'crates/tutti-ump/*' -not -path 'crates/tutti-midi1/*' \
         -not -path '*/tests/*' -not -path '*/benches/*' -not -name 'tests.rs' -not -name 'test_*.rs' |
         LC_ALL=C sort | while IFS= read -r file; do
             awk -v file="$file" '

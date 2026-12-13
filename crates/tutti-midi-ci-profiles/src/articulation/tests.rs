@@ -2,9 +2,10 @@ use crate::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
     NoteArticulation, ShortSound,
 };
+use tutti_midi1::{MidiChannel, U14};
+use tutti_ump::U4;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::midi2;
-use tutti_ump::{MidiChannel, U4, U14};
 
 use super::super::*;
 use tutti_midi_ci::testing::{self, channel, header_on};

@@ -20,9 +20,10 @@ use tutti_midi_file::{
     SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLargeError, TracksError,
 };
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
+use tutti_ump::MidiGroup;
 use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::{MidiChannel, MidiGroup, U7, U14};
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;

@@ -4,7 +4,8 @@ use winnow::Parser;
 use winnow::combinator::{alt, eof};
 use winnow::token::take;
 
-use tutti_ump::{U14, U28};
+use tutti_midi1::U14;
+use tutti_ump::U28;
 
 use super::field::{Res, u7, u14};
 

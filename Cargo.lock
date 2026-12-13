@@ -1053,6 +1053,7 @@ dependencies = [
  "tutti-midi-derive",
  "tutti-midi-set",
  "tutti-midi-testing",
+ "tutti-midi1",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1071,6 +1072,7 @@ dependencies = [
  "tutti-midi-ci-pe",
  "tutti-midi-derive",
  "tutti-midi-testing",
+ "tutti-midi1",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1089,6 +1091,7 @@ dependencies = [
  "tutti-midi-derive",
  "tutti-midi-set",
  "tutti-midi-testing",
+ "tutti-midi1",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1116,6 +1119,7 @@ dependencies = [
  "tutti-midi-ci",
  "tutti-midi-derive",
  "tutti-midi-testing",
+ "tutti-midi1",
  "tutti-music",
  "tutti-tempo",
  "tutti-test-support",
@@ -1133,6 +1137,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tutti-midi-set",
+ "tutti-midi1",
  "tutti-ump",
 ]
 
@@ -1140,7 +1145,21 @@ dependencies = [
 name = "tutti-midi-testing"
 version = "0.1.0"
 dependencies = [
+ "tutti-midi1",
  "tutti-ump",
+]
+
+[[package]]
+name = "tutti-midi1"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tutti-test-support",
+ "tutti-units",
 ]
 
 [[package]]
@@ -1150,6 +1169,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-midi1",
  "tutti-mpe",
  "tutti-test-support",
  "tutti-ump",
@@ -1177,6 +1197,7 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-testing",
+ "tutti-midi1",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
@@ -1233,6 +1254,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-midi1",
  "tutti-music",
  "tutti-test-support",
  "tutti-units",
@@ -1273,6 +1295,7 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-set",
+ "tutti-midi1",
  "tutti-music",
  "tutti-test-support",
  "tutti-ump",

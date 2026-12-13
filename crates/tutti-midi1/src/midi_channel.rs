@@ -3,7 +3,7 @@
 //! An address, not a quantity. A channel names a voice slot (under MPE a note
 //! is addressed by its channel and number), so the channel of a note is part
 //! of its identity. It is a distinct type from
-//! [`MidiGroup`](crate::MidiGroup): both are 4 bits, and a transposed
+//! `MidiGroup` (in `tutti-ump`): both are 4 bits, and a transposed
 //! `(group, channel)` pair does not compile.
 
 use tutti_units::Unit;
@@ -32,7 +32,7 @@ impl MidiChannel {
     /// All sixteen, in order.
     ///
     /// ```
-    /// use tutti_ump::MidiChannel;
+    /// use tutti_midi1::MidiChannel;
     ///
     /// assert_eq!(MidiChannel::all().count(), 16);
     /// assert!(MidiChannel::all().map(MidiChannel::index).eq(0..16));
@@ -48,7 +48,7 @@ impl MidiChannel {
     /// the same number back.
     ///
     /// ```
-    /// use tutti_ump::MidiChannel;
+    /// use tutti_midi1::MidiChannel;
     ///
     /// assert_eq!(MidiChannel::numbered(10), Some(MidiChannel::new(9).unwrap()));
     /// assert_eq!(MidiChannel::numbered(0), None);

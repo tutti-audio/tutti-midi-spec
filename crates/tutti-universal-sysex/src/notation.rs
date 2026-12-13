@@ -18,8 +18,8 @@
 mod read;
 mod write;
 
+use tutti_midi1::{U7, U14};
 use tutti_music::TimeSignature;
-use tutti_ump::{U7, U14};
 use tutti_units::Unit;
 
 use crate::bits::count_byte;

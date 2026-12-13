@@ -6,9 +6,9 @@ use tutti_midi_file::{
     Sequence, Shared, SmfDivision, SmfEvent, SmfReadError, SmfTimeline, StandardMidiFile, SysEx,
     Tick, Timebase, Track, TracksError,
 };
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::midi1;
-use tutti_ump::{MidiChannel, U7};
 use tutti_units::Beat;
 
 /// A track of `events`, in tick order, ending at the last of them.

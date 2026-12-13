@@ -7,12 +7,13 @@ use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::channel_voice::{
     BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
 };
 use tutti_ump::midi2::Attribute;
 use tutti_ump::system::System;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, U14, Ump, Unknown};
+use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 use tutti_units::OutOfRange;
 
 #[test]

@@ -5,7 +5,7 @@
 //! the rest is written here, field for field the grammar of the reader. The payload is held inline, so writing one allocates
 //! nothing.
 
-use tutti_ump::{U7, U14, U21};
+use tutti_midi1::{U7, U14, U21};
 
 use tutti_ump::stream::DeviceIdentity;
 

@@ -1,6 +1,6 @@
 //! [`Bits`]: a data byte as flags and fields, the one place a flag byte is shifted or masked.
 
-use tutti_ump::{U7, U14};
+use tutti_midi1::{U7, U14};
 
 /// A data byte read as flags (one bit) and fields (a run of bits), and built the same way. A
 /// field kind's codec is written once over it, and the reader and the writer both call that.

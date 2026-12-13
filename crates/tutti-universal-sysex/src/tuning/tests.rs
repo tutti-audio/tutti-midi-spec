@@ -1,7 +1,7 @@
 use super::*;
+use tutti_midi1::{U7, U14};
 use tutti_music::PitchClass;
 use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::{U7, U14};
 use tutti_units::{Cents, OutOfRange, Semitones};
 
 /// The spec's examples of frequency data: `3C 00 00` is middle C, note 60,

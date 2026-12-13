@@ -135,11 +135,11 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::ControllerDestination(
             crate::controller_destination::ControllerDestination::new(
                 crate::controller_destination::ControlSource::ChannelPressure,
-                tutti_ump::MidiChannel::new(0).unwrap(),
+                tutti_midi1::MidiChannel::new(0).unwrap(),
             ),
         ),
         Universal::KeyBasedControl(crate::key_based::KeyBasedControl::new(
-            tutti_ump::MidiChannel::new(9).unwrap(),
+            tutti_midi1::MidiChannel::new(9).unwrap(),
             channel_voice::NoteNumber::new(36).unwrap(),
         )),
         Universal::ScalablePolyphony(crate::scalable_polyphony::MipTable::new()),

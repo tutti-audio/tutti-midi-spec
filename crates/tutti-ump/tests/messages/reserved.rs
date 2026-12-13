@@ -24,12 +24,11 @@ use tutti_ump::stream;
 use tutti_ump::stream::{BlockSelect, FunctionBlockInfo, Stream};
 use tutti_ump::sysex8;
 
+use tutti_midi1::MidiChannel;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::Utility;
-use tutti_ump::{
-    Address, CiVersion, Field, Message, MidiChannel, MidiGroup, Protocol, U4, Ump, Unknown,
-};
+use tutti_ump::{Address, CiVersion, Field, Message, MidiGroup, Protocol, U4, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.

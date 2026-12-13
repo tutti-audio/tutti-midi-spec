@@ -5,9 +5,10 @@
 #![allow(dead_code)]
 
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::ControllerNumber;
 use tutti_ump::midi1;
-use tutti_ump::{Address, Message, MidiChannel, MidiGroup, U7, Ump};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 /// Group 0, channel 0.
 pub(crate) const A: Address = Address {

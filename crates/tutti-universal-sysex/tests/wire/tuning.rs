@@ -11,8 +11,8 @@ use tutti_universal_sysex::{
     TuningMessage, Universal, UniversalRead, read,
 };
 
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::{MidiChannel, U7, U14};
 
 fn parse(payload: &[u8]) -> UniversalRead {
     let mut framed = vec![0xF0];
@@ -508,7 +508,7 @@ fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     );
 
     let name = tutti_universal_sysex::TuningName::new(
-        b"Just Intonation!".map(|b| tutti_ump::U7::new(b).unwrap()),
+        b"Just Intonation!".map(|b| tutti_midi1::U7::new(b).unwrap()),
     );
     assert_eq!(name.to_string(), "Just Intonation!");
 }

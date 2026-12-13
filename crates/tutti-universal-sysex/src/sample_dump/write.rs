@@ -1,7 +1,7 @@
 //! The Sample Dump writer: a [`SampleDump`] as the bytes after the Non-Real Time header, the
 //! inverse of the reader field for field.
 
-use tutti_ump::{U7, U14, U21};
+use tutti_midi1::{U7, U14, U21};
 
 use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,

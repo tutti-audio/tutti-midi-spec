@@ -14,8 +14,9 @@ use tutti_universal_sysex::{
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::{Address, ManufacturerId, Message, MidiChannel, MidiGroup, U4, U7, Ump};
+use tutti_ump::{Address, ManufacturerId, Message, MidiGroup, U4, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 
@@ -2525,7 +2526,7 @@ fn the_machine_control_fields_keep_the_range_contract() {
 mod write {
     use super::*;
     use tutti_midi_set::MidiSet;
-    use tutti_ump::U14;
+    use tutti_midi1::U14;
     use tutti_universal_sysex::{
         KeyChange, KeyChanges, KeyTable, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
     };

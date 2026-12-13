@@ -1,5 +1,5 @@
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::ControllerNumber;
-use tutti_ump::{MidiChannel, U7};
 
 use super::super::*;
 use CcFunction as F;

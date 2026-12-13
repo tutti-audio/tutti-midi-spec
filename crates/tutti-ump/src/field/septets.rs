@@ -1,7 +1,8 @@
 //! Values carried in runs of 7-bit data bytes: the little-endian septets of a number, and a
 //! sample word packed left-justified into whole septets.
 
-use crate::{U4, U7};
+use crate::U4;
+use tutti_midi1::U7;
 
 impl U4 {
     /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
@@ -18,26 +19,12 @@ impl U4 {
     }
 }
 
-impl U7 {
-    /// The byte of this value in its seven low bits and `top` as its top bit: how a File Dump
-    /// data byte carries its sign (M1, File Dump).
-    #[must_use]
-    pub const fn with_top_bit(self, top: bool) -> u8 {
-        self.get() | (top as u8) << 7
-    }
-
-    /// Whether `byte` has its top bit, which a data byte cannot carry.
-    #[must_use]
-    pub const fn has_top_bit(byte: u8) -> bool {
-        byte >> 7 != 0
-    }
-}
-
 /// The `N` data bytes of `value`, least significant first, seven bits each (the order of the
 /// MIDI Tuning and Sample Dump numbers, M1); the bits past `7 * N` are dropped.
 ///
 /// ```
-/// use tutti_ump::{U7, le7_bytes};
+/// use tutti_ump::le7_bytes;
+/// use tutti_midi1::U7;
 ///
 /// let bytes: [U7; 3] = le7_bytes(0x1F_FFFF);
 /// assert_eq!(bytes, [U7::MAX; 3]);
@@ -129,14 +116,12 @@ mod tests {
         assert!(!fits_in_septets(0x4000, 2));
     }
 
-    /// A nibble pair is low first, and a data byte's top bit is the sign.
-    /// Spec: m1/mtc/user-bits#1, m1/file-dump#1
+    /// A nibble pair is low first.
+    /// Spec: m1/mtc/user-bits#1
     #[test]
-    fn nibbles_are_low_first_and_the_top_bit_is_the_sign() {
+    fn nibbles_are_low_first() {
         let [low, high] = U4::nibbles_of(0xA5);
         assert_eq!((low.get(), high.get()), (5, 0xA));
         assert_eq!(U4::byte_of(low, high), 0xA5);
-        assert_eq!(U7::new(0x41).unwrap().with_top_bit(true), 0xC1);
-        assert!(U7::has_top_bit(0xC1) && !U7::has_top_bit(0x41));
     }
 }
