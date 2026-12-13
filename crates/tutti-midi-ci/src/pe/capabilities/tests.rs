@@ -8,7 +8,7 @@ use crate::pe::{
 };
 use crate::testing::decoded;
 use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::CiVersion;
 
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {

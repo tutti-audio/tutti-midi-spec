@@ -10,7 +10,7 @@ use tutti_midi_ci::PeHeader;
 use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeObject;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
 // characters (M2-103 Table 64).

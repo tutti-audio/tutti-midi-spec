@@ -1,7 +1,7 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
 use std::num::NonZeroU32;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

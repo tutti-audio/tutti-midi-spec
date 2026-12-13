@@ -13,7 +13,7 @@ use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::PeUpdateCommand;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 §11.1: a `full` update of a Simple Property Resource is the value, which is
 // the whole Property Data (§11.1.1).

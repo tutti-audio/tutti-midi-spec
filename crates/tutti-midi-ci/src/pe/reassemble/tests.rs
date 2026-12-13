@@ -2,7 +2,7 @@
 //! property of the spec it holds.
 
 use std::time::Duration;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 use super::*;
 use crate::MaxSysexSize;

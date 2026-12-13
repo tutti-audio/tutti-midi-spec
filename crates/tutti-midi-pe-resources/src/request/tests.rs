@@ -13,7 +13,7 @@ use tutti_midi_ci::PePage;
 use tutti_midi_ci::PeSetScope;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 use web_time::Instant;
 
 // M2-103 §13.1.1 Table 70: the button Sets the Resource of the Link with the `propData`.

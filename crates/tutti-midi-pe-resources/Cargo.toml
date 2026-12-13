@@ -33,4 +33,4 @@ tutti-midi-ci = { workspace = true, features = ["testing"] }
 serde_json = "1.0.100"
 tutti-midi-pe-resources = { path = ".", features = ["serde"] }
 tutti-test-support = { workspace = true }
-tutti-midi-test-support = { workspace = true }
+tutti-midi-testing = { workspace = true }

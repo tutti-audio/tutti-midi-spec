@@ -1,7 +1,7 @@
 use super::super::testing::{DST, header};
 use super::super::*;
 use crate::{NakStatus, StatusMessage};
-use tutti_midi_test_support::payload;
+use tutti_midi_testing::payload;
 use tutti_ump::U7;
 
 fn text(s: &str) -> MessageText {

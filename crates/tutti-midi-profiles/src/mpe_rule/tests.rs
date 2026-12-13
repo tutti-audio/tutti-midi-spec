@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
     CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,

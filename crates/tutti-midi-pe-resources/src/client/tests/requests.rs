@@ -11,7 +11,7 @@ use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 use web_time::Instant;
 
 fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {

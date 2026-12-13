@@ -1,7 +1,7 @@
 use super::super::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use super::super::*;
 use super::{OfferError, ProfileResponder};
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 use tutti_ump::MidiChannel;
 
 fn own() -> Muid {

@@ -3,7 +3,7 @@
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
 use std::time::{Duration, Instant};
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
     BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities,
@@ -11,7 +11,7 @@ use tutti_midi_ci::{
     StreamLimit,
 };
 use tutti_midi_pe_resources::{ResourceResponder, ResourceStore, ResponderSettings};
-use tutti_midi_test_support::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};
+use tutti_midi_testing::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};
 
 const ROUNDS: usize = 4000;
 const OWN: u32 = 0x0100_0001;

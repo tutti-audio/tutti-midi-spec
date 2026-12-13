@@ -1,5 +1,5 @@
 [package]
-name = "tutti-midi-test-support"
+name = "tutti-midi-testing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,4 +13,3 @@ workspace = true
 
 [dependencies]
 tutti-ump = { workspace = true }
-web-time = { workspace = true }

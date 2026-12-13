@@ -23,7 +23,7 @@ use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::split_message;
-use tutti_midi_test_support::collected;
+use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
 /// Spec: m2-103/15.2#3

@@ -4,7 +4,7 @@
 use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
-use tutti_midi_test_support::ms;
+use tutti_midi_testing::ms;
 use tutti_ump::Field;
 use tutti_units::Losses;
 use web_time::Instant;

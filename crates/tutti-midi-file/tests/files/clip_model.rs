@@ -16,7 +16,7 @@ use tutti_midi_file::{
     ClipSequence, MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError,
     SmfReadError, StandardMidiFile, Tick, TooLargeError,
 };
-use tutti_midi_test_support::{note_off, note_on};
+use tutti_midi_testing::{note_off, note_on};
 use tutti_music::{BarNumber, TimeSignature};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};

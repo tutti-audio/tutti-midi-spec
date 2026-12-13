@@ -23,7 +23,7 @@ This repository was `tutti-ump`; every crate keeps its crates.io name.
 | [`tutti-midi-network`](crates/tutti-midi-network) | M2-124 (Network MIDI 2.0) | The wire format and the Client and Host session machines, sans-IO. |
 | [`tutti-midi-derive`](crates/tutti-midi-derive) | none | Derive macros the other crates use; depend on them, not on this. |
 
-`tutti-midi-test-support` (in `testing/`) holds test helpers and is not published.
+`tutti-midi-testing` (in `testing/`) holds the test helpers the crates share and is not published.
 
 ## Dependencies
 
