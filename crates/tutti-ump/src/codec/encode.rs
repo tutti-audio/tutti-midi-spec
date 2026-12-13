@@ -10,7 +10,7 @@ use crate::function_block::{GroupSpan, Midi1Bandwidth};
 use crate::midi2;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
-use crate::stream::Stream;
+use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery, Stream};
 use crate::sysex7;
 use crate::sysex8;
 
@@ -416,7 +416,7 @@ fn stream_config(c: stream::Configuration) -> u32 {
 fn stream(s: Stream) -> [u32; 4] {
     let done = Form::Complete;
     match s {
-        Stream::EndpointDiscovery { version, filter } => [
+        Stream::EndpointDiscovery(EndpointDiscovery { version, filter }) => [
             stream_head(done, 0x00) | (u32::from(version.major) << 8) | u32::from(version.minor),
             u32::from(filter.endpoint_info)
                 | (u32::from(filter.device_identity) << 1)
@@ -454,15 +454,15 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u7(d.revision.get()[2]) << 8)
                 | u7(d.revision.get()[3]),
         ],
-        Stream::EndpointName(f, b) => pack(stream_head(f, 0x03), 2, b),
-        Stream::ProductInstanceId(f, b) => pack(stream_head(f, 0x04), 2, b),
+        Stream::EndpointName(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x03), 2, b),
+        Stream::ProductInstanceId(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x04), 2, b),
         Stream::StreamConfigurationRequest(c) => {
             [stream_head(done, 0x05) | stream_config(c), 0, 0, 0]
         }
         Stream::StreamConfigurationNotification(c) => {
             [stream_head(done, 0x06) | stream_config(c), 0, 0, 0]
         }
-        Stream::FunctionBlockDiscovery { block, filter } => {
+        Stream::FunctionBlockDiscovery(BlockDiscovery { block, filter }) => {
             let block = u32::from(block.raw(u8::from));
             [
                 stream_head(done, 0x10)
@@ -493,7 +493,7 @@ fn stream(s: Stream) -> [u32; 4] {
                 0,
             ]
         }
-        Stream::FunctionBlockName { block, form, bytes } => pack(
+        Stream::FunctionBlockName(BlockNameChunk { block, form, bytes }) => pack(
             stream_head(form, 0x12) | (u32::from(block.raw(function_block::Id::get)) << 8),
             3,
             bytes,

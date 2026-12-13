@@ -190,48 +190,74 @@ impl BlockFilter {
     };
 }
 
+/// An Endpoint Discovery (§7.1.1): what the sender asks an Endpoint to report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct EndpointDiscovery {
+    /// The sender's UMP version.
+    pub version: UmpVersion,
+    /// What it asks for.
+    pub filter: DiscoveryFilter,
+}
+
+/// A Function Block Discovery (§7.1.7): which block it asks about and what it asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BlockDiscovery {
+    /// The block asked about.
+    pub block: Field<BlockSelect>,
+    /// What it asks for.
+    pub filter: BlockFilter,
+}
+
+/// One packet of an Endpoint Name or a Product Instance Id (§7.1.5, §7.1.6): 14 bytes,
+/// zero-padded, and the packet's place in the message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Chunk {
+    /// The packet's place in the message.
+    pub form: Form,
+    /// The bytes.
+    pub bytes: [u8; 14],
+}
+
+/// One packet of a Function Block Name Notification (§7.1.9): 13 UTF-8 bytes, zero-padded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BlockNameChunk {
+    /// Which block.
+    pub block: Field<function_block::Id>,
+    /// The packet's place.
+    pub form: Form,
+    /// The bytes.
+    pub bytes: [u8; 13],
+}
+
 /// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have
 /// no Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Stream {
     /// Endpoint Discovery.
-    EndpointDiscovery {
-        /// The sender's UMP version.
-        version: UmpVersion,
-        /// What it asks for.
-        filter: DiscoveryFilter,
-    },
+    EndpointDiscovery(EndpointDiscovery),
     /// Endpoint Info Notification.
     EndpointInfo(EndpointInfo),
     /// Device Identity Notification.
     DeviceIdentity(DeviceIdentity),
     /// Endpoint Name Notification: 14 UTF-8 bytes, zero-padded.
-    EndpointName(Form, [u8; 14]),
+    EndpointName(Chunk),
     /// Product Instance Id Notification: 14 ASCII bytes, zero-padded.
-    ProductInstanceId(Form, [u8; 14]),
+    ProductInstanceId(Chunk),
     /// Stream Configuration Request.
     StreamConfigurationRequest(stream::Configuration),
     /// Stream Configuration Notification.
     StreamConfigurationNotification(stream::Configuration),
     /// Function Block Discovery.
-    FunctionBlockDiscovery {
-        /// The block asked about.
-        block: Field<BlockSelect>,
-        /// What it asks for.
-        filter: BlockFilter,
-    },
+    FunctionBlockDiscovery(BlockDiscovery),
     /// Function Block Info Notification.
     FunctionBlockInfo(function_block::Info),
-    /// Function Block Name Notification: 13 UTF-8 bytes, zero-padded.
-    FunctionBlockName {
-        /// Which block.
-        block: Field<function_block::Id>,
-        /// The packet's place.
-        form: Form,
-        /// The bytes.
-        bytes: [u8; 13],
-    },
+    /// Function Block Name Notification.
+    FunctionBlockName(BlockNameChunk),
     /// Start of Clip.
     StartOfClip,
     /// End of Clip.

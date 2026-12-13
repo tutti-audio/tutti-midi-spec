@@ -26,7 +26,7 @@ use crate::flex;
 use crate::flex::Data;
 use crate::function_block;
 use crate::mixed_data_set::{Packet, Payload};
-use crate::stream::Stream;
+use crate::stream::{BlockNameChunk, Chunk, Stream};
 use crate::sysex8;
 
 use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
@@ -84,11 +84,15 @@ fn part(ump: Ump) -> Part {
                 ..
             },
         )) => form(at, Run::Text(group, address, kind)),
-        Ok(Message::Stream(Stream::EndpointName(at, _))) => form(at, Run::EndpointName),
-        Ok(Message::Stream(Stream::ProductInstanceId(at, _))) => form(at, Run::ProductInstanceId),
-        Ok(Message::Stream(Stream::FunctionBlockName {
+        Ok(Message::Stream(Stream::EndpointName(Chunk { form: at, bytes: _ }))) => {
+            form(at, Run::EndpointName)
+        }
+        Ok(Message::Stream(Stream::ProductInstanceId(Chunk { form: at, bytes: _ }))) => {
+            form(at, Run::ProductInstanceId)
+        }
+        Ok(Message::Stream(Stream::FunctionBlockName(BlockNameChunk {
             block, form: at, ..
-        })) => form(at, Run::BlockName(block)),
+        }))) => form(at, Run::BlockName(block)),
         _ => Part::Whole,
     }
 }

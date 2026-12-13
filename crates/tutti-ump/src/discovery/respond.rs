@@ -4,7 +4,10 @@
 use super::replies::{Plan, Replies};
 use crate::discovery::Endpoint;
 use crate::stream;
-use crate::stream::{BlockFilter, BlockSelect, DiscoveryFilter, Stream, UmpVersion};
+use crate::stream::{
+    BlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
+    UmpVersion,
+};
 use crate::{Field, Message, Ump};
 
 /// What a Stream Configuration Request changed (M2-104 §7.1.6.1 step 3): "the Receiver
@@ -106,7 +109,7 @@ impl Endpoint {
     /// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
     ///     .build()
     ///     .unwrap();
-    /// let ask = Stream::EndpointDiscovery {
+    /// let ask = Stream::EndpointDiscovery(EndpointDiscovery {
     ///     version: UmpVersion::V1_1,
     ///     filter: DiscoveryFilter {
     ///         endpoint_info: true,
@@ -115,7 +118,7 @@ impl Endpoint {
     ///         product_instance_id: false,
     ///         stream_configuration: false,
     ///     },
-    /// };
+    /// });
     /// let replies: Vec<Ump> = endpoint.respond(ask).into_iter().flatten().collect();
     /// // UMP 1.1, no Function Blocks, MIDI 1.0 only, no JR Timestamps.
     /// assert_eq!(replies, [Ump::masked([0xF001_0101, 0x0000_0100, 0, 0])]);
@@ -125,20 +128,25 @@ impl Endpoint {
             return None;
         };
         match stream {
-            Stream::EndpointDiscovery { version, filter } if version >= UmpVersion::V1_1 => Some(
-                Response::Answered(Replies::new(self, Plan::endpoint(filter))),
-            ),
-            Stream::FunctionBlockDiscovery {
+            Stream::EndpointDiscovery(EndpointDiscovery { version, filter })
+                if version >= UmpVersion::V1_1 =>
+            {
+                Some(Response::Answered(Replies::new(
+                    self,
+                    Plan::endpoint(filter),
+                )))
+            }
+            Stream::FunctionBlockDiscovery(BlockDiscovery {
                 block: Field::Value(select),
                 filter,
-            } => {
+            }) => {
                 let plan = Plan::NONE.blocks(select, filter, self.count);
                 Some(Response::Answered(Replies::new(self, plan)))
             }
-            Stream::FunctionBlockDiscovery {
+            Stream::FunctionBlockDiscovery(BlockDiscovery {
                 block: Field::Reserved(_),
                 ..
-            } => Some(Response::Answered(Replies::empty())),
+            }) => Some(Response::Answered(Replies::empty())),
             Stream::StreamConfigurationRequest(asked) => {
                 let outcome = self.configure(asked);
                 Some(Response::Configured {

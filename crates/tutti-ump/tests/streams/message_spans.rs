@@ -9,7 +9,7 @@ use tutti_ump::utility;
 
 use tutti_ump::flex::Data;
 use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
-use tutti_ump::stream::Stream;
+use tutti_ump::stream::{Chunk, Stream};
 
 use tutti_midi1::U4;
 use tutti_ump::{Form, Message, MidiGroup, Ump, message_len, messages};
@@ -35,7 +35,10 @@ fn sysex8(status: Form, stream: u8) -> Ump {
 }
 
 fn name(at: Form) -> Ump {
-    Ump::from(Message::Stream(Stream::EndpointName(at, [b'a'; 14])))
+    Ump::from(Message::Stream(Stream::EndpointName(Chunk {
+        form: at,
+        bytes: [b'a'; 14],
+    })))
 }
 
 fn note() -> Ump {

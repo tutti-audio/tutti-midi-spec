@@ -18,6 +18,7 @@ use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
 use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use tutti_ump::stream;
+use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 use tutti_ump::{
@@ -772,7 +773,7 @@ fn stream_endpoint_messages() {
     // Discovery, version 1.1, all five filter bits (word 2, bits 4-0).
     pin(
         [0xF000_0101, 0x0000_001F, 0, 0],
-        s(Stream::EndpointDiscovery {
+        s(Stream::EndpointDiscovery(EndpointDiscovery {
             version: v11,
             filter: DiscoveryFilter {
                 endpoint_info: true,
@@ -781,12 +782,12 @@ fn stream_endpoint_messages() {
                 product_instance_id: true,
                 stream_configuration: true,
             },
-        }),
+        })),
     );
     // Only `n` (bit 2) and `s` (bit 4).
     pin(
         [0xF000_0101, 0x0000_0014, 0, 0],
-        s(Stream::EndpointDiscovery {
+        s(Stream::EndpointDiscovery(EndpointDiscovery {
             version: v11,
             filter: DiscoveryFilter {
                 endpoint_info: false,
@@ -795,7 +796,7 @@ fn stream_endpoint_messages() {
                 product_instance_id: false,
                 stream_configuration: true,
             },
-        }),
+        })),
     );
     pin([0xF020_0000, 0, 0, 0], s(Stream::StartOfClip));
     pin([0xF021_0000, 0, 0, 0], s(Stream::EndOfClip));
@@ -809,18 +810,18 @@ fn stream_named_values_are_the_specs_words() {
     // Endpoint Discovery: the five filter bits `e d n i s` are word 2 bits 4-0.
     pin(
         [0xF000_0101, 0x0000_001F, 0, 0],
-        s(Stream::EndpointDiscovery {
+        s(Stream::EndpointDiscovery(EndpointDiscovery {
             version: UmpVersion::V1_1,
             filter: DiscoveryFilter::ALL,
-        }),
+        })),
     );
     // Function Block Discovery of every block: `i` bit 0, `n` bit 1.
     pin(
         [0xF010_FF03, 0, 0, 0],
-        s(Stream::FunctionBlockDiscovery {
+        s(Stream::FunctionBlockDiscovery(BlockDiscovery {
             block: BlockSelect::All.into(),
             filter: BlockFilter::ALL,
-        }),
+        })),
     );
     // Stream Configuration: protocol 0x01 in bits 15-8, RXJR and TXJR clear.
     pin(
@@ -907,7 +908,12 @@ fn stream_identity_and_names() {
         })),
     );
     // Endpoint Name: two bytes in word 1 (15-8, 7-0), then twelve.
-    let name = |form: Form, bytes: &[u8; 14]| Message::Stream(Stream::EndpointName(form, *bytes));
+    let name = |form: Form, bytes: &[u8; 14]| {
+        Message::Stream(Stream::EndpointName(Chunk {
+            form,
+            bytes: *bytes,
+        }))
+    };
     pin(
         [0xF003_5475, 0x7474_6900, 0, 0],
         name(Form::Complete, b"Tutti\0\0\0\0\0\0\0\0\0"),
@@ -926,10 +932,10 @@ fn stream_identity_and_names() {
     );
     pin(
         [0xF004_3132, 0x3334_3536, 0x3738_3930, 0x4142_4344],
-        Message::Stream(Stream::ProductInstanceId(
-            Form::Complete,
-            *b"1234567890ABCD",
-        )),
+        Message::Stream(Stream::ProductInstanceId(Chunk {
+            form: Form::Complete,
+            bytes: *b"1234567890ABCD",
+        })),
     );
 }
 
@@ -971,23 +977,23 @@ fn stream_function_blocks() {
     // Figure 20: block number in 15-8, filter in 7-0 (`i` bit 0, `n` bit 1).
     pin(
         [0xF010_FF03, 0, 0, 0],
-        Message::Stream(Stream::FunctionBlockDiscovery {
+        Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
             block: BlockSelect::All.into(),
             filter: BlockFilter {
                 info: true,
                 name: true,
             },
-        }),
+        })),
     );
     pin(
         [0xF010_0501, 0, 0, 0],
-        Message::Stream(Stream::FunctionBlockDiscovery {
+        Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
             block: BlockSelect::One(function_block::Id::new(5).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
                 name: false,
             },
-        }),
+        })),
     );
     // Figure 22: active bit 15, block 14-8, UI hint 5-4, MIDI 1.0 3-2,
     // direction 1-0; word 2: first group, groups spanned, MIDI-CI version,
@@ -1023,11 +1029,11 @@ fn stream_function_blocks() {
     // Figure 23: block number in 15-8, then thirteen name bytes.
     pin(
         [0xF012_0241, 0x4200_0000, 0, 0],
-        Message::Stream(Stream::FunctionBlockName {
+        Message::Stream(Stream::FunctionBlockName(BlockNameChunk {
             block: function_block::Id::new(2).unwrap().into(),
             form: Form::Complete,
             bytes: *b"AB\0\0\0\0\0\0\0\0\0\0\0",
-        }),
+        })),
     );
 }
 
@@ -1085,10 +1091,10 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     // Product Instance Id with a byte outside 32 to 126 is still a packet.
     pin(
         [0xFC04_C3A9, 0x4142_0000, 0, 0],
-        Message::Stream(Stream::ProductInstanceId(
-            Form::End,
-            *b"\xC3\xA9AB\0\0\0\0\0\0\0\0\0\0",
-        )),
+        Message::Stream(Stream::ProductInstanceId(Chunk {
+            form: Form::End,
+            bytes: *b"\xC3\xA9AB\0\0\0\0\0\0\0\0\0\0",
+        })),
     );
     // A lone End, Start or Continue is a packet of its own, whole messages are
     // for the layer above: the same for SysEx 7 and SysEx 8 (above) and the

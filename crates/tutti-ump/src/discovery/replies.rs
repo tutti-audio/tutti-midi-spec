@@ -5,7 +5,8 @@ use core::iter::FusedIterator;
 
 use crate::discovery::Endpoint;
 use crate::stream::{
-    BlockFilter, BlockSelect, DiscoveryFilter, EndpointInfo, Stream, text_packets,
+    BlockFilter, BlockNameChunk, BlockSelect, Chunk, DiscoveryFilter, EndpointInfo, Stream,
+    text_packets,
 };
 use crate::{Field, Message, Ump};
 
@@ -219,11 +220,11 @@ impl<'a> Replies<'a> {
             IDENTITY => endpoint.identity.map(Stream::DeviceIdentity),
             NAME => {
                 let (form, bytes) = text_packets::<14>(endpoint.name?.as_bytes()).nth(at)?;
-                Some(Stream::EndpointName(form, bytes))
+                Some(Stream::EndpointName(Chunk { form, bytes }))
             }
             INSTANCE_ID => {
                 let (form, bytes) = text_packets::<14>(endpoint.instance_id?.as_bytes()).nth(at)?;
-                Some(Stream::ProductInstanceId(form, bytes))
+                Some(Stream::ProductInstanceId(Chunk { form, bytes }))
             }
             CONFIGURATION => Some(Stream::StreamConfigurationNotification(endpoint.active())),
             BLOCK_INFO => {
@@ -235,11 +236,11 @@ impl<'a> Replies<'a> {
                 let id = function_block::Id::new(self.block)?;
                 let block = endpoint.block(id)?;
                 let (form, bytes) = text_packets::<13>(block.name().as_bytes()).nth(at)?;
-                Some(Stream::FunctionBlockName {
+                Some(Stream::FunctionBlockName(BlockNameChunk {
                     block: Field::Value(id),
                     form,
                     bytes,
-                })
+                }))
             }
             _ => None,
         }

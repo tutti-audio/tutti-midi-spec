@@ -21,7 +21,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
 use tutti_ump::stream;
-use tutti_ump::stream::{BlockSelect, Stream};
+use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, BlockSelect, Stream};
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
@@ -423,10 +423,10 @@ fn reserved_values_are_kept() {
     // kept as the number it is.
     for block in [32u8, 0xFE] {
         let words = [0xF010_0003 | u32::from(block) << 8, 0, 0, 0];
-        let Message::Stream(Stream::FunctionBlockDiscovery {
+        let Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
             block: Field::Reserved(reserved),
             ..
-        }) = read(words)
+        })) = read(words)
         else {
             panic!("{words:08x?}");
         };
@@ -496,7 +496,7 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
     // Function Block Name: a block above 31.
     assert!(matches!(
         read([0xF012_2000, 0, 0, 0]),
-        Message::Stream(Stream::FunctionBlockName { block: Field::Reserved(r), .. }) if r.get() == 0x20
+        Message::Stream(Stream::FunctionBlockName(BlockNameChunk { block: Field::Reserved(r), .. })) if r.get() == 0x20
     ));
 }
 

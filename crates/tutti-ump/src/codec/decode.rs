@@ -26,6 +26,7 @@ use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::midi2;
 use crate::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use crate::stream;
+use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
 use crate::sysex7;
 use crate::sysex8;
 use crate::{
@@ -520,7 +521,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         minor: byte(w0, 0),
     };
     match (w0 >> 16) & 0x3ff {
-        0x00 if complete => Some(Stream::EndpointDiscovery {
+        0x00 if complete => Some(Stream::EndpointDiscovery(EndpointDiscovery {
             version,
             filter: DiscoveryFilter {
                 endpoint_info: flag(w[1], 0),
@@ -529,7 +530,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
                 product_instance_id: flag(w[1], 3),
                 stream_configuration: flag(w[1], 4),
             },
-        }),
+        })),
         0x01 if complete => Some(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: flag(w[1], 31),
@@ -545,23 +546,29 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             model: [u7(w[2], 1), u7(w[2], 0)],
             revision: SoftwareRevision::from([u7(w[3], 3), u7(w[3], 2), u7(w[3], 1), u7(w[3], 0)]),
         })),
-        0x03 => Some(Stream::EndpointName(form(w0, 26), bytes_at(w, 2))),
-        0x04 => Some(Stream::ProductInstanceId(form(w0, 26), bytes_at(w, 2))),
+        0x03 => Some(Stream::EndpointName(Chunk {
+            form: form(w0, 26),
+            bytes: bytes_at(w, 2),
+        })),
+        0x04 => Some(Stream::ProductInstanceId(Chunk {
+            form: form(w0, 26),
+            bytes: bytes_at(w, 2),
+        })),
         0x05 if complete => Some(Stream::StreamConfigurationRequest(stream_config(w0))),
         0x06 if complete => Some(Stream::StreamConfigurationNotification(stream_config(w0))),
-        0x10 if complete => Some(Stream::FunctionBlockDiscovery {
+        0x10 if complete => Some(Stream::FunctionBlockDiscovery(BlockDiscovery {
             block: Field::from_raw(byte(w0, 1)),
             filter: BlockFilter {
                 info: flag(w0, 0),
                 name: flag(w0, 1),
             },
-        }),
+        })),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
-        0x12 => Some(Stream::FunctionBlockName {
+        0x12 => Some(Stream::FunctionBlockName(BlockNameChunk {
             block: Field::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
             bytes: bytes_at(w, 3),
-        }),
+        })),
         0x20 if complete => Some(Stream::StartOfClip),
         0x21 if complete => Some(Stream::EndOfClip),
         _ => None,

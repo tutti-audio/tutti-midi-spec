@@ -24,7 +24,7 @@ use tutti_ump::flex::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::stream;
-use tutti_ump::stream::{DiscoveryFilter, EndpointInfo, Stream, UmpVersion};
+use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion};
 use tutti_ump::sysex8;
 
 use tutti_midi1::U4;
@@ -274,7 +274,7 @@ fn the_version_is_major_then_minor() {
     let version = UmpVersion { major: 1, minor: 2 };
     pin(
         [0xF000_0102, 0, 0, 0],
-        Message::Stream(Stream::EndpointDiscovery {
+        Message::Stream(Stream::EndpointDiscovery(EndpointDiscovery {
             version,
             filter: DiscoveryFilter {
                 endpoint_info: false,
@@ -283,7 +283,7 @@ fn the_version_is_major_then_minor() {
                 product_instance_id: false,
                 stream_configuration: false,
             },
-        }),
+        })),
     );
     pin(
         [0xF001_0102, 0, 0, 0],
@@ -376,10 +376,10 @@ fn discovery_filter_bits_each_alone() {
     let case = |word: u32, filter: DiscoveryFilter| {
         pin(
             [0xF000_0101, word, 0, 0],
-            Message::Stream(Stream::EndpointDiscovery {
+            Message::Stream(Stream::EndpointDiscovery(EndpointDiscovery {
                 version: UmpVersion { major: 1, minor: 1 },
                 filter,
-            }),
+            })),
         );
     };
     case(

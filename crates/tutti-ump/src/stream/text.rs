@@ -10,8 +10,8 @@ use core::iter::FusedIterator;
 use tutti_units::Losses;
 
 use crate::stream::{
-    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
-    ProductInstanceId, Stream,
+    BLOCK_NAME_BYTES, BlockName, BlockNameChunk, Chunk, ENDPOINT_NAME_BYTES, EndpointName,
+    INSTANCE_ID_BYTES, ProductInstanceId, Stream,
 };
 use crate::{Field, Form};
 
@@ -152,7 +152,7 @@ pub enum Text {
 /// let mut assembler = tutti_ump::stream::TextAssembler::new();
 /// let mut done = None;
 /// for (form, bytes) in text_packets::<14>(b"a name that is longer than one packet") {
-///     done = assembler.push(Stream::EndpointName(form, bytes)).or(done);
+///     done = assembler.push(Stream::EndpointName(Chunk { form, bytes })).or(done);
 /// }
 /// let Some(tutti_ump::stream::Text::EndpointName(name)) = done else { unreachable!() };
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
@@ -193,17 +193,17 @@ impl stream::TextAssembler {
     /// first `0x00`. A Stream message that is no text packet gives `None`.
     pub fn push(&mut self, stream: Stream) -> Option<stream::Text> {
         match stream {
-            Stream::EndpointName(form, bytes) => {
+            Stream::EndpointName(Chunk { form, bytes }) => {
                 let text = self.endpoint_name.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, EndpointName::new(text))
                     .map(stream::Text::EndpointName)
             }
-            Stream::ProductInstanceId(form, bytes) => {
+            Stream::ProductInstanceId(Chunk { form, bytes }) => {
                 let text = self.instance_id.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, ProductInstanceId::new(text))
                     .map(stream::Text::ProductInstanceId)
             }
-            Stream::FunctionBlockName { block, form, bytes } => {
+            Stream::FunctionBlockName(BlockNameChunk { block, form, bytes }) => {
                 let Field::Value(id) = block else {
                     // A reserved number names no lane: its message is lost,
                     // counted at its `Start` or `Complete`.
@@ -575,18 +575,17 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
-    fn text_stream(
-        kind: fn(Form, [u8; 14]) -> Stream,
-        text: &[u8],
-    ) -> impl Iterator<Item = Stream> {
-        text_packets::<14>(text).map(move |(form, bytes)| kind(form, bytes))
+    fn text_stream(kind: fn(Chunk) -> Stream, text: &[u8]) -> impl Iterator<Item = Stream> {
+        text_packets::<14>(text).map(move |(form, bytes)| kind(Chunk { form, bytes }))
     }
 
     fn block_stream(block: u8, text: &[u8]) -> impl Iterator<Item = Stream> {
-        text_packets::<13>(text).map(move |(form, bytes)| Stream::FunctionBlockName {
-            block: Field::from_raw(block),
-            form,
-            bytes,
+        text_packets::<13>(text).map(move |(form, bytes)| {
+            Stream::FunctionBlockName(BlockNameChunk {
+                block: Field::from_raw(block),
+                form,
+                bytes,
+            })
         })
     }
 
@@ -707,11 +706,11 @@ mod tests {
                     1
                 };
                 b[..fill].fill(bytes[0]);
-                let stream = Stream::FunctionBlockName {
+                let stream = Stream::FunctionBlockName(BlockNameChunk {
                     block: Field::from_raw(block),
                     form,
                     bytes: b,
-                };
+                });
                 match a.push(stream)? {
                     stream::Text::BlockName { block, name } => {
                         Some((block.raw(function_block::Id::get), name.as_str().to_owned()))

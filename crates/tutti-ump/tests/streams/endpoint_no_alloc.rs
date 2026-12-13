@@ -7,7 +7,7 @@ use tutti_ump::discovery::{Capabilities, Endpoint, Protocols, Replies, Response}
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan};
 use tutti_ump::stream;
-use tutti_ump::stream::{BlockName, Stream};
+use tutti_ump::stream::{BlockName, EndpointDiscovery, Stream};
 use tutti_ump::{Message, MidiGroup, Protocol, Ump};
 
 fn largest() -> Endpoint {
@@ -70,7 +70,7 @@ fn a_change_allocates_nothing() {
 #[test]
 fn reading_the_largest_endpoint_allocates_nothing() {
     let mut endpoint = largest();
-    let all = Stream::EndpointDiscovery {
+    let all = Stream::EndpointDiscovery(EndpointDiscovery {
         version: stream::UmpVersion::V1_1,
         filter: stream::DiscoveryFilter {
             endpoint_info: true,
@@ -79,7 +79,7 @@ fn reading_the_largest_endpoint_allocates_nothing() {
             product_instance_id: false,
             stream_configuration: true,
         },
-    };
+    });
     let mut packets: Vec<Ump> = endpoint.respond(all).into_iter().flatten().collect();
     packets.extend(endpoint.respond(discovery()).into_iter().flatten());
     let streams: Vec<Stream> = packets

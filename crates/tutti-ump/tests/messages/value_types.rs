@@ -6,7 +6,7 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
-use tutti_ump::stream::{Stream, UmpVersion};
+use tutti_ump::stream::{BlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_ump::{channel_voice::BendValue, channel_voice::ControlValue};
 
@@ -80,13 +80,15 @@ fn a_block_request_names_a_number_from_0_to_31() {
     assert!(function_block::Id::new(32).is_none());
     assert!(function_block::Id::new(0xFF).is_none());
     for n in [0u8, 17, 31] {
-        let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery {
-            block: BlockSelect::One(function_block::Id::new(n).unwrap()).into(),
-            filter: BlockFilter {
-                info: true,
-                name: false,
+        let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery(
+            BlockDiscovery {
+                block: BlockSelect::One(function_block::Id::new(n).unwrap()).into(),
+                filter: BlockFilter {
+                    info: true,
+                    name: false,
+                },
             },
-        }));
+        )));
         assert_eq!(request.words()[0] >> 8 & 0xFF, u32::from(n));
     }
 }
@@ -103,7 +105,9 @@ fn a_received_version_compares_with_the_receivers_own() {
         |major: u32, minor: u32| match Ump::masked([0xF000_0000 | major << 8 | minor, 0, 0, 0])
             .decode()
         {
-            Ok(Message::Stream(Stream::EndpointDiscovery { version, .. })) => version,
+            Ok(Message::Stream(Stream::EndpointDiscovery(EndpointDiscovery {
+                version, ..
+            }))) => version,
             other => panic!("{other:?}"),
         };
     for (major, minor, relation) in [

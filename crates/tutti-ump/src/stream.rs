@@ -23,5 +23,6 @@ pub use name::{
 };
 pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
-    BlockFilter, BlockSelect, Configuration, DiscoveryFilter, EndpointInfo, Stream, UmpVersion,
+    BlockDiscovery, BlockFilter, BlockNameChunk, BlockSelect, Chunk, Configuration,
+    DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion,
 };

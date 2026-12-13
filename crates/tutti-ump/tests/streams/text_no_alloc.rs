@@ -6,7 +6,7 @@ use core::str::FromStr;
 use tutti_ump::flex;
 use tutti_ump::flex::{PlainTextKind, TextAssembler};
 use tutti_ump::stream;
-use tutti_ump::stream::{EndpointName, Stream, text_packets};
+use tutti_ump::stream::{Chunk, EndpointName, Stream, text_packets};
 use tutti_ump::{BoundedText, Message, MidiGroup, Step, Ump, packets};
 
 const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream forms";
@@ -37,7 +37,7 @@ fn flex_text_assembly_allocates_nothing() {
 #[test]
 fn stream_text_assembly_allocates_nothing() {
     let streams: Vec<Stream> = text_packets::<14>(TEXT.as_bytes())
-        .map(|(form, bytes)| Stream::EndpointName(form, bytes))
+        .map(|(form, bytes)| Stream::EndpointName(Chunk { form, bytes }))
         .collect();
     assert!(streams.len() > 2);
     let mut assembler = stream::TextAssembler::new();

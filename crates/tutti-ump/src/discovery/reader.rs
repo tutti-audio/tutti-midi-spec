@@ -4,6 +4,7 @@
 use crate::discovery;
 use crate::function_block;
 use crate::stream;
+use crate::stream::BlockNameChunk;
 use tutti_units::Losses;
 
 use super::{Capabilities, Endpoint, Protocols};
@@ -139,7 +140,7 @@ impl discovery::Reader {
             Stream::FunctionBlockInfo(info) => self.hear_block(info),
             Stream::EndpointName(..)
             | Stream::ProductInstanceId(..)
-            | Stream::FunctionBlockName { .. } => match self.text.push(stream) {
+            | Stream::FunctionBlockName(BlockNameChunk { .. }) => match self.text.push(stream) {
                 Some(stream::Text::EndpointName(name)) => {
                     set(&mut self.name, name);
                 }

@@ -6,7 +6,7 @@ use tutti_ump::discovery;
 use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
 use tutti_ump::function_block;
 use tutti_ump::stream;
-use tutti_ump::stream::{DiscoveryFilter, Stream, UmpVersion};
+use tutti_ump::stream::{BlockDiscovery, DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
 use tutti_ump::{Field, Message, Protocol, Ump};
 use tutti_units::Losses;
 
@@ -25,17 +25,17 @@ fn feed_words(reader: &mut discovery::Reader, words: [u32; 4]) {
 
 /// What a peer answers to a Discovery of everything.
 fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
-    let all = Stream::FunctionBlockDiscovery {
+    let all = Stream::FunctionBlockDiscovery(BlockDiscovery {
         block: Field::from_raw(0xFF),
         filter: stream::BlockFilter {
             info: true,
             name: true,
         },
-    };
-    let asked = Stream::EndpointDiscovery {
+    });
+    let asked = Stream::EndpointDiscovery(EndpointDiscovery {
         version: UmpVersion::V1_1,
         filter: DiscoveryFilter::ALL,
-    };
+    });
     let mut packets: Vec<Ump> = endpoint.respond(asked).into_iter().flatten().collect();
     packets.extend(endpoint.respond(all).into_iter().flatten());
     packets
