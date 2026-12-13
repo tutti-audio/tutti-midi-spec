@@ -25,6 +25,7 @@ const TWO_METERS: &[u8] = &[
     0x8B, 0x20, 0xFF, 0x58, 4, 6, 3, 24, 8, // delta 1440, 6/8
 ];
 
+/// Spec: smf/time-signature#1, smf/time-signature#2
 #[test]
 fn a_time_signature_at_tick_zero_is_the_meter_from_beat_zero() {
     let file = smf(0, &[&[0, 0xFF, 0x58, 4, 3, 2, 24, 8]]);
@@ -42,6 +43,7 @@ fn a_time_signature_at_tick_zero_is_the_meter_from_beat_zero() {
     assert!(metrical(&file).refused_time_signatures().is_empty());
 }
 
+/// Spec: smf/time-signature#1, smf/time-signature#2
 #[test]
 fn a_later_time_signature_changes_the_meter_at_its_beat() {
     let file = smf(0, &[TWO_METERS]);
@@ -81,6 +83,8 @@ fn a_sequences_meter_is_its_own_tracks() {
 }
 
 /// SMF 1.0 section 3.3: a denominator power of 0 is a whole note, a legal 4/1.
+///
+/// Spec: smf/time-signature#2
 #[test]
 fn an_smf_denominator_power_of_zero_is_a_whole_note() {
     let file = smf(0, &[&[0, 0xFF, 0x58, 4, 4, 0, 24, 8]]);
