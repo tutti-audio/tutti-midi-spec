@@ -64,7 +64,7 @@ impl Expression {
 
     /// The control a Registered Controller carries bipolar, if it is one.
     #[must_use]
-    pub(crate) fn of_rpn(rpn: Rpn) -> Option<Self> {
+    pub(crate) fn from_rpn(rpn: Rpn) -> Option<Self> {
         [Self::Pressure, Self::ThirdDimension]
             .into_iter()
             .find(|e| e.bipolar_rpn() == rpn)
@@ -127,7 +127,7 @@ impl Expression {
                 value,
             } => Some((Self::ThirdDimension, value)),
             midi2::ChannelVoice::Registered { controller, value } => {
-                let control = Self::of_rpn(controller)?;
+                let control = Self::from_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
                     Self::Pressure => from_upper_half(value).get(),

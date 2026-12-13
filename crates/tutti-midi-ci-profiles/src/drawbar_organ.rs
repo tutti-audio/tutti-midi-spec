@@ -421,7 +421,7 @@ impl Features {
     /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
-        Bitmap::of_flags([
+        Bitmap::from([
             self.soft_pedal,
             self.vibrato_chorus,
             self.percussion,

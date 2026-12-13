@@ -132,7 +132,7 @@ impl universal::Payload {
     /// `body`, over `<command_format> <command> <data>` and the device id of the header.
     fn put_two_phase_checksum(&mut self, body: usize) {
         let sent = self.as_slice();
-        let checksum = Checksum::of(sent[1], sent[body..].iter().map(|byte| byte.get()));
+        let checksum = Checksum::new(sent[1], sent[body..].iter().map(|byte| byte.get()));
         self.overwrite(body + Checksum::AT.start, &checksum.to_bytes());
     }
 

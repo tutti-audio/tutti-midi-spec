@@ -21,7 +21,7 @@ impl EventFlags {
     }
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.any(2, 2) || bits.flag(5) {
             return None;
         }
@@ -46,7 +46,7 @@ impl ErrorFlags {
     }
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.flag(3) || bits.flag(6) {
             return None;
         }
@@ -71,7 +71,7 @@ impl MotionControlTally {
 
     /// The successes of a status byte, `None` when a reserved bit is set or one is undefined.
     pub(super) fn successes(byte: U7) -> Option<(McsSuccess, McpSuccess)> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.flag(3) || bits.flag(7) {
             return None;
         }
@@ -94,7 +94,7 @@ impl RecordStatus {
     }
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         Some(Self {
             activity: RecordActivity::new(bits.field(0, 4))?,
             record_inhibited: bits.flag(4),
@@ -115,7 +115,7 @@ impl UserBitFlags {
     }
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.any(3, 4) {
             return None;
         }
@@ -137,7 +137,7 @@ impl Segment {
     }
 
     pub(super) fn from_id(id: U7, bytes: SegmentBytes) -> Self {
-        let bits = Bits::of(id);
+        let bits = Bits::new(id);
         let place = if bits.flag(6) {
             SegmentPlace::First
         } else {

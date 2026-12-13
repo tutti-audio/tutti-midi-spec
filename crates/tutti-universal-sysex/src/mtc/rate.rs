@@ -45,7 +45,7 @@ impl Rate {
     /// the inverse of [`hours_byte`](Self::hours_byte).
     #[must_use]
     pub const fn from_hours_byte(hours_byte: U7) -> (Self, u8) {
-        let bits = Bits::of(hours_byte);
+        let bits = Bits::new(hours_byte);
         (Self::ALL[bits.field(5, 2) as usize], bits.field(0, 5))
     }
 }

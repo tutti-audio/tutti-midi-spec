@@ -495,7 +495,7 @@ impl ChannelsDetail {
     #[must_use]
     pub fn to_data(self) -> SevenBitData<U14> {
         let (in_use, max) = (U14::from(self.in_use), U14::from(self.max));
-        SevenBitData::of_four([in_use.lsb(), in_use.msb(), max.lsb(), max.msb()])
+        SevenBitData::from([in_use.lsb(), in_use.msb(), max.lsb(), max.msb()])
     }
 }
 

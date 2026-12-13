@@ -89,11 +89,11 @@ impl ProfileDetails {
             });
         }
         let bytes = data.as_bytes();
-        if drawbar_organ::Level::of_profile(profile).is_some()
+        if drawbar_organ::Level::from_profile(profile).is_some()
             && target == drawbar_organ::Features::INQUIRY_TARGET
         {
             Ok(Self::Organ(drawbar_organ::Features::from_data(bytes)?))
-        } else if drum_note_map::Level::of_profile(profile).is_some()
+        } else if drum_note_map::Level::from_profile(profile).is_some()
             && target == drum_note_map::Features::INQUIRY_TARGET
         {
             Ok(Self::Drum(drum_note_map::Features::from_data(bytes)?))

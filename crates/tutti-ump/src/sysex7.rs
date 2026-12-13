@@ -80,10 +80,10 @@ impl From<Packet> for (Form, u8, [U7; 6]) {
     }
 }
 
-impl Packet {
-    /// The packet of `status` and up to six bytes of `data` (the rest of a
-    /// longer slice is not read).
-    pub(crate) fn of_chunk(status: Form, data: &[U7]) -> Self {
+/// The packet of a status and up to six bytes of data (the rest of a longer slice is not
+/// read).
+impl From<(Form, &[U7])> for Packet {
+    fn from((status, data): (Form, &[U7])) -> Self {
         let chunk = &data[..data.len().min(6)];
         let mut bytes = [U7::default(); 6];
         bytes[..chunk.len()].copy_from_slice(chunk);
@@ -93,7 +93,9 @@ impl Packet {
             bytes,
         }
     }
+}
 
+impl Packet {
     /// The packet of `status` and `data`.
     ///
     /// # Errors
@@ -141,7 +143,7 @@ impl Packet {
     /// ```
     #[must_use]
     pub fn payload(&self) -> Payload<'_> {
-        Payload::of_packet(self)
+        Payload(self.bytes())
     }
 }
 
@@ -221,11 +223,6 @@ impl AsRef<[u8]> for Packet {
 }
 
 impl<'a> Payload<'a> {
-    /// The bytes of `packet`, which the packet holds as 7-bit values.
-    pub(super) fn of_packet(packet: &'a Packet) -> Self {
-        Self(packet.bytes())
-    }
-
     /// The payload's bytes, none of them 128 or more.
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
@@ -440,13 +437,13 @@ impl Iterator for Packets<'_> {
             return None;
         }
         let (chunk, n, rest) = self.rest.split();
-        let status = Form::of_run(
+        let status = Form::new(
             !self.part.opens() || self.emitted,
             !rest.is_empty() || !self.part.closes(),
         );
         self.rest = rest;
         self.emitted = true;
-        let packet = Packet::of_chunk(status, &chunk[..n]);
+        let packet = Packet::from((status, &chunk[..n]));
         Some(Ump::from(crate::Message::SysEx7(self.group, packet)))
     }
 

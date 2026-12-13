@@ -391,13 +391,13 @@ impl Sequence<Command> {
     /// STOP alone.
     #[must_use]
     pub fn stop() -> Self {
-        Self::of(&[Command::Stop])
+        Self::from_commands(&[Command::Stop])
     }
 
     /// PLAY alone.
     #[must_use]
     pub fn play() -> Self {
-        Self::of(&[Command::Play])
+        Self::from_commands(&[Command::Play])
     }
 
     /// LOCATE (target) to `target`, then DEFERRED PLAY when `then_play`: the
@@ -407,14 +407,14 @@ impl Sequence<Command> {
     pub fn locate(target: Position, then_play: bool) -> Self {
         let locate = Command::Locate(Locate::Target(target));
         if then_play {
-            Self::of(&[locate, Command::DeferredPlay])
+            Self::from_commands(&[locate, Command::DeferredPlay])
         } else {
-            Self::of(&[locate])
+            Self::from_commands(&[locate])
         }
     }
 
     /// The list of `commands`, which the callers bound to a few bytes each.
-    fn of(commands: &[Command]) -> Self {
+    fn from_commands(commands: &[Command]) -> Self {
         let mut list = Self::new();
         for command in commands {
             let pushed = list.push(command);

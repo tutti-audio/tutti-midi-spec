@@ -71,10 +71,8 @@ impl From<midi2::ChannelVoice> for Message {
         }
         match voice {
             midi2::ChannelVoice::PitchBend(_) => Self::PitchBend,
-            midi2::ChannelVoice::Registered { controller, .. } => Self::of_registered(controller),
-            midi2::ChannelVoice::ControlChange { controller, .. } => {
-                Self::of_control_change(controller)
-            }
+            midi2::ChannelVoice::Registered { controller, .. } => Self::from(controller),
+            midi2::ChannelVoice::ControlChange { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
             midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => Self::Note,
             midi2::ChannelVoice::PolyPressure { .. } => Self::PolyKeyPressure,
@@ -87,8 +85,9 @@ impl From<midi2::ChannelVoice> for Message {
     }
 }
 
-impl Message {
-    fn of_registered(controller: Rpn) -> Self {
+impl From<Rpn> for Message {
+    /// The row of the Table the Registered Controller `controller` is.
+    fn from(controller: Rpn) -> Self {
         if controller.bank() != U7::MIN {
             return Self::Other;
         }
@@ -99,8 +98,11 @@ impl Message {
             _ => Self::Other,
         }
     }
+}
 
-    fn of_control_change(controller: ControllerNumber) -> Self {
+impl From<ControllerNumber> for Message {
+    /// The row of the Table the Control Change `controller` is.
+    fn from(controller: ControllerNumber) -> Self {
         if let Some(mode) = ModeMessage::from_controller(controller) {
             return Self::Mode(mode);
         }

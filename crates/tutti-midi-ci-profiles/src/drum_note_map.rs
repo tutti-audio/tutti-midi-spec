@@ -507,7 +507,7 @@ impl Features {
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         let [features] =
-            Bitmap::of_flags([self.per_note_controllers, self.key_based_controllers]).to_bytes();
+            Bitmap::from([self.per_note_controllers, self.key_based_controllers]).to_bytes();
         let sounds = Bitmap::new(self.sounds.bits()).to_bytes::<{ Self::SOUND_BYTES }>();
         let mut data = [features; Self::DATA_LEN];
         // Byte 1 is the features; the sounds fill the rest.

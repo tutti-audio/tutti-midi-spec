@@ -14,7 +14,7 @@ fn flags_and_fields_sit_at_their_bits() {
         .with_field(4, 1, 0b11)
         .byte();
     assert_eq!(byte.get(), 0b0101_0110);
-    let bits = Bits::of(byte);
+    let bits = Bits::new(byte);
     assert!(bits.flag(6) && !bits.flag(5));
     assert_eq!(bits.field(0, 4), 0b0110);
     assert_eq!(bits.field(4, 3), 0b101);
@@ -27,7 +27,7 @@ fn flags_and_fields_sit_at_their_bits() {
 #[test]
 fn a_byte_read_flag_by_flag_builds_itself() {
     for raw in 0..=127 {
-        let bits = Bits::of(U7::new(raw).unwrap());
+        let bits = Bits::new(U7::new(raw).unwrap());
         let built = (0..7).fold(Bits::zero(), |built, bit| {
             built.with_flag(bit, bits.flag(bit))
         });

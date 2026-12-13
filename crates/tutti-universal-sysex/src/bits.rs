@@ -17,7 +17,7 @@ mod tests;
 
 impl Bits {
     /// The bits of `byte`.
-    pub(crate) const fn of(byte: U7) -> Self {
+    pub(crate) const fn new(byte: U7) -> Self {
         Self(byte.get())
     }
 

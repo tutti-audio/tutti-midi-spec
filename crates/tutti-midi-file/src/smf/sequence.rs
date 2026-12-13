@@ -39,7 +39,7 @@ pub enum Clock {
 
 impl Clock {
     /// The clock of the timeline of `tracks` in `division`.
-    pub(crate) fn of(division: Division, tracks: &[Track]) -> Result<Self, TempoError> {
+    pub(crate) fn new(division: Division, tracks: &[Track]) -> Result<Self, TempoError> {
         Ok(match division {
             Division::Metrical(ticks) => {
                 let tempo_map = tempo_map(ticks.into(), tracks)?;
@@ -317,7 +317,7 @@ impl<'a> Sequence<'a> {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn timeline(self, tempo: &TempoMap) -> Timeline {
-        Timeline::of(self.events(tempo))
+        Timeline::new(self.events(tempo))
     }
 
     /// Each track as the packets a clip plays, in track order, placed over

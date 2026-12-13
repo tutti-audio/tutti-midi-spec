@@ -477,7 +477,7 @@ fn close_sysex(
         let part = if raw.binary_search(&index).is_ok() {
             RunPart::Raw
         } else {
-            RunPart::of(&events[index].1)
+            RunPart::from(&events[index].1)
         };
         close(events, &run.feed(part, index).interrupted);
     }

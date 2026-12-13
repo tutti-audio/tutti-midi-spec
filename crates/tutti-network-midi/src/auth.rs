@@ -22,6 +22,19 @@ const UNBIASED_BELOW: u8 = 2 * PRINTABLE_COUNT;
 pub struct Nonce([u8; 16]);
 
 impl Nonce {
+    /// The digest of this nonce followed by a shared secret (M2-124 section 6.9).
+    #[must_use]
+    pub(crate) fn secret_digest(&self, secret: &str) -> Digest {
+        Digest::hash(&[&self.0, secret.as_bytes()])
+    }
+
+    /// The digest of this nonce, the user name and the password, in that order (M2-124
+    /// section 6.10).
+    #[must_use]
+    pub(crate) fn user_digest(&self, username: &Username, password: &str) -> Digest {
+        Digest::hash(&[&self.0, username.as_str().as_bytes(), password.as_bytes()])
+    }
+
     /// A nonce this crate issues: the bytes of printable ASCII (`32..=126`) the
     /// specification requires of a sender (M2-124 section 6.7), or `None` when one is outside it.
     #[must_use]
@@ -107,18 +120,6 @@ impl Digest {
     #[must_use]
     pub(crate) const fn get(&self) -> [u8; 32] {
         self.0
-    }
-
-    /// The digest of the nonce followed by a shared secret.
-    #[must_use]
-    pub(crate) fn of_secret(nonce: &Nonce, secret: &str) -> Self {
-        Self::hash(&[&nonce.0, secret.as_bytes()])
-    }
-
-    /// The digest of the nonce, the user name and the password, in that order.
-    #[must_use]
-    pub(crate) fn of_user(nonce: &Nonce, username: &Username, password: &str) -> Self {
-        Self::hash(&[&nonce.0, username.as_str().as_bytes(), password.as_bytes()])
     }
 
     /// Whether the digests are equal, comparing every byte whatever the

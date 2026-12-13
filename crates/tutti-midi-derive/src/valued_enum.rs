@@ -64,8 +64,11 @@ enum Repr {
     U16,
 }
 
-impl Repr {
-    fn of(input: &DeriveInput) -> syn::Result<Self> {
+/// The `repr` a `#[wire_enum]` attribute names, `u8` without one.
+impl TryFrom<&DeriveInput> for Repr {
+    type Error = syn::Error;
+
+    fn try_from(input: &DeriveInput) -> syn::Result<Self> {
         let ty = &input.ident;
         let mut repr = Self::U8;
         for attr in input
@@ -91,7 +94,9 @@ impl Repr {
         }
         Ok(repr)
     }
+}
 
+impl Repr {
     fn ident(self) -> Ident {
         Ident::new(
             match self {
@@ -176,7 +181,7 @@ fn wire_rows(
 pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
     let input: DeriveInput = syn::parse2(input)?;
     let ty = &input.ident;
-    let repr = Repr::of(&input)?;
+    let repr = Repr::try_from(&input)?;
     let raw = repr.ident();
     let variants = fieldless_variants(&input, "WireEnum", "value")?;
     let rows = wire_rows(ty, &variants, "WireEnum", repr)?;

@@ -20,7 +20,7 @@ impl Form {
     /// The form of the next packet of a run: a first packet is a `Complete`
     /// when nothing follows it and a `Start` otherwise, a later one an `End`
     /// or a `Continue`.
-    pub(crate) const fn of_run(started: bool, more: bool) -> Self {
+    pub(crate) const fn new(started: bool, more: bool) -> Self {
         match (started, more) {
             (false, false) => Self::Complete,
             (false, true) => Self::Start,

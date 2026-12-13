@@ -84,7 +84,7 @@ impl Packet {
         let mut bytes = [0; 13];
         bytes[..chunk.len()].copy_from_slice(chunk);
         let packet = Self {
-            status: Form::of_run(started, !rest.is_empty()),
+            status: Form::new(started, !rest.is_empty()),
             stream_id,
             len: chunk.len() as u8,
             abort: false,

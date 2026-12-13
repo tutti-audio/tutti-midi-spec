@@ -409,7 +409,7 @@ fn the_level_byte_7f_is_the_extended_level() {
         ProfileId::Standard(id.at_highest_level())
     };
     let top = highest(Level::Extended);
-    assert_eq!(Level::of_profile(top), Some(Level::Extended));
+    assert_eq!(Level::from_profile(top), Some(Level::Extended));
     let on = profile_table(channel(0), top, true);
     assert_eq!(Level::enabled_on(&on, ch), Some(Level::Extended));
     let off = profile_table(channel(0), top, false);

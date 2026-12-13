@@ -575,7 +575,7 @@ impl Checksum {
 
     /// The checksum of `body`, the bytes `<command_format> <command> <data>` of a message to
     /// `device` (its own two checksum bytes counted as zero, whatever they hold).
-    pub(crate) fn of(device: U7, body: impl IntoIterator<Item = u8>) -> Self {
+    pub(crate) fn new(device: U7, body: impl IntoIterator<Item = u8>) -> Self {
         let mut bytes = body
             .into_iter()
             .enumerate()

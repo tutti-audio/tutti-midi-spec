@@ -26,5 +26,5 @@ pub(super) fn signs(group: &[u8]) -> U7 {
 
 /// The file byte at `place` of a group with sign byte `signs` and low seven bits `low`.
 pub(super) fn file_byte(signs: U7, place: usize, low: U7) -> u8 {
-    low.with_top_bit(Bits::of(signs).flag(sign_bit(place)))
+    low.with_top_bit(Bits::new(signs).flag(sign_bit(place)))
 }

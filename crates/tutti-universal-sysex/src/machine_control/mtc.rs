@@ -69,7 +69,7 @@ impl Flags {
     }
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.flag(6) {
             return None;
         }

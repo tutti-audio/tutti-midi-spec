@@ -716,7 +716,7 @@ impl SupportBitmap {
         let (run, within) = (code / 32, code % 32);
         self.as_slice()
             .get(set + run * 5 + within / 7)
-            .is_some_and(|&b| u8::try_from(within % 7).is_ok_and(|bit| Bits::of(b).flag(bit)))
+            .is_some_and(|&b| u8::try_from(within % 7).is_ok_and(|bit| Bits::new(b).flag(bit)))
     }
 }
 

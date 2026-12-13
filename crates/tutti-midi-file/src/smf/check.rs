@@ -38,7 +38,7 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
     for (track, body) in tracks.iter().enumerate() {
         let mut run = SysexRun::new();
         for &(at, ref event) in body.events() {
-            let fed = run.feed(RunPart::of(event), at);
+            let fed = run.feed(RunPart::from(event), at);
             if !fed.interrupted.is_empty() {
                 return Err(BuildError::SysExInterrupted { track, at });
             }

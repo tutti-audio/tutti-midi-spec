@@ -39,11 +39,11 @@ pub enum TimelineDrop {
 
 impl Timeline {
     /// The packets of `events`, by [`Sequence::timeline`]'s rule.
-    pub(super) fn of<'a>(events: impl Iterator<Item = (Beat, &'a Event)>) -> Self {
+    pub(super) fn new<'a>(events: impl Iterator<Item = (Beat, &'a Event)>) -> Self {
         let mut timeline = Self::default();
         let mut run = SysexRun::new();
         for (beat, event) in events {
-            let fed = run.feed(RunPart::of(event), (beat, event));
+            let fed = run.feed(RunPart::from(event), (beat, event));
             timeline.abandon(fed.interrupted);
             match (event, fed.then) {
                 (Event::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),

@@ -74,7 +74,7 @@ impl<const W: usize> Iterator for TextPackets<'_, W> {
         if self.started && self.rest.is_empty() {
             return None;
         }
-        let form = Form::of_run(self.started, self.rest.len() > W);
+        let form = Form::new(self.started, self.rest.len() > W);
         let (chunk, rest) = self.rest.split_at(self.rest.len().min(W));
         self.rest = rest;
         self.started = true;

@@ -75,8 +75,8 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<UserBits> {
     )
         .map(|((a, b, c, d, e, f, g, h), flags)| UserBits {
             groups: [a, b, c, d, e, f, g, h],
-            flag_1: Bits::of(flags).flag(1),
-            flag_0: Bits::of(flags).flag(0),
+            flag_1: Bits::new(flags).flag(1),
+            flag_0: Bits::new(flags).flag(0),
         })
         .parse_next(input)
 }

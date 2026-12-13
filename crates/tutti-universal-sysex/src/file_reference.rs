@@ -358,7 +358,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
         let source_program = c.u7()?;
         let flags = c.u7()?;
         let volume = c.u7()?;
-        let bits = Bits::of(flags);
+        let bits = Bits::new(flags);
         if bits.any(2, 5) {
             return None;
         }
@@ -385,7 +385,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
             let flags = data.u7()?;
             selection = InstrumentSelection::offset_by(BankOffset {
                 bank,
-                drum: Bits::of(flags).flag(0),
+                drum: Bits::new(flags).flag(0),
             });
         }
     }

@@ -152,7 +152,7 @@ impl ConfigurationHeader {
         self.messages()[leading..]
             .iter()
             .copied()
-            .filter(|&(_, ump)| matches!(Statement::of(ump), Statement::Unused))
+            .filter(|&(_, ump)| matches!(Statement::from(ump), Statement::Unused))
     }
 
     /// Where the header ends, on its own clock: the tick of Start of Clip,
@@ -585,8 +585,9 @@ pub(crate) enum Statement {
     Unused,
 }
 
-impl Statement {
-    pub(crate) fn of(ump: Ump) -> Self {
+/// What `ump` says of the timeline.
+impl From<Ump> for Statement {
+    fn from(ump: Ump) -> Self {
         match ump.decode() {
             Ok(Message::FlexData(_, Data::Setup(Setup::SetTempo(field)))) => {
                 field.bpm().map_or(Self::Unused, Self::Tempo)
@@ -632,7 +633,7 @@ fn stated<'a>(
         .map(move |&(tick, ump)| (tick.beats(ticks_per_quarter), ump));
     header
         .chain(sequence)
-        .filter_map(|(beat, ump)| match Statement::of(ump) {
+        .filter_map(|(beat, ump)| match Statement::from(ump) {
             Statement::Meter(stated) => Some((beat, stated)),
             _ => None,
         })
@@ -643,7 +644,7 @@ fn tempo_map(
     header: &ConfigurationHeader,
     sequence: &Sequence,
 ) -> Result<Arc<TempoMap>, tutti_tempo::TempoError> {
-    let set_tempo = |ump: &Ump| match Statement::of(*ump) {
+    let set_tempo = |ump: &Ump| match Statement::from(*ump) {
         Statement::Tempo(bpm) => Some(bpm),
         _ => None,
     };

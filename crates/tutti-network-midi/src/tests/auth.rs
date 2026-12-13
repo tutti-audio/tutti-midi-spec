@@ -11,7 +11,7 @@ fn shared_secret_digest_matches_the_specification_example() {
         0x1E, 0xEC, 0x2B, 0x00, 0xAD, 0x31, 0x61, 0x3C, 0xC4, 0xDB, 0x18, 0xCF, 0x27, 0x37, 0x3A,
         0xFB, 0x82,
     ];
-    assert_eq!(Digest::of_secret(&nonce, "5483").get(), expected);
+    assert_eq!(nonce.secret_digest("5483").get(), expected);
 }
 
 /// Spec: m2-124/6.10#10
@@ -23,7 +23,7 @@ fn user_digest_matches_the_specification_example() {
         0xE2, 0xD1, 0xAC, 0xF5, 0x7A, 0x84, 0x4C, 0x6D, 0x08, 0x08, 0xE0, 0x41, 0xC1, 0x02, 0xB7,
         0xFF, 0x1A,
     ];
-    let digest = Digest::of_user(&nonce, &Username::new("Rosa").unwrap(), "RPBqBno");
+    let digest = nonce.user_digest(&Username::new("Rosa").unwrap(), "RPBqBno");
     assert_eq!(digest.get(), expected);
 }
 
@@ -59,7 +59,7 @@ fn a_decomposed_username_digests_differently_from_the_composed_one() {
     let decomposed = Username::new("e\u{301}").unwrap();
     let composed = Username::new("\u{e9}").unwrap();
     assert_ne!(
-        Digest::of_user(&nonce, &decomposed, "pw").get(),
-        Digest::of_user(&nonce, &composed, "pw").get()
+        nonce.user_digest(&decomposed, "pw").get(),
+        nonce.user_digest(&composed, "pw").get()
     );
 }

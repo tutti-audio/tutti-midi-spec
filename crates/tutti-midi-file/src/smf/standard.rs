@@ -141,11 +141,11 @@ impl Smf {
         let defaulted = specify_tempo_and_meter(kind, &mut tracks);
         let measured = smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
         let clocks = if kind.shares_timeline() {
-            vec![Clock::of(division, &tracks)?]
+            vec![Clock::new(division, &tracks)?]
         } else {
             tracks
                 .iter()
-                .map(|t| Clock::of(division, std::slice::from_ref(t)))
+                .map(|t| Clock::new(division, std::slice::from_ref(t)))
                 .collect::<Result<_, _>>()?
         };
         Ok(Self {
@@ -210,7 +210,7 @@ impl Smf {
     /// It copies the tracks.
     #[must_use]
     pub fn format(&self) -> Format {
-        Format::of_parts(
+        Format::new(
             self.kind,
             &self.tracks,
             &self.openings,

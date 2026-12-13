@@ -85,7 +85,7 @@ pub trait Levels: Copy + Sized + 'static {
     /// The Level `profile` is an Id of, or `None` for any other Profile. The Id with the Level byte
     /// `0x7F` is that of [`HIGHEST`](Self::HIGHEST).
     #[must_use]
-    fn of_profile(profile: ProfileId) -> Option<Self> {
+    fn from_profile(profile: ProfileId) -> Option<Self> {
         Self::LEVELS
             .iter()
             .copied()

@@ -66,16 +66,6 @@ impl Bitmap {
         self.0 >> n & 1 == 1
     }
 
-    /// The bitmap of `flags`, the first being bit 0.
-    pub(crate) fn of_flags<const N: usize>(flags: [bool; N]) -> Self {
-        Self(
-            flags
-                .into_iter()
-                .zip(0..)
-                .fold(0, |bits, (on, n)| bits | u64::from(on) << n),
-        )
-    }
-
     /// The `N` data bytes of the bitmap; it has no bit past them.
     pub(crate) fn to_bytes<const N: usize>(self) -> [u8; N] {
         const { assert!(N <= MAX_BYTES) };
@@ -109,6 +99,18 @@ impl Bitmap {
             0 => Ok(Self(bits)),
             bits => Err(DataError::ReservedBits { bits }),
         }
+    }
+}
+
+/// The bitmap of `flags`, the first being bit 0.
+impl<const N: usize> From<[bool; N]> for Bitmap {
+    fn from(flags: [bool; N]) -> Self {
+        Self(
+            flags
+                .into_iter()
+                .zip(0..)
+                .fold(0, |bits, (on, n)| bits | u64::from(on) << n),
+        )
     }
 }
 

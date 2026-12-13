@@ -28,9 +28,9 @@ pub(crate) enum RunPart {
     Meta,
 }
 
-impl RunPart {
-    /// The part `event` is.
-    pub(crate) fn of(event: &Event) -> Self {
+/// The part `event` is.
+impl From<&Event> for RunPart {
+    fn from(event: &Event) -> Self {
         match event {
             Event::SysEx(SysEx::Complete(_)) => Self::Whole,
             Event::SysEx(SysEx::Start(_)) => Self::Start,

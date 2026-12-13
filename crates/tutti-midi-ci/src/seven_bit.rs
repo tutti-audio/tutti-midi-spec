@@ -100,9 +100,9 @@ impl<L: LengthField> SevenBitData<L> {
     }
 }
 
-impl SevenBitData<U14> {
-    /// The four bytes as data: they are 7-bit and fit the length field by type.
-    pub(crate) fn of_four(bytes: [U7; 4]) -> Self {
+/// The four bytes as data: they are 7-bit and fit the length field by type.
+impl From<[U7; 4]> for SevenBitData<U14> {
+    fn from(bytes: [U7; 4]) -> Self {
         Self(bytes.map(U7::get).to_vec(), PhantomData)
     }
 }

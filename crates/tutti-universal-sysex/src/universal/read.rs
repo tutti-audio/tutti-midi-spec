@@ -558,7 +558,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
             },
             // `7F <device_ID> 02` precede the bytes the sum is over.
             Checksum::TwoPhase(_) => match payload {
-                [_, device, _, body @ ..] => Some(Checksum::TwoPhase(show_control::Checksum::of(
+                [_, device, _, body @ ..] => Some(Checksum::TwoPhase(show_control::Checksum::new(
                     U7::masked(*device),
                     body.iter().copied(),
                 ))),

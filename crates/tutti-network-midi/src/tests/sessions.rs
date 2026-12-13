@@ -290,12 +290,9 @@ fn the_right_shared_secret_establishes_the_session() {
         Command::AuthRequired(ref c) if c.state == Field::Value(AuthState::First) && c.nonce == fixed_nonce()
     ));
     let to_host = sim.commands(Direction::ClientToHost);
-    assert!(
-        to_host.contains(&Command::InvitationWithAuth(Digest::of_secret(
-            &fixed_nonce(),
-            "5483"
-        )))
-    );
+    assert!(to_host.contains(&Command::InvitationWithAuth(
+        fixed_nonce().secret_digest("5483")
+    )));
 }
 
 /// Spec: m2-124/6.7#7, m2-124/6.7#8, m2-124/6.7#13, m2-124/6.9#4

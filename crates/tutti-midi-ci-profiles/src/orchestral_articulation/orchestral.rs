@@ -104,15 +104,17 @@ impl Subrange {
     /// The shift of the subrange number in the value.
     const SHIFT: u32 = 27;
 
-    /// The number of the subrange `value` is in.
-    const fn of(value: ControlValue) -> u8 {
-        // The top five bits of a 32-bit value are at most 31.
-        (value.get() >> Self::SHIFT) as u8
-    }
-
     /// The first value of the subrange.
     const fn first_value(self) -> u32 {
         (self.0 as u32) << Self::SHIFT
+    }
+}
+
+/// The subrange `value` is in.
+impl From<ControlValue> for Subrange {
+    fn from(value: ControlValue) -> Self {
+        // The top five bits of a 32-bit value are at most 31.
+        Self((value.get() >> Self::SHIFT) as u8)
     }
 }
 
@@ -236,7 +238,7 @@ impl TryFrom<ControlValue> for MuteType {
     ///
     /// [`MuteTypeError`] for a value in a reserved subrange.
     fn try_from(value: ControlValue) -> Result<Self, MuteTypeError> {
-        Self::new(Subrange::of(value)).ok_or(MuteTypeError(value))
+        Self::new(Subrange::from(value).0).ok_or(MuteTypeError(value))
     }
 }
 

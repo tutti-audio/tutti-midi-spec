@@ -246,7 +246,7 @@ impl Track {
     /// The track's events as the packets a clip plays, at the beats `beat_at`
     /// gives their ticks, in the track's order.
     pub(super) fn timeline_by(&self, beat_at: impl Fn(Tick) -> Beat) -> Timeline {
-        Timeline::of(
+        Timeline::new(
             self.events()
                 .iter()
                 .map(|(tick, event)| (beat_at(*tick), event)),

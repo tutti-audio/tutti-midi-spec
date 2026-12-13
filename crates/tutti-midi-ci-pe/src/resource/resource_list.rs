@@ -94,7 +94,7 @@ impl ResourceEntry {
     /// ```
     #[must_use]
     pub fn standard(resource: StandardResource) -> ResourceEntryBuilder<StandardResource> {
-        ResourceEntryBuilder::of(Self::bare(resource.into()))
+        ResourceEntryBuilder::new(Self::bare(resource.into()))
     }
 
     /// A builder of the entry for the manufacturer-specific Resource `name`,
@@ -106,7 +106,7 @@ impl ResourceEntry {
     ) -> ResourceEntryBuilder<UntypedResource> {
         let mut entry = Self::bare(kind::Resource::Untyped(name.into()));
         entry.schema = Some(schema);
-        ResourceEntryBuilder::of(entry)
+        ResourceEntryBuilder::new(entry)
     }
 
     /// A builder of the entry for the Resource `name`, which no standard
@@ -115,7 +115,7 @@ impl ResourceEntry {
     /// `canPaginate`, which this crate cannot check.
     #[must_use]
     pub fn unmodelled(name: UnmodelledResource) -> ResourceEntryBuilder<UntypedResource> {
-        ResourceEntryBuilder::of(Self::bare(kind::Resource::Untyped(
+        ResourceEntryBuilder::new(Self::bare(kind::Resource::Untyped(
             UntypedResource::Unmodelled(name),
         )))
     }
@@ -134,7 +134,7 @@ impl ResourceEntry {
     /// The builder of the entry of State, with those defaults.
     #[must_use]
     pub fn device_state_builder() -> ResourceEntryBuilder<StandardResource> {
-        ResourceEntryBuilder::of(Self::device_state())
+        ResourceEntryBuilder::new(Self::device_state())
     }
 
     /// The entry ResourceList would have if it listed itself: Get and nothing

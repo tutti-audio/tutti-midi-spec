@@ -9,7 +9,7 @@ use super::*;
 pub struct ResourceEntryBuilder<R>(ResourceEntry, PhantomData<R>);
 
 impl<R> ResourceEntryBuilder<R> {
-    pub(crate) fn of(entry: ResourceEntry) -> Self {
+    pub(crate) fn new(entry: ResourceEntry) -> Self {
         Self(entry, PhantomData)
     }
 

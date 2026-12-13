@@ -7,9 +7,9 @@ use tutti_ump::reserved::Field;
 
 use super::{Core, Phase, Repeat, Role, Session};
 use crate::{
-    AuthChallenge, AuthFailure, AuthState, ByeReason, Command, Credentials, Digest,
-    EndpointIdentity, Header, Invitation, NakReason, SessionConfig, SessionState,
-    UserAuthChallenge, UserAuthState, UserAuthentication,
+    AuthChallenge, AuthFailure, AuthState, ByeReason, Command, Credentials, EndpointIdentity,
+    Header, Invitation, NakReason, SessionConfig, SessionState, UserAuthChallenge, UserAuthState,
+    UserAuthentication,
 };
 
 /// The states of a Client before the Session is established.
@@ -144,7 +144,7 @@ impl Role for ClientRole {
         let digest = self
             .inviting_credentials(core)
             .and_then(|credentials| credentials.secret.as_deref())
-            .map(|secret| Digest::of_secret(&challenge.nonce, secret));
+            .map(|secret| challenge.nonce.secret_digest(secret));
         let Some(digest) = digest else {
             return core.nak(NakReason::NotExpected, header);
         };
@@ -168,7 +168,7 @@ impl Role for ClientRole {
             .and_then(|credentials| credentials.user.as_ref())
             .map(|(username, password)| {
                 Box::new(UserAuthentication {
-                    digest: Digest::of_user(&challenge.nonce, username, password),
+                    digest: challenge.nonce.user_digest(username, password),
                     username: *username,
                 })
             });

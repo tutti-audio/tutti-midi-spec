@@ -17,18 +17,18 @@ fn the_bipolar_controllers_are_registered_controllers_0x20_0x20_and_0x20_0x21() 
     assert_eq!(address(Expression::Pressure), (0x20, 0x20));
     assert_eq!(address(Expression::ThirdDimension), (0x20, 0x21));
     assert_eq!(
-        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x20).unwrap())),
+        Expression::from_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x20).unwrap())),
         Some(Expression::Pressure)
     );
     assert_eq!(
-        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x21).unwrap())),
+        Expression::from_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x21).unwrap())),
         Some(Expression::ThirdDimension)
     );
     assert_eq!(
-        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x22).unwrap())),
+        Expression::from_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x22).unwrap())),
         None
     );
-    assert_eq!(Expression::of_rpn(Rpn::PITCH_BEND_SENSITIVITY), None);
+    assert_eq!(Expression::from_rpn(Rpn::PITCH_BEND_SENSITIVITY), None);
 }
 
 /// Section 4.9: a property that is not bipolar is sent as the upper half of

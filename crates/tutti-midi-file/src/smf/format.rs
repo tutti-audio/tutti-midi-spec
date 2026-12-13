@@ -175,7 +175,7 @@ impl Format {
 
     /// The format of a file holding `tracks` with these `openings` and
     /// `copyright`: the inverse of [`into_parts`](Self::into_parts).
-    pub(super) fn of_parts(
+    pub(super) fn new(
         kind: Kind,
         tracks: &[Track],
         openings: &[Opening],

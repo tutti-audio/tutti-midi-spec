@@ -154,7 +154,7 @@ impl Features {
     const DEFINED: u64 = 0x1F;
 
     fn to_bitmap(self) -> Bitmap {
-        Bitmap::of_flags([
+        Bitmap::from([
             self.mute_type,
             self.mute_amount,
             self.playing_position,
@@ -162,8 +162,10 @@ impl Features {
             self.custom_sound_discovery,
         ])
     }
+}
 
-    fn of_bitmap(bitmap: Bitmap) -> Self {
+impl From<Bitmap> for Features {
+    fn from(bitmap: Bitmap) -> Self {
         Self {
             mute_type: bitmap.flag(0),
             mute_amount: bitmap.flag(1),
@@ -229,7 +231,7 @@ impl Details {
             })?;
         let features = Bitmap::read::<2>(bitmap, Features::DEFINED)?;
         Ok(Self {
-            features: Features::of_bitmap(features),
+            features: Features::from(features),
             sounds: read_counts(counts, 2)?,
         })
     }

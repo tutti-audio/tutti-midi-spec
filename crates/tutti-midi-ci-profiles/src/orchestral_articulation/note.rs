@@ -369,19 +369,6 @@ impl AttributeData {
     /// The bits a Note Off reserves.
     const OFF_RESERVED: u16 = 0x00F8;
 
-    const fn of_on(note: NoteArticulation) -> Self {
-        Self(
-            Self::head(note.articulation.subclass(), note.variation)
-                | (stroke_raw(note.stroke) as u16) << 6
-                | (note.reset_round_robin as u16) << 3
-                | note.string.get() as u16,
-        )
-    }
-
-    const fn of_off(note: NoteOffArticulation) -> Self {
-        Self(Self::head(U4::masked(note.ending.get()), note.variation) | note.string.get() as u16)
-    }
-
     /// The Subclass and Variation fields.
     const fn head(subclass: U4, variation: U4) -> u16 {
         (subclass.get() as u16) << 12 | (variation.get() as u16) << 8
@@ -443,6 +430,16 @@ pub struct NoteArticulation {
 }
 
 impl NoteArticulation {
+    /// The data of Figure 1 this articulation sets.
+    const fn attribute_data(self) -> AttributeData {
+        AttributeData(
+            AttributeData::head(self.articulation.subclass(), self.variation)
+                | (stroke_raw(self.stroke) as u16) << 6
+                | (self.reset_round_robin as u16) << 3
+                | self.string.get() as u16,
+        )
+    }
+
     /// An articulation with its first Variation, an automatic stroke, no
     /// round-robin reset and no string.
     #[must_use]
@@ -462,7 +459,7 @@ impl NoteArticulation {
     pub const fn to_attribute(self) -> Attribute {
         other_attribute(
             self.articulation.classification().attribute_type(),
-            AttributeData::of_on(self).0,
+            self.attribute_data().0,
         )
     }
 
@@ -582,6 +579,14 @@ pub struct NoteOffArticulation {
 }
 
 impl NoteOffArticulation {
+    /// The data of Figure 1 this articulation sets.
+    const fn attribute_data(self) -> AttributeData {
+        AttributeData(
+            AttributeData::head(U4::masked(self.ending.get()), self.variation)
+                | self.string.get() as u16,
+        )
+    }
+
     /// The release time of `0x0000`, the receiver's longest release (M2-123 section 7.1): the
     /// Note Off's 16-bit velocity carries the release time.
     pub const LONGEST_RELEASE: NoteVelocity = NoteVelocity::MIN;
@@ -603,7 +608,7 @@ impl NoteOffArticulation {
     /// The attribute of a Note Off carrying this articulation.
     #[must_use]
     pub const fn to_attribute(self) -> Attribute {
-        other_attribute(Self::ATTRIBUTE_TYPE, AttributeData::of_off(self).0)
+        other_attribute(Self::ATTRIBUTE_TYPE, self.attribute_data().0)
     }
 
     /// A Note Off of `note` with release time `release` carrying this articulation.

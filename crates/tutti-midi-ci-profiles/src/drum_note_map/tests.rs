@@ -426,7 +426,7 @@ fn the_level_byte_7f_is_the_minimum_level() {
         ProfileId::Standard(id.at_highest_level())
     };
     let top = highest(Level::MeetsMinimum);
-    assert_eq!(Level::of_profile(top), Some(Level::MeetsMinimum));
+    assert_eq!(Level::from_profile(top), Some(Level::MeetsMinimum));
     let on = profile_table(channel(9), top, true);
     assert_eq!(Level::enabled_on(&on, ch), Some(Level::MeetsMinimum));
     let off = profile_table(channel(9), top, false);

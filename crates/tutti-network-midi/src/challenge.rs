@@ -99,7 +99,7 @@ impl Challenge {
     ) -> Authentication {
         match (self, invitation) {
             (Self::SharedSecret(secret), AuthInvitation::WithAuth(digest)) => compare(
-                &Digest::of_secret(nonce, secret),
+                &nonce.secret_digest(secret),
                 digest,
                 State::SharedSecret(AuthState::DigestWrong),
             ),
@@ -110,7 +110,7 @@ impl Challenge {
                     Authentication::Failed(State::User(UserAuthState::UserNotFound)),
                     |(name, password)| {
                         compare(
-                            &Digest::of_user(nonce, name, password),
+                            &nonce.user_digest(name, password),
                             &invitation.digest,
                             State::User(UserAuthState::DigestWrong),
                         )

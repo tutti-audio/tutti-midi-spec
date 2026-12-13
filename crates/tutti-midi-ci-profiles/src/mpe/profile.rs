@@ -113,7 +113,7 @@ impl Features {
     /// The Inquiry Target Data. The reserved bits of the bitmap are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
-        let [flags] = Bitmap::of_flags([self.channel_response_notification]).to_bytes();
+        let [flags] = Bitmap::from([self.channel_response_notification]).to_bytes();
         [
             flags,
             self.pitch_bend.get(),

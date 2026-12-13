@@ -20,7 +20,7 @@ fn a_bit_is_d_of_n_mod_7_in_byte_n_div_7() {
 
 #[test]
 fn flags_are_the_first_bits_in_order() {
-    let bitmap = Bitmap::of_flags([true, false, true, true]);
+    let bitmap = Bitmap::from([true, false, true, true]);
     assert_eq!(bitmap.bits(), 0b1101);
     assert_eq!(bitmap.to_bytes::<1>(), [0b1101]);
 }

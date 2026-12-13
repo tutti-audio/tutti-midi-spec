@@ -143,7 +143,7 @@ impl TimeLabel {
     /// `None` for a field out of range, or a blank label with numbers in it.
     pub(super) fn from_head([hr, mn, sc, fr]: [U7; 4]) -> Option<(Self, bool)> {
         let (rate, h) = mtc::Rate::from_hours_byte(hr);
-        let [mn, sc, fr] = [mn, sc, fr].map(Bits::of);
+        let [mn, sc, fr] = [mn, sc, fr].map(Bits::new);
         let (m, s, f) = (mn.field(0, 6), sc.field(0, 6), fr.field(0, 5));
         let label = if sc.flag(FLAG_BIT) {
             if h | m | s | f != 0 {
@@ -194,7 +194,7 @@ impl CodeStatus {
 
     /// `None` when a reserved bit is set.
     pub(super) const fn from_wire(byte: U7) -> Option<Self> {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         if bits.any(0, 3) {
             return None;
         }
@@ -395,7 +395,7 @@ impl StandardShortTimeCode {
     /// The short time code of two data bytes; `None` for frames out of range or a reserved bit
     /// set in the tail.
     pub(super) fn from_wire(fr: U7, last: U7) -> Option<Self> {
-        let bits = Bits::of(fr);
+        let bits = Bits::new(fr);
         Some(Self::new(
             ShortFrames::new(bits.field(0, 5))?,
             sign_of(bits),
@@ -478,7 +478,7 @@ impl Speed {
     }
 
     pub(super) fn from_wire([sh, sm, sl]: [U7; 3]) -> Self {
-        let sh = Bits::of(sh);
+        let sh = Bits::new(sh);
         let low = U14::from_halves(sm, sl);
         Self::new(
             direction_of(sh),
@@ -527,7 +527,7 @@ impl Step {
     }
 
     pub(super) const fn from_wire(byte: U7) -> Self {
-        let bits = Bits::of(byte);
+        let bits = Bits::new(byte);
         Self {
             direction: direction_of(bits),
             count: StepCount::masked(bits.field(0, 6)),
@@ -589,7 +589,7 @@ impl TrackBitmap {
         let reserved = bitmap
             .as_slice()
             .first()
-            .is_some_and(|&b| Bits::of(b).flag(1));
+            .is_some_and(|&b| Bits::new(b).flag(1));
         (!reserved).then_some(Self(bitmap))
     }
 
@@ -624,7 +624,7 @@ impl TrackBitmap {
         let (byte, bit) = Self::place(track);
         self.as_slice()
             .get(byte)
-            .is_some_and(|&b| Bits::of(b).flag(bit))
+            .is_some_and(|&b| Bits::new(b).flag(bit))
     }
 
     /// This bitmap with `track` set.
@@ -634,7 +634,7 @@ impl TrackBitmap {
         // A byte index is below 46, so the end always fits a `u8`.
         if let Ok(end) = u8::try_from(byte + 1) {
             let slot = &mut self.0.0.buf[byte];
-            *slot = Bits::of(*slot).with_flag(bit, true).byte();
+            *slot = Bits::new(*slot).with_flag(bit, true).byte();
             self.0.0.len = self.0.len().max(end);
         }
         self
