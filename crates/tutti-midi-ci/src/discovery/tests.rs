@@ -1,6 +1,7 @@
 use super::super::testing::{DST, SRC, decoded};
 use super::super::*;
 use super::*;
+use tutti_midi_test_support::payload;
 use tutti_ump::ManufacturerId;
 use tutti_ump::stream::SoftwareRevision;
 
@@ -216,7 +217,7 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     .encode();
     bytes.truncate(13 + 15);
     assert!(matches!(
-        CiMessage::decode(&bytes),
+        CiMessage::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::Malformed,
             ..

@@ -42,6 +42,7 @@ use winnow::token::any;
 use tutti_ump::{Form, Message, MessageType, TicksPerQuarterNote, Ump, Utility, split_stream};
 
 use tutti_ump::flex::Flex;
+use tutti_ump::sysex::Sysex7Payload;
 
 use tutti_ump::stream::Stream;
 
@@ -202,7 +203,8 @@ fn profile_on_status(message: &Message) -> Option<Form> {
         return None;
     };
     let first = matches!(packet.status(), Form::Complete | Form::Start);
-    (first && is_set_profile_on(packet.bytes())).then(|| packet.status())
+    (first && Sysex7Payload::try_from(packet.bytes()).is_ok_and(is_set_profile_on))
+        .then(|| packet.status())
 }
 
 fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {

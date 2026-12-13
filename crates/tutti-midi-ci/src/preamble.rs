@@ -18,9 +18,9 @@ pub const CI_SUB_ID_1: u8 = 0x0D;
 /// preamble, so it answers for the first packet of a divided message and for
 /// a message of a Version this codec does not decode.
 #[must_use]
-pub fn is_property_exchange(payload: &[u8]) -> bool {
+pub fn is_property_exchange(payload: Sysex7Payload<'_>) -> bool {
     matches!(
-        payload,
+        payload.bytes(),
         [class, _, CI_SUB_ID_1, sub_id2, ..]
             if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id2)
                 .is_some_and(|id| (SUB_ID2_PE_CAPABILITIES_INQUIRY..=SUB_ID2_PE_NOTIFY).contains(&id))
@@ -42,9 +42,9 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
 /// Non-Real Time, any Device ID, Sub-ID#1 `0D`, Sub-ID#2 `22` (M2-101 Appendix E).
 /// Like [`is_property_exchange`] it reads only the preamble.
 #[must_use]
-pub fn is_set_profile_on(payload: &[u8]) -> bool {
+pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
     matches!(
-        payload,
+        payload.bytes(),
         [class, _, CI_SUB_ID_1, sub_id2, ..]
             if class_of(*class).is_some_and(is_universal_non_real_time)
                 && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)

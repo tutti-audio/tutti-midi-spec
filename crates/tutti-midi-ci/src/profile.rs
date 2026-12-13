@@ -26,6 +26,7 @@
 use std::vec::Vec;
 use tutti_units::Unit;
 
+use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, MidiGroup, U7, U14, U28, Ump};
 
 use super::{
@@ -707,6 +708,7 @@ impl ProfileFormat {
 /// ```
 /// use tutti_midi_ci::{ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget};
 /// use tutti_ump::MidiChannel;
+/// use tutti_ump::sysex::Sysex7Payload;
 ///
 /// let on = ProfileOnRequest {
 ///     target: ProfileTarget::Channel {
@@ -715,7 +717,7 @@ impl ProfileFormat {
 ///     },
 ///     profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap(),
 /// };
-/// assert_eq!(ProfileOnRequest::try_from(&on.encode()[..]), Ok(on));
+/// assert_eq!(ProfileOnRequest::try_from(Sysex7Payload::try_from(&on.encode()[..]).unwrap()), Ok(on));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ProfileOnRequest {
@@ -749,7 +751,7 @@ pub enum SetProfileOnError {
     ChannelsForBlock(u16),
 }
 
-impl TryFrom<&[u8]> for ProfileOnRequest {
+impl TryFrom<Sysex7Payload<'_>> for ProfileOnRequest {
     type Error = SetProfileOnError;
 
     /// Reads a CI byte payload. The MUIDs are not read: whatever they are, the
@@ -759,11 +761,11 @@ impl TryFrom<&[u8]> for ProfileOnRequest {
     /// # Errors
     ///
     /// [`SetProfileOnError`], naming the first thing that is wrong.
-    fn try_from(bytes: &[u8]) -> Result<Self, SetProfileOnError> {
-        let Some((preamble, body)) = read::preamble(bytes) else {
+    fn try_from(payload: Sysex7Payload<'_>) -> Result<Self, SetProfileOnError> {
+        let Some((preamble, body)) = read::preamble(payload) else {
             return Err(SetProfileOnError::NotThatMessage);
         };
-        if U7::new(preamble.sub_id2) != Some(SUB_ID2_SET_PROFILE_ON) {
+        if preamble.sub_id2 != SUB_ID2_SET_PROFILE_ON {
             return Err(SetProfileOnError::NotThatMessage);
         }
         CiVersion::new(preamble.version).ok_or(SetProfileOnError::Version(preamble.version))?;

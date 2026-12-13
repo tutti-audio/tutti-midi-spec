@@ -1,5 +1,6 @@
 //! Fixtures the unit tests of the CI modules share.
 
+use tutti_midi_test_support::payload;
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
@@ -71,7 +72,7 @@ pub(super) fn channel(n: u8) -> CiDeviceId {
 
 /// The message `bytes` decode to.
 pub(super) fn decoded(bytes: &[u8]) -> CiMessage {
-    match CiMessage::decode(bytes) {
+    match CiMessage::decode(payload(bytes)) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }
@@ -79,7 +80,7 @@ pub(super) fn decoded(bytes: &[u8]) -> CiMessage {
 
 /// The [`Unread`] `bytes` decode to.
 pub(super) fn unread(bytes: &[u8]) -> Unread {
-    match CiMessage::decode(bytes) {
+    match CiMessage::decode(payload(bytes)) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
     }

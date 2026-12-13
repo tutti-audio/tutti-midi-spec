@@ -17,7 +17,7 @@ use crate::{
 };
 use std::vec::Vec;
 use tutti_ump::stream::ProductInstanceId;
-use tutti_ump::sysex::Sysex7Error;
+use tutti_ump::sysex::{Sysex7Error, Sysex7Payload};
 use tutti_ump::{CiVersion, MidiGroup, U7, U14, Ump};
 
 /// A decoded MIDI-CI message: its [`CiHeader`] plus a typed body. Non-exhaustive:
@@ -512,10 +512,10 @@ impl CiMessage {
     /// Decodes a CI byte payload (as [`encode`](Self::encode) produces, or a
     /// `tutti_ump::sysex::Sysex7Assembler` completed) into a typed message, or into
     /// what could be read of one that is not ([`Decoded`]).
-    pub fn decode(bytes: &[u8]) -> Decoded {
+    pub fn decode(payload: Sysex7Payload<'_>) -> Decoded {
         // Not a CI message at all, or too short to hold the preamble: there is
         // no header to keep, and no sender a NAK could be addressed to.
-        let Some((preamble, body)) = read::preamble(bytes) else {
+        let Some((preamble, body)) = read::preamble(payload) else {
             return Decoded::NotCi;
         };
         let read::Preamble {
@@ -558,10 +558,6 @@ impl CiMessage {
             device_id,
             ci_version,
             source,
-        };
-
-        let Some(sub_id2) = U7::new(sub_id2) else {
-            return unread(UnreadReason::UnsupportedMessage);
         };
 
         // The destination each message is defined with (§3.3.3): `Some(to)` is

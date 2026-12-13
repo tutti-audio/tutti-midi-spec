@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
+use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{Address, ManufacturerId, Message, NoteNumber, NoteVelocity, U7, Ump, Voice2};
 
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (M1 p.40's
@@ -51,4 +52,13 @@ pub fn note_off(address: impl Into<Address>, n: u8, velocity: u16) -> Ump {
         Voice2::note_off(NoteNumber::new(n).unwrap(), NoteVelocity::new(velocity)),
     )
     .into()
+}
+
+/// `bytes` as a SysEx7 payload, for a test that decodes a message it wrote by hand.
+///
+/// # Panics
+///
+/// When a byte is 128 or more.
+pub fn payload(bytes: &[u8]) -> Sysex7Payload<'_> {
+    Sysex7Payload::try_from(bytes).expect("a test payload is seven-bit")
 }

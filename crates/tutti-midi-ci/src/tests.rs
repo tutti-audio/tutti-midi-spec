@@ -1,5 +1,6 @@
 use super::testing::{SRC, decoded, header, unread};
 use super::*;
+use tutti_midi_test_support::payload;
 use tutti_ump::ManufacturerId;
 use tutti_ump::stream::DeviceIdentity;
 use tutti_ump::stream::ProductInstanceId;
@@ -106,11 +107,17 @@ fn a_reply_keeps_the_device_it_goes_to() {
 fn non_ci_sysex_is_not_ci() {
     // Not `7E <id> 0D ...`: a manufacturer message, a different Universal
     // SysEx sub-ID#1, and a message too short for the preamble.
-    assert_eq!(CiMessage::decode(&[0x01, 0x02, 0x03]), Decoded::NotCi);
+    assert_eq!(
+        CiMessage::decode(payload(&[0x01, 0x02, 0x03])),
+        Decoded::NotCi
+    );
     let mut other = invalidate();
     other[2] = 0x06;
-    assert_eq!(CiMessage::decode(&other), Decoded::NotCi);
-    assert_eq!(CiMessage::decode(&invalidate()[..12]), Decoded::NotCi);
+    assert_eq!(CiMessage::decode(payload(&other)), Decoded::NotCi);
+    assert_eq!(
+        CiMessage::decode(payload(&invalidate()[..12])),
+        Decoded::NotCi
+    );
 }
 
 // §5.3 and §5.11: a device owes a NAK to a message it does not understand, so a
@@ -127,7 +134,7 @@ fn a_message_that_is_not_read_keeps_its_header() {
         got,
         Unread {
             device_id: 0x03,
-            sub_id2: 0x3E,
+            sub_id2: U7::new(0x3E).unwrap(),
             version: 0x01,
             source: Some(Muid::new(SRC).unwrap()),
             destination: Some(Destination::Broadcast),
@@ -160,7 +167,7 @@ fn a_message_that_is_not_read_keeps_its_header() {
 /// Spec: m2-101/5.3#7
 #[test]
 fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
-    for version in [0x20, 0x40, 0x80, 0xE2, 0x7F] {
+    for version in [0x20, 0x40, 0x60, 0x7F] {
         let mut bytes = invalidate();
         bytes[4] = version;
         let got = unread(&bytes);
@@ -511,25 +518,27 @@ fn the_preamble_tells_property_exchange_and_set_profile_on() {
     let message = |device: u8, sub_id1: u8, sub_id2: u8| [0x7E, device, sub_id1, sub_id2, 0x02];
     for device in [0x00, 0x0F, 0x7E, 0x7F] {
         for sub_id2 in 0x30..=0x3F {
-            assert!(is_property_exchange(&message(device, 0x0D, sub_id2)));
-            assert!(!is_set_profile_on(&message(device, 0x0D, sub_id2)));
+            assert!(is_property_exchange(payload(&message(
+                device, 0x0D, sub_id2
+            ))));
+            assert!(!is_set_profile_on(payload(&message(device, 0x0D, sub_id2))));
         }
-        assert!(is_set_profile_on(&message(device, 0x0D, 0x22)));
-        assert!(!is_property_exchange(&message(device, 0x0D, 0x22)));
+        assert!(is_set_profile_on(payload(&message(device, 0x0D, 0x22))));
+        assert!(!is_property_exchange(payload(&message(device, 0x0D, 0x22))));
     }
     // The edges of the range, another Sub-ID#1, Real Time, and too short.
-    assert!(!is_property_exchange(&message(0x7F, 0x0D, 0x2F)));
-    assert!(!is_property_exchange(&message(0x7F, 0x0D, 0x40)));
-    assert!(!is_property_exchange(&message(0x7F, 0x0C, 0x34)));
-    assert!(!is_set_profile_on(&message(0x7F, 0x0C, 0x22)));
+    assert!(!is_property_exchange(payload(&message(0x7F, 0x0D, 0x2F))));
+    assert!(!is_property_exchange(payload(&message(0x7F, 0x0D, 0x40))));
+    assert!(!is_property_exchange(payload(&message(0x7F, 0x0C, 0x34))));
+    assert!(!is_set_profile_on(payload(&message(0x7F, 0x0C, 0x22))));
     let mut real_time = message(0x7F, 0x0D, 0x34);
     real_time[0] = 0x7F;
-    assert!(!is_property_exchange(&real_time));
-    assert!(!is_set_profile_on(&[0x7E, 0x7F, 0x0D]));
-    assert!(!is_property_exchange(&[]));
+    assert!(!is_property_exchange(payload(&real_time)));
+    assert!(!is_set_profile_on(payload(&[0x7E, 0x7F, 0x0D])));
+    assert!(!is_property_exchange(payload(&[])));
     // Only the preamble is read: a first packet's data can stop at it.
-    assert!(is_property_exchange(&[0x7E, 0x7F, 0x0D, 0x34]));
-    assert!(is_set_profile_on(&[0x7E, 0x7F, 0x0D, 0x22]));
+    assert!(is_property_exchange(payload(&[0x7E, 0x7F, 0x0D, 0x34])));
+    assert!(is_set_profile_on(payload(&[0x7E, 0x7F, 0x0D, 0x22])));
 }
 
 /// A payload byte of 128 or more is refused with its index, never dropped from

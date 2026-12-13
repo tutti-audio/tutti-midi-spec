@@ -42,6 +42,7 @@ use winnow::Parser;
 use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
 
+use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{ManufacturerId, U7, U14, U28};
 
 use tutti_midi_sysex::read::{Res, u7, u14};
@@ -58,7 +59,7 @@ use super::{
 /// what an [`Unread`](super::Unread) keeps.
 pub(super) struct Preamble {
     pub(super) device_id: u8,
-    pub(super) sub_id2: u8,
+    pub(super) sub_id2: U7,
     pub(super) version: u8,
     pub(super) source: Option<Muid>,
     pub(super) destination: Option<Destination>,
@@ -82,8 +83,8 @@ fn u7_or_default(input: &mut &[u8]) -> Res<U7> {
 
 /// `7E device_id 0D sub_id2 version source destination`: `None` for a message
 /// that is not MIDI-CI, or too short to hold the preamble.
-pub(super) fn preamble(bytes: &[u8]) -> Option<(Preamble, &[u8])> {
-    let mut input = bytes;
+pub(super) fn preamble(payload: Sysex7Payload<'_>) -> Option<(Preamble, &[u8])> {
+    let mut input = payload.bytes();
     let preamble = preamble_fields(&mut input).ok()?;
     Some((preamble, input))
 }
@@ -93,7 +94,7 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
         _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
         device_id: any,
         _: literal(CI_SUB_ID_1),
-        sub_id2: any,
+        sub_id2: u7,
         version: any,
         source: wire4.map(Muid::from_le7),
         destination: wire4.map(Destination::from_le7),

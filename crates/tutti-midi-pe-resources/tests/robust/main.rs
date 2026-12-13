@@ -10,66 +10,19 @@ use tutti_midi_ci::{
     SimultaneousRequests, StreamLimit,
 };
 use tutti_midi_pe_resources::{ResourceResponder, ResourceStore, ResponderSettings};
-use tutti_midi_test_support::device_identity_one_byte_manufacturer;
+use tutti_midi_test_support::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};
 
 const ROUNDS: usize = 4000;
 const OWN: u32 = 0x0100_0001;
 const PEER: u32 = 0x0100_0002;
 
-/// A generator of fixed seed: the splitmix64 sequence.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-
-    fn bytes(&mut self, len: usize, seven_bit: bool) -> Vec<u8> {
-        (0..len)
-            .map(|_| {
-                let b = self.next().to_le_bytes()[0];
-                if seven_bit { b & 0x7F } else { b }
-            })
-            .collect()
-    }
-}
-
 fn muid(raw: u32) -> [u8; 4] {
     Muid::new(raw).unwrap().to_le7()
 }
 
-/// A payload: arbitrary bytes, or a CI preamble from the peer to us on a drawn Device ID and
-/// Sub-ID#2, and seven-bit bytes behind it.
-fn payload(rng: &mut Rng) -> Vec<u8> {
-    if rng.below(8) == 0 {
-        let len = rng.below(48) as usize;
-        return rng.bytes(len, false);
-    }
-    const SUB_IDS: [u8; 24] = [
-        0x70, 0x71, 0x72, 0x73, 0x7D, 0x7E, 0x7F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
-        0x28, 0x29, 0x2F, 0x30, 0x31, 0x34, 0x35, 0x38, 0x3F,
-    ];
-    let sub_id2 = SUB_IDS[rng.below(SUB_IDS.len() as u64) as usize];
-    let device_id = [0, 5, 15, 0x7E, 0x7F, 0x20][rng.below(6) as usize];
-    let version = 1 + rng.below(2) as u8;
-    let mut bytes = vec![0x7E, device_id, 0x0D, sub_id2, version];
-    bytes.extend(muid(PEER));
-    bytes.extend(if rng.below(6) == 0 {
-        [0x7F; 4]
-    } else {
-        muid(OWN)
-    });
-    let len = rng.below(64) as usize;
-    bytes.extend(rng.bytes(len, true));
-    bytes
+/// A payload from the peer to the machine.
+fn drawn(rng: &mut Rng) -> Vec<u8> {
+    ci_payload(rng, muid(PEER), muid(OWN))
 }
 
 fn reassembly() -> PeReassemblyLimits {
@@ -108,11 +61,11 @@ fn the_state_machines_never_panic_on_any_message() {
         },
     );
     let mut store = ResourceStore::new();
-    let mut rng = Rng(0xC1);
+    let mut rng = Rng::new(0xC1);
     let mut now = t0;
     for _ in 0..ROUNDS {
         now += Duration::from_millis(rng.below(400));
-        let decoded = CiMessage::decode(&payload(&mut rng));
+        let decoded = CiMessage::decode(payload(&drawn(&mut rng)));
         let _ = device.on_message(&decoded, now);
         let _ = profiles.on_message(&decoded, now);
         let _ = exchange.on_message(&decoded, now);

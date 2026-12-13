@@ -51,6 +51,7 @@ use crate::ordered::Ordered;
 use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
 use tutti_ump::flex::{Flex, FlexTextKind};
 use tutti_ump::stream::Stream;
+use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{DeltaClockstamp, Form, Message, TicksPerQuarterNote, Ump, Utility};
 
 mod profile;
@@ -198,7 +199,8 @@ pub(crate) fn property_exchange(message: &Message) -> bool {
     let Message::Sysex7(_, packet) = message else {
         return false;
     };
-    matches!(packet.status(), Form::Complete | Form::Start) && is_property_exchange(packet.bytes())
+    matches!(packet.status(), Form::Complete | Form::Start)
+        && Sysex7Payload::try_from(packet.bytes()).is_ok_and(is_property_exchange)
 }
 
 /// Serializes a clip: the leading Set Profile On packets (no DCS), the DCTPQ,

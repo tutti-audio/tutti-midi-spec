@@ -33,7 +33,7 @@ pub struct Unread {
     /// The Device ID byte as sent.
     pub device_id: u8,
     /// The sub-ID#2 byte as sent.
-    pub sub_id2: u8,
+    pub sub_id2: U7,
     /// The Message Format Version byte as sent.
     pub version: u8,
     /// The sender's MUID, or `None` when the four bytes are not one a device can
@@ -103,13 +103,12 @@ impl Unread {
     /// Version, §5.4), with the Status Code of `UnreadReason::nak_status` and
     /// the failed sub-ID#2 as the Original Transaction.
     ///
-    /// `None` when there is nobody to answer (the source was not a MUID), when
-    /// the sub-ID#2 is not seven bits, and for an ACK or a NAK, which are never
+    /// `None` when there is nobody to answer (the source was not a MUID) and for an ACK or a NAK, which are never
     /// answered with a NAK: a pair of devices would trade them forever (the spec
     /// does not say; this is this crate's rule).
     #[must_use]
     pub fn nak(&self, own: Muid) -> Option<CiMessage> {
-        if matches!(U7::new(self.sub_id2), Some(SUB_ID2_ACK | SUB_ID2_NAK)) {
+        if matches!(self.sub_id2, SUB_ID2_ACK | SUB_ID2_NAK) {
             return None;
         }
         Some(CiMessage::Nak {
@@ -119,7 +118,7 @@ impl Unread {
                 source: own,
             },
             destination: self.source?,
-            nak: StatusMessage::new(U7::new(self.sub_id2)?, self.reason.nak_status()),
+            nak: StatusMessage::new(self.sub_id2, self.reason.nak_status()),
         })
     }
 }

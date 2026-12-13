@@ -182,11 +182,8 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
         panic!()
     };
     assert!(features.is_empty());
-    // A missing byte, a byte with the top bit set and another Device ID are
-    // malformed.
+    // A missing byte and another Device ID are malformed.
     assert_eq!(unread(&want[..13]).reason, UnreadReason::Malformed);
-    *want.last_mut().unwrap() = 0x80;
-    assert_eq!(unread(&want).reason, UnreadReason::Malformed);
     want[1] = 0x00;
     *want.last_mut().unwrap() = 0x01;
     assert_eq!(unread(&want).reason, UnreadReason::Malformed);
@@ -269,10 +266,7 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
         asked[14] = 0x01;
         assert_eq!(unread(&asked).reason, UnreadReason::Malformed, "{id:#x}");
     }
-    // A byte with the top bit set, and a body too short.
-    let mut asked = want.clone();
-    asked[17] = 0x80;
-    assert_eq!(unread(&asked).reason, UnreadReason::Malformed);
+    // A body too short.
     assert_eq!(unread(&want[..17]).reason, UnreadReason::Malformed);
     // The reserved byte is not read, and a reserved bit is dropped.
     let mut asked = want.clone();

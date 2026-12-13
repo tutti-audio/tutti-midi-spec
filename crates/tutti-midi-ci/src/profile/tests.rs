@@ -1,4 +1,5 @@
 use proptest::prelude::*;
+use tutti_midi_test_support::payload;
 use tutti_ump::{ManufacturerId, MidiChannel, U7, U14, U28};
 
 use super::super::testing::{
@@ -462,7 +463,8 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
     oversized.extend([0x00, 0x21, 0x09, 5, 6]);
     oversized.extend(U28::new((most + 1) as u32).unwrap().to_le7());
     oversized.extend(vec![5; most + 1]);
-    let Decoded::Message(CiMessage::ProfileSpecificData(read)) = CiMessage::decode(&oversized)
+    let Decoded::Message(CiMessage::ProfileSpecificData(read)) =
+        CiMessage::decode(payload(&oversized))
     else {
         panic!("a Profile Specific Data message");
     };
@@ -472,18 +474,12 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
 #[test]
 fn a_length_that_runs_past_the_message_or_holds_a_non_data_byte_is_malformed() {
     // (case, sub-ID#2, the body after the preamble)
-    let cases: [(&str, u8, u8, Vec<u8>); 4] = [
+    let cases: [(&str, u8, u8, Vec<u8>); 3] = [
         (
             "details: 3 declared, 2 there",
             0x02,
             0x29,
             vec![0x7E, 1, 2, 3, 4, 0x40, 0x03, 0x00, 1, 2],
-        ),
-        (
-            "details: a non-data byte",
-            0x02,
-            0x29,
-            vec![0x7E, 1, 2, 3, 4, 0x40, 0x01, 0x00, 0x80],
         ),
         (
             "specific data: 5 declared, 2 there",
@@ -764,7 +760,7 @@ proptest! {
     #[test]
     fn every_profile_message_decodes_to_what_was_encoded(message in any_message()) {
         let bytes = message.encode();
-        prop_assert_eq!(CiMessage::decode(&bytes), Decoded::Message(message.clone()));
+        prop_assert_eq!(CiMessage::decode(payload(&bytes)), Decoded::Message(message.clone()));
         // The destination the message reports is the one on the wire.
         let wire = &bytes[9..13];
         match message.destination() {
@@ -869,7 +865,8 @@ fn a_profile_on_request_is_cut_into_sysex7_packets() {
 fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
     let id = standard_profile().to_bytes();
     let v2 = [id.as_slice(), &[5, 0]].concat();
-    let real = ProfileOnRequest::try_from(&set_profile_on_payload(0x01, 2, [1, 2, 3, 4], &v2)[..]);
+    let real =
+        ProfileOnRequest::try_from(payload(&set_profile_on_payload(0x01, 2, [1, 2, 3, 4], &v2)));
     assert_eq!(
         real,
         Ok(ProfileOnRequest {
@@ -881,7 +878,7 @@ fn a_profile_on_request_is_read_with_any_muids_and_either_version() {
         })
     );
     // A Source of Broadcast too: a link would refuse it.
-    let v1 = ProfileOnRequest::try_from(&set_profile_on_payload(0x7F, 1, BROADCAST, &id)[..]);
+    let v1 = ProfileOnRequest::try_from(payload(&set_profile_on_payload(0x7F, 1, BROADCAST, &id)));
     assert_eq!(
         v1,
         Ok(ProfileOnRequest {
@@ -897,7 +894,9 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
     let id = standard_profile().to_bytes();
     let body = [id.as_slice(), &[0, 0]].concat();
     let decode = |device, version, body: &[u8]| {
-        ProfileOnRequest::try_from(&set_profile_on_payload(device, version, BROADCAST, body)[..])
+        ProfileOnRequest::try_from(payload(&set_profile_on_payload(
+            device, version, BROADCAST, body,
+        )))
     };
     assert_eq!(
         decode(0x7E, 2, &body),
@@ -916,9 +915,6 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
         Err(SetProfileOnError::DeviceId(0x20))
     );
     assert_eq!(decode(0x7E, 2, &body[..4]), Err(SetProfileOnError::Body));
-    // A Number of Channels byte with its top bit set.
-    let wide = [id.as_slice(), &[0x80, 0]].concat();
-    assert_eq!(decode(0x00, 2, &wide), Err(SetProfileOnError::Body));
     // §7.8's note: a Group or Function Block address asks for 0 Channels.
     let some = [id.as_slice(), &[3, 0]].concat();
     assert_eq!(
@@ -934,11 +930,11 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
     let mut other = set_profile_on_payload(0x7E, 2, BROADCAST, &body);
     other[3] = 0x23;
     assert_eq!(
-        ProfileOnRequest::try_from(&other[..]),
+        ProfileOnRequest::try_from(payload(&other)),
         Err(SetProfileOnError::NotThatMessage)
     );
     assert_eq!(
-        ProfileOnRequest::try_from(&[0x7E, 0x7E][..]),
+        ProfileOnRequest::try_from(payload(&[0x7E, 0x7E])),
         Err(SetProfileOnError::NotThatMessage)
     );
 }
@@ -952,7 +948,7 @@ fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
         profile: standard_profile(),
     }
     .encode();
-    let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+    let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
         panic!("a Source of Broadcast is not a message on a link");
     };
     assert_eq!(unread.reason, UnreadReason::BadSource);

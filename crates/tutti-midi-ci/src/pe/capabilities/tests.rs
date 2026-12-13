@@ -8,6 +8,7 @@ use crate::pe::{
 };
 use crate::testing::decoded;
 use crate::{CiHeader, CiMessage, CiVersion, Decoded, Muid, Unread, UnreadReason};
+use tutti_midi_test_support::payload;
 
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
     CiMessage::PropertyExchange {
@@ -109,12 +110,12 @@ fn a_capabilities_body_of_no_requests_or_half_a_version_is_malformed() {
         )),
     )
     .encode();
-    for body in [vec![], vec![0], vec![0, 0, 0], vec![2, 0], vec![2, 0x80, 0]] {
+    for body in [vec![], vec![0], vec![0, 0, 0], vec![2, 0]] {
         let mut bytes = base[..13].to_vec();
         bytes.extend(body.clone());
         assert!(
             matches!(
-                CiMessage::decode(&bytes),
+                CiMessage::decode(payload(&bytes)),
                 Decoded::Unread(Unread {
                     reason: UnreadReason::Malformed,
                     ..
@@ -204,7 +205,7 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
     .encode();
     bytes[3] = 0x3E;
     assert!(matches!(
-        CiMessage::decode(&bytes),
+        CiMessage::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::UnsupportedMessage,
             ..
@@ -213,7 +214,7 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
     bytes[3] = 0x30;
     bytes[9..13].copy_from_slice(&[0x7F; 4]);
     assert!(matches!(
-        CiMessage::decode(&bytes),
+        CiMessage::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::WrongDestination,
             ..
@@ -272,7 +273,7 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     let mut broadcast = expected;
     broadcast[9..13].copy_from_slice(&[0x7F; 4]);
     assert!(matches!(
-        CiMessage::decode(&broadcast),
+        CiMessage::decode(payload(&broadcast)),
         Decoded::Unread(Unread {
             reason: UnreadReason::WrongDestination,
             ..

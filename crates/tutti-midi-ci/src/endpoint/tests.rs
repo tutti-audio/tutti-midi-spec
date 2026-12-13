@@ -1,5 +1,6 @@
 use super::super::*;
 use crate::ProductInstanceId;
+use tutti_midi_test_support::payload;
 
 fn id(text: &str) -> ProductInstanceId {
     ProductInstanceId::new(text).unwrap()
@@ -29,7 +30,10 @@ fn the_inquiry_is_table_9_byte_for_byte() {
     want.extend(Muid::new(0x0007_7777).unwrap().to_le7());
     want.push(0x00);
     assert_eq!(inquiry().encode(), want);
-    assert_eq!(CiMessage::decode(&want), Decoded::Message(inquiry()));
+    assert_eq!(
+        CiMessage::decode(payload(&want)),
+        Decoded::Message(inquiry())
+    );
     assert_eq!(SUB_ID2_ENDPOINT_INQUIRY.get(), 0x72);
 }
 
@@ -42,7 +46,10 @@ fn the_reply_is_table_11_byte_for_byte() {
     want.extend([0x00, 0x03, 0x00]);
     want.extend(*b"A-7");
     assert_eq!(reply("A-7").encode(), want);
-    assert_eq!(CiMessage::decode(&want), Decoded::Message(reply("A-7")));
+    assert_eq!(
+        CiMessage::decode(payload(&want)),
+        Decoded::Message(reply("A-7"))
+    );
     assert_eq!(SUB_ID2_ENDPOINT_REPLY.get(), 0x73);
 }
 
@@ -51,7 +58,10 @@ fn the_reply_is_table_11_byte_for_byte() {
 fn an_empty_and_a_forty_two_byte_id_round_trip() {
     for text in ["", "0123456789abcdef", &"x".repeat(42)] {
         let bytes = reply(text).encode();
-        assert_eq!(CiMessage::decode(&bytes), Decoded::Message(reply(text)));
+        assert_eq!(
+            CiMessage::decode(payload(&bytes)),
+            Decoded::Message(reply(text))
+        );
     }
 }
 
@@ -64,7 +74,7 @@ fn an_id_over_forty_two_bytes_is_refused_on_the_wire() {
     bytes.truncate(bytes.len() - 2);
     bytes.extend([43, 0]);
     bytes.extend(long.bytes());
-    let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+    let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
         panic!("unread");
     };
     assert_eq!(unread.reason, UnreadReason::Malformed);
@@ -85,7 +95,7 @@ fn a_reply_whose_data_is_not_printable_ascii_or_runs_short_is_unread() {
         let mut bytes = reply("").encode();
         bytes.truncate(bytes.len() - 3);
         bytes.extend(tail);
-        let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+        let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
             panic!("{tail:?} should be unread");
         };
         assert_eq!(unread.reason, UnreadReason::Malformed, "{tail:?}");
@@ -99,7 +109,7 @@ fn a_reserved_status_is_unread_in_both_messages_and_nakked_generic() {
         let mut bytes = message.encode();
         let at = 13;
         bytes[at] = 0x01;
-        let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+        let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
             panic!("unread");
         };
         assert_eq!(unread.reason, UnreadReason::ReservedStatus);
@@ -118,7 +128,7 @@ fn an_endpoint_message_to_the_broadcast_muid_is_refused() {
     for message in [inquiry(), reply("A")] {
         let mut bytes = message.encode();
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
-        let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+        let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
             panic!("unread");
         };
         assert_eq!(unread.reason, UnreadReason::WrongDestination);
@@ -129,7 +139,7 @@ fn an_endpoint_message_to_the_broadcast_muid_is_refused() {
 fn an_inquiry_with_no_status_is_malformed() {
     let mut bytes = inquiry().encode();
     bytes.pop();
-    let Decoded::Unread(unread) = CiMessage::decode(&bytes) else {
+    let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
         panic!("unread");
     };
     assert_eq!(unread.reason, UnreadReason::Malformed);

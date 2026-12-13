@@ -1,6 +1,7 @@
 use super::super::testing::{DST, header};
 use super::super::*;
 use crate::{NakStatus, StatusMessage};
+use tutti_midi_test_support::payload;
 
 fn text(s: &str) -> MessageText {
     MessageText::new(s).expect("a text within the bound")
@@ -18,7 +19,7 @@ fn unescaped(bytes: &[u8]) -> String {
 }
 
 fn nak_of(bytes: &[u8]) -> StatusMessage<NakStatus> {
-    match CiMessage::decode(bytes) {
+    match CiMessage::decode(payload(bytes)) {
         Decoded::Message(CiMessage::Nak { nak, .. }) => nak,
         other => panic!("expected a NAK, got {other:?}"),
     }
@@ -31,7 +32,10 @@ fn nak_round_trips() {
         destination: Muid::new(DST).unwrap(),
         nak: StatusMessage::new(SUB_ID2_DISCOVERY, NakStatus::VersionNotSupported),
     };
-    assert_eq!(CiMessage::decode(&msg.encode()), Decoded::Message(msg));
+    assert_eq!(
+        CiMessage::decode(payload(&msg.encode())),
+        Decoded::Message(msg)
+    );
 }
 
 #[test]
@@ -174,7 +178,7 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
     let bytes = msg.encode();
     assert_eq!(bytes[3], 0x7D);
     assert_eq!(&bytes[13..13 + 3], [0x34, 0x10, 25]);
-    assert_eq!(CiMessage::decode(&bytes), Decoded::Message(msg));
+    assert_eq!(CiMessage::decode(payload(&bytes)), Decoded::Message(msg));
 }
 
 // §5.10.4 and §5.11.4: the Message Length counts bytes of text, and a

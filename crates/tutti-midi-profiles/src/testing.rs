@@ -4,6 +4,7 @@ use tutti_midi_ci::{
     CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Initiator, Muid, ProfileAction,
     ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable, ProfileTarget,
 };
+use tutti_midi_test_support::payload;
 use tutti_ump::MidiChannel;
 
 /// The source of the messages a test decodes.
@@ -123,7 +124,7 @@ pub(super) fn profile_table(
 
 /// The message `bytes` decode to.
 pub(super) fn decoded(bytes: &[u8]) -> CiMessage {
-    match CiMessage::decode(bytes) {
+    match CiMessage::decode(payload(bytes)) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }

@@ -1,4 +1,5 @@
 use std::time::Duration;
+use tutti_midi_test_support::payload;
 use tutti_ump::{MidiChannel, U7};
 use web_time::Instant;
 
@@ -883,7 +884,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
     }
     for message in sent {
         assert_eq!(
-            CiMessage::decode(&message.encode()),
+            CiMessage::decode(payload(&message.encode())),
             Decoded::Message(message)
         );
     }
@@ -1121,14 +1122,15 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
                 panic!("only sends, got {action:?}");
             };
             // Across the wire: encode, decode.
-            for reply in device.on_message(&CiMessage::decode(&message.encode()), now) {
+            for reply in device.on_message(&CiMessage::decode(payload(&message.encode())), now) {
                 if let CiAction::Send(reply) = reply {
                     to_initiator.push(reply);
                 }
             }
         }
         for message in to_initiator {
-            events.extend(initiator.on_message(&CiMessage::decode(&message.encode()), now));
+            events
+                .extend(initiator.on_message(&CiMessage::decode(payload(&message.encode())), now));
         }
     }
     assert_eq!(events, [ProfileAction::ProfilesKnown]);

@@ -18,7 +18,7 @@
 //!
 //! [`CiMessage::encode`] returns those bytes (without `F0` and `F7`); frame them
 //! with `tutti_ump::midi1::frame` for a byte stream, or into SysEx7 packets, and hand
-//! the bytes a `tutti_ump::sysex::Sysex7Assembler` completes to [`CiMessage::decode`].
+//! the payload a `tutti_ump::sysex::Sysex7Assembler` completes (`Sysex7Message::payload`) to [`CiMessage::decode`], which takes a `Sysex7Payload`: a byte with its top bit set cannot be written.
 //! A message the codec cannot read comes back as an [`Unread`] that keeps what
 //! its header said, so the NAK that §5.3 and §5.11 require can be addressed.
 //! The codec holds no state and no transport; the state machine over it is
