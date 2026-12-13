@@ -1,4 +1,4 @@
-use crate::profile::Spec as _;
+use crate::common::Spec as _;
 use crate::rotary_speaker::Control;
 use crate::rotary_speaker::Profile;
 use crate::rotary_speaker::Value;

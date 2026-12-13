@@ -6,8 +6,9 @@
 //! its length.
 
 use crate::{
-    NoteArticulation, mpe,
-    profile::{Levels, Spec},
+    NoteArticulation,
+    common::{Levels, Spec},
+    mpe,
 };
 
 use tutti_midi_ci::{ChannelsDetail, InquiryTarget, ProfileId, SevenBitData};

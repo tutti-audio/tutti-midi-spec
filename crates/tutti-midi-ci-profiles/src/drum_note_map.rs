@@ -18,10 +18,10 @@ use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::{Pan, Unit};
 
+use crate::common::standard;
 use crate::data::Bitmap;
 use crate::mode::{ModeMessage, ModeResponse, common_response};
-use crate::profile::standard;
-use crate::{DataError, profile::Levels};
+use crate::{DataError, common::Levels};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-125 §3.1, Table 4, the

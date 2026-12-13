@@ -1,8 +1,8 @@
+use crate::common::Levels as _;
 use crate::drum_note_map::Control;
 use crate::drum_note_map::Features;
 use crate::drum_note_map::Instrument;
 use crate::drum_note_map::Level;
-use crate::profile::Levels as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;

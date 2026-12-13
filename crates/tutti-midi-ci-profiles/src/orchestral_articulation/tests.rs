@@ -1,7 +1,7 @@
+use crate::common::Spec as _;
 use crate::orchestral_articulation::Details;
 use crate::orchestral_articulation::DetailsError;
 use crate::orchestral_articulation::Features;
-use crate::profile::Spec as _;
 use crate::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
     NoteArticulation, ShortSound,

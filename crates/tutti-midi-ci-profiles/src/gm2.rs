@@ -24,8 +24,8 @@ use tutti_midi_ci::{
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_universal_sysex::gm;
 
-use crate::profile::Spec;
-use crate::profile::level_one;
+use crate::common::Spec;
+use crate::common::level_one;
 
 /// What a Channel is when General MIDI 2 turns on (General MIDI 2, adopted by
 /// M2-118 §3.3).

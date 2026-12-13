@@ -12,8 +12,8 @@ use tutti_midi1::controller::Rpn;
 use tutti_ump::channel_voice::ControlValue;
 
 use super::SwitchMeaning;
-use crate::profile::Spec;
-use crate::profile::level_one;
+use crate::common::Spec;
+use crate::common::level_one;
 use tutti_midi_ci::ProfileId;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single

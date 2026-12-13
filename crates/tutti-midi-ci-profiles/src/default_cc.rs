@@ -12,8 +12,8 @@
 use tutti_midi1::U7;
 use tutti_midi1::controller::ControllerNumber;
 
-use crate::profile::Levels;
-use crate::profile::standard;
+use crate::common::Levels;
+use crate::common::standard;
 use tutti_midi_ci::ProfileId;
 
 /// How completely a device implements the Profile (M2-113 §2.2, the Profile

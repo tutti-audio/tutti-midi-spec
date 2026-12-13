@@ -1,5 +1,5 @@
+use crate::common::Spec as _;
 use crate::orchestral_articulation::DetailsError;
-use crate::profile::Spec as _;
 use crate::profile_details::Error;
 use tutti_midi_ci::profile as ci_profile;
 use tutti_midi1::U7;

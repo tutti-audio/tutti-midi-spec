@@ -1,7 +1,7 @@
+use crate::common::Spec as _;
 use crate::gm2::FunctionBlock;
 use crate::gm2::Role;
 use crate::gm2::SingleChannel;
-use crate::profile::Spec as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile as ci_profile;
 use tutti_midi1::MidiChannel;

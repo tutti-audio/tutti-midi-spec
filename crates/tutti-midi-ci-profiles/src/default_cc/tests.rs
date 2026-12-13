@@ -1,4 +1,4 @@
-use crate::profile::Levels as _;
+use crate::common::Levels as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile_initiator as ci_profile_initiator;
 use tutti_midi1::controller::ControllerNumber;

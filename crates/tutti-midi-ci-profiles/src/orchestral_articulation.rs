@@ -40,9 +40,9 @@ pub use sounds::{
 
 use tutti_midi_ci::{InquiryTarget, ProfileId, profile_initiator as ci_profile_initiator};
 
+use crate::common::level_one;
 use crate::data::Bitmap;
-use crate::profile::level_one;
-use crate::{DataError, profile::Spec};
+use crate::{DataError, common::Spec};
 
 /// The Profile Number Bank (M2-123 Table 4).
 const BANK: U7 = U7::new(0x21).unwrap();

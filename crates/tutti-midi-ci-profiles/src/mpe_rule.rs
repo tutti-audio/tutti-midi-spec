@@ -9,7 +9,7 @@ use tutti_midi_ci::{
 use tutti_midi1::MidiChannel;
 use tutti_mpe::zone::Span;
 
-use crate::{ZoneSet, mpe, profile::Spec};
+use crate::{ZoneSet, common::Spec, mpe};
 
 /// The MPE Profile zones a [`ci_profile_initiator::Table`] has enabled, and the ones it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

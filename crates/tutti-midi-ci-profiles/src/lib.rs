@@ -29,9 +29,9 @@
 //! A Profile here is a type with its Profile Id, its Details and Specific Data codec where its
 //! specification defines one, and its rule where it has one:
 //!
-//! - **The Profile Id** is [`profile::Spec::PROFILE`] for a Profile of one Id, and a Profile whose
-//!   Id carries its Level is a [`profile::Levels`] enum ([`DefaultCcLevel`], [`drawbar_organ::Level`],
-//!   [`drum_note_map::Level`]) with [`profile`](profile::Levels::profile) per Level. Both give
+//! - **The Profile Id** is [`common::Spec::PROFILE`] for a Profile of one Id, and a Profile whose
+//!   Id carries its Level is a [`common::Levels`] enum ([`DefaultCcLevel`], [`drawbar_organ::Level`],
+//!   [`drum_note_map::Level`]) with [`profile`](common::Levels::profile) per Level. Both give
 //!   `enabled_at` and `enabled_on` over a [`profile_initiator::Table`](tutti_midi_ci::profile_initiator::Table).
 //! - **The Details and Specific Data** are `INQUIRY_TARGET`, `DATA_LEN`, `from_data` and `to_data` over the data bytes, through
 //!   the one bitmap codec for a bitmap, and a [`DataError`] that says what is wrong with data that
@@ -60,6 +60,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod common;
 mod curve;
 mod data;
 mod default_cc;
@@ -70,7 +71,6 @@ pub mod mode;
 pub mod mpe;
 pub mod mpe_rule;
 pub mod orchestral_articulation;
-pub mod profile;
 pub mod profile_details;
 pub mod rotary_speaker;
 mod two_state;

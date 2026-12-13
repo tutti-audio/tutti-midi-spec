@@ -9,11 +9,11 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::BendValue;
 use tutti_units::Semitones;
 
-use crate::profile::level_one;
+use crate::common::level_one;
 use crate::{
     ChannelResponse,
+    common::Spec,
     mpe::{Features, Routing},
-    profile::Spec,
 };
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled

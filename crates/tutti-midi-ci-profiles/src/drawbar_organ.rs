@@ -20,10 +20,10 @@ use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 
 use super::SwitchMeaning;
+use crate::common::standard;
 use crate::data::Bitmap;
 use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
-use crate::profile::standard;
-use crate::{DataError, TwoState, profile::Levels, volume_gain};
+use crate::{DataError, TwoState, common::Levels, volume_gain};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
