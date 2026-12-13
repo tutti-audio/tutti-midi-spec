@@ -6,7 +6,7 @@
 //! [`messages`] splits a batch there, with the framing rules the assemblers
 //! ([`sysex7::Assembler`](crate::sysex7::Assembler),
 //! [`sysex8::Assembler`],
-//! [`Assembler`](crate::mds::Assembler),
+//! [`Assembler`](crate::mixed_data_set::Assembler),
 //! [`TextAssembler`](crate::flex::TextAssembler) and
 //! [`stream::TextAssembler`](crate::stream::TextAssembler)) read a stream by, without
 //! assembling a message.
@@ -25,7 +25,7 @@
 use crate::flex;
 use crate::flex::Data;
 use crate::function_block;
-use crate::mds::{Packet, Payload};
+use crate::mixed_data_set::{Packet, Payload};
 use crate::stream::Stream;
 use crate::sysex8;
 

@@ -23,8 +23,8 @@ use crate::flex::{
 };
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UiHint};
-use crate::mds::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use crate::midi2;
+use crate::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use crate::stream;
 use crate::sysex7;
 use crate::sysex8;

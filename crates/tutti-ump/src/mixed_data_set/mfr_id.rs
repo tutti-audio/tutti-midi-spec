@@ -22,7 +22,7 @@ use tutti_units::Unit;
 /// ```
 /// use tutti_ump::midi1::U7;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mds::MfrId;
+/// use tutti_ump::mixed_data_set::MfrId;
 ///
 /// // The 21-bit id 00 21 09 is the word 0xA109.
 /// let id = ManufacturerId::three_byte(U7::new(0x21).unwrap(), U7::new(9).unwrap()).unwrap();

@@ -2,7 +2,7 @@
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::mds::{Assembler, ChunkUmps, Identity, MfrId, MixedDataSet};
+use tutti_ump::mixed_data_set::{Assembler, ChunkUmps, Identity, MfrId, MixedDataSet};
 use tutti_ump::sysex8;
 
 use tutti_midi1::sysex::ManufacturerId;

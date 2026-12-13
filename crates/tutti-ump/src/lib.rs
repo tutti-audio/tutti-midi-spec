@@ -54,7 +54,7 @@
 //!   (7.6) and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
 //!   [`crate::midi1::channel_voice::ChannelVoice`], carried by [`Message`]; [`channel_voice`]
 //!   holds the values MIDI 2.0's Channel Voice messages carry.
-//! - [`sysex7`] and [`sysex8`] (7.7, 7.8), [`mds`] (7.9): the data messages, their
+//! - [`sysex7`] and [`sysex8`] (7.7, 7.8), [`mixed_data_set`] (7.9): the data messages, their
 //!   packets, writers and assemblers.
 //! - [`flex`]: Flex Data (7.5).
 //! - [`stream`]: the UMP Stream messages (7.1); [`discovery`]: the Endpoint that
@@ -115,7 +115,7 @@
 //! # Assemblers
 //!
 //! A message of several packets is read back by one of five assemblers:
-//! [`crate::sysex7::Assembler`], [`crate::sysex8::Assembler`], [`mds::Assembler`],
+//! [`crate::sysex7::Assembler`], [`crate::sysex8::Assembler`], [`mixed_data_set::Assembler`],
 //! [`flex::TextAssembler`] and [`crate::stream::TextAssembler`]. They share these rules,
 //! and each adds its own to its documentation:
 //!
@@ -163,9 +163,9 @@ mod field;
 pub mod flex;
 pub mod function_block;
 mod lanes;
-pub mod mds;
 mod message;
 pub mod midi2;
+pub mod mixed_data_set;
 mod spans;
 pub mod stream;
 pub mod sysex7;

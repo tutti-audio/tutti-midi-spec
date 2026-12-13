@@ -372,7 +372,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
 fn a_lane_count_the_buffer_cannot_hold_is_refused() {
     use tutti_ump::LaneCountError::{TooLittleRoom, TooMany};
     use tutti_ump::flex::TextAssembler;
-    use tutti_ump::mds::Assembler;
+    use tutti_ump::mixed_data_set::Assembler;
 
     let short = |have, need| Some(TooLittleRoom { have, need });
     assert_eq!(

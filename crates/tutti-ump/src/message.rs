@@ -2,8 +2,8 @@
 //! no lifetime.
 
 use crate::flex;
-use crate::mds;
 use crate::midi2;
+use crate::mixed_data_set;
 use crate::stream::Stream;
 use crate::utility::Utility;
 use crate::{Address, MidiGroup, Ump};
@@ -37,7 +37,7 @@ pub enum Message {
     /// Message type `0x5`: a System Exclusive 8 packet (section 7.8).
     SysEx8(MidiGroup, sysex8::Packet),
     /// Message type `0x5`: a Mixed Data Set packet (section 7.9).
-    MixedData(MidiGroup, mds::Packet),
+    MixedData(MidiGroup, mixed_data_set::Packet),
     /// Message type `0xD`.
     FlexData(MidiGroup, flex::Data),
     /// Message type `0xF`.

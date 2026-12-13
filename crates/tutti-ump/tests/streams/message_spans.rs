@@ -8,7 +8,7 @@ use tutti_ump::sysex7;
 use tutti_ump::utility;
 
 use tutti_ump::flex::Data;
-use tutti_ump::mds::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
+use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use tutti_ump::stream::Stream;
 
 use tutti_ump::{Form, Message, MidiGroup, U4, Ump, message_len, messages};

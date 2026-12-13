@@ -58,7 +58,7 @@ impl<'a> MixedDataSet<'a> {
 /// ```
 /// use tutti_ump::{MidiGroup, U4};
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mds::{ChunkUmps, Identity, MfrId, MixedDataSet};
+/// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
@@ -186,7 +186,7 @@ struct Skip {
 ///   is not the next one drops the set, counted. A header numbered 1 begins a
 ///   set, and drops an open one.
 /// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`ChunkSize::payload_umps`](crate::mds::ChunkSize::payload_umps)). The next header before they are all in,
+///   ([`ChunkSize::payload_umps`](crate::mixed_data_set::ChunkSize::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
 ///   header gives. A chunk count of zero (`None`) lets the set go on
@@ -211,7 +211,7 @@ struct Skip {
 /// ```
 /// use tutti_ump::{MidiGroup, Step, U4};
 /// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
+/// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),

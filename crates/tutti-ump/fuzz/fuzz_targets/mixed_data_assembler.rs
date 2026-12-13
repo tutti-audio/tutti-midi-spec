@@ -3,7 +3,7 @@
 //! panic, a set it completes is no longer than `max_data`, and `dropped` never decreases and grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::mds::Assembler;
+use tutti_ump::mixed_data_set::Assembler;
 use tutti_ump::{Step, Ump};
 
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {

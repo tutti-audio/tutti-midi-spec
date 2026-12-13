@@ -7,8 +7,8 @@ use crate::flex::{
 };
 use crate::function_block;
 use crate::function_block::{GroupSpan, Midi1Bandwidth};
-use crate::mds::{Packet, Payload};
 use crate::midi2;
+use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
 use crate::stream::Stream;
 use crate::sysex7;

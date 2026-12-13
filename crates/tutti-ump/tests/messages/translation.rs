@@ -6,9 +6,9 @@
 use tutti_ump::byte_stream::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
 use tutti_ump::flex;
 use tutti_ump::flex::Data;
-use tutti_ump::mds::{ChunkUmps, Identity, MfrId, MixedDataSet};
 use tutti_ump::midi2;
 use tutti_ump::midi2::OtherAttribute;
+use tutti_ump::mixed_data_set::{ChunkUmps, Identity, MfrId, MixedDataSet};
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;

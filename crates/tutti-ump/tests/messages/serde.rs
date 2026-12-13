@@ -8,7 +8,7 @@ use std::fmt::Debug;
 use tutti_ump::flex::{ChordType, ReservedAccents, SetTempo, SharpsFlats};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupSpan;
-use tutti_ump::mds::ChunkUmps;
+use tutti_ump::mixed_data_set::ChunkUmps;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 

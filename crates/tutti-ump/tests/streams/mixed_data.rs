@@ -8,7 +8,7 @@ use tutti_ump::sysex8;
 use tutti_units::Losses;
 
 use tutti_ump::Step;
-use tutti_ump::mds::{
+use tutti_ump::mixed_data_set::{
     Assembler, ChunkSize, ChunkUmps, Header, Identity, MfrId, MixedDataSet, Packet, Payload,
 };
 
