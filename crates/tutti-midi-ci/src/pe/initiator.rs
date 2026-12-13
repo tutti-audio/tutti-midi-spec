@@ -757,7 +757,7 @@ impl PeInitiator {
             // As an ACK that asks to wait, with no period named: one more timeout.
             PeStatus::TimeoutWait => {
                 let Some(at) = at else { return };
-                NOTIFY_WAIT.extend(&mut self.pending[at].wait);
+                self.pending[at].wait = NOTIFY_WAIT.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
                 self.reassembler
                     .extend(self.link.peer, kind, id, NOTIFY_WAIT);
@@ -1069,7 +1069,7 @@ impl PeInitiator {
         };
         match signal {
             PeSignal::TimeoutWait { wait, .. } => {
-                wait.extend(&mut self.pending[at].wait);
+                self.pending[at].wait = wait.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
                 self.reassembler.extend(self.link.peer, kind, id, wait);
             }

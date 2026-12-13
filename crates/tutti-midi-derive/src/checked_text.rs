@@ -3,7 +3,7 @@
 use proc_macro2::{TokenStream as TokenStream2, TokenTree};
 use quote::quote;
 use syn::{
-    Data, DeriveInput, Fields, Path, Token, Type, Visibility, parse::ParseStream, spanned::Spanned,
+    Data, DeriveInput, Fields, Token, Type, Visibility, parse::ParseStream, spanned::Spanned,
 };
 
 fn refusal(span: impl Spanned, ty: &syn::Ident, why: &str) -> syn::Error {
@@ -25,16 +25,15 @@ fn until_comma(input: ParseStream) -> syn::Result<TokenStream2> {
     Ok(tokens)
 }
 
-/// `#[checked_text(error = Err, held = Held, check = ..)]`, read.
+/// `#[checked_text(error = Err, check = ..)]`, read.
 struct Attr {
     error: Type,
-    held: Path,
     check: TokenStream2,
 }
 
 fn attr_of(input: &DeriveInput) -> syn::Result<Attr> {
     let ty = &input.ident;
-    let needs = "it needs exactly one `#[checked_text(error = Err, held = Held, check = ..)]`";
+    let needs = "it needs exactly one `#[checked_text(error = Err, check = ..)]`";
     let mut attrs = input
         .attrs
         .iter()
@@ -42,7 +41,7 @@ fn attr_of(input: &DeriveInput) -> syn::Result<Attr> {
     let (Some(attr), None) = (attrs.next(), attrs.next()) else {
         return Err(refusal(ty, ty, needs));
     };
-    let (mut error, mut held, mut check) = (None, None, None);
+    let (mut error, mut check) = (None, None);
     attr.parse_nested_meta(|meta| {
         let once = |taken: bool| {
             if taken {
@@ -54,20 +53,17 @@ fn attr_of(input: &DeriveInput) -> syn::Result<Attr> {
         if meta.path.is_ident("error") {
             once(error.is_some())?;
             error = Some(meta.value()?.parse::<Type>()?);
-        } else if meta.path.is_ident("held") {
-            once(held.is_some())?;
-            held = Some(meta.value()?.parse::<Path>()?);
         } else if meta.path.is_ident("check") {
             once(check.is_some())?;
             check = Some(until_comma(meta.value()?)?);
         } else {
-            return Err(meta.error("expected `error`, `held` or `check`"));
+            return Err(meta.error("expected `error` or `check`"));
         }
         Ok(())
     })
     .map_err(|e| refusal(e.span(), ty, &e.to_string()))?;
-    match (error, held, check) {
-        (Some(error), Some(held), Some(check)) => Ok(Attr { error, held, check }),
+    match (error, check) {
+        (Some(error), Some(check)) => Ok(Attr { error, check }),
         _ => Err(refusal(ty, ty, needs)),
     }
 }
@@ -105,7 +101,7 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             ));
         }
     };
-    let Attr { error, held, check } = attr_of(&input)?;
+    let Attr { error, check } = attr_of(&input)?;
     Ok(quote! {
         impl #ty {
             /// The value, or `None` when `text` breaks the limit. [`TryFrom`]
@@ -128,7 +124,7 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             fn try_from(text: &str) -> ::core::result::Result<Self, #error> {
                 let check: fn(&str) -> ::core::result::Result<(), #error> = #check;
                 check(text)?;
-                <#store as #held>::hold(text)
+                <#store as ::core::str::FromStr>::from_str(text)
                     .map(Self)
                     .map_err(<#error as ::core::convert::From<_>>::from)
             }

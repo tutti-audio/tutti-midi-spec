@@ -15,9 +15,8 @@ use crate::controllers::{ControllerIndexError, ControllerListError};
 use crate::entry::EntryError;
 use crate::kind::PeResource;
 use crate::state::UnixSeconds;
-use tutti_midi_ci::Pairs;
-use tutti_midi_ci::{Held, PeTextError, PropertyName, PropertyNameError};
 use tutti_midi_ci::{PeJson, PeJsonError, PeObject};
+use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError};
 
 /// A MIDI Channel of a Function Block: 1 to 256, counted from the first
 /// Channel of the first Group of the block and on across its Groups
@@ -58,7 +57,7 @@ pub struct StepCount(u32);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| if t.is_empty() { Err(PeTextError::Empty) } else { Ok(()) })]
+#[checked_text(error = PeTextError, check = |t| if t.is_empty() { Err(PeTextError::Empty) } else { Ok(()) })]
 pub struct PeText(String);
 
 /// The identifier of a Mode: 1 to 36 characters (M2-106 §2.2).
@@ -68,7 +67,7 @@ pub struct PeText(String);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| chars_between(t, 36))]
+#[checked_text(error = PeTextError, check = |t| chars_between(t, 36))]
 pub struct ModeId(String);
 
 /// The name of a Link role this crate has no type for: 1 to 32 characters
@@ -79,7 +78,7 @@ pub struct ModeId(String);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| chars_between(t, 32))]
+#[checked_text(error = PeTextError, check = |t| chars_between(t, 32))]
 pub struct RoleName(String);
 
 /// `text` of 1 to `max` characters.
@@ -579,15 +578,6 @@ impl ExtensionError {
     }
 }
 
-impl<'a> IntoIterator for &'a PeExtensions {
-    type Item = (&'a PropertyName, &'a PeJson);
-    type IntoIter = Pairs<'a, PropertyName, PeJson>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 impl PeExtensions {
     /// Adds a property, replacing the value of one with the same name.
     ///
@@ -619,8 +609,10 @@ impl PeExtensions {
     }
 
     /// The properties, in order.
-    pub fn iter(&self) -> Pairs<'_, PropertyName, PeJson> {
-        Pairs::new(&self.items)
+    pub fn iter(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (&PropertyName, &PeJson)> + DoubleEndedIterator {
+        self.items.iter().map(|(name, value)| (name, value))
     }
 
     /// Whether there are none.

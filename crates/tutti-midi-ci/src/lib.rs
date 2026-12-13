@@ -75,7 +75,7 @@ pub use initiator::{
     ProfileRequestError, ProfileTable,
 };
 pub use pe::{
-    BodyLimit, BufferLimit, ChunkNo, ChunkPosition, ChunkTotal, Held, JsonPointer, MediaType,
+    BodyLimit, BufferLimit, ChunkNo, ChunkPosition, ChunkTotal, JsonPointer, MediaType,
     NoChunkZero, PE_JSON_MAX_DEPTH, PE_MAX_CHUNK_DATA_LEN, PE_MAX_HEADER_LEN, PE_TIMEOUT, Pairs,
     PartialError, PartialUpdate, PartialValue, PeAction, PeAnswer, PeBodyError, PeBuffered,
     PeCacheTime, PeCall, PeCapabilities, PeCapabilitiesOutcome, PeChange, PeChunk, PeChunkError,
@@ -87,8 +87,8 @@ pub use pe::{
     PeStatus, PeStatusClass, PeStep, PeSubscribed, PeSubscription, PeTextError, PeTransaction,
     PeUpdateCommand, PeVersion, PropertyName, PropertyNameError, RequestIds, ResourceId,
     ResourceName, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_CAPABILITIES_REPLY,
-    SUB_ID2_PE_NOTIFY, SimultaneousRequests, StreamLimit, SubscribeId, alphabet, decode_body,
-    encode_body, mcoded7, split_message,
+    SUB_ID2_PE_NOTIFY, SimultaneousRequests, StreamLimit, SubscribeId, decode_body, encode_body,
+    mcoded7, split_message,
 };
 pub use process::{
     ChannelControllers, DataControl, DataControlError, NoteData, ProcessFeatures, ReportScope,
@@ -110,7 +110,8 @@ pub use profile_rule::{AdmitAll, ProfileRule};
 pub use seven_bit::{LengthField, ProfileDataError, SevenBitData};
 pub use status::{AckStatus, NakStatus, PeTerminator, StatusCode, StatusMessage};
 pub use text::MessageText;
-pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait, deadline_passed, sooner};
+pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait};
+pub(crate) use wait::{deadline_passed, sooner};
 
 /// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
 pub const CI_SUB_ID_1: u8 = 0x0D;

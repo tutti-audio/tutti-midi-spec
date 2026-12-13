@@ -239,7 +239,7 @@ impl ProcessInitiator {
                     .as_mut()
                     .filter(|report| report.request.scope.address() == address)
                 {
-                    wait.extend(&mut report.wait);
+                    report.wait = wait.extended(report.wait);
                 }
             }
             _ => {}

@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use tutti_midi_ci::deadline_passed;
+use crate::deadline::passed;
 use web_time::Instant;
 
 use tutti_units::Losses;
@@ -519,7 +519,7 @@ impl ResourceResponder {
         }
         let (live, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outgoing)
             .into_iter()
-            .partition(|o| !deadline_passed(o.wait, now));
+            .partition(|o| !passed(o.wait, now));
         self.outgoing = live;
         for o in expired {
             self.release(o.peer, o.id);
@@ -527,7 +527,7 @@ impl ResourceResponder {
         }
         self.streams_timed_out(now, &mut out);
         for at in 0..self.deferred.len() {
-            if deadline_passed(self.deferred[at].renew, now) {
+            if passed(self.deferred[at].renew, now) {
                 let d = &mut self.deferred[at];
                 d.renew = now.checked_add(d.wait.duration());
                 let (peer, id, wait) = (d.received.peer, d.received.request_id, d.wait);
@@ -549,7 +549,7 @@ impl ResourceResponder {
     fn streams_timed_out(&mut self, now: Instant, out: &mut Vec<ResponderAction>) {
         let mut at = 0;
         while at < self.streams.len() {
-            if !deadline_passed(self.streams[at].wait, now) {
+            if !passed(self.streams[at].wait, now) {
                 at += 1;
                 continue;
             }
@@ -646,7 +646,7 @@ impl ResourceResponder {
                 };
                 match signal {
                     PeSignal::TimeoutWait { wait, .. } => {
-                        wait.extend(&mut self.streams[at].wait);
+                        self.streams[at].wait = wait.extended(self.streams[at].wait);
                     }
                     PeSignal::SendNext { chunk, .. } => {
                         let s = &mut self.streams[at];
@@ -694,7 +694,7 @@ impl ResourceResponder {
                 };
                 match signal {
                     PeSignal::TimeoutWait { wait, .. } => {
-                        wait.extend(&mut self.outgoing[at].wait);
+                        self.outgoing[at].wait = wait.extended(self.outgoing[at].wait);
                     }
                     PeSignal::SendNext { .. } | PeSignal::Resend { .. } => {}
                     PeSignal::Terminate { .. }
@@ -1456,7 +1456,7 @@ impl ResourceResponder {
         let mut message: Option<Vec<PeChunk>> = None;
         if let Pending::Partial(changes) = &pending {
             let header = update(PeUpdateCommand::Partial, encoding, None);
-            if let Ok(body) = encode_body(encoding, &PeJson::Object(changes.object()).encode()) {
+            if let Ok(body) = encode_body(encoding, &changes.to_json().encode()) {
                 message = one_chunk(&header, &body);
             }
         }

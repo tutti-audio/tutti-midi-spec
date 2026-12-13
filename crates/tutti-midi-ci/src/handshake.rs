@@ -65,7 +65,7 @@ impl<K, A> Handshake<K, A> {
     /// Adds `wait` to the deadline of the wait, while there is one.
     pub(super) fn extend_wait(&mut self, wait: TimeoutWait) {
         if let Self::Asking { wait: deadline, .. } = self {
-            wait.extend(deadline);
+            *deadline = wait.extended(*deadline);
         }
     }
 

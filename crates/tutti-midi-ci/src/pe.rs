@@ -117,8 +117,8 @@ pub use initiator::{
     PeOutcome, PeReplyError, PeResponse, PeSet, PeSettings, PeSubscribed,
 };
 pub use limits::{
-    Held, MediaType, PeMessage, PeTextError, PropertyName, PropertyNameError, ResourceId,
-    ResourceName, SubscribeId, alphabet,
+    MediaType, PeMessage, PeTextError, PropertyName, PropertyNameError, ResourceId, ResourceName,
+    SubscribeId,
 };
 pub use pairs::Pairs;
 pub use partial::{JsonPointer, PartialError, PartialUpdate, PartialValue};

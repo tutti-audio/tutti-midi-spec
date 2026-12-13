@@ -217,12 +217,12 @@ fn checked_refusal(input: proc_macro2::TokenStream) -> String {
 #[test]
 fn a_checked_text_runs_its_check_before_the_store_holds_the_text() {
     let out = checked_out(quote! {
-        #[checked_text(error = PeTextError, held = Held, check = |t| alphabet(t, |b| b.is_ascii(), "ASCII"))]
+        #[checked_text(error = PeTextError, check = |t| alphabet(t, |b| b.is_ascii(), "ASCII"))]
         struct Name(Text<1, 8>);
     });
     let check = out.find("check (text) ?").expect("calls the check");
     let hold = out
-        .find("as Held > :: hold (text)")
+        .find("FromStr > :: from_str (text)")
         .expect("holds the text");
     assert!(check < hold, "{out}");
     assert!(
@@ -245,7 +245,7 @@ fn a_checked_text_runs_its_check_before_the_store_holds_the_text() {
 #[test]
 fn a_checked_text_check_may_be_a_fn_path() {
     let out = checked_out(quote! {
-        #[checked_text(held = Held, error = E, check = checks::name)]
+        #[checked_text(error = E, check = checks::name)]
         struct Name(String);
     });
     assert!(out.contains("= checks :: name ;"), "{out}");
@@ -254,7 +254,7 @@ fn a_checked_text_check_may_be_a_fn_path() {
 /// Without a tuple struct of one field and the whole attribute there is no text to check.
 #[test]
 fn a_checked_text_refuses_what_it_cannot_write_naming_the_type() {
-    let attr = quote! { #[checked_text(error = E, held = H, check = f)] };
+    let attr = quote! { #[checked_text(error = E, check = f)] };
     for (input, reason) in [
         (
             quote! { #attr enum Name { A } },
@@ -282,19 +282,19 @@ fn a_checked_text_refuses_what_it_cannot_write_naming_the_type() {
             "it needs exactly one `#[checked_text(",
         ),
         (
-            quote! { #[checked_text(error = E, held = H)] struct Name(String); },
+            quote! { #[checked_text(error = E, )] struct Name(String); },
             "it needs exactly one `#[checked_text(",
         ),
         (
-            quote! { #[checked_text(held = H, check = f)] struct Name(String); },
+            quote! { #[checked_text(check = f)] struct Name(String); },
             "it needs exactly one `#[checked_text(",
         ),
         (
-            quote! { #[checked_text(error = E, error = F, held = H, check = f)] struct Name(String); },
+            quote! { #[checked_text(error = E, error = F, check = f)] struct Name(String); },
             "each `checked_text` key is given once",
         ),
         (
-            quote! { #[checked_text(error = E, held = H, check = )] struct Name(String); },
+            quote! { #[checked_text(error = E, check = )] struct Name(String); },
             "expected a closure or a fn path",
         ),
     ] {

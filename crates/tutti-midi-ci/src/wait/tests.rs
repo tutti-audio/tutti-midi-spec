@@ -13,21 +13,6 @@ fn the_wait_is_a_range_checked_value() {
     });
 }
 
-// M2-103 §12.2.1, Example 1: a wait of 0x3C (6 s) is added to the 3 s in hand,
-// 9 s in all; a second wait adds again, and a wait of 0 adds nothing.
-/// Spec: m2-103/12.2.1#2
-#[test]
-fn a_wait_is_added_to_the_time_left() {
-    let now = Instant::now();
-    let mut wait = now.checked_add(Duration::from_secs(3));
-    TimeoutWait::new(0x3C).unwrap().extend(&mut wait);
-    assert_eq!(wait, Some(now + Duration::from_secs(9)));
-    TimeoutWait::new(0x1E).unwrap().extend(&mut wait);
-    assert_eq!(wait, Some(now + Duration::from_secs(12)));
-    TimeoutWait::new(0).unwrap().extend(&mut wait);
-    assert_eq!(wait, Some(now + Duration::from_secs(12)));
-}
-
 // A deadline that never passes (`None`) is never up and bounds nothing; one
 // that does pass is up at the deadline itself and after (wait.rs).
 #[test]

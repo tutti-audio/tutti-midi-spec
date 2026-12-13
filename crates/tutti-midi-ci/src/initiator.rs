@@ -659,7 +659,7 @@ impl ProfileInitiator {
                 && p.request.address() == address
                 && ack.names_profile(p.request.profile())
         }) {
-            wait.extend(&mut pending.wait);
+            pending.wait = wait.extended(pending.wait);
         }
     }
 

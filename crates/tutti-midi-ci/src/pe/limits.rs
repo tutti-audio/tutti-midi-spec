@@ -1,6 +1,7 @@
 //! The text types of a Header Data property, each holding the limit M2-103 sets
 //! on it (§6.1, §7.1.1 to §7.5, §8.4, §8.5, §11.1).
 
+use std::convert::Infallible;
 use std::fmt;
 
 use tutti_midi_derive::CheckedText;
@@ -50,31 +51,21 @@ pub enum PropertyNameError {
     AllDigits,
 }
 
+impl From<Infallible> for PeTextError {
+    fn from(never: Infallible) -> Self {
+        match never {}
+    }
+}
+
+impl From<Infallible> for PropertyNameError {
+    fn from(never: Infallible) -> Self {
+        match never {}
+    }
+}
+
 impl From<BoundedTextError> for PropertyNameError {
     fn from(error: BoundedTextError) -> Self {
         Self::Text(error.into())
-    }
-}
-
-/// How a text type holds its characters, so one derive writes them all.
-pub trait Held: Sized + AsRef<str> {
-    /// The text held.
-    ///
-    /// # Errors
-    ///
-    /// The [`BoundedTextError`] that says why its length or bytes are refused.
-    fn hold(text: &str) -> Result<Self, BoundedTextError>;
-}
-
-impl<const MIN: usize, const MAX: usize> Held for BoundedText<MIN, MAX> {
-    fn hold(text: &str) -> Result<Self, BoundedTextError> {
-        text.parse()
-    }
-}
-
-impl Held for String {
-    fn hold(text: &str) -> Result<Self, BoundedTextError> {
-        Ok(text.to_owned())
     }
 }
 
@@ -104,7 +95,7 @@ fn alphanumeric(body: &str) -> Result<(), PeTextError> {
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
+#[checked_text(error = PeTextError, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
 pub struct ResourceName(BoundedText<1, 36>);
 
 /// A Resource ID (§8.5): 1 to 36 ASCII alphanumeric or `_` characters
@@ -115,7 +106,7 @@ pub struct ResourceName(BoundedText<1, 36>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
+#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
 pub struct ResourceId(BoundedText<1, 36>);
 
 /// A Subscription Id (§11.1, Table 39): 1 to 8 characters of `a-z`, `0-9` and `_`.
@@ -125,7 +116,7 @@ pub struct ResourceId(BoundedText<1, 36>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| alphabet(t, |b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'), "`a-z`, `0-9` and `_`"))]
+#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'), "`a-z`, `0-9` and `_`"))]
 pub struct SubscribeId(BoundedText<1, 8>);
 
 /// `text` made only of the bytes `allowed` accepts, which `named` describes in
@@ -134,11 +125,7 @@ pub struct SubscribeId(BoundedText<1, 8>);
 /// # Errors
 ///
 /// [`PeTextError::Character`] naming `named` when a byte is not allowed.
-pub fn alphabet(
-    text: &str,
-    allowed: fn(u8) -> bool,
-    named: &'static str,
-) -> Result<(), PeTextError> {
+fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<(), PeTextError> {
     if text.bytes().all(allowed) {
         Ok(())
     } else {
@@ -157,7 +144,6 @@ pub fn alphabet(
 )]
 #[checked_text(
     error = PropertyNameError,
-    held = Held,
     check = |t| {
     let body = t.strip_prefix("x-").unwrap_or(t);
     alphanumeric(body)?;
@@ -177,7 +163,7 @@ pub struct PropertyName(BoundedText<1, 20>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| alphabet(t, |b| matches!(b, b' '..=b'~'), "printable ASCII"))]
+#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| matches!(b, b' '..=b'~'), "printable ASCII"))]
 pub struct MediaType(BoundedText<1, 75>);
 
 const fn media_type_valid(text: &str) -> bool {
@@ -225,6 +211,7 @@ impl MediaType {
 
     /// Whether `other` has this type and subtype, whatever their case and
     /// parameters: the one rule by which a media type is matched.
+    #[must_use]
     pub fn same_type(&self, other: &Self) -> bool {
         self.essence().eq_ignore_ascii_case(other.essence())
     }

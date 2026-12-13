@@ -505,7 +505,7 @@ impl PeReassembler {
     ) -> bool {
         match self.find(peer, kind, request_id) {
             Some(stream) => {
-                wait.extend(&mut stream.wait);
+                stream.wait = wait.extended(stream.wait);
                 true
             }
             None => false,

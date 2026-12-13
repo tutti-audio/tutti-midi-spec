@@ -19,6 +19,7 @@ mod channels;
 mod client;
 mod controllers;
 mod data;
+mod deadline;
 mod entry;
 mod fields;
 mod info;

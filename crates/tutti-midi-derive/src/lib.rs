@@ -99,12 +99,11 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 /// The type writes its own `derive` list (`Clone, Debug, PartialEq, Eq, Hash`) and, where it
 /// is stored, `cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(try_from =
 /// "String", into = "String"))`: a derive cannot add derives.
-/// `#[checked_text(error = Err, held = Held, check = ..)]` names the error type (it
-/// implements `From` of what the store refuses), the trait whose `fn hold(&str) ->
-/// Result<Store, StoreError>` makes the store from the text, and the check: a closure or fn
-/// path that is a `fn(&str) -> Result<(), Err>`. The check runs first, so a character the
-/// type does not allow is named before a length, then `hold` makes the store and refuses a
-/// length.
+/// `#[checked_text(error = Err, check = ..)]` names the error type and the check: a closure
+/// or fn path that is a `fn(&str) -> Result<(), Err>`. The store is made by its `FromStr`, and
+/// `Err` implements `From` of that impl's error (`Infallible` for a `String`). The check runs
+/// first, so a character the type does not allow is named before a length, then the store
+/// parses the text and refuses a length.
 ///
 /// An enum, a union, a named-field, unit or multi-field struct, a generic type and a missing,
 /// repeated or incomplete attribute are compile errors that name the type and the reason.

@@ -32,25 +32,26 @@ impl TimeoutWait {
         Duration::from_millis(self.get() as u64 * 100)
     }
 
-    /// Adds this wait to a transaction's deadline (M2-103 §12.2.1: the wait is
-    /// added to the current timeout period).
+    /// `deadline` with this wait added (M2-103 §12.2.1: the wait is added to the
+    /// current timeout period).
     ///
     /// A deadline that never passes (`None`) stays so, and so does one pushed past
     /// what the clock represents.
-    pub fn extend(self, wait: &mut Option<Instant>) {
-        *wait = wait.and_then(|at| at.checked_add(self.duration()));
+    #[must_use]
+    pub fn extended(self, deadline: Option<Instant>) -> Option<Instant> {
+        deadline.and_then(|at| at.checked_add(self.duration()))
     }
 }
 
 /// Whether a deadline's time is up at `now`: at the deadline itself, and after. A
 /// deadline that never passes (`None`) is never up.
-pub fn deadline_passed(deadline: Option<Instant>, now: Instant) -> bool {
+pub(crate) fn deadline_passed(deadline: Option<Instant>, now: Instant) -> bool {
     deadline.is_some_and(|at| now >= at)
 }
 
 /// The earlier of two deadlines, a wait bounded by both; `None` never passes, so it
 /// bounds nothing.
-pub fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
+pub(crate) fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),

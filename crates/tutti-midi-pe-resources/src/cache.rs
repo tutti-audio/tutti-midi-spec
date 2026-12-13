@@ -1,10 +1,10 @@
 //! The Property Data a Get got, kept for the `cacheTime` of its reply
 //! (M2-103 §7.4.3). Every method takes the `now` it is asked at.
 
-use tutti_midi_ci::{deadline_passed, sooner};
 use web_time::Instant;
 
 use crate::data::PeData;
+use crate::deadline::passed;
 use crate::request::ResourceTarget;
 use tutti_midi_ci::{PeCacheTime, PePage};
 
@@ -72,7 +72,7 @@ impl GetCache {
 
     /// Drops what has expired at `now`.
     pub(super) fn prune(&mut self, now: Instant) {
-        self.held.retain(|h| !deadline_passed(h.life, now));
+        self.held.retain(|h| !passed(h.life, now));
     }
 
     /// The data of the request, while its `cacheTime` has not elapsed at `now`.
@@ -84,7 +84,7 @@ impl GetCache {
     ) -> Option<&Cached> {
         self.held
             .iter()
-            .find(|h| h.is(target, page) && !deadline_passed(h.life, now))
+            .find(|h| h.is(target, page) && !passed(h.life, now))
             .map(|h| &h.cached)
     }
 
@@ -108,14 +108,16 @@ impl GetCache {
                 // retain below has not yet dropped it: the reply may not outlive it.
                 self.held
                     .iter()
-                    .filter(|h| h.target == *target && !deadline_passed(h.life, now))
-                    .fold(own, |life, h| sooner(life, h.life))
+                    .filter(|h| h.target == *target && !passed(h.life, now))
+                    .filter_map(|h| h.life)
+                    .chain(own)
+                    .min()
             } else {
                 own
             }
         });
         self.held.retain_mut(|h| {
-            if deadline_passed(h.life, now) || h.is(target, page) {
+            if passed(h.life, now) || h.is(target, page) {
                 return false;
             }
             if let Some(life) = life

@@ -25,7 +25,7 @@ use crate::kind::{PeResource, StandardResource};
 use crate::request::{RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget};
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::{Held, MediaType, PeTextError, PropertyName, ResourceId, alphabet};
+use tutti_midi_ci::{MediaType, PeTextError, PropertyName, ResourceId};
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
@@ -57,7 +57,7 @@ pub struct StateSize(u64);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, held = Held, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
+#[checked_text(error = PeTextError, check = |t| ResourceId::try_from(t).map(drop))]
 pub struct StateId(BoundedText<1, 36>);
 
 /// The device's own mark of the content of a state, the `stateRev` of a
