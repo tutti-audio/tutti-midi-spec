@@ -3,7 +3,7 @@
 use core::ops::Deref;
 use tutti_ump::sysex7;
 
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 
 /// The payload of one CI message: the bytes between `F0` and `F7`, starting at `7E`, each below
 /// 128. [`message::Message::encode`](crate::message::Message::encode) and
@@ -45,7 +45,7 @@ impl Payload {
     /// Returns the payload as SysEx7 packets on `group` (M2-104 section 7.7): one `Complete`
     /// packet, or a `Start`, any number of `Continue`s and an `End`. Nothing is allocated.
     #[must_use]
-    pub fn packets(&self, group: MidiGroup) -> sysex7::Packets<'_> {
+    pub fn packets(&self, group: Group) -> sysex7::Packets<'_> {
         sysex7::Packets::from_payload(group, self.payload())
     }
 }

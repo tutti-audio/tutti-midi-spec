@@ -19,7 +19,7 @@ pub(super) struct Plan {
     pub(super) info: bool,
     pub(super) identity: bool,
     pub(super) name: bool,
-    pub(super) instance_id: bool,
+    pub(super) product_instance_id: bool,
     pub(super) configuration: bool,
     pub(super) block_info: bool,
     pub(super) block_name: bool,
@@ -34,7 +34,7 @@ impl Plan {
         info: false,
         identity: false,
         name: false,
-        instance_id: false,
+        product_instance_id: false,
         configuration: false,
         block_info: false,
         block_name: false,
@@ -48,7 +48,7 @@ impl Plan {
             info: filter.endpoint_info,
             identity: filter.device_identity,
             name: filter.endpoint_name,
-            instance_id: filter.product_instance_id,
+            product_instance_id: filter.product_instance_id,
             configuration: filter.stream_configuration,
             ..Self::NONE
         }
@@ -163,7 +163,7 @@ impl<'a> Replies<'a> {
                 (true, Some(name)) => text_packets::<14>(name.as_bytes()).len(),
                 _ => 0,
             },
-            INSTANCE_ID => match (plan.instance_id, endpoint.instance_id) {
+            INSTANCE_ID => match (plan.product_instance_id, endpoint.product_instance_id) {
                 (true, Some(id)) => text_packets::<14>(id.as_bytes()).len(),
                 _ => 0,
             },
@@ -205,7 +205,7 @@ impl<'a> Replies<'a> {
         match self.stage {
             INFO => Some(Stream::EndpointInfo(EndpointInfo {
                 version: Endpoint::VERSION,
-                static_function_blocks: endpoint.static_blocks,
+                static_function_blocks: endpoint.static_function_blocks,
                 number_of_function_blocks: MaybeReserved::Value(endpoint.count),
                 protocols: Some(endpoint.capabilities.protocols()),
                 rx_jr: endpoint.capabilities.receive_jr_timestamps(),
@@ -217,21 +217,21 @@ impl<'a> Replies<'a> {
                 Some(Stream::EndpointName(Packet { form, bytes }))
             }
             INSTANCE_ID => {
-                let (form, bytes) = text_packets::<14>(endpoint.instance_id?.as_bytes()).nth(at)?;
+                let (form, bytes) = text_packets::<14>(endpoint.product_instance_id?.as_bytes()).nth(at)?;
                 Some(Stream::ProductInstanceId(Packet { form, bytes }))
             }
             CONFIGURATION => Some(Stream::ConfigurationNotification(
                 endpoint.configuration(),
             )),
             BLOCK_INFO => {
-                let id = function_block::Id::new(self.block)?;
+                let id = function_block::Number::new(self.block)?;
                 let block = endpoint.block(id)?;
                 Some(Stream::FunctionBlockInfo(function_block::Info::from((
                     id, block,
                 ))))
             }
             BLOCK_NAME => {
-                let id = function_block::Id::new(self.block)?;
+                let id = function_block::Number::new(self.block)?;
                 let block = endpoint.block(id)?;
                 let (form, bytes) = text_packets::<13>(block.name().as_bytes()).nth(at)?;
                 Some(Stream::FunctionBlockName(FunctionBlockNamePacket {

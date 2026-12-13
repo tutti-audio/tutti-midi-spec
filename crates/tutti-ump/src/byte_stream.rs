@@ -1,27 +1,15 @@
-//! Converting between MIDI 1.0 byte streams and UMP packets, and between MIDI 1.0 and
-//! MIDI 2.0 messages.
+//! A MIDI 1.0 byte stream into UMPs (M2-104 section 6.2, "MIDI 1.0 Byte Stream Ports"):
+//! [`Reader`] turns the bytes of a port into [`Message`](crate::Message)s on a Group, and
+//! [`parse_exact`] reads bytes that hold exactly the messages they carry.
 //!
-//! - [`Reader`] turns MIDI 1.0 bytes from a port into [`Message`](crate::Message)s on a Group.
-//! - [`Message::to_midi1`](crate::Message::to_midi1) turns a message into MIDI 1.0 messages.
-//! - [`Message::to_midi2`](crate::Message::to_midi2) and
-//!   `crate::midi2::ChannelVoice::try_from` convert one MIDI 1.0 channel voice message to
-//!   MIDI 2.0.
-//! - [`Translator`] converts a whole stream of MIDI 1.0 packets to MIDI 2.0, combining Control
-//!   Change sequences such as RPN/NRPN and Bank Select into single messages.
-//!
-//! These follow M2-104 Appendix D and M2-115. The MIDI 1.0 bytes themselves are read and
-//! written by [`crate::midi1::data_format`].
+//! The translation between MIDI 1.0 and MIDI 2.0 messages (Appendix D) is
+//! [`translation`](crate::translation). The MIDI 1.0 bytes themselves are read and written
+//! by [`crate::midi1::data_format`].
 
 mod reader;
-mod translation;
-mod translator;
 
 use crate::sysex7;
 pub use reader::{Reader, parse_exact};
-pub use translation::{
-    ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, is_ignored_by_midi2_receivers,
-};
-pub use translator::Translator;
 
 use crate::Form;
 use crate::midi2::Bank;

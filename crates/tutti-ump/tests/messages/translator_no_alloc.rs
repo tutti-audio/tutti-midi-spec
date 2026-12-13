@@ -3,8 +3,8 @@
 
 use crate::common::{A, cc};
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::byte_stream;
-use tutti_ump::byte_stream::ExtremeValues;
+use tutti_ump::translation;
+use tutti_ump::translation::Translation;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
@@ -14,7 +14,7 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::Form;
-use tutti_ump::{Message, MidiGroup};
+use tutti_ump::{Message, Group};
 use tutti_ump::{
     midi2::Bank, midi2::BendValue, midi2::ControlValue,
     midi2::Velocity,
@@ -30,7 +30,7 @@ fn note() -> NoteNumber {
 /// Spec: m2-104/d.3.3#7, m2-104/d.3.4#1
 #[test]
 fn the_midi_2_translator_allocates_nothing() {
-    let mut translator = byte_stream::Translator::new();
+    let mut translator = translation::Translator::new();
     let input = [
         // RPN 0/0, Data Entry 12 then 0: one Registered Controller on the CC 38.
         cc(ControllerNumber::RPN_MSB, 0),
@@ -81,7 +81,7 @@ fn the_midi_2_translator_allocates_nothing() {
             translated += usize::from(translator.push(ump).is_some());
         }
         translator.flush(&mut flushed);
-        translator.reset_group(MidiGroup::MIN);
+        translator.reset_group(Group::MIN);
         translator.reset();
     });
     // The Registered Controller, the Program Change, the Note On, the CC 7, the MIDI 2.0
@@ -135,7 +135,7 @@ fn to_midi1_allocates_nothing() {
     let mut bytes = 0;
     assert_no_alloc(|| {
         for message in input {
-            if let Ok(sent) = message.to_midi1(ExtremeValues::DefaultTranslation) {
+            if let Ok(sent) = message.to_midi1(Translation::Default) {
                 for sent in sent {
                     messages += 1;
                     bytes += sent.as_slice().len();

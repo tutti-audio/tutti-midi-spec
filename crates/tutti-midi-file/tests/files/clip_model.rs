@@ -24,7 +24,7 @@ use tutti_ump::midi2::Velocity;
 use tutti_ump::flex::{Data, SetTempo, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 
 mod building;
@@ -65,7 +65,7 @@ fn off(note: u8) -> Ump {
 }
 fn set_tempo(bpm: f64) -> Ump {
     Message::FlexData(
-        MidiGroup::MIN,
+        Group::MIN,
         Data::Setup(Setup::SetTempo(SetTempo::new((6.0e9 / bpm) as u32))),
     )
     .into()
@@ -387,7 +387,7 @@ fn a_clip_of_one_note_is_these_bytes() {
 
 // ---- shared by the parts above ---------------------------------------------
 fn sysex7(status: tutti_ump::Form, data: &[u8]) -> Ump {
-    Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, data).unwrap()).into()
+    Message::SysEx7(Group::MIN, sysex7::Packet::new(status, data).unwrap()).into()
 }
 
 /// A Set Profile On (M2-101 section 7.8) as the packets it is cut into: Universal
@@ -400,7 +400,7 @@ fn profile_payload(device: u8, version: u8, profile: [u8; 5], channels: &[u8]) -
     payload.extend(profile);
     payload.extend(channels);
     sysex7::Packets::from_payload(
-        MidiGroup::MIN,
+        Group::MIN,
         sysex7::Payload::try_from(&payload[..]).unwrap(),
     )
     .collect()
@@ -445,7 +445,7 @@ fn program_change() -> Ump {
 /// field is the power of two, 2 for a quarter and 3 for an eighth.
 fn signature(numerator: u8, denominator: u8) -> Ump {
     Message::FlexData(
-        MidiGroup::MIN,
+        Group::MIN,
         Data::Setup(Setup::SetTimeSignature(flex::SetTimeSignature {
             numerator,
             denominator,

@@ -23,7 +23,7 @@ use tutti_ump::flex::{
     ChordType, Data, Note, SetMetronome, Setup,
 };
 use tutti_ump::function_block;
-use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::stream;
 use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion};
 use tutti_ump::sysex8;
@@ -33,7 +33,7 @@ use tutti_ump::Form;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
@@ -75,7 +75,7 @@ fn flex_text_statuses_are_table_16() {
         pin(
             [0xD010_0000 | bank_status, 0, 0, 0],
             Message::FlexData(
-                MidiGroup::MIN,
+                Group::MIN,
                 Data::from(flex::Packet {
                     address: flex::Address::Group,
                     status: kind,
@@ -121,7 +121,7 @@ fn accidentals_are_tables_13_and_15() {
     let clear = ChordType::new(0x00).unwrap();
     let chord = |tonic_sharps_flats: SharpsFlats, pitch| {
         Message::FlexData(
-            MidiGroup::MIN,
+            Group::MIN,
             Data::Setup(Setup::SetChordName(
                 flex::Address::Group,
                 SetChordName {
@@ -159,18 +159,18 @@ fn accidentals_are_tables_13_and_15() {
 }
 
 // §7.1.8, Figure 22. Block 0, inactive; word 2 first group 0, one group.
-// Word 1 is `0xF011_0000 | ui_hint << 4 | midi1 << 2 | direction`.
+// Word 1 is `0xF011_0000 | user_interface_hint << 4 | midi1 << 2 | direction`.
 #[test]
 fn function_block_fields() {
-    let info = |direction: function_block::Direction, ui_hint, midi1: Option<Midi1Bandwidth>| {
+    let info = |direction: function_block::Direction, user_interface_hint, midi1: Option<Midi1Bandwidth>| {
         Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: false,
-            id: function_block::Id::new(0).unwrap().into(),
+            number: function_block::Number::new(0).unwrap().into(),
             direction: direction.into(),
-            ui_hint,
+            user_interface_hint,
             midi1: midi1.map(Into::into),
-            first_group: MidiGroup::new(0).unwrap().into(),
-            groups_spanned: GroupSpan::new(1).unwrap().into(),
+            first_group: Group::new(0).unwrap().into(),
+            groups_spanned: GroupsSpanned::new(1).unwrap().into(),
             midi_ci_version: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
         }))
@@ -178,10 +178,10 @@ fn function_block_fields() {
     let word2 = 0x0001_0000;
     // User Interface Hint: 0b00 unknown, 0b01 receiver, 0b10 sender, 0b11 both.
     for (bits, hint) in [
-        (0b00, UiHint::Unknown),
-        (0b01, UiHint::Receiver),
-        (0b10, UiHint::Sender),
-        (0b11, UiHint::Both),
+        (0b00, UserInterfaceHint::Unknown),
+        (0b01, UserInterfaceHint::Receiver),
+        (0b10, UserInterfaceHint::Sender),
+        (0b11, UserInterfaceHint::Both),
     ] {
         pin(
             [0xF011_0001 | bits << 4, word2, 0, 0],
@@ -196,7 +196,7 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0000 | bits, word2, 0, 0],
-            info(direction, UiHint::Unknown, None),
+            info(direction, UserInterfaceHint::Unknown, None),
         );
     }
     // The reserved 0b00 is read, and re-encodes to the same bits.
@@ -215,7 +215,7 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0001 | bits << 2, word2, 0, 0],
-            info(function_block::Direction::Input, UiHint::Unknown, port),
+            info(function_block::Direction::Input, UserInterfaceHint::Unknown, port),
         );
     }
     let Ok(Message::Stream(Stream::FunctionBlockInfo(three))) =
@@ -231,10 +231,10 @@ fn function_block_fields() {
 #[test]
 fn the_ui_hint_is_bits_5_to_4_of_the_first_word() {
     let hints = [
-        UiHint::Unknown,
-        UiHint::Receiver,
-        UiHint::Sender,
-        UiHint::Both,
+        UserInterfaceHint::Unknown,
+        UserInterfaceHint::Receiver,
+        UserInterfaceHint::Sender,
+        UserInterfaceHint::Both,
     ];
     for (bits, hint) in (0..4u32).zip(hints) {
         // The neighbours (bits 7-6 and 3-2) clear, then set.
@@ -244,7 +244,7 @@ fn the_ui_hint_is_bits_5_to_4_of_the_first_word() {
             else {
                 panic!()
             };
-            assert_eq!(info.ui_hint, hint);
+            assert_eq!(info.user_interface_hint, hint);
         }
     }
 }
@@ -444,7 +444,7 @@ fn metronome_fields_in_order() {
     pin(
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::FlexData(
-            MidiGroup::MIN,
+            Group::MIN,
             Data::Setup(Setup::SetMetronome(SetMetronome {
                 clocks_per_click: 24,
                 accents: BarAccents::Three(

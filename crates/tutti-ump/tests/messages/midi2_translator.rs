@@ -1,4 +1,4 @@
-//! The `tutti_ump::byte_stream::Translator` against M2-104 Appendix D.3 and M2-115, with figures
+//! The `tutti_ump::translation::Translator` against M2-104 Appendix D.3 and M2-115, with figures
 //! written here from the spec, never read from the code under test.
 //!
 //! `midi_2_packets_pass_through_unchanged` has no line here: the translator
@@ -8,7 +8,7 @@
 //! ignores.
 
 use crate::common::{A, cc, cc_on};
-use tutti_ump::byte_stream;
+use tutti_ump::translation;
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 
@@ -18,13 +18,13 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 use tutti_units::Losses;
 
 /// What each input became, one entry per input: a run's controller is sent
 /// on the trigger that ends it, so the position says which input sent it.
-fn run(t: &mut byte_stream::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
+fn run(t: &mut translation::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
     input
         .iter()
         .map(|&ump| {
@@ -67,7 +67,7 @@ fn zx(msb: u8, lsb: u8) -> u32 {
 /// Spec: m2-104/7.4.6#1, m2-104/7.4.6#2, m2-104/d.3.3#7
 #[test]
 fn cc_6_then_cc_38_is_one_controller() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -86,7 +86,7 @@ fn cc_6_then_cc_38_is_one_controller() {
 /// Spec: m2-104/d.3.3#5
 #[test]
 fn a_cc_6_alone_waits_for_a_trigger() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     // Nothing at the CC 6; the Null Function's first byte is a select, which
     // ends the run with an LSB of 0.
     let out = run(
@@ -114,7 +114,7 @@ fn a_cc_6_alone_waits_for_a_trigger() {
 /// Spec: m2-104/d.3.3#7
 #[test]
 fn cc_38_then_cc_6_is_one_controller() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -132,7 +132,7 @@ fn cc_38_then_cc_6_is_one_controller() {
 
 #[test]
 fn a_later_cc_6_ends_the_run_before_it() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -152,7 +152,7 @@ fn a_later_cc_6_ends_the_run_before_it() {
 
 #[test]
 fn a_new_cc_6_never_reuses_an_old_lsb() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -171,7 +171,7 @@ fn a_new_cc_6_never_reuses_an_old_lsb() {
 
 #[test]
 fn a_cc_38_after_a_sent_run_refines_it() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -187,7 +187,7 @@ fn a_cc_38_after_a_sent_run_refines_it() {
 
 #[test]
 fn the_null_function_ends_a_run_and_drops_data_entry_after_it() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -207,7 +207,7 @@ fn the_null_function_ends_a_run_and_drops_data_entry_after_it() {
 
 #[test]
 fn data_entry_with_nothing_selected_is_dropped() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     assert_eq!(
         run(
             &mut t,
@@ -223,7 +223,7 @@ fn data_entry_with_nothing_selected_is_dropped() {
 /// Spec: m2-104/d.3.3#4
 #[test]
 fn a_select_of_one_half_keeps_the_other() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     // A full select of RPN 1/2, then of the LSB alone: the number is 1/5.
     let out = run(
         &mut t,
@@ -260,7 +260,7 @@ fn a_select_of_one_half_keeps_the_other() {
 
 #[test]
 fn rpn_and_nrpn_keep_their_own_numbers() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     // RPN 3/4, then an NRPN select of its LSB alone: the NRPN's MSB is its
     // own (never selected: 0), not the RPN's 3.
     let out = run(
@@ -288,7 +288,7 @@ fn rpn_and_nrpn_keep_their_own_numbers() {
 #[test]
 fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
     for (bank, index) in [(0, 0), (0, 1), (0, 6), (0, 31), (1, 0), (1, 31), (127, 7)] {
-        let mut t = byte_stream::Translator::new();
+        let mut t = translation::Translator::new();
         let out = run(
             &mut t,
             &[
@@ -341,7 +341,7 @@ fn other_controllers_are_scaled_min_center_max() {
             assignable,
         ),
     ] {
-        let number = |t: &mut byte_stream::Translator| {
+        let number = |t: &mut translation::Translator| {
             let mut n = (0, 0);
             for &s in &selects {
                 let _ = t.push(s);
@@ -361,7 +361,7 @@ fn other_controllers_are_scaled_min_center_max() {
             n
         };
         for (msb, lsb, want) in [(127, 127, 0xFFFF_FFFF), (64, 0, 0x8000_0000), (0, 0, 0)] {
-            let mut t = byte_stream::Translator::new();
+            let mut t = translation::Translator::new();
             let (bank, index) = number(&mut t);
             let out = run(
                 &mut t,
@@ -377,9 +377,9 @@ fn other_controllers_are_scaled_min_center_max() {
 
 #[test]
 fn the_group_and_channel_are_kept() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let a = Address {
-        group: MidiGroup::new(5).unwrap(),
+        group: Group::new(5).unwrap(),
         channel: MidiChannel::new(3).unwrap(),
     };
     let mut out = Vec::new();
@@ -406,14 +406,14 @@ fn the_group_and_channel_are_kept() {
 /// Spec: m2-104/2.1.2#2
 #[test]
 fn groups_keep_their_own_runs() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let (g0, g1) = (
         Address {
-            group: MidiGroup::new(0).unwrap(),
+            group: Group::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
         Address {
-            group: MidiGroup::new(1).unwrap(),
+            group: Group::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
     );
@@ -462,7 +462,7 @@ fn groups_keep_their_own_runs() {
 /// Spec: m2-104/7.4.6#3, m2-104/7.4.6#4, m2-104/d.3.3#8
 #[test]
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let pc = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             A,
@@ -530,7 +530,7 @@ fn program_change(address: Address, p: u8, bank: Option<(u8, u8)>) -> Message {
 /// Spec: m2-104/d.3.3#8
 #[test]
 fn an_unrelated_control_change_leaves_the_bank_valid() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let pc = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             A,
@@ -559,13 +559,13 @@ fn an_unrelated_control_change_leaves_the_bank_valid() {
 /// same channel of another Group, is B=0 while the first channel's bank holds.
 #[test]
 fn the_valid_bank_is_per_channel_and_group() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let other_channel = Address {
-        group: MidiGroup::MIN,
+        group: Group::MIN,
         channel: MidiChannel::new(1).unwrap(),
     };
     let other_group = Address {
-        group: MidiGroup::new(1).unwrap(),
+        group: Group::new(1).unwrap(),
         channel: MidiChannel::MIN,
     };
     let pc = |address: Address, p: u8| -> Ump {
@@ -593,7 +593,7 @@ fn the_valid_bank_is_per_channel_and_group() {
 /// Spec: m2-104/d.3.1#1, m2-104/d.3.1#2, m2-115/3.1#1, m2-104/6.2#4
 #[test]
 fn stateless_messages_are_translated() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let note = NoteNumber::new(60).unwrap();
     let on0: Ump = Message::Midi1ChannelVoice(
         A,
@@ -630,12 +630,12 @@ fn stateless_messages_are_translated() {
 
 #[test]
 fn midi_2_packets_pass_through_unchanged() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let note = NoteNumber::new(60).unwrap();
     // M2-104 7.4.2: a MIDI 2.0 Note On at velocity 0 is a Note On.
     let on0: Ump = Message::Midi2ChannelVoice(
         Address {
-            group: MidiGroup::new(2).unwrap(),
+            group: Group::new(2).unwrap(),
             channel: MidiChannel::new(4).unwrap(),
         },
         midi2::ChannelVoice::NoteOn {
@@ -671,7 +671,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
         )
         .into()
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     for controller in 0..=127u8 {
         let ump = native(controller);
         let ignored = matches!(controller, 0 | 6 | 32 | 38 | 98..=101);
@@ -683,7 +683,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
     }
     // The run a MIDI 1.0 sender would make of them builds nothing from MIDI 2.0
     // Control Changes: the Data Entry has no parameter selected.
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out: Vec<Option<Ump>> = [(101, 0), (100, 0), (6, 12), (38, 0)]
         .into_iter()
         .map(|(controller, value)| {
@@ -703,7 +703,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
 
 #[test]
 fn reset_all_controllers_nulls_the_selection() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     // RP-015: CC 121 sets the RPN to null; it passes on, and Data Entry after
     // it is dropped. The CC 6 before it was never sent, and is dropped too.
     let out = run(
@@ -743,7 +743,7 @@ fn reset_all_controllers_nulls_the_selection() {
 /// sensitivity) must not come back from a lone `CC 100 = 0`.
 #[test]
 fn reset_all_controllers_nulls_both_halves_of_the_number() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -787,7 +787,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
             },
         )
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -824,7 +824,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
     let on = |channel: u8, v: u8| -> Ump {
         Message::Midi1ChannelVoice(
             Address {
-                group: MidiGroup::MIN,
+                group: Group::MIN,
                 channel: MidiChannel::new(channel).unwrap(),
             },
             tutti_midi1::channel_voice::Message::NoteOn {
@@ -834,13 +834,13 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
         )
         .into()
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
             cc_on(
                 Address {
-                    group: MidiGroup::new(0).unwrap(),
+                    group: Group::new(0).unwrap(),
                     channel: MidiChannel::new(0).unwrap(),
                 },
                 ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX,
@@ -848,7 +848,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
             ),
             cc_on(
                 Address {
-                    group: MidiGroup::new(0).unwrap(),
+                    group: Group::new(0).unwrap(),
                     channel: MidiChannel::new(0).unwrap(),
                 },
                 ControllerNumber::MODULATION_WHEEL,
@@ -885,7 +885,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
         )
         .into()
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -925,7 +925,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
 /// the fourth a clip's loader supplies), and a second flush sends nothing.
 #[test]
 fn flush_sends_a_lone_cc_6_once() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     run(
         &mut t,
         &[
@@ -947,9 +947,9 @@ fn flush_sends_a_lone_cc_6_once() {
 /// channel's own group and channel.
 #[test]
 fn flush_sends_a_lone_cc_38_on_its_own_channel() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let a = Address {
-        group: MidiGroup::new(3).unwrap(),
+        group: Group::new(3).unwrap(),
         channel: MidiChannel::new(5).unwrap(),
     };
     for ump in [
@@ -986,7 +986,7 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
 /// Spec: m2-104/d.3.3#3
 #[test]
 fn increment_and_decrement_stay_control_changes() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -1017,14 +1017,14 @@ fn increment_and_decrement_stay_control_changes() {
 /// Spec: m2-104/2.1.2#2
 #[test]
 fn reset_group_forgets_that_groups_selection_alone() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let (g1, g2) = (
         Address {
-            group: MidiGroup::new(0).unwrap(),
+            group: Group::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
         Address {
-            group: MidiGroup::new(1).unwrap(),
+            group: Group::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
     );
@@ -1032,8 +1032,8 @@ fn reset_group_forgets_that_groups_selection_alone() {
         let _ = t.push(cc_on(a, ControllerNumber::RPN_MSB, 0));
         let _ = t.push(cc_on(a, ControllerNumber::RPN_LSB, 0));
     }
-    t.reset_group(MidiGroup::new(1).unwrap());
-    let entry = |t: &mut byte_stream::Translator, a: Address| {
+    t.reset_group(Group::new(1).unwrap());
+    let entry = |t: &mut translation::Translator, a: Address| {
         let _ = t.push(cc_on(a, ControllerNumber::DATA_ENTRY_MSB, 12));
         t.push(cc_on(a, ControllerNumber::DATA_ENTRY_LSB, 0))
     };
@@ -1067,7 +1067,7 @@ fn reset_group_forgets_that_groups_selection_alone() {
 /// Spec: m2-104/d.3.3#1, m2-104/d.3.3#2
 #[test]
 fn a_14_bit_controller_pair_stays_two_control_changes() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let control = |number: u8, value: u32| {
         Message::Midi2ChannelVoice(
             A,
@@ -1104,7 +1104,7 @@ fn a_14_bit_controller_pair_stays_two_control_changes() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn near_extreme_midi_1_values_translate_off_the_extremes() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     for (velocity, wide) in [(1, 0x0200), (126, 0xFDF7), (127, 0xFFFF)] {
         let on = Message::midi1(
             A,
@@ -1127,7 +1127,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
 /// Spec: m2-104/d.3.3#6
 #[test]
 fn the_latest_cc_6_is_held_across_a_select() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -1149,7 +1149,7 @@ fn the_latest_cc_6_is_held_across_a_select() {
 /// Spec: m2-104/d.3.3#7
 #[test]
 fn a_cc_38_with_no_cc_6_yet_waits_for_one() {
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     let out = run(
         &mut t,
         &[
@@ -1169,10 +1169,10 @@ fn a_cc_38_with_no_cc_6_yet_waits_for_one() {
 #[test]
 fn reset_forgets_every_group_and_flush_sends_what_waits() {
     let other = Address {
-        group: MidiGroup::new(9).unwrap(),
+        group: Group::new(9).unwrap(),
         channel: MidiChannel::new(2).unwrap(),
     };
-    let feed = |t: &mut byte_stream::Translator| {
+    let feed = |t: &mut translation::Translator| {
         for ump in [
             cc(ControllerNumber::RPN_MSB, 0),
             cc(ControllerNumber::RPN_LSB, 0),
@@ -1182,7 +1182,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
             assert_eq!(t.push(ump), None);
         }
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     feed(&mut t);
     t.reset();
     let mut sent: Vec<Ump> = Vec::new();
@@ -1205,7 +1205,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
         )
     );
 
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     feed(&mut t);
     let mut flushed: Vec<Ump> = Vec::new();
     t.flush(&mut flushed);
@@ -1250,7 +1250,7 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
     for state in states {
         for controller in 0..=127u8 {
             for value in [0, 63, 64, 127] {
-                let mut t = byte_stream::Translator::new();
+                let mut t = translation::Translator::new();
                 for &(c, v) in state {
                     let _ = t.push(cc(c, v));
                 }
@@ -1295,10 +1295,10 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
 #[test]
 fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     let other = Address {
-        group: MidiGroup::new(9).unwrap(),
+        group: Group::new(9).unwrap(),
         channel: MidiChannel::new(2).unwrap(),
     };
-    let select = |t: &mut byte_stream::Translator, at| {
+    let select = |t: &mut translation::Translator, at| {
         for (controller, value) in [
             (ControllerNumber::RPN_MSB, 0),
             (ControllerNumber::RPN_LSB, 0),
@@ -1306,7 +1306,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             assert_eq!(t.push(cc_on(at, controller, value)), None);
         }
     };
-    let mut t = byte_stream::Translator::new();
+    let mut t = translation::Translator::new();
     assert_eq!(t.dropped(), Losses::ZERO);
 
     // A select alone, and a Data Entry the Null Function leaves untranslated.

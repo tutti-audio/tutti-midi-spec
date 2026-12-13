@@ -22,7 +22,7 @@ use crate::flex::{
     SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, KeySharpsFlats,
 };
 use crate::function_block;
-use crate::function_block::{Midi1Bandwidth, UiHint};
+use crate::function_block::{Midi1Bandwidth, UserInterfaceHint};
 use crate::midi2;
 use crate::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
 use crate::stream;
@@ -41,7 +41,7 @@ use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use crate::{Address, Message, MidiGroup, Ump, Unknown};
+use crate::{Address, Message, Group, Ump, Unknown};
 use crate::{
     midi2::Bank, midi2::BendValue, midi2::ControlValue,
     midi2::Velocity,
@@ -125,8 +125,8 @@ impl Ump {
 
 // The decoder reads the header of a type it already matched, so the Group and
 // Channel fields are there: masked, as `Ump::group` and `Ump::address` read them.
-fn group(w0: u32) -> MidiGroup {
-    MidiGroup::masked((w0 >> 24) as u8)
+fn group(w0: u32) -> Group {
+    Group::masked((w0 >> 24) as u8)
 }
 
 fn address(w0: u32) -> Address {
@@ -278,7 +278,7 @@ enum Data128 {
 }
 
 impl Data128 {
-    fn into_message(self, group: MidiGroup) -> Message {
+    fn into_message(self, group: Group) -> Message {
         match self {
             Self::SysEx8(p) => Message::SysEx8(group, p),
             Self::Mds(p) => Message::MixedDataSet(group, p),
@@ -578,7 +578,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         })),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
         0x12 => Some(Stream::FunctionBlockName(FunctionBlockNamePacket {
-            block: MaybeReserved::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
+            block: MaybeReserved::read(function_block::Number::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
             bytes: bytes_at(w, 3),
         })),
@@ -592,9 +592,9 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
 pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
     function_block::Info {
         active: flag(w0, 15),
-        id: MaybeReserved::from_raw(byte(w0, 1) & 0x7f),
+        number: MaybeReserved::from_raw(byte(w0, 1) & 0x7f),
         direction: MaybeReserved::from_raw((w0 & 0x3) as u8),
-        ui_hint: UiHint::masked(w0 >> 4),
+        user_interface_hint: UserInterfaceHint::masked(w0 >> 4),
         midi1: Midi1Bandwidth::read(((w0 >> 2) & 0x3) as u8),
         first_group: MaybeReserved::from_raw(byte(w1, 3)),
         groups_spanned: MaybeReserved::from_raw(byte(w1, 2)),

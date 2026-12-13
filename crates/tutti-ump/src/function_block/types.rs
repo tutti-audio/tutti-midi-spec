@@ -12,7 +12,7 @@ use tutti_units::Unit;
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::function_block::Id;
+/// use tutti_ump::function_block::Number;
 ///
 /// assert!(Id::new(31).is_some());
 /// assert!(Id::new(32).is_none());
@@ -20,9 +20,9 @@ use tutti_units::Unit;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 31))]
-pub struct Id(u8);
+pub struct Number(u8);
 
-impl tutti_midi_set::Slot for Id {
+impl tutti_midi_set::Slot for Number {
     type Bits = u32;
 
     const SLOTS: u32 = u32::MAX;
@@ -32,7 +32,7 @@ impl tutti_midi_set::Slot for Id {
     }
 
     fn from_position(slot: u8) -> Option<Self> {
-        Id::new(slot)
+        Number::new(slot)
     }
 }
 
@@ -41,7 +41,7 @@ impl tutti_midi_set::Slot for Id {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 1, max = 16))]
-pub struct GroupSpan(u8);
+pub struct GroupsSpanned(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
 /// (`0..=32`, M2-104 section 7.1.2). A reserved count (`33..=127`) read from the
@@ -64,11 +64,11 @@ impl function_block::Count {
     /// let count = tutti_ump::function_block::Count::new(2).unwrap();
     /// assert_eq!(
     ///     count.ids().collect::<Vec<_>>(),
-    ///     [tutti_ump::function_block::Id::new(0).unwrap(), tutti_ump::function_block::Id::new(1).unwrap()]
+    ///     [tutti_ump::function_block::Number::new(0).unwrap(), tutti_ump::function_block::Number::new(1).unwrap()]
     /// );
     /// ```
-    pub fn ids(self) -> impl Iterator<Item = function_block::Id> + Clone {
-        (0..self.0).filter_map(function_block::Id::new)
+    pub fn ids(self) -> impl Iterator<Item = function_block::Number> + Clone {
+        (0..self.0).filter_map(function_block::Number::new)
     }
 }
 
@@ -123,7 +123,7 @@ impl From<function_block::Direction> for u8 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
-pub enum UiHint {
+pub enum UserInterfaceHint {
     /// Unknown or undeclared (`0`).
     Unknown = 0,
     /// Mainly a receiver (`1`).
@@ -134,7 +134,7 @@ pub enum UiHint {
     Both = 3,
 }
 
-impl UiHint {
+impl UserInterfaceHint {
     /// The hint the two low bits of `raw` name (`0` unknown, `1` receiver, `2` sender, `3`
     /// both): the wire carries two bits, so the bits above them are not part of it.
     #[must_use]
@@ -148,7 +148,7 @@ impl UiHint {
     }
 }
 
-impl TryFrom<u8> for UiHint {
+impl TryFrom<u8> for UserInterfaceHint {
     type Error = Reserved;
 
     /// The hint a field value names: `0` unknown, `1` receiver, `2` sender, `3` both, any
@@ -164,8 +164,8 @@ impl TryFrom<u8> for UiHint {
     }
 }
 
-impl From<UiHint> for u8 {
-    fn from(hint: UiHint) -> u8 {
+impl From<UserInterfaceHint> for u8 {
+    fn from(hint: UserInterfaceHint) -> u8 {
         hint as u8
     }
 }

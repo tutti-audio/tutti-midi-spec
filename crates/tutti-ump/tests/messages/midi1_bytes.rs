@@ -7,17 +7,17 @@ use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
     parameter_number::Rpn,
 };
-use tutti_ump::byte_stream;
-use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
+use tutti_ump::translation;
+use tutti_ump::translation::{Translation, Untranslatable};
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiGroup};
+use tutti_ump::{Address, Message, Group};
 use tutti_ump::{
     midi2::Bank, midi2::BendValue, midi2::ControlValue,
     midi2::Velocity,
 };
 
 /// The MIDI 1.0 messages `message` is under `mode`.
-fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
+fn bytes_of(mode: Translation, message: Message) -> Vec<Vec<u8>> {
     message
         .to_midi1(mode)
         .expect("a message with a MIDI 1.0 form")
@@ -51,7 +51,7 @@ fn nrpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
 /// Spec: m2-104/6.2#4
 #[test]
 fn a_registered_controller_is_four_control_changes() {
-    let n = ExtremeValues::DefaultTranslation;
+    let n = Translation::Default;
     // RPN 0/0 is zero-extended: 14-bit 0x1234 (MSB 0x24, LSB 0x34) in the top bits.
     assert_eq!(
         bytes_of(n, rpn(A, 0, 0, 0x1234 << 18)),
@@ -67,12 +67,12 @@ fn a_registered_controller_is_four_control_changes() {
 /// **D.2.3: an Assignable Controller selects with CC 99 and CC 98.**
 #[test]
 fn an_assignable_controller_selects_with_nrpn_controllers() {
-    let n = ExtremeValues::DefaultTranslation;
+    let n = Translation::Default;
     let out = bytes_of(
         n,
         nrpn(
             Address {
-                group: MidiGroup::new(0).unwrap(),
+                group: Group::new(0).unwrap(),
                 channel: MidiChannel::new(3).unwrap(),
             },
             5,
@@ -98,7 +98,7 @@ fn an_assignable_controller_selects_with_nrpn_controllers() {
 /// another one, for the other kind and on any channel or group.
 #[test]
 fn every_controller_is_the_full_sequence_of_four() {
-    let n = ExtremeValues::DefaultTranslation;
+    let n = Translation::Default;
     let again = [
         vec![0xB0, 101, 0],
         vec![0xB0, 100, 0],
@@ -123,7 +123,7 @@ fn every_controller_is_the_full_sequence_of_four() {
             n,
             rpn(
                 Address {
-                    group: MidiGroup::new(0).unwrap(),
+                    group: Group::new(0).unwrap(),
                     channel: MidiChannel::new(1).unwrap()
                 },
                 0,
@@ -140,7 +140,7 @@ fn every_controller_is_the_full_sequence_of_four() {
             n,
             rpn(
                 Address {
-                    group: MidiGroup::new(1).unwrap(),
+                    group: Group::new(1).unwrap(),
                     channel: MidiChannel::new(0).unwrap()
                 },
                 0,
@@ -170,7 +170,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
         ControllerNumber::RPN_LSB,
         ControllerNumber::RESET_ALL_CONTROLLERS,
     ] {
-        let n = ExtremeValues::DefaultTranslation;
+        let n = Translation::Default;
         bytes_of(n, rpn(A, 0, 0, 0));
         bytes_of(
             n,
@@ -196,7 +196,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
 fn rpn_0_to_31_translates_with_rounding() {
     for (bank, index) in [(0, 7), (0, 31), (1, 0), (1, 31), (127, 7)] {
         let data = |value| {
-            let n = ExtremeValues::DefaultTranslation;
+            let n = Translation::Default;
             let out = bytes_of(n, rpn(A, bank, index, value));
             (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
         };
@@ -214,7 +214,7 @@ fn rpn_0_to_31_translates_with_rounding() {
 #[test]
 fn other_controllers_translate_by_shift() {
     let data = |message: Message| {
-        let n = ExtremeValues::DefaultTranslation;
+        let n = Translation::Default;
         let out = bytes_of(n, message);
         (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
     };
@@ -248,7 +248,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
             },
         )
     };
-    let n = ExtremeValues::DefaultTranslation;
+    let n = Translation::Default;
     assert_eq!(
         bytes_of(n, pc(5, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 5]]
@@ -269,7 +269,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
 /// stateless messages pass as `midi1()` sends them.
 #[test]
 fn a_quiet_note_on_is_velocity_1() {
-    let n = ExtremeValues::DefaultTranslation;
+    let n = Translation::Default;
     let on = Message::Midi2ChannelVoice(
         A,
         midi2::ChannelVoice::NoteOn {
@@ -303,32 +303,32 @@ fn relative_controllers_have_no_midi_1_form() {
     );
     for message in [registered, assignable] {
         assert!(matches!(
-            message.to_midi1(ExtremeValues::DefaultTranslation),
-            Err(NoMidi1FormError::Relative)
+            message.to_midi1(Translation::Default),
+            Err(Untranslatable::Relative)
         ));
         assert!(matches!(
-            message.to_midi1(ExtremeValues::AvoidExtremes),
-            Err(NoMidi1FormError::Relative)
+            message.to_midi1(Translation::SpecialConsiderations),
+            Err(Untranslatable::Relative)
         ));
     }
 }
 
 /// **The absolute controllers are the run of four, never an error**, in either mode
-/// and `NoMidi1FormError` has no variant for them.
+/// and `Untranslatable` has no variant for them.
 /// Spec: m2-104/d.2.3#1
 #[test]
 fn a_controller_is_never_refused() {
     for message in [rpn(A, 0, 0, 0), nrpn(A, 0, 0, 0)] {
         for mode in [
-            ExtremeValues::DefaultTranslation,
-            ExtremeValues::AvoidExtremes,
+            Translation::Default,
+            Translation::SpecialConsiderations,
         ] {
             assert_eq!(bytes_of(mode, message).len(), 4);
         }
     }
 }
 
-/// **tutti_ump::byte_stream::Translator then to_midi1 returns the CC sequence a MIDI 1.0 sender
+/// **tutti_ump::translation::Translator then to_midi1 returns the CC sequence a MIDI 1.0 sender
 /// wrote** (D.3.3 then D.2.3), for the zero-extended RPNs (every 14-bit value
 /// of RPN 0/0, which the rounding must not disturb) and for the scaled ones
 /// (every 14-bit value of an NRPN and of RPN 0/40).
@@ -348,12 +348,12 @@ fn the_round_trip_returns_the_controller_sequence() {
                 cc(ControllerNumber::DATA_ENTRY_MSB, msb),
                 cc(ControllerNumber::DATA_ENTRY_LSB, lsb),
             ];
-            let mut t = byte_stream::Translator::new();
+            let mut t = translation::Translator::new();
             let mut back = Vec::new();
             for ump in sent {
                 if let Some(u) = t.push(ump) {
                     back.extend(bytes_of(
-                        ExtremeValues::DefaultTranslation,
+                        Translation::Default,
                         u.decode().unwrap(),
                     ));
                 }
@@ -412,8 +412,8 @@ fn note(on: bool, velocity: u16) -> Message {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
-    let default = ExtremeValues::DefaultTranslation;
-    let avoided = ExtremeValues::AvoidExtremes;
+    let default = Translation::Default;
+    let avoided = Translation::SpecialConsiderations;
     for (value, scaled, kept) in [
         (0x0000_0000, 0, 0),
         (0x0000_0001, 0, 1),
@@ -443,7 +443,7 @@ fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_cover_velocity_bend_pressure_and_controller_data() {
-    let n = ExtremeValues::AvoidExtremes;
+    let n = Translation::SpecialConsiderations;
     assert_eq!(bytes_of(n, note(false, 0x0001)), [vec![0x80, 60, 1]]);
     assert_eq!(bytes_of(n, note(false, 0x0000)), [vec![0x80, 60, 0]]);
     assert_eq!(bytes_of(n, note(true, 0xFFFE)), [vec![0x90, 60, 126]]);
@@ -485,12 +485,12 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
             vec![0xB0, 38, lsb],
         ];
         assert_eq!(
-            bytes_of(ExtremeValues::AvoidExtremes, rpn(A, 0, 0, value)),
+            bytes_of(Translation::SpecialConsiderations, rpn(A, 0, 0, value)),
             want,
             "{value:#x}"
         );
         assert_eq!(
-            bytes_of(ExtremeValues::DefaultTranslation, rpn(A, 0, 0, value)),
+            bytes_of(Translation::Default, rpn(A, 0, 0, value)),
             want,
             "{value:#x}"
         );
@@ -501,7 +501,7 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
 /// Changes of three bytes, is four messages of twelve bytes in all.
 #[test]
 fn a_controllers_sequence_is_the_longest() {
-    let sent = bytes_of(ExtremeValues::DefaultTranslation, rpn(A, 0, 0, 12 << 25));
+    let sent = bytes_of(Translation::Default, rpn(A, 0, 0, 12 << 25));
     assert_eq!(sent.len(), 4);
     let bytes: usize = sent.iter().map(Vec::len).sum();
     assert_eq!(bytes, 12);
@@ -513,7 +513,7 @@ fn a_controllers_sequence_is_the_longest() {
 #[test]
 fn message_to_midi1_is_the_default_translation() {
     let sent: Vec<Vec<u8>> = rpn(A, 0, 0, 12 << 25)
-        .to_midi1(ExtremeValues::DefaultTranslation)
+        .to_midi1(Translation::Default)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect();

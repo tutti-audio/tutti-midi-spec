@@ -3,14 +3,14 @@
 //! [`sysex8::Assembler`](crate::sysex8::Assembler),
 //! [`TextAssembler`](crate::flex::TextAssembler) and
 //! [`Assembler`](crate::mixed_data_set::Assembler)): [`Step`] is the result of each
-//! `push`, and [`LaneCountError`] is the error from creating one. [`message_len`] and
+//! `push`, and [`CapacityError`] is the error from creating one. [`message_len`] and
 //! [`messages`] cut a batch of packets between messages without assembling them.
 
 mod spans;
 
 pub use spans::{message_len, messages};
 
-use crate::{MidiGroup, Ump};
+use crate::{Group, Ump};
 use tutti_units::Losses;
 
 /// The result of giving one packet to an assembler.
@@ -32,18 +32,18 @@ pub enum Step<T> {
 /// was given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum LaneCountError {
-    /// More simultaneous messages were requested (`lanes`) than the `max` of 16 Groups of
+pub enum CapacityError {
+    /// More simultaneous messages were requested (`simultaneous`) than the `max` of 16 Groups of
     /// a UMP stream allow.
-    #[error("{lanes} lanes asked for, and a stream has at most {max}")]
+    #[error("{simultaneous} simultaneous asked for, and a stream has at most {max}")]
     TooMany {
         /// The lane count asked for.
-        lanes: usize,
+        simultaneous: usize,
         /// The most lanes an assembler has.
         max: usize,
     },
     /// The buffer is shorter than the lanes need.
-    #[error("the buffer holds {have} bytes and the lanes need {need}")]
+    #[error("the buffer holds {have} bytes and the simultaneous need {need}")]
     TooLittleRoom {
         /// The buffer's length.
         have: usize,
@@ -84,7 +84,7 @@ const MAX_LANES: usize = 16;
 /// stream.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Entry<K, Q> {
-    pub(crate) group: MidiGroup,
+    pub(crate) group: Group,
     pub(crate) key: K,
     pub(crate) run: Q,
 }
@@ -101,7 +101,7 @@ impl<K: Copy, A, D> Entry<K, Slot<A, D>> {
     }
 }
 
-/// A caller's buffer cut into `lanes` slots of `lane_len` bytes at its end,
+/// A caller's buffer cut into `simultaneous` slots of `lane_len` bytes at its end,
 /// sixteen run slots, and the count of messages dropped whole.
 ///
 /// A slot is a lane's entry for an assembler keyed by stream (the slot index
@@ -112,7 +112,7 @@ pub(crate) struct LanePool<B, R> {
     buf: B,
     base: usize,
     lane_len: usize,
-    lanes: usize,
+    simultaneous: usize,
     slots: [Option<R>; MAX_LANES],
     /// A run once its message is lost, if it was collecting one: a run
     /// skipping a message already counted has none.
@@ -121,35 +121,35 @@ pub(crate) struct LanePool<B, R> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
-    /// A pool over `buf` of `lanes` lanes (at most sixteen) of `lane_len` bytes,
+    /// A pool over `buf` of `simultaneous` lanes (at most sixteen) of `lane_len` bytes,
     /// at the end of `buf`.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError`] when `lanes` is past sixteen or `buf` is shorter than
-    /// `lanes * lane_len`: a pool never lends fewer lanes than it was asked for.
+    /// [`CapacityError`] when `simultaneous` is past sixteen or `buf` is shorter than
+    /// `simultaneous * lane_len`: a pool never lends fewer lanes than it was asked for.
     pub(crate) fn new(
         buf: B,
         lane_len: usize,
-        lanes: usize,
+        simultaneous: usize,
         lost: fn(&R) -> Option<R>,
-    ) -> Result<Self, LaneCountError> {
-        if lanes > MAX_LANES {
-            return Err(LaneCountError::TooMany {
-                lanes,
+    ) -> Result<Self, CapacityError> {
+        if simultaneous > MAX_LANES {
+            return Err(CapacityError::TooMany {
+                simultaneous,
                 max: MAX_LANES,
             });
         }
         let room = buf.as_ref().len();
-        let need = lane_len.saturating_mul(lanes);
+        let need = lane_len.saturating_mul(simultaneous);
         if room < need {
-            return Err(LaneCountError::TooLittleRoom { have: room, need });
+            return Err(CapacityError::TooLittleRoom { have: room, need });
         }
         Ok(Self {
             buf,
             base: room - need,
             lane_len,
-            lanes,
+            simultaneous,
             slots: [None; MAX_LANES],
             lost,
             dropped: Losses::ZERO,
@@ -193,8 +193,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     }
 
     /// How many lanes the pool has.
-    pub(crate) const fn lanes(&self) -> usize {
-        self.lanes
+    pub(crate) const fn simultaneous(&self) -> usize {
+        self.simultaneous
     }
 
     /// The whole buffer.
@@ -225,7 +225,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
 
     /// The first slot below the lane count that holds a run `matches` accepts.
     pub(crate) fn find(&self, matches: impl Fn(&R) -> bool) -> Option<usize> {
-        (0..self.lanes).find(|&i| self.slots[i].as_ref().is_some_and(&matches))
+        (0..self.simultaneous).find(|&i| self.slots[i].as_ref().is_some_and(&matches))
     }
 
     /// The first slot below the lane count that is empty, else the first one
@@ -233,7 +233,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     /// the memory of a lost one does.
     pub(crate) fn reclaimable(&self) -> Option<usize> {
         self.free().or_else(|| {
-            (0..self.lanes).find(|&i| {
+            (0..self.simultaneous).find(|&i| {
                 self.slots[i]
                     .as_ref()
                     .is_some_and(|r| (self.lost)(r).is_none())
@@ -243,13 +243,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
 
     /// The first slot below the lane count that is empty.
     pub(crate) fn free(&self) -> Option<usize> {
-        (0..self.lanes).find(|&i| self.slots[i].is_none())
+        (0..self.simultaneous).find(|&i| self.slots[i].is_none())
     }
 
     /// The first lane no run holds, `held` naming the lane a run holds if it
     /// holds one.
     pub(crate) fn free_lane(&self, held: impl Fn(&R) -> Option<usize>) -> Option<usize> {
-        (0..self.lanes).find(|&lane| {
+        (0..self.simultaneous).find(|&lane| {
             !self
                 .slots
                 .iter()
@@ -313,7 +313,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, A: Copy, D: Copy>
 {
     /// The message of the stream `key` of `group` in slot `i` is dropped whole:
     /// counted, and the rest of it skipped (`rest` says how to find its end).
-    pub(crate) fn drop_whole_key(&mut self, i: usize, group: MidiGroup, key: K, rest: D) {
+    pub(crate) fn drop_whole_key(&mut self, i: usize, group: Group, key: K, rest: D) {
         self.set_key(i, group, key, Slot::Discarding(rest));
         self.count_drop();
     }
@@ -321,12 +321,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, A: Copy, D: Copy>
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, Q: Copy> LanePool<B, Entry<K, Q>> {
     /// The lane of the stream `key` of `group`.
-    pub(crate) fn find_key(&self, group: MidiGroup, key: K) -> Option<usize> {
+    pub(crate) fn find_key(&self, group: Group, key: K) -> Option<usize> {
         self.find(|e| e.group == group && e.key == key)
     }
 
     /// Lane `i` holds `run` of the stream `key` of `group`.
-    pub(crate) fn set_key(&mut self, i: usize, group: MidiGroup, key: K, run: Q) {
+    pub(crate) fn set_key(&mut self, i: usize, group: Group, key: K, run: Q) {
         self.slots[i] = Some(Entry { group, key, run });
     }
 }

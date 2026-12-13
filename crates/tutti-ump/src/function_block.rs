@@ -4,13 +4,13 @@
 pub(crate) mod ci_version;
 mod types;
 
-pub use ci_version::CiVersion;
-pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
+pub use ci_version::MidiCiVersion;
+pub use types::{Count, Direction, GroupsSpanned, Number, Midi1Bandwidth, UserInterfaceHint};
 
 use crate::stream::FunctionBlockName;
 use crate::sysex8;
 
-use crate::MidiGroup;
+use crate::Group;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 
@@ -25,22 +25,22 @@ pub struct Info {
     /// Whether the block is active.
     pub active: bool,
     /// Which block.
-    pub id: MaybeReserved<Id>,
+    pub number: MaybeReserved<Number>,
     /// Its direction.
     pub direction: MaybeReserved<Direction>,
     /// A hint to a user interface about whether the block mainly sends or receives.
-    pub ui_hint: UiHint,
+    pub user_interface_hint: UserInterfaceHint,
     /// `None` if the block is not a MIDI 1.0 port; otherwise the port's bandwidth limit (`0x03` is
     /// reserved and kept as read).
     pub midi1: Option<MaybeReserved<Midi1Bandwidth>>,
     /// The first Group it spans.
-    pub first_group: MaybeReserved<MidiGroup>,
+    pub first_group: MaybeReserved<Group>,
     /// How many Groups it spans.
-    pub groups_spanned: MaybeReserved<GroupSpan>,
+    pub groups_spanned: MaybeReserved<GroupsSpanned>,
     /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
     /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
     /// back as `None`.
-    pub midi_ci_version: Option<MaybeReserved<CiVersion>>,
+    pub midi_ci_version: Option<MaybeReserved<MidiCiVersion>>,
     /// Simultaneous SysEx 8 streams supported.
     pub max_sysex8_streams: sysex8::MaxStreams,
 }
@@ -52,11 +52,11 @@ pub struct Info {
 /// increase by one, section 6.1.1.)
 ///
 /// ```
-/// use tutti_ump::MidiGroup;
-/// use tutti_ump::function_block::{GroupRange, GroupSpan};
+/// use tutti_ump::Group;
+/// use tutti_ump::function_block::{GroupRange, GroupsSpanned};
 ///
-/// let group = |n| MidiGroup::new(n).unwrap();
-/// let span = |n| GroupSpan::new(n).unwrap();
+/// let group = |n| Group::new(n).unwrap();
+/// let span = |n| GroupsSpanned::new(n).unwrap();
 /// assert!(GroupRange::new(group(14), span(2)).is_some());
 /// assert!(GroupRange::new(group(15), span(2)).is_none());
 /// ```
@@ -64,14 +64,14 @@ pub struct Info {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "GroupRangeRepr"))]
 pub struct GroupRange {
-    first: MidiGroup,
-    span: GroupSpan,
+    first: Group,
+    span: GroupsSpanned,
 }
 
 impl GroupRange {
     /// The `span` Groups from `first`, or `None` when the last would be past Group 16.
     #[must_use]
-    pub const fn new(first: MidiGroup, span: GroupSpan) -> Option<Self> {
+    pub const fn new(first: Group, span: GroupsSpanned) -> Option<Self> {
         if first.get() as u16 + span.get() as u16 <= 16 {
             Some(Self { first, span })
         } else {
@@ -81,22 +81,22 @@ impl GroupRange {
 
     /// The one Group `group`.
     #[must_use]
-    pub const fn single(group: MidiGroup) -> Self {
+    pub const fn single(group: Group) -> Self {
         Self {
             first: group,
-            span: GroupSpan::MIN,
+            span: GroupsSpanned::MIN,
         }
     }
 
     /// The first Group.
     #[must_use]
-    pub const fn first(self) -> MidiGroup {
+    pub const fn first(self) -> Group {
         self.first
     }
 
     /// How many Groups.
     #[must_use]
-    pub const fn span(self) -> GroupSpan {
+    pub const fn span(self) -> GroupsSpanned {
         self.span
     }
 }
@@ -105,8 +105,8 @@ impl GroupRange {
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]
 struct GroupRangeRepr {
-    first: MidiGroup,
-    span: GroupSpan,
+    first: Group,
+    span: GroupsSpanned,
 }
 
 #[cfg(feature = "serde")]
@@ -114,7 +114,7 @@ impl TryFrom<GroupRangeRepr> for GroupRange {
     type Error = Error;
 
     fn try_from(repr: GroupRangeRepr) -> Result<Self, Error> {
-        Self::new(repr.first, repr.span).ok_or(Error::PastGroup16)
+        Self::new(repr.first, repr.span).ok_or(Error::OutOfRange)
     }
 }
 
@@ -124,11 +124,11 @@ impl TryFrom<GroupRangeRepr> for GroupRange {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 #[error("a {direction:?} Function Block cannot have the User Interface Hint {hint:?}")]
-pub struct UiHintError {
+pub struct UserInterfaceHintError {
     /// The block's direction.
     pub direction: Direction,
     /// The refused hint.
-    pub hint: UiHint,
+    pub hint: UserInterfaceHint,
 }
 
 /// The error returned when an [`Info`] message, or a deserialized block, does not describe a
@@ -138,7 +138,7 @@ pub struct UiHintError {
 pub enum Error {
     /// The Function Block number is reserved (past 31, M2-104 section 7.1.8).
     #[error("the Function Block number is reserved ({0})")]
-    ReservedId(Reserved),
+    ReservedNumber(Reserved),
     /// The Direction is reserved (`0b00`).
     #[error("the Direction is reserved ({0})")]
     ReservedDirection(Reserved),
@@ -156,14 +156,14 @@ pub enum Error {
     ReservedCiVersion(Reserved),
     /// The Groups the block spans run past the last Group (number 15).
     #[error("the Groups the Function Block spans run past Group 16")]
-    PastGroup16,
+    OutOfRange,
     /// A MIDI 1.0 Port spans more than one Group (M2-104 section 7.1.8: "Number of Groups Spanned
     /// shall be 1").
     #[error("a MIDI 1.0 Port spans one Group, not {0}")]
     PortSpansGroups(u8),
     /// The User Interface Hint conflicts with the Direction.
     #[error(transparent)]
-    UiHint(#[from] UiHintError),
+    UserInterfaceHint(#[from] UserInterfaceHintError),
 }
 
 /// One Function Block of an Endpoint (M2-104 section 6.1 and section 7.1.8), without its number: the
@@ -174,13 +174,13 @@ pub enum Error {
 /// Interface Hint that conflicts with the Direction.
 ///
 /// ```
-/// use tutti_ump::MidiGroup;
+/// use tutti_ump::Group;
 /// use tutti_ump::stream::FunctionBlockName;
-/// use tutti_ump::function_block::{GroupRange, GroupSpan};
+/// use tutti_ump::function_block::{GroupRange, GroupsSpanned};
 ///
 /// use tutti_ump::function_block::{Builder, Direction};
 ///
-/// let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
+/// let groups = GroupRange::new(Group::MIN, GroupsSpanned::new(4).unwrap()).unwrap();
 /// let block = Builder::new(Direction::Bidirectional, groups)
 ///     .name(FunctionBlockName::new("Synth").unwrap())
 ///     .build()
@@ -196,8 +196,8 @@ pub struct Block {
     groups: GroupRange,
     midi1: Option<Midi1Bandwidth>,
     active: bool,
-    ui_hint: UiHint,
-    midi_ci: Option<CiVersion>,
+    user_interface_hint: UserInterfaceHint,
+    midi_ci: Option<MidiCiVersion>,
     max_sysex8_streams: sysex8::MaxStreams,
     name: FunctionBlockName,
 }
@@ -208,19 +208,19 @@ pub struct Block {
 /// the builder you give it when the Endpoint is built.
 ///
 /// ```
-/// use tutti_ump::MidiGroup;
-/// use tutti_ump::function_block::UiHint;
+/// use tutti_ump::Group;
+/// use tutti_ump::function_block::UserInterfaceHint;
 ///
 /// use tutti_ump::function_block::{Builder, Direction};
 ///
 /// let output = Builder::midi1_port(
 ///     Direction::Output,
-///     MidiGroup::MIN,
+///     Group::MIN,
 ///     tutti_ump::function_block::Midi1Bandwidth::Restricted,
 /// );
-/// assert!(output.ui_hint(UiHint::Sender).build().is_ok());
-/// let refused = output.ui_hint(UiHint::Receiver).build().unwrap_err();
-/// assert_eq!((refused.direction, refused.hint), (Direction::Output, UiHint::Receiver));
+/// assert!(output.user_interface_hint(UserInterfaceHint::Sender).build().is_ok());
+/// let refused = output.user_interface_hint(UserInterfaceHint::Receiver).build().unwrap_err();
+/// assert_eq!((refused.direction, refused.hint), (Direction::Output, UserInterfaceHint::Receiver));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[must_use = "a Builder does nothing until `build`"]
@@ -237,7 +237,7 @@ impl Builder {
     /// of Groups Spanned shall be 1"), with `bandwidth`. Otherwise as [`new`](Self::new).
     pub const fn midi1_port(
         direction: Direction,
-        group: MidiGroup,
+        group: Group,
         bandwidth: Midi1Bandwidth,
     ) -> Self {
         let mut block = Block::new(direction, GroupRange::single(group));
@@ -253,14 +253,14 @@ impl Builder {
     }
 
     /// The User Interface Hint: checked against the Direction by [`build`](Self::build).
-    pub const fn ui_hint(mut self, hint: UiHint) -> Self {
-        self.0.ui_hint = hint;
+    pub const fn user_interface_hint(mut self, hint: UserInterfaceHint) -> Self {
+        self.0.user_interface_hint = hint;
         self
     }
 
-    /// The MIDI-CI Message Version/Format the block supports (section 7.1.8: a [`CiVersion`] is
+    /// The MIDI-CI Message Version/Format the block supports (section 7.1.8: a [`MidiCiVersion`] is
     /// never `0x00`, which is "none or unknown" and written by a block with none).
-    pub const fn midi_ci(mut self, version: CiVersion) -> Self {
+    pub const fn midi_ci(mut self, version: MidiCiVersion) -> Self {
         self.0.midi_ci = Some(version);
         self
     }
@@ -281,16 +281,16 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// A [`UiHintError`] for a hint that conflicts with the Direction: M2-104 section 7.1.8's
+    /// A [`UserInterfaceHintError`] for a hint that conflicts with the Direction: M2-104 section 7.1.8's
     /// "Output" block "shall not set the User Interface Hint field to declare that
     /// 'Function Block is primarily a Receiver'", and the same for an Input block's
     /// Sender (its "nonsensical settings that conflict with the Direction field").
-    pub const fn build(self) -> Result<Block, UiHintError> {
-        match (self.0.direction, self.0.ui_hint) {
-            (Direction::Output, UiHint::Receiver) | (Direction::Input, UiHint::Sender) => {
-                Err(UiHintError {
+    pub const fn build(self) -> Result<Block, UserInterfaceHintError> {
+        match (self.0.direction, self.0.user_interface_hint) {
+            (Direction::Output, UserInterfaceHint::Receiver) | (Direction::Input, UserInterfaceHint::Sender) => {
+                Err(UserInterfaceHintError {
                     direction: self.0.direction,
-                    hint: self.0.ui_hint,
+                    hint: self.0.user_interface_hint,
                 })
             }
             _ => Ok(self.0),
@@ -315,7 +315,7 @@ impl Block {
             groups,
             midi1: None,
             active: true,
-            ui_hint: UiHint::Unknown,
+            user_interface_hint: UserInterfaceHint::Unknown,
             midi_ci: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
             name: FunctionBlockName::EMPTY,
@@ -354,13 +354,13 @@ impl Block {
 
     /// The User Interface Hint.
     #[must_use]
-    pub const fn ui_hint(&self) -> UiHint {
-        self.ui_hint
+    pub const fn user_interface_hint(&self) -> UserInterfaceHint {
+        self.user_interface_hint
     }
 
     /// The MIDI-CI version, `None` for none or unknown.
     #[must_use]
-    pub const fn midi_ci(&self) -> Option<CiVersion> {
+    pub const fn midi_ci(&self) -> Option<MidiCiVersion> {
         self.midi_ci
     }
 
@@ -383,7 +383,7 @@ impl Block {
             return Err(Error::PortSpansGroups(self.groups.span.get()));
         }
         Builder::new(self.direction, self.groups)
-            .ui_hint(self.ui_hint)
+            .user_interface_hint(self.user_interface_hint)
             .build()?;
         Ok(())
     }
@@ -397,14 +397,14 @@ fn value<T: Copy>(field: MaybeReserved<T>, error: fn(Reserved) -> Error) -> Resu
     }
 }
 
-impl From<(Id, &Block)> for Info {
+impl From<(Number, &Block)> for Info {
     /// The Function Block Info Notification of a block as number `id` (section 7.1.8).
-    fn from((id, block): (Id, &Block)) -> Self {
+    fn from((id, block): (Number, &Block)) -> Self {
         Self {
             active: block.active,
-            id: MaybeReserved::Value(id),
+            number: MaybeReserved::Value(id),
             direction: MaybeReserved::Value(block.direction),
-            ui_hint: block.ui_hint,
+            user_interface_hint: block.user_interface_hint,
             midi1: block.midi1.map(MaybeReserved::Value),
             first_group: MaybeReserved::Value(block.groups.first),
             groups_spanned: MaybeReserved::Value(block.groups.span),
@@ -414,7 +414,7 @@ impl From<(Id, &Block)> for Info {
     }
 }
 
-impl TryFrom<Info> for (Id, Block) {
+impl TryFrom<Info> for (Number, Block) {
     type Error = Error;
 
     /// The block and number a Function Block Info Notification declares, with an empty name
@@ -426,7 +426,7 @@ impl TryFrom<Info> for (Id, Block) {
     /// past Group 16, a MIDI 1.0 Port that spans more than one Group, or a User Interface
     /// Hint that conflicts with the Direction.
     fn try_from(info: Info) -> Result<Self, Error> {
-        let id = value(info.id, Error::ReservedId)?;
+        let id = value(info.number, Error::ReservedNumber)?;
         let direction = value(info.direction, Error::ReservedDirection)?;
         let midi1 = info
             .midi1
@@ -438,13 +438,13 @@ impl TryFrom<Info> for (Id, Block) {
             .midi_ci_version
             .map(|version| value(version, Error::ReservedCiVersion))
             .transpose()?;
-        let groups = GroupRange::new(first, span).ok_or(Error::PastGroup16)?;
+        let groups = GroupRange::new(first, span).ok_or(Error::OutOfRange)?;
         let block = Block {
             direction,
             groups,
             midi1,
             active: info.active,
-            ui_hint: info.ui_hint,
+            user_interface_hint: info.user_interface_hint,
             midi_ci,
             max_sysex8_streams: info.max_sysex8_streams,
             name: FunctionBlockName::EMPTY,
@@ -462,8 +462,8 @@ struct FunctionBlockRepr {
     groups: GroupRange,
     midi1: Option<Midi1Bandwidth>,
     active: bool,
-    ui_hint: UiHint,
-    midi_ci: Option<CiVersion>,
+    user_interface_hint: UserInterfaceHint,
+    midi_ci: Option<MidiCiVersion>,
     max_sysex8_streams: sysex8::MaxStreams,
     name: FunctionBlockName,
 }
@@ -478,7 +478,7 @@ impl TryFrom<FunctionBlockRepr> for Block {
             groups: repr.groups,
             midi1: repr.midi1,
             active: repr.active,
-            ui_hint: repr.ui_hint,
+            user_interface_hint: repr.user_interface_hint,
             midi_ci: repr.midi_ci,
             max_sysex8_streams: repr.max_sysex8_streams,
             name: repr.name,

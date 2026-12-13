@@ -16,7 +16,7 @@ use tutti_ump::flex::{
     KeySharpsFlats,
 };
 use tutti_ump::function_block;
-use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::midi2;
 use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
 use tutti_ump::stream;
@@ -38,16 +38,16 @@ use tutti_midi1::{
 use tutti_ump::Form;
 use tutti_ump::Unknown;
 use tutti_ump::midi2::{BendValue, ControlValue};
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 
-fn g(n: u8) -> MidiGroup {
-    MidiGroup::new(n).unwrap()
+fn g(n: u8) -> Group {
+    Group::new(n).unwrap()
 }
 fn addr(group: u8, channel: u8) -> Address {
     Address {
@@ -1000,7 +1000,7 @@ fn stream_function_blocks() {
     pin(
         [0xF010_0501, 0, 0, 0],
         Message::Stream(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
-            block: BlockSelect::One(function_block::Id::new(5).unwrap()).into(),
+            block: BlockSelect::One(function_block::Number::new(5).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
                 name: false,
@@ -1014,13 +1014,13 @@ fn stream_function_blocks() {
         [0xF011_833B, 0x0402_0110, 0, 0],
         Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: true,
-            id: function_block::Id::new(3).unwrap().into(),
+            number: function_block::Number::new(3).unwrap().into(),
             direction: function_block::Direction::Bidirectional.into(),
-            ui_hint: UiHint::Both,
+            user_interface_hint: UserInterfaceHint::Both,
             midi1: Some(Midi1Bandwidth::Restricted.into()),
-            first_group: MidiGroup::new(4).unwrap().into(),
-            groups_spanned: GroupSpan::new(2).unwrap().into(),
-            midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
+            first_group: Group::new(4).unwrap().into(),
+            groups_spanned: GroupsSpanned::new(2).unwrap().into(),
+            midi_ci_version: Some(MidiCiVersion::new(1).unwrap().into()),
             max_sysex8_streams: sysex8::MaxStreams::new(16),
         })),
     );
@@ -1028,12 +1028,12 @@ fn stream_function_blocks() {
         [0xF011_0105, 0x0F10_0000, 0, 0],
         Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: false,
-            id: function_block::Id::new(1).unwrap().into(),
+            number: function_block::Number::new(1).unwrap().into(),
             direction: function_block::Direction::Input.into(),
-            ui_hint: UiHint::Unknown,
+            user_interface_hint: UserInterfaceHint::Unknown,
             midi1: Some(Midi1Bandwidth::Unrestricted.into()),
-            first_group: MidiGroup::new(15).unwrap().into(),
-            groups_spanned: GroupSpan::new(16).unwrap().into(),
+            first_group: Group::new(15).unwrap().into(),
+            groups_spanned: GroupsSpanned::new(16).unwrap().into(),
             midi_ci_version: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
         })),
@@ -1042,7 +1042,7 @@ fn stream_function_blocks() {
     pin(
         [0xF012_0241, 0x4200_0000, 0, 0],
         Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket {
-            block: function_block::Id::new(2).unwrap().into(),
+            block: function_block::Number::new(2).unwrap().into(),
             form: Form::Complete,
             bytes: *b"AB\0\0\0\0\0\0\0\0\0\0\0",
         })),

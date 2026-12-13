@@ -1,4 +1,4 @@
-//! [`CiVersion`]: the MIDI-CI Message Format Version a message or a Function
+//! [`MidiCiVersion`]: the MIDI-CI Message Format Version a message or a Function
 //! Block declares.
 
 /// The MIDI-CI message format version a Function Block supports, `0x01` to `0x1F` (the
@@ -8,7 +8,7 @@
 /// future major revisions, and a device that sees one set replies with a NAK
 /// (error code 0x02), so a value with one set is not a version a message
 /// carries; Message Format Version 0x00 is deprecated (section 5.4). A Function Block
-/// that declares no MIDI-CI is `None` where a `CiVersion` is optional
+/// that declares no MIDI-CI is `None` where a `MidiCiVersion` is optional
 /// (M2-104 section 7.1.8: `0` is none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -16,18 +16,18 @@
     what = "a MIDI-CI message format version (0x01 to 0x1F)",
     valid = |raw| raw != 0 && raw & 0xE0 == 0
 ))]
-pub struct CiVersion(u8);
+pub struct MidiCiVersion(u8);
 
 use crate::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),
 /// the version when it is one, else the reserved raw as read.
-pub(crate) fn read(raw: u8) -> Option<MaybeReserved<CiVersion>> {
+pub(crate) fn read(raw: u8) -> Option<MaybeReserved<MidiCiVersion>> {
     (raw != 0).then(|| MaybeReserved::from_raw(raw))
 }
 
 /// The Function Block Info byte of `version`.
-pub(crate) fn raw(version: Option<MaybeReserved<CiVersion>>) -> u8 {
-    version.map_or(0, |field| field.raw(CiVersion::get))
+pub(crate) fn raw(version: Option<MaybeReserved<MidiCiVersion>>) -> u8 {
+    version.map_or(0, |field| field.raw(MidiCiVersion::get))
 }

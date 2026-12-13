@@ -1,7 +1,7 @@
 use tutti_midi1::U7;
 use tutti_ump::Form;
 use tutti_ump::sysex7;
-use tutti_ump::{MidiGroup, Ump};
+use tutti_ump::{Group, Ump};
 use tutti_units::Beat;
 
 #[cfg(doc)]
@@ -117,7 +117,7 @@ impl Timeline {
                 i if i == last => Form::End,
                 _ => Form::Continue,
             };
-            for packet in sysex7::Packets::part(MidiGroup::MIN, bytes, part) {
+            for packet in sysex7::Packets::part(Group::MIN, bytes, part) {
                 self.packets.push((*beat, packet));
             }
         }

@@ -1,6 +1,19 @@
-//! The stateless translation between MIDI 1.0 and MIDI 2.0 channel voice
-//! messages (M2-104 Appendix D, M2-115 section 3): `From` and `TryFrom` on the
-//! voice types, and the methods that apply them to a [`Message`] or a packet.
+//! Translation between MIDI 1.0 and MIDI 2.0 messages (M2-104 Appendix D, "Translation: MIDI
+//! 1.0 and MIDI 2.0 Messages"; M2-115 section 3):
+//!
+//! - [`Message::to_midi1`](crate::Message::to_midi1) is D.2, "MIDI 2.0 to MIDI 1.0 Default
+//!   Translation"; [`Message::to_midi2`](crate::Message::to_midi2) and
+//!   `crate::midi2::ChannelVoice::try_from` are D.3, "MIDI 1.0 to MIDI 2.0 Default
+//!   Translation", one message at a time: `From` and `TryFrom` on the voice types, and the
+//!   methods that apply them to a [`Message`] or a packet.
+//! - [`Translator`] is D.3 over a stream of MIDI 1.0 packets, combining Control Change
+//!   sequences such as RPN/NRPN and Bank Select into single messages.
+//! - [`Translation`] is the Translation Mode: the Default Translation Mode or the Special
+//!   Considerations of D.1.5.
+
+mod translator;
+
+pub use translator::Translator;
 
 use crate::midi2;
 use crate::scale;
@@ -21,7 +34,7 @@ const NOTE_ON_ZERO_RELEASE: Velocity = Velocity::new(0x8000);
 /// channel voice messages, then the other message types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum NoMidi1FormError {
+pub enum Untranslatable {
     /// A Registered or Assignable Per-Note Controller, or Per-Note Pitch Bend
     /// (D.2.8): MIDI 1.0 has no per-note expression.
     #[error("a per-note controller or bend has no MIDI 1.0 message")]
@@ -61,7 +74,7 @@ pub enum NoMidi1FormError {
 ///
 /// These only make sense as part of a sequence, such as a Program Change with its bank or
 /// a Registered or Assignable Controller with its value. Use a
-/// [`Translator`](crate::byte_stream::Translator), which watches the sequence. A MIDI 2.0
+/// [`Translator`](crate::translation::Translator), which watches the sequence. A MIDI 2.0
 /// receiver ignores a Control Change with these indexes (M2-104 section 7.4.6; see
 /// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone.
 ///
@@ -120,7 +133,7 @@ impl IgnoredInMidi2Error {
 ///
 /// ```
 /// use tutti_ump::midi1::control_change::ControllerNumber;
-/// use tutti_ump::byte_stream::is_ignored_by_midi2_receivers;
+/// use tutti_ump::translation::is_ignored_by_midi2_receivers;
 ///
 /// assert!(is_ignored_by_midi2_receivers(ControllerNumber::BANK_SELECT));
 /// assert!(is_ignored_by_midi2_receivers(ControllerNumber::RPN_MSB));
@@ -142,13 +155,13 @@ pub const fn is_ignored_by_midi2_receivers(controller: ControllerNumber) -> bool
 /// on an extreme it was not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum ExtremeValues {
+pub enum Translation {
     /// Converts by dropping the low bits (the Default Translation, M2-115 section 3.4).
     /// A value just above the minimum can become 0, and one just below the maximum can
     /// become the maximum. A Note On velocity is the one exception, in every mode: it
     /// never becomes 0 (D.2.1).
     #[default]
-    DefaultTranslation,
+    Default,
     /// Never produces the minimum or maximum unless the MIDI 2.0 value was exactly that: a
     /// value above its minimum becomes at least 1, and one below its maximum becomes at
     /// most the maximum less 1. It covers every value scaled from a minimum through a
@@ -157,19 +170,19 @@ pub enum ExtremeValues {
     ///
     /// It does not apply to the Registered Controllers that M2-115 section 4.1
     /// zero-extends (indices 0 to 31): they are fixed-point numbers or pairs of fields with
-    /// no special extreme, and they convert as in [`DefaultTranslation`](Self::DefaultTranslation). M2-104 D.1.5
+    /// no special extreme, and they convert as in [`Default`](Self::Default). M2-104 D.1.5
     /// says "some properties" and names none.
-    AvoidExtremes,
+    SpecialConsiderations,
 }
 
-impl ExtremeValues {
+impl Translation {
     /// `downscaled`, the 7-bit downscaling of `source` (`source_bits` wide), with
     /// this mode's extremes applied.
     #[must_use]
     fn seven(self, downscaled: U7, source: u32, source_bits: u32) -> U7 {
         match self {
-            Self::DefaultTranslation => downscaled,
-            Self::AvoidExtremes => {
+            Self::Default => downscaled,
+            Self::SpecialConsiderations => {
                 U7::masked(avoid(u32::from(downscaled.get()), source, source_bits, 7) as u8)
             }
         }
@@ -185,12 +198,12 @@ impl ExtremeValues {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::byte_stream::ExtremeValues;
+    /// use tutti_ump::translation::Translation;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::U7;
     ///
     /// // Index 0 (pitch bend sensitivity) is zero-extended: 12 semitones is 12 << 25.
-    /// let data = ExtremeValues::DefaultTranslation.registered(U7::MIN, ControlValue::new(12 << 25));
+    /// let data = Translation::Default.registered(U7::MIN, ControlValue::new(12 << 25));
     /// assert_eq!(data.msb().get(), 12);
     /// assert_eq!(data.lsb().get(), 0);
     /// ```
@@ -214,12 +227,12 @@ impl ExtremeValues {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::byte_stream::ExtremeValues;
+    /// use tutti_ump::translation::Translation;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// // 1 is just above the minimum: it scales to 0, or is kept off 0 when avoiding extremes.
-    /// assert_eq!(ExtremeValues::DefaultTranslation.assignable(ControlValue::new(1)).get(), 0);
-    /// assert_eq!(ExtremeValues::AvoidExtremes.assignable(ControlValue::new(1)).get(), 1);
+    /// assert_eq!(Translation::Default.assignable(ControlValue::new(1)).get(), 0);
+    /// assert_eq!(Translation::SpecialConsiderations.assignable(ControlValue::new(1)).get(), 1);
     /// ```
     #[inline]
     #[must_use]
@@ -232,8 +245,8 @@ impl ExtremeValues {
     #[must_use]
     fn fourteen(self, downscaled: U14, source: u32) -> U14 {
         match self {
-            Self::DefaultTranslation => downscaled,
-            Self::AvoidExtremes => {
+            Self::Default => downscaled,
+            Self::SpecialConsiderations => {
                 U14::masked(avoid(u32::from(downscaled.get()), source, 32, 14) as u16)
             }
         }
@@ -246,7 +259,7 @@ impl ExtremeValues {
         self,
         address: Address,
         voice: midi2::ChannelVoice,
-    ) -> Result<[Option<tutti_midi1::data_format::Bytes>; 4], NoMidi1FormError> {
+    ) -> Result<[Option<tutti_midi1::data_format::Bytes>; 4], Untranslatable> {
         let channel = address.channel;
         let none = None;
         let one = |voice: tutti_midi1::channel_voice::Message| {
@@ -321,14 +334,14 @@ impl ExtremeValues {
             midi2::ChannelVoice::RegisteredPerNoteController { .. }
             | midi2::ChannelVoice::AssignablePerNoteController { .. }
             | midi2::ChannelVoice::PerNotePitchBend { .. } => {
-                return Err(NoMidi1FormError::PerNote);
+                return Err(Untranslatable::PerNote);
             }
             midi2::ChannelVoice::RelativeRegisteredController { .. }
             | midi2::ChannelVoice::RelativeAssignableController { .. } => {
-                return Err(NoMidi1FormError::Relative);
+                return Err(Untranslatable::Relative);
             }
             midi2::ChannelVoice::PerNoteManagement { .. } => {
-                return Err(NoMidi1FormError::PerNoteManagement);
+                return Err(Untranslatable::PerNoteManagement);
             }
         })
     }
@@ -361,7 +374,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// Returns [`IgnoredInMidi2Error`] for a Control Change that a MIDI 2.0 receiver ignores
 /// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A run of them
 /// is a Program Change bank or a Registered or Assignable Controller, which only a
-/// [`Translator`](crate::byte_stream::Translator) builds (M2-104 D.3.3).
+/// [`Translator`](crate::translation::Translator) builds (M2-104 D.3.3).
 ///
 /// # Examples
 ///
@@ -445,7 +458,7 @@ impl Message {
     /// `crate::midi2::ChannelVoice::try_from`: a MIDI 1.0 Note On with velocity 0 becomes a
     /// Note Off. It looks at one message only, so a Control Change that is part of a Bank
     /// Select, Data Entry or RPN/NRPN sequence is refused; a
-    /// [`Translator`](crate::byte_stream::Translator) can convert those.
+    /// [`Translator`](crate::translation::Translator) can convert those.
     ///
     /// # Errors
     ///
@@ -487,7 +500,7 @@ impl Message {
     /// Returns `None` for every other message, and for a MIDI 1.0 Control Change that a
     /// MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects; the
     /// refusal of [`to_midi2`](Self::to_midi2)): a
-    /// [`Translator`](crate::byte_stream::Translator) assembles those into the messages
+    /// [`Translator`](crate::translation::Translator) assembles those into the messages
     /// they stand for.
     ///
     /// # Examples
@@ -515,7 +528,7 @@ impl Message {
     ///
     /// It keeps no state, so it fits an output that speaks MIDI 1.0 and nothing else.
     /// `extremes` is how a value that converts to the smallest or largest MIDI 1.0 value is
-    /// written (D.1.5); [`ExtremeValues::DefaultTranslation`] is the Default Translation (M2-115
+    /// written (D.1.5); [`Translation::Default`] is the Default Translation (M2-115
     /// section 3.4).
     ///
     /// - A MIDI 1.0 channel voice or System message is its own bytes.
@@ -543,21 +556,21 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// Returns [`NoMidi1FormError`], naming the kind of message that has no MIDI 1.0 form.
+    /// Returns [`Untranslatable`], naming the kind of message that has no MIDI 1.0 form.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::{Address, Message, MidiGroup};
+    /// use tutti_ump::translation::Translation;
+    /// use tutti_ump::{Address, Message, Group};
     /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::midi2::Bank;
     ///
-    /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
+    /// let to = Address { group: Group::MIN, channel: MidiChannel::new(5).unwrap() };
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
     /// let program = tutti_ump::midi2::ChannelVoice::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, program)
-    ///     .to_midi1(ExtremeValues::DefaultTranslation)
+    ///     .to_midi1(Translation::Default)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -568,19 +581,19 @@ impl Message {
     /// zero-extended):
     ///
     /// ```
-    /// use tutti_ump::byte_stream::ExtremeValues;
-    /// use tutti_ump::{Address, Message, MidiGroup};
+    /// use tutti_ump::translation::Translation;
+    /// use tutti_ump::{Address, Message, Group};
     /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::midi2::ControlValue;
     /// use tutti_ump::midi1::parameter_number::Rpn;
     ///
-    /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
+    /// let to = Address { group: Group::MIN, channel: MidiChannel::MIN };
     /// let bend_range = tutti_ump::midi2::ChannelVoice::RegisteredController {
     ///     controller: Rpn::PITCH_BEND_SENSITIVITY,
     ///     value: ControlValue::new(12 << 25),
     /// };
     /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, bend_range)
-    ///     .to_midi1(ExtremeValues::DefaultTranslation)
+    ///     .to_midi1(Translation::Default)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -590,8 +603,8 @@ impl Message {
     #[must_use = "the translation is the returned messages"]
     pub fn to_midi1(
         self,
-        extremes: ExtremeValues,
-    ) -> Result<impl Iterator<Item = tutti_midi1::data_format::Bytes>, NoMidi1FormError> {
+        extremes: Translation,
+    ) -> Result<impl Iterator<Item = tutti_midi1::data_format::Bytes>, Untranslatable> {
         let none = None;
         let slots = match self {
             Self::Midi1ChannelVoice(address, voice) => {
@@ -599,12 +612,12 @@ impl Message {
             }
             Self::System(_, system) => [Some(system.to_bytes()), none, none, none],
             Self::Midi2ChannelVoice(address, voice) => extremes.voice(address, voice)?,
-            Self::Utility(_) => return Err(NoMidi1FormError::Utility),
-            Self::SysEx7(..) => return Err(NoMidi1FormError::SysEx7),
-            Self::SysEx8(..) => return Err(NoMidi1FormError::SysEx8),
-            Self::MixedDataSet(..) => return Err(NoMidi1FormError::MixedDataSet),
-            Self::FlexData(..) => return Err(NoMidi1FormError::FlexData),
-            Self::Stream(_) => return Err(NoMidi1FormError::Stream),
+            Self::Utility(_) => return Err(Untranslatable::Utility),
+            Self::SysEx7(..) => return Err(Untranslatable::SysEx7),
+            Self::SysEx8(..) => return Err(Untranslatable::SysEx8),
+            Self::MixedDataSet(..) => return Err(Untranslatable::MixedDataSet),
+            Self::FlexData(..) => return Err(Untranslatable::FlexData),
+            Self::Stream(_) => return Err(Untranslatable::Stream),
         };
         Ok(slots.into_iter().flatten())
     }

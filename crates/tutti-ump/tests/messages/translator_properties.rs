@@ -1,12 +1,12 @@
 //! Properties of the two translations over arbitrary packets, with a fixed seed.
 
 use crate::common;
-use tutti_ump::byte_stream;
+use tutti_ump::translation;
 
 use crate::common::parse_exact;
 use proptest::prelude::*;
-use tutti_ump::byte_stream::ExtremeValues;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::translation::Translation;
+use tutti_ump::{Message, Group, Ump};
 
 /// A packet of any bits, or a channel voice packet of either protocol with the status, the
 /// controller and the data the translations treat specially.
@@ -47,7 +47,7 @@ proptest! {
     fn the_midi_2_translator_sends_one_decodable_packet_at_most(
         input in prop::collection::vec(packet(), 0..64),
     ) {
-        let mut translator = byte_stream::Translator::new();
+        let mut translator = translation::Translator::new();
         for ump in input {
             let sent = translator.push(ump);
             if let Some(out) = sent {
@@ -84,13 +84,13 @@ proptest! {
     #[test]
     fn to_midi1_sends_at_most_four_messages_of_twelve_bytes(ump in packet()) {
         let Ok(message) = ump.decode() else { return Ok(()); };
-        let Ok(sent) = message.to_midi1(ExtremeValues::DefaultTranslation) else { return Ok(()); };
+        let Ok(sent) = message.to_midi1(Translation::Default) else { return Ok(()); };
         let (mut messages, mut bytes) = (0, 0);
         for sent in sent {
             messages += 1;
             bytes += sent.as_slice().len();
             prop_assert!(
-                parse_exact(MidiGroup::MIN, sent.as_slice()).is_some(),
+                parse_exact(Group::MIN, sent.as_slice()).is_some(),
                 "{:02x?}", sent.as_slice()
             );
         }

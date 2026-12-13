@@ -7,11 +7,11 @@
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 
 /// Group 0, channel 0.
 pub(crate) const A: Address = Address {
-    group: MidiGroup::MIN,
+    group: Group::MIN,
     channel: MidiChannel::MIN,
 };
 
@@ -169,6 +169,6 @@ pub(crate) fn cases(default: u32) -> u32 {
 }
 
 /// The one MIDI 1.0 message at the start of `bytes`, on `group`.
-pub(crate) fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
+pub(crate) fn parse_exact(group: Group, bytes: &[u8]) -> Option<Message> {
     tutti_ump::byte_stream::parse_exact(group, bytes)
 }

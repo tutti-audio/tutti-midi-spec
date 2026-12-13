@@ -3,7 +3,8 @@
 //! The packets are written as words, from the table, not built through
 //! `Message`: the walker must not depend on the encoder it is read back with.
 
-use tutti_ump::{Ump, WordsError, packets};
+use tutti_ump::ump::WordsError;
+use tutti_ump::{Ump, packets};
 
 /// A JR Timestamp (type 0, 1 word, Table 4).
 const JR: u32 = 0x0020_1234;

@@ -1,15 +1,15 @@
 //! What an Endpoint builder offers that cannot refuse: blocks declared by count, the
 //! widened build, and the Protocol an Endpoint is in (M2-104 section 7.1.2).
 
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
-use tutti_ump::function_block::{GroupRange, GroupSpan};
+use tutti_ump::function_block::{GroupRange, GroupsSpanned};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 
 fn block(direction: function_block::Direction) -> function_block::Block {
-    function_block::Block::new(direction, GroupRange::single(MidiGroup::MIN))
+    function_block::Block::new(direction, GroupRange::single(Group::MIN))
 }
 
 /// An Endpoint is in one Protocol, M1 or M2 (§7.1.6.2), and reports it as the Notification.
@@ -34,15 +34,15 @@ fn an_endpoint_reports_the_protocol_it_started_in() {
 fn blocks_by_count_number_each_block_by_position_up_to_the_most() {
     let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
         .blocks(function_block::Count::MAX, |id| {
-            let group = MidiGroup::new(id.get() % 16).unwrap();
+            let group = Group::new(id.get() % 16).unwrap();
             function_block::Block::new(function_block::Direction::Input, GroupRange::single(group))
         })
         .build()
         .unwrap();
-    assert_eq!(endpoint.block_count(), function_block::Count::MAX);
+    assert_eq!(endpoint.number_of_function_blocks(), function_block::Count::MAX);
     assert_eq!(endpoint.blocks().len(), 32);
     for index in 0..32 {
-        let id = function_block::Id::new(index).unwrap();
+        let id = function_block::Number::new(index).unwrap();
         let group = endpoint.block(id).unwrap().groups().first();
         assert_eq!(group.get(), index % 16, "block {index}");
     }
@@ -60,7 +60,7 @@ fn blocks_by_count_replace_the_appended_ones() {
         })
         .build()
         .unwrap();
-    assert_eq!(endpoint.block_count().get(), 1);
+    assert_eq!(endpoint.number_of_function_blocks().get(), 1);
     assert_eq!(
         endpoint.blocks(),
         [block(function_block::Direction::Output)]
@@ -73,7 +73,7 @@ fn blocks_by_count_replace_the_appended_ones() {
         })
         .build()
         .unwrap();
-    assert_eq!(none.block_count().get(), 0);
+    assert_eq!(none.number_of_function_blocks().get(), 0);
 }
 
 /// A Group span is 1 to 16 Groups, and from Group 1 it never passes Group 16.
@@ -81,9 +81,9 @@ fn blocks_by_count_replace_the_appended_ones() {
 #[test]
 fn a_range_from_the_first_group_covers_the_span_up_to_group_16() {
     for n in 1..=16 {
-        let span = GroupSpan::new(n).unwrap();
-        let range = GroupRange::new(MidiGroup::MIN, span).unwrap();
-        assert_eq!(range.first(), MidiGroup::MIN);
+        let span = GroupsSpanned::new(n).unwrap();
+        let range = GroupRange::new(Group::MIN, span).unwrap();
+        assert_eq!(range.first(), Group::MIN);
         assert_eq!(range.span(), span);
     }
 }

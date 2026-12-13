@@ -11,16 +11,16 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     assert_eq!(c.elapsed(at(t0, 999)), None);
-    assert_eq!(c.elapsed(at(t0, 1000)), Some(Action::Send(first)));
+    assert_eq!(c.elapsed(at(t0, 1000)), Some(Event::Send(first)));
     assert_eq!(c.deadline(), Some(at(t0, 2000)));
     assert_eq!(c.elapsed(at(t0, 1500)), None);
-    assert_eq!(c.elapsed(at(t0, 2000)), Some(Action::Send(first)));
+    assert_eq!(c.elapsed(at(t0, 2000)), Some(Event::Send(first)));
     assert_eq!(c.elapsed(at(t0, 2999)), None);
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Unanswered))
+        Some(Event::Ended(ExitStatus::Unanswered))
     );
-    assert_eq!(c.ending(), Some(Ending::Unanswered));
+    assert_eq!(c.ending(), Some(ExitStatus::Unanswered));
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
     assert_eq!(c.elapsed(at(t0, 9000)), None);
@@ -32,13 +32,13 @@ fn a_retry_that_is_answered_goes_on() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
-    let Some(Action::Send(again)) = c.elapsed(at(t0, 1000)) else {
+    let Some(Event::Send(again)) = c.elapsed(at(t0, 1000)) else {
         panic!()
     };
     assert_eq!(again, first);
     let mut peer = device();
     let (end, _) = run(&mut c, &mut peer, again, at(t0, 1100));
-    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
+    assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
 }
 
 // A peer that told us something but never its Stream Configuration has not answered the
@@ -57,7 +57,7 @@ fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Unanswered))
+        Some(Event::Ended(ExitStatus::Unanswered))
     );
     assert_eq!(c.reader().configuration(), None);
     assert_eq!(
@@ -74,12 +74,12 @@ fn an_unanswered_request_ends_unanswered() {
     let mut c = requested(t0);
     assert_eq!(
         c.elapsed(at(t0, 1000)),
-        Some(Action::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
+        Some(Event::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
     );
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Unanswered))
+        Some(Event::Ended(ExitStatus::Unanswered))
     );
     let info = c.reader().info().unwrap();
     assert_eq!(info.protocols, Some(discovery::Protocols::Both));
@@ -106,7 +106,7 @@ fn an_endpoint_info_with_no_protocol_ends_with_no_protocol() {
     assert_eq!(c.receives(info, t0), None);
     assert_eq!(
         c.receives(notification(Protocol::Midi1, false, false), t0),
-        Some(Action::Ended(Ending::NoProtocol))
+        Some(Event::Ended(ExitStatus::NoProtocol))
     );
     assert_eq!(c.reader().info().unwrap().protocols, None);
     assert_eq!(c.deadline(), None);
@@ -127,10 +127,10 @@ fn the_waits_are_the_callers_figures() {
     assert_eq!(c.elapsed(Instant::from_micros(1_999_000)), None);
     assert!(matches!(
         c.elapsed(Instant::from_micros(2_000_000)),
-        Some(Action::Send(_))
+        Some(Event::Send(_))
     ));
     assert_eq!(
         c.elapsed(Instant::from_micros(4_000_000)),
-        Some(Action::Ended(Ending::Unanswered))
+        Some(Event::Ended(ExitStatus::Unanswered))
     );
 }

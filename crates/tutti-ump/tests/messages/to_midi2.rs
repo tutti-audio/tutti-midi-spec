@@ -7,10 +7,10 @@ use crate::common::parse_exact;
 use tutti_midi1::system;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
-use tutti_ump::byte_stream::IgnoredInMidi2Error;
+use tutti_ump::translation::IgnoredInMidi2Error;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, MessageType, MidiGroup, Ump};
+use tutti_ump::{Address, Message, MessageType, Group, Ump};
 use tutti_ump::{
     midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
@@ -314,7 +314,7 @@ fn every_variant_translates_and_keeps_its_fields() {
 #[test]
 fn the_translated_message_is_a_message() {
     let address = Address {
-        group: tutti_ump::MidiGroup::new(5).unwrap(),
+        group: tutti_ump::Group::new(5).unwrap(),
         channel: tutti_midi1::MidiChannel::new(9).unwrap(),
     };
     let voice = midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::NoteOn {
@@ -356,7 +356,7 @@ fn from_u7_and_u14_land_on_the_32_bit_corners() {
 }
 
 /// The MIDI 2.0 packet of the one MIDI 1.0 message at the start of `bytes`.
-fn packet_of(group: MidiGroup, bytes: &[u8]) -> Option<Ump> {
+fn packet_of(group: Group, bytes: &[u8]) -> Option<Ump> {
     parse_exact(group, bytes)
         .and_then(|message| message.to_midi2().ok())
         .map(Ump::from)
@@ -369,7 +369,7 @@ fn packet_of(group: MidiGroup, bytes: &[u8]) -> Option<Ump> {
 /// Spec: m2-104/d.3.1#1, m2-104/d.3.1#2
 #[test]
 fn bytes_become_a_midi_2_packet() {
-    let group = MidiGroup::new(5).unwrap();
+    let group = Group::new(5).unwrap();
     let address = Address {
         group,
         channel: tutti_midi1::MidiChannel::new(9).unwrap(),
@@ -398,7 +398,7 @@ fn bytes_become_a_midi_2_packet() {
 /// top bit set are not one message.
 #[test]
 fn bytes_that_are_not_one_message_are_none() {
-    let group = MidiGroup::new(0).unwrap();
+    let group = Group::new(0).unwrap();
     for bytes in [
         &[0xF0u8, 1, 2, 0xF7][..],
         &[0xF4, 0, 0],
@@ -418,7 +418,7 @@ fn bytes_that_are_not_one_message_are_none() {
 fn channel_voice_is_one_enum_for_both_protocols() {
     let note = NoteNumber::new(60).unwrap();
     let at = Address {
-        group: MidiGroup::new(2).unwrap(),
+        group: Group::new(2).unwrap(),
         channel: MidiChannel::new(5).unwrap(),
     };
     assert_eq!(
@@ -449,7 +449,7 @@ fn channel_voice_is_one_enum_for_both_protocols() {
 #[test]
 fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
     let at = Address {
-        group: MidiGroup::MIN,
+        group: Group::MIN,
         channel: MidiChannel::MIN,
     };
     let bank = tutti_midi1::channel_voice::Message::control_change(
@@ -459,7 +459,7 @@ fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
     assert_eq!(Message::midi1(at, bank).channel_voice(), None);
     assert_eq!(
         Message::System(
-            MidiGroup::MIN,
+            Group::MIN,
             system::Message::RealTime(system::RealTime::Start)
         )
         .channel_voice(),

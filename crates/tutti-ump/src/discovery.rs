@@ -27,13 +27,13 @@ mod respond;
 
 pub use capabilities::{Capabilities, Protocols};
 pub use change::{Change, ChangeError};
-pub use initiator::{Action, Ending, Initiator, Timing};
+pub use initiator::{Event, ExitStatus, Initiator, Timing};
 pub use reader::{NotComplete, Reader};
 pub use replies::Replies;
 pub use respond::{Notification, Response};
 
-use crate::MidiGroup;
-use crate::function_block::{self, GroupRange, UiHintError};
+use crate::Group;
+use crate::function_block::{self, GroupRange, UserInterfaceHintError};
 use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::Protocol;
@@ -48,13 +48,13 @@ const MAX_BLOCKS: usize = 32;
 /// Endpoint's count bounds every access.
 const VACANT: function_block::Block = function_block::Block::new(
     function_block::Direction::Input,
-    GroupRange::single(MidiGroup::MIN),
+    GroupRange::single(Group::MIN),
 );
 
 /// What fills an unused slot of a [`Builder`]'s table.
 const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
     function_block::Direction::Input,
-    GroupRange::single(MidiGroup::MIN),
+    GroupRange::single(Group::MIN),
 );
 
 /// A UMP Endpoint as it declares itself (M2-104 section 7.1): Capabilities, the configuration it
@@ -79,7 +79,7 @@ const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
 /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi1)
 ///     .build()
 ///     .unwrap();
-/// assert_eq!(endpoint.block_count().get(), 0);
+/// assert_eq!(endpoint.number_of_function_blocks().get(), 0);
 /// ```
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -94,8 +94,8 @@ pub struct Endpoint {
     tx_jr: bool,
     identity: Option<IdentityReply>,
     name: Option<EndpointName>,
-    instance_id: Option<ProductInstanceId>,
-    static_blocks: bool,
+    product_instance_id: Option<ProductInstanceId>,
+    static_function_blocks: bool,
     /// The blocks by number; those from `count` on are `VACANT`.
     blocks: [function_block::Block; MAX_BLOCKS],
     count: function_block::Count,
@@ -108,8 +108,8 @@ impl fmt::Debug for Endpoint {
             .field("configuration", &self.configuration())
             .field("identity", &self.identity)
             .field("name", &self.name)
-            .field("instance_id", &self.instance_id)
-            .field("static_blocks", &self.static_blocks)
+            .field("product_instance_id", &self.product_instance_id)
+            .field("static_function_blocks", &self.static_function_blocks)
             .field("blocks", &self.blocks())
             .finish()
     }
@@ -130,8 +130,8 @@ impl Endpoint {
             tx_jr: false,
             identity: None,
             name: None,
-            instance_id: None,
-            static_blocks: false,
+            product_instance_id: None,
+            static_function_blocks: false,
             blocks: [VACANT_BUILDER; MAX_BLOCKS],
             count: 0,
             too_many: false,
@@ -170,20 +170,20 @@ impl Endpoint {
 
     /// Returns this Endpoint's Product Instance Id, if it declares one (section 7.1.5).
     #[must_use]
-    pub const fn instance_id(&self) -> Option<&ProductInstanceId> {
-        self.instance_id.as_ref()
+    pub const fn product_instance_id(&self) -> Option<&ProductInstanceId> {
+        self.product_instance_id.as_ref()
     }
 
     /// Returns `true` if this Endpoint's Function Blocks are static (the `S` bit of
     /// section 7.1.2).
     #[must_use]
-    pub const fn static_blocks(&self) -> bool {
-        self.static_blocks
+    pub const fn static_function_blocks(&self) -> bool {
+        self.static_function_blocks
     }
 
     /// Returns how many Function Blocks this Endpoint has. The number is fixed for its life.
     #[must_use]
-    pub const fn block_count(&self) -> function_block::Count {
+    pub const fn number_of_function_blocks(&self) -> function_block::Count {
         self.count
     }
 
@@ -195,7 +195,7 @@ impl Endpoint {
 
     /// Returns the Function Block numbered `id`, if this Endpoint has one.
     #[must_use]
-    pub fn block(&self, id: function_block::Id) -> Option<&function_block::Block> {
+    pub fn block(&self, id: function_block::Number) -> Option<&function_block::Block> {
         self.blocks().get(usize::from(id.get()))
     }
 }
@@ -203,7 +203,7 @@ impl Endpoint {
 /// An [`Endpoint`] under construction: see [`Endpoint::builder`].
 ///
 /// ```
-/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::{Group};
 /// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 /// use tutti_ump::stream::EndpointName;
@@ -211,7 +211,7 @@ impl Endpoint {
 ///
 /// let block = tutti_ump::function_block::Block::new(
 ///     tutti_ump::function_block::Direction::Bidirectional,
-///     GroupRange::single(MidiGroup::MIN),
+///     GroupRange::single(Group::MIN),
 /// );
 /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
 ///     .name(EndpointName::new("Piano").unwrap())
@@ -229,8 +229,8 @@ pub struct Builder {
     tx_jr: bool,
     identity: Option<IdentityReply>,
     name: Option<EndpointName>,
-    instance_id: Option<ProductInstanceId>,
-    static_blocks: bool,
+    product_instance_id: Option<ProductInstanceId>,
+    static_function_blocks: bool,
     blocks: [function_block::Builder; MAX_BLOCKS],
     count: u8,
     /// A block was added past the 32nd: [`build`](Self::build) refuses it.
@@ -269,15 +269,15 @@ impl Builder {
 
     /// Sets the Product Instance Id (section 7.1.5: "Devices should declare a Product
     /// Instance Id"). There is no default: only you can supply a unique id.
-    pub const fn instance_id(mut self, id: ProductInstanceId) -> Self {
-        self.instance_id = Some(id);
+    pub const fn product_instance_id(mut self, id: ProductInstanceId) -> Self {
+        self.product_instance_id = Some(id);
         self
     }
 
     /// Declares that the Function Blocks never change after discovery (the `S` bit of
     /// section 7.1.2). A static Endpoint cannot have an inactive block.
-    pub const fn static_blocks(mut self) -> Self {
-        self.static_blocks = true;
+    pub const fn static_function_blocks(mut self) -> Self {
+        self.static_function_blocks = true;
         self
     }
 
@@ -285,7 +285,7 @@ impl Builder {
     /// (M2-104 section 6.1.1: "up to 32") is refused by [`build`](Self::build), and so is a block
     /// whose User Interface Hint conflicts with its Direction.
     pub fn block(mut self, block: impl Into<function_block::Builder>) -> Self {
-        match function_block::Id::new(self.count) {
+        match function_block::Number::new(self.count) {
             Some(id) => self = self.block_at(id, block.into()),
             None => self.too_many = true,
         }
@@ -297,19 +297,19 @@ impl Builder {
     pub fn blocks<B: Into<function_block::Builder>>(
         mut self,
         count: function_block::Count,
-        mut block: impl FnMut(function_block::Id) -> B,
+        mut block: impl FnMut(function_block::Number) -> B,
     ) -> Self {
         self.blocks = [VACANT_BUILDER; MAX_BLOCKS];
         self.count = 0;
         self.too_many = false;
-        for id in (0..count.get()).filter_map(function_block::Id::new) {
+        for id in (0..count.get()).filter_map(function_block::Number::new) {
             self = self.block_at(id, block(id).into());
         }
         self
     }
 
     /// Sets block `id`, which is the next one: the blocks before it are held.
-    fn block_at(mut self, id: function_block::Id, block: function_block::Builder) -> Self {
+    fn block_at(mut self, id: function_block::Number, block: function_block::Builder) -> Self {
         self.blocks[usize::from(id.get())] = block;
         self.count = id.get() + 1;
         self
@@ -337,13 +337,13 @@ impl Builder {
         let count = function_block::Count::new(self.count).unwrap_or(function_block::Count::MAX);
         let mut blocks = [VACANT; MAX_BLOCKS];
         for (id, (slot, wanted)) in (0..self.count).zip(blocks.iter_mut().zip(&self.blocks)) {
-            let block = wanted.build().map_err(|source| Error::UiHint {
-                block: function_block::Id::new(id).unwrap_or(function_block::Id::MAX),
+            let block = wanted.build().map_err(|source| Error::UserInterfaceHint {
+                block: function_block::Number::new(id).unwrap_or(function_block::Number::MAX),
                 source,
             })?;
-            if self.static_blocks && !block.active() {
-                return Err(Error::InactiveInStatic(
-                    function_block::Id::new(id).unwrap_or(function_block::Id::MAX),
+            if self.static_function_blocks && !block.active() {
+                return Err(Error::InactiveBlock(
+                    function_block::Number::new(id).unwrap_or(function_block::Number::MAX),
                 ));
             }
             *slot = block;
@@ -355,8 +355,8 @@ impl Builder {
             tx_jr: self.tx_jr,
             identity: self.identity,
             name: self.name,
-            instance_id: self.instance_id,
-            static_blocks: self.static_blocks,
+            product_instance_id: self.product_instance_id,
+            static_function_blocks: self.static_function_blocks,
             blocks,
             count,
         })
@@ -388,16 +388,16 @@ pub enum Error {
     TooManyBlocks,
     /// A block's User Interface Hint conflicts with its Direction.
     #[error("Function Block {block:?}: {source}")]
-    UiHint {
+    UserInterfaceHint {
         /// The block.
-        block: function_block::Id,
+        block: function_block::Number,
         /// What conflicts.
-        source: UiHintError,
+        source: UserInterfaceHintError,
     },
     /// A static Endpoint holds an inactive block (section 7.1.8: "shall not have any inactive
     /// Function Blocks").
     #[error("Function Block {0:?} is inactive in an Endpoint of static Function Blocks")]
-    InactiveInStatic(function_block::Id),
+    InactiveBlock(function_block::Number),
 }
 
 /// The serde document of an [`Endpoint`]: the builder's arguments.
@@ -410,8 +410,8 @@ struct EndpointRepr {
     tx_jr: bool,
     identity: Option<IdentityReply>,
     name: Option<EndpointName>,
-    instance_id: Option<ProductInstanceId>,
-    static_blocks: bool,
+    product_instance_id: Option<ProductInstanceId>,
+    static_function_blocks: bool,
     blocks: alloc::vec::Vec<function_block::Block>,
 }
 
@@ -425,8 +425,8 @@ impl From<Endpoint> for EndpointRepr {
             tx_jr: endpoint.tx_jr,
             identity: endpoint.identity,
             name: endpoint.name,
-            instance_id: endpoint.instance_id,
-            static_blocks: endpoint.static_blocks,
+            product_instance_id: endpoint.product_instance_id,
+            static_function_blocks: endpoint.static_function_blocks,
             blocks: endpoint.blocks().to_vec(),
         }
     }
@@ -450,8 +450,8 @@ impl TryFrom<EndpointRepr> for Endpoint {
             .tx_jr(repr.tx_jr);
         builder.identity = repr.identity;
         builder.name = repr.name;
-        builder.instance_id = repr.instance_id;
-        builder.static_blocks = repr.static_blocks;
+        builder.product_instance_id = repr.product_instance_id;
+        builder.static_function_blocks = repr.static_function_blocks;
         for block in repr.blocks {
             builder = builder.block(block);
         }

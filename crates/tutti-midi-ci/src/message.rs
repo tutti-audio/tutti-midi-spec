@@ -20,7 +20,7 @@ use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::sysex7;
 
 use tutti_midi1::U7;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 /// A decoded MIDI-CI message: one of the four categories of M2-101 Table 4, each
 /// holding a struct for every row of its table. Non-exhaustive: a message kind this
@@ -486,7 +486,7 @@ impl Message {
 
         // The header first, in the order a reply would have to take it: §5.3's
         // reserved version bits, §5.4's version 0, Table 5's reserved Device IDs.
-        let Some(ci_version) = CiVersion::new(version) else {
+        let Some(ci_version) = MidiCiVersion::new(version) else {
             return unread(if version == 0 {
                 UnreadReason::VersionZero
             } else {

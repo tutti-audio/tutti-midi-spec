@@ -19,7 +19,7 @@ use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Message, Group, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::ordered::Ordered;
@@ -104,7 +104,7 @@ impl ConfigurationHeader {
     pub fn profile_on(mut self, request: SetProfileOn) -> Self {
         let leading = wire::leading_profile_len(self.run.events());
         let payload = request.encode();
-        for (offset, packet) in payload.packets(MidiGroup::MIN).enumerate() {
+        for (offset, packet) in payload.packets(Group::MIN).enumerate() {
             self.run.insert_at(leading + offset, Tick::new(0), packet);
         }
         self
@@ -698,7 +698,7 @@ fn tempo_map(
 /// with a message open that is not one of those, or a Continue or End with no
 /// message of its own open, or of the last event if a message is left open.
 fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
-    let mut open: HashMap<MidiGroup, (flex::Address, flex::Status)> = HashMap::new();
+    let mut open: HashMap<Group, (flex::Address, flex::Status)> = HashMap::new();
     for &(tick, ump) in events {
         let Some(group) = ump.group() else {
             continue;

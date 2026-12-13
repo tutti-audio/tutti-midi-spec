@@ -8,11 +8,11 @@ use tutti_ump::midi2::{BendValue, ControlValue, Velocity};
 use tutti_ump::midi2::Tracker;
 use tutti_ump::midi2::{self, Attribute, PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Address, MidiGroup};
+use tutti_ump::{Address, Group};
 
 const fn at(group: u8, channel: u8) -> Address {
     Address {
-        group: MidiGroup::new(group).unwrap(),
+        group: Group::new(group).unwrap(),
         channel: MidiChannel::new(channel).unwrap(),
     }
 }

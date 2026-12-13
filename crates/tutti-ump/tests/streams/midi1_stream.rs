@@ -16,7 +16,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Form;
-use tutti_ump::{Address, Message, MidiGroup};
+use tutti_ump::{Address, Message, Group};
 
 /// A sink that counts the messages and keeps none, so a read allocates nothing.
 struct Count(u64);
@@ -45,7 +45,7 @@ fn every_three_byte_stream_is_survived() {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
-                    let mut parser = Reader::new(MidiGroup::MIN);
+                    let mut parser = Reader::new(Group::MIN);
                     parser.push_all(&[a, b, c], &mut messages);
                 }
             }
@@ -93,14 +93,14 @@ mod shaped {
         #[test]
         fn shaped_random_bytes_are_survived(seed in any::<[u8; 32]>()) {
             let block = block(seed);
-            let mut parser = Reader::new(MidiGroup::MIN);
+            let mut parser = Reader::new(Group::MIN);
             let mut messages = Count(0);
             assert_no_alloc(|| {
                 parser.push_all(&block, &mut messages);
                 parser.end_of_message();
                 messages.0 += block
                     .windows(3)
-                    .filter(|w| parse_exact(MidiGroup::MIN, w).is_some())
+                    .filter(|w| parse_exact(Group::MIN, w).is_some())
                     .count() as u64;
             });
             prop_assert!(messages.0 > 0);
@@ -113,13 +113,13 @@ mod shaped {
 #[test]
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
-        let mut parser = Reader::new(MidiGroup::MIN);
+        let mut parser = Reader::new(Group::MIN);
         let mut messages = Count(0);
         parser.push_all(&[0xF7, 1, 2], &mut messages);
         parser.push_all(&[0x90, 60], &mut messages);
         assert_eq!(messages.0, 0);
-        assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
-        assert!(parse_exact(MidiGroup::MIN, &[0x90, 60]).is_none());
+        assert!(parse_exact(Group::MIN, &[0xF7, 1, 2]).is_none());
+        assert!(parse_exact(Group::MIN, &[0x90, 60]).is_none());
     });
 }
 
@@ -127,7 +127,7 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
 /// nothing, streams its packets out, and the next message is clean.
 #[test]
 fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
-    let mut parser = Reader::new(MidiGroup::MIN);
+    let mut parser = Reader::new(Group::MIN);
     let mut packets = 0u32;
     let mut out = Vec::with_capacity(4);
     assert_no_alloc(|| {
@@ -227,7 +227,7 @@ fn stream_of(parts: &[Part]) -> Vec<Tagged> {
         match part {
             Part::Voice(channel, voice, repeat) => {
                 let address = Address {
-                    group: MidiGroup::MIN,
+                    group: Group::MIN,
                     channel: *channel,
                 };
                 let wire = voice.to_bytes(*channel);
@@ -245,7 +245,7 @@ fn stream_of(parts: &[Part]) -> Vec<Tagged> {
                 push_tagged(
                     &mut out,
                     system.to_bytes().as_slice(),
-                    Message::System(MidiGroup::MIN, *system),
+                    Message::System(Group::MIN, *system),
                 );
             }
             Part::SysEx(payload) => {
@@ -267,7 +267,7 @@ fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
 /// byte pushes the `Start`, then one more every six.
 fn sysex_message(payload: &[u8], out: &mut Vec<Tagged>) {
     let packet = |status, bytes: &[u8]| {
-        Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, bytes).unwrap())
+        Message::SysEx7(Group::MIN, sysex7::Packet::new(status, bytes).unwrap())
     };
     out.push((0xF0, None));
     let mut sent = 0;
@@ -305,7 +305,7 @@ fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
     for (i, tagged) in stream.into_iter().enumerate() {
         for &which in inserts.get(i).into_iter().flatten() {
             let (byte, system) = REAL_TIME[which];
-            out.push((byte, Some(Message::System(MidiGroup::MIN, system))));
+            out.push((byte, Some(Message::System(Group::MIN, system))));
         }
         out.push(tagged);
     }
@@ -332,10 +332,10 @@ proptest! {
         let want: Vec<Message> = stream.iter().filter_map(|&(_, m)| m).collect();
 
         let mut got: Vec<Message> = Vec::new();
-        Reader::new(MidiGroup::MIN).push_all(&bytes, &mut got);
+        Reader::new(Group::MIN).push_all(&bytes, &mut got);
         prop_assert_eq!(&got, &want, "{:02X?}", bytes);
 
-        let mut parser = Reader::new(MidiGroup::MIN);
+        let mut parser = Reader::new(Group::MIN);
         let mut pieces = Vec::new();
         let mut rest = &bytes[..];
         for cut in cuts.iter().cycle() {

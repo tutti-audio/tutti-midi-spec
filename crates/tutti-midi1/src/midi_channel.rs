@@ -1,7 +1,7 @@
 //! [`MidiChannel`]: which of a group's 16 channels a message addresses.
 //!
 //! One of the 16 MIDI channels, numbered 0 to 15 on the wire. Hardware and software usually show
-//! them as 1 to 16: see [`MidiChannel::from_one_based`]. It is a different type from `MidiGroup` (in
+//! them as 1 to 16: see [`MidiChannel::from_one_based`]. It is a different type from `Group` (in
 //! `tutti-ump`), so a group and a channel cannot be swapped by mistake.
 
 use tutti_units::Unit;

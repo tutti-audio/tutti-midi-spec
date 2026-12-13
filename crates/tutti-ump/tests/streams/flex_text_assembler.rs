@@ -11,12 +11,12 @@ use tutti_ump::flex;
 use tutti_ump::flex::{Data, SetTempo, Setup, TextAssembler};
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::{Jr, Timestamp, Utility};
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::Losses;
 
-const G0: MidiGroup = MidiGroup::new(0).unwrap();
+const G0: Group = Group::new(0).unwrap();
 
-fn packet(group: MidiGroup, status: flex::Status, form: Form, bytes: &[u8]) -> Ump {
+fn packet(group: Group, status: flex::Status, form: Form, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 12];
     padded[..bytes.len()].copy_from_slice(bytes);
     Ump::from(Message::FlexData(
@@ -32,8 +32,8 @@ fn packet(group: MidiGroup, status: flex::Status, form: Form, bytes: &[u8]) -> U
 
 const LYRICS: flex::Status = flex::Status::Performance(flex::PerformanceStatus::Lyrics);
 
-fn assembler(lanes: usize) -> TextAssembler<Vec<u8>, 64> {
-    TextAssembler::new(vec![0; 64 * lanes], lanes).unwrap()
+fn assembler(simultaneous: usize) -> TextAssembler<Vec<u8>, 64> {
+    TextAssembler::new(vec![0; 64 * simultaneous], simultaneous).unwrap()
 }
 
 /// The text a push completes, if it does.
@@ -71,7 +71,7 @@ fn a_written_text_reads_back_whole() {
 #[test]
 fn a_message_names_where_it_came_from() {
     let mut a = assembler(1);
-    let g = MidiGroup::new(5).unwrap();
+    let g = Group::new(5).unwrap();
     let ump = Ump::from(Message::FlexData(
         g,
         Data::from(flex::Packet {
@@ -248,7 +248,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         assert_eq!(a.dropped(), Losses::lost(counted), "{other:?}");
     }
     let mut a = assembler(1);
-    let g1 = MidiGroup::new(1).unwrap();
+    let g1 = Group::new(1).unwrap();
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
     let other = Ump::from(Message::System(
         g1,
@@ -279,8 +279,8 @@ fn a_packet_of_another_kind_is_not_spliced_on() {
 /// second Start is dropped whole (counted once) and its packets skipped.
 #[test]
 fn groups_assemble_apart_up_to_the_lanes() {
-    let g1 = MidiGroup::new(1).unwrap();
-    let umps = |g: MidiGroup, a: &[u8], b: &[u8]| {
+    let g1 = Group::new(1).unwrap();
+    let umps = |g: Group, a: &[u8], b: &[u8]| {
         [
             packet(g, LYRICS, Form::Start, a),
             packet(g, LYRICS, Form::End, b),

@@ -18,7 +18,7 @@ use tutti_ump::flex::{
     SetKeySignature, Note, Setup, KeySharpsFlats,
 };
 use tutti_ump::function_block;
-use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::midi2;
 use tutti_ump::stream;
 use tutti_ump::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, BlockSelect, Stream};
@@ -28,12 +28,12 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
 use tutti_ump::midi2::Velocity;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Message, Group, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.
@@ -281,7 +281,7 @@ impl Raw for flex::Address {
 
 #[test]
 fn reserved_values_are_kept() {
-    let g = |v| MidiGroup::new(v).unwrap();
+    let g = |v| Group::new(v).unwrap();
     let ch = |v| MidiChannel::new(v).unwrap();
     let n = |v| NoteNumber::new(v).unwrap();
 
@@ -468,7 +468,7 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
         panic!("a Function Block Info with zeroed fields is a Function Block Info");
     };
     assert!(!info.active);
-    assert_eq!(info.id.value().map(function_block::Id::get), Some(5));
+    assert_eq!(info.number.value().map(function_block::Number::get), Some(5));
     assert!(matches!(info.direction, MaybeReserved::Reserved(r) if r.get() == 0));
     assert!(matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0));
     assert_eq!(
@@ -501,7 +501,7 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
         match check {
             0 => assert!(matches!(info.direction, MaybeReserved::Reserved(r) if r.get() == 0)),
             1 => assert!(matches!(info.midi1, Some(MaybeReserved::Reserved(r)) if r.get() == 3)),
-            2 => assert!(matches!(info.id, MaybeReserved::Reserved(r) if r.get() == 0x23)),
+            2 => assert!(matches!(info.number, MaybeReserved::Reserved(r) if r.get() == 0x23)),
             3 => assert!(matches!(info.first_group, MaybeReserved::Reserved(r) if r.get() == 0x10)),
             4 => assert!(matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0)),
             _ => assert!(
@@ -623,7 +623,7 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
     pin::<Protocol>(2);
     pin::<function_block::Direction>(3);
     pin::<Midi1Bandwidth>(2);
-    pin::<UiHint>(4);
+    pin::<UserInterfaceHint>(4);
     pin::<BlockSelect>(33);
     pin::<Note>(7);
     pin::<SharpsFlats>(5);
@@ -637,7 +637,7 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
 /// Spec: m2-104/2.1.3#1, m2-104/7.4.4#1
 #[test]
 fn a_constructed_message_encodes_no_reserved_value() {
-    let g = |v| MidiGroup::new(v).unwrap();
+    let g = |v| Group::new(v).unwrap();
     let address = Address {
         group: g(1),
         channel: MidiChannel::new(2).unwrap(),
@@ -768,12 +768,12 @@ fn a_constructed_message_encodes_no_reserved_value() {
             round_trip(Message::Stream(Stream::FunctionBlockInfo(
                 function_block::Info {
                     active: true,
-                    id: function_block::Id::new(3).unwrap().into(),
+                    number: function_block::Number::new(3).unwrap().into(),
                     direction: direction.into(),
-                    ui_hint: UiHint::Both,
+                    user_interface_hint: UserInterfaceHint::Both,
                     midi1: midi1.map(Into::into),
-                    first_group: MidiGroup::new(0).unwrap().into(),
-                    groups_spanned: GroupSpan::new(1).unwrap().into(),
+                    first_group: Group::new(0).unwrap().into(),
+                    groups_spanned: GroupsSpanned::new(1).unwrap().into(),
                     midi_ci_version: None,
                     max_sysex8_streams: sysex8::MaxStreams::new(0),
                 },
@@ -808,9 +808,9 @@ impl RawBlock {
     fn info(self) -> function_block::Info {
         function_block::Info {
             active: self.active,
-            id: MaybeReserved::from_raw(self.id),
+            number: MaybeReserved::from_raw(self.id),
             direction: MaybeReserved::from_raw(self.direction),
-            ui_hint: UiHint::Sender,
+            user_interface_hint: UserInterfaceHint::Sender,
             midi1: (self.midi1 != 0).then(|| MaybeReserved::from_raw(self.midi1)),
             first_group: MaybeReserved::from_raw(self.first_group),
             groups_spanned: MaybeReserved::from_raw(self.groups_spanned),
@@ -873,16 +873,16 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     };
     let defined = read(|_| {});
     assert_eq!(
-        defined.id,
-        MaybeReserved::Value(function_block::Id::new(3).unwrap())
+        defined.number,
+        MaybeReserved::Value(function_block::Number::new(3).unwrap())
     );
     assert_eq!(
         defined.first_group,
-        MaybeReserved::Value(MidiGroup::new(4).unwrap())
+        MaybeReserved::Value(Group::new(4).unwrap())
     );
     assert_eq!(
         defined.groups_spanned,
-        MaybeReserved::Value(GroupSpan::new(2).unwrap())
+        MaybeReserved::Value(GroupsSpanned::new(2).unwrap())
     );
     assert!(
         matches!(read(|b| b.first_group = 16).first_group, MaybeReserved::Reserved(r) if r.get() == 16)
@@ -896,7 +896,7 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     assert_eq!(defined.midi_ci_version, None);
     assert_eq!(
         read(|b| b.midi_ci_version = 0x1F).midi_ci_version,
-        Some(MaybeReserved::Value(CiVersion::new(0x1F).unwrap()))
+        Some(MaybeReserved::Value(MidiCiVersion::new(0x1F).unwrap()))
     );
     // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
     for raw in [0x20u32, 0xFF] {
@@ -914,8 +914,8 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
             "{raw:#x}"
         );
     }
-    assert!(matches!(read(|b| b.id = 200).id, MaybeReserved::Reserved(r) if r.get() == 200));
-    assert!(matches!(read(|b| b.id = 128).id, MaybeReserved::Reserved(r) if r.get() == 128));
+    assert!(matches!(read(|b| b.id = 200).number, MaybeReserved::Reserved(r) if r.get() == 200));
+    assert!(matches!(read(|b| b.id = 128).number, MaybeReserved::Reserved(r) if r.get() == 128));
     // Written, the 7-bit block number keeps to its bits: the active flag above it is not touched.
     let wide = read(|b| {
         b.id = 200;

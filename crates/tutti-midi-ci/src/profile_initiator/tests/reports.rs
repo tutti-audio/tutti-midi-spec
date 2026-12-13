@@ -172,7 +172,7 @@ fn a_version_1_peers_report_has_no_channel_count() {
                 profile_configuration::Message::EnabledReport(
                     profile_configuration::EnabledReport {
                         header: Header {
-                            ci_version: tutti_ump::function_block::CiVersion::new(1).unwrap(),
+                            ci_version: tutti_ump::function_block::MidiCiVersion::new(1).unwrap(),
                             ..header_from(PEER, channel(0))
                         },
                         channels: None,

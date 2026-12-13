@@ -14,12 +14,12 @@ fn missing_function_blocks_end_the_connection_with_what_came() {
     assert_eq!(c.deadline(), Some(at(t0, 1000)));
     assert_eq!(
         c.elapsed(at(t0, 1000)),
-        Some(Action::Send(Ump::masked([0xF010_FF03, 0, 0, 0])))
+        Some(Event::Send(Ump::masked([0xF010_FF03, 0, 0, 0])))
     );
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Finished))
+        Some(Event::Ended(ExitStatus::Finished))
     );
     let heard = c.reader();
     assert_eq!(
@@ -45,7 +45,7 @@ fn a_peer_that_sends_no_name_ends_after_the_grace() {
     assert_eq!(c.elapsed(at(t0, 119)), None);
     assert_eq!(
         c.elapsed(at(t0, 120)),
-        Some(Action::Ended(Ending::Finished))
+        Some(Event::Ended(ExitStatus::Finished))
     );
     assert!(c.reader().block_info(id(0)).is_some());
     assert_eq!(c.reader().block_name(id(0)), None);
@@ -66,7 +66,7 @@ fn a_name_within_the_grace_is_kept() {
         None
     );
     let a = c.receives(block_name_packet(1, Form::Complete, b"one"), at(t0, 20));
-    assert_eq!(a, Some(Action::Ended(Ending::Finished)));
+    assert_eq!(a, Some(Event::Ended(ExitStatus::Finished)));
     let name = |n| learned(&c).block(id(n)).unwrap().name().as_str().to_owned();
     assert_eq!(name(0), "zero");
     assert_eq!(name(1), "one");
@@ -86,7 +86,7 @@ fn a_block_outside_the_declared_count_is_not_read() {
     c.receives(block_name_packet(0, Form::Complete, b"a"), t0);
     assert_eq!(
         c.receives(block_name_packet(1, Form::Complete, b"b"), t0),
-        Some(Action::Ended(Ending::Finished))
+        Some(Event::Ended(ExitStatus::Finished))
     );
     assert_eq!(c.receives(info_of(6), at(t0, 10)), None);
     assert_eq!(c.dropped(), Losses::lost(2));
@@ -118,14 +118,14 @@ fn a_declared_count_above_32_is_refused() {
     c.elapsed(at(t0, 2000));
     assert_eq!(
         c.elapsed(at(t0, 3000)),
-        Some(Action::Ended(Ending::Unanswered))
+        Some(Event::Ended(ExitStatus::Unanswered))
     );
     // 32 is the most there are, and is heard: with the Notification it is asked for MIDI 2.0.
     let (mut c, _) = begin(t0);
     assert_eq!(c.receives(info(32), t0), None);
     assert_eq!(
         c.receives(notification(Protocol::Midi1, false, false), t0),
-        Some(Action::Send(Ump::masked([0xF005_0200, 0, 0, 0])))
+        Some(Event::Send(Ump::masked([0xF005_0200, 0, 0, 0])))
     );
     assert_eq!(c.dropped(), Losses::ZERO);
 }
@@ -156,7 +156,7 @@ fn block_names_of_two_blocks_do_not_mix() {
     // Both names are in, with both Infos: discovery ends at once, before the grace.
     assert_eq!(
         c.receives(block_name_packet(1, Form::End, b"end"), t0),
-        Some(Action::Ended(Ending::Finished))
+        Some(Event::Ended(ExitStatus::Finished))
     );
     let endpoint = learned(&c);
     let name = |n| endpoint.block(id(n)).unwrap().name().as_str().to_owned();
@@ -174,16 +174,16 @@ fn a_malformed_declaration_is_reported_as_received() {
     };
     sent.active = false;
     sent.direction = MaybeReserved::Value(function_block::Direction::Output);
-    sent.ui_hint = function_block::UiHint::Receiver;
+    sent.user_interface_hint = function_block::UserInterfaceHint::Receiver;
     sent.midi1 = Some(MaybeReserved::Value(
         function_block::Midi1Bandwidth::Unrestricted,
     ));
-    sent.groups_spanned = function_block::GroupSpan::new(2).unwrap().into();
+    sent.groups_spanned = function_block::GroupsSpanned::new(2).unwrap().into();
     let mut c = in_blocks_declaring(t0, 1, true);
     c.receives(stream(Stream::FunctionBlockInfo(sent)), t0);
     assert_eq!(
         c.receives(block_name_packet(0, Form::Complete, b""), t0),
-        Some(Action::Ended(Ending::Finished))
+        Some(Event::Ended(ExitStatus::Finished))
     );
     assert_eq!(c.reader().block_info(id(0)), Some(&sent));
     assert!(c.reader().info().unwrap().static_function_blocks);

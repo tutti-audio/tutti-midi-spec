@@ -7,7 +7,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 use tutti_ump::flex::{ChordType, ReservedAccents, SetTempo, KeySharpsFlats};
 use tutti_ump::function_block;
-use tutti_ump::function_block::GroupSpan;
+use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::mixed_data_set::ChunkUmps;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
@@ -18,7 +18,7 @@ use tutti_ump::midi2::{OtherAttribute, Pitch};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::utility::{TicksPerQuarterNote, Timestamp};
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_ump::{
     midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
@@ -56,7 +56,7 @@ where
 #[test]
 fn a_number_above_the_range_is_refused() {
     check("within 4 bits", 15, MidiChannel::new, |v| v.get());
-    check("within 4 bits", 15, MidiGroup::new, |v| v.get());
+    check("within 4 bits", 15, Group::new, |v| v.get());
     check("within 7 bits", 127, ControllerNumber::new, |v| v.get());
 }
 
@@ -67,7 +67,7 @@ fn the_bytes_are_the_bare_number() {
         "3"
     );
     assert_eq!(
-        serde_json::to_string(&MidiGroup::new(15).unwrap()).unwrap(),
+        serde_json::to_string(&Group::new(15).unwrap()).unwrap(),
         "15"
     );
     assert_eq!(
@@ -136,8 +136,8 @@ where
 /// numbers one past either end.
 #[test]
 fn a_bounded_field_is_refused_one_past_either_end() {
-    bounded_edges::<function_block::Id>(0, 31);
-    bounded_edges::<GroupSpan>(1, 16);
+    bounded_edges::<function_block::Number>(0, 31);
+    bounded_edges::<GroupsSpanned>(1, 16);
     bounded_edges::<ChordType>(0, 0x1B);
     bounded_edges::<function_block::Count>(0, 32);
     bounded_edges::<TicksPerQuarterNote>(1, 65535);
@@ -182,18 +182,18 @@ proptest! {
 /// accents of a defined shape are refused.
 #[test]
 fn a_reserved_value_that_is_not_reserved_is_refused() {
-    let reserved: MaybeReserved<function_block::Id> =
+    let reserved: MaybeReserved<function_block::Number> =
         serde_json::from_str(r#"{"Reserved":40}"#).unwrap();
     assert_eq!(
         serde_json::to_string(&reserved).unwrap(),
         r#"{"Reserved":40}"#
     );
-    let value: MaybeReserved<function_block::Id> = serde_json::from_str(r#"{"Value":5}"#).unwrap();
-    assert_eq!(value.value(), Some(function_block::Id::new(5).unwrap()));
+    let value: MaybeReserved<function_block::Number> = serde_json::from_str(r#"{"Value":5}"#).unwrap();
+    assert_eq!(value.value(), Some(function_block::Number::new(5).unwrap()));
     assert!(
-        serde_json::from_str::<MaybeReserved<function_block::Id>>(r#"{"Reserved":5}"#).is_err()
+        serde_json::from_str::<MaybeReserved<function_block::Number>>(r#"{"Reserved":5}"#).is_err()
     );
-    assert!(serde_json::from_str::<MaybeReserved<function_block::Id>>(r#"{"Value":32}"#).is_err());
+    assert!(serde_json::from_str::<MaybeReserved<function_block::Number>>(r#"{"Value":32}"#).is_err());
 
     let attribute: OtherAttribute = serde_json::from_str("[4,9]").unwrap();
     assert_eq!((attribute.kind(), attribute.data()), (4, 9));

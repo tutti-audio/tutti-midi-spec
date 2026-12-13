@@ -14,7 +14,7 @@ use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()
@@ -420,7 +420,7 @@ fn table_17_note_off_subclasses() {
 
 fn word_of(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {
-        group: MidiGroup::new(0).unwrap(),
+        group: Group::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
     <[u32; 4]>::from(Ump::from(Message::Midi2ChannelVoice(address, voice)))

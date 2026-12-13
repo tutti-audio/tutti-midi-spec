@@ -232,7 +232,7 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         &[Decoded::Message(ci_message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
                 header: tutti_midi_ci::header::Header {
-                    ci_version: tutti_ump::function_block::CiVersion::new(1).unwrap(),
+                    ci_version: tutti_ump::function_block::MidiCiVersion::new(1).unwrap(),
                     ..header_from(PEER, channel(8))
                 },
                 channels: None,

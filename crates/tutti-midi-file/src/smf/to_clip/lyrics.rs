@@ -23,7 +23,7 @@
 //! - An event of several words is several messages at its tick, one a word.
 
 use tutti_ump::flex;
-use tutti_ump::{MidiGroup, Ump};
+use tutti_ump::{Group, Ump};
 
 use tutti_ump::flex::{Lyric, PerformanceText, Syllable, SyllableBody, SyllableEnd};
 
@@ -88,7 +88,7 @@ impl Lyrics {
                     .into_iter()
                     .flat_map(|Piece { body, end }| {
                         PerformanceText::Lyrics(Lyric::Syllable(Syllable { body, end }))
-                            .packets(MidiGroup::MIN, flex::Address::Group)
+                            .packets(Group::MIN, flex::Address::Group)
                             .collect::<Vec<_>>()
                     })
                     .collect()

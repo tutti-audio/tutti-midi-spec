@@ -7,11 +7,11 @@ use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::Losses;
 
 /// The packets of a payload of 7-bit values, checked through `tutti_ump::sysex7::Payload::try_from`.
-fn sysex7_packets(group: MidiGroup, payload: &[u8]) -> sysex7::Packets<'_> {
+fn sysex7_packets(group: Group, payload: &[u8]) -> sysex7::Packets<'_> {
     sysex7::Packets::from_payload(
         group,
         sysex7::Payload::try_from(payload).expect("7-bit bytes"),
@@ -23,7 +23,7 @@ fn raw(payload: &[u8]) -> Vec<u8> {
 }
 
 /// Each packet as its status and bytes, read back through `decode`.
-fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(Form, Vec<u8>)> {
+fn decoded(group: Group, p: &[u8]) -> Vec<(Form, Vec<u8>)> {
     sysex7_packets(group, p)
         .map(|ump| {
             let Ok(Message::SysEx7(g, packet)) = ump.decode() else {
@@ -42,17 +42,17 @@ use Form::{Complete, Continue, End, Start};
 #[test]
 fn a_short_payload_is_one_complete_packet() {
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &[]),
+        decoded(Group::new(0).unwrap(), &[]),
         [(Complete, vec![])]
     );
     let one = payload(1);
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &one),
+        decoded(Group::new(0).unwrap(), &one),
         [(Complete, raw(&one))]
     );
     let six = payload(6);
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &six),
+        decoded(Group::new(0).unwrap(), &six),
         [(Complete, raw(&six))]
     );
 }
@@ -64,7 +64,7 @@ fn seven_bytes_are_start_and_end() {
     let p = payload(7);
     let r = raw(&p);
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &p),
+        decoded(Group::new(0).unwrap(), &p),
         [(Start, r[..6].to_vec()), (End, r[6..].to_vec())]
     );
 }
@@ -76,13 +76,13 @@ fn twelve_and_thirteen_bytes() {
     let p = payload(12);
     let r = raw(&p);
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &p),
+        decoded(Group::new(0).unwrap(), &p),
         [(Start, r[..6].to_vec()), (End, r[6..].to_vec())]
     );
     let p = payload(13);
     let r = raw(&p);
     assert_eq!(
-        decoded(MidiGroup::new(0).unwrap(), &p),
+        decoded(Group::new(0).unwrap(), &p),
         [
             (Start, r[..6].to_vec()),
             (Continue, r[6..12].to_vec()),
@@ -97,7 +97,7 @@ fn twelve_and_thirteen_bytes() {
 #[test]
 fn a_long_payload_runs_start_continue_end() {
     let p = payload(1000);
-    let got = decoded(MidiGroup::new(0).unwrap(), &p);
+    let got = decoded(Group::new(0).unwrap(), &p);
     assert_eq!(got.len(), 1000usize.div_ceil(6));
     assert_eq!(got[0].0, Start);
     assert_eq!(got.last().unwrap().0, End);
@@ -113,7 +113,7 @@ fn a_long_payload_runs_start_continue_end() {
 fn len_counts_the_packets_left_and_the_iterator_is_fused() {
     for len in 0..=40 {
         let p = payload(len);
-        let mut it = sysex7_packets(MidiGroup::new(0).unwrap(), &p);
+        let mut it = sysex7_packets(Group::new(0).unwrap(), &p);
         let mut left = len.div_ceil(6).max(1);
         assert_eq!(it.len(), left, "length {len}");
         while it.next().is_some() {
@@ -131,7 +131,7 @@ fn len_counts_the_packets_left_and_the_iterator_is_fused() {
 fn the_group_is_on_every_packet() {
     let p = payload(20);
     for g in [0u8, 5, 15] {
-        let group = MidiGroup::new(g).unwrap();
+        let group = Group::new(g).unwrap();
         let umps: Vec<Ump> = sysex7_packets(group, &p).collect();
         assert_eq!(umps.len(), 4);
         for ump in umps {
@@ -154,7 +154,7 @@ fn the_assembler_gives_back_the_message() {
         framed.extend(raw(&p));
         framed.push(0xF7);
         let message = sysex7::Message::try_from(&framed[..]).unwrap();
-        let group = MidiGroup::new(3).unwrap();
+        let group = Group::new(3).unwrap();
 
         let mut asm = sysex7::Assembler::new(vec![0u8; 128], 64, 1).unwrap();
         let mut out = None;
@@ -201,7 +201,7 @@ fn a_sysex_packet_refuses_more_than_its_capacity() {
 #[test]
 fn a_single_packet_is_the_spec_words() {
     let words = |group, payload: &[u8]| {
-        let mut packets = sysex7_packets(MidiGroup::new(group).unwrap(), payload);
+        let mut packets = sysex7_packets(Group::new(group).unwrap(), payload);
         assert_eq!(packets.len(), 1);
         packets.next().unwrap().words().to_vec()
     };
@@ -248,7 +248,7 @@ fn try_from_keeps_a_seven_bit_slice() {
 fn unused_bytes_of_a_packet_are_zero() {
     for len in 0..=13 {
         let body = vec![0x7F; len];
-        for ump in sysex7_packets(MidiGroup::new(0).unwrap(), &body) {
+        for ump in sysex7_packets(Group::new(0).unwrap(), &body) {
             let count = ((ump.words()[0] >> 16) & 0xF) as usize;
             assert!(count <= 6);
             let bytes: Vec<u8> = [
@@ -272,7 +272,7 @@ fn unused_bytes_of_a_packet_are_zero() {
 /// One part of a message as its packets' status and bytes.
 fn part_packets(data: &[u8], part: Form) -> Vec<(Form, Vec<u8>)> {
     let data: Vec<U7> = data.iter().map(|&b| U7::new(b).expect("7-bit")).collect();
-    sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, part)
+    sysex7::Packets::part(Group::new(0).unwrap(), &data, part)
         .map(|ump| {
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
                 panic!("not a SysEx7 packet");
@@ -346,15 +346,15 @@ fn an_empty_part_is_one_packet_of_no_bytes() {
 #[test]
 fn a_part_reports_its_packet_count() {
     let data: Vec<U7> = (0..13).map(|raw| U7::new(raw).unwrap()).collect();
-    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, Form::Continue);
+    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Continue);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);
-    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, Form::Start);
+    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Start);
     assert_eq!(it.len(), 3);
     it.by_ref().for_each(drop);
     assert_eq!(it.len(), 0);
-    let mut it = sysex7::Packets::part(MidiGroup::new(0).unwrap(), &data, Form::Complete);
+    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Complete);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);

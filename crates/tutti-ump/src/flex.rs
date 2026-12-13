@@ -28,7 +28,7 @@ pub use types::{
 
 use crate::unicode::BoundedText;
 use crate::unicode::BoundedTextError;
-use crate::{Message, MidiGroup, Ump};
+use crate::{Message, Group, Ump};
 use thiserror::Error;
 
 use crate::stream;
@@ -500,14 +500,14 @@ impl MetadataText {
     /// allocated, and the packets carry no timing.
     ///
     /// ```
-    /// use tutti_ump::{Message, MidiGroup};
+    /// use tutti_ump::{Message, Group};
     /// use tutti_ump::unicode::BoundedText;
     /// use tutti_ump::Form;
     /// use tutti_ump::flex::{self, Data, MetadataText};
     ///
     /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
     /// let mut packets = MetadataText::CopyrightNotice(text)
-    ///     .packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
+    ///     .packets(Group::new(0).unwrap(), flex::Address::Group);
     /// assert_eq!(packets.len(), 2);
     /// let Ok(Message::FlexData(_, Data::MetadataText(packet))) = packets.next().unwrap().decode()
     /// else {
@@ -516,7 +516,7 @@ impl MetadataText {
     /// assert_eq!(packet.form, Form::Start);
     /// ```
     #[must_use]
-    pub fn packets(&self, group: MidiGroup, address: Address) -> Packets {
+    pub fn packets(&self, group: Group, address: Address) -> Packets {
         use MetadataStatus as S;
         let (status, (text, len)) = match self {
             Self::UnknownMetadataTextEvent(t) => (S::UnknownMetadataTextEvent, plain(t)),
@@ -548,16 +548,16 @@ impl PerformanceText {
     /// end (sections 7.5.10 and 7.5.12), the bytes after the end zero.
     ///
     /// ```
-    /// use tutti_ump::MidiGroup;
+    /// use tutti_ump::Group;
     /// use tutti_ump::flex::{self, Lyric, PerformanceText, WordEnd};
     ///
-    /// let (group, address) = (MidiGroup::new(0).unwrap(), flex::Address::Group);
+    /// let (group, address) = (Group::new(0).unwrap(), flex::Address::Group);
     /// let melisma = PerformanceText::Lyrics(Lyric::Melisma).packets(group, address);
     /// let end = PerformanceText::Lyrics(Lyric::WordEnd(WordEnd::Word)).packets(group, address);
     /// assert_eq!(melisma.chain(end).count(), 2);
     /// ```
     #[must_use]
-    pub fn packets(&self, group: MidiGroup, address: Address) -> Packets {
+    pub fn packets(&self, group: Group, address: Address) -> Packets {
         use PerformanceStatus as S;
         let (status, (text, len)) = match self {
             Self::UnknownPerformanceTextEvents(t) => (S::UnknownPerformanceTextEvents, plain(t)),
@@ -574,7 +574,7 @@ impl PerformanceText {
 /// and [`PerformanceText::packets`]. It holds a copy of the text.
 #[derive(Clone, Debug)]
 pub struct Packets {
-    group: MidiGroup,
+    group: Group,
     address: Address,
     status: Status,
     text: [u8; TEXT_MAX_LEN],
@@ -585,7 +585,7 @@ pub struct Packets {
 
 impl Packets {
     fn new(
-        group: MidiGroup,
+        group: Group,
         address: Address,
         status: Status,
         text: [u8; TEXT_MAX_LEN],

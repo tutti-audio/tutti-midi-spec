@@ -2,7 +2,7 @@
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::sysex7;
 
 use crate::{
@@ -70,14 +70,14 @@ pub fn is_set_profile_on(payload: sysex7::Payload<'_>) -> bool {
 ///
 /// A device that changes the version it sends must invalidate its MUID and start a new
 /// Discovery transaction (§5.3).
-pub const CI_VERSION: CiVersion = CiVersion::new(0x02).unwrap();
+pub const CI_VERSION: MidiCiVersion = MidiCiVersion::new(0x02).unwrap();
 
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source
 /// MUID's four bytes and the Destination MUID.
 pub(crate) fn encode_preamble(
     device_id: DeviceId,
     sub_id2: U7,
-    version: CiVersion,
+    version: MidiCiVersion,
     source: [u8; 4],
     destination: Destination,
     out: &mut impl Extend<u8>,

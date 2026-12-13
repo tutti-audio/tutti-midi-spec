@@ -7,7 +7,7 @@ use tutti_midi1::{
 };
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 
 use crate::zone::{Layout, Side};
 use crate::{Mcm, MemberCount, Mpe11Zone};
@@ -23,7 +23,7 @@ pub(crate) fn ump_of(mcm: Mcm) -> Ump {
     let (channel, parameter, data) = <(MidiChannel, Rpn, DataEntry)>::from(mcm);
     Message::Midi2ChannelVoice(
         Address {
-            group: MidiGroup::MIN,
+            group: Group::MIN,
             channel,
         },
         midi2::ChannelVoice::RegisteredController {
@@ -86,7 +86,7 @@ pub(crate) fn sensitivities(zone: Mpe11Zone) -> (PitchBendSensitivity, PitchBend
 pub(crate) fn registered(channel: MidiChannel, rpn: Rpn, value: u32) -> Ump {
     Message::Midi2ChannelVoice(
         Address {
-            group: MidiGroup::MIN,
+            group: Group::MIN,
             channel,
         },
         midi2::ChannelVoice::RegisteredController {

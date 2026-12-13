@@ -1,12 +1,12 @@
 //! The stateful MIDI 1.0 to MIDI 2.0 translation of M2-104 Appendix D.3: the
-//! [`crate::byte_stream::Translator`].
+//! [`crate::translation::Translator`].
 
-use crate::byte_stream;
+use crate::translation;
 use crate::midi2;
 use tutti_units::Losses;
 
 use crate::midi2::Attribute;
-use crate::{Address, Message, MidiGroup, Ump};
+use crate::{Address, Message, Group, Ump};
 use crate::{midi2::Bank, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
@@ -255,7 +255,7 @@ impl Channel {
 /// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter.
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
-/// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::byte_stream::is_ignored_by_midi2_receivers)), and every other packet
+/// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)), and every other packet
 /// passes through unchanged. Each packet in gives at most one packet out.
 ///
 /// A Data Entry MSB (CC 6) is held back until its LSB (CC 38), a later CC 6 or a new select
@@ -270,18 +270,18 @@ impl Channel {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{Address, Message, MidiGroup, Ump};
+/// use tutti_ump::{Address, Message, Group, Ump};
 /// use tutti_ump::midi1::{MidiChannel, U7};
 /// use tutti_ump::midi1::control_change::ControllerNumber;
 ///
-/// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
+/// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
 /// let cc = |controller: u8, value: u8| {
 ///     Ump::from(Message::Midi1ChannelVoice(address, tutti_ump::midi1::channel_voice::Message::ControlChange {
 ///         controller: ControllerNumber::new(controller).unwrap(),
 ///         value: U7::new(value).unwrap(),
 ///     }))
 /// };
-/// let mut translator = tutti_ump::byte_stream::Translator::new();
+/// let mut translator = tutti_ump::translation::Translator::new();
 /// let mut out = Vec::new();
 /// // Pitch bend sensitivity, 12 semitones: RPN 0/0, Data Entry 12 then 0.
 /// for ump in [cc(101, 0), cc(100, 0), cc(6, 12), cc(38, 0)] {
@@ -300,7 +300,7 @@ pub struct Translator {
     dropped: Losses,
 }
 
-impl byte_stream::Translator {
+impl translation::Translator {
     /// A translator with nothing selected on any channel.
     #[must_use]
     #[expect(
@@ -319,7 +319,7 @@ impl byte_stream::Translator {
     /// Nothing held back is sent: each Data Entry it discards is counted in
     /// [`dropped`](Self::dropped), which it keeps.
     pub fn reset(&mut self) {
-        for group in MidiGroup::all() {
+        for group in Group::all() {
             self.reset_group(group);
         }
     }
@@ -328,7 +328,7 @@ impl byte_stream::Translator {
     ///
     /// A Group is a channel space of its own (M2-104 section 2.1.2), so the sequences in
     /// progress on the other Groups stay as they were.
-    pub fn reset_group(&mut self, group: MidiGroup) {
+    pub fn reset_group(&mut self, group: Group) {
         for channel in &mut self.channels[group.index()] {
             self.dropped += channel.waiting();
             *channel = Channel::EMPTY;
@@ -350,7 +350,7 @@ impl byte_stream::Translator {
     /// no CC 38 is sent with LSB 0, a CC 38 with no CC 6 with MSB 0), appending each packet
     /// to `out`. Nothing else changes: the selections stay.
     pub fn flush(&mut self, out: &mut impl Extend<Ump>) {
-        for (group, row) in MidiGroup::all().zip(&mut self.channels) {
+        for (group, row) in Group::all().zip(&mut self.channels) {
             for (channel, state) in MidiChannel::all().zip(row) {
                 if let Some(voice) = state.flush() {
                     out.extend([
@@ -377,7 +377,7 @@ impl byte_stream::Translator {
             Ok(Message::Midi2ChannelVoice(
                 _,
                 midi2::ChannelVoice::ControlChange { controller, .. },
-            )) if crate::byte_stream::is_ignored_by_midi2_receivers(controller) => {
+            )) if crate::translation::is_ignored_by_midi2_receivers(controller) => {
                 return None;
             }
             _ => return Some(ump),

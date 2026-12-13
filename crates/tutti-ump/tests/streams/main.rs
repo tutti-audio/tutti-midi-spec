@@ -16,7 +16,7 @@ mod sysex_assembler;
 mod sysex_packets;
 
 // Mixed Data Sets and the 128-bit no-alloc check.
-mod data128_no_alloc;
+mod data_no_alloc;
 mod mixed_data;
 
 // Flex Data text.

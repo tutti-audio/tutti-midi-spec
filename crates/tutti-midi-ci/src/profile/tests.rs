@@ -13,7 +13,7 @@ use tutti_midi_testing::payload;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 use super::super::testing::{
     DST, SRC, channel, decoded, header_on, preamble, standard_profile, to_dst, unread,
@@ -719,14 +719,14 @@ fn any_counted() -> impl Strategy<Value = (Header, Option<Channels>)> {
     prop_oneof![
         any_address().prop_map(|address| {
             let header = Header {
-                ci_version: CiVersion::new(1).unwrap(),
+                ci_version: MidiCiVersion::new(1).unwrap(),
                 ..header_on(address)
             };
             (header, None)
         }),
         ((2u8..0x20), any_target()).prop_map(|(version, target)| {
             let header = Header {
-                ci_version: CiVersion::new(version).unwrap(),
+                ci_version: MidiCiVersion::new(version).unwrap(),
                 ..header_on(target.address())
             };
             (header, Some(target.channels()))
@@ -972,7 +972,7 @@ fn a_profile_on_request_is_cut_into_sysex7_packets() {
     };
     let payload = on.encode();
     let packets: Vec<_> = payload
-        .packets(tutti_ump::MidiGroup::new(3).unwrap())
+        .packets(tutti_ump::Group::new(3).unwrap())
         .collect();
     assert_eq!(packets.len(), 4);
     assert!(
@@ -1082,7 +1082,7 @@ fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
 fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
     let (destination, profile) = (Muid::new(DST).unwrap(), piano());
     let header = Header {
-        ci_version: CiVersion::new(1).unwrap(),
+        ci_version: MidiCiVersion::new(1).unwrap(),
         ..header_on(DeviceId::Channel(MidiChannel::new(0).unwrap()))
     };
     let channels = None;
@@ -1135,7 +1135,7 @@ fn a_version_1_header_over_a_body_with_a_count_reads_without_the_count() {
         (header.device_id, header.ci_version, channels),
         (
             DeviceId::Channel(MidiChannel::new(0).unwrap()),
-            tutti_ump::function_block::CiVersion::new(1).unwrap(),
+            tutti_ump::function_block::MidiCiVersion::new(1).unwrap(),
             None
         )
     );
@@ -1157,7 +1157,7 @@ fn a_later_version_report_keeps_the_version_it_carries_with_its_count() {
     };
     assert_eq!(
         header.ci_version,
-        tutti_ump::function_block::CiVersion::new(3).unwrap()
+        tutti_ump::function_block::MidiCiVersion::new(3).unwrap()
     );
     assert_eq!(channels, Some(Channels::new(5).unwrap()));
 }

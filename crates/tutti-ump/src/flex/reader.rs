@@ -3,11 +3,11 @@
 //! the rest of [`flex`].
 
 use crate::Form;
-use crate::assembler::{LaneCountError, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, LanePool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::unicode::BoundedText;
-use crate::{Message, MidiGroup, Ump};
+use crate::{Message, Group, Ump};
 use tutti_units::Losses;
 
 /// A message in `lane`, `len` bytes so far, of the text `of`.
@@ -35,7 +35,7 @@ struct Of {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Text<'a> {
     /// The Group it arrived on.
-    pub group: MidiGroup,
+    pub group: Group,
     /// The Channel or Group it is addressed to.
     pub address: flex::Address,
     /// Which text it is.
@@ -52,7 +52,7 @@ pub struct Text<'a> {
 /// is for SysEx7. It never allocates: its room is the buffer you give it.
 ///
 /// `N` is the longest text accepted, in bytes. The buffer holds one open message
-/// for each of `lanes` Groups, `N` bytes each. A Flex Data message has
+/// for each of `simultaneous` Groups, `N` bytes each. A Flex Data message has
 /// at most 32 packets of 12 bytes (section 7.5.1, [`flex::TEXT_MAX_LEN`]
 /// bytes), so a larger `N` is never reached.
 ///
@@ -65,7 +65,7 @@ pub struct Text<'a> {
 ///   message's own Continue packets, System Real Time messages and JR Clock
 ///   messages between its Start and End, so any other UMP of the Group, and a
 ///   Start or a packet of another message, ends the open one: it is dropped,
-///   counted once, and the rest of it is skipped uncounted. At most `lanes` Groups are open at once (each has a slot of
+///   counted once, and the rest of it is skipped uncounted. At most `simultaneous` Groups are open at once (each has a slot of
 ///   `N` bytes in the buffer).
 /// - **The text is UTF-8 without a Byte Order Mark,** checked when the message
 ///   is whole (a packet may end inside a character). The zero padding is the
@@ -89,12 +89,12 @@ pub struct Text<'a> {
 ///
 /// ```
 /// use tutti_ump::flex::{MetadataText, TextAssembler};
-/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::{Group};
 /// use tutti_ump::unicode::BoundedText;
 /// use tutti_ump::assembler::Step;
 ///
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
-/// let group = MidiGroup::new(0).unwrap();
+/// let group = Group::new(0).unwrap();
 /// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
 /// let packets = MetadataText::CopyrightNotice(text).packets(group, tutti_ump::flex::Address::Group);
 /// let mut done = None;
@@ -115,28 +115,28 @@ pub struct TextAssembler<B, const N: usize> {
 }
 
 impl<const N: usize> TextAssembler<(), N> {
-    /// The buffer length that holds `lanes` open texts of `N` bytes.
+    /// The buffer length that holds `simultaneous` open texts of `N` bytes.
     ///
     /// It is on `TextAssembler<(), N>` so that a caller sizing a buffer names no
-    /// buffer type: `TextAssembler::<(), 64>::buffer_len(lanes)`.
+    /// buffer type: `TextAssembler::<(), 64>::buffer_len(simultaneous)`.
     #[must_use]
-    pub const fn buffer_len(lanes: usize) -> usize {
-        N * lanes
+    pub const fn buffer_len(simultaneous: usize) -> usize {
+        N * simultaneous
     }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
-    /// An assembler over `buf` for texts of up to `N` bytes, with up to `lanes`
-    /// Groups open at once (at most sixteen). It needs `lanes * N` bytes. With no
+    /// An assembler over `buf` for texts of up to `N` bytes, with up to `simultaneous`
+    /// Groups open at once (at most sixteen). It needs `simultaneous * N` bytes. With no
     /// lanes it drops (and counts) every message of more than one packet.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
-    /// `lanes * N`.
-    pub fn new(buf: B, lanes: usize) -> Result<Self, LaneCountError> {
+    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// `simultaneous * N`.
+    pub fn new(buf: B, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, N, lanes, |s: &Slot<Open, Of>| s.lost(|open| open.of))?,
+            pool: LanePool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| s.lost(|open| open.of))?,
             single: [0; BYTES_PER_PACKET],
             invalid: Losses::ZERO,
         })
@@ -299,7 +299,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
 
     fn finish(
         &mut self,
-        group: MidiGroup,
+        group: Group,
         lane: usize,
         len: usize,
         bytes: &[u8; 12],
@@ -329,7 +329,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
 
     fn complete_single(
         &mut self,
-        group: MidiGroup,
+        group: Group,
         address: flex::Address,
         kind: flex::Status,
         bytes: &[u8; 12],
@@ -347,7 +347,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// and hand it on.
     fn deliver(
         &mut self,
-        group: MidiGroup,
+        group: Group,
         address: flex::Address,
         kind: flex::Status,
         lane: Option<usize>,

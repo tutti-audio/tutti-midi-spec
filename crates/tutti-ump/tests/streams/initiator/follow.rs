@@ -17,7 +17,7 @@ fn a_reply_after_settling_is_ignored() {
     }
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
-    assert_eq!(c.ending(), Some(Ending::Unanswered));
+    assert_eq!(c.ending(), Some(ExitStatus::Unanswered));
 }
 
 // §7.1.6.1 step 3: the Protocol and JR Timestamps in use are what the last
@@ -30,14 +30,14 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
     let first = discovery_of(first);
     let mut peer = midi1_device(None);
     let (end, _) = run(&mut c, &mut peer, first, t0);
-    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
+    assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
     assert_eq!(
         c.reader().configuration().unwrap().protocol,
         MaybeReserved::Value(Protocol::Midi1)
     );
     assert_eq!(
         c.receives(notification(Protocol::Midi2, true, false), t0),
-        Some(Action::Changed)
+        Some(Event::Changed)
     );
     let active = c.reader().configuration().unwrap();
     assert_eq!(active.protocol, MaybeReserved::Value(Protocol::Midi2));
@@ -58,7 +58,7 @@ fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
     for i in 0..n {
         c.receives(block_name_packet(i, Form::Complete, b"old"), t0);
     }
-    assert_eq!(c.ending(), Some(Ending::Finished));
+    assert_eq!(c.ending(), Some(ExitStatus::Finished));
     c
 }
 
@@ -66,7 +66,7 @@ fn info_moved(n: u8, first_group: u8) -> Message {
     let Message::Stream(Stream::FunctionBlockInfo(mut info)) = info_of(n) else {
         unreachable!()
     };
-    info.first_group = MidiGroup::new(first_group).unwrap().into();
+    info.first_group = Group::new(first_group).unwrap().into();
     stream(Stream::FunctionBlockInfo(info))
 }
 
@@ -95,7 +95,7 @@ fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
     let mut c = ended_with_blocks(t0, 2, false);
     assert_eq!(
         c.receives(info_moved(1, 9), at(t0, 50)),
-        Some(Action::Changed)
+        Some(Event::Changed)
     );
     let endpoint = learned(&c);
     let moved = endpoint.block(id(1)).unwrap();
@@ -106,7 +106,7 @@ fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
     assert_eq!(c.receives(info_moved(1, 9), at(t0, 60)), None);
     assert_eq!(
         c.receives(block_name_packet(1, Form::Complete, b"new"), at(t0, 70)),
-        Some(Action::Changed)
+        Some(Event::Changed)
     );
     let endpoint = learned(&c);
     assert_eq!(endpoint.block(id(1)).unwrap().name().as_str(), "new");

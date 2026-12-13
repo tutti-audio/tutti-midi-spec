@@ -3,23 +3,23 @@
 #![cfg(feature = "serde")]
 
 use serde_json::{Value, json};
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
-use tutti_ump::function_block::CiVersion;
-use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::MidiCiVersion;
+use tutti_ump::function_block::{GroupRange, GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{FunctionBlockName, EndpointName};
 
 fn endpoint() -> Endpoint {
-    let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
+    let groups = GroupRange::new(Group::MIN, GroupsSpanned::new(4).unwrap()).unwrap();
     let port = function_block::Builder::midi1_port(
         function_block::Direction::Output,
-        MidiGroup::new(5).unwrap(),
+        Group::new(5).unwrap(),
         Midi1Bandwidth::Restricted,
     )
-    .ui_hint(UiHint::Sender)
-    .midi_ci(CiVersion::new(2).unwrap())
+    .user_interface_hint(UserInterfaceHint::Sender)
+    .midi_ci(MidiCiVersion::new(2).unwrap())
     .name(FunctionBlockName::new("Out").unwrap());
     Endpoint::builder(
         Capabilities::builder(Protocols::Both)
@@ -68,7 +68,7 @@ fn a_document_the_builder_refuses_is_refused() {
     assert!(read(&many).is_err(), "a 33rd block");
 
     let mut inactive = document.clone();
-    inactive["static_blocks"] = json!(true);
+    inactive["static_function_blocks"] = json!(true);
     inactive["blocks"][0]["active"] = json!(false);
     assert!(
         read(&inactive).is_err(),
@@ -84,7 +84,7 @@ fn a_document_the_builder_refuses_is_refused() {
     assert!(read(&past).is_err(), "Groups past Group 16");
 
     let mut hint = document.clone();
-    hint["blocks"][1]["ui_hint"] = json!("Receiver");
+    hint["blocks"][1]["user_interface_hint"] = json!("Receiver");
     assert!(
         read(&hint).is_err(),
         "an Output block that is primarily a Receiver"

@@ -12,8 +12,8 @@ use tutti_ump::discovery::{
     Capabilities, ChangeError, Endpoint, Notification, Protocols, Replies, Response,
 };
 use tutti_ump::function_block;
-use tutti_ump::function_block::CiVersion;
-use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::MidiCiVersion;
+use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::stream::Protocol;
@@ -151,7 +151,7 @@ fn endpoint_info_precedes_stream_configuration() {
 #[test]
 fn endpoint_info_holds_the_declared_capabilities_and_count() {
     // Static, 3 blocks, M2 and M1 and both JR directions.
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
+    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }
@@ -230,7 +230,7 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
 fn a_product_instance_id_is_complete_or_start_continue_end() {
     let id = "7".repeat(42);
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
-        .instance_id(ProductInstanceId::new(&id).unwrap())
+        .product_instance_id(ProductInstanceId::new(&id).unwrap())
         .build()
         .unwrap();
     let packets = ask(&mut endpoint, discovery(I));
@@ -606,7 +606,7 @@ fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_static_endpoint_has_only_active_blocks() {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
+    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }
@@ -619,13 +619,13 @@ fn a_static_endpoint_has_only_active_blocks() {
     let inactive =
         function_block::Builder::new(function_block::Direction::Input, range(0, 1)).active(false);
     let built = Endpoint::builder(caps(), Protocol::Midi1)
-        .static_blocks()
+        .static_function_blocks()
         .block(blocks()[0])
         .block(inactive)
         .build();
     assert_eq!(
         built.unwrap_err(),
-        discovery::Error::InactiveInStatic(id(1))
+        discovery::Error::InactiveBlock(id(1))
     );
 }
 
@@ -672,23 +672,23 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
     let output = function_block::Builder::new(function_block::Direction::Output, range(0, 1));
-    let refused = output.ui_hint(UiHint::Receiver).build().unwrap_err();
+    let refused = output.user_interface_hint(UserInterfaceHint::Receiver).build().unwrap_err();
     assert_eq!(
         (refused.direction, refused.hint),
-        (function_block::Direction::Output, UiHint::Receiver)
+        (function_block::Direction::Output, UserInterfaceHint::Receiver)
     );
     let input = function_block::Builder::new(function_block::Direction::Input, range(0, 1));
-    assert!(input.ui_hint(UiHint::Sender).build().is_err());
-    assert!(input.ui_hint(UiHint::Receiver).build().is_ok());
-    assert!(output.ui_hint(UiHint::Both).build().is_ok());
+    assert!(input.user_interface_hint(UserInterfaceHint::Sender).build().is_err());
+    assert!(input.user_interface_hint(UserInterfaceHint::Receiver).build().is_ok());
+    assert!(output.user_interface_hint(UserInterfaceHint::Both).build().is_ok());
     // An Endpoint refuses the conflicting block when it is built, naming it.
     let built = Endpoint::builder(caps(), Protocol::Midi1)
         .block(blocks()[0])
-        .block(output.ui_hint(UiHint::Receiver))
+        .block(output.user_interface_hint(UserInterfaceHint::Receiver))
         .build();
     assert_eq!(
         built.unwrap_err(),
-        discovery::Error::UiHint {
+        discovery::Error::UserInterfaceHint {
             block: id(1),
             source: refused
         }
@@ -701,7 +701,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
-    let (_, block) = <(function_block::Id, function_block::Block)>::try_from(
+    let (_, block) = <(function_block::Number, function_block::Block)>::try_from(
         function_block::Info::from((id(1), &blocks()[1])),
     )
     .unwrap();
@@ -709,7 +709,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
 
     let valid = function_block::Info::from((id(1), &blocks()[1]));
     let bad_id = function_block::Info {
-        id: MaybeReserved::from_raw(40),
+        number: MaybeReserved::from_raw(40),
         ..valid
     };
     let bad_direction = function_block::Info {
@@ -743,7 +743,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ..valid
     };
     let cases = [
-        (bad_id, function_block::Error::ReservedId(res(bad_id.id))),
+        (bad_id, function_block::Error::ReservedNumber(res(bad_id.number))),
         (
             bad_direction,
             function_block::Error::ReservedDirection(res(bad_direction.direction)),
@@ -764,22 +764,22 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
             bad_ci,
             function_block::Error::ReservedCiVersion(res(bad_ci.midi_ci_version.unwrap())),
         ),
-        (past, function_block::Error::PastGroup16),
+        (past, function_block::Error::OutOfRange),
         (wide_port, function_block::Error::PortSpansGroups(2)),
     ];
     for (info, error) in cases {
         assert_eq!(
-            <(function_block::Id, function_block::Block)>::try_from(info).unwrap_err(),
+            <(function_block::Number, function_block::Block)>::try_from(info).unwrap_err(),
             error
         );
     }
     let conflict = function_block::Info {
-        ui_hint: UiHint::Receiver,
+        user_interface_hint: UserInterfaceHint::Receiver,
         ..valid
     };
     assert!(matches!(
-        <(function_block::Id, function_block::Block)>::try_from(conflict),
-        Err(function_block::Error::UiHint(_))
+        <(function_block::Number, function_block::Block)>::try_from(conflict),
+        Err(function_block::Error::UserInterfaceHint(_))
     ));
 }
 
@@ -789,7 +789,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
 /// Spec: m2-104/7.1.8#12
 #[test]
 fn the_midi_ci_byte_is_zero_only_for_no_midi_ci() {
-    assert!(CiVersion::new(0).is_none());
+    assert!(MidiCiVersion::new(0).is_none());
     let mut endpoint = fixture();
     // Block 0 declares none: byte 1 of word 1 is zero. Block 1 declares 0x02.
     assert_eq!(
@@ -894,7 +894,7 @@ fn a_change_to_the_held_value_notifies_nothing() {
     assert!(
         changed(
             &mut endpoint,
-            discovery::Change::InstanceId(ProductInstanceId::new("AB12").unwrap())
+            discovery::Change::ProductInstanceId(ProductInstanceId::new("AB12").unwrap())
         )
         .is_empty()
     );
@@ -981,7 +981,7 @@ fn a_new_identity_name_or_instance_id_is_notified() {
     );
     let id = ProductInstanceId::new("Z9").unwrap();
     assert_eq!(
-        changed(&mut endpoint, discovery::Change::InstanceId(id)),
+        changed(&mut endpoint, discovery::Change::ProductInstanceId(id)),
         [Ump::masked([0xF004_5A39, 0, 0, 0])]
     );
     let other = IdentityReply {
@@ -1011,7 +1011,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let mut endpoint = fixture();
     // The hint changes: Info only.
     let both = function_block::Builder::from(blocks()[1])
-        .ui_hint(UiHint::Both)
+        .user_interface_hint(UserInterfaceHint::Both)
         .build()
         .unwrap();
     assert_eq!(
@@ -1046,7 +1046,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
         ChangeError::NoSuchBlock(id(3))
     );
     assert_eq!(
-        endpoint.block_count(),
+        endpoint.number_of_function_blocks(),
         function_block::Count::new(3).unwrap()
     );
 }
@@ -1057,7 +1057,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
 /// Spec: m2-104/7.1.2#3
 #[test]
 fn a_static_endpoint_refuses_a_block_change() {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
+    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }

@@ -82,7 +82,7 @@ fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::PairedNote> {
 
 #[test]
 fn a_note_off_only_closes_its_own_group() {
-    let g1 = MidiGroup::new(1).unwrap();
+    let g1 = Group::new(1).unwrap();
     let notes = notes_of(vec![
         (0, on(60, 100)),
         (

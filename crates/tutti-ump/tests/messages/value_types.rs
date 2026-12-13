@@ -7,7 +7,7 @@ use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
 use tutti_ump::stream::{FunctionBlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 use tutti_ump::{midi2::BendValue, midi2::ControlValue};
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section
@@ -76,13 +76,13 @@ fn a_per_note_bend_decodes_to_a_bend() {
 #[test]
 fn a_block_request_names_a_number_from_0_to_31() {
     use tutti_ump::stream::{BlockFilter, BlockSelect, Stream};
-    assert!(function_block::Id::new(31).is_some());
-    assert!(function_block::Id::new(32).is_none());
-    assert!(function_block::Id::new(0xFF).is_none());
+    assert!(function_block::Number::new(31).is_some());
+    assert!(function_block::Number::new(32).is_none());
+    assert!(function_block::Number::new(0xFF).is_none());
     for n in [0u8, 17, 31] {
         let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery(
             FunctionBlockDiscovery {
-                block: BlockSelect::One(function_block::Id::new(n).unwrap()).into(),
+                block: BlockSelect::One(function_block::Number::new(n).unwrap()).into(),
                 filter: BlockFilter {
                     info: true,
                     name: false,
@@ -133,7 +133,7 @@ fn a_received_version_compares_with_the_receivers_own() {
 #[test]
 fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
     let at = |group: u8, channel: u8| Address {
-        group: MidiGroup::new(group).unwrap(),
+        group: Group::new(group).unwrap(),
         channel: MidiChannel::new(channel).unwrap(),
     };
     assert!(at(0, 15) < at(1, 0));

@@ -3,7 +3,7 @@
 use bytemuck::{NoUninit, Zeroable};
 
 use crate::reserved::Reserved;
-use crate::{Address, MidiGroup};
+use crate::{Address, Group};
 use tutti_midi1::MidiChannel;
 
 /// The kind of a packet, given by the top four bits of its first word (M2-104
@@ -24,7 +24,7 @@ pub enum MessageType {
     Midi2ChannelVoice,
     /// `0x5`: 128-bit data messages: System Exclusive 8 and Mixed Data Set (M2-104
     /// sections 7.8 and 7.9).
-    Data128,
+    Data,
     /// `0xD`: Flex Data messages (section 7.5).
     FlexData,
     /// `0xF`: UMP Stream messages (section 7.1).
@@ -42,7 +42,7 @@ impl MessageType {
             0x2 => Self::Midi1ChannelVoice,
             0x3 => Self::SysEx7,
             0x4 => Self::Midi2ChannelVoice,
-            0x5 => Self::Data128,
+            0x5 => Self::Data,
             0xD => Self::FlexData,
             0xF => Self::Stream,
             reserved => Self::Reserved(Reserved::wire(reserved)),
@@ -58,7 +58,7 @@ impl MessageType {
             Self::Midi1ChannelVoice => 0x2,
             Self::SysEx7 => 0x3,
             Self::Midi2ChannelVoice => 0x4,
-            Self::Data128 => 0x5,
+            Self::Data => 0x5,
             Self::FlexData => 0xD,
             Self::Stream => 0xF,
             Self::Reserved(reserved) => reserved.get(),
@@ -121,11 +121,11 @@ impl Ump {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::{MidiGroup, Ump};
+    /// use tutti_ump::{Group, Ump};
     ///
     /// let p = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
     /// assert_eq!(p.words().len(), 2);
-    /// assert_eq!(p.group(), Some(MidiGroup::MIN));
+    /// assert_eq!(p.group(), Some(Group::MIN));
     /// assert!(!p.is_note_off());
     /// ```
     #[inline]
@@ -144,7 +144,8 @@ impl Ump {
     /// inside the packet.
     ///
     /// ```
-    /// use tutti_ump::{Ump, WordsError};
+    /// use tutti_ump::Ump;
+    /// use tutti_ump::ump::WordsError;
     ///
     /// assert_eq!(
     ///     Ump::from_words(&[0x4090_3C00, 0x8000_0000, 7]),
@@ -239,14 +240,14 @@ impl Ump {
     /// (`0xF`), which have no Group, and for a reserved type.
     #[inline]
     #[must_use]
-    pub const fn group(self) -> Option<MidiGroup> {
+    pub const fn group(self) -> Option<Group> {
         match self.message_type() {
             MessageType::System
             | MessageType::Midi1ChannelVoice
             | MessageType::SysEx7
             | MessageType::Midi2ChannelVoice
-            | MessageType::Data128
-            | MessageType::FlexData => Some(MidiGroup::masked((self.0[0] >> 24) as u8)),
+            | MessageType::Data
+            | MessageType::FlexData => Some(Group::masked((self.0[0] >> 24) as u8)),
             MessageType::Utility | MessageType::Stream | MessageType::Reserved(_) => None,
         }
     }
@@ -258,7 +259,7 @@ impl Ump {
     pub const fn address(self) -> Option<Address> {
         match self.message_type() {
             MessageType::Midi1ChannelVoice | MessageType::Midi2ChannelVoice => Some(Address {
-                group: MidiGroup::masked((self.0[0] >> 24) as u8),
+                group: Group::masked((self.0[0] >> 24) as u8),
                 channel: MidiChannel::masked((self.0[0] >> 16) as u8),
             }),
             _ => None,
@@ -511,15 +512,15 @@ mod tests {
         assert_eq!(
             m2.address(),
             Some(Address {
-                group: MidiGroup::new(5).unwrap(),
+                group: Group::new(5).unwrap(),
                 channel: MidiChannel::new(9).unwrap(),
             })
         );
         assert_eq!(m1.channel(), Some(MidiChannel::new(14).unwrap()));
-        assert_eq!(m1.group(), Some(MidiGroup::new(2).unwrap()));
+        assert_eq!(m1.group(), Some(Group::new(2).unwrap()));
         // A System message has a Group and no Channel.
         let clock = Ump::masked([0x13F8_0000, 0, 0, 0]);
-        assert_eq!(clock.group(), Some(MidiGroup::new(3).unwrap()));
+        assert_eq!(clock.group(), Some(Group::new(3).unwrap()));
         assert_eq!(clock.address(), None);
         // Utility and UMP Stream are groupless; a reserved type has neither.
         for groupless in [
@@ -533,7 +534,7 @@ mod tests {
         // Every type that has a Group reads it from bits 27-24.
         for mt in [0x1u32, 0x2, 0x3, 0x4, 0x5, 0xD] {
             let u = Ump::masked([(mt << 28) | (0xA << 24), 0, 0, 0]);
-            assert_eq!(u.group(), Some(MidiGroup::new(10).unwrap()), "type {mt:#x}");
+            assert_eq!(u.group(), Some(Group::new(10).unwrap()), "type {mt:#x}");
         }
     }
 

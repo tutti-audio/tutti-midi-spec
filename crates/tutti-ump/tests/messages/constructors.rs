@@ -13,7 +13,7 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Message, Group, Ump, Unknown};
 use tutti_ump::{
     midi2::BendValue, midi2::ControlValue, midi2::Velocity,
 };
@@ -24,7 +24,7 @@ fn first_is_the_first_group_with_the_channel() {
     for c in 0..16 {
         let channel = MidiChannel::new(c).unwrap();
         let a = Address::from(channel);
-        assert_eq!(a.group, MidiGroup::new(0).unwrap());
+        assert_eq!(a.group, Group::new(0).unwrap());
         assert_eq!(a.channel, channel);
     }
 }
@@ -119,19 +119,19 @@ fn a_quarter_note_is_24_timing_clocks() {
 #[test]
 fn an_address_is_a_group_and_a_channel_and_a_bare_channel_is_in_the_first_group() {
     let a = Address {
-        group: MidiGroup::new(5).unwrap(),
+        group: Group::new(5).unwrap(),
         channel: MidiChannel::new(9).unwrap(),
     };
     assert_eq!(
         (a.group, a.channel),
-        (MidiGroup::new(5).unwrap(), MidiChannel::new(9).unwrap())
+        (Group::new(5).unwrap(), MidiChannel::new(9).unwrap())
     );
     for c in 0..16 {
         let channel = MidiChannel::new(c).unwrap();
         assert_eq!(
             Address::from(channel),
             Address {
-                group: MidiGroup::new(0).unwrap(),
+                group: Group::new(0).unwrap(),
                 channel
             }
         );
@@ -185,7 +185,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     );
     // The Group is the second nibble.
     let g3 = Address {
-        group: MidiGroup::new(3).unwrap(),
+        group: Group::new(3).unwrap(),
         channel: ch,
     };
     assert_eq!(
@@ -343,13 +343,13 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
         [0x20B2_0764, 0, 0, 0]
     );
     assert_eq!(
-        parse_exact(MidiGroup::MIN, &[0x90, 60, 100]).map(Ump::from),
+        parse_exact(Group::MIN, &[0x90, 60, 100]).map(Ump::from),
         Some(words(
             0,
             tutti_midi1::channel_voice::Message::note_on(note, U7::new(100).unwrap())
         ))
     );
-    assert_eq!(parse_exact(MidiGroup::MIN, &[0xF0, 1, 0xF7]), None);
+    assert_eq!(parse_exact(Group::MIN, &[0xF0, 1, 0xF7]), None);
     // Polyphonic key pressure is status 0xA, key then pressure.
     assert_eq!(
         words(
@@ -370,7 +370,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
 #[test]
 fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
     let address = Address {
-        group: MidiGroup::new(2).unwrap(),
+        group: Group::new(2).unwrap(),
         channel: MidiChannel::new(5).unwrap(),
     };
     let note = NoteNumber::new(60).unwrap();
@@ -461,7 +461,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
 #[test]
 fn a_sysex7_payload_of_seven_bytes_is_two_packets() {
     let packets = |payload: &[u8]| {
-        sysex7::Packets::from_payload(MidiGroup::MIN, sysex7::Payload::try_from(payload).unwrap())
+        sysex7::Packets::from_payload(Group::MIN, sysex7::Payload::try_from(payload).unwrap())
             .count()
     };
     assert_eq!(packets(&[1, 2, 3]), 1);

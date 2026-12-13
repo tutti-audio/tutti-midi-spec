@@ -31,17 +31,17 @@ use crate::sysex8;
 
 use crate::Form;
 use crate::reserved::MaybeReserved;
-use crate::{Message, MessageType, MidiGroup, Ump};
+use crate::{Message, MessageType, Group, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Run {
-    SysEx7(MidiGroup),
-    SysEx8(MidiGroup, sysex8::StreamId),
-    Text(MidiGroup, flex::Address, flex::Status),
+    SysEx7(Group),
+    SysEx8(Group, sysex8::StreamId),
+    Text(Group, flex::Address, flex::Status),
     EndpointName,
     ProductInstanceId,
-    FunctionBlockName(MaybeReserved<function_block::Id>),
+    FunctionBlockName(MaybeReserved<function_block::Number>),
 }
 
 /// A packet's place in what it is part of.
@@ -103,12 +103,12 @@ fn part(ump: Ump) -> Part {
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, Ump};
+/// use tutti_ump::{Message, Group, Ump};
 /// use tutti_ump::assembler::message_len;
 /// use tutti_ump::Form;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(Group::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [packet(Form::Start, &[1, 2, 3, 4, 5, 6]), packet(Form::End, &[7])];
 /// assert_eq!(message_len(&batch, |ump| *ump), 2);
@@ -234,7 +234,7 @@ impl OpenRuns {
 
 impl Run {
     /// The Group the run is on, for the runs that have one.
-    const fn group(self) -> Option<MidiGroup> {
+    const fn group(self) -> Option<Group> {
         match self {
             Self::SysEx7(group) | Self::SysEx8(group, _) | Self::Text(group, ..) => Some(group),
             _ => None,
@@ -246,12 +246,12 @@ impl Run {
 /// together ([`message_len`]).
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, Ump};
+/// use tutti_ump::{Message, Group, Ump};
 /// use tutti_ump::assembler::messages;
 /// use tutti_ump::Form;
 ///
 /// let packet = |status, data: &[u8]| {
-///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
+///     Ump::from(Message::SysEx7(Group::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
 /// };
 /// let batch = [
 ///     packet(Form::Start, &[1, 2, 3, 4, 5, 6]),

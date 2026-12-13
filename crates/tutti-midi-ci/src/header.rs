@@ -3,7 +3,7 @@
 use crate::{CI_VERSION, encode_preamble};
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U28;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_units::Unit;
 
 mod device_id;
@@ -110,7 +110,7 @@ pub struct Header {
     /// The Device ID: a Channel, the Group, or the Function Block.
     pub device_id: DeviceId,
     /// CI message version (normally [`CI_VERSION`]).
-    pub ci_version: CiVersion,
+    pub ci_version: MidiCiVersion,
     /// MUID of the sender.
     pub source: Muid,
 }

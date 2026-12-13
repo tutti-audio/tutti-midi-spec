@@ -19,7 +19,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{MessageType, QuarterFrame};
 use tutti_midi1::{MidiChannel, U7, data_types::U4};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 
@@ -407,7 +407,7 @@ fn an_mtc_full_message_is_a_start_and_an_end_packet() {
     let bytes = full_message_payload(at);
     let payload = sysex7::Payload::try_from(&bytes[..]).unwrap();
     let packets: Vec<Ump> =
-        sysex7::Packets::from_payload(tutti_ump::MidiGroup::new(6).unwrap(), payload).collect();
+        sysex7::Packets::from_payload(tutti_ump::Group::new(6).unwrap(), payload).collect();
     assert_eq!(
         packets
             .iter()
@@ -635,12 +635,12 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
 fn packets(group: u8, bytes: &[u8]) -> Vec<Ump> {
     sysex7::Message::try_from(bytes)
         .unwrap()
-        .packets(MidiGroup::new(group).unwrap())
+        .packets(Group::new(group).unwrap())
         .collect()
 }
 
 fn reader(own: u8) -> universal::Reader {
-    universal::Reader::new(MidiGroup::new(0).unwrap(), DeviceId::new(own).unwrap())
+    universal::Reader::new(Group::new(0).unwrap(), DeviceId::new(own).unwrap())
 }
 
 fn non_real_time_tuning(message: tuning::NonRealTime) -> Universal {
@@ -709,7 +709,7 @@ fn a_message_in_several_packets_is_heard_at_its_end() {
 fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
     let note = Ump::from(Message::midi1(
         Address {
-            group: MidiGroup::new(0).unwrap(),
+            group: Group::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
         tutti_midi1::channel_voice::Message::note_on(
@@ -719,7 +719,7 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
     ));
     let other_group_note = Ump::from(Message::midi1(
         Address {
-            group: MidiGroup::new(1).unwrap(),
+            group: Group::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
         tutti_midi1::channel_voice::Message::note_on(
@@ -1573,7 +1573,7 @@ mod mmc {
         let payload = list.payload(Recipient::Device(DeviceId::new(1).unwrap()));
         assert_eq!(payload.len(), 11);
         let packets: Vec<Ump> = sysex7::Packets::from_payload(
-            MidiGroup::MIN,
+            Group::MIN,
             sysex7::Payload::try_from(&payload[..]).unwrap(),
         )
         .collect();

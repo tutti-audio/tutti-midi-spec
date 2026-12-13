@@ -23,7 +23,7 @@ use tutti_midi_file::{MidiFile, MidiFileKind, PairedNote, ReadError, Tick, TooLa
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;
@@ -797,7 +797,7 @@ fn a_note_pairs_its_on_and_off_with_16_bit_velocity() {
     let n = notes[0];
     assert_eq!(
         (n.group, n.channel),
-        (MidiGroup::MIN, MidiChannel::new(2).unwrap())
+        (Group::MIN, MidiChannel::new(2).unwrap())
     );
     assert_eq!(n.note, NoteNumber::new(60).unwrap());
     assert_eq!((n.start, n.end), (Tick::new(0), Tick::new(720)));

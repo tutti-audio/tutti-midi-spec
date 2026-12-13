@@ -32,7 +32,7 @@ pub enum NotComplete {
     MissingConfiguration,
     /// The Endpoint Info declares this Function Block and no Function Block Info was read.
     #[error("no Function Block Info Notification was read for Function Block {0:?}")]
-    MissingBlock(function_block::Id),
+    MissingBlock(function_block::Number),
     /// The Endpoint Info declares neither Protocol.
     #[error("the Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol")]
     NoProtocol,
@@ -43,7 +43,7 @@ pub enum NotComplete {
     #[error("Function Block {id:?} is not valid: {source}")]
     InvalidBlock {
         /// The block.
-        id: function_block::Id,
+        id: function_block::Number,
         /// Why.
         source: function_block::Error,
     },
@@ -88,7 +88,7 @@ pub struct Reader {
     info: Option<EndpointInfo>,
     identity: Option<IdentityReply>,
     name: Option<EndpointName>,
-    instance_id: Option<ProductInstanceId>,
+    product_instance_id: Option<ProductInstanceId>,
     configuration: Option<stream::Configuration>,
     blocks: [Option<function_block::Info>; BLOCKS],
     names: [Option<FunctionBlockName>; BLOCKS],
@@ -115,7 +115,7 @@ impl discovery::Reader {
             info: None,
             identity: None,
             name: None,
-            instance_id: None,
+            product_instance_id: None,
             configuration: None,
             blocks: [None; BLOCKS],
             names: [None; BLOCKS],
@@ -148,7 +148,7 @@ impl discovery::Reader {
                     set(&mut self.name, name);
                 }
                 Some(stream::Text::ProductInstanceId(id)) => {
-                    set(&mut self.instance_id, id);
+                    set(&mut self.product_instance_id, id);
                 }
                 Some(stream::Text::FunctionBlockName {
                     block: MaybeReserved::Value(id),
@@ -186,19 +186,19 @@ impl discovery::Reader {
     }
 
     fn hear_block(&mut self, info: function_block::Info) {
-        if let Some(id) = self.declared_block(info.id.value()) {
+        if let Some(id) = self.declared_block(info.number.value()) {
             set(&mut self.blocks[usize::from(id.get())], info);
         }
     }
 
-    fn hear_name(&mut self, id: function_block::Id, name: FunctionBlockName) {
+    fn hear_name(&mut self, id: function_block::Number, name: FunctionBlockName) {
         if let Some(id) = self.declared_block(Some(id)) {
             set(&mut self.names[usize::from(id.get())], name);
         }
     }
 
     /// The block, when it is a number the Endpoint Info declares; else the loss is counted.
-    fn declared_block(&mut self, id: Option<function_block::Id>) -> Option<function_block::Id> {
+    fn declared_block(&mut self, id: Option<function_block::Number>) -> Option<function_block::Number> {
         let declared = id.filter(|id| id.get() < self.declared());
         if declared.is_none() {
             self.refused += Losses::lost(1);
@@ -213,7 +213,7 @@ impl discovery::Reader {
         self.info = None;
         self.identity = None;
         self.name = None;
-        self.instance_id = None;
+        self.product_instance_id = None;
         self.configuration = None;
         self.blocks = [None; BLOCKS];
         self.names = [None; BLOCKS];
@@ -247,8 +247,8 @@ impl discovery::Reader {
 
     /// The Product Instance Id as read.
     #[must_use]
-    pub const fn instance_id(&self) -> Option<&ProductInstanceId> {
-        self.instance_id.as_ref()
+    pub const fn product_instance_id(&self) -> Option<&ProductInstanceId> {
+        self.product_instance_id.as_ref()
     }
 
     /// The Stream Configuration as read.
@@ -259,13 +259,13 @@ impl discovery::Reader {
 
     /// The Function Block Info of block `id` as read.
     #[must_use]
-    pub fn block_info(&self, id: function_block::Id) -> Option<&function_block::Info> {
+    pub fn block_info(&self, id: function_block::Number) -> Option<&function_block::Info> {
         self.blocks[usize::from(id.get())].as_ref()
     }
 
     /// The Function Block Name of block `id` as read.
     #[must_use]
-    pub fn block_name(&self, id: function_block::Id) -> Option<&FunctionBlockName> {
+    pub fn block_name(&self, id: function_block::Number) -> Option<&FunctionBlockName> {
         self.names[usize::from(id.get())].as_ref()
     }
 
@@ -301,14 +301,14 @@ impl discovery::Reader {
         let mut builder = Endpoint::builder(capabilities, protocol)
             .rx_jr(configuration.rx_jr)
             .tx_jr(configuration.tx_jr);
-        builder.static_blocks = info.static_function_blocks;
+        builder.static_function_blocks = info.static_function_blocks;
         builder.identity = self.identity;
         builder.name = self.name;
-        builder.instance_id = self.instance_id;
-        for id in (0..count.get()).filter_map(function_block::Id::new) {
+        builder.product_instance_id = self.product_instance_id;
+        for id in (0..count.get()).filter_map(function_block::Number::new) {
             let slot = usize::from(id.get());
             let held = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
-            let (_, block) = <(function_block::Id, function_block::Block)>::try_from(held)
+            let (_, block) = <(function_block::Number, function_block::Block)>::try_from(held)
                 .map_err(|source| NotComplete::InvalidBlock { id, source })?;
             let name = self.names[slot].unwrap_or(FunctionBlockName::EMPTY);
             builder = builder.block_at(id, function_block::Builder::from(block).name(name));

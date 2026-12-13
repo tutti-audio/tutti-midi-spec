@@ -14,7 +14,7 @@
 //! on or off by them reports the change with Profile Enabled or Disabled
 //! (M2-118 §3.2.1): [`FunctionBlock::state_after`] is the state it reports.
 
-use tutti_ump::function_block::GroupSpan;
+use tutti_ump::function_block::GroupsSpanned;
 
 use tutti_midi_ci::{
     ProfileId, header::DeviceId, profile as ci_profile, profile_initiator as ci_profile_initiator,
@@ -58,7 +58,7 @@ impl FunctionBlock {
     /// How many Channels a Function Block that spans `span` Groups gives the Profile:
     /// 16 for each Group, a multiple of 16 from 16 to 256 (M2-118 §3.3).
     #[must_use]
-    pub fn channels(span: GroupSpan) -> ci_profile::Channels {
+    pub fn channels(span: GroupsSpanned) -> ci_profile::Channels {
         // At most 16 Groups of 16 Channels: within the 14 bits of the field.
         ci_profile::Channels::from(U14::masked(
             u16::from(span.get()) * Self::CHANNELS_PER_GROUP.get(),

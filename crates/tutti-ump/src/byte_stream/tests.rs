@@ -5,13 +5,14 @@ use crate::midi2::Bank;
 use crate::midi2::ControlValue;
 use crate::midi2;
 use crate::sysex7;
-use crate::{Address, Message, MidiGroup};
+use crate::translation::Translation;
+use crate::{Address, Message, Group};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
     let mut out = Vec::new();
-    Reader::new(MidiGroup::MIN).push_all(bytes, &mut out);
+    Reader::new(Group::MIN).push_all(bytes, &mut out);
     out
 }
 
@@ -36,14 +37,14 @@ fn a_bank_is_cc0_msb_then_cc32_lsb() {
 /// and each SysEx packet status; so does `message`.
 #[test]
 fn the_group_is_the_parsers() {
-    let g = MidiGroup::new(5).unwrap();
+    let g = Group::new(5).unwrap();
     let mut wire = vec![0x93, 60, 100, 0xF1, 0x20, 0xF2, 1, 2, 0xF3, 4, 0xF6];
     wire.extend([0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF]);
     wire.extend([0xF0, 1, 0xF7]);
     wire.extend((0xF0..=0xF0).chain(1..=13).chain([0xF7]));
     let mut messages: Vec<Message> = Vec::new();
     Reader::new(g).push_all(&wire, &mut messages);
-    let groups: Vec<MidiGroup> = messages
+    let groups: Vec<Group> = messages
         .iter()
         .map(|m| match *m {
             Message::Midi1ChannelVoice(a, _) => a.group,
@@ -152,7 +153,7 @@ fn a_framed_packet_parses_back_to_itself() {
         let payload: Vec<u8> = (1..=n).collect();
         let packet = sysex7::Packet::new(Form::Complete, &payload).unwrap();
         let wire: Vec<u8> = packet.framed().unwrap().collect();
-        assert_eq!(parse(&wire), [Message::SysEx7(MidiGroup::MIN, packet)]);
+        assert_eq!(parse(&wire), [Message::SysEx7(Group::MIN, packet)]);
     }
 }
 
@@ -160,7 +161,7 @@ fn a_framed_packet_parses_back_to_itself() {
 
 fn midi1_bytes(first: u32) -> Option<Vec<u8>> {
     let message = Ump::masked([first, 0, 0, 0]).decode().ok()?;
-    let mut sent = message.to_midi1(ExtremeValues::DefaultTranslation).ok()?;
+    let mut sent = message.to_midi1(Translation::Default).ok()?;
     sent.next().map(|b| b.as_slice().to_vec())
 }
 
@@ -210,7 +211,7 @@ fn a_data_byte_with_bit_7_set_is_read_by_its_low_seven_bits() {
 fn a_registered_controller_is_four_control_changes_of_three_bytes() {
     let rpn = Message::Midi2ChannelVoice(
         Address {
-            group: MidiGroup::MIN,
+            group: Group::MIN,
             channel: MidiChannel::MIN,
         },
         midi2::ChannelVoice::RegisteredController {
@@ -219,7 +220,7 @@ fn a_registered_controller_is_four_control_changes_of_three_bytes() {
         },
     );
     let sent: Vec<usize> = rpn
-        .to_midi1(ExtremeValues::DefaultTranslation)
+        .to_midi1(Translation::Default)
         .unwrap()
         .map(|b| b.as_slice().len())
         .collect();

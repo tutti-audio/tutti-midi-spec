@@ -28,7 +28,7 @@
 //! The combinators frame the file; a channel message is `tutti-ump`'s: its
 //! data-byte count is `tutti_midi1::channel_voice::Message::data_len` and the status and data bytes become
 //! a message through `parse_exact`, the one-message decode. Track
-//! bytes are never fed to `tutti_ump::byte_stream::Parser::feed` as a stream: in a file the delta
+//! bytes are never fed to `tutti_midi1::data_format::Parser::feed` as a stream: in a file the delta
 //! bytes would read as running-status data and `FF` (meta) as a real-time
 //! Reset, so the streaming parser is wrong for file framing.
 //!

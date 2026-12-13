@@ -3,7 +3,7 @@
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
-use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::function_block::{GroupRange, GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::sysex8;
 use tutti_ump::{
     stream::FunctionBlockName, stream::EndpointName, stream::ProductInstanceId, stream::Stream,
@@ -11,20 +11,20 @@ use tutti_ump::{
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
-pub(crate) fn group(n: u8) -> MidiGroup {
-    MidiGroup::new(n).unwrap()
+pub(crate) fn group(n: u8) -> Group {
+    Group::new(n).unwrap()
 }
 
-pub(crate) fn span(n: u8) -> GroupSpan {
-    GroupSpan::new(n).unwrap()
+pub(crate) fn span(n: u8) -> GroupsSpanned {
+    GroupsSpanned::new(n).unwrap()
 }
 
-pub(crate) fn id(n: u8) -> function_block::Id {
-    function_block::Id::new(n).unwrap()
+pub(crate) fn id(n: u8) -> function_block::Number {
+    function_block::Number::new(n).unwrap()
 }
 
 pub(crate) fn range(first: u8, n: u8) -> GroupRange {
@@ -53,8 +53,8 @@ pub(crate) fn blocks() -> [function_block::Block; 3] {
             group(5),
             Midi1Bandwidth::Restricted,
         )
-        .ui_hint(UiHint::Sender)
-        .midi_ci(CiVersion::new(2).unwrap())
+        .user_interface_hint(UserInterfaceHint::Sender)
+        .midi_ci(MidiCiVersion::new(2).unwrap())
         .max_sysex8_streams(sysex8::MaxStreams::new(4))
         .name(FunctionBlockName::new("Out").unwrap())
         .build()
@@ -86,7 +86,7 @@ pub(crate) fn fixture() -> Endpoint {
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1)
         .identity(identity())
         .name(EndpointName::new("Piano").unwrap())
-        .instance_id(ProductInstanceId::new("AB12").unwrap());
+        .product_instance_id(ProductInstanceId::new("AB12").unwrap());
     for block in blocks() {
         builder = builder.block(block);
     }

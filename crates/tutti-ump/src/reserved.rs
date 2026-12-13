@@ -41,7 +41,7 @@ impl Reserved {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::function_block::Id;
+/// use tutti_ump::function_block::Number;
 /// use tutti_ump::reserved::MaybeReserved;
 ///
 /// assert!(matches!(MaybeReserved::<Id>::from_raw(5), MaybeReserved::Value(id) if id.get() == 5));
@@ -51,7 +51,7 @@ impl Reserved {
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::MaybeReserved;
 /// use tutti_ump::reserved::Reserved;
-/// let _: MaybeReserved<tutti_ump::function_block::Id> = MaybeReserved::Reserved(Reserved(40));
+/// let _: MaybeReserved<tutti_ump::function_block::Number> = MaybeReserved::Reserved(Reserved(40));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

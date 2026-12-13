@@ -6,7 +6,7 @@ use crate::midi2;
 use crate::mixed_data_set;
 use crate::stream::Stream;
 use crate::utility::Utility;
-use crate::{Address, MessageType, MidiGroup, Ump};
+use crate::{Address, MessageType, Group, Ump};
 use crate::{sysex7, sysex8};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ChannelEffect;
@@ -30,19 +30,19 @@ pub enum Message {
     /// Message type `0x0`.
     Utility(Utility),
     /// Message type `0x1`.
-    System(MidiGroup, system::Message),
+    System(Group, system::Message),
     /// Message type `0x2`.
     Midi1ChannelVoice(Address, tutti_midi1::channel_voice::Message),
     /// Message type `0x3`: one System Exclusive packet.
-    SysEx7(MidiGroup, sysex7::Packet),
+    SysEx7(Group, sysex7::Packet),
     /// Message type `0x4`.
     Midi2ChannelVoice(Address, midi2::ChannelVoice),
     /// Message type `0x5`: a System Exclusive 8 packet (section 7.8).
-    SysEx8(MidiGroup, sysex8::Packet),
+    SysEx8(Group, sysex8::Packet),
     /// Message type `0x5`: a Mixed Data Set packet (section 7.9).
-    MixedDataSet(MidiGroup, mixed_data_set::Packet),
+    MixedDataSet(Group, mixed_data_set::Packet),
     /// Message type `0xD`.
-    FlexData(MidiGroup, flex::Data),
+    FlexData(Group, flex::Data),
     /// Message type `0xF`.
     Stream(Stream),
 }
@@ -174,7 +174,7 @@ impl Message {
             Self::Midi1ChannelVoice(..) => MessageType::Midi1ChannelVoice,
             Self::SysEx7(..) => MessageType::SysEx7,
             Self::Midi2ChannelVoice(..) => MessageType::Midi2ChannelVoice,
-            Self::SysEx8(..) | Self::MixedDataSet(..) => MessageType::Data128,
+            Self::SysEx8(..) | Self::MixedDataSet(..) => MessageType::Data,
             Self::FlexData(..) => MessageType::FlexData,
             Self::Stream(_) => MessageType::Stream,
         }
@@ -202,7 +202,7 @@ impl Message {
     /// a MIDI 2.0 field through M2-115's scaling, not by a shift.
     ///
     /// ```
-    /// use tutti_ump::{Address, Message, MidiGroup};
+    /// use tutti_ump::{Address, Message, Group};
     /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::{midi2::BendValue, midi2::Velocity};
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
@@ -213,7 +213,7 @@ impl Message {
     ///     tutti_ump::midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0xC000)),
     /// );
     /// let bend = Message::midi2(
-    ///     Address { group: MidiGroup::new(2).unwrap(), channel },
+    ///     Address { group: Group::new(2).unwrap(), channel },
     ///     tutti_ump::midi2::ChannelVoice::PitchBend(BendValue::CENTER),
     /// );
     /// # let _ = (note, bend);

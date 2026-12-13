@@ -11,7 +11,7 @@ use tutti_ump::sysex8;
 
 use tutti_ump::Form;
 use tutti_ump::assembler::Step;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::Losses;
 
 /// The plugin layer's size: a longest message of 64 KiB of payload.
@@ -23,18 +23,18 @@ fn assembler() -> sysex7::Assembler<Vec<u8>> {
     assembler_with(1)
 }
 
-/// The plugin layer's sizes with `lanes` open messages at once.
-fn assembler_with(lanes: usize) -> sysex7::Assembler<Vec<u8>> {
+/// The plugin layer's sizes with `simultaneous` open messages at once.
+fn assembler_with(simultaneous: usize) -> sysex7::Assembler<Vec<u8>> {
     sysex7::Assembler::new(
-        vec![0; sysex7::Assembler::buffer_len(MAX_PAYLOAD, lanes)],
+        vec![0; sysex7::Assembler::buffer_len(MAX_PAYLOAD, simultaneous)],
         MAX_PAYLOAD,
-        lanes,
+        simultaneous,
     )
     .unwrap()
 }
 
 /// The packet of `status` carrying `chunk` (at most six bytes).
-fn packet(group: MidiGroup, status: Form, chunk: &[u8]) -> Ump {
+fn packet(group: Group, status: Form, chunk: &[u8]) -> Ump {
     Ump::from(Message::SysEx7(
         group,
         sysex7::Packet::new(status, chunk).unwrap(),
@@ -43,7 +43,7 @@ fn packet(group: MidiGroup, status: Form, chunk: &[u8]) -> Ump {
 
 /// `payload` as SysEx7 packets: a lone `Complete` (an empty payload is one
 /// empty packet), or `Start`, `Continue`*, `End`, six bytes to a packet.
-fn packets(group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
+fn packets(group: Group, payload: &[u8]) -> Vec<Ump> {
     if payload.len() <= 6 {
         return vec![packet(group, Form::Complete, payload)];
     }
@@ -80,7 +80,7 @@ fn feed(asm: &mut sysex7::Assembler<Vec<u8>>, events: &[Ump]) -> Vec<Vec<u8>> {
 fn a_multi_packet_message_completes_on_its_end() {
     let body = payload(40);
     let mut asm = assembler();
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     assert!(pkts.len() > 2, "START, CONTINUE…, END");
     let done = feed(&mut asm, &pkts);
     assert_eq!(done, vec![body.clone()]);
@@ -92,11 +92,11 @@ fn a_multi_packet_message_completes_on_its_end() {
 #[test]
 fn an_open_run_carries_across_blocks() {
     let body = payload(30);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
     // A single first, so the run does not start at offset 0 and the
     // carry has to move it.
-    let one = packets(MidiGroup::MIN, &[1, 2]);
+    let one = packets(Group::MIN, &[1, 2]);
     assert_eq!(feed(&mut asm, &one), vec![vec![1, 2]]);
     let (first, rest) = pkts.split_at(2);
     assert!(feed(&mut asm, first).is_empty());
@@ -111,11 +111,11 @@ fn a_message_past_capacity_is_dropped_whole_and_counted() {
     let mut asm =
         sysex7::Assembler::new(vec![0; sysex7::Assembler::buffer_len(18, 1)], 18, 1).unwrap();
     let long = payload(19); // one byte past capacity
-    assert!(feed(&mut asm, &packets(MidiGroup::MIN, &long)).is_empty());
+    assert!(feed(&mut asm, &packets(Group::MIN, &long)).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(1));
     let fits = payload(18); // exactly the capacity
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &fits)),
+        feed(&mut asm, &packets(Group::MIN, &fits)),
         vec![fits.clone()]
     );
     assert_eq!(asm.dropped(), Losses::lost(1));
@@ -127,8 +127,8 @@ fn a_message_past_capacity_is_dropped_whole_and_counted() {
 fn a_start_before_the_open_runs_end_drops_it() {
     let a = payload(20);
     let b = payload(15);
-    let pa = packets(MidiGroup::MIN, &a);
-    let pb = packets(MidiGroup::MIN, &b);
+    let pa = packets(Group::MIN, &a);
+    let pb = packets(Group::MIN, &b);
     let mut asm = assembler();
     // A's START and a CONTINUE, then B whole.
     assert!(feed(&mut asm, &pa[..2]).is_empty());
@@ -144,8 +144,8 @@ fn a_start_before_the_open_runs_end_drops_it() {
 #[test]
 fn a_single_beside_an_open_run() {
     let body = payload(25);
-    let pkts = packets(MidiGroup::MIN, &body);
-    let other = MidiGroup::new(3).unwrap();
+    let pkts = packets(Group::MIN, &body);
+    let other = Group::new(3).unwrap();
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     assert_eq!(
@@ -158,7 +158,7 @@ fn a_single_beside_an_open_run() {
     // On the run's own group a SINGLE ends the run.
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &[5])),
+        feed(&mut asm, &packets(Group::MIN, &[5])),
         vec![vec![5]]
     );
     assert_eq!(asm.dropped(), Losses::lost(1));
@@ -171,7 +171,7 @@ fn a_single_beside_an_open_run() {
 #[test]
 fn another_message_on_the_group_ends_the_run() {
     let body = payload(20);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let on_the_group = [
         ("MIDI 1.0 note", Ump::masked([0x2090_3C40, 0, 0, 0])),
         (
@@ -217,7 +217,7 @@ fn another_message_on_the_group_ends_the_run() {
 #[test]
 fn what_may_be_interspersed_does_not_end_the_run() {
     let body = payload(20);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let interspersed = [
         ("clock", Ump::masked([0x10F8_0000, 0, 0, 0])),
         ("active sensing", Ump::masked([0x10FE_0000, 0, 0, 0])),
@@ -251,7 +251,7 @@ fn what_may_be_interspersed_does_not_end_the_run() {
 fn groups_interleave_their_messages() {
     let a = payload(40);
     let b: Vec<u8> = payload(33).iter().rev().copied().collect();
-    let (ga, gb) = (MidiGroup::new(2).unwrap(), MidiGroup::new(9).unwrap());
+    let (ga, gb) = (Group::new(2).unwrap(), Group::new(9).unwrap());
     let (pa, pb) = (packets(ga, &a), packets(gb, &b));
     let mut asm = assembler_with(2);
     let mut done = Vec::new();
@@ -273,8 +273,8 @@ fn a_start_with_no_free_lane_is_dropped() {
     let a = payload(20);
     let b = payload(20);
     let (pa, pb) = (
-        packets(MidiGroup::new(1).unwrap(), &a),
-        packets(MidiGroup::new(2).unwrap(), &b),
+        packets(Group::new(1).unwrap(), &a),
+        packets(Group::new(2).unwrap(), &b),
     );
     let mut asm = assembler_with(1);
     assert!(feed(&mut asm, &pa[..2]).is_empty());
@@ -294,7 +294,7 @@ fn sixteen_groups_assemble_at_once() {
     let per_group: Vec<Vec<Ump>> = bodies
         .iter()
         .enumerate()
-        .map(|(g, body)| packets(MidiGroup::new(g as u8).unwrap(), body))
+        .map(|(g, body)| packets(Group::new(g as u8).unwrap(), body))
         .collect();
     let mut asm =
         sysex7::Assembler::new(vec![0; sysex7::Assembler::buffer_len(64, 16)], 64, 16).unwrap();
@@ -321,14 +321,14 @@ fn sixteen_groups_assemble_at_once() {
 /// than writing past its buffer: with a zero message cap, and with no lane.
 #[test]
 fn an_assembler_with_no_room_drops_everything() {
-    for (max_payload, lanes) in [(0, 1), (100, 0)] {
-        let mut asm = sysex7::Assembler::new(Vec::<u8>::new(), max_payload, lanes).unwrap();
-        assert!(feed(&mut asm, &packets(MidiGroup::MIN, &[1])).is_empty());
-        assert!(feed(&mut asm, &packets(MidiGroup::MIN, &payload(20))).is_empty());
+    for (max_payload, simultaneous) in [(0, 1), (100, 0)] {
+        let mut asm = sysex7::Assembler::new(Vec::<u8>::new(), max_payload, simultaneous).unwrap();
+        assert!(feed(&mut asm, &packets(Group::MIN, &[1])).is_empty());
+        assert!(feed(&mut asm, &packets(Group::MIN, &payload(20))).is_empty());
         assert_eq!(
             asm.dropped(),
             Losses::lost(2),
-            "max_payload {max_payload}, {lanes} lanes"
+            "max_payload {max_payload}, {simultaneous} simultaneous"
         );
     }
 }
@@ -338,7 +338,7 @@ fn an_assembler_with_no_room_drops_everything() {
 /// message on the Group is read as usual.
 #[test]
 fn a_continue_or_end_with_no_open_message_is_counted() {
-    let g = MidiGroup::MIN;
+    let g = Group::MIN;
     let mut asm = assembler();
     assert!(feed(&mut asm, &[packet(g, Form::End, &[1])]).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(1));
@@ -350,7 +350,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
     assert!(feed(&mut asm, &orphaned).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(2));
     // Another Group's orphan is its own loss, and leaves the first Group's run alone.
-    let g5 = MidiGroup::new(5).unwrap();
+    let g5 = Group::new(5).unwrap();
     assert!(feed(&mut asm, &[packet(g5, Form::Continue, &[1])]).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(3));
     let whole = payload(20);
@@ -362,7 +362,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
 /// lanes than a stream has Groups, and a buffer shorter than the lanes need, in each assembler.
 #[test]
 fn a_lane_count_the_buffer_cannot_hold_is_refused() {
-    use tutti_ump::assembler::LaneCountError::{TooLittleRoom, TooMany};
+    use tutti_ump::assembler::CapacityError::{TooLittleRoom, TooMany};
     use tutti_ump::flex::TextAssembler;
     use tutti_ump::mixed_data_set::Assembler;
 
@@ -380,7 +380,7 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
         TextAssembler::<_, 50>::new(vec![0u8; 99], 2).err(),
         short(99, 100)
     );
-    let many = Some(TooMany { lanes: 17, max: 16 });
+    let many = Some(TooMany { simultaneous: 17, max: 16 });
     assert_eq!(sysex7::Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
     assert_eq!(sysex7::Assembler::boxed(100, 17).err(), many);
     assert_eq!(sysex8::Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
@@ -400,10 +400,10 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
 #[test]
 fn the_longest_message_fits_without_allocating() {
     let body = payload(MAX_PAYLOAD);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
     let singles: Vec<Ump> = (0..BLOCK)
-        .flat_map(|_| packets(MidiGroup::new(1).unwrap(), &[1, 2, 3, 4, 5, 6]))
+        .flat_map(|_| packets(Group::new(1).unwrap(), &[1, 2, 3, 4, 5, 6]))
         .collect();
     let mut done = 0usize;
     assert_no_alloc(|| {
@@ -432,7 +432,7 @@ fn the_longest_message_fits_without_allocating() {
 #[test]
 fn a_reset_between_blocks_drops_the_open_message() {
     let body = payload(60);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..3]).is_empty());
     asm.reset(); // pkts[3..5] never arrive
@@ -447,8 +447,8 @@ fn a_reset_between_blocks_drops_the_open_message() {
 /// **A reset drops every Group's open message**, each counted.
 #[test]
 fn a_reset_drops_every_groups_message() {
-    let a = packets(MidiGroup::new(0).unwrap(), &payload(20));
-    let b = packets(MidiGroup::new(5).unwrap(), &payload(20));
+    let a = packets(Group::new(0).unwrap(), &payload(20));
+    let b = packets(Group::new(5).unwrap(), &payload(20));
     let mut asm = assembler_with(2);
     assert!(feed(&mut asm, &a[..2]).is_empty());
     assert!(feed(&mut asm, &b[..2]).is_empty());
@@ -465,7 +465,7 @@ fn a_reset_drops_every_groups_message() {
 #[test]
 fn a_reset_drops_the_open_message() {
     let body = payload(30);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     asm.reset();
@@ -479,7 +479,7 @@ fn a_reset_drops_the_open_message() {
 #[test]
 fn a_malformed_packet_is_held_and_ignored() {
     let body = payload(20);
-    let pkts = packets(MidiGroup::MIN, &body);
+    let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     // Seven bytes claimed (a packet holds six), then a data byte of 0x80.
@@ -507,7 +507,7 @@ fn a_malformed_packet_is_held_and_ignored() {
 fn a_completed_message_is_the_payload_of_its_packets() {
     let body = payload(40);
     let mut asm = assembler();
-    for p in packets(MidiGroup::MIN, &body) {
+    for p in packets(Group::MIN, &body) {
         if let Step::Complete(message) = asm.push(p) {
             assert_eq!(message.bytes(), body.as_slice());
             assert_eq!(sysex7::Payload::try_from(body.as_slice()), Ok(message));
@@ -521,16 +521,16 @@ fn a_completed_message_is_the_payload_of_its_packets() {
 fn each_completed_message_is_its_own_bytes() {
     let mut asm = assembler();
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &[1, 2])),
+        feed(&mut asm, &packets(Group::MIN, &[1, 2])),
         vec![vec![1, 2]]
     );
     let body = payload(30);
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &body)),
+        feed(&mut asm, &packets(Group::MIN, &body)),
         vec![body.clone()]
     );
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &[3])),
+        feed(&mut asm, &packets(Group::MIN, &[3])),
         vec![vec![3]]
     );
 }
@@ -548,7 +548,7 @@ mod counted_once {
     fn then_the_next_message_is_whole(asm: &mut sysex7::Assembler<Vec<u8>>) {
         let body = body();
         assert_eq!(
-            feed(asm, &packets(MidiGroup::MIN, &body)),
+            feed(asm, &packets(Group::MIN, &body)),
             vec![body.clone()]
         );
         assert_eq!(
@@ -560,7 +560,7 @@ mod counted_once {
 
     #[test]
     fn a_message_interrupted_by_another_packet_of_its_group_counts_once() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
         assert_eq!(asm.push(Ump::masked([0x2090_3C40, 0, 0, 0])), Step::Ignored);
@@ -571,7 +571,7 @@ mod counted_once {
 
     #[test]
     fn a_message_interrupted_by_a_new_start_counts_once() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
         assert_eq!(feed(&mut asm, &pkts), vec![body()]);
@@ -582,11 +582,11 @@ mod counted_once {
     fn a_message_past_the_buffer_counts_once_and_its_tail_is_skipped() {
         let body = body();
         let mut asm = sysex7::Assembler::new(vec![0; 64], 16, 1).unwrap();
-        assert!(feed(&mut asm, &packets(MidiGroup::MIN, &body)).is_empty());
+        assert!(feed(&mut asm, &packets(Group::MIN, &body)).is_empty());
         assert_eq!(asm.dropped(), Losses::lost(1));
         let fits = payload(10);
         assert_eq!(
-            feed(&mut asm, &packets(MidiGroup::MIN, &fits)),
+            feed(&mut asm, &packets(Group::MIN, &fits)),
             vec![fits.clone()]
         );
         assert_eq!(asm.dropped(), Losses::lost(1));
@@ -594,7 +594,7 @@ mod counted_once {
 
     #[test]
     fn a_message_ended_by_reset_counts_once_and_its_tail_is_skipped() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
         asm.reset();
@@ -605,7 +605,7 @@ mod counted_once {
 
     #[test]
     fn an_orphan_continue_and_its_end_count_one_lost_message() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[1..]).is_empty());
         assert_eq!(asm.dropped(), Losses::lost(1));
@@ -614,7 +614,7 @@ mod counted_once {
 
     #[test]
     fn an_orphan_end_alone_counts_one_lost_message() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[3..]).is_empty());
         assert_eq!(asm.dropped(), Losses::lost(1));
@@ -623,10 +623,10 @@ mod counted_once {
 
     #[test]
     fn a_complete_of_the_group_is_delivered_and_the_lost_messages_end_is_skipped() {
-        let pkts = packets(MidiGroup::MIN, &body());
+        let pkts = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
-        let whole = packets(MidiGroup::MIN, &[1, 2, 3]);
+        let whole = packets(Group::MIN, &[1, 2, 3]);
         assert_eq!(feed(&mut asm, &whole), vec![vec![1, 2, 3]]);
         assert!(feed(&mut asm, &pkts[2..]).is_empty());
         assert_eq!(asm.dropped(), Losses::lost(1));
@@ -641,10 +641,10 @@ fn a_complete_past_max_payload_is_dropped_and_a_fitting_one_is_delivered() {
     let mut asm =
         sysex7::Assembler::new(vec![0; sysex7::Assembler::buffer_len(3, 1)], 3, 1).unwrap();
     // Four payload bytes are one past the capacity of three.
-    assert!(feed(&mut asm, &packets(MidiGroup::MIN, &[1, 2, 3, 4])).is_empty());
+    assert!(feed(&mut asm, &packets(Group::MIN, &[1, 2, 3, 4])).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(1));
     assert_eq!(
-        feed(&mut asm, &packets(MidiGroup::MIN, &[1, 2, 3])),
+        feed(&mut asm, &packets(Group::MIN, &[1, 2, 3])),
         vec![vec![1, 2, 3]]
     );
     assert_eq!(asm.dropped(), Losses::lost(1));

@@ -6,7 +6,7 @@ use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::channels::channel;
 use crate::resource::list::{EntryList, ListEntry};
-use tutti_ump::{Message, MidiGroup};
+use tutti_ump::{Message, Group};
 
 /// An entry of AllCtrlList: a controller of one Channel (M2-117 Table 5).
 #[derive(Clone, Debug, PartialEq)]
@@ -53,7 +53,7 @@ impl EntryList<AllCtrlEntry> {
     /// block's, matches nothing.
     pub fn matching<'a>(
         &'a self,
-        first_group: MidiGroup,
+        first_group: Group,
         message: &'a Message,
     ) -> impl Iterator<Item = &'a AllCtrlEntry> + 'a {
         let channel = match message {

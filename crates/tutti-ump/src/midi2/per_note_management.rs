@@ -51,9 +51,9 @@ struct Keys {
 /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
 /// use tutti_ump::midi2::Tracker;
 /// use tutti_ump::midi2::{ChannelVoice, PerNoteManagement};
-/// use tutti_ump::{Address, MidiGroup};
+/// use tutti_ump::{Address, Group};
 ///
-/// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
+/// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
 /// let note = NoteNumber::new(60).unwrap();
 /// let mut sender = Tracker::new(PerNoteManagement::Detach);
 /// let on = ChannelVoice::note_on(note, Velocity::new(0x8000));

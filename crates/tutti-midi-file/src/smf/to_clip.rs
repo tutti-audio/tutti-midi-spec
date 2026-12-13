@@ -15,7 +15,7 @@ use tutti_ump::flex::{MetadataText, SyllableError};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -274,7 +274,7 @@ enum Rank {
 }
 
 fn flex(setup: Setup) -> Ump {
-    Message::FlexData(MidiGroup::MIN, Data::Setup(setup)).into()
+    Message::FlexData(Group::MIN, Data::Setup(setup)).into()
 }
 
 /// The Set Tempo message of `micros_per_quarter`, `None` for the zero that is
@@ -368,7 +368,7 @@ fn text(
     let text = message_text(bytes)?
         .parse::<BoundedText<0, { flex::TEXT_MAX_LEN }>>()
         .map_err(|e| DropReason::Text(e.into()))?;
-    let packets = message(text).packets(MidiGroup::MIN, flex::Address::Group);
+    let packets = message(text).packets(Group::MIN, flex::Address::Group);
     Ok(packets.collect())
 }
 
@@ -407,7 +407,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             let whole: Vec<u8> = system_exclusive(&body).collect();
             let message =
                 sysex7::Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
-            other(message.packets(MidiGroup::MIN).collect())
+            other(message.packets(Group::MIN).collect())
         }
         Event::SysEx(SysEx::Escape(_)) => Err(DropReason::NoSuccessor),
         Event::Meta(meta) => match meta {

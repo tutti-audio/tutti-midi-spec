@@ -7,7 +7,7 @@ use tutti_midi_testing::payload;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 fn is_malformed(body: &[u8], is_reply: bool) -> bool {
     if is_reply {
@@ -44,7 +44,7 @@ fn sample_reply() -> ReplyData {
         body: sample_body(),
         version_2: Some(ReplyVersion2 {
             output_path_id: U7::new(0x05).unwrap(),
-            function_block: function_block::Id::new(3),
+            function_block: function_block::Number::new(3),
         }),
     }
 }
@@ -317,7 +317,7 @@ fn the_function_block_of_a_reply_is_0_to_31_or_none() {
         body[at] = raw;
         let got = ReplyData::decode_body(&body).unwrap();
         assert_eq!(
-            got.function_block().map(function_block::Id::get),
+            got.function_block().map(function_block::Number::get),
             expected,
             "{raw}"
         );
@@ -399,7 +399,7 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
         let bytes =
             message::Message::Management(management::Message::Discovery(management::Discovery {
                 header: Header {
-                    ci_version: CiVersion::new(version).unwrap(),
+                    ci_version: MidiCiVersion::new(version).unwrap(),
                     ..Header::new(Muid::new(SRC).unwrap())
                 },
                 data,
@@ -415,7 +415,7 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
         let bytes = message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
                 header: Header {
-                    ci_version: CiVersion::new(version).unwrap(),
+                    ci_version: MidiCiVersion::new(version).unwrap(),
                     ..Header::new(Muid::new(SRC).unwrap())
                 },
                 destination: Muid::new(DST).unwrap(),

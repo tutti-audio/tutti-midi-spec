@@ -6,7 +6,7 @@ use crate::flex::{
     SharpsFlats, Alteration, SetChordName, ChordPitch, ChordType, Data, SetKeySignature, Note,
 };
 use crate::function_block;
-use crate::function_block::{GroupSpan, Midi1Bandwidth};
+use crate::function_block::{GroupsSpanned, Midi1Bandwidth};
 use crate::midi2;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
@@ -20,7 +20,7 @@ use crate::midi2::{Attribute, RegisteredPerNoteController};
 use crate::reserved::MaybeReserved;
 use crate::stream::Protocol;
 use crate::utility::{DeltaClockstamp, Jr, Utility};
-use crate::{Address, Message, MidiGroup, Ump};
+use crate::{Address, Message, Group, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
 use tutti_midi1::system::{self, Common, RealTime};
@@ -69,7 +69,7 @@ impl From<Message> for Ump {
     }
 }
 
-fn head(mt: u32, group: MidiGroup) -> u32 {
+fn head(mt: u32, group: Group) -> u32 {
     (mt << 28) | (u32::from(group.get()) << 24)
 }
 
@@ -113,7 +113,7 @@ fn utility(u: Utility) -> u32 {
 
 // ---- System ----------------------------------------------------------------
 
-fn system(g: MidiGroup, s: system::Message) -> u32 {
+fn system(g: Group, s: system::Message) -> u32 {
     let h = head(0x1, g);
     match s {
         system::Message::Common(Common::QuarterFrame(frame)) => {
@@ -158,14 +158,14 @@ fn voice1(a: Address, v: tutti_midi1::channel_voice::Message) -> u32 {
 
 // ---- System Exclusive ------------------------------------------------------
 
-fn sysex7(g: MidiGroup, p: sysex7::Packet) -> [u32; 4] {
+fn sysex7(g: Group, p: sysex7::Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
     pack(head(0x3, g) | (p.form().bits() << 20) | (n << 16), 2, b)
 }
 
-fn sysex8(g: MidiGroup, p: sysex8::Packet) -> [u32; 4] {
+fn sysex8(g: Group, p: sysex8::Packet) -> [u32; 4] {
     let h = head(0x5, g);
     if p.is_abort() {
         return [
@@ -186,7 +186,7 @@ fn sysex8(g: MidiGroup, p: sysex8::Packet) -> [u32; 4] {
     )
 }
 
-fn mixed_data(g: MidiGroup, p: Packet) -> [u32; 4] {
+fn mixed_data(g: Group, p: Packet) -> [u32; 4] {
     let h = head(0x5, g);
     match p {
         Packet::Header(m) => [
@@ -312,7 +312,7 @@ fn voice2(a: Address, v: midi2::ChannelVoice) -> [u32; 4] {
 
 // ---- Flex Data -------------------------------------------------------------
 
-fn flex_head(g: MidiGroup, f: Form, address: flex::Address, bank: u32, status: u32) -> u32 {
+fn flex_head(g: Group, f: Form, address: flex::Address, bank: u32, status: u32) -> u32 {
     let (addr, channel) = match address {
         flex::Address::Channel(c) => (0, u32::from(c.get())),
         flex::Address::Group => (1, 0),
@@ -363,7 +363,7 @@ fn chord_name(c: SetChordName) -> [u32; 4] {
     ]
 }
 
-fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
+fn flex(g: Group, f: Data) -> [u32; 4] {
     let complete = |address, bank, status| flex_head(g, Form::Complete, address, bank, status);
     match f {
         Data::Setup(Setup::SetTempo(t)) => [complete(flex::Address::Group, 0, 0x00), t.get(), 0, 0],
@@ -480,17 +480,17 @@ fn stream(s: Stream) -> [u32; 4] {
         }
         Stream::FunctionBlockInfo(i) => {
             let direction = u32::from(i.direction.raw(u8::from)) & 0x3;
-            let ui_hint = u32::from(u8::from(i.ui_hint));
+            let user_interface_hint = u32::from(u8::from(i.user_interface_hint));
             let midi1 = u32::from(Midi1Bandwidth::raw(i.midi1)) & 0x3;
             [
                 stream_head(done, 0x11)
                     | (u32::from(i.active) << 15)
-                    | ((u32::from(i.id.raw(function_block::Id::get)) & 0x7f) << 8)
-                    | (ui_hint << 4)
+                    | ((u32::from(i.number.raw(function_block::Number::get)) & 0x7f) << 8)
+                    | (user_interface_hint << 4)
                     | (midi1 << 2)
                     | direction,
-                (u32::from(i.first_group.raw(MidiGroup::get)) << 24)
-                    | (u32::from(i.groups_spanned.raw(GroupSpan::get)) << 16)
+                (u32::from(i.first_group.raw(Group::get)) << 24)
+                    | (u32::from(i.groups_spanned.raw(GroupsSpanned::get)) << 16)
                     | (u32::from(crate::function_block::ci_version::raw(i.midi_ci_version)) << 8)
                     | u32::from(i.max_sysex8_streams.get()),
                 0,
@@ -498,7 +498,7 @@ fn stream(s: Stream) -> [u32; 4] {
             ]
         }
         Stream::FunctionBlockName(FunctionBlockNamePacket { block, form, bytes }) => pack(
-            stream_head(form, 0x12) | (u32::from(block.raw(function_block::Id::get)) << 8),
+            stream_head(form, 0x12) | (u32::from(block.raw(function_block::Number::get)) << 8),
             3,
             bytes,
         ),

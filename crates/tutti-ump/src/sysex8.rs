@@ -10,8 +10,8 @@ use stream_ids::Lease;
 pub use stream_ids::{Stream, StreamIds};
 
 use crate::Form;
-use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{MessageType, MidiGroup, Ump};
+use crate::assembler::{Entry, CapacityError, LanePool, Slot, Step};
+use crate::{MessageType, Group, Ump};
 use tutti_units::Losses;
 
 /// More than 13 data bytes: the data is not a [`Packet`].
@@ -237,7 +237,7 @@ const BYTES_PER_PACKET: usize = 13;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message<'a> {
     /// The Group it travelled on.
-    pub group: MidiGroup,
+    pub group: Group,
     /// The stream it was on: messages of different streams interleave.
     pub stream_id: StreamId,
     /// The message's bytes after the Stream ID.
@@ -265,17 +265,17 @@ impl AsRef<[u8]> for Packet {
 /// nothing is allocated. [`Assembler`] is the inverse.
 ///
 /// If you stop writing a message part-way, the receiver still has it open: end it with
-/// [`abort`](Self::abort) or [`end_early`](Self::end_early) (section 7.8.1). For a
+/// [`abort`](Self::abort) or [`end`](Self::end) (section 7.8.1). For a
 /// message from a [`StreamIds`] stream, [`StreamIds::take_abort`] gives the packet that
 /// cancels it.
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::{Message, Group};
 /// use tutti_ump::Form;
 ///
 /// use tutti_ump::sysex8::{Packets, StreamId};
 ///
-/// let mut packets = Packets::new(MidiGroup::MIN, StreamId::new(0), &[0xFF; 14]);
+/// let mut packets = Packets::new(Group::MIN, StreamId::new(0), &[0xFF; 14]);
 /// assert_eq!(packets.len(), 2);
 /// let Ok(tutti_ump::Message::SysEx8(_, first)) = packets.next().unwrap().decode() else {
 ///     unreachable!()
@@ -286,7 +286,7 @@ impl AsRef<[u8]> for Packet {
 #[must_use = "packets are written by iterating"]
 pub struct Packets<'a> {
     stream_id: StreamId,
-    group: MidiGroup,
+    group: Group,
     rest: &'a [u8],
     /// Whether a packet has been yielded, so an empty payload is one packet.
     started: bool,
@@ -297,7 +297,7 @@ pub struct Packets<'a> {
 impl<'a> Packets<'a> {
     /// The packets of `payload` (the bytes after the Stream ID) as one message of
     /// `stream_id` on `group`.
-    pub const fn new(group: MidiGroup, stream_id: StreamId, payload: &'a [u8]) -> Self {
+    pub const fn new(group: Group, stream_id: StreamId, payload: &'a [u8]) -> Self {
         Self {
             stream_id,
             group,
@@ -308,7 +308,7 @@ impl<'a> Packets<'a> {
     }
 
     /// The packets of `payload` on the Stream ID `lease` holds.
-    fn leased(group: MidiGroup, lease: Lease<'a>, payload: &'a [u8]) -> Self {
+    fn leased(group: Group, lease: Lease<'a>, payload: &'a [u8]) -> Self {
         Self {
             stream_id: lease.id(),
             group,
@@ -365,9 +365,9 @@ impl Packets<'_> {
     /// ```
     /// use tutti_ump::Form;
     /// use tutti_ump::sysex8::{Packets, StreamId};
-    /// use tutti_ump::{Message, MidiGroup};
+    /// use tutti_ump::{Message, Group};
     ///
-    /// let mut packets = Packets::new(MidiGroup::MIN, StreamId::new(0), &[7; 20]);
+    /// let mut packets = Packets::new(Group::MIN, StreamId::new(0), &[7; 20]);
     /// let _first = packets.next().unwrap();
     /// let Ok(Message::SysEx8(_, abort)) = packets.abort().decode() else { unreachable!() };
     /// assert_eq!(abort.form(), Form::End);
@@ -391,15 +391,15 @@ impl Packets<'_> {
     /// ```
     /// use tutti_ump::Form;
     /// use tutti_ump::sysex8::{Packets, StreamId};
-    /// use tutti_ump::{Message, MidiGroup};
+    /// use tutti_ump::{Message, Group};
     ///
-    /// let mut packets = Packets::new(MidiGroup::MIN, StreamId::new(0), &[7; 20]);
+    /// let mut packets = Packets::new(Group::MIN, StreamId::new(0), &[7; 20]);
     /// let _first = packets.next().unwrap();
-    /// let Ok(Message::SysEx8(_, end)) = packets.end_early().decode() else { unreachable!() };
+    /// let Ok(Message::SysEx8(_, end)) = packets.end().decode() else { unreachable!() };
     /// assert_eq!(end.form(), Form::End);
     /// assert!(end.bytes().is_empty());
     /// ```
-    pub fn end_early(mut self) -> Ump {
+    pub fn end(mut self) -> Ump {
         self.lease = None;
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
         let (packet, _) = Packet::take(true, self.stream_id, &[]);
@@ -443,7 +443,7 @@ impl FusedIterator for Packets<'_> {}
 ///   `max_payload` bytes, or no free lane. Its remaining packets are skipped
 ///   up to its `End`, uncounted.
 ///
-/// At most `lanes` messages are open at once (at most sixteen); a lost
+/// At most `simultaneous` messages are open at once (at most sixteen); a lost
 /// message that is still being skipped holds one too, which a new message
 /// takes when no lane is free (the skipped message's `End`, arriving after,
 /// then counts as a lost head of its own). When every lane holds an open
@@ -451,14 +451,14 @@ impl FusedIterator for Packets<'_> {}
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::{Group};
 /// use tutti_ump::assembler::Step;
 ///
 /// use tutti_ump::sysex8::{Assembler, Packets, StreamId};
 ///
 /// let mut assembler = Assembler::new([0u8; 64], 64, 1).unwrap();
 /// let mut done = 0;
-/// for ump in Packets::new(MidiGroup::MIN, StreamId::new(0), &[0x80; 40]) {
+/// for ump in Packets::new(Group::MIN, StreamId::new(0), &[0x80; 40]) {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!((whole.stream_id.get(), whole.payload), (0, &[0x80; 40][..]));
 ///         done += 1;
@@ -476,18 +476,18 @@ pub struct Assembler<B> {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// An assembler over `buf` for messages of up to `max_payload` bytes after
-    /// the Stream ID, with up to `lanes` open at once (at most sixteen). It
-    /// needs `lanes * max_payload` bytes.
+    /// the Stream ID, with up to `simultaneous` open at once (at most sixteen). It
+    /// needs `simultaneous * max_payload` bytes.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
-    /// `lanes * max_payload`.
-    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
+    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// `simultaneous * max_payload`.
+    pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let pool = LanePool::new(
             buf,
             max_payload,
-            lanes,
+            simultaneous,
             |e: &Entry<StreamId, Slot<usize>>| e.lost(|_| ()),
         )?;
         Ok(Self {
@@ -496,11 +496,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         })
     }
 
-    /// The buffer length that holds `lanes` open messages of `max_payload`
+    /// The buffer length that holds `simultaneous` open messages of `max_payload`
     /// bytes.
     #[must_use]
-    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
-        max_payload * lanes
+    pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
+        max_payload * simultaneous
     }
 
     /// Messages lost since this assembler was made, each counted once, when it
@@ -529,31 +529,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             }
             Ok(crate::Message::SysEx8(group, p)) => self.packet(group, &p),
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
-            Err(_) if ump.message_type() == MessageType::Data128 && ump.status_nibble() <= 0x3 => {
+            Err(_) if ump.message_type() == MessageType::Data && ump.status_nibble() <= 0x3 => {
                 Step::Consumed
             }
             _ => Step::Ignored,
         }
     }
 
-    fn find(&self, group: MidiGroup, stream_id: StreamId) -> Option<usize> {
+    fn find(&self, group: Group, stream_id: StreamId) -> Option<usize> {
         self.pool.find_key(group, stream_id)
     }
 
-    fn set(&mut self, i: usize, group: MidiGroup, stream_id: StreamId, run: Slot<usize>) {
+    fn set(&mut self, i: usize, group: Group, stream_id: StreamId, run: Slot<usize>) {
         self.pool.set_key(i, group, stream_id, run);
     }
 
     /// The stream's message ends with an abort `End`: counted if it was being
     /// collected. The sender cancelled it, so an abort with nothing open
     /// counts nothing, and the stream has nothing left to skip.
-    fn abort(&mut self, group: MidiGroup, stream_id: StreamId) {
+    fn abort(&mut self, group: Group, stream_id: StreamId) {
         if let Some(i) = self.find(group, stream_id) {
             self.pool.supersede(i);
         }
     }
 
-    fn packet(&mut self, group: MidiGroup, p: &Packet) -> Step<Message<'_>> {
+    fn packet(&mut self, group: Group, p: &Packet) -> Step<Message<'_>> {
         let stream_id = p.stream_id();
         let bytes = p.bytes();
         match p.form() {
@@ -637,7 +637,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// A `Continue` with no message open: counted, and its stream skipped to
     /// the `End` if a lane is free to remember it.
-    fn orphan(&mut self, group: MidiGroup, stream_id: StreamId) {
+    fn orphan(&mut self, group: Group, stream_id: StreamId) {
         self.pool.count_drop();
         if let Some(i) = self.pool.free() {
             self.set(i, group, stream_id, Slot::Discarding(()));
@@ -649,7 +649,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     fn extend(
         &mut self,
         i: usize,
-        group: MidiGroup,
+        group: Group,
         stream_id: StreamId,
         len: usize,
         bytes: &[u8],

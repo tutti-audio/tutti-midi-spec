@@ -190,7 +190,7 @@ fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
     use tutti_ump::flex::{
         Lyric, MetadataText, PerformanceText, Syllable, SyllableBody, SyllableEnd,
     };
-    let (group, address) = (MidiGroup::MIN, flex::Address::Group);
+    let (group, address) = (Group::MIN, flex::Address::Group);
     let lyric = |message: fn(Lyric) -> PerformanceText| {
         let syllable = Syllable {
             body: text.parse::<SyllableBody>().unwrap(),
@@ -430,7 +430,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     let real_time = |system, tick| {
         (
             Tick::new(tick),
-            Ump::from(Message::System(MidiGroup::MIN, system)),
+            Ump::from(Message::System(Group::MIN, system)),
         )
     };
     let with = |extra: (Tick, Ump)| {
@@ -458,7 +458,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     }
     let mut other_group_clock = real_time(system::Message::RealTime(RealTime::TimingClock), 15);
     other_group_clock.1 = Message::System(
-        MidiGroup::new(9).unwrap(),
+        Group::new(9).unwrap(),
         system::Message::RealTime(RealTime::TimingClock),
     )
     .into();
@@ -476,7 +476,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     let mut other_note = note;
     other_note.1 = Message::Midi1ChannelVoice(
         Address {
-            group: MidiGroup::new(4).unwrap(),
+            group: Group::new(4).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
         tutti_midi1::channel_voice::Message::NoteOn {
@@ -488,7 +488,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     assert_eq!(interrupted(with(other_note)), None);
     let mut elsewhere = with(note);
     elsewhere[1].1 = Message::FlexData(
-        MidiGroup::new(1).unwrap(),
+        Group::new(1).unwrap(),
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: arranger,
@@ -501,7 +501,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     // A Complete message of the Group, or a Start of another text, interrupts.
     let mut complete = with((Tick::new(15), composer[2].1));
     complete[1].1 = Message::FlexData(
-        MidiGroup::MIN,
+        Group::MIN,
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: arranger,

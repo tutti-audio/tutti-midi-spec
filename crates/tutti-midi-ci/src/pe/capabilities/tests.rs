@@ -7,7 +7,7 @@ use crate::property_exchange;
 use crate::testing::decoded;
 use crate::{Decoded, Muid, Unread, UnreadReason, header::Header, message};
 use tutti_midi_testing::payload;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 /// A Notify chunk (M2-101 Table 39): one chunk of one, Header Data of the one
 /// property `status`, no Property Data.
@@ -105,7 +105,7 @@ fn the_capabilities_reply_lays_out_table_32() {
 #[test]
 fn a_version_1_capabilities_message_has_no_version() {
     let header = Header {
-        ci_version: CiVersion::new(1).unwrap(),
+        ci_version: MidiCiVersion::new(1).unwrap(),
         ..Header::new(Muid::new(1).unwrap())
     };
     let message = caps_reply(

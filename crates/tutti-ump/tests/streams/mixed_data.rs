@@ -13,9 +13,9 @@ use tutti_ump::mixed_data_set::{
 };
 
 use tutti_midi1::data_types::U4;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
-const G0: MidiGroup = MidiGroup::new(0).unwrap();
+const G0: Group = Group::new(0).unwrap();
 /// The Manufacturer ID, Device ID and Sub IDs of a header (section 7.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Identity {
@@ -43,8 +43,8 @@ const ID: Identity = Identity {
     sub_id_2: 0x0304,
 };
 
-fn assembler(lanes: usize) -> Assembler<Vec<u8>> {
-    Assembler::new(vec![0; 256 * lanes], 256, lanes).unwrap()
+fn assembler(simultaneous: usize) -> Assembler<Vec<u8>> {
+    Assembler::new(vec![0; 256 * simultaneous], 256, simultaneous).unwrap()
 }
 
 fn data(len: usize) -> Vec<u8> {
@@ -52,7 +52,7 @@ fn data(len: usize) -> Vec<u8> {
 }
 
 /// A header UMP from the spec's fields.
-fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump {
+fn header(group: Group, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump {
     Ump::from(Message::MixedDataSet(
         group,
         Packet::Header(Header {
@@ -68,7 +68,7 @@ fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump 
     ))
 }
 
-fn payload(group: MidiGroup, mds: u8, bytes: &[u8]) -> Ump {
+fn payload(group: Group, mds: u8, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 14];
     padded[..bytes.len()].copy_from_slice(bytes);
     Ump::from(Message::MixedDataSet(
@@ -102,7 +102,7 @@ fn feed(a: &mut Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<
         .collect()
 }
 
-fn set(group: MidiGroup, mds: u8, data: &[u8]) -> Set<'_> {
+fn set(group: Group, mds: u8, data: &[u8]) -> Set<'_> {
     Set {
         group,
         mds_id: U4::new(mds).unwrap(),
@@ -210,7 +210,7 @@ fn a_written_set_reads_back_whole() {
     for per_chunk in [1, 2, 8] {
         for len in [0, 1, 13, 14, 15, 27, 28, 29, 56, 57, 100] {
             let bytes = data(len);
-            let s = set(MidiGroup::new(9).unwrap(), 15, &bytes);
+            let s = set(Group::new(9).unwrap(), 15, &bytes);
             let packets = s.packets(ChunkUmps::new(per_chunk).unwrap()).unwrap();
             let expected = packets.len();
             let umps: Vec<Ump> = packets.collect();
@@ -231,7 +231,7 @@ fn a_written_set_reads_back_whole() {
 fn mds_ids_and_groups_are_independent() {
     let mut a = assembler(4);
     let (d1, d2, d3) = (data(20), data(21), data(22));
-    let g1 = MidiGroup::new(1).unwrap();
+    let g1 = Group::new(1).unwrap();
     let streams = [
         set(G0, 1, &d1).packets(ChunkUmps::new(1).unwrap()).unwrap(),
         set(G0, 2, &d2).packets(ChunkUmps::new(1).unwrap()).unwrap(),

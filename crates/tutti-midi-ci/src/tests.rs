@@ -10,8 +10,8 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::MidiGroup;
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::Group;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_units::OutOfRange;
 
@@ -229,7 +229,7 @@ fn a_higher_version_is_read_and_its_appended_fields_ignored() {
     else {
         panic!("Invalidate MUID")
     };
-    assert_eq!(header.ci_version, CiVersion::new(5).unwrap());
+    assert_eq!(header.ci_version, MidiCiVersion::new(5).unwrap());
     assert_eq!(target, Muid::new(5).unwrap());
 }
 
@@ -513,17 +513,17 @@ fn long_message() -> message::Message {
 #[test]
 fn packets_carry_the_payload_in_sysex7_packets() {
     use tutti_ump::Form;
-    use tutti_ump::{Message, MidiGroup};
+    use tutti_ump::{Message, Group};
     let message = long_message();
     let payload = message.encode();
-    let packets: Vec<_> = payload.packets(MidiGroup::new(3).unwrap()).collect();
+    let packets: Vec<_> = payload.packets(Group::new(3).unwrap()).collect();
     assert_eq!(packets.len(), payload.len().div_ceil(6));
     let mut bytes = Vec::new();
     for (i, ump) in packets.iter().enumerate() {
         let Ok(Message::SysEx7(group, packet)) = ump.decode() else {
             panic!("not a SysEx7 packet: {ump:?}")
         };
-        assert_eq!(group, MidiGroup::new(3).unwrap());
+        assert_eq!(group, Group::new(3).unwrap());
         let want = match (i, packets.len()) {
             (0, 1) => Form::Complete,
             (0, _) => Form::Start,
@@ -596,5 +596,5 @@ fn a_payload_that_is_not_seven_bit_is_never_built() {
 #[test]
 fn a_short_payload_is_one_complete_packet() {
     let payload = crate::payload::Payload::new(vec![0x01, 0x7F]);
-    assert_eq!(payload.packets(MidiGroup::new(3).unwrap()).count(), 1);
+    assert_eq!(payload.packets(Group::new(3).unwrap()).count(), 1);
 }

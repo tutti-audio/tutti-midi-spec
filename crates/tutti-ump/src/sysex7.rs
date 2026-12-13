@@ -6,9 +6,9 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::assembler::{LaneCountError, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, LanePool, Slot, Step};
 
-use crate::{Form, MessageType, MidiGroup, Ump};
+use crate::{Form, MessageType, Group, Ump};
 use tutti_midi1::U7;
 use tutti_units::Losses;
 
@@ -289,7 +289,7 @@ impl<'a> Message<'a> {
     /// The message as SysEx7 packets on `group` (M2-104 section 7.7): see
     /// [`Packets`]: [`Packets::from_payload`] of its payload.
     #[must_use]
-    pub fn packets(self, group: MidiGroup) -> Packets<'a> {
+    pub fn packets(self, group: Group) -> Packets<'a> {
         Packets::from_payload(group, self.payload())
     }
 }
@@ -305,19 +305,19 @@ impl<'a> Message<'a> {
 /// the caller pairs each with an offset. [`Assembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Message};
+/// use tutti_ump::{Group, Message};
 /// use tutti_ump::Form;
 ///
 /// use tutti_ump::sysex7::{Packets, Payload};
 ///
-/// let mut packets = Packets::from_payload(MidiGroup::new(0).unwrap(), Payload::try_from(&[1; 7][..]).unwrap());
+/// let mut packets = Packets::from_payload(Group::new(0).unwrap(), Payload::try_from(&[1; 7][..]).unwrap());
 /// assert_eq!(packets.len(), 2);
 /// let Ok(tutti_ump::Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
 /// assert_eq!(first.form(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Packets<'a> {
-    group: MidiGroup,
+    group: Group,
     /// The payload not yet packed.
     rest: Rest<'a>,
     /// Where the run lies in its message.
@@ -371,7 +371,7 @@ impl<'a> Packets<'a> {
     /// The packets of `payload`, a [`Message`]'s or a checked
     /// [`Payload`]. Nothing is masked and nothing is allocated.
     #[must_use]
-    pub const fn from_payload(group: MidiGroup, payload: Payload<'a>) -> Self {
+    pub const fn from_payload(group: Group, payload: Payload<'a>) -> Self {
         Self {
             group,
             rest: Rest::Bytes(payload.0),
@@ -391,7 +391,7 @@ impl<'a> Packets<'a> {
     /// `Continue`; each carries six bytes except a part's last, which carries the rest. A
     /// part with no bytes is one packet with none.
     #[must_use]
-    pub fn part(group: MidiGroup, data: &'a [U7], part: Form) -> Self {
+    pub fn part(group: Group, data: &'a [U7], part: Form) -> Self {
         Self {
             group,
             rest: Rest::Seven(data),
@@ -497,7 +497,7 @@ struct Open {
 ///
 /// # Behaviour
 ///
-/// - **At most `lanes` messages are open at once**, one per Group. Each owns a slot of
+/// - **At most `simultaneous` messages are open at once**, one per Group. Each owns a slot of
 ///   `max_payload` bytes in the buffer; a `Start` on a Group while every slot is held by
 ///   other Groups is discarded whole and counted, and its remaining packets are skipped
 ///   silently. A host with one stream (a transport with no Group, a MIDI 1.0 byte stream
@@ -521,7 +521,7 @@ struct Open {
 ///
 /// # Buffer size
 ///
-/// The buffer is `lanes` slots of `max_payload` bytes: a message completes in its slot,
+/// The buffer is `simultaneous` slots of `max_payload` bytes: a message completes in its slot,
 /// which the Group's next message reuses only after the borrow ends. A one-packet message
 /// is built in a small array of the assembler's own.
 ///
@@ -529,14 +529,14 @@ struct Open {
 ///
 /// ```
 /// use tutti_ump::sysex7::{Assembler, Message};
-/// use tutti_ump::MidiGroup;
+/// use tutti_ump::Group;
 /// use tutti_ump::assembler::Step;
 ///
 /// let wire = [0xF0, 1, 2, 3, 4, 5, 6, 7, 8, 0xF7];
 /// let message = Message::try_from(&wire[..]).unwrap();
 /// let mut assembler = Assembler::boxed(16, 1).unwrap();
 /// let mut seen = None;
-/// for packet in message.packets(MidiGroup::MIN) {
+/// for packet in message.packets(Group::MIN) {
 ///     if let Step::Complete(payload) = assembler.push(packet) {
 ///         seen = Some(payload.bytes().to_vec());
 ///     }
@@ -562,41 +562,41 @@ enum Done {
 }
 
 impl Assembler<()> {
-    /// Returns the buffer size, in bytes, needed to hold `lanes` open messages of up to
-    /// `max_payload` bytes. Call it as `Assembler::buffer_len(max_payload, lanes)`.
+    /// Returns the buffer size, in bytes, needed to hold `simultaneous` open messages of up to
+    /// `max_payload` bytes. Call it as `Assembler::buffer_len(max_payload, simultaneous)`.
     #[must_use]
-    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
-        max_payload * lanes
+    pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
+        max_payload * simultaneous
     }
 }
 
 impl Assembler<Box<[u8]>> {
     /// Creates an assembler over a boxed buffer of [`buffer_len`](Assembler::buffer_len)
-    /// bytes, for payloads of up to `max_payload` bytes, with up to `lanes` open at once.
+    /// bytes, for payloads of up to `max_payload` bytes, with up to `simultaneous` open at once.
     /// Allocates the buffer once; create it before you start processing.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError::TooMany`] for more than sixteen lanes (checked before
+    /// [`CapacityError::TooMany`] for more than sixteen lanes (checked before
     /// the buffer is allocated).
-    pub fn boxed(max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
-        let room = Assembler::buffer_len(max_payload, lanes);
-        Self::new(alloc::vec![0; room].into_boxed_slice(), max_payload, lanes)
+    pub fn boxed(max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
+        let room = Assembler::buffer_len(max_payload, simultaneous);
+        Self::new(alloc::vec![0; room].into_boxed_slice(), max_payload, simultaneous)
     }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Creates an assembler over `buf` for messages whose payload is up to `max_payload`
-    /// bytes, with up to `lanes` of them open at once (at most sixteen, one per Group). Its room is `buf`'s length: `lanes` slots of
+    /// bytes, with up to `simultaneous` of them open at once (at most sixteen, one per Group). Its room is `buf`'s length: `simultaneous` slots of
     /// `max_payload` bytes. With no lanes it drops (and counts) every message.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
-    /// `lanes * max_payload`.
-    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
+    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// `simultaneous * max_payload`.
+    pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, max_payload, lanes, |s: &Slot<Open>| s.lost(|_| ()))?,
+            pool: LanePool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| s.lost(|_| ()))?,
             single: [0; 6],
         })
     }
@@ -743,7 +743,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Complete a one-packet message.
     fn single(&mut self, payload: &[u8]) -> Step<Done> {
         // With no lane there is no stream to carry a message: it is dropped, as a multi-packet one is.
-        if payload.len() > self.max_payload() || self.pool.lanes() == 0 {
+        if payload.len() > self.max_payload() || self.pool.simultaneous() == 0 {
             self.pool.count_drop();
             return Step::Consumed;
         }

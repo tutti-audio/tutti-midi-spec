@@ -1,8 +1,8 @@
 use super::*;
 use crate::testing::*;
 use tutti_midi1::{channel_voice, control_change::ControllerNumber};
-use tutti_ump::byte_stream::{self, ExtremeValues};
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::translation::{self, Translation};
+use tutti_ump::{Address, Message, Group, Ump};
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
 fn midi1(bytes: [u8; 3]) -> Ump {
@@ -10,7 +10,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
     assert_eq!(status & 0xF0, 0xB0, "a Control Change");
     Message::Midi1ChannelVoice(
         Address {
-            group: MidiGroup::MIN,
+            group: Group::MIN,
             channel: MidiChannel::masked(status & 0x0F),
         },
         channel_voice::Message::ControlChange {
@@ -25,7 +25,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
 /// Registered Controller and its triple. The spec's run has no CC 38 (the LSB "has no function"),
 /// so the translator is flushed, which sends the Registered Controller at LSB 0.
 fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
-    let mut translator = byte_stream::Translator::new();
+    let mut translator = translation::Translator::new();
     let mut translated: Vec<Ump> = run
         .iter()
         .filter_map(|&bytes| translator.push(midi1(bytes)))
@@ -40,7 +40,7 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
     ump_of(mcm)
         .decode()
         .unwrap()
-        .to_midi1(ExtremeValues::DefaultTranslation)
+        .to_midi1(Translation::Default)
         .unwrap()
         .map(|bytes| bytes.as_slice().try_into().unwrap())
         .collect()

@@ -4,7 +4,7 @@
 
 use core::num::NonZeroU8;
 use tutti_ump::flex::{BarAccents, Data, SetMetronome, SetTempo, SetTimeSignature, Setup};
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
 /// Bank 0: message type 0xD, Format 0 in bits 23-22, Address 1 in bits 21-20.
@@ -13,7 +13,7 @@ fn head(group: u32, status: u32) -> u32 {
 }
 
 fn setup(flex: Data) -> Ump {
-    Ump::from(Message::FlexData(MidiGroup::new(2).unwrap(), flex))
+    Ump::from(Message::FlexData(Group::new(2).unwrap(), flex))
 }
 
 /// The three setup messages as written carry Format 0 and Address 1, and are

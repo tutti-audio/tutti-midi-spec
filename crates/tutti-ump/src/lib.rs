@@ -13,7 +13,7 @@
 //! [`Message`], and `Ump::from(message)` turns a message back into a packet. To look at a
 //! packet's header without decoding it, [`Ump::message_type`], [`Ump::group`],
 //! [`Ump::channel`], [`Ump::is_note_off`] and [`Ump::is_system_real_time`] read it
-//! directly. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel) and
+//! directly. [`Group`], [`MidiChannel`](crate::midi1::MidiChannel) and
 //! [`ControllerNumber`](crate::midi1::control_change::ControllerNumber) are the addresses a
 //! packet carries, as separate types so that a swapped `(group, channel)` pair does not
 //! compile. A [`Message`] is one defined message, a `Copy` value with no lifetime.
@@ -21,7 +21,7 @@
 //! them) into [`Ump`]s.
 //!
 //! The root holds the packet ([`Ump`], [`MessageType`], [`Message`], [`Unknown`],
-//! [`packets`]), the addressing ([`MidiGroup`], [`Address`]) and [`Instant`], a point in
+//! [`packets`]), the addressing ([`Group`], [`Address`]) and [`Instant`], a point in
 //! time, for the types here that wait for a reply or a timeout. Each module covers one
 //! part of M2-104; [`reserved`], [`unicode`] and [`assembler`] hold types shared by
 //! several messages.
@@ -43,7 +43,7 @@
 //!   requests the specification gives no timeout for.
 //! - [`byte_stream`]: converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D,
 //!   M2-115): the stateless conversions ([`Message::to_midi2`]), the stateful
-//!   [`byte_stream::Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
+//!   [`translation::Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
 //!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2, with the
 //!   run of four Control Changes of a Registered or Assignable Controller).
 //!
@@ -163,7 +163,7 @@
 //!
 //! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
 //!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
-//!   or more than sixteen (one per Group), with a [`LaneCountError`](assembler::LaneCountError): it never grants
+//!   or more than sixteen (one per Group), with a [`CapacityError`](assembler::CapacityError): it never grants
 //!   fewer lanes than asked.
 //! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
 //!   open message that another packet of its Group interrupts, that outgrows its lane, or
@@ -208,7 +208,8 @@ mod scale;
 pub mod stream;
 pub mod sysex7;
 pub mod sysex8;
-mod ump;
+pub mod translation;
+pub mod ump;
 pub mod unicode;
 pub mod utility;
 
@@ -216,8 +217,8 @@ pub use tutti_midi1 as midi1;
 pub use tutti_music;
 pub use tutti_units;
 
-pub use address::{Address, MidiGroup};
+pub use address::{Address, Group};
 pub use form::Form;
 pub use instant::Instant;
 pub use message::{Message, Unknown};
-pub use ump::{MessageType, Packets, Ump, WordsError, packets};
+pub use ump::{MessageType, Ump, packets};

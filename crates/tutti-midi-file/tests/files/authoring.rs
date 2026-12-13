@@ -18,7 +18,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;
@@ -333,7 +333,7 @@ fn sysex7(packets: &[(Beat, Ump)]) -> Vec<(Beat, Form, Vec<u8>)> {
         .iter()
         .map(|(beat, u)| match u.decode() {
             Ok(Message::SysEx7(group, p)) => {
-                assert_eq!(group, MidiGroup::MIN);
+                assert_eq!(group, Group::MIN);
                 (*beat, p.form(), p.bytes().to_vec())
             }
             other => panic!("not SysEx7: {other:?}"),

@@ -18,7 +18,7 @@ pub use per_note_management::Tracker;
 pub use pitch::Pitch;
 pub use velocity::Velocity;
 
-use crate::byte_stream::is_ignored_by_midi2_receivers;
+use crate::translation::is_ignored_by_midi2_receivers;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use tutti_midi1::U7;

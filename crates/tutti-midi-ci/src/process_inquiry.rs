@@ -2,7 +2,7 @@
 //! [`Message`] that holds them.
 
 use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 /// An Inquiry: Process Inquiry Capabilities message, which asks which Process Inquiry
 /// features a device supports (M2-101 §9.2). It goes to one device, on the Function Block
@@ -34,7 +34,7 @@ pub struct CapabilitiesReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportInquiry {
     /// The Message Format Version of the message.
-    pub ci_version: CiVersion,
+    pub ci_version: MidiCiVersion,
     /// The MUID of the sending device.
     pub source: Muid,
     /// The MUID of the receiving device, the one asked.
@@ -51,7 +51,7 @@ pub struct MessageReportInquiry {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportReply {
     /// The Message Format Version of the message.
-    pub ci_version: CiVersion,
+    pub ci_version: MidiCiVersion,
     /// The MUID of the sending device.
     pub source: Muid,
     /// The MUID of the receiving device, the one that asked.

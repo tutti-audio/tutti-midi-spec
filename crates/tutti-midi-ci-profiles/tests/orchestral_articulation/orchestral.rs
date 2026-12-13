@@ -12,11 +12,11 @@ use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 
 fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {
-        group: MidiGroup::new(0).unwrap(),
+        group: Group::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
     <[u32; 4]>::from(Ump::from(Message::Midi2ChannelVoice(address, voice)))

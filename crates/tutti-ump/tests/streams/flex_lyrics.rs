@@ -13,10 +13,10 @@ use tutti_ump::flex::{
     SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
 use tutti_ump::unicode::BoundedTextError;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::Losses;
 
-const G0: MidiGroup = MidiGroup::new(0).unwrap();
+const G0: Group = Group::new(0).unwrap();
 
 /// Which of the two lyric texts.
 #[derive(Clone, Copy, Debug)]

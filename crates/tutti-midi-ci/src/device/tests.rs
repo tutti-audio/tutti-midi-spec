@@ -104,7 +104,7 @@ fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
                 body: body(),
                 version_2: Some(ReplyVersion2 {
                     output_path_id: U7::new(0).unwrap(),
-                    function_block: block.map(|b| function_block::Id::new(b).unwrap()),
+                    function_block: block.map(|b| function_block::Number::new(b).unwrap()),
                 }),
             },
         }),

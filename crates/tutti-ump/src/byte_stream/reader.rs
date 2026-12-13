@@ -5,7 +5,7 @@ use tutti_midi1::sysex::Byte;
 use tutti_midi1::{Message as Midi1, U7};
 
 use crate::Form;
-use crate::{Address, Message, MidiGroup, sysex7};
+use crate::{Address, Message, Group, sysex7};
 
 /// The most data bytes of a SysEx7 packet (M2-104 section 7.7).
 const PACKET: usize = 6;
@@ -71,9 +71,9 @@ impl Run {
 ///
 /// ```
 /// use tutti_ump::byte_stream::Reader;
-/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::{Message, Group};
 ///
-/// let group = MidiGroup::new(2).unwrap();
+/// let group = Group::new(2).unwrap();
 /// let mut reader = Reader::new(group);
 /// let mut note_on: Vec<Message> = Vec::new();
 /// reader.push_all(&[0x90, 60, 100], &mut note_on);
@@ -81,7 +81,7 @@ impl Run {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Reader {
-    group: MidiGroup,
+    group: Group,
     parser: Parser,
     /// The System Exclusive message being grouped, when one is open.
     open: Option<Run>,
@@ -90,7 +90,7 @@ pub struct Reader {
 impl Reader {
     /// A reader of the port on `group`, with nothing open.
     #[must_use]
-    pub const fn new(group: MidiGroup) -> Self {
+    pub const fn new(group: Group) -> Self {
         Self {
             group,
             parser: Parser::new(),
@@ -107,9 +107,9 @@ impl Reader {
     ///
     /// ```
     /// use tutti_ump::byte_stream::Reader;
-    /// use tutti_ump::{Message, MidiGroup};
+    /// use tutti_ump::{Message, Group};
     ///
-    /// let mut reader = Reader::new(MidiGroup::MIN);
+    /// let mut reader = Reader::new(Group::MIN);
     /// let mut out: Vec<Message> = Vec::new();
     /// reader.push(0x90, &mut out);
     /// reader.push(60, &mut out);
@@ -191,14 +191,14 @@ const fn ends_sysex(byte: u8) -> bool {
 ///
 /// ```
 /// use tutti_ump::byte_stream::parse_exact;
-/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::{Message, Group};
 ///
-/// let note_on = parse_exact(MidiGroup::MIN, &[0x90, 60, 100, 0]);
+/// let note_on = parse_exact(Group::MIN, &[0x90, 60, 100, 0]);
 /// assert!(matches!(note_on, Some(Message::Midi1ChannelVoice(..))));
-/// assert_eq!(parse_exact(MidiGroup::MIN, &[0x90, 60]), None);
+/// assert_eq!(parse_exact(Group::MIN, &[0x90, 60]), None);
 /// ```
 #[must_use]
-pub fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
+pub fn parse_exact(group: Group, bytes: &[u8]) -> Option<Message> {
     match tutti_midi1::data_format::parse_exact(bytes)? {
         Midi1::ChannelVoice(channel, voice) => Some(Message::Midi1ChannelVoice(
             Address { group, channel },

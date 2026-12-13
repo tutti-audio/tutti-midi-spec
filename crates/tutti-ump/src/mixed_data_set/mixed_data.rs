@@ -8,8 +8,8 @@ use core::num::NonZeroU16;
 use super::MfrId;
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{ChunkUmps, Header, Packet, Payload};
-use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{MidiGroup, Ump};
+use crate::assembler::{Entry, CapacityError, LanePool, Slot, Step};
+use crate::{Group, Ump};
 use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
 
@@ -21,7 +21,7 @@ use tutti_units::Losses;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message<'a> {
     /// The Group it travels on.
-    pub group: MidiGroup,
+    pub group: Group,
     /// Which of the Group's 16 simultaneous sets it is.
     pub mds_id: U4,
     /// The 16-bit Manufacturer ID (section 7.10).
@@ -65,13 +65,13 @@ impl<'a> Message<'a> {
 /// [`Assembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::MidiGroup;
+/// use tutti_ump::Group;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mixed_data_set::{ChunkUmps, MfrId, Message};
 ///
 /// let set = Message {
-///     group: MidiGroup::new(0).unwrap(),
+///     group: Group::new(0).unwrap(),
 ///     mds_id: U4::new(3).unwrap(),
 ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///     device_id: 0xFFFF,
@@ -216,21 +216,21 @@ struct Skip {
 ///   a lost set, counted once: the UMPs after it are skipped, uncounted, until
 ///   a header numbered 1 or one that ends the set.
 ///
-/// At most `lanes` sets are open at once (at most sixteen); a lost set that
+/// At most `simultaneous` sets are open at once (at most sixteen); a lost set that
 /// is still being skipped holds one of them too, which a new set takes when
 /// no lane is free. When every lane holds an open set, a UMP of a set with
 /// no lane is counted on its own, so [`dropped`](Self::dropped) can exceed
 /// the sets lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::{Group};
 /// use tutti_ump::assembler::Step;
 /// use tutti_ump::midi1::data_types::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mixed_data_set::{ChunkUmps, Assembler, MfrId, Message};
 ///
 /// let set = Message {
-///     group: MidiGroup::new(0).unwrap(),
+///     group: Group::new(0).unwrap(),
 ///     mds_id: U4::new(1).unwrap(),
 ///     manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///     device_id: 0xFFFF,
@@ -256,18 +256,18 @@ pub struct Assembler<B> {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// An assembler over `buf` for sets of up to `max_payload` data bytes, with up
-    /// to `lanes` open at once (at most sixteen). It needs `lanes * max_payload`
+    /// to `simultaneous` open at once (at most sixteen). It needs `simultaneous * max_payload`
     /// bytes.
     ///
     /// # Errors
     ///
-    /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
-    /// `lanes * max_payload`.
-    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
+    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// `simultaneous * max_payload`.
+    pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let pool = LanePool::new(
             buf,
             max_payload,
-            lanes,
+            simultaneous,
             |e: &Entry<U4, Slot<Open, Skip>>| {
                 e.lost(|open| Skip {
                     skip: open.umps,
@@ -278,10 +278,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         Ok(Self { pool })
     }
 
-    /// The buffer length that holds `lanes` open sets of `max_payload` bytes.
+    /// The buffer length that holds `simultaneous` open sets of `max_payload` bytes.
     #[must_use]
-    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
-        max_payload * lanes
+    pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
+        max_payload * simultaneous
     }
 
     /// Sets lost since this assembler was made, each counted once, when it is
@@ -313,12 +313,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    fn find(&self, group: MidiGroup, mds_id: U4) -> Option<usize> {
+    fn find(&self, group: Group, mds_id: U4) -> Option<usize> {
         self.pool.find_key(group, mds_id)
     }
 
     /// Set `i` is dropped: counted if it was being collected, then skipped.
-    fn discard(&mut self, i: usize, group: MidiGroup, h: &Header, count: bool) {
+    fn discard(&mut self, i: usize, group: Group, h: &Header, count: bool) {
         if count {
             self.pool.count_drop();
         }
@@ -328,7 +328,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Set `i` skips the next `skip` payload UMPs, and its `ends` says whether
     /// the chunk is the set's last: with none to skip and the set ended, the
     /// lane is free.
-    fn skip(&mut self, i: usize, group: MidiGroup, mds_id: U4, skip: u16, ends: bool) {
+    fn skip(&mut self, i: usize, group: Group, mds_id: U4, skip: u16, ends: bool) {
         if skip == 0 && ends {
             self.pool.clear(i);
         } else {
@@ -337,7 +337,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    fn header(&mut self, group: MidiGroup, h: Header) -> Step<Message<'_>> {
+    fn header(&mut self, group: Group, h: Header) -> Step<Message<'_>> {
         let first = h.number_of_this_chunk == Some(NonZeroU16::MIN);
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
@@ -386,7 +386,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     }
 
     /// A set begins with chunk 1 in free entry `i`.
-    fn begin(&mut self, i: usize, group: MidiGroup, h: &Header) -> Step<Message<'_>> {
+    fn begin(&mut self, i: usize, group: Group, h: &Header) -> Step<Message<'_>> {
         let open = Open {
             manufacturer_id: h.manufacturer_id,
             device_id: h.device_id,
@@ -405,7 +405,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     fn accept(
         &mut self,
         i: usize,
-        group: MidiGroup,
+        group: Group,
         h: &Header,
         mut open: Open,
         n: NonZeroU16,
@@ -424,7 +424,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     fn payload(
         &mut self,
-        group: MidiGroup,
+        group: Group,
         mds_id: U4,
         bytes: &[u8; 14],
     ) -> Step<Message<'_>> {

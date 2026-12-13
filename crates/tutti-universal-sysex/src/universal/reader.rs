@@ -4,7 +4,7 @@ use alloc::boxed::Box;
 use tutti_ump::sysex7;
 
 use tutti_ump::assembler::Step;
-use tutti_ump::{MidiGroup, Ump};
+use tutti_ump::{Group, Ump};
 use tutti_units::Losses;
 
 use super::{Addressed, BadChecksum, MAX_PAYLOAD, Read, read};
@@ -34,11 +34,11 @@ const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, sysex7};
+/// use tutti_ump::{Group, sysex7};
 /// use tutti_universal_sysex::DeviceId;
 /// use tutti_universal_sysex::universal::Reader;
 ///
-/// let group = MidiGroup::new(0).unwrap();
+/// let group = Group::new(0).unwrap();
 /// let mut reader = Reader::new(group, DeviceId::new(0x10).unwrap());
 /// // Master Volume to all devices, sent as one SysEx7 packet.
 /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
@@ -53,7 +53,7 @@ const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// Specification: M1 p.34 (Universal System Exclusive) and p.40 (device ID); the reader over UMP packets is this crate's.
 #[derive(Debug)]
 pub struct Reader {
-    group: MidiGroup,
+    group: Group,
     device: DeviceId,
     assembler: sysex7::Assembler<Box<[u8]>>,
     undelivered: Losses,
@@ -66,7 +66,7 @@ impl Reader {
         clippy::missing_panics_doc,
         reason = "tutti_ump has no assembler constructor that cannot fail; one lane is within its limit"
     )]
-    pub fn new(group: MidiGroup, device: DeviceId) -> Self {
+    pub fn new(group: Group, device: DeviceId) -> Self {
         Self {
             group,
             device,

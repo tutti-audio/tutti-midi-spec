@@ -15,9 +15,9 @@ use tutti_midi1::data_types::U4;
 use tutti_ump::Form;
 use tutti_ump::assembler::message_len;
 use tutti_ump::assembler::messages;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 
-const G: MidiGroup = MidiGroup::MIN;
+const G: Group = Group::MIN;
 
 fn sysex7(status: Form) -> Ump {
     Ump::from(Message::SysEx7(
@@ -123,7 +123,7 @@ fn the_messages_iterator_clones_at_its_place() {
 fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
     use Form::{End, Start};
     let clock = Ump::from(Message::System(
-        MidiGroup::MIN,
+        Group::MIN,
         system::Message::RealTime(system::RealTime::TimingClock),
     ));
     let batch = [sysex7(Start), clock, sysex7(End), clock];
@@ -146,7 +146,7 @@ fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
 fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
-        MidiGroup::MIN,
+        Group::MIN,
         system::Message::Common(system::Common::QuarterFrame(
             system::QuarterFrame::from_data(tutti_midi1::U7::new(0x21).unwrap()),
         )),

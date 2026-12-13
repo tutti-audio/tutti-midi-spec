@@ -432,7 +432,7 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
 fn midi2(group: u8, channel: u8, voice: midi2::ChannelVoice) -> tutti_ump::Message {
     tutti_ump::Message::Midi2ChannelVoice(
         tutti_ump::Address {
-            group: tutti_ump::MidiGroup::new(group).unwrap(),
+            group: tutti_ump::Group::new(group).unwrap(),
             channel: tutti_midi1::MidiChannel::new(channel).unwrap(),
         },
         voice,
@@ -457,7 +457,7 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
     else {
         panic!("not AllCtrlList");
     };
-    let first = tutti_ump::MidiGroup::new(0).unwrap();
+    let first = tutti_ump::Group::new(0).unwrap();
     // Channel 1 is group 0, channel 0.
     assert_eq!(
         titles(list.matching(first, &midi2(0, 0, cc2(7)))),
@@ -504,7 +504,7 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
     let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, json) else {
         panic!("not AllCtrlList");
     };
-    let group = |n| tutti_ump::MidiGroup::new(n).unwrap();
+    let group = |n| tutti_ump::Group::new(n).unwrap();
     // The block starts on Group 3, so its second Group is Group 4.
     assert_eq!(
         titles(list.matching(group(2), &midi2(3, 0, cc2(1)))),

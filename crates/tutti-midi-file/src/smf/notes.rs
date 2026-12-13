@@ -2,7 +2,7 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{Address, Message, Group, Ump};
 
 use super::Tick;
 #[cfg(doc)]
@@ -55,7 +55,7 @@ pub(crate) fn pair_notes(
 ) -> impl ExactSizeIterator<Item = PairedNote> {
     use std::collections::BTreeMap;
 
-    let mut held: BTreeMap<(MidiGroup, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
+    let mut held: BTreeMap<(Group, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
         BTreeMap::new();
     let mut out: Vec<PairedNote> = Vec::new();
 
@@ -102,7 +102,7 @@ pub(crate) fn pair_notes(
 pub struct PairedNote {
     /// The UMP Group; always the first Group for an SMF. Notes on different
     /// Groups are different notes, because each Group has its own 16 channels.
-    pub group: MidiGroup,
+    pub group: Group,
     /// The channel.
     pub channel: MidiChannel,
     /// The key.

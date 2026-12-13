@@ -6,7 +6,7 @@ use core::cell::Cell;
 use tutti_midi_set::Set;
 
 use super::{MaxStreams, Packet, Packets, StreamId};
-use crate::{Message, MidiGroup, Ump};
+use crate::{Message, Group, Ump};
 
 /// The most streams a receiver declares: a Function Block's SysEx 8 stream count is a byte
 /// ([`MaxStreams`]), and its Stream IDs are the numbers below it.
@@ -25,7 +25,7 @@ const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 ///
 /// An ID is free again when its [`Stream`] is dropped unused, or the [`Packets`] of its
 /// message is dropped finished, [aborted](Packets::abort) or
-/// [ended early](Packets::end_early). If a message is dropped before it is finished, the
+/// [ended early](Packets::end). If a message is dropped before it is finished, the
 /// receiver still has it open and its ID stays in use: call
 /// [`take_abort`](Self::take_abort) to get the packet that cancels it (section 7.8.1), and
 /// send it.
@@ -36,7 +36,7 @@ const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 /// `Sync` (it holds `Cell`s): wrap it in a lock to share it between threads.
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::{Message, Group};
 /// use tutti_ump::sysex8::{MaxStreams, Stream, StreamIds};
 ///
 /// let ids = StreamIds::new(MaxStreams::new(2));
@@ -44,7 +44,7 @@ const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 /// let second = ids.open().unwrap();
 /// assert!(ids.open().is_none());
 /// let wire = |s: Stream<'_>| {
-///     let ump = s.packets(MidiGroup::MIN, &[1]).next().unwrap();
+///     let ump = s.packets(Group::MIN, &[1]).next().unwrap();
 ///     let Ok(Message::SysEx8(_, p)) = ump.decode() else { unreachable!() };
 ///     p.stream_id()
 /// };
@@ -70,7 +70,7 @@ pub struct StreamIds {
     used: Cell<Set<StreamId>>,
     /// The Group of the unfinished message of each Stream ID that is pending an
     /// abort; the ID stays in use until [`take_abort`](Self::take_abort).
-    pending: Cell<[Option<MidiGroup>; STREAM_COUNT_MAX]>,
+    pending: Cell<[Option<Group>; STREAM_COUNT_MAX]>,
 }
 
 impl Default for StreamIds {
@@ -156,7 +156,7 @@ impl Lease<'_> {
 
     /// The message of this ID was left open on `group`: the ID stays in use
     /// and has an abort pending.
-    pub(super) fn keep(self, group: MidiGroup) {
+    pub(super) fn keep(self, group: Group) {
         let mut pending = self.ids.pending.get();
         pending[usize::from(self.id.get())] = Some(group);
         self.ids.pending.set(pending);
@@ -176,13 +176,13 @@ impl Drop for Lease<'_> {
 /// allocator, and [`packets`](Self::packets) consumes it.
 ///
 /// ```compile_fail,E0382
-/// use tutti_ump::MidiGroup;
+/// use tutti_ump::Group;
 /// use tutti_ump::sysex8::StreamIds;
 ///
 /// let ids = StreamIds::default();
 /// let stream = ids.open().unwrap();
-/// let _first = stream.packets(MidiGroup::MIN, &[1]);
-/// let _second = stream.packets(MidiGroup::MIN, &[2]);
+/// let _first = stream.packets(Group::MIN, &[1]);
+/// let _second = stream.packets(Group::MIN, &[2]);
 /// ```
 ///
 /// ```compile_fail,E0599
@@ -209,10 +209,10 @@ impl<'a> Stream<'a> {
     /// Returns the [`Packets`] of one message of this stream on `group`; `payload` is the
     /// bytes after the Stream ID. The ID is in use until the packets are dropped having
     /// written every packet, or [`abort`](Packets::abort) or
-    /// [`end_early`](Packets::end_early) ends the message. Dropped part-way, the message
+    /// [`end`](Packets::end) ends the message. Dropped part-way, the message
     /// is open on the receiver: its ID stays in use with an abort pending, which
     /// [`StreamIds::take_abort`] gives (section 7.8.1).
-    pub fn packets(self, group: MidiGroup, payload: &'a [u8]) -> Packets<'a> {
+    pub fn packets(self, group: Group, payload: &'a [u8]) -> Packets<'a> {
         Packets::leased(group, self.0, payload)
     }
 }

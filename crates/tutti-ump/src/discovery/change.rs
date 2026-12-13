@@ -29,9 +29,9 @@ pub enum Change {
     /// A new Endpoint Name.
     Name(EndpointName),
     /// A new Product Instance Id.
-    InstanceId(ProductInstanceId),
+    ProductInstanceId(ProductInstanceId),
     /// The Function Block of that number is now this one. The number of blocks is fixed.
-    Block(function_block::Id, function_block::Block),
+    Block(function_block::Number, function_block::Block),
 }
 
 /// Why an [`Endpoint`] refuses a change; nothing is changed.
@@ -46,7 +46,7 @@ pub enum ChangeError {
     /// The Endpoint has no Function Block with that number; the number of blocks is fixed
     /// (section 7.1.2: "The number of Function Blocks on a UMP Endpoint shall not change").
     #[error("the Endpoint has no Function Block {0:?}")]
-    NoSuchBlock(function_block::Id),
+    NoSuchBlock(function_block::Number),
     /// The Protocol is not one the Capabilities support, or is reserved.
     #[error("the Protocol {0:?} is not one the Endpoint supports")]
     ProtocolNotSupported(MaybeReserved<Protocol>),
@@ -136,9 +136,9 @@ impl Endpoint {
                 plan.name = self.name != Some(name);
                 self.name = Some(name);
             }
-            discovery::Change::InstanceId(id) => {
-                plan.instance_id = self.instance_id != Some(id);
-                self.instance_id = Some(id);
+            discovery::Change::ProductInstanceId(id) => {
+                plan.product_instance_id = self.product_instance_id != Some(id);
+                self.product_instance_id = Some(id);
             }
             discovery::Change::Block(id, block) => {
                 let slot = usize::from(id.get());
@@ -147,7 +147,7 @@ impl Endpoint {
                 }
                 let held = self.blocks[slot];
                 if held != block {
-                    if self.static_blocks {
+                    if self.static_function_blocks {
                         return Err(ChangeError::StaticBlocks);
                     }
                     plan.block_info = function_block::Info::from((id, &held))

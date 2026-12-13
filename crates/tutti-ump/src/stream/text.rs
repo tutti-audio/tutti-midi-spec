@@ -109,7 +109,7 @@ pub enum Text {
     /// A Function Block Name Notification (section 7.1.9).
     FunctionBlockName {
         /// The block the name is of.
-        block: MaybeReserved<function_block::Id>,
+        block: MaybeReserved<function_block::Number>,
         /// Its name.
         name: FunctionBlockName,
     },
@@ -159,7 +159,7 @@ pub enum Text {
 #[derive(Clone, Debug)]
 pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
-    instance_id: Collector<PRODUCT_INSTANCE_ID_BYTES>,
+    product_instance_id: Collector<PRODUCT_INSTANCE_ID_BYTES>,
     /// One lane per Function Block number (`0..=31`).
     block_names: [Collector<FUNCTION_BLOCK_NAME_BYTES>; BLOCK_LANES],
     /// Messages of a reserved Function Block number, which has no lane.
@@ -178,7 +178,7 @@ impl stream::TextAssembler {
     pub const fn new() -> Self {
         Self {
             endpoint_name: Collector::new(),
-            instance_id: Collector::new(),
+            product_instance_id: Collector::new(),
             block_names: [Collector::new(); BLOCK_LANES],
             reserved_block: Losses::ZERO,
             refused: Losses::ZERO,
@@ -195,7 +195,7 @@ impl stream::TextAssembler {
                     .map(stream::Text::EndpointName)
             }
             Stream::ProductInstanceId(Packet { form, bytes }) => {
-                let text = self.instance_id.feed(form, &bytes)?;
+                let text = self.product_instance_id.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, ProductInstanceId::new(text))
                     .map(stream::Text::ProductInstanceId)
             }
@@ -229,7 +229,7 @@ impl stream::TextAssembler {
     /// packet starts afresh. Never allocates.
     pub fn reset(&mut self) {
         self.endpoint_name.reset();
-        self.instance_id.reset();
+        self.product_instance_id.reset();
         for lane in &mut self.block_names {
             lane.reset();
         }
@@ -246,7 +246,7 @@ impl stream::TextAssembler {
             .iter()
             .fold(Losses::ZERO, |sum, lane| sum + lane.dropped)
             + self.endpoint_name.dropped
-            + self.instance_id.dropped
+            + self.product_instance_id.dropped
             + self.reserved_block
             + self.refused
     }
@@ -709,7 +709,7 @@ mod tests {
                 });
                 match a.push(stream)? {
                     stream::Text::FunctionBlockName { block, name } => {
-                        Some((block.raw(function_block::Id::get), name.as_str().to_owned()))
+                        Some((block.raw(function_block::Number::get), name.as_str().to_owned()))
                     }
                     _ => None,
                 }

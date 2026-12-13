@@ -257,12 +257,12 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
 #[test]
 fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     let zero_tempo: Ump = Message::FlexData(
-        MidiGroup::MIN,
+        Group::MIN,
         Data::Setup(Setup::SetTempo(SetTempo::new(0))),
     )
     .into();
     let metronome: Ump = Message::FlexData(
-        MidiGroup::MIN,
+        Group::MIN,
         Data::Setup(Setup::SetMetronome(flex::SetMetronome {
             clocks_per_click: 24,
             accents: flex::BarAccents::Undivided(std::num::NonZeroU8::new(3).unwrap()),

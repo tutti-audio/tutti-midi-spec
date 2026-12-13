@@ -7,7 +7,7 @@ use tutti_ump::sysex8;
 
 use tutti_midi1::data_types::U4;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_ump::assembler::Step;
 
 #[test]
@@ -16,7 +16,7 @@ fn sysex8_split_and_assemble_allocate_nothing() {
     let mut assembler = sysex8::Assembler::new(vec![0; 128], 128, 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
-        for ump in sysex8::Packets::new(MidiGroup::MIN, sysex8::StreamId::new(0), &data) {
+        for ump in sysex8::Packets::new(Group::MIN, sysex8::StreamId::new(0), &data) {
             if let Step::Complete(m) = assembler.push(ump) {
                 done += m.payload.len();
             }
@@ -32,7 +32,7 @@ fn mixed_data_split_and_assemble_allocate_nothing() {
     let mut done = 0;
     assert_no_alloc(|| {
         let set = tutti_ump::mixed_data_set::Message {
-            group: MidiGroup::new(0).unwrap(),
+            group: Group::new(0).unwrap(),
             mds_id: U4::new(1).unwrap(),
             manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
             device_id: 0,

@@ -5,7 +5,7 @@ use crate::gm2::SingleChannel;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile as ci_profile;
 use tutti_midi1::MidiChannel;
-use tutti_ump::function_block::GroupSpan;
+use tutti_ump::function_block::GroupsSpanned;
 
 use tutti_midi_ci::testing::{channel, profile_table};
 
@@ -56,7 +56,7 @@ fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
 fn a_function_block_gives_16_channels_for_each_group_it_spans() {
     for (groups, channels) in [(1, 16), (3, 48), (7, 112), (16, 256)] {
         assert_eq!(
-            FunctionBlock::channels(GroupSpan::new(groups).unwrap()),
+            FunctionBlock::channels(GroupsSpanned::new(groups).unwrap()),
             ci_profile::Channels::new(channels).unwrap(),
             "{groups} Groups"
         );

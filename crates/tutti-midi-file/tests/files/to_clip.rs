@@ -33,7 +33,7 @@ use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Stream;
 use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Message, MidiGroup, Ump, packets};
+use tutti_ump::{Message, Group, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
 mod grid;
@@ -52,7 +52,7 @@ fn text(kind: TextKind, s: &str) -> Event {
 }
 
 fn flex(f: Data) -> Ump {
-    Message::FlexData(MidiGroup::MIN, f).into()
+    Message::FlexData(Group::MIN, f).into()
 }
 
 fn format0(events: Vec<(u64, Event)>) -> Smf {

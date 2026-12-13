@@ -11,11 +11,11 @@ use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Cents,
 };
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_ump::flex::{ChordType, KeySharpsFlats};
 use tutti_ump::function_block;
-use tutti_ump::function_block::CiVersion;
-use tutti_ump::function_block::GroupSpan;
+use tutti_ump::function_block::MidiCiVersion;
+use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::mixed_data_set::MfrId;
 use tutti_ump::mixed_data_set::{ValidBytes, ChunkUmps};
 use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
@@ -52,7 +52,7 @@ fn each_bit_width_field_holds_zero_to_all_bits_set() {
     bit_field!(NoteNumber, u8, 7);
     bit_field!(Ticks, u32, 20);
     bit_field!(MidiChannel, u8, 4);
-    bit_field!(MidiGroup, u8, 4);
+    bit_field!(Group, u8, 4);
     bit_field!(ControllerNumber, u8, 7);
 }
 
@@ -68,15 +68,15 @@ fn a_range_error_names_the_type_the_raw_and_the_range() {
         "U4: 16 is not within 4 bits"
     );
     assert_eq!(
-        OutOfRange::<GroupSpan>(17).to_string(),
-        "GroupSpan: 17 is not within 1..=16"
+        OutOfRange::<GroupsSpanned>(17).to_string(),
+        "GroupsSpanned: 17 is not within 1..=16"
     );
 }
 
 #[test]
 fn an_integer_range_has_its_ends() {
     assert_eq!((U7::MIN.get(), U7::MAX.get()), (0, 127));
-    assert_eq!((GroupSpan::MIN.get(), GroupSpan::MAX.get()), (1, 16));
+    assert_eq!((GroupsSpanned::MIN.get(), GroupsSpanned::MAX.get()), (1, 16));
     assert_eq!((KeySharpsFlats::MIN.get(), KeySharpsFlats::MAX.get()), (-7, 7));
 }
 
@@ -100,14 +100,14 @@ macro_rules! bounded {
 
 #[test]
 fn each_bounded_field_holds_its_stated_range() {
-    bounded!(function_block::Id, u8, 0..=31);
-    bounded!(GroupSpan, u8, 1..=16);
+    bounded!(function_block::Number, u8, 0..=31);
+    bounded!(GroupsSpanned, u8, 1..=16);
     bounded!(ChordType, u8, 0..=0x1B);
     bounded!(function_block::Count, u8, 0..=32);
     bounded!(KeySharpsFlats, i8, -7..=7);
     check_range_contract(&RangeContract {
-        new: CiVersion::new,
-        get: CiVersion::get,
+        new: MidiCiVersion::new,
+        get: MidiCiVersion::get,
         valid: &[0x01, 0x02, 0x1F],
         invalid: &[0x00, 0x20, 0x80, 0xFF],
     });

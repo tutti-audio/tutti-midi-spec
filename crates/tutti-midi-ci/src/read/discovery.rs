@@ -53,10 +53,10 @@ fn max_sysex_size(input: &mut &[u8]) -> Res<MaxSysexSize> {
 }
 
 /// A reply's Function Block: `7F` is `None`; 0 to 31 a block; anything else malformed (§5.6.2).
-fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Id>> {
+fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Number>> {
     alt((
         literal(NO_FUNCTION_BLOCK_WIRE).value(None),
-        any.verify_map(function_block::Id::new).map(Some),
+        any.verify_map(function_block::Number::new).map(Some),
     ))
     .parse_next(input)
 }

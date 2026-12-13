@@ -6,8 +6,8 @@ use crate::bits::Bits;
 /// [`Set`](crate::Set) can store each as one bit.
 ///
 /// This crate implements it for no type: the crate that owns a type implements it beside the
-/// type (`tutti-midi1` for `MidiChannel` and `NoteNumber`, `tutti-ump` for `MidiGroup`,
-/// `function_block::Id` and `sysex8::StreamId`), and a type of any other crate implements it for a
+/// type (`tutti-midi1` for `MidiChannel` and `NoteNumber`, `tutti-ump` for `Group`,
+/// `function_block::Number` and `sysex8::StreamId`), and a type of any other crate implements it for a
 /// range of its own, over the narrowest [`Bits`] that holds it (`u16`, `u32`, `u64`, `u128` or
 /// `[u128; 2]`).
 pub trait Slot: Copy {

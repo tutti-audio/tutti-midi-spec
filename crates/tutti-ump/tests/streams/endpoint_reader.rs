@@ -58,9 +58,9 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi2)
         .rx_jr(true)
         .tx_jr(true)
-        .static_blocks()
+        .static_function_blocks()
         .name(stream::EndpointName::new(&"p".repeat(98)).unwrap())
-        .instance_id(stream::ProductInstanceId::new(&"7".repeat(42)).unwrap())
+        .product_instance_id(stream::ProductInstanceId::new(&"7".repeat(42)).unwrap())
         .identity(identity())
         .block(named(
             blocks()[0],
@@ -111,7 +111,7 @@ fn a_notification_replaces_its_reading() {
         [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708],
     );
     assert_eq!(reader.name().unwrap().as_str(), "ac");
-    assert_eq!(reader.instance_id().unwrap().as_str(), "12");
+    assert_eq!(reader.product_instance_id().unwrap().as_str(), "12");
     // A Discovery is no notification.
     feed_words(&mut reader, [0xF000_0101, 0x1F, 0, 0]);
 }
@@ -238,7 +238,7 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
         NotComplete::MissingBlock(id(0))
     );
     feed_words(&mut reader, block);
-    assert_eq!(reader.endpoint().unwrap().block_count().get(), 1);
+    assert_eq!(reader.endpoint().unwrap().number_of_function_blocks().get(), 1);
 
     // Neither Protocol (M1 and M2 clear).
     let reader = read([0xF001_0101, 0x0000_0003, 0, 0], configuration);
@@ -265,7 +265,7 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     feed_words(&mut reader, [0xF011_0003, 0x0004_0000, 0, 0]);
     assert_eq!(
         reader.endpoint().unwrap_err(),
-        NotComplete::Invalid(discovery::Error::InactiveInStatic(id(0)))
+        NotComplete::Invalid(discovery::Error::InactiveBlock(id(0)))
     );
     let reader = read([0xF001_0101, 0x0000_0100, 0, 0], [0xF006_0200, 0, 0, 0]);
     assert_eq!(
@@ -282,7 +282,7 @@ fn a_block_read_back_is_the_block_written() {
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF011_812A, 0x0501_0204, 0, 0]);
     let held = reader.block_info(id(1)).unwrap();
-    let (number, block) = <(function_block::Id, function_block::Block)>::try_from(*held).unwrap();
+    let (number, block) = <(function_block::Number, function_block::Block)>::try_from(*held).unwrap();
     assert_eq!(number, id(1));
     assert_eq!(block.direction(), function_block::Direction::Output);
     assert_eq!(block, named(blocks()[1], stream::FunctionBlockName::EMPTY));

@@ -4,12 +4,12 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::assembler::Step;
-use tutti_ump::function_block::{self, CiVersion, GroupRange};
+use tutti_ump::function_block::{self, MidiCiVersion, GroupRange};
 use tutti_ump::sysex8::{self, StreamIds};
-use tutti_ump::{MidiGroup, Ump};
+use tutti_ump::{Group, Ump};
 use tutti_units::Losses;
 
-const G0: MidiGroup = MidiGroup::new(0).unwrap();
+const G0: Group = Group::new(0).unwrap();
 
 /// The Stream ID in the first word of a packet (Figure 85, byte 3).
 fn wire_id(ump: Ump) -> u8 {
@@ -99,7 +99,7 @@ fn an_abort_ends_the_message_and_frees_its_id() {
 #[test]
 fn an_unfinished_message_keeps_its_id_until_its_abort_is_taken() {
     let ids = StreamIds::new(sysex8::MaxStreams::new(2));
-    let g5 = MidiGroup::new(5).unwrap();
+    let g5 = Group::new(5).unwrap();
     let mut packets = ids.open().unwrap().packets(g5, &[0x80; 40]);
     packets.next().unwrap();
     drop(packets);
@@ -128,7 +128,7 @@ fn an_unused_stream_frees_its_id() {
 fn an_early_end_is_an_end_of_one_or_f_bytes_and_frees_the_id() {
     let ids = StreamIds::default();
     let (_, packets) = start(&ids, &[0x80; 40]).unwrap();
-    assert_eq!(packets.end_early(), Ump::masked([0x5031_0000, 0, 0, 0]));
+    assert_eq!(packets.end(), Ump::masked([0x5031_0000, 0, 0, 0]));
     let (_, packets) = start(&ids, &[0x80; 40]).unwrap();
     assert_eq!(packets.abort(), Ump::masked([0x503F_0000, 0, 0, 0]));
     assert!(ids.open().is_some());
@@ -137,7 +137,7 @@ fn an_early_end_is_an_end_of_one_or_f_bytes_and_frees_the_id() {
 fn block() -> function_block::Builder {
     function_block::Builder::new(
         function_block::Direction::Input,
-        GroupRange::single(MidiGroup::MIN),
+        GroupRange::single(Group::MIN),
     )
 }
 
@@ -154,7 +154,7 @@ fn merge(ids: &StreamIds, sources: &[Vec<u8>]) -> (Vec<u8>, Vec<Vec<u8>>) {
     while !waiting.is_empty() || !running.is_empty() {
         while let Some(&payload) = waiting.last() {
             let Some(stream) = ids.open() else { break };
-            running.push(stream.packets(MidiGroup::MIN, payload));
+            running.push(stream.packets(Group::MIN, payload));
             waiting.pop();
         }
         for packets in &mut running {
@@ -212,7 +212,7 @@ fn a_merger_without_discovery_sends_one_stream_at_a_time() {
 #[test]
 fn a_merger_after_discovery_uses_only_stream_ids_below_the_count() {
     let block = block()
-        .midi_ci(CiVersion::new(1).unwrap())
+        .midi_ci(MidiCiVersion::new(1).unwrap())
         .max_sysex8_streams(sysex8::MaxStreams::new(3))
         .build()
         .unwrap();
@@ -245,7 +245,7 @@ fn the_allocator_and_its_packets_allocate_nothing() {
         drop(open);
         let _ = ids.take_abort();
         let packets = ids.open().unwrap().packets(G0, &payload);
-        let _ = packets.end_early();
+        let _ = packets.end();
     });
     assert_eq!(written, 4);
 }

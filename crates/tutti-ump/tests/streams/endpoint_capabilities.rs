@@ -1,6 +1,6 @@
 //! What an Endpoint Info declares, and a request reduced to it.
 
-use tutti_ump::MidiGroup;
+use tutti_ump::Group;
 use tutti_ump::discovery::{Capabilities, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupRange;
@@ -91,7 +91,7 @@ fn a_request_is_reduced_to_the_protocols_and_jr_directions_declared() {
 /// Spec: m2-104/7.1.8#2
 #[test]
 fn a_block_receives_by_direction() {
-    let groups = GroupRange::single(MidiGroup::MIN);
+    let groups = GroupRange::single(Group::MIN);
     for (direction, receives) in [
         (function_block::Direction::Input, true),
         (function_block::Direction::Bidirectional, true),

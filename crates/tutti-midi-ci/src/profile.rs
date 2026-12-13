@@ -28,7 +28,7 @@ use tutti_units::Unit;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::function_block::MidiCiVersion;
 
 use {
     super::{CI_VERSION, Destination, SevenBitData, encode_preamble, read},
@@ -593,7 +593,7 @@ impl Target {
 
 /// Whether a Message Format Version has the Number of Channels field of Set Profile On,
 /// Profile Enabled and Profile Disabled (§7.8, §7.10, §7.11): `0x02` and later.
-pub(crate) const fn has_channels(ci_version: CiVersion) -> bool {
+pub(crate) const fn has_channels(ci_version: MidiCiVersion) -> bool {
     ci_version.get() >= 2
 }
 
@@ -603,7 +603,7 @@ pub(crate) const fn has_channels(ci_version: CiVersion) -> bool {
 /// count writes 0 too.
 pub(crate) fn encode_counted_body(
     device_id: DeviceId,
-    ci_version: CiVersion,
+    ci_version: MidiCiVersion,
     profile: ProfileId,
     channels: Option<Channels>,
     out: &mut impl Extend<u8>,
@@ -689,7 +689,7 @@ impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
         if preamble.sub_id2 != SUB_ID2_SET_PROFILE_ON {
             return Err(SetProfileOnError::NotSetProfileOn);
         }
-        CiVersion::new(preamble.version).ok_or(SetProfileOnError::Version(preamble.version))?;
+        MidiCiVersion::new(preamble.version).ok_or(SetProfileOnError::Version(preamble.version))?;
         let device_id = DeviceId::new(preamble.device_id)
             .ok_or(SetProfileOnError::DeviceId(preamble.device_id))?;
         let (profile, channels) =

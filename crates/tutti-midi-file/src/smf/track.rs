@@ -93,11 +93,11 @@ impl Track {
     /// ```compile_fail
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::smf::Track;
-    /// use tutti_ump::{Address, MidiGroup};
+    /// use tutti_ump::{Address, Group};
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
-    /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
+    /// let second_group = Address { group: Group::new(1).unwrap(), channel: MidiChannel::MIN };
     /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
     /// ```
     #[must_use]

@@ -157,7 +157,7 @@ impl stream::Configuration {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BlockSelect {
     /// One block.
-    One(function_block::Id),
+    One(function_block::Number),
     /// All of them (`0xFF`).
     All,
 }
@@ -168,7 +168,7 @@ impl TryFrom<u8> for BlockSelect {
     /// The selection a byte names: a block number `0..=31`, or `0xFF` for all;
     /// any other value is the reserved raw.
     fn try_from(raw: u8) -> Result<Self, Reserved> {
-        match (raw, function_block::Id::new(raw)) {
+        match (raw, function_block::Number::new(raw)) {
             (0xFF, _) => Ok(Self::All),
             (_, Some(id)) => Ok(Self::One(id)),
             (n, None) => Err(Reserved::wire(n)),
@@ -241,7 +241,7 @@ pub struct Packet {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FunctionBlockNamePacket {
     /// Which block.
-    pub block: MaybeReserved<function_block::Id>,
+    pub block: MaybeReserved<function_block::Number>,
     /// The packet's place.
     pub form: Form,
     /// The bytes.

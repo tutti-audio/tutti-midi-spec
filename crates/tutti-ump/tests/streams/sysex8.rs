@@ -8,18 +8,18 @@ use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_units::Losses;
 
-const G0: MidiGroup = MidiGroup::new(0).unwrap();
+const G0: Group = Group::new(0).unwrap();
 
 /// The packets of `payload` on stream `id`.
-fn written(id: u8, group: MidiGroup, payload: &[u8]) -> Vec<Ump> {
+fn written(id: u8, group: Group, payload: &[u8]) -> Vec<Ump> {
     sysex8::Packets::new(group, sysex8::StreamId::new(id), payload).collect()
 }
 
-fn assembler(lanes: usize) -> sysex8::Assembler<Vec<u8>> {
-    sysex8::Assembler::new(vec![0; 64 * lanes], 64, lanes).unwrap()
+fn assembler(simultaneous: usize) -> sysex8::Assembler<Vec<u8>> {
+    sysex8::Assembler::new(vec![0; 64 * simultaneous], 64, simultaneous).unwrap()
 }
 
 /// A packet from the spec's bit positions (Figure 85): message type 5, group,
@@ -88,7 +88,7 @@ fn packets_follow_table_19_at_boundary_sizes() {
     ];
     for (len, statuses, counts) in cases {
         let data = payload(len);
-        let (group, id, data) = (MidiGroup::new(3).unwrap(), 9, &data);
+        let (group, id, data) = (Group::new(3).unwrap(), 9, &data);
         let umps = written(id, group, data);
 
         let words: Vec<(u32, u32, u32)> = umps
@@ -115,7 +115,7 @@ fn a_written_message_reads_back_whole() {
     let mut a = assembler(1);
     for len in [0, 1, 12, 13, 14, 15, 26, 27, 28, 63, 64] {
         let data = payload(len);
-        let (group, id, data) = (MidiGroup::new(5).unwrap(), 200, &data);
+        let (group, id, data) = (Group::new(5).unwrap(), 200, &data);
         assert_eq!(
             feed(&mut a, written(id, group, data)),
             [(5, 200, data.clone())],
@@ -444,7 +444,7 @@ fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
     let mut packets = sysex8::Packets::new(G0, sysex8::StreamId::new(1), &[0x80; 40]);
     packets.next().unwrap();
     assert_eq!(packets.abort(), Ump::masked([0x503F_0100, 0, 0, 0]));
-    let g5 = MidiGroup::new(5).unwrap();
+    let g5 = Group::new(5).unwrap();
     let packets = sysex8::Packets::new(g5, sysex8::StreamId::new(0), &[0x80; 40]);
     assert_eq!(packets.abort(), Ump::masked([0x553F_0000, 0, 0, 0]));
 }
@@ -455,7 +455,7 @@ fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
 #[test]
 fn an_early_end_is_an_end_of_one_or_f_bytes() {
     let packets = || sysex8::Packets::new(G0, sysex8::StreamId::new(0), &[0x80; 40]);
-    assert_eq!(packets().end_early(), Ump::masked([0x5031_0000, 0, 0, 0]));
+    assert_eq!(packets().end(), Ump::masked([0x5031_0000, 0, 0, 0]));
     assert_eq!(packets().abort(), Ump::masked([0x503F_0000, 0, 0, 0]));
 }
 

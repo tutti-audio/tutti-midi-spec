@@ -10,15 +10,15 @@ use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::Form;
 use tutti_ump::Instant;
-use tutti_ump::discovery::{Action, Ending, Initiator, Timing};
-use tutti_ump::function_block::CiVersion;
+use tutti_ump::discovery::{Event, ExitStatus, Initiator, Timing};
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{
     FunctionBlockName, DiscoveryFilter, EndpointName, ProductInstanceId, Stream, UmpVersion,
 };
 use tutti_ump::sysex8::MaxStreams;
-use tutti_ump::{Message, MidiGroup, Ump};
+use tutti_ump::{Message, Group, Ump};
 use tutti_ump::{discovery, function_block, stream};
 use tutti_units::Losses;
 
@@ -46,14 +46,14 @@ fn wanted() -> stream::Configuration {
 }
 
 /// Function Block number `n`.
-fn id(n: u8) -> function_block::Id {
-    function_block::Id::new(n).unwrap()
+fn id(n: u8) -> function_block::Number {
+    function_block::Number::new(n).unwrap()
 }
 
 fn groups(first: u8, span: u8) -> function_block::GroupRange {
     function_block::GroupRange::new(
-        MidiGroup::new(first).unwrap(),
-        function_block::GroupSpan::new(span).unwrap(),
+        Group::new(first).unwrap(),
+        function_block::GroupsSpanned::new(span).unwrap(),
     )
     .unwrap()
 }
@@ -90,12 +90,12 @@ fn device() -> discovery::Endpoint {
     discovery::Endpoint::builder(full(), Protocol::Midi1)
         .identity(identity())
         .name(EndpointName::new("A long endpoint name of 40 characters!").unwrap())
-        .instance_id(ProductInstanceId::new("SERIAL-0123456789-ABCDEFGHIJ").unwrap())
-        .static_blocks()
+        .product_instance_id(ProductInstanceId::new("SERIAL-0123456789-ABCDEFGHIJ").unwrap())
+        .static_function_blocks()
         .block(block(0, 1, "Keys"))
         .block(
             block(1, 2, "A function block name past thirteen bytes")
-                .midi_ci(CiVersion::new(2).unwrap())
+                .midi_ci(MidiCiVersion::new(2).unwrap())
                 .max_sysex8_streams(MaxStreams::new(2)),
         )
         .build()
@@ -109,7 +109,7 @@ fn midi1_device(name: Option<EndpointName>) -> discovery::Endpoint {
         discovery::Capabilities::new(discovery::Protocols::Midi1),
         Protocol::Midi1,
     )
-    .static_blocks();
+    .static_function_blocks();
     let builder = match name {
         Some(name) => builder.name(name),
         None => builder,
@@ -118,10 +118,10 @@ fn midi1_device(name: Option<EndpointName>) -> discovery::Endpoint {
         .blocks(function_block::Count::ONE, |_| {
             function_block::Builder::midi1_port(
                 function_block::Direction::Bidirectional,
-                MidiGroup::new(0).unwrap(),
+                Group::new(0).unwrap(),
                 function_block::Midi1Bandwidth::Unrestricted,
             )
-            .ui_hint(function_block::UiHint::Both)
+            .user_interface_hint(function_block::UserInterfaceHint::Both)
             .build()
             .unwrap()
         })
@@ -159,39 +159,39 @@ fn learned(discovery: &Initiator) -> discovery::Endpoint {
 }
 
 /// A new discovery and the Endpoint Discovery it says to send.
-fn begin(now: Instant) -> (Initiator, Action) {
+fn begin(now: Instant) -> (Initiator, Event) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted(), TIMING, now, &mut out);
     (discovery, only(out))
 }
 
 /// As [`begin`], for a discovery that asks for `wanted`.
-fn begin_wanted(wanted: stream::Configuration, now: Instant) -> (Initiator, Action) {
+fn begin_wanted(wanted: stream::Configuration, now: Instant) -> (Initiator, Event) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted, TIMING, now, &mut out);
     (discovery, only(out))
 }
 
-fn only(mut out: Vec<Action>) -> Action {
+fn only(mut out: Vec<Event>) -> Event {
     assert_eq!(out.len(), 1, "one action: {out:?}");
     out.remove(0)
 }
 
 /// The one action a discovery takes on a call, or `None` when it takes none.
 trait Drive {
-    fn receives(&mut self, message: Message, now: Instant) -> Option<Action>;
-    fn elapsed(&mut self, now: Instant) -> Option<Action>;
+    fn receives(&mut self, message: Message, now: Instant) -> Option<Event>;
+    fn elapsed(&mut self, now: Instant) -> Option<Event>;
 }
 
 impl Drive for Initiator {
-    fn receives(&mut self, message: Message, now: Instant) -> Option<Action> {
+    fn receives(&mut self, message: Message, now: Instant) -> Option<Event> {
         let mut out = Vec::new();
         self.on_message(message, now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
         out.pop()
     }
 
-    fn elapsed(&mut self, now: Instant) -> Option<Action> {
+    fn elapsed(&mut self, now: Instant) -> Option<Event> {
         let mut out = Vec::new();
         self.on_timeout(now, &mut out);
         assert!(out.len() <= 1, "one action a call, got {out:?}");
@@ -200,8 +200,8 @@ impl Drive for Initiator {
 }
 
 /// The Endpoint Discovery a new connection says to send.
-fn discovery_of(first: Action) -> Ump {
-    let Action::Send(discovery) = first else {
+fn discovery_of(first: Event) -> Ump {
+    let Event::Send(discovery) = first else {
         panic!("a new connection sends its Discovery first, not {first:?}")
     };
     discovery
@@ -213,19 +213,19 @@ fn run(
     peer: &mut discovery::Endpoint,
     first: Ump,
     now: Instant,
-) -> (Option<Action>, Vec<Ump>) {
+) -> (Option<Event>, Vec<Ump>) {
     let mut sent = vec![first];
     let mut packet = first;
     loop {
         let mut next = None;
         for reply in answers(peer, packet) {
             match connection.receives(msg(reply), now) {
-                Some(Action::Send(p)) => {
+                Some(Event::Send(p)) => {
                     sent.push(p);
                     next = Some(p);
                 }
-                Some(Action::Ended(e)) => return (Some(Action::Ended(e)), sent),
-                Some(Action::Changed) | None => {}
+                Some(Event::Ended(e)) => return (Some(Event::Ended(e)), sent),
+                Some(Event::Changed) | None => {}
             }
         }
         match next {
@@ -273,13 +273,13 @@ fn requested(t0: Instant) -> Initiator {
         .build()
         .unwrap();
     let replies = ask(&mut peer, discovery_asking(false, true));
-    let actions: Vec<Option<Action>> = replies
+    let actions: Vec<Option<Event>> = replies
         .into_iter()
         .map(|r| c.receives(msg(r), t0))
         .collect();
     assert_eq!(
         actions[1],
-        Some(Action::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
+        Some(Event::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
     );
     c
 }
@@ -310,19 +310,19 @@ fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
         t0,
     );
     let a = c.receives(notification(Protocol::Midi1, false, false), t0);
-    assert_eq!(a, Some(Action::Send(Ump::masked([0xF010_FF03, 0, 0, 0]))));
+    assert_eq!(a, Some(Event::Send(Ump::masked([0xF010_FF03, 0, 0, 0]))));
     c
 }
 
 fn info_of(n: u8) -> Message {
     stream(Stream::FunctionBlockInfo(function_block::Info {
         active: true,
-        id: id(n).into(),
+        number: id(n).into(),
         direction: MaybeReserved::Value(function_block::Direction::Input),
-        ui_hint: function_block::UiHint::Receiver,
+        user_interface_hint: function_block::UserInterfaceHint::Receiver,
         midi1: None,
-        first_group: MidiGroup::new(n).unwrap().into(),
-        groups_spanned: function_block::GroupSpan::new(1).unwrap().into(),
+        first_group: Group::new(n).unwrap().into(),
+        groups_spanned: function_block::GroupsSpanned::new(1).unwrap().into(),
         midi_ci_version: None,
         max_sysex8_streams: MaxStreams::new(0),
     }))
