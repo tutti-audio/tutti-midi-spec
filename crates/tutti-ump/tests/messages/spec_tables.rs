@@ -27,8 +27,9 @@ use tutti_ump::stream;
 use tutti_ump::stream::{DiscoveryFilter, EndpointInfo, Stream, UmpVersion};
 use tutti_ump::sysex8;
 
+use tutti_midi1::U4;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, U4, Ump};
+use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {

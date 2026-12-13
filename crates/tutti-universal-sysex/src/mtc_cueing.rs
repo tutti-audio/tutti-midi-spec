@@ -31,8 +31,8 @@ mod write;
 
 use tutti_midi_derive::WireEnum;
 
+use tutti_midi1::U4;
 use tutti_midi1::U14;
-use tutti_ump::U4;
 
 use crate::inline_list::InlineList;
 use crate::machine_control::MmcSubframes;

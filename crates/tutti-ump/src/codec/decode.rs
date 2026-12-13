@@ -36,12 +36,13 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::utility::{DeltaClockstamp, TicksPerQuarterNote, Timestamp, Utility};
-use crate::{Address, Field, Form, Message, MidiGroup, Reserved, U4, Ump, Unknown};
+use crate::{Address, Field, Form, Message, MidiGroup, Reserved, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
     channel_voice::NoteVelocity,
 };
 use core::num::NonZeroU16;
+use tutti_midi1::U4;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};

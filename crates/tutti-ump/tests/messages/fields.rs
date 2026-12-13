@@ -4,6 +4,7 @@
 //! raw back, `masked` keeps the low bits of a bit-width field, and serde (feature
 //! `serde`) refuses what `new` refuses.
 
+use tutti_midi1::U4;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_mode::BendCents, channel_voice::NoteNumber, controller::ControllerNumber,
@@ -15,7 +16,7 @@ use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mixed_data_set::MfrId;
 use tutti_ump::mixed_data_set::{ChunkSize, ChunkUmps};
 use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote};
-use tutti_ump::{CiVersion, MidiGroup, U4, U28};
+use tutti_ump::{CiVersion, MidiGroup, U28};
 use tutti_units::OutOfRange;
 
 /// Every bit-width field: valid up to its all-ones value, refused above it.

@@ -1,4 +1,4 @@
-//! The wire-width integers MIDI 1.0 carries: a 7-bit data byte, the 14-bit value of two data
+//! The wire-width integers MIDI 1.0 carries: a 4-bit nibble, a 7-bit data byte, the 14-bit value of two data
 //! bytes and the 21-bit value of three, each a value of a stated range, so a field cannot hold
 //! one the wire cannot carry.
 //!
@@ -7,6 +7,27 @@
 use tutti_units::Unit;
 
 use crate::Septets;
+
+/// A 4-bit value (`0..=15`): a MIDI Time Code nibble, a channel number, an MDS id, a chord degree.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(bits = 4))]
+pub struct U4(u8);
+
+impl U4 {
+    /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
+    /// bits and cueing information (M1, MIDI Time Code).
+    #[must_use]
+    pub const fn nibbles_of(byte: u8) -> [Self; 2] {
+        [Self::masked(byte), Self::masked(byte >> 4)]
+    }
+
+    /// The byte of two nibbles, `low` then `high`: the inverse of [`nibbles_of`](Self::nibbles_of).
+    #[must_use]
+    pub const fn byte_of(low: Self, high: Self) -> u8 {
+        low.get() | high.get() << 4
+    }
+}
 
 /// A 7-bit data byte (`0..=127`): a velocity, a pressure, a program, a
 /// controller value, a SysEx byte.
@@ -146,7 +167,7 @@ impl U7 {
 
 #[cfg(test)]
 mod tests {
-    use super::{U7, U14, U21};
+    use super::{U4, U7, U14, U21};
 
     #[test]
     fn a_u14_is_two_seven_bit_bytes_least_significant_first() {
@@ -200,5 +221,14 @@ mod tests {
     fn the_top_bit_of_a_data_byte_is_the_sign() {
         assert_eq!(U7::new(0x41).unwrap().with_top_bit(true), 0xC1);
         assert!(U7::has_top_bit(0xC1) && !U7::has_top_bit(0x41));
+    }
+
+    /// A nibble pair is low first.
+    /// Spec: m1/mtc/user-bits#1
+    #[test]
+    fn nibbles_are_low_first() {
+        let [low, high] = U4::nibbles_of(0xA5);
+        assert_eq!((low.get(), high.get()), (5, 0xA));
+        assert_eq!(U4::byte_of(low, high), 0xA5);
     }
 }

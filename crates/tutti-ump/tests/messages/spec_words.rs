@@ -25,6 +25,7 @@ use tutti_ump::{
     stream::Stream, stream::UmpVersion,
 };
 
+use tutti_midi1::U4;
 use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
@@ -35,7 +36,7 @@ use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Timestamp, Utility};
-use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, U4, Ump};
+use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, Ump};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
 fn g(n: u8) -> MidiGroup {

@@ -1,8 +1,8 @@
 //! The cycle of eight Quarter Frames that states a position (M1 p.53, T-9).
 
+use tutti_midi1::U4;
 use tutti_midi1::U7;
 use tutti_midi1::system::{QuarterFrame, QuarterFramePiece};
-use tutti_ump::U4;
 
 /// The eight nibbles of one MTC cycle, indexed by piece (M1 p.53, T-9). A [`QuarterFrame`] of it takes its piece from the index, so a
 /// frame never names a piece other than the nibble's own.

@@ -21,27 +21,6 @@ pub use reserved::{Field, Reserved};
 use tutti_midi1::Septets;
 use tutti_units::Unit;
 
-/// A 4-bit value: an MDS id, a chord degree.
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(bits = 4))]
-pub struct U4(u8);
-
-impl U4 {
-    /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
-    /// bits and cueing information (M1, MIDI Time Code).
-    #[must_use]
-    pub const fn nibbles_of(byte: u8) -> [Self; 2] {
-        [Self::masked(byte), Self::masked(byte >> 4)]
-    }
-
-    /// The byte of two nibbles, `low` then `high`: the inverse of [`nibbles_of`](Self::nibbles_of).
-    #[must_use]
-    pub const fn byte_of(low: Self, high: Self) -> u8 {
-        low.get() | high.get() << 4
-    }
-}
-
 /// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -81,7 +60,7 @@ impl U28 {
 
 #[cfg(test)]
 mod tests {
-    use super::{U4, U28};
+    use super::U28;
 
     #[test]
     fn a_u28_is_four_seven_bit_bytes_least_significant_first() {
@@ -103,14 +82,5 @@ mod tests {
     fn a_length_is_refused_above_the_28_bit_width() {
         assert_eq!(U28::from_len(0x0FFF_FFFF), Some(U28::MAX));
         assert_eq!(U28::from_len(0x1000_0000), None);
-    }
-
-    /// A nibble pair is low first.
-    /// Spec: m1/mtc/user-bits#1
-    #[test]
-    fn nibbles_are_low_first() {
-        let [low, high] = U4::nibbles_of(0xA5);
-        assert_eq!((low.get(), high.get()), (5, 0xA));
-        assert_eq!(U4::byte_of(low, high), 0xA5);
     }
 }

@@ -105,7 +105,7 @@
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
-//! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber), [`U4`], [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14), [`midi2::Pitch`] and
+//! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber), [`U4`](crate::midi1::U4), [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14), [`midi2::Pitch`] and
 //! the address types). A public `new` refuses an out-of-range raw (`new(raw).unwrap()`
 //! builds one from a literal or constant, in a `const` too), and `masked` is the
 //! one constructor that masks, for bits a decoder has just framed. Only the
@@ -178,9 +178,7 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
-pub use field::{
-    BoundedText, BoundedTextError, CiVersion, Field, Form, Protocol, Reserved, U4, U28,
-};
+pub use field::{BoundedText, BoundedTextError, CiVersion, Field, Form, Protocol, Reserved, U28};
 pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};

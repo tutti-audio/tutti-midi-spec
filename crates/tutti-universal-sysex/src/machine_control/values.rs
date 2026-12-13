@@ -2,8 +2,8 @@
 //! of: time code, speeds, track bitmaps, user bits and names (RP-013 pp.8 to 12).
 
 use tutti_midi_derive::WireEnum;
+use tutti_midi1::U4;
 use tutti_midi1::{U7, U14};
-use tutti_ump::U4;
 
 use super::{MmcBytes, MmcBytesError};
 use tutti_music::SmpteFrameRate;

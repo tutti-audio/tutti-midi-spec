@@ -115,8 +115,8 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     assert!(details.features.mute_type && details.features.playing_position);
     assert!(!details.features.mute_amount && !details.features.note_off_velocity);
     let core = details.counts(crate::Classification::Core).unwrap();
-    assert_eq!(core.get(tutti_ump::U4::new(0).unwrap()).get(), 3);
-    assert_eq!(core.get(tutti_ump::U4::new(1).unwrap()).get(), 0);
+    assert_eq!(core.get(tutti_midi1::U4::new(0).unwrap()).get(), 3);
+    assert_eq!(core.get(tutti_midi1::U4::new(1).unwrap()).get(), 0);
 
     // §9.2.2: the first custom Classification's Subclass 0 has 2.
     let mut bytes = vec![0u8; 96];

@@ -4,7 +4,7 @@
 //! It holds no UMP: `tutti-ump` carries these values in packets and depends on this crate.
 //! The crate is `no_std`, allocates nothing and does no I/O.
 //!
-//! The root holds the values every message carries ([`U7`], [`U14`], [`U21`], [`MidiChannel`])
+//! The root holds the values every message carries ([`U4`], [`U7`], [`U14`], [`U21`], [`MidiChannel`])
 //! and [`Septets`], a number in a run of data bytes.
 //! Each part of the specification is a module named for it, and an item never repeats its
 //! module's name:
@@ -40,4 +40,4 @@ pub mod wire;
 pub use message::Message;
 pub use midi_channel::MidiChannel;
 pub use septets::Septets;
-pub use values::{U7, U14, U21};
+pub use values::{U4, U7, U14, U21};
