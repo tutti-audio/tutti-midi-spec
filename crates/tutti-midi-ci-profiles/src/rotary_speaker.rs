@@ -2,8 +2,9 @@
 //!
 //! While the Profile is enabled on a channel, fourteen Registered Controllers
 //! set the speaker (§3.2, Table 5 and Table 6); [`Control`] is the
-//! table: the controller, how its value is read and its default. The data
-//! routes nothing; an application binds it. [`Profile::enabled_on`] says
+//! table: the controller, how its value is read and its default. This crate only describes the
+//! controls; it does not change a sound. Your program binds them to its own parameters.
+//! [`Profile::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
@@ -18,6 +19,9 @@ use tutti_midi_ci::ProfileId;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
 /// [`ProfileId`], [`Profile::PROFILE`].
+///
+/// The Rotary Speaker Profile has no values of this type; it only carries the Profile Id
+/// and the `enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Profile {}
 
@@ -32,7 +36,7 @@ impl Spec for Profile {
     const PROFILE: ProfileId = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
-/// How a controller's value is read (M2-122 Table 5, Table 6, the Value Range
+/// How the value of a Rotary Speaker controller is read (M2-122 Table 5, Table 6, the Value Range
 /// column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
@@ -44,51 +48,51 @@ pub enum Value {
     Level,
 }
 
-/// A Registered Controller of the Profile (M2-122 §3.2).
+/// A Registered Controller of the Rotary Speaker Profile (M2-122 §3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Control {
-    /// Rotary Speed, RC `0x60 0x20`: slow (chorale) or fast (tremolo). The one
+    /// Rotary Speed (Registered Controller `0x60 0x20`): slow (chorale) or fast (tremolo). The one
     /// controller a Device shall respond to (§3.2.1); it may also read it as
     /// continuous.
     #[wire(0x20)]
     Speed,
-    /// Rotary Effect, RC `0x60 0x21`: off or on.
+    /// Rotary Effect (Registered Controller `0x60 0x21`): off or on.
     #[wire(0x21)]
     Effect,
-    /// Rotary Brake, RC `0x60 0x22`: rotate or stop.
+    /// Rotary Brake (Registered Controller `0x60 0x22`): rotate or stop.
     #[wire(0x22)]
     Brake,
-    /// Horn Slow Speed, RC `0x60 0x23`.
+    /// Horn Slow Speed (Registered Controller `0x60 0x23`).
     #[wire(0x23)]
     HornSlowSpeed,
-    /// Horn Fast Speed, RC `0x60 0x24`.
+    /// Horn Fast Speed (Registered Controller `0x60 0x24`).
     #[wire(0x24)]
     HornFastSpeed,
-    /// Woofer Slow Speed, RC `0x60 0x25`.
+    /// Woofer Slow Speed (Registered Controller `0x60 0x25`).
     #[wire(0x25)]
     WooferSlowSpeed,
-    /// Woofer Fast Speed, RC `0x60 0x26`.
+    /// Woofer Fast Speed (Registered Controller `0x60 0x26`).
     #[wire(0x26)]
     WooferFastSpeed,
-    /// Horn Accelerate Time, RC `0x60 0x27`.
+    /// Horn Accelerate Time (Registered Controller `0x60 0x27`).
     #[wire(0x27)]
     HornAccelerateTime,
-    /// Horn Decelerate Time, RC `0x60 0x28`.
+    /// Horn Decelerate Time (Registered Controller `0x60 0x28`).
     #[wire(0x28)]
     HornDecelerateTime,
-    /// Woofer Accelerate Time, RC `0x60 0x29`.
+    /// Woofer Accelerate Time (Registered Controller `0x60 0x29`).
     #[wire(0x29)]
     WooferAccelerateTime,
-    /// Woofer Decelerate Time, RC `0x60 0x2A`.
+    /// Woofer Decelerate Time (Registered Controller `0x60 0x2A`).
     #[wire(0x2a)]
     WooferDecelerateTime,
-    /// Horn Level, RC `0x60 0x2B`.
+    /// Horn Level (Registered Controller `0x60 0x2B`).
     #[wire(0x2b)]
     HornLevel,
-    /// Woofer Level, RC `0x60 0x2C`.
+    /// Woofer Level (Registered Controller `0x60 0x2C`).
     #[wire(0x2c)]
     WooferLevel,
-    /// Rotary Overdrive Amount, RC `0x60 0x2D`.
+    /// Rotary Overdrive Amount (Registered Controller `0x60 0x2D`).
     #[wire(0x2d)]
     Overdrive,
 }
@@ -108,13 +112,22 @@ impl Profile {
 const BANK: U7 = U7::new(0x60).unwrap();
 
 impl Control {
-    /// The Registered Controller.
+    /// Returns the Registered Controller that sets the control.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::rotary_speaker::Control;
+    ///
+    /// let controller = Control::Brake.controller();
+    /// assert_eq!(Control::from_controller(controller), Some(Control::Brake));
+    /// ```
     #[must_use]
     pub const fn controller(self) -> Rpn {
         Rpn::new(BANK, U7::masked(self.get()))
     }
 
-    /// The control a Registered Controller sets, or `None`.
+    /// Returns the control that a Registered Controller sets, or `None` if it sets none.
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -122,7 +135,7 @@ impl Control {
             .flatten()
     }
 
-    /// How its value is read.
+    /// Returns how the control's value is read.
     #[must_use]
     pub const fn value_kind(self) -> Value {
         match self {
@@ -134,7 +147,7 @@ impl Control {
         }
     }
 
-    /// Whether a Device shall respond to it (§3.2.1): only Rotary Speed. The
+    /// Returns `true` if a Device shall respond to it (§3.2.1): only Rotary Speed. The
     /// others it may (§3.2.2).
     #[must_use]
     pub const fn is_required(self) -> bool {

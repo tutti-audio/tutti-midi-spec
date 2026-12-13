@@ -48,14 +48,31 @@ pub enum ZoneSetError {
 /// Channel, no two sharing a channel (M2-120 §3.4). Sixteen channels hold at
 /// most [`MAX`](Self::MAX) zones of two.
 ///
-/// One set over every zone type: `ZoneSet<Span>` is the channels a Group's enabled zones
-/// occupy, and `ZoneSet<Zone>` is the same zones with the range, response and features a
-/// MIDI-CI peer set. Both hold the one fact of section 3.4, so one type keeps its order and
-/// overlap rule.
+/// No two zones may share a Channel: [`with`](Self::with) refuses one that does. `ZoneSet<Span>`
+/// is the Channels a Group's enabled zones occupy, and `ZoneSet<Zone>` is the same zones with
+/// the range, response and features a MIDI-CI peer set.
 ///
-/// [`with`](Self::with) refuses a zone that shares a channel with one held. The zones are kept in
-/// order of their Manager, so equal sets compare equal whatever order their zones were added in.
-/// There is no empty set: [`single`](Self::single) and [`with`](Self::with) build every set.
+/// The zones are kept in order of their Manager, so equal sets compare equal whatever order
+/// their zones were added in. There is no empty set: [`single`](Self::single) and
+/// [`with`](Self::with) build every set.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::ZoneSet;
+/// use tutti_midi1::MidiChannel;
+/// use tutti_mpe::MemberCount;
+/// use tutti_mpe::zone::Span;
+///
+/// let span = |manager: u8, members: u8| {
+///     Span::new(MidiChannel::new(manager).unwrap(), MemberCount::new(members).unwrap()).unwrap()
+/// };
+/// let set = ZoneSet::single(span(8, 3)).with(span(0, 3)).unwrap();
+/// // The zones are in order of Manager Channel.
+/// assert_eq!(set.zones().next(), Some(span(0, 3)));
+/// // A zone that shares a Channel is refused.
+/// assert!(set.with(span(2, 3)).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -93,10 +110,10 @@ impl<Z: Zoned> TryFrom<Vec<Z>> for ZoneSet<Z> {
 }
 
 impl<Z: Zoned> ZoneSet<Z> {
-    /// The most zones: eight, each with two channels at least.
+    /// The most zones a set holds: eight, each with at least two Channels.
     pub const MAX: usize = ZONES;
 
-    /// The set of `zone` alone.
+    /// Creates the set that holds `zone` alone.
     #[must_use]
     pub const fn single(zone: Z) -> Self {
         let mut zones = [None; ZONES];
@@ -104,12 +121,12 @@ impl<Z: Zoned> ZoneSet<Z> {
         Self { zones }
     }
 
-    /// The set with `zone` added.
+    /// Returns the set with `zone` added.
     ///
     /// # Errors
     ///
-    /// [`OverlapError`] when `zone` shares a channel with a zone held, which
-    /// every ninth zone does.
+    /// [`OverlapError`] if `zone` shares a Channel with a zone already held. A set holds at most
+    /// [`MAX`](Self::MAX) zones, so a ninth zone always shares one.
     pub fn with(self, zone: Z) -> Result<Self, OverlapError> {
         if let Some(held) = self.zones().find(|held| held.span().overlaps(zone.span())) {
             return Err(OverlapError {
@@ -130,12 +147,12 @@ impl<Z: Zoned> ZoneSet<Z> {
         Ok(Self { zones })
     }
 
-    /// The zones, lowest Manager Channel first.
+    /// Returns the zones, lowest Manager Channel first.
     pub fn zones(&self) -> impl Iterator<Item = Z> + Clone + '_ {
         self.zones.iter().copied().flatten()
     }
 
-    /// The zone that has `channel`, as its Manager or as a Member.
+    /// Returns the zone that has `channel` as its Manager or as a Member.
     #[must_use]
     pub fn zone_of(&self, channel: MidiChannel) -> Option<Z> {
         self.zones().find(|z| z.span().contains(channel))

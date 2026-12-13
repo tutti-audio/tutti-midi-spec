@@ -1,12 +1,12 @@
-//! The Note On Orchestral Articulation Profile's fields (M2-123), carried in a
-//! MIDI 2.0 Note On's attribute.
+//! Reading and writing the articulation that the Note On Orchestral Articulation Profile (M2-123)
+//! carries in a MIDI 2.0 Note On's attribute.
 //!
 //! While the Profile is enabled, a Note On's attribute type `0x10` to `0x1F` is
 //! the Classification of the articulation, and the 16-bit attribute data is
 //! the Subclass, Variation, stroke direction, round-robin reset and string
-//! (M2-123 §4.1, Figure 1). [`NoteArticulation`] is that Note On, with every
-//! field typed so a value the specification reserves cannot be written;
-//! `NoteArticulation`'s `TryFrom<Attribute>` refuses one on the wire with an
+//! (M2-123 §4.1, Figure 1). [`NoteArticulation`] is the articulation a Note On carries, with
+//! every field typed so a value the specification reserves cannot be written;
+//! `NoteArticulation`'s `TryFrom<Attribute>` refuses one read from the wire with an
 //! [`Error`]. [`NoteOffArticulation`] is the Note Off's side
 //! (§7, Figure 2). Whether the Profile is enabled is a MIDI-CI matter, not
 //! this module's.
@@ -55,22 +55,22 @@ const fn wire_parts(attribute: Attribute) -> (u8, u16) {
 /// specific sounds (M2-123 §5.2.10), whose Subclass the manufacturer indexes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CustomClassification {
-    /// `0x1A`, Classification 11.
+    /// Custom Classification 11 (attribute type `0x1A`).
     #[wire(0x1A)]
     C1A,
-    /// `0x1B`, Classification 12.
+    /// Custom Classification 12 (attribute type `0x1B`).
     #[wire(0x1B)]
     C1B,
-    /// `0x1C`, Classification 13.
+    /// Custom Classification 13 (attribute type `0x1C`).
     #[wire(0x1C)]
     C1C,
-    /// `0x1D`, Classification 14.
+    /// Custom Classification 14 (attribute type `0x1D`).
     #[wire(0x1D)]
     C1D,
-    /// `0x1E`, Classification 15.
+    /// Custom Classification 15 (attribute type `0x1E`).
     #[wire(0x1E)]
     C1E,
-    /// `0x1F`, Classification 16.
+    /// Custom Classification 16 (attribute type `0x1F`).
     #[wire(0x1F)]
     C1F,
 }
@@ -132,7 +132,7 @@ impl Classification {
 impl TryFrom<u8> for Classification {
     type Error = Error;
 
-    /// The Classification an attribute type names.
+    /// Returns the Classification that an attribute type names.
     ///
     /// # Errors
     ///
@@ -189,7 +189,7 @@ impl Articulation {
     /// Classification `0x10`: the sound M2-123 §6.1 falls back to.
     pub const NORMAL: Self = Self::Core(CoreSound::NormalPart1);
 
-    /// The Classification.
+    /// Returns the Classification.
     #[must_use]
     pub const fn classification(self) -> Classification {
         match self {
@@ -205,11 +205,11 @@ impl Articulation {
         }
     }
 
-    /// How the Note On declares the note ends, for the articulations whose end the Note On
-    /// decides rather than the Note Off (M2-123 §7.2), or `None` when the Note Off decides: a
-    /// Staccato or Short ends by itself, Legato and Molto Legato join the note to the next, and
-    /// Pitch Fall End and Pitch Rise End end the note in a fall or a rise. A receiver may use it
-    /// to end the note, and a receiver that takes its ending from the Note Off need not.
+    /// Returns how this articulation says the note ends, or `None` if the Note Off decides
+    /// (M2-123 §7.2). A Staccato or Short ends by itself, Legato and Molto Legato join the note
+    /// to the next, and Pitch Fall End and Pitch Rise End end the note in a fall or a rise. A
+    /// receiver may use it to end the note, and a receiver that takes its ending from the Note
+    /// Off need not.
     #[must_use]
     pub const fn declared_ending(self) -> Option<DeclaredEnding> {
         match self {
@@ -223,7 +223,7 @@ impl Articulation {
         }
     }
 
-    /// The 4-bit Subclass value.
+    /// Returns the 4-bit Subclass value.
     #[must_use]
     pub const fn subclass(self) -> U4 {
         match self {
@@ -239,7 +239,7 @@ impl Articulation {
         }
     }
 
-    /// The articulation of a Classification and Subclass.
+    /// Returns the articulation of a Classification and Subclass.
     ///
     /// # Errors
     ///
@@ -315,7 +315,7 @@ pub enum StringAssignment {
     Other,
 }
 
-/// Why an attribute is not an articulation of this Profile.
+/// Why an attribute is not an articulation of the Note On Orchestral Articulation Profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -413,6 +413,23 @@ impl AttributeData {
 /// A Note On's articulation under the Profile (M2-123 §4.1): the attribute type
 /// and data of Figure 1, with the Classification, Subclass, Variation, stroke,
 /// round-robin reset and string typed.
+///
+/// # Wire format
+///
+/// The attribute type is the Classification, `0x10` to `0x1F`. The 16 bits of attribute data are
+/// the Subclass (bits 15 to 12), Variation (11 to 8), stroke direction (7 to 6), reserved
+/// (5 to 4), reset round robin (3) and string (2 to 0). A reserved bit that is set is refused on
+/// reading.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
+///
+/// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
+/// let attribute = articulation.to_attribute();
+/// assert_eq!(NoteArticulation::try_from(attribute), Ok(articulation));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NoteArticulation {
     /// The Classification and Subclass.
@@ -422,8 +439,8 @@ pub struct NoteArticulation {
     /// The stroke direction. The reserved `0x3` a sender wrote is kept, so a forwarder writes it
     /// back as it was.
     pub stroke: Field<Stroke>,
-    /// The receiver plays its first round-robin sound and restarts the
-    /// sequence.
+    /// Whether the receiver plays its first round-robin sound and restarts the sequence.
+    /// Round-robin means taking turns between recorded variations of the same sound.
     pub reset_round_robin: bool,
     /// The string.
     pub string: StringAssignment,
@@ -440,7 +457,7 @@ impl NoteArticulation {
         )
     }
 
-    /// An articulation with its first Variation, an automatic stroke, no
+    /// Creates an articulation with its first Variation, an automatic stroke, no
     /// round-robin reset and no string.
     #[must_use]
     pub const fn new(articulation: Articulation) -> Self {
@@ -523,7 +540,7 @@ pub enum NoteEnding {
 impl TryFrom<Attribute> for NoteArticulation {
     type Error = Error;
 
-    /// The articulation a Note On attribute carries.
+    /// Reads the articulation that a Note On attribute carries.
     ///
     /// # Errors
     ///
@@ -552,7 +569,7 @@ impl TryFrom<Attribute> for NoteArticulation {
 impl TryFrom<&midi2::ChannelVoice> for NoteArticulation {
     type Error = Error;
 
-    /// The articulation of a Note On.
+    /// Reads the articulation of a Note On.
     ///
     /// # Errors
     ///
@@ -621,7 +638,7 @@ impl NoteOffArticulation {
         }
     }
 
-    /// The articulation and release time of a Note Off.
+    /// Reads the articulation and release time of a Note Off.
     ///
     /// # Errors
     ///
@@ -642,7 +659,7 @@ impl NoteOffArticulation {
 impl TryFrom<Attribute> for NoteOffArticulation {
     type Error = Error;
 
-    /// The articulation a Note Off attribute carries.
+    /// Reads the articulation that a Note Off attribute carries.
     ///
     /// # Errors
     ///

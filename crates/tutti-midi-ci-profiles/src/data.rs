@@ -12,16 +12,17 @@ const BITS_PER_BYTE: u32 = 7;
 /// The most bytes a [`Bitmap`] holds: nine, 63 bits.
 const MAX_BYTES: usize = 9;
 
-/// Why data is not what a Profile defines for an Inquiry Target.
+/// The ways the data of a Profile Details Reply can be wrong: the wrong length, a byte with its
+/// top bit set, a reserved bit set, or an undefined value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataError {
     /// The data is not the length the Inquiry Target defines.
     #[error("{got} bytes of data, not {expected}")]
     Length {
-        /// The bytes the Inquiry Target defines.
+        /// The number of bytes the Inquiry Target defines.
         expected: usize,
-        /// The bytes received.
+        /// The number of bytes received.
         got: usize,
     },
     /// A byte has its top bit set, which no data byte has (M2-101 §3.1).

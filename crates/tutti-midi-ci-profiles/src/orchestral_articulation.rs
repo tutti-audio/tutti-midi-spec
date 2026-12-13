@@ -96,13 +96,13 @@ pub struct VariationCount(u8);
 pub struct SubclassCounts([VariationCount; 16]);
 
 impl SubclassCounts {
-    /// The counts, index 0 being Subclass `0x0`.
+    /// Creates the counts from an array indexed by Subclass number: index 0 is Subclass `0x0`.
     #[must_use]
     pub const fn new(counts: [VariationCount; 16]) -> Self {
         Self(counts)
     }
 
-    /// The count of one Subclass.
+    /// Returns the count of one Subclass.
     #[must_use]
     pub const fn get(&self, subclass: U4) -> VariationCount {
         self.0[subclass.get() as usize]
@@ -132,8 +132,8 @@ pub enum DetailsError {
     },
 }
 
-/// The optional features of the Profile a receiver supports (M2-123 Table 21).
-/// The bitmap is 14 bits in two 7-bit bytes, D0 the least significant bit of
+/// The optional features of the Note On Orchestral Articulation Profile that a receiver supports
+/// (M2-123 Table 21). The bitmap is 14 bits in two 7-bit bytes, D0 the least significant bit of
 /// the first (Figure 7).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features {
@@ -236,14 +236,14 @@ impl Details {
         })
     }
 
-    /// The declaration of the features and the Variations of each Subclass of
+    /// Creates the declaration of the features and the Variations of each Subclass of
     /// the Classifications `0x10` to `0x17`, in that order.
     #[must_use]
     pub const fn new(features: Features, sounds: [SubclassCounts; 8]) -> Self {
         Self { features, sounds }
     }
 
-    /// The counts of a defined Classification (`0x10` to `0x17`), or `None` for
+    /// Returns the counts of a defined Classification (`0x10` to `0x17`), or `None` for
     /// a custom one, which [`CustomSounds`] declares.
     #[must_use]
     pub const fn counts(&self, classification: Classification) -> Option<&SubclassCounts> {
@@ -313,13 +313,13 @@ impl CustomSounds {
         Ok(Self(read_counts(data, 0)?))
     }
 
-    /// The declaration for the Classifications `0x1A` to `0x1F`, in that order.
+    /// Creates the declaration for the Classifications `0x1A` to `0x1F`, in that order.
     #[must_use]
     pub const fn new(sounds: [SubclassCounts; 6]) -> Self {
         Self(sounds)
     }
 
-    /// The counts of a custom Classification.
+    /// Returns the counts of a custom Classification.
     #[must_use]
     pub const fn counts(&self, classification: CustomClassification) -> &SubclassCounts {
         &self.0[(classification.get() - 0x1A) as usize]
@@ -343,7 +343,7 @@ pub struct Sound {
     pub variation: U4,
 }
 
-/// The sounds a receiver declared, with the fallback of M2-123 §6.1.
+/// The sounds a receiver declared, with the fallback of M2-123 §6.1 for one it does not have.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SoundSet {
     details: Details,
@@ -358,7 +358,7 @@ impl SoundSet {
         Self { details, custom }
     }
 
-    /// How many Variations the receiver has of an articulation's Subclass.
+    /// Returns how many Variations the receiver has of an articulation's Subclass.
     #[must_use]
     pub fn variations(&self, articulation: Articulation) -> VariationCount {
         let subclass = articulation.subclass();
@@ -371,15 +371,41 @@ impl SoundSet {
         }
     }
 
-    /// The sound a receiver plays for a requested one (M2-123 §6.1), or `None`
-    /// when it has not even the Normal sustain the Profile requires (§5.2.1).
+    /// Returns the sound a receiver plays for a requested one (M2-123 §6.1), or `None` if it
+    /// has not even the Normal sustain the Profile requires (§5.2.1).
     ///
-    /// The rules, in order. The requested Variation of the Subclass, when the
-    /// receiver has it. Otherwise a Variation within the same Subclass: the
-    /// first, because §6.1 leaves the choice. Otherwise the same rules for
-    /// Subclass `0x0` of the same Classification, then for Subclass `0x0` of
-    /// Classification `0x10`: the spec's "Classification 1", the first of the
-    /// Classifications it numbers from 1 (§4.1).
+    /// The first of these that the receiver has is used:
+    ///
+    /// 1. The requested Variation of the requested Subclass.
+    /// 2. The first Variation of the same Subclass (§6.1 leaves the choice).
+    /// 3. The same two steps for Subclass `0x0` of the same Classification.
+    /// 4. The same two steps for Subclass `0x0` of Classification `0x10`, which the
+    ///    specification calls Classification 1 (§4.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::orchestral_articulation::{Details, Features};
+    /// use tutti_midi_ci_profiles::{
+    ///     Articulation, CustomSounds, Sound, SoundSet, SubclassCounts, VariationCount,
+    /// };
+    /// use tutti_midi1::U4;
+    ///
+    /// // A receiver with two Variations of the Normal sustain and nothing else.
+    /// let mut counts = SubclassCounts::default();
+    /// counts.set(U4::masked(0), VariationCount::new(2).unwrap());
+    /// let mut classes = [SubclassCounts::default(); 8];
+    /// classes[0] = counts;
+    /// let set = SoundSet::new(Details::new(Features::default(), classes), CustomSounds::default());
+    ///
+    /// // Variation 5 does not exist, so the first Variation plays.
+    /// let wanted = Sound { articulation: Articulation::NORMAL, variation: U4::masked(5) };
+    /// let played = set.resolve(wanted).unwrap();
+    /// assert_eq!(played.variation, U4::masked(0));
+    ///
+    /// // A receiver that declares nothing has no Normal sustain, so nothing plays.
+    /// assert_eq!(SoundSet::default().resolve(wanted), None);
+    /// ```
     #[must_use]
     pub fn resolve(&self, wanted: Sound) -> Option<Sound> {
         let class = wanted.articulation.classification();

@@ -31,9 +31,33 @@ pub struct NoteControls {
     pub member: ControlValues,
 }
 
-/// The expression controls of every Channel of one zone. A value is kept from the message that
-/// sets it, before any note, and stays after a Note Off: a new note on a Channel starts from the
-/// latest values of the Manager Channel and its own Channel (§4.3 to §4.5).
+/// Remembers the latest Pitch Bend, Channel Pressure and Third Dimension of Control value on each
+/// Channel of one zone, so that a new note can start from them. A value is kept from the message
+/// that sets it, before any note, and stays after a Note Off: a new note on a Channel starts from
+/// the latest values of the Manager Channel and its own Channel (§4.3 to §4.5).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::mpe::{ControlTracker, Zone};
+/// use tutti_midi1::MidiChannel;
+/// use tutti_mpe::MemberCount;
+/// use tutti_mpe::zone::Span;
+/// use tutti_ump::channel_voice::BendValue;
+/// use tutti_ump::midi2::ChannelVoice;
+///
+/// let manager = MidiChannel::new(0).unwrap();
+/// let member = MidiChannel::new(1).unwrap();
+/// let span = Span::new(manager, MemberCount::new(3).unwrap()).unwrap();
+/// let mut tracker = ControlTracker::new(Zone::new(span, Zone::DEFAULT_RANGE));
+///
+/// // A Pitch Bend received before any note is kept.
+/// let bend = BendValue::new(0xC000_0000);
+/// assert!(tracker.record(member, ChannelVoice::PitchBend(bend)));
+/// let controls = tracker.note_controls(member).unwrap();
+/// assert_eq!(controls.member.pitch_bend, Some(bend));
+/// assert_eq!(controls.manager.pitch_bend, None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ControlTracker {
     zone: Zone,
@@ -41,7 +65,7 @@ pub struct ControlTracker {
 }
 
 impl ControlTracker {
-    /// A tracker of `zone`'s Channels with no value received.
+    /// Creates a tracker of `zone`'s Channels with no value received.
     #[must_use]
     pub const fn new(zone: Zone) -> Self {
         Self {
@@ -61,10 +85,10 @@ impl ControlTracker {
             .then(|| &mut self.channels[usize::from(channel.get())])
     }
 
-    /// Takes `voice` received on `channel`: a Pitch Bend, Channel Pressure or Control Change 74
+    /// Stores `voice`, received on `channel`: a Pitch Bend, Channel Pressure or Control Change 74
     /// (or a bipolar Registered Controller of either) replaces the Channel's value, on the Manager
-    /// Channel and on a Member Channel alike. Returns whether `voice` was one of them on a Channel
-    /// of the zone.
+    /// Channel and on a Member Channel alike. Returns `true` if `voice` was one of them on a
+    /// Channel of the zone, and `false` otherwise (nothing is stored).
     pub fn record(&mut self, channel: MidiChannel, voice: midi2::ChannelVoice) -> bool {
         let Some(values) = self.slot(channel) else {
             return false;
@@ -81,7 +105,7 @@ impl ControlTracker {
         true
     }
 
-    /// The latest values of `channel`, or `None` for a Channel outside the zone.
+    /// Returns the latest values of `channel`, or `None` for a Channel outside the zone.
     #[must_use]
     pub fn values(&self, channel: MidiChannel) -> Option<ControlValues> {
         self.zone
@@ -90,7 +114,7 @@ impl ControlTracker {
             .then(|| self.channels[usize::from(channel.get())])
     }
 
-    /// What a note starting on `member` has: the Manager Channel's and `member`'s latest values.
+    /// Returns what a note starting on `member` has: the Manager Channel's and `member`'s latest values.
     /// `None` when `member` is not a Member Channel of the zone.
     #[must_use]
     pub fn note_controls(&self, member: MidiChannel) -> Option<NoteControls> {
@@ -102,7 +126,7 @@ impl ControlTracker {
         })
     }
 
-    /// The Pitch Bend a note on `member` has, the sum of the Manager Channel's and the Member
+    /// Returns the Pitch Bend a note on `member` has, the sum of the Manager Channel's and the Member
     /// Channel's in [`Zone::range`] units, a Channel with no Pitch Bend yet counting as
     /// the centre (Appendix C.3). `None` when `member` is not a Member Channel of the zone.
     #[must_use]

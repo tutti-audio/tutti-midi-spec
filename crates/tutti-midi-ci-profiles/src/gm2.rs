@@ -1,12 +1,10 @@
-//! The General MIDI 2 Profiles as what a host needs to address a peer (M2-118,
-//! M2-119).
+//! Identifiers for the two General MIDI 2 Profiles: [`FunctionBlock`] (the whole Function
+//! Block, M2-118) and [`SingleChannel`] (one Channel, M2-119).
 //!
-//! [`FunctionBlock`] is the Profile on a whole Function Block (M2-118): its
-//! Profile Id, the Function Block address every message of it uses (§3.3), the
-//! Channel count a Function Block gives it and the role each Channel starts
-//! in. [`SingleChannel`] is the Profile on one Channel (M2-119), whose
-//! Channel is a Melody Channel. A host reads from a [`ci_profile_initiator::Table`] whether a
-//! peer has either enabled.
+//! [`FunctionBlock`] has its Profile Id, the Function Block address every message of it
+//! uses (M2-118 §3.3), the Channel count a Function Block gives it and the role each Channel
+//! starts in. The Channel of [`SingleChannel`] is a Melody Channel. Read from a
+//! [`tutti_midi_ci::profile_initiator::Table`] whether a peer has either enabled.
 //!
 //! The sound set, the controllers and the Mode messages are the General MIDI 2
 //! specification's, which both Profiles adopt unchanged (M2-118 §3.1, M2-119
@@ -27,8 +25,8 @@ use tutti_universal_sysex::gm;
 use crate::common::Spec;
 use crate::common::level_one;
 
-/// What a Channel is when General MIDI 2 turns on (General MIDI 2, adopted by
-/// M2-118 §3.3).
+/// What a Channel is in the General MIDI 2 Profile when General MIDI 2 turns on (General MIDI 2,
+/// adopted by M2-118 §3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
     /// A Melody Channel.
@@ -38,6 +36,8 @@ pub enum Role {
 }
 
 /// The General MIDI 2 Function Block Profile (M2-118).
+///
+/// This type has no values; it only carries the Profile Id and the `enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FunctionBlock {}
 
@@ -80,11 +80,21 @@ impl FunctionBlock {
         }
     }
 
-    /// The state a device that supports the Profile reports after it acts on a General MIDI
-    /// message of the original mechanism (M2-118 §3.2.1): [`ci_profile::State::Enabled`] when GM1
-    /// System On or GM2 System On turned General MIDI on, and [`ci_profile::State::Disabled`] when
-    /// GM System Off turned it off. The device sends it as a MIDI-CI Profile Enabled or Disabled
-    /// message.
+    /// Returns the state a device reports after it has switched General MIDI on or off with a
+    /// GM System On or Off message: [`ci_profile::State::Enabled`] after GM1 or GM2 System On,
+    /// [`ci_profile::State::Disabled`] after GM System Off. The device sends it as a Profile
+    /// Enabled or Disabled message (M2-118 §3.2.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::profile::State;
+    /// use tutti_midi_ci_profiles::gm2::FunctionBlock;
+    /// use tutti_universal_sysex::gm::Mode;
+    ///
+    /// assert_eq!(FunctionBlock::state_after(Mode::Level2On), State::Enabled);
+    /// assert_eq!(FunctionBlock::state_after(Mode::Off), State::Disabled);
+    /// ```
     #[must_use]
     pub const fn state_after(message: gm::Mode) -> ci_profile::State {
         match message {
@@ -93,7 +103,7 @@ impl FunctionBlock {
         }
     }
 
-    /// Whether the Profile is enabled on the Function Block in `table`.
+    /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function Block.
     #[must_use]
     pub fn enabled_on(table: &ci_profile_initiator::Table) -> bool {
         Self::enabled_at(table, Self::ADDRESS)
@@ -101,6 +111,8 @@ impl FunctionBlock {
 }
 
 /// The General MIDI 2 Single Channel Profile (M2-119).
+///
+/// This type has no values; it only carries the Profile Id and the `enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SingleChannel {}
 

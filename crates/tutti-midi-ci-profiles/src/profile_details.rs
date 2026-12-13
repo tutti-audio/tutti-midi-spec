@@ -21,7 +21,8 @@ use {
     },
 };
 
-/// The Inquiry Target Data of a Profile Details reply, typed.
+/// The data of a Profile Details Reply, decoded according to the Profile and Inquiry Target it
+/// answers. Use [`ProfileDetails::decode`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProfileDetails {
@@ -42,11 +43,11 @@ pub enum ProfileDetails {
     Mpe(mpe::Features),
 }
 
-/// Why the data of a Profile Details reply is not typed.
+/// Why the data of a Profile Details Reply could not be decoded by [`ProfileDetails::decode`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The Inquiry Target of the Profile has no typed data here.
+    /// This crate has no type for this Profile and Inquiry Target.
     #[error("Inquiry Target {target:?} of Profile {profile:?} has no typed data")]
     Untyped {
         /// The Profile Id of the reply.
@@ -63,7 +64,7 @@ pub enum Error {
 }
 
 impl ProfileDetails {
-    /// The data of a reply to an inquiry for `target` of `profile`, typed.
+    /// Decodes the data of a reply to an inquiry for `target` of `profile`.
     ///
     /// It covers the Registered Target `Number of MIDI Channels` of any Profile,
     /// the Drawbar Organ (M2-121), Default Drum Note Map (M2-125) and Note On
@@ -74,6 +75,31 @@ impl ProfileDetails {
     ///
     /// [`Error::Untyped`] when the pair names no typed data here, and the
     /// Profile's own error when the data is not well-formed for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::SevenBitData;
+    /// use tutti_midi_ci_profiles::common::Levels;
+    /// use tutti_midi_ci_profiles::drawbar_organ::{Features, Level};
+    /// use tutti_midi_ci_profiles::profile_details::{Error, ProfileDetails};
+    /// use tutti_midi_ci::InquiryTarget;
+    /// use tutti_midi1::U14;
+    ///
+    /// // The data of an Optional Features reply with only the Soft Pedal bit set.
+    /// let data = SevenBitData::<U14>::try_from(vec![0b1]).unwrap();
+    /// let profile = Level::Extended.profile();
+    /// let decoded = ProfileDetails::decode(&data, profile, Features::INQUIRY_TARGET);
+    /// let expected = Features { soft_pedal: true, ..Features::default() };
+    /// assert_eq!(decoded, Ok(ProfileDetails::Organ(expected)));
+    ///
+    /// // An Inquiry Target this crate has no type for is an error.
+    /// let other = InquiryTarget::new(tutti_midi1::U7::new(0x55).unwrap());
+    /// assert!(matches!(
+    ///     ProfileDetails::decode(&data, profile, other),
+    ///     Err(Error::Untyped { .. })
+    /// ));
+    /// ```
     pub fn decode(
         data: &SevenBitData<U14>,
         profile: ProfileId,

@@ -16,13 +16,27 @@ use crate::{
     mpe::{Features, Routing},
 };
 
-/// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
-/// anywhere, the channels above it, the one bend range of the Manager and
-/// every Member (section 3.5), and the Channel Response of its Members
-/// (section 3.6), and the optional features its receiver declared (section 3.7,
-/// [`Features`], which a receiver that did not answer is taken to have the
-/// default of). A MIDI-CI peer sets it through the Profile; it has no MPE
-/// Configuration Message.
+/// A zone of MPE Channels: a Manager Channel and the Member Channels above it, with one pitch
+/// bend range, a [`ChannelResponse`] and the receiver's [`Features`] (M2-120 sections 3.5 to
+/// 3.7).
+///
+/// Any Channel can be the Manager. A receiver that did not declare its features is taken to
+/// have the default [`Features`]. A MIDI-CI peer sets the zone through the Profile; it has no
+/// MPE Configuration Message.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::mpe::Zone;
+/// use tutti_midi1::MidiChannel;
+/// use tutti_mpe::MemberCount;
+/// use tutti_mpe::zone::Span;
+///
+/// let span = Span::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+/// let zone = Zone::new(span, Zone::DEFAULT_RANGE);
+/// assert_eq!(zone.manager().get(), 0);
+/// assert_eq!(zone.range(), Zone::DEFAULT_RANGE);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Zone {
@@ -50,11 +64,10 @@ impl Zone {
     pub const DEFAULT_RANGE: PitchBendSensitivity =
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
 
-    /// A Profile zone over `span`'s channels (the Number of Channels of Set
-    /// Profile On, appendix A.3), with `range` as the one bend range of the
-    /// Manager and every Member (the Profile starts at
-    /// [`Zone::DEFAULT_RANGE`]), a polyphonic response,
-    /// and the default [`Features`]. Any channel can be a Manager.
+    /// Creates a zone over the Channels of `span` (the Number of Channels of Set Profile On,
+    /// M2-120 Appendix A.3), with `range` as the one bend range of the Manager and every
+    /// Member (the Profile starts at [`Zone::DEFAULT_RANGE`]), a polyphonic response and the
+    /// default [`Features`]. Any Channel can be a Manager.
     #[must_use]
     pub const fn new(span: Span, range: PitchBendSensitivity) -> Self {
         Self {
@@ -65,28 +78,28 @@ impl Zone {
         }
     }
 
-    /// The channels the zone occupies.
+    /// Returns the Channels the zone occupies.
     #[inline]
     #[must_use]
     pub const fn span(&self) -> Span {
         self.span
     }
 
-    /// The Manager Channel, the zone's lowest.
+    /// Returns the Manager Channel, the zone's lowest.
     #[inline]
     #[must_use]
     pub const fn manager(&self) -> MidiChannel {
         self.span.manager()
     }
 
-    /// The one bend range of the Manager and every Member.
+    /// Returns the one bend range of the Manager and every Member.
     #[inline]
     #[must_use]
     pub const fn range(&self) -> PitchBendSensitivity {
         self.range
     }
 
-    /// How the members take notes (M2-120 section 3.6).
+    /// Returns how the Member Channels take notes (M2-120 section 3.6).
     #[inline]
     #[must_use]
     pub const fn response(&self) -> ChannelResponse {
@@ -108,7 +121,7 @@ impl Zone {
         Routing::new(self.span, self.response)
     }
 
-    /// The Pitch Bend in Hundred Cent Units that `value` is under the zone's range, the same for
+    /// Converts a Pitch Bend value to semitones using the zone's bend range. It is the same for
     /// the Manager Channel and a Member Channel: `range * (value - 0x80000000) / 0x7FFFFFFF`,
     /// and no lower than `-range` (M2-120 Appendix C.3).
     #[must_use]
@@ -118,7 +131,7 @@ impl Zone {
         Semitones::new((range * offset / f64::from(i32::MAX)).max(-range))
     }
 
-    /// The Pitch Bend a sender gives for a bend of `bend` Hundred Cent Units under the zone's
+    /// Returns the Pitch Bend value a sender uses for a bend of `bend` semitones under the zone's
     /// range: `bend * 0x80000000 / range + 0x80000000`, rounded and no higher than `0xFFFFFFFF`
     /// (M2-120 Appendix C.1). A range of zero bends nowhere, so it is the centre.
     #[must_use]
@@ -134,8 +147,8 @@ impl Zone {
         BendValue::new(u32::try_from(raw as u64).unwrap_or(u32::MAX))
     }
 
-    /// The Pitch Bend of a note, the sum of the Manager Channel's and its Member Channel's
-    /// (M2-120 Appendix C.3, `pbTotal`).
+    /// Returns the bend of a note: the Manager Channel's bend plus its Member Channel's, in
+    /// semitones (`pbTotal`, M2-120 Appendix C.3).
     #[must_use]
     pub fn pitch_bend_total(&self, manager: BendValue, member: BendValue) -> Semitones {
         Semitones::new(self.bend_semitones(manager).get() + self.bend_semitones(member).get())
