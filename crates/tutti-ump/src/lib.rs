@@ -167,7 +167,6 @@ pub mod midi2;
 pub mod mixed_data_set;
 pub mod reserved;
 mod scale;
-mod spans;
 pub mod stream;
 pub mod sysex7;
 pub mod sysex8;
@@ -181,5 +180,4 @@ pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
 pub use message::{Message, Unknown};
-pub use spans::{message_len, messages};
 pub use ump::{MessageType, Packets, Ump, WordsError, packets};

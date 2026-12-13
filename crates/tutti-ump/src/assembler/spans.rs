@@ -101,7 +101,8 @@ fn part(ump: Ump) -> Part {
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, Ump, message_len};
+/// use tutti_ump::{Message, MidiGroup, Ump};
+/// use tutti_ump::assembler::message_len;
 /// use tutti_ump::sysex7::Form;
 ///
 /// let packet = |status, data: &[u8]| {
@@ -243,7 +244,8 @@ impl Run {
 /// together ([`message_len`]).
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, Ump, messages};
+/// use tutti_ump::{Message, MidiGroup, Ump};
+/// use tutti_ump::assembler::messages;
 /// use tutti_ump::sysex7::Form;
 ///
 /// let packet = |status, data: &[u8]| {

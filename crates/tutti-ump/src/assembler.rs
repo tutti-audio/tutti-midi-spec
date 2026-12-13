@@ -3,6 +3,10 @@
 //! [`sysex8::Assembler`](crate::sysex8::Assembler), [`TextAssembler`](crate::flex::TextAssembler)
 //! and [`Assembler`](crate::mixed_data_set::Assembler).
 
+mod spans;
+
+pub use spans::{message_len, messages};
+
 use crate::{MidiGroup, Ump};
 use tutti_units::Losses;
 
