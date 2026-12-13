@@ -2,9 +2,11 @@
 
 use crate::{U7, U14};
 
-/// The address of a Registered Controller (RPN): a 7-bit bank and a 7-bit
-/// index (MIDI 1.0 Detailed Specification, Registered Parameter Numbers; M2-104 section 7.4.7
-/// carries it as a Registered Controller).
+/// The address of a Registered Parameter Number (RPN): a 7-bit bank (the most significant byte)
+/// and a 7-bit index (the least significant byte). A device is told which parameter a following
+/// Data Entry sets by sending the address in controllers 101 and 100 (MIDI 1.0 Detailed
+/// Specification, Registered Parameter Numbers; UMP specification M2-104, section 7.4.7, calls it
+/// a Registered Controller).
 ///
 /// The addresses of the controllers this crate types are named constants; any other address is
 /// [`new`](Self::new).
@@ -33,8 +35,8 @@ impl Rpn {
     /// MSB semitones, LSB cents form, not the per-note 7.25 fixed point.
     pub const PITCH_BEND_SENSITIVITY: Self = registered(0, 0);
 
-    /// RPN #00/01, **Channel Fine Tuning** (RP-022 renamed it from Master Fine
-    /// Tuning): 14 bits centred at `0x2000`, 100 cents over the half range.
+    /// Registered parameter 0/1, Channel Fine Tuning: 14 bits centred at `0x2000`, 100 cents over
+    /// the half range.
     pub const CHANNEL_FINE_TUNING: Self = registered(0, 1);
 
     /// RPN #00/02, **Channel Coarse Tuning** (RP-022): the data MSB is semitones
@@ -113,10 +115,11 @@ impl Rpn {
     }
 }
 
-/// The address of an Assignable Controller (NRPN): a 7-bit bank and a 7-bit
-/// index (MIDI 1.0 Detailed Specification, Non-Registered Parameter Numbers; M2-104 section 7.4.7
-/// carries it as an Assignable Controller). The spec gives
-/// the addresses no meaning: a device assigns them.
+/// The address of a Non-Registered Parameter Number (NRPN): a 7-bit bank (the most significant
+/// byte) and a 7-bit index (the least significant byte), sent in controllers 99 and 98. The
+/// specification gives the addresses no meaning: each device assigns them (MIDI 1.0 Detailed
+/// Specification, Non-Registered Parameter Numbers; M2-104, section 7.4.7, calls it an Assignable
+/// Controller).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Nrpn {

@@ -5,10 +5,13 @@
 use crate::U7;
 use crate::sysex::ManufacturerId;
 
-/// A device's identity, as in a Device Inquiry reply (MIDI 1.0 Detailed Specification, Device Inquiry; M2-104 §7.1.3). Every byte is 7-bit.
+/// A device's manufacturer, family, model and software revision, as it reports them in a Device
+/// Inquiry reply (MIDI 1.0 Detailed Specification, Device Inquiry; M2-104 section 7.1.3). Every
+/// byte is 7 bits.
 ///
-/// The serde form is the plain derive over fields that each refuse what they
-/// cannot hold (`ManufacturerId` and `U7` read back through their own checks).
+/// # Features
+///
+/// With the `serde` feature the fields serialize as they are, and each is checked when read back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceIdentity {
@@ -22,10 +25,9 @@ pub struct DeviceIdentity {
     pub revision: SoftwareRevision,
 }
 
-/// A Device's Software Revision Level (MIDI 1.0 Detailed Specification, Device Inquiry; M2-104 §7.1.3): four bytes of 7 bits, "typically
-/// the version of software or firmware but may also be the version of
-/// hardware". The format is the Device's own, so the four bytes are all it
-/// has; how a product's version text maps onto them is the caller's.
+/// The software version a device reports: four 7-bit bytes whose meaning the manufacturer
+/// chooses, "typically the version of software or firmware but may also be the version of
+/// hardware" (MIDI 1.0 Detailed Specification, Device Inquiry; M2-104 section 7.1.3).
 ///
 /// ```
 /// use tutti_midi1::U7;

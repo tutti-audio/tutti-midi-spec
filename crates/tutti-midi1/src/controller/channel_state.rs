@@ -38,8 +38,9 @@ pub enum StateValue {
     Bend(U14),
 }
 
-/// One value of a channel's state: what a receiver that joins late has to be told to sound as
-/// the channel does.
+/// One piece of the settings a MIDI channel holds: its program, a parameter, a controller, the
+/// pressure or the pitch bend. A device that starts listening mid-stream needs each of them to
+/// sound like the others on the channel.
 ///
 /// The order is the order to tell them in: the program first (a controller's meaning can
 /// depend on the patch), the parameters (a bend range among them) before the bend they scale,
@@ -94,8 +95,8 @@ impl ChannelState {
     }
 }
 
-/// What a Channel Voice message does to its channel's state: the one classification a record
-/// of what a stream said and a clip's chase share.
+/// What a Channel Voice message does to the settings of its channel: changes one of them,
+/// changes the mode, ends the notes, or resets the controllers.
 ///
 /// Notes, Polyphonic Pressure and the per-note and relative controllers are not channel state
 /// ([`ChannelVoice::effect`] answers `None`): a per-note controller ends with its note (M2-104
@@ -116,9 +117,9 @@ pub enum ChannelEffect {
 }
 
 impl ChannelVoice {
-    /// What this MIDI 1.0 Channel Voice message does, or `None` when it is no channel state. A
-    /// Bank Select, a parameter select and a Data Entry are controllers here: pairing them is
-    /// the caller's. `tutti_ump` reads a MIDI 2.0 message as an effect.
+    /// Returns what this message does to its channel's settings, or `None` if it changes none (a
+    /// note, polyphonic pressure). Bank Select, parameter selection and Data Entry are returned
+    /// as controllers: combining them into a bank or parameter is up to the caller.
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {

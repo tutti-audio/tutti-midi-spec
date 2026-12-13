@@ -114,12 +114,9 @@ impl System {
     /// of the 24 in a quarter (MIDI 1.0 Detailed Specification, Song Position Pointer).
     const MIDI_BEATS_PER_BEAT: f64 = 4.0;
 
-    /// The Song Position Pointer that names `beat`: sixteenths from the start, rounded to
-    /// the nearest (MIDI 1.0 Detailed Specification, Song Position Pointer: a 14-bit count
-    /// of MIDI beats). `None` for a beat the field cannot hold: before the start (however
-    /// slightly: a position before the start is refused, never rounded up to it), NaN or
-    /// infinite, or past the 14-bit field (the largest position is 16383 sixteenths, a beat
-    /// short of 4096).
+    /// Returns the Song Position Pointer for `beat`, in sixteenth notes from the start, rounded to
+    /// the nearest (MIDI 1.0 Detailed Specification, Song Position Pointer: a 14-bit count of MIDI
+    /// beats). Returns `None` if `beat` is negative, not a number, or beyond 16383 sixteenths.
     ///
     /// ```
     /// use tutti_midi1::system::System;

@@ -5,10 +5,10 @@ use crate::channel_voice::ChannelVoice;
 use crate::sysex;
 use crate::system::System;
 
-/// One MIDI 1.0 message, as the byte-stream [`Parser`](crate::wire::Parser) yields it.
-///
-/// A System Exclusive message arrives a byte at a time ([`sysex::Byte`]), so the reader's state
-/// is bounded. Exhaustive on purpose: MIDI 1.0's message set is closed.
+/// A MIDI 1.0 message, as the byte-stream [`Parser`](crate::wire::Parser) returns it: a Channel
+/// Voice message with its channel, a System Common or Real Time message, or one byte of a System
+/// Exclusive message. System Exclusive messages arrive in pieces ([`sysex::Byte`]) because they
+/// have no length limit. The enum is not `non_exhaustive`: the MIDI 1.0 message set is closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// A Channel Voice message on a channel.

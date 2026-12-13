@@ -8,7 +8,7 @@ use tutti_units::Unit;
 
 use crate::Septets;
 
-/// A 4-bit value (`0..=15`): a MIDI Time Code nibble, a channel number, an MDS id, a chord degree.
+/// A 4-bit unsigned integer, from 0 to 15.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
@@ -29,21 +29,32 @@ impl U4 {
     }
 }
 
-/// A 7-bit data byte (`0..=127`): a velocity, a pressure, a program, a
-/// controller value, a SysEx byte.
+/// A 7-bit unsigned integer, from 0 to 127: the size of one MIDI data byte.
+///
+/// Velocities, pressures, program numbers and controller values are `U7`s. A byte with the top
+/// bit set is a status byte, not data, so [`U7::new`] returns `None` for 128 and up.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+///
+/// assert_eq!(U7::new(127).map(U7::get), Some(127));
+/// assert_eq!(U7::new(128), None);
+/// ```
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct U7(u8);
 
-/// A 14-bit value (`0..=16383`): a MIDI 1.0 pitch bend, a song position.
+/// A 14-bit unsigned integer, from 0 to 16383, carried in two data bytes: a pitch bend or a song position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
 pub struct U14(u16);
 
-/// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
+/// A 28-bit unsigned integer, carried in four data bytes. MIDI-CI uses one to identify a device (its MUID).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 28))]
@@ -89,7 +100,7 @@ impl U28 {
 pub struct U21(u32);
 
 impl U14 {
-    /// `0x2000`, a pitch bend at rest (M1).
+    /// The middle of the 14-bit range, `0x2000`: a pitch bend wheel at rest.
     pub const CENTER: Self = Self::new(0x2000).unwrap();
 
     /// The value whose upper seven bits are `msb` and lower seven `lsb`: the

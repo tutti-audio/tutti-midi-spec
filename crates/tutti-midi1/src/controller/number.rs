@@ -8,6 +8,15 @@ use tutti_units::Unit;
 
 /// One of the 128 MIDI Control Change controllers.
 ///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::controller::ControllerNumber;
+///
+/// assert_eq!(ControllerNumber::new(7), Some(ControllerNumber::VOLUME));
+/// assert_eq!(ControllerNumber::new(128), None);
+/// ```
+///
 /// Always in `0..=MAX`: [`new`](Self::new) refuses a larger number, and
 /// [`masked`](Self::masked) is the one constructor that masks. Serialized
 /// as the bare number, read back through `TryFrom<u8>`, so a document
@@ -31,25 +40,25 @@ impl ControllerNumber {
     // app's.
 
     // Continuous controllers (MSB).
-    /// CC 0.
+    /// Bank Select (most significant byte), controller 0.
     pub const BANK_SELECT: ControllerNumber = ControllerNumber(0);
-    /// CC 1.
+    /// Modulation Wheel, controller 1.
     pub const MOD_WHEEL: ControllerNumber = ControllerNumber(1);
-    /// CC 2.
+    /// Breath Controller, controller 2.
     pub const BREATH: ControllerNumber = ControllerNumber(2);
-    /// CC 4.
+    /// Foot Controller, controller 4.
     pub const FOOT: ControllerNumber = ControllerNumber(4);
-    /// CC 5.
+    /// Portamento Time, controller 5.
     pub const PORTAMENTO_TIME: ControllerNumber = ControllerNumber(5);
-    /// CC 6 — the MSB of an (N)RPN value.
+    /// Data Entry, controller 6: the most significant byte of the value of a parameter number.
     pub const DATA_ENTRY: ControllerNumber = ControllerNumber(6);
-    /// CC 7.
+    /// Channel Volume, controller 7.
     pub const VOLUME: ControllerNumber = ControllerNumber(7);
-    /// CC 8.
+    /// Balance: the left and right level of the channel, controller 8.
     pub const BALANCE: ControllerNumber = ControllerNumber(8);
-    /// CC 10.
+    /// Pan: the stereo position of the channel, controller 10.
     pub const PAN: ControllerNumber = ControllerNumber(10);
-    /// CC 11.
+    /// Expression: a level that scales the channel volume, controller 11.
     pub const EXPRESSION: ControllerNumber = ControllerNumber(11);
 
     /// CC 32 — Bank Select LSB, the low 7 bits of a bank
@@ -67,18 +76,18 @@ impl ControllerNumber {
     pub const RELEASE_TIME: ControllerNumber = ControllerNumber(72);
     /// CC 73 — Sound Controller 4 (attack time).
     pub const ATTACK_TIME: ControllerNumber = ControllerNumber(73);
-    /// CC 74 — Sound Controller 5 (brightness). Under MPE this is the *slide*
-    /// dimension, which is why it is routed per-note rather than per-channel.
+    /// Brightness (Sound Controller 5), controller 74. MPE uses this controller for the "slide"
+    /// dimension of a note.
     pub const BRIGHTNESS: ControllerNumber = ControllerNumber(74);
 
     // Switches.
     /// CC 64 — sustain (damper) pedal.
     pub const SUSTAIN: ControllerNumber = ControllerNumber(64);
-    /// CC 65.
+    /// Portamento On/Off switch, controller 65.
     pub const PORTAMENTO_SWITCH: ControllerNumber = ControllerNumber(65);
-    /// CC 66.
+    /// Sostenuto Pedal, controller 66.
     pub const SOSTENUTO: ControllerNumber = ControllerNumber(66);
-    /// CC 67.
+    /// Soft Pedal, controller 67.
     pub const SOFT_PEDAL: ControllerNumber = ControllerNumber(67);
     /// CC 68 — Legato Footswitch.
     pub const LEGATO: ControllerNumber = ControllerNumber(68);
@@ -88,18 +97,18 @@ impl ControllerNumber {
     /// CC 84 — Portamento Control: the source key of the next note's glide.
     pub const PORTAMENTO_CONTROL: ControllerNumber = ControllerNumber(84);
 
-    /// CC 88 — High Resolution Velocity Prefix (CA-031): the low 7 bits of the
-    /// next Note On or Off's 14-bit velocity.
+    /// High Resolution Velocity Prefix, controller 88: the low 7 bits of the velocity of the next
+    /// Note On or Note Off (MIDI Association recommended practice CA-031).
     pub const VELOCITY_PREFIX: ControllerNumber = ControllerNumber(88);
 
     // Channel mode.
-    /// CC 120.
+    /// All Sound Off: silences the channel's sounding notes at once, controller 120.
     pub const ALL_SOUND_OFF: ControllerNumber = ControllerNumber(120);
     /// CC 121 — Reset All Controllers.
     pub const RESET_ALL: ControllerNumber = ControllerNumber(121);
     /// CC 122 — Local Control.
     pub const LOCAL_CONTROL: ControllerNumber = ControllerNumber(122);
-    /// CC 123.
+    /// All Notes Off: releases the channel's held notes, controller 123.
     pub const ALL_NOTES_OFF: ControllerNumber = ControllerNumber(123);
     /// CC 124 — Omni Mode Off.
     pub const OMNI_MODE_OFF: ControllerNumber = ControllerNumber(124);
@@ -122,13 +131,13 @@ impl ControllerNumber {
     pub const CHORUS_SEND: ControllerNumber = ControllerNumber(93);
 
     // RPN / NRPN parameter select.
-    /// CC 98.
+    /// Non-Registered Parameter Number, least significant byte, controller 98.
     pub const NRPN_LSB: ControllerNumber = ControllerNumber(98);
-    /// CC 99.
+    /// Non-Registered Parameter Number, most significant byte, controller 99.
     pub const NRPN_MSB: ControllerNumber = ControllerNumber(99);
-    /// CC 100.
+    /// Registered Parameter Number, least significant byte, controller 100.
     pub const RPN_LSB: ControllerNumber = ControllerNumber(100);
-    /// CC 101.
+    /// Registered Parameter Number, most significant byte, controller 101.
     pub const RPN_MSB: ControllerNumber = ControllerNumber(101);
 
     /// The controller that carries the low 7 bits of this one's 14-bit value:

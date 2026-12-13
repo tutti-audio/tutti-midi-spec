@@ -1,7 +1,7 @@
 //! The MIDI 1.0 Detailed Specification as Rust values: the 7-, 14- and 21-bit data values,
 //! the channel, and the messages built from them.
 //!
-//! It holds no UMP: `tutti-ump` carries these values in packets and depends on this crate.
+//! For MIDI 2.0 packets (Universal MIDI Packets), see the `tutti-ump` crate, which builds on this one.
 //! The crate is `no_std`, allocates nothing and does no I/O.
 //!
 //! # Examples
@@ -20,8 +20,7 @@
 //!
 //! The root holds the values every message carries ([`U4`], [`U7`], [`U14`], [`U21`], [`U28`], [`MidiChannel`])
 //! and [`Septets`], a number in a run of data bytes.
-//! Each part of the specification is a module named for it, and an item never repeats its
-//! module's name:
+//! The rest of the crate is in modules, one for each part of the specification:
 //!
 //! - [`channel_voice`]: the Channel Voice messages and note numbers.
 //! - [`controller`]: controller numbers, RPN and NRPN.

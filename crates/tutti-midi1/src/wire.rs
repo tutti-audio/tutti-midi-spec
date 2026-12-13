@@ -1,6 +1,5 @@
 //! MIDI 1.0 on the wire: the bytes of one message, SysEx framing and the reader of a byte stream.
 //!
-//! Every status byte and bit position of the MIDI 1.0 wire lives here.
 //! [`ChannelVoice::to_bytes`] and [`System::to_bytes`] write it; [`frame`] puts a SysEx payload between
 //! `0xF0` and `0xF7`. [`Parser`] reads the bytes back, one at a time, into [`Message`]s.
 
@@ -122,15 +121,24 @@ enum Frame {
     Done,
 }
 
-/// A SysEx payload with its `0xF0` and `0xF7`, as the bytes on the wire. It
-/// knows its length.
+/// An iterator over the bytes of a System Exclusive message: `0xF0`, the payload, then `0xF7`. It
+/// is an `ExactSizeIterator`.
 #[derive(Clone, Debug)]
 pub struct Framed<'a, B> {
     payload: slice::Iter<'a, B>,
     next: Frame,
 }
 
-/// `payload` between `0xF0` and `0xF7`.
+/// Returns `payload` between `0xF0` and `0xF7`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::{U7, wire::frame};
+///
+/// let payload = [U7::new(0x7E).unwrap(), U7::new(0x09).unwrap()];
+/// assert!(frame(&payload).eq([0xF0, 0x7E, 0x09, 0xF7]));
+/// ```
 #[must_use]
 pub fn frame<B: Copy + Into<u8>>(payload: &[B]) -> Framed<'_, B> {
     Framed {
@@ -196,8 +204,8 @@ enum State {
 /// - **Running status** survives data and real-time bytes and ends at any other
 ///   status byte, so a system common message, `0xF0` and `0xF7` cancel it
 ///   (MIDI 1.0 detailed specification, table of running status rules).
-/// - **Real-time bytes** (`0xF8..=0xFF`) come out at once, wherever they sit,
-///   and touch nothing else: not a message half read, not a SysEx in flight.
+/// - **System Real Time bytes** (`0xF8..=0xFF`) can arrive in the middle of any other message;
+///   the parser returns them immediately and keeps reading the message they interrupted.
 /// - **SysEx** comes out a byte at a time: [`Byte::Start`] at `0xF0`, a [`Byte::Data`] for
 ///   each data byte and [`Byte::End`] at `0xF7`, with no buffer and no length bound. A status
 ///   byte other than a real-time one or `0xF7` ends the message with no `End`: the reader
@@ -206,8 +214,19 @@ enum State {
 /// - **Stray bytes** (a data byte with no status, an undefined status, a lone
 ///   `0xF7`) produce nothing.
 ///
-/// A Note On at velocity 0 is a Note On here; reading it as a Note Off is
-/// translation's.
+/// A Note On with velocity 0 is returned as a Note On; turning it into a Note Off is up to the
+/// caller.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::wire::Parser;
+///
+/// let mut parser = Parser::new();
+/// // Running status: the second Note On repeats the status byte of the first.
+/// let bytes = [0x90, 60, 100, 62, 100];
+/// assert_eq!(parser.push_all(&bytes).count(), 2);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Parser {
     state: State,
@@ -257,21 +276,21 @@ impl Parser {
         Self { state: State::Idle }
     }
 
-    /// Ends the message being read and the running status, but not a SysEx in
-    /// flight: for a transport that delimits messages (a host's event, an
-    /// OS packet), where a short message does not continue past its delimiter.
+    /// Discards a partly read short message and the running status, but keeps a System Exclusive
+    /// message open. Call it when your source hands over one whole message at a time, such as a
+    /// plug-in host event, so that a missing data byte cannot attach to the next message.
     pub fn end_of_message(&mut self) {
         if matches!(self.state, State::Short { .. }) {
             self.state = State::Idle;
         }
     }
 
-    /// Forgets the message being read, a SysEx in flight included.
+    /// Discards everything the parser has read so far, including an open System Exclusive message.
     pub fn reset(&mut self) {
         self.state = State::Idle;
     }
 
-    /// Reads one byte; the message it completes, if any.
+    /// Feeds one byte to the parser. Returns the message that byte completes, if any.
     #[must_use]
     pub fn push(&mut self, byte: u8) -> Option<Message> {
         match byte {
@@ -285,7 +304,8 @@ impl Parser {
         }
     }
 
-    /// The messages in `bytes`, in order.
+    /// Feeds every byte of `bytes` to the parser and returns an iterator over the messages they
+    /// complete.
     pub fn push_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
         bytes.iter().filter_map(|&b| self.push(b))
     }

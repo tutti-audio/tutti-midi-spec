@@ -8,11 +8,22 @@ pub use note_number::{NoteNumber, NoteNumberError};
 use crate::controller::ControllerNumber;
 use crate::{U7, U14};
 
-/// MIDI 1.0 Channel Voice messages. A Note On at velocity 0 is a Note On here; reading it as
-/// a Note Off is a receiver's.
+/// A MIDI 1.0 Channel Voice message: Note On, Note Off, Program Change and the others that apply
+/// to one channel.
 ///
-/// Exhaustive on purpose: MIDI 1.0's channel voice set is closed, and a match
-/// that ignores one is a match that should not compile.
+/// A Note On with velocity 0 is kept as a Note On; many devices treat it as a Note Off, see
+/// [`ChannelVoice::ends`]. The enum is not `non_exhaustive`: MIDI 1.0 will not gain new Channel
+/// Voice messages.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::{MidiChannel, U7, channel_voice::{ChannelVoice, NoteNumber}};
+///
+/// let channel = MidiChannel::new(1).unwrap();
+/// let note = ChannelVoice::NoteOn { note: NoteNumber::new(60).unwrap(), velocity: U7::new(100).unwrap() };
+/// assert_eq!(note.to_bytes(channel).as_slice(), [0x91, 60, 100]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ChannelVoice {
@@ -75,8 +86,8 @@ impl ChannelVoice {
         Self::ControlChange { controller, value }
     }
 
-    /// The note this message starts: a Note On with a velocity above 0, since "a velocity of 0
-    /// = Note Off" (MIDI 1.0 Detailed Specification, Note On).
+    /// Returns the note this message starts, or `None`. Only a Note On with a velocity above 0
+    /// starts a note: a velocity of 0 means Note Off (MIDI 1.0 Detailed Specification, Note On).
     #[inline]
     #[must_use]
     pub const fn starts(&self) -> Option<NoteNumber> {
@@ -86,8 +97,8 @@ impl ChannelVoice {
         }
     }
 
-    /// The note this message ends: a Note Off, or a Note On with a velocity of 0 (MIDI 1.0
-    /// Detailed Specification, Note On: "a velocity of 0 = Note Off").
+    /// Returns the note this message ends, or `None`: a Note Off, or a Note On with a velocity of
+    /// 0 (MIDI 1.0 Detailed Specification, Note On).
     #[inline]
     #[must_use]
     pub const fn ends(&self) -> Option<NoteNumber> {

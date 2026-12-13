@@ -1,6 +1,6 @@
-//! The Channel Mode messages (MIDI 1.0 Detailed Specification, Channel Mode Messages: Control
-//! Change 120 to 127) and the parameters that go with them: the channel count of Mono Mode On and
-//! the pitch bend range of Registered Parameter 0, and what Reset All Controllers resets.
+//! The Channel Mode messages (MIDI 1.0 Detailed Specification, Channel Mode Messages: controllers
+//! 120 to 127), the parameters that go with them (the channel count of Mono Mode On and the
+//! pitch bend range of Registered Parameter 0/0), and what Reset All Controllers resets.
 
 mod mode;
 mod mono_channels;

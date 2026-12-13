@@ -1,10 +1,8 @@
 //! [`MidiChannel`]: which of a group's 16 channels a message addresses.
 //!
-//! An address, not a quantity. A channel names a voice slot (under MPE a note
-//! is addressed by its channel and number), so the channel of a note is part
-//! of its identity. It is a distinct type from
-//! `MidiGroup` (in `tutti-ump`): both are 4 bits, and a transposed
-//! `(group, channel)` pair does not compile.
+//! One of the 16 MIDI channels, numbered 0 to 15 on the wire. Hardware and software usually show
+//! them as 1 to 16: see [`MidiChannel::numbered`]. It is a different type from `MidiGroup` (in
+//! `tutti-ump`), so a group and a channel cannot be swapped by mistake.
 
 use tutti_units::Unit;
 
@@ -35,15 +33,14 @@ impl tutti_midi_set::Slot for MidiChannel {
 }
 
 impl MidiChannel {
-    /// The channel or group as an array index, `0..16`: the lane of a table
-    /// with one slot for each of the channels.
+    /// Returns the channel number, 0 to 15, as a `usize`, for indexing an array of 16 elements.
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 
-    /// All sixteen, in order.
+    /// Returns an iterator over all 16 channels, in order from 0.
     ///
     /// ```
     /// use tutti_midi1::MidiChannel;
@@ -56,9 +53,8 @@ impl MidiChannel {
         (Self::MIN.0..=Self::MAX.0).map(MidiChannel)
     }
 
-    /// The channel a person numbers `number` (1 to 16: hardware and DAW UIs show
-    /// the first as 1), or `None` outside that. The 1-based door; the wire's
-    /// number is [`new`](Self::new)'s. [`Display`](core::fmt::Display) writes
+    /// Returns the channel that users see as number `number`, 1 to 16, or `None` for any other
+    /// number. [`new`](Self::new) takes the 0-based number sent on the wire. [`Display`](core::fmt::Display) writes
     /// the same number back.
     ///
     /// ```

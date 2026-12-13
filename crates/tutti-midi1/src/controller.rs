@@ -1,7 +1,7 @@
-//! The MIDI 1.0 controllers (MIDI 1.0 Detailed Specification, Control Change Messages and
-//! Registered and Non-Registered Parameter Numbers): the controller numbers and their named
-//! constants, the RPN and NRPN a Data Entry addresses, and what a Channel Voice message does to
-//! the state of its channel ([`ChannelEffect`], with the states Reset All Controllers returns).
+//! Control Change controller numbers, Registered and Non-Registered Parameter Numbers, and how a
+//! Channel Voice message changes the settings of a channel (MIDI 1.0 Detailed Specification,
+//! Control Change Messages and Registered and Non-Registered Parameter Numbers). See
+//! [`ChannelEffect`] for the changes, including the states Reset All Controllers returns.
 
 mod channel_state;
 mod number;

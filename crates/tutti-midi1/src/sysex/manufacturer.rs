@@ -82,8 +82,8 @@ impl ManufacturerId {
         Self([U7::masked(byte), U7::MIN, U7::MIN])
     }
 
-    /// The id of three System Exclusive id bytes, as [`TryFrom`] reads them; `None` for a byte
-    /// of 128 or more and for bytes that are no id.
+    /// Returns the id for these three bytes, or `None` if a byte is 128 or more, or the three
+    /// bytes are not a valid id. See the `TryFrom` impl for the error values.
     #[must_use]
     pub const fn new(bytes: [u8; 3]) -> Option<Self> {
         let [Some(first), Some(second), Some(third)] =
@@ -142,14 +142,15 @@ impl From<ManufacturerId> for [U7; 3] {
     }
 }
 
-/// The id of three System Exclusive id bytes as a Device Inquiry reply or a
-/// Device Identity carries them: a first byte of `00` selects the three-byte id of
-/// the other two, any other first byte is the one-byte id and the other two are zero (M2-104
-/// section 7.1.3: the remaining two bytes are zero).
+/// Reads the three System Exclusive id bytes of a Device Inquiry reply or a Device Identity: a
+/// first byte of `00` selects the three-byte id given by the other two, and any other first byte
+/// is a one-byte id whose other two bytes are zero (M2-104 section 7.1.3).
 ///
-/// [`ManufacturerBytesError::TrailingBytes`] for a one-byte id followed by a
-/// non-zero byte, which the code would read as the one-byte id alone and so not
-/// give back, and [`ManufacturerBytesError::AllZero`] for `00 00 00`.
+/// # Errors
+///
+/// [`ManufacturerBytesError::AllZero`] if all three bytes are zero.
+/// [`ManufacturerBytesError::TrailingBytes`] if the first byte is a one-byte id (not `00`) and
+/// either of the other two is not zero: such bytes could not be turned back into the same value.
 impl TryFrom<[U7; 3]> for ManufacturerId {
     type Error = ManufacturerBytesError;
 

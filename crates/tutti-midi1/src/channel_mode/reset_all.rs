@@ -15,9 +15,9 @@ pub enum ControllerReset {
     DeviceDefined,
 }
 
-/// What Reset All Controllers (CC 121) resets on a channel and what it keeps, the one statement
-/// of it (RP-015 "Response to Reset All Controllers"; M2-104 Appendix B.2 leaves the function as
-/// MIDI 1.0 defines it).
+/// The table of what a Reset All Controllers message (controller 121) changes on a channel and
+/// what it leaves alone, as MIDI Association recommended practice RP-015 ("Response to Reset All
+/// Controllers") defines it. M2-104 Appendix B.2 leaves the function as MIDI 1.0 defines it.
 ///
 /// It sets Modulation (CC 1) to 0, Expression (CC 11) to 127 and the pedals (CC 64 to 67) to 0
 /// ([`CONTROLLERS`](Self::CONTROLLERS)); the channel pressure to 0
@@ -52,8 +52,8 @@ pub struct ResetAllControllers;
 
 impl ResetAllControllers {
     /// The controllers it sets: Modulation (CC 1), Expression (CC 11) and the pedals (CC 64 to
-    /// 67: Hold, Portamento, Sostenuto, Soft), with Hold 2 (CC 69; owner ruling, as the RP's
-    /// catch-all "any other controllers ... should be set to 0" has it) and the LSB of Modulation
+    /// 67: Hold, Portamento, Sostenuto, Soft), with Hold 2 (CC 69, set to 0 too under RP-015's
+    /// rule that any other controller a device responds to is set to 0) and the LSB of Modulation
     /// (CC 33) and Expression (CC 43), which go with their MSBs (a receiver that gets an MSB sets
     /// its concept of the LSB to zero, MIDI 1.0 Detailed Specification, Control Change
     /// messages).
@@ -75,9 +75,10 @@ impl ResetAllControllers {
         ControllerNumber::HOLD_2,
     ];
 
-    /// The Controllers RP-015 and the Profiles that restate it (M2-121 section 5.1.4.2, M2-125
-    /// section 5.3.2) name as not reset: Bank Select (CC 0 and 32), Volume (CC 7) and Pan
-    /// (CC 10). Program Change is not reset either, and is no controller.
+    /// The controllers that RP-015 says explicitly are not reset: Bank Select (controllers 0 and
+    /// 32), Volume (7) and Pan (10). Program Change is not reset either, but it is not a
+    /// controller. The MIDI-CI Profiles that restate this are M2-121 section 5.1.4.2 and M2-125
+    /// section 5.3.2.
     pub const KEPT_BY_NAME: [ControllerNumber; 4] = [
         ControllerNumber::BANK_SELECT,
         ControllerNumber::BANK_SELECT_LSB,

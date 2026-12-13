@@ -2,10 +2,12 @@
 
 use crate::U7;
 
-/// A number in one to five 7-bit data bytes (septets), the encoding MIDI 1.0 System Exclusive
-/// gives a number: the Sample Dump Standard's and Global Parameter Control's widths run from one
-/// to five bytes. The value carries its width, so a number that does not fit its width is
-/// refused and never truncated.
+/// An unsigned number stored in one to five 7-bit bytes ("septets"), as System Exclusive messages
+/// store numbers because each data byte has only 7 usable bits.
+///
+/// The width is part of the value, so a number that does not fit its width is refused, never
+/// truncated. In method names, `le7` means little-endian with 7 bits per byte and `be7` means
+/// big-endian with 7 bits per byte.
 ///
 /// The bytes are least significant first ([`to_le7`](Self::to_le7), the order of the MIDI
 /// Tuning and Sample Dump numbers); a sample word rides left-justified, most significant byte
@@ -127,10 +129,10 @@ impl Septets {
         })
     }
 
-    /// A sample word of `bits` significant bits, right-justified, carried left-justified in
-    /// `width` septets, the unused low bits zero (MIDI 1.0 Sample Dump Standard, Data Packet:
-    /// "the data is left justified within the 7-bit bytes"); `None` when `word` has a bit above
-    /// `bits`, or `bits` does not fit the width or a `u32`.
+    /// Returns the septets that carry a `bits`-bit sample, as the Sample Dump Standard does: the
+    /// sample's most significant bit goes in the top of the first septet, and unused low bits are
+    /// 0 (MIDI 1.0 Sample Dump Standard, Data Packet). Returns `None` if the sample has more than
+    /// `bits` bits, or does not fit in `width` septets.
     #[must_use]
     pub fn from_word(word: u32, bits: u8, width: u8) -> Option<Self> {
         let padding = (7 * u32::from(width)).checked_sub(u32::from(bits))?;
