@@ -121,8 +121,9 @@ fn command() -> impl Strategy<Value = Command> {
             text_cut: 0,
         }))
     });
-    let data = (sequence(), packets())
-        .prop_map(|(seq, packets)| Command::UmpData(UmpData::new(seq, &packets).unwrap()));
+    let data = (sequence(), packets()).prop_map(|(seq, packets)| {
+        Command::UmpData(UmpData::new(seq, packets.iter().copied()).unwrap())
+    });
     prop_oneof![
         invitation,
         digest_strategy().prop_map(Command::InvitationWithAuth),

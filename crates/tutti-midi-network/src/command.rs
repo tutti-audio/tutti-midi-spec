@@ -452,9 +452,9 @@ impl Command {
             }
             Self::UmpData(data) => {
                 let at = begin(out, code, 0, 0);
-                out[at + 2..at + 4].copy_from_slice(&data.sequence.get().to_be_bytes());
-                for word in &data.words {
-                    push_word(out, *word);
+                out[at + 2..at + 4].copy_from_slice(&data.sequence().get().to_be_bytes());
+                for word in data.words() {
+                    push_word(out, word);
                 }
                 at
             }
@@ -596,13 +596,13 @@ impl Command {
                 if words > MAX_UMP_DATA_WORDS {
                     return Err(bad_length());
                 }
-                let words = payload
+                let words: Vec<u32> = payload
                     .as_chunks::<4>()
                     .0
                     .iter()
                     .map(|w| u32::from_be_bytes(*w))
                     .collect();
-                UmpData::from_words(SequenceNumber::new(header.data()), words)
+                UmpData::from_words(SequenceNumber::new(header.data()), &words)
                     .map(Self::UmpData)
                     .map_err(ParseError::UmpData)
             }

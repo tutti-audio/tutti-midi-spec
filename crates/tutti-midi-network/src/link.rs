@@ -124,7 +124,7 @@ impl Link {
         packets: &[Ump],
         out: &mut Vec<Command>,
     ) {
-        let commands = UmpData::chunks(self.next_sequence, packets);
+        let commands = UmpData::chunks(self.next_sequence, packets.iter().copied());
         if commands.is_empty() {
             return;
         }
@@ -255,7 +255,7 @@ impl Link {
 
     fn accept(&mut self, data: &UmpData, delivered: &mut Vec<Ump>) {
         self.expected = data.sequence().next();
-        delivered.extend(data.packets());
+        delivered.extend(data.packets().iter().copied());
     }
 
     /// Delivers the held commands that follow `expected` without a gap.

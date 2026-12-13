@@ -12,8 +12,8 @@ pub const MAX_UMP_DATA_WORDS: usize = 64;
 /// divide into packets.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UmpData {
-    pub(crate) sequence: SequenceNumber,
-    pub(crate) words: Vec<u32>,
+    sequence: SequenceNumber,
+    packets: Vec<Ump>,
 }
 
 /// Why a UMP Data Command cannot be built or read.
@@ -30,6 +30,11 @@ pub enum UmpDataError {
     EndsInsidePacket,
 }
 
+/// The words `packets` take.
+fn word_count(packets: &[Ump]) -> usize {
+    packets.iter().map(|p| p.words().len()).sum()
+}
+
 impl UmpData {
     /// A command carrying `packets` under `sequence`; empty `packets` make the
     /// zero-length command that declares an idle period.
@@ -37,18 +42,16 @@ impl UmpData {
     /// # Errors
     ///
     /// [`UmpDataError::TooLong`] when the packets take more than 64 words.
-    pub fn new(sequence: SequenceNumber, packets: &[Ump]) -> Result<Self, UmpDataError> {
-        let words: usize = packets.iter().map(|p| p.words().len()).sum();
+    pub fn new(
+        sequence: SequenceNumber,
+        packets: impl IntoIterator<Item = Ump>,
+    ) -> Result<Self, UmpDataError> {
+        let packets: Vec<Ump> = packets.into_iter().collect();
+        let words = word_count(&packets);
         if words > MAX_UMP_DATA_WORDS {
             return Err(UmpDataError::TooLong { words });
         }
-        Ok(Self {
-            sequence,
-            words: packets
-                .iter()
-                .flat_map(|p| p.words().iter().copied())
-                .collect(),
-        })
+        Ok(Self { sequence, packets })
     }
 
     /// The zero-length command that declares an idle period (M2-124 section
@@ -57,32 +60,35 @@ impl UmpData {
     pub const fn idle(sequence: SequenceNumber) -> Self {
         Self {
             sequence,
-            words: Vec::new(),
+            packets: Vec::new(),
         }
     }
 
     /// `packets` cut into commands of at most 64 words, none splitting a UMP,
     /// numbered `first`, `first + 1` and on.
     #[must_use]
-    pub fn chunks(first: SequenceNumber, packets: &[Ump]) -> Vec<Self> {
+    pub fn chunks(first: SequenceNumber, packets: impl IntoIterator<Item = Ump>) -> Vec<Self> {
         let mut out: Vec<Self> = Vec::new();
         let mut sequence = first;
-        let mut current: Vec<u32> = Vec::new();
+        let mut current: Vec<Ump> = Vec::new();
+        let mut used = 0;
         for packet in packets {
-            let words = packet.words();
-            if current.len() + words.len() > MAX_UMP_DATA_WORDS {
+            let words = packet.words().len();
+            if used + words > MAX_UMP_DATA_WORDS {
                 out.push(Self {
                     sequence,
-                    words: std::mem::take(&mut current),
+                    packets: std::mem::take(&mut current),
                 });
                 sequence = sequence.next();
+                used = 0;
             }
-            current.extend_from_slice(words);
+            current.push(packet);
+            used += words;
         }
         if !current.is_empty() {
             out.push(Self {
                 sequence,
-                words: current,
+                packets: current,
             });
         }
         out
@@ -91,17 +97,17 @@ impl UmpData {
     /// A command read from its payload words.
     pub(crate) fn from_words(
         sequence: SequenceNumber,
-        words: Vec<u32>,
+        words: &[u32],
     ) -> Result<Self, UmpDataError> {
-        // A payload ends on a packet boundary, or its last packet is cut.
-        let whole: usize = split_stream(&words).map(|p| p.words().len()).sum();
-        if whole != words.len() {
+        let mut split = split_stream(words);
+        let packets: Vec<Ump> = split.by_ref().collect();
+        if !split.remainder().is_empty() {
             return Err(UmpDataError::EndsInsidePacket);
         }
         if words.len() > MAX_UMP_DATA_WORDS {
             return Err(UmpDataError::TooLong { words: words.len() });
         }
-        Ok(Self { sequence, words })
+        Ok(Self { sequence, packets })
     }
 
     /// The sequence number.
@@ -110,14 +116,20 @@ impl UmpData {
         self.sequence
     }
 
-    /// The payload words.
+    /// The packets, in the order sent.
     #[must_use]
-    pub fn words(&self) -> &[u32] {
-        &self.words
+    pub fn packets(&self) -> &[Ump] {
+        &self.packets
     }
 
-    /// The packets, in the order sent.
-    pub fn packets(&self) -> impl Iterator<Item = Ump> + '_ {
-        split_stream(&self.words)
+    /// The payload words: every packet's words in order.
+    pub fn words(&self) -> impl Iterator<Item = u32> + '_ {
+        self.packets.iter().flat_map(|p| p.words().iter().copied())
+    }
+
+    /// How many words the payload takes.
+    #[must_use]
+    pub fn word_count(&self) -> usize {
+        word_count(&self.packets)
     }
 }

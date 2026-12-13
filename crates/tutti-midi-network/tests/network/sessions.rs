@@ -1050,7 +1050,7 @@ fn a_burst_larger_than_one_command_is_split_and_no_datagram_exceeds_1400_bytes()
     assert!(
         data_commands(&sim, Direction::ClientToHost)
             .iter()
-            .all(|d| d.words().len() <= 64)
+            .all(|d| d.word_count() <= 64)
     );
 }
 
@@ -1216,7 +1216,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
 fn zero_length(sim: &Sim) -> usize {
     data_commands(sim, Direction::ClientToHost)
         .iter()
-        .filter(|d| d.words().is_empty())
+        .filter(|d| d.word_count() == 0)
         .map(|d| d.sequence())
         .collect::<std::collections::HashSet<_>>()
         .len()
@@ -1236,7 +1236,7 @@ fn an_idle_period_is_declared_with_zero_length_commands_that_use_sequence_number
     assert_eq!(zero_length(&sim), 3);
     let mut idle: Vec<_> = data_commands(&sim, Direction::ClientToHost)
         .iter()
-        .filter(|d| d.words().is_empty())
+        .filter(|d| d.word_count() == 0)
         .map(|d| d.sequence().get())
         .collect();
     idle.sort_unstable();
@@ -1534,7 +1534,7 @@ fn a_host_that_powers_down_ends_every_session() {
 #[test]
 fn data_outside_a_session_gets_a_bye_for_session_not_established() {
     let mut sim = Sim::open();
-    let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, &[note_on(60)]).unwrap());
+    let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, [note_on(60)]).unwrap());
     sim.host
         .on_message(client_addr(), &datagram(&data), sim.now);
     sim.flush();
@@ -1748,7 +1748,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
         }
         out
     };
-    let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, &[note_on(60)]).unwrap());
+    let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, [note_on(60)]).unwrap());
     assert_eq!(
         replies(&mut sim, &datagram(&data)),
         vec![Command::Bye(Box::new(Bye::new(
