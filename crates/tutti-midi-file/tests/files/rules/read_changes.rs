@@ -16,7 +16,7 @@ fn a_track_carries_16_channels() {
             U7::new(100).unwrap(),
         );
     }
-    let file = smf(Format::Zero, vec![t]).unwrap();
+    let file = smf(Which::Zero, vec![t]).unwrap();
     let back = read_bytes(encoded(&file)).unwrap();
     let channels: Vec<u8> = back.tracks()[0]
         .notes()
@@ -32,7 +32,7 @@ fn a_track_carries_16_channels() {
 /// Spec: smf/track-chunks#2
 #[test]
 fn a_track_chunk_always_has_an_event() {
-    let written = smf(Format::Zero, vec![Track::new()]).unwrap();
+    let written = smf(Which::Zero, vec![Track::new()]).unwrap();
     assert_eq!(body(&written), [0x00, 0xFF, 0x2F, 0x00]);
     let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
     bytes.truncate(bytes.len() - 4);

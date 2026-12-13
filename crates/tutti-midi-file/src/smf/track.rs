@@ -5,7 +5,7 @@ use tutti_units::Beat;
 
 use super::{Event, Meta, PairedNote, Tick, Timeline, channel_packet, pair_notes};
 #[cfg(doc)]
-use super::{LeadTrack, Metrical, Pattern, Sequence, Smf};
+use super::{FirstTrack, Metrical, Pattern, Sequence, Smf};
 use crate::OutOfOrderError;
 use crate::ordered::Ordered;
 
@@ -19,7 +19,7 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// events SMF 1.0 section 3.3 puts at the start of a track, the Track Name is
 /// the track's field ([`named`](Self::named)), not an event. The Sequence
 /// Number, the SMPTE Offset and the copyright notice are held beside the track
-/// by a [`LeadTrack`] or a [`Pattern`], where the specification allows them, so
+/// by a [`FirstTrack`] or a [`Pattern`], where the specification allows them, so
 /// a track a file hands out carries none of them and cannot be placed where
 /// they do not belong. The writer puts them at tick 0 before every event, in
 /// this crate's order: copyright (section 3.3: "the first event in the first track

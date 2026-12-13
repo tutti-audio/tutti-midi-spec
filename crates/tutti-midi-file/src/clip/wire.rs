@@ -1,7 +1,7 @@
 //! MIDI 2.0 **Clip File** (M2-116) byte codec: the wire half under
 //! [`Clip`](crate::clip::Clip).
 //!
-//! A Clip File is one sequence of Universal MIDI Packets. Layout (M2-116
+//! A Clip File is one sequence of Universal MIDI Packets. Format (M2-116
 //! sections 4 to 7, all big-endian):
 //!
 //! ```text

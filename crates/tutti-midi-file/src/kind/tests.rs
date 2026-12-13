@@ -20,7 +20,7 @@ fn detect_tells_the_two_midi_formats_apart() {
 
     let smf = Smf::new(
         crate::smf::Division::per_quarter(480),
-        crate::smf::Layout::Format0(crate::smf::LeadTrack::new(crate::smf::Track::default())),
+        crate::smf::Format::Format0(crate::smf::FirstTrack::new(crate::smf::Track::default())),
     )
     .unwrap()
     .to_bytes();

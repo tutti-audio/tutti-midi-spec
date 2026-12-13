@@ -15,7 +15,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
         ),
         (0, note(0, 60)),
     ]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0],
         (
@@ -31,7 +31,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
             extra: Box::default(),
         }),
     )]);
-    let clip = shared(&slow).to_clip().unwrap().clip;
+    let clip = slow.to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0].1,
         flex(Data::Setup(Setup::SetTempo(SetTempo::new(1_677_721_500))))
@@ -65,7 +65,7 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
             }),
         ),
     ]);
-    let events = shared(&smf).to_clip().unwrap().clip;
+    let events = smf.to_clip().unwrap().clip;
     let [_, a, b] = events_of(&events) else {
         panic!("{:?}", events_of(&events));
     };
@@ -105,7 +105,7 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
                 extra: Box::default(),
             }),
         )]);
-        let clip = shared(&smf).to_clip().unwrap().clip;
+        let clip = smf.to_clip().unwrap().clip;
         let key = events_of(&clip)
             .iter()
             .find_map(|(_, e)| match message(e) {
@@ -135,9 +135,9 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
 fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     let notice = "(c) 2026 Someone Else"; // 21 bytes: 12 + 9
     let smf = format0_lead(
-        LeadTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright(notice),
+        FirstTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright(notice),
     );
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let got = flex_texts(&clip);
     let mut padded = b"Someone Else".to_vec();
     padded.truncate(12);
@@ -194,7 +194,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
         ),
         (480, note(0, 60)),
     ]);
-    let bytes = encoded_clip(&shared(&smf).to_clip().unwrap().clip);
+    let bytes = encoded_clip(&smf.to_clip().unwrap().clip);
     let words: Vec<u32> = bytes[8..]
         .as_chunks::<4>()
         .0
@@ -226,7 +226,7 @@ fn a_complete_sysex_is_sysex7_packets() {
         5,
         Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
     )]);
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
     let packets: Vec<_> = events_of(&converted.clip)
         .iter()
@@ -260,7 +260,7 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
         ]],
     ))
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let report: Vec<_> = converted
         .dropped
         .iter()
@@ -291,7 +291,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let notes: Vec<(u64, Ump)> = events_of(&clip)
         .iter()
         .filter(|(_, e)| matches!(message(e), Some(Message::Midi1ChannelVoice(..))))
@@ -341,7 +341,7 @@ fn the_first_tempo_and_signature_lead_the_clip() {
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(3, 2, 8, 24);
     let want = [
         flex(Data::Setup(Setup::SetTempo(SetTempo::new(100_000_000)))),
@@ -368,7 +368,7 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
             }),
         ),
     ]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(4, 2, 8, 24);
     let got: Vec<_> = events_of(&clip)
         .iter()
@@ -404,7 +404,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
             extra: Box::default(),
         }),
     )]);
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let tempos: Vec<_> = events_of(&clip)
         .iter()
         .filter_map(|(_, e)| match message(e) {
@@ -431,7 +431,7 @@ fn the_division_and_the_end_carry_over() {
         ],
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     assert_eq!(clip.ticks_per_quarter().get(), 96);
     assert_eq!(clip.end(), Tick::new(400));
     assert!(clip.header().messages().is_empty());

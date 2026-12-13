@@ -16,7 +16,7 @@ use super::{Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATU
 use crate::TooLargeError;
 use crate::smf::BuildError;
 use crate::smf::with_extra;
-use crate::smf::{Event, Format, Lead, Meta, SysEx, Tick, Track};
+use crate::smf::{Event, Kind, Lead, Meta, SysEx, Tick, Track};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are
@@ -292,13 +292,13 @@ const HEADER_CHUNK_LEN: usize = 6;
 /// Each track ends with an End of Track at its `end`. `measured` is what
 /// [`measure`] said of these same tracks and leads.
 pub(crate) fn write(
-    format: Format,
+    kind: Kind,
     division: Division,
     tracks: &[Track],
     leads: &[Vec<Lead>],
     measured: &Measured,
 ) -> Vec<u8> {
-    let header: Vec<u8> = [format.word(), measured.tracks, division.word()]
+    let header: Vec<u8> = [kind.word(), measured.tracks, division.word()]
         .into_iter()
         .flat_map(u16::to_be_bytes)
         .collect();

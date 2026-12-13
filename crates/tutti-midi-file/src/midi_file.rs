@@ -16,11 +16,11 @@ use crate::{MidiFileKind, ReadError};
 ///
 /// ```
 /// use tutti_midi_file::MidiFile;
-///use tutti_midi_file::smf::{Layout, LeadTrack, Division, Smf, Track};
+///use tutti_midi_file::smf::{Format, FirstTrack, Division, Smf, Track};
 ///
 /// let file = Smf::new(
 ///     Division::per_quarter(480),
-///     Layout::Format0(LeadTrack::new(Track::new())),
+///     Format::Format0(FirstTrack::new(Track::new())),
 /// )?;
 /// match MidiFile::from_bytes(&file.to_bytes())? {
 ///     MidiFile::Smf(read) => assert_eq!(read, file),

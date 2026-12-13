@@ -41,7 +41,7 @@ pub enum ReadError {
 /// [`SysExInterrupted`](Self::SysExInterrupted) are the rules of SMF 1.0 a
 /// writer keeps that no type makes unwritable:
 /// [`Smf::new`](crate::smf::Smf::new) refuses what breaks them. The rest
-/// of section 3.3's placement is a [`Layout`](crate::smf::Layout)'s: the Sequence
+/// of section 3.3's placement is a [`Format`](crate::smf::Format)'s: the Sequence
 /// Number, SMPTE Offset and copyright notice are fields of its lead track or
 /// patterns, written first at tick 0, and a read makes a file keep it
 /// ([`Smf::repairs`](crate::smf::Smf::repairs)). this crate's writer also

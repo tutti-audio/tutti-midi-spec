@@ -8,7 +8,7 @@
 //! tests in `clip_model.rs`, and here it checks that the Flex and SysEx7
 //! packets the conversion makes survive them.
 
-use crate::common::{self, note, shared, track};
+use crate::common::{self, note, track};
 use crate::common::{encoded_clip, read_bytes, read_clip};
 use crate::support::{Division, RawEvent, build_smf};
 use core::num::NonZeroU8;
@@ -16,8 +16,8 @@ use tutti_midi_file::Tick;
 use tutti_midi_file::clip::Clip;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::{
-    DropReason, Event, Layout, Lead, LeadTrack, LyricChange, Meta, MicrosPerQuarter, OtherMetaKind,
-    Smf, SmpteFractionalFrames, SmpteOffset, TextKind, Track,
+    DropReason, Event, FirstTrack, Format, Lead, LyricChange, Meta, MicrosPerQuarter,
+    OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset, TextKind, Track,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
@@ -63,8 +63,8 @@ fn format0_track(track: Track) -> Smf {
     crate::common::format0(SMF_DIVISION, track).unwrap()
 }
 
-fn format0_lead(lead: LeadTrack) -> Smf {
-    Smf::new(SMF_DIVISION, Layout::Format0(lead)).unwrap()
+fn format0_lead(first: FirstTrack) -> Smf {
+    Smf::new(SMF_DIVISION, Format::Format0(first)).unwrap()
 }
 
 /// The packet of an SMF event that is a message.

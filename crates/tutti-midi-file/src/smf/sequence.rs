@@ -5,10 +5,8 @@ use tutti_tempo::{TempoError, TempoMap};
 use tutti_units::{Beat, Seconds};
 
 #[cfg(doc)]
-use super::Timebase;
-use super::{
-    Event, RefusedTimeSignature, Smf, Tick, Timeline, Track, meter_of, stated_of, tempo_map,
-};
+use super::Smf;
+use super::{Event, RefusedTimeSignature, Tick, Timeline, Track, meter_of, stated_of, tempo_map};
 use crate::smf::{Division, FrameRate, TicksPerFrame, TicksPerQuarter};
 #[cfg(doc)]
 use tutti_music::TimeSignature;
@@ -25,18 +23,22 @@ fn merged(tracks: &[Track]) -> Vec<(Tick, &Event)> {
     all
 }
 
-/// A timeline's clock: what its ticks count, and what that gives. A tick is
-/// either a fraction of a quarter note or a fraction of a second, so what a
-/// timeline derives from its events differs by kind: a metrical one has a tempo
-/// map and a meter, an SMPTE one has neither.
+/// What a timeline's ticks count (SMF 1.0 section 2.1, the division) and what
+/// follows from it ([`Sequence::clock`]). A tick is either a fraction of a
+/// quarter note or a fraction of a second, so what a timeline derives from its
+/// events differs by kind: a metrical one has a tempo map and a meter, an SMPTE
+/// one has neither.
 #[derive(Clone, Debug)]
-pub(crate) enum Timing {
+pub enum Clock {
+    /// Ticks are fractions of a quarter note: a beat grid, a tempo map and a
+    /// meter.
     Metrical(Metrical),
+    /// Ticks are fractions of a second: no beat grid of its own.
     Smpte(Smpte),
 }
 
-impl Timing {
-    /// The timing of the timeline of `tracks` in `division`.
+impl Clock {
+    /// The clock of the timeline of `tracks` in `division`.
     pub(crate) fn of(division: Division, tracks: &[Track]) -> Result<Self, TempoError> {
         Ok(match division {
             Division::Metrical(ticks) => {
@@ -62,37 +64,9 @@ impl Timing {
         })
     }
 
-    pub(super) fn clock(&self) -> Clock<'_> {
-        match self {
-            Self::Metrical(metrical) => Clock::Metrical(metrical),
-            Self::Smpte(smpte) => Clock::Smpte(smpte),
-        }
-    }
-}
-
-/// A file's timing by timeline: one for the tracks of a format 0 or 1 file, which
-/// share one, and one per track otherwise.
-#[derive(Clone, Debug)]
-pub(crate) enum Timings {
-    Shared(Timing),
-    PerTrack(Vec<Timing>),
-}
-
-/// What a timeline's ticks count (SMF 1.0 section 2.1, the division) and what
-/// follows from it ([`Sequence::clock`]).
-#[derive(Clone, Copy, Debug)]
-pub enum Clock<'a> {
-    /// Ticks are fractions of a quarter note: a beat grid, a tempo map and a
-    /// meter.
-    Metrical(&'a Metrical),
-    /// Ticks are fractions of a second: no beat grid of its own.
-    Smpte(&'a Smpte),
-}
-
-impl Clock<'_> {
     /// The division word's content.
     #[must_use]
-    pub fn division(self) -> Division {
+    pub fn division(&self) -> Division {
         match self {
             Self::Metrical(metrical) => Division::Metrical(metrical.ticks),
             Self::Smpte(smpte) => Division::Smpte {
@@ -105,7 +79,7 @@ impl Clock<'_> {
     /// Seconds from the start to `tick`: [`Metrical::seconds_at`] or
     /// [`Smpte::seconds_at`].
     #[must_use]
-    pub fn seconds_at(self, tick: Tick) -> Seconds {
+    pub fn seconds_at(&self, tick: Tick) -> Seconds {
         match self {
             Self::Metrical(metrical) => metrical.seconds_at(tick),
             Self::Smpte(smpte) => smpte.seconds_at(tick),
@@ -218,11 +192,10 @@ impl Smpte {
 
 /// One timeline of a [`Smf`]: a [`Clock`] (what its ticks count)
 /// and the tracks that play on it. A format 0 or 1 file is one sequence over
-/// all its tracks ([`Timebase::Shared`]); a file of independent sequences has
-/// one per track ([`Timebase::Sequences`]).
+/// all its tracks; a format 2 file has one per track ([`Smf::sequences`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Sequence<'a> {
-    pub(super) clock: Clock<'a>,
+    pub(super) clock: &'a Clock,
     pub(super) tracks: &'a [Track],
     pub(super) number: u16,
 }
@@ -231,7 +204,7 @@ impl<'a> Sequence<'a> {
     /// What the sequence's ticks count. A metrical clock has the beat grid,
     /// the tempo map and the meter; an SMPTE clock has the rate.
     #[must_use]
-    pub fn clock(self) -> Clock<'a> {
+    pub fn clock(self) -> &'a Clock {
         self.clock
     }
 
@@ -268,18 +241,12 @@ impl<'a> Sequence<'a> {
         self.tracks.iter().map(Track::end).max().unwrap_or_default()
     }
 
-    /// Seconds from the start of the sequence to `tick` ([`Clock::seconds_at`]).
-    #[must_use]
-    pub fn seconds_at(self, tick: Tick) -> Seconds {
-        self.clock.seconds_at(tick)
-    }
-
     /// Every event of the sequence as `(seconds, event)`, in order: the tracks
     /// merged by tick, ties in track order and then in the track's own order.
     pub fn events_in_seconds(self) -> impl Iterator<Item = (Seconds, &'a Event)> {
         merged(self.tracks)
             .into_iter()
-            .map(move |(tick, event)| (self.seconds_at(tick), event))
+            .map(move |(tick, event)| (self.clock.seconds_at(tick), event))
     }
 
     /// Every event of the sequence as `(beat, event)`, in
@@ -333,15 +300,14 @@ impl<'a> Sequence<'a> {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Clock, LeadTrack, Layout, Division, Smf, Timebase, Track};
+    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
     /// use tutti_units::Beat;
     /// use tutti_midi1::{MidiChannel, U7};
     ///use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-    /// let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
-    /// let Timebase::Shared(shared) = file.timebase() else { panic!("one timeline") };
-    /// let sequence = shared.sequence();
+    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
     /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
     /// let clip = sequence.timeline(metrical.tempo_map());
     /// assert_eq!(clip.packets.len(), 2);
@@ -364,22 +330,5 @@ impl<'a> Sequence<'a> {
         self.tracks
             .iter()
             .map(move |track| track.timeline_by(|tick| self.beat_over(tick, tempo)))
-    }
-}
-
-/// The sequence of a [`Smf`] of format 0 or 1, whose tracks share
-/// one timeline ([`Timebase::Shared`]): the clip it converts to as well as
-/// what its [`Sequence`] reads.
-#[derive(Clone, Copy, Debug)]
-pub struct Shared<'a> {
-    pub(super) file: &'a Smf,
-    pub(super) sequence: Sequence<'a>,
-}
-
-impl<'a> Shared<'a> {
-    /// The timeline, over all the file's tracks.
-    #[must_use]
-    pub fn sequence(self) -> Sequence<'a> {
-        self.sequence
     }
 }

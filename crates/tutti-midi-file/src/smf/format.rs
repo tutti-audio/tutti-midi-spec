@@ -1,61 +1,245 @@
-use tutti_units::Unit;
+#[cfg(doc)]
+use super::Smf;
+use super::{Kind, Lead, Opening, SmpteOffset, Track, UndefinedFormat};
+#[cfg(doc)]
+use crate::smf::BuildError;
+use crate::smf::{Division, SmfParts, Source};
 
-/// The format word of an SMF header (SMF 1.0 section 2.1).
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Format {
-    /// Format 0: one track holding everything.
-    SingleTrack,
-    /// Format 1: simultaneous tracks of one timeline, the first usually
-    /// carrying the tempo map.
-    Parallel,
-    /// Format 2: independent sequences, each with its own timeline. Their
-    /// tracks are not merged and share no tempo map.
-    Sequential,
-    /// A format the specification does not define (3 and up): "A program
-    /// encountering an unknown format ID may still read other MTrk chunks it
-    /// finds from the file" (SMF 1.0 section 2.1). Its tracks are kept apart
-    /// as a format 2 file's are, since nothing says they share a timeline,
-    /// and the word is written back as it was read.
-    Other(OtherSmfFormat),
+/// The first track of a format 0 or 1 file: a [`Track`] and the three metas
+/// SMF 1.0 section 3.3 puts in the first track, the file's Sequence Number,
+/// SMPTE Offset and copyright notice. They belong to the lead and to no other
+/// type a file is built from, so a file cannot hold one anywhere else
+/// ([`Format::Format0`], [`Format::Format1`]). The writer puts them at tick 0
+/// before every event of the track, in this crate's order: copyright, Sequence
+/// Number, Track Name, SMPTE Offset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FirstTrack {
+    track: Track,
+    opening: Opening,
+    copyright: Option<Box<[u8]>>,
 }
 
-/// The format word of an SMF whose format the specification does not
-/// define: `3..=65535`. The words 0, 1 and 2 are [`Format`]'s named
-/// formats, so one format is never spelled two ways.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
-#[unit(range(what = "within 3..=65535", valid = |raw| raw >= 3))]
-pub struct OtherSmfFormat(u16);
-
-impl Format {
-    /// The format word of the header.
-    pub(crate) fn word(self) -> u16 {
-        match self {
-            Self::SingleTrack => 0,
-            Self::Parallel => 1,
-            Self::Sequential => 2,
-            Self::Other(other) => other.get(),
+impl FirstTrack {
+    /// The lead of a file: `track` with its events and name, and none of the
+    /// file's opening metas until [`numbered`](Self::numbered),
+    /// [`smpte_start`](Self::smpte_start) and [`copyright`](Self::copyright)
+    /// give them.
+    #[must_use]
+    pub fn new(track: Track) -> Self {
+        Self {
+            track,
+            opening: Opening::default(),
+            copyright: None,
         }
     }
 
-    /// The format a header's `word` names.
-    pub(crate) fn from_word(word: u16) -> Self {
-        OtherSmfFormat::new(word).map_or_else(
-            || match word {
-                0 => Self::SingleTrack,
-                1 => Self::Parallel,
-                _ => Self::Sequential,
-            },
-            Self::Other,
-        )
+    /// The file's Sequence Number is `number` (replacing the one it has),
+    /// written at tick 0 where SMF 1.0 section 3.3 puts it: a format 0 or 1
+    /// file holds one sequence, whose number is in its first track.
+    #[must_use]
+    pub fn numbered(mut self, number: u16) -> Self {
+        self.opening.number = Some(number);
+        self
     }
 
-    /// Whether the tracks are simultaneous parts of one timeline (formats 0
-    /// and 1) and not independent sequences.
-    pub(crate) fn shares_timeline(self) -> bool {
-        matches!(self, Self::SingleTrack | Self::Parallel)
+    /// The file starts at the SMPTE time `offset` (replacing the one it has):
+    /// its SMPTE Offset is written at tick 0, where SMF 1.0 section 3.3 says
+    /// it belongs, and in a format 1 file it is stored with the tempo map.
+    #[must_use]
+    pub fn smpte_start(mut self, offset: SmpteOffset) -> Self {
+        self.opening.smpte_start = Some(offset);
+        self
+    }
+
+    /// A copyright notice, written as the file's first event at tick 0 (SMF
+    /// 1.0 section 3.3: the first event of the first track chunk). A file
+    /// holds one notice: a second is appended to it on a new line.
+    #[must_use]
+    pub fn copyright(mut self, notice: &str) -> Self {
+        self.copyright = Some(append_notice(self.copyright.take(), notice));
+        self
     }
 }
 
-#[cfg(test)]
-mod tests;
+/// One sequence of a format 2 file: a [`Track`] with its own Sequence Number
+/// and SMPTE Offset (SMF 1.0 section 3.3: in a format 2 file the number
+/// identifies each pattern, and the offset says where its track chunk starts).
+/// The writer puts them at tick 0 before every event, in this crate's order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pattern {
+    track: Track,
+    opening: Opening,
+}
+
+impl Pattern {
+    /// The pattern `track`, numbered by its place in the file until
+    /// [`numbered`](Self::numbered).
+    #[must_use]
+    pub fn new(track: Track) -> Self {
+        Self {
+            track,
+            opening: Opening::default(),
+        }
+    }
+
+    /// The pattern's Sequence Number is `number` (replacing the one it has),
+    /// which a Cue message in a song refers to.
+    #[must_use]
+    pub fn numbered(mut self, number: u16) -> Self {
+        self.opening.number = Some(number);
+        self
+    }
+
+    /// The pattern starts at the SMPTE time `offset` (replacing the one it
+    /// has).
+    #[must_use]
+    pub fn smpte_start(mut self, offset: SmpteOffset) -> Self {
+        self.opening.smpte_start = Some(offset);
+        self
+    }
+}
+
+/// The format of an SMF (SMF 1.0 section 2.1, `<format>`: 0, 1 or 2) and the
+/// tracks it holds. Each format holds the opening metas of section 3.3 where
+/// the specification allows them, so none can be misplaced ([`Smf::new`]);
+/// [`Smf::format`] reads back the value a file was built with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Format {
+    /// Format 0: one track holding everything.
+    Format0(FirstTrack),
+    /// Format 1: simultaneous tracks of one timeline. `first` is the first
+    /// track, which carries the file's opening metas and, by this crate's rule
+    /// ([`BuildError::TempoMapNotInFirstTrack`]), the tempo map.
+    Format1 {
+        /// The first track.
+        first: FirstTrack,
+        /// The tracks after it.
+        tracks: Vec<Track>,
+    },
+    /// Format 2: independent sequences, each with its own timeline. A format
+    /// word above 2 is read as format 2 (SMF 1.0 section 2.1 lets a reader
+    /// take an unknown format as 1 or 2), each track its own pattern.
+    Format2 {
+        /// The copyright notice of the file as it is stored, written as the
+        /// first event of the first pattern (SMF 1.0 section 3.3). Notices of
+        /// several pieces go together in this one.
+        copyright: Option<Box<[u8]>>,
+        /// The patterns, in file order.
+        patterns: Vec<Pattern>,
+        /// The format word when it is above 2, which the file is written back
+        /// with; `None` for the defined format 2.
+        undefined: Option<UndefinedFormat>,
+    },
+}
+
+impl Format {
+    /// The parts of a file of `division` holding these tracks: the format, the
+    /// tracks in file order, each one's opening metas, and the notice written
+    /// in the first.
+    pub(super) fn into_parts(self, division: Division) -> SmfParts {
+        let (kind, tracks, openings, copyright) = match self {
+            Self::Format0(first) => (
+                Kind::Format0,
+                vec![first.track],
+                vec![first.opening],
+                first.copyright,
+            ),
+            Self::Format1 { first, tracks } => {
+                let openings = vec![Opening::default(); tracks.len()];
+                (
+                    Kind::Format1,
+                    std::iter::once(first.track).chain(tracks).collect(),
+                    std::iter::once(first.opening).chain(openings).collect(),
+                    first.copyright,
+                )
+            }
+            Self::Format2 {
+                copyright,
+                patterns,
+                undefined,
+            } => {
+                let (tracks, openings) = patterns.into_iter().map(|p| (p.track, p.opening)).unzip();
+                (Kind::Format2(undefined), tracks, openings, copyright)
+            }
+        };
+        SmfParts {
+            kind,
+            division,
+            tracks,
+            openings,
+            copyright,
+            source: Source::Authored,
+        }
+    }
+
+    /// The format of a file holding `tracks` with these `openings` and
+    /// `copyright`: the inverse of [`into_parts`](Self::into_parts).
+    pub(super) fn of_parts(
+        kind: Kind,
+        tracks: &[Track],
+        openings: &[Opening],
+        copyright: Option<&[u8]>,
+    ) -> Self {
+        let first = || FirstTrack {
+            track: tracks[0].clone(),
+            opening: openings[0],
+            copyright: copyright.map(Into::into),
+        };
+        match kind {
+            Kind::Format0 => Self::Format0(first()),
+            Kind::Format1 => Self::Format1 {
+                first: first(),
+                tracks: tracks[1..].to_vec(),
+            },
+            Kind::Format2(undefined) => Self::Format2 {
+                copyright: copyright.map(Into::into),
+                patterns: tracks
+                    .iter()
+                    .zip(openings)
+                    .map(|(track, &opening)| Pattern {
+                        track: track.clone(),
+                        opening,
+                    })
+                    .collect(),
+                undefined,
+            },
+        }
+    }
+}
+
+/// `held` with `notice` on a new line after it.
+pub(crate) fn append_notice(held: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> {
+    match held {
+        Some(held) => [&*held, b"\n", notice.as_bytes()].concat().into(),
+        None => notice.as_bytes().into(),
+    }
+}
+
+/// The [`Lead`]s of each track in the order the writer puts them first at tick
+/// 0: the copyright notice (the first track's), the Sequence Number, the Track
+/// Name, the SMPTE Offset (this crate's order, see [`Track`]).
+pub(crate) fn leads(
+    tracks: &[Track],
+    openings: &[Opening],
+    copyright: Option<&[u8]>,
+) -> Vec<Vec<Lead>> {
+    tracks
+        .iter()
+        .zip(openings)
+        .enumerate()
+        .map(|(index, (track, opening))| {
+            [
+                copyright
+                    .filter(|_| index == 0)
+                    .map(|notice| Lead::Copyright(notice.into())),
+                opening.number.map(Lead::SequenceNumber),
+                track.name.clone().map(Lead::TrackName),
+                opening.smpte_start.map(Lead::SmpteOffset),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        })
+        .collect()
+}

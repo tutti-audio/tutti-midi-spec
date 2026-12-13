@@ -2,7 +2,7 @@
 //! and the writer's byte output, against bytes built from the SMF 1.0 spec
 //! (`support`, which shares no code with the crate).
 
-use crate::common::{self, metrical, note, sequence, shared, track, unspecified, without_defaults};
+use crate::common::{self, metrical, note, sequence, track, unspecified, without_defaults};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
 use tutti_midi_file::Tick;
@@ -528,7 +528,7 @@ fn a_typed_meta_event_with_data_its_type_does_not_define_is_kept_malformed() {
             "{kind:#04x} {data:?}"
         );
         assert_eq!(read_bytes(&written).unwrap(), read);
-        let converted = shared(&read).to_clip().unwrap();
+        let converted = read.to_clip().unwrap();
         let reasons: Vec<DropReason> = converted.dropped.iter().map(|d| d.reason).collect();
         assert_eq!(reasons, [DropReason::MalformedMeta], "{kind:#04x} {data:?}");
     }
@@ -742,7 +742,7 @@ fn four_four() -> Event {
 #[test]
 fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_0).unwrap();
-    assert_eq!(file.format(), Format::SingleTrack);
+    assert!(matches!(file.format(), Format::Format0(_)));
     assert_eq!(file.division(), SMF_DIVISION);
     assert_eq!(file.tracks().len(), 1);
     let events = file.tracks()[0].events();
@@ -760,7 +760,7 @@ fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte(
 #[test]
 fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_1).unwrap();
-    assert_eq!(file.format(), Format::Parallel);
+    assert!(matches!(file.format(), Format::Format1 { .. }));
     assert_eq!(file.tracks().len(), 4);
     let tempo_track = &file.tracks()[0];
     assert_eq!(tempo_track.events()[0], (Tick::new(0), four_four()));

@@ -5,7 +5,7 @@ use tutti_midi1::{MidiChannel, U7};
 
 use super::{measure, write};
 use crate::smf::Division;
-use crate::smf::{Event, Format, Lead, Meta, SysEx, TextKind, Tick, Track};
+use crate::smf::{Event, Kind, Lead, Meta, SysEx, TextKind, Tick, Track};
 
 fn note_on(key: u8) -> Event {
     Event::Channel {
@@ -23,7 +23,7 @@ fn lengths(track: Track, leads: Vec<Lead>) -> (u64, usize) {
     let leads = [leads];
     let division = Division::per_quarter(480);
     let measured = measure(&tracks, &leads).unwrap();
-    let written = write(Format::SingleTrack, division, &tracks, &leads, &measured).len();
+    let written = write(Kind::Format0, division, &tracks, &leads, &measured).len();
     (measured.len, written)
 }
 

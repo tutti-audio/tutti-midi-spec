@@ -1,5 +1,5 @@
 #[cfg(doc)]
-use super::{Event, LeadTrack, Pattern, Smf, SysEx, Track};
+use super::{Event, FirstTrack, Pattern, Smf, SysEx, Track};
 use super::{SmpteOffset, Tick};
 use crate::smf::MetaType;
 
@@ -11,15 +11,15 @@ use crate::smf::MetaType;
 #[non_exhaustive]
 pub enum Lead {
     /// `FF 00 02 ssss`: the number of the track's sequence
-    /// ([`LeadTrack::numbered`], [`Pattern::numbered`]).
+    /// ([`FirstTrack::numbered`], [`Pattern::numbered`]).
     SequenceNumber(u16),
     /// `FF 03`: the track's name, as the file stores it ([`Track::named`]).
     TrackName(Box<[u8]>),
     /// `FF 54 05 hr mn se fr ff`: the SMPTE time the track starts at
-    /// ([`LeadTrack::smpte_start`], [`Pattern::smpte_start`]).
+    /// ([`FirstTrack::smpte_start`], [`Pattern::smpte_start`]).
     SmpteOffset(SmpteOffset),
     /// `FF 02`: the copyright notice, as the file stores it
-    /// ([`LeadTrack::copyright`]).
+    /// ([`FirstTrack::copyright`]).
     Copyright(Box<[u8]>),
 }
 
@@ -130,7 +130,7 @@ impl ReadRepair {
 }
 
 /// The opening metas of a track other than its name: what a [`Pattern`] or the
-/// [`LeadTrack`] holds beside its [`Track`].
+/// [`FirstTrack`] holds beside its [`Track`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) struct Opening {
     /// The Sequence Number.

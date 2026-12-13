@@ -41,7 +41,7 @@ mod error;
 mod event;
 mod fault;
 mod format;
-mod layout;
+mod kind;
 mod lead;
 mod meta;
 mod meta_kind;
@@ -51,7 +51,6 @@ mod sequence;
 mod standard;
 mod sysex_run;
 pub(crate) mod tick;
-mod timebase;
 mod timeline;
 mod to_clip;
 mod track;
@@ -59,16 +58,15 @@ mod track;
 pub use error::{BuildError, ReadError};
 pub use event::{Event, SysEx};
 pub use fault::ParseError;
-pub use format::{Format, OtherSmfFormat};
-pub use layout::{Layout, LeadTrack, Pattern};
+pub use format::{FirstTrack, Format, Pattern};
+pub use kind::UndefinedFormat;
 pub use lead::{Lead, LeadRepair, ReadRepair};
 pub use meta::{Meta, TextKind};
 pub use meta_kind::{
     MalformedMeta, MicrosPerQuarter, OtherMetaKind, SmpteFractionalFrames, SmpteOffset,
 };
-pub use sequence::{Clock, Metrical, Sequence, Shared, Smpte};
+pub use sequence::{Clock, Metrical, Sequence, Smpte};
 pub use standard::Smf;
-pub use timebase::Timebase;
 pub use timeline::{Timeline, TimelineDrop};
 pub use to_clip::{Altered, Converted, DropReason, Dropped, LyricChange, Moved, Part, ToClipError};
 pub use track::Track;
@@ -76,14 +74,14 @@ pub use track::Track;
 pub(crate) use check::{check_run, check_smf};
 pub(crate) use defaults::{specify_tempo_and_meter, tempo_map, tempo_map_of};
 pub(crate) use event::channel_packet;
-pub(crate) use layout::leads;
+pub(crate) use format::leads;
+pub(crate) use kind::Kind;
 pub(crate) use lead::Opening;
 pub(crate) use meta_kind::{split_extra, with_extra};
 pub(crate) use meter::RefusedTimeSignature;
 pub(crate) use meter::{Stated, meter_of, stated_of};
 pub(crate) use notes::PairedNote;
 pub(crate) use notes::pair_notes;
-pub(crate) use sequence::{Timing, Timings};
 pub(crate) use sysex_run::{RunPart, SysexRun, Then};
 pub(crate) use tick::Tick;
 
@@ -255,7 +253,7 @@ impl Division {
 
 /// What an SMF holds, read or authored: the header's format and division and the tracks.
 pub(crate) struct SmfParts {
-    pub(crate) format: Format,
+    pub(crate) kind: Kind,
     pub(crate) division: Division,
     pub(crate) tracks: Vec<Track>,
     /// Each track's Sequence Number and SMPTE Offset.
@@ -268,7 +266,7 @@ pub(crate) struct SmfParts {
 
 /// Where the parts of a file being built came from.
 pub(crate) enum Source {
-    /// A caller's [`Layout`]: held to the rules a writer keeps.
+    /// A caller's [`Format`]: held to the rules a writer keeps.
     Authored,
     /// A read, with what it changed to make the tracks writable: a read keeps a
     /// file that breaks those rules.

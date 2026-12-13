@@ -13,7 +13,7 @@ use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::{
-    Event, Layout, Lead, LeadRepair, LeadTrack, Meta, Pattern, ReadRepair, Smf,
+    Event, FirstTrack, Format, Lead, LeadRepair, Meta, Pattern, ReadRepair, Smf,
     SmpteFractionalFrames, SmpteOffset, SysEx, TextKind, Track,
 };
 use tutti_midi1::channel_voice::NoteNumber;
@@ -43,27 +43,27 @@ fn read(format: u16, tracks: &[Vec<RawEvent>]) -> Smf {
 
 /// The three formats a file can be authored in.
 #[derive(Clone, Copy)]
-enum Format {
+enum Which {
     Zero,
     One,
     Two,
 }
 
-fn smf(format: Format, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
+fn smf(format: Which, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
     match format {
-        Format::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
-        Format::One => crate::common::format1(DIVISION, tracks),
-        Format::Two => crate::common::format2(DIVISION, tracks),
+        Which::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
+        Which::One => crate::common::format1(DIVISION, tracks),
+        Which::Two => crate::common::format2(DIVISION, tracks),
     }
 }
 
 /// A format 0 file whose only track is `lead`.
-fn lead(lead: LeadTrack) -> Smf {
-    Smf::new(DIVISION, Layout::Format0(lead)).unwrap()
+fn lead(lead: FirstTrack) -> Smf {
+    Smf::new(DIVISION, Format::Format0(lead)).unwrap()
 }
 
 fn one(events: Vec<(u64, Event)>) -> Result<Smf, smf::BuildError> {
-    smf(Format::Zero, vec![track(events)])
+    smf(Which::Zero, vec![track(events)])
 }
 
 fn ev(meta: Meta) -> Event {

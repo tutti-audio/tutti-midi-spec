@@ -16,8 +16,8 @@ use tutti_midi_file::smf;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
 use tutti_midi_file::smf::{
-    Event, Meta, MicrosPerQuarter, OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset, SysEx,
-    TextKind, Timebase,
+    Event, Format, Meta, MicrosPerQuarter, OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset,
+    SysEx, TextKind,
 };
 use tutti_midi_file::{MidiFile, MidiFileKind, PairedNote, ReadError, Tick, TooLargeError};
 use tutti_midi1::channel_voice::NoteNumber;
@@ -135,10 +135,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         let bytes = smf(format, &tracks);
         let file = read(&bytes);
         assert_eq!(MidiFileKind::from_bytes(&bytes), Some(MidiFileKind::Smf));
-        let division = match file.timebase() {
-            Timebase::Shared(shared) => shared.sequence().division(),
-            Timebase::Sequences(sequences) => sequences[0].division(),
-        };
+        let division = file.sequences().next().unwrap().division();
         assert_eq!(division, SMF_DIVISION);
 
         let events = &file.tracks()[0].events();
@@ -299,8 +296,8 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     assert_eq!(&encoded(&file)[8..10], &[0, 2]);
     assert!(
-        matches!(file.timebase(), Timebase::Sequences(_)),
-        "no one timeline to ask"
+        matches!(file.format(), Format::Format2 { .. }) && file.sequences().len() == 2,
+        "one timeline a track"
     );
     assert_eq!(file.tracks().len(), 2);
     let sequences = sequences(&file);
@@ -312,7 +309,7 @@ fn format_2_keeps_its_sequences_apart() {
     let seconds = |tick: u64| -> Vec<Seconds> {
         sequences
             .iter()
-            .map(|s| s.seconds_at(Tick::new(tick * u64::from(BEAT))))
+            .map(|s| s.clock().seconds_at(Tick::new(tick * u64::from(BEAT))))
             .collect()
     };
     assert_eq!(seconds(1), [Seconds::new(0.5), Seconds::new(1.0)]);
@@ -343,7 +340,7 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     // The three events and the Time Signature the file is given.
     assert_eq!(beat_events(&parallel).len(), 4);
-    assert!(matches!(parallel.timebase(), Timebase::Shared(_)));
+    assert_eq!(parallel.sequences().len(), 1, "one timeline");
     assert_eq!(
         metrical(&parallel).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(120.0).unwrap()
@@ -390,10 +387,10 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
             .tempo_at(Beat::new(1.0)),
         Bpm::new(60.0).unwrap()
     );
-    assert_eq!(sequences[0].seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[0].seconds_at(at(3)), Seconds::new(1.5));
-    assert_eq!(sequences[1].seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[1].seconds_at(at(3)), Seconds::new(2.5));
+    assert_eq!(sequences[0].clock().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[0].clock().seconds_at(at(3)), Seconds::new(1.5));
+    assert_eq!(sequences[1].clock().seconds_at(at(1)), Seconds::new(0.5));
+    assert_eq!(sequences[1].clock().seconds_at(at(3)), Seconds::new(2.5));
 }
 
 /// Format 1: the tracks stay apart and named, and the merged view is sorted by

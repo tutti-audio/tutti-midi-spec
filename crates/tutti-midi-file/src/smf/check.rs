@@ -1,4 +1,4 @@
-use super::{Event, Format, Meta, Tick, Track};
+use super::{Event, Kind, Meta, Tick, Track};
 use super::{RunPart, SysexRun};
 use crate::smf;
 use crate::smf::BuildError;
@@ -34,7 +34,7 @@ pub(crate) fn check_run(
 /// System Exclusive message ends in an `F7` packet with no channel message or
 /// other `F0` event between its packets; the Set Tempo and Time Signature of a
 /// format 1 file are in its first track.
-pub(crate) fn check_smf(format: Format, tracks: &[Track]) -> Result<(), BuildError> {
+pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> {
     for (track, body) in tracks.iter().enumerate() {
         let mut run = SysexRun::new();
         for &(at, ref event) in body.events() {
@@ -42,7 +42,7 @@ pub(crate) fn check_smf(format: Format, tracks: &[Track]) -> Result<(), BuildErr
             if !fed.interrupted.is_empty() {
                 return Err(BuildError::SysExInterrupted { track, at });
             }
-            if format == Format::Parallel
+            if kind == Kind::Format1
                 && track > 0
                 && matches!(
                     event,

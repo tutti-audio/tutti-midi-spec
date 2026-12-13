@@ -4,8 +4,8 @@ use crate::support::event_spans;
 use tutti_midi_file::Tick;
 use tutti_midi_file::clip::Clip;
 use tutti_midi_file::smf::{
-    Clock, Division, Event, Layout, LeadTrack, Meta, Metrical, Pattern, ReadRepair, Shared, Smf,
-    SysEx, Timebase, Track,
+    Clock, Division, Event, FirstTrack, Format, Meta, Metrical, Pattern, ReadRepair, Smf, SysEx,
+    Track,
 };
 use tutti_midi_file::{clip, smf};
 use tutti_midi1::channel_voice::NoteNumber;
@@ -28,17 +28,13 @@ pub(crate) fn note(channel: u8, key: u8) -> Event {
     }
 }
 
-/// The one timeline of `file`, a file of format 0 or 1.
-pub(crate) fn shared(file: &Smf) -> Shared<'_> {
-    let Timebase::Shared(shared) = file.timebase() else {
-        panic!("a file of one timeline");
-    };
-    shared
-}
-
 /// The sequence of `file`'s one timeline, a file of format 0 or 1.
 pub(crate) fn sequence(file: &Smf) -> smf::Sequence<'_> {
-    shared(file).sequence()
+    assert!(
+        matches!(file.format(), Format::Format0(_) | Format::Format1 { .. }),
+        "a file of one timeline"
+    );
+    file.sequences().next().expect("a file has a sequence")
 }
 
 /// The metrical clock of `file`'s one timeline: a test of a metrical file of
@@ -67,10 +63,11 @@ pub(crate) fn timeline(file: &Smf) -> smf::Timeline {
 
 /// The independent sequences of `file`, a file of format 2 or above.
 pub(crate) fn sequences(file: &Smf) -> Vec<smf::Sequence<'_>> {
-    let Timebase::Sequences(sequences) = file.timebase() else {
-        panic!("a file of independent sequences");
-    };
-    sequences
+    assert!(
+        matches!(file.format(), Format::Format2 { .. }),
+        "a file of independent sequences"
+    );
+    file.sequences().collect()
 }
 
 /// A whole SysEx message of the 7-bit `bytes`.
@@ -85,7 +82,7 @@ pub(crate) fn start(bytes: &[u8]) -> SysEx {
 
 /// A format 0 file of `track`.
 pub(crate) fn format0(division: Division, track: Track) -> Result<Smf, smf::BuildError> {
-    Smf::new(division, Layout::Format0(LeadTrack::new(track)))
+    Smf::new(division, Format::Format0(FirstTrack::new(track)))
 }
 
 /// A format 1 file of `tracks`, the first of which is its lead.
@@ -94,17 +91,18 @@ pub(crate) fn format0(division: Division, track: Track) -> Result<Smf, smf::Buil
 ///
 /// If `tracks` is empty.
 pub(crate) fn format1(division: Division, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
-    let lead = LeadTrack::new(tracks.remove(0));
-    Smf::new(division, Layout::Format1 { lead, tracks })
+    let first = FirstTrack::new(tracks.remove(0));
+    Smf::new(division, Format::Format1 { first, tracks })
 }
 
 /// A format 2 file of `tracks`, each a pattern numbered by its place.
 pub(crate) fn format2(division: Division, tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
     Smf::new(
         division,
-        Layout::Format2 {
+        Format::Format2 {
             copyright: None,
             patterns: tracks.into_iter().map(Pattern::new).collect(),
+            undefined: None,
         },
     )
 }

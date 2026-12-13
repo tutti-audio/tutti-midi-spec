@@ -1,8 +1,8 @@
 #[cfg(doc)]
 use super::Event;
 use super::{
-    Format, Layout, Lead, Opening, ReadRepair, Sequence, Shared, SmpteOffset, Timebase, Timing,
-    Timings, Track, check_run, check_smf, leads, specify_tempo_and_meter,
+    Clock, Format, Kind, Lead, Opening, ReadRepair, Sequence, SmpteOffset, Track, check_run,
+    check_smf, leads, specify_tempo_and_meter,
 };
 use crate::smf;
 use crate::smf::{BuildError, ReadError};
@@ -19,10 +19,9 @@ use tutti_tempo::TempoMap;
 ///
 /// Format 2 files keep their sequences apart, and so do those of a format above
 /// 2: a format 0 or 1 file shares one timeline and a format 2 file has one per
-/// track, so [`timebase`](Self::timebase) hands out the one [`Shared`] timeline
-/// that merges the tracks for the first and the independent [`Sequence`]s for
-/// the second, and a question about one timeline is asked only of a file that
-/// has one.
+/// track, so [`sequences`](Self::sequences) gives one [`Sequence`] over all the
+/// tracks for the first and one a track for the second; only a file of one
+/// timeline converts to a clip ([`to_clip`](Self::to_clip)).
 ///
 /// A file in SMPTE time ([`Division::Smpte`]) counts its ticks in fractions
 /// of a second and has no beat grid: a [`Sequence`]'s division says which a
@@ -32,7 +31,7 @@ use tutti_tempo::TempoMap;
 ///
 /// ```
 /// use tutti_midi_file::Tick;
-/// use tutti_midi_file::smf::{LeadTrack, Layout, Meta, Division, Smf, Timebase, Track};
+/// use tutti_midi_file::smf::{FirstTrack, Format, Meta, Division, Smf, Track};
 /// use tutti_units::{Bpm, Seconds};
 /// use tutti_midi1::{MidiChannel, U7};
 ///use tutti_midi1::channel_voice::NoteNumber;
@@ -40,17 +39,17 @@ use tutti_tempo::TempoMap;
 /// let track = Track::new()
 ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
 ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-///let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
+///let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
 ///
 /// let again = Smf::from_bytes(&file.to_bytes())?;
 /// assert_eq!(again, file);
-/// let Timebase::Shared(shared) = again.timebase() else { panic!("one timeline") };
-/// assert_eq!(shared.sequence().seconds_at(Tick::new(480)), Seconds::new(0.5));
+/// let sequence = again.sequences().next().expect("a file has a sequence");
+/// assert_eq!(sequence.clock().seconds_at(Tick::new(480)), Seconds::new(0.5));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
 pub struct Smf {
-    pub(super) format: Format,
+    pub(super) kind: Kind,
     pub(super) division: Division,
     pub(super) tracks: Vec<Track>,
     /// The Sequence Number and SMPTE Offset of each track, in track order.
@@ -59,8 +58,9 @@ pub struct Smf {
     pub(super) copyright: Option<Box<[u8]>>,
     /// What the writer holds of the tracks: the lengths of its fields.
     measured: Measured,
-    /// The tempo map and meter of each timeline.
-    timings: Timings,
+    /// The clock of each timeline: one for the tracks of a format 0 or 1 file,
+    /// which share one, and one per track otherwise.
+    clocks: Vec<Clock>,
     /// What a read changed to make the tracks writable.
     pub(super) repairs: Vec<ReadRepair>,
 }
@@ -70,7 +70,7 @@ pub struct Smf {
 /// the file.
 impl PartialEq for Smf {
     fn eq(&self, other: &Self) -> bool {
-        self.format == other.format
+        self.kind == other.kind
             && self.division == other.division
             && self.tracks == other.tracks
             && self.openings == other.openings
@@ -94,8 +94,8 @@ impl Smf {
     /// or has a channel message between its packets. this crate's writer also
     /// refuses what the specification only recommends: the format 1 tempo map
     /// outside the first track. The placement of the Sequence Number, SMPTE
-    /// Offset and copyright notice is the [`Layout`]'s. A file of format 3 or
-    /// above cannot be authored, only written back as it was read.
+    /// Offset and copyright notice is the [`Format`]'s. A format word
+    /// above 2 is [`Format::Format2`]'s `undefined`, which a read fills.
     ///
     /// The file specifies its tempo and time signature (SMF 1.0 section 2.2:
     /// without them a reader assumes 120 beats a minute in 4/4): a Set Tempo
@@ -105,11 +105,11 @@ impl Smf {
     /// events that open it, as 120 BPM and 4/4 with 24 clocks a click and 8
     /// 32nd notes to the quarter. [`tracks`](Self::tracks) holds them. A file
     /// in SMPTE time gets them too, where they are inert. A format above 2
-    /// cannot be authored; a read treats it as format 2, each track its own
-    /// pattern, as SMF 1.0 section 2.1 lets a reader.
+    /// is read as format 2, each track its own pattern, as SMF 1.0 section 2.1
+    /// lets a reader.
     #[must_use = "an Err means no file was built"]
-    pub fn new(division: Division, layout: Layout) -> Result<Self, BuildError> {
-        Self::build(layout.into_parts(division))
+    pub fn new(division: Division, format: Format) -> Result<Self, BuildError> {
+        Self::build(format.into_parts(division))
     }
 
     /// The file of `tracks`, held to the format's rules. A file `source`d from
@@ -117,7 +117,7 @@ impl Smf {
     /// keeps a file that breaks them, and lists what it repaired.
     fn build(parts: SmfParts) -> Result<Self, BuildError> {
         let SmfParts {
-            format,
+            kind,
             division,
             mut tracks,
             openings,
@@ -136,28 +136,26 @@ impl Smf {
             check_run(i, track.events(), track.end())?;
         }
         if matches!(source, Source::Authored) {
-            check_smf(format, &tracks)?;
+            check_smf(kind, &tracks)?;
         }
-        let defaulted = specify_tempo_and_meter(format, &mut tracks);
+        let defaulted = specify_tempo_and_meter(kind, &mut tracks);
         let measured = smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
-        let timings = if format.shares_timeline() {
-            Timings::Shared(Timing::of(division, &tracks)?)
+        let clocks = if kind.shares_timeline() {
+            vec![Clock::of(division, &tracks)?]
         } else {
-            Timings::PerTrack(
-                tracks
-                    .iter()
-                    .map(|t| Timing::of(division, std::slice::from_ref(t)))
-                    .collect::<Result<_, _>>()?,
-            )
+            tracks
+                .iter()
+                .map(|t| Clock::of(division, std::slice::from_ref(t)))
+                .collect::<Result<_, _>>()?
         };
         Ok(Self {
-            format,
+            kind,
             division,
             tracks,
             openings,
             copyright,
             measured,
-            timings,
+            clocks,
             repairs: match source {
                 Source::Authored => Vec::new(),
                 Source::Read(mut repairs) => {
@@ -191,15 +189,15 @@ impl Smf {
     /// replaces one.
     ///
     /// ```
-    /// # use tutti_midi_file::smf::{LeadTrack, Layout, Division, Smf, Track};
-    /// let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(Track::new())))?;
+    /// # use tutti_midi_file::smf::{FirstTrack, Format, Division, Smf, Track};
+    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// assert_eq!(Smf::from_bytes(&file.to_bytes())?, file);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         smf::write(
-            self.format,
+            self.kind,
             self.division,
             &self.tracks,
             &leads(&self.tracks, &self.openings, self.copyright.as_deref()),
@@ -207,10 +205,17 @@ impl Smf {
         )
     }
 
-    /// The SMF format word.
+    /// The format and the tracks the file holds, as [`new`](Self::new) takes
+    /// them: `Smf::new(file.division(), file.format())` is equal to `file`.
+    /// It copies the tracks.
     #[must_use]
     pub fn format(&self) -> Format {
-        self.format
+        Format::of_parts(
+            self.kind,
+            &self.tracks,
+            &self.openings,
+            self.copyright.as_deref(),
+        )
     }
 
     /// The division word.
@@ -219,36 +224,23 @@ impl Smf {
         self.division
     }
 
-    /// The file's time: one [`Shared`] timeline over all its tracks, or each
-    /// track as a [`Sequence`] of its own.
-    #[must_use]
-    pub fn timebase(&self) -> Timebase<'_> {
-        fn sequence<'a>(
-            file: &'a Smf,
-            tracks: &'a [Track],
-            timing: &'a Timing,
-            index: usize,
-        ) -> Sequence<'a> {
-            Sequence {
-                clock: timing.clock(),
-                tracks,
-                number: file.openings[index].number_at(index),
-            }
-        }
-        match &self.timings {
-            Timings::Shared(timing) => Timebase::Shared(Shared {
-                file: self,
-                sequence: sequence(self, &self.tracks, timing, 0),
-            }),
-            Timings::PerTrack(timings) => Timebase::Sequences(
-                self.tracks
-                    .chunks(1)
-                    .zip(timings)
-                    .enumerate()
-                    .map(|(index, (track, timing))| sequence(self, track, timing, index))
-                    .collect(),
-            ),
-        }
+    /// The file's timelines: one [`Sequence`] over all the tracks of a format
+    /// 0 or 1 file, which share one, and one per track of a format 2 file (or
+    /// of a format above 2), each with a tempo map of its own.
+    pub fn sequences(&self) -> impl ExactSizeIterator<Item = Sequence<'_>> {
+        let shared = self.kind.shares_timeline();
+        self.clocks
+            .iter()
+            .enumerate()
+            .map(move |(index, clock)| Sequence {
+                clock,
+                tracks: if shared {
+                    &self.tracks
+                } else {
+                    &self.tracks[index..=index]
+                },
+                number: self.openings[index].number_at(index),
+            })
     }
 
     /// The tracks, as the file has them.

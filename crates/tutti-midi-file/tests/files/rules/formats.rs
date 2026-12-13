@@ -19,16 +19,16 @@ fn a_format_1_tempo_map_is_the_first_track() {
     let tracks = |event: Event| vec![played(), track(vec![(480, event)])];
     for event in [tempo(90.0), time] {
         assert_eq!(
-            smf(Format::One, tracks(event.clone())).map(drop),
+            smf(Which::One, tracks(event.clone())).map(drop),
             Err(smf::BuildError::TempoMapNotInFirstTrack {
                 track: 1,
                 at: Tick::new(480)
             })
         );
-        assert!(smf(Format::Two, tracks(event)).is_ok());
+        assert!(smf(Which::Two, tracks(event)).is_ok());
     }
     let first = vec![track(vec![(0, tempo(90.0))]), played()];
-    assert!(smf(Format::One, first).is_ok());
+    assert!(smf(Which::One, first).is_ok());
     let kept = read(
         1,
         &[
@@ -76,7 +76,7 @@ fn a_format_0_tempo_map_is_the_scattered_tempos() {
 /// Spec: smf/formats#11, smf/formats#13
 #[test]
 fn a_format_0_file_is_written_with_tempo_and_time_signature_first() {
-    let bodies = chunk_bodies(&encoded(&smf(Format::Zero, vec![played()]).unwrap()));
+    let bodies = chunk_bodies(&encoded(&smf(Which::Zero, vec![played()]).unwrap()));
     assert_eq!(bodies.len(), 1);
     assert_eq!(bodies[0][..15], DEFAULTS);
     assert_eq!(bodies[0][15..19], [0x00, 0x90, 60, 100]);
@@ -88,7 +88,7 @@ fn a_format_0_file_is_written_with_tempo_and_time_signature_first() {
 #[test]
 fn a_format_1_file_is_written_with_tempo_and_time_signature_in_the_first_track() {
     let bodies = chunk_bodies(&encoded(
-        &smf(Format::One, vec![played(), played()]).unwrap(),
+        &smf(Which::One, vec![played(), played()]).unwrap(),
     ));
     assert_eq!(bodies.len(), 2);
     assert_eq!(bodies[0][..15], DEFAULTS);
@@ -101,7 +101,7 @@ fn a_format_1_file_is_written_with_tempo_and_time_signature_in_the_first_track()
 #[test]
 fn a_format_2_file_is_written_with_tempo_and_time_signature_in_each_pattern() {
     let bodies = chunk_bodies(&encoded(
-        &smf(Format::Two, vec![played(), played()]).unwrap(),
+        &smf(Which::Two, vec![played(), played()]).unwrap(),
     ));
     assert_eq!(bodies.len(), 2);
     for body in &bodies {
@@ -116,7 +116,7 @@ fn a_format_2_file_is_written_with_tempo_and_time_signature_in_each_pattern() {
 #[test]
 fn a_given_tempo_stays_and_the_missing_time_signature_joins_it() {
     let given = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
-    let bodies = chunk_bodies(&encoded(&lead(LeadTrack::new(given).copyright("c"))));
+    let bodies = chunk_bodies(&encoded(&lead(FirstTrack::new(given).copyright("c"))));
     // The copyright first, then the 90 BPM (666 667 us), then the signature.
     let mut expected = vec![
         0x00, 0xFF, 0x02, 0x01, b'c', 0x00, 0xFF, 0x51, 0x03, 0x0A, 0x2C, 0x2B,

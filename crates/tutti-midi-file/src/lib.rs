@@ -15,12 +15,12 @@
 //! | holds | a format, a division, [`Track`]s, a copyright notice, the repairs a read made | the division (DCTPQ), a [`crate::clip::ConfigurationHeader`], a [`crate::clip::Sequence`] |
 //! | an event is | a [`crate::smf::Event`]: a channel message, a `SysEx` or `Escape` of any length, a [`Meta`] | a packet, as stored |
 //! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
-//! | built with | [`crate::smf::Smf::new`] over a [`Layout`] | [`crate::clip::Clip::new`] over a header and a sequence |
+//! | built with | [`crate::smf::Smf::new`] over a [`Format`] | [`crate::clip::Clip::new`] over a header and a sequence |
 //! | read with | [`crate::smf::Smf::from_bytes`] ([`crate::smf::ReadError`]) | [`crate::clip::Clip::from_bytes`] ([`crate::clip::ReadError`]) |
-//! | converts | [`Shared::to_clip`] gives a [`crate::clip::Clip`] | |
+//! | converts | [`Smf::to_clip`](crate::smf::Smf::to_clip) gives a [`crate::clip::Clip`] | |
 //!
-//! Ticks are integers, so a write is exact. [`crate::smf::Smf::timebase`] says
-//! whether its tracks share a timeline, and a [`crate::smf::Sequence`]'s [`events`](crate::smf::Sequence::events) gives the
+//! Ticks are integers, so a write is exact. [`crate::smf::Smf::sequences`] gives
+//! the timelines its tracks share, and a [`crate::smf::Sequence`]'s [`events`](crate::smf::Sequence::events) gives the
 //! merged timeline as [`Beat`](tutti_units::Beat)s; [`crate::smf::Sequence::timeline`] and
 //! [`crate::clip::Clip::timeline`] give the same as packets for a clip, and
 //! [`Track::notes`] and [`crate::clip::Sequence::notes`] pair Note Ons with Note Offs. The
@@ -39,8 +39,8 @@
 //! - **A track's opening metas are fields, a reader repairs.** A [`Track`]
 //!   holds its Track Name ([`Track::named`]) and nothing of the file's other
 //!   opening metas, so a track cloned out of a file carries none. The Sequence
-//!   Number, SMPTE Offset and copyright notice are those of the [`LeadTrack`]
-//!   of a format 0 or 1 file or of a format 2 [`Pattern`] and its [`Layout`]
+//!   Number, SMPTE Offset and copyright notice are those of the [`FirstTrack`]
+//!   of a format 0 or 1 file or of a format 2 [`Pattern`] and its [`Format`]
 //!   ([`crate::smf::Smf::copyright`], [`crate::smf::Smf::sequence_number`],
 //!   [`crate::smf::Smf::smpte_offset`]). The writer puts them first at tick 0,
 //!   so a late or misplaced one is unwritable; a whole SysEx message is
@@ -62,13 +62,12 @@
 //!   them too, where they are inert. A read lists each one it added
 //!   ([`ReadRepair::DefaultTempo`], [`ReadRepair::DefaultTimeSignature`]).
 //! - **Truncation is an error** ([`crate::smf::ParseError::ChunkCutOff`] and its siblings, with the position it was found at), not a shorter file.
-//! - **Format 2** keeps its sequences apart: [`crate::smf::Smf::timebase`] gives
-//!   it [`Timebase::Sequences`], whose [`crate::smf::Sequence`]s each have
-//!   their own tempo map, and no [`Shared`] timeline, merged across tracks, or clip
-//!   exists for it. So does a format above 2, which
-//!   the specification leaves undefined and a reader may still read as its
-//!   track chunks ([`crate::smf::Format::Other`]); the format word is written back
-//!   as read.
+//! - **Format 2** keeps its sequences apart: [`crate::smf::Smf::sequences`] gives
+//!   one [`crate::smf::Sequence`] a pattern, each with its own tempo map, and no
+//!   timeline merged across tracks, or clip, exists for it. So does a format
+//!   above 2, which the specification leaves undefined and a reader may still
+//!   read as format 1 or 2 (section 2.1): it is read as format 2, and the word
+//!   is kept in [`Format::Format2`] and written back as read.
 //! - **Tempo** is [`Metrical::tempo_map`], steps at the tick each Set Tempo
 //!   meta event lands on; 120 BPM until the first if none is at the start.
 //!   [`Metrical::seconds_at`] integrates it. The map is derived from the
@@ -103,7 +102,7 @@
 //!   that does not read is refused with [`crate::clip::ParseError::ProfileOn`].
 //! - **A clip's first bar starts at Start of Clip**, tick 0 of the sequence. A
 //!   pickup bar is a first bar with a Set Time Signature of its own length, and
-//!   the bar after it starts with a new one; [`Shared::to_clip`] keeps both
+//!   the bar after it starts with a new one; [`Smf::to_clip`](crate::smf::Smf::to_clip) keeps both
 //!   on the bar line the pickup's signature makes. The first Set Tempo and Set
 //!   Time Signature at tick 0 are written under the Delta Clockstamp before Start
 //!   of Clip.
@@ -113,7 +112,7 @@
 //!
 //! ## To a Clip File
 //!
-//! [`Shared::to_clip`] converts a format 0 or 1 SMF in metrical time: its meta events become
+//! [`Smf::to_clip`](crate::smf::Smf::to_clip) converts a format 0 or 1 SMF in metrical time: its meta events become
 //! the Flex Data messages of M2-116 Appendix B, and what has no UMP form comes
 //! back in [`Converted::dropped`], never lost silently. A Set Tempo or Time
 //! Signature off the grid a Clip File requires moves to the nearest position and
@@ -134,7 +133,7 @@
 //!
 //! ```rust
 //! use tutti_midi_file::Tick;
-//! use tutti_midi_file::smf::{LeadTrack, Layout, Meta, Division, Smf, Timebase, Track};
+//! use tutti_midi_file::smf::{FirstTrack, Format, Meta, Division, Smf, Track};
 //! use tutti_units::{Bpm, Seconds};
 //! use tutti_midi1::{MidiChannel, U7};
 //!use tutti_midi1::channel_voice::NoteNumber;
@@ -145,12 +144,12 @@
 //!     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
 //!     .note(Tick::new(0), Tick::new(1_440), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
 //!     .meta(four_quarters, Meta::tempo(Bpm::new(60.0).unwrap()).unwrap());
-//!let file = Smf::new(Division::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
+//!let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
 //!
 //! let read = Smf::from_bytes(&file.to_bytes())?;
 //! assert_eq!(read, file);
-//! let Timebase::Shared(shared) = read.timebase() else { panic!("one timeline") };
-//! assert_eq!(shared.sequence().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
+//! let sequence = read.sequences().next().expect("a file has a sequence");
+//! assert_eq!(sequence.clock().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
 //! let notes = read.tracks()[0].notes();
 //! assert_eq!((notes[0].start, notes[0].end), (Tick::new(0), Tick::new(1_440)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -161,7 +160,7 @@
 //! as SysEx7 packets, a divided SysEx as a Start, Continues and an End each at its
 //! own event's beat, meta events left out: the tempo is [`Metrical::tempo_map`]) and
 //! whose `dropped` lists the SysEx and escape events no packet holds. A format 2
-//! file has no one timeline, so it has no [`Shared`] to ask.
+//! file has no one timeline, so [`Smf::to_clip`](crate::smf::Smf::to_clip) refuses it.
 //!
 //! ### Tempo is the wire's
 //!
@@ -251,8 +250,8 @@ pub mod smf;
 
 #[cfg(doc)]
 use smf::{
-    Clock, Converted, Layout, Lead, LeadTrack, Meta, Metrical, Pattern, ReadRepair, Shared, Smpte,
-    SysEx, Timebase, ToClipError, Track,
+    Clock, Converted, FirstTrack, Format, Lead, Meta, Metrical, Pattern, ReadRepair, Smpte, SysEx,
+    ToClipError, Track,
 };
 
 pub use clip::Clip;

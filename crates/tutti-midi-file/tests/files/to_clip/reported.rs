@@ -64,11 +64,11 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // The Sequence Number and the SMPTE Offset (Appendix B names a successor
     // M2-104 lacks) are the track's fields, listed first: they are at tick 0.
     let smf = format0_lead(
-        LeadTrack::new(track(events.clone()))
+        FirstTrack::new(track(events.clone()))
             .numbered(1)
             .smpte_start(offset),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
@@ -135,7 +135,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
         vec![Track::new().named("Sonata"), Track::new().named("Violin")],
     )
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert_eq!(
         flex_texts(&converted.clip),
         [(
@@ -150,7 +150,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     // Format 0: its one track's name is the sequence's.
     let zero = format0_track(Track::new().named("Solo"));
     assert_eq!(
-        flex_texts(&shared(&zero).to_clip().unwrap().clip)[0].0,
+        flex_texts(&zero.to_clip().unwrap().clip)[0].0,
         flex::Status::Metadata(flex::MetadataStatus::CompositionName)
     );
 }
@@ -169,7 +169,7 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
         ],
     )
     .unwrap();
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let order: Vec<_> = converted
         .dropped
         .iter()
@@ -194,13 +194,13 @@ fn text_that_flex_cannot_carry_is_reported() {
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
     });
     let smf = format0_lead(
-        LeadTrack::new(track(vec![
+        FirstTrack::new(track(vec![
             (0, latin1),
             (0, text(TextKind::Text, "remark")),
         ]))
         .copyright("a\0b"),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<_> = converted.dropped.iter().map(|d| d.reason).collect();
     assert_eq!(
         reasons,
@@ -225,10 +225,10 @@ fn text_that_flex_cannot_carry_is_reported() {
 #[test]
 fn text_is_composed_to_nfc_without_a_byte_order_mark() {
     let smf = format0_lead(
-        LeadTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
+        FirstTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
             .copyright("\u{FEFF}me"),
     );
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
     assert_eq!(
         flex_texts(&converted.clip),
@@ -262,7 +262,7 @@ fn property_exchange_and_empty_text_are_reported() {
         (2, ci(0x70)), // Discovery: not PE
         (3, text(TextKind::Lyric, "")),
     ]);
-    let converted = shared(&smf).to_clip().unwrap();
+    let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
@@ -289,8 +289,8 @@ fn property_exchange_and_empty_text_are_reported() {
 fn the_clip_round_trips_through_its_bytes() {
     let smf = Smf::new(
         SMF_DIVISION,
-        Layout::Format1 {
-            lead: LeadTrack::new(track(vec![
+        Format::Format1 {
+            first: FirstTrack::new(track(vec![
                 (
                     0,
                     meta(Meta::Tempo {
@@ -320,7 +320,7 @@ fn the_clip_round_trips_through_its_bytes() {
         },
     )
     .unwrap();
-    let clip = shared(&smf).to_clip().unwrap().clip;
+    let clip = smf.to_clip().unwrap().clip;
     let again = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(again, clip);
 }

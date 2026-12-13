@@ -62,7 +62,7 @@ use super::{
     Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source,
 };
 use crate::smf::{
-    Event, Format, Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind,
+    Event, Kind, Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind,
     ReadRepair, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
 use crate::smf::{ParseError, ReadError};
@@ -102,7 +102,7 @@ fn counted<'a>(
 
 /// What the header chunk says.
 struct Header {
-    format: Format,
+    kind: Kind,
     tracks: u16,
     division: Division,
 }
@@ -121,11 +121,11 @@ fn division(input: &mut &[u8]) -> Res<Division> {
 /// first six are ignored (section 2.1: a reader skips what a later revision
 /// adds).
 fn header_body(input: &mut &[u8]) -> Res<Header> {
-    let format = be_u16.map(Format::from_word).parse_next(input)?;
+    let kind = be_u16.map(Kind::from_word).parse_next(input)?;
     let tracks = be_u16.parse_next(input)?;
     let division = division.parse_next(input)?;
     Ok(Header {
-        format,
+        kind,
         tracks,
         division,
     })
@@ -603,7 +603,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     if chunks.len() > declared {
         return Err(smf_error(chunks[declared].0, ParseError::ExtraTracks));
     }
-    if header.format == Format::SingleTrack && declared != 1 {
+    if header.kind == Kind::Format0 && declared != 1 {
         return Err(smf_error(0, ParseError::FormatZeroTracks));
     }
     let (mut tracks, mut found, mut repairs) = (Vec::new(), Vec::new(), Vec::new());
@@ -635,10 +635,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
             }));
         };
         if index > 0 {
-            if header.format.shares_timeline() {
+            if header.kind.shares_timeline() {
                 outside(leads.number.take().map(Lead::SequenceNumber));
             }
-            if header.format == Format::Parallel {
+            if header.kind == Kind::Format1 {
                 outside(leads.smpte_start.take().map(Lead::SmpteOffset));
             }
             outside(leads.copyright.take().map(Lead::Copyright));
@@ -649,7 +649,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         });
     }
     Ok(SmfParts {
-        format: header.format,
+        kind: header.kind,
         division: header.division,
         tracks,
         openings,

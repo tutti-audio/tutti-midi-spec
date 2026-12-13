@@ -11,7 +11,7 @@ use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
 use tutti_midi_file::smf;
 
-use tutti_midi_file::smf::{Event, Meta, Smf, TextKind, Timebase, TimelineDrop, Track};
+use tutti_midi_file::smf::{Event, Format, Meta, Smf, TextKind, TimelineDrop, Track};
 use tutti_midi_file::{MidiFile, OutOfOrderError, ReadError, Tick};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -452,7 +452,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
         U7::new(100).unwrap(),
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
-    assert!(matches!(f.timebase(), Timebase::Sequences(_)));
+    assert!(matches!(f.format(), Format::Format2 { .. }));
     let smf::Division::Metrical(ticks) = sequences(&f)[0].division() else {
         panic!("a metrical file");
     };
