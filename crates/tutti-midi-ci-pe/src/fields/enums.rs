@@ -86,7 +86,7 @@ pub enum CtrlValueKind {
     /// `both`: absolute and relative values.
     #[text("both")]
     Both,
-    /// `none`: no value.
+    /// `none`: no value. The name is the value M2-117 Table 5 gives the property.
     #[text("none")]
     None,
 }

@@ -61,7 +61,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// An entry with an id and a title, and nothing else.
+    /// Creates an entry with an id and a title, and nothing else.
     #[must_use]
     pub fn new(state_id: StateId, title: fields::Text) -> Self {
         Self {

@@ -49,7 +49,7 @@ const MAX_RESENDS: u8 = 3;
 /// of the data as it is.
 const MAX_QUEUED_CHANGES: usize = 64;
 
-/// What a Responder holds, fixed for the device.
+/// Settings for a [`ResourceResponder`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ResponderSettings {
     /// What this device reports in the Capabilities Reply: how many requests of
@@ -59,9 +59,8 @@ pub struct ResponderSettings {
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be.
     pub body_limit: BodyLimit,
-    /// The most Subscriptions it holds (a peer sets none of this: each Start adds one). A
-    /// Start past it is answered `343` and counted ([`dropped`](ResourceResponder::dropped)).
-    /// The spec gives no limit.
+    /// The most Subscriptions kept at once. A request to subscribe past this is refused with status
+    /// 343 and counted ([`dropped`](ResourceResponder::dropped)). The spec gives no limit.
     pub max_subscriptions: usize,
 }
 
@@ -130,7 +129,7 @@ impl ResponderEvent {
     }
 }
 
-/// What the driver does next.
+/// What to do next with the result of a call: a message to send to the peer, or an event for the application.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ResponderAction {
@@ -380,8 +379,8 @@ fn set_stream(peer: Muid, request_id: RequestId) -> Key {
 }
 
 impl ResourceResponder {
-    /// A Responder with MUID `own`. It serves the [`ResourceStore`] each call is
-    /// handed, and holds none.
+    /// Creates a responder that answers as the device with MUID `own`. The [`ResourceStore`] holding
+    /// the data is passed to each method, not kept here.
     #[must_use]
     pub fn new(own: Muid, settings: ResponderSettings) -> Self {
         Self {
@@ -402,9 +401,8 @@ impl ResourceResponder {
         }
     }
 
-    /// The Subscription Starts refused because the Responder held
-    /// [`max_subscriptions`](ResponderSettings::max_subscriptions) already, each
-    /// [lost](Losses::lost) once.
+    /// Returns how many Subscription requests were refused because
+    /// [`max_subscriptions`](ResponderSettings::max_subscriptions) was reached.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.refused
@@ -425,7 +423,7 @@ impl ResourceResponder {
         self.subs.iter().map(|s| (&s.id, s.peer, &s.target))
     }
 
-    /// How many Subscription messages wait for a Request ID of `peer`.
+    /// Returns how many Subscription messages are waiting to be sent to `peer`.
     #[must_use]
     pub fn queued(&self, peer: Muid) -> usize {
         self.queue.iter().filter(|q| q.peer == peer).count()
@@ -502,7 +500,8 @@ impl ResourceResponder {
         }
     }
 
-    /// When [`on_timeout`](Self::on_timeout) is next needed.
+    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
+    /// if nothing is waiting. Measure it from the same origin as the `now` you pass in.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.outgoing
@@ -588,7 +587,8 @@ impl ResourceResponder {
         self.send_chunks(peer, MessageKind::GET_REPLY, vec![chunk], out);
     }
 
-    /// A CI message of the connection's Group arrived.
+    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
+    /// Actions to take are added to `out`.
     pub fn on_message(
         &mut self,
         store: &mut ResourceStore,

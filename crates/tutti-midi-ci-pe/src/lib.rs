@@ -1,16 +1,44 @@
 #![doc = include_str!("../README.md")]
-//! The standard Resources of Property Exchange, typed (M2-103 §8 to §14, M2-105
-//! to M2-109, M2-111, M2-112, M2-117), over the Property Exchange core of `tutti-midi-ci`.
 //!
-//! [`data::Property`] is the Property Data of a standard Resource (ResourceList, DeviceInfo,
-//! ChannelList, JSONSchema, ModeList, CurrentMode, ChannelMode, BasicChannelRx and Tx,
-//! ProgramList, LocalOn, ExternalSync, AllCtrlList, ChCtrlList, CtrlMapList, StateList,
-//! State), typed; [`ResourceInitiator`] makes checked Get, Set and Subscribe calls over
-//! [`exchange::Initiator`], walks paginated lists and keeps the data of a
-//! Subscription; [`ResourceResponder`] serves the [`ResourceStore`] it is handed and tells
-//! subscribers what changes. A device's states are saved with
-//! [`ResourceInitiator::get_state`] as a [`SavedState`], which
-//! [`ResourceInitiator::restore_state`] sends back to the device it came from only.
+//! [`data::Property`] is the Property Data of a standard Resource, typed.
+//!
+//! # Examples
+//!
+//! Starting a [`ResourceInitiator`]: the first action it returns is the Capabilities Inquiry
+//! to send to the peer.
+//!
+//! ```
+//! use tutti_midi_ci::{MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+//! use tutti_midi_ci_pe::encoding::BodyLimit;
+//! use tutti_midi_ci_pe::exchange::Settings;
+//! use tutti_midi_ci_pe::{ResourceAction, ResourceInitiator};
+//! use tutti_ump::Instant;
+//!
+//! let settings = Settings {
+//!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+//!     peer_max_sysex: MaxSysexSize::new(512).unwrap(),
+//!     reassembly: ReassemblyLimits {
+//!         streams: Simultaneous::new(8).unwrap(),
+//!         bytes: BufferLimit::new(1 << 16).unwrap(),
+//!     },
+//!     body_limit: BodyLimit::new(1 << 16).unwrap(),
+//! };
+//! // Instants are measured from an origin you choose, here the moment the program starts.
+//! let origin = std::time::Instant::now();
+//! let now = Instant::from_micros(origin.elapsed().as_micros() as u64);
+//! let mut out: Vec<ResourceAction> = Vec::new();
+//! let initiator = ResourceInitiator::new(
+//!     Muid::new(1).unwrap(),
+//!     Muid::new(2).unwrap(),
+//!     settings,
+//!     now,
+//!     &mut out,
+//! );
+//! assert!(matches!(out.as_slice(), [ResourceAction::Send(_)]));
+//! // Nothing is waiting on time yet beyond the Inquiry's reply.
+//! assert!(initiator.deadline().is_some());
+//! ```
 //!
 //! A Property Exchange header, as the JSON the spec lays out:
 //!

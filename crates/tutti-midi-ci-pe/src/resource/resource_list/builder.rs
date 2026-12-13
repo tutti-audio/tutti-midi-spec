@@ -13,42 +13,42 @@ impl<R> ResourceEntryBuilder<R> {
         Self(entry, PhantomData)
     }
 
-    /// Declares `canSubscribe`.
+    /// Sets whether the Resource can be subscribed to (`canSubscribe`).
     #[must_use]
     pub fn can_subscribe(mut self, subscribe: bool) -> Self {
         self.0.can_subscribe = subscribe;
         self
     }
 
-    /// Declares `fcOnGet`.
+    /// Sets whether a Get may use Flow Control (`fcOnGet`).
     #[must_use]
     pub fn fc_on_get(mut self, flow: bool) -> Self {
         self.0.fc_on_get = flow;
         self
     }
 
-    /// Declares `fcOnSet`.
+    /// Sets whether a Set must use Flow Control (`fcOnSet`).
     #[must_use]
     pub fn fc_on_set(mut self, flow: bool) -> Self {
         self.0.fc_on_set = flow;
         self
     }
 
-    /// Declares `mediaTypes`.
+    /// Sets the media types of the Property Data (`mediaTypes`).
     #[must_use]
     pub fn media_types(mut self, media_types: Vec<MediaType>) -> Self {
         self.0.media_types = Some(media_types);
         self
     }
 
-    /// Declares `encodings`.
+    /// Sets the encodings of the Property Data (`encodings`).
     #[must_use]
     pub fn encodings(mut self, encodings: Vec<Mutual>) -> Self {
         self.0.encodings = Some(encodings);
         self
     }
 
-    /// Declares `columns`.
+    /// Sets the columns of a List Resource (`columns`).
     #[must_use]
     pub fn columns(mut self, columns: Vec<links::Column>) -> Self {
         self.0.columns = columns;
@@ -64,7 +64,7 @@ impl<R> ResourceEntryBuilder<R> {
 }
 
 impl ResourceEntryBuilder<StandardResource> {
-    /// The entry the options declare.
+    /// Builds the entry, or returns the first rule it breaks.
     ///
     /// # Errors
     ///
@@ -85,42 +85,42 @@ impl ResourceEntryBuilder<StandardResource> {
 }
 
 impl ResourceEntryBuilder<UntypedResource> {
-    /// Declares `canGet`.
+    /// Sets whether the Resource can be read with Get (`canGet`).
     #[must_use]
     pub fn can_get(mut self, can_get: bool) -> Self {
         self.0.can_get = can_get;
         self
     }
 
-    /// Declares `canSet`.
+    /// Sets what Set may do to the Resource (`canSet`).
     #[must_use]
     pub fn can_set(mut self, can_set: CanSet) -> Self {
         self.0.can_set = can_set;
         self
     }
 
-    /// Declares `requireResId`.
+    /// Sets whether an inquiry must name an entry with `resId` (`requireResId`).
     #[must_use]
     pub fn require_res_id(mut self, require: bool) -> Self {
         self.0.require_res_id = require;
         self
     }
 
-    /// Declares `canPaginate`.
+    /// Sets whether a Get may page the List Resource (`canPaginate`).
     #[must_use]
     pub fn can_paginate(mut self, paginate: bool) -> Self {
         self.0.can_paginate = paginate;
         self
     }
 
-    /// Declares `schema`.
+    /// Sets the JSON Schema of the Resource (`schema`).
     #[must_use]
     pub fn schema(mut self, schema: header::Json) -> Self {
         self.0.schema = Some(schema);
         self
     }
 
-    /// The entry the options declare.
+    /// Builds the entry, or returns the first rule it breaks.
     ///
     /// # Errors
     ///

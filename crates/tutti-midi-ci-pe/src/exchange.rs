@@ -1,9 +1,10 @@
 //! [`Initiator`]: the Initiator's side of Property Exchange with one discovered
 //! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
-//! A pure state machine in the shape of [`profile_initiator::Initiator`](tutti_midi_ci::profile_initiator::Initiator):
-//! every step returns the [`Action`]s to carry out, time is an [`Instant`]
-//! argument, and nothing here reads a clock or sends a byte. The caller makes one
+//! Sends Property Exchange requests to one device and tracks the replies, like
+//! [`profile_initiator::Initiator`](tutti_midi_ci::profile_initiator::Initiator) does for profiles.
+//! It does not send messages or read a clock: you pass in what arrives and the current time as an
+//! [`Instant`], and each method adds the [`Action`]s to carry out to `out`. You make one
 //! per peer whose Discovery Reply declared Property Exchange, with the Receivable
 //! Maximum SysEx Message Size of that Reply, routes to it every decoded message of
 //! the connection's Group, sends each [`Action::Send`], calls
@@ -11,16 +12,16 @@
 //! and drops it when the peer is lost or the device's MUID changes: an Invalidate
 //! MUID ends every Subscription without a message (M2-103 §11.5).
 //!
-//! # The rules
+//! # Behaviour
 //!
 //! - Capabilities (M2-101 §8.5, M2-103 §3.2): [`new`](Initiator::new) sends
 //!   Inquiry: Property Exchange Capabilities, and nothing else may be asked before
 //!   the Reply, which gives the number of requests the peer takes at once and the
 //!   Property Exchange version it follows ([`Event::Capabilities`]). A request
 //!   before it is refused ([`Error::CapabilitiesPending`]); a peer that does not
-//!   answer within [`TIMEOUT`] or refuses with a NAK is
-//!   [`Event::Capabilities`], and [`inquire_capabilities`](Initiator::inquire_capabilities)
-//!   asks again.
+//!   answer within [`TIMEOUT`], or that refuses with a NAK, is reported by an
+//!   [`Event::Capabilities`] that says the exchange failed; call
+//!   [`inquire_capabilities`](Initiator::inquire_capabilities) to ask again.
 //! - Request IDs (M2-103 §5.3): [`start`](Initiator::start) gives each request one of
 //!   the 128 IDs, none in use for another request of this peer, and never more
 //!   requests at once than the peer's count ([`Error::TooManyRequests`]). The ID comes
@@ -56,12 +57,12 @@
 //!   Notify with another status, or for no request in flight, changes nothing.
 //! - Status (§7.4.1, Table 15): a reply ends the request with its status, as
 //!   `Ok` for 200 and 201, [`TransactionError::Retry`] for 341 to 343, which
-//!   the table says to retry and this machine leaves to the caller, and
+//!   the table says to retry and the Initiator leaves to the caller, and
 //!   [`TransactionError::Failed`] for 4xx and 5xx. A NAK with Terminate ends the request
 //!   [`TransactionError::Terminated`] (§12.1).
 //!
 //! A message from another source, or not addressed to this device, changes nothing.
-//! A chunk that could not be read never reaches the machine, and its request times
+//! A chunk that could not be read never reaches the Initiator, and its request times
 //! out.
 
 use std::iter;
@@ -100,7 +101,7 @@ const MAX_RESENDS: u8 = 3;
 /// a request that was waiting for the first (3 seconds, 30 tenths).
 const NOTIFY_WAIT: TimeoutWait = TimeoutWait::new(30).unwrap();
 
-/// What an Initiator holds, fixed for the peer it talks to.
+/// Settings for an [`Initiator`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Settings {
     /// What this device reports to the peer in the Capabilities Inquiry: how
@@ -120,7 +121,7 @@ pub struct Settings {
 /// (M2-103 §11.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Get {
-    /// The Resource.
+    /// The Resource that is asked for.
     pub resource: ResourceName,
     /// The entry of the Resource, for one that has several (§8.5).
     pub res_id: Option<ResourceId>,
@@ -138,8 +139,7 @@ pub struct Get {
 }
 
 impl Get {
-    /// A request for `resource` with no other property: ASCII, one entry, no Flow
-    /// Control.
+    /// Creates a request for `resource` with no other property: ASCII, one entry, no Flow Control.
     #[must_use]
     pub fn new(resource: ResourceName) -> Self {
         Self {
@@ -182,7 +182,7 @@ pub struct Set {
 }
 
 impl Set {
-    /// A Full Set of `body` to `resource`, in ASCII, with no Flow Control.
+    /// Creates a Full Set of `body` to `resource`, in ASCII, with no Flow Control.
     #[must_use]
     pub fn new(resource: ResourceName, body: Vec<u8>) -> Self {
         Self {
@@ -207,7 +207,7 @@ impl Set {
     }
 }
 
-/// What an app asks of the peer.
+/// A request the application makes of the peer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Call {
     /// Inquiry: Get Property Data.
@@ -231,7 +231,7 @@ pub enum Error {
     /// The Capabilities Inquiry timed out or was refused.
     #[error("the peer did not give its Property Exchange Capabilities")]
     CapabilitiesUnavailable,
-    /// The peer's count of simultaneous requests are all in use (M2-103 §5.3).
+    /// The peer is already answering as many requests as it can handle at once (M2-103 §5.3).
     #[error("the peer takes {limit} requests at once and that many are in flight")]
     TooManyRequests {
         /// The count the peer reported.
@@ -319,7 +319,7 @@ pub enum TransactionError {
     /// No reply came within the time (§12.2).
     #[error("no reply within the timeout")]
     TimedOut,
-    /// What came cannot be used.
+    /// The reply could not be understood; the [`ReplyError`] says why.
     #[error("the reply could not be read")]
     Unreadable(#[from] ReplyError),
 }
@@ -342,9 +342,9 @@ pub struct Subscribed {
 pub enum Notification {
     /// An update (§11.1).
     Changed {
-        /// The Subscription.
+        /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
-        /// Its Resource.
+        /// The Resource the Subscription is to.
         resource: ResourceName,
         /// What changed, with the Property Data decoded, or why it did not
         /// decode. The reply was still a success, and the Initiator Gets the
@@ -355,24 +355,25 @@ pub enum Notification {
     },
     /// `notify`: the Responder asks for a Get of the Resource (§11.1).
     Notified {
-        /// The Subscription.
+        /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
-        /// Its Resource.
+        /// The Resource the Subscription is to.
         resource: ResourceName,
     },
     /// The Responder ended the Subscription, which is no longer in the table.
     Ended {
-        /// The Subscription.
+        /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
-        /// Its Resource.
+        /// The Resource the Subscription is to.
         resource: ResourceName,
     },
 }
 
-/// What the driver does next.
+/// Something that happened to a request, a Subscription or the Capabilities exchange, for the
+/// application to handle.
 ///
-/// The actions of a machine are open as [`Action`] and
-/// [`Action`] are: a driver forwards the ones it knows.
+/// This is the event type of the [`Action`]s the [`Initiator`] returns; code that wraps the
+/// Initiator passes on the events it does not handle itself.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
@@ -464,8 +465,8 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
-    /// start it at `now`: the Capabilities Inquiry.
+    /// Creates an initiator that talks to the device with MUID `peer`, from this device's MUID `own`.
+    /// The first message to send, the Capabilities Inquiry, is added to `out`. `now` is the current time.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -644,8 +645,8 @@ impl Initiator {
         })
     }
 
-    /// When the Initiator next needs [`on_timeout`](Self::on_timeout), or `None`
-    /// with nothing waiting.
+    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
+    /// if no request is waiting. Measure it from the same origin as the `now` you pass in.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         let waits = iter::once(self.phase.deadline())
@@ -657,8 +658,8 @@ impl Initiator {
             .min()
     }
 
-    /// Time has passed: everything whose wait is over ends. Calling it early is
-    /// harmless.
+    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
+    /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.phase.expire(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
@@ -723,7 +724,8 @@ impl Initiator {
         self.conclude(at, Err(TransactionError::TimedOut), out);
     }
 
-    /// A CI message of the connection's Group arrived.
+    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
+    /// Actions to take are added to `out`.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,

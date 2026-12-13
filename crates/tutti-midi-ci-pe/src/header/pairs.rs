@@ -3,7 +3,7 @@
 use core::iter::FusedIterator;
 use core::slice;
 
-/// The properties of a collection, in order: each name with its value.
+/// An iterator over the properties of an object, in order, each as its name and its value.
 #[derive(Clone, Debug)]
 pub struct Pairs<'a, N, V> {
     inner: slice::Iter<'a, (N, V)>,

@@ -90,10 +90,10 @@ impl SavedState {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SavedStateError {
-    /// The state id is not one.
+    /// The state id is not a valid [`StateId`].
     #[error("{0:?} is not a state id")]
     StateId(String),
-    /// The media type is not one.
+    /// The media type is not a valid [`MediaType`](crate::header::MediaType).
     #[error("{0:?} is not a media type")]
     MediaType(String),
     /// The bytes are not the state of the media type.

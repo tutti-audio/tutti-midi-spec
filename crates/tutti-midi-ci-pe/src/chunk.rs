@@ -1,10 +1,9 @@
-//! The reassembler of inbound chunks: the Property Exchange messages being
-//! received, each collected in order until its last chunk, as a value stepped
-//! by chunks and by time.
+//! Collects the chunks of Property Exchange messages that are longer than one SysEx message.
 //!
-//! Nothing here reads a clock or sends: [`Reassembler::push`] takes the time
-//! a chunk arrived, [`Reassembler::expire`] the time now, and what the spec
-//! says to send comes back as a [`Signal`].
+//! A [`Reassembler`] collects the chunks of each message, in order, and returns the message
+//! when its last chunk arrives. It does not read a clock: pass the time a chunk arrived to
+//! [`Reassembler::push`], and the current time to [`Reassembler::expire`]. What the spec says
+//! to send in reply comes back as a [`Signal`].
 
 use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::wait::{passed as deadline_passed, sooner};
@@ -45,18 +44,18 @@ pub struct BufferLimit(usize);
 /// What a [`Reassembler`] holds at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReassemblyLimits {
-    /// Messages at once.
+    /// The most messages that may be received at the same time.
     pub streams: Simultaneous,
-    /// Bytes buffered.
+    /// The most bytes that may be held for all incomplete messages.
     pub bytes: BufferLimit,
 }
 
 /// What a [`Reassembler`] holds now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Buffered {
-    /// Messages being received.
+    /// The number of messages being received.
     pub streams: usize,
-    /// Bytes buffered.
+    /// The number of bytes held for them.
     pub bytes: usize,
 }
 
@@ -91,14 +90,14 @@ pub enum Step {
     /// The chunk is taken, or is a repeat of the last one and ignored; more is
     /// expected.
     Pending {
-        /// What to send, under Flow Control.
+        /// The ACK to send back to the sender when Flow Control is on, or `None`.
         send: Option<Signal>,
     },
     /// The chunk was the last and the message is whole.
     Complete {
         /// The message.
         message: Box<Received>,
-        /// What to send, under Flow Control.
+        /// The ACK to send back to the sender when Flow Control is on, or `None`.
         send: Option<Signal>,
     },
     /// The sender abandoned the message with a final chunk numbered 0 (M2-101
@@ -149,7 +148,7 @@ pub struct RefusedError {
     /// Why.
     #[source]
     pub error: ReassemblyError,
-    /// What to send.
+    /// The reply to send back to the sender, or `None`.
     pub send: Option<Signal>,
 }
 
@@ -241,9 +240,10 @@ impl Stream {
 ///
 /// A message ends when its last chunk comes, when a chunk numbered 0 abandons it,
 /// when a chunk is out of sequence, past a limit or malformed, and when no chunk
-/// follows within [`TIMEOUT`]. The reassembler holds no clock: the caller
-/// drives it with [`push`](Self::push) at the time a chunk arrived and with
-/// [`expire`](Self::expire) at [`next_deadline`](Self::next_deadline). Only the
+/// follows within [`TIMEOUT`]. It does not read a clock: pass the time a chunk arrived to
+/// [`push`](Self::push), and call [`expire`](Self::expire) when
+/// [`next_deadline`](Self::next_deadline) is reached to drop the messages whose next chunk is
+/// late. Only the
 /// messages that have a first chunk are held; the wait for a first chunk is the
 /// transaction's.
 #[derive(Debug)]

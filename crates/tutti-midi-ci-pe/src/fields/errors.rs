@@ -50,7 +50,7 @@ pub enum ExpectedJson {
     DataBytes(u8),
 }
 
-/// The property a property of Property Data cannot be given beside.
+/// The property that another property cannot appear together with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Conflict {
@@ -95,31 +95,31 @@ pub enum InvalidValueError {
     /// A text that breaks the limit of its text type.
     #[error(transparent)]
     Text(#[from] header::TextError),
-    /// A text that is no property name.
+    /// The text is not a valid property name.
     #[error(transparent)]
     PropertyName(#[from] PropertyNameError),
-    /// A text that is no `clusterType`.
+    /// The text is not a valid `clusterType`.
     #[error(transparent)]
     ClusterKind(#[from] ClusterKindError),
-    /// A text that is no `ctrlType`.
+    /// The text is not a valid `ctrlType`.
     #[error(transparent)]
     CtrlKind(#[from] CtrlKindError),
-    /// A text that is no `typeHint`.
+    /// The text is not a valid `typeHint`.
     #[error(transparent)]
     TypeHint(#[from] TypeHintError),
-    /// A text that is no value kind of a controller.
+    /// The text is not a valid value kind of a controller.
     #[error(transparent)]
     CtrlValueKind(#[from] CtrlValueKindError),
-    /// A text that is no `confirmType`.
+    /// The text is not a valid `confirmType`.
     #[error(transparent)]
     ConfirmType(#[from] ConfirmTypeError),
-    /// A text that is no `confirmIcon`.
+    /// The text is not a valid `confirmIcon`.
     #[error(transparent)]
     ConfirmIcon(#[from] ConfirmIconError),
-    /// A text that is no `canSet`.
+    /// The text is not a valid `canSet` value.
     #[error(transparent)]
     CanSet(#[from] CanSetError),
-    /// A text that is no encoding.
+    /// The text is not a valid encoding.
     #[error(transparent)]
     Mutual(#[from] MutualError),
     /// A number that is no Channel of a Function Block.
@@ -150,13 +150,13 @@ pub enum InvalidValueError {
         /// Why it does not fit.
         source: TryFromIntError,
     },
-    /// Text that is not JSON of the Property Exchange form.
+    /// The text is not JSON of the form Property Exchange uses.
     #[error(transparent)]
     Json(#[from] JsonError),
     /// A ResourceList entry the rules of Property Exchange refuse.
     #[error(transparent)]
     Entry(#[from] EntryError),
-    /// A controller list with a controller listed twice.
+    /// A controller list that lists a controller twice.
     #[error(transparent)]
     ControllerListError(#[from] ControllerListError),
     /// Three bytes that are no Manufacturer id (M2-104 §7.1.3).
@@ -183,11 +183,11 @@ pub enum InvalidValueError {
     /// An `x-` property a list object cannot hold.
     #[error(transparent)]
     Extension(#[from] ExtensionError),
-    /// Data of a Resource that has a JSON form, held in none.
+    /// A Resource that has JSON Property Data was given data that is not JSON.
     #[error("the data has no JSON form")]
     NoJsonForm,
-    /// Data of a Resource the spec defines, where only a Resource without a
-    /// definition holds data of any form.
+    /// A Resource that the specification defines must use its own data type; only
+    /// other Resources can hold data of any form.
     #[error("the Resource is defined, so its data has a type")]
     ResourceIsTyped,
 }
@@ -202,7 +202,8 @@ pub struct Place {
 }
 
 impl Place {
-    /// The Resource, or the entry of one, as a whole.
+    /// Creates a place that is the whole of a Resource or of one of its entries. Use
+    /// [`property`](Self::property) to point at a property inside it.
     #[must_use]
     pub fn new(what: impl Into<String>) -> Self {
         Self {
@@ -211,7 +212,7 @@ impl Place {
         }
     }
 
-    /// The property `name` of it.
+    /// Narrows the place to the property `name` inside it.
     #[must_use]
     pub fn property(mut self, name: impl Into<String>) -> Self {
         self.property = Some(name.into());

@@ -1,7 +1,7 @@
 use super::*;
 
-/// The manufacturer-specific properties of an object: names that start `x-`
-/// (M2-103 §6.1.4), kept and written back.
+/// The manufacturer's own properties of an object. The spec names them with a leading `x-`
+/// (M2-103 section 6.1.4); they are kept when the data is read and written out unchanged.
 ///
 /// On the object of a List Resource a value is a plain value, or an array of plain
 /// values (null, a boolean, a number or a string), never an object or a nested array

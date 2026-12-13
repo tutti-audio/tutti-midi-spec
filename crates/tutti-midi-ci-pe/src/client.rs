@@ -35,11 +35,8 @@ mod completion;
 /// ends its list cannot make the walk grow without bound.
 pub const MAX_LIST_ENTRIES: usize = 1 << 16;
 
-/// Names a call of a [`ResourceInitiator`] in the events it ends with.
-///
-/// The call number counts from 0 in a `u64`, which no initiator exhausts, so two calls never
-/// share an id. It is the initiator's own and no field of the specification, which names a
-/// transaction with a 7-bit Request ID that is reused.
+/// Identifies one call to a [`ResourceInitiator`]; it appears in the events that finish the call.
+/// It is not the Request ID of the spec, which is reused after a request ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CallId(u64);
 
@@ -137,7 +134,7 @@ pub enum ResourceEvent {
     ResourceListFailed(ResourceError),
     /// A Get, or a walk of a List Resource, ended.
     Got {
-        /// The call.
+        /// The call that was made.
         call: CallId,
         /// What was got.
         target: ResourceTarget,
@@ -146,9 +143,9 @@ pub enum ResourceEvent {
     },
     /// A Set ended.
     Set {
-        /// The call.
+        /// The call that was made.
         call: CallId,
-        /// The Resource set.
+        /// The Resource that was set.
         resource: kind::Resource,
         /// The status of the reply, 200 or 201, or why not.
         result: Result<status::Code, ResourceError>,
@@ -159,27 +156,27 @@ pub enum ResourceEvent {
     },
     /// A Subscription started and the Resource is being got.
     Subscribed {
-        /// The call.
+        /// The call that was made.
         call: CallId,
-        /// The Subscription.
+        /// The Subscription this event is about.
         subscribe_id: SubscribeId,
-        /// The Resource subscribed to.
+        /// The Resource the Subscription is to.
         target: ResourceTarget,
     },
     /// A Subscription did not start.
     SubscribeFailed {
-        /// The call.
+        /// The call that was made.
         call: CallId,
-        /// The Resource requested for.
+        /// The Resource the call asked to subscribe to.
         target: ResourceTarget,
-        /// Why not.
+        /// Why the call failed.
         failure: ResourceError,
     },
     /// The Initiator ended a Subscription.
     Unsubscribed {
-        /// The call.
+        /// The call that was made.
         call: CallId,
-        /// The Subscription.
+        /// The Subscription this event is about.
         subscribe_id: SubscribeId,
         /// The reply of the Responder, or why it did not come. The Subscription is
         /// over either way.
@@ -187,9 +184,9 @@ pub enum ResourceEvent {
     },
     /// The data of a Subscription changed.
     Updated {
-        /// The Subscription.
+        /// The Subscription this event is about.
         subscribe_id: SubscribeId,
-        /// The Resource.
+        /// The Resource the Subscription is to.
         target: ResourceTarget,
         /// The data now held.
         data: data::Property,
@@ -199,21 +196,21 @@ pub enum ResourceEvent {
     /// The data of a Subscription could not be got after an update that could
     /// not be used, so what is held is out of date.
     SyncFailed {
-        /// The Subscription.
+        /// The Subscription this event is about.
         subscribe_id: SubscribeId,
-        /// Why.
+        /// Why the data could not be got.
         failure: ResourceError,
     },
     /// The Responder ended a Subscription.
     SubscriptionEnded {
-        /// The Subscription.
+        /// The Subscription this event is about.
         subscribe_id: SubscribeId,
-        /// The Resource.
+        /// The Resource the Subscription is to.
         target: ResourceTarget,
     },
 }
 
-/// What the driver does next.
+/// What to do next with the result of a call: a message to send to the peer, or an event for the application.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ResourceAction {
@@ -323,7 +320,8 @@ struct Sub {
     data: Option<data::Property>,
 }
 
-/// The Initiator of Property Exchange with one peer, speaking in Resources.
+/// Reads and writes the Resources of one remote device, and checks every request against the
+/// device's ResourceList first.
 ///
 /// It runs [`exchange::Initiator`]'s transactions and gives the Property Data typed:
 ///
@@ -353,8 +351,13 @@ pub struct ResourceInitiator {
 }
 
 impl ResourceInitiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
-    /// start it at `now`: the Capabilities Inquiry.
+    /// Creates an initiator that talks to the device with MUID `peer`, from this device's MUID `own`.
+    /// The first message to send, the Capabilities Inquiry, is added to `out`. `now` is the
+    /// current time.
+    ///
+    /// # Examples
+    ///
+    /// See the [crate-level example](crate#examples).
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -391,13 +394,13 @@ impl ResourceInitiator {
         self.list.as_ref()
     }
 
-    /// The transaction layer, to read what it holds.
+    /// Returns the underlying [`exchange::Initiator`], for reading the state of requests in progress.
     #[must_use]
     pub fn transactions(&self) -> &exchange::Initiator {
         &self.pe
     }
 
-    /// The Subscriptions held, with the data each has.
+    /// Returns the Subscriptions that are active and the data each one has received.
     pub fn subscriptions(
         &self,
     ) -> impl Iterator<Item = (&SubscribeId, &ResourceTarget, Option<&data::Property>)> {
@@ -502,14 +505,15 @@ fn apply_partial(held: &data::Property, bytes: &[u8]) -> Option<data::Property> 
 }
 
 impl ResourceInitiator {
-    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
+    /// if no request is waiting. Measure it from the same origin as the `now` you pass in.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.pe.deadline()
     }
 
-    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
-    /// peer's.
+    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
+    /// Actions to take are added to `out`.
     pub fn on_message(
         &mut self,
         decoded: &Decoded,
@@ -521,8 +525,8 @@ impl ResourceInitiator {
         });
     }
 
-    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
-    /// early is harmless: a wait that has not run out is kept.
+    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
+    /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
         self.through(now, out, exchange::Initiator::on_timeout);
     }

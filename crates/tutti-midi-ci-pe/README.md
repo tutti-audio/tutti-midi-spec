@@ -4,7 +4,11 @@
 [![docs.rs](https://docs.rs/tutti-midi-ci-pe/badge.svg)](https://docs.rs/tutti-midi-ci-pe)
 [![license](https://img.shields.io/crates/l/tutti-midi-ci-pe.svg)](#license)
 
-The standard Property Exchange Resources, typed (M2-103 sections 8 to 14, M2-105 to M2-109, M2-111, M2-112, M2-117): ResourceList, DeviceInfo, ChannelList, JSONSchema, the mode, program and controller lists, and State. A `ResourceInitiator` makes checked Get, Set and Subscribe calls, walks paginated lists and keeps the data of a Subscription; a `ResourceResponder` serves a `ResourceStore` and tells subscribers what changes. Like the core they ride on, it does no input or output and reads no clock.
+Read and write the standard MIDI-CI Property Exchange Resources, such as ResourceList, DeviceInfo, ChannelList, JSONSchema, the mode, program and controller lists, and State, as Rust types. (The Resources are specified in M2-103 sections 8 to 14 and in M2-105 to M2-109, M2-111, M2-112 and M2-117.)
+
+To read and write a device's Resources, use a `ResourceInitiator`: it makes checked Get, Set and Subscribe calls, walks paginated lists and keeps the data of a Subscription. To publish your own, put them in a `ResourceStore` and serve them with a `ResourceResponder`, which also tells subscribers what changes. A device's states are saved with `ResourceInitiator::get_state` as a `SavedState`, which `ResourceInitiator::restore_state` sends back to the device it came from only.
+
+Neither type sends or receives anything, and neither reads the system clock. You pass in each incoming message and the current time, and send the messages they return.
 
 It builds on the Property Exchange core of [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci) (the header, the chunks, the reassembly and the `exchange::Initiator`).
 

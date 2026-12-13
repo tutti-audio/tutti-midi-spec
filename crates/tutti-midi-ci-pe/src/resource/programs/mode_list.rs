@@ -20,7 +20,7 @@ pub struct ModeEntry {
 }
 
 impl ModeEntry {
-    /// A Mode with no description.
+    /// Creates a Mode with no description.
     #[must_use]
     pub fn new(mode_id: ModeId, title: fields::Text) -> Self {
         Self {
