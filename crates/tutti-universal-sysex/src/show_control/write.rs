@@ -1,32 +1,32 @@
-//! The Show Control writer: a [`ShowControl`] as the bytes after the Real Time header, the
+//! The Show Control writer: a [`Message`] as the bytes after the Real Time header, the
 //! inverse of the reader field for field.
 
+use crate::universal;
 use tutti_midi1::U7;
 
-use super::{ShowChecksum, ShowCommand, ShowControl, ShowCue, ShowCueField};
-use crate::universal::write::UniversalPayload;
+use super::{Checksum, Command, Cue, CueField, Message};
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `02 <command_format> <command> <data>`, after the header `7F <device_ID>`. A two-phase
     /// commit message's checksum is computed once the rest is written.
-    pub(crate) fn put_show_control(&mut self, message: &ShowControl) {
+    pub(crate) fn put_show_control(&mut self, message: &Message) {
         let start = self.as_slice().len();
         self.put_all([0x02]);
         self.put_u7(U7::masked(message.format.get()));
         match &message.command {
-            ShowCommand::Go(cue) => self.put_command(0x01, cue.as_ref()),
-            ShowCommand::Stop(cue) => self.put_command(0x02, cue.as_ref()),
-            ShowCommand::Resume(cue) => self.put_command(0x03, cue.as_ref()),
-            ShowCommand::TimedGo { time, cue } => {
+            Command::Go(cue) => self.put_command(0x01, cue.as_ref()),
+            Command::Stop(cue) => self.put_command(0x02, cue.as_ref()),
+            Command::Resume(cue) => self.put_command(0x03, cue.as_ref()),
+            Command::TimedGo { time, cue } => {
                 self.put_all([0x04]);
                 self.put_time(time.to_wire());
                 self.put_optional_cue(cue.as_ref());
             }
-            ShowCommand::Load(cue) => {
+            Command::Load(cue) => {
                 self.put_all([0x05]);
                 self.put_cue(cue);
             }
-            ShowCommand::Set {
+            Command::Set {
                 control,
                 value,
                 time,
@@ -38,34 +38,34 @@ impl UniversalPayload {
                     self.put_time(time.to_wire());
                 }
             }
-            ShowCommand::Fire(number) => {
+            Command::Fire(number) => {
                 self.put_all([0x07]);
                 self.put_u7(*number);
             }
-            ShowCommand::AllOff => self.put_all([0x08]),
-            ShowCommand::Restore => self.put_all([0x09]),
-            ShowCommand::Reset => self.put_all([0x0A]),
-            ShowCommand::GoOff(cue) => self.put_command(0x0B, cue.as_ref()),
-            ShowCommand::GoJamClock(cue) => self.put_command(0x10, cue.as_ref()),
-            ShowCommand::StandbyPlus(list) => self.put_list_command(0x11, list.as_ref()),
-            ShowCommand::StandbyMinus(list) => self.put_list_command(0x12, list.as_ref()),
-            ShowCommand::SequencePlus(list) => self.put_list_command(0x13, list.as_ref()),
-            ShowCommand::SequenceMinus(list) => self.put_list_command(0x14, list.as_ref()),
-            ShowCommand::StartClock(list) => self.put_list_command(0x15, list.as_ref()),
-            ShowCommand::StopClock(list) => self.put_list_command(0x16, list.as_ref()),
-            ShowCommand::ZeroClock(list) => self.put_list_command(0x17, list.as_ref()),
-            ShowCommand::SetClock { time, list } => {
+            Command::AllOff => self.put_all([0x08]),
+            Command::Restore => self.put_all([0x09]),
+            Command::Reset => self.put_all([0x0A]),
+            Command::GoOff(cue) => self.put_command(0x0B, cue.as_ref()),
+            Command::GoJamClock(cue) => self.put_command(0x10, cue.as_ref()),
+            Command::StandbyPlus(list) => self.put_list_command(0x11, list.as_ref()),
+            Command::StandbyMinus(list) => self.put_list_command(0x12, list.as_ref()),
+            Command::SequencePlus(list) => self.put_list_command(0x13, list.as_ref()),
+            Command::SequenceMinus(list) => self.put_list_command(0x14, list.as_ref()),
+            Command::StartClock(list) => self.put_list_command(0x15, list.as_ref()),
+            Command::StopClock(list) => self.put_list_command(0x16, list.as_ref()),
+            Command::ZeroClock(list) => self.put_list_command(0x17, list.as_ref()),
+            Command::SetClock { time, list } => {
                 self.put_all([0x18]);
                 self.put_time(time.to_wire());
                 self.put_optional_field(list.as_ref());
             }
-            ShowCommand::MtcChaseOn(list) => self.put_list_command(0x19, list.as_ref()),
-            ShowCommand::MtcChaseOff(list) => self.put_list_command(0x1A, list.as_ref()),
-            ShowCommand::OpenCueList(list) => self.put_list_command(0x1B, Some(list)),
-            ShowCommand::CloseCueList(list) => self.put_list_command(0x1C, Some(list)),
-            ShowCommand::OpenCuePath(path) => self.put_list_command(0x1D, Some(path)),
-            ShowCommand::CloseCuePath(path) => self.put_list_command(0x1E, Some(path)),
-            ShowCommand::Standby {
+            Command::MtcChaseOn(list) => self.put_list_command(0x19, list.as_ref()),
+            Command::MtcChaseOff(list) => self.put_list_command(0x1A, list.as_ref()),
+            Command::OpenCueList(list) => self.put_list_command(0x1B, Some(list)),
+            Command::CloseCueList(list) => self.put_list_command(0x1C, Some(list)),
+            Command::OpenCuePath(path) => self.put_list_command(0x1D, Some(path)),
+            Command::CloseCuePath(path) => self.put_list_command(0x1E, Some(path)),
+            Command::Standby {
                 sequence,
                 data,
                 cue,
@@ -76,7 +76,7 @@ impl UniversalPayload {
                 self.put_u7s(*data);
                 self.put_cue(cue);
             }
-            ShowCommand::StandingBy {
+            Command::StandingBy {
                 sequence,
                 max_time,
                 cue,
@@ -87,7 +87,7 @@ impl UniversalPayload {
                 self.put_time(max_time.to_wire());
                 self.put_optional_cue(cue.as_ref());
             }
-            ShowCommand::Go2pc {
+            Command::Go2pc {
                 sequence,
                 data,
                 cue,
@@ -98,25 +98,25 @@ impl UniversalPayload {
                 self.put_u7s(*data);
                 self.put_cue(cue);
             }
-            ShowCommand::Complete { sequence, cue } => {
+            Command::Complete { sequence, cue } => {
                 self.put_all([0x23]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u14_lsb_first(*sequence);
                 self.put_optional_cue(cue.as_ref());
             }
-            ShowCommand::Cancel { sequence, cue } => {
+            Command::Cancel { sequence, cue } => {
                 self.put_all([0x24]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u14_lsb_first(*sequence);
                 self.put_cue(cue);
             }
-            ShowCommand::Cancelled { status, sequence } => {
+            Command::Cancelled { status, sequence } => {
                 self.put_all([0x25]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u7s(status.to_bytes());
                 self.put_u14_lsb_first(*sequence);
             }
-            ShowCommand::Abort { status, sequence } => {
+            Command::Abort { status, sequence } => {
                 self.put_all([0x26]);
                 self.put_u7s([U7::MIN; 2]);
                 self.put_u7s(status.to_bytes());
@@ -132,16 +132,16 @@ impl UniversalPayload {
     /// `body`, over `<command_format> <command> <data>` and the device id of the header.
     fn put_two_phase_checksum(&mut self, body: usize) {
         let sent = self.as_slice();
-        let checksum = ShowChecksum::of(sent[1], sent[body..].iter().map(|byte| byte.get()));
-        self.overwrite(body + ShowChecksum::AT.start, &checksum.to_bytes());
+        let checksum = Checksum::of(sent[1], sent[body..].iter().map(|byte| byte.get()));
+        self.overwrite(body + Checksum::AT.start, &checksum.to_bytes());
     }
 
-    fn put_command(&mut self, code: u8, cue: Option<&ShowCue>) {
+    fn put_command(&mut self, code: u8, cue: Option<&Cue>) {
         self.put_all([code]);
         self.put_optional_cue(cue);
     }
 
-    fn put_list_command(&mut self, code: u8, field: Option<&ShowCueField>) {
+    fn put_list_command(&mut self, code: u8, field: Option<&CueField>) {
         self.put_all([code]);
         self.put_optional_field(field);
     }
@@ -150,14 +150,14 @@ impl UniversalPayload {
         self.put_u7s(bytes);
     }
 
-    fn put_optional_cue(&mut self, cue: Option<&ShowCue>) {
+    fn put_optional_cue(&mut self, cue: Option<&Cue>) {
         if let Some(cue) = cue {
             self.put_cue(cue);
         }
     }
 
     /// `<Q_number> [00 <Q_list> [00 <Q_path>]]`.
-    fn put_cue(&mut self, cue: &ShowCue) {
+    fn put_cue(&mut self, cue: &Cue) {
         self.put_ascii(cue.number());
         if let Some(list) = cue.list() {
             self.put_all([0x00]);
@@ -169,13 +169,13 @@ impl UniversalPayload {
         }
     }
 
-    fn put_optional_field(&mut self, field: Option<&ShowCueField>) {
+    fn put_optional_field(&mut self, field: Option<&CueField>) {
         if let Some(field) = field {
             self.put_ascii(field);
         }
     }
 
-    fn put_ascii(&mut self, field: &ShowCueField) {
+    fn put_ascii(&mut self, field: &CueField) {
         self.put_u7s(field.as_bytes().iter().copied().map(U7::masked));
     }
 }

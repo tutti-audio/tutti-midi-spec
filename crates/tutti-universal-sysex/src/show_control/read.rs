@@ -1,5 +1,5 @@
 //! The Show Control grammar: the bytes after the Real Time header `7F <device_ID>` as a
-//! [`ShowControl`], built from `winnow` combinators.
+//! [`Message`], built from `winnow` combinators.
 //!
 //! ```text
 //! show_control := 02 command_format command [cc cc]              -- at most 121 bytes after 02 cf cmd;
@@ -32,10 +32,10 @@ use winnow::token::{any, literal, take_while};
 use tutti_midi1::U7;
 
 use super::{
-    SHOW_CONTROL_MAX_PAYLOAD, ShowChecksum, ShowCommand, ShowCommandFormat, ShowControl, ShowCue,
-    ShowCueField, ShowStatus, ShowTime,
+    Checksum, Command, CommandFormat, Cue, CueField, Message, SHOW_CONTROL_MAX_PAYLOAD, Status,
+    Time,
 };
-use crate::Checksum;
+
 use crate::grammar::{Parsed, committed, recognised, unrecognised};
 use crate::read::{Res, u7, u14};
 
@@ -54,7 +54,7 @@ fn delimiters(input: &mut &[u8]) -> Res<()> {
 }
 
 /// `<Q_number> 00 <Q_list> 00 <Q_path>`, each optional after the number; none sent is `None`.
-fn optional_cue(input: &mut &[u8]) -> Res<Option<ShowCue>> {
+fn optional_cue(input: &mut &[u8]) -> Res<Option<Cue>> {
     let field_after_delimiter = || opt(preceded(literal(0x00_u8), cue_bytes));
     let (number, list, path) =
         (cue_bytes, field_after_delimiter(), field_after_delimiter()).parse_next(input)?;
@@ -63,43 +63,43 @@ fn optional_cue(input: &mut &[u8]) -> Res<Option<ShowCue>> {
     if number.is_empty() && list.is_empty() && path.is_empty() {
         return Ok(None);
     }
-    match ShowCue::from_wire(number, list, path) {
+    match Cue::from_wire(number, list, path) {
         Ok(cue) => Ok(Some(cue)),
         Err(_) => fail.parse_next(input),
     }
 }
 
-fn cue(input: &mut &[u8]) -> Res<ShowCue> {
+fn cue(input: &mut &[u8]) -> Res<Cue> {
     optional_cue.verify_map(|cue| cue).parse_next(input)
 }
 
 /// A list or a path alone, none sent being `None`.
-fn optional_field(input: &mut &[u8]) -> Res<Option<ShowCueField>> {
+fn optional_field(input: &mut &[u8]) -> Res<Option<CueField>> {
     let bytes = cue_bytes.parse_next(input)?;
     delimiters.parse_next(input)?;
     if bytes.is_empty() {
         return Ok(None);
     }
-    match ShowCueField::from_bytes(bytes) {
+    match CueField::from_bytes(bytes) {
         Ok(field) => Ok(Some(field)),
         Err(_) => fail.parse_next(input),
     }
 }
 
-fn field(input: &mut &[u8]) -> Res<ShowCueField> {
+fn field(input: &mut &[u8]) -> Res<CueField> {
     optional_field.verify_map(|field| field).parse_next(input)
 }
 
-fn time(input: &mut &[u8]) -> Res<ShowTime> {
+fn time(input: &mut &[u8]) -> Res<Time> {
     (u7, u7, u7, u7, u7)
-        .verify_map(|(hr, mn, sc, fr, last)| ShowTime::from_wire([hr, mn, sc, fr, last]))
+        .verify_map(|(hr, mn, sc, fr, last)| Time::from_wire([hr, mn, sc, fr, last]))
         .parse_next(input)
 }
 
 /// `cc cc`: the checksum, the low byte first.
-fn checksum(input: &mut &[u8]) -> Res<ShowChecksum> {
+fn checksum(input: &mut &[u8]) -> Res<Checksum> {
     (u7, u7)
-        .map(|(first, second)| ShowChecksum::from_bytes(first, second))
+        .map(|(first, second)| Checksum::from_bytes(first, second))
         .parse_next(input)
 }
 
@@ -111,26 +111,26 @@ fn cue_data(input: &mut &[u8]) -> Res<[U7; 4]> {
 }
 
 /// `s1 s2`.
-fn status(input: &mut &[u8]) -> Res<ShowStatus> {
+fn status(input: &mut &[u8]) -> Res<Status> {
     (u7, u7)
-        .map(|(s1, s2)| ShowStatus::from_bytes(s1, s2))
+        .map(|(s1, s2)| Status::from_bytes(s1, s2))
         .parse_next(input)
 }
 
 /// The command of `code` and its data, to the end of the message.
-fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
+fn command(input: &mut &[u8], code: u8) -> Res<Option<Command>> {
     Ok(Some(match code {
-        0x01 => ShowCommand::Go(optional_cue.parse_next(input)?),
-        0x02 => ShowCommand::Stop(optional_cue.parse_next(input)?),
-        0x03 => ShowCommand::Resume(optional_cue.parse_next(input)?),
+        0x01 => Command::Go(optional_cue.parse_next(input)?),
+        0x02 => Command::Stop(optional_cue.parse_next(input)?),
+        0x03 => Command::Resume(optional_cue.parse_next(input)?),
         0x04 => {
             let time = time.parse_next(input)?;
-            ShowCommand::TimedGo {
+            Command::TimedGo {
                 time,
                 cue: optional_cue.parse_next(input)?,
             }
         }
-        0x05 => ShowCommand::Load(cue.parse_next(input)?),
+        0x05 => Command::Load(cue.parse_next(input)?),
         0x06 => {
             let (control, value) = (u14, u14).parse_next(input)?;
             let time = if input.is_empty() {
@@ -138,41 +138,41 @@ fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
             } else {
                 Some(time.parse_next(input)?)
             };
-            ShowCommand::Set {
+            Command::Set {
                 control,
                 value,
                 time,
             }
         }
-        0x07 => ShowCommand::Fire(u7.parse_next(input)?),
-        0x08 => ShowCommand::AllOff,
-        0x09 => ShowCommand::Restore,
-        0x0A => ShowCommand::Reset,
-        0x0B => ShowCommand::GoOff(optional_cue.parse_next(input)?),
-        0x10 => ShowCommand::GoJamClock(optional_cue.parse_next(input)?),
-        0x11 => ShowCommand::StandbyPlus(optional_field.parse_next(input)?),
-        0x12 => ShowCommand::StandbyMinus(optional_field.parse_next(input)?),
-        0x13 => ShowCommand::SequencePlus(optional_field.parse_next(input)?),
-        0x14 => ShowCommand::SequenceMinus(optional_field.parse_next(input)?),
-        0x15 => ShowCommand::StartClock(optional_field.parse_next(input)?),
-        0x16 => ShowCommand::StopClock(optional_field.parse_next(input)?),
-        0x17 => ShowCommand::ZeroClock(optional_field.parse_next(input)?),
+        0x07 => Command::Fire(u7.parse_next(input)?),
+        0x08 => Command::AllOff,
+        0x09 => Command::Restore,
+        0x0A => Command::Reset,
+        0x0B => Command::GoOff(optional_cue.parse_next(input)?),
+        0x10 => Command::GoJamClock(optional_cue.parse_next(input)?),
+        0x11 => Command::StandbyPlus(optional_field.parse_next(input)?),
+        0x12 => Command::StandbyMinus(optional_field.parse_next(input)?),
+        0x13 => Command::SequencePlus(optional_field.parse_next(input)?),
+        0x14 => Command::SequenceMinus(optional_field.parse_next(input)?),
+        0x15 => Command::StartClock(optional_field.parse_next(input)?),
+        0x16 => Command::StopClock(optional_field.parse_next(input)?),
+        0x17 => Command::ZeroClock(optional_field.parse_next(input)?),
         0x18 => {
             let time = time.parse_next(input)?;
-            ShowCommand::SetClock {
+            Command::SetClock {
                 time,
                 list: optional_field.parse_next(input)?,
             }
         }
-        0x19 => ShowCommand::MtcChaseOn(optional_field.parse_next(input)?),
-        0x1A => ShowCommand::MtcChaseOff(optional_field.parse_next(input)?),
-        0x1B => ShowCommand::OpenCueList(field.parse_next(input)?),
-        0x1C => ShowCommand::CloseCueList(field.parse_next(input)?),
-        0x1D => ShowCommand::OpenCuePath(field.parse_next(input)?),
-        0x1E => ShowCommand::CloseCuePath(field.parse_next(input)?),
+        0x19 => Command::MtcChaseOn(optional_field.parse_next(input)?),
+        0x1A => Command::MtcChaseOff(optional_field.parse_next(input)?),
+        0x1B => Command::OpenCueList(field.parse_next(input)?),
+        0x1C => Command::CloseCueList(field.parse_next(input)?),
+        0x1D => Command::OpenCuePath(field.parse_next(input)?),
+        0x1E => Command::CloseCuePath(field.parse_next(input)?),
         0x20 => {
             let (sequence, data) = (u14, cue_data).parse_next(input)?;
-            ShowCommand::Standby {
+            Command::Standby {
                 sequence,
                 data,
                 cue: cue.parse_next(input)?,
@@ -180,7 +180,7 @@ fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
         }
         0x21 => {
             let (sequence, max_time) = (u14, time).parse_next(input)?;
-            ShowCommand::StandingBy {
+            Command::StandingBy {
                 sequence,
                 max_time,
                 cue: optional_cue.parse_next(input)?,
@@ -188,7 +188,7 @@ fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
         }
         0x22 => {
             let (sequence, data) = (u14, cue_data).parse_next(input)?;
-            ShowCommand::Go2pc {
+            Command::Go2pc {
                 sequence,
                 data,
                 cue: cue.parse_next(input)?,
@@ -196,25 +196,25 @@ fn command(input: &mut &[u8], code: u8) -> Res<Option<ShowCommand>> {
         }
         0x23 => {
             let sequence = u14.parse_next(input)?;
-            ShowCommand::Complete {
+            Command::Complete {
                 sequence,
                 cue: optional_cue.parse_next(input)?,
             }
         }
         0x24 => {
             let sequence = u14.parse_next(input)?;
-            ShowCommand::Cancel {
+            Command::Cancel {
                 sequence,
                 cue: cue.parse_next(input)?,
             }
         }
         0x25 => {
             let (status, sequence) = (status, u14).parse_next(input)?;
-            ShowCommand::Cancelled { status, sequence }
+            Command::Cancelled { status, sequence }
         }
         0x26 => {
             let (status, sequence) = (status, u14).parse_next(input)?;
-            ShowCommand::Abort { status, sequence }
+            Command::Abort { status, sequence }
         }
         _ => return Ok(None),
     }))
@@ -227,10 +227,10 @@ const fn has_checksum(code: u8) -> bool {
 
 /// `02 <command_format> <command> <data>`, to the end of the message, and the checksum a
 /// two-phase commit message carried, for the caller to verify.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ShowControl>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     literal(0x02_u8).parse_next(input)?;
     let format = committed(any.parse_next(input))?;
-    let Some(format) = ShowCommandFormat::new(format) else {
+    let Some(format) = CommandFormat::new(format) else {
         return unrecognised();
     };
     let code = committed(any.parse_next(input))?;
@@ -244,9 +244,9 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ShowControl>> {
     };
     // The data fits 121 bytes, so the message does too.
     let command = recognised(command(input, code))?;
-    let message = ShowControl { format, command };
+    let message = Message { format, command };
     Ok(match found {
-        Some(found) => Parsed::checked(message, Checksum::TwoPhase(found)),
+        Some(found) => Parsed::checked(message, crate::Checksum::TwoPhase(found)),
         None => Parsed::unchecked(message),
     })
 }

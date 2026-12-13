@@ -5,16 +5,16 @@
 //!
 //! Each is `F0 7E <device ID> 0A <sub-ID#2> F7`: the table assigns the four sub-IDs and lists no
 //! data bytes, so a message with bytes after its sub-ID#2 is
-//! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). The DLS specifications that
+//! [`Read::Malformed`](crate::universal::Read::Malformed). The DLS specifications that
 //! define what a device does on receipt are not reachable in a public text, so the crate keeps
 //! to what the table states.
-//! [`read()`](fn@crate::read) turns one into [`Universal::Dls`](crate::Universal::Dls).
+//! [`read()`](fn@crate::read) turns one into [`Dls`](crate::Universal::Dls).
 
+use crate::universal;
 use tutti_midi_derive::WireEnum;
 
 use crate::grammar::{Parsed, family};
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
 use tutti_midi1::U7;
 use winnow::Parser;
 
@@ -43,7 +43,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<DlsControl>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `0A <sub-ID#2>`.
     pub(crate) fn put_dls(&mut self, message: DlsControl) {
         self.put_all([0x0A]);

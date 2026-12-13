@@ -9,8 +9,9 @@
 //! before the device index. The index is `0` to `126` or `127` for every instance of the class
 //! (section 2.3). The command is one of [`PhoneCommand`] (section 2.4); a reserved command code
 //! keeps its data bytes as read. [`read()`](fn@crate::read) turns it into
-//! [`Universal::MobilePhone`](crate::Universal::MobilePhone).
+//! [`MobilePhone`](crate::Universal::MobilePhone).
 
+use crate::universal;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
@@ -21,7 +22,7 @@ use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{UniversalPayload, items_fitting};
+use crate::universal::write::items_fitting;
 use winnow::Parser;
 
 /// The bytes before a command's data in the longest header: `0C 00`, a manufacturer class
@@ -31,11 +32,11 @@ const PHONE_HEADER: usize = 12;
 
 /// The most `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command: the
 /// specification states none, so the triples that fit
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after the longest header.
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after the longest header.
 pub const MAX_FOLLOW_RANGES: usize = items_fitting(PHONE_HEADER, 3);
 
 /// The most data bytes a manufacturer-specific or reserved command keeps: the specification
-/// states none, so the bytes that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD)
+/// states none, so the bytes that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD)
 /// after the longest header.
 pub const MAX_PHONE_DATA: usize = items_fitting(PHONE_HEADER, 1);
 
@@ -269,7 +270,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MobilePhoneControl>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     fn put_manufacturer(&mut self, manufacturer: ManufacturerId) {
         let [a, b, c] = manufacturer.sysex_bytes();
         if manufacturer.is_extended() {

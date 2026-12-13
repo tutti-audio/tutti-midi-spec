@@ -1,11 +1,11 @@
-//! [`TuningListError`]: a list of words or changes of the wrong length.
+//! [`ListError`]: a list of words or changes of the wrong length.
 
 use super::MAX_KEY_CHANGES;
 
 /// A list that is not a key table or a Single Note Tuning Change: the wrong number of items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum TuningListError {
+pub enum ListError {
     /// A key table holds 128 frequency words.
     #[error("a key table holds 128 frequency words, not {count}")]
     KeyTable {

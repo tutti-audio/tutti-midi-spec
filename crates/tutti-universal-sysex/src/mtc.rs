@@ -8,5 +8,5 @@ mod time_code;
 pub mod user_bits;
 
 pub use quarter_frame::QuarterFrameCycle;
-pub use rate::{MtcRate, MtcRateError};
-pub use time_code::{MtcLabels, MtcTimeCode};
+pub use rate::{Rate, RateError};
+pub use time_code::{Labels, TimeCode};

@@ -1,5 +1,5 @@
 //! The Sample Dump grammar: the bytes after the Non-Real Time header `7E <device ID>` as a
-//! [`SampleDump`] and the checksum byte of a data packet, built from `winnow` combinators.
+//! [`Message`] and the checksum byte of a data packet, built from `winnow` combinators.
 //!
 //! ```text
 //! sample_dump := 01 u14 fmt le3 le3 le3 le3 loop_type             -- Dump Header
@@ -25,10 +25,9 @@ use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7};
 
 use super::{
-    ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
-    LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission, SAMPLE_PACKET_BYTES,
-    SampleChannels, SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex,
-    SampleLoopType, SampleName, SamplePeriod, SampleRate, SampleText,
+    Channels, DataPacket, ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Format,
+    Handshake, HandshakeKind, Header, Index, LongSampleIndex, LoopNumber, LoopRequest, LoopTarget,
+    LoopTransmission, LoopType, Message, Name, Period, Rate, SAMPLE_PACKET_BYTES, Text,
 };
 use tutti_ump::reserved::Field;
 
@@ -46,12 +45,12 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
     Ok(Septets::from_le7(&bytes).map_or(0, Septets::get))
 }
 
-fn format(input: &mut &[u8]) -> Res<SampleFormat> {
-    any.verify_map(SampleFormat::new).parse_next(input)
+fn format(input: &mut &[u8]) -> Res<Format> {
+    any.verify_map(Format::new).parse_next(input)
 }
 
-fn index(input: &mut &[u8]) -> Res<SampleIndex> {
-    u21.verify_map(|value| SampleIndex::new(value.get()))
+fn index(input: &mut &[u8]) -> Res<Index> {
+    u21.verify_map(|value| Index::new(value.get()))
         .parse_next(input)
 }
 
@@ -60,7 +59,7 @@ fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
 }
 
 /// A loop type: one the table defines, or the reserved byte, kept as read.
-fn loop_type(input: &mut &[u8]) -> Res<Field<SampleLoopType>> {
+fn loop_type(input: &mut &[u8]) -> Res<Field<LoopType>> {
     u7.map(|byte| Field::from_raw(byte.get())).parse_next(input)
 }
 
@@ -80,16 +79,16 @@ fn rate_part(input: &mut &[u8]) -> Res<U28> {
         .parse_next(input)
 }
 
-fn header(input: &mut &[u8]) -> Res<SampleDumpHeader> {
+fn header(input: &mut &[u8]) -> Res<Header> {
     let (sample, format, period) = (
         u14,
         format,
-        u21.verify_map(|value| SamplePeriod::new(value.get())),
+        u21.verify_map(|value| Period::new(value.get())),
     )
         .parse_next(input)?;
     let (length, loop_start, loop_end, loop_type) =
         (index, index, index, loop_type).parse_next(input)?;
-    Ok(SampleDumpHeader {
+    Ok(Header {
         sample,
         format,
         period,
@@ -101,9 +100,9 @@ fn header(input: &mut &[u8]) -> Res<SampleDumpHeader> {
 }
 
 /// `kk` and 120 bytes, and the checksum that follows them.
-fn packet(input: &mut &[u8]) -> Res<(SampleDataPacket, U7)> {
+fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
     let number = u7.parse_next(input)?;
-    let mut packet = SampleDataPacket::new(number);
+    let mut packet = DataPacket::new(number);
     for slot in &mut packet.data {
         *slot = u7.parse_next(input)?;
     }
@@ -117,9 +116,9 @@ fn handshake(input: &mut &[u8]) -> Res<Handshake> {
     Ok(Handshake { kind, packet })
 }
 
-fn text(input: &mut &[u8]) -> Res<SampleText> {
+fn text(input: &mut &[u8]) -> Res<Text> {
     let length = u7.parse_next(input)?.get();
-    let mut text = SampleText::empty();
+    let mut text = Text::empty();
     for _ in 0..length {
         let byte = u7.parse_next(input)?;
         if text.0.push_within_capacity(byte).is_err() {
@@ -134,11 +133,11 @@ fn extended_header(input: &mut &[u8]) -> Res<ExtendedDumpHeader> {
         (u14, format, rate_part, rate_part).parse_next(input)?;
     let (length, loop_start, loop_end) = (long_index, long_index, long_index).parse_next(input)?;
     let (loop_type, channels) =
-        (extended_loop_type, any.verify_map(SampleChannels::new)).parse_next(input)?;
+        (extended_loop_type, any.verify_map(Channels::new)).parse_next(input)?;
     Ok(ExtendedDumpHeader {
         sample,
         format,
-        rate: SampleRate { integer, fraction },
+        rate: Rate { integer, fraction },
         length,
         loop_start,
         loop_end,
@@ -148,12 +147,12 @@ fn extended_header(input: &mut &[u8]) -> Res<ExtendedDumpHeader> {
 }
 
 /// The body of an extension, `05` and its sub-ID#2 `sub`; `None` when it is none of the extensions.
-fn extension(input: &mut &[u8], sub: u8) -> Res<Option<SampleDump>> {
+fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
     Ok(Some(match sub {
         0x01 => {
             let (sample, target, loop_type, start, end) =
                 (u14, target, loop_type, index, index).parse_next(input)?;
-            SampleDump::LoopPoint(LoopTransmission {
+            Message::LoopPoint(LoopTransmission {
                 sample,
                 target,
                 loop_type,
@@ -163,19 +162,19 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<SampleDump>> {
         }
         0x02 => {
             let (sample, target) = (u14, target).parse_next(input)?;
-            SampleDump::LoopRequest(LoopRequest { sample, target })
+            Message::LoopRequest(LoopRequest { sample, target })
         }
         0x03 => {
             let sample = u14.parse_next(input)?;
             let (tag, name) = (text, text).parse_next(input)?;
-            SampleDump::Name(SampleName { sample, tag, name })
+            Message::Name(Name { sample, tag, name })
         }
-        0x04 => SampleDump::NameRequest(u14.parse_next(input)?),
-        0x05 => SampleDump::ExtendedHeader(extended_header.parse_next(input)?),
+        0x04 => Message::NameRequest(u14.parse_next(input)?),
+        0x05 => Message::ExtendedHeader(extended_header.parse_next(input)?),
         0x06 => {
             let (sample, target, loop_type, start, end) =
                 (u14, target, extended_loop_type, long_index, long_index).parse_next(input)?;
-            SampleDump::ExtendedLoopPoint(ExtendedLoopTransmission {
+            Message::ExtendedLoopPoint(ExtendedLoopTransmission {
                 sample,
                 target,
                 loop_type,
@@ -185,14 +184,14 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<SampleDump>> {
         }
         0x07 => {
             let (sample, target) = (u14, target).parse_next(input)?;
-            SampleDump::ExtendedLoopRequest(LoopRequest { sample, target })
+            Message::ExtendedLoopRequest(LoopRequest { sample, target })
         }
         _ => return Ok(None),
     }))
 }
 
 /// The messages of sub-ID#1 `01` to `03` and the handshaking flags `7B` to `7F`.
-fn plain(input: &mut &[u8]) -> Res<Parsed<SampleDump>> {
+fn plain(input: &mut &[u8]) -> Res<Parsed<Message>> {
     let first = peek(any).parse_next(input)?;
     if !matches!(first, 0x01..=0x03 | 0x7B..=0x7F) {
         return unrecognised();
@@ -200,23 +199,23 @@ fn plain(input: &mut &[u8]) -> Res<Parsed<SampleDump>> {
     committed(plain_body(input, first))
 }
 
-fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<SampleDump>> {
+fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<Message>> {
     if let 0x01..=0x03 = first {
         any.parse_next(input)?;
     }
     Ok(match first {
-        0x01 => Parsed::unchecked(SampleDump::Header(header.parse_next(input)?)),
+        0x01 => Parsed::unchecked(Message::Header(header.parse_next(input)?)),
         0x02 => {
             let (packet, checksum) = packet.parse_next(input)?;
-            Parsed::checked(SampleDump::Packet(packet), Checksum::Xor(checksum))
+            Parsed::checked(Message::Packet(packet), Checksum::Xor(checksum))
         }
-        0x03 => Parsed::unchecked(SampleDump::Request(u14.parse_next(input)?)),
-        _ => Parsed::unchecked(SampleDump::Handshake(handshake.parse_next(input)?)),
+        0x03 => Parsed::unchecked(Message::Request(u14.parse_next(input)?)),
+        _ => Parsed::unchecked(Message::Handshake(handshake.parse_next(input)?)),
     })
 }
 
 /// What a Sample Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<SampleDump>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     alt((
         plain,
         family(0x05, |input, sub| {

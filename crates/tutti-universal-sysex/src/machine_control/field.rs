@@ -1,23 +1,24 @@
 //! Information fields: what a MIDI Machine Control response carries and a WRITE
 //! loads (RP-013 pp.44 to 74).
 
+use crate::machine_control::generator;
+use crate::machine_control::mtc;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_units::Unit;
 
 use crate::bits::Bits;
-use crate::mtc::MtcRate;
 
 use super::values::{
-    MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcShortTimeCode, MmcSlot, MmcSpeed,
-    MmcTimeCode, MmcTrackBitmap, MmcUserBits,
+    Fragment, Name, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
+    TrackBitmap, UserBits,
 };
-use super::{MmcBytesError, MmcCommand, MmcSequence};
+use super::{BytesError, Command, Sequence};
 
 /// The time code fields of five bytes (names `01` to `0F`, RP-013 pp.44 to 47);
 /// the short form of each is its name plus `20`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcTimeCodeName {
+pub enum TimeCodeName {
     /// `01`, read/write.
     #[wire(0x01)]
     SelectedTimeCode,
@@ -65,9 +66,9 @@ pub enum MmcTimeCodeName {
     Gp7,
 }
 
-impl From<MmcTimeCodeName> for MmcName {
-    fn from(name: MmcTimeCodeName) -> Self {
-        MmcName::of(name.get())
+impl From<TimeCodeName> for Name {
+    fn from(name: TimeCodeName) -> Self {
+        Name::of(name.get())
     }
 }
 
@@ -178,7 +179,7 @@ pub struct MotionControlTally {
 
 /// SELECTED TIME CODE SOURCE (`46`, RP-013 p.55).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcTimeCodeSource {
+pub enum TimeCodeSource {
     /// `00`: longitudinal time code.
     #[wire(0x00)]
     Ltc,
@@ -198,7 +199,7 @@ pub enum MmcTimeCodeSource {
 
 /// STOP MODE (`4A`, RP-013 p.58).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcStopMode {
+pub enum StopMode {
     /// `00`: no monitoring.
     #[wire(0x00)]
     Disabled,
@@ -212,7 +213,7 @@ pub enum MmcStopMode {
 
 /// FAST MODE (`4B`, RP-013 p.59).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcFastMode {
+pub enum FastMode {
     /// `00`: maximum velocity, no monitoring.
     #[wire(0x00)]
     Unmonitored,
@@ -226,7 +227,7 @@ pub enum MmcFastMode {
 
 /// RECORD MODE (`4C`, RP-013 p.60).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcRecordMode {
+pub enum RecordMode {
     /// `00`.
     #[wire(0x00)]
     Disabled,
@@ -249,7 +250,7 @@ pub enum MmcRecordMode {
 
 /// The activity of RECORD STATUS (`aaaa`, RP-013 p.61).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcRecordActivity {
+pub enum RecordActivity {
     /// `0`.
     #[wire(0)]
     None,
@@ -272,9 +273,9 @@ pub enum MmcRecordActivity {
 
 /// RECORD STATUS (`4D`, RP-013 p.61).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcRecordStatus {
+pub struct RecordStatus {
     /// What is recording or rehearsing.
-    pub activity: MmcRecordActivity,
+    pub activity: RecordActivity,
     /// `b`: local record inhibit.
     pub record_inhibited: bool,
     /// `c`: local rehearse inhibit.
@@ -285,7 +286,7 @@ pub struct MmcRecordStatus {
 
 /// GLOBAL MONITOR (`50`, RP-013 p.62).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcGlobalMonitor {
+pub enum GlobalMonitor {
     /// `00`: synchronous playback.
     #[wire(0x00)]
     PlaybackSynchronous,
@@ -302,7 +303,7 @@ pub enum MmcGlobalMonitor {
 
 /// RECORD MONITOR (`51`, RP-013 p.63).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcRecordMonitor {
+pub enum RecordMonitor {
     /// `00`.
     #[wire(0x00)]
     RecordOnly,
@@ -319,7 +320,7 @@ pub enum MmcRecordMonitor {
 
 /// PLAY SPEED REFERENCE (`55`, RP-013 p.65).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcPlaySpeedReference {
+pub enum PlaySpeedReference {
     /// `00`.
     #[wire(0x00)]
     Internal,
@@ -333,7 +334,7 @@ pub enum MmcPlaySpeedReference {
 
 /// LIFTER DEFEAT (`57`, RP-013 p.66).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcLifterDefeat {
+pub enum LifterDefeat {
     /// `00`: lifters work.
     #[wire(0x00)]
     NoDefeat,
@@ -347,7 +348,7 @@ pub enum MmcLifterDefeat {
 
 /// CONTROL DISABLE (`58`, RP-013 p.66).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcControlDisable {
+pub enum ControlDisable {
     /// `00`: control enabled.
     #[wire(0x00)]
     Enable,
@@ -361,7 +362,7 @@ pub enum MmcControlDisable {
 
 /// RESOLVED PLAY MODE (`59`, RP-013 p.67).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcResolvedPlayMode {
+pub enum ResolvedPlayMode {
     /// `00`.
     #[wire(0x00)]
     Normal,
@@ -375,7 +376,7 @@ pub enum MmcResolvedPlayMode {
 
 /// CHASE MODE (`5A`, RP-013 p.67).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcChaseMode {
+pub enum ChaseMode {
     /// `00`.
     #[wire(0x00)]
     AbsoluteStandard,
@@ -390,7 +391,7 @@ pub enum MmcChaseMode {
 /// The success level of a generator or MIDI time code command
 /// (RP-013 pp.68 and 69).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcCommandSuccess {
+pub enum CommandSuccess {
     /// `000`.
     #[wire(0)]
     InTransition,
@@ -415,9 +416,9 @@ pub struct VitcInsert {
 
 /// The flags of an event (RP-013 p.36): when it triggers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcEventFlags {
+pub struct EventFlags {
     /// Which direction of motion triggers it.
-    pub direction: MmcEventDirection,
+    pub direction: EventDirection,
     /// `a`: trigger at any speed, as soon as the time is reached or passed.
     pub all_speeds: bool,
     /// `k`: keep the event after it triggers.
@@ -426,7 +427,7 @@ pub struct MmcEventFlags {
 
 /// The direction modes of an event (`dd`, RP-013 p.36).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcEventDirection {
+pub enum EventDirection {
     /// `00`: forward only.
     #[wire(0)]
     Forward,
@@ -440,41 +441,41 @@ pub enum MmcEventDirection {
 
 /// EVENT RESPONSE (`61`, RP-013 p.71).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcEventResponse {
+pub enum EventResponse {
     /// `7F`: no event is set.
     Invalid,
     /// An event as defined.
     Event {
         /// Its name.
-        event: MmcSlot,
+        event: Slot,
         /// When it triggers.
-        flags: MmcEventFlags,
+        flags: EventFlags,
         /// The time code stream it triggers against: `01`, `02`, `06` or `07`.
-        trigger_source: MmcName,
+        trigger_source: Name,
         /// The trigger time.
-        time: MmcPosition,
+        time: Position,
         /// The command it runs.
-        command: MmcSequence<MmcCommand>,
+        command: Sequence<Command>,
     },
 }
 
 /// PROCEDURE RESPONSE (`60`, RP-013 p.71).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcProcedureResponse {
+pub enum ProcedureResponse {
     /// `7F`: no procedure is set.
     Invalid,
     /// A procedure as assembled.
     Procedure {
         /// Its name.
-        procedure: MmcSlot,
+        procedure: Slot,
         /// Its commands.
-        commands: MmcSequence<MmcCommand>,
+        commands: Sequence<Command>,
     },
 }
 
 /// Where a segment sits in its string (RP-013 p.5): the `f` bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcSegmentPlace {
+pub enum SegmentPlace {
     /// `0`: a later segment.
     #[wire(0)]
     Later,
@@ -487,25 +488,21 @@ pub enum MmcSegmentPlace {
 /// the last segment carries `0` (RP-013 pp.5, 40 and 73).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 6))]
-pub struct MmcSegmentCount(u8);
+pub struct SegmentCount(u8);
 
 /// One segment of a longer command or response string (RP-013 pp.5, 40 and 73).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcSegment {
-    place: MmcSegmentPlace,
-    remaining: MmcSegmentCount,
-    bytes: MmcSegmentBytes,
+pub struct Segment {
+    place: SegmentPlace,
+    remaining: SegmentCount,
+    bytes: SegmentBytes,
 }
 
-impl MmcSegment {
+impl Segment {
     /// The segment `bytes` at `place` in its string, with `remaining`
     /// segments still to come (the last is `0`).
     #[must_use]
-    pub const fn new(
-        place: MmcSegmentPlace,
-        remaining: MmcSegmentCount,
-        bytes: MmcSegmentBytes,
-    ) -> Self {
+    pub const fn new(place: SegmentPlace, remaining: SegmentCount, bytes: SegmentBytes) -> Self {
         Self {
             place,
             remaining,
@@ -515,19 +512,19 @@ impl MmcSegment {
 
     /// Whether this is the first segment of its string.
     #[must_use]
-    pub const fn place(&self) -> MmcSegmentPlace {
+    pub const fn place(&self) -> SegmentPlace {
         self.place
     }
 
     /// The segments still to come; the last is `0`.
     #[must_use]
-    pub const fn remaining(&self) -> MmcSegmentCount {
+    pub const fn remaining(&self) -> SegmentCount {
         self.remaining
     }
 
     /// This segment's bytes, which need not end on a message boundary.
     #[must_use]
-    pub const fn bytes(&self) -> &MmcSegmentBytes {
+    pub const fn bytes(&self) -> &SegmentBytes {
         &self.bytes
     }
 }
@@ -536,7 +533,7 @@ impl MmcSegment {
 /// major errors, `20` to `26` immediate operational ones, `40` to `63` implementation
 /// ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcErrorKind {
+pub enum ErrorKind {
     /// `01`: receive buffer overflow.
     #[wire(0x01)]
     ReceiveBufferOverflow,
@@ -636,16 +633,16 @@ pub enum MmcErrorKind {
 /// extension set, which the specification reserves and classes as the code's
 /// final byte is (RP-013 p.52).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcErrorCode {
+pub enum ErrorCode {
     /// A code of the table.
-    Kind(MmcErrorKind),
+    Kind(ErrorKind),
     /// `00 nn` or `00 00 nn`.
-    Extended(MmcName),
+    Extended(Name),
 }
 
 /// A COMMAND ERROR's flags (RP-013 p.51).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcErrorFlags {
+pub struct ErrorFlags {
     /// `a`: error halt in effect.
     pub halted: bool,
     /// `b`: an error was found pre-checking a procedure assembly.
@@ -661,37 +658,37 @@ pub struct MmcErrorFlags {
 /// The command a COMMAND ERROR names: where in it the error lay, and as much of
 /// it as fits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcErrorCommand {
+pub struct ErrorCommand {
     /// The offset of the offending byte in the command string, `7F` if unknown.
     pub offset: U7,
     /// The command, possibly truncated.
-    pub command: MmcFragment,
+    pub command: Fragment,
 }
 
 /// COMMAND ERROR (`43`, RP-013 pp.51 to 53).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcErrorReport {
+pub struct ErrorReport {
     /// The flags.
-    pub flags: MmcErrorFlags,
+    pub flags: ErrorFlags,
     /// The COMMAND ERROR LEVEL in force.
     pub level: U7,
     /// The error code.
-    pub error: MmcErrorCode,
+    pub error: ErrorCode,
     /// The command at fault, `None` for the errors that name none.
-    pub command: Option<MmcErrorCommand>,
+    pub command: Option<ErrorCommand>,
 }
 
 /// A bitmap of the commands or fields a device supports (RP-013 p.48): a bit
 /// a name, seven to a byte (the last byte of each run of 32 holds four), with
 /// the extension sets after the base set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcSupportBitmap(MmcFragment);
+pub struct SupportBitmap(Fragment);
 
-impl MmcSupportBitmap {
-    /// The bitmap of `bits`, or `None` for more than [`MmcFragment::MAX`] bytes.
+impl SupportBitmap {
+    /// The bitmap of `bits`, or `None` for more than [`Fragment::MAX`] bytes.
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
-        MmcFragment::new(bits).map(Self)
+        Fragment::new(bits).map(Self)
     }
 
     /// The bitmap's data bytes.
@@ -708,11 +705,11 @@ impl MmcSupportBitmap {
     /// Whether `name` is supported: its bit is set. Names past the bytes sent
     /// are unsupported.
     #[must_use]
-    pub fn supports(&self, name: MmcName) -> bool {
+    pub fn supports(&self, name: Name) -> bool {
         let set = match name.extension() {
-            super::values::MmcExtension::Base => 0,
-            super::values::MmcExtension::First => 20,
-            super::values::MmcExtension::Second => 40,
+            super::values::Extension::Base => 0,
+            super::values::Extension::First => 20,
+            super::values::Extension::Second => 40,
         };
         // Each run of 32 codes is five bytes: four of seven bits and one of four.
         let code = usize::from(name.code().get());
@@ -723,132 +720,132 @@ impl MmcSupportBitmap {
     }
 }
 
-impl TryFrom<&[u8]> for MmcSupportBitmap {
-    type Error = MmcBytesError;
+impl TryFrom<&[u8]> for SupportBitmap {
+    type Error = BytesError;
 
     /// The bitmap of the wire bytes.
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
-    /// [`MmcBytesError::TooLong`] for more than [`MmcFragment::MAX`] bytes.
-    fn try_from(wire: &[u8]) -> Result<Self, MmcBytesError> {
-        MmcFragment::try_from(wire).map(Self)
+    /// [`BytesError::NotSevenBit`] for a byte over 127 and
+    /// [`BytesError::TooLong`] for more than [`Fragment::MAX`] bytes.
+    fn try_from(wire: &[u8]) -> Result<Self, BytesError> {
+        Fragment::try_from(wire).map(Self)
     }
 }
 
 /// SIGNATURE (`40`, RP-013 pp.48 and 49).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcSignature {
+pub struct Signature {
     /// The MMC version, integer part.
     pub major: U7,
     /// The MMC version, fractional part in hundredths.
     pub minor: U7,
     /// The commands supported.
-    pub commands: MmcSupportBitmap,
+    pub commands: SupportBitmap,
     /// The responses and information fields supported.
-    pub fields: MmcSupportBitmap,
+    pub fields: SupportBitmap,
 }
 
 /// A field the specification leaves undefined, whose length its name gives
 /// (RP-013 p.6): a response is skipped without knowing it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcOtherField {
+pub struct OtherField {
     /// Its name.
-    pub name: MmcName,
+    pub name: Name,
     /// Its data, without the count byte.
-    pub data: MmcFragment,
+    pub data: Fragment,
 }
 
 /// An information field: one response of a Machine Control Response message,
 /// or one field a WRITE loads (RP-013 pp.44 to 74).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcInfoField {
+pub enum InfoField {
     /// A time code field (`01` to `0F`).
-    TimeCode(MmcTimeCodeName, MmcTimeCode),
+    TimeCode(TimeCodeName, StandardTimeCode),
     /// The short form of a time code field (`21` to `2F`).
-    ShortTimeCode(MmcTimeCodeName, MmcShortTimeCode),
+    ShortTimeCode(TimeCodeName, StandardShortTimeCode),
     /// SIGNATURE (`40`).
-    Signature(MmcSignature),
+    Signature(Signature),
     /// UPDATE RATE (`41`): the minimum interval between updates in frames.
     UpdateRate(U7),
     /// RESPONSE ERROR (`42`): the fields that were asked for and are not there.
-    ResponseError(MmcSequence<MmcName>),
+    ResponseError(Sequence<Name>),
     /// COMMAND ERROR (`43`).
-    CommandError(MmcErrorReport),
+    CommandError(ErrorReport),
     /// COMMAND ERROR LEVEL (`44`): `00` all disabled, `7F` all enabled.
     CommandErrorLevel(U7),
     /// TIME STANDARD (`45`).
-    TimeStandard(MtcRate),
+    TimeStandard(crate::mtc::Rate),
     /// SELECTED TIME CODE SOURCE (`46`).
-    TimeCodeSource(MmcTimeCodeSource),
+    TimeCodeSource(TimeCodeSource),
     /// SELECTED TIME CODE USERBITS (`47`).
-    TimeCodeUserBits(MmcUserBits),
+    TimeCodeUserBits(UserBits),
     /// MOTION CONTROL TALLY (`48`).
     MotionControlTally(MotionControlTally),
     /// VELOCITY TALLY (`49`).
-    VelocityTally(MmcSpeed),
+    VelocityTally(Speed),
     /// STOP MODE (`4A`).
-    StopMode(MmcStopMode),
+    StopMode(StopMode),
     /// FAST MODE (`4B`).
-    FastMode(MmcFastMode),
+    FastMode(FastMode),
     /// RECORD MODE (`4C`).
-    RecordMode(MmcRecordMode),
+    RecordMode(RecordMode),
     /// RECORD STATUS (`4D`).
-    RecordStatus(MmcRecordStatus),
+    RecordStatus(RecordStatus),
     /// TRACK RECORD STATUS (`4E`).
-    TrackRecordStatus(MmcTrackBitmap),
+    TrackRecordStatus(TrackBitmap),
     /// TRACK RECORD READY (`4F`).
-    TrackRecordReady(MmcTrackBitmap),
+    TrackRecordReady(TrackBitmap),
     /// GLOBAL MONITOR (`50`).
-    GlobalMonitor(MmcGlobalMonitor),
+    GlobalMonitor(GlobalMonitor),
     /// RECORD MONITOR (`51`).
-    RecordMonitor(MmcRecordMonitor),
+    RecordMonitor(RecordMonitor),
     /// TRACK SYNC MONITOR (`52`).
-    TrackSyncMonitor(MmcTrackBitmap),
+    TrackSyncMonitor(TrackBitmap),
     /// TRACK INPUT MONITOR (`53`).
-    TrackInputMonitor(MmcTrackBitmap),
+    TrackInputMonitor(TrackBitmap),
     /// STEP LENGTH (`54`): hundredths of a frame.
     StepLength(U7),
     /// PLAY SPEED REFERENCE (`55`).
-    PlaySpeedReference(MmcPlaySpeedReference),
+    PlaySpeedReference(PlaySpeedReference),
     /// FIXED SPEED (`56`): `3F` next lower, `40` medium, `41` next higher,
     /// `7F` as selected locally.
     FixedSpeed(U7),
     /// LIFTER DEFEAT (`57`).
-    LifterDefeat(MmcLifterDefeat),
+    LifterDefeat(LifterDefeat),
     /// CONTROL DISABLE (`58`).
-    ControlDisable(MmcControlDisable),
+    ControlDisable(ControlDisable),
     /// RESOLVED PLAY MODE (`59`).
-    ResolvedPlayMode(MmcResolvedPlayMode),
+    ResolvedPlayMode(ResolvedPlayMode),
     /// CHASE MODE (`5A`).
-    ChaseMode(MmcChaseMode),
+    ChaseMode(ChaseMode),
     /// GENERATOR COMMAND TALLY (`5B`).
-    GeneratorCommandTally(GeneratorTally),
+    GeneratorCommandTally(generator::Tally),
     /// GENERATOR SET UP (`5C`).
-    GeneratorSetUp(GeneratorSetUp),
+    GeneratorSetUp(generator::SetUp),
     /// GENERATOR USERBITS (`5D`).
-    GeneratorUserBits(MmcUserBits),
+    GeneratorUserBits(UserBits),
     /// MIDI TIME CODE COMMAND TALLY (`5E`).
-    MtcCommandTally(MtcTally),
+    MtcCommandTally(mtc::Tally),
     /// MIDI TIME CODE SET UP (`5F`).
-    MtcSetUp(MtcSetUp),
+    MtcSetUp(mtc::SetUp),
     /// PROCEDURE RESPONSE (`60`).
-    ProcedureResponse(MmcProcedureResponse),
+    ProcedureResponse(ProcedureResponse),
     /// EVENT RESPONSE (`61`).
-    EventResponse(MmcEventResponse),
+    EventResponse(EventResponse),
     /// TRACK MUTE (`62`).
-    TrackMute(MmcTrackBitmap),
+    TrackMute(TrackBitmap),
     /// VITC INSERT ENABLE (`63`).
     VitcInsertEnable(VitcInsert),
     /// RESPONSE SEGMENT (`64`).
-    ResponseSegment(MmcSegment),
+    ResponseSegment(Segment),
     /// FAILURE (`65`): ASCII text for the controller's display.
-    Failure(MmcFragment),
+    Failure(Fragment),
     /// WAIT (`7C`): hold transmissions.
     Wait,
     /// RESUME (`7F`): transmit again.
     Resume,
     /// A field the specification leaves undefined, skipped by its length.
-    Other(MmcOtherField),
+    Other(OtherField),
 }

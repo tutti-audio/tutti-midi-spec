@@ -1,10 +1,11 @@
 //! The Universal System Exclusive writer: an [`Addressed`] message as the
 //! payload bytes [`read()`](fn@super::read) reads back.
 //!
-//! The Machine Control bytes are `MmcSequence<MmcCommand>::payload`;
+//! The Machine Control bytes are `machine_control::Sequence<machine_control::Command>::payload`;
 //! the rest is written here, field for field the grammar of the reader. The payload is held inline, so writing one allocates
 //! nothing.
 
+use crate::tuning;
 use tutti_midi1::{U7, U14, U21};
 
 use tutti_midi1::identity::DeviceIdentity;
@@ -12,9 +13,7 @@ use tutti_midi1::identity::DeviceIdentity;
 use crate::bits::count_byte;
 
 use super::{Addressed, GeneralMidiMode, Timing, Universal, class_of};
-use crate::tuning::{
-    KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
-};
+use crate::tuning::{KeyChanges, MAX_KEY_CHANGES, OctaveOffsets};
 
 /// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
 /// Change of [`MAX_KEY_CHANGES`] changes with a bank (`7F dev 08 07 bank prog
@@ -34,14 +33,14 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
 /// The payload of one Universal message: the bytes between `F0` and `F7`, held
 /// inline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct UniversalPayload {
+pub struct Payload {
     buf: [U7; UNIVERSAL_MAX_PAYLOAD],
     len: usize,
 }
 
-impl UniversalPayload {
+impl Payload {
     /// The bytes, each seven-bit by type:
-    /// [`tutti_ump::sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) packs them as they are.
+    /// [`sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) packs them as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buf[..self.len]
@@ -96,12 +95,12 @@ impl UniversalPayload {
         self.put_u7(value.lsb());
     }
 
-    fn put_frequency(&mut self, word: TuningFrequency) {
+    fn put_frequency(&mut self, word: tuning::Frequency) {
         self.put_u7(word.semitone());
         self.put_u14_msb_first(word.fraction());
     }
 
-    fn put_name(&mut self, name: &TuningName) {
+    fn put_name(&mut self, name: &tuning::Name) {
         self.put_u7s(name.bytes().iter().copied());
     }
 
@@ -146,23 +145,23 @@ impl UniversalPayload {
         self.put_u7s(identity.revision.get());
     }
 
-    fn put_tuning(&mut self, message: &TuningMessage) {
+    fn put_tuning(&mut self, message: &tuning::Message) {
         match message {
-            TuningMessage::DumpRequest {
+            tuning::Message::DumpRequest {
                 bank: None,
                 program,
             } => {
                 self.put_all([0x08, 0x00]);
                 self.put_u7(*program);
             }
-            TuningMessage::DumpRequest {
+            tuning::Message::DumpRequest {
                 bank: Some(bank),
                 program,
             } => {
                 self.put_all([0x08, 0x03]);
                 self.put_u7s([*bank, *program]);
             }
-            TuningMessage::KeyDump {
+            tuning::Message::KeyDump {
                 bank,
                 program,
                 name,
@@ -184,7 +183,7 @@ impl UniversalPayload {
                 }
                 self.put_checksum();
             }
-            TuningMessage::OctaveDump {
+            tuning::Message::OctaveDump {
                 bank,
                 program,
                 name,
@@ -201,7 +200,7 @@ impl UniversalPayload {
                 self.put_offsets(offsets);
                 self.put_checksum();
             }
-            TuningMessage::NoteChange {
+            tuning::Message::NoteChange {
                 bank,
                 program,
                 changes,
@@ -210,7 +209,7 @@ impl UniversalPayload {
                 self.put_u7s([*bank, *program]);
                 self.put_key_changes(changes);
             }
-            TuningMessage::RealTimeNoteChange {
+            tuning::Message::RealTimeNoteChange {
                 bank,
                 program,
                 changes,
@@ -227,7 +226,7 @@ impl UniversalPayload {
                 }
                 self.put_key_changes(changes);
             }
-            TuningMessage::OctaveTuning {
+            tuning::Message::OctaveTuning {
                 timing: _,
                 channels,
                 offsets,
@@ -257,7 +256,7 @@ impl UniversalPayload {
     }
 }
 
-impl core::ops::Deref for UniversalPayload {
+impl core::ops::Deref for Payload {
     type Target = [U7];
 
     fn deref(&self) -> &[U7] {
@@ -268,11 +267,11 @@ impl core::ops::Deref for UniversalPayload {
 impl Addressed {
     /// The payload of the message (the bytes between `F0` and `F7`), the
     /// inverse of [`read()`](fn@super::read). It goes out as SysEx7 through
-    /// [`tutti_ump::sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) (`SysEx7Part::Only`).
-    pub fn payload(&self) -> UniversalPayload {
-        let mut out = UniversalPayload::new();
+    /// [`sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) (`SysEx7Part::Only`).
+    pub fn payload(&self) -> Payload {
+        let mut out = Payload::new();
         let device = self.destination.device_byte();
-        let header = |out: &mut UniversalPayload, timing: Timing| {
+        let header = |out: &mut Payload, timing: Timing| {
             out.put_u7s([class_of(timing).sysex_bytes()[0], device]);
         };
         match &self.message {
@@ -317,8 +316,8 @@ impl Addressed {
             }
             Universal::Tuning(message) => {
                 let timing = match message {
-                    TuningMessage::RealTimeNoteChange { .. } => Timing::RealTime,
-                    TuningMessage::OctaveTuning { timing, .. } => *timing,
+                    tuning::Message::RealTimeNoteChange { .. } => Timing::RealTime,
+                    tuning::Message::OctaveTuning { timing, .. } => *timing,
                     _ => Timing::NonRealTime,
                 };
                 header(&mut out, timing);

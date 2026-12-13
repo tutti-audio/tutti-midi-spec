@@ -3,11 +3,11 @@
 //! device sends back.
 //!
 //! [`read()`](fn@crate::read) turns a message into
-//! [`Universal::MachineControl`](crate::Universal::MachineControl) (a
-//! `MmcSequence<MmcCommand>` list) or
-//! [`UniversalRead::MachineControlResponse`](crate::UniversalRead::MachineControlResponse)
-//! (a `MmcSequence<MmcInfoField>` list). Each list holds the validated bytes of one message and
-//! yields typed [`MmcCommand`]s or [`MmcInfoField`]s; it allocates nothing and is
+//! [`MachineControl`](crate::Universal::MachineControl) (a
+//! `Sequence<Command>` list) or
+//! [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse)
+//! (a `Sequence<InfoField>` list). Each list holds the validated bytes of one message and
+//! yields typed [`Command`]s or [`InfoField`]s; it allocates nothing and is
 //! `Copy`.
 //!
 //! # Addressing
@@ -16,30 +16,30 @@
 //! all-call, any other ID a device or a **group**, which is an ID no device has
 //! as its own and that GROUP assigns devices to. Both are a
 //! [`Recipient`]. A response's device ID is its source and
-//! is always one device's own ([`SysexDeviceId`]); a
+//! is always one device's own ([`DeviceId`]); a
 //! response from `7F` does not read.
 //!
 //! # What is read
 //!
 //! Every command of RP-013 pp.15 and 20 to 43 and every response and
-//! information field of pp.16 and 44 to 74 is a variant of [`MmcCommand`] or
-//! [`MmcInfoField`]. A code the specification leaves undefined is kept as
-//! [`MmcReservedCommand`] or [`MmcOtherField`], skipped by the length its code gives
+//! information field of pp.16 and 44 to 74 is a variant of [`Command`] or
+//! [`InfoField`]. A code the specification leaves undefined is kept as
+//! [`ReservedCommand`] or [`OtherField`], skipped by the length its code gives
 //! (RP-013 p.6), including the extension sets (`00 nn`, `00 00 nn`). A message
 //! that is not a whole number of well-formed commands or fields, or is longer
-//! than [`MMC_MAX_DATA`] bytes, is [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
+//! than [`MMC_MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
 //! # Writing
 //!
-//! [`MmcSequence::<MmcCommand>::payload`] and [`MmcSequence::<MmcInfoField>::payload`] build the payload of a message,
+//! [`Sequence::<Command>::payload`] and [`Sequence::<InfoField>::payload`] build the payload of a message,
 //! the bytes between `F0` and `F7`, which tutti-ump's `tutti_ump::sysex7::Packets` packs.
 //!
 //! ```
 //! use tutti_universal_sysex::Recipient;
-//! use tutti_universal_sysex::machine_control::{MmcCommand, MmcSequence};
+//! use tutti_universal_sysex::machine_control::{Command, Sequence};
 //!
-//! let mut commands = MmcSequence::<MmcCommand>::new();
-//! commands.push(&MmcCommand::DeferredPlay).unwrap();
+//! let mut commands = Sequence::<Command>::new();
+//! commands.push(&Command::DeferredPlay).unwrap();
 //! assert_eq!(commands.payload(Recipient::AllCall), [0x7F, 0x7F, 0x06, 0x03]);
 //! ```
 
@@ -60,7 +60,7 @@ use core::marker::PhantomData;
 use tutti_midi1::U7;
 use tutti_ump::sysex7::first_non_seven_bit;
 
-use crate::device_id::{Recipient, SysexDeviceId};
+use crate::device_id::{DeviceId, Recipient};
 
 /// The data bytes of `bytes`, or `None` when one has its top bit set: the wire's edge, where
 /// bytes become [`U7`].
@@ -73,28 +73,25 @@ fn data_bytes<const N: usize>(bytes: [u8; N]) -> Option<[U7; N]> {
 }
 
 pub use command::{
-    MmcArithmetic, MmcCommand, MmcEvent, MmcGroup, MmcLocate, MmcMaskedWrite, MmcMove,
-    MmcProcedure, MmcReservedCommand, MmcSystemMaster, MmcUpdate,
+    Arithmetic, Command, Event, Group, Locate, MaskedWrite, Move, Procedure, ReservedCommand,
+    SystemMaster, Update,
 };
 pub use field::{
-    McpSuccess, McsSuccess,
-    MmcChaseMode, MmcCommandSuccess, MmcControlDisable, MmcErrorCode, MmcErrorCommand,
-    MmcErrorFlags, MmcErrorKind, MmcErrorReport, MmcEventDirection, MmcEventFlags,
-    MmcEventResponse, MmcFastMode, MmcGlobalMonitor, MmcInfoField, MmcLifterDefeat, MmcOtherField,
-    MmcPlaySpeedReference, MmcProcedureResponse, MmcRecordActivity, MmcRecordMode,
-    MmcRecordMonitor, MmcRecordStatus, MmcResolvedPlayMode, MmcSegment, MmcSegmentCount,
-    MmcSegmentPlace, MmcSignature, MmcStopMode, MmcSupportBitmap, MmcTimeCodeName,
-    MmcTimeCodeSource, MotionControlState, MotionControlTally, MotionProcess, VitcInsert,
+    ChaseMode, CommandSuccess, ControlDisable, ErrorCode, ErrorCommand, ErrorFlags, ErrorKind,
+    ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor, InfoField,
+    LifterDefeat, McpSuccess, McsSuccess, MotionControlState, MotionControlTally, MotionProcess,
+    OtherField, PlaySpeedReference, ProcedureResponse, RecordActivity, RecordMode, RecordMonitor,
+    RecordStatus, ResolvedPlayMode, Segment, SegmentCount, SegmentPlace, Signature, StopMode,
+    SupportBitmap, TimeCodeName, TimeCodeSource, VitcInsert,
 };
 pub use segmentation::{
-    MMC_MAX_SEGMENTED, MMC_MAX_SEGMENTS, MmcReassembler, MmcSegmentError, MmcSegments, MmcString,
+    MMC_MAX_SEGMENTED, MMC_MAX_SEGMENTS, Reassembler, SegmentError, Segments, Text,
 };
 pub use values::{
-    MMC_MAX_TRACK_BITMAP_BYTES, MMC_SEGMENT_BYTES, MmcAudioTrack, MmcCodeStatus, MmcDirection,
-    MmcExtension, MmcFragment, MmcMantissa, MmcName, MmcPosition, MmcPositionError,
-    MmcSegmentBytes, MmcSelection, MmcShift, MmcShortFrames, MmcShortTimeCode, MmcSign, MmcSlot,
-    MmcSpeed, MmcStep, MmcStepCount, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
-    MmcTrack, MmcTrackBitmap, MmcUserBitFlags, MmcUserBits,
+    AudioTrack, CodeStatus, Direction, Extension, Fragment, MMC_MAX_TRACK_BITMAP_BYTES,
+    MMC_SEGMENT_BYTES, Mantissa, Name, Position, PositionError, SegmentBytes, Selection, Shift,
+    ShortFrames, Sign, Slot, Speed, StandardShortTimeCode, StandardTimeCode, Step, StepCount,
+    Subframes, TimeLabel, TimeTail, Track, TrackBitmap, UserBitFlags, UserBits,
 };
 
 pub(crate) use read::{commands, fields, truncated_segment};
@@ -105,7 +102,7 @@ pub const MMC_MAX_DATA: usize = 48;
 /// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum MmcBytesError {
+pub enum BytesError {
     /// More bytes than the message or string holds: [`MMC_MAX_DATA`] for a message,
     /// [`MMC_MAX_SEGMENTED`] for a segmented string.
     #[error("a Machine Control message or string holds at most {max} bytes")]
@@ -120,12 +117,12 @@ pub enum MmcBytesError {
 
 /// Up to [`MMC_MAX_DATA`] data bytes, each a [`U7`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcBytes {
+pub struct Bytes {
     buf: [U7; MMC_MAX_DATA],
     len: u8,
 }
 
-impl MmcBytes {
+impl Bytes {
     pub(crate) const EMPTY: Self = Self {
         buf: [U7::MIN; MMC_MAX_DATA],
         len: 0,
@@ -133,13 +130,13 @@ impl MmcBytes {
 
     /// The bytes of the wire, checked once: each below 128 and at most
     /// [`MMC_MAX_DATA`].
-    pub(crate) fn from_wire(bytes: &[u8]) -> Result<Self, MmcBytesError> {
+    pub(crate) fn from_wire(bytes: &[u8]) -> Result<Self, BytesError> {
         let mut out = Self::EMPTY;
         out.extend(bytes)?;
         Ok(out)
     }
 
-    pub(crate) fn from_seven(bytes: &[U7]) -> Result<Self, MmcBytesError> {
+    pub(crate) fn from_seven(bytes: &[U7]) -> Result<Self, BytesError> {
         let mut out = Self::EMPTY;
         out.extend_seven(bytes)?;
         Ok(out)
@@ -158,15 +155,15 @@ impl MmcBytes {
         self.len
     }
 
-    pub(crate) fn push(&mut self, byte: u8) -> Result<(), MmcBytesError> {
+    pub(crate) fn push(&mut self, byte: u8) -> Result<(), BytesError> {
         self.extend(&[byte])
     }
 
     /// Appends wire bytes, none of them changed when one is refused.
-    pub(crate) fn extend(&mut self, bytes: &[u8]) -> Result<(), MmcBytesError> {
+    pub(crate) fn extend(&mut self, bytes: &[u8]) -> Result<(), BytesError> {
         let end = self.end_after(bytes.len())?;
         if first_non_seven_bit(bytes).is_some() {
-            return Err(MmcBytesError::NotSevenBit);
+            return Err(BytesError::NotSevenBit);
         }
         for (slot, &byte) in self.buf[usize::from(self.len)..end.0].iter_mut().zip(bytes) {
             *slot = U7::masked(byte);
@@ -175,7 +172,7 @@ impl MmcBytes {
         Ok(())
     }
 
-    pub(crate) fn extend_seven(&mut self, bytes: &[U7]) -> Result<(), MmcBytesError> {
+    pub(crate) fn extend_seven(&mut self, bytes: &[U7]) -> Result<(), BytesError> {
         let end = self.end_after(bytes.len())?;
         self.buf[usize::from(self.len)..end.0].copy_from_slice(bytes);
         self.len = end.1;
@@ -183,111 +180,111 @@ impl MmcBytes {
     }
 
     /// The length after `more` bytes, as an index and as the stored count.
-    fn end_after(&self, more: usize) -> Result<(usize, u8), MmcBytesError> {
+    fn end_after(&self, more: usize) -> Result<(usize, u8), BytesError> {
         let end = usize::from(self.len) + more;
         u8::try_from(end)
             .ok()
             .filter(|&len| usize::from(len) <= MMC_MAX_DATA)
             .map(|len| (end, len))
-            .ok_or(MmcBytesError::TooLong { max: MMC_MAX_DATA })
+            .ok_or(BytesError::TooLong { max: MMC_MAX_DATA })
     }
 }
 
 mod sealed {
-    use super::{MmcBytes, MmcBytesError, read};
+    use super::{Bytes, BytesError, read};
 
-    /// What a [`MmcSequence`](super::MmcSequence) can hold: read from and written to
+    /// What a [`Sequence`](super::Sequence) can hold: read from and written to
     /// the wire.
     pub trait Sealed: Sized {
         fn parse(input: &mut &[u8]) -> read::Res<Self>;
-        fn write(&self, out: &mut MmcBytes) -> Result<(), MmcBytesError>;
+        fn write(&self, out: &mut Bytes) -> Result<(), BytesError>;
     }
 }
 
-/// An item of a [`MmcSequence`]: a [`MmcCommand`], an [`MmcInfoField`], a [`MmcName`] or a
+/// An item of a [`Sequence`]: a [`Command`], an [`InfoField`], a [`Name`] or a
 /// [`Recipient`]. Sealed.
-pub trait MmcItem: sealed::Sealed {}
+pub trait Item: sealed::Sealed {}
 
-impl sealed::Sealed for MmcCommand {
+impl sealed::Sealed for Command {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::command(input)
     }
-    fn write(&self, out: &mut MmcBytes) -> Result<(), MmcBytesError> {
+    fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::command(self, out)
     }
 }
-impl MmcItem for MmcCommand {}
+impl Item for Command {}
 
-impl sealed::Sealed for MmcInfoField {
+impl sealed::Sealed for InfoField {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::info_field(input)
     }
-    fn write(&self, out: &mut MmcBytes) -> Result<(), MmcBytesError> {
+    fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::info_field(self, out)
     }
 }
-impl MmcItem for MmcInfoField {}
+impl Item for InfoField {}
 
-impl sealed::Sealed for MmcName {
+impl sealed::Sealed for Name {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::name(input)
     }
-    fn write(&self, out: &mut MmcBytes) -> Result<(), MmcBytesError> {
+    fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::name(*self, out)
     }
 }
-impl MmcItem for MmcName {}
+impl Item for Name {}
 
 impl sealed::Sealed for Recipient {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::recipient(input)
     }
-    fn write(&self, out: &mut MmcBytes) -> Result<(), MmcBytesError> {
+    fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::recipient(*self, out)
     }
 }
-impl MmcItem for Recipient {}
+impl Item for Recipient {}
 
 /// A bounded list of `T`, held as the bytes it is on the wire: at most
 /// [`MMC_MAX_DATA`] of them. What it holds is validated when it is built or read,
 /// so [`iter`](Self::iter) cannot fail.
-pub struct MmcSequence<T> {
-    bytes: MmcBytes,
+pub struct Sequence<T> {
+    bytes: Bytes,
     item: PhantomData<fn() -> T>,
 }
 
-impl<T> Clone for MmcSequence<T> {
+impl<T> Clone for Sequence<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<T> Copy for MmcSequence<T> {}
-impl<T> PartialEq for MmcSequence<T> {
+impl<T> Copy for Sequence<T> {}
+impl<T> PartialEq for Sequence<T> {
     fn eq(&self, other: &Self) -> bool {
         self.bytes == other.bytes
     }
 }
-impl<T> Eq for MmcSequence<T> {}
-impl<T> Hash for MmcSequence<T> {
+impl<T> Eq for Sequence<T> {}
+impl<T> Hash for Sequence<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.bytes.hash(state);
     }
 }
 
-impl<T: MmcItem + fmt::Debug> fmt::Debug for MmcSequence<T> {
+impl<T: Item + fmt::Debug> fmt::Debug for Sequence<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list().entries(self.iter()).finish()
     }
 }
 
-impl<T: MmcItem> Default for MmcSequence<T> {
+impl<T: Item> Default for Sequence<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> MmcSequence<T> {
-    pub(crate) const fn from_bytes(bytes: MmcBytes) -> Self {
+impl<T> Sequence<T> {
+    pub(crate) const fn from_bytes(bytes: Bytes) -> Self {
         Self {
             bytes,
             item: PhantomData,
@@ -295,20 +292,20 @@ impl<T> MmcSequence<T> {
     }
 }
 
-impl<T: MmcItem> MmcSequence<T> {
+impl<T: Item> Sequence<T> {
     /// The empty list.
     #[must_use]
     pub const fn new() -> Self {
-        Self::from_bytes(MmcBytes::EMPTY)
+        Self::from_bytes(Bytes::EMPTY)
     }
 
     /// Adds `item` at the end.
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError`] when it does not fit in [`MMC_MAX_DATA`] bytes or holds a
+    /// [`BytesError`] when it does not fit in [`MMC_MAX_DATA`] bytes or holds a
     /// byte above 127; the list is unchanged.
-    pub fn push(&mut self, item: &T) -> Result<(), MmcBytesError> {
+    pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
         let mut grown = self.bytes;
         item.write(&mut grown)?;
         self.bytes = grown;
@@ -317,8 +314,8 @@ impl<T: MmcItem> MmcSequence<T> {
 
     /// The items, in order.
     #[must_use]
-    pub fn iter(&self) -> MmcItems<'_, T> {
-        MmcItems {
+    pub fn iter(&self) -> Items<'_, T> {
+        Items {
             rest: self.bytes.wire(),
             item: PhantomData,
         }
@@ -337,30 +334,30 @@ impl<T: MmcItem> MmcSequence<T> {
     }
 }
 
-impl<'a, T: MmcItem> IntoIterator for &'a MmcSequence<T> {
+impl<'a, T: Item> IntoIterator for &'a Sequence<T> {
     type Item = T;
-    type IntoIter = MmcItems<'a, T>;
+    type IntoIter = Items<'a, T>;
 
-    fn into_iter(self) -> MmcItems<'a, T> {
+    fn into_iter(self) -> Items<'a, T> {
         self.iter()
     }
 }
 
-/// The items of a [`MmcSequence`].
-pub struct MmcItems<'a, T> {
+/// The items of a [`Sequence`].
+pub struct Items<'a, T> {
     rest: &'a [u8],
     item: PhantomData<fn() -> T>,
 }
 
-impl<T> fmt::Debug for MmcItems<'_, T> {
+impl<T> fmt::Debug for Items<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MmcItems")
+        f.debug_struct("Items")
             .field("rest", &self.rest.len())
             .finish()
     }
 }
 
-impl<'a, T> MmcItems<'a, T> {
+impl<'a, T> Items<'a, T> {
     /// The items of `rest`, which the caller has validated.
     pub(crate) const fn over(rest: &'a [u8]) -> Self {
         Self {
@@ -370,7 +367,7 @@ impl<'a, T> MmcItems<'a, T> {
     }
 }
 
-impl<T: MmcItem> Iterator for MmcItems<'_, T> {
+impl<T: Item> Iterator for Items<'_, T> {
     type Item = T;
 
     fn next(&mut self) -> Option<T> {
@@ -388,36 +385,36 @@ impl<T: MmcItem> Iterator for MmcItems<'_, T> {
     }
 }
 
-impl<T: MmcItem> core::iter::FusedIterator for MmcItems<'_, T> {}
+impl<T: Item> core::iter::FusedIterator for Items<'_, T> {}
 
-impl MmcSequence<MmcCommand> {
+impl Sequence<Command> {
     /// STOP alone.
     #[must_use]
     pub fn stop() -> Self {
-        Self::of(&[MmcCommand::Stop])
+        Self::of(&[Command::Stop])
     }
 
     /// PLAY alone.
     #[must_use]
     pub fn play() -> Self {
-        Self::of(&[MmcCommand::Play])
+        Self::of(&[Command::Play])
     }
 
     /// LOCATE (target) to `target`, then DEFERRED PLAY when `then_play`: the
     /// device plays once it has got there. At most 9 bytes, far inside
     /// [`MMC_MAX_DATA`], so it cannot fail.
     #[must_use]
-    pub fn locate(target: MmcPosition, then_play: bool) -> Self {
-        let locate = MmcCommand::Locate(MmcLocate::Target(target));
+    pub fn locate(target: Position, then_play: bool) -> Self {
+        let locate = Command::Locate(Locate::Target(target));
         if then_play {
-            Self::of(&[locate, MmcCommand::DeferredPlay])
+            Self::of(&[locate, Command::DeferredPlay])
         } else {
             Self::of(&[locate])
         }
     }
 
     /// The list of `commands`, which the callers bound to a few bytes each.
-    fn of(commands: &[MmcCommand]) -> Self {
+    fn of(commands: &[Command]) -> Self {
         let mut list = Self::new();
         for command in commands {
             let pushed = list.push(command);
@@ -428,19 +425,19 @@ impl MmcSequence<MmcCommand> {
 
     /// The payload of the Command message to `to`: a device, a group or all
     /// (`7F device 06 commands`), the bytes between `F0` and `F7`. It goes out
-    /// as SysEx7 through [`tutti_ump::sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
+    /// as SysEx7 through [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
     #[must_use]
-    pub fn payload(&self, destination: Recipient) -> MmcPayload {
-        MmcPayload::framed(destination.device_byte().get(), 0x06, &self.bytes)
+    pub fn payload(&self, destination: Recipient) -> Payload {
+        Payload::framed(destination.device_byte().get(), 0x06, &self.bytes)
     }
 }
 
-impl MmcSequence<MmcInfoField> {
+impl Sequence<InfoField> {
     /// The payload of the Response message from `source` (`7F source 07
     /// fields`), the bytes between `F0` and `F7`.
     #[must_use]
-    pub fn payload(&self, source: SysexDeviceId) -> MmcPayload {
-        MmcPayload::framed(source.get(), 0x07, &self.bytes)
+    pub fn payload(&self, source: DeviceId) -> Payload {
+        Payload::framed(source.get(), 0x07, &self.bytes)
     }
 }
 
@@ -448,20 +445,20 @@ impl MmcSequence<MmcInfoField> {
 /// sub-ID and up to [`MMC_MAX_DATA`] data bytes, held inline so that building
 /// and sending one allocates nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcPayload {
+pub struct Payload {
     buf: [u8; 3 + MMC_MAX_DATA],
     len: u8,
 }
 
-impl MmcPayload {
+impl Payload {
     /// `7F`, the device ID, the sub-ID and the data.
-    fn framed(device: u8, sub_id: u8, data: &MmcBytes) -> Self {
+    fn framed(device: u8, sub_id: u8, data: &Bytes) -> Self {
         let mut buf = [0; 3 + MMC_MAX_DATA];
         buf[..3].copy_from_slice(&[0x7F, device, sub_id]);
         buf[3..3 + usize::from(data.len())].copy_from_slice(data.wire());
         Self {
             buf,
-            // `MmcBytes` holds at most `MMC_MAX_DATA` bytes.
+            // `Bytes` holds at most `MMC_MAX_DATA` bytes.
             len: 3 + data.len(),
         }
     }
@@ -473,7 +470,7 @@ impl MmcPayload {
     }
 }
 
-impl core::ops::Deref for MmcPayload {
+impl core::ops::Deref for Payload {
     type Target = [u8];
 
     fn deref(&self) -> &[u8] {
@@ -481,13 +478,13 @@ impl core::ops::Deref for MmcPayload {
     }
 }
 
-impl AsRef<[u8]> for MmcPayload {
+impl AsRef<[u8]> for Payload {
     fn as_ref(&self) -> &[u8] {
         self.as_bytes()
     }
 }
 
-impl<const N: usize> PartialEq<[u8; N]> for MmcPayload {
+impl<const N: usize> PartialEq<[u8; N]> for Payload {
     fn eq(&self, other: &[u8; N]) -> bool {
         self.as_bytes() == other
     }

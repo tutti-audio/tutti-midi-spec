@@ -1,18 +1,20 @@
 //! Commands: what a controller says to a controlled device (RP-013 pp.20 to 43).
 
+use crate::machine_control::generator;
+use crate::machine_control::mtc;
 use tutti_midi1::U7;
 
-use super::field::{GeneratorAction, MmcEventFlags, MmcSegment, MtcAction};
-use super::values::{MmcFragment, MmcName, MmcPosition, MmcSelection, MmcSlot, MmcSpeed, MmcStep};
-use super::{MmcInfoField, MmcSequence};
-use crate::device_id::{Recipient, SysexDeviceId};
+use super::field::{EventFlags, Segment};
+use super::values::{Fragment, Name, Position, Selection, Slot, Speed, Step};
+use super::{InfoField, Sequence};
+use crate::device_id::{DeviceId, Recipient};
 
 /// MASKED WRITE (`41`, RP-013 p.26): changes some bits of one byte of a bitmap
 /// field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcMaskedWrite {
+pub struct MaskedWrite {
     /// The mask-writeable field.
-    pub field: MmcName,
+    pub field: Name,
     /// The byte of the bitmap, 0 being the first after the count.
     pub byte: U7,
     /// A one marks a bit to change.
@@ -23,128 +25,128 @@ pub struct MmcMaskedWrite {
 
 /// UPDATE (`43`, RP-013 pp.27 and 28).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcUpdate {
+pub enum Update {
     /// `00`: send the fields now, and again whenever they change.
-    Begin(MmcSequence<MmcName>),
+    Begin(Sequence<Name>),
     /// `01`: stop sending them; a `7F` anywhere in the list stops every update.
-    End(MmcSequence<MmcName>),
+    End(Sequence<Name>),
 }
 
 /// LOCATE (`44`, RP-013 pp.28 and 29).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcLocate {
+pub enum Locate {
     /// `00`: to the time in a general purpose register, `08` to `0F`.
-    Field(MmcName),
+    Field(Name),
     /// `01`: to the time given, which carries subframes.
-    Target(MmcPosition),
+    Target(Position),
 }
 
 /// ASSIGN SYSTEM MASTER (`49`, RP-013 p.30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcSystemMaster {
+pub enum SystemMaster {
     /// `7F`: no device is the master.
     Nobody,
     /// The device that is.
-    Device(SysexDeviceId),
+    Device(DeviceId),
 }
 
 /// An arithmetic command's fields: `destination` takes the result of the
 /// sources (RP-013 pp.32 and 33).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcArithmetic {
+pub struct Arithmetic {
     /// Where the result goes.
-    pub destination: MmcName,
+    pub destination: Name,
     /// The first source.
-    pub first: MmcName,
+    pub first: Name,
     /// The second source.
-    pub second: MmcName,
+    pub second: Name,
 }
 
 /// MOVE (`4C`, RP-013 p.32): copies one time code field to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcMove {
+pub struct Move {
     /// Where it goes.
-    pub destination: MmcName,
+    pub destination: Name,
     /// Where it comes from.
-    pub source: MmcName,
+    pub source: Name,
 }
 
 /// PROCEDURE (`50`, RP-013 pp.34 and 35).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcProcedure {
+pub enum Procedure {
     /// `00`: store these commands under the name.
     Assemble {
         /// The name.
-        procedure: MmcSlot,
+        procedure: Slot,
         /// The commands.
-        commands: MmcSequence<MmcCommand>,
+        commands: Sequence<Command>,
     },
     /// `01`: delete one or all.
-    Delete(MmcSelection),
+    Delete(Selection),
     /// `02`: choose which PROCEDURE RESPONSE reads back.
-    Set(MmcSelection),
+    Set(Selection),
     /// `03`: run it now.
-    Execute(MmcSlot),
+    Execute(Slot),
 }
 
 /// EVENT (`51`, RP-013 pp.36 to 38).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcEvent {
+pub enum Event {
     /// `00`: run a command when a time code stream reaches a time.
     Define {
         /// The event's name.
-        event: MmcSlot,
+        event: Slot,
         /// When it triggers.
-        flags: MmcEventFlags,
+        flags: EventFlags,
         /// The stream: `01` selected time code, `02` selected master code, `06`
         /// generator time code, `07` MIDI time code input.
-        trigger_source: MmcName,
+        trigger_source: Name,
         /// The register holding the trigger time, `08` to `0F`.
-        time: MmcName,
+        time: Name,
         /// The one command it runs.
-        command: MmcSequence<MmcCommand>,
+        command: Sequence<Command>,
     },
     /// `01`: delete one or all.
-    Delete(MmcSelection),
+    Delete(Selection),
     /// `02`: choose which EVENT RESPONSE reads back.
-    Set(MmcSelection),
+    Set(Selection),
     /// `03`: run the event's command now.
-    Test(MmcSlot),
+    Test(Slot),
 }
 
 /// GROUP (`52`, RP-013 p.39). A group number is a device ID that no device has
 /// as its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcGroup {
+pub enum Group {
     /// `00`: the listed devices join the group.
     Assign {
         /// The group's number.
-        group: SysexDeviceId,
+        group: DeviceId,
         /// The devices; `7F` in the list is the all-call.
-        devices: MmcSequence<Recipient>,
+        devices: Sequence<Recipient>,
     },
     /// `01`: the listed devices leave the group, or every group.
     DisAssign {
         /// The group, `7F` for all of them.
         group: Recipient,
         /// The devices; a `7F` in the list is every device.
-        devices: MmcSequence<Recipient>,
+        devices: Sequence<Recipient>,
     },
 }
 
 /// A command whose code the specification leaves undefined, skipped by the
 /// length its code gives (RP-013 p.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcReservedCommand {
+pub struct ReservedCommand {
     /// Its code.
-    pub name: MmcName,
+    pub name: Name,
     /// Its data, without the count byte.
-    pub data: MmcFragment,
+    pub data: Fragment,
 }
 
 /// One Machine Control command (RP-013 pp.15 and 20 to 43).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcCommand {
+pub enum Command {
     /// `01`: stop as soon as possible.
     Stop,
     /// `02`: play.
@@ -172,53 +174,53 @@ pub enum MmcCommand {
     /// `0D`.
     MmcReset,
     /// `40`: load the fields.
-    Write(MmcSequence<MmcInfoField>),
+    Write(Sequence<InfoField>),
     /// `41`.
-    MaskedWrite(MmcMaskedWrite),
+    MaskedWrite(MaskedWrite),
     /// `42`: send these fields.
-    Read(MmcSequence<MmcName>),
+    Read(Sequence<Name>),
     /// `43`.
-    Update(MmcUpdate),
+    Update(Update),
     /// `44`.
-    Locate(MmcLocate),
+    Locate(Locate),
     /// `45`: play at a speed.
-    VariablePlay(MmcSpeed),
+    VariablePlay(Speed),
     /// `46`: move at a speed with monitoring.
-    Search(MmcSpeed),
+    Search(Speed),
     /// `47`: move at a speed.
-    Shuttle(MmcSpeed),
+    Shuttle(Speed),
     /// `48`: move by step lengths.
-    Step(MmcStep),
+    Step(Step),
     /// `49`.
-    AssignSystemMaster(MmcSystemMaster),
+    AssignSystemMaster(SystemMaster),
     /// `4A`.
-    GeneratorCommand(GeneratorAction),
+    GeneratorCommand(generator::Action),
     /// `4B`: MIDI TIME CODE COMMAND.
-    MtcCommand(MtcAction),
+    MtcCommand(mtc::Action),
     /// `4C`.
-    Move(MmcMove),
+    Move(Move),
     /// `4D`.
-    Add(MmcArithmetic),
+    Add(Arithmetic),
     /// `4E`.
-    Subtract(MmcArithmetic),
+    Subtract(Arithmetic),
     /// `4F`: convert the field to drop frame.
-    DropFrameAdjust(MmcName),
+    DropFrameAdjust(Name),
     /// `50`.
-    Procedure(MmcProcedure),
+    Procedure(Procedure),
     /// `51`.
-    Event(MmcEvent),
+    Event(Event),
     /// `52`.
-    Group(MmcGroup),
+    Group(Group),
     /// `53`: a piece of a command string too long for one message.
-    CommandSegment(MmcSegment),
+    CommandSegment(Segment),
     /// `54`: variable play, after a locate in progress completes.
-    DeferredVariablePlay(MmcSpeed),
+    DeferredVariablePlay(Speed),
     /// `55`.
-    RecordStrobeVariable(MmcSpeed),
+    RecordStrobeVariable(Speed),
     /// `7C`: the controller asks for responses to be held.
     Wait,
     /// `7F`: the controller is ready for responses again.
     Resume,
     /// A command the specification leaves undefined.
-    Reserved(MmcReservedCommand),
+    Reserved(ReservedCommand),
 }

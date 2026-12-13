@@ -5,24 +5,23 @@ use tutti_midi_set::Set;
 use tutti_music::PitchClass;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
-use tutti_universal_sysex::{
-    BadChecksum, Checksum, KeyTable, OctaveOffsets, Recipient, Timing, TuningFrequency,
-    TuningMessage, Universal, UniversalRead, read,
-};
+use tutti_universal_sysex::tuning::{self, KeyTable, OctaveOffsets};
+use tutti_universal_sysex::universal;
+use tutti_universal_sysex::{BadChecksum, Checksum, Recipient, Timing, Universal, read};
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 
-fn parse(payload: &[u8]) -> UniversalRead {
+fn parse(payload: &[u8]) -> universal::Read {
     let mut framed = vec![0xF0];
     framed.extend_from_slice(payload);
     framed.push(0xF7);
     read(sysex7::Message::try_from(&framed[..]).expect("a framed message"))
 }
 
-fn tuning(payload: &[u8]) -> TuningMessage {
+fn read_tuning(payload: &[u8]) -> tuning::Message {
     match parse(payload) {
-        UniversalRead::Universal(a) => match a.message {
+        universal::Read::Universal(a) => match a.message {
             Universal::Tuning(t) => t,
             other => panic!("{other:?}"),
         },
@@ -42,7 +41,7 @@ const NAME: &[u8; 16] = b"Just Intonation ";
 /// The table the dump tests send: key `k` at `k` semitones and `k` steps.
 fn table_bytes() -> (Vec<u8>, KeyTable) {
     let mut bytes = Vec::new();
-    let mut words = [TuningFrequency::NO_CHANGE; 128];
+    let mut words = [tuning::Frequency::NO_CHANGE; 128];
     for k in 0..128u32 {
         let (fraction, semitone) = (k, k);
         bytes.extend([
@@ -50,7 +49,7 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
             (fraction >> 7) as u8,
             (fraction & 0x7F) as u8,
         ]);
-        words[k as usize] = TuningFrequency::new(semitone << 14 | fraction).unwrap();
+        words[k as usize] = tuning::Frequency::new(semitone << 14 | fraction).unwrap();
     }
     (bytes, KeyTable::new(words))
 }
@@ -63,8 +62,8 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
 #[test]
 fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     let change = |kk: u8, xx: u8, yy: u8, zz: u8| {
-        let TuningMessage::RealTimeNoteChange { changes, .. } =
-            tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, kk, xx, yy, zz])
+        let tuning::Message::RealTimeNoteChange { changes, .. } =
+            read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, kk, xx, yy, zz])
         else {
             panic!()
         };
@@ -76,7 +75,7 @@ fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     assert_eq!(change(69, 0x44, 0x7F, 0x7F).get(), (69 << 14) - 1);
     // 01 00 00 and 00 01 00 differ: the middle byte is the fraction's high 7.
     assert_eq!(change(1, 0x00, 0x01, 0x00).get(), 128);
-    assert_eq!(change(1, 0x7F, 0x7F, 0x7E), TuningFrequency::TOP);
+    assert_eq!(change(1, 0x7F, 0x7F, 0x7E), tuning::Frequency::TOP);
 }
 
 /// MTS: `7F 7F 7F` is the no-change word and is a value, not a sentinel the caller
@@ -85,14 +84,14 @@ fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
 /// Spec: mts/tuning#3
 #[test]
 fn seven_f_seven_f_seven_f_is_the_no_change_word() {
-    let TuningMessage::RealTimeNoteChange { changes, .. } =
-        tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x30, 0x7F, 0x7F, 0x7F])
+    let tuning::Message::RealTimeNoteChange { changes, .. } =
+        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x30, 0x7F, 0x7F, 0x7F])
     else {
         panic!()
     };
     let word = changes.as_slice()[0].frequency;
     assert!(word.is_no_change() && word.pitch().is_none());
-    assert_eq!(word, TuningFrequency::NO_CHANGE);
+    assert_eq!(word, tuning::Frequency::NO_CHANGE);
 }
 
 /// `F0 7E <device ID> 08 00 tt F7`, and the bank form `08 03 bb tt`.
@@ -101,15 +100,15 @@ fn seven_f_seven_f_seven_f_is_the_no_change_word() {
 #[test]
 fn a_bulk_dump_request_names_a_program_and_maybe_a_bank() {
     assert_eq!(
-        tuning(&[0x7E, 0x7F, 0x08, 0x00, 0x05]),
-        TuningMessage::DumpRequest {
+        read_tuning(&[0x7E, 0x7F, 0x08, 0x00, 0x05]),
+        tuning::Message::DumpRequest {
             bank: None,
             program: U7::new(5).unwrap()
         }
     );
     assert_eq!(
-        tuning(&[0x7E, 0x7F, 0x08, 0x03, 0x02, 0x7F]),
-        TuningMessage::DumpRequest {
+        read_tuning(&[0x7E, 0x7F, 0x08, 0x03, 0x02, 0x7F]),
+        tuning::Message::DumpRequest {
             bank: Some(U7::new(2).unwrap()),
             program: U7::new(0x7F).unwrap()
         }
@@ -129,12 +128,12 @@ fn a_bulk_tuning_dump_is_128_words_and_its_checksum_may_be_ignored() {
     payload.extend_from_slice(NAME);
     payload.extend(&data);
     payload.push(0x00); // no valid checksum
-    let TuningMessage::KeyDump {
+    let tuning::Message::KeyDump {
         bank,
         program,
         name,
         table: read_table,
-    } = tuning(&payload)
+    } = read_tuning(&payload)
     else {
         panic!()
     };
@@ -155,7 +154,7 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
     payload.push(0);
     assert_eq!(
         parse(&payload),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -173,12 +172,12 @@ fn a_key_based_dump_names_a_bank_and_is_checked() {
     payload.extend_from_slice(NAME);
     payload.extend(&data);
     payload.push(checksum(&payload));
-    let TuningMessage::KeyDump {
+    let tuning::Message::KeyDump {
         bank,
         program,
         table: read_table,
         ..
-    } = tuning(&payload)
+    } = read_tuning(&payload)
     else {
         panic!()
     };
@@ -202,7 +201,7 @@ fn a_dump_with_a_bad_checksum_is_a_typed_outcome() {
     payload.extend(&data);
     let good = checksum(&payload);
     payload.push(good ^ 0x01);
-    let UniversalRead::BadChecksum(BadChecksum {
+    let universal::Read::BadChecksum(BadChecksum {
         expected, found, ..
     }) = parse(&payload)
     else {
@@ -230,12 +229,12 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
     ];
     one.extend(bytes);
     one.push(checksum(&one));
-    let TuningMessage::OctaveDump {
+    let tuning::Message::OctaveDump {
         bank,
         program,
         offsets,
         ..
-    } = tuning(&one)
+    } = read_tuning(&one)
     else {
         panic!()
     };
@@ -251,7 +250,7 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
         two.extend([0x40, i]);
     }
     two.push(checksum(&two));
-    let TuningMessage::OctaveDump { offsets, .. } = tuning(&two) else {
+    let tuning::Message::OctaveDump { offsets, .. } = read_tuning(&two) else {
         panic!()
     };
     let OctaveOffsets::Fine(words) = offsets else {
@@ -260,7 +259,7 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
     assert_eq!(words[3], U14::new(0x2000 + 3).unwrap());
     // A flipped bit is a bad checksum.
     *two.last_mut().unwrap() ^= 0x10;
-    assert!(matches!(parse(&two), UniversalRead::BadChecksum(_)));
+    assert!(matches!(parse(&two), universal::Read::BadChecksum(_)));
 }
 
 /// `F0 7F <device ID> 08 02 tt ll [kk xx yy zz] F7` is real time, no bank, and
@@ -270,11 +269,11 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
 /// Spec: mts/single-note-tuning-change#1
 #[test]
 fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
-    let TuningMessage::RealTimeNoteChange {
+    let tuning::Message::RealTimeNoteChange {
         bank,
         program,
         changes,
-    } = tuning(&[
+    } = read_tuning(&[
         0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
     ])
     else {
@@ -290,7 +289,7 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
     // ll = 2 with one change's bytes, and ll = 1 with two.
     assert_eq!(
         parse(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Field,
         }
@@ -299,14 +298,14 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
         parse(&[
             0x7F, 0x7F, 0x08, 0x02, 0x04, 0x01, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
         ]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::TrailingBytes,
         }
     );
     // No changes at all is a message with none.
-    let TuningMessage::RealTimeNoteChange { changes, .. } =
-        tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x00])
+    let tuning::Message::RealTimeNoteChange { changes, .. } =
+        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x00])
     else {
         panic!()
     };
@@ -326,11 +325,11 @@ fn the_bank_form_of_the_note_change_is_real_or_non_real_time_by_its_header() {
     let mut nrt = vec![0x7E, 0x7F];
     nrt.extend(body);
     let (
-        TuningMessage::RealTimeNoteChange { bank: ba, .. },
-        TuningMessage::NoteChange {
+        tuning::Message::RealTimeNoteChange { bank: ba, .. },
+        tuning::Message::NoteChange {
             bank: bb, program, ..
         },
-    ) = (tuning(&rt), tuning(&nrt))
+    ) = (read_tuning(&rt), read_tuning(&nrt))
     else {
         panic!()
     };
@@ -345,7 +344,7 @@ fn the_bank_form_of_the_note_change_is_real_or_non_real_time_by_its_header() {
     // 08 02 is defined in real time only.
     assert_eq!(
         parse(&[0x7E, 0x7F, 0x08, 0x02, 0x00, 0x00]),
-        UniversalRead::Unrecognized
+        universal::Read::Unrecognized
     );
 }
 
@@ -360,13 +359,13 @@ fn the_channel_bytes_name_channels_by_bit() {
         let mut p = vec![0x7F, 0x7F, 0x08, 0x08, ff, gg, hh];
         p.extend([0x40; 12]);
         match parse(&p) {
-            UniversalRead::Universal(a) => match a.message {
-                Universal::Tuning(TuningMessage::OctaveTuning { channels, .. }) => {
+            universal::Read::Universal(a) => match a.message {
+                Universal::Tuning(tuning::Message::OctaveTuning { channels, .. }) => {
                     Some(channels.iter().map(MidiChannel::get).collect::<Vec<_>>())
                 }
                 other => panic!("{other:?}"),
             },
-            UniversalRead::Malformed { .. } => None,
+            universal::Read::Malformed { .. } => None,
             other => panic!("{other:?}"),
         }
     };
@@ -400,9 +399,9 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     one.extend([
         0x00, 0x40, 0x7F, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40,
     ]);
-    let TuningMessage::OctaveTuning {
+    let tuning::Message::OctaveTuning {
         timing, offsets, ..
-    } = tuning(&one)
+    } = read_tuning(&one)
     else {
         panic!()
     };
@@ -415,9 +414,9 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     for i in 0..12u8 {
         two.extend(if i == 4 { [0x7F, 0x7F] } else { [0x40, 0x00] });
     }
-    let TuningMessage::OctaveTuning {
+    let tuning::Message::OctaveTuning {
         timing, offsets, ..
-    } = tuning(&two)
+    } = read_tuning(&two)
     else {
         panic!()
     };
@@ -428,7 +427,7 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     two.truncate(two.len() - 2);
     assert_eq!(
         parse(&two),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -440,8 +439,8 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
 /// Spec: mts/single-note-tuning-change#2
 #[test]
 fn key_127_is_the_top_key() {
-    let TuningMessage::RealTimeNoteChange { changes, .. } =
-        tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x7F, 0x7F, 0x00, 0x00])
+    let tuning::Message::RealTimeNoteChange { changes, .. } =
+        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x7F, 0x7F, 0x00, 0x00])
     else {
         panic!()
     };
@@ -461,7 +460,7 @@ fn a_message_of_127_changes_is_read() {
     for k in 0..127u8 {
         p.extend([k, k, 0x00, 0x00]);
     }
-    let TuningMessage::RealTimeNoteChange { changes, .. } = tuning(&p) else {
+    let tuning::Message::RealTimeNoteChange { changes, .. } = read_tuning(&p) else {
         panic!()
     };
     assert_eq!(changes.as_slice().len(), 127);
@@ -476,8 +475,8 @@ fn a_message_of_127_changes_is_read() {
 fn frequency_data_keeps_the_range_contract() {
     tutti_test_support::range_contract::check_range_contract(
         &tutti_test_support::range_contract::RangeContract {
-            new: TuningFrequency::new,
-            get: TuningFrequency::get,
+            new: tuning::Frequency::new,
+            get: tuning::Frequency::get,
             valid: &[0, 1, 0x1F_FFFE, 0x1F_FFFF],
             invalid: &[0x20_0000, u32::MAX],
         },
@@ -490,23 +489,23 @@ fn frequency_data_keeps_the_range_contract() {
 /// Spec: mts/single-note-tuning-change#4
 #[test]
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
-    let change = tutti_universal_sysex::KeyChange {
+    let change = tutti_universal_sysex::tuning::KeyChange {
         key: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
-        frequency: tutti_universal_sysex::TuningFrequency::equal(
+        frequency: tutti_universal_sysex::tuning::Frequency::equal(
             tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
         ),
     };
-    let mut changes = tutti_universal_sysex::KeyChanges::new();
-    for _ in 0..tutti_universal_sysex::MAX_KEY_CHANGES {
+    let mut changes = tutti_universal_sysex::tuning::KeyChanges::new();
+    for _ in 0..tutti_universal_sysex::tuning::MAX_KEY_CHANGES {
         assert_eq!(changes.push_within_capacity(change), Ok(()));
     }
     assert_eq!(changes.push_within_capacity(change), Err(change));
     assert_eq!(
         changes.as_slice().len(),
-        tutti_universal_sysex::MAX_KEY_CHANGES
+        tutti_universal_sysex::tuning::MAX_KEY_CHANGES
     );
 
-    let name = tutti_universal_sysex::TuningName::new(
+    let name = tutti_universal_sysex::tuning::Name::new(
         b"Just Intonation!".map(|b| tutti_midi1::U7::new(b).unwrap()),
     );
     assert_eq!(name.to_string(), "Just Intonation!");

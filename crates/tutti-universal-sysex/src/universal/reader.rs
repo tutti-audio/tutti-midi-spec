@@ -1,4 +1,4 @@
-//! [`UniversalReader`]: an instrument's edge for Universal System Exclusive.
+//! [`Reader`]: an instrument's edge for Universal System Exclusive.
 
 use alloc::boxed::Box;
 use tutti_ump::sysex7;
@@ -7,8 +7,8 @@ use tutti_ump::assembler::Step;
 use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Losses;
 
-use super::{Addressed, BadChecksum, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalRead, read};
-use crate::device_id::{Addressee, Recipient, SysexDeviceId};
+use super::{Addressed, BadChecksum, Read, UNIVERSAL_MAX_PAYLOAD, Universal, read};
+use crate::device_id::{Addressee, DeviceId, Recipient};
 
 /// A Universal message a receiver heard, and who it was addressed to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,21 +39,21 @@ const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// What [`push`](Self::push) returns is a [`Heard`] that holds its values and borrows nothing
 /// from the buffer.
 #[derive(Debug)]
-pub struct UniversalReader {
+pub struct Reader {
     group: MidiGroup,
-    device: SysexDeviceId,
+    device: DeviceId,
     assembler: sysex7::Assembler<Box<[u8]>>,
     undelivered: Losses,
 }
 
-impl UniversalReader {
+impl Reader {
     /// A reader of `group`'s System Exclusive for the device `device`.
     ///
     /// # Panics
     ///
     /// Never: one lane is within the assembler's limit.
     #[must_use]
-    pub fn new(group: MidiGroup, device: SysexDeviceId) -> Self {
+    pub fn new(group: MidiGroup, device: DeviceId) -> Self {
         Self {
             group,
             device,
@@ -64,7 +64,7 @@ impl UniversalReader {
 
     /// The device id the reader answers to besides the all-call.
     #[must_use]
-    pub fn device(&self) -> SysexDeviceId {
+    pub fn device(&self) -> DeviceId {
         self.device
     }
 
@@ -83,27 +83,27 @@ impl UniversalReader {
             return None;
         };
         let (recipient, message) = match read(message) {
-            UniversalRead::Universal(Addressed {
+            Read::Universal(Addressed {
                 destination,
                 message,
             }) => (destination, message),
-            UniversalRead::BadChecksum(BadChecksum { destination, .. })
-            | UniversalRead::MachineControlTruncated { destination, .. }
-            | UniversalRead::Malformed { destination, .. } => {
+            Read::BadChecksum(BadChecksum { destination, .. })
+            | Read::MachineControlTruncated { destination, .. }
+            | Read::Malformed { destination, .. } => {
                 self.lose_if_for_us(destination);
                 return None;
             }
             // A header that names no one is counted, as the message may be ours.
-            UniversalRead::HeaderTruncated => {
+            Read::HeaderTruncated => {
                 self.undelivered += Losses::lost(1);
                 return None;
             }
             // A response comes from a device and is no one's to receive; a manufacturer's
             // message is not Universal, and a sub-ID not recognised is ignored. None is a
             // message of this reader's to deliver.
-            UniversalRead::MachineControlResponse { .. }
-            | UniversalRead::Unrecognized
-            | UniversalRead::Foreign => return None,
+            Read::MachineControlResponse { .. } | Read::Unrecognized | Read::Foreign => {
+                return None;
+            }
         };
         let destination = self.is_for_us(recipient)?;
         Some(Heard {
@@ -133,17 +133,17 @@ impl UniversalReader {
     /// - a message dropped whole by the reassembly (too long, cut by another message of
     ///   the Group, or open at a [`reset`](Self::reset));
     /// - a message that completed, is addressed to this device or to all, and is not
-    ///   delivered: a dump that failed its checksum ([`UniversalRead::BadChecksum`]), a
-    ///   truncated Machine Control command ([`UniversalRead::MachineControlTruncated`]), and
+    ///   delivered: a dump that failed its checksum ([`Read::BadChecksum`]), a
+    ///   truncated Machine Control command ([`Read::MachineControlTruncated`]), and
     ///   a Universal message of a kind the reader reads that does not parse
-    ///   ([`UniversalRead::Malformed`]; one whose header is cut before its Device ID,
-    ///   [`UniversalRead::HeaderTruncated`], counts too).
+    ///   ([`Read::Malformed`]; one whose header is cut before its Device ID,
+    ///   [`Read::HeaderTruncated`], counts too).
     ///
     /// Not losses: a message addressed to another device, a Universal message whose sub-ID the
-    /// reader does not read ([`UniversalRead::Unrecognized`]: MIDI-CI, File Dump, ...;
+    /// reader does not read ([`Read::Unrecognized`]: MIDI-CI, File Dump, ...;
     /// a receiver ignores an ID it does not recognise), a manufacturer's System Exclusive
-    /// ([`UniversalRead::Foreign`]), and a Machine Control Response
-    /// ([`UniversalRead::MachineControlResponse`]). A response is a valid message a device
+    /// ([`Read::Foreign`]), and a Machine Control Response
+    /// ([`Read::MachineControlResponse`]). A response is a valid message a device
     /// sends to its controller, and an instrument's reader has no type to deliver one in
     /// ([`Universal`] holds only what an app sends), so it is refused by type rather than
     /// lost.
@@ -160,7 +160,7 @@ impl UniversalReader {
     }
 }
 
-impl Clone for UniversalReader {
+impl Clone for Reader {
     /// A reader of the same Group and device with nothing open: a copy of an
     /// instrument starts between messages.
     fn clone(&self) -> Self {

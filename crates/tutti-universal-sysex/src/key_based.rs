@@ -6,8 +6,9 @@
 //! controller number and its value. The value `40` selects the factory default and the others
 //! adjust relative to the preset (absolute for Pan, Reverb Send and Chorus Send); what a unit
 //! means is for the recommended practice that uses the message (General MIDI Level 2).
-//! [`read()`](fn@crate::read) turns it into [`Universal::KeyBasedControl`](crate::Universal::KeyBasedControl).
+//! [`read()`](fn@crate::read) turns it into [`KeyBasedControl`](crate::Universal::KeyBasedControl).
 
+use crate::universal;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::Unit;
@@ -16,11 +17,11 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{UniversalPayload, items_fitting};
+use crate::universal::write::items_fitting;
 use winnow::Parser;
 
 /// The most controller and value pairs one message carries: the specification states none, so
-/// the pairs that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
+/// the pairs that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
 pub const MAX_KEY_CONTROLS: usize = items_fitting(4, 2);
 
 /// A controller number a Key-Based Instrument Control message may use (CA-023): any but Bank
@@ -121,7 +122,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<KeyBasedControl>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `0A 01 0n kk [nn vv] ...`.
     pub(crate) fn put_key_based(&mut self, message: &KeyBasedControl) {
         self.put_all([0x0A, 0x01]);

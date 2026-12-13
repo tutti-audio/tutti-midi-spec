@@ -1,11 +1,11 @@
 //! MTC Cueing (the MIDI Time Code specification, MIDI Cueing; M1 Table VIIa): the Set-Up
 //! messages that address one unit of a system, Universal Non-Real Time System Exclusive
-//! sub-ID#1 `04` ([`MtcSetUp`], with the time of the event), and their Real Time counterparts,
-//! sub-ID#1 `05` ([`MtcCueing`], without a time: "as soon as you receive this").
+//! sub-ID#1 `04` ([`SetUp`], with the time of the event), and their Real Time counterparts,
+//! sub-ID#1 `05` ([`Message`], without a time: "as soon as you receive this").
 //!
-//! [`read()`](fn@crate::read) turns each into [`Universal::MtcSetUp`](crate::Universal::MtcSetUp)
-//! or [`Universal::MtcCueing`](crate::Universal::MtcCueing), and
-//! [`Addressed::payload`](crate::Addressed::payload) writes the bytes back.
+//! [`read()`](fn@crate::read) turns each into [`MtcSetUp`](crate::Universal::MtcSetUp)
+//! or [`MtcCueing`](crate::Universal::MtcCueing), and
+//! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # The event
 //!
@@ -13,10 +13,10 @@
 //! first: for a punch the track, otherwise the event or cue) and for some types additional
 //! information. The Real Time form has no Delete types and one Special, System Stop (`04 00`,
 //! "all others reserved"): the reserved sub-IDs and special codes are
-//! [`UniversalRead::Unrecognized`](crate::UniversalRead::Unrecognized).
+//! [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
 //!
 //! The time of a Set-Up is `hr mn sc fr ff` (`hr` is `0yyzzzzz`, the frame rate code over the
-//! hours) over the existing [`MtcTimeCode`]; `ff` is the fractional frame in hundredths, `00`
+//! hours) over the existing [`TimeCode`]; `ff` is the fractional frame in hundredths, `00`
 //! to `99`. The Special set-ups `01 00` to `04 00` "ignore the event time field": it is read
 //! and kept like any other, and must still be a time code.
 //!
@@ -29,20 +29,20 @@
 mod read;
 mod write;
 
+use crate::machine_control;
 use tutti_midi_derive::WireEnum;
 
 use tutti_midi1::U4;
 use tutti_midi1::U14;
 
 use crate::inline_list::InlineList;
-use crate::machine_control::MmcSubframes;
-use crate::mtc::MtcTimeCode;
+use crate::mtc::TimeCode;
 
 pub(crate) use read::{parse_cueing, parse_set_up};
 
 /// The most nibbles of additional information the crate holds: 128, sixty-four bytes. The MTC
 /// text sets no maximum; a message with more is
-/// [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
+/// [`Read::Malformed`](crate::universal::Read::Malformed).
 pub const MTC_MAX_INFO_NIBBLES: usize = 128;
 
 /// The additional information of an event: a nibblized stream, least significant nibble
@@ -101,7 +101,7 @@ impl CueInfo {
 /// The Set-Up types `00 sl` of the Special event (the event number `sl 00`), which affect a
 /// unit globally.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MtcSpecial {
+pub enum Special {
     /// `00 00`: Time Code Offset, the unit's relative offset from the master time code.
     #[wire(0x00)]
     TimeCodeOffset,
@@ -124,17 +124,17 @@ pub enum MtcSpecial {
 
 /// The time of a Set-Up message: `hr mn sc fr ff`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcCueTime {
+pub struct CueTime {
     /// The labels and the frame rate.
-    pub time_code: MtcTimeCode,
+    pub time_code: TimeCode,
     /// The fractional frame, `ff`, in hundredths of a frame.
-    pub subframes: MmcSubframes,
+    pub subframes: machine_control::Subframes,
 }
 
 /// An event a Set-Up or a Real Time cueing message states: its type, its number and its
 /// additional information. A number is 14 bits, `sl` the low seven.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MtcEvent {
+pub enum Event {
     /// `01` Punch In: enables record mode; the number is the track to record.
     PunchIn(U14),
     /// `02` Punch Out: disables record mode.
@@ -157,11 +157,11 @@ pub enum MtcEvent {
 
 /// What a Non-Real Time Set-Up message asks (sub-ID#2 `00` to `0E`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MtcSetUpAction {
-    /// `00` Special: the event number is `sl 00`, the [`MtcSpecial`] code.
-    Special(MtcSpecial),
+pub enum Action {
+    /// `00` Special: the event number is `sl 00`, the [`Special`] code.
+    Special(Special),
     /// An event of either form.
-    Event(MtcEvent),
+    Event(Event),
     /// `03` Delete Punch In: deletes the point matching the time and the track.
     DeletePunchIn(U14),
     /// `04` Delete Punch Out.
@@ -176,18 +176,18 @@ pub enum MtcSetUpAction {
 
 /// A Non-Real Time MTC Cueing Set-Up message (`04`): an action at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcSetUp {
+pub struct SetUp {
     /// The SMPTE/MIDI Time Code time at which the event is to occur.
-    pub time: MtcCueTime,
+    pub time: CueTime,
     /// What it asks.
-    pub action: MtcSetUpAction,
+    pub action: Action,
 }
 
 /// A Real Time MTC Cueing message (`05`): an event "as soon as you receive this".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MtcCueing {
+pub enum Message {
     /// `00` Special, `04 00`: System Stop.
     SystemStop,
     /// An event.
-    Event(MtcEvent),
+    Event(Event),
 }

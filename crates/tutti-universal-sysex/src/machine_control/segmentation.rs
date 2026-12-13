@@ -1,15 +1,15 @@
 //! Segmentation (RP-013 p.5, COMMAND SEGMENT p.40, RESPONSE SEGMENT p.73): a
 //! string of commands or fields longer than one message goes out as
-//! [`MmcSegment`]s, and arrives through an [`MmcReassembler`].
+//! [`Segment`]s, and arrives through an [`Reassembler`].
 
 use core::fmt;
 use core::marker::PhantomData;
 
 use tutti_midi1::U7;
 
-use super::field::{MmcSegment, MmcSegmentCount, MmcSegmentPlace};
-use super::values::{MMC_SEGMENT_BYTES, MmcSegmentBytes};
-use super::{MmcBytesError, MmcItem};
+use super::field::{Segment, SegmentCount, SegmentPlace};
+use super::values::{MMC_SEGMENT_BYTES, SegmentBytes};
+use super::{BytesError, Item};
 
 /// The most segments a string has: the identification byte counts down from 63.
 pub const MMC_MAX_SEGMENTS: usize = 64;
@@ -17,42 +17,42 @@ pub const MMC_MAX_SEGMENTS: usize = 64;
 /// The longest string that goes in segments.
 pub const MMC_MAX_SEGMENTED: usize = MMC_MAX_SEGMENTS * MMC_SEGMENT_BYTES;
 
-/// The segments of one string, first to last: each [`MmcSegment`] names its
+/// The segments of one string, first to last: each [`Segment`] names its
 /// place and how many segments follow it.
 ///
 /// ```
 /// use tutti_universal_sysex::Recipient;
 /// use tutti_midi1::U7;
-/// use tutti_universal_sysex::machine_control::{MmcCommand, MmcSegments, MmcSequence};
+/// use tutti_universal_sysex::machine_control::{Command, Segments, Sequence};
 ///
 /// // 100 bytes of PLAY: 45, 45 and 10 of them, counting down from 2.
 /// let string = [U7::new(0x02).unwrap(); 100];
 /// let mut ids = Vec::new();
-/// for segment in MmcSegments::new(&string).unwrap() {
-///     let mut commands = MmcSequence::<MmcCommand>::new();
-///     commands.push(&MmcCommand::CommandSegment(segment)).unwrap();
+/// for segment in Segments::new(&string).unwrap() {
+///     let mut commands = Sequence::<Command>::new();
+///     commands.push(&Command::CommandSegment(segment)).unwrap();
 ///     ids.push(commands.payload(Recipient::AllCall)[5]);
 /// }
 /// assert_eq!(ids, [0x42, 0x01, 0x00]);
 /// ```
 #[derive(Clone, Debug)]
-pub struct MmcSegments<'a> {
+pub struct Segments<'a> {
     rest: &'a [U7],
     /// The segments still to yield, this one included.
     left: usize,
     first: bool,
 }
 
-impl<'a> MmcSegments<'a> {
+impl<'a> Segments<'a> {
     /// The segments of `string`: [`MMC_SEGMENT_BYTES`] bytes each, the last
     /// holding the rest. An empty string has none.
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError::TooLong`] for a string over [`MMC_MAX_SEGMENTED`] bytes.
-    pub fn new(string: &'a [U7]) -> Result<Self, MmcBytesError> {
+    /// [`BytesError::TooLong`] for a string over [`MMC_MAX_SEGMENTED`] bytes.
+    pub fn new(string: &'a [U7]) -> Result<Self, BytesError> {
         if string.len() > MMC_MAX_SEGMENTED {
-            return Err(MmcBytesError::TooLong {
+            return Err(BytesError::TooLong {
                 max: MMC_MAX_SEGMENTED,
             });
         }
@@ -64,10 +64,10 @@ impl<'a> MmcSegments<'a> {
     }
 }
 
-impl Iterator for MmcSegments<'_> {
-    type Item = MmcSegment;
+impl Iterator for Segments<'_> {
+    type Item = Segment;
 
-    fn next(&mut self) -> Option<MmcSegment> {
+    fn next(&mut self) -> Option<Segment> {
         if self.left == 0 {
             return None;
         }
@@ -75,16 +75,16 @@ impl Iterator for MmcSegments<'_> {
         self.rest = rest;
         self.left -= 1;
         let place = if core::mem::take(&mut self.first) {
-            MmcSegmentPlace::First
+            SegmentPlace::First
         } else {
-            MmcSegmentPlace::Later
+            SegmentPlace::Later
         };
         // `new` checked the string: at most 63 segments follow and every
         // segment's bytes are short, so each step is `Some`; a
         // string that were not would end the iterator here.
-        let remaining = MmcSegmentCount::new(u8::try_from(self.left).ok()?)?;
-        let bytes = MmcSegmentBytes::new(now)?;
-        Some(MmcSegment::new(place, remaining, bytes))
+        let remaining = SegmentCount::new(u8::try_from(self.left).ok()?)?;
+        let bytes = SegmentBytes::new(now)?;
+        Some(Segment::new(place, remaining, bytes))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -92,22 +92,22 @@ impl Iterator for MmcSegments<'_> {
     }
 }
 
-impl ExactSizeIterator for MmcSegments<'_> {}
+impl ExactSizeIterator for Segments<'_> {}
 
-impl core::iter::FusedIterator for MmcSegments<'_> {}
+impl core::iter::FusedIterator for Segments<'_> {}
 
 /// Why a segment did not belong to the string in progress (RP-013 p.40 c and
 /// d, the "Segmentation Error" of COMMAND ERROR,
-/// [`MmcErrorKind::Segmentation`](super::MmcErrorKind::Segmentation)), or why a
+/// [`ErrorKind::Segmentation`](super::ErrorKind::Segmentation)), or why a
 /// finished string is not commands. The string in progress is cancelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum MmcSegmentError {
+pub enum SegmentError {
     /// A later segment came with no first one before it.
     #[error("a later segment arrived with no first segment")]
     MissingFirst,
     /// A first segment came while a string was in progress. The string is
-    /// cancelled and the segment is not taken in: [`push`](MmcReassembler::push)
+    /// cancelled and the segment is not taken in: [`push`](Reassembler::push)
     /// it again to start its string.
     #[error("a first segment arrived inside a string")]
     FirstInsideString,
@@ -115,9 +115,9 @@ pub enum MmcSegmentError {
     #[error("segment {} arrived where {} was due", got.get(), expected.get())]
     OutOfOrder {
         /// The count the next segment had to carry.
-        expected: MmcSegmentCount,
+        expected: SegmentCount,
         /// The count it carried.
-        got: MmcSegmentCount,
+        got: SegmentCount,
     },
     /// The string is complete but is not a whole number of well-formed items.
     #[error("the segments do not make a whole number of well-formed items")]
@@ -126,27 +126,27 @@ pub enum MmcSegmentError {
 
 /// A string of `T` held as its bytes: the whole of a reassembled message,
 /// validated, longer than one message holds. [`iter`](Self::iter) cannot fail.
-pub struct MmcString<'a, T> {
+pub struct Text<'a, T> {
     bytes: &'a [U7],
     item: PhantomData<fn() -> T>,
 }
 
-impl<T> Clone for MmcString<'_, T> {
+impl<T> Clone for Text<'_, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<T> Copy for MmcString<'_, T> {}
+impl<T> Copy for Text<'_, T> {}
 
-impl<T> fmt::Debug for MmcString<'_, T> {
+impl<T> fmt::Debug for Text<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MmcString")
+        f.debug_struct("Text")
             .field("len", &self.bytes.len())
             .finish()
     }
 }
 
-impl<'a, T: MmcItem> MmcString<'a, T> {
+impl<'a, T: Item> Text<'a, T> {
     /// `bytes` as a string of `T`, or `None` when it is not a whole number of
     /// well-formed items.
     #[must_use]
@@ -163,8 +163,8 @@ impl<'a, T: MmcItem> MmcString<'a, T> {
 
     /// The items, in order.
     #[must_use]
-    pub fn iter(&self) -> super::MmcItems<'a, T> {
-        super::MmcItems::over(bytemuck::cast_slice(self.bytes))
+    pub fn iter(&self) -> super::Items<'a, T> {
+        super::Items::over(bytemuck::cast_slice(self.bytes))
     }
 
     /// The data bytes.
@@ -174,11 +174,11 @@ impl<'a, T: MmcItem> MmcString<'a, T> {
     }
 }
 
-impl<'a, T: MmcItem> IntoIterator for MmcString<'a, T> {
+impl<'a, T: Item> IntoIterator for Text<'a, T> {
     type Item = T;
-    type IntoIter = super::MmcItems<'a, T>;
+    type IntoIter = super::Items<'a, T>;
 
-    fn into_iter(self) -> super::MmcItems<'a, T> {
+    fn into_iter(self) -> super::Items<'a, T> {
         self.iter()
     }
 }
@@ -187,43 +187,43 @@ impl<'a, T: MmcItem> IntoIterator for MmcString<'a, T> {
 ///
 /// A segment is taken in only when it is the first, or the one the last
 /// leaves due: its count is one below the last's. The last (count `0`)
-/// completes the string, which comes back as an [`MmcString`] of `T` and is
+/// completes the string, which comes back as an [`Text`] of `T` and is
 /// valid until the next call. Any segment that does not belong cancels the
 /// string in progress, as does [`cancel`](Self::cancel), which a message that
 /// is not a segment calls. A reassembler holds the longest string inline
 /// and allocates nothing.
 ///
 /// ```
-/// use tutti_universal_sysex::machine_control::{MmcCommand, MmcReassembler, MmcSegments};
+/// use tutti_universal_sysex::machine_control::{Command, Reassembler, Segments};
 /// use tutti_midi1::U7;
 ///
 /// let string = [U7::new(0x02).unwrap(); 100]; // a hundred PLAYs
-/// let mut reassembler = MmcReassembler::<MmcCommand>::new();
+/// let mut reassembler = Reassembler::<Command>::new();
 /// let mut done = None;
-/// for segment in MmcSegments::new(&string).unwrap() {
+/// for segment in Segments::new(&string).unwrap() {
 ///     done = reassembler.push(segment).unwrap().map(|s| s.iter().count());
 /// }
 /// assert_eq!(done, Some(100));
 /// ```
 #[derive(Debug)]
-pub struct MmcReassembler<T> {
+pub struct Reassembler<T> {
     /// The string so far: `len` bytes of room for [`MMC_MAX_SEGMENTED`], which a string of
     /// at most [`MMC_MAX_SEGMENTS`] segments of at most [`MMC_SEGMENT_BYTES`] bytes fills at
     /// most.
     bytes: [U7; MMC_MAX_SEGMENTED],
     len: usize,
     /// The count the next later segment must carry, while a string is in progress.
-    due: Option<MmcSegmentCount>,
+    due: Option<SegmentCount>,
     item: PhantomData<fn() -> T>,
 }
 
-impl<T: MmcItem> Default for MmcReassembler<T> {
+impl<T: Item> Default for Reassembler<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T: MmcItem> MmcReassembler<T> {
+impl<T: Item> Reassembler<T> {
     /// A reassembler with no string in progress.
     #[must_use]
     pub const fn new() -> Self {
@@ -252,29 +252,26 @@ impl<T: MmcItem> MmcReassembler<T> {
     ///
     /// # Errors
     ///
-    /// [`MmcSegmentError`] when the segment does not belong, or the finished
+    /// [`SegmentError`] when the segment does not belong, or the finished
     /// string is not whole; the string in progress is cancelled.
-    pub fn push(
-        &mut self,
-        segment: MmcSegment,
-    ) -> Result<Option<MmcString<'_, T>>, MmcSegmentError> {
+    pub fn push(&mut self, segment: Segment) -> Result<Option<Text<'_, T>>, SegmentError> {
         let wrong = match (segment.place(), self.due) {
-            (MmcSegmentPlace::First, None) => None,
-            (MmcSegmentPlace::First, Some(_)) => Some(MmcSegmentError::FirstInsideString),
-            (MmcSegmentPlace::Later, None) => Some(MmcSegmentError::MissingFirst),
-            (MmcSegmentPlace::Later, Some(expected)) if segment.remaining() != expected => {
-                Some(MmcSegmentError::OutOfOrder {
+            (SegmentPlace::First, None) => None,
+            (SegmentPlace::First, Some(_)) => Some(SegmentError::FirstInsideString),
+            (SegmentPlace::Later, None) => Some(SegmentError::MissingFirst),
+            (SegmentPlace::Later, Some(expected)) if segment.remaining() != expected => {
+                Some(SegmentError::OutOfOrder {
                     expected,
                     got: segment.remaining(),
                 })
             }
-            (MmcSegmentPlace::Later, Some(_)) => None,
+            (SegmentPlace::Later, Some(_)) => None,
         };
         if let Some(error) = wrong {
             self.cancel();
             return Err(error);
         }
-        if segment.place() == MmcSegmentPlace::First {
+        if segment.place() == SegmentPlace::First {
             self.len = 0;
         }
         // At most `MMC_MAX_SEGMENTS` segments are taken in: the first leaves due a count of
@@ -284,15 +281,15 @@ impl<T: MmcItem> MmcReassembler<T> {
         self.bytes[self.len..end].copy_from_slice(segment_bytes);
         self.len = end;
         if let Some(due) = segment.remaining().get().checked_sub(1) {
-            self.due = MmcSegmentCount::new(due);
+            self.due = SegmentCount::new(due);
             return Ok(None);
         }
         self.due = None;
         let string = &self.bytes[..self.len];
-        if MmcString::<T>::new(string).is_none() {
+        if Text::<T>::new(string).is_none() {
             self.len = 0;
-            return Err(MmcSegmentError::Malformed);
+            return Err(SegmentError::Malformed);
         }
-        Ok(MmcString::new(string))
+        Ok(Text::new(string))
     }
 }

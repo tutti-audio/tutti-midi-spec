@@ -3,20 +3,19 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
-use tutti_universal_sysex::MtcLabels;
-use tutti_universal_sysex::mtc::user_bits::MtcUserBits;
-use tutti_universal_sysex::{
-    Addressed, MtcRate, MtcTimeCode, Recipient, Universal, UniversalRead, read,
-};
+use tutti_universal_sysex::mtc;
+use tutti_universal_sysex::mtc::user_bits;
+use tutti_universal_sysex::universal;
+use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
 use tutti_midi1::U4;
 use tutti_midi1::U7;
 
-fn parse(bytes: &[u8]) -> UniversalRead {
+fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn framed(destination: Recipient, bits: MtcUserBits) -> Vec<u8> {
+fn framed(destination: Recipient, bits: user_bits::UserBits) -> Vec<u8> {
     let payload = Addressed {
         destination,
         message: Universal::MtcUserBits(bits),
@@ -42,14 +41,14 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
         0xF0, 0x7F, 0x7F, 0x01, 0x02, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x02, 0xF7,
     ];
     assert_eq!(bytes.len(), 15);
-    let expected = MtcUserBits {
+    let expected = user_bits::UserBits {
         groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
         flag_1: true,
         flag_0: false,
     };
     assert_eq!(
         parse(&bytes),
-        UniversalRead::Universal(Addressed {
+        universal::Read::Universal(Addressed {
             destination: Recipient::AllCall,
             message: Universal::MtcUserBits(expected),
         })
@@ -59,7 +58,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
     for (flags, (flag_1, flag_0)) in [(0, (false, false)), (1, (false, true)), (3, (true, true))] {
         let mut bytes = bytes;
         bytes[13] = flags;
-        let bits = MtcUserBits {
+        let bits = user_bits::UserBits {
             groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
             flag_1,
             flag_0,
@@ -67,7 +66,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
         assert_eq!(framed(Recipient::AllCall, bits), bytes, "{flags}");
         assert_eq!(
             parse(&bytes),
-            UniversalRead::Universal(Addressed {
+            universal::Read::Universal(Addressed {
                 destination: Recipient::AllCall,
                 message: Universal::MtcUserBits(bits),
             })
@@ -82,13 +81,13 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
 /// Spec: rp-004/user-bits#2
 #[test]
 fn the_groups_reassemble_as_four_characters() {
-    let bits = MtcUserBits {
+    let bits = user_bits::UserBits {
         groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
         flag_1: false,
         flag_0: false,
     };
     assert_eq!(bits.characters(), [0x87, 0x65, 0x43, 0x21]);
-    let take = MtcUserBits::from_characters(*b"TAKE");
+    let take = user_bits::UserBits::from_characters(*b"TAKE");
     assert_eq!(take.groups, nibbles([5, 4, 0xB, 4, 1, 4, 4, 5]));
     assert_eq!(take.characters(), *b"TAKE");
     assert!(!take.flag_1 && !take.flag_0);
@@ -108,7 +107,7 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         bytes[at] |= 0x10;
         assert_eq!(
             parse(&bytes),
-            UniversalRead::Malformed {
+            universal::Read::Malformed {
                 destination: Recipient::AllCall,
                 cause: Malformation::Field,
             },
@@ -120,14 +119,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     flags[13] = 0x04;
     assert_eq!(
         parse(&flags),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Field,
         }
@@ -136,14 +135,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     long.insert(14, 0x00);
     assert_eq!(
         parse(&long),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::TrailingBytes,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -159,12 +158,12 @@ fn the_full_message_is_not_the_user_bits() {
     let full = [0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x61, 0x02, 0x03, 0x04, 0xF7];
     assert_eq!(
         parse(&full),
-        UniversalRead::Universal(Addressed {
+        universal::Read::Universal(Addressed {
             destination: Recipient::AllCall,
             message: Universal::MtcFullMessage(
-                MtcTimeCode::new(
-                    MtcRate::Fps30,
-                    MtcLabels {
+                mtc::TimeCode::new(
+                    mtc::Rate::Fps30,
+                    mtc::Labels {
                         hours: 1,
                         minutes: 2,
                         seconds: 3,
@@ -177,7 +176,7 @@ fn the_full_message_is_not_the_user_bits() {
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0x03, 0xF7]),
-        UniversalRead::Unrecognized
+        universal::Read::Unrecognized
     );
 }
 
@@ -206,14 +205,14 @@ mod properties {
             device in 0u8..128,
         ) {
             let destination = Recipient::from(U7::new(device).unwrap());
-            let bits = MtcUserBits { groups: nibbles(groups), flag_1, flag_0 };
+            let bits = user_bits::UserBits { groups: nibbles(groups), flag_1, flag_0 };
             let bytes = framed(destination, bits);
             prop_assert_eq!(bytes.len(), 15);
-            prop_assert_eq!(parse(&bytes), UniversalRead::Universal(Addressed {
+            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 destination,
                 message: Universal::MtcUserBits(bits),
             }));
-            prop_assert_eq!(MtcUserBits::from_characters(bits.characters()).groups, bits.groups);
+            prop_assert_eq!(user_bits::UserBits::from_characters(bits.characters()).groups, bits.groups);
         }
     }
 }

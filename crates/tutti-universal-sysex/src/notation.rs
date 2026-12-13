@@ -1,10 +1,10 @@
-//! Notation Information (M1 pp.54 to 56): Universal Real Time System Exclusive sub-ID#1 `03`,
+//! Message Information (M1 pp.54 to 56): Universal Real Time System Exclusive sub-ID#1 `03`,
 //! the musical structure of a performance in real time: the Bar Number (`01`) and the Time
 //! Signature, immediate (`02`) and delayed (`42`).
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`Universal::Notation`](crate::Universal::Notation) of a [`Notation`], and
-//! [`Addressed::payload`](crate::Addressed::payload) writes the bytes back.
+//! [`Notation`](crate::Universal::Notation) of a [`Message`], and
+//! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # The time signature
 //!
@@ -12,14 +12,13 @@
 //! the denominator as a negative power of 2, the MIDI clocks in a metronome click, the notated
 //! 32nd notes in a MIDI quarter note, and further `nn dd` pairs for a compound signature in one
 //! bar. A pair is a [`MeterPair`]: the byte values the spec allows (`nn` and `dd` are data
-//! bytes), not [`TimeSignature`]'s smaller range (a numerator of 1 to 64 over a note value of
-//! 1 to 64); [`TimeSignature::try_from`] converts the pair that fits one.
+//! bytes), not [`tutti_music::TimeSignature`]'s smaller range (a numerator of 1 to 64 over a note value of
+//! 1 to 64); [`tutti_music::TimeSignature::try_from`] converts the pair that fits one.
 
 mod read;
 mod write;
 
 use tutti_midi1::{U7, U14};
-use tutti_music::TimeSignature;
 use tutti_units::Unit;
 
 use crate::bits::count_byte;
@@ -97,7 +96,7 @@ pub struct MeterPair {
     pub denominator: U7,
 }
 
-impl TryFrom<MeterPair> for TimeSignature {
+impl TryFrom<MeterPair> for tutti_music::TimeSignature {
     type Error = MeterPair;
 
     /// The signature of a pair whose numerator is `1` to `64` and whose denominator is `0` to
@@ -109,10 +108,10 @@ impl TryFrom<MeterPair> for TimeSignature {
     }
 }
 
-impl From<TimeSignature> for MeterPair {
+impl From<tutti_music::TimeSignature> for MeterPair {
     /// The pair of a signature: its beats per bar and the exponent of its note value, both
     /// always data bytes.
-    fn from(signature: TimeSignature) -> Self {
+    fn from(signature: tutti_music::TimeSignature) -> Self {
         Self {
             numerator: count_byte(signature.beats_per_bar().get() as usize),
             denominator: count_byte(signature.note_value().get().trailing_zeros() as usize),
@@ -120,23 +119,12 @@ impl From<TimeSignature> for MeterPair {
     }
 }
 
-/// When a Time Signature takes effect (M1 p.54): `02`, bit 6 clear, on receipt (or on the next
-/// MIDI clock); `42`, bit 6 set, on the next Bar Number, though it may be displayed at once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SignatureTiming {
-    /// `02`: Time Signature (Immediate).
-    Immediate,
-    /// `42`: Time Signature (Delayed).
-    Delayed,
-}
-
-/// A Time Signature message, `ln nn dd cc bb [nn dd ...]` (M1 pp.54 and 55): the signature of
+/// The body of a Time Signature message, `ln nn dd cc bb [nn dd ...]` (M1 pp.54 and 55), which
+/// [`Message::TimeSignatureImmediate`] and [`Message::TimeSignatureDelayed`] share: the signature of
 /// the bar, the clock and 32nd note counts that go with it and the further pairs of a compound
 /// signature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NotationTimeSignature {
-    /// Immediate or delayed.
-    pub timing: SignatureTiming,
+pub struct TimeSignature {
     /// `nn dd`: the time signature.
     pub meter: MeterPair,
     /// `cc`: the MIDI clocks in a metronome click.
@@ -146,16 +134,15 @@ pub struct NotationTimeSignature {
     additional: InlineList<MeterPair, MAX_ADDITIONAL_PAIRS>,
 }
 
-impl NotationTimeSignature {
+impl TimeSignature {
     /// A time signature of one `meter`, with no further pairs, the usual 24 MIDI clocks in a
     /// metronome click and eight notated 32nd notes in a quarter note; the options
-    /// [`with_clocks_per_click`](Self::with_clocks_per_click) and
-    /// [`with_thirty_seconds_per_quarter`](Self::with_thirty_seconds_per_quarter) set the other
+    /// [`clocks_per_click`](Self::clocks_per_click) and
+    /// [`thirty_seconds_per_quarter`](Self::thirty_seconds_per_quarter) set the other
     /// two bytes, each by its name.
     #[must_use]
-    pub fn new(timing: SignatureTiming, meter: MeterPair) -> Self {
+    pub fn new(meter: MeterPair) -> Self {
         Self {
-            timing,
             meter,
             clocks_per_click: U7::masked(24),
             thirty_seconds_per_quarter: U7::masked(8),
@@ -165,14 +152,14 @@ impl NotationTimeSignature {
 
     /// This signature with `cc`, the MIDI clocks in a metronome click.
     #[must_use]
-    pub const fn with_clocks_per_click(mut self, clocks: U7) -> Self {
+    pub const fn clocks_per_click(mut self, clocks: U7) -> Self {
         self.clocks_per_click = clocks;
         self
     }
 
     /// This signature with `bb`, the notated 32nd notes in a MIDI quarter note.
     #[must_use]
-    pub const fn with_thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
+    pub const fn thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
         self.thirty_seconds_per_quarter = notes;
         self
     }
@@ -180,7 +167,7 @@ impl NotationTimeSignature {
     /// This signature with `pair` added to the compound signature of its bar; `None` when it
     /// already has [`MAX_ADDITIONAL_PAIRS`].
     #[must_use]
-    pub fn with_pair(mut self, pair: MeterPair) -> Option<Self> {
+    pub fn pair(mut self, pair: MeterPair) -> Option<Self> {
         self.additional
             .push_within_capacity(pair)
             .ok()
@@ -194,11 +181,14 @@ impl NotationTimeSignature {
     }
 }
 
-/// A Notation Information message.
+/// A Message Information message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Notation {
+pub enum Message {
     /// Bar Number (`03 01 aa aa`, M1 p.54): the next MIDI clock is the first of a bar.
     BarNumber(BarNumber),
-    /// Time Signature, immediate (`03 02`) or delayed (`03 42`).
-    TimeSignature(NotationTimeSignature),
+    /// Time Signature (Immediate) (`03 02`): it takes effect on receipt, or on the next MIDI clock.
+    TimeSignatureImmediate(TimeSignature),
+    /// Time Signature (Delayed) (`03 42`): it takes effect on the next Bar Number, though it may be
+    /// displayed at once.
+    TimeSignatureDelayed(TimeSignature),
 }

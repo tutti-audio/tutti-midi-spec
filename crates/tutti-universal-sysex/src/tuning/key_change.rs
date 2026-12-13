@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 
-use super::{TuningFrequency, TuningListError};
+use super::{Frequency, ListError};
 use crate::inline_list::InlineList;
 
 /// One change of a Single Note Tuning Change: a key and its new word
@@ -14,7 +14,7 @@ pub struct KeyChange {
     /// The key.
     pub key: NoteNumber,
     /// What it is tuned to (or no change).
-    pub frequency: TuningFrequency,
+    pub frequency: Frequency,
 }
 
 /// The most changes one message holds: `ll` is a data byte.
@@ -34,7 +34,7 @@ impl KeyChanges {
     /// The filler of the slots no change has taken.
     const BLANK: KeyChange = KeyChange {
         key: NoteNumber::new(0).unwrap(),
-        frequency: TuningFrequency::NO_CHANGE,
+        frequency: Frequency::NO_CHANGE,
     };
 
     /// No changes.
@@ -72,12 +72,12 @@ impl From<KeyChanges> for Vec<KeyChange> {
 }
 
 impl TryFrom<Vec<KeyChange>> for KeyChanges {
-    type Error = TuningListError;
+    type Error = ListError;
 
     fn try_from(list: Vec<KeyChange>) -> Result<Self, Self::Error> {
         InlineList::from_slice_with(Self::BLANK, &list)
             .map(Self)
-            .ok_or(TuningListError::KeyChanges { count: list.len() })
+            .ok_or(ListError::KeyChanges { count: list.len() })
     }
 }
 

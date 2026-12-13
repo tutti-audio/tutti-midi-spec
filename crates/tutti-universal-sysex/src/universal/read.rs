@@ -31,6 +31,9 @@
 //! rule is not an error to the caller: [`parse`] returns `None`, and
 //! [`read()`](fn@super::read) says whether it was Universal at all.
 
+use crate::mtc;
+
+use crate::tuning;
 use winnow::Parser;
 use winnow::combinator::{alt, fail, peek, preceded, seq};
 use winnow::error::{AddContext, ContextError, ErrMode, StrContext};
@@ -47,21 +50,18 @@ use tutti_midi1::{MidiChannel, U7, U14, U21};
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
-use crate::show_control::ShowChecksum;
 use crate::{
     controller_destination, dls, file_dump, file_reference, global_parameter, key_based,
-    mobile_phone, mtc::{cueing as mtc_cueing, user_bits as mtc_user_bits}, notation, sample_dump, scalable_polyphony,
-    show_control, visual_control,
+    mobile_phone,
+    mtc::{cueing as mtc_cueing, user_bits as mtc_user_bits},
+    notation, sample_dump, scalable_polyphony, show_control, visual_control,
 };
 
 use super::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, Malformation, MtcTimeCode, Recipient,
-    Timing, Universal, UniversalRead, timing_of,
+    Addressed, BadChecksum, Checksum, GeneralMidiMode, Malformation, Read, Recipient, Timing,
+    Universal, timing_of,
 };
-use crate::tuning::{
-    KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency,
-    TuningMessage, TuningName,
-};
+use crate::tuning::{KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets};
 
 /// The label a cut carries when bytes remain after a message's last field.
 const TRAILING: &str = "trailing bytes";
@@ -146,7 +146,7 @@ fn mtc(input: &mut &[u8]) -> Res<Parsed<Universal>> {
             0x01 => {
                 let (hr, mn, sc, fr) = (u7, u7, u7, u7).parse_next(input)?;
                 Some(Universal::MtcFullMessage(
-                    MtcTimeCode::from_hours_byte(hr, mn, sc, fr)
+                    mtc::TimeCode::from_hours_byte(hr, mn, sc, fr)
                         .ok_or_else(|| ErrMode::Backtrack(ContextError::new()))?,
                 ))
             }
@@ -169,9 +169,9 @@ fn u14_msb_first(input: &mut &[u8]) -> Res<U14> {
 }
 
 /// Frequency data: `xx yy zz` (MTS, Frequency Data Format).
-fn frequency(input: &mut &[u8]) -> Res<TuningFrequency> {
+fn frequency(input: &mut &[u8]) -> Res<tuning::Frequency> {
     (u7, u14_msb_first)
-        .map(|(semitone, fraction)| TuningFrequency::from_parts(semitone, fraction))
+        .map(|(semitone, fraction)| tuning::Frequency::from_parts(semitone, fraction))
         .parse_next(input)
 }
 
@@ -179,8 +179,10 @@ fn note(input: &mut &[u8]) -> Res<NoteNumber> {
     any.verify_map(NoteNumber::new).parse_next(input)
 }
 
-fn name(input: &mut &[u8]) -> Res<TuningName> {
-    array::<_, 16, _>(u7).map(TuningName::new).parse_next(input)
+fn name(input: &mut &[u8]) -> Res<tuning::Name> {
+    array::<_, 16, _>(u7)
+        .map(tuning::Name::new)
+        .parse_next(input)
 }
 
 fn array<'i, T: Copy + Default, const N: usize, P>(
@@ -200,7 +202,7 @@ where
 
 /// 128 frequency words, key 0 first.
 fn key_table(input: &mut &[u8]) -> Res<KeyTable> {
-    let mut words = [TuningFrequency::NO_CHANGE; 128];
+    let mut words = [tuning::Frequency::NO_CHANGE; 128];
     for word in &mut words {
         *word = frequency.parse_next(input)?;
     }
@@ -262,7 +264,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
             (Timing::RealTime, 0x02) => {
                 let program = u7.parse_next(input)?;
                 let changes = key_changes.parse_next(input)?;
-                plain(TuningMessage::RealTimeNoteChange {
+                plain(tuning::Message::RealTimeNoteChange {
                     bank: None,
                     program,
                     changes,
@@ -272,12 +274,12 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let changes = key_changes.parse_next(input)?;
                 plain(match timing {
-                    Timing::RealTime => TuningMessage::RealTimeNoteChange {
+                    Timing::RealTime => tuning::Message::RealTimeNoteChange {
                         bank: Some(bank),
                         program,
                         changes,
                     },
-                    Timing::NonRealTime => TuningMessage::NoteChange {
+                    Timing::NonRealTime => tuning::Message::NoteChange {
                         bank,
                         program,
                         changes,
@@ -292,7 +294,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                     OctaveForm::Fine
                 };
                 let offsets = octave_offsets(form).parse_next(input)?;
-                plain(TuningMessage::OctaveTuning {
+                plain(tuning::Message::OctaveTuning {
                     timing,
                     channels,
                     offsets,
@@ -300,14 +302,14 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
             }
             (Timing::NonRealTime, 0x00) => {
                 let program = u7.parse_next(input)?;
-                plain(TuningMessage::DumpRequest {
+                plain(tuning::Message::DumpRequest {
                     bank: None,
                     program,
                 })
             }
             (Timing::NonRealTime, 0x03) => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
-                plain(TuningMessage::DumpRequest {
+                plain(tuning::Message::DumpRequest {
                     bank: Some(bank),
                     program,
                 })
@@ -318,7 +320,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                 let program = u7.parse_next(input)?;
                 let (name, table) = (name, key_table).parse_next(input)?;
                 u7.parse_next(input)?;
-                plain(TuningMessage::KeyDump {
+                plain(tuning::Message::KeyDump {
                     bank: None,
                     program,
                     name,
@@ -330,7 +332,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                 let (name, table) = (name, key_table).parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Parsed::checked(
-                    Universal::Tuning(TuningMessage::KeyDump {
+                    Universal::Tuning(tuning::Message::KeyDump {
                         bank: Some(bank),
                         program,
                         name,
@@ -350,7 +352,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                 let offsets = octave_offsets(form).parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Parsed::checked(
-                    Universal::Tuning(TuningMessage::OctaveDump {
+                    Universal::Tuning(tuning::Message::OctaveDump {
                         bank,
                         program,
                         name,
@@ -366,7 +368,7 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
 
 /// `06` and its commands, or `07` and its responses from `to`, the rest of the
 /// message (RP-013 p.2).
-fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<UniversalRead>> {
+fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Read>> {
     move |input: &mut &[u8]| {
         let sub_id = peek(any).parse_next(input)?;
         if !matches!(sub_id, 0x06 | 0x07) {
@@ -377,21 +379,21 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Pars
         let read = match (sub_id, destination) {
             (0x06, _) => machine_control::commands(bytes)
                 .map(|commands| {
-                    UniversalRead::Universal(Addressed {
+                    Read::Universal(Addressed {
                         destination,
                         message: Universal::MachineControl(commands),
                     })
                 })
                 .or_else(|| {
                     machine_control::truncated_segment(bytes).map(|before| {
-                        UniversalRead::MachineControlTruncated {
+                        Read::MachineControlTruncated {
                             destination,
                             before,
                         }
                     })
                 }),
             (_, Recipient::Device(from)) => machine_control::fields(bytes)
-                .map(|fields| UniversalRead::MachineControlResponse { from, fields }),
+                .map(|fields| Read::MachineControlResponse { from, fields }),
             _ => None,
         };
         committed(read.ok_or_else(|| ErrMode::Backtrack(ContextError::new())))
@@ -401,13 +403,13 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Pars
 
 /// The addressed form: what it is, and the checksum byte of a dump that has one to check. A
 /// sub-ID that is none of the grammar's backtracks; once one is, any failure is a cut.
-fn addressed(input: &mut &[u8]) -> Res<Parsed<UniversalRead>> {
+fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
     let class = any.verify_map(timing_of).parse_next(input)?;
     let destination = committed(device.parse_next(input))?;
     // A payload that ends before its sub-ID#1 is cut short, not of another kind.
     committed(peek(any).parse_next(input))?;
     let sent = move |message| {
-        UniversalRead::Universal(Addressed {
+        Read::Universal(Addressed {
             destination,
             message,
         })
@@ -465,7 +467,7 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<UniversalRead>> {
 /// A checksum the message carries is checked against the one its kind computes (see
 /// [`Checksum`]): the XOR of the bytes of the message, leaving out the F0, F7 and the checksum
 /// field, masked with 7F, for a tuning, Sample Dump or File Dump message.
-pub(super) fn parse(payload: &[u8]) -> UniversalRead {
+pub(super) fn parse(payload: &[u8]) -> Read {
     let mut input = payload;
     let Parsed {
         message: read,
@@ -487,18 +489,17 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
                 Malformation::Field
             };
             return match payload.get(1).and_then(|&device| U7::new(device)) {
-                Some(device) => UniversalRead::Malformed {
+                Some(device) => Read::Malformed {
                     destination: Recipient::from(device),
                     cause,
                 },
-                None => UniversalRead::HeaderTruncated,
+                None => Read::HeaderTruncated,
             };
         }
-        Err(_) => return UniversalRead::Unrecognized,
+        Err(_) => return Read::Unrecognized,
     };
     // A message with a checksum is an `Addressed` one.
-    if let (Some(found), UniversalRead::Universal(Addressed { destination, .. })) = (checksum, read)
-    {
+    if let (Some(found), Read::Universal(Addressed { destination, .. })) = (checksum, read) {
         let expected = match found {
             Checksum::Xor(_) => payload
                 .split_last()
@@ -518,7 +519,7 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
             },
             // `7F <device_ID> 02` precede the bytes the sum is over.
             Checksum::TwoPhase(_) => match payload {
-                [_, device, _, body @ ..] => Some(Checksum::TwoPhase(ShowChecksum::of(
+                [_, device, _, body @ ..] => Some(Checksum::TwoPhase(show_control::Checksum::of(
                     U7::masked(*device),
                     body.iter().copied(),
                 ))),
@@ -526,7 +527,7 @@ pub(super) fn parse(payload: &[u8]) -> UniversalRead {
             },
         };
         if let Some(expected) = expected.filter(|expected| *expected != found) {
-            return UniversalRead::BadChecksum(BadChecksum {
+            return Read::BadChecksum(BadChecksum {
                 destination,
                 expected,
                 found,

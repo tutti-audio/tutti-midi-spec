@@ -10,9 +10,9 @@ use tutti_units::{Cents, OutOfRange, Semitones};
 /// Spec: mts/frequency-data#1
 #[test]
 fn a_word_is_a_pitch_in_sixteen_thousandths_of_a_semitone() {
-    let a = TuningFrequency::from_parts(U7::new(0x45).unwrap(), U14::new(0).unwrap());
+    let a = Frequency::from_parts(U7::new(0x45).unwrap(), U14::new(0).unwrap());
     assert_eq!(a.pitch(), Some(Semitones::new(69.0)));
-    let under = TuningFrequency::from_parts(U7::new(0x44).unwrap(), U14::new(0x3FFF).unwrap());
+    let under = Frequency::from_parts(U7::new(0x44).unwrap(), U14::new(0x3FFF).unwrap());
     assert_eq!(under.get() + 1, a.get());
     let step = a.pitch().unwrap().get() - under.pitch().unwrap().get();
     // 100 cents over 2^14 steps: 0.0061 cents.
@@ -24,13 +24,10 @@ fn a_word_is_a_pitch_in_sixteen_thousandths_of_a_semitone() {
 /// Spec: mts/frequency-data#2
 #[test]
 fn no_change_has_no_pitch() {
-    assert!(TuningFrequency::NO_CHANGE.pitch().is_none());
-    assert!(TuningFrequency::TOP.pitch().is_some());
-    assert_eq!(
-        TuningFrequency::NO_CHANGE.semitone(),
-        U7::new(0x7F).unwrap()
-    );
-    assert_eq!(TuningFrequency::NO_CHANGE.fraction(), U14::MAX);
+    assert!(Frequency::NO_CHANGE.pitch().is_none());
+    assert!(Frequency::TOP.pitch().is_some());
+    assert_eq!(Frequency::NO_CHANGE.semitone(), U7::new(0x7F).unwrap());
+    assert_eq!(Frequency::NO_CHANGE.fraction(), U14::MAX);
 }
 
 /// A no-change word stored in a table leaves the key as it was.
@@ -40,9 +37,9 @@ fn no_change_has_no_pitch() {
 fn setting_no_change_keeps_the_stored_word() {
     let mut table = KeyTable::equal_temperament();
     let key = NoteNumber::new(61).unwrap();
-    table.set(key, TuningFrequency::NO_CHANGE);
-    assert_eq!(table.get(key), TuningFrequency::equal(key));
-    table.set(key, TuningFrequency::new(0x10_0001).unwrap());
+    table.set(key, Frequency::NO_CHANGE);
+    assert_eq!(table.get(key), Frequency::equal(key));
+    table.set(key, Frequency::new(0x10_0001).unwrap());
     assert_eq!(table.get(key).get(), 0x10_0001);
 }
 
@@ -51,15 +48,12 @@ fn setting_no_change_keeps_the_stored_word() {
 /// Spec: mts/frequency-data#4
 #[test]
 fn nearest_saturates_and_never_says_no_change() {
+    assert_eq!(Frequency::nearest(Semitones::new(1000.0)), Frequency::TOP);
+    assert_eq!(Frequency::nearest(Semitones::new(-3.0)).get(), 0);
+    assert_eq!(Frequency::nearest(Semitones::new(f64::NAN)).get(), 0);
     assert_eq!(
-        TuningFrequency::nearest(Semitones::new(1000.0)),
-        TuningFrequency::TOP
-    );
-    assert_eq!(TuningFrequency::nearest(Semitones::new(-3.0)).get(), 0);
-    assert_eq!(TuningFrequency::nearest(Semitones::new(f64::NAN)).get(), 0);
-    assert_eq!(
-        TuningFrequency::nearest(Semitones::new(69.0)),
-        TuningFrequency::equal(NoteNumber::new(69).unwrap())
+        Frequency::nearest(Semitones::new(69.0)),
+        Frequency::equal(NoteNumber::new(69).unwrap())
     );
 }
 
@@ -68,13 +62,13 @@ fn nearest_saturates_and_never_says_no_change() {
 /// Spec: mts/frequency-data#5
 #[test]
 fn a_raw_above_21_bits_is_refused() {
-    assert!(TuningFrequency::new(0x1F_FFFF).is_some());
-    assert!(TuningFrequency::new(0x20_0000).is_none());
+    assert!(Frequency::new(0x1F_FFFF).is_some());
+    assert!(Frequency::new(0x20_0000).is_none());
     assert_eq!(
-        TuningFrequency::try_from(0x20_0000),
-        Err(OutOfRange::<TuningFrequency>(0x20_0000))
+        Frequency::try_from(0x20_0000),
+        Err(OutOfRange::<Frequency>(0x20_0000))
     );
-    assert_eq!(u32::from(TuningFrequency::new(5).unwrap()), 5);
+    assert_eq!(u32::from(Frequency::new(5).unwrap()), 5);
 }
 
 /// CA-021: 1 byte `00` is -64 cents, `40` is 0, `7F` is +63; 2 byte `00 00`

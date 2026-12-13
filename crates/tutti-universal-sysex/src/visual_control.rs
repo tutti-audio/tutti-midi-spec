@@ -9,13 +9,14 @@
 //! the [`MvcSetting`]s it carries, the first at its address and each next one at the address
 //! after the last: [`VisualControl::then`] refuses one that does not follow. An address in a
 //! reserved area, a value outside its parameter's range or a message that starts in the middle
-//! of a two-byte setting is [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
+//! of a two-byte setting is [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
 //! The message with [`MvcSetting::Enabled`] (`true`, then optionally the channels and the note
 //! switch) is "MIDI Visual Control ON", and `false` alone is "MIDI Visual Control OFF" (sections
 //! 2.3.4 and 2.3.5). [`read()`](fn@crate::read) turns a message into
-//! [`Universal::VisualControl`](crate::Universal::VisualControl).
+//! [`VisualControl`](crate::Universal::VisualControl).
 
+use crate::universal;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -28,7 +29,6 @@ use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
 use winnow::Parser;
 
 /// The most settings of one message: the parameters of the address map from `10 00 00` on.
@@ -212,7 +212,7 @@ impl MvcSetting {
         }
     }
 
-    fn put(&self, out: &mut UniversalPayload) {
+    fn put(&self, out: &mut universal::Payload) {
         let byte = |raw: u8| U7::masked(raw);
         match self {
             Self::Enabled(on) | Self::NoteMessages(on) => out.put_u7(byte(u8::from(*on))),
@@ -352,7 +352,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<VisualControl>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `0C 01 [10 xx yy] data ... SUM`.
     pub(crate) fn put_visual_control(&mut self, message: &VisualControl) {
         self.put_all([0x0C, 0x01]);

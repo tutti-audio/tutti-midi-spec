@@ -1,9 +1,9 @@
 //! How a Universal message grammar says what it recognised.
 //!
 //! A parser reads the sub-IDs that name a message and then its body. A sub-ID that is none of
-//! the grammar's backtracks (the message is [`Unrecognized`](crate::UniversalRead::Unrecognized),
+//! the grammar's backtracks (the message is [`Unrecognized`](crate::universal::Read::Unrecognized),
 //! and a receiver ignores it, M1); once a sub-ID is one it reads, any failure is a cut (the
-//! message is [`Malformed`](crate::UniversalRead::Malformed)). So the sub-IDs are written once,
+//! message is [`Malformed`](crate::universal::Read::Malformed)). So the sub-IDs are written once,
 //! in the parsers, and nothing else lists them.
 
 use winnow::Parser;

@@ -4,17 +4,13 @@
 use tutti_midi1::U7;
 
 use super::field::{
-    GeneratorSetUp, GeneratorTally, McpSuccess, McsSuccess, MmcErrorFlags, MmcEventFlags,
-    MmcRecordStatus, MmcSegment, MotionControlTally, MtcFlags,
+    ErrorFlags, EventFlags, McpSuccess, McsSuccess, MotionControlTally, RecordStatus, Segment,
 };
-use super::field::{
-    JamReference, MmcCommandSuccess, MmcEventDirection, MmcRecordActivity, MmcSegmentCount,
-    MmcSegmentPlace, RunReference,
-};
-use super::values::{MmcSegmentBytes, MmcUserBitFlags};
+use super::field::{EventDirection, RecordActivity, SegmentCount, SegmentPlace};
+use super::values::{SegmentBytes, UserBitFlags};
 use crate::bits::Bits;
 
-impl MmcEventFlags {
+impl EventFlags {
     /// `0k0a00dd`.
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
@@ -30,14 +26,14 @@ impl MmcEventFlags {
             return None;
         }
         Some(Self {
-            direction: MmcEventDirection::new(bits.field(0, 2))?,
+            direction: EventDirection::new(bits.field(0, 2))?,
             all_speeds: bits.flag(4),
             keep: bits.flag(6),
         })
     }
 }
 
-impl MmcErrorFlags {
+impl ErrorFlags {
     /// `0fe0cbah` order: `halted` is bit 0 up to `sent_before` in bit 5.
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
@@ -86,7 +82,7 @@ impl MotionControlTally {
     }
 }
 
-impl MmcRecordStatus {
+impl RecordStatus {
     /// `0dcbaaaa`.
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
@@ -100,7 +96,7 @@ impl MmcRecordStatus {
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
         let bits = Bits::of(byte);
         Some(Self {
-            activity: MmcRecordActivity::new(bits.field(0, 4))?,
+            activity: RecordActivity::new(bits.field(0, 4))?,
             record_inhibited: bits.flag(4),
             rehearse_inhibited: bits.flag(5),
             no_tracks_active: bits.flag(6),
@@ -108,7 +104,7 @@ impl MmcRecordStatus {
     }
 }
 
-impl MmcUserBitFlags {
+impl UserBitFlags {
     /// `00000tji`.
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
@@ -131,22 +127,22 @@ impl MmcUserBitFlags {
     }
 }
 
-impl MmcSegment {
+impl Segment {
     /// The id byte: `0fcccccc`, `f` for the first segment and the count still to come.
     pub(super) fn id(&self) -> U7 {
         Bits::zero()
-            .with_flag(6, self.place() == MmcSegmentPlace::First)
+            .with_flag(6, self.place() == SegmentPlace::First)
             .with_field(0, 6, self.remaining().get())
             .byte()
     }
 
-    pub(super) fn from_id(id: U7, bytes: MmcSegmentBytes) -> Self {
+    pub(super) fn from_id(id: U7, bytes: SegmentBytes) -> Self {
         let bits = Bits::of(id);
         let place = if bits.flag(6) {
-            MmcSegmentPlace::First
+            SegmentPlace::First
         } else {
-            MmcSegmentPlace::Later
+            SegmentPlace::Later
         };
-        Self::new(place, MmcSegmentCount::masked(bits.field(0, 6)), bytes)
+        Self::new(place, SegmentCount::masked(bits.field(0, 6)), bytes)
     }
 }

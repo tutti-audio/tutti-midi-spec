@@ -2,13 +2,14 @@
 //! System Exclusive `7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9`, the 32 user bits of a
 //! SMPTE time code and its two binary group flag bits.
 //!
-//! [`read()`](fn@crate::read) turns it into [`Universal::MtcUserBits`](crate::Universal::MtcUserBits)
-//! of an [`MtcUserBits`], and [`Addressed::payload`](crate::Addressed::payload) writes the bytes
+//! [`read()`](fn@crate::read) turns it into [`MtcUserBits`](crate::Universal::MtcUserBits)
+//! of an [`UserBits`], and [`payload`](crate::Addressed::payload) writes the bytes
 //! back. The specification addresses it to `7F`, "message intended for entire system"; the
 //! header's recipient is the destination as in every Universal message. `u1` to `u8` are the
 //! SMPTE/EBU Binary Groups 1 to 8, each `0000xxxx`, and `u9` is `000000ji`: a byte with a
-//! bit above those is [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
+//! bit above those is [`Read::Malformed`](crate::universal::Read::Malformed).
 
+use crate::universal;
 use winnow::Parser;
 use winnow::token::any;
 
@@ -17,11 +18,10 @@ use tutti_midi1::U7;
 
 use crate::bits::Bits;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
 
 /// The SMPTE user bits: the eight Binary Groups and the two Binary Group Flag Bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcUserBits {
+pub struct UserBits {
     /// Binary Groups 1 to 8 (`u1` to `u8`), `aaaa` to `hhhh`, in that order.
     pub groups: [U4; 8],
     /// Binary Group Flag 1, `j`: SMPTE time code bit 59 (EBU bit 43).
@@ -30,7 +30,7 @@ pub struct MtcUserBits {
     pub flag_0: bool,
 }
 
-impl MtcUserBits {
+impl UserBits {
     /// The user bits that carry the four 8-bit `characters`, with both flags clear. The nibbles
     /// "should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee dddd
     /// cccc bbbbaaaa", so the first character's high nibble is Group 8 and the last
@@ -57,7 +57,7 @@ impl MtcUserBits {
 }
 
 /// `u1 .. u8 u9`, after the sub-IDs `01 02`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<MtcUserBits> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<UserBits> {
     let nibble = || any.verify_map(U4::new);
     (
         (
@@ -73,7 +73,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<MtcUserBits> {
         any.verify_map(U7::new)
             .verify(|&flags: &U7| flags.get() <= 0b11),
     )
-        .map(|((a, b, c, d, e, f, g, h), flags)| MtcUserBits {
+        .map(|((a, b, c, d, e, f, g, h), flags)| UserBits {
             groups: [a, b, c, d, e, f, g, h],
             flag_1: Bits::of(flags).flag(1),
             flag_0: Bits::of(flags).flag(0),
@@ -81,9 +81,9 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<MtcUserBits> {
         .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `01 02 u1 .. u8 u9`.
-    pub(crate) fn put_mtc_user_bits(&mut self, bits: &MtcUserBits) {
+    pub(crate) fn put_mtc_user_bits(&mut self, bits: &UserBits) {
         self.put_all([0x01, 0x02]);
         self.put_u7s(bits.groups.map(|group| U7::masked(group.get())));
         self.put_u7(

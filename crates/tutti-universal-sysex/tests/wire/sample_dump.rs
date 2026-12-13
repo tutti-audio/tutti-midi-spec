@@ -3,26 +3,26 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::sample_dump;
 use tutti_universal_sysex::sample_dump::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
-    LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission, SampleChannels,
-    SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex, SampleLoopType,
-    SampleName, SamplePeriod, SampleRate, SampleText, SampleWordError,
+    LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission,
 };
+use tutti_universal_sysex::universal;
 use tutti_universal_sysex::{
-    Addressed, BadChecksum, Checksum, Recipient, SysexDeviceId, Universal, UniversalRead, read,
+    Addressed, BadChecksum, Checksum, DeviceId, Recipient, Universal, read,
 };
 
 use tutti_midi1::U28;
 use tutti_midi1::{U7, U14};
 
-fn parse(bytes: &[u8]) -> UniversalRead {
+fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn message(bytes: &[u8]) -> (Recipient, SampleDump) {
+fn message(bytes: &[u8]) -> (Recipient, sample_dump::Message) {
     match parse(bytes) {
-        UniversalRead::Universal(Addressed {
+        universal::Read::Universal(Addressed {
             destination,
             message: Universal::SampleDump(message),
         }) => (destination, message),
@@ -30,7 +30,7 @@ fn message(bytes: &[u8]) -> (Recipient, SampleDump) {
     }
 }
 
-fn framed(destination: Recipient, message: SampleDump) -> Vec<u8> {
+fn framed(destination: Recipient, message: sample_dump::Message) -> Vec<u8> {
     let payload = Addressed {
         destination,
         message: Universal::SampleDump(message),
@@ -43,7 +43,7 @@ fn framed(destination: Recipient, message: SampleDump) -> Vec<u8> {
 }
 
 /// Reads `bytes` as the one message `expected`, to `destination`, and writes it back to `bytes`.
-fn round_trips(bytes: &[u8], destination: Recipient, expected: SampleDump) {
+fn round_trips(bytes: &[u8], destination: Recipient, expected: sample_dump::Message) {
     assert_eq!(message(bytes), (destination, expected), "{bytes:02X?}");
     assert_eq!(framed(destination, expected), bytes, "{expected:?}");
 }
@@ -60,7 +60,7 @@ fn u14(raw: u16) -> U14 {
     U14::new(raw).unwrap()
 }
 
-const DEVICE: Recipient = Recipient::Device(SysexDeviceId::new(5).unwrap());
+const DEVICE: Recipient = Recipient::Device(DeviceId::new(5).unwrap());
 
 /// M1 p.36: ACK, NAK, CANCEL, WAIT and EOF are `F0 7E <device ID> <7F|7E|7D|7C|7B> pp F7`.
 ///
@@ -78,20 +78,20 @@ fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
         round_trips(
             &[0xF0, 0x7E, 0x05, flag, 0x12, 0xF7],
             DEVICE,
-            SampleDump::Handshake(Handshake { kind, packet }),
+            sample_dump::Message::Handshake(Handshake { kind, packet }),
         );
     }
     // The packet number is a data byte; the message has nothing else.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: DEVICE,
             cause: Malformation::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0x00, 0x00, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: DEVICE,
             cause: Malformation::TrailingBytes,
         }
@@ -106,7 +106,7 @@ fn a_dump_request_is_the_sample_number_lsb_first() {
     round_trips(
         &[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0x02, 0xF7],
         Recipient::AllCall,
-        SampleDump::Request(u14(2 * 128 + 1)),
+        sample_dump::Message::Request(u14(2 * 128 + 1)),
     );
 }
 
@@ -122,14 +122,14 @@ fn the_dump_header_is_the_format_period_length_and_sustain_loop() {
             0x07, 0x00, 0x1F, 0x0D, 0x06, 0x01, 0xF7,
         ],
         Recipient::AllCall,
-        SampleDump::Header(SampleDumpHeader {
+        sample_dump::Message::Header(sample_dump::Header {
             sample: u14(300),
-            format: SampleFormat::new(16).unwrap(),
-            period: SamplePeriod::new(22_675).unwrap(),
-            length: SampleIndex::new(100_000).unwrap(),
-            loop_start: SampleIndex::new(1_000).unwrap(),
-            loop_end: SampleIndex::new(99_999).unwrap(),
-            loop_type: SampleLoopType::BackwardForward.into(),
+            format: sample_dump::Format::new(16).unwrap(),
+            period: sample_dump::Period::new(22_675).unwrap(),
+            length: sample_dump::Index::new(100_000).unwrap(),
+            loop_start: sample_dump::Index::new(1_000).unwrap(),
+            loop_end: sample_dump::Index::new(99_999).unwrap(),
+            loop_type: sample_dump::LoopType::BackwardForward.into(),
         }),
     );
 }
@@ -153,14 +153,14 @@ fn a_header_out_of_range_is_malformed() {
     ] {
         let read = parse(&header(format, loop_type));
         assert_eq!(
-            matches!(read, UniversalRead::Universal(_)),
+            matches!(read, universal::Read::Universal(_)),
             ok,
             "{format} {loop_type}"
         );
         if !ok {
             assert_eq!(
                 read,
-                UniversalRead::Malformed {
+                universal::Read::Malformed {
                     destination: Recipient::AllCall,
                     cause: Malformation::Field,
                 }
@@ -169,7 +169,7 @@ fn a_header_out_of_range_is_malformed() {
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x01, 0, 0, 16, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -193,13 +193,17 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     let data: [u8; 120] = std::array::from_fn(|i| i as u8);
     let bytes = packet_bytes(5, &data, 0x06);
     assert_eq!(bytes.len(), 127);
-    let mut packet = SampleDataPacket::new(u7(5));
+    let mut packet = sample_dump::DataPacket::new(u7(5));
     packet.data = data.map(u7);
-    round_trips(&bytes, Recipient::AllCall, SampleDump::Packet(packet));
+    round_trips(
+        &bytes,
+        Recipient::AllCall,
+        sample_dump::Message::Packet(packet),
+    );
     // A checksum that does not hold is no message: `BadChecksum` says what it should be.
     assert_eq!(
         parse(&packet_bytes(5, &data, 0x07)),
-        UniversalRead::BadChecksum(BadChecksum {
+        universal::Read::BadChecksum(BadChecksum {
             destination: Recipient::AllCall,
             expected: Checksum::Xor(u7(0x06)),
             found: Checksum::Xor(u7(0x07)),
@@ -210,7 +214,7 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     short.remove(10);
     assert_eq!(
         parse(&short),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -219,7 +223,7 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     long.insert(10, 0x00);
     assert_eq!(
         parse(&long),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::TrailingBytes,
         }
@@ -232,8 +236,8 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
 /// Spec: m1/p.39#1
 #[test]
 fn a_word_is_left_justified_in_two_three_or_four_bytes() {
-    let twelve = SampleFormat::new(12).unwrap();
-    let mut packet = SampleDataPacket::new(u7(0));
+    let twelve = sample_dump::Format::new(12).unwrap();
+    let mut packet = sample_dump::DataPacket::new(u7(0));
     assert_eq!(packet.set_word(twelve, 0, u28(0xFFF)), Ok(()));
     assert_eq!(packet.data[0].get(), 0x7F);
     assert_eq!(packet.data[1].get(), 0x7C);
@@ -241,14 +245,14 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     // A word past the format's bits, and a word past the packet's words, are refused.
     assert_eq!(
         packet.set_word(twelve, 0, u28(0x1000)),
-        Err(SampleWordError::PastFormat {
+        Err(sample_dump::WordError::PastFormat {
             word: u28(0x1000),
             format: twelve
         })
     );
     assert_eq!(
         packet.set_word(twelve, 60, u28(0)),
-        Err(SampleWordError::PastPacket { index: 60 })
+        Err(sample_dump::WordError::PastPacket { index: 60 })
     );
     assert_eq!(packet.word(twelve, 60), None);
     for (bits, bytes, words) in [
@@ -259,7 +263,7 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
         (22, 4, 30),
         (28, 4, 30),
     ] {
-        let format = SampleFormat::new(bits).unwrap();
+        let format = sample_dump::Format::new(bits).unwrap();
         assert_eq!(
             (format.bytes_per_word(), format.words_per_packet()),
             (bytes, words),
@@ -268,7 +272,7 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     }
     // The 28-bit full positive word is `7F 7F 7F 70`, and the last word of a 3-byte format is at
     // bytes 117 to 119.
-    let top = SampleFormat::new(28).unwrap();
+    let top = sample_dump::Format::new(28).unwrap();
     assert_eq!(packet.set_word(top, 29, u28(0x0FFF_FFFF)), Ok(()));
     assert_eq!(
         packet.data[116..120]
@@ -277,7 +281,7 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
             .collect::<Vec<_>>(),
         [0x7F, 0x7F, 0x7F, 0x7F]
     );
-    let twenty_one = SampleFormat::new(21).unwrap();
+    let twenty_one = sample_dump::Format::new(21).unwrap();
     assert_eq!(packet.set_word(twenty_one, 39, u28(0x1F_FFFF)), Ok(()));
     assert_eq!(packet.word(twenty_one, 39), Some(u28(0x1F_FFFF)));
 }
@@ -297,12 +301,12 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
     round_trips(
         &bytes,
         DEVICE,
-        SampleDump::LoopPoint(LoopTransmission {
+        sample_dump::Message::LoopPoint(LoopTransmission {
             sample: u14(3),
             target: LoopTarget::Loop(LoopNumber::new(2).unwrap()),
-            loop_type: SampleLoopType::BackwardForward.into(),
-            start: SampleIndex::new(16).unwrap(),
-            end: SampleIndex::new(32).unwrap(),
+            loop_type: sample_dump::LoopType::BackwardForward.into(),
+            start: sample_dump::Index::new(16).unwrap(),
+            end: sample_dump::Index::new(32).unwrap(),
         }),
     );
     let request = [0xF0, 0x7E, 0x05, 0x05, 0x02, 0x03, 0x00, 0x7F, 0x7F, 0xF7];
@@ -310,13 +314,13 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
     round_trips(
         &request,
         DEVICE,
-        SampleDump::LoopRequest(LoopRequest {
+        sample_dump::Message::LoopRequest(LoopRequest {
             sample: u14(3),
             target: LoopTarget::All,
         }),
     );
     let sustain = [0xF0, 0x7E, 0x05, 0x05, 0x02, 0x03, 0x00, 0x00, 0x00, 0xF7];
-    let (_, SampleDump::LoopRequest(sustain)) = message(&sustain) else {
+    let (_, sample_dump::Message::LoopRequest(sustain)) = message(&sustain) else {
         panic!()
     };
     assert_eq!(
@@ -328,11 +332,11 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
         0xF0, 0x7E, 0x05, 0x05, 0x01, 0x03, 0x00, 0x7F, 0x7F, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x00, 0xF7,
     ];
-    let (_, SampleDump::LoopPoint(delete)) = message(&delete) else {
+    let (_, sample_dump::Message::LoopPoint(delete)) = message(&delete) else {
         panic!()
     };
     assert_eq!(delete.target, LoopTarget::All);
-    assert_eq!(delete.loop_type, SampleLoopType::Off.into());
+    assert_eq!(delete.loop_type, sample_dump::LoopType::Off.into());
     assert!(LoopNumber::new(0x3FFF).is_none());
 }
 
@@ -343,11 +347,11 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
 /// Spec: ca-019#1
 #[test]
 fn the_sample_name_messages_follow_the_ca19_examples() {
-    let to_one = Recipient::Device(SysexDeviceId::new(1).unwrap());
+    let to_one = Recipient::Device(DeviceId::new(1).unwrap());
     round_trips(
         &[0xF0, 0x7E, 0x01, 0x05, 0x04, 0x00, 0x01, 0xF7],
         to_one,
-        SampleDump::NameRequest(u14(128)),
+        sample_dump::Message::NameRequest(u14(128)),
     );
     let mut transmit = vec![0xF0, 0x7E, 0x01, 0x05, 0x03, 0x00, 0x01, 0x00, 0x0B];
     transmit.extend_from_slice(b"Test Sample");
@@ -355,35 +359,35 @@ fn the_sample_name_messages_follow_the_ca19_examples() {
     round_trips(
         &transmit,
         to_one,
-        SampleDump::Name(SampleName {
+        sample_dump::Message::Name(sample_dump::Name {
             sample: u14(128),
-            tag: SampleText::empty(),
-            name: SampleText::new(b"Test Sample").unwrap(),
+            tag: sample_dump::Text::empty(),
+            name: sample_dump::Text::new(b"Test Sample").unwrap(),
         }),
     );
     let mut renamed = vec![0xF0, 0x7E, 0x01, 0x05, 0x03, 0x00, 0x01, 0x00, 0x0E];
     renamed.extend_from_slice(b"Renamed Sample");
     renamed.push(0xF7);
-    let (_, SampleDump::Name(name)) = message(&renamed) else {
+    let (_, sample_dump::Message::Name(name)) = message(&renamed) else {
         panic!()
     };
     assert_eq!(name.name.as_slice().len(), 14);
     // A tag of two bytes and a name of the most, 127.
     let long = [b'x'; 127];
-    let both = SampleDump::Name(SampleName {
+    let both = sample_dump::Message::Name(sample_dump::Name {
         sample: u14(1),
-        tag: SampleText::new(b"en").unwrap(),
-        name: SampleText::new(&long).unwrap(),
+        tag: sample_dump::Text::new(b"en").unwrap(),
+        name: sample_dump::Text::new(&long).unwrap(),
     });
     let bytes = framed(Recipient::AllCall, both);
     assert_eq!(&bytes[4..11], [0x03, 0x01, 0x00, 0x02, b'e', b'n', 0x7F]);
     assert_eq!(message(&bytes).1, both);
-    assert!(SampleText::new(&[b'x'; 128]).is_none());
-    assert!(SampleText::new(&[0x80]).is_none());
+    assert!(sample_dump::Text::new(&[b'x'; 128]).is_none());
+    assert!(sample_dump::Text::new(&[0x80]).is_none());
     // The name is as long as its length byte says.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x01, 0x05, 0x03, 0, 0, 0, 0x02, b'a', 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: to_one,
             cause: Malformation::Truncated,
         }
@@ -406,10 +410,10 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     round_trips(
         &bytes,
         Recipient::AllCall,
-        SampleDump::ExtendedHeader(ExtendedDumpHeader {
+        sample_dump::Message::ExtendedHeader(ExtendedDumpHeader {
             sample: u14(1),
-            format: SampleFormat::new(24).unwrap(),
-            rate: SampleRate {
+            format: sample_dump::Format::new(24).unwrap(),
+            rate: sample_dump::Rate {
                 integer: U28::new(48_000).unwrap(),
                 fraction: U28::new(0).unwrap(),
             },
@@ -417,7 +421,7 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
             loop_start: LongSampleIndex::new(10).unwrap(),
             loop_end: LongSampleIndex::new((1 << 35) - 1).unwrap(),
             loop_type: ExtendedLoopType::BackwardBidirectional,
-            channels: SampleChannels::new(2).unwrap(),
+            channels: sample_dump::Channels::new(2).unwrap(),
         }),
     );
     // "If the number of audio channels is 0 this should be considered an error condition."
@@ -425,7 +429,7 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     no_channels[bytes.len() - 2] = 0;
     assert_eq!(
         parse(&no_channels),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Field,
         }
@@ -465,7 +469,7 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
         round_trips(
             &bytes,
             DEVICE,
-            SampleDump::ExtendedLoopPoint(ExtendedLoopTransmission {
+            sample_dump::Message::ExtendedLoopPoint(ExtendedLoopTransmission {
                 sample: u14(1),
                 target: LoopTarget::Loop(LoopNumber::new(4).unwrap()),
                 loop_type: kind,
@@ -477,14 +481,14 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
     round_trips(
         &[0xF0, 0x7E, 0x05, 0x05, 0x07, 0x01, 0x00, 0x7F, 0x7F, 0xF7],
         DEVICE,
-        SampleDump::ExtendedLoopRequest(LoopRequest {
+        sample_dump::Message::ExtendedLoopRequest(LoopRequest {
             sample: u14(1),
             target: LoopTarget::All,
         }),
     );
     assert_eq!(
         parse(&extended_loop(0x04)),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: DEVICE,
             cause: Malformation::Field,
         }
@@ -503,18 +507,18 @@ fn what_the_family_does_not_read_is_unrecognized() {
         &[0xF0, 0x7E, 0x7F, 0x0D, 0x70, 0xF7],
         &[0xF0, 0x7E, 0x7F, 0x7A, 0x00, 0xF7],
     ] {
-        assert_eq!(parse(bytes), UniversalRead::Unrecognized, "{bytes:02X?}");
+        assert_eq!(parse(bytes), universal::Read::Unrecognized, "{bytes:02X?}");
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x05, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0xF7]),
-        UniversalRead::Malformed {
+        universal::Read::Malformed {
             destination: Recipient::AllCall,
             cause: Malformation::Truncated,
         }
@@ -539,16 +543,16 @@ mod properties {
         (0u16..0x4000).prop_map(u14)
     }
 
-    fn index() -> impl Strategy<Value = SampleIndex> {
-        (0u32..1 << 21).prop_map(|raw| SampleIndex::new(raw).unwrap())
+    fn index() -> impl Strategy<Value = sample_dump::Index> {
+        (0u32..1 << 21).prop_map(|raw| sample_dump::Index::new(raw).unwrap())
     }
 
     fn long_index() -> impl Strategy<Value = LongSampleIndex> {
         (0u64..1 << 35).prop_map(|raw| LongSampleIndex::new(raw).unwrap())
     }
 
-    fn format() -> impl Strategy<Value = SampleFormat> {
-        (8u8..=28).prop_map(|bits| SampleFormat::new(bits).unwrap())
+    fn format() -> impl Strategy<Value = sample_dump::Format> {
+        (8u8..=28).prop_map(|bits| sample_dump::Format::new(bits).unwrap())
     }
 
     fn target() -> impl Strategy<Value = LoopTarget> {
@@ -558,11 +562,11 @@ mod properties {
         ]
     }
 
-    fn loop_type() -> impl Strategy<Value = SampleLoopType> {
+    fn loop_type() -> impl Strategy<Value = sample_dump::LoopType> {
         prop::sample::select(vec![
-            SampleLoopType::Forward,
-            SampleLoopType::BackwardForward,
-            SampleLoopType::Off,
+            sample_dump::LoopType::Forward,
+            sample_dump::LoopType::BackwardForward,
+            sample_dump::LoopType::Off,
         ])
     }
 
@@ -576,12 +580,12 @@ mod properties {
         ])
     }
 
-    fn text() -> impl Strategy<Value = SampleText> {
+    fn text() -> impl Strategy<Value = sample_dump::Text> {
         proptest::collection::vec(0u8..128, 0..=127)
-            .prop_map(|bytes| SampleText::new(&bytes).unwrap())
+            .prop_map(|bytes| sample_dump::Text::new(&bytes).unwrap())
     }
 
-    fn message() -> impl Strategy<Value = SampleDump> {
+    fn message() -> impl Strategy<Value = sample_dump::Message> {
         prop_oneof![
             (
                 u14s(),
@@ -594,10 +598,10 @@ mod properties {
             )
                 .prop_map(
                     |(sample, format, period, length, loop_start, loop_end, loop_type)| {
-                        SampleDump::Header(SampleDumpHeader {
+                        sample_dump::Message::Header(sample_dump::Header {
                             sample,
                             format,
-                            period: SamplePeriod::new(period).unwrap(),
+                            period: sample_dump::Period::new(period).unwrap(),
                             length,
                             loop_start,
                             loop_end,
@@ -606,13 +610,13 @@ mod properties {
                     }
                 ),
             (0u8..128, proptest::collection::vec(0u8..128, 120)).prop_map(|(number, data)| {
-                let mut packet = SampleDataPacket::new(u7(number));
+                let mut packet = sample_dump::DataPacket::new(u7(number));
                 for (slot, byte) in packet.data.iter_mut().zip(data) {
                     *slot = u7(byte);
                 }
-                SampleDump::Packet(packet)
+                sample_dump::Message::Packet(packet)
             }),
-            u14s().prop_map(SampleDump::Request),
+            u14s().prop_map(sample_dump::Message::Request),
             (
                 prop::sample::select(vec![
                     HandshakeKind::Ack,
@@ -623,13 +627,15 @@ mod properties {
                 ]),
                 0u8..128
             )
-                .prop_map(|(kind, packet)| SampleDump::Handshake(Handshake {
-                    kind,
-                    packet: u7(packet)
-                })),
+                .prop_map(|(kind, packet)| sample_dump::Message::Handshake(
+                    Handshake {
+                        kind,
+                        packet: u7(packet)
+                    }
+                )),
             (u14s(), target(), loop_type(), index(), index()).prop_map(
                 |(sample, target, loop_type, start, end)| {
-                    SampleDump::LoopPoint(LoopTransmission {
+                    sample_dump::Message::LoopPoint(LoopTransmission {
                         sample,
                         target,
                         loop_type: loop_type.into(),
@@ -638,16 +644,13 @@ mod properties {
                     })
                 }
             ),
-            (u14s(), target()).prop_map(|(sample, target)| SampleDump::LoopRequest(LoopRequest {
-                sample,
-                target
-            })),
-            (u14s(), text(), text()).prop_map(|(sample, tag, name)| SampleDump::Name(SampleName {
-                sample,
-                tag,
-                name
-            })),
-            u14s().prop_map(SampleDump::NameRequest),
+            (u14s(), target()).prop_map(|(sample, target)| sample_dump::Message::LoopRequest(
+                LoopRequest { sample, target }
+            )),
+            (u14s(), text(), text()).prop_map(|(sample, tag, name)| sample_dump::Message::Name(
+                sample_dump::Name { sample, tag, name }
+            )),
+            u14s().prop_map(sample_dump::Message::NameRequest),
             (
                 u14s(),
                 format(),
@@ -665,10 +668,10 @@ mod properties {
                         loop_type,
                         channels,
                     )| {
-                        SampleDump::ExtendedHeader(ExtendedDumpHeader {
+                        sample_dump::Message::ExtendedHeader(ExtendedDumpHeader {
                             sample,
                             format,
-                            rate: SampleRate {
+                            rate: sample_dump::Rate {
                                 integer: U28::new(integer).unwrap(),
                                 fraction: U28::new(fraction).unwrap(),
                             },
@@ -676,7 +679,7 @@ mod properties {
                             loop_start,
                             loop_end,
                             loop_type,
-                            channels: SampleChannels::new(channels).unwrap(),
+                            channels: sample_dump::Channels::new(channels).unwrap(),
                         })
                     }
                 ),
@@ -688,7 +691,7 @@ mod properties {
                 long_index()
             )
                 .prop_map(|(sample, target, loop_type, start, end)| {
-                    SampleDump::ExtendedLoopPoint(ExtendedLoopTransmission {
+                    sample_dump::Message::ExtendedLoopPoint(ExtendedLoopTransmission {
                         sample,
                         target,
                         loop_type,
@@ -696,9 +699,9 @@ mod properties {
                         end,
                     })
                 }),
-            (u14s(), target()).prop_map(|(sample, target)| SampleDump::ExtendedLoopRequest(
-                LoopRequest { sample, target }
-            )),
+            (u14s(), target()).prop_map(|(sample, target)| {
+                sample_dump::Message::ExtendedLoopRequest(LoopRequest { sample, target })
+            }),
         ]
     }
 
@@ -712,7 +715,7 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));
-            prop_assert_eq!(parse(&framed(destination, message)), UniversalRead::Universal(Addressed {
+            prop_assert_eq!(parse(&framed(destination, message)), universal::Read::Universal(Addressed {
                 destination,
                 message: Universal::SampleDump(message),
             }));
@@ -726,10 +729,16 @@ mod properties {
 /// Spec: m1/p.36#2
 #[test]
 fn the_sample_dump_ranges_refuse_what_the_wire_cannot_hold() {
-    assert!(SampleFormat::new(7).is_none() && SampleFormat::new(29).is_none());
-    assert!(SamplePeriod::new((1 << 21) - 1).is_some() && SamplePeriod::new(1 << 21).is_none());
-    assert!(SampleIndex::new((1 << 21) - 1).is_some() && SampleIndex::new(1 << 21).is_none());
-    assert!(SampleChannels::new(0).is_none() && SampleChannels::new(128).is_none());
+    assert!(sample_dump::Format::new(7).is_none() && sample_dump::Format::new(29).is_none());
+    assert!(
+        sample_dump::Period::new((1 << 21) - 1).is_some()
+            && sample_dump::Period::new(1 << 21).is_none()
+    );
+    assert!(
+        sample_dump::Index::new((1 << 21) - 1).is_some()
+            && sample_dump::Index::new(1 << 21).is_none()
+    );
+    assert!(sample_dump::Channels::new(0).is_none() && sample_dump::Channels::new(128).is_none());
     assert!(LoopNumber::new(0x3FFE).is_some() && LoopNumber::new(0x3FFF).is_none());
 }
 
@@ -742,9 +751,9 @@ fn a_reserved_loop_type_is_kept_as_read_and_written_back() {
     let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x01, 0x00, 0x00, 16];
     bytes.extend([0u8; 12]);
     bytes.extend([0x02, 0xF7]);
-    let UniversalRead::Universal(Addressed {
+    let universal::Read::Universal(Addressed {
         destination,
-        message: Universal::SampleDump(SampleDump::Header(header)),
+        message: Universal::SampleDump(sample_dump::Message::Header(header)),
     }) = parse(&bytes)
     else {
         panic!()
@@ -753,7 +762,7 @@ fn a_reserved_loop_type_is_kept_as_read_and_written_back() {
     assert_eq!(header.loop_type.to_raw(), 0x02);
     let written = Addressed {
         destination,
-        message: Universal::SampleDump(SampleDump::Header(header)),
+        message: Universal::SampleDump(sample_dump::Message::Header(header)),
     }
     .payload();
     assert_eq!(

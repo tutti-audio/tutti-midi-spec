@@ -3,14 +3,15 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::sysex7;
+use tutti_universal_sysex::universal;
 
-/// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, Notation, MTC cueing, File Dump and MTC User Bits messages allocates
+/// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, notation::Message, MTC cueing, File Dump and MTC User Bits messages allocates
 /// nothing: a payload is inline and a parse builds values on the stack.
 ///
 /// Spec: m1/p.35#1, m1/p.40#1
 #[test]
 fn universal_capability_messages_read_and_write_allocating_nothing() {
-    use tutti_universal_sysex::{Addressed, Recipient, UniversalRead, read};
+    use tutti_universal_sysex::{Addressed, Recipient, read};
 
     let inputs: [&[u8]; 9] = [
         &[
@@ -48,7 +49,7 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
     let mut written = 0;
     assert_no_alloc(|| {
         for message in &messages {
-            let UniversalRead::Universal(Addressed {
+            let universal::Read::Universal(Addressed {
                 destination,
                 message,
             }) = read(*message)

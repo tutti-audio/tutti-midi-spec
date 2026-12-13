@@ -8,9 +8,10 @@
 //! invalid (section 3.1.3) when it has more than 16 pairs, names a Channel twice or has a value
 //! below the one before it, and a MIP value of `0` is reserved (section 3.3); [`MipTable`]
 //! cannot hold such a message, and one read is
-//! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`Universal::ScalablePolyphony`](crate::Universal::ScalablePolyphony).
+//! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
+//! turns it into [`ScalablePolyphony`](crate::Universal::ScalablePolyphony).
 
+use crate::universal;
 use tutti_midi1::MidiChannel;
 use tutti_units::Unit;
 
@@ -18,7 +19,6 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
 use tutti_midi1::U7;
 use winnow::Parser;
 
@@ -129,7 +129,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MipTable>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `0B 01 {cc vv} ...`.
     pub(crate) fn put_scalable_polyphony(&mut self, table: &MipTable) {
         self.put_all([0x0B, 0x01]);

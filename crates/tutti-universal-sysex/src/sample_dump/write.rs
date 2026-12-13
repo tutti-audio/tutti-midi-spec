@@ -1,39 +1,39 @@
-//! The Sample Dump writer: a [`SampleDump`] as the bytes after the Non-Real Time header, the
+//! The Sample Dump writer: a [`Message`] as the bytes after the Non-Real Time header, the
 //! inverse of the reader field for field.
 
+use crate::universal;
 use tutti_midi1::{Septets, U7, U14, U21};
 
 use super::{
-    ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,
-    SampleDataPacket, SampleDump, SampleDumpHeader, SampleName, SampleText,
+    DataPacket, ExtendedDumpHeader, ExtendedLoopTransmission, Header, LoopRequest, LoopTarget,
+    LoopTransmission, Message, Name, Text,
 };
 use crate::bits::count_byte;
-use crate::universal::write::UniversalPayload;
 
-impl UniversalPayload {
+impl universal::Payload {
     /// The message and, for a data packet, its checksum.
-    pub(crate) fn put_sample_dump(&mut self, message: &SampleDump) {
+    pub(crate) fn put_sample_dump(&mut self, message: &Message) {
         match message {
-            SampleDump::Header(header) => self.put_dump_header(header),
-            SampleDump::Packet(packet) => self.put_data_packet(packet),
-            SampleDump::Request(sample) => {
+            Message::Header(header) => self.put_dump_header(header),
+            Message::Packet(packet) => self.put_data_packet(packet),
+            Message::Request(sample) => {
                 self.put_all([0x03]);
                 self.put_u14_lsb_first(*sample);
             }
-            SampleDump::Handshake(handshake) => {
+            Message::Handshake(handshake) => {
                 self.put_u7(U7::masked(handshake.kind.get()));
                 self.put_u7(handshake.packet);
             }
-            SampleDump::LoopPoint(point) => self.put_loop_point(point),
-            SampleDump::LoopRequest(request) => self.put_loop_request(0x02, request),
-            SampleDump::Name(name) => self.put_name_transmission(name),
-            SampleDump::NameRequest(sample) => {
+            Message::LoopPoint(point) => self.put_loop_point(point),
+            Message::LoopRequest(request) => self.put_loop_request(0x02, request),
+            Message::Name(name) => self.put_name_transmission(name),
+            Message::NameRequest(sample) => {
                 self.put_all([0x05, 0x04]);
                 self.put_u14_lsb_first(*sample);
             }
-            SampleDump::ExtendedHeader(header) => self.put_extended_header(header),
-            SampleDump::ExtendedLoopPoint(point) => self.put_extended_loop_point(point),
-            SampleDump::ExtendedLoopRequest(request) => self.put_loop_request(0x07, request),
+            Message::ExtendedHeader(header) => self.put_extended_header(header),
+            Message::ExtendedLoopPoint(point) => self.put_extended_loop_point(point),
+            Message::ExtendedLoopRequest(request) => self.put_loop_request(0x07, request),
         }
     }
 
@@ -62,7 +62,7 @@ impl UniversalPayload {
         self.put_u14_lsb_first(raw);
     }
 
-    fn put_dump_header(&mut self, header: &SampleDumpHeader) {
+    fn put_dump_header(&mut self, header: &Header) {
         self.put_all([0x01]);
         self.put_u14_lsb_first(header.sample);
         self.put_u7(U7::masked(header.format.get()));
@@ -74,7 +74,7 @@ impl UniversalPayload {
     }
 
     /// `02 kk <120 bytes>` and the XOR of the bytes of the message before the checksum.
-    fn put_data_packet(&mut self, packet: &SampleDataPacket) {
+    fn put_data_packet(&mut self, packet: &DataPacket) {
         self.put_all([0x02]);
         self.put_u7(packet.number);
         self.put_u7s(packet.data);
@@ -96,13 +96,13 @@ impl UniversalPayload {
         self.put_target(request.target);
     }
 
-    fn put_text(&mut self, text: &SampleText) {
+    fn put_text(&mut self, text: &Text) {
         // At most 127 bytes, a data byte.
         self.put_u7(count_byte(text.as_slice().len()));
         self.put_u7s(text.as_slice().iter().copied());
     }
 
-    fn put_name_transmission(&mut self, name: &SampleName) {
+    fn put_name_transmission(&mut self, name: &Name) {
         self.put_all([0x05, 0x03]);
         self.put_u14_lsb_first(name.sample);
         self.put_text(&name.tag);

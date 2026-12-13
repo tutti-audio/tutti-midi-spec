@@ -4,14 +4,14 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
-use super::MmcCommandSuccess;
-use super::values::MmcName;
+use super::CommandSuccess;
+use super::values::Name;
 use crate::bits::Bits;
 
 /// The action of MIDI TIME CODE COMMAND (`4B`, RP-013 p.31) and the command
 /// MIDI TIME CODE COMMAND TALLY reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MtcAction {
+pub enum Action {
     /// `00`.
     #[wire(0x00)]
     Off,
@@ -22,16 +22,16 @@ pub enum MtcAction {
 
 /// MIDI TIME CODE COMMAND TALLY (`5E`, RP-013 p.69).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcTally {
+pub struct Tally {
     /// The most recent command.
-    pub command: MtcAction,
+    pub command: Action,
     /// How it fared.
-    pub success: MmcCommandSuccess,
+    pub success: CommandSuccess,
 }
 
 /// The flags of MIDI TIME CODE SET UP (`5F`, RP-013 p.70).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcFlags {
+pub struct Flags {
     /// `a`: keep transmitting while the source is stopped.
     pub send_while_stopped: bool,
     /// `b`: send full messages, not quarter frames, while stopped.
@@ -48,14 +48,14 @@ pub struct MtcFlags {
 
 /// MIDI TIME CODE SET UP (`5F`, RP-013 p.70).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MtcSetUp {
+pub struct SetUp {
     /// The flags.
-    pub flags: MtcFlags,
+    pub flags: Flags,
     /// The time code source: `01`, `02`, `06`, `07`, or `7F` as defined locally.
-    pub source: MmcName,
+    pub source: Name,
 }
 
-impl MtcFlags {
+impl Flags {
     /// `00fedcba`.
     pub(super) fn wire(self) -> U7 {
         Bits::zero()

@@ -1,14 +1,16 @@
 use super::*;
-use crate::MtcLabels;
-use crate::UniversalRead;
-use crate::file_dump::{FileDump, FileName, FileRequest, FileType};
-use crate::machine_control::{MmcCommand, MmcSequence, MmcSubframes};
-use crate::mtc::cueing::{MtcCueTime, MtcCueing, MtcSetUp, MtcSetUpAction};
-use crate::mtc::user_bits::MtcUserBits;
-use crate::notation::{BarNumber, Notation};
-use crate::sample_dump::SampleDump;
-use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
-use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
+use crate::file_dump;
+use crate::machine_control;
+use crate::mtc;
+use crate::mtc::cueing;
+use crate::mtc::user_bits;
+use crate::notation;
+use crate::notation::BarNumber;
+use crate::sample_dump;
+use crate::show_control;
+use crate::tuning;
+use crate::universal::Read;
+use crate::{DeviceId, Recipient, read};
 use tutti_midi1::identity::SoftwareRevision;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::sysex7;
@@ -47,7 +49,7 @@ const fn index(message: &Universal) -> usize {
 
 /// Every variant of `Universal` has a payload, and `read` gives back the
 /// message it was written from, to each kind of recipient. The forms of
-/// `TuningMessage` are read back one by one in the `write` module of
+/// `tuning::Message` are read back one by one in the `write` module of
 /// `tests/wire/universal.rs`; one sample of each nested kind is enough here.
 ///
 /// Spec: m1/p.34#1
@@ -72,14 +74,14 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::MasterBalance(U14::new(0x0102).unwrap()),
         Universal::MasterFineTuning(U14::new(0x2000).unwrap()),
         Universal::MasterCoarseTuning(U7::new(0x40).unwrap()),
-        Universal::Tuning(TuningMessage::DumpRequest {
+        Universal::Tuning(tuning::Message::DumpRequest {
             bank: None,
             program: U7::new(3).unwrap(),
         }),
         Universal::MtcFullMessage(
-            MtcTimeCode::new(
-                MtcRate::Fps30,
-                MtcLabels {
+            mtc::TimeCode::new(
+                mtc::Rate::Fps30,
+                mtc::Labels {
                     hours: 1,
                     minutes: 2,
                     seconds: 3,
@@ -88,21 +90,21 @@ fn every_universal_message_is_written_and_read_back() {
             )
             .unwrap(),
         ),
-        Universal::MachineControl(MmcSequence::<MmcCommand>::stop()),
+        Universal::MachineControl(machine_control::Sequence::<machine_control::Command>::stop()),
         Universal::ShowControl(
-            ShowControl::new(
-                ShowCommandFormat::Lighting,
-                ShowCommand::Go(Some(ShowCue::new("5").unwrap())),
+            show_control::Message::new(
+                show_control::CommandFormat::Lighting,
+                show_control::Command::Go(Some(show_control::Cue::new("5").unwrap())),
             )
             .unwrap(),
         ),
-        Universal::SampleDump(SampleDump::Request(U14::new(300).unwrap())),
-        Universal::Notation(Notation::BarNumber(BarNumber::Unknown)),
-        Universal::MtcSetUp(MtcSetUp {
-            time: MtcCueTime {
-                time_code: MtcTimeCode::new(
-                    MtcRate::Fps25,
-                    MtcLabels {
+        Universal::SampleDump(sample_dump::Message::Request(U14::new(300).unwrap())),
+        Universal::Notation(notation::Message::BarNumber(BarNumber::Unknown)),
+        Universal::MtcSetUp(cueing::SetUp {
+            time: cueing::CueTime {
+                time_code: mtc::TimeCode::new(
+                    mtc::Rate::Fps25,
+                    mtc::Labels {
                         hours: 1,
                         minutes: 2,
                         seconds: 3,
@@ -110,19 +112,19 @@ fn every_universal_message_is_written_and_read_back() {
                     },
                 )
                 .unwrap(),
-                subframes: MmcSubframes::new(50).unwrap(),
+                subframes: machine_control::Subframes::new(50).unwrap(),
             },
-            action: MtcSetUpAction::DeleteCuePoint(U14::new(9).unwrap()),
+            action: cueing::Action::DeleteCuePoint(U14::new(9).unwrap()),
         }),
-        Universal::MtcCueing(MtcCueing::SystemStop),
-        Universal::FileDump(FileDump::Request(FileRequest {
-            source: SysexDeviceId::new(2).unwrap(),
-            file_type: FileType::MIDI,
-            name: FileName::new("a.mid").unwrap(),
+        Universal::MtcCueing(cueing::Message::SystemStop),
+        Universal::FileDump(file_dump::Message::Request(file_dump::Request {
+            source: DeviceId::new(2).unwrap(),
+            file_type: file_dump::Type::MIDI,
+            name: file_dump::Name::new("a.mid").unwrap(),
         })),
-        Universal::MtcUserBits(MtcUserBits::from_characters(*b"TAKE")),
+        Universal::MtcUserBits(user_bits::UserBits::from_characters(*b"TAKE")),
         Universal::Dls(crate::dls::DlsControl::On),
-        Universal::FileReference(crate::file_reference::FileReference::Close {
+        Universal::FileReference(crate::file_reference::Message::Close {
             context: U14::new(5).unwrap(),
         }),
         Universal::VisualControl(crate::visual_control::VisualControl::on()),
@@ -155,7 +157,7 @@ fn every_universal_message_is_written_and_read_back() {
         seen[index(&message)] = true;
         for destination in [
             Recipient::AllCall,
-            Recipient::Device(SysexDeviceId::new(5).unwrap()),
+            Recipient::Device(DeviceId::new(5).unwrap()),
         ] {
             let payload = Addressed {
                 destination,
@@ -168,7 +170,7 @@ fn every_universal_message_is_written_and_read_back() {
             let read = read(sysex7::Message::try_from(&framed[..]).unwrap());
             assert_eq!(
                 read,
-                UniversalRead::Universal(Addressed {
+                Read::Universal(Addressed {
                     destination,
                     message
                 })

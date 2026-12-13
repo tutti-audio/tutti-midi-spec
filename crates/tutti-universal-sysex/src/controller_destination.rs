@@ -5,14 +5,15 @@
 //! `F0 7F <device ID> 09 <source> 0n [cc] [pp rr] ... F7`: sub-ID#2 `01` is Channel Pressure,
 //! `02` Polyphonic Key Pressure and `03` a Control Change, which carries its controller number
 //! `cc` (`01` to `1F` and `40` to `5F`: any other number is ignored by a receiver, so a message
-//! with one is [`UniversalRead::Malformed`](crate::UniversalRead::Malformed)). The pairs name a
+//! with one is [`Read::Malformed`](crate::universal::Read::Malformed)). The pairs name a
 //! controlled parameter and its range; the parameters the table defines are
 //! [`ControlledParameter`] and any other `pp` is kept as a [`Field`]'s reserved value. The range
 //! `rr` is defined by the recommended practice that uses the message (General MIDI Level 2).
 //! Destinations set earlier for the source are cleared on receipt, Channel by Channel.
 //! [`read()`](fn@crate::read) turns it into
-//! [`Universal::ControllerDestination`](crate::Universal::ControllerDestination).
+//! [`ControllerDestination`](crate::Universal::ControllerDestination).
 
+use crate::universal;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::Field;
@@ -22,11 +23,11 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{UniversalPayload, items_fitting};
+use crate::universal::write::items_fitting;
 use winnow::Parser;
 
 /// The most pairs one message carries: the specification states none, so the pairs that fit
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after `09 <source> 0n [cc]`.
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `09 <source> 0n [cc]`.
 pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 
 /// A controlled parameter (CA-022, `pp`).
@@ -146,7 +147,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `09 <source> 0n [cc] [pp rr] ...`.
     pub(crate) fn put_controller_destination(&mut self, message: &ControllerDestination) {
         self.put_all([0x09]);

@@ -1,4 +1,4 @@
-//! [`MtcRate`]: the frame rate MTC's two-bit code names.
+//! [`Rate`]: the frame rate MTC's two-bit code names.
 //!
 //! Its own module because the code is the wire's, while the rate it names is
 //! [`tutti_music::SmpteFrameRate`], which a project holds whether or not any MTC
@@ -15,7 +15,7 @@ use crate::bits::Bits;
 /// discriminants are the wire codes, [`get`](Self::get) and [`new`](Self::new).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, WireEnum)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum MtcRate {
+pub enum Rate {
     /// Code 0: 24 frames per second.
     #[wire(0)]
     Fps24,
@@ -30,7 +30,7 @@ pub enum MtcRate {
     Fps30,
 }
 
-impl MtcRate {
+impl Rate {
     /// The hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53): the rate
     /// code over the five hour bits. This pair is the one home of the layout.
     #[must_use]
@@ -50,13 +50,13 @@ impl MtcRate {
     }
 }
 
-impl From<MtcRate> for SmpteFrameRate {
-    fn from(rate: MtcRate) -> Self {
+impl From<Rate> for SmpteFrameRate {
+    fn from(rate: Rate) -> Self {
         match rate {
-            MtcRate::Fps24 => Self::Fps24,
-            MtcRate::Fps25 => Self::Fps25,
-            MtcRate::Fps2997Df => Self::Fps2997Df,
-            MtcRate::Fps30 => Self::Fps30,
+            Rate::Fps24 => Self::Fps24,
+            Rate::Fps25 => Self::Fps25,
+            Rate::Fps2997Df => Self::Fps2997Df,
+            Rate::Fps30 => Self::Fps30,
         }
     }
 }
@@ -65,18 +65,18 @@ impl From<MtcRate> for SmpteFrameRate {
 /// 29.97 drop-frame and 30 fps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("MTC has no rate code for {0:?}")]
-pub struct MtcRateError(pub SmpteFrameRate);
+pub struct RateError(pub SmpteFrameRate);
 
-impl TryFrom<SmpteFrameRate> for MtcRate {
-    type Error = MtcRateError;
+impl TryFrom<SmpteFrameRate> for Rate {
+    type Error = RateError;
 
-    fn try_from(rate: SmpteFrameRate) -> Result<Self, MtcRateError> {
+    fn try_from(rate: SmpteFrameRate) -> Result<Self, RateError> {
         match rate {
             SmpteFrameRate::Fps24 => Ok(Self::Fps24),
             SmpteFrameRate::Fps25 => Ok(Self::Fps25),
             SmpteFrameRate::Fps2997Df => Ok(Self::Fps2997Df),
             SmpteFrameRate::Fps30 => Ok(Self::Fps30),
-            _ => Err(MtcRateError(rate)),
+            _ => Err(RateError(rate)),
         }
     }
 }

@@ -4,7 +4,7 @@
 
 use tutti_midi1::U7;
 use tutti_music::SmpteTimecode;
-use tutti_universal_sysex::{MtcLabels, MtcRate, MtcTimeCode};
+use tutti_universal_sysex::mtc;
 
 use crate::TextKind;
 use crate::smf::MetaType;
@@ -55,7 +55,7 @@ pub struct SmpteFractionalFrames(u8);
 /// of MTC's four, and [`new`](Self::new) refuses a timecode at any other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
-    time: MtcTimeCode,
+    time: mtc::TimeCode,
     fractional: SmpteFractionalFrames,
 }
 
@@ -64,7 +64,7 @@ impl SmpteOffset {
     /// `time` is counted at a rate MTC has no code for.
     #[must_use]
     pub fn new(time: SmpteTimecode, fractional: SmpteFractionalFrames) -> Option<Self> {
-        let time = MtcTimeCode::try_from(time).ok()?;
+        let time = mtc::TimeCode::try_from(time).ok()?;
         Some(Self { time, fractional })
     }
 
@@ -84,10 +84,10 @@ impl SmpteOffset {
     /// range: the hour byte's top bit, an hour past 23, a minute or second past
     /// 59, a frame past the rate's count, a fraction past 99.
     pub(crate) fn from_wire([hours, minutes, seconds, frames, fraction]: [u8; 5]) -> Option<Self> {
-        let (rate, hours) = MtcRate::from_hours_byte(U7::new(hours)?);
-        let time = MtcTimeCode::new(
+        let (rate, hours) = mtc::Rate::from_hours_byte(U7::new(hours)?);
+        let time = mtc::TimeCode::new(
             rate,
-            MtcLabels {
+            mtc::Labels {
                 hours,
                 minutes,
                 seconds,

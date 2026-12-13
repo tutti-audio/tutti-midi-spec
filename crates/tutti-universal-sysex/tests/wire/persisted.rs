@@ -5,11 +5,10 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::SmpteFrameRate;
-use tutti_universal_sysex::MtcLabels;
-use tutti_universal_sysex::{
-    KeyChange, KeyChanges, KeyTable, MtcRate, MtcTimeCode, OctaveOffsets, Timing, TuningFrequency,
-    TuningListError, TuningName,
-};
+use tutti_universal_sysex::Timing;
+use tutti_universal_sysex::mtc;
+use tutti_universal_sysex::tuning;
+use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, OctaveOffsets};
 
 fn round_trip<T>(value: &T) -> T
 where
@@ -25,11 +24,11 @@ where
 /// Spec: rp-004/mtc#6
 #[test]
 fn an_mtc_time_code_reads_back_only_when_its_labels_are_in_range_for_its_rate() {
-    for rate in MtcRate::ALL {
+    for rate in mtc::Rate::ALL {
         let labels = SmpteFrameRate::from(rate).labels_per_second();
-        let at = MtcTimeCode::new(
+        let at = mtc::TimeCode::new(
             rate,
-            MtcLabels {
+            mtc::Labels {
                 hours: 1,
                 minutes: 2,
                 seconds: 3,
@@ -41,7 +40,7 @@ fn an_mtc_time_code_reads_back_only_when_its_labels_are_in_range_for_its_rate() 
         let mut json = serde_json::to_value(at).unwrap();
         json["frames"] = labels.into();
         assert!(
-            serde_json::from_value::<MtcTimeCode>(json).is_err(),
+            serde_json::from_value::<mtc::TimeCode>(json).is_err(),
             "{rate:?}"
         );
     }
@@ -56,7 +55,7 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
     let table = KeyTable::equal_temperament();
     assert_eq!(round_trip(&table), table);
     for len in [0usize, 127, 129] {
-        let words = vec![TuningFrequency::NO_CHANGE; len];
+        let words = vec![tuning::Frequency::NO_CHANGE; len];
         let json = serde_json::to_value(&words).unwrap();
         let refused = serde_json::from_value::<KeyTable>(json).unwrap_err();
         assert!(refused.to_string().contains("128"), "{len}: {refused}");
@@ -66,15 +65,15 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
         );
     }
 
-    let words = vec![TuningFrequency::NO_CHANGE; 5];
+    let words = vec![tuning::Frequency::NO_CHANGE; 5];
     assert_eq!(
         KeyTable::try_from(words).unwrap_err(),
-        TuningListError::KeyTable { count: 5 }
+        tuning::ListError::KeyTable { count: 5 }
     );
 
     let change = KeyChange {
         key: NoteNumber::new(60).unwrap(),
-        frequency: TuningFrequency::from_parts(U7::new(61).unwrap(), U14::new(8192).unwrap()),
+        frequency: tuning::Frequency::from_parts(U7::new(61).unwrap(), U14::new(8192).unwrap()),
     };
     let mut changes = KeyChanges::new();
     assert_eq!(changes.push_within_capacity(change), Ok(()));
@@ -84,7 +83,7 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
     assert!(refused.to_string().contains("127"), "{refused}");
     assert_eq!(
         KeyChanges::try_from(vec![change; 128]).unwrap_err(),
-        TuningListError::KeyChanges { count: 128 }
+        tuning::ListError::KeyChanges { count: 128 }
     );
 }
 
@@ -93,16 +92,16 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
 /// Spec: mts/frequency-data#6
 #[test]
 fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
-    let word = TuningFrequency::from_parts(U7::new(69).unwrap(), U14::new(1).unwrap());
+    let word = tuning::Frequency::from_parts(U7::new(69).unwrap(), U14::new(1).unwrap());
     assert_eq!(round_trip(&word), word);
-    assert!(serde_json::from_value::<TuningFrequency>(0x1F_FFFFu32.into()).is_ok());
-    assert!(serde_json::from_value::<TuningFrequency>(0x20_0000u32.into()).is_err());
+    assert!(serde_json::from_value::<tuning::Frequency>(0x1F_FFFFu32.into()).is_ok());
+    assert!(serde_json::from_value::<tuning::Frequency>(0x20_0000u32.into()).is_err());
 
     assert_eq!(round_trip(&Timing::NonRealTime), Timing::NonRealTime);
     let mask = Set::<MidiChannel>::new(0x8001).unwrap();
     assert_eq!(round_trip(&mask), mask);
     assert_eq!(serde_json::to_string(&mask).unwrap(), "32769");
-    let name = TuningName::new([U7::new(0x41).unwrap(); 16]);
+    let name = tuning::Name::new([U7::new(0x41).unwrap(); 16]);
     assert_eq!(round_trip(&name), name);
     for offsets in [
         OctaveOffsets::ZERO,

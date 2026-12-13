@@ -1,21 +1,20 @@
 //! The values MIDI Machine Control commands and information fields are made
 //! of: time code, speeds, track bitmaps, user bits and names (RP-013 pp.8 to 12).
 
+use crate::mtc;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U4;
 use tutti_midi1::{U7, U14};
 
-use super::{MmcBytes, MmcBytesError};
+use super::{Bytes, BytesError};
 use tutti_music::SmpteFrameRate;
 use tutti_units::{Real, TimecodeFrames, Unit};
 
 use crate::bits::{Bits, join_fourteen, split_fourteen};
-use crate::mtc::MtcRate;
-use crate::mtc::MtcTimeCode;
 
 /// The direction of a speed or a step (RP-013 pp.11 and 30): the `g` bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcDirection {
+pub enum Direction {
     /// `0`: forward.
     #[wire(0)]
     Forward,
@@ -27,7 +26,7 @@ pub enum MmcDirection {
 /// The sign of a time code or short time code (RP-013 pp.8 and 9): the
 /// `g` bit of the frames byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MmcSign {
+pub enum Sign {
     /// `0`: zero or above.
     #[wire(0)]
     Positive,
@@ -39,42 +38,42 @@ pub enum MmcSign {
 /// A fraction of a frame in hundredths, `0` to `99` (RP-013 p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a subframe count (0 to 99)", valid = |raw| raw < 100))]
-pub struct MmcSubframes(u8);
+pub struct Subframes(u8);
 
 /// The hours, minutes, seconds and frames of a time code with the flags that
 /// ride in their spare bits (RP-013 p.8).
 ///
-/// The position and its frame rate are an [`MtcTimeCode`]'s: the labels with
+/// The position and its frame rate are an [`mtc::TimeCode`]'s: the labels with
 /// their ranges and the two-bit rate code in the hours byte. A **blank** label stands for time code never loaded and reads as all
 /// zeroes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcTimeLabel {
-    time_code: MtcTimeCode,
+pub struct TimeLabel {
+    time_code: mtc::TimeCode,
     color_frame: bool,
     blank: bool,
-    sign: MmcSign,
+    sign: Sign,
 }
 
-impl MmcTimeLabel {
+impl TimeLabel {
     /// The label of `position`, positive and not colour framed.
     #[must_use]
-    pub const fn new(time_code: MtcTimeCode) -> Self {
+    pub const fn new(time_code: mtc::TimeCode) -> Self {
         Self {
             time_code,
             color_frame: false,
             blank: false,
-            sign: MmcSign::Positive,
+            sign: Sign::Positive,
         }
     }
 
     /// The blank label at `rate`: time code never loaded, `00:00:00:00`.
     #[must_use]
-    pub fn blank(rate: MtcRate) -> Self {
+    pub fn blank(rate: mtc::Rate) -> Self {
         Self {
-            time_code: MtcTimeCode::from_frame_count(0, rate),
+            time_code: mtc::TimeCode::from_frame_count(0, rate),
             color_frame: false,
             blank: true,
-            sign: MmcSign::Positive,
+            sign: Sign::Positive,
         }
     }
 
@@ -90,13 +89,13 @@ impl MmcTimeLabel {
     /// This label with `sign`, negative only where the field permits signed
     /// time code.
     #[must_use]
-    pub const fn with_sign(self, sign: MmcSign) -> Self {
+    pub const fn with_sign(self, sign: Sign) -> Self {
         Self { sign, ..self }
     }
 
     /// The labels and their frame rate.
     #[must_use]
-    pub const fn time_code(self) -> MtcTimeCode {
+    pub const fn time_code(self) -> mtc::TimeCode {
         self.time_code
     }
 
@@ -114,7 +113,7 @@ impl MmcTimeLabel {
 
     /// The sign of the value.
     #[must_use]
-    pub const fn sign(self) -> MmcSign {
+    pub const fn sign(self) -> Sign {
         self.sign
     }
 
@@ -143,7 +142,7 @@ impl MmcTimeLabel {
     /// The label of four data bytes and whether the last said status;
     /// `None` for a field out of range, or a blank label with numbers in it.
     pub(super) fn from_head([hr, mn, sc, fr]: [U7; 4]) -> Option<(Self, bool)> {
-        let (rate, h) = MtcRate::from_hours_byte(hr);
+        let (rate, h) = mtc::Rate::from_hours_byte(hr);
         let [mn, sc, fr] = [mn, sc, fr].map(Bits::of);
         let (m, s, f) = (mn.field(0, 6), sc.field(0, 6), fr.field(0, 5));
         let label = if sc.flag(FLAG_BIT) {
@@ -153,7 +152,7 @@ impl MmcTimeLabel {
             Self::blank(rate)
         } else {
             let [m, s, f] = [m, s, f].map(U7::masked);
-            Self::new(MtcTimeCode::from_hours_byte(hr, m, s, f)?)
+            Self::new(mtc::TimeCode::from_hours_byte(hr, m, s, f)?)
         };
         let label = label
             .with_color_frame(mn.flag(FLAG_BIT))
@@ -172,7 +171,7 @@ const STATUS_BIT: u8 = 5;
 /// The status byte that stands in for subframes: where the code came from and
 /// whether to trust it (RP-013 p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcCodeStatus {
+pub struct CodeStatus {
     /// `e`: tach or control track updated code, not read time code.
     pub estimated: bool,
     /// `v`: the number's validity cannot be confirmed (ignored if `estimated`).
@@ -183,7 +182,7 @@ pub struct MmcCodeStatus {
     pub no_time_code: bool,
 }
 
-impl MmcCodeStatus {
+impl CodeStatus {
     pub(super) fn wire(self) -> U7 {
         Bits::zero()
             .with_flag(6, self.estimated)
@@ -211,14 +210,14 @@ impl MmcCodeStatus {
 /// The last byte of a time code: subframes, or status in their place
 /// (RP-013 p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcTimeTail {
+pub enum TimeTail {
     /// Fractional frames, type `{ff}`.
-    Subframes(MmcSubframes),
+    Subframes(Subframes),
     /// Code status, type `{st}`.
-    Status(MmcCodeStatus),
+    Status(CodeStatus),
 }
 
-impl MmcTimeTail {
+impl TimeTail {
     pub(super) fn wire(self) -> (bool, U7) {
         match self {
             Self::Subframes(count) => (false, U7::masked(count.get())),
@@ -228,42 +227,42 @@ impl MmcTimeTail {
 
     pub(super) fn from_wire(is_status: bool, byte: U7) -> Option<Self> {
         if is_status {
-            MmcCodeStatus::from_wire(byte).map(Self::Status)
+            CodeStatus::from_wire(byte).map(Self::Status)
         } else {
-            MmcSubframes::new(byte.get()).map(Self::Subframes)
+            Subframes::new(byte.get()).map(Self::Subframes)
         }
     }
 }
 
 /// The direction in bit 6 of `bits`.
-pub(super) const fn direction_of(bits: Bits) -> MmcDirection {
+pub(super) const fn direction_of(bits: Bits) -> Direction {
     if bits.flag(SIGN_BIT) {
-        MmcDirection::Reverse
+        Direction::Reverse
     } else {
-        MmcDirection::Forward
+        Direction::Forward
     }
 }
 
 /// The sign in bit 6 of `bits`.
-pub(super) const fn sign_of(bits: Bits) -> MmcSign {
+pub(super) const fn sign_of(bits: Bits) -> Sign {
     if bits.flag(SIGN_BIT) {
-        MmcSign::Negative
+        Sign::Negative
     } else {
-        MmcSign::Positive
+        Sign::Positive
     }
 }
 
 /// The standard time code of five bytes, `hr mn sc fr` and subframes or
 /// status (RP-013 p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcTimeCode {
+pub struct StandardTimeCode {
     /// The labels.
-    pub label: MmcTimeLabel,
+    pub label: TimeLabel,
     /// Subframes or status.
-    pub tail: MmcTimeTail,
+    pub tail: TimeTail,
 }
 
-impl MmcTimeCode {
+impl StandardTimeCode {
     /// The five data bytes `hr mn sc fr` and the tail, the final-byte flag set in `fr` for
     /// status.
     pub(crate) fn to_wire(self) -> [U7; 5] {
@@ -274,10 +273,10 @@ impl MmcTimeCode {
 
     /// The time code of five data bytes; `None` for a field out of range or a reserved bit set.
     pub(crate) fn from_wire([hr, mn, sc, fr, last]: [U7; 5]) -> Option<Self> {
-        let (label, status) = MmcTimeLabel::from_head([hr, mn, sc, fr])?;
+        let (label, status) = TimeLabel::from_head([hr, mn, sc, fr])?;
         Some(Self {
             label,
-            tail: MmcTimeTail::from_wire(status, last)?,
+            tail: TimeTail::from_wire(status, last)?,
         })
     }
 }
@@ -285,14 +284,14 @@ impl MmcTimeCode {
 /// A time code that carries subframes (type `{ff}`): what a locate target and
 /// a general purpose register hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcPosition {
+pub struct Position {
     /// The labels.
-    pub label: MmcTimeLabel,
+    pub label: TimeLabel,
     /// The fraction of a frame.
-    pub subframes: MmcSubframes,
+    pub subframes: Subframes,
 }
 
-impl MmcPosition {
+impl Position {
     /// The position `whole` frames and `fraction` of one after `00:00:00:00`
     /// at `rate`, or `None` when `whole` is not a frame of the day (before
     /// zero, or `24:00:00:00` and later): a locate there would name another
@@ -302,15 +301,15 @@ impl MmcPosition {
     ///
     /// Never: the subframe count is clamped to 0..=99 first.
     #[must_use]
-    pub fn from_frames(whole: i64, fraction: TimecodeFrames, rate: MtcRate) -> Option<Self> {
+    pub fn from_frames(whole: i64, fraction: TimecodeFrames, rate: mtc::Rate) -> Option<Self> {
         let count = u64::try_from(whole)
             .ok()
             .filter(|count| *count < SmpteFrameRate::from(rate).frames_per_day())?;
         let hundredths = Real::floor(fraction.get() * 100.0).clamp(0.0, 99.0);
         Some(Self {
-            label: MmcTimeLabel::new(MtcTimeCode::from_frame_count(count, rate)),
+            label: TimeLabel::new(mtc::TimeCode::from_frame_count(count, rate)),
             // `hundredths` is a whole number in 0..=99 (a NaN reads 0).
-            subframes: MmcSubframes::new(hundredths as u8).unwrap_or(MmcSubframes::new(0).unwrap()),
+            subframes: Subframes::new(hundredths as u8).unwrap_or(Subframes::new(0).unwrap()),
         })
     }
 }
@@ -318,27 +317,27 @@ impl MmcPosition {
 /// A time code whose last byte is status, not subframes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the time code carries status, not subframes")]
-pub struct MmcPositionError(pub MmcTimeCode);
+pub struct PositionError(pub StandardTimeCode);
 
-impl From<MmcPosition> for MmcTimeCode {
-    fn from(position: MmcPosition) -> Self {
+impl From<Position> for StandardTimeCode {
+    fn from(position: Position) -> Self {
         Self {
             label: position.label,
-            tail: MmcTimeTail::Subframes(position.subframes),
+            tail: TimeTail::Subframes(position.subframes),
         }
     }
 }
 
-impl TryFrom<MmcTimeCode> for MmcPosition {
-    type Error = MmcPositionError;
+impl TryFrom<StandardTimeCode> for Position {
+    type Error = PositionError;
 
-    fn try_from(code: MmcTimeCode) -> Result<Self, MmcPositionError> {
+    fn try_from(code: StandardTimeCode) -> Result<Self, PositionError> {
         match code.tail {
-            MmcTimeTail::Subframes(subframes) => Ok(Self {
+            TimeTail::Subframes(subframes) => Ok(Self {
                 label: code.label,
                 subframes,
             }),
-            MmcTimeTail::Status(_) => Err(MmcPositionError(code)),
+            TimeTail::Status(_) => Err(PositionError(code)),
         }
     }
 }
@@ -346,39 +345,39 @@ impl TryFrom<MmcTimeCode> for MmcPosition {
 /// The frames of a short time code, `0` to `29` (RP-013 p.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a short time code's frames (0 to 29)", valid = |raw| raw < 30))]
-pub struct MmcShortFrames(u8);
+pub struct ShortFrames(u8);
 
 /// The two-byte short time code, frames and subframes or status
 /// (RP-013 p.9): hours, minutes and seconds are left out until they change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcShortTimeCode {
-    frames: MmcShortFrames,
-    sign: MmcSign,
-    tail: MmcTimeTail,
+pub struct StandardShortTimeCode {
+    frames: ShortFrames,
+    sign: Sign,
+    tail: TimeTail,
 }
 
-impl MmcShortTimeCode {
+impl StandardShortTimeCode {
     /// The short code of `frames` and `tail`.
     #[must_use]
-    pub const fn new(frames: MmcShortFrames, sign: MmcSign, tail: MmcTimeTail) -> Self {
+    pub const fn new(frames: ShortFrames, sign: Sign, tail: TimeTail) -> Self {
         Self { frames, sign, tail }
     }
 
     /// Frames, 0..=29.
     #[must_use]
-    pub const fn frames(self) -> MmcShortFrames {
+    pub const fn frames(self) -> ShortFrames {
         self.frames
     }
 
     /// The sign of the value.
     #[must_use]
-    pub const fn sign(self) -> MmcSign {
+    pub const fn sign(self) -> Sign {
         self.sign
     }
 
     /// Subframes or status.
     #[must_use]
-    pub const fn tail(self) -> MmcTimeTail {
+    pub const fn tail(self) -> TimeTail {
         self.tail
     }
 
@@ -398,9 +397,9 @@ impl MmcShortTimeCode {
     pub(super) fn from_wire(fr: U7, last: U7) -> Option<Self> {
         let bits = Bits::of(fr);
         Some(Self::new(
-            MmcShortFrames::new(bits.field(0, 5))?,
+            ShortFrames::new(bits.field(0, 5))?,
             sign_of(bits),
-            MmcTimeTail::from_wire(bits.flag(STATUS_BIT), last)?,
+            TimeTail::from_wire(bits.flag(STATUS_BIT), last)?,
         ))
     }
 }
@@ -408,34 +407,34 @@ impl MmcShortTimeCode {
 /// The shift left count of a speed, `0` to `7`: three bits (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 3))]
-pub struct MmcShift(u8);
+pub struct Shift(u8);
 
 /// The mantissa of a speed: 17 bits, `0` to `0x1_FFFF` (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 17))]
-pub struct MmcMantissa(u32);
+pub struct Mantissa(u32);
 
 /// A speed and direction in the standard three bytes (RP-013 p.11): a 17 bit
 /// mantissa with its binary point `3 + shift` bits from the top, so its value
 /// is a multiple of play speed of `mantissa / 2^(14 - shift)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcSpeed {
-    direction: MmcDirection,
-    shift: MmcShift,
-    mantissa: MmcMantissa,
+pub struct Speed {
+    direction: Direction,
+    shift: Shift,
+    mantissa: Mantissa,
 }
 
-impl MmcSpeed {
+impl Speed {
     /// Forward play speed: one times, shift 0.
     pub const PLAY: Self = Self {
-        direction: MmcDirection::Forward,
-        shift: MmcShift::new(0).unwrap(),
-        mantissa: MmcMantissa::new(0x4000).unwrap(),
+        direction: Direction::Forward,
+        shift: Shift::new(0).unwrap(),
+        mantissa: Mantissa::new(0x4000).unwrap(),
     };
 
     /// The speed of `mantissa` at `shift` in `direction`.
     #[must_use]
-    pub const fn new(direction: MmcDirection, shift: MmcShift, mantissa: MmcMantissa) -> Self {
+    pub const fn new(direction: Direction, shift: Shift, mantissa: Mantissa) -> Self {
         Self {
             direction,
             shift,
@@ -445,19 +444,19 @@ impl MmcSpeed {
 
     /// The direction.
     #[must_use]
-    pub const fn direction(self) -> MmcDirection {
+    pub const fn direction(self) -> Direction {
         self.direction
     }
 
     /// The shift left count.
     #[must_use]
-    pub const fn shift(self) -> MmcShift {
+    pub const fn shift(self) -> Shift {
         self.shift
     }
 
     /// The 17 bit mantissa.
     #[must_use]
-    pub const fn mantissa(self) -> MmcMantissa {
+    pub const fn mantissa(self) -> Mantissa {
         self.mantissa
     }
 
@@ -483,8 +482,8 @@ impl MmcSpeed {
         let low = U14::from_halves(sm, sl);
         Self::new(
             direction_of(sh),
-            MmcShift::masked(sh.field(3, 3)),
-            MmcMantissa::masked(join_fourteen(sh.field(0, 3), low)),
+            Shift::masked(sh.field(3, 3)),
+            Mantissa::masked(join_fourteen(sh.field(0, 3), low)),
         )
     }
 }
@@ -492,31 +491,31 @@ impl MmcSpeed {
 /// A count of step lengths, `0` to `63`: six bits (RP-013 p.30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 6))]
-pub struct MmcStepCount(u8);
+pub struct StepCount(u8);
 
 /// A signed count of step lengths for STEP (RP-013 p.30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcStep {
-    direction: MmcDirection,
-    count: MmcStepCount,
+pub struct Step {
+    direction: Direction,
+    count: StepCount,
 }
 
-impl MmcStep {
+impl Step {
     /// `count` step lengths in `direction`.
     #[must_use]
-    pub const fn new(direction: MmcDirection, count: MmcStepCount) -> Self {
+    pub const fn new(direction: Direction, count: StepCount) -> Self {
         Self { direction, count }
     }
 
     /// The direction of the step.
     #[must_use]
-    pub const fn direction(self) -> MmcDirection {
+    pub const fn direction(self) -> Direction {
         self.direction
     }
 
     /// The number of step lengths.
     #[must_use]
-    pub const fn count(self) -> MmcStepCount {
+    pub const fn count(self) -> StepCount {
         self.count
     }
 
@@ -531,7 +530,7 @@ impl MmcStep {
         let bits = Bits::of(byte);
         Self {
             direction: direction_of(bits),
-            count: MmcStepCount::masked(bits.field(0, 6)),
+            count: StepCount::masked(bits.field(0, 6)),
         }
     }
 }
@@ -543,11 +542,11 @@ impl MmcStep {
     what = "an audio track (1 to 317)",
     valid = |raw| raw >= 1 && raw <= 317
 ))]
-pub struct MmcAudioTrack(u16);
+pub struct AudioTrack(u16);
 
 /// One track of the standard track bitmap (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcTrack {
+pub enum Track {
     /// The video track.
     Video,
     /// The dedicated time code track.
@@ -557,7 +556,7 @@ pub enum MmcTrack {
     /// Auxiliary track B.
     AuxB,
     /// An audio track.
-    Audio(MmcAudioTrack),
+    Audio(AudioTrack),
 }
 
 /// The most bitmap bytes a field holds in one message: 317 tracks.
@@ -566,27 +565,27 @@ pub const MMC_MAX_TRACK_BITMAP_BYTES: usize = 46;
 /// The standard track bitmap (RP-013 p.11): a bit a track, seven to a byte,
 /// trailing zero bytes left off. A track past the bytes is inactive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcTrackBitmap(MmcFragment);
+pub struct TrackBitmap(Fragment);
 
-impl MmcTrackBitmap {
+impl TrackBitmap {
     /// No track active.
-    pub const NONE: Self = Self(MmcFragment(MmcBytes::EMPTY));
+    pub const NONE: Self = Self(Fragment(Bytes::EMPTY));
 
     /// The bitmap of `bits`, or `None` for a reserved bit set or more than
     /// [`MMC_MAX_TRACK_BITMAP_BYTES`].
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
-        MmcFragment::new(bits).and_then(Self::checked)
+        Fragment::new(bits).and_then(Self::checked)
     }
 
     /// The bitmap of wire bytes, `None` for a byte over 127, a reserved bit set
     /// or too many bytes.
     pub(super) fn from_wire(wire: &[u8]) -> Option<Self> {
-        MmcFragment::try_from(wire).ok().and_then(Self::checked)
+        Fragment::try_from(wire).ok().and_then(Self::checked)
     }
 
     /// `bitmap` unless its first byte sets the reserved bit.
-    fn checked(bitmap: MmcFragment) -> Option<Self> {
+    fn checked(bitmap: Fragment) -> Option<Self> {
         let reserved = bitmap
             .as_slice()
             .first()
@@ -601,13 +600,13 @@ impl MmcTrackBitmap {
     }
 
     /// The byte and bit of `track`.
-    fn place(track: MmcTrack) -> (usize, u8) {
+    fn place(track: Track) -> (usize, u8) {
         match track {
-            MmcTrack::Video => (0, 0),
-            MmcTrack::TimeCode => (0, 2),
-            MmcTrack::AuxA => (0, 3),
-            MmcTrack::AuxB => (0, 4),
-            MmcTrack::Audio(n) => match n.get() {
+            Track::Video => (0, 0),
+            Track::TimeCode => (0, 2),
+            Track::AuxA => (0, 3),
+            Track::AuxB => (0, 4),
+            Track::Audio(n) => match n.get() {
                 1 => (0, 5),
                 2 => (0, 6),
                 n => {
@@ -621,7 +620,7 @@ impl MmcTrackBitmap {
 
     /// Whether `track` is active.
     #[must_use]
-    pub fn contains(&self, track: MmcTrack) -> bool {
+    pub fn contains(&self, track: Track) -> bool {
         let (byte, bit) = Self::place(track);
         self.as_slice()
             .get(byte)
@@ -630,7 +629,7 @@ impl MmcTrackBitmap {
 
     /// This bitmap with `track` set.
     #[must_use]
-    pub fn with(mut self, track: MmcTrack) -> Self {
+    pub fn with(mut self, track: Track) -> Self {
         let (byte, bit) = Self::place(track);
         // A byte index is below 46, so the end always fits a `u8`.
         if let Ok(end) = u8::try_from(byte + 1) {
@@ -644,7 +643,7 @@ impl MmcTrackBitmap {
 
 /// The flags byte of the user bits (RP-013 p.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcUserBitFlags {
+pub struct UserBitFlags {
     /// `t`: the user bits carry secondary time code.
     pub secondary_time_code: bool,
     /// `j`: binary group flag 1.
@@ -655,17 +654,17 @@ pub struct MmcUserBitFlags {
 
 /// The standard user bits: eight binary groups and their flags (RP-013 p.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcUserBits {
+pub struct UserBits {
     /// Binary groups 1 to 8, in order.
     pub groups: [U4; 8],
     /// The flags.
-    pub flags: MmcUserBitFlags,
+    pub flags: UserBitFlags,
 }
 
 /// The extension level of a code: how many `00` bytes precede it
 /// (RP-013 p.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcExtension {
+pub enum Extension {
     /// The base set.
     Base,
     /// `00 nn`: the first extension set.
@@ -678,15 +677,15 @@ pub enum MmcExtension {
 /// (RP-013 pp.5 and 6): one to three bytes, the last `01` to `7F`. Three
 /// leading zeros are not a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcName {
-    extension: MmcExtension,
+pub struct Name {
+    extension: Extension,
     code: U7,
 }
 
-impl MmcName {
+impl Name {
     /// The name `code` at `extension`, or `None` for code 0.
     #[must_use]
-    pub const fn new(extension: MmcExtension, code: U7) -> Option<Self> {
+    pub const fn new(extension: Extension, code: U7) -> Option<Self> {
         if code.get() == 0 {
             None
         } else {
@@ -697,7 +696,7 @@ impl MmcName {
     /// The base-set name `code`, or `None` for 0.
     #[must_use]
     pub const fn base(code: U7) -> Option<Self> {
-        Self::new(MmcExtension::Base, code)
+        Self::new(Extension::Base, code)
     }
 
     /// The base-set name for a literal or a constant.
@@ -716,7 +715,7 @@ impl MmcName {
 
     /// The extension level.
     #[must_use]
-    pub const fn extension(self) -> MmcExtension {
+    pub const fn extension(self) -> Extension {
         self.extension
     }
 
@@ -735,13 +734,13 @@ impl MmcName {
     what = "a procedure or event name (00 to 7E, 7F is reserved)",
     valid = |raw| raw <= 0x7E
 ))]
-pub struct MmcSlot(u8);
+pub struct Slot(u8);
 
 /// One slot or all of them: `7F` selects every procedure, event or group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MmcSelection {
+pub enum Selection {
     /// The one named.
-    One(MmcSlot),
+    One(Slot),
     /// Every one (`7F`).
     All,
 }
@@ -750,9 +749,9 @@ pub enum MmcSelection {
 /// a longer message, an error's offending command (possibly cut short) or a
 /// failure's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcFragment(MmcBytes);
+pub struct Fragment(Bytes);
 
-impl MmcFragment {
+impl Fragment {
     /// The most bytes a fragment holds.
     pub const MAX: usize = MMC_MAX_TRACK_BITMAP_BYTES;
 
@@ -762,7 +761,7 @@ impl MmcFragment {
         if bytes.len() > Self::MAX {
             return None;
         }
-        MmcBytes::from_seven(bytes).ok().map(Self)
+        Bytes::from_seven(bytes).ok().map(Self)
     }
 
     /// The data bytes.
@@ -777,20 +776,20 @@ impl MmcFragment {
     }
 }
 
-impl TryFrom<&[u8]> for MmcFragment {
-    type Error = MmcBytesError;
+impl TryFrom<&[u8]> for Fragment {
+    type Error = BytesError;
 
     /// The fragment of the wire `bytes`.
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
-    /// [`MmcBytesError::TooLong`] for more than [`MAX`](Self::MAX).
-    fn try_from(bytes: &[u8]) -> Result<Self, MmcBytesError> {
+    /// [`BytesError::NotSevenBit`] for a byte over 127 and
+    /// [`BytesError::TooLong`] for more than [`MAX`](Self::MAX).
+    fn try_from(bytes: &[u8]) -> Result<Self, BytesError> {
         if bytes.len() > Self::MAX {
-            return Err(MmcBytesError::TooLong { max: Self::MAX });
+            return Err(BytesError::TooLong { max: Self::MAX });
         }
-        MmcBytes::from_wire(bytes).map(Self)
+        Bytes::from_wire(bytes).map(Self)
     }
 }
 
@@ -798,20 +797,20 @@ impl TryFrom<&[u8]> for MmcFragment {
 /// the segment command takes its code, its count and its identification.
 pub const MMC_SEGMENT_BYTES: usize = 45;
 
-/// The string bytes of one [`MmcSegment`](super::MmcSegment): at most
+/// The string bytes of one [`Segment`](super::Segment): at most
 /// [`MMC_SEGMENT_BYTES`] data bytes, each below 128, so a segment always fits
 /// one message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MmcSegmentBytes(MmcBytes);
+pub struct SegmentBytes(Bytes);
 
-impl MmcSegmentBytes {
+impl SegmentBytes {
     /// The bytes, or `None` for more than [`MMC_SEGMENT_BYTES`].
     #[must_use]
     pub fn new(bytes: &[U7]) -> Option<Self> {
         if bytes.len() > MMC_SEGMENT_BYTES {
             return None;
         }
-        MmcBytes::from_seven(bytes).ok().map(Self)
+        Bytes::from_seven(bytes).ok().map(Self)
     }
 
     /// The data bytes.
@@ -821,21 +820,21 @@ impl MmcSegmentBytes {
     }
 }
 
-impl TryFrom<&[u8]> for MmcSegmentBytes {
-    type Error = MmcBytesError;
+impl TryFrom<&[u8]> for SegmentBytes {
+    type Error = BytesError;
 
     /// The segment's bytes from the wire.
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
-    /// [`MmcBytesError::TooLong`] for more than [`MMC_SEGMENT_BYTES`].
-    fn try_from(bytes: &[u8]) -> Result<Self, MmcBytesError> {
+    /// [`BytesError::NotSevenBit`] for a byte over 127 and
+    /// [`BytesError::TooLong`] for more than [`MMC_SEGMENT_BYTES`].
+    fn try_from(bytes: &[u8]) -> Result<Self, BytesError> {
         if bytes.len() > MMC_SEGMENT_BYTES {
-            return Err(MmcBytesError::TooLong {
+            return Err(BytesError::TooLong {
                 max: MMC_SEGMENT_BYTES,
             });
         }
-        MmcBytes::from_wire(bytes).map(Self)
+        Bytes::from_wire(bytes).map(Self)
     }
 }

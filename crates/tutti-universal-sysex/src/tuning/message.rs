@@ -1,4 +1,4 @@
-//! [`OctaveOffsets`] and [`TuningMessage`]: the messages of sub-ID#1 `08`.
+//! [`OctaveOffsets`] and [`Message`]: the messages of sub-ID#1 `08`.
 
 use tutti_midi_set::Set;
 use tutti_midi1::{MidiChannel, U7, U14};
@@ -6,7 +6,7 @@ use tutti_music::PitchClass;
 use tutti_units::Cents;
 
 use super::frequency::FRACTION_STEPS;
-use super::{KeyChanges, KeyTable, TuningName};
+use super::{KeyChanges, KeyTable, Name};
 use crate::universal::Timing;
 
 /// The twelve offsets of a Scale/Octave Tuning message, C to B, in the form the
@@ -48,7 +48,7 @@ impl OctaveOffsets {
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TuningMessage {
+pub enum Message {
     /// Bulk Tuning Dump Request (`08 00`) or its bank form (`08 03`): the
     /// receiving instrument answers with the bulk tuning dump.
     DumpRequest {
@@ -65,7 +65,7 @@ pub enum TuningMessage {
         /// The tuning program.
         program: U7,
         /// The tuning's name.
-        name: TuningName,
+        name: Name,
         /// Its 128 words.
         table: KeyTable,
     },
@@ -76,7 +76,7 @@ pub enum TuningMessage {
         /// The tuning program.
         program: U7,
         /// The tuning's name.
-        name: TuningName,
+        name: Name,
         /// The twelve offsets.
         offsets: OctaveOffsets,
     },
@@ -85,10 +85,10 @@ pub enum TuningMessage {
     /// form is real time ([`RealTimeNoteChange`](Self::RealTimeNoteChange)).
     ///
     /// ```compile_fail,E0308
-    /// use tutti_universal_sysex::{KeyChanges, TuningMessage};
+    /// use tutti_universal_sysex::tuning::{KeyChanges, Message};
     /// use tutti_midi1::U7;
     ///
-    /// let _ = TuningMessage::NoteChange {
+    /// let _ = Message::NoteChange {
     ///     bank: None,
     ///     program: U7::new(0).unwrap(),
     ///     changes: KeyChanges::new(),

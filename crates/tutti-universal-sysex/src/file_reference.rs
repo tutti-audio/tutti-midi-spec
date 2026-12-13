@@ -7,7 +7,7 @@
 //! bytes telling concurrent file operations apart and `len` the byte count of `data`, both least
 //! significant byte first. Both are [`U14`]s here, and `len` is computed on write and checked on
 //! read: a message whose count is not the bytes before the end of exclusive is
-//! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed).
+//! [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
 //! # Select data
 //!
@@ -21,8 +21,9 @@
 //! it is not written back.
 //!
 //! [`read()`](fn@crate::read) turns a message into
-//! [`Universal::FileReference`](crate::Universal::FileReference).
+//! [`FileReference`](crate::Universal::FileReference).
 
+use crate::universal;
 use bytemuck::cast_slice;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{U7, U14};
@@ -32,7 +33,7 @@ use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, UniversalPayload, items_fitting};
+use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, items_fitting};
 use winnow::Parser;
 
 /// The longest URL, `260` characters: CA-018 allows `261` bytes with the NUL that ends it.
@@ -286,7 +287,7 @@ impl SelectData {
     /// The bytes of `selection`.
     #[must_use]
     pub fn of(selection: &Selection) -> Self {
-        let mut payload = UniversalPayload::new();
+        let mut payload = universal::Payload::new();
         payload.put_selection(selection);
         Self(
             InlineList::from_slice_with(U7::MIN, payload.as_slice())
@@ -311,7 +312,7 @@ impl SelectData {
 
 /// A File Reference message (CA-018).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FileReference {
+pub enum Message {
     /// `01`: Open File: names a file so it can be loaded; it does not make it play.
     Open {
         /// `<ctx>`: opening again with a context in use closes the file that has it.
@@ -429,7 +430,7 @@ fn open_file(c: &mut Cursor<'_>) -> Option<OpenFile> {
 }
 
 /// `0B <sub-ID#2> <ctx> <len> <data>`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x0B, |input, sub| {
         if !matches!(sub, 0x01..=0x04) {
             return Ok(None);
@@ -443,7 +444,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
             Some(match sub {
                 0x01 => {
                     let file = open_file(c)?;
-                    FileReference::Open { context, file }
+                    Message::Open { context, file }
                 }
                 0x02 => {
                     let bytes = c.rest();
@@ -451,7 +452,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
                     for &byte in bytes {
                         data.push_within_capacity(U7::new(byte)?).ok()?;
                     }
-                    FileReference::Select {
+                    Message::Select {
                         context,
                         data: SelectData(data),
                     }
@@ -459,7 +460,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
                 0x03 => {
                     let file = open_file(c)?;
                     let selection = selection(c, file.file_type.format)?;
-                    FileReference::OpenAndSelect {
+                    Message::OpenAndSelect {
                         context,
                         file,
                         selection,
@@ -469,7 +470,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
                     if len != 0 {
                         return None;
                     }
-                    FileReference::Close { context }
+                    Message::Close { context }
                 }
             })
         })?;
@@ -478,7 +479,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileReference>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     fn put_open_file(&mut self, file: &OpenFile) {
         self.put_u7s(file.file_type.to_bytes().map(U7::masked));
         self.put_u7s(file.url.0.as_slice().iter().copied().map(U7::masked));
@@ -523,28 +524,28 @@ impl UniversalPayload {
     }
 
     /// `0B <sub-ID#2> <ctx> <len> <data>`; `len` is the bytes written after it.
-    pub(crate) fn put_file_reference(&mut self, message: &FileReference) {
+    pub(crate) fn put_file_reference(&mut self, message: &Message) {
         self.put_all([0x0B]);
         let (sub, context) = match message {
-            FileReference::Open { context, .. } => (0x01, context),
-            FileReference::Select { context, .. } => (0x02, context),
-            FileReference::OpenAndSelect { context, .. } => (0x03, context),
-            FileReference::Close { context } => (0x04, context),
+            Message::Open { context, .. } => (0x01, context),
+            Message::Select { context, .. } => (0x02, context),
+            Message::OpenAndSelect { context, .. } => (0x03, context),
+            Message::Close { context } => (0x04, context),
         };
         self.put_all([sub]);
         self.put_u14_lsb_first(*context);
         let at = self.len();
         self.put_all([0, 0]);
         match message {
-            FileReference::Open { file, .. } => self.put_open_file(file),
-            FileReference::Select { data, .. } => self.put_u7s(data.as_slice().iter().copied()),
-            FileReference::OpenAndSelect {
+            Message::Open { file, .. } => self.put_open_file(file),
+            Message::Select { data, .. } => self.put_u7s(data.as_slice().iter().copied()),
+            Message::OpenAndSelect {
                 file, selection, ..
             } => {
                 self.put_open_file(file);
                 self.put_selection(selection);
             }
-            FileReference::Close { .. } => {}
+            Message::Close { .. } => {}
         }
         let len = self.len() - at - 2;
         let len = U14::new(u16::try_from(len).unwrap_or(0)).unwrap_or(U14::MIN);

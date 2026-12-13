@@ -1,5 +1,5 @@
 use super::*;
-use crate::MtcRate;
+use crate::mtc;
 use tutti_midi1::U7;
 use tutti_music::SmpteFrameRate;
 use tutti_units::Seconds;
@@ -10,11 +10,11 @@ use tutti_units::Seconds;
 #[test]
 fn stop_and_play_are_their_command_codes() {
     assert_eq!(
-        MmcSequence::<MmcCommand>::stop().as_slice(),
+        Sequence::<Command>::stop().as_slice(),
         [U7::new(0x01).unwrap()]
     );
     assert_eq!(
-        MmcSequence::<MmcCommand>::play().as_slice(),
+        Sequence::<Command>::play().as_slice(),
         [U7::new(0x02).unwrap()]
     );
 }
@@ -27,22 +27,22 @@ fn stop_and_play_are_their_command_codes() {
 /// Spec: rp-013/p.28#1
 #[test]
 fn locate_is_the_target_time_code_and_then_deferred_play() {
-    let rate = MtcRate::Fps30;
+    let rate = mtc::Rate::Fps30;
     let (whole, fraction) = SmpteFrameRate::from(rate)
         .to_frames(Seconds::new(3661.5))
         .split()
         .expect("a time of day");
-    let target = MmcPosition::from_frames(whole, fraction, rate).expect("a frame of the day");
+    let target = Position::from_frames(whole, fraction, rate).expect("a frame of the day");
     let locate = [0x44, 0x06, 0x01, 0x61, 0x01, 0x01, 0x0F, 0x00];
     let seven = |wire: &[u8]| wire.iter().map(|&b| U7::masked(b)).collect::<Vec<_>>();
     assert_eq!(
-        MmcSequence::<MmcCommand>::locate(target, false).as_slice(),
+        Sequence::<Command>::locate(target, false).as_slice(),
         seven(&locate)
     );
     let mut played = locate.to_vec();
     played.push(0x03);
     assert_eq!(
-        MmcSequence::<MmcCommand>::locate(target, true).as_slice(),
+        Sequence::<Command>::locate(target, true).as_slice(),
         seven(&played)
     );
 }
@@ -54,22 +54,22 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
 /// Spec: rp-013/p.2#2
 #[test]
 fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
-    let mut list = MmcSequence::<MmcCommand>::new();
+    let mut list = Sequence::<Command>::new();
     for _ in 0..MMC_MAX_DATA {
-        list.push(&MmcCommand::Play).unwrap();
+        list.push(&Command::Play).unwrap();
     }
     assert_eq!(
-        list.push(&MmcCommand::Play),
-        Err(MmcBytesError::TooLong { max: MMC_MAX_DATA })
+        list.push(&Command::Play),
+        Err(BytesError::TooLong { max: MMC_MAX_DATA })
     );
     assert_eq!(list.as_slice().len(), MMC_MAX_DATA);
 
-    let mut bytes = MmcBytes::EMPTY;
-    assert_eq!(bytes.extend(&[0x01, 0x80]), Err(MmcBytesError::NotSevenBit));
+    let mut bytes = Bytes::EMPTY;
+    assert_eq!(bytes.extend(&[0x01, 0x80]), Err(BytesError::NotSevenBit));
     assert_eq!(bytes.len(), 0);
     assert_eq!(
         bytes.extend(&[0x7F; MMC_MAX_DATA + 1]),
-        Err(MmcBytesError::TooLong { max: MMC_MAX_DATA })
+        Err(BytesError::TooLong { max: MMC_MAX_DATA })
     );
     assert_eq!(bytes.extend(&[0x7F; MMC_MAX_DATA]), Ok(()));
 }
@@ -82,11 +82,11 @@ fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
 #[test]
 fn from_frames_labels_every_frame_of_the_day_once_and_refuses_the_rest() {
     use tutti_units::TimecodeFrames;
-    for rate in [MtcRate::Fps25, MtcRate::Fps30, MtcRate::Fps2997Df] {
+    for rate in [mtc::Rate::Fps25, mtc::Rate::Fps30, mtc::Rate::Fps2997Df] {
         let day = i64::try_from(SmpteFrameRate::from(rate).frames_per_day()).unwrap();
         let none = TimecodeFrames::ZERO;
         for whole in 0..day {
-            let position = MmcPosition::from_frames(whole, none, rate).expect("in the day");
+            let position = Position::from_frames(whole, none, rate).expect("in the day");
             let label = position.label.time_code().timecode();
             assert_eq!(
                 i64::try_from(label.frame_count()).unwrap(),
@@ -96,7 +96,7 @@ fn from_frames_labels_every_frame_of_the_day_once_and_refuses_the_rest() {
         }
         for whole in [-1, i64::MIN, day, day + 1, i64::MAX] {
             assert_eq!(
-                MmcPosition::from_frames(whole, none, rate),
+                Position::from_frames(whole, none, rate),
                 None,
                 "{rate:?} {whole}"
             );

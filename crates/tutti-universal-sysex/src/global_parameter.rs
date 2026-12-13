@@ -15,9 +15,10 @@
 //! entries, which `sw`, a seven-bit count, bounds. The pairs are as many as fit
 //! [`UNIVERSAL_MAX_PAYLOAD`] with the path
 //! ([`MAX_GLOBAL_PARAMETERS`] at most); a message past one is
-//! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`Universal::GlobalParameter`](crate::Universal::GlobalParameter).
+//! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
+//! turns it into [`GlobalParameter`](crate::Universal::GlobalParameter).
 
+use crate::universal;
 use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7, U14};
 use tutti_units::Unit;
@@ -26,7 +27,7 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, UniversalPayload, items_fitting};
+use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, items_fitting};
 use winnow::Parser;
 
 /// The most slot path entries of one message: `sw` is a seven-bit count.
@@ -229,7 +230,7 @@ pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<GlobalParameterControl>> {
     .parse_next(input)
 }
 
-impl UniversalPayload {
+impl universal::Payload {
     /// `04 05 sw pw vw [sh sl]* [pp vv]*`.
     pub(crate) fn put_global_parameter(&mut self, message: &GlobalParameterControl) {
         self.put_all([0x04, 0x05]);

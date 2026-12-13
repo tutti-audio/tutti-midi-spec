@@ -2,11 +2,11 @@
 //! or a device inquiry reads, as typed values.
 //!
 //! [`read()`](fn@read) turns a whole SysEx message ([`tutti_ump::sysex7::Message`], which
-//! `tutti_ump::sysex7::Assembler` hands out) into a [`UniversalRead`]. It is a pure parse of
-//! one message: no state, no allocation. [`UniversalReader`] is the instrument's
+//! `tutti_ump::sysex7::Assembler` hands out) into a [`Read`]. It is a pure parse of
+//! one message: no state, no allocation. [`Reader`] is the instrument's
 //! edge: it takes every UMP of one Group, reassembles the SysEx7 packets, reads
 //! the message and answers only the ones addressed to the instrument
-//! ([`SysexDeviceId`]).
+//! ([`DeviceId`]).
 //!
 //! # What is read
 //!
@@ -15,37 +15,37 @@
 //! - General MIDI System On and Off (M1 p.52, `09 01` and `09 02`) and GM2 System On
 //!   (GM2 section 4.9.1, `09 03`): [`GeneralMidiMode`].
 //! - MIDI Show Control (MSC 1.1.1, Real Time `02`): every command format and command of
-//!   its index lists, the two-phase commit messages included, as [`ShowControl`]. A two-phase
-//!   commit message whose checksum does not hold is [`UniversalRead::BadChecksum`].
+//!   its index lists, the two-phase commit messages included, as [`show_control::Message`]. A two-phase
+//!   commit message whose checksum does not hold is [`Read::BadChecksum`].
 //! - File Dump (M1 pp.40 to 43, Non-Real Time `07`): the header, the data packet and the
-//!   request, as [`FileDump`]. Its handshake is the Sample Dump Standard's. A data packet
-//!   whose checksum does not hold is [`UniversalRead::BadChecksum`].
-//! - The MTC User Bits (Real Time `01 02`): [`MtcUserBits`].
+//!   request, as [`file_dump::Message`]. Its handshake is the Sample Dump Standard's. A data packet
+//!   whose checksum does not hold is [`Read::BadChecksum`].
+//! - The MTC User Bits (Real Time `01 02`): [`user_bits::UserBits`].
 //! - The Sample Dump Standard (M1 pp.35 to 39, Non-Real Time `01`, `02`, `03`, `7B` to
 //!   `7F`) and the Sample Dump Extensions (`05`: the loop points of M1 p.37 and CA-019's
-//!   extended header, extended loop points and sample names), as [`SampleDump`]. A data
-//!   packet whose checksum does not hold is [`UniversalRead::BadChecksum`].
-//! - Notation Information (M1 pp.54 to 56, Real Time `03`): the Bar Number and the
-//!   Time Signature, immediate and delayed, as [`Notation`].
+//!   extended header, extended loop points and sample names), as [`sample_dump::Message`]. A data
+//!   packet whose checksum does not hold is [`Read::BadChecksum`].
+//! - notation::Message Information (M1 pp.54 to 56, Real Time `03`): the Bar Number and the
+//!   Time Signature, immediate and delayed, as [`notation::Message`].
 //! - MTC Cueing (the MIDI Time Code specification, MIDI Cueing): the Set-Up messages
-//!   (Non-Real Time `04`) as [`MtcSetUp`] and the Real Time cueing messages (Real Time `05`)
-//!   as [`MtcCueing`].
+//!   (Non-Real Time `04`) as [`cueing::SetUp`] and the Real Time cueing messages (Real Time `05`)
+//!   as [`cueing::Message`].
 //! - Master Volume and Master Balance (M1 p.57, `04 01` and `04 02`).
 //! - Master Fine Tuning and Master Coarse Tuning (CA-025, `04 03` and `04 04`).
 //! - The MTC Full Message (Real Time `01 01`, M1 p.53 and T-9): a whole SMPTE
-//!   position in one message, as [`Universal::MtcFullMessage`] of an [`MtcTimeCode`].
-//! - MIDI Machine Control (RP-013): Real Time `06` commands as `MmcSequence<MmcCommand>`
-//!   and `07` responses as `MmcSequence<MmcInfoField>` ([`UniversalRead::MachineControlResponse`]),
+//!   position in one message, as [`Universal::MtcFullMessage`] of an [`mtc::TimeCode`].
+//! - MIDI Machine Control (RP-013): Real Time `06` commands as `machine_control::Sequence<machine_control::Command>`
+//!   and `07` responses as `machine_control::Sequence<machine_control::InfoField>` ([`Read::MachineControlResponse`]),
 //!   with every command and information field of the specification typed
-//!   ([`MmcCommand`], [`MmcInfoField`]).
-//! - The MIDI Tuning Standard (`08`): [`TuningMessage`], with its
-//!   [frequency data](crate::TuningFrequency). A dump whose checksum does not hold is
-//!   [`UniversalRead::BadChecksum`], not `Malformed`.
+//!   ([`machine_control::Command`], [`machine_control::InfoField`]).
+//! - The MIDI Tuning Standard (`08`): [`tuning::Message`], with its
+//!   [frequency data](crate::tuning::Frequency). A dump whose checksum does not hold is
+//!   [`Read::BadChecksum`], not `Malformed`.
 //!
-//! Anything else Universal is [`UniversalRead::Unrecognized`] when its sub-id is not one of
+//! Anything else Universal is [`Read::Unrecognized`] when its sub-id is not one of
 //! these (a receiver ignores an ID it does not recognise, M1), and
-//! [`UniversalRead::Malformed`] when its sub-id is one of these and the body is cut short or
-//! has data bytes over. A manufacturer's SysEx id is [`UniversalRead::Foreign`]. None is an
+//! [`Read::Malformed`] when its sub-id is one of these and the body is cut short or
+//! has data bytes over. A manufacturer's SysEx id is [`Read::Foreign`]. None is an
 //! error: a stream is never dropped for a message nobody here reads. MIDI-CI (`7E dev 0D`)
 //! is Universal too and is `tutti-midi-ci`'s codec; here it is `Unrecognized`.
 //!
@@ -54,7 +54,7 @@
 //! `7F` is the all-call: every device responds whatever id it is set to
 //! (M1 p.40). Any other id is for
 //! the device that has it. A device with no id of its own to say is
-//! [`SysexDeviceId::DEFAULT`]; an instrument takes the messages addressed to it or to
+//! [`DeviceId::DEFAULT`]; an instrument takes the messages addressed to it or to
 //! all ([`Addressee`](crate::Addressee)). Master Volume and Balance keep the two apart, as M1
 //! p.57 requires (a message on its own id and one on the All Call id are distinct).
 
@@ -107,27 +107,27 @@ mod reader;
 pub(crate) mod write;
 
 use crate::controller_destination::ControllerDestination;
-use crate::device_id::{Recipient, SysexDeviceId};
+use crate::device_id::{DeviceId, Recipient};
 use crate::dls::DlsControl;
-use crate::file_dump::FileDump;
-use crate::file_reference::FileReference;
+use crate::file_dump;
+use crate::file_reference;
 use crate::global_parameter::GlobalParameterControl;
 use crate::key_based::KeyBasedControl;
-use crate::machine_control::{MmcCommand, MmcInfoField, MmcSequence};
+use crate::machine_control;
 use crate::mobile_phone::MobilePhoneControl;
-use crate::mtc::MtcTimeCode;
-use crate::mtc::cueing::{MtcCueing, MtcSetUp};
-use crate::mtc::user_bits::MtcUserBits;
-use crate::notation::Notation;
-use crate::sample_dump::SampleDump;
+use crate::mtc;
+use crate::mtc::cueing;
+use crate::mtc::user_bits;
+use crate::notation;
+use crate::sample_dump;
 use crate::scalable_polyphony::MipTable;
-use crate::show_control::{ShowChecksum, ShowControl};
-use crate::tuning::TuningMessage;
+use crate::show_control;
+use crate::tuning;
 use crate::visual_control::VisualControl;
 use tutti_ump::sysex7;
 
-pub use reader::{Heard, UniversalReader};
-pub use write::{UNIVERSAL_MAX_PAYLOAD, UniversalPayload};
+pub use reader::{Heard, Reader};
+pub use write::{Payload, UNIVERSAL_MAX_PAYLOAD};
 
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
@@ -154,7 +154,7 @@ pub enum GeneralMidiMode {
 /// that holds them; what a value means (a curve, a displacement) is the
 /// consumer's.
 ///
-/// What a receiver hears and no sender names is a [`UniversalRead`] of its own:
+/// What a receiver hears and no sender names is a [`Read`] of its own:
 /// a Machine Control Response and a truncated Machine Control command.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
@@ -179,31 +179,31 @@ pub enum Universal {
     /// step is a semitone.
     MasterCoarseTuning(U7),
     /// A MIDI Tuning Standard message (`08`, CA-020 and CA-021).
-    Tuning(TuningMessage),
+    Tuning(tuning::Message),
     /// An MTC Full Message (Real Time `01 01`, M1 p.53 and T-9).
-    MtcFullMessage(MtcTimeCode),
+    MtcFullMessage(mtc::TimeCode),
     /// MIDI Machine Control commands (Real Time `06`, RP-013 p.2). The
     /// header's recipient is the destination: a device, a group or all.
-    MachineControl(crate::machine_control::MmcSequence<MmcCommand>),
+    MachineControl(crate::machine_control::Sequence<machine_control::Command>),
     /// A MIDI Show Control command (Real Time `02`, MSC 1.1.1 section 2.1).
-    ShowControl(ShowControl),
+    ShowControl(show_control::Message),
     /// A Sample Dump Standard message, a handshake or a Sample Dump Extension (Non-Real
     /// Time `01`, `02`, `03`, `05` and `7B` to `7F`, M1 pp.35 to 39; CA-019).
-    SampleDump(SampleDump),
-    /// A Notation Information message (Real Time `03`, M1 pp.54 to 56).
-    Notation(Notation),
+    SampleDump(sample_dump::Message),
+    /// A notation::Message Information message (Real Time `03`, M1 pp.54 to 56).
+    Notation(notation::Message),
     /// An MTC Cueing Set-Up message (Non-Real Time `04`, MTC section MIDI Cueing).
-    MtcSetUp(MtcSetUp),
+    MtcSetUp(cueing::SetUp),
     /// A Real Time MTC Cueing message (Real Time `05`, MTC section MIDI Cueing).
-    MtcCueing(MtcCueing),
+    MtcCueing(cueing::Message),
     /// A File Dump message: header, data packet or request (Non-Real Time `07`, M1 pp.40 to 43).
-    FileDump(FileDump),
+    FileDump(file_dump::Message),
     /// The MTC User Bits message (Real Time `01 02`, MTC section User Bits).
-    MtcUserBits(MtcUserBits),
+    MtcUserBits(user_bits::UserBits),
     /// A Downloadable Sounds control message (Non-Real Time `0A`).
     Dls(DlsControl),
     /// A File Reference message (Non-Real Time `0B`, CA-018 and CA-028).
-    FileReference(FileReference),
+    FileReference(file_reference::Message),
     /// A MIDI Visual Control data set (Non-Real Time `0C 01`, RP-050).
     VisualControl(VisualControl),
     /// Global Parameter Control (Real Time `04 05`, CA-024).
@@ -221,15 +221,15 @@ pub enum Universal {
 /// A Universal message and who its header names.
 ///
 /// A Machine Control Response comes from a device, so it is no `Universal` and
-/// has no recipient ([`UniversalRead::MachineControlResponse`]):
+/// has no recipient ([`Read::MachineControlResponse`]):
 ///
 /// ```compile_fail,E0599
-/// use tutti_universal_sysex::machine_control::{MmcInfoField, MmcSequence};
+/// use tutti_universal_sysex::machine_control::{InfoField, Sequence};
 /// use tutti_universal_sysex::{Addressed, Recipient, Universal};
 ///
 /// let _ = Addressed {
 ///     destination: Recipient::AllCall,
-///     message: Universal::MachineControlResponse(MmcSequence::<MmcInfoField>::new()),
+///     message: Universal::MachineControlResponse(Sequence::<InfoField>::new()),
 /// };
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -248,7 +248,7 @@ pub enum Checksum {
     Xor(U7),
     /// A Show Control two-phase commit message's: a sum of two-byte values ANDed with `7F7F`
     /// (MSC section 6.5).
-    TwoPhase(ShowChecksum),
+    TwoPhase(show_control::Checksum),
     /// A MIDI Visual Control data set's: the byte that makes the address, the data and itself
     /// sum to zero in their low seven bits (RP-050 section 2.3.2).
     AddressSum(U7),
@@ -266,7 +266,7 @@ pub struct BadChecksum {
 }
 
 /// Why the body of a recognised Universal message does not parse
-/// ([`UniversalRead::Malformed`]).
+/// ([`Read::Malformed`]).
 ///
 /// A field value the grammar's table does not define, or a byte count that disagrees with the
 /// bytes, is a cause here, and the message is not delivered: its SysEx bytes are still the
@@ -288,13 +288,13 @@ pub enum Malformation {
     Field,
 }
 
-/// Why a [`UniversalRead`] is no [`Addressed`] message: the outcomes that carry none.
+/// Why a [`Read`] is no [`Addressed`] message: the outcomes that carry none.
 ///
-/// [`TryFrom<UniversalRead>`](Addressed) gives it for every read that is not
-/// [`UniversalRead::Universal`].
+/// [`TryFrom<Read>`](Addressed) gives it for every read that is not
+/// [`Read::Universal`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum UniversalError {
+pub enum Error {
     /// A manufacturer's System Exclusive, not Universal.
     #[error("not a Universal System Exclusive message")]
     Foreign,
@@ -321,43 +321,41 @@ pub enum UniversalError {
         /// Where the message was going.
         destination: Recipient,
         /// The commands before the segment.
-        before: MmcSequence<MmcCommand>,
+        before: machine_control::Sequence<machine_control::Command>,
     },
     /// A Machine Control Response, which a device sends and no [`Universal`] holds.
     #[error("a Machine Control response from {from:?}, which is no sendable message")]
     MachineControlResponse {
         /// The device that sent it.
-        from: SysexDeviceId,
+        from: DeviceId,
         /// The information fields.
-        fields: MmcSequence<MmcInfoField>,
+        fields: machine_control::Sequence<machine_control::InfoField>,
     },
 }
 
-impl TryFrom<UniversalRead> for Addressed {
-    type Error = UniversalError;
+impl TryFrom<Read> for Addressed {
+    type Error = Error;
 
-    /// The message of a [`UniversalRead::Universal`]; the [`UniversalError`] of every other
+    /// The message of a [`Read::Universal`]; the [`Error`] of every other
     /// outcome.
-    fn try_from(read: UniversalRead) -> Result<Self, UniversalError> {
+    fn try_from(read: Read) -> Result<Self, Error> {
         match read {
-            UniversalRead::Universal(addressed) => Ok(addressed),
-            UniversalRead::MachineControlResponse { from, fields } => {
-                Err(UniversalError::MachineControlResponse { from, fields })
+            Read::Universal(addressed) => Ok(addressed),
+            Read::MachineControlResponse { from, fields } => {
+                Err(Error::MachineControlResponse { from, fields })
             }
-            UniversalRead::MachineControlTruncated {
+            Read::MachineControlTruncated {
                 destination,
                 before,
-            } => Err(UniversalError::MachineControlTruncated {
+            } => Err(Error::MachineControlTruncated {
                 destination,
                 before,
             }),
-            UniversalRead::BadChecksum(bad) => Err(UniversalError::BadChecksum(bad)),
-            UniversalRead::Unrecognized => Err(UniversalError::Unrecognized),
-            UniversalRead::Malformed { destination, cause } => {
-                Err(UniversalError::Malformed { destination, cause })
-            }
-            UniversalRead::HeaderTruncated => Err(UniversalError::HeaderTruncated),
-            UniversalRead::Foreign => Err(UniversalError::Foreign),
+            Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
+            Read::Unrecognized => Err(Error::Unrecognized),
+            Read::Malformed { destination, cause } => Err(Error::Malformed { destination, cause }),
+            Read::HeaderTruncated => Err(Error::HeaderTruncated),
+            Read::Foreign => Err(Error::Foreign),
         }
     }
 }
@@ -366,17 +364,17 @@ impl TryFrom<UniversalRead> for Addressed {
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum UniversalRead {
+pub enum Read {
     /// A Universal message an app can send.
     Universal(Addressed),
     /// A Machine Control Response (Real Time `07`, RP-013 p.2): the header's
     /// device ID is the source, and always a device's own. Written with
-    /// [`MmcSequence::<MmcInfoField>::payload`].
+    /// [`machine_control::Sequence::<machine_control::InfoField>::payload`].
     MachineControlResponse {
         /// The device that sent it.
-        from: SysexDeviceId,
+        from: DeviceId,
         /// The information fields.
-        fields: MmcSequence<MmcInfoField>,
+        fields: machine_control::Sequence<machine_control::InfoField>,
     },
     /// A Machine Control Command message that ends in a COMMAND SEGMENT whose
     /// count is more than the bytes left in the message (RP-013 p.40 b): the
@@ -386,14 +384,14 @@ pub enum UniversalRead {
         destination: Recipient,
         /// The commands before the segment, whole and not yet acted on, and
         /// none when the segment is first.
-        before: MmcSequence<MmcCommand>,
+        before: machine_control::Sequence<machine_control::Command>,
     },
     /// A message whose checksum field does not hold: a tuning dump (MTS, Checksum
     /// Calculation), a Sample Dump or File Dump data packet (M1 pp.37 and 42), or a Show
     /// Control two-phase commit message (MSC section 6.5). A tuning dump's spec says nothing of
     /// what a receiver does with one; a Sample Dump or File Dump receiver sends a NAK (M1 p.39),
-    /// and a Show Control device an ABORT with [`ShowStatus::CHECKSUM_ERROR`](crate::show_control::ShowStatus::CHECKSUM_ERROR). An instrument does
-    /// not apply it ([`UniversalReader`] counts it, [`dropped`](UniversalReader::dropped)).
+    /// and a Show Control device an ABORT with [`Status::CHECKSUM_ERROR`](crate::show_control::Status::CHECKSUM_ERROR). An instrument does
+    /// not apply it ([`Reader`] counts it, [`dropped`](Reader::dropped)).
     BadChecksum(BadChecksum),
     /// Universal (`7E` or `7F`) with a sub-ID this crate does not read: MIDI-CI (`0D`), an MSC
     /// command format or command the specification leaves undefined and the rest. A receiver that does not recognise the
@@ -417,19 +415,20 @@ pub enum UniversalRead {
 /// Reads one whole System Exclusive message.
 ///
 /// ```
-/// use tutti_universal_sysex::{UniversalRead, Universal, read};
+/// use tutti_universal_sysex::universal::Read;
+/// use tutti_universal_sysex::{Universal, read};
 ///
 /// // Master Volume, all-call, 0x3FFF (lsb first).
 /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
-/// let UniversalRead::Universal(heard) = read(tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap()) else { panic!() };
+/// let Read::Universal(heard) = read(tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap()) else { panic!() };
 /// assert_eq!(heard.destination, tutti_universal_sysex::Recipient::AllCall);
 /// assert!(matches!(heard.message, Universal::MasterVolume(v) if v.get() == 0x3FFF));
 /// ```
 #[must_use]
-pub fn read<'a>(message: impl Into<sysex7::Payload<'a>>) -> UniversalRead {
+pub fn read<'a>(message: impl Into<sysex7::Payload<'a>>) -> Read {
     let payload = message.into().bytes();
     match payload.first().copied().and_then(timing_of) {
         Some(_) => read::parse(payload),
-        None => UniversalRead::Foreign,
+        None => Read::Foreign,
     }
 }

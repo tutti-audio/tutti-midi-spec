@@ -1,5 +1,5 @@
-//! The Notation Information grammar: the bytes after the Real Time header `7F <device ID>` as a
-//! [`Notation`], built from `winnow` combinators.
+//! The Message Information grammar: the bytes after the Real Time header `7F <device ID>` as a
+//! [`Message`], built from `winnow` combinators.
 //!
 //! ```text
 //! notation := 03 ( 01 u14                                     -- Bar Number
@@ -13,9 +13,7 @@
 use winnow::Parser;
 use winnow::combinator::fail;
 
-use super::{
-    BarNumber, MAX_ADDITIONAL_PAIRS, MeterPair, Notation, NotationTimeSignature, SignatureTiming,
-};
+use super::{BarNumber, MAX_ADDITIONAL_PAIRS, Message, MeterPair, TimeSignature};
 use crate::grammar::{Parsed, family};
 use crate::read::{Res, u7, u14};
 
@@ -29,20 +27,20 @@ fn pair(input: &mut &[u8]) -> Res<MeterPair> {
 }
 
 /// `ln nn dd cc bb [nn dd ...]`.
-fn signature(timing: SignatureTiming) -> impl FnMut(&mut &[u8]) -> Res<NotationTimeSignature> {
-    move |input: &mut &[u8]| {
+fn signature(input: &mut &[u8]) -> Res<TimeSignature> {
+    {
         let length = usize::from(u7.parse_next(input)?.get());
         if length < 4 || length % 2 != 0 || input.len() != length {
             return fail.parse_next(input);
         }
         let (meter, clocks_per_click, thirty_seconds_per_quarter) =
             (pair, u7, u7).parse_next(input)?;
-        let mut signature = NotationTimeSignature::new(timing, meter)
-            .with_clocks_per_click(clocks_per_click)
-            .with_thirty_seconds_per_quarter(thirty_seconds_per_quarter);
+        let mut signature = TimeSignature::new(meter)
+            .clocks_per_click(clocks_per_click)
+            .thirty_seconds_per_quarter(thirty_seconds_per_quarter);
         for _ in 0..(length - 4) / 2 {
             let next = pair.parse_next(input)?;
-            match signature.with_pair(next) {
+            match signature.pair(next) {
                 Some(more) => signature = more,
                 None => return fail.parse_next(input),
             }
@@ -52,14 +50,12 @@ fn signature(timing: SignatureTiming) -> impl FnMut(&mut &[u8]) -> Res<NotationT
 }
 
 /// `03`, and its sub-ID#2: the bar number, and the time signature, immediate or delayed.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Notation>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x03, |input, sub| {
         Ok(Some(Parsed::unchecked(match sub {
-            0x01 => Notation::BarNumber(BarNumber::from(u14.parse_next(input)?)),
-            0x02 => {
-                Notation::TimeSignature(signature(SignatureTiming::Immediate).parse_next(input)?)
-            }
-            0x42 => Notation::TimeSignature(signature(SignatureTiming::Delayed).parse_next(input)?),
+            0x01 => Message::BarNumber(BarNumber::from(u14.parse_next(input)?)),
+            0x02 => Message::TimeSignatureImmediate(signature(input)?),
+            0x42 => Message::TimeSignatureDelayed(signature(input)?),
             _ => return Ok(None),
         })))
     })

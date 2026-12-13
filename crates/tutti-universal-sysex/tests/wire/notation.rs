@@ -1,22 +1,23 @@
-//! Notation Information (M1 pp.54 to 56): the Bar Number and the Time Signature.
+//! notation::Message Information (M1 pp.54 to 56): the Bar Number and the Time Signature.
 
 use tutti_music::TimeSignature;
 use tutti_ump::sysex7;
+use tutti_universal_sysex::notation;
 use tutti_universal_sysex::notation::{
-    BarNumber, CountInBar, MAX_ADDITIONAL_PAIRS, MeterPair, Notation, NotationTimeSignature,
-    SignatureTiming, SongBar,
+    BarNumber, CountInBar, MAX_ADDITIONAL_PAIRS, MeterPair, SongBar,
 };
-use tutti_universal_sysex::{Addressed, Recipient, Universal, UniversalRead, read};
+use tutti_universal_sysex::universal;
+use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
 use tutti_midi1::{U7, U14};
 
-fn parse(bytes: &[u8]) -> UniversalRead {
+fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn message(bytes: &[u8]) -> (Recipient, Notation) {
+fn message(bytes: &[u8]) -> (Recipient, notation::Message) {
     match parse(bytes) {
-        UniversalRead::Universal(Addressed {
+        universal::Read::Universal(Addressed {
             destination,
             message: Universal::Notation(message),
         }) => (destination, message),
@@ -24,7 +25,7 @@ fn message(bytes: &[u8]) -> (Recipient, Notation) {
     }
 }
 
-fn framed(destination: Recipient, message: Notation) -> Vec<u8> {
+fn framed(destination: Recipient, message: notation::Message) -> Vec<u8> {
     let payload = Addressed {
         destination,
         message: Universal::Notation(message),
@@ -56,11 +57,14 @@ fn pair(numerator: u8, denominator: u8) -> MeterPair {
 fn the_bar_number_has_its_four_ranges() {
     let bar = |lsb: u8, msb: u8| {
         let bytes = [0xF0, 0x7F, 0x7F, 0x03, 0x01, lsb, msb, 0xF7];
-        let (destination, Notation::BarNumber(bar)) = message(&bytes) else {
+        let (destination, notation::Message::BarNumber(bar)) = message(&bytes) else {
             panic!()
         };
         assert_eq!(destination, Recipient::AllCall);
-        assert_eq!(framed(destination, Notation::BarNumber(bar)), bytes);
+        assert_eq!(
+            framed(destination, notation::Message::BarNumber(bar)),
+            bytes
+        );
         bar
     };
     assert_eq!(bar(0x00, 0x40), BarNumber::NotRunning);
@@ -96,16 +100,16 @@ fn the_bar_number_has_its_four_ranges() {
     }
 }
 
-fn signature(
-    timing: SignatureTiming,
-    meter: MeterPair,
-    clocks: u8,
-    thirty_seconds: u8,
-) -> NotationTimeSignature {
-    NotationTimeSignature::new(timing, meter)
-        .with_clocks_per_click(u7(clocks))
-        .with_thirty_seconds_per_quarter(u7(thirty_seconds))
+fn signature(meter: MeterPair, clocks: u8, thirty_seconds: u8) -> notation::TimeSignature {
+    notation::TimeSignature::new(meter)
+        .clocks_per_click(u7(clocks))
+        .thirty_seconds_per_quarter(u7(thirty_seconds))
 }
+
+/// The two rows of the table that carry a time signature, by their message constructor.
+type Row = fn(notation::TimeSignature) -> notation::Message;
+const IMMEDIATE: Row = notation::Message::TimeSignatureImmediate;
+const DELAYED: Row = notation::Message::TimeSignatureDelayed;
 
 /// M1 p.54: `F0 7F <device id> 03 02 ln nn dd cc bb F7` (immediate) and `03 42` (delayed), `ln`
 /// the number of data bytes to follow: 4. 6/8 is `nn = 6`, `dd = 3` (2^-3), a click every dotted
@@ -114,18 +118,12 @@ fn signature(
 /// Spec: m1/p.54#2
 #[test]
 fn a_time_signature_is_immediate_or_delayed_by_bit_6_of_the_sub_id() {
-    for (sub, timing) in [
-        (0x02, SignatureTiming::Immediate),
-        (0x42, SignatureTiming::Delayed),
-    ] {
+    for (sub, row) in [(0x02, IMMEDIATE), (0x42, DELAYED)] {
         let bytes = [
             0xF0, 0x7F, 0x7F, 0x03, sub, 0x04, 0x06, 0x03, 0x24, 0x08, 0xF7,
         ];
         let (destination, heard) = message(&bytes);
-        assert_eq!(
-            heard,
-            Notation::TimeSignature(signature(timing, pair(6, 3), 36, 8))
-        );
+        assert_eq!(heard, row(signature(pair(6, 3), 36, 8)));
         assert_eq!(framed(destination, heard), bytes);
     }
 }
@@ -140,24 +138,22 @@ fn a_compound_signature_adds_pairs_and_lengthens_ln_by_two_each() {
         0xF0, 0x7F, 0x01, 0x03, 0x42, 0x06, 0x03, 0x02, 0x18, 0x08, 0x02, 0x03, 0xF7,
     ];
     let (destination, heard) = message(&bytes);
-    let expected = signature(SignatureTiming::Delayed, pair(3, 2), 24, 8)
-        .with_pair(pair(2, 3))
-        .unwrap();
-    assert_eq!(heard, Notation::TimeSignature(expected));
-    let Notation::TimeSignature(read) = heard else {
+    let expected = signature(pair(3, 2), 24, 8).pair(pair(2, 3)).unwrap();
+    assert_eq!(heard, DELAYED(expected));
+    let notation::Message::TimeSignatureDelayed(read) = heard else {
         panic!()
     };
     assert_eq!(read.additional(), [pair(2, 3)]);
     assert_eq!(framed(destination, heard), bytes);
     // The most `ln` a data byte holds is 126: 61 further pairs.
-    let mut longest = signature(SignatureTiming::Immediate, pair(4, 2), 24, 8);
+    let mut longest = signature(pair(4, 2), 24, 8);
     for _ in 0..MAX_ADDITIONAL_PAIRS {
-        longest = longest.with_pair(pair(1, 2)).unwrap();
+        longest = longest.pair(pair(1, 2)).unwrap();
     }
-    assert!(longest.with_pair(pair(1, 2)).is_none());
-    let bytes = framed(Recipient::AllCall, Notation::TimeSignature(longest));
+    assert!(longest.pair(pair(1, 2)).is_none());
+    let bytes = framed(Recipient::AllCall, IMMEDIATE(longest));
     assert_eq!(bytes[5], 126);
-    assert_eq!(message(&bytes).1, Notation::TimeSignature(longest));
+    assert_eq!(message(&bytes).1, IMMEDIATE(longest));
 }
 
 /// M1 p.55: `ln` is 4 plus pairs and counts the bytes that follow it; any other length is
@@ -185,7 +181,7 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
         assert!(
             matches!(
                 parse(bytes),
-                UniversalRead::Malformed {
+                universal::Read::Malformed {
                     destination: Recipient::AllCall,
                     ..
                 }
@@ -199,7 +195,7 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
             0xF0, 0x7F, 0x7F, 0x03, 0x22, 0x04, 0x06, 0x03, 0x24, 0x08, 0xF7,
         ],
     ] {
-        assert_eq!(parse(bytes), UniversalRead::Unrecognized, "{bytes:02X?}");
+        assert_eq!(parse(bytes), universal::Read::Unrecognized, "{bytes:02X?}");
     }
 }
 
@@ -237,23 +233,21 @@ mod properties {
     use proptest::prelude::*;
     use proptest::test_runner::{Config, RngSeed};
 
-    fn message() -> impl Strategy<Value = Notation> {
+    fn message() -> impl Strategy<Value = notation::Message> {
         let pair = || (0u8..128, 0u8..128).prop_map(|(n, d)| super::pair(n, d));
         prop_oneof![
-            (0u16..0x4000)
-                .prop_map(|raw| Notation::BarNumber(BarNumber::from(U14::new(raw).unwrap()))),
+            (0u16..0x4000).prop_map(|raw| notation::Message::BarNumber(BarNumber::from(
+                U14::new(raw).unwrap()
+            ))),
             (
-                prop::sample::select(vec![SignatureTiming::Immediate, SignatureTiming::Delayed]),
+                prop::sample::select(vec![IMMEDIATE, DELAYED]),
                 pair(),
                 (0u8..128, 0u8..128),
                 proptest::collection::vec(pair(), 0..=MAX_ADDITIONAL_PAIRS),
             )
-                .prop_map(|(timing, meter, (clocks, thirty_seconds), more)| {
-                    let base = signature(timing, meter, clocks, thirty_seconds);
-                    Notation::TimeSignature(
-                        more.into_iter()
-                            .fold(base, |sig, p| sig.with_pair(p).unwrap()),
-                    )
+                .prop_map(|(row, meter, (clocks, thirty_seconds), more)| {
+                    let base = signature(meter, clocks, thirty_seconds);
+                    row(more.into_iter().fold(base, |sig, p| sig.pair(p).unwrap()))
                 }),
         ]
     }
@@ -272,7 +266,7 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));
-            prop_assert_eq!(parse(&framed(destination, message)), UniversalRead::Universal(Addressed {
+            prop_assert_eq!(parse(&framed(destination, message)), universal::Read::Universal(Addressed {
                 destination,
                 message: Universal::Notation(message),
             }));

@@ -8,9 +8,10 @@ use tutti_universal_sysex::controller_destination::{
     ControlSource, ControlledParameter, ControllerDestination, Destination, DestinationController,
 };
 use tutti_universal_sysex::dls::DlsControl;
+use tutti_universal_sysex::file_reference;
 use tutti_universal_sysex::file_reference::{
-    BankOffset, FileReference, InstrumentMap, InstrumentSelection, MapFlags, OpenFile,
-    ReferenceFormat, ReferenceType, ReferenceUrl, Selection, WavSelection,
+    BankOffset, InstrumentMap, InstrumentSelection, MapFlags, OpenFile, ReferenceFormat,
+    ReferenceType, ReferenceUrl, Selection, WavSelection,
 };
 use tutti_universal_sysex::global_parameter::{
     GlobalParameter, GlobalParameterControl, ParameterWidth, SlotNumber, SlotPath, ValueWidth,
@@ -21,18 +22,19 @@ use tutti_universal_sysex::mobile_phone::{
     PhoneCommand, Rgb,
 };
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipError, MipTable, MipValue};
+use tutti_universal_sysex::universal;
 use tutti_universal_sysex::visual_control::{
     EffectControlNumber, MvcAssignment, MvcController, MvcReceive, MvcSetting, MvcSpeedRange,
     VisualControl,
 };
-use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, UniversalRead, read};
+use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, read};
 
 use tutti_midi1::U28;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::reserved::Field;
 
-fn parse(bytes: &[u8]) -> UniversalRead {
+fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
@@ -53,7 +55,7 @@ fn written(destination: Recipient, message: Universal) -> Vec<u8> {
 fn both_ways(bytes: &[u8], destination: Recipient, message: Universal) {
     assert_eq!(
         parse(bytes),
-        UniversalRead::Universal(Addressed {
+        universal::Read::Universal(Addressed {
             destination,
             message
         })
@@ -108,14 +110,14 @@ mod dls {
     fn a_dls_message_with_data_or_an_unknown_sub_id_is_not_read() {
         assert!(matches!(
             parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x01, 0x00, 0xF7]),
-            UniversalRead::Malformed {
+            universal::Read::Malformed {
                 cause: Malformation::TrailingBytes,
                 ..
             }
         ));
         assert!(!matches!(
             parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x05, 0xF7]),
-            UniversalRead::Universal(_)
+            universal::Read::Universal(_)
         ));
     }
 }
@@ -197,7 +199,7 @@ mod controller_destination {
         );
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x20, 0xF7]),
-            UniversalRead::Malformed { .. }
+            universal::Read::Malformed { .. }
         ));
     }
 }
@@ -242,7 +244,7 @@ mod key_based {
                     parse(&[
                         0xF0, 0x7F, 0x7F, 0x0A, 0x01, 0x00, 0x3C, excluded, 0x40, 0xF7
                     ]),
-                    UniversalRead::Malformed { .. }
+                    universal::Read::Malformed { .. }
                 ),
                 "{excluded:02X}"
             );
@@ -308,7 +310,7 @@ mod scalable_polyphony {
         assert_eq!(table(&[(0, 5), (1, 4)]).unwrap_err(), MipError::Decreasing);
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x0B, 0x01, 0x00, 0x05, 0x01, 0x04, 0xF7]),
-            UniversalRead::Malformed { .. }
+            universal::Read::Malformed { .. }
         ));
     }
 
@@ -320,7 +322,7 @@ mod scalable_polyphony {
         assert!(MipValue::new(0).is_none());
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x0B, 0x01, 0x00, 0x00, 0xF7]),
-            UniversalRead::Malformed { .. }
+            universal::Read::Malformed { .. }
         ));
     }
 }
@@ -426,7 +428,7 @@ mod mobile_phone {
     #[test]
     fn a_reserved_class_is_kept() {
         let read = parse(&[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x20, 0x00, 0x07, 0x40, 0xF7]);
-        let UniversalRead::Universal(Addressed {
+        let universal::Read::Universal(Addressed {
             message: Universal::MobilePhone(message),
             ..
         }) = read
@@ -522,7 +524,7 @@ mod global_parameter {
         );
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x00, 0x01, 0x01, 0x05, 0xF7]),
-            UniversalRead::Malformed { .. }
+            universal::Read::Malformed { .. }
         ));
     }
 }
@@ -547,7 +549,7 @@ mod visual_control {
             bytes.extend([sum(&body), 0xF7]);
             both_ways(
                 &bytes,
-                Recipient::Device(tutti_universal_sysex::SysexDeviceId::new(0).unwrap()),
+                Recipient::Device(tutti_universal_sysex::DeviceId::new(0).unwrap()),
                 Universal::VisualControl(if on {
                     VisualControl::on()
                 } else {
@@ -650,13 +652,13 @@ mod visual_control {
             0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x00, 0x01, 0x00, 0xF7,
         ]);
         assert!(
-            matches!(read, UniversalRead::BadChecksum { .. }),
+            matches!(read, universal::Read::BadChecksum { .. }),
             "{read:?}"
         );
     }
 }
 
-mod file_reference {
+mod file_reference_tests {
     use super::*;
 
     fn open_file(format: ReferenceFormat, url: &str) -> OpenFile {
@@ -682,7 +684,7 @@ mod file_reference {
         both_ways(
             &bytes,
             all_call(),
-            Universal::FileReference(FileReference::Open {
+            Universal::FileReference(file_reference::Message::Open {
                 context: u14(5),
                 file: open_file(ReferenceFormat::Dls, "a.dls"),
             }),
@@ -697,7 +699,7 @@ mod file_reference {
         both_ways(
             &[0xF0, 0x7E, 0x7F, 0x0B, 0x04, 0x01, 0x01, 0x00, 0x00, 0xF7],
             all_call(),
-            Universal::FileReference(FileReference::Close { context: u14(0x81) }),
+            Universal::FileReference(file_reference::Message::Close { context: u14(0x81) }),
         );
     }
 
@@ -726,7 +728,7 @@ mod file_reference {
         both_ways(
             &bytes,
             all_call(),
-            Universal::FileReference(FileReference::OpenAndSelect {
+            Universal::FileReference(file_reference::Message::OpenAndSelect {
                 context: u14(0),
                 file: open_file(ReferenceFormat::Sf2, "b.sf2"),
                 selection: Selection::Instruments(selection),
@@ -744,7 +746,7 @@ mod file_reference {
             bank: u14(0x0002),
             drum: true,
         });
-        let message = FileReference::OpenAndSelect {
+        let message = file_reference::Message::OpenAndSelect {
             context: u14(1),
             file: open_file(ReferenceFormat::Dls, "x"),
             selection: Selection::Instruments(selection),
@@ -754,7 +756,7 @@ mod file_reference {
         assert_eq!(tail, [0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x02, 0x01, 0xF7]);
         assert_eq!(
             parse(&bytes),
-            UniversalRead::Universal(Addressed {
+            universal::Read::Universal(Addressed {
                 destination: all_call(),
                 message: Universal::FileReference(message)
             })
@@ -768,7 +770,7 @@ mod file_reference {
     fn a_length_that_is_not_the_remaining_bytes_is_malformed() {
         assert!(matches!(
             parse(&[0xF0, 0x7E, 0x7F, 0x0B, 0x04, 0x01, 0x00, 0x01, 0x00, 0xF7]),
-            UniversalRead::Malformed { .. }
+            universal::Read::Malformed { .. }
         ));
     }
 
@@ -786,7 +788,7 @@ mod file_reference {
             fine_tuning: u14(0x2000),
             volume: u7(0x7F),
         };
-        let message = FileReference::OpenAndSelect {
+        let message = file_reference::Message::OpenAndSelect {
             context: u14(2),
             file: open_file(ReferenceFormat::Wav, "w"),
             selection: Selection::Wav(selection),
@@ -798,7 +800,7 @@ mod file_reference {
         );
         assert_eq!(
             parse(&bytes),
-            UniversalRead::Universal(Addressed {
+            universal::Read::Universal(Addressed {
                 destination: all_call(),
                 message: Universal::FileReference(message)
             })
@@ -815,7 +817,7 @@ mod longest_payload {
     use tutti_universal_sysex::global_parameter::{GlobalParameterError, MAX_SLOT_PATH};
     use tutti_universal_sysex::key_based::MAX_KEY_CONTROLS;
     use tutti_universal_sysex::mobile_phone::{MAX_FOLLOW_RANGES, MAX_PHONE_DATA, PhoneBytes};
-    use tutti_universal_sysex::{UNIVERSAL_MAX_PAYLOAD, UniversalRead};
+    use tutti_universal_sysex::universal::UNIVERSAL_MAX_PAYLOAD;
 
     #[track_caller]
     fn round_trips(message: Universal) {
@@ -823,7 +825,7 @@ mod longest_payload {
         assert!(bytes.len() <= UNIVERSAL_MAX_PAYLOAD + 2);
         assert_eq!(
             parse(&bytes),
-            UniversalRead::Universal(Addressed {
+            universal::Read::Universal(Addressed {
                 destination: all_call(),
                 message
             })
@@ -948,16 +950,18 @@ mod longest_payload {
             selection = selection.with_map(map).unwrap();
         }
         assert!(selection.with_map(map).is_none());
-        round_trips(Universal::FileReference(FileReference::OpenAndSelect {
-            context: u14(1),
-            file: OpenFile {
-                file_type: ReferenceType {
-                    format: ReferenceFormat::Dls,
-                    lowercase: false,
+        round_trips(Universal::FileReference(
+            file_reference::Message::OpenAndSelect {
+                context: u14(1),
+                file: OpenFile {
+                    file_type: ReferenceType {
+                        format: ReferenceFormat::Dls,
+                        lowercase: false,
+                    },
+                    url: ReferenceUrl::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
                 },
-                url: ReferenceUrl::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
+                selection: Selection::Instruments(selection),
             },
-            selection: Selection::Instruments(selection),
-        }));
+        ));
     }
 }

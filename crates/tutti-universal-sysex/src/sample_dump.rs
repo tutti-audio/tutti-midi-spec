@@ -4,17 +4,17 @@
 //! flags).
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`Universal::SampleDump`](crate::Universal::SampleDump) of a [`SampleDump`], and
-//! [`Addressed::payload`](crate::Addressed::payload) writes the bytes back.
+//! [`SampleDump`](crate::Universal::SampleDump) of a [`Message`], and
+//! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # Data packets and their checksum
 //!
-//! A [`SampleDataPacket`] is `F0 7E <device ID> 02 kk <120 bytes> ll F7`, 127 bytes in all
+//! A [`DataPacket`] is `F0 7E <device ID> 02 kk <120 bytes> ll F7`, 127 bytes in all
 //! (M1 p.37). `ll` is the XOR of `7E <device ID> 02 kk <120 bytes>`: the reader checks it, and
 //! a packet whose checksum does not hold is
-//! [`UniversalRead::BadChecksum`](crate::UniversalRead::BadChecksum), as a tuning dump is; the
+//! [`Read::BadChecksum`](crate::universal::Read::BadChecksum), as a tuning dump is; the
 //! writer computes it. The 120 data bytes are 30, 40 or 60 words, most significant byte first,
-//! by the [`SampleFormat`] (M1 p.39): [`SampleDataPacket::word`] reads one.
+//! by the [`Format`] (M1 p.39): [`DataPacket::word`] reads one.
 //!
 //! # The handshake
 //!
@@ -53,9 +53,9 @@ pub const SAMPLE_TEXT_BYTES: usize = 127;
 /// 8-28").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 8, max = 28))]
-pub struct SampleFormat(u8);
+pub struct Format(u8);
 
-impl SampleFormat {
+impl Format {
     /// The data bytes of a word: two for 8 to 14 bits, three for 15 to 21 and four for 22 to 28
     /// (M1 p.39).
     #[must_use]
@@ -77,13 +77,13 @@ impl SampleFormat {
 /// A sample period in nanoseconds, 21 bits: `1 / sample rate` (M1 p.37, `ff ff ff`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 21))]
-pub struct SamplePeriod(u32);
+pub struct Period(u32);
 
 /// A word number or a count of words, 21 bits: the length of a sample, a loop point
 /// (M1 p.37, `gg gg gg`, `hh hh hh`, `ii ii ii`; p.38, `dd dd dd`, `ee ee ee`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 21))]
-pub struct SampleIndex(u32);
+pub struct Index(u32);
 
 /// A word number or a count of words, 35 bits: up to 32 GB (CA-019, `hh hh hh hh hh`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -94,7 +94,7 @@ pub struct LongSampleIndex(u64);
 /// considered an error condition").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 127))]
-pub struct SampleChannels(u8);
+pub struct Channels(u8);
 
 /// A loop number, `0` to `0x3FFE`: `00 00` is the sustain loop of the Dump Header (M1 p.38).
 /// `7F 7F` is [`LoopTarget::All`].
@@ -143,7 +143,7 @@ pub struct Handshake {
 
 /// The loop type of the Dump Header and the loop point messages of M1 pp.37 and 38.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum SampleLoopType {
+pub enum LoopType {
     /// `00`: forward only.
     #[wire(0x00)]
     Forward,
@@ -191,40 +191,40 @@ pub enum ExtendedLoopType {
     ForwardOneShot,
 }
 
-impl From<SampleLoopType> for ExtendedLoopType {
+impl From<LoopType> for ExtendedLoopType {
     /// The extended type of the same code: `7F`, loop off, is forward one-shot playback.
-    fn from(kind: SampleLoopType) -> Self {
+    fn from(kind: LoopType) -> Self {
         match kind {
-            SampleLoopType::Forward => Self::Forward,
-            SampleLoopType::BackwardForward => Self::ForwardBidirectional,
-            SampleLoopType::Off => Self::ForwardOneShot,
+            LoopType::Forward => Self::Forward,
+            LoopType::BackwardForward => Self::ForwardBidirectional,
+            LoopType::Off => Self::ForwardOneShot,
         }
     }
 }
 
 /// The Dump Header (`01`, M1 p.37): `ss ss ee ff ff ff gg gg gg hh hh hh ii ii ii jj`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SampleDumpHeader {
+pub struct Header {
     /// The sample number (`ss ss`, LSB first).
     pub sample: U14,
     /// The significant bits of a word.
-    pub format: SampleFormat,
+    pub format: Format,
     /// The sample period in nanoseconds.
-    pub period: SamplePeriod,
+    pub period: Period,
     /// The length in words.
-    pub length: SampleIndex,
+    pub length: Index,
     /// The word number of the sustain loop's start.
-    pub loop_start: SampleIndex,
+    pub loop_start: Index,
     /// The word number of the sustain loop's end.
-    pub loop_end: SampleIndex,
+    pub loop_end: Index,
     /// The loop type.
-    pub loop_type: Field<SampleLoopType>,
+    pub loop_type: Field<LoopType>,
 }
 
 /// A Data Packet (`02`, M1 p.37): the running packet count and 120 data bytes. The checksum
 /// is the message's, not a field: the reader checks it and the writer computes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SampleDataPacket {
+pub struct DataPacket {
     /// The running packet count, `0` to `127`, back to `0` after `7F`.
     pub number: U7,
     /// The 120 data bytes: words of the format, most significant byte first, the significant
@@ -232,7 +232,7 @@ pub struct SampleDataPacket {
     pub data: [U7; SAMPLE_PACKET_BYTES],
 }
 
-impl SampleDataPacket {
+impl DataPacket {
     /// A packet of zero bytes.
     #[must_use]
     pub const fn new(number: U7) -> Self {
@@ -245,7 +245,7 @@ impl SampleDataPacket {
     /// Word `index` of a packet of `format`, right-justified (M1 p.39: the word `FFF` of a
     /// 12-bit format is sent as `7F 7C`); `None` past the packet's words.
     #[must_use]
-    pub fn word(&self, format: SampleFormat, index: usize) -> Option<U28> {
+    pub fn word(&self, format: Format, index: usize) -> Option<U28> {
         let width = format.bytes_per_word();
         if index >= format.words_per_packet() {
             return None;
@@ -258,22 +258,17 @@ impl SampleDataPacket {
     ///
     /// # Errors
     ///
-    /// [`SampleWordError::PastPacket`] when `index` is not a word of the packet, and
-    /// [`SampleWordError::PastFormat`] when `word` has a bit above the format's.
-    pub fn set_word(
-        &mut self,
-        format: SampleFormat,
-        index: usize,
-        word: U28,
-    ) -> Result<(), SampleWordError> {
+    /// [`WordError::PastPacket`] when `index` is not a word of the packet, and
+    /// [`WordError::PastFormat`] when `word` has a bit above the format's.
+    pub fn set_word(&mut self, format: Format, index: usize, word: U28) -> Result<(), WordError> {
         let width = format.bytes_per_word();
         if index >= format.words_per_packet() {
-            return Err(SampleWordError::PastPacket { index });
+            return Err(WordError::PastPacket { index });
         }
         let septets = u8::try_from(width)
             .ok()
             .and_then(|width| Septets::from_word(word.get(), format.get(), width))
-            .ok_or(SampleWordError::PastFormat { word, format })?;
+            .ok_or(WordError::PastFormat { word, format })?;
         for (slot, byte) in self.data[index * width..][..width]
             .iter_mut()
             .zip(septets.to_le7().rev())
@@ -284,12 +279,12 @@ impl SampleDataPacket {
     }
 }
 
-/// Why a word cannot be set in a [`SampleDataPacket`].
+/// Why a word cannot be set in a [`DataPacket`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum SampleWordError {
+pub enum WordError {
     /// The index is not a word of the packet: a packet of the format holds
-    /// [`words_per_packet`](SampleFormat::words_per_packet) words.
+    /// [`words_per_packet`](Format::words_per_packet) words.
     #[error("word {index} is past the words of the packet")]
     PastPacket {
         /// The index asked for.
@@ -301,7 +296,7 @@ pub enum SampleWordError {
         /// The word.
         word: U28,
         /// The format whose bits it passes.
-        format: SampleFormat,
+        format: Format,
     },
 }
 
@@ -314,11 +309,11 @@ pub struct LoopTransmission {
     /// The loop; `All` deletes all loops.
     pub target: LoopTarget,
     /// The loop type.
-    pub loop_type: Field<SampleLoopType>,
+    pub loop_type: Field<LoopType>,
     /// The loop start address, in samples.
-    pub start: SampleIndex,
+    pub start: Index,
     /// The loop end address, in samples.
-    pub end: SampleIndex,
+    pub end: Index,
 }
 
 /// A loop points request (`05 02`, M1 p.38) and an extended one (`05 07`, CA-019): the loop
@@ -334,7 +329,7 @@ pub struct LoopRequest {
 /// A fixed-point sample rate (CA-019): 28 bits of hertz and 28 bits of the fraction of a hertz,
 /// as `ff ff ff ff` and `gg gg gg gg` (each LSB first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SampleRate {
+pub struct Rate {
     /// The whole hertz.
     pub integer: U28,
     /// The fraction of a hertz, in units of 2^-28.
@@ -347,9 +342,9 @@ pub struct ExtendedDumpHeader {
     /// The sample number.
     pub sample: U14,
     /// The significant bits of a word.
-    pub format: SampleFormat,
+    pub format: Format,
     /// The sample rate.
-    pub rate: SampleRate,
+    pub rate: Rate,
     /// The length in words.
     pub length: LongSampleIndex,
     /// The word number of the sustain loop's start.
@@ -359,7 +354,7 @@ pub struct ExtendedDumpHeader {
     /// The loop type.
     pub loop_type: ExtendedLoopType,
     /// The audio channels, interleaved.
-    pub channels: SampleChannels,
+    pub channels: Channels,
 }
 
 /// The Extended Loop Point Transmission (`05 06`, CA-019): [`LoopTransmission`] with the
@@ -380,9 +375,9 @@ pub struct ExtendedLoopTransmission {
 
 /// Up to [`SAMPLE_TEXT_BYTES`] data bytes: a sample name or its language tag (CA-019).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SampleText(InlineList<U7, SAMPLE_TEXT_BYTES>);
+pub struct Text(InlineList<U7, SAMPLE_TEXT_BYTES>);
 
-impl SampleText {
+impl Text {
     /// No bytes.
     #[must_use]
     pub fn empty() -> Self {
@@ -409,23 +404,23 @@ impl SampleText {
 /// The Sample Name Transmission (`05 03`, CA-019): `ss ss tt <TAG> nn <NAME>`. With the
 /// default language tag, empty (`tt = 00`), the name is standard ASCII.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SampleName {
+pub struct Name {
     /// The sample number.
     pub sample: U14,
     /// The language tag, empty by default.
-    pub tag: SampleText,
+    pub tag: Text,
     /// The name.
-    pub name: SampleText,
+    pub name: Text,
 }
 
 /// A Sample Dump Standard message or a Sample Dump Extension (Non-Real Time).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum SampleDump {
+pub enum Message {
     /// Dump Header (`01`, M1 p.37).
-    Header(SampleDumpHeader),
+    Header(Header),
     /// Data Packet (`02`, M1 p.37).
-    Packet(SampleDataPacket),
+    Packet(DataPacket),
     /// Dump Request (`03`, M1 p.37): the sample number, LSB first.
     Request(U14),
     /// ACK, NAK, CANCEL, WAIT or EOF (`7F`, `7E`, `7D`, `7C`, `7B`, M1 p.36).
@@ -435,7 +430,7 @@ pub enum SampleDump {
     /// Loop Points Request (`05 02`, M1 p.38).
     LoopRequest(LoopRequest),
     /// Sample Name Transmission (`05 03`, CA-019).
-    Name(SampleName),
+    Name(Name),
     /// Sample Name Request (`05 04`, CA-019): the sample number.
     NameRequest(U14),
     /// Extended Dump Header (`05 05`, CA-019).

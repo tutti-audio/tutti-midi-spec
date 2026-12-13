@@ -10,22 +10,19 @@ use tutti_midi1::U7;
 #[test]
 fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
     let table = [
-        (0u8, MtcRate::Fps24, SmpteFrameRate::Fps24, 24u64),
-        (1, MtcRate::Fps25, SmpteFrameRate::Fps25, 25),
-        (2, MtcRate::Fps2997Df, SmpteFrameRate::Fps2997Df, 30),
-        (3, MtcRate::Fps30, SmpteFrameRate::Fps30, 30),
+        (0u8, Rate::Fps24, SmpteFrameRate::Fps24, 24u64),
+        (1, Rate::Fps25, SmpteFrameRate::Fps25, 25),
+        (2, Rate::Fps2997Df, SmpteFrameRate::Fps2997Df, 30),
+        (3, Rate::Fps30, SmpteFrameRate::Fps30, 30),
     ];
     for (code, rate, smpte, labels) in table {
-        assert_eq!(MtcRate::new(code), Some(rate));
+        assert_eq!(Rate::new(code), Some(rate));
         assert_eq!(rate.get(), code);
-        assert_eq!(
-            MtcRate::from_hours_byte(U7::masked(code << 5 | 0x1F)).0,
-            rate
-        );
-        assert_eq!(MtcRate::ALL[code as usize], rate);
+        assert_eq!(Rate::from_hours_byte(U7::masked(code << 5 | 0x1F)).0, rate);
+        assert_eq!(Rate::ALL[code as usize], rate);
         assert_eq!(SmpteFrameRate::from(rate).labels_per_second(), labels);
         assert_eq!(SmpteFrameRate::from(rate), smpte);
-        assert_eq!(MtcRate::try_from(smpte), Ok(rate));
+        assert_eq!(Rate::try_from(smpte), Ok(rate));
     }
 }
 
@@ -35,13 +32,13 @@ fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
 /// Spec: rp-004/mtc#1
 #[test]
 fn a_rate_without_an_mtc_code_is_refused_with_itself() {
-    let coded = MtcRate::ALL.map(SmpteFrameRate::from);
+    let coded = Rate::ALL.map(SmpteFrameRate::from);
     let uncoded = SmpteFrameRate::ALL
         .into_iter()
         .filter(|rate| !coded.contains(rate))
         .collect::<Vec<_>>();
     assert_eq!(uncoded.len(), 7);
     for rate in uncoded {
-        assert_eq!(MtcRate::try_from(rate), Err(MtcRateError(rate)), "{rate:?}");
+        assert_eq!(Rate::try_from(rate), Err(RateError(rate)), "{rate:?}");
     }
 }

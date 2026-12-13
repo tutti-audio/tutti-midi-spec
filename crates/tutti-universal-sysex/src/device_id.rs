@@ -12,9 +12,9 @@ use tutti_units::Unit;
     what = "a device's own id (00 to 7E, not the all-call 7F)",
     valid = |raw| raw <= 0x7E
 ))]
-pub struct SysexDeviceId(u8);
+pub struct DeviceId(u8);
 
-impl SysexDeviceId {
+impl DeviceId {
     /// The id a device that has none set takes: `00`.
     pub const DEFAULT: Self = Self::new(0).unwrap();
 }
@@ -25,7 +25,7 @@ pub enum Recipient {
     /// The all-call, `7F` (M1 p.40).
     AllCall,
     /// The device with this id.
-    Device(SysexDeviceId),
+    Device(DeviceId),
 }
 
 impl Recipient {
@@ -43,7 +43,7 @@ impl Recipient {
 impl From<U7> for Recipient {
     /// The recipient a header byte names: `7F` is the all-call.
     fn from(id: U7) -> Self {
-        match SysexDeviceId::new(id.get()) {
+        match DeviceId::new(id.get()) {
             Some(device) => Self::Device(device),
             None => Self::AllCall,
         }

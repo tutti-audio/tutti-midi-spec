@@ -2,7 +2,7 @@
 //! CA-020, CA-021, RP-020): the frequency data word, the key table and the
 //! messages that carry them, as typed values.
 //!
-//! [`TuningMessage`] is what [`Universal::Tuning`](crate::Universal::Tuning)
+//! [`Message`] is what [`Tuning`](crate::Universal::Tuning)
 //! holds. What the messages mean for a note is the instrument's, which keeps
 //! the tables; this module is the wire read once.
 //!
@@ -12,9 +12,9 @@
 //! equal-tempered semitone below the frequency, the next two (14 bits, most
 //! significant first) the fraction of 100 cents above that semitone. So a
 //! word is a pitch in units of `1/16384` semitone above MIDI note 0, and
-//! [`TuningFrequency::pitch`] reads it as that many [`Semitones`](tutti_units::Semitones). `7F 7F 7F` is
+//! [`Frequency::pitch`] reads it as that many [`Semitones`](tutti_units::Semitones). `7F 7F 7F` is
 //! reserved to mean no change rather than a frequency: it is
-//! [`TuningFrequency::NO_CHANGE`], a value of the same type, and has no pitch.
+//! [`Frequency::NO_CHANGE`], a value of the same type, and has no pitch.
 
 mod error;
 mod frequency;
@@ -22,11 +22,11 @@ mod key_change;
 mod key_table;
 mod message;
 
-pub use error::TuningListError;
-pub use frequency::TuningFrequency;
+pub use error::ListError;
+pub use frequency::Frequency;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
-pub use key_table::{KeyTable, TuningName};
-pub use message::{OctaveOffsets, TuningMessage};
+pub use key_table::{KeyTable, Name};
+pub use message::{Message, OctaveOffsets};
 
 #[cfg(test)]
 mod tests;
