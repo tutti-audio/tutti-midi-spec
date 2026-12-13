@@ -67,16 +67,6 @@ impl NoteVelocity {
     pub fn velocity(self) -> Velocity {
         Velocity::clamped(f64::from(self.0) / f64::from(u16::MAX))
     }
-
-    /// The field at `velocity` of the 16-bit range: `round(velocity * 0xFFFF)`.
-    /// Inverse of [`velocity`](Self::velocity).
-    #[inline]
-    #[must_use]
-    pub fn from_velocity(velocity: Velocity) -> Self {
-        // The float-to-integer cast saturates, so a velocity outside `0..=1`
-        // lands on `MIN` or `MAX`.
-        Self(libm::round(velocity.get() * f64::from(u16::MAX)) as u16)
-    }
 }
 
 impl NoteVelocity {

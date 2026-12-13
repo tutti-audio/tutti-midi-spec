@@ -55,12 +55,6 @@ impl PitchBendSensitivity {
         Self::new(semitones, BendCents::NONE)
     }
 
-    /// The whole semitones.
-    #[must_use]
-    pub const fn whole_semitones(self) -> U7 {
-        self.semitones
-    }
-
     /// The cents beyond them.
     #[must_use]
     pub const fn cents(self) -> BendCents {

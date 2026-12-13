@@ -72,23 +72,6 @@ impl BendValue {
         // quotient is on `-1..=1`.
         Bipolar::clamped(k / span)
     }
-
-    /// The bend at position `b`: `2^31 + round(b * 2^31)` below the centre and
-    /// `2^31 + round(b * (2^31 - 1))` from it up (M2-104 section 7.4.13, "an
-    /// equal range of pitch bend up"), rounding half away from zero. Inverse of
-    /// [`bipolar`](Self::bipolar); `+1.0` is `u32::MAX`.
-    #[inline]
-    #[must_use]
-    pub fn from_bipolar(b: Bipolar) -> Self {
-        let b = b.get();
-        let span = if b < 0.0 {
-            f64::from(Self::CENTER.0)
-        } else {
-            f64::from(Self::MAX.0 - Self::CENTER.0)
-        };
-        // The word is on `0..=u32::MAX`; the cast is the wire's 32-bit width.
-        Self((f64::from(Self::CENTER.0) + libm::round(b * span)) as u32)
-    }
 }
 
 impl BendValue {

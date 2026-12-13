@@ -67,15 +67,6 @@ impl ControlValue {
     pub fn normalized(self) -> Normalized {
         Normalized::clamped(f64::from(self.0) / f64::from(u32::MAX))
     }
-
-    /// The value at position `n` of the 32-bit range: `round(n * 0xFFFF_FFFF)`.
-    /// Inverse of [`normalized`](Self::normalized).
-    #[inline]
-    #[must_use]
-    pub fn from_normalized(n: Normalized) -> Self {
-        // `n` is on `0..=1`, so the rounded product fits the 32-bit wire word.
-        Self(libm::round(n.get() * f64::from(u32::MAX)) as u32)
-    }
 }
 
 impl ControlValue {

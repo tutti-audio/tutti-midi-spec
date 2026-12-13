@@ -74,16 +74,6 @@ impl GroupRange {
         }
     }
 
-    /// The `span` Groups from Group 1: a span is at most 16, so the last is never past
-    /// Group 16.
-    #[must_use]
-    pub const fn from_group_1(span: GroupSpan) -> Self {
-        Self {
-            first: MidiGroup::MIN,
-            span,
-        }
-    }
-
     /// The one Group `group`.
     #[must_use]
     pub const fn single(group: MidiGroup) -> Self {

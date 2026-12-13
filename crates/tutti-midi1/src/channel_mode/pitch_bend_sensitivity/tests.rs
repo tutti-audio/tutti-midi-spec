@@ -18,7 +18,6 @@ fn channel_data_is_semitones_and_cents() {
     let data = data(2, 50);
     let sens = PitchBendSensitivity::try_from(data).unwrap();
     assert_eq!(sens.semitones().get(), 2.5);
-    assert_eq!(sens.whole_semitones().get(), 2);
     assert_eq!(sens.cents(), cents(50));
     assert_eq!(sens.to_channel_data(), data);
 }

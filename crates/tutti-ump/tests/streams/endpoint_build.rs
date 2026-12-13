@@ -76,12 +76,11 @@ fn blocks_by_count_replace_the_appended_ones() {
 /// A Group span is 1 to 16 Groups, and from Group 1 it never passes Group 16.
 /// Spec: m2-104/7.1.8#1
 #[test]
-fn a_range_from_group_1_covers_the_span_up_to_group_16() {
+fn a_range_from_the_first_group_covers_the_span_up_to_group_16() {
     for n in 1..=16 {
         let span = GroupSpan::new(n).unwrap();
-        let range = GroupRange::from_group_1(span);
+        let range = GroupRange::new(MidiGroup::MIN, span).unwrap();
         assert_eq!(range.first(), MidiGroup::MIN);
         assert_eq!(range.span(), span);
-        assert_eq!(GroupRange::new(MidiGroup::MIN, span), Some(range));
     }
 }

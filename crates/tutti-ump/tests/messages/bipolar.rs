@@ -1,6 +1,6 @@
 //! A pitch bend as a position on `-1..=1`, centre-exact (M2-104 section 7.4.13,
 //! "an equal range of pitch bend up"): `k / 2^31` below the centre and
-//! `k / (2^31 - 1)` from it up, with `k = get - 2^31`; and the rounded inverse.
+//! `k / (2^31 - 1)` from it up, with `k = get - 2^31`.
 
 use tutti_ump::channel_voice::BendValue;
 use tutti_units::Bipolar;
@@ -44,60 +44,20 @@ fn a_bend_is_its_distance_from_the_centre_over_its_sides_extent() {
 }
 
 #[test]
-fn a_bend_round_trips_through_bipolar_exactly() {
-    for raw in samples() {
-        let bend = BendValue::new(raw);
-        assert_eq!(BendValue::from_bipolar(bend.bipolar()), bend, "{raw:#x}");
-    }
-}
-
-#[test]
-fn plus_one_is_the_top_word_and_the_top_word_is_plus_one() {
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(1.0).unwrap()),
-        BendValue::new(u32::MAX)
-    );
+fn the_top_word_is_plus_one() {
     assert_eq!(
         BendValue::new(u32::MAX).bipolar(),
         Bipolar::new(1.0).unwrap()
     );
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(-1.0).unwrap()),
-        BendValue::MIN
-    );
-    assert_eq!(BendValue::from_bipolar(Bipolar::NEUTRAL), BendValue::CENTER);
+    assert_eq!(BendValue::MIN.bipolar(), Bipolar::new(-1.0).unwrap());
 }
 
 #[test]
 fn half_either_way_is_a_quarter_of_the_wire_range_from_the_centre() {
+    assert_eq!(BendValue::new(0x4000_0000).bipolar().get(), -0.5);
+    // Up the range is `2^31 - 1` words, so `2^30` words above the centre is a hair over half.
     assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(-0.5).unwrap()),
-        BendValue::new(0x4000_0000)
-    );
-    // `0.5 * (2^31 - 1)` is `2^30 - 0.5`, which rounds half away from zero.
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(0.5).unwrap()),
-        BendValue::new(0xC000_0000)
-    );
-}
-
-#[test]
-fn a_position_between_two_words_rounds_to_the_nearer_on_each_side() {
-    let (down, up) = (1.0 / DOWN, 1.0 / UP);
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(0.25 * up).unwrap()),
-        BendValue::CENTER
-    );
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(0.75 * up).unwrap()),
-        BendValue::new(0x8000_0001)
-    );
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(-0.25 * down).unwrap()),
-        BendValue::CENTER
-    );
-    assert_eq!(
-        BendValue::from_bipolar(Bipolar::new(-0.75 * down).unwrap()),
-        BendValue::new(0x7FFF_FFFF)
+        BendValue::new(0xC000_0000).bipolar().get(),
+        1_073_741_824.0 / UP
     );
 }
