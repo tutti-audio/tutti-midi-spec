@@ -1,33 +1,33 @@
 //! The MPE Profile zones of one Group, sharing no channel (M2-120 §3.4).
 
-use super::ZoneSpan;
 use crate::mpe::Zone;
 use tutti_midi1::MidiChannel;
+use tutti_mpe::zone::Span;
 
 /// Two zones of a [`ZoneSet`] that share a channel (M2-120 §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the MPE zones of channels {} and {} overlap", .held.manager().get(), .added.manager().get())]
 pub struct OverlapError {
     /// The zone already in the set.
-    pub held: ZoneSpan,
+    pub held: Span,
     /// The zone that was added.
-    pub added: ZoneSpan,
+    pub added: Span,
 }
 
 /// A zone of the MPE Profile: it occupies [`span`](Self::span)'s channels.
 pub trait Zoned: Copy {
     /// The channels the zone occupies.
-    fn span(&self) -> ZoneSpan;
+    fn span(&self) -> Span;
 }
 
-impl Zoned for ZoneSpan {
-    fn span(&self) -> ZoneSpan {
+impl Zoned for Span {
+    fn span(&self) -> Span {
         *self
     }
 }
 
 impl Zoned for Zone {
-    fn span(&self) -> ZoneSpan {
+    fn span(&self) -> Span {
         Zone::span(self)
     }
 }
@@ -48,7 +48,7 @@ pub enum ZoneSetError {
 /// Channel, no two sharing a channel (M2-120 §3.4). Sixteen channels hold at
 /// most [`MAX`](Self::MAX) zones of two.
 ///
-/// One set over every zone type: `ZoneSet<ZoneSpan>` is the channels a Group's enabled zones
+/// One set over every zone type: `ZoneSet<Span>` is the channels a Group's enabled zones
 /// occupy, and `ZoneSet<Zone>` is the same zones with the range, response and features a
 /// MIDI-CI peer set. Both hold the one fact of section 3.4, so one type keeps its order and
 /// overlap rule.

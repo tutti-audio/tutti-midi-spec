@@ -5,22 +5,20 @@
 //! The MPE 1.1 zone layout and the Configuration Message are
 //! `tutti-mpe`'s.
 
-mod channels;
 mod expression;
 mod profile;
 mod profile_zone;
 mod response;
 mod routing;
+mod span;
 mod tracker;
 mod zone_set;
-mod zone_span;
 
-pub use channels::Channels;
 pub use expression::Expression;
 pub use profile::{ControllerSupport, Features, PitchBendSupport};
 pub use profile_zone::Zone;
 pub use response::{ChannelResponse, NoteStart};
 pub use routing::{Direction, Message, Reach, Requirement, Role, Routing};
+pub use span::{assign_member, entry_reset, number_of_channels, of_number_of_channels};
 pub use tracker::{ControlTracker, ControlValues, NoteControls};
 pub use zone_set::{OverlapError, ZoneSet, ZoneSetError, Zoned};
-pub use zone_span::{ZoneSpan, ZoneSpanError};

@@ -1,6 +1,6 @@
 use super::*;
-use crate::mpe::Channels;
 use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
+use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{
@@ -14,7 +14,7 @@ fn ch(n: u8) -> MidiChannel {
 /// Channels 1 to 4 of a zone: the Manager on Channel 1 and Members on 2 to 4.
 fn routing(response: ChannelResponse) -> Routing {
     Routing::new(
-        ZoneSpan::new(ch(0), Channels::new(4).unwrap()).unwrap(),
+        Span::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
         response,
     )
 }

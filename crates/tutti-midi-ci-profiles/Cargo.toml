@@ -18,7 +18,7 @@ workspace = true
 default = []
 # serde for the MPE Profile's zones and features, which a project saves, each checked as it is
 # read back.
-serde = ["dep:serde", "tutti-ump/serde"]
+serde = ["dep:serde", "tutti-ump/serde", "tutti-mpe/serde"]
 
 [dependencies]
 thiserror = { workspace = true, features = ["std"] }
@@ -28,6 +28,7 @@ tutti-midi-set = { workspace = true }
 tutti-universal-sysex = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }
+tutti-mpe = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
 serde = { version = "1.0.200", optional = true, features = ["derive"] }
 

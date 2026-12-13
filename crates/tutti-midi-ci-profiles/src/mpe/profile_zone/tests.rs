@@ -1,11 +1,9 @@
 use super::*;
 use crate::ModeMessage;
-use crate::{
-    ControllerSupport, PitchBendSupport, ZoneSet,
-    mpe::{Channels, Features},
-};
+use crate::{ControllerSupport, PitchBendSupport, ZoneSet, mpe::Features};
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode::PitchBendSensitivity;
+use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::channel_voice::BendValue;
 use tutti_units::Semitones;
 
@@ -15,7 +13,8 @@ fn ch(n: u8) -> MidiChannel {
 
 fn pzone(manager: u8, channels: u8) -> Zone {
     Zone::new(
-        ZoneSpan::new(ch(manager), Channels::new(channels).unwrap()).expect("a layout that fits"),
+        Span::new(ch(manager), MemberCount::new(channels - 1).unwrap())
+            .expect("a layout that fits"),
         Zone::DEFAULT_RANGE,
     )
 }
@@ -58,15 +57,22 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     let z = pzone(4, 5);
     assert_eq!(z.manager(), ch(4));
-    assert_eq!(z.span().channels().get(), 5);
+    assert_eq!(z.span().members().get(), 4);
     assert_eq!(
-        z.span().members().map(MidiChannel::get).collect::<Vec<_>>(),
+        z.span()
+            .member_channels()
+            .map(MidiChannel::get)
+            .collect::<Vec<_>>(),
         [5, 6, 7, 8]
     );
     for c in MidiChannel::all() {
         let (manager, member) = (c.get() == 4, (5..=8).contains(&c.get()));
         assert_eq!(z.span().contains(c), manager || member, "channel {c:?}");
-        assert_eq!(z.span().members().any(|m| m == c), member, "channel {c:?}");
+        assert_eq!(
+            z.span().member_channels().any(|m| m == c),
+            member,
+            "channel {c:?}"
+        );
     }
 }
 
@@ -101,7 +107,7 @@ mod serde_tests {
                 .with_features(bipolar),
         )
         .with(Zone::new(
-            ZoneSpan::new(ch(8), Channels::new(8).unwrap()).unwrap(),
+            Span::new(ch(8), MemberCount::new(7).unwrap()).unwrap(),
             PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
         ))
         .unwrap();
@@ -111,14 +117,14 @@ mod serde_tests {
         assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
 
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
-        bad["span"] = serde_json::json!([0, 1]);
+        bad["span"] = serde_json::json!([0, 0]);
         assert!(serde_json::from_value::<Zone>(bad).is_err());
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([15, 4]);
         assert!(serde_json::from_value::<Zone>(bad).is_err());
         assert_eq!(
             serde_json::to_value(pzone(0, 4)).unwrap()["span"],
-            serde_json::json!([0, 4])
+            serde_json::json!([0, 3])
         );
         let overlapping = serde_json::to_value([pzone(0, 4), pzone(3, 2)]).unwrap();
         assert!(serde_json::from_value::<ZoneSet<Zone>>(overlapping).is_err());
@@ -182,7 +188,9 @@ fn pitch_bend_is_linear_across_the_range() {
 #[test]
 fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
     let span = pzone(0, 4).span();
-    let pick = |counts: [usize; 16]| span.assign_member(|c| counts[usize::from(c.get())]).get();
+    let pick = |counts: [usize; 16]| {
+        crate::mpe::assign_member(span, |c| counts[usize::from(c.get())]).get()
+    };
     let mut counts = [0; 16];
     assert_eq!(pick(counts), 1);
     counts[1] = 1;
@@ -196,7 +204,7 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
     assert_eq!(pick(counts), 2);
     // A zone elsewhere stays in its own Channels.
     let high = pzone(12, 4).span();
-    assert_eq!(high.assign_member(|_| 0).get(), 13);
+    assert_eq!(crate::mpe::assign_member(high, |_| 0).get(), 13);
 }
 
 /// M2-120 §3.3: entering or leaving MPE stops the notes and resets the controls on each Channel
@@ -204,9 +212,7 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 /// Spec: m2-120/3.3#1
 #[test]
 fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
-    let reset: Vec<(u8, ModeMessage)> = pzone(2, 3)
-        .span()
-        .entry_reset()
+    let reset: Vec<(u8, ModeMessage)> = crate::mpe::entry_reset(pzone(2, 3).span())
         .map(|(channel, effect)| (channel.get(), effect))
         .collect();
     assert_eq!(

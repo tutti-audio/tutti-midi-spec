@@ -139,3 +139,50 @@ fn a_member_count_is_a_seven_bit_data_value() {
         assert_eq!(U7::from(MemberCount::new(n).unwrap()).get(), n);
     }
 }
+
+fn member_count(n: u8) -> MemberCount {
+    MemberCount::new(n).unwrap()
+}
+
+/// M2-120 §3.1: a Profile zone is its Manager Channel and the Member Channels above it, and
+/// ends by Channel 16: the Manager at channel number `m` with `n` Members fits when `m + n <= 15`.
+/// Spec: m2-120/3.1#1
+#[test]
+fn a_profile_zone_ends_by_channel_16() {
+    for manager in 0..=15u8 {
+        for members in 1..=15u8 {
+            let span = Span::new(MidiChannel::new(manager).unwrap(), member_count(members));
+            assert_eq!(
+                span.is_some(),
+                manager + members <= 15,
+                "{manager} + {members}"
+            );
+        }
+    }
+}
+
+/// M2-120 §2.1: the Manager Channel is the lowest and the Members are contiguous above it.
+/// Spec: m2-120/2.1#1
+#[test]
+fn a_profile_zone_has_its_manager_and_the_members_above() {
+    let span = Span::new(MidiChannel::new(4).unwrap(), member_count(3)).unwrap();
+    let members: Vec<u8> = span.member_channels().map(MidiChannel::get).collect();
+    assert_eq!(members, [5, 6, 7]);
+    for n in 0..=15u8 {
+        assert_eq!(
+            span.contains(MidiChannel::new(n).unwrap()),
+            (4..=7).contains(&n)
+        );
+    }
+}
+
+/// Two Profile zones overlap when they share a channel, Manager or Member.
+#[test]
+fn two_profile_zones_overlap_when_they_share_a_channel() {
+    let at = |manager, members| {
+        Span::new(MidiChannel::new(manager).unwrap(), member_count(members)).unwrap()
+    };
+    assert!(at(0, 3).overlaps(at(3, 2)), "Channel 4 is in both");
+    assert!(!at(0, 3).overlaps(at(4, 2)));
+    assert!(at(4, 2).overlaps(at(0, 4)));
+}

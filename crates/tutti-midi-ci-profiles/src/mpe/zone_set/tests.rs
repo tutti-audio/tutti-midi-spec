@@ -1,12 +1,12 @@
 use super::*;
-use crate::mpe::Channels;
+use tutti_mpe::{MemberCount, zone::Span};
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn span(manager: u8, channels: u8) -> ZoneSpan {
-    ZoneSpan::new(ch(manager), Channels::new(channels).unwrap()).expect("a layout that fits")
+fn span(manager: u8, channels: u8) -> Span {
+    Span::new(ch(manager), MemberCount::new(channels - 1).unwrap()).expect("a layout that fits")
 }
 
 fn pzone(manager: u8, channels: u8) -> Zone {
@@ -56,7 +56,7 @@ fn eight_zones_fill_the_channels_and_a_ninth_is_refused() {
         spans = spans.with(span(manager, 2)).expect("fits");
     }
     assert_eq!(zones.zones().count(), ZoneSet::<Zone>::MAX);
-    assert_eq!(spans.zones().count(), ZoneSet::<ZoneSpan>::MAX);
+    assert_eq!(spans.zones().count(), ZoneSet::<Span>::MAX);
     assert!(MidiChannel::all().all(|c| zones.zone_of(c).is_some()));
     for manager in 0..15 {
         assert!(zones.with(pzone(manager, 2)).is_err(), "manager {manager}");

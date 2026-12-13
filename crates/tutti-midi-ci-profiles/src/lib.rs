@@ -53,7 +53,7 @@
 //! - [`NoteArticulation`] has two Details targets (features, and the custom sounds) and no Profile
 //!   Specific Data message, because the articulation rides each Note On's attribute.
 //! - [`mpe::Zone`] spans a Manager and Member Channels, so it has the Number of Channels of
-//!   Set Profile On in its [`mpe::ZoneSpan`], the Profile Specific Data message
+//!   Set Profile On in its [`tutti_mpe::zone::Span`], the Profile Specific Data message
 //!   [`ChannelResponse`], and the rule that zones share no Channel.
 //! - [`rotary::Profile`], [`gm2::SingleChannel`] and the two-state switches have no Details: their
 //!   specifications define none.

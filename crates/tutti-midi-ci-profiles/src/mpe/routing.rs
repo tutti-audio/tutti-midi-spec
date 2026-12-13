@@ -6,12 +6,10 @@
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
+use tutti_mpe::zone::Span;
 use tutti_ump::midi2;
 
-use crate::{
-    ChannelResponse, ModeMessage,
-    mpe::{Expression, ZoneSpan},
-};
+use crate::{ChannelResponse, ModeMessage, mpe::Expression};
 
 /// What a Channel of an MPE Profile zone is (M2-120 §2.1): the Manager Channel, or a Member
 /// Channel.
@@ -164,14 +162,14 @@ impl Reach {
 /// depends on besides the message and the Channel's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Routing {
-    span: ZoneSpan,
+    span: Span,
     response: ChannelResponse,
 }
 
 impl Routing {
     /// The routing of a zone over `span` with `response`.
     #[must_use]
-    pub const fn new(span: ZoneSpan, response: ChannelResponse) -> Self {
+    pub const fn new(span: Span, response: ChannelResponse) -> Self {
         Self { span, response }
     }
 

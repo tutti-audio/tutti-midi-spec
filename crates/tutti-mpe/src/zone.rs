@@ -7,6 +7,10 @@ use tutti_midi1::MidiChannel;
 
 use crate::MemberCount;
 
+mod span;
+
+pub use span::{Span, SpanError};
+
 /// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1), the Lower Zone or the Upper Zone, a configuration describes. Channels
 /// here are [`MidiChannel`]s, 0-indexed as UMP carries them: the spec's Channel 1 is `0` and its
 /// Channel 16 is `15`.

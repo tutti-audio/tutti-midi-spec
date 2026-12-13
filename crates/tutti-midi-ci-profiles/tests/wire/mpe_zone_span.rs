@@ -1,44 +1,52 @@
 //! M2-120 §2.1, §3.1 and §3.4: the channels of a Profile zone, and zones that
 //! share none.
 
-use tutti_midi_ci_profiles::{
-    ZoneSet,
-    mpe::{self, ZoneSpan, ZoneSpanError},
-};
+use tutti_midi_ci::profile::Channels;
+use tutti_midi_ci_profiles::{ZoneSet, mpe};
 use tutti_midi1::MidiChannel;
+use tutti_mpe::{MemberCount, zone::Span};
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn span(manager: u8, channels: u8) -> ZoneSpan {
-    ZoneSpan::new(ch(manager), mpe::Channels::new(channels).unwrap()).unwrap()
+/// The zone of `channels` Number of Channels from `manager`.
+fn span(manager: u8, channels: u16) -> Span {
+    mpe::of_number_of_channels(ch(manager), Channels::new(channels).unwrap()).unwrap()
 }
 
+/// Spec: m2-120/2.1#1
 #[test]
 fn a_zone_has_a_manager_and_one_to_fifteen_members() {
-    // §2.1: a Manager Channel and one or more Member Channels.
-    assert_eq!(mpe::Channels::new(1), None);
-    assert_eq!(mpe::Channels::new(0), None);
-    assert_eq!(mpe::Channels::new(17), None);
-    assert_eq!(mpe::Channels::new(2).map(mpe::Channels::get), Some(2));
-    assert_eq!(mpe::Channels::new(16).map(mpe::Channels::get), Some(16));
+    // §2.1: a Manager Channel and one or more Member Channels; the Number of Channels counts both.
+    for count in [0, 1, 17] {
+        assert_eq!(
+            mpe::of_number_of_channels(ch(0), Channels::new(count).unwrap()),
+            None,
+            "{count}"
+        );
+    }
+    for count in [2u16, 16] {
+        let zone = span(0, count);
+        assert_eq!(u16::from(zone.members().get()) + 1, count);
+        assert_eq!(mpe::number_of_channels(zone), Channels::new(count).unwrap());
+    }
 }
 
 #[test]
 fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
-    let (manager, channels) = (ch(15), mpe::Channels::new(2).unwrap());
+    let (manager, members) = (ch(15), MemberCount::new(1).unwrap());
     assert_eq!(
-        ZoneSpan::try_from((manager, channels)),
-        Err(ZoneSpanError { manager, channels })
+        Span::try_from((manager, members)),
+        Err(tutti_mpe::zone::SpanError { manager, members })
     );
-    assert_eq!(ZoneSpan::try_from((ch(14), channels)), Ok(span(14, 2)));
+    assert_eq!(Span::try_from((ch(14), members)), Ok(span(14, 2)));
 }
 
 #[test]
 fn a_zone_ends_by_channel_16() {
     for (manager, count, fits) in [(0, 16, true), (14, 2, true), (15, 2, false), (4, 13, false)] {
-        let zone = ZoneSpan::new(ch(manager), mpe::Channels::new(count).unwrap());
+        let zone = mpe::of_number_of_channels(ch(manager), Channels::new(count).unwrap());
         assert_eq!(zone.is_some(), fits, "{count} channels from {manager}");
     }
 }
@@ -46,7 +54,7 @@ fn a_zone_ends_by_channel_16() {
 #[test]
 fn the_members_are_the_channels_above_the_manager() {
     let zone = span(2, 6);
-    assert!(zone.members().eq((3..8).map(ch)));
+    assert!(zone.member_channels().eq((3..8).map(ch)));
     assert!(zone.contains(ch(2)) && zone.contains(ch(7)));
     assert!(!zone.contains(ch(1)) && !zone.contains(ch(8)));
 }
@@ -85,6 +93,6 @@ fn sixteen_channels_hold_eight_zones_and_no_ninth() {
     for manager in (2..16).step_by(2) {
         set = set.with(span(manager, 2)).unwrap();
     }
-    assert_eq!(set.zones().count(), ZoneSet::<ZoneSpan>::MAX);
+    assert_eq!(set.zones().count(), ZoneSet::<Span>::MAX);
     assert!((0..15).all(|m| set.with(span(m, 2)).is_err()));
 }

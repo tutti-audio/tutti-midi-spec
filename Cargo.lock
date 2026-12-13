@@ -1094,6 +1094,7 @@ dependencies = [
  "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",
+ "tutti-mpe",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",

@@ -2,6 +2,7 @@
 //! above it, and the zones of one Group.
 
 use tutti_midi_ci::ProfileId;
+use tutti_mpe::zone::Span;
 
 use tutti_midi1::channel_mode::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
@@ -11,7 +12,7 @@ use tutti_units::Semitones;
 use crate::profile::level_one;
 use crate::{
     ChannelResponse,
-    mpe::{Features, Routing, ZoneSpan},
+    mpe::{Features, Routing},
     profile::Spec,
 };
 
@@ -25,7 +26,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Zone {
-    span: ZoneSpan,
+    span: Span,
     range: PitchBendSensitivity,
     response: ChannelResponse,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -55,7 +56,7 @@ impl Zone {
     /// [`Zone::DEFAULT_RANGE`]), a polyphonic response,
     /// and the default [`Features`]. Any channel can be a Manager.
     #[must_use]
-    pub const fn new(span: ZoneSpan, range: PitchBendSensitivity) -> Self {
+    pub const fn new(span: Span, range: PitchBendSensitivity) -> Self {
         Self {
             span,
             range,
@@ -67,7 +68,7 @@ impl Zone {
     /// The channels the zone occupies.
     #[inline]
     #[must_use]
-    pub const fn span(&self) -> ZoneSpan {
+    pub const fn span(&self) -> Span {
         self.span
     }
 
