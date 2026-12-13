@@ -72,7 +72,6 @@ const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
 ///
 /// # Examples
 ///
-
 /// ```
 /// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};

@@ -644,7 +644,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// its Group's open message unless it is a System Real Time message (see
     /// the type's rule). A malformed SysEx7 packet (a length past six, a data
     /// byte of 128 or more) is [`Step::Held`] and has no effect.
-    ///
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the expect cannot fail: a completed payload holds only 7-bit bytes"
+    )]
     pub fn push(&mut self, ump: Ump) -> Step<Payload<'_>> {
         let bytes = match self.take(ump) {
             Step::Unrelated => return Step::Unrelated,
