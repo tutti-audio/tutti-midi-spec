@@ -6,11 +6,11 @@
 
 use libfuzzer_sys::fuzz_target;
 use tutti_midi_spec_fuzz::{PEER, datagrams, host};
-use tutti_network_midi::web_time::Instant;
+use tutti_network_midi::tutti_ump::Instant;
 
 fuzz_target!(|input: &[u8]| {
     let mut host = host();
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let from = PEER.parse().unwrap();
     for datagram in datagrams(input) {
         host.on_message(from, datagram, now);

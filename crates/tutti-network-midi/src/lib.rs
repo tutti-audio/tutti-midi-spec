@@ -8,7 +8,7 @@
 //! The crate is the session machines: [`Client`] and [`Host`] hold the session
 //! states of section 6, authentication, keep-alive Pings, Session Reset, forward
 //! error correction, retransmit and the idle declaration. They take datagrams and
-//! an [`Instant`](web_time::Instant), and hand back [`Transmit`]s and [`Event`]s;
+//! an [`Instant`](tutti_ump::Instant), and hand back [`Transmit`]s and [`Event`]s;
 //! they own no socket and read no clock. A [`Host`] takes its nonces from a
 //! [`NonceSource`], so the crate reads no random bytes. The command packets and
 //! datagrams they speak are private: a peer sees only bytes. The socket loop and
@@ -18,7 +18,7 @@
 //! use std::net::SocketAddr;
 //! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
-//! use web_time::Instant;
+//! use tutti_ump::Instant;
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_network_midi::{
 //!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
@@ -58,7 +58,7 @@
 //! };
 //! let (host_addr, client_addr): (SocketAddr, SocketAddr) =
 //!     ("127.0.0.1:5673".parse().unwrap(), "127.0.0.1:50000".parse().unwrap());
-//! let now = Instant::now();
+//! let now = Instant::from_micros(0);
 //!
 //! let mut host = Host::new(
 //!     HostConfig::new(
@@ -120,7 +120,6 @@ mod ump_data;
 // The types the public signatures name, so a caller's versions always agree with this crate's.
 pub use tutti_ump;
 pub use tutti_units;
-pub use web_time;
 
 pub use auth::{Nonce, NonceError, NonceSource};
 pub use command::AuthMethods;

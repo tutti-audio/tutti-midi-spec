@@ -5,7 +5,7 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 
 use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
-use tutti_network_midi::web_time::Instant;
+use tutti_network_midi::tutti_ump::Instant;
 use tutti_network_midi::{
     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, EventCapacity,
     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, Nonce, NonceError,

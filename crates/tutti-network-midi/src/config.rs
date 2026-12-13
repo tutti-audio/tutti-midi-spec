@@ -403,6 +403,7 @@ impl SessionConfig {
 mod tests {
     use super::*;
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
+    use tutti_ump::Instant;
 
     const MS: fn(u64) -> Duration = Duration::from_millis;
 
@@ -554,7 +555,8 @@ mod tests {
 
     #[test]
     fn no_timer_is_past_an_hour_so_no_instant_overflows() {
-        let now = web_time::Instant::now();
+        let century = Duration::from_secs(100 * 365 * 24 * 3600);
+        let now = Instant::from_micros(0) + century;
         assert!(now.checked_add(TIMER_MAX).is_some());
         assert!(PingInterval::new(TIMER_MAX + Duration::from_nanos(1)).is_none());
     }

@@ -5,9 +5,9 @@ use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tutti_midi_testing::ms;
+use tutti_ump::Instant;
 use tutti_ump::reserved::Field;
 use tutti_units::Losses;
-use web_time::Instant;
 
 use crate::{
     Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
@@ -1205,7 +1205,7 @@ fn the_host_sends_to_the_client_too() {
 #[test]
 fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     // A Client whose events nobody polls: datagrams cross by hand.
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
@@ -1286,7 +1286,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
 /// A queue full of session-life events loses its oldest to a newer one.
 #[test]
 fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),

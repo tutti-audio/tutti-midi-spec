@@ -12,7 +12,7 @@ mod host;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_ump::Ump;
 use tutti_units::Losses;

@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use crate::{
     AuthDelay, AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials,
@@ -144,7 +144,7 @@ impl Sim {
         client: SessionConfig,
         nonces: NonceFn,
     ) -> Self {
-        let now = Instant::now();
+        let now = Instant::from_micros(0);
         Self {
             now,
             host: Host::new(host, nonces),

@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use crate::{
     Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
@@ -76,7 +76,7 @@ fn commands(bytes: &[u8]) -> Vec<Command> {
 /// Spec: m2-124/8#1, m2-124/3.2#4
 #[test]
 fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut host = host_taking(16);
     let mut peers: Vec<Peer> = (0..3)
         .map(|i| {
@@ -112,7 +112,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
 /// Spec: m2-124/8#2, m2-124/8#3
 #[test]
 fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut host = host_taking(2);
     let mut peers = vec![
         peer(50_000, "A", "A-1", now),
@@ -146,7 +146,7 @@ fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends()
 /// Spec: m2-124/8#5
 #[test]
 fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut host = host_taking(1);
     let mut peers = vec![peer(50_000, "A", "A-1", now)];
     peers[0].client.connect(now);
@@ -190,7 +190,7 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
 /// Spec: m2-124/9#2, m2-124/9#3, m2-124/6.5#7, m2-124/6.5#9
 #[test]
 fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_command() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let device = identity("Workbench", "DEV-1");
     let mut seen = Vec::new();
 
@@ -253,7 +253,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
 /// Spec: m2-124/9#2
 #[test]
 fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let device = identity("Workbench", "DEV-1");
     let invite = datagram(&Command::Invitation(Invitation {
         methods: AuthMethods::empty(),

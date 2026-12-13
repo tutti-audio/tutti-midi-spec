@@ -7,10 +7,10 @@
 
 use libfuzzer_sys::fuzz_target;
 use tutti_midi_spec_fuzz::{PEER, client, datagrams};
-use tutti_network_midi::web_time::Instant;
+use tutti_network_midi::tutti_ump::Instant;
 
 fuzz_target!(|input: &[u8]| {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let from = PEER.parse().unwrap();
     let mut client = client(from, now);
     while client.poll_transmit().is_some() {}

@@ -16,7 +16,6 @@ workspace = true
 
 [dependencies]
 bitflags = "2.9"
-web-time = { workspace = true }
 thiserror = { workspace = true, features = ["std"] }
 sha2 = { workspace = true }
 tutti-units = { workspace = true, default-features = false }

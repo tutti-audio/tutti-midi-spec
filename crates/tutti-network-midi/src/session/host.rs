@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::{Core, Phase, Role, Session};
 use crate::challenge::{AuthInvitation, Authentication, Challenge};

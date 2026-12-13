@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::num::NonZeroU16;
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_ump::Ump;
 use tutti_units::Losses;

@@ -4,7 +4,7 @@
 
 use std::net::SocketAddr;
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use proptest::prelude::*;
 use std::num::NonZeroU16;
@@ -347,7 +347,7 @@ proptest! {
             _ => Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".to_owned())].into()),
         });
         let mut host = host_of(config);
-        let mut now = Instant::now();
+        let mut now = Instant::from_micros(0);
         for (from, bytes, advance_ms) in steps {
             host.on_message(peer(from), &bytes, now);
             now += Duration::from_millis(advance_ms);
@@ -370,7 +370,7 @@ proptest! {
         } else {
             Credentials::default()
         };
-        let mut now = Instant::now();
+        let mut now = Instant::from_micros(0);
         let mut client = Client::new(identity, credentials, session_config(), peer(0), max_queued_events(), now);
         client.connect(now);
         for (bytes, advance_ms) in steps {

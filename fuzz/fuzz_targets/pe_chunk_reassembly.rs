@@ -11,7 +11,7 @@ use tutti_midi_ci::property_exchange::{Chunk, MessageKind};
 use tutti_midi_ci_pe::chunk::{
     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous,
 };
-use tutti_network_midi::web_time::Instant;
+use tutti_network_midi::tutti_ump::Instant;
 
 const KINDS: [MessageKind; 6] = [
     MessageKind::GET_INQUIRY,
@@ -29,7 +29,7 @@ fuzz_target!(|input: &[u8]| {
     };
     let mut reassembler = Reassembler::new(limits);
     let peer = Muid::new(1).unwrap();
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut rest = input;
     while let Some((&length, tail)) = rest.split_first() {
         let (record, tail) = tail.split_at(usize::from(length).min(tail.len()));
