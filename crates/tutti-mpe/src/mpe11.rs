@@ -5,7 +5,8 @@ use alloc::vec::Vec;
 use tutti_midi1::channel_mode::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
 
-use crate::{Mcm, MemberCount, MpeLayout, MpeZone};
+use crate::zone::{self, Layout, Side};
+use crate::{Mcm, MemberCount};
 
 /// One MPE 1.1 zone (M1-100): a side, which fixes the Manager Channel at Channel 1 or 16 and the
 /// way the Member Channels count, a member count, and a bend range for the Manager Channel and one
@@ -17,7 +18,7 @@ use crate::{Mcm, MemberCount, MpeLayout, MpeZone};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Mpe11Zone {
-    side: MpeZone,
+    side: Side,
     member_count: MemberCount,
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
@@ -40,7 +41,7 @@ impl Mpe11Zone {
     /// [`manager_range`](Self::manager_range) and [`member_range`](Self::member_range) set the
     /// ranges by name, so the two cannot be swapped.
     #[must_use]
-    pub const fn new(side: MpeZone, member_count: MemberCount) -> Self {
+    pub const fn new(side: Side, member_count: MemberCount) -> Self {
         Self {
             side,
             member_count,
@@ -71,7 +72,7 @@ impl Mpe11Zone {
 
     /// Which of the two zones this is.
     #[must_use]
-    pub const fn side(self) -> MpeZone {
+    pub const fn side(self) -> Side {
         self.side
     }
 
@@ -106,14 +107,14 @@ impl Mpe11Zone {
 
     /// Where the zone's channels sit.
     #[must_use]
-    pub const fn layout(self) -> MpeLayout {
-        MpeLayout::new(self.side, self.member_count)
+    pub const fn layout(self) -> Layout {
+        Layout::new(self.side, self.member_count)
     }
 
     /// The zone without the Member Channels `claimed` takes, or `None` when it keeps none or loses
     /// its Manager Channel: the members it keeps stay next to its Manager Channel (M1-100 section
     /// 2.2.1).
-    fn without_channels_of(self, claimed: MpeLayout) -> Option<Self> {
+    fn without_channels_of(self, claimed: Layout) -> Option<Self> {
         if claimed.contains(self.layout().manager_channel()) {
             return None;
         }
@@ -128,21 +129,6 @@ impl Mpe11Zone {
             ..self
         })
     }
-}
-
-/// A list of zones that is not a set of MPE 1.1 zones.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[non_exhaustive]
-pub enum MpeZonesError {
-    /// The list holds no zone.
-    #[error("no MPE zone")]
-    Empty,
-    /// The list holds two zones of one side.
-    #[error("two MPE zones on the {0:?} side")]
-    SameSide(MpeZone),
-    /// Two zones share a channel.
-    #[error("MPE zones share a channel")]
-    Overlap,
 }
 
 /// The MPE 1.1 zones of an instrument or of one Group: a Lower Zone, an Upper Zone or both,
@@ -171,14 +157,14 @@ impl From<Mpe11Zones> for Vec<Mpe11Zone> {
 }
 
 impl TryFrom<Vec<Mpe11Zone>> for Mpe11Zones {
-    type Error = MpeZonesError;
+    type Error = zone::Error;
 
     fn try_from(zones: Vec<Mpe11Zone>) -> Result<Self, Self::Error> {
         let mut zones = zones.into_iter();
-        let first = zones.next().ok_or(MpeZonesError::Empty)?;
+        let first = zones.next().ok_or(zone::Error::Empty)?;
         zones.try_fold(Self::single(first), |set, zone| {
             if set.on(zone.side()).is_some() {
-                return Err(MpeZonesError::SameSide(zone.side()));
+                return Err(zone::Error::SameSide(zone.side()));
             }
             set.with(zone)
         })
@@ -190,11 +176,11 @@ impl Mpe11Zones {
     #[must_use]
     pub const fn single(zone: Mpe11Zone) -> Self {
         match zone.side() {
-            MpeZone::Lower => Self {
+            Side::Lower => Self {
                 lower: Some(zone),
                 upper: None,
             },
-            MpeZone::Upper => Self {
+            Side::Upper => Self {
                 lower: None,
                 upper: Some(zone),
             },
@@ -205,21 +191,21 @@ impl Mpe11Zones {
     ///
     /// # Errors
     ///
-    /// [`MpeZonesError::Overlap`] when it shares a channel with the zone on the other side.
-    pub fn with(self, zone: Mpe11Zone) -> Result<Self, MpeZonesError> {
+    /// [`zone::Error::Overlap`] when it shares a channel with the zone on the other side.
+    pub fn with(self, zone: Mpe11Zone) -> Result<Self, zone::Error> {
         let other = match zone.side() {
-            MpeZone::Lower => self.upper,
-            MpeZone::Upper => self.lower,
+            Side::Lower => self.upper,
+            Side::Upper => self.lower,
         };
         if other.is_some_and(|held| held.layout().overlaps(zone.layout())) {
-            return Err(MpeZonesError::Overlap);
+            return Err(zone::Error::Overlap);
         }
         Ok(match zone.side() {
-            MpeZone::Lower => Self {
+            Side::Lower => Self {
                 lower: Some(zone),
                 ..self
             },
-            MpeZone::Upper => Self {
+            Side::Upper => Self {
                 upper: Some(zone),
                 ..self
             },
@@ -250,11 +236,11 @@ impl Mpe11Zones {
                     .and_then(|zones| zones.on(zone.other()).copied())
                     .and_then(|other| other.without_channels_of(newer.layout()));
                 Some(match zone {
-                    MpeZone::Lower => Self {
+                    Side::Lower => Self {
                         lower: Some(newer),
                         upper: older,
                     },
-                    MpeZone::Upper => Self {
+                    Side::Upper => Self {
                         lower: older,
                         upper: Some(newer),
                     },
@@ -266,13 +252,13 @@ impl Mpe11Zones {
     /// The set without its zone on `side`, or `None` when that was the only one. A side with no
     /// zone leaves the set as it is.
     #[must_use]
-    pub const fn without(self, side: MpeZone) -> Option<Self> {
+    pub const fn without(self, side: Side) -> Option<Self> {
         let rest = match side {
-            MpeZone::Lower => Self {
+            Side::Lower => Self {
                 lower: None,
                 ..self
             },
-            MpeZone::Upper => Self {
+            Side::Upper => Self {
                 upper: None,
                 ..self
             },
@@ -286,10 +272,10 @@ impl Mpe11Zones {
 
     /// The zone on `side`, if the set has one.
     #[must_use]
-    pub const fn on(&self, side: MpeZone) -> Option<&Mpe11Zone> {
+    pub const fn on(&self, side: Side) -> Option<&Mpe11Zone> {
         match side {
-            MpeZone::Lower => self.lower.as_ref(),
-            MpeZone::Upper => self.upper.as_ref(),
+            Side::Lower => self.lower.as_ref(),
+            Side::Upper => self.upper.as_ref(),
         }
     }
 

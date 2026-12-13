@@ -26,7 +26,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
 /// The MCM a run of MIDI 1.0 Control Changes ends in, through ump's Default Translation. The
 /// spec's run has no CC 38 (the LSB "has no function"), so the translator is flushed, which sends
 /// the Registered Controller at LSB 0.
-fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, McmError> {
+fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
     let mut translator = byte_stream::Translator::new();
     let mut translated: Vec<Ump> = run
         .iter()
@@ -48,7 +48,7 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
         .collect()
 }
 
-fn configure(zone: MpeZone, members: u8) -> Mcm {
+fn configure(zone: Side, members: u8) -> Mcm {
     Mcm::Configure {
         zone,
         members: MemberCount::new(members).unwrap(),
@@ -73,13 +73,11 @@ fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
         ([0xBF, 0x65, 0x00], [0xBF, 0x64, 0x06], [0xBF, 0x06, 0x0F]),
     ];
     let expected = [
-        configure(MpeZone::Lower, 15),
-        configure(MpeZone::Lower, 7),
-        Mcm::Disable {
-            zone: MpeZone::Upper,
-        },
-        configure(MpeZone::Upper, 7),
-        configure(MpeZone::Upper, 15),
+        configure(Side::Lower, 15),
+        configure(Side::Lower, 7),
+        Mcm::Disable { zone: Side::Upper },
+        configure(Side::Upper, 7),
+        configure(Side::Upper, 15),
     ];
     for ((msb, lsb, data), mcm) in examples.into_iter().zip(expected) {
         assert_eq!(read_midi1(&[msb, lsb, data]), Ok(mcm), "{data:02X?}");
@@ -101,7 +99,7 @@ fn a_message_on_another_channel_than_a_manager_is_refused() {
         let run = [[0xB0 | c, 0x65, 0], [0xB0 | c, 0x64, 6], [0xB0 | c, 6, 3]];
         assert_eq!(
             read_midi1(&run),
-            Err(McmError::NotManagerChannel(ch(c))),
+            Err(Error::NotManagerChannel(ch(c))),
             "channel {c}"
         );
     }
@@ -122,26 +120,26 @@ fn a_packet_that_is_no_mcm_is_refused_by_name() {
         },
     )
     .into();
-    assert_eq!(Mcm::try_from(&note), Err(McmError::NotRegisteredController));
+    assert_eq!(Mcm::try_from(&note), Err(Error::NotRegisteredController));
     // A MIDI 1.0 Control Change is not a Registered Controller until it is translated.
     assert_eq!(
         Mcm::try_from(&midi1([0xB0, 100, 6])),
-        Err(McmError::NotRegisteredController)
+        Err(Error::NotRegisteredController)
     );
     // An RPN with a different address is not an MCM.
     let other = registered(ch(0), Rpn::PITCH_BEND_SENSITIVITY, 3 << 25);
     assert_eq!(
         Mcm::try_from(&other),
-        Err(McmError::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
+        Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
     );
     // The check of the address comes before the channel's.
     let elsewhere = registered(ch(4), Rpn::PITCH_BEND_SENSITIVITY, 3 << 25);
     assert_eq!(
         Mcm::try_from(&elsewhere),
-        Err(McmError::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
+        Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
     );
     let on = registered(ch(4), Rpn::MPE_CONFIGURATION, 3 << 25);
-    assert_eq!(Mcm::try_from(&on), Err(McmError::NotManagerChannel(ch(4))));
+    assert_eq!(Mcm::try_from(&on), Err(Error::NotManagerChannel(ch(4))));
 }
 
 /// A zone has at most 15 members: a larger count is refused, not clamped, so a bogus count leaves
@@ -153,7 +151,7 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
         let too_many = registered(ch(0), Rpn::MPE_CONFIGURATION, u32::from(count) << 25);
         assert_eq!(
             Mcm::try_from(&too_many),
-            Err(McmError::TooManyMembers(U7::new(count).unwrap()))
+            Err(Error::TooManyMembers(U7::new(count).unwrap()))
         );
     }
 }
@@ -165,9 +163,9 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
         let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION, 7 << 25 | below);
-        assert_eq!(Mcm::try_from(&mcm), Ok(configure(MpeZone::Lower, 7)));
+        assert_eq!(Mcm::try_from(&mcm), Ok(configure(Side::Lower, 7)));
         let upper = registered(ch(15), Rpn::MPE_CONFIGURATION, 4 << 25 | below);
-        assert_eq!(Mcm::try_from(&upper), Ok(configure(MpeZone::Upper, 4)));
+        assert_eq!(Mcm::try_from(&upper), Ok(configure(Side::Upper, 4)));
     }
 }
 
@@ -175,42 +173,28 @@ fn an_mcm_ignores_the_low_25_bits_of_its_data() {
 /// the count in the top 7 bits, and a count of 0 disables the zone.
 #[test]
 fn an_mcm_round_trips_and_zero_disables() {
-    for z in [MpeZone::Lower, MpeZone::Upper] {
+    for z in [Side::Lower, Side::Upper] {
         for n in 1..=15 {
             assert_eq!(Mcm::try_from(&mcm_of(zone(z, n))), Ok(configure(z, n)));
         }
     }
     assert_eq!(
-        mcm_of(zone(MpeZone::Lower, 7)),
+        mcm_of(zone(Side::Lower, 7)),
         Ump::masked([0x4020_0006, 7 << 25, 0, 0])
     );
     assert_eq!(
-        mcm_of(zone(MpeZone::Upper, 4)),
+        mcm_of(zone(Side::Upper, 4)),
         Ump::masked([0x402F_0006, 4 << 25, 0, 0])
     );
     // The message names its Group, and a zone that goes has a count of 0.
     let group = MidiGroup::new(5).unwrap();
     assert_eq!(
-        Mcm::Disable {
-            zone: MpeZone::Upper
-        }
-        .to_ump(group),
+        Mcm::Disable { zone: Side::Upper }.to_ump(group),
         Ump::masked([0x452F_0006, 0, 0, 0])
     );
     let off = registered(ch(0), Rpn::MPE_CONFIGURATION, 0);
-    assert_eq!(
-        Mcm::try_from(&off),
-        Ok(Mcm::Disable {
-            zone: MpeZone::Lower
-        })
-    );
-    assert_eq!(
-        Mcm::Disable {
-            zone: MpeZone::Upper
-        }
-        .zone(),
-        MpeZone::Upper
-    );
+    assert_eq!(Mcm::try_from(&off), Ok(Mcm::Disable { zone: Side::Lower }));
+    assert_eq!(Mcm::Disable { zone: Side::Upper }.zone(), Side::Upper);
 }
 
 /// A packet with no defined message keeps its cause: it is `Undefined`, not "not a Registered
@@ -221,6 +205,6 @@ fn an_undefined_packet_names_itself() {
     let reserved = Ump::masked([0x4070_0000, 0, 0, 0]);
     assert_eq!(
         Mcm::try_from(&reserved),
-        Err(McmError::Undefined(reserved.decode().unwrap_err()))
+        Err(Error::Undefined(reserved.decode().unwrap_err()))
     );
 }

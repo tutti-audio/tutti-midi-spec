@@ -9,7 +9,7 @@ fn a_zone_has_one_to_fifteen_members() {
     assert_eq!(MemberCount::new(0), None, "0 members is no zone");
     assert_eq!(MemberCount::new(16), None);
     assert_eq!(MemberCount::new(255), None);
-    for z in [MpeZone::Lower, MpeZone::Upper] {
+    for z in [Side::Lower, Side::Upper] {
         for n in 1..=15 {
             assert_eq!(zone(z, n).member_count().get(), n);
         }
@@ -22,13 +22,13 @@ fn a_zone_has_one_to_fifteen_members() {
 fn zone_layout_places_manager_and_members_per_rp053() {
     // (zone, members, manager channel, inclusive member span)
     let cases = [
-        (MpeZone::Lower, 10, 0u8, (1u8, 10u8)),
-        (MpeZone::Upper, 5, 15, (10, 14)),
+        (Side::Lower, 10, 0u8, (1u8, 10u8)),
+        (Side::Upper, 5, 15, (10, 14)),
         // The maximum zone: 15 members leave exactly the manager channel out.
-        (MpeZone::Lower, 15, 0, (1, 15)),
-        (MpeZone::Upper, 15, 15, (0, 14)),
-        (MpeZone::Lower, 1, 0, (1, 1)),
-        (MpeZone::Upper, 1, 15, (14, 14)),
+        (Side::Lower, 15, 0, (1, 15)),
+        (Side::Upper, 15, 15, (0, 14)),
+        (Side::Lower, 1, 0, (1, 1)),
+        (Side::Upper, 1, 15, (14, 14)),
     ];
     for (z, n, manager, (first, last)) in cases {
         let config = zone(z, n);
@@ -86,7 +86,7 @@ fn zone_layout_places_manager_and_members_per_rp053() {
 fn a_zone_occupies_its_end_of_the_sixteen_channels() {
     for n in 1..=15u8 {
         let count = MemberCount::new(n).unwrap();
-        let lower = MpeLayout::new(MpeZone::Lower, count);
+        let lower = Layout::new(Side::Lower, count);
         assert_eq!(lower.manager_channel(), ch(0));
         assert_eq!(
             lower
@@ -95,7 +95,7 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
                 .collect::<Vec<_>>(),
             (1..=n).collect::<Vec<_>>()
         );
-        let upper = MpeLayout::new(MpeZone::Upper, count);
+        let upper = Layout::new(Side::Upper, count);
         assert_eq!(upper.manager_channel(), ch(15));
         assert_eq!(
             upper
@@ -104,10 +104,7 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
                 .collect::<Vec<_>>(),
             (15 - n..=14).collect::<Vec<_>>()
         );
-        assert_eq!(
-            (lower.zone(), upper.zone()),
-            (MpeZone::Lower, MpeZone::Upper)
-        );
+        assert_eq!((lower.zone(), upper.zone()), (Side::Lower, Side::Upper));
         for layout in [lower, upper] {
             assert_eq!(layout.member_count(), count);
             assert_eq!(layout.member_channels().len(), usize::from(n));
@@ -125,8 +122,8 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
 fn two_zones_overlap_when_they_share_a_channel() {
     for l in 1..=15u8 {
         for u in 1..=15u8 {
-            let lower = MpeLayout::new(MpeZone::Lower, MemberCount::new(l).unwrap());
-            let upper = MpeLayout::new(MpeZone::Upper, MemberCount::new(u).unwrap());
+            let lower = Layout::new(Side::Lower, MemberCount::new(l).unwrap());
+            let upper = Layout::new(Side::Upper, MemberCount::new(u).unwrap());
             let share = (0..=l).any(|c| c >= 15 - u);
             assert_eq!(lower.overlaps(upper), share, "lower {l}, upper {u}");
             assert_eq!(upper.overlaps(lower), share, "lower {l}, upper {u}");

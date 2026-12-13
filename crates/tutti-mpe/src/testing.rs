@@ -6,7 +6,8 @@ use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
-use crate::{Mcm, MemberCount, Mpe11Zone, MpeZone};
+use crate::zone::Side;
+use crate::{Mcm, MemberCount, Mpe11Zone};
 
 /// The MPE Configuration Message of `zone` in the first Group.
 pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
@@ -24,12 +25,12 @@ pub(crate) fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-pub(crate) fn zone(z: MpeZone, n: u8) -> Mpe11Zone {
+pub(crate) fn zone(z: Side, n: u8) -> Mpe11Zone {
     Mpe11Zone::new(z, MemberCount::new(n).unwrap())
 }
 
 pub(crate) fn ranged(
-    z: MpeZone,
+    z: Side,
     n: u8,
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,

@@ -3,22 +3,23 @@
 
 use core::ops::Range;
 
-use tutti_midi1::{MidiChannel, U7};
-use tutti_units::Unit;
+use tutti_midi1::MidiChannel;
+
+use crate::MemberCount;
 
 /// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1) a configuration describes. Channels
 /// here are [`MidiChannel`]s, 0-indexed as UMP carries them: the spec's Channel 1 is `0` and its
 /// Channel 16 is `15`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum MpeZone {
+pub enum Side {
     /// The Lower Zone: Manager Channel 1, Member Channels counting up from Channel 2.
     Lower,
     /// The Upper Zone: Manager Channel 16, Member Channels counting down from Channel 15.
     Upper,
 }
 
-impl MpeZone {
+impl Side {
     /// The other zone.
     pub(crate) const fn other(self) -> Self {
         match self {
@@ -39,21 +40,6 @@ impl MpeZone {
     }
 }
 
-/// How many Member Channels an MPE zone claims: `1..=15`, the sixteen channels less the zone's own
-/// Manager Channel (M1-100 section 2.2.1). A count of `0` is not a zone: in an MPE Configuration
-/// Message it disables one ([`Mcm::Disable`](crate::Mcm::Disable)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]
-pub struct MemberCount(u8);
-
-impl From<MemberCount> for U7 {
-    /// The count as the data an MPE Configuration Message carries.
-    fn from(count: MemberCount) -> Self {
-        Self::masked(count.get())
-    }
-}
-
 /// Where the channels of an MPE 1.1 zone sit: the Manager Channel at the zone's end of the
 /// sixteen and the Member Channels beside it, `members` of them, counting up from Channel 2 for the
 /// Lower Zone and down from Channel 15 for the Upper one (M1-100 section 2.2.1).
@@ -62,22 +48,22 @@ impl From<MemberCount> for U7 {
 /// because a zone has at most 15 members, and one zone's Manager Channel may be a Member Channel
 /// of the other's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MpeLayout {
-    zone: MpeZone,
+pub struct Layout {
+    zone: Side,
     members: MemberCount,
 }
 
-impl MpeLayout {
+impl Layout {
     /// The layout of `zone` with `members` Member Channels.
     #[must_use]
-    pub const fn new(zone: MpeZone, members: MemberCount) -> Self {
+    pub const fn new(zone: Side, members: MemberCount) -> Self {
         Self { zone, members }
     }
 
     /// Which zone it is.
     #[inline]
     #[must_use]
-    pub const fn zone(self) -> MpeZone {
+    pub const fn zone(self) -> Side {
         self.zone
     }
 
@@ -140,10 +126,25 @@ impl MpeLayout {
     const fn members(self) -> Range<u8> {
         let count = self.members.get();
         match self.zone {
-            MpeZone::Lower => 1..count + 1,
-            MpeZone::Upper => MidiChannel::MAX.get() - count..MidiChannel::MAX.get(),
+            Side::Lower => 1..count + 1,
+            Side::Upper => MidiChannel::MAX.get() - count..MidiChannel::MAX.get(),
         }
     }
+}
+
+/// A list of zones that is not a set of MPE 1.1 zones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The list holds no zone.
+    #[error("no MPE zone")]
+    Empty,
+    /// The list holds two zones of one side.
+    #[error("two MPE zones on the {0:?} side")]
+    SameSide(Side),
+    /// Two zones share a channel.
+    #[error("MPE zones share a channel")]
+    Overlap,
 }
 
 #[cfg(test)]

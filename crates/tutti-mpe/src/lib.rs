@@ -4,9 +4,9 @@
 //!
 //! MPE spreads one instrument's notes across several MIDI 1.0 channels so each note gets its own
 //! pitch bend, pressure and timbre, the expression MIDI 1.0 otherwise only has per *channel*. A
-//! [`Mpe11Zone`] is one zone (a Lower or an Upper one, [`MpeZone`]) with its Manager Channel's and
+//! [`Mpe11Zone`] is one zone (a Lower or an Upper one, [`zone::Side`]) with its Manager Channel's and
 //! its Member Channels' bend ranges ([`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)), [`Mpe11Zones`] the one or two an
-//! instrument occupies, [`MpeLayout`] where a zone's channels sit, and [`Mcm`] the MPE
+//! instrument occupies, [`zone::Layout`] where a zone's channels sit, and [`Mcm`] the MPE
 //! Configuration Message (RPN 0/6) that configures or disables a zone. A zone has 1 to 15 Member
 //! Channels ([`MemberCount`]); the types admit nothing else, and a persisted zone is read back
 //! through the same check.
@@ -27,12 +27,13 @@
 
 extern crate alloc;
 
-mod layout;
-mod mcm;
+pub mod mcm;
+mod member_count;
 mod mpe11;
 #[cfg(test)]
 mod testing;
+pub mod zone;
 
-pub use layout::{MemberCount, MpeLayout, MpeZone};
-pub use mcm::{Mcm, McmError};
-pub use mpe11::{Mpe11Zone, Mpe11Zones, MpeZonesError};
+pub use mcm::Mcm;
+pub use member_count::MemberCount;
+pub use mpe11::{Mpe11Zone, Mpe11Zones};

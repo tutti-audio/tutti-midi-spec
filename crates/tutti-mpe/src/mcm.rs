@@ -5,7 +5,8 @@ use tutti_midi1::{controller::RegisteredData, controller::Rpn};
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 
-use crate::{MemberCount, MpeZone};
+use crate::MemberCount;
+use crate::zone::Side;
 
 /// An MPE Configuration Message (M1-100 section 2.2.1): the Registered Parameter Number 0/6 sent
 /// on a zone's Manager Channel, whose data MSB is the zone's Number of Member Channels. It is the
@@ -16,21 +17,21 @@ pub enum Mcm {
     /// Configure `zone` with `members` Member Channels.
     Configure {
         /// The zone the message addresses, by its Manager Channel.
-        zone: MpeZone,
+        zone: Side,
         /// The zone's new member count.
         members: MemberCount,
     },
     /// Disable `zone`: the message carried a count of `0`.
     Disable {
         /// The zone the message addresses, by its Manager Channel.
-        zone: MpeZone,
+        zone: Side,
     },
 }
 
 /// A packet that is no MPE Configuration Message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum McmError {
+pub enum Error {
     /// The packet is a message, but not a MIDI 2.0 Registered Controller.
     #[error("the packet is not a Registered Controller")]
     NotRegisteredController,
@@ -52,7 +53,7 @@ pub enum McmError {
 }
 
 impl TryFrom<&Ump> for Mcm {
-    type Error = McmError;
+    type Error = Error;
 
     /// Decodes an MCM into the zone it addresses and what it asks. A count of `0` is the spec's
     /// disable-this-zone value, an [`Mcm::Disable`]; the count is the data's MSB and the rest of the
@@ -60,36 +61,36 @@ impl TryFrom<&Ump> for Mcm {
     ///
     /// # Errors
     ///
-    /// [`McmError`] names why `ump` is no MCM.
-    fn try_from(ump: &Ump) -> Result<Self, McmError> {
+    /// [`Error`] names why `ump` is no MCM.
+    fn try_from(ump: &Ump) -> Result<Self, Error> {
         let Message::Midi2ChannelVoice(
             address,
             midi2::ChannelVoice::Registered { controller, value },
-        ) = ump.decode().map_err(McmError::Undefined)?
+        ) = ump.decode().map_err(Error::Undefined)?
         else {
-            return Err(McmError::NotRegisteredController);
+            return Err(Error::NotRegisteredController);
         };
         if controller != Rpn::MPE_CONFIGURATION {
-            return Err(McmError::NotConfiguration(controller));
+            return Err(Error::NotConfiguration(controller));
         }
-        let zone = [MpeZone::Lower, MpeZone::Upper]
+        let zone = [Side::Lower, Side::Upper]
             .into_iter()
             .find(|zone| zone.manager_channel() == address.channel)
-            .ok_or(McmError::NotManagerChannel(address.channel))?;
+            .ok_or(Error::NotManagerChannel(address.channel))?;
         let count = value.to_u7();
         if count == U7::MIN {
             return Ok(Self::Disable { zone });
         }
         MemberCount::new(count.get())
             .map(|members| Self::Configure { zone, members })
-            .ok_or(McmError::TooManyMembers(count))
+            .ok_or(Error::TooManyMembers(count))
     }
 }
 
 impl Mcm {
     /// The zone the message addresses.
     #[must_use]
-    pub const fn zone(self) -> MpeZone {
+    pub const fn zone(self) -> Side {
         match self {
             Self::Configure { zone, .. } | Self::Disable { zone } => zone,
         }
