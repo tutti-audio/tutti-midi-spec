@@ -211,23 +211,6 @@ impl Ump {
         ((self.0[0] >> 20) & 0xF) as u8
     }
 
-    /// Whether this is a UMP Stream message (type `0xF`, M2-104 §7.1): the
-    /// Endpoint's own conversation with its peer, not music.
-    #[inline]
-    #[must_use]
-    pub const fn is_stream(self) -> bool {
-        matches!(self.message_type(), MessageType::Stream)
-    }
-
-    /// Whether this is a JR Clock or a JR Timestamp (type `0x0`, status `0x1` or
-    /// `0x2`, M2-104 §7.2.2): a sender's notion of time, not music.
-    #[inline]
-    #[must_use]
-    pub const fn is_jr(self) -> bool {
-        matches!(self.message_type(), MessageType::Utility)
-            && matches!((self.0[0] >> 20) & 0xF, 1 | 2)
-    }
-
     /// Whether this is a System Real Time message (type `0x1`, status
     /// `0xF8..=0xFF`, M2-104 §7.6): a message that may sit between the packets
     /// of another message.
@@ -436,13 +419,15 @@ impl core::fmt::UpperHex for Ump {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Message;
+    use crate::utility::Utility;
 
     /// UMP Stream is message type `0xF` and nothing else (M2-104 Table 4).
     #[test]
     fn only_type_f_is_a_stream_message() {
         for t in 0..=0xFu32 {
             assert_eq!(
-                Ump::masked([t << 28, 0, 0, 0]).is_stream(),
+                Ump::masked([t << 28, 0, 0, 0]).message_type() == MessageType::Stream,
                 t == 0xF,
                 "type {t:#x}"
             );
@@ -455,12 +440,18 @@ mod tests {
     #[test]
     fn only_the_jr_utility_messages_are_jr() {
         for status in 0..=0xFu32 {
+            let is_jr = |words| {
+                matches!(
+                    Ump::masked(words).decode(),
+                    Ok(Message::Utility(Utility::Jr(_)))
+                )
+            };
             assert_eq!(
-                Ump::masked([status << 20, 0, 0, 0]).is_jr(),
+                is_jr([status << 20, 0, 0, 0]),
                 status == 1 || status == 2,
                 "status {status:#x}"
             );
-            assert!(!Ump::masked([(1 << 28) | (status << 20), 0, 0, 0]).is_jr());
+            assert!(!is_jr([(1 << 28) | (status << 20), 0, 0, 0]));
         }
     }
 

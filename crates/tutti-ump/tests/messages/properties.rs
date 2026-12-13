@@ -15,7 +15,6 @@ use tutti_ump::midi2;
 
 use proptest::prelude::*;
 use tutti_midi1::system::{RealTime, System};
-use tutti_ump::utility::Utility;
 use tutti_ump::{Message, Ump};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
@@ -312,7 +311,7 @@ proptest! {
 proptest! {
     #![proptest_config(common::config(100_000))]
 
-    /// The packet readers `words`, `group`, `address`, `channel` and `is_jr` agree with M2-104
+    /// The packet readers `words`, `group`, `address` and `channel` agree with M2-104
     /// Table 4 (the size, and the Group and Channel nibbles of the types that carry them) on every
     /// packet, and with `decode` on every packet that decodes.
     #[test]
@@ -342,18 +341,17 @@ proptest! {
             w
         );
         if let Ok(message) = ump.decode() {
-            let (group, address, jr) = match message {
-                Message::Utility(u) => (None, None, matches!(u, Utility::Jr(_))),
+            let (group, address) = match message {
+                Message::Utility(_) => (None, None),
                 Message::System(g, _) | Message::SysEx7(g, _) | Message::SysEx8(g, _) | Message::MixedData(g, _) | Message::FlexData(g, _) => {
-                    (Some(g), None, false)
+                    (Some(g), None)
                 }
-                Message::Midi1ChannelVoice(a, _) | Message::Midi2ChannelVoice(a, _) => (Some(a.group), Some(a), false),
-                Message::Stream(_) => (None, None, false),
+                Message::Midi1ChannelVoice(a, _) | Message::Midi2ChannelVoice(a, _) => (Some(a.group), Some(a)),
+                Message::Stream(_) => (None, None),
             };
             prop_assert_eq!(ump.group(), group, "{:08x?}", w);
             prop_assert_eq!(ump.address(), address, "{:08x?}", w);
             prop_assert_eq!(ump.channel(), address.map(|a| a.channel), "{:08x?}", w);
-            prop_assert_eq!(ump.is_jr(), jr, "{:08x?}", w);
         }
     }
 }
