@@ -50,7 +50,7 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
     let control = Ump::from(Message::Midi2ChannelVoice(
         Address::from(MidiChannel::MIN),
         midi2::ChannelVoice::ControlChange {
-            controller: tutti_midi1::channel_voice::ControllerNumber::new(7).unwrap(),
+            controller: tutti_midi1::controller::ControllerNumber::new(7).unwrap(),
             value: ControlValue::CENTER,
         },
     ));

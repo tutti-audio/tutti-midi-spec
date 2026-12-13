@@ -6,7 +6,7 @@
 
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_mode::BendCents, channel_voice::ControllerNumber, channel_voice::NoteNumber,
+    channel_mode::BendCents, channel_voice::NoteNumber, controller::ControllerNumber,
 };
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::flex::{ChordType, SharpsFlats};

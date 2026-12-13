@@ -1,6 +1,6 @@
 use super::*;
 use crate::MpeChannels;
-use tutti_midi1::{channel_voice::NoteNumber, channel_voice::Rpn};
+use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{

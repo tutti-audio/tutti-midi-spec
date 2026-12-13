@@ -3,7 +3,7 @@
 
 use core::cmp::Ordering;
 use tutti_midi1::MidiChannel;
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
 use tutti_ump::stream::{Stream, UmpVersion};
@@ -166,7 +166,7 @@ fn a_packet_debugs_as_the_words_its_message_type_uses() {
 #[test]
 fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
     use tutti_midi1::U7;
-    use tutti_midi1::{channel_voice::Nrpn, channel_voice::Rpn};
+    use tutti_midi1::{controller::Nrpn, controller::Rpn};
     let u7 = |v| U7::new(v).unwrap();
     assert_eq!(
         Rpn::new(u7(1), u7(2)).with_bank(u7(9)),

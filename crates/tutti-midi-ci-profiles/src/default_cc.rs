@@ -10,7 +10,7 @@
 //! on a channel.
 
 use tutti_midi1::U7;
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 
 use crate::ProfileLevel;
 use crate::profile::standard;

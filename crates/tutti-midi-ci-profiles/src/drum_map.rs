@@ -12,7 +12,7 @@
 
 use tutti_midi_set::{MidiSet, MidiSlot};
 use tutti_midi1::U7;
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;

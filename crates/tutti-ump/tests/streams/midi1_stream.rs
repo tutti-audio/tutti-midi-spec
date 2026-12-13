@@ -11,7 +11,7 @@ use tutti_ump::sysex7;
 
 use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::{Address, Form, Message, MidiGroup};
 
 /// A small, fast generator: the same stream for the same seed.

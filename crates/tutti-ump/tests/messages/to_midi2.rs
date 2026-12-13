@@ -6,7 +6,7 @@
 use crate::common::parse_exact;
 use tutti_midi1::system;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::byte_stream::IgnoredInMidi2Error;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;

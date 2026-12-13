@@ -3,7 +3,7 @@
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode::MonoChannels;
-use tutti_midi1::channel_voice::RegisteredData;
+use tutti_midi1::controller::RegisteredData;
 
 use super::ControlValue;
 
@@ -18,7 +18,7 @@ use super::ControlValue;
 ///
 /// ```
 /// use tutti_ump::midi1::U7;
-/// use tutti_ump::midi1::channel_voice::RegisteredData;
+/// use tutti_ump::midi1::controller::RegisteredData;
 /// use tutti_ump::channel_voice::ControlValue;
 ///
 /// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.

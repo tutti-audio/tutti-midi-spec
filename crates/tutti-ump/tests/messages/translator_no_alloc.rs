@@ -10,8 +10,7 @@ use tutti_ump::sysex7;
 
 use tutti_midi1::U7;
 use tutti_midi1::{
-    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
-    channel_voice::Rpn,
+    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
 use tutti_ump::{Form, Message, MidiGroup};
 use tutti_ump::{

@@ -1,5 +1,5 @@
 use super::*;
-use crate::channel_voice::RegisteredData;
+use crate::controller::RegisteredData;
 
 fn cents(raw: u8) -> BendCents {
     BendCents::new(raw).unwrap()

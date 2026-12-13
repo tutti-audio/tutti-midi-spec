@@ -14,8 +14,7 @@ use crate::{
 };
 use tutti_midi1::U7;
 use tutti_midi1::{
-    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
-    channel_voice::Rpn,
+    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
 
 /// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22). A number the table leaves reserved is a

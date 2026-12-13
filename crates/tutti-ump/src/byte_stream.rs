@@ -17,7 +17,7 @@ pub use translator::Translator;
 use crate::Form;
 use crate::channel_voice::Bank;
 use tutti_midi1::channel_voice::ChannelVoice;
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::wire::{Bytes, Framed, frame};
 use tutti_midi1::{MidiChannel, U7};
 

@@ -1,4 +1,4 @@
-use tutti_midi1::channel_voice::Rpn;
+use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::channel_voice::ControlValue;

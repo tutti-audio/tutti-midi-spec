@@ -3,7 +3,7 @@
 
 use crate::ControllerSupport;
 use tutti_midi1::U7;
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Rpn};
+use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 

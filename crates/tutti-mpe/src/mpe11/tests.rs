@@ -1,7 +1,7 @@
 use super::*;
 use crate::testing::*;
 use tutti_midi1::U7;
-use tutti_midi1::{channel_mode::BendCents, channel_voice::Rpn};
+use tutti_midi1::{channel_mode::BendCents, controller::Rpn};
 
 #[test]
 fn the_bend_ranges_are_set_independently() {

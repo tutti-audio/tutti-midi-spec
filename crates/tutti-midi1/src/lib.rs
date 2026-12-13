@@ -9,7 +9,8 @@
 //! Each part of the specification is a module named for it, and an item never repeats its
 //! module's name:
 //!
-//! - [`channel_voice`]: the Channel Voice messages, note and controller numbers, RPN and NRPN.
+//! - [`channel_voice`]: the Channel Voice messages and note numbers.
+//! - [`controller`]: controller numbers, RPN and NRPN.
 //! - [`channel_mode`]: the Channel Mode messages' parameters.
 //! - [`system`]: System Common and System Real Time.
 //! - [`sysex`]: System Exclusive ids; [`identity`]: the Device Identity.
@@ -26,6 +27,7 @@
 
 pub mod channel_mode;
 pub mod channel_voice;
+pub mod controller;
 pub mod identity;
 mod message;
 mod midi_channel;

@@ -7,10 +7,13 @@
 use core::iter::FusedIterator;
 use core::slice;
 
-use crate::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
 use crate::sysex::Byte;
 use crate::system::{QuarterFrame, System};
 use crate::{Message, MidiChannel, U7, U14};
+use crate::{
+    channel_voice::{ChannelVoice, NoteNumber},
+    controller::ControllerNumber,
+};
 
 /// The wire bytes of one MIDI 1.0 message: a status byte and up to two data
 /// bytes.

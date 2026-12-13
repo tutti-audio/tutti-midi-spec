@@ -9,7 +9,7 @@ use crate::midi2::Attribute;
 use crate::{Address, Message, MidiGroup, Ump};
 use crate::{channel_voice::Bank, channel_voice::ControlValue, channel_voice::NoteVelocity};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Nrpn, channel_voice::Rpn};
+use tutti_midi1::{controller::ControllerNumber, controller::Nrpn, controller::Rpn};
 
 /// Which parameter number a channel's Data Entry belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,7 +262,7 @@ impl Channel {
 /// ```
 /// use tutti_ump::{Address, Message, MidiGroup, Ump};
 /// use tutti_ump::midi1::{MidiChannel, U7};
-/// use tutti_ump::midi1::channel_voice::ControllerNumber;
+/// use tutti_ump::midi1::controller::ControllerNumber;
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let cc = |controller: u8, value: u8| {

@@ -5,7 +5,7 @@ use crate::channel_voice::ControlValue;
 use crate::midi2;
 use crate::sysex7;
 use crate::{Address, Form, Message, MidiGroup};
-use tutti_midi1::channel_voice::Rpn;
+use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {

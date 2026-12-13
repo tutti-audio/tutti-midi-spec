@@ -13,7 +13,7 @@ use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2::{OtherAttribute, Pitch};
 use tutti_ump::utility::{JrTicks, TicksPerQuarterNote};
 use tutti_ump::{Field, Message, MidiGroup, Reserved, Ump};

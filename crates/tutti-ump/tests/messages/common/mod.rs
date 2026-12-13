@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 

@@ -16,7 +16,7 @@ use tutti_units::{Db, Unit};
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode::ChannelMode;
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Rpn};
+use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 
 use super::SwitchMeaning;

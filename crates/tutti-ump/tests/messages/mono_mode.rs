@@ -2,7 +2,7 @@
 //! the MIDI 1.0 Detailed Specification's Omni-Off/Mono).
 
 use tutti_midi1::U7;
-use tutti_midi1::{channel_mode::MonoChannels, channel_voice::ControllerNumber};
+use tutti_midi1::{channel_mode::MonoChannels, controller::ControllerNumber};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::{Message, Ump};

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{MpeChannels, MpeZoneSpan};
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2;
 
 fn ch(n: u8) -> MidiChannel {

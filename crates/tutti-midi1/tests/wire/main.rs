@@ -1,11 +1,14 @@
 //! The MIDI 1.0 wire against the specification's tables: the bytes of every message, the reader
 //! of a byte stream with its running status, and the bytes of a System Exclusive message.
 
-use tutti_midi1::channel_voice::{ChannelVoice, ControllerNumber, NoteNumber};
 use tutti_midi1::sysex::Byte;
 use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::wire::{Bytes, Parser, parse_exact};
 use tutti_midi1::{Message, MidiChannel, U7, U14};
+use tutti_midi1::{
+    channel_voice::{ChannelVoice, NoteNumber},
+    controller::ControllerNumber,
+};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
     Parser::new().push_all(bytes).collect()

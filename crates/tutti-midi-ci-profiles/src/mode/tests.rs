@@ -1,5 +1,5 @@
 use tutti_midi1::channel_mode::ResetAllControllers;
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::channel_voice::BendValue;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;

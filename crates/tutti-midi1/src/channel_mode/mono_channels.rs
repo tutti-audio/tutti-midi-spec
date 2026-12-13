@@ -5,7 +5,7 @@ use tutti_units::Unit;
 use crate::U7;
 
 /// The channel count M of Mono Mode On, Control Change 126
-/// ([`ControllerNumber::MONO_MODE_ON`](crate::channel_voice::ControllerNumber::MONO_MODE_ON); MIDI 1.0 Detailed Specification, Channel Mode
+/// ([`ControllerNumber::MONO_MODE_ON`](crate::controller::ControllerNumber::MONO_MODE_ON); MIDI 1.0 Detailed Specification, Channel Mode
 /// Messages, Omni-Off/Mono): `1..=16` channels from the Basic Channel, or `0`, which
 /// assigns every voice the receiver has one channel each, up to Channel 16.
 ///

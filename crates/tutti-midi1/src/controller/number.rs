@@ -137,7 +137,7 @@ impl ControllerNumber {
     /// included.
     ///
     /// ```
-    /// use tutti_midi1::channel_voice::ControllerNumber;
+    /// use tutti_midi1::controller::ControllerNumber;
     ///
     /// assert_eq!(ControllerNumber::DATA_ENTRY.lsb(), Some(ControllerNumber::DATA_ENTRY_LSB));
     /// assert_eq!(ControllerNumber::DATA_ENTRY_LSB.lsb(), None);
@@ -157,7 +157,7 @@ impl ControllerNumber {
     /// Control, All Notes Off and the Omni, Mono and Poly modes.
     ///
     /// ```
-    /// use tutti_midi1::channel_voice::ControllerNumber;
+    /// use tutti_midi1::controller::ControllerNumber;
     ///
     /// assert!(ControllerNumber::POLY_MODE_ON.is_channel_mode());
     /// assert!(!ControllerNumber::DATA_DECREMENT.is_channel_mode());
@@ -175,7 +175,7 @@ impl ControllerNumber {
     /// and Local Control (122) end no note.
     ///
     /// ```
-    /// use tutti_midi1::channel_voice::ControllerNumber;
+    /// use tutti_midi1::controller::ControllerNumber;
     ///
     /// assert!(ControllerNumber::ALL_SOUND_OFF.ends_notes());
     /// assert!(ControllerNumber::MONO_MODE_ON.ends_notes());

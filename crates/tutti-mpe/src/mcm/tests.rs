@@ -1,6 +1,6 @@
 use super::*;
 use crate::testing::*;
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::ExtremeValues;
 use tutti_ump::channel_voice::NoteVelocity;

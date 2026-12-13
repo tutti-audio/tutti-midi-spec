@@ -46,8 +46,7 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{QuarterFrame, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
-    channel_voice::Rpn,
+    channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
 
 impl TryFrom<Ump> for Message {

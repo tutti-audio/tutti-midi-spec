@@ -8,7 +8,7 @@ use crate::midi2;
 use crate::midi2::Attribute;
 use crate::{Address, Message};
 use crate::{channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity};
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 
 /// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
@@ -72,7 +72,7 @@ pub struct IgnoredInMidi2Error(pub ControllerNumber);
 /// carry instead.
 ///
 /// ```
-/// use tutti_ump::midi1::channel_voice::ControllerNumber;
+/// use tutti_ump::midi1::controller::ControllerNumber;
 /// use tutti_ump::byte_stream::ignored_in_midi2;
 ///
 /// assert!(ignored_in_midi2(ControllerNumber::BANK_SELECT));
@@ -285,7 +285,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 ///
 /// ```
 /// use tutti_ump::{channel_voice::ControlValue, channel_voice::NoteVelocity};
-/// use tutti_ump::midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+/// use tutti_ump::midi1::{controller::ControllerNumber, channel_voice::NoteNumber};
 /// use tutti_ump::midi1::U7;
 ///
 /// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
@@ -466,7 +466,7 @@ impl Message {
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::channel_voice::ControlValue;
-    /// use tutti_ump::midi1::channel_voice::Rpn;
+    /// use tutti_ump::midi1::controller::Rpn;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
     /// let bend_range = tutti_ump::midi2::ChannelVoice::Registered {

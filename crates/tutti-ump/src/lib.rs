@@ -33,7 +33,7 @@
 //! # Overview
 //!
 //! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel)
-//! and [`ControllerNumber`](crate::midi1::channel_voice::ControllerNumber) are the addresses a packet carries, as newtypes so that a
+//! and [`ControllerNumber`](crate::midi1::controller::ControllerNumber) are the addresses a packet carries, as newtypes so that a
 //! transposed `(group, channel)` pair does not compile. [`Message`] is one
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
 //! and `From<Message> for Ump` hold the bit positions of every message. The

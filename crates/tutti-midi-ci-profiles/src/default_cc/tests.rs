@@ -1,4 +1,4 @@
-use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;

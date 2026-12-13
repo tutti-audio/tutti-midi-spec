@@ -1,6 +1,6 @@
 //! [`ResetAllControllers`]: everything Reset All Controllers (CC 121) resets, and what it keeps.
 
-use crate::channel_voice::{ControllerNumber, Nrpn, Rpn};
+use crate::controller::{ControllerNumber, Nrpn, Rpn};
 use crate::{U7, U14};
 
 /// What a channel does with one controller on Reset All Controllers.
@@ -36,7 +36,7 @@ pub enum ControllerReset {
 /// ```
 /// use tutti_midi1::U7;
 /// use tutti_midi1::channel_mode::{ControllerReset, ResetAllControllers};
-/// use tutti_midi1::channel_voice::ControllerNumber;
+/// use tutti_midi1::controller::ControllerNumber;
 ///
 /// assert_eq!(
 ///     ResetAllControllers::controller(ControllerNumber::EXPRESSION),

@@ -13,11 +13,11 @@ use tutti_ump::stream::Stream;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
-use tutti_midi1::channel_voice::Rpn;
+use tutti_midi1::controller::Rpn;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
 use tutti_ump::{Address, Field, Form, Message, MidiGroup, U4};
@@ -539,7 +539,7 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 #[test]
 fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_midi1::{U7, U14};
-    use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+    use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
     use tutti_ump::byte_stream::ExtremeValues;
     use tutti_ump::{
         channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,

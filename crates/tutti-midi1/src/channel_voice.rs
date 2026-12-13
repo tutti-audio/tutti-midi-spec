@@ -1,15 +1,11 @@
 //! The MIDI 1.0 Channel Voice messages (MIDI 1.0 Detailed Specification, Channel Voice
-//! Messages) and the values they carry: note numbers, controller numbers and Registered and
-//! Non-Registered Parameter Numbers.
+//! Messages) and the note numbers they carry; the controllers are in [`controller`](crate::controller).
 
-mod controller_number;
 mod note_number;
-mod rpn;
 
-pub use controller_number::ControllerNumber;
 pub use note_number::{NoteNumber, NoteNumberError};
-pub use rpn::{Nrpn, RegisteredData, Rpn};
 
+use crate::controller::ControllerNumber;
 use crate::{U7, U14};
 
 /// MIDI 1.0 Channel Voice messages. A Note On at velocity 0 is a Note On here; reading it as

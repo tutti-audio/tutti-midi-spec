@@ -10,7 +10,7 @@ use crate::{U7, U14};
 /// [`new`](Self::new).
 ///
 /// ```
-/// use tutti_midi1::channel_voice::Rpn;
+/// use tutti_midi1::controller::Rpn;
 /// use tutti_midi1::U7;
 ///
 /// let rpn = Rpn::new(U7::new(0).unwrap(), U7::new(7).unwrap());
@@ -179,7 +179,7 @@ impl Nrpn {
 /// semitones and 100/128 cents, the channel tuning a 14-bit value or its MSB.
 ///
 /// ```
-/// use tutti_midi1::channel_voice::RegisteredData;
+/// use tutti_midi1::controller::RegisteredData;
 /// use tutti_midi1::U7;
 ///
 /// let data = RegisteredData::new(U7::new(2).unwrap(), U7::new(50).unwrap());

@@ -1,4 +1,4 @@
-use tutti_midi1::channel_voice::Rpn;
+use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;

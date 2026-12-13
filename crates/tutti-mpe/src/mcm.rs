@@ -1,7 +1,7 @@
 //! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
 
 use tutti_midi1::{MidiChannel, U7};
-use tutti_midi1::{channel_voice::RegisteredData, channel_voice::Rpn};
+use tutti_midi1::{controller::RegisteredData, controller::Rpn};
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 
