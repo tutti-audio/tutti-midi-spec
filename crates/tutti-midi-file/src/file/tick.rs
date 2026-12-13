@@ -1,7 +1,5 @@
 #[cfg(doc)]
-use super::Sequence;
-#[cfg(doc)]
-use crate::SmfDivision;
+use super::Metrical;
 use tutti_ump::TicksPerQuarterNote;
 use tutti_units::Beat;
 
@@ -11,7 +9,7 @@ use tutti_units::Beat;
 /// A tick is a count, and the whole of `u64` is in range. Arithmetic is
 /// checked: [`checked_add`](Tick::checked_add), [`ticks_since`](Tick::ticks_since)
 /// and [`quarters`](Tick::quarters) answer `None` where `u64` would wrap.
-/// [`Sequence::beat_at`] is the conversion to a [`Beat`].
+/// [`Metrical::beat_at`] is the conversion to a [`Beat`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(pub u64);
 
@@ -68,7 +66,7 @@ impl Tick {
     }
 
     /// This tick in quarter notes: the tick over the division
-    /// (`ticks_per_quarter`, [`SmfDivision::beat_at`]).
+    /// (`ticks_per_quarter`, [`Metrical::ticks_per_quarter`]).
     ///
     /// ```
     /// use tutti_midi_file::Tick;

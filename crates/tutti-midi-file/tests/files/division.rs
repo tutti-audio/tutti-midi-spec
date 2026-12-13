@@ -2,13 +2,14 @@
 //! a metrical division, and a format the specification leaves undefined.
 
 use crate::common::{encoded, read_bytes};
-use crate::common::{metrical, sequences, shared};
+use crate::common::{sequence, sequences, shared};
 use crate::support::{Division, RawEvent, build_smf};
 use tutti_midi_file::{
-    Meta, MicrosPerQuarter, OtherSmfFormat, Sequence, SmfDivision, SmfEvent, SmfFormat,
+    Clock, Meta, MicrosPerQuarter, OtherSmfFormat, Sequence, SmfDivision, SmfEvent, SmfFormat,
     SmfFrameRate, SmfParseError, SmfReadError, SmfTicksPerFrame, SmfTicksPerQuarter,
     StandardMidiFile, Tick, ToClipError,
 };
+use tutti_music::SmpteFrameRate;
 use tutti_tempo::TempoMap;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::Seconds;
@@ -20,8 +21,8 @@ fn read(bytes: &[u8]) -> StandardMidiFile {
 
 /// The sequence of one timeline of `file`, an SMPTE file.
 fn smpte(file: &StandardMidiFile) -> Sequence<'_> {
-    let sequence = metrical(file);
-    assert!(matches!(sequence.division(), SmfDivision::Smpte { .. }));
+    let sequence = sequence(file);
+    assert!(matches!(sequence.clock(), Clock::Smpte(_)));
     sequence
 }
 
@@ -199,12 +200,13 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
         }
     );
     assert_eq!(smpte.seconds_at(smpte.end()), Seconds::new(2.5));
-    // A quarter-note grid does not exist: its tempo map is the default, not
-    // the Set Tempo the file carries, and no clip.
-    assert_eq!(
-        smpte.tempo_map().tempo_at(Beat::ZERO),
-        Bpm::new(120.0).unwrap()
-    );
+    // A quarter-note grid does not exist: the clock holds the rate and ticks
+    // per frame and no tempo map, and there is no clip.
+    let Clock::Smpte(clock) = smpte.clock() else {
+        panic!("an SMPTE clock");
+    };
+    assert_eq!(clock.fps(), SmpteFrameRate::Fps25);
+    assert_eq!(clock.ticks_per_frame(), SmfTicksPerFrame::new(40).unwrap());
     assert_eq!(shared(&file).to_clip().map(drop), Err(ToClipError::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(

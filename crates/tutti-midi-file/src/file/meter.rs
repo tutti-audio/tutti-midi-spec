@@ -3,11 +3,11 @@ use tutti_ump::flex::FlexTimeSignature;
 use tutti_units::Beat;
 
 #[cfg(doc)]
-use super::Sequence;
+use super::Metrical;
 use super::{Meta, SmfEvent};
 
 /// A Time Signature that no [`TimeSignature`] holds
-/// ([`Sequence::refused_time_signatures`],
+/// ([`Metrical::refused_time_signatures`],
 /// [`ClipFile::refused_time_signatures`](crate::ClipFile::refused_time_signatures)):
 /// a numerator of 0, a denominator power of two past 32 bits, or a Clip File's
 /// Flex Data Set Time Signature with a denominator field of 0, which M2-104

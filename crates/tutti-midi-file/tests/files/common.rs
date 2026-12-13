@@ -2,11 +2,12 @@
 
 use crate::support::event_spans;
 use tutti_midi_file::{
-    ClipFile, ClipReadError, Layout, LeadTrack, Meta, Pattern, ReadRepair, Sequence, Shared,
-    SmfDivision, SmfEvent, SmfReadError, StandardMidiFile, SysEx, Tick, Timebase, Track,
-    TracksError,
+    ClipFile, ClipReadError, Clock, Layout, LeadTrack, Meta, Metrical, Pattern, ReadRepair,
+    Sequence, Shared, SmfDivision, SmfEvent, SmfReadError, SmfTimeline, StandardMidiFile, SysEx,
+    Tick, Timebase, Track, TracksError,
 };
 use tutti_ump::{MidiChannel, NoteNumber, U7, Voice1};
+use tutti_units::Beat;
 
 /// A track of `events`, in tick order, ending at the last of them.
 pub(crate) fn track(events: Vec<(u64, SmfEvent)>) -> Track {
@@ -29,10 +30,33 @@ pub(crate) fn shared(file: &StandardMidiFile) -> Shared<'_> {
     shared
 }
 
-/// The sequence of `file`'s one timeline: a test of a file of format 0 or 1
-/// reads its beats, tempo map and meter through it.
-pub(crate) fn metrical(file: &StandardMidiFile) -> Sequence<'_> {
+/// The sequence of `file`'s one timeline, a file of format 0 or 1.
+pub(crate) fn sequence(file: &StandardMidiFile) -> Sequence<'_> {
     shared(file).sequence()
+}
+
+/// The metrical clock of `file`'s one timeline: a test of a metrical file of
+/// format 0 or 1 reads its beats, tempo map and meter through it.
+pub(crate) fn metrical(file: &StandardMidiFile) -> &Metrical {
+    metrical_of(sequence(file))
+}
+
+/// The metrical clock of `sequence`.
+pub(crate) fn metrical_of(sequence: Sequence<'_>) -> &Metrical {
+    let Clock::Metrical(metrical) = sequence.clock() else {
+        panic!("a metrical file");
+    };
+    metrical
+}
+
+/// The events of `file`'s one timeline at their beats, a metrical file.
+pub(crate) fn beat_events(file: &StandardMidiFile) -> Vec<(Beat, &SmfEvent)> {
+    sequence(file).events(metrical(file).tempo_map()).collect()
+}
+
+/// `file`'s one timeline as the packets a clip plays, a metrical file.
+pub(crate) fn timeline(file: &StandardMidiFile) -> SmfTimeline {
+    sequence(file).timeline(metrical(file).tempo_map())
 }
 
 /// The independent sequences of `file`, a file of format 2 or above.

@@ -5,7 +5,7 @@
 //! tick grid and the SysEx event, M2-104 section 7.7 for SysEx7 packets), not
 //! read back from the code under test.
 
-use crate::common::{self, metrical, sequences};
+use crate::common::{self, metrical, sequences, timeline};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
@@ -230,7 +230,7 @@ fn the_timeline_is_the_messages_at_their_beats_and_not_the_meta_events() {
             U7::new(80).unwrap(),
         );
     let f = file(vec![tempo_track, notes]);
-    let line: Vec<(Beat, Ump)> = metrical(&f).timeline().packets;
+    let line: Vec<(Beat, Ump)> = timeline(&f).packets;
     let words = |ump: &Ump| ump.0[0];
     let got: Vec<(f64, u32)> = line.iter().map(|(b, u)| (b.get(), words(u))).collect();
     // M2-104 7.3: type 2, group 0, status, channel, note, velocity.
@@ -264,7 +264,7 @@ fn a_sysex_event_is_its_sysex7_packets_at_its_beat() {
         ]],
     ))
     .unwrap();
-    let timeline = metrical(&f).timeline();
+    let timeline = timeline(&f);
     assert_eq!(timeline.packets.len(), 2);
     assert!(timeline.packets.iter().all(|(b, _)| *b == Beat::new(2.0)));
     assert_eq!(
@@ -322,7 +322,7 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
         )
         .unwrap();
     let f = file(vec![track]);
-    let timeline = metrical(&f).timeline();
+    let timeline = timeline(&f);
     assert!(timeline.dropped.is_empty());
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
     assert_eq!(
@@ -351,7 +351,7 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
         .unwrap()
         .push(Tick(20), SmfEvent::Escape(vec![9, 0xF7].into()))
         .unwrap();
-    let timeline = metrical(&file(vec![track])).timeline();
+    let timeline = timeline(&file(vec![track]));
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
     assert_eq!(
         sysex7(&timeline.packets),
@@ -386,7 +386,7 @@ fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
         ],
     ))
     .unwrap();
-    let timeline = metrical(&f).timeline();
+    let timeline = timeline(&f);
     // The note is the only packet; the `F7` after it has no `F0` open.
     assert_eq!(timeline.packets.len(), 1);
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
@@ -436,7 +436,7 @@ fn an_eight_bit_divided_message_is_listed() {
         .unwrap()
         .push(Tick(10), end.clone())
         .unwrap();
-    let timeline = metrical(&file(vec![track])).timeline();
+    let timeline = timeline(&file(vec![track]));
     assert!(timeline.packets.is_empty());
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
     assert_eq!(

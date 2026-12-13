@@ -242,9 +242,8 @@ impl StandardMidiFile {
             index: usize,
         ) -> Sequence<'a> {
             Sequence {
-                division: file.division,
+                clock: timing.clock(),
                 tracks,
-                timing,
                 number: file.openings[index].number_at(index),
             }
         }

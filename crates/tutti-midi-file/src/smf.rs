@@ -49,12 +49,11 @@ pub(crate) use write::{Measured, measure, write};
 
 use tutti_midi_derive::WireEnum;
 use tutti_music::SmpteFrameRate;
-use tutti_tempo::TempoMap;
 use tutti_ump::TicksPerQuarterNote;
-use tutti_units::{Beat, Seconds, Unit};
+use tutti_units::Unit;
 
 use crate::SmfParseError;
-use crate::file::{Opening, ReadRepair, SmfFormat, Tick, Track};
+use crate::file::{Opening, ReadRepair, SmfFormat, Track};
 
 /// A metrical division in ticks per quarter note, `1..=0x7FFF`: the
 /// header's division word has 15 bits for it, and its top bit says SMPTE
@@ -176,38 +175,6 @@ impl SmfDivision {
             fps,
             ticks_per_frame,
         })
-    }
-
-    /// `tick` in quarter notes over `tempo`. A metrical tick is its fraction of
-    /// a quarter note, and `tempo` is not read; an SMPTE tick is a fraction of
-    /// a second ([`seconds_at`](Self::seconds_at)), which `tempo` places on
-    /// a beat.
-    #[must_use]
-    pub fn beat_at(self, tick: Tick, tempo: &TempoMap) -> Beat {
-        match self {
-            Self::Metrical(ticks) => tick.beats(ticks.into()),
-            Self::Smpte { .. } => tempo.beat_at_seconds(self.seconds_at(tick, tempo)),
-        }
-    }
-
-    /// Seconds from the start to `tick`. A metrical tick is placed by `tempo`,
-    /// each stretch between two of its steps at its own tempo. An SMPTE tick is
-    /// the tick over the ticks in a second, `fps * ticks per frame`, with 29.97
-    /// as 30000/1001 (the specification says "-29 corresponds to 30 drop
-    /// frame"), and `tempo` is not read: a Set Tempo moves no tick.
-    #[must_use]
-    pub fn seconds_at(self, tick: Tick, tempo: &TempoMap) -> Seconds {
-        match self {
-            Self::Metrical(ticks) => tempo.seconds_at(tick.beats(ticks.into())),
-            Self::Smpte {
-                fps,
-                ticks_per_frame,
-            } => {
-                let (frames, per) = SmpteFrameRate::from(fps).ratio();
-                let ticks = frames * u64::from(ticks_per_frame.get());
-                Seconds::new(tick.0 as f64 * per as f64 / ticks as f64)
-            }
-        }
     }
 
     /// The header word: ticks per quarter note, or the negated frame rate over

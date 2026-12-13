@@ -5,7 +5,7 @@ use super::{Sequence, Shared};
 use crate::SmfDivision;
 
 /// A file's time ([`StandardMidiFile::timebase`]): whether its tracks share
-/// one timeline. What a tick counts is the [`Sequence::division`].
+/// one timeline. What a tick counts is the [`Sequence::clock`].
 #[derive(Clone, Debug)]
 pub enum Timebase<'a> {
     /// The tracks share one timeline: an SMF of format 0 or 1. It merges its

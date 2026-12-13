@@ -69,17 +69,17 @@
 //!   the specification leaves undefined and a reader may still read as its
 //!   track chunks ([`SmfFormat::Other`]); the format word is written back
 //!   as read.
-//! - **Tempo** is [`Sequence::tempo_map`], steps at the tick each Set Tempo
+//! - **Tempo** is [`Metrical::tempo_map`], steps at the tick each Set Tempo
 //!   meta event lands on; 120 BPM until the first if none is at the start.
-//!   [`Sequence::seconds_at`] integrates it. The map is derived from the
+//!   [`Metrical::seconds_at`] integrates it. The map is derived from the
 //!   events, so a Set Tempo stays an event of its track and a write gives it back
 //!   exactly. It is the file's data: a project adopts a file's tempo only through
 //!   an explicit call of its own.
 //! - **SMPTE time is read.** A division with its top bit set
 //!   ([`SmfDivision::Smpte`]) counts ticks of `fps * ticks per frame` a second,
-//!   29.97 being 30000/1001: [`Sequence::seconds_at`] and [`Sequence::events_in_seconds`]
-//!   answer in seconds. It has no beat grid of its own, so its Set Tempo events
-//!   place nothing and its [`Sequence::tempo_map`] is the 120 BPM default;
+//!   29.97 being 30000/1001: [`Smpte::seconds_at`] and [`Sequence::events_in_seconds`]
+//!   answer in seconds. It has no beat grid, tempo map or meter of its own
+//!   ([`Clock::Smpte`] holds the rate and ticks per frame only), so
 //!   [`timelines`](Sequence::timelines) takes the tempo map that places its seconds
 //!   on beats, and it has no clip ([`ToClipError::Smpte`]).
 //!
@@ -159,7 +159,7 @@
 //! A clip plays a file's messages as they are: [`Sequence::timeline`] is a [`SmfTimeline`]
 //! whose `packets` are `(Beat, Ump)` pairs (channel messages as their packets, SysEx
 //! as SysEx7 packets, a divided SysEx as a Start, Continues and an End each at its
-//! own event's beat, meta events left out: the tempo is [`Sequence::tempo_map`]) and
+//! own event's beat, meta events left out: the tempo is [`Metrical::tempo_map`]) and
 //! whose `dropped` lists the SysEx and escape events no packet holds. A format 2
 //! file has no one timeline, so it has no [`Shared`] to ask.
 //!
@@ -267,11 +267,11 @@ pub use error::{
 };
 pub use fault::SmfParseError;
 pub use file::{
-    Altered, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack, LyricChange,
-    MalformedMeta, Meta, MicrosPerQuarter, Moved, OtherMetaKind, OtherSmfFormat, PairedNote,
-    Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared, SmfEvent, SmfFormat, SmfPart,
-    SmfTimeline, SmpteFractionalFrames, SmpteOffset, StandardMidiFile, SysEx, TextKind, Tick,
-    Timebase, TimelineDrop, ToClipError, Track,
+    Altered, Clock, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack,
+    LyricChange, MalformedMeta, Meta, Metrical, MicrosPerQuarter, Moved, OtherMetaKind,
+    OtherSmfFormat, PairedNote, Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared,
+    SmfEvent, SmfFormat, SmfPart, SmfTimeline, Smpte, SmpteFractionalFrames, SmpteOffset,
+    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TimelineDrop, ToClipError, Track,
 };
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;

@@ -22,10 +22,12 @@ use unicode_normalization::UnicodeNormalization;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{Lead, Shared, SysEx};
+use super::{Clock, Lead, Shared, SysEx};
+#[cfg(doc)]
+use crate::SmfDivision;
 use crate::{
-    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MicrosPerQuarter, SmfDivision,
-    SmfEvent, TextKind, Tick,
+    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MicrosPerQuarter, SmfEvent, TextKind,
+    Tick,
 };
 
 use lyrics::Lyrics;
@@ -41,7 +43,8 @@ pub enum ToClipError {
     #[error(transparent)]
     Clip(#[from] ClipBuildError),
     /// The file is in SMPTE time ([`SmfDivision::Smpte`]): its ticks are
-    /// fractions of a second, and a clip's division is ticks per quarter note.
+    /// fractions of a second, and a clip's Delta Clockstamps count ticks per
+    /// quarter note (M2-116: the DCTPQ message sets the clip's division).
     #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
     Smpte,
 }
@@ -550,10 +553,10 @@ impl Shared<'_> {
     #[must_use = "the Converted's `dropped` lists the events the clip lacks"]
     pub fn to_clip(self) -> Result<Converted, ToClipError> {
         let Self { file, sequence } = self;
-        let SmfDivision::Metrical(ticks) = sequence.division() else {
+        let Clock::Metrical(metrical) = sequence.clock() else {
             return Err(ToClipError::Smpte);
         };
-        let tpq = TicksPerQuarterNote::from(ticks);
+        let tpq = TicksPerQuarterNote::from(metrical.ticks_per_quarter());
         // Track order, then the track's own: the stable sort by tick keeps it.
         let mut all: Vec<(Tick, usize, &SmfEvent)> = file
             .tracks()

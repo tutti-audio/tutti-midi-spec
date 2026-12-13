@@ -2,7 +2,7 @@
 //! and the writer's byte output, against bytes built from the SMF 1.0 spec
 //! (`support`, which shares no code with the crate).
 
-use crate::common::{self, metrical, note, shared, track, unspecified, without_defaults};
+use crate::common::{self, metrical, note, sequence, shared, track, unspecified, without_defaults};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
 use tutti_midi_file::{
@@ -279,7 +279,7 @@ fn a_longer_header_is_read() {
     ]
     .concat();
     assert_eq!(
-        metrical(&read_bytes(&bytes).unwrap()).division(),
+        sequence(&read_bytes(&bytes).unwrap()).division(),
         SMF_DIVISION
     );
 }
@@ -487,7 +487,7 @@ fn a_written_file_reads_back_equal() {
     .unwrap();
     let back = read_bytes(encoded(&file)).unwrap();
     assert_eq!(back.tracks(), file.tracks());
-    assert_eq!(metrical(&back).division(), SMF_DIVISION);
+    assert_eq!(sequence(&back).division(), SMF_DIVISION);
 }
 
 /// SMF 1.0 section 3.3: Set Tempo is `FF 51 03`, Time Signature `FF 58 04`, Key

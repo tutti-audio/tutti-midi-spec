@@ -43,7 +43,7 @@ pub use meta_kind::{
 };
 pub use meter::RefusedTimeSignature;
 pub use notes::PairedNote;
-pub use sequence::{Sequence, Shared};
+pub use sequence::{Clock, Metrical, Sequence, Shared, Smpte};
 pub use standard::StandardMidiFile;
 pub use tick::Tick;
 pub use timebase::Timebase;

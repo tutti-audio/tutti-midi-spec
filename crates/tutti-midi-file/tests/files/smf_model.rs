@@ -7,7 +7,9 @@
 //! differ, so equality is on the model and on the independent decoder's
 //! reading of the bytes, never on the bytes.
 
-use crate::common::{self, metrical, sequences, track, unspecified};
+use crate::common::{
+    self, beat_events, metrical, metrical_of, sequence, sequences, track, unspecified,
+};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
@@ -241,7 +243,7 @@ fn the_end_of_a_track_is_kept() {
     let file = read(&bytes);
     assert_eq!(file.tracks()[0].end(), Tick(4 * u64::from(BEAT)));
     assert_eq!(
-        metrical(&file).beat_at(metrical(&file).end()),
+        metrical(&file).beat_at(sequence(&file).end()),
         Beat::new(4.0)
     );
     assert_eq!(read(&encoded(&file)).tracks()[0].end(), Tick(1920));
@@ -296,7 +298,7 @@ fn format_2_keeps_its_sequences_apart() {
     let sequences = sequences(&file);
     let tempos: Vec<Bpm> = sequences
         .iter()
-        .map(|s| s.tempo_map().tempo_at(Beat::ZERO))
+        .map(|s| metrical_of(*s).tempo_map().tempo_at(Beat::ZERO))
         .collect();
     assert_eq!(tempos, [Bpm::new(120.0).unwrap(), Bpm::new(60.0).unwrap()]);
     let seconds = |tick: u64| -> Vec<Seconds> {
@@ -308,13 +310,13 @@ fn format_2_keeps_its_sequences_apart() {
     assert_eq!(seconds(1), [Seconds::new(0.5), Seconds::new(1.0)]);
     assert_eq!(seconds(2), [Seconds::new(1.0), Seconds::new(2.0)]);
     assert_eq!(
-        sequences[1].beat_at(Tick(2 * u64::from(BEAT))),
+        metrical_of(sequences[1]).beat_at(Tick(2 * u64::from(BEAT))),
         Beat::new(2.0)
     );
     // Each sequence's events are its own track's, at its own beats.
     for sequence in &sequences {
         let beats: Vec<Beat> = sequence
-            .events()
+            .events(metrical_of(*sequence).tempo_map())
             .filter(|(_, e)| matches!(e, SmfEvent::Channel { .. }))
             .map(|(beat, _)| beat)
             .collect();
@@ -332,7 +334,7 @@ fn format_2_keeps_its_sequences_apart() {
         ],
     ));
     // The three events and the Time Signature the file is given.
-    assert_eq!(metrical(&parallel).events().count(), 4);
+    assert_eq!(beat_events(&parallel).len(), 4);
     assert!(matches!(parallel.timebase(), Timebase::Shared(_)));
     assert_eq!(
         metrical(&parallel).tempo_map().tempo_at(Beat::ZERO),
@@ -362,16 +364,22 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
     let sequences = sequences(&file);
     let at = |beats: u64| Tick(beats * u64::from(BEAT));
     assert_eq!(
-        sequences[0].tempo_map().tempo_at(Beat::new(5.0)),
+        metrical_of(sequences[0])
+            .tempo_map()
+            .tempo_at(Beat::new(5.0)),
         Bpm::new(120.0).unwrap()
     );
-    assert_eq!(sequences[0].tempo_map().points().len(), 1);
+    assert_eq!(metrical_of(sequences[0]).tempo_map().points().len(), 1);
     assert_eq!(
-        sequences[1].tempo_map().tempo_at(Beat::new(0.5)),
+        metrical_of(sequences[1])
+            .tempo_map()
+            .tempo_at(Beat::new(0.5)),
         Bpm::new(120.0).unwrap()
     );
     assert_eq!(
-        sequences[1].tempo_map().tempo_at(Beat::new(1.0)),
+        metrical_of(sequences[1])
+            .tempo_map()
+            .tempo_at(Beat::new(1.0)),
         Bpm::new(60.0).unwrap()
     );
     assert_eq!(sequences[0].seconds_at(at(1)), Seconds::new(0.5));
@@ -404,7 +412,7 @@ fn merged_events_are_in_time_order_ties_in_track_order() {
     ));
     assert_eq!(file.tracks()[0].name(), Some("Conductor"));
     assert_eq!(file.tracks()[1].name(), Some("Bass"));
-    let merged: Vec<(Beat, &SmfEvent)> = metrical(&file).events().collect();
+    let merged: Vec<(Beat, &SmfEvent)> = beat_events(&file);
     let beats: Vec<f64> = merged.iter().map(|(b, _)| b.get()).collect();
     assert!(beats.windows(2).all(|w| w[0] <= w[1]), "{beats:?}");
     // The two events at beat 4: track 0's off, then track 1's on.
@@ -439,7 +447,7 @@ fn the_tempo_map_follows_the_file() {
     close(metrical(&file).seconds_at(beats(1.0)), 0.5);
     close(metrical(&file).seconds_at(beats(4.0)), 2.0);
     close(metrical(&file).seconds_at(beats(5.5)), 3.5);
-    close(metrical(&file).seconds_at(metrical(&file).end()), 6.0);
+    close(metrical(&file).seconds_at(sequence(&file).end()), 6.0);
     assert_eq!(
         metrical(&file).tempo_map().tempo_at(Beat::new(3.99)),
         Bpm::new(120.0).unwrap()

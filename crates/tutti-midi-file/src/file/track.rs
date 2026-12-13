@@ -2,7 +2,7 @@ use tutti_ump::{MidiChannel, NoteNumber, TicksPerQuarterNote, U7, Voice1};
 use tutti_units::Beat;
 
 #[cfg(doc)]
-use super::{LeadTrack, Pattern, Sequence, StandardMidiFile};
+use super::{LeadTrack, Metrical, Pattern, Sequence, StandardMidiFile};
 use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, channel_packet, pair_notes};
 use crate::OutOfOrder;
 use crate::ordered::Ordered;
@@ -135,7 +135,7 @@ impl Track {
     ///
     /// A second Set Tempo at the same tick is kept, after the first, and not
     /// refused (an SMF may hold any number): the later one governs the file's
-    /// [`tempo_map`](Sequence::tempo_map), as a sequencer applying them in order
+    /// [`tempo_map`](Metrical::tempo_map), as a sequencer applying them in order
     /// would.
     ///
     /// # Examples
