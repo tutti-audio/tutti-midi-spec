@@ -13,7 +13,7 @@ use crate::header::{PeJson, PeObject};
 use crate::kind::{
     CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
 };
-use crate::resource::link::{PeColumn, flag};
+use crate::resource::links::{PeColumn, flag};
 
 mod builder;
 mod list;

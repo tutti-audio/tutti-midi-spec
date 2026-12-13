@@ -44,7 +44,7 @@ mod endpoint;
 pub mod escape;
 pub mod handshake;
 mod header;
-mod initiator;
+mod profile_initiator;
 mod inquiry;
 pub mod link;
 pub mod management;
@@ -76,7 +76,7 @@ pub use discovery::{
     SUB_ID2_INVALIDATE_MUID, SUB_ID2_NAK,
 };
 pub use endpoint::{EndpointInfo, EndpointStatus};
-pub use initiator::{
+pub use profile_initiator::{
     ProfileChange, ProfileEntry, ProfileEvent, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,
 };

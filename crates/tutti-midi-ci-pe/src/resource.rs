@@ -4,7 +4,7 @@
 pub(crate) mod channels;
 pub(crate) mod controllers;
 pub(crate) mod device_info;
-pub(crate) mod link;
+pub(crate) mod links;
 pub(crate) mod list;
 pub(crate) mod programs;
 pub(crate) mod resource_list;

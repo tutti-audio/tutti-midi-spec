@@ -71,7 +71,7 @@ mod deadline;
 pub mod encoding;
 mod fields;
 pub mod header;
-mod initiator;
+mod property_exchange;
 mod kind;
 mod request;
 mod resource;
@@ -91,7 +91,7 @@ pub use fields::{
     PeDataValueError, PeExtensions, PeMidiModeError, PeText, Place, Priority, RoleName,
     SignificantBits, StepCount, TypeHint, midi_mode,
 };
-pub use initiator::{
+pub use property_exchange::{
     PeCall, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification, PeReplyError,
     PeResponse, PeSet, PeSettings, PeSubscribed, PeTransactionError,
 };
@@ -108,7 +108,7 @@ pub use resource::controllers::{
     PeChCtrlEntry, PeController, PeCtrl, PeCtrlMapEntry,
 };
 pub use resource::device_info::{PeDeviceInfo, PeJsonSchema};
-pub use resource::link::{
+pub use resource::links::{
     ColumnSource, ConfirmIcon, ConfirmType, Confirmation, LinkRole, PeColumn, PeLink,
     SelectorAction, SimpleAction,
 };

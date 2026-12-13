@@ -11,7 +11,7 @@ use crate::fields::{
     u7_array,
 };
 use crate::header::{PeJson, PeObject};
-use crate::resource::link::PeLink;
+use crate::resource::links::PeLink;
 
 /// The Property Data of DeviceInfo: who the device is (M2-105 Table 5).
 ///

@@ -16,7 +16,7 @@ use crate::data::PeData;
 use crate::fields::{PeDataError, PeDataValueError};
 use crate::kind::StandardResource;
 use crate::resource::device_info::{PeDeviceInfo, PeJsonSchema};
-use crate::resource::link::PeLink;
+use crate::resource::links::PeLink;
 use crate::resource::list::{EntryList, ListEntry};
 use crate::resource::resource_list::PeResourceList;
 

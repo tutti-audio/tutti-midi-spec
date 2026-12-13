@@ -4,7 +4,7 @@ use crate::data::PeData;
 use crate::fields::PeDataError;
 use crate::header::PeJson;
 use crate::kind::StandardResource;
-use crate::resource::link::PeLink;
+use crate::resource::links::PeLink;
 use crate::{PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry, PeStateEntry};
 
 /// The Property Data of a Resource that is a list of entries: ChannelList

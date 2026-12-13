@@ -9,7 +9,7 @@ use crate::fields::{
 };
 use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
-use crate::resource::link::PeLink;
+use crate::resource::links::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 use tutti_midi1::channel_mode::ChannelMode;

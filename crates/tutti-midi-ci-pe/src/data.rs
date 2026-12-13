@@ -9,7 +9,7 @@ use tutti_midi1::MidiChannel;
 use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError};
 use crate::kind::{PeResource, StandardResource, UntypedResource};
 use crate::resource::device_info::{PeDeviceInfo, PeJsonSchema};
-use crate::resource::link::PeLink;
+use crate::resource::links::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::resource_list::PeResourceList;
 use crate::resource::simple;

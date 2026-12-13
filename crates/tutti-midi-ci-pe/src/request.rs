@@ -15,7 +15,7 @@ use crate::header::PePage;
 use crate::header::PeSetScope;
 use crate::header::{MediaType, ResourceId};
 use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
-use crate::resource::link::{LinkRole, PeLink};
+use crate::resource::links::{LinkRole, PeLink};
 use crate::resource::resource_list::ResourceEntry;
 
 /// An inquiry that the rules of Property Exchange refuse.

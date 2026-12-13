@@ -4,7 +4,7 @@ use crate::data::PeData;
 use crate::header::ResourceId;
 use crate::kind::PeResource;
 use crate::request::ResourceTarget;
-use crate::resource::link::LinkRole;
+use crate::resource::links::LinkRole;
 use crate::resource::resource_list::{PeResourceList, ResourceEntry};
 
 /// A value the store refuses.
