@@ -1,7 +1,7 @@
 //! M2-120 §2.1, §3.1 and §3.4: the channels of a Profile zone, and zones that
 //! share none.
 
-use tutti_midi_profiles::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan};
+use tutti_midi_profiles::{MpeChannels, MpeOverlapError, MpeZoneSpan, MpeZoneSpanError, ZoneSet};
 use tutti_ump::MidiChannel;
 
 fn ch(n: u8) -> MidiChannel {
@@ -20,6 +20,16 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     assert_eq!(MpeChannels::new(17), None);
     assert_eq!(MpeChannels::new(2).map(MpeChannels::get), Some(2));
     assert_eq!(MpeChannels::new(16).map(MpeChannels::get), Some(16));
+}
+
+#[test]
+fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
+    let (manager, channels) = (ch(15), MpeChannels::new(2).unwrap());
+    assert_eq!(
+        MpeZoneSpan::try_from((manager, channels)),
+        Err(MpeZoneSpanError { manager, channels })
+    );
+    assert_eq!(MpeZoneSpan::try_from((ch(14), channels)), Ok(span(14, 2)));
 }
 
 #[test]
@@ -49,7 +59,7 @@ fn zones_overlap_when_they_share_a_channel_and_not_when_they_touch() {
 
 #[test]
 fn a_set_is_ordered_by_manager_whatever_the_order_added() {
-    let set = MpeZoneSet::single(span(8, 8)).with(span(0, 8)).unwrap();
+    let set = ZoneSet::single(span(8, 8)).with(span(0, 8)).unwrap();
     let managers: Vec<u8> = set.zones().map(|z| z.manager().get()).collect();
     assert_eq!(managers, [0, 8]);
     assert_eq!(set.zone_of(ch(7)), Some(span(0, 8)));
@@ -61,17 +71,17 @@ fn a_zone_that_shares_a_channel_is_refused_with_both() {
     let held = span(0, 4);
     let added = span(3, 4);
     assert_eq!(
-        MpeZoneSet::single(held).with(added),
+        ZoneSet::single(held).with(added),
         Err(MpeOverlapError { held, added })
     );
 }
 
 #[test]
 fn sixteen_channels_hold_eight_zones_and_no_ninth() {
-    let mut set = MpeZoneSet::single(span(0, 2));
+    let mut set = ZoneSet::single(span(0, 2));
     for manager in (2..16).step_by(2) {
         set = set.with(span(manager, 2)).unwrap();
     }
-    assert_eq!(set.zones().count(), MpeZoneSet::MAX);
+    assert_eq!(set.zones().count(), ZoneSet::<MpeZoneSpan>::MAX);
     assert!((0..15).all(|m| set.with(span(m, 2)).is_err()));
 }

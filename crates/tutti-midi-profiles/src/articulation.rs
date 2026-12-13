@@ -21,46 +21,40 @@ use tutti_units::Unit;
 
 mod note;
 mod orchestral;
+mod sounds;
 
 pub use note::{
-    Articulation, ArticulationError, Classification, ColorSound, CoreSound, CustomClassification,
-    EffectSound, GestureSound, IntervallicTrill, NoteArticulation, NoteEnding, NoteOffArticulation,
-    ReleaseTime, RunSound, SameNoteSound, ShortSound, StringAssignment, Stroke,
+    Articulation, ArticulationError, Classification, CustomClassification, NoteArticulation,
+    NoteEnding, NoteOffArticulation, ReleaseTime, StringAssignment, Stroke,
 };
 pub use orchestral::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, MuteTypeError, ORCHESTRAL_MUTE_AMOUNT,
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
-
-use tutti_midi_ci::{
-    CiDeviceId, InquiryTarget, ProfileId, ProfileState, ProfileTable, SevenBitData, StandardProfile,
+pub use sounds::{
+    ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
+    ShortSound,
 };
+
+use tutti_midi_ci::{InquiryTarget, ProfileId, ProfileTable, SevenBitData};
+
+use crate::data::Bitmap;
+use crate::profile::level_one;
+use crate::{DataError, ProfileSpec};
 
 /// The Profile Number Bank (M2-123 Table 4).
 const BANK: U7 = U7::new(0x21).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x01).unwrap();
 
-impl NoteArticulation {
+impl ProfileSpec for NoteArticulation {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
-    /// `0x01`, level `0x01`.
-    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
-        BANK,
-        NUMBER,
-        crate::VERSION_ONE,
-        crate::LEVEL_ONE,
-    ));
+    /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
+    /// (§3.1), so only a channel address counts.
+    const PROFILE: ProfileId = level_one(BANK, NUMBER);
+}
 
-    /// Whether the Profile ([`NoteArticulation::PROFILE`], M2-123 §3.2: Level
-    /// `0x01`, the one Level §3.2.2 defines) is enabled on `channel` in `table`.
-    /// The Profile works per channel (§3.1), so only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
-        table
-            .get(CiDeviceId::Channel(channel), Self::PROFILE)
-            .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-    }
-
+impl NoteArticulation {
     /// The articulation of a Note On received on `channel`.
     ///
     /// The outer `Option` is the Profile: `None` when it is not enabled on the
@@ -120,18 +114,12 @@ impl SubclassCounts {
 
 /// Why Inquiry Target Data is not what the Profile defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ArticulationDetailsError {
-    /// The data is not the length the Inquiry Target defines.
-    #[error("{got} bytes of Target Data, not {expected}")]
-    Length {
-        /// The bytes the Target defines.
-        expected: usize,
-        /// The bytes received.
-        got: usize,
-    },
-    /// A bit M2-123 Table 21 reserves (D5 to D13) is set.
-    #[error("reserved feature bits {0:#06x} are set")]
-    ReservedFeatures(u16),
+    /// The data is not the length the Inquiry Target defines, or sets a bit M2-123 Table 21
+    /// reserves (D5 to D13).
+    #[error(transparent)]
+    Data(#[from] DataError),
     /// A Variation count is above 16.
     #[error("the Variation count {value} at byte {index} is above 16")]
     Count {
@@ -160,14 +148,27 @@ pub struct ArticulationFeatures {
 }
 
 impl ArticulationFeatures {
-    const RESERVED: u16 = 0x3FFF & !0x1F;
+    /// D0 to D4; D5 to D13 are reserved.
+    const DEFINED: u64 = 0x1F;
 
-    const fn bits(self) -> u16 {
-        self.mute_type as u16
-            | (self.mute_amount as u16) << 1
-            | (self.playing_position as u16) << 2
-            | (self.note_off_velocity as u16) << 3
-            | (self.custom_sound_discovery as u16) << 4
+    fn to_bitmap(self) -> Bitmap {
+        Bitmap::of_flags([
+            self.mute_type,
+            self.mute_amount,
+            self.playing_position,
+            self.note_off_velocity,
+            self.custom_sound_discovery,
+        ])
+    }
+
+    fn of_bitmap(bitmap: Bitmap) -> Self {
+        Self {
+            mute_type: bitmap.flag(0),
+            mute_amount: bitmap.flag(1),
+            playing_position: bitmap.flag(2),
+            note_off_velocity: bitmap.flag(3),
+            custom_sound_discovery: bitmap.flag(4),
+        }
     }
 }
 
@@ -226,28 +227,17 @@ impl TryFrom<&SevenBitData<U14>> for ArticulationDetails {
     /// bytes, sets a reserved feature bit, or has a count above 16.
     fn try_from(data: &SevenBitData<U14>) -> Result<Self, ArticulationDetailsError> {
         let bytes = data.as_bytes();
-        if bytes.len() != Self::LEN {
-            return Err(ArticulationDetailsError::Length {
+        let (bitmap, counts) = bytes
+            .split_first_chunk::<2>()
+            .filter(|_| bytes.len() == Self::LEN)
+            .ok_or(DataError::Length {
                 expected: Self::LEN,
                 got: bytes.len(),
-            });
-        }
-        // The bytes are 7-bit: `SevenBitData::<U14>::try_from` refused any other.
-        let bits = U14::from_halves(U7::masked(bytes[1]), U7::masked(bytes[0])).get();
-        if bits & ArticulationFeatures::RESERVED != 0 {
-            return Err(ArticulationDetailsError::ReservedFeatures(
-                bits & ArticulationFeatures::RESERVED,
-            ));
-        }
+            })?;
+        let features = Bitmap::read::<2>(bitmap, ArticulationFeatures::DEFINED)?;
         Ok(Self {
-            features: ArticulationFeatures {
-                mute_type: bits & 0x01 != 0,
-                mute_amount: bits & 0x02 != 0,
-                playing_position: bits & 0x04 != 0,
-                note_off_velocity: bits & 0x08 != 0,
-                custom_sound_discovery: bits & 0x10 != 0,
-            },
-            sounds: read_counts(&bytes[2..], 2)?,
+            features: ArticulationFeatures::of_bitmap(features),
+            sounds: read_counts(counts, 2)?,
         })
     }
 }
@@ -290,9 +280,8 @@ impl ArticulationDetails {
     /// ```
     #[must_use]
     pub fn to_data(&self) -> SevenBitData<U14> {
-        let bits = self.features.bits();
         let mut out = Vec::with_capacity(Self::LEN);
-        out.extend(U14::masked(bits).to_le7());
+        out.extend(self.features.to_bitmap().to_bytes::<2>());
         write_counts(&self.sounds, &mut out);
         data(out)
     }
@@ -316,10 +305,11 @@ impl TryFrom<&SevenBitData<U14>> for CustomSounds {
     fn try_from(data: &SevenBitData<U14>) -> Result<Self, ArticulationDetailsError> {
         let bytes = data.as_bytes();
         if bytes.len() != Self::LEN {
-            return Err(ArticulationDetailsError::Length {
+            return Err(DataError::Length {
                 expected: Self::LEN,
                 got: bytes.len(),
-            });
+            }
+            .into());
         }
         Ok(Self(read_counts(bytes, 0)?))
     }
@@ -342,7 +332,7 @@ impl CustomSounds {
     /// The counts of a custom Classification.
     #[must_use]
     pub const fn counts(&self, classification: CustomClassification) -> &SubclassCounts {
-        &self.0[(classification.attribute_type() - 0x1A) as usize]
+        &self.0[(classification.get() - 0x1A) as usize]
     }
 
     /// The Target Data of the reply (§9.2.2, Tables 24 and 25).

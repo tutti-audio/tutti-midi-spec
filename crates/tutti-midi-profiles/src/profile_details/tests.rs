@@ -6,11 +6,19 @@ use tutti_midi_ci::*;
 
 /// The method form of [`ProfileDetails::decode`].
 trait Decode {
-    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Option<ProfileDetails>;
+    fn decode(
+        &self,
+        profile: ProfileId,
+        target: InquiryTarget,
+    ) -> Result<ProfileDetails, ProfileDetailsError>;
 }
 
 impl Decode for SevenBitData<U14> {
-    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Option<ProfileDetails> {
+    fn decode(
+        &self,
+        profile: ProfileId,
+        target: InquiryTarget,
+    ) -> Result<ProfileDetails, ProfileDetailsError> {
         ProfileDetails::decode(self, profile, target)
     }
 }
@@ -42,7 +50,7 @@ const FEATURES: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     // M2-102 §2.5.1 Table 8: in use then maximum, each 14 bits LSB first.
     let reply = data(&[0x01, 0x00, 0x04, 0x00]);
-    let want = Some(ProfileDetails::Channels(ChannelsDetail {
+    let want = Ok(ProfileDetails::Channels(ChannelsDetail {
         in_use: ProfileChannels::new(1).unwrap(),
         max: ProfileChannels::new(4).unwrap(),
     }));
@@ -69,7 +77,7 @@ fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     for level in [0x00, 0x01, 0x02] {
         assert_eq!(
             reply.decode(id(0x20, 0x01, 0x01, level), FEATURES),
-            Some(want.clone())
+            Ok(want.clone())
         );
     }
 }
@@ -81,7 +89,7 @@ fn a_drum_reply_is_the_ten_bytes_of_m2_125_table_11() {
     bytes[0] = 0b11;
     bytes[1] = 0b1;
     let got = data(&bytes).decode(id(0x20, 0x03, 0x01, 0x01), FEATURES);
-    let Some(ProfileDetails::Drum(features)) = got else {
+    let Ok(ProfileDetails::Drum(features)) = got else {
         panic!("not a drum reply: {got:?}");
     };
     assert!(features.per_note_controllers && features.key_based_controllers);
@@ -97,7 +105,7 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     bytes[0] = 0b101;
     bytes[2] = 3;
     let got = data(&bytes).decode(NoteArticulation::PROFILE, FEATURES);
-    let Some(ProfileDetails::Articulation(details)) = got else {
+    let Ok(ProfileDetails::Articulation(details)) = got else {
         panic!("not an articulation reply: {got:?}");
     };
     assert!(details.features.mute_type && details.features.playing_position);
@@ -114,9 +122,26 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
         InquiryTarget::new(U7::new(0x40).unwrap()),
     );
     assert!(
-        matches!(got, Some(ProfileDetails::ArticulationCustom(_))),
+        matches!(got, Ok(ProfileDetails::ArticulationCustom(_))),
         "{got:?}"
     );
+}
+
+fn articulation(error: DataError) -> ProfileDetailsError {
+    ProfileDetailsError::Articulation(ArticulationDetailsError::Data(error))
+}
+
+fn articulation_length(expected: usize, got: usize) -> ProfileDetailsError {
+    articulation(DataError::Length { expected, got })
+}
+
+const CUSTOM: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
+
+fn untyped(
+    profile: ProfileId,
+    target: InquiryTarget,
+) -> Result<ProfileDetails, ProfileDetailsError> {
+    Err(ProfileDetailsError::Untyped { profile, target })
 }
 
 #[test]
@@ -125,58 +150,100 @@ fn the_profile_id_and_target_decide_never_the_length() {
     // The same one byte under the drum Profile, the MPE Profile, an unknown
     // Version of the organ Profile, an unknown target or the articulation
     // Profile is not an organ reply.
-    assert_eq!(organ.decode(id(0x20, 0x03, 0x01, 0x01), FEATURES), None);
-    assert_eq!(organ.decode(id(0x31, 0x00, 0x01, 0x01), FEATURES), None);
-    assert_eq!(organ.decode(id(0x20, 0x01, 0x02, 0x01), FEATURES), None);
+    let drum = id(0x20, 0x03, 0x01, 0x01);
+    let mpe = id(0x31, 0x00, 0x01, 0x01);
+    let version_2 = id(0x20, 0x01, 0x02, 0x01);
     assert_eq!(
-        organ.decode(ORGAN, InquiryTarget::new(U7::new(0x40).unwrap())),
-        None
+        organ.decode(drum, FEATURES),
+        Err(DataError::Length {
+            expected: 10,
+            got: 1
+        }
+        .into())
     );
-    assert_eq!(organ.decode(NoteArticulation::PROFILE, FEATURES), None);
+    assert_eq!(
+        organ.decode(mpe, FEATURES),
+        Err(DataError::Length {
+            expected: 4,
+            got: 1
+        }
+        .into())
+    );
+    assert_eq!(
+        organ.decode(version_2, FEATURES),
+        untyped(version_2, FEATURES)
+    );
+    assert_eq!(organ.decode(ORGAN, CUSTOM), untyped(ORGAN, CUSTOM));
+    assert_eq!(
+        organ.decode(NoteArticulation::PROFILE, FEATURES),
+        Err(articulation_length(130, 1))
+    );
 
     // Ten bytes that are a valid drum reply are not an organ's or an
     // articulation's.
-    let mut drum = [0u8; 10];
-    drum[0] = 1;
-    let drum = data(&drum);
-    assert_eq!(drum.decode(ORGAN, FEATURES), None);
-    assert_eq!(drum.decode(NoteArticulation::PROFILE, FEATURES), None);
-    assert!(drum.decode(id(0x20, 0x03, 0x01, 0x00), FEATURES).is_some());
+    let mut drum_bytes = [0u8; 10];
+    drum_bytes[0] = 1;
+    let drum_reply = data(&drum_bytes);
+    assert_eq!(
+        drum_reply.decode(ORGAN, FEATURES),
+        Err(DataError::Length {
+            expected: 1,
+            got: 10
+        }
+        .into())
+    );
+    assert_eq!(
+        drum_reply.decode(NoteArticulation::PROFILE, FEATURES),
+        Err(articulation_length(130, 10))
+    );
+    assert!(
+        drum_reply
+            .decode(id(0x20, 0x03, 0x01, 0x00), FEATURES)
+            .is_ok()
+    );
 
     // A reserved bit is not read as a reply.
-    assert_eq!(data(&[0b10_0000]).decode(ORGAN, FEATURES), None);
+    assert_eq!(
+        data(&[0b10_0000]).decode(ORGAN, FEATURES),
+        Err(DataError::ReservedBits { bits: 0b10_0000 }.into())
+    );
 }
 
 #[test]
-fn a_reply_of_the_wrong_length_is_none_whatever_the_profile() {
+fn a_reply_of_the_wrong_length_is_refused_whatever_the_profile() {
     // Table 8 is four bytes; M2-123 §9.1 is 130 and §9.2 is 96.
-    assert_eq!(
-        data(&[0x01, 0x00, 0x04]).decode(ORGAN, InquiryTarget::NUMBER_OF_CHANNELS),
-        None
-    );
-    assert_eq!(
-        data(&[0u8; 129]).decode(NoteArticulation::PROFILE, FEATURES),
-        None
-    );
-    assert_eq!(
-        data(&[0u8; 95]).decode(
-            NoteArticulation::PROFILE,
-            InquiryTarget::new(U7::new(0x40).unwrap())
+    for (reply, profile, target, expected) in [
+        (
+            data(&[0x01, 0x00, 0x04]),
+            ORGAN,
+            InquiryTarget::NUMBER_OF_CHANNELS,
+            4,
         ),
-        None
-    );
+        (data(&[0u8; 129]), NoteArticulation::PROFILE, FEATURES, 130),
+        (data(&[0u8; 95]), NoteArticulation::PROFILE, CUSTOM, 96),
+    ] {
+        assert_eq!(
+            reply.decode(profile, target),
+            Err(DataError::Length {
+                expected,
+                got: reply.as_bytes().len()
+            })
+            .map_err(|error| match profile == NoteArticulation::PROFILE {
+                true => articulation(error),
+                false => error.into(),
+            })
+        );
+    }
 }
 
 #[test]
-fn a_drum_reply_under_an_unknown_target_is_none() {
+fn a_drum_reply_under_an_unknown_target_is_untyped() {
     let mut drum = [0u8; 10];
     drum[0] = 1;
+    let profile = id(0x20, 0x03, 0x01, 0x01);
     assert_eq!(
-        data(&drum).decode(
-            id(0x20, 0x03, 0x01, 0x01),
-            InquiryTarget::new(U7::new(0x40).unwrap())
-        ),
-        None
+        data(&drum).decode(profile, CUSTOM),
+        untyped(profile, CUSTOM)
     );
 }
 
@@ -185,10 +252,11 @@ fn a_drum_reply_under_an_unknown_target_is_none() {
 fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     // M2-120 Table 8: the bitmap's bit 0 is the Channel Response Type Notification.
     let reply = data(&[0x01, 0x01, 0x00, 0x00]);
-    let Some(ProfileDetails::Mpe(features)) = reply.decode(ProfileZone::PROFILE, FEATURES) else {
+    let Ok(ProfileDetails::Mpe(features)) = reply.decode(ProfileZone::PROFILE, FEATURES) else {
         panic!("the features of the MPE Profile are typed")
     };
     assert!(features.channel_response_notification);
     // Another Profile on the same target is not the MPE Profile's reply.
-    assert_eq!(reply.decode(id(0x31, 0x01, 0x01, 0x01), FEATURES), None);
+    let other = id(0x31, 0x01, 0x01, 0x01);
+    assert_eq!(reply.decode(other, FEATURES), untyped(other, FEATURES));
 }

@@ -13,12 +13,14 @@
 use core::ops::RangeInclusive;
 use tutti_units::Unit;
 
-use tutti_ump::{ControlValue, MidiChannel, Rpn, U7};
+use tutti_midi_derive::WireEnum;
+use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
-use tutti_midi_ci::{
-    CiDeviceId, InquiryTarget, ProfileId, ProfileState, ProfileTable, StandardProfile,
-};
+use crate::data::Bitmap;
+use crate::profile::standard;
+use crate::{DataError, ProfileLevel};
+use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
 /// Profile Level byte).
@@ -32,46 +34,26 @@ pub enum OrganLevel {
     Extended,
 }
 
-impl OrganLevel {
+impl ProfileLevel for OrganLevel {
+    const LEVELS: &'static [Self] = &[Self::Extended, Self::MeetsMinimum, Self::Partial];
+
     /// The Profile Id of the Profile at this level (M2-121 Table 4): Bank
-    /// `0x20`, Number `0x01`, Version `0x01`.
-    #[must_use]
-    pub const fn profile(self) -> ProfileId {
+    /// `0x20`, Number `0x01`, Version `0x01`. The Profile works on a Channel (M2-121 §4), so
+    /// only a channel address counts.
+    fn profile(self) -> ProfileId {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
             Self::Extended => 0x02,
         };
-        ProfileId::Standard(StandardProfile::new(
-            U7::masked(0x20),
-            U7::masked(0x01),
-            U7::masked(0x01),
-            U7::masked(level),
-        ))
-    }
-
-    /// The level `profile` is the Id of, or `None` for any other Profile.
-    #[must_use]
-    pub fn of_profile(profile: ProfileId) -> Option<Self> {
-        [Self::Extended, Self::MeetsMinimum, Self::Partial]
-            .into_iter()
-            .find(|level| level.profile() == profile)
-    }
-
-    /// The level of the Profile enabled on `channel` in `table`, or `None`
-    /// when no level is. The Profile works on a Channel (M2-121 §4), so only a
-    /// channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> Option<Self> {
-        [Self::Extended, Self::MeetsMinimum, Self::Partial]
-            .into_iter()
-            .find(|level| {
-                table
-                    .get(CiDeviceId::Channel(channel), level.profile())
-                    .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-            })
+        standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
     }
 }
+
+/// The Profile Number Bank (M2-121 Table 4).
+const PROFILE_BANK: U7 = U7::new(0x20).unwrap();
+/// The Profile Number.
+const PROFILE_NUMBER: U7 = U7::new(0x01).unwrap();
 
 /// The lowest Note Number the organ sounds (M2-121 §5.1.1): 36.
 pub const ORGAN_LOWEST_NOTE: U7 = U7::new(36).unwrap();
@@ -83,62 +65,54 @@ pub const ORGAN_REFERENCE_NOTE: U7 = U7::new(69).unwrap();
 
 /// One of the nine drawbars of a voice (M2-121 §3.1, §5.1.2, Table 7), named
 /// for its footage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Drawbar {
     /// 16', RC `0x40 0x30`.
+    #[wire(0x30)]
     Feet16,
     /// 5-1/3', RC `0x40 0x31`.
+    #[wire(0x31)]
     Feet5And1Third,
     /// 8', RC `0x40 0x32`.
+    #[wire(0x32)]
     Feet8,
     /// 4', RC `0x40 0x33`.
+    #[wire(0x33)]
     Feet4,
     /// 2-2/3', RC `0x40 0x34`.
+    #[wire(0x34)]
     Feet2And2Thirds,
     /// 2', RC `0x40 0x35`.
+    #[wire(0x35)]
     Feet2,
     /// 1-3/5', RC `0x40 0x36`.
+    #[wire(0x36)]
     Feet1And3Fifths,
     /// 1-1/3', RC `0x40 0x37`.
+    #[wire(0x37)]
     Feet1And1Third,
     /// 1', RC `0x40 0x38`.
+    #[wire(0x38)]
     Feet1,
 }
 
 /// The bank of every Registered Controller of the Profile (M2-121 Table 7,
 /// Table 10).
 const BANK: U7 = U7::new(0x40).unwrap();
-/// The index of the first drawbar.
-const FIRST_DRAWBAR: u8 = 0x30;
 
 impl Drawbar {
-    /// Every drawbar, in order of footage from the lowest partial.
-    pub const ALL: [Self; 9] = [
-        Self::Feet16,
-        Self::Feet5And1Third,
-        Self::Feet8,
-        Self::Feet4,
-        Self::Feet2And2Thirds,
-        Self::Feet2,
-        Self::Feet1And3Fifths,
-        Self::Feet1And1Third,
-        Self::Feet1,
-    ];
-
     /// The Registered Controller that sets the drawbar (Table 7).
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        Rpn::new(BANK, U7::masked(FIRST_DRAWBAR + self as u8))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The drawbar a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        let index = controller.index().get();
         (controller.bank() == BANK)
-            .then(|| index.checked_sub(FIRST_DRAWBAR))
+            .then(|| Self::new(controller.index().get()))
             .flatten()
-            .and_then(|i| Self::ALL.get(usize::from(i)).copied())
     }
 }
 
@@ -263,59 +237,47 @@ pub enum OrganValue {
 
 /// An optional Registered Controller of the Profile (M2-121 §6.1.2, Table 10).
 /// RC `0x40 0x3F` is reserved and has no variant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum OrganOption {
     /// Vibrato / Chorus Type, RC `0x40 0x39`.
+    #[wire(0x39)]
     VibratoChorusType,
     /// Vibrato / Chorus Off / On, RC `0x40 0x3A`.
+    #[wire(0x3a)]
     VibratoChorusOn,
     /// Percussion Off / On, RC `0x40 0x3B`.
+    #[wire(0x3b)]
     PercussionOn,
     /// Percussion Normal / Soft, RC `0x40 0x3C`.
+    #[wire(0x3c)]
     PercussionSoft,
     /// Percussion Slow / Fast, RC `0x40 0x3D`.
+    #[wire(0x3d)]
     PercussionFast,
     /// Percussion 2nd / 3rd Harmonic, RC `0x40 0x3E`.
+    #[wire(0x3e)]
     PercussionThird,
     /// Amount of Key Click, RC `0x40 0x40`.
+    #[wire(0x40)]
     KeyClick,
     /// Amount of Crosstalk / Leakage, RC `0x40 0x41`.
+    #[wire(0x41)]
     Crosstalk,
 }
 
 impl OrganOption {
-    /// Every optional controller, in order of index.
-    pub const ALL: [Self; 8] = [
-        Self::VibratoChorusType,
-        Self::VibratoChorusOn,
-        Self::PercussionOn,
-        Self::PercussionSoft,
-        Self::PercussionFast,
-        Self::PercussionThird,
-        Self::KeyClick,
-        Self::Crosstalk,
-    ];
-
     /// The Registered Controller (Table 10).
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        let index = match self {
-            Self::VibratoChorusType => 0x39,
-            Self::VibratoChorusOn => 0x3A,
-            Self::PercussionOn => 0x3B,
-            Self::PercussionSoft => 0x3C,
-            Self::PercussionFast => 0x3D,
-            Self::PercussionThird => 0x3E,
-            Self::KeyClick => 0x40,
-            Self::Crosstalk => 0x41,
-        };
-        Rpn::new(BANK, U7::masked(index))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The option a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        Self::ALL.into_iter().find(|o| o.controller() == controller)
+        (controller.bank() == BANK)
+            .then(|| Self::new(controller.index().get()))
+            .flatten()
     }
 
     /// How its value is read.
@@ -373,32 +335,35 @@ impl OrganFeatures {
     /// The Inquiry Target of the Optional Features Details message (§4.2.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
+    /// `D0` to `D4`; `D5` to `D7` are reserved.
+    const DEFINED: u64 = 0b1_1111;
+
     /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
     #[must_use]
-    pub const fn to_data(self) -> [u8; 1] {
-        [self.soft_pedal as u8
-            | (self.vibrato_chorus as u8) << 1
-            | (self.percussion as u8) << 2
-            | (self.key_click as u8) << 3
-            | (self.crosstalk as u8) << 4]
+    pub fn to_data(self) -> [u8; 1] {
+        Bitmap::of_flags([
+            self.soft_pedal,
+            self.vibrato_chorus,
+            self.percussion,
+            self.key_click,
+            self.crosstalk,
+        ])
+        .to_bytes()
     }
 
-    /// Reads the Inquiry Target Data, or `None` for anything but one byte
-    /// with the reserved bits clear.
-    #[must_use]
-    pub const fn from_data(data: &[u8]) -> Option<Self> {
-        let [byte] = *data else {
-            return None;
-        };
-        if byte > 0b1_1111 {
-            return None;
-        }
-        Some(Self {
-            soft_pedal: byte & 1 == 1,
-            vibrato_chorus: byte >> 1 & 1 == 1,
-            percussion: byte >> 2 & 1 == 1,
-            key_click: byte >> 3 & 1 == 1,
-            crosstalk: byte >> 4 & 1 == 1,
+    /// Reads the Inquiry Target Data.
+    ///
+    /// # Errors
+    ///
+    /// [`DataError`] for anything but one byte with the reserved bits clear.
+    pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
+        let bitmap = Bitmap::read::<1>(data, Self::DEFINED)?;
+        Ok(Self {
+            soft_pedal: bitmap.flag(0),
+            vibrato_chorus: bitmap.flag(1),
+            percussion: bitmap.flag(2),
+            key_click: bitmap.flag(3),
+            crosstalk: bitmap.flag(4),
         })
     }
 }

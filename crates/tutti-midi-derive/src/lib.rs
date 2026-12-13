@@ -50,7 +50,7 @@ fn fieldless_variants<'a>(
 }
 
 /// Writes the range-checked shape of a fieldless enum whose variants each stand for one
-/// wire value: `new`, `get`, `From<Self> for u8` and `TryFrom<u8>`, with the
+/// wire value: `ALL` (every variant, in declaration order), `new`, `get`, `From<Self> for u8` and `TryFrom<u8>`, with the
 /// `tutti_units::RangeChecked` impl that names the refusal.
 ///
 /// The value is a variant attribute, `#[wire(0x01)]`, an integer literal that fits the repr:

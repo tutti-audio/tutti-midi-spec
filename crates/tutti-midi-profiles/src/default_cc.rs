@@ -9,9 +9,11 @@
 //! [`DefaultCcLevel::enabled_on`] says whether a peer has the Profile enabled
 //! on a channel.
 
-use tutti_ump::{ControllerNumber, MidiChannel, U7};
+use tutti_ump::{ControllerNumber, U7};
 
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable, StandardProfile};
+use crate::ProfileLevel;
+use crate::profile::standard;
+use tutti_midi_ci::ProfileId;
 
 /// How completely a device implements the Profile (M2-113 §2.2, the Profile
 /// Level byte).
@@ -23,37 +25,25 @@ pub enum DefaultCcLevel {
     MeetsMinimum,
 }
 
-impl DefaultCcLevel {
+impl ProfileLevel for DefaultCcLevel {
+    const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
+
     /// The Profile Id of the Profile at this level (M2-113 §2.2): Bank `0x21`,
-    /// Number `0x00`, Version `0x01`.
-    #[must_use]
-    pub const fn profile(self) -> ProfileId {
+    /// Number `0x00`, Version `0x01`. The Profile works per channel (M2-113 §2.2.1), so only a
+    /// channel address counts.
+    fn profile(self) -> ProfileId {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
         };
-        ProfileId::Standard(StandardProfile::new(
-            U7::masked(0x21),
-            U7::masked(0x00),
-            U7::masked(0x01),
-            U7::masked(level),
-        ))
-    }
-
-    /// The level of the Default Control Change Mapping Profile enabled on
-    /// `channel` in `table`, or `None` when neither level is. The Profile
-    /// works per channel (M2-113 §2.2.1), so only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> Option<Self> {
-        [Self::MeetsMinimum, Self::Partial]
-            .into_iter()
-            .find(|level| {
-                table
-                    .get(CiDeviceId::Channel(channel), level.profile())
-                    .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-            })
+        standard(BANK, NUMBER, U7::masked(level))
     }
 }
+
+/// The Profile Number Bank (M2-113 §2.2).
+const BANK: U7 = U7::new(0x21).unwrap();
+/// The Profile Number.
+const NUMBER: U7 = U7::new(0x00).unwrap();
 
 /// What a Control Change number does under the Profile (M2-113 Appendix A).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

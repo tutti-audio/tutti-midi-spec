@@ -21,71 +21,47 @@ fn u4(raw: u8) -> U4 {
 /// and `None` for the rest.
 fn pin_table<T: Copy + PartialEq + std::fmt::Debug>(
     rows: &[(u8, T)],
-    from: fn(U4) -> Option<T>,
-    to: fn(T) -> U4,
+    from: fn(u8) -> Option<T>,
+    to: fn(T) -> u8,
 ) {
     for raw in 0..16 {
         let expected = rows.iter().find(|(n, _)| *n == raw).map(|(_, row)| *row);
-        assert_eq!(from(u4(raw)), expected, "subclass {raw:#x}");
+        assert_eq!(from(raw), expected, "subclass {raw:#x}");
     }
     for (n, row) in rows {
-        assert_eq!(to(*row).get(), *n, "{row:?}");
+        assert_eq!(to(*row), *n, "{row:?}");
     }
 }
 
 /// A Subclass is 4 bits: each table lists at most 16 sounds, and a sound's Subclass reads back as
 /// the sound (the wire values are pinned by the tables below).
-fn pin_all<T: Copy + PartialEq + std::fmt::Debug>(
-    all: &[T],
-    from: fn(U4) -> Option<T>,
-    to: fn(T) -> U4,
+fn pin_all<const N: usize, T: Copy + PartialEq + std::fmt::Debug>(
+    all: [T; N],
+    from: fn(u8) -> Option<T>,
+    to: fn(T) -> u8,
 ) {
-    assert!(all.len() <= 16);
-    for (index, sound) in all.iter().enumerate() {
-        assert_eq!(usize::from(to(*sound).get()), index, "{sound:?}");
-        assert_eq!(from(to(*sound)), Some(*sound), "{sound:?}");
+    assert!(N <= 16);
+    for (index, sound) in all.into_iter().enumerate() {
+        assert_eq!(usize::from(to(sound)), index, "{sound:?}");
+        assert_eq!(from(to(sound)), Some(sound), "{sound:?}");
     }
 }
 
 /// M2-123 5.2: Tables 8 to 15 hold subclasses `0x0..` in order.
 #[test]
 fn every_subclass_table_fits_4_bits_and_round_trips() {
-    pin_all(
-        CoreSound::ALL,
-        CoreSound::from_subclass,
-        CoreSound::subclass,
-    );
-    pin_all(
-        ShortSound::ALL,
-        ShortSound::from_subclass,
-        ShortSound::subclass,
-    );
-    pin_all(
-        SameNoteSound::ALL,
-        SameNoteSound::from_subclass,
-        SameNoteSound::subclass,
-    );
+    pin_all(CoreSound::ALL, CoreSound::new, CoreSound::get);
+    pin_all(ShortSound::ALL, ShortSound::new, ShortSound::get);
+    pin_all(SameNoteSound::ALL, SameNoteSound::new, SameNoteSound::get);
     pin_all(
         IntervallicTrill::ALL,
-        IntervallicTrill::from_subclass,
-        IntervallicTrill::subclass,
+        IntervallicTrill::new,
+        IntervallicTrill::get,
     );
-    pin_all(
-        ColorSound::ALL,
-        ColorSound::from_subclass,
-        ColorSound::subclass,
-    );
-    pin_all(
-        GestureSound::ALL,
-        GestureSound::from_subclass,
-        GestureSound::subclass,
-    );
-    pin_all(RunSound::ALL, RunSound::from_subclass, RunSound::subclass);
-    pin_all(
-        EffectSound::ALL,
-        EffectSound::from_subclass,
-        EffectSound::subclass,
-    );
+    pin_all(ColorSound::ALL, ColorSound::new, ColorSound::get);
+    pin_all(GestureSound::ALL, GestureSound::new, GestureSound::get);
+    pin_all(RunSound::ALL, RunSound::new, RunSound::get);
+    pin_all(EffectSound::ALL, EffectSound::new, EffectSound::get);
 }
 
 /// M2-123 5.2.1/table-8.
@@ -106,8 +82,8 @@ fn table_8_core_sounds() {
             (0x9, ConVibrato),
             (0xA, SynchronizedVibrato),
         ],
-        CoreSound::from_subclass,
-        CoreSound::subclass,
+        CoreSound::new,
+        CoreSound::get,
     );
 }
 
@@ -134,8 +110,8 @@ fn table_9_staccatos_and_shorts() {
             (0xE, StringHandTap),
             (0xF, Jete),
         ],
-        ShortSound::from_subclass,
-        ShortSound::subclass,
+        ShortSound::new,
+        ShortSound::get,
     );
 }
 
@@ -156,8 +132,8 @@ fn table_10_same_note_trills_and_repeats() {
             (0x8, Repeats6),
             (0x9, FasterRepeats),
         ],
-        SameNoteSound::from_subclass,
-        SameNoteSound::subclass,
+        SameNoteSound::new,
+        SameNoteSound::get,
     );
 }
 
@@ -182,8 +158,8 @@ fn table_11_intervallic_trills() {
             (0xC, MajorSeventh),
             (0xD, Octave),
         ],
-        IntervallicTrill::from_subclass,
-        IntervallicTrill::subclass,
+        IntervallicTrill::new,
+        IntervallicTrill::get,
     );
 }
 
@@ -203,8 +179,8 @@ fn table_12_additional_colors() {
             (0x7, Lontano),
             (0x8, SingingIntoInstrument),
         ],
-        ColorSound::from_subclass,
-        ColorSound::subclass,
+        ColorSound::new,
+        ColorSound::get,
     );
 }
 
@@ -229,8 +205,8 @@ fn table_13_pitch_and_dynamic_gestures() {
             (0xC, DecrescendoCrescendo),
             (0xD, SfzCrescendo),
         ],
-        GestureSound::from_subclass,
-        GestureSound::subclass,
+        GestureSound::new,
+        GestureSound::get,
     );
 }
 
@@ -257,8 +233,8 @@ fn table_14_scales_runs_and_arpeggios() {
             (0xE, Chromatic),
             (0xF, Other),
         ],
-        RunSound::from_subclass,
-        RunSound::subclass,
+        RunSound::new,
+        RunSound::get,
     );
 }
 
@@ -285,8 +261,8 @@ fn table_15_effects_and_noises() {
             (0xE, Tap),
             (0xF, Click),
         ],
-        EffectSound::from_subclass,
-        EffectSound::subclass,
+        EffectSound::new,
+        EffectSound::get,
     );
 }
 
@@ -408,7 +384,7 @@ fn table_17_note_off_subclasses() {
     ];
     for raw in 0..16u8 {
         let expected = rows.iter().find(|(n, _)| *n == raw).map(|(_, e)| *e);
-        assert_eq!(NoteEnding::from_subclass(u4(raw)), expected, "{raw:#x}");
+        assert_eq!(NoteEnding::new(raw), expected, "{raw:#x}");
         let attribute = attr(0x10, u16::from(raw) << 12);
         match expected {
             Some(ending) => {

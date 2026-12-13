@@ -6,10 +6,13 @@
 //! routes nothing; an application binds it. [`RotarySpeaker::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
-use tutti_ump::{ControlValue, MidiChannel, Rpn, U7};
+use tutti_midi_derive::WireEnum;
+use tutti_ump::{ControlValue, Rpn, U7};
 
 use super::SwitchMeaning;
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable, StandardProfile};
+use crate::ProfileSpec;
+use crate::profile::level_one;
+use tutti_midi_ci::ProfileId;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
 /// [`ProfileId`], [`RotarySpeaker::PROFILE`].
@@ -21,24 +24,10 @@ const PROFILE_BANK: U7 = U7::new(0x22).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl RotarySpeaker {
+impl ProfileSpec for RotarySpeaker {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
-    /// `0x01`, level `0x01`.
-    pub const PROFILE: ProfileId = ProfileId::Standard(StandardProfile::new(
-        PROFILE_BANK,
-        PROFILE_NUMBER,
-        crate::VERSION_ONE,
-        crate::LEVEL_ONE,
-    ));
-
-    /// Whether the Profile is enabled on `channel` in `table`. The Profile
-    /// works on a Channel, so only a channel address counts.
-    #[must_use]
-    pub fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
-        table
-            .get(CiDeviceId::Channel(channel), Self::PROFILE)
-            .is_some_and(|entry| entry.state() == ProfileState::Enabled)
-    }
+    /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
+    const PROFILE: ProfileId = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
 /// How a controller's value is read (M2-122 Table 5, Table 6, the Value Range
@@ -55,37 +44,51 @@ pub enum RotaryValue {
 }
 
 /// A Registered Controller of the Profile (M2-122 §3.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum RotaryControl {
     /// Rotary Speed, RC `0x60 0x20`: slow (chorale) or fast (tremolo). The one
     /// controller a Device shall respond to (§3.2.1); it may also read it as
     /// continuous.
+    #[wire(0x20)]
     Speed,
     /// Rotary Effect, RC `0x60 0x21`: off or on.
+    #[wire(0x21)]
     Effect,
     /// Rotary Brake, RC `0x60 0x22`: rotate or stop.
+    #[wire(0x22)]
     Brake,
     /// Horn Slow Speed, RC `0x60 0x23`.
+    #[wire(0x23)]
     HornSlowSpeed,
     /// Horn Fast Speed, RC `0x60 0x24`.
+    #[wire(0x24)]
     HornFastSpeed,
     /// Woofer Slow Speed, RC `0x60 0x25`.
+    #[wire(0x25)]
     WooferSlowSpeed,
     /// Woofer Fast Speed, RC `0x60 0x26`.
+    #[wire(0x26)]
     WooferFastSpeed,
     /// Horn Accelerate Time, RC `0x60 0x27`.
+    #[wire(0x27)]
     HornAccelerateTime,
     /// Horn Decelerate Time, RC `0x60 0x28`.
+    #[wire(0x28)]
     HornDecelerateTime,
     /// Woofer Accelerate Time, RC `0x60 0x29`.
+    #[wire(0x29)]
     WooferAccelerateTime,
     /// Woofer Decelerate Time, RC `0x60 0x2A`.
+    #[wire(0x2a)]
     WooferDecelerateTime,
     /// Horn Level, RC `0x60 0x2B`.
+    #[wire(0x2b)]
     HornLevel,
     /// Woofer Level, RC `0x60 0x2C`.
+    #[wire(0x2c)]
     WooferLevel,
     /// Rotary Overdrive Amount, RC `0x60 0x2D`.
+    #[wire(0x2d)]
     Overdrive,
 }
 
@@ -93,34 +96,18 @@ pub enum RotaryControl {
 const BANK: U7 = U7::new(0x60).unwrap();
 
 impl RotaryControl {
-    /// Every control, in order of index.
-    pub const ALL: [Self; 14] = [
-        Self::Speed,
-        Self::Effect,
-        Self::Brake,
-        Self::HornSlowSpeed,
-        Self::HornFastSpeed,
-        Self::WooferSlowSpeed,
-        Self::WooferFastSpeed,
-        Self::HornAccelerateTime,
-        Self::HornDecelerateTime,
-        Self::WooferAccelerateTime,
-        Self::WooferDecelerateTime,
-        Self::HornLevel,
-        Self::WooferLevel,
-        Self::Overdrive,
-    ];
-
     /// The Registered Controller.
     #[must_use]
     pub const fn controller(self) -> Rpn {
-        Rpn::new(BANK, U7::masked(0x20 + self as u8))
+        Rpn::new(BANK, U7::masked(self.get()))
     }
 
     /// The control a Registered Controller sets, or `None`.
     #[must_use]
     pub fn of_controller(controller: Rpn) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.controller() == controller)
+        (controller.bank() == BANK)
+            .then(|| Self::new(controller.index().get()))
+            .flatten()
     }
 
     /// How its value is read.

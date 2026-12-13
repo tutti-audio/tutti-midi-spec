@@ -17,7 +17,13 @@
 //! [`MuteState`](crate::MuteState) a receiver's state of them, and
 //! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
 
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{Attribute, NoteNumber, NoteVelocity, OtherAttribute, U4, Voice2};
+
+use super::{
+    ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
+    ShortSound,
+};
 
 /// The attribute of an articulation type `kind` (`0x10..=0x1F`) with `data`.
 const fn other_attribute(kind: u8, data: u16) -> Attribute {
@@ -37,616 +43,28 @@ const fn wire_parts(attribute: Attribute) -> (u8, u16) {
     }
 }
 
-/// The Subclasses of Classification `0x10`, Core Sounds - Sustains and
-/// Strikes (M2-123 §5.2.1, Table 8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum CoreSound {
-    /// `0x0`: Normal Sustains and Strikes, part 1. With part 2 it holds up
-    /// to 32 Variations of the default sound.
-    NormalPart1 = 0x0,
-    /// `0x1`: Normal Sustains and Strikes, part 2.
-    NormalPart2 = 0x1,
-    /// `0x2`: Legato and Legato Slurred.
-    Legato = 0x2,
-    /// `0x3`: Molto Legato.
-    MoltoLegato = 0x3,
-    /// `0x4`: Glissando.
-    Glissando = 0x4,
-    /// `0x5`: Detache.
-    Detache = 0x5,
-    /// `0x6`: Marcato.
-    Marcato = 0x6,
-    /// `0x7`: Martele.
-    Martele = 0x7,
-    /// `0x8`: Senza Vibrato.
-    SenzaVibrato = 0x8,
-    /// `0x9`: Con Vibrato.
-    ConVibrato = 0x9,
-    /// `0xA`: Synchronized Vibrato.
-    SynchronizedVibrato = 0xA,
-}
-
-impl CoreSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::NormalPart1,
-        Self::NormalPart2,
-        Self::Legato,
-        Self::MoltoLegato,
-        Self::Glissando,
-        Self::Detache,
-        Self::Marcato,
-        Self::Martele,
-        Self::SenzaVibrato,
-        Self::ConVibrato,
-        Self::SynchronizedVibrato,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x11`, Staccatos and Shorts (M2-123
-/// §5.2.2, Table 9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum ShortSound {
-    /// `0x0`: Normal Staccato Off String.
-    NormalStaccatoOffString = 0x0,
-    /// `0x1`: Normal Staccato On String.
-    NormalStaccatoOnString = 0x1,
-    /// `0x2`: Slurred Staccato.
-    SlurredStaccato = 0x2,
-    /// `0x3`: Accented Staccato.
-    AccentedStaccato = 0x3,
-    /// `0x4`: Staccatissimo.
-    Staccatissimo = 0x4,
-    /// `0x5`: Spiccato.
-    Spiccato = 0x5,
-    /// `0x6`: Sautille.
-    Sautille = 0x6,
-    /// `0x7`: Martellato.
-    Martellato = 0x7,
-    /// `0x8`: Long Staccato.
-    LongStaccato = 0x8,
-    /// `0x9`: Portato.
-    Portato = 0x9,
-    /// `0xA`: Pizzicato.
-    Pizzicato = 0xA,
-    /// `0xB`: Bartok Pizzicato.
-    BartokPizzicato = 0xB,
-    /// `0xC`: Col Legno Battuto.
-    ColLegnoBattuto = 0xC,
-    /// `0xD`: Col Legno Gestrichen.
-    ColLegnoGestrichen = 0xD,
-    /// `0xE`: String Hand Tap.
-    StringHandTap = 0xE,
-    /// `0xF`: Jete.
-    Jete = 0xF,
-}
-
-impl ShortSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::NormalStaccatoOffString,
-        Self::NormalStaccatoOnString,
-        Self::SlurredStaccato,
-        Self::AccentedStaccato,
-        Self::Staccatissimo,
-        Self::Spiccato,
-        Self::Sautille,
-        Self::Martellato,
-        Self::LongStaccato,
-        Self::Portato,
-        Self::Pizzicato,
-        Self::BartokPizzicato,
-        Self::ColLegnoBattuto,
-        Self::ColLegnoGestrichen,
-        Self::StringHandTap,
-        Self::Jete,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x12`, Same Note Trills/Repeats
-/// (M2-123 §5.2.3, Table 10).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum SameNoteSound {
-    /// `0x0`: Tremolo or Flutter Tongue.
-    Tremolo = 0x0,
-    /// `0x1`: Growl or Razz.
-    Growl = 0x1,
-    /// `0x2`: Other Coloristic Tremolo.
-    OtherColoristicTremolo = 0x2,
-    /// `0x3`: One Note Trills.
-    OneNoteTrill = 0x3,
-    /// `0x4`: 2 Repeats.
-    Repeats2 = 0x4,
-    /// `0x5`: 3 Repeats.
-    Repeats3 = 0x5,
-    /// `0x6`: 4 Repeats.
-    Repeats4 = 0x6,
-    /// `0x7`: 5 Repeats.
-    Repeats5 = 0x7,
-    /// `0x8`: 6 Repeats.
-    Repeats6 = 0x8,
-    /// `0x9`: Faster Repeats.
-    FasterRepeats = 0x9,
-}
-
-impl SameNoteSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::Tremolo,
-        Self::Growl,
-        Self::OtherColoristicTremolo,
-        Self::OneNoteTrill,
-        Self::Repeats2,
-        Self::Repeats3,
-        Self::Repeats4,
-        Self::Repeats5,
-        Self::Repeats6,
-        Self::FasterRepeats,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x13`, Intervallic Trills (M2-123
-/// §5.2.4, Table 11): the interval the trill alternates over, and for the
-/// two smallest whether it starts on the root (Classical) or the note above
-/// (Baroque).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum IntervallicTrill {
-    /// `0x0`: Half Step (Classical).
-    HalfStepClassical = 0x0,
-    /// `0x1`: Half Step (Baroque).
-    HalfStepBaroque = 0x1,
-    /// `0x2`: Whole Step (Classical).
-    WholeStepClassical = 0x2,
-    /// `0x3`: Whole Step (Baroque).
-    WholeStepBaroque = 0x3,
-    /// `0x4`: Minor 3rd.
-    MinorThird = 0x4,
-    /// `0x5`: Major 3rd.
-    MajorThird = 0x5,
-    /// `0x6`: Perfect 4th.
-    PerfectFourth = 0x6,
-    /// `0x7`: Tritone.
-    Tritone = 0x7,
-    /// `0x8`: Perfect 5th.
-    PerfectFifth = 0x8,
-    /// `0x9`: Minor 6th.
-    MinorSixth = 0x9,
-    /// `0xA`: Major 6th.
-    MajorSixth = 0xA,
-    /// `0xB`: Minor 7th.
-    MinorSeventh = 0xB,
-    /// `0xC`: Major 7th.
-    MajorSeventh = 0xC,
-    /// `0xD`: Octave.
-    Octave = 0xD,
-}
-
-impl IntervallicTrill {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::HalfStepClassical,
-        Self::HalfStepBaroque,
-        Self::WholeStepClassical,
-        Self::WholeStepBaroque,
-        Self::MinorThird,
-        Self::MajorThird,
-        Self::PerfectFourth,
-        Self::Tritone,
-        Self::PerfectFifth,
-        Self::MinorSixth,
-        Self::MajorSixth,
-        Self::MinorSeventh,
-        Self::MajorSeventh,
-        Self::Octave,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x14`, Additional Colors - Sustained
-/// (M2-123 §5.2.5, Table 12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum ColorSound {
-    /// `0x0`: Harmonics, Natural.
-    HarmonicsNatural = 0x0,
-    /// `0x1`: Harmonics, Artificial.
-    HarmonicsArtificial = 0x1,
-    /// `0x2`: Col Legno Tratto.
-    ColLegnoTratto = 0x2,
-    /// `0x3`: Flautando.
-    Flautando = 0x3,
-    /// `0x4`: Polyphony, multiple octaves.
-    PolyphonyOctaves = 0x4,
-    /// `0x5`: Polyphony, intervals, chords and so on.
-    PolyphonyChords = 0x5,
-    /// `0x6`: Cuivre.
-    Cuivre = 0x6,
-    /// `0x7`: Lontano.
-    Lontano = 0x7,
-    /// `0x8`: Singing into Instrument.
-    SingingIntoInstrument = 0x8,
-}
-
-impl ColorSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::HarmonicsNatural,
-        Self::HarmonicsArtificial,
-        Self::ColLegnoTratto,
-        Self::Flautando,
-        Self::PolyphonyOctaves,
-        Self::PolyphonyChords,
-        Self::Cuivre,
-        Self::Lontano,
-        Self::SingingIntoInstrument,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x15`, Pitch and Dynamic Gestures
-/// (M2-123 §5.2.6, Table 13).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum GestureSound {
-    /// `0x0`: Pitch Fall End.
-    PitchFallEnd = 0x0,
-    /// `0x1`: Pitch Fall Start.
-    PitchFallStart = 0x1,
-    /// `0x2`: Pitch Rise End.
-    PitchRiseEnd = 0x2,
-    /// `0x3`: Pitch Rise Start.
-    PitchRiseStart = 0x3,
-    /// `0x4`: Blue Note Down.
-    BlueNoteDown = 0x4,
-    /// `0x5`: Blue Note Up.
-    BlueNoteUp = 0x5,
-    /// `0x6`: Grace Notes, Classical (starts below).
-    GraceNotesClassical = 0x6,
-    /// `0x7`: Grace Notes, Baroque (starts above).
-    GraceNotesBaroque = 0x7,
-    /// `0x8`: Shakes.
-    Shakes = 0x8,
-    /// `0x9`: Crescendo.
-    Crescendo = 0x9,
-    /// `0xA`: Decrescendo.
-    Decrescendo = 0xA,
-    /// `0xB`: Crescendo to Decrescendo.
-    CrescendoDecrescendo = 0xB,
-    /// `0xC`: Decrescendo to Crescendo.
-    DecrescendoCrescendo = 0xC,
-    /// `0xD`: Sfz Crescendo.
-    SfzCrescendo = 0xD,
-}
-
-impl GestureSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::PitchFallEnd,
-        Self::PitchFallStart,
-        Self::PitchRiseEnd,
-        Self::PitchRiseStart,
-        Self::BlueNoteDown,
-        Self::BlueNoteUp,
-        Self::GraceNotesClassical,
-        Self::GraceNotesBaroque,
-        Self::Shakes,
-        Self::Crescendo,
-        Self::Decrescendo,
-        Self::CrescendoDecrescendo,
-        Self::DecrescendoCrescendo,
-        Self::SfzCrescendo,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x16`, Scales, Runs and Arpeggios
-/// (M2-123 §5.2.7, Table 14).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum RunSound {
-    /// `0x0`: Playable Runs.
-    PlayableRuns = 0x0,
-    /// `0x1`: Playable Tremolos.
-    PlayableTremolos = 0x1,
-    /// `0x2`: Playable Glissando.
-    PlayableGlissando = 0x2,
-    /// `0x3`: Scales/Runs Major.
-    Major = 0x3,
-    /// `0x4`: Scales/Runs Minor.
-    Minor = 0x4,
-    /// `0x5`: Scales/Runs Dominant 7th.
-    Dominant7th = 0x5,
-    /// `0x6`: Scales/Runs diminished (whole/half) or Other 1.
-    DiminishedWholeHalf = 0x6,
-    /// `0x7`: Scales/Runs diminished (half/whole) or Other 2.
-    DiminishedHalfWhole = 0x7,
-    /// `0x8`: Whole Tone Scale 1 (includes C).
-    WholeToneOnC = 0x8,
-    /// `0x9`: Whole Tone Scale 2 (includes C sharp).
-    WholeToneOnCSharp = 0x9,
-    /// `0xA`: Pentatonic Scale (major).
-    PentatonicMajor = 0xA,
-    /// `0xB`: Pentatonic Scale (minor).
-    PentatonicMinor = 0xB,
-    /// `0xC`: Lydian.
-    Lydian = 0xC,
-    /// `0xD`: Lydian flat 7.
-    LydianFlat7 = 0xD,
-    /// `0xE`: Chromatic.
-    Chromatic = 0xE,
-    /// `0xF`: Other Scales and Runs.
-    Other = 0xF,
-}
-
-impl RunSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::PlayableRuns,
-        Self::PlayableTremolos,
-        Self::PlayableGlissando,
-        Self::Major,
-        Self::Minor,
-        Self::Dominant7th,
-        Self::DiminishedWholeHalf,
-        Self::DiminishedHalfWhole,
-        Self::WholeToneOnC,
-        Self::WholeToneOnCSharp,
-        Self::PentatonicMajor,
-        Self::PentatonicMinor,
-        Self::Lydian,
-        Self::LydianFlat7,
-        Self::Chromatic,
-        Self::Other,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
-/// The Subclasses of Classification `0x17`, Effects and Noises (M2-123
-/// §5.2.8, Table 15).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum EffectSound {
-    /// `0x0`: Assorted noises, Air Sound or effects, sustained.
-    AssortedSustained = 0x0,
-    /// `0x1`: Behind the Bridge, sustained.
-    BehindTheBridge = 0x1,
-    /// `0x2`: Random Pizz, sustained.
-    RandomPizzicato = 0x2,
-    /// `0x3`: Harmonic Glissando.
-    HarmonicGlissando = 0x3,
-    /// `0x4`: Random Glissando.
-    RandomGlissando = 0x4,
-    /// `0x5`: Pizz, short.
-    ShortPizzicato = 0x5,
-    /// `0x6`: Mechanical sounds, sustained.
-    MechanicalSustained = 0x6,
-    /// `0x7`: Mechanical sounds, short.
-    MechanicalShort = 0x7,
-    /// `0x8`: Finger Glide.
-    FingerGlide = 0x8,
-    /// `0x9`: Fret Buzz or Noise.
-    FretBuzz = 0x9,
-    /// `0xA`: Thump.
-    Thump = 0xA,
-    /// `0xB`: Knock.
-    Knock = 0xB,
-    /// `0xC`: Slap.
-    Slap = 0xC,
-    /// `0xD`: Pop.
-    Pop = 0xD,
-    /// `0xE`: Tap.
-    Tap = 0xE,
-    /// `0xF`: Click.
-    Click = 0xF,
-}
-
-impl EffectSound {
-    /// Every Subclass, in the order of its value.
-    pub const ALL: &'static [Self] = &[
-        Self::AssortedSustained,
-        Self::BehindTheBridge,
-        Self::RandomPizzicato,
-        Self::HarmonicGlissando,
-        Self::RandomGlissando,
-        Self::ShortPizzicato,
-        Self::MechanicalSustained,
-        Self::MechanicalShort,
-        Self::FingerGlide,
-        Self::FretBuzz,
-        Self::Thump,
-        Self::Knock,
-        Self::Slap,
-        Self::Pop,
-        Self::Tap,
-        Self::Click,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The sound of a Subclass value, or `None` when the table reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        let index = subclass.get() as usize;
-        if index < Self::ALL.len() {
-            Some(Self::ALL[index])
-        } else {
-            None
-        }
-    }
-}
-
 /// One of the six Classifications `0x1A` to `0x1F` for custom, library or device
 /// specific sounds (M2-123 §5.2.10), whose Subclass the manufacturer indexes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CustomClassification {
     /// `0x1A`, Classification 11.
+    #[wire(0x1A)]
     C1A,
     /// `0x1B`, Classification 12.
+    #[wire(0x1B)]
     C1B,
     /// `0x1C`, Classification 13.
+    #[wire(0x1C)]
     C1C,
     /// `0x1D`, Classification 14.
+    #[wire(0x1D)]
     C1D,
     /// `0x1E`, Classification 15.
+    #[wire(0x1E)]
     C1E,
     /// `0x1F`, Classification 16.
+    #[wire(0x1F)]
     C1F,
-}
-
-impl CustomClassification {
-    /// Every custom Classification, in the order of the attribute type.
-    pub const ALL: &'static [Self] = &[
-        Self::C1A,
-        Self::C1B,
-        Self::C1C,
-        Self::C1D,
-        Self::C1E,
-        Self::C1F,
-    ];
-
-    /// The attribute type, `0x1A` to `0x1F`.
-    #[must_use]
-    pub const fn attribute_type(self) -> u8 {
-        0x1A + self as u8
-    }
-
-    /// The Classification for an attribute type, or `None` outside `0x1A` to
-    /// `0x1F`.
-    #[must_use]
-    pub const fn from_attribute_type(kind: u8) -> Option<Self> {
-        match kind {
-            0x1A => Some(Self::C1A),
-            0x1B => Some(Self::C1B),
-            0x1C => Some(Self::C1C),
-            0x1D => Some(Self::C1D),
-            0x1E => Some(Self::C1E),
-            0x1F => Some(Self::C1F),
-            _ => None,
-        }
-    }
 }
 
 /// A Classification of articulation, set by the attribute type (M2-123 §5.1,
@@ -698,7 +116,7 @@ impl Classification {
             Self::Gestures => 0x15,
             Self::Runs => 0x16,
             Self::Effects => 0x17,
-            Self::Custom(custom) => custom.attribute_type(),
+            Self::Custom(custom) => custom.get(),
         }
     }
 }
@@ -724,7 +142,7 @@ impl TryFrom<u8> for Classification {
             0x16 => Ok(Self::Runs),
             0x17 => Ok(Self::Effects),
             0x18 | 0x19 => Err(ArticulationError::ReservedClassification(kind)),
-            0x1A..=0x1F => match CustomClassification::from_attribute_type(kind) {
+            0x1A..=0x1F => match CustomClassification::new(kind) {
                 Some(custom) => Ok(Self::Custom(custom)),
                 None => Err(ArticulationError::NotAnArticulation(kind)),
             },
@@ -783,14 +201,14 @@ impl Articulation {
     #[must_use]
     pub const fn subclass(self) -> U4 {
         match self {
-            Self::Core(s) => s.subclass(),
-            Self::Short(s) => s.subclass(),
-            Self::SameNote(s) => s.subclass(),
-            Self::IntervallicTrill(s) => s.subclass(),
-            Self::Color(s) => s.subclass(),
-            Self::Gesture(s) => s.subclass(),
-            Self::Run(s) => s.subclass(),
-            Self::Effect(s) => s.subclass(),
+            Self::Core(s) => U4::masked(s.get()),
+            Self::Short(s) => U4::masked(s.get()),
+            Self::SameNote(s) => U4::masked(s.get()),
+            Self::IntervallicTrill(s) => U4::masked(s.get()),
+            Self::Color(s) => U4::masked(s.get()),
+            Self::Gesture(s) => U4::masked(s.get()),
+            Self::Run(s) => U4::masked(s.get()),
+            Self::Effect(s) => U4::masked(s.get()),
             Self::Custom(_, subclass) => subclass,
         }
     }
@@ -807,7 +225,7 @@ impl Articulation {
     ) -> Result<Self, ArticulationError> {
         macro_rules! row {
             ($variant:ident, $table:ident) => {
-                match $table::from_subclass(subclass) {
+                match $table::new(subclass.get()) {
                     Some(row) => Ok(Self::$variant(row)),
                     None => Err(ArticulationError::ReservedSubclass {
                         classification,
@@ -832,61 +250,54 @@ impl Articulation {
 
 /// The stroke direction of a Note On (M2-123 §4.1, Table 5): the bowing or
 /// plucking direction, or the hand that strikes. The value `0x3` is reserved.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum Stroke {
     /// `0x0`: determined by the receiver.
     #[default]
+    #[wire(0x0)]
     Automatic,
     /// `0x1`: down stroke, right hand pizzicato or right-hand strike.
+    #[wire(0x1)]
     Down,
     /// `0x2`: up stroke, left hand pizzicato or left-hand strike.
+    #[wire(0x2)]
     Up,
 }
 
 /// The string a note is played on (M2-123 §4.1, Table 6; §7.1, Table 18). For an
 /// instrument without strings `First` to `Other` may mean alternate fingerings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum StringAssignment {
     /// `0x0`: none; the receiver may determine it.
     #[default]
+    #[wire(0x0)]
     Unassigned,
     /// `0x1`: the first string, highest pitched.
+    #[wire(0x1)]
     First,
     /// `0x2`: the second string.
+    #[wire(0x2)]
     Second,
     /// `0x3`: the third string.
+    #[wire(0x3)]
     Third,
     /// `0x4`: the fourth string.
+    #[wire(0x4)]
     Fourth,
     /// `0x5`: the fifth string.
+    #[wire(0x5)]
     Fifth,
     /// `0x6`: the sixth string.
+    #[wire(0x6)]
     Sixth,
     /// `0x7`: another string.
+    #[wire(0x7)]
     Other,
-}
-
-impl StringAssignment {
-    const fn bits(self) -> u16 {
-        self as u16
-    }
-
-    const fn from_bits(bits: u16) -> Self {
-        match bits & 0x7 {
-            0 => Self::Unassigned,
-            1 => Self::First,
-            2 => Self::Second,
-            3 => Self::Third,
-            4 => Self::Fourth,
-            5 => Self::Fifth,
-            6 => Self::Sixth,
-            _ => Self::Other,
-        }
-    }
 }
 
 /// Why an attribute is not an articulation of this Profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ArticulationError {
     /// The attribute type is not `0x10` to `0x1F` (Note On) or `0x10` (Note
     /// Off): a receiver chooses the articulation itself (M2-123 §5.1).
@@ -920,9 +331,72 @@ pub enum ArticulationError {
     ReservedBits(u16),
 }
 
-// Note On attribute data (M2-123 Figure 1): Subclass 15-12, Variation 11-8,
-// direction 7-6, reserved 5-4, reset round robin 3, string 2-0.
-const ON_RESERVED: u16 = 0x0030;
+/// The 16 bits of an articulation's attribute data: the one place the position of each field is.
+/// A Note On's (M2-123 Figure 1) are Subclass 15-12, Variation 11-8, direction 7-6, reserved 5-4,
+/// reset round robin 3 and string 2-0; a Note Off's (Figure 2) Subclass 15-12, Variation 11-8,
+/// reserved 7-3 and string 2-0.
+#[derive(Clone, Copy)]
+struct AttributeData(u16);
+
+impl AttributeData {
+    /// The bits a Note On reserves.
+    const ON_RESERVED: u16 = 0x0030;
+    /// The bits a Note Off reserves.
+    const OFF_RESERVED: u16 = 0x00F8;
+
+    const fn of_on(note: NoteArticulation) -> Self {
+        Self(
+            Self::head(note.articulation.subclass(), note.variation)
+                | (note.stroke.get() as u16) << 6
+                | (note.reset_round_robin as u16) << 3
+                | note.string.get() as u16,
+        )
+    }
+
+    const fn of_off(note: NoteOffArticulation) -> Self {
+        Self(Self::head(U4::masked(note.ending.get()), note.variation) | note.string.get() as u16)
+    }
+
+    /// The Subclass and Variation fields.
+    const fn head(subclass: U4, variation: U4) -> u16 {
+        (subclass.get() as u16) << 12 | (variation.get() as u16) << 8
+    }
+
+    const fn subclass(self) -> U4 {
+        U4::masked((self.0 >> 12) as u8)
+    }
+
+    const fn variation(self) -> U4 {
+        U4::masked((self.0 >> 8) as u8)
+    }
+
+    /// The stroke, or `None` for the reserved direction.
+    const fn stroke(self) -> Option<Stroke> {
+        Stroke::new((self.0 >> 6 & 0x3) as u8)
+    }
+
+    const fn reset_round_robin(self) -> bool {
+        self.0 >> 3 & 1 == 1
+    }
+
+    /// The string: every value of the three bits is one.
+    const fn string(self) -> StringAssignment {
+        match StringAssignment::new((self.0 & 0x7) as u8) {
+            Some(string) => string,
+            None => StringAssignment::Other,
+        }
+    }
+
+    /// The reserved bits a Note On sets.
+    const fn on_reserved(self) -> u16 {
+        self.0 & Self::ON_RESERVED
+    }
+
+    /// The reserved bits a Note Off sets.
+    const fn off_reserved(self) -> u16 {
+        self.0 & Self::OFF_RESERVED
+    }
+}
 
 /// A Note On's articulation under the Profile (M2-123 §4.1): the attribute type
 /// and data of Figure 1, with the Classification, Subclass, Variation, stroke,
@@ -960,12 +434,10 @@ impl NoteArticulation {
     /// `0x1F` and the data of Figure 1.
     #[must_use]
     pub const fn to_attribute(self) -> Attribute {
-        let data = (self.articulation.subclass().get() as u16) << 12
-            | (self.variation.get() as u16) << 8
-            | (self.stroke as u16) << 6
-            | (self.reset_round_robin as u16) << 3
-            | self.string.bits();
-        other_attribute(self.articulation.classification().attribute_type(), data)
+        other_attribute(
+            self.articulation.classification().attribute_type(),
+            AttributeData::of_on(self).0,
+        )
     }
 
     /// A Note On of `note` carrying this articulation.
@@ -991,17 +463,22 @@ impl NoteArticulation {
 
 /// How a note ends, the Subclass of a Note Off (M2-123 §7.1, Table 17). The
 /// values `0x5` to `0xF` are reserved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum NoteEnding {
     /// `0x0`: no Note Off sample.
+    #[wire(0x0)]
     NoSample,
     /// `0x1`: a soft ending.
+    #[wire(0x1)]
     Soft,
     /// `0x2`: a hard ending.
+    #[wire(0x2)]
     Hard,
     /// `0x3`: a pitch rise, such as a doit.
+    #[wire(0x3)]
     PitchRise,
     /// `0x4`: a pitch fall.
+    #[wire(0x4)]
     PitchFall,
 }
 
@@ -1018,24 +495,19 @@ impl TryFrom<Attribute> for NoteArticulation {
     fn try_from(attribute: Attribute) -> Result<Self, ArticulationError> {
         let (kind, data) = wire_parts(attribute);
         let classification = Classification::try_from(kind)?;
-        let subclass = U4::masked((data >> 12) as u8);
-        let articulation = Articulation::from_parts(classification, subclass)?;
-        let stroke = match (data >> 6) & 0x3 {
-            0 => Stroke::Automatic,
-            1 => Stroke::Down,
-            2 => Stroke::Up,
-            _ => return Err(ArticulationError::ReservedStroke),
-        };
-        if data & ON_RESERVED != 0 {
-            return Err(ArticulationError::ReservedBits(data & ON_RESERVED));
+        let data = AttributeData(data);
+        let articulation = Articulation::from_parts(classification, data.subclass())?;
+        let stroke = data.stroke().ok_or(ArticulationError::ReservedStroke)?;
+        match data.on_reserved() {
+            0 => Ok(Self {
+                articulation,
+                variation: data.variation(),
+                stroke,
+                reset_round_robin: data.reset_round_robin(),
+                string: data.string(),
+            }),
+            bits => Err(ArticulationError::ReservedBits(bits)),
         }
-        Ok(Self {
-            articulation,
-            variation: U4::masked((data >> 8) as u8),
-            stroke,
-            reset_round_robin: data & 0x8 != 0,
-            string: StringAssignment::from_bits(data),
-        })
     }
 }
 
@@ -1052,36 +524,6 @@ impl TryFrom<&Voice2> for NoteArticulation {
         match message {
             Voice2::NoteOn { attribute, .. } => Self::try_from(*attribute),
             _ => Err(ArticulationError::NotANoteOn),
-        }
-    }
-}
-
-impl NoteEnding {
-    /// Every ending, in the order of the Subclass value.
-    pub const ALL: &'static [Self] = &[
-        Self::NoSample,
-        Self::Soft,
-        Self::Hard,
-        Self::PitchRise,
-        Self::PitchFall,
-    ];
-
-    /// The 4-bit Subclass value.
-    #[must_use]
-    pub const fn subclass(self) -> U4 {
-        U4::masked(self as u8)
-    }
-
-    /// The ending of a Note Off Subclass, or `None` when Table 17 reserves it.
-    #[must_use]
-    pub const fn from_subclass(subclass: U4) -> Option<Self> {
-        match subclass.get() {
-            0 => Some(Self::NoSample),
-            1 => Some(Self::Soft),
-            2 => Some(Self::Hard),
-            3 => Some(Self::PitchRise),
-            4 => Some(Self::PitchFall),
-            _ => None,
         }
     }
 }
@@ -1124,10 +566,6 @@ impl Default for ReleaseTime {
     }
 }
 
-// Note Off attribute data (M2-123 Figure 2): Subclass 15-12, Variation 11-8,
-// reserved 7-3, string 2-0.
-const OFF_RESERVED: u16 = 0x00F8;
-
 /// A Note Off's articulation under the Profile (M2-123 §7.1, Figure 2). The
 /// release time is the Note Off's velocity, which the message carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1148,10 +586,7 @@ impl NoteOffArticulation {
     /// The attribute of a Note Off carrying this articulation.
     #[must_use]
     pub const fn to_attribute(self) -> Attribute {
-        let data = (self.ending.subclass().get() as u16) << 12
-            | (self.variation.get() as u16) << 8
-            | self.string.bits();
-        other_attribute(Self::ATTRIBUTE_TYPE, data)
+        other_attribute(Self::ATTRIBUTE_TYPE, AttributeData::of_off(self).0)
     }
 
     /// A Note Off of `note` with `release` carrying this articulation.
@@ -1199,16 +634,16 @@ impl TryFrom<Attribute> for NoteOffArticulation {
         if kind != NoteOffArticulation::ATTRIBUTE_TYPE {
             return Err(ArticulationError::NotAnArticulation(kind));
         }
-        let subclass = U4::masked((data >> 12) as u8);
-        let ending = NoteEnding::from_subclass(subclass)
-            .ok_or(ArticulationError::ReservedEnding(subclass))?;
-        if data & OFF_RESERVED != 0 {
-            return Err(ArticulationError::ReservedBits(data & OFF_RESERVED));
+        let data = AttributeData(data);
+        let ending = NoteEnding::new(data.subclass().get())
+            .ok_or(ArticulationError::ReservedEnding(data.subclass()))?;
+        match data.off_reserved() {
+            0 => Ok(Self {
+                ending,
+                variation: data.variation(),
+                string: data.string(),
+            }),
+            bits => Err(ArticulationError::ReservedBits(bits)),
         }
-        Ok(Self {
-            ending,
-            variation: U4::masked((data >> 8) as u8),
-            string: StringAssignment::from_bits(data),
-        })
     }
 }

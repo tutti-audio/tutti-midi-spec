@@ -10,9 +10,50 @@ use tutti_ump::MidiChannel;
 /// The channels of one MPE Profile zone: the Manager Channel, which is the
 /// lowest, and the Member Channels above it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(
+        try_from = "(MidiChannel, MpeChannels)",
+        into = "(MidiChannel, MpeChannels)"
+    )
+)]
 pub struct MpeZoneSpan {
     manager: MidiChannel,
     channels: MpeChannels,
+}
+
+/// A Manager Channel and a channel count whose zone runs past channel 16.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error(
+    "a zone of {} channels from Channel {} runs past Channel 16",
+    .channels.get(),
+    .manager.get() + 1
+)]
+pub struct MpeZoneSpanError {
+    /// The Manager Channel.
+    pub manager: MidiChannel,
+    /// The channel count.
+    pub channels: MpeChannels,
+}
+
+impl TryFrom<(MidiChannel, MpeChannels)> for MpeZoneSpan {
+    type Error = MpeZoneSpanError;
+
+    /// The zone of `channels` channels from `manager` up.
+    ///
+    /// # Errors
+    ///
+    /// [`MpeZoneSpanError`] when it would run past channel 16.
+    fn try_from((manager, channels): (MidiChannel, MpeChannels)) -> Result<Self, Self::Error> {
+        Self::new(manager, channels).ok_or(MpeZoneSpanError { manager, channels })
+    }
+}
+
+impl From<MpeZoneSpan> for (MidiChannel, MpeChannels) {
+    fn from(span: MpeZoneSpan) -> Self {
+        (span.manager, span.channels)
+    }
 }
 
 impl MpeZoneSpan {

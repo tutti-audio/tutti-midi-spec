@@ -1,6 +1,7 @@
 use super::*;
+use crate::BendCents;
 use crate::testing::*;
-use tutti_ump::{Pitch, Rpn, U7};
+use tutti_ump::{Rpn, U7};
 
 #[test]
 fn the_bend_ranges_are_set_independently() {
@@ -355,22 +356,16 @@ mod serde_tests {
         }
     }
 
-    /// The two bend ranges keep their exact 7.25 bits and stay distinct.
+    /// The two bend ranges keep their cents and stay distinct.
     #[test]
-    fn the_bend_ranges_keep_their_exact_bits() {
-        // 2.5 semitones is representable in 7.25 fixed point, not in whole
-        // semitones, so a semitone round trip would lose it.
-        let fractional = PitchBendSensitivity::from(Pitch::from_q7_25(
-            Pitch::from(PitchBendSensitivity::from_semitones(U7::new(2).unwrap())).q7_25()
-                + (1 << 24),
-        ));
+    fn the_bend_ranges_keep_their_cents() {
+        // 2.5 semitones is not a whole-semitone range, so a semitone round trip would lose it.
+        let fractional =
+            PitchBendSensitivity::new(U7::new(2).unwrap(), BendCents::new(50).unwrap());
         let cfg = ranged(MpeZone::Lower, 4, MANAGER, fractional);
         let back: Mpe11Zone = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
         let (manager, member) = (ch(0), ch(1));
-        assert_eq!(
-            Pitch::from(back.pitch_bend_range_for(member)),
-            Pitch::from(fractional)
-        );
+        assert_eq!(back.pitch_bend_range_for(member), fractional);
         assert_eq!(back, cfg);
         assert_ne!(
             back.pitch_bend_range_for(manager),

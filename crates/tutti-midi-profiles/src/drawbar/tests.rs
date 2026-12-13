@@ -222,18 +222,32 @@ fn the_features_data_is_the_byte_of_table_5() {
     ];
     for (features, byte) in each {
         assert_eq!(features.to_data(), [byte]);
-        assert_eq!(OrganFeatures::from_data(&[byte]), Some(features));
+        assert_eq!(OrganFeatures::from_data(&[byte]), Ok(features));
     }
 }
 
 #[test]
 fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
     // Table 5: D5 and D6 reserved, D7 a status bit that is 0.
-    for byte in [0x20, 0x40, 0x80] {
-        assert_eq!(OrganFeatures::from_data(&[byte]), None, "{byte:#x}");
+    for byte in [0x20, 0x40] {
+        assert_eq!(
+            OrganFeatures::from_data(&[byte]),
+            Err(DataError::ReservedBits {
+                bits: u64::from(byte)
+            }),
+            "{byte:#x}"
+        );
     }
-    assert_eq!(OrganFeatures::from_data(&[]), None);
-    assert_eq!(OrganFeatures::from_data(&[0, 0]), None);
+    assert_eq!(
+        OrganFeatures::from_data(&[0x80]),
+        Err(DataError::NotSevenBit { index: 0 })
+    );
+    for (data, got) in [(&[][..], 0), (&[0, 0][..], 2)] {
+        assert_eq!(
+            OrganFeatures::from_data(data),
+            Err(DataError::Length { expected: 1, got })
+        );
+    }
 }
 
 #[test]

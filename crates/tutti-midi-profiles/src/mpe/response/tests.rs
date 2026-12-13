@@ -5,19 +5,29 @@ use super::*;
 fn a_channel_response_is_one_byte_of_0_or_1() {
     assert_eq!(
         ChannelResponse::from_data(&[0x00]),
-        Some(ChannelResponse::Polyphonic)
+        Ok(ChannelResponse::Polyphonic)
     );
     assert_eq!(
         ChannelResponse::from_data(&[0x01]),
-        Some(ChannelResponse::Monophonic)
+        Ok(ChannelResponse::Monophonic)
     );
-    assert_eq!(ChannelResponse::from_data(&[]), None);
-    assert_eq!(ChannelResponse::from_data(&[0x02]), None);
-    assert_eq!(ChannelResponse::from_data(&[0x00, 0x00]), None);
+    assert_eq!(
+        ChannelResponse::from_data(&[0x02]),
+        Err(DataError::Undefined {
+            index: 0,
+            value: 0x02
+        })
+    );
+    for (data, got) in [(&[][..], 0), (&[0x00, 0x00][..], 2)] {
+        assert_eq!(
+            ChannelResponse::from_data(data),
+            Err(DataError::Length { expected: 1, got })
+        );
+    }
     for response in [ChannelResponse::Polyphonic, ChannelResponse::Monophonic] {
         assert_eq!(
             ChannelResponse::from_data(&response.to_data()),
-            Some(response)
+            Ok(response)
         );
     }
 }
