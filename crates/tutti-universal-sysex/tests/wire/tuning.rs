@@ -1,7 +1,7 @@
 //! The MIDI Tuning Standard's grammar (the MIDI Tuning Updated Specification:
 //! the original messages, CA-020 and CA-021), from the byte layouts it gives.
 
-use tutti_midi_set::MidiSet;
+use tutti_midi_set::Set;
 use tutti_music::PitchClass;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
@@ -386,7 +386,7 @@ fn the_channel_bytes_name_channels_by_bit() {
     // A reserved bit set is not a message this reads.
     assert_eq!(channels(0b100, 0, 0), None);
     assert_eq!(channels(0b100_0000, 0, 0), None);
-    assert!(MidiSet::<MidiChannel>::ALL.contains(MidiChannel::new(15).unwrap()));
+    assert!(Set::<MidiChannel>::ALL.contains(MidiChannel::new(15).unwrap()));
 }
 
 /// `08 08` is the 1-byte form (`00` is -64 cents, `40` zero, `7F` +63) and `08 09`

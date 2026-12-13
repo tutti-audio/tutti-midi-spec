@@ -2516,7 +2516,7 @@ fn the_machine_control_fields_keep_the_range_contract() {
 /// `read` reads back, a dump's checksum included.
 mod write {
     use super::*;
-    use tutti_midi_set::MidiSet;
+    use tutti_midi_set::Set;
     use tutti_midi1::U14;
     use tutti_universal_sysex::{
         KeyChange, KeyChanges, KeyTable, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
@@ -2658,7 +2658,7 @@ mod write {
 
         let octave = TuningMessage::OctaveTuning {
             timing: tutti_universal_sysex::Timing::RealTime,
-            channels: MidiSet::new(0b1010_0000_0000_0101).unwrap(),
+            channels: Set::new(0b1010_0000_0000_0101).unwrap(),
             offsets: OctaveOffsets::ZERO,
         };
         let mut expected = vec![0x7F, 0x7F, 0x08, 0x08, 0x02, 0x40, 0x05];
@@ -2738,7 +2738,7 @@ mod write {
             },
             TuningMessage::OctaveTuning {
                 timing: tutti_universal_sysex::Timing::RealTime,
-                channels: MidiSet::new(0b1010_0000_0000_0101).unwrap(),
+                channels: Set::new(0b1010_0000_0000_0101).unwrap(),
                 offsets: OctaveOffsets::ZERO,
             },
         ] {

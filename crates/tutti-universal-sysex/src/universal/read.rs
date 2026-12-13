@@ -40,7 +40,7 @@ use winnow::token::{any, literal, rest, take};
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
 use crate::read::{ENDED, Res, u7, u14};
-use tutti_midi_set::MidiSet;
+use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14, U21};
@@ -228,11 +228,11 @@ fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
 /// The three channel bytes of Scale/Octave Tuning, `ff gg hh`: channels 15 and
 /// 16 in the low two bits of `ff`, 8 to 14 in `gg` and 1 to 7 in `hh`. The
 /// five other bits of `ff` are reserved and must be 0, so a message with one set does not match.
-fn channel_mask(input: &mut &[u8]) -> Res<MidiSet<MidiChannel>> {
+fn channel_mask(input: &mut &[u8]) -> Res<Set<MidiChannel>> {
     take(3usize)
         .verify_map(|bytes: &[u8]| U21::from_be7([bytes[0], bytes[1], bytes[2]]))
         .verify_map(|word| u16::try_from(word.get()).ok())
-        .verify_map(MidiSet::new)
+        .verify_map(Set::new)
         .parse_next(input)
 }
 

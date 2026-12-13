@@ -2,15 +2,15 @@
 
 use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
-use crate::{MidiSlot, bits::Ops};
+use crate::{Slot, bits::Ops};
 
-/// The members of a [`MidiSet`](crate::MidiSet), lowest first.
-pub struct MidiSetIter<T: MidiSlot> {
+/// The members of a [`Set`](crate::Set), lowest first.
+pub struct Iter<T: Slot> {
     bits: T::Bits,
     slots: PhantomData<T>,
 }
 
-impl<T: MidiSlot> MidiSetIter<T> {
+impl<T: Slot> Iter<T> {
     pub(crate) const fn new(bits: T::Bits) -> Self {
         Self {
             bits,
@@ -19,7 +19,7 @@ impl<T: MidiSlot> MidiSetIter<T> {
     }
 }
 
-impl<T: MidiSlot> Iterator for MidiSetIter<T> {
+impl<T: Slot> Iterator for Iter<T> {
     type Item = T;
 
     fn next(&mut self) -> Option<T> {
@@ -34,7 +34,7 @@ impl<T: MidiSlot> Iterator for MidiSetIter<T> {
     }
 }
 
-impl<T: MidiSlot> DoubleEndedIterator for MidiSetIter<T> {
+impl<T: Slot> DoubleEndedIterator for Iter<T> {
     fn next_back(&mut self) -> Option<T> {
         let slot = self.bits.highest()?;
         self.bits.clear(slot);
@@ -42,10 +42,10 @@ impl<T: MidiSlot> DoubleEndedIterator for MidiSetIter<T> {
     }
 }
 
-impl<T: MidiSlot> ExactSizeIterator for MidiSetIter<T> {}
-impl<T: MidiSlot> FusedIterator for MidiSetIter<T> {}
+impl<T: Slot> ExactSizeIterator for Iter<T> {}
+impl<T: Slot> FusedIterator for Iter<T> {}
 
-impl<T: MidiSlot> Clone for MidiSetIter<T> {
+impl<T: Slot> Clone for Iter<T> {
     fn clone(&self) -> Self {
         Self {
             bits: self.bits,
@@ -54,8 +54,8 @@ impl<T: MidiSlot> Clone for MidiSetIter<T> {
     }
 }
 
-impl<T: MidiSlot> fmt::Debug for MidiSetIter<T> {
+impl<T: Slot> fmt::Debug for Iter<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("MidiSetIter").field(&self.bits).finish()
+        f.debug_tuple("Iter").field(&self.bits).finish()
     }
 }

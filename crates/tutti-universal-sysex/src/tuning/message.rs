@@ -1,6 +1,6 @@
 //! [`OctaveOffsets`] and [`TuningMessage`]: the messages of sub-ID#1 `08`.
 
-use tutti_midi_set::MidiSet;
+use tutti_midi_set::Set;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::PitchClass;
 use tutti_units::Cents;
@@ -118,7 +118,7 @@ pub enum TuningMessage {
         /// Whether sounding notes follow.
         timing: Timing,
         /// The channels it is for.
-        channels: MidiSet<MidiChannel>,
+        channels: Set<MidiChannel>,
         /// The twelve offsets.
         offsets: OctaveOffsets,
     },

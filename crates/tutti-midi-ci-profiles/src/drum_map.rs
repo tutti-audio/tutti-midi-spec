@@ -10,7 +10,7 @@
 //! nothing; an application binds it. [`DrumNoteMapLevel::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
-use tutti_midi_set::{MidiSet, MidiSlot};
+use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::channel_voice::ControlValue;
@@ -459,8 +459,8 @@ impl DrumControl {
     }
 }
 
-impl MidiSlot for DrumInstrument {
-    type Word = u64;
+impl Slot for DrumInstrument {
+    type Bits = u64;
 
     const SLOTS: u64 = (1 << TABLE.len()) - 1;
 
@@ -484,7 +484,7 @@ pub struct DrumFeatures {
     /// 1, `D1`).
     pub key_based_controllers: bool,
     /// The Note Numbers that have a default sound available (bytes 2 to 10).
-    pub sounds: MidiSet<DrumInstrument>,
+    pub sounds: Set<DrumInstrument>,
 }
 
 impl DrumFeatures {
@@ -536,7 +536,7 @@ impl DrumFeatures {
         Ok(Self {
             per_note_controllers: features.flag(0),
             key_based_controllers: features.flag(1),
-            sounds: MidiSet::masked(sounds.bits()),
+            sounds: Set::masked(sounds.bits()),
         })
     }
 }

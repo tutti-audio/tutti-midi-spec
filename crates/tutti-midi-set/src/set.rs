@@ -7,27 +7,27 @@ use core::{
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Sub, SubAssign},
 };
 
-use crate::{MidiSetIter, MidiSlot, bits::Ops};
+use crate::{Iter, Slot, bits::Ops};
 
 /// A set of the members of one small range, one bit each: the sixteen
 /// [`MidiChannel`](tutti_midi1::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
 /// thirty-two [`function_block::Id`](tutti_ump::function_block::Id)s, the 128 [`NoteNumber`](tutti_midi1::channel_voice::NoteNumber)s, the 256
-/// [`sysex8::StreamId`](tutti_ump::sysex8::StreamId)s, or any [`MidiSlot`].
+/// [`sysex8::StreamId`](tutti_ump::sysex8::StreamId)s, or any [`Slot`].
 ///
 /// It reads as `BTreeSet`: [`insert`](Self::insert) and [`remove`](Self::remove) answer what
 /// std's do, [`iter`](Self::iter) walks the members lowest first, and the set collects, extends,
 /// compares, hashes and (with `T: Debug`) prints as the members. It is `Copy` and holds no
 /// allocation, so its methods take `self`.
-pub struct MidiSet<T: MidiSlot>(T::Bits, PhantomData<fn() -> T>);
+pub struct Set<T: Slot>(T::Bits, PhantomData<fn() -> T>);
 
-impl<T: MidiSlot> MidiSet<T> {
+impl<T: Slot> Set<T> {
     /// No member.
     pub const EMPTY: Self = Self(<T::Bits as Ops>::EMPTY, PhantomData);
     /// Every member of the range.
     pub const ALL: Self = Self(T::SLOTS, PhantomData);
 
     /// The set whose bit `n` is the member of slot `n`, or `None` when a bit is no slot of the
-    /// range ([`MidiSlot::SLOTS`]); a range that fills its word has none.
+    /// range ([`Slot::SLOTS`]); a range that fills its word has none.
     #[must_use]
     pub fn new(bits: T::Bits) -> Option<Self> {
         (bits.and(T::SLOTS) == bits).then_some(Self(bits, PhantomData))
@@ -106,15 +106,15 @@ impl<T: MidiSlot> MidiSet<T> {
     /// The members, lowest first.
     #[inline]
     #[must_use]
-    pub fn iter(self) -> MidiSetIter<T> {
-        MidiSetIter::new(self.0)
+    pub fn iter(self) -> Iter<T> {
+        Iter::new(self.0)
     }
 
     /// The members at or above `from`, lowest first.
     #[inline]
     #[must_use]
-    pub fn iter_from(self, from: T) -> MidiSetIter<T> {
-        MidiSetIter::new(self.0.at_or_above(from.slot()))
+    pub fn iter_from(self, from: T) -> Iter<T> {
+        Iter::new(self.0.at_or_above(from.slot()))
     }
 
     /// The members of either set.
@@ -160,70 +160,70 @@ impl<T: MidiSlot> MidiSet<T> {
     }
 }
 
-impl<T: MidiSlot> BitOr for MidiSet<T> {
+impl<T: Slot> BitOr for Set<T> {
     type Output = Self;
 
-    /// [`union`](MidiSet::union).
+    /// [`union`](Set::union).
     fn bitor(self, other: Self) -> Self {
         self.union(other)
     }
 }
 
-impl<T: MidiSlot> BitOrAssign for MidiSet<T> {
+impl<T: Slot> BitOrAssign for Set<T> {
     fn bitor_assign(&mut self, other: Self) {
         *self = self.union(other);
     }
 }
 
-impl<T: MidiSlot> BitAnd for MidiSet<T> {
+impl<T: Slot> BitAnd for Set<T> {
     type Output = Self;
 
-    /// [`intersection`](MidiSet::intersection).
+    /// [`intersection`](Set::intersection).
     fn bitand(self, other: Self) -> Self {
         self.intersection(other)
     }
 }
 
-impl<T: MidiSlot> BitAndAssign for MidiSet<T> {
+impl<T: Slot> BitAndAssign for Set<T> {
     fn bitand_assign(&mut self, other: Self) {
         *self = self.intersection(other);
     }
 }
 
-impl<T: MidiSlot> Sub for MidiSet<T> {
+impl<T: Slot> Sub for Set<T> {
     type Output = Self;
 
-    /// [`difference`](MidiSet::difference).
+    /// [`difference`](Set::difference).
     fn sub(self, other: Self) -> Self {
         self.difference(other)
     }
 }
 
-impl<T: MidiSlot> SubAssign for MidiSet<T> {
+impl<T: Slot> SubAssign for Set<T> {
     fn sub_assign(&mut self, other: Self) {
         *self = self.difference(other);
     }
 }
 
-impl<T: MidiSlot> IntoIterator for &MidiSet<T> {
+impl<T: Slot> IntoIterator for &Set<T> {
     type Item = T;
-    type IntoIter = MidiSetIter<T>;
+    type IntoIter = Iter<T>;
 
-    fn into_iter(self) -> MidiSetIter<T> {
+    fn into_iter(self) -> Iter<T> {
         self.iter()
     }
 }
 
-impl<T: MidiSlot> IntoIterator for MidiSet<T> {
+impl<T: Slot> IntoIterator for Set<T> {
     type Item = T;
-    type IntoIter = MidiSetIter<T>;
+    type IntoIter = Iter<T>;
 
-    fn into_iter(self) -> MidiSetIter<T> {
+    fn into_iter(self) -> Iter<T> {
         self.iter()
     }
 }
 
-impl<T: MidiSlot> FromIterator<T> for MidiSet<T> {
+impl<T: Slot> FromIterator<T> for Set<T> {
     fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Self {
         let mut set = Self::EMPTY;
         set.extend(items);
@@ -231,13 +231,13 @@ impl<T: MidiSlot> FromIterator<T> for MidiSet<T> {
     }
 }
 
-impl<T: MidiSlot, const N: usize> From<[T; N]> for MidiSet<T> {
+impl<T: Slot, const N: usize> From<[T; N]> for Set<T> {
     fn from(items: [T; N]) -> Self {
         items.into_iter().collect()
     }
 }
 
-impl<T: MidiSlot> Extend<T> for MidiSet<T> {
+impl<T: Slot> Extend<T> for Set<T> {
     fn extend<I: IntoIterator<Item = T>>(&mut self, items: I) {
         for item in items {
             self.insert(item);
@@ -245,35 +245,35 @@ impl<T: MidiSlot> Extend<T> for MidiSet<T> {
     }
 }
 
-impl<T: MidiSlot> Clone for MidiSet<T> {
+impl<T: Slot> Clone for Set<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<T: MidiSlot> Copy for MidiSet<T> {}
+impl<T: Slot> Copy for Set<T> {}
 
-impl<T: MidiSlot> Default for MidiSet<T> {
+impl<T: Slot> Default for Set<T> {
     fn default() -> Self {
         Self::EMPTY
     }
 }
 
-impl<T: MidiSlot> PartialEq for MidiSet<T> {
+impl<T: Slot> PartialEq for Set<T> {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
 }
 
-impl<T: MidiSlot> Eq for MidiSet<T> {}
+impl<T: Slot> Eq for Set<T> {}
 
-impl<T: MidiSlot> Hash for MidiSet<T> {
+impl<T: Slot> Hash for Set<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.0.hash(state);
     }
 }
 
-impl<T: MidiSlot + fmt::Debug> fmt::Debug for MidiSet<T> {
+impl<T: Slot + fmt::Debug> fmt::Debug for Set<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_set().entries(self.iter()).finish()
     }
@@ -281,7 +281,7 @@ impl<T: MidiSlot + fmt::Debug> fmt::Debug for MidiSet<T> {
 
 /// A set is its bits.
 #[cfg(feature = "serde")]
-impl<T: MidiSlot> serde::Serialize for MidiSet<T>
+impl<T: Slot> serde::Serialize for Set<T>
 where
     T::Bits: serde::Serialize,
 {
@@ -292,7 +292,7 @@ where
 
 /// Bits past the range are refused, not dropped.
 #[cfg(feature = "serde")]
-impl<'de, T: MidiSlot> serde::Deserialize<'de> for MidiSet<T>
+impl<'de, T: Slot> serde::Deserialize<'de> for Set<T>
 where
     T::Bits: serde::Deserialize<'de>,
 {

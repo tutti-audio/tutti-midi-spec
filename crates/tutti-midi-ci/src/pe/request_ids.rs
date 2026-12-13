@@ -1,11 +1,11 @@
 //! The Request IDs one device has in use toward one peer (M2-103 §5.3).
 
-use tutti_midi_set::{MidiSet, MidiSlot};
+use tutti_midi_set::{Set, Slot};
 
 use super::capabilities::SimultaneousRequests;
 use super::chunk::PeRequestId;
 
-impl MidiSlot for PeRequestId {
+impl Slot for PeRequestId {
     type Bits = u128;
 
     const SLOTS: u128 = u128::MAX;
@@ -23,7 +23,7 @@ impl MidiSlot for PeRequestId {
 /// next search starts.
 #[derive(Clone, Debug, Default)]
 pub struct RequestIds {
-    used: MidiSet<PeRequestId>,
+    used: Set<PeRequestId>,
     next: u8,
 }
 

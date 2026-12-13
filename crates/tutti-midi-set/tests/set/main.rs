@@ -1,4 +1,4 @@
-//! The set laws of `MidiSet`.
+//! The set laws of `Set`.
 
 mod function_blocks;
 mod iteration;

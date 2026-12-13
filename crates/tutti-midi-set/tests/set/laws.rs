@@ -1,7 +1,7 @@
 //! A set answers as std's sets do: the algebra, the membership answers and the order of
 //! iteration, over channels, Function Blocks and a range of an implementor's own.
 
-use tutti_midi_set::{MidiSet, MidiSlot};
+use tutti_midi_set::{Set, Slot};
 use tutti_midi1::MidiChannel;
 use tutti_ump::function_block;
 
@@ -19,11 +19,11 @@ fn patterns(count: usize) -> impl Iterator<Item = u64> {
     })
 }
 
-fn channels(bits: u64) -> MidiSet<MidiChannel> {
-    MidiSet::masked(bits as u16)
+fn channels(bits: u64) -> Set<MidiChannel> {
+    Set::masked(bits as u16)
 }
 
-fn slots<T: MidiSlot>(set: MidiSet<T>) -> Vec<u8> {
+fn slots<T: Slot>(set: Set<T>) -> Vec<u8> {
     set.iter().map(T::slot).collect()
 }
 
@@ -58,7 +58,7 @@ fn iteration_is_ascending_unique_and_sized() {
         let mut backward = set.iter().rev().map(MidiChannel::get).collect::<Vec<_>>();
         backward.reverse();
         assert_eq!(backward, walked);
-        assert_eq!(set.into_iter().collect::<MidiSet<_>>(), set);
+        assert_eq!(set.into_iter().collect::<Set<_>>(), set);
         assert_eq!(set.first().map(MidiChannel::get), walked.first().copied());
         assert_eq!(set.last().map(MidiChannel::get), walked.last().copied());
         assert_eq!(set.is_empty(), walked.is_empty());
@@ -87,7 +87,7 @@ fn iter_from_is_the_members_at_or_above() {
 /// methods.
 #[test]
 fn the_algebra_obeys_the_laws_of_sets() {
-    let all = MidiSet::<MidiChannel>::ALL;
+    let all = Set::<MidiChannel>::ALL;
     for (a, b) in patterns(48).zip(patterns(96).skip(48)) {
         let (a, b, c) = (channels(a), channels(b), channels(a ^ b));
         assert_eq!(a.union(b), b.union(a));
@@ -111,7 +111,7 @@ fn the_algebra_obeys_the_laws_of_sets() {
         assert_eq!(a.is_subset(b), a.intersection(b) == a);
         assert_eq!(a.is_subset(b), b.is_superset(a));
         assert_eq!(a.is_disjoint(b), a.intersection(b).is_empty());
-        assert!(a.is_subset(all) && a.is_superset(MidiSet::EMPTY));
+        assert!(a.is_subset(all) && a.is_superset(Set::EMPTY));
         assert_eq!(
             (a | b, a & b, a - b),
             (a.union(b), a.intersection(b), a.difference(b))
@@ -129,9 +129,9 @@ fn the_algebra_obeys_the_laws_of_sets() {
 #[test]
 fn every_way_to_build_a_set_gives_the_same_set() {
     let id = |raw| function_block::Id::new(raw).unwrap();
-    let from_array = MidiSet::from([id(31), id(0), id(7), id(7)]);
-    let collected: MidiSet<_> = [id(7), id(0), id(31)].into_iter().collect();
-    let mut extended = MidiSet::default();
+    let from_array = Set::from([id(31), id(0), id(7), id(7)]);
+    let collected: Set<_> = [id(7), id(0), id(31)].into_iter().collect();
+    let mut extended = Set::default();
     extended.extend([id(0), id(31)]);
     extended.extend([id(7)]);
     assert_eq!(from_array, collected);
@@ -147,7 +147,7 @@ fn every_way_to_build_a_set_gives_the_same_set() {
 /// A set prints as its members, as a std set does.
 #[test]
 fn a_set_prints_as_its_members() {
-    let set = MidiSet::from([MidiChannel::new(2).unwrap(), MidiChannel::MAX]);
+    let set = Set::from([MidiChannel::new(2).unwrap(), MidiChannel::MAX]);
     assert_eq!(
         format!("{set:?}"),
         format!(
@@ -156,7 +156,7 @@ fn a_set_prints_as_its_members() {
             MidiChannel::MAX
         )
     );
-    assert_eq!(format!("{:?}", MidiSet::<MidiChannel>::EMPTY), "{}");
+    assert_eq!(format!("{:?}", Set::<MidiChannel>::EMPTY), "{}");
 }
 
 /// The laws hold on a range that does not fill its word too, and `ALL` is its own complement of
@@ -164,12 +164,9 @@ fn a_set_prints_as_its_members() {
 #[test]
 fn the_laws_hold_on_a_partial_range() {
     for bits in patterns(32) {
-        let set = MidiSet::<Slot62>::masked(bits);
-        assert_eq!(set.union(MidiSet::ALL), MidiSet::ALL);
-        assert_eq!(
-            MidiSet::<Slot62>::ALL.difference(set).union(set),
-            MidiSet::ALL
-        );
+        let set = Set::<Slot62>::masked(bits);
+        assert_eq!(set.union(Set::ALL), Set::ALL);
+        assert_eq!(Set::<Slot62>::ALL.difference(set).union(set), Set::ALL);
         assert_eq!(set.iter().count(), set.len());
     }
 }

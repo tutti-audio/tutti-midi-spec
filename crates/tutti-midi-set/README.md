@@ -4,13 +4,13 @@
 [![docs.rs](https://docs.rs/tutti-midi-set/badge.svg)](https://docs.rs/tutti-midi-set)
 [![license](https://img.shields.io/crates/l/tutti-midi-set.svg)](#license)
 
-`MidiSet`, a `Copy` bit set over the members of one small, numbered MIDI range (the sixteen channels or groups, the thirty-two Function Blocks, the 128 notes, the 256 SysEx8 Stream IDs), and `MidiSlot`, the trait a member implements to name its slot. No MIDI specification defines it: it is the container the MIDI crates share.
+`Set`, a `Copy` bit set over the members of one small, numbered MIDI range (the sixteen channels or groups, the thirty-two Function Blocks, the 128 notes, the 256 SysEx8 Stream IDs), and `Slot`, the trait a member implements to name its slot. No MIDI specification defines it: it is the container the MIDI crates share.
 
-It builds on [`tutti-ump`](https://docs.rs/tutti-ump), whose slot types it implements `MidiSlot` for. `no_std`, no allocation.
+It builds on [`tutti-ump`](https://docs.rs/tutti-ump), whose slot types it implements `Slot` for. `no_std`, no allocation.
 
 ## Features
 
-- `serde`: `Serialize` and `Deserialize` on `MidiSet`; a set is its bits.
+- `serde`: `Serialize` and `Deserialize` on `Set`; a set is its bits.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

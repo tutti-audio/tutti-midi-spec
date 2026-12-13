@@ -1,4 +1,4 @@
-//! The storage of a set: the bits a [`MidiSlot`](crate::MidiSlot) names.
+//! The storage of a set: the bits a [`Slot`](crate::Slot) names.
 
 use core::fmt::Debug;
 use core::hash::Hash;
@@ -40,7 +40,7 @@ mod sealed {
 pub(crate) use sealed::Ops;
 
 /// The storage of a set: a fixed number of bits, addressed by slot. It is implemented for `u16`,
-/// `u32`, `u64`, `u128` and `[u128; 2]`, and no other type implements it: a [`MidiSlot`](crate::MidiSlot)
+/// `u32`, `u64`, `u128` and `[u128; 2]`, and no other type implements it: a [`Slot`](crate::Slot)
 /// names the narrowest of them that holds its range. Its operations are the crate's.
 pub trait Bits: sealed::Ops {}
 

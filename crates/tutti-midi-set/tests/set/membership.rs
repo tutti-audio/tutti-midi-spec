@@ -1,13 +1,13 @@
 //! Membership of the slot types of ump.
 
-use tutti_midi_set::MidiSet;
+use tutti_midi_set::Set;
 use tutti_midi1::MidiChannel;
 use tutti_ump::MidiGroup;
 use tutti_ump::function_block;
 
 #[test]
 fn a_set_holds_each_member_once_and_iterates_them_in_order() {
-    let mut set = MidiSet::<MidiChannel>::EMPTY;
+    let mut set = Set::<MidiChannel>::EMPTY;
     assert!(set.is_empty());
     set.insert(MidiChannel::new(0).unwrap());
     set.insert(MidiChannel::new(15).unwrap());
@@ -20,9 +20,9 @@ fn a_set_holds_each_member_once_and_iterates_them_in_order() {
     assert!(!set.remove(MidiChannel::new(7).unwrap()));
     assert!(!set.contains(MidiChannel::new(7).unwrap()));
     assert!(set.contains(MidiChannel::new(15).unwrap()));
-    assert_eq!(MidiSet::<MidiChannel>::ALL.iter().count(), 16);
-    assert_eq!(MidiSet::<MidiGroup>::ALL.iter().count(), 16);
-    let mut groups = MidiSet::<MidiGroup>::EMPTY;
+    assert_eq!(Set::<MidiChannel>::ALL.iter().count(), 16);
+    assert_eq!(Set::<MidiGroup>::ALL.iter().count(), 16);
+    let mut groups = Set::<MidiGroup>::EMPTY;
     assert!(groups.insert(MidiGroup::new(3).unwrap()));
     assert!(!groups.insert(MidiGroup::new(3).unwrap()));
     assert_eq!(groups.iter().count(), 1);
@@ -32,7 +32,7 @@ fn a_set_holds_each_member_once_and_iterates_them_in_order() {
 #[test]
 fn a_function_block_set_has_the_same_set_operations() {
     let id = |raw| function_block::Id::new(raw).unwrap();
-    let mut set: MidiSet<function_block::Id> = [31, 0, 7, 7].map(id).into_iter().collect();
+    let mut set: Set<function_block::Id> = [31, 0, 7, 7].map(id).into_iter().collect();
     assert_eq!(
         set.iter().map(function_block::Id::get).collect::<Vec<_>>(),
         [0, 7, 31]
@@ -56,7 +56,7 @@ fn a_function_block_set_has_the_same_set_operations() {
 /// A channel set is its bits: bit n is channel n.
 #[test]
 fn a_channel_set_names_the_channels_of_its_bits() {
-    let set = MidiSet::<MidiChannel>::new(0b1000_0000_0000_0101).unwrap();
+    let set = Set::<MidiChannel>::new(0b1000_0000_0000_0101).unwrap();
     let named: Vec<u8> = set.iter().map(MidiChannel::get).collect();
     assert_eq!(named, [0, 2, 15]);
     assert!(set.contains(MidiChannel::new(15).unwrap()));

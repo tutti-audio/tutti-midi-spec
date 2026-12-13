@@ -13,7 +13,7 @@ This repository was `tutti-ump`; every crate keeps its crates.io name.
 | Crate | Specification | What it is |
 |---|---|---|
 | [`tutti-ump`](crates/tutti-ump) | M2-104 (UMP and MIDI 2.0 Protocol), M2-115 (Stream and Function Block messages), MIDI 1.0 framing | The Universal MIDI Packet as Rust values: groups, channels, messages, SysEx and text assemblers, MIDI 1.0 byte parsing and Default Translation. `no_std`. |
-| [`tutti-midi-set`](crates/tutti-midi-set) | none | `MidiSet`, a bit set over the members of one small numbered MIDI range (channels, groups, notes, Function Blocks, Stream IDs), and the `MidiSlot` trait. No MIDI specification defines it; it is the container the other crates share. |
+| [`tutti-midi-set`](crates/tutti-midi-set) | none | `Set`, a bit set over the members of one small numbered MIDI range (channels, groups, notes, Function Blocks, Stream IDs), and the `Slot` trait. No MIDI specification defines it; it is the container the other crates share. |
 | [`tutti-universal-sysex`](crates/tutti-universal-sysex) | MIDI 1.0 Universal System Exclusive (RP-013 and the other Universal messages) | Identity, General MIDI System On, MIDI Time Code, Machine Control, Tuning, Show Control, Sample Dump, File Dump and Notation. |
 | [`tutti-mpe`](crates/tutti-mpe) | M1-100 (MIDI Polyphonic Expression) | The zone layout, the Configuration Message and the pitch bend sensitivity. |
 | [`tutti-midi-ci`](crates/tutti-midi-ci) | M2-101, M2-102, M2-103 (MIDI-CI) | The message codec and the state machines of both ends of Discovery, Profile Configuration, Process Inquiry and Property Exchange. |

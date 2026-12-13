@@ -1,6 +1,6 @@
 //! Ranges wider than a word and an implementor's own.
 
-use tutti_midi_set::MidiSet;
+use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::sysex8;
 
@@ -9,7 +9,7 @@ use tutti_ump::sysex8;
 #[test]
 fn wide_sets_hold_every_slot_of_their_range() {
     let notes: Vec<_> = (0..=127).map(|n| NoteNumber::new(n).unwrap()).collect();
-    let mut keys = MidiSet::<NoteNumber>::EMPTY;
+    let mut keys = Set::<NoteNumber>::EMPTY;
     for note in [0, 63, 64, 127] {
         assert!(keys.insert(NoteNumber::new(note).unwrap()));
     }
@@ -23,9 +23,9 @@ fn wide_sets_hold_every_slot_of_their_range() {
     assert_eq!(keys.iter_from(notes[127]).next(), Some(notes[127]));
     keys.remove(notes[127]);
     assert_eq!(keys.iter_from(notes[65]).next(), None);
-    assert_eq!(MidiSet::<NoteNumber>::ALL.len(), 128);
+    assert_eq!(Set::<NoteNumber>::ALL.len(), 128);
 
-    let mut ids = MidiSet::<sysex8::StreamId>::EMPTY;
+    let mut ids = Set::<sysex8::StreamId>::EMPTY;
     for id in [0u8, 127, 128, 255] {
         assert!(ids.insert(sysex8::StreamId::new(id)));
     }
@@ -44,5 +44,5 @@ fn wide_sets_hold_every_slot_of_their_range() {
         ids.iter_from(sysex8::StreamId::new(128)).next(),
         Some(sysex8::StreamId::new(128))
     );
-    assert_eq!(MidiSet::<sysex8::StreamId>::ALL.len(), 256);
+    assert_eq!(Set::<sysex8::StreamId>::ALL.len(), 256);
 }
