@@ -76,12 +76,12 @@ enum Fault {
 /// A [`Fault`] and where the rule that found it began: the packets that were
 /// left of the input then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Cause {
+struct FaultAt {
     fault: Fault,
     remaining: usize,
 }
 
-type Res<T> = ModalResult<T, ContextError<Cause>>;
+type Res<T> = ModalResult<T, ContextError<FaultAt>>;
 
 /// What a packet is to the grammar, decided once by `Ump::decode`.
 #[derive(Clone, Copy, Debug)]
@@ -145,8 +145,8 @@ struct Timed {
 fn halt<'a, T>(
     fault: Fault,
     remaining: usize,
-) -> impl Parser<Input<'a>, T, winnow::error::ErrMode<ContextError<Cause>>> {
-    cut_err(fail.context(Cause { fault, remaining }))
+) -> impl Parser<Input<'a>, T, winnow::error::ErrMode<ContextError<FaultAt>>> {
+    cut_err(fail.context(FaultAt { fault, remaining }))
 }
 
 /// Refuses for `fault` at the packet the input is at.
@@ -336,7 +336,7 @@ fn is_set_time_signature(flex: &Data) -> bool {
 /// Delta Clockstamp that precedes the DCTPQ or a preceding one of 0 ticks.
 fn flex_at_zero<'a>(
     is: fn(&Data) -> bool,
-) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<Cause>>> {
+) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<FaultAt>>> {
     (gap, any).verify_map(move |(before, p): (Gap, Packet)| match p.kind {
         Kind::Message(Message::FlexData(_, ref flex)) if is(flex) && before.ticks() == 0 => {
             Some(Timed {
@@ -375,7 +375,7 @@ fn message(input: &mut Input<'_>) -> Res<(Timed, Kind, usize)> {
 fn header_message<'a>(
     tempo: bool,
     signature: bool,
-) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<Cause>>> {
+) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<FaultAt>>> {
     move |input: &mut Input<'a>| {
         let (timed, kind, start) = message.parse_next(input)?;
         match kind {
@@ -420,7 +420,7 @@ fn config(input: &mut Input<'_>) -> Res<Vec<Timed>> {
 fn bracket<'a>(
     which: fn(&Kind) -> bool,
     missing: Fault,
-) -> impl Parser<Input<'a>, u64, winnow::error::ErrMode<ContextError<Cause>>> {
+) -> impl Parser<Input<'a>, u64, winnow::error::ErrMode<ContextError<FaultAt>>> {
     alt((
         (gap, any.verify(move |p: &Packet| which(&p.kind))).map(|(before, _)| before.ticks()),
         halt_here(missing),
@@ -491,14 +491,14 @@ fn clip(input: &mut Input<'_>) -> Res<Clip> {
 /// a refusal that names no rule is a stream that ended before it. A rule that
 /// ran out of packets where a cut-off last packet stands (`torn`) names that
 /// instead.
-fn error_of(e: &winnow::error::ErrMode<ContextError<Cause>>, torn: bool) -> (ParseError, usize) {
-    let cause = match e {
+fn error_of(e: &winnow::error::ErrMode<ContextError<FaultAt>>, torn: bool) -> (ParseError, usize) {
+    let fault_at = match e {
         winnow::error::ErrMode::Backtrack(e) | winnow::error::ErrMode::Cut(e) => {
             e.context().next().copied()
         }
         winnow::error::ErrMode::Incomplete(_) => None,
     };
-    let Cause { fault, remaining } = cause.unwrap_or(Cause {
+    let FaultAt { fault, remaining } = fault_at.unwrap_or(FaultAt {
         fault: Fault::MissingEndOfClip,
         remaining: 0,
     });
