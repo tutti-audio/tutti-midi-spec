@@ -2,6 +2,7 @@
 //! Timestamp directions.
 
 use crate::Protocol;
+use crate::stream::EndpointInfoNotification;
 
 /// The MIDI Protocols an Endpoint supports: at least one.
 ///
@@ -100,6 +101,40 @@ impl Capabilities {
     pub const fn receiving_jr(mut self, supported: bool) -> Self {
         self.rx_jr = supported;
         self
+    }
+
+    /// What `info` declares (M2-104 §7.1.2): the Protocols of its `M1` and `M2` bits and its
+    /// `RXJR` and `TXJR`. `None` when neither Protocol bit is set, which no Endpoint can
+    /// truthfully declare ([`Protocols`]): what to read such a peer as is the caller's.
+    ///
+    /// ```
+    /// use tutti_ump::stream::{Capabilities, EndpointInfoNotification, Protocols, UmpVersion};
+    /// use tutti_ump::Field;
+    ///
+    /// let info = EndpointInfoNotification {
+    ///     version: UmpVersion::V1_1,
+    ///     static_function_blocks: true,
+    ///     function_blocks: Field::Value(tutti_ump::stream::FunctionBlockCount::ONE),
+    ///     midi2: true,
+    ///     midi1: true,
+    ///     rx_jr: true,
+    ///     tx_jr: false,
+    /// };
+    /// assert_eq!(
+    ///     Capabilities::declared(&info),
+    ///     Some(Capabilities::new(Protocols::Both).receiving_jr(true))
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn declared(info: &EndpointInfoNotification) -> Option<Self> {
+        match Protocols::from_bits(info.midi1, info.midi2) {
+            Some(protocols) => Some(Self {
+                protocols,
+                rx_jr: info.rx_jr,
+                tx_jr: info.tx_jr,
+            }),
+            None => None,
+        }
     }
 
     /// Whether the Endpoint supports sending JR Timestamps (`TXJR`).

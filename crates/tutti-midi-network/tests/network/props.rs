@@ -340,12 +340,12 @@ proptest! {
     ) {
         let identity = identity("Studio", "HOST-1");
         let mut config = host_config(identity);
-        config.admission = match admission {
+        config = config.admission(match admission {
             0 => Admission::Open,
             1 => Admission::Confirm,
             2 => Admission::SharedSecret("1234".into()),
             _ => Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".to_owned())].into()),
-        };
+        });
         let mut host = host_of(config);
         let mut now = Instant::now();
         for (from, bytes, advance_ms) in steps {

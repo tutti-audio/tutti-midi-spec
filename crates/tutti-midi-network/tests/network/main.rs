@@ -1,5 +1,5 @@
 //! Network MIDI 2.0 (M2-124): the wire format, the session machines over a
-//! simulated network, and the driver over real sockets.
+//! simulated network and discovery. The driver over real sockets is `tutti-midi-network-udp`'s.
 
 mod auth;
 mod discovery;

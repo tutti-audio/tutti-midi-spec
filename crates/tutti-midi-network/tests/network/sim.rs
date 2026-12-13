@@ -7,9 +7,10 @@ use std::time::Duration;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    AuthThrottle, Client, Command, Commands, Credentials, EndpointIdentity, Event, Fec, Host,
-    HostConfig, IdleInterval, NetworkEndpoint, Nonce, NonceError, Requests, Retransmit,
-    SessionConfig, Timer, Transmit,
+    AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials, EndpointIdentity, Event,
+    EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, NetworkEndpoint,
+    Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests,
+    Retransmit, SessionConfig, Timer, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -34,21 +35,21 @@ pub(crate) fn session_config_with(
         Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
         Requests::UpTo(NonZeroU8::new(5).unwrap()),
         IdleInterval::new(Duration::from_millis(10)).unwrap(),
-        ms(10),
-        ms(2_000),
-        ms(6_000),
-        ms(500),
-        ms(5_000),
-        ms(60_000),
-        ms(idle_stop_ms),
+        ReorderWait::new(ms(10)),
+        PingInterval::new(ms(2_000)),
+        LivenessTimeout::new(ms(6_000)),
+        RepeatInterval::new(ms(500)),
+        CommandTimeout::new(ms(5_000)),
+        PendingTimeout::new(ms(60_000)),
+        IdleStop::new(ms(idle_stop_ms)),
         NonZeroU16::new(reorder_window).unwrap(),
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
 }
 
 /// The events a test endpoint holds for its application.
-pub(crate) fn max_queued_events() -> NonZeroUsize {
-    NonZeroUsize::new(4096).unwrap()
+pub(crate) fn max_queued_events() -> EventCapacity {
+    EventCapacity::new(NonZeroUsize::new(4096).unwrap())
 }
 
 /// A Host that accepts every Invitation, serves 16 Clients and slows a Client

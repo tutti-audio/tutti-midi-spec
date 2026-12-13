@@ -31,7 +31,7 @@ fn datagram(command: &Command) -> Vec<u8> {
 
 fn host_with(admission: Admission) -> HostConfig {
     let mut config = host_config(identity("Studio", "HOST-1"));
-    config.admission = admission;
+    config = config.admission(admission);
     config
 }
 
@@ -213,7 +213,7 @@ fn a_malformed_invitation_is_a_protocol_error_bye() {
 #[test]
 fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     let mut config = host_with(Admission::Open);
-    config.max_sessions = std::num::NonZeroUsize::MIN;
+    config = config.max_sessions(std::num::NonZeroUsize::MIN);
     let mut sim = Sim::new(config, Credentials::none(), session_config());
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
@@ -410,8 +410,10 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
 #[test]
 fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_the_invitation() {
     let mut config = host_with(Admission::SharedSecret("5483".into()));
-    config.auth_throttle =
-        AuthThrottle::new(NonZeroU8::new(2).unwrap(), Timer::new(ms(30)).unwrap());
+    config = config.auth_throttle(AuthThrottle::new(
+        NonZeroU8::new(2).unwrap(),
+        Timer::new(ms(30)).unwrap(),
+    ));
     let mut sim = Sim::new(config, Credentials::none().secret("5483"), session_config());
     let guesser = "10.0.0.9:7000".parse().unwrap();
     let inv = datagram(&Command::Invitation(Invitation {
@@ -929,7 +931,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
         ]
     );
     assert_eq!(
-        sim.host.losses(),
+        sim.host.dropped(),
         Losses::lost(2),
         "the two commands given up are counted beside their event"
     );
@@ -974,11 +976,13 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
 fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     let hour = Duration::from_secs(60 * 60);
     let mut host = host_config(identity("Studio", "HOST-1"));
-    host.session = no_fec()
-        .reorder_wait(Timer::new(hour).unwrap())
-        .requests(Requests::UpTo(std::num::NonZeroU8::MAX))
-        .ping_interval(Timer::new(hour).unwrap())
-        .liveness_timeout(Timer::new(hour).unwrap());
+    host = host.session(
+        no_fec()
+            .reorder_wait(Timer::new(hour).unwrap())
+            .requests(Requests::UpTo(std::num::NonZeroU8::MAX))
+            .ping_interval(Timer::new(hour).unwrap())
+            .liveness_timeout(Timer::new(hour).unwrap()),
+    );
     // Every retransmission is lost as well, so the gap stays open.
     let mut sim = lossy_sim_with(host, no_fec(), std::iter::once(2).chain(4..60).collect());
     for n in (60..63).map(note_on) {
@@ -1180,13 +1184,13 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     // One Established event, then one per UMP delivered; the queue holds the
     // first events the cap holds.
     let total = 1 + batches * per_batch;
-    assert!(total > max_queued_events().get());
-    let lost = Losses::lost((total - max_queued_events().get()) as u64);
-    assert_eq!(client.losses(), lost);
+    assert!(total > max_queued_events().get().get());
+    let lost = Losses::lost((total - max_queued_events().get().get()) as u64);
+    assert_eq!(client.dropped(), lost);
     // A Closed at a full queue is delivered and evicts the oldest data event.
     host.close(now, client_addr(), ByeReason::PowerDown);
     deliver(&mut host, &mut client, now);
-    assert_eq!(client.losses(), lost + Losses::evicted(1));
+    assert_eq!(client.dropped(), lost + Losses::evicted(1));
     let mut held = 0;
     let mut first = None;
     let mut last = None;
@@ -1206,7 +1210,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     }
     assert_eq!(
         held,
-        max_queued_events().get(),
+        max_queued_events().get().get(),
         "the queue never exceeds the cap"
     );
     assert_eq!(oldest_notes, per_batch - 1, "the oldest data event is gone");
@@ -1248,26 +1252,26 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
         }
     };
     // Each cycle is an Established and a Closed.
-    for _ in 0..max_queued_events().get() / 2 {
+    for _ in 0..max_queued_events().get().get() / 2 {
         client.connect(now);
         deliver(&mut host, &mut client);
         host.close(now, client_addr(), ByeReason::UserTerminated);
         deliver(&mut host, &mut client);
     }
     assert_eq!(client.state(), SessionState::Idle);
-    assert_eq!(client.losses(), Losses::ZERO);
+    assert_eq!(client.dropped(), Losses::ZERO);
     // One more session-life event: the oldest (the first Established) goes.
     client.connect(now);
     deliver(&mut host, &mut client);
-    assert_eq!(client.losses(), Losses::evicted(1));
+    assert_eq!(client.dropped(), Losses::evicted(1));
     let mut events = Vec::new();
     while let Some(event) = client.poll_event() {
         events.push(event);
     }
-    assert_eq!(events.len(), max_queued_events().get());
+    assert_eq!(events.len(), max_queued_events().get().get());
     assert!(matches!(events[0], Event::Closed { .. }));
     assert!(matches!(
-        events[max_queued_events().get() - 1],
+        events[max_queued_events().get().get() - 1],
         Event::Established { .. }
     ));
 }
@@ -1538,7 +1542,7 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
         sim.commands(Direction::ClientToHost)
             .contains(&Command::ByeReply)
     );
-    assert_eq!(sim.client.losses(), Losses::lost(1));
+    assert_eq!(sim.client.dropped(), Losses::lost(1));
 
     // A NAK's message is read the same way and counted the same.
     let mut sim = established();
@@ -1549,7 +1553,7 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
     ]
     .concat();
     sim.client.on_message(host_addr(), &nak, sim.now);
-    assert_eq!(sim.client.losses(), Losses::lost(1));
+    assert_eq!(sim.client.dropped(), Losses::lost(1));
 }
 
 /// A Bye whose message is whole loses nothing.
@@ -1559,7 +1563,7 @@ fn a_bye_whose_message_is_whole_is_not_counted_as_lost() {
     let mut sim = established();
     sim.client
         .on_message(host_addr(), &raw_bye(b"all of it"), sim.now);
-    assert_eq!(sim.client.losses(), Losses::ZERO);
+    assert_eq!(sim.client.dropped(), Losses::ZERO);
 }
 
 /// Spec: m2-124/6.16#4
@@ -1618,7 +1622,7 @@ fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
         sim.client.send(sim.now, &[note_on(n)]).unwrap();
         sim.flush();
     }
-    sim.client.reset(sim.now);
+    sim.client.session_reset(sim.now);
     sim.flush();
     assert_eq!(sim.client.state(), SessionState::Established);
     assert!(
@@ -1681,7 +1685,7 @@ fn no_data_is_sent_while_a_reset_is_pending_and_the_reset_is_repeated() {
             Fate::Deliver
         }
     });
-    sim.client.reset(sim.now);
+    sim.client.session_reset(sim.now);
     sim.flush();
     assert_eq!(sim.client.state(), SessionState::PendingSessionReset);
     assert_eq!(
@@ -1710,7 +1714,7 @@ fn an_unanswered_reset_ends_the_session_with_a_timeout_bye() {
             Fate::Deliver
         }
     });
-    sim.client.reset(sim.now);
+    sim.client.session_reset(sim.now);
     sim.advance(Duration::from_secs(6));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1842,7 +1846,7 @@ fn only_an_invitation_below_capacity_creates_a_host_entry() {
 #[test]
 fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     let mut host = host_config(identity("Studio", "HOST-1"));
-    host.session = session_config().requests(Requests::Never);
+    host = host.session(session_config().requests(Requests::Never));
     let mut sim = Sim::new(host, Credentials::none(), no_fec());
     sim.connect();
     sim.host_events.clear();
@@ -2135,7 +2139,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
 fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
     let ahead = |window: u16| {
         let mut host = host_config(identity("Studio", "HOST-1"));
-        host.session = session_config_with(2_000, window, 8);
+        host = host.session(session_config_with(2_000, window, 8));
         let mut sim = Sim::new(host, Credentials::none(), no_fec());
         sim.connect();
         sim.host_events.clear();

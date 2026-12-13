@@ -1,6 +1,7 @@
 //! The UMP Stream messages (M2-104 section 7.1): the Endpoint and Function Block
 //! discovery and configuration messages and the values they carry.
 
+use crate::stream::Capabilities;
 use crate::sysex::Sysex8StreamCount;
 use crate::{CiVersion, Field, Form, ManufacturerId, MidiGroup, Protocol, Reserved, U7};
 use tutti_units::Unit;
@@ -185,6 +186,39 @@ impl StreamConfig {
         rx_jr: false,
         tx_jr: false,
     };
+
+    /// This request reduced to what an Endpoint that declared `capabilities` supports, as a
+    /// Sender that read its Endpoint Info asks for only the features it declared
+    /// (§7.1.6.1 steps 1 and 2): the requested Protocol when it is supported, else the one
+    /// that is (a request for MIDI 1.0 of an Endpoint that only has MIDI 2.0 is MIDI 2.0),
+    /// and a JR direction only where the Endpoint supports it. A reserved requested
+    /// Protocol is read as no preference, so MIDI 2.0 when supported.
+    ///
+    /// ```
+    /// use tutti_ump::stream::{Capabilities, Protocols, StreamConfig};
+    /// use tutti_ump::{Field, Protocol};
+    ///
+    /// let wanted = StreamConfig { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
+    /// let midi1_only = Capabilities::new(Protocols::Midi1).sending_jr(true);
+    /// assert_eq!(
+    ///     wanted.within(midi1_only),
+    ///     StreamConfig { protocol: Field::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn within(self, capabilities: Capabilities) -> Self {
+        let protocols = capabilities.protocols();
+        let protocol = match self.protocol {
+            Field::Value(Protocol::Midi1) if protocols.contains(Protocol::Midi1) => Protocol::Midi1,
+            _ if protocols.contains(Protocol::Midi2) => Protocol::Midi2,
+            _ => Protocol::Midi1,
+        };
+        Self {
+            protocol: Field::Value(protocol),
+            rx_jr: self.rx_jr && capabilities.receives_jr(),
+            tx_jr: self.tx_jr && capabilities.sends_jr(),
+        }
+    }
 }
 
 /// Which Function Block a Discovery asks about (§7.1.7). A number above 31
@@ -251,6 +285,14 @@ pub enum BlockDirection {
     Output = 0b10,
     /// Both (`0b11`).
     Bidirectional = 0b11,
+}
+
+impl BlockDirection {
+    /// Whether a block of this direction receives (§7.1.8): an Input or Bidirectional one.
+    #[must_use]
+    pub const fn receives(self) -> bool {
+        matches!(self, Self::Input | Self::Bidirectional)
+    }
 }
 
 impl TryFrom<u8> for BlockDirection {
@@ -339,6 +381,15 @@ pub enum Midi1Port {
     Unrestricted = 1,
     /// A MIDI 1.0 port restricted to 31.25 kbps (`2`).
     Restricted = 2,
+}
+
+impl Midi1Port {
+    /// Whether the port restricts its bandwidth to 31.25 kbps, the rate of a MIDI 1.0
+    /// cable (§7.1.8). `No` and `Unrestricted` restrict nothing.
+    #[must_use]
+    pub const fn is_restricted(self) -> bool {
+        matches!(self, Self::Restricted)
+    }
 }
 
 impl TryFrom<u8> for Midi1Port {

@@ -26,9 +26,10 @@
 //! use web_time::Instant;
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_midi_network::{
-//!     AuthThrottle, Client, Credentials, EndpointIdentity, Event, Fec, Host, HostConfig,
-//!     IdleInterval, NetworkEndpoint, Nonce, NonceError, Requests, Retransmit, SessionConfig,
-//!     SessionState, Timer,
+//!     AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
+//!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, NetworkEndpoint, Nonce,
+//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, Requests,
+//!     Retransmit, SessionConfig, SessionState, Timer,
 //! };
 //!
 //! // An application chooses its session figures: M2-124 gives none of them but a few bounds.
@@ -39,13 +40,13 @@
 //!         Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
 //!         Requests::UpTo(NonZeroU8::new(5).unwrap()),
 //!         IdleInterval::new(Duration::from_millis(10)).unwrap(),
-//!         ms(10),
-//!         ms(2_000),
-//!         ms(6_000),
-//!         ms(500),
-//!         ms(5_000),
-//!         ms(60_000),
-//!         ms(2_000),
+//!         ReorderWait::new(ms(10)),
+//!         PingInterval::new(ms(2_000)),
+//!         LivenessTimeout::new(ms(6_000)),
+//!         RepeatInterval::new(ms(500)),
+//!         CommandTimeout::new(ms(5_000)),
+//!         PendingTimeout::new(ms(60_000)),
+//!         IdleStop::new(ms(2_000)),
 //!         NonZeroU16::new(256).unwrap(),
 //!         NonZeroUsize::new(8).unwrap(),
 //!     )
@@ -68,7 +69,7 @@
 //!     HostConfig::new(
 //!         identity("Studio", "HOST-1"),
 //!         NonZeroUsize::new(16).unwrap(),
-//!         NonZeroUsize::new(4096).unwrap(),
+//!         EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
 //!         session_config(),
 //!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), ms(100)),
 //!     ),
@@ -79,7 +80,7 @@
 //!     Credentials::none(),
 //!     session_config(),
 //!     host_addr,
-//!     NonZeroUsize::new(4096).unwrap(),
+//!     EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
 //!     now,
 //! );
 //! client.connect(now);
@@ -119,20 +120,29 @@ mod session;
 mod text;
 mod ump_data;
 
+// The types the public signatures name, so a caller's versions always agree with this crate's.
+pub use tutti_ump;
+pub use tutti_units;
+pub use web_time;
+
 pub use auth::{Digest, Nonce, NonceError, NonceSource};
 pub use command::{
     AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitCount,
     RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
-pub use config::{AuthThrottle, Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
+pub use config::{
+    AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout, PendingTimeout,
+    PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig, Timer,
+};
 pub use datagram::{
     Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError,
 };
 pub use discovery::{
-    DiscoveryError, InstanceName, InstanceNameError, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
-    SERVICE_TYPE, identity_from_txt, instance_name, txt_properties,
+    DiscoveryError, HostnameError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
+    SERVICE_TTL, SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt,
+    txt_properties,
 };
-pub use endpoint::{Client, Host, HostConfig, NetworkEndpoint};
+pub use endpoint::{Client, EventCapacity, Host, HostConfig, NetworkEndpoint};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
 pub use header::{CommandCode, Header};
 pub use identity::EndpointIdentity;

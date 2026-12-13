@@ -1,9 +1,12 @@
 //! Discovery: the TXT keys and the service instance name.
 
 use tutti_midi_network::{
-    DiscoveryError, InstanceName, InstanceNameError, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
-    SERVICE_TYPE, identity_from_txt, instance_name, txt_properties,
+    DiscoveryError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID, SERVICE_TTL,
+    SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt, txt_properties,
 };
+
+use std::time::Duration;
+use tutti_ump::BoundedTextError;
 
 use crate::sim::identity;
 
@@ -39,26 +42,29 @@ fn the_instance_name_is_the_id_a_dash_and_the_name() {
 
 /// RFC 6763 section 4.1.1: an instance name is a DNS label of at most 63
 /// octets; a longer one is refused, never cut.
+/// Spec: rfc6763/4.1.1
 #[test]
 fn an_instance_name_holds_63_octets_not_64() {
-    assert!(InstanceName::new("i".repeat(63)).is_some());
-    assert_eq!(InstanceName::new("i".repeat(64)), None);
-    // RFC 1035 section 2.3.4: a label is not empty.
-    assert_eq!(InstanceName::new(String::new()), None);
+    assert!(InstanceName::new(&"i".repeat(63)).is_some());
     assert_eq!(
-        InstanceName::try_from(String::new()),
-        Err(InstanceNameError { octets: 0 })
+        "i".repeat(64).parse::<InstanceName>(),
+        Err(BoundedTextError::TooLong { max: 63 })
+    );
+    // RFC 1035 section 2.3.4: a label is not empty.
+    assert_eq!(
+        "".parse::<InstanceName>(),
+        Err(BoundedTextError::TooShort { min: 1 })
     );
     // Octets, not characters: 31 two-octet characters and a one-octet one
     // are 63; one more two-octet character is 65.
     let at_edge = format!("{}x", "é".repeat(31));
     assert_eq!(at_edge.len(), 63);
-    assert!(InstanceName::new(at_edge).is_some());
+    assert!(InstanceName::new(&at_edge).is_some());
     let past = format!("{}x", "é".repeat(32));
     assert_eq!(past.len(), 65);
     assert_eq!(
-        InstanceName::try_from(past),
-        Err(InstanceNameError { octets: 65 })
+        past.parse::<InstanceName>(),
+        Err(BoundedTextError::TooLong { max: 63 })
     );
 }
 
@@ -69,7 +75,7 @@ fn an_identity_whose_instance_name_passes_63_octets_has_none() {
     let id = "i".repeat(42);
     assert_eq!(
         instance_name(&identity(&"n".repeat(21), &id)),
-        Err(InstanceNameError { octets: 64 })
+        Err(BoundedTextError::TooLong { max: 63 })
     );
     assert_eq!(
         instance_name(&identity(&"n".repeat(20), &id))
@@ -102,5 +108,59 @@ fn a_txt_record_with_an_empty_name_or_instance_id_is_not_a_host() {
     assert!(matches!(
         identity_from_txt("MIDI Workbench", ""),
         Err(DiscoveryError::Empty(KEY_PRODUCT_INSTANCE_ID))
+    ));
+}
+
+/// M2-124 section 4.3: the hostname is ASCII and includes the `.local.` domain, whichever way
+/// the caller spells it.
+/// Spec: m2-124/4.3#1
+#[test]
+fn a_hostname_is_ascii_and_ends_in_the_local_domain() {
+    for spelled in ["desktop", "desktop.", "desktop.local", "desktop.local."] {
+        assert_eq!(
+            local_hostname(spelled).unwrap(),
+            "desktop.local.",
+            "{spelled}"
+        );
+    }
+    assert!(local_hostname("d\u{e9}sktop").is_err());
+}
+
+/// M2-124 section 4.6: a Host sets its service TTL to one minute or less.
+/// Spec: m2-124/4.6#1
+#[test]
+fn the_service_ttl_is_at_most_one_minute() {
+    assert_eq!(SERVICE_TTL, Duration::from_secs(60));
+}
+
+/// M2-124 section 4.4: both keys are required, and a value is UTF-8.
+/// Spec: m2-124/4.4#1
+#[test]
+fn a_txt_record_must_hold_both_keys_as_utf8() {
+    let record = |name: &'static [u8], id: &'static [u8]| {
+        move |key: &str| match key {
+            KEY_ENDPOINT_NAME => Some(name),
+            KEY_PRODUCT_INSTANCE_ID => Some(id),
+            _ => None,
+        }
+    };
+    assert_eq!(
+        read_txt(record(b"MIDI Workbench", b"173ACE")).unwrap(),
+        identity("MIDI Workbench", "173ACE")
+    );
+    assert!(matches!(
+        read_txt(|key| (key == KEY_ENDPOINT_NAME).then_some(&b"x"[..])),
+        Err(DiscoveryError::MissingKey(KEY_PRODUCT_INSTANCE_ID))
+    ));
+    assert!(matches!(
+        read_txt(|_| None),
+        Err(DiscoveryError::MissingKey(KEY_ENDPOINT_NAME))
+    ));
+    assert!(matches!(
+        read_txt(record(b"\xff", b"173ACE")),
+        Err(DiscoveryError::NotUtf8 {
+            key: KEY_ENDPOINT_NAME,
+            ..
+        })
     ));
 }

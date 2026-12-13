@@ -57,7 +57,7 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
 
 fn host_taking(sessions: usize) -> Host {
     let mut config = host_config(identity("Studio", "HOST-1"));
-    config.max_sessions = NonZeroUsize::new(sessions).unwrap();
+    config = config.max_sessions(NonZeroUsize::new(sessions).unwrap());
     host_of(config)
 }
 
@@ -222,7 +222,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     let asker: SocketAddr = "10.0.0.5:5000".parse().unwrap();
     for admission in admissions {
         let mut config = host_config(device);
-        config.admission = admission;
+        config = config.admission(admission);
         let mut host = host_of(config);
         let secret_methods = AuthMethods::SHARED_SECRET | AuthMethods::USER;
         let invite = Command::Invitation(Invitation {
@@ -274,7 +274,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     assert_eq!(answer(&mut open, &auth), [Command::Accepted(device)]);
 
     let mut config = host_config(device);
-    config.admission = Admission::Confirm;
+    config = config.admission(Admission::Confirm);
     let mut confirming = host_of(config);
     confirming.on_message(PEER, &invite, now);
     while confirming.poll_transmit().is_some() {}

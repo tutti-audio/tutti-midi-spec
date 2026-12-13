@@ -302,6 +302,12 @@ impl FunctionBlock {
         self.active
     }
 
+    /// Whether the block receives: its direction is Input or Bidirectional.
+    #[must_use]
+    pub const fn receives(&self) -> bool {
+        self.direction.receives()
+    }
+
     /// The User Interface Hint.
     #[must_use]
     pub const fn hint(&self) -> UiHint {

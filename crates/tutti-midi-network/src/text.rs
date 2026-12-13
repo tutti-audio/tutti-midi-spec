@@ -5,7 +5,10 @@
 
 use std::num::NonZeroUsize;
 
-use tutti_ump::BoundedText;
+use core::fmt;
+use core::str::FromStr;
+
+use tutti_ump::{BoundedText, BoundedTextError};
 
 /// A Bye message: up to 1020 bytes, the most a Bye's payload of 255 words
 /// holds (M2-124 Table 26). A string ends at the first NUL or at the end of
@@ -68,5 +71,32 @@ impl<const MAX: usize> AdvisoryText<MAX> {
     #[must_use]
     pub const fn cut(&self) -> Option<NonZeroUsize> {
         self.cut
+    }
+}
+
+impl<const MAX: usize> TryFrom<&str> for AdvisoryText<MAX> {
+    type Error = BoundedTextError;
+
+    /// The whole message `text`, or why it is not one: longer than `MAX` bytes, or holding a NUL
+    /// (which ends a string on the wire).
+    fn try_from(text: &str) -> Result<Self, BoundedTextError> {
+        Ok(Self {
+            text: text.parse()?,
+            cut: None,
+        })
+    }
+}
+
+impl<const MAX: usize> FromStr for AdvisoryText<MAX> {
+    type Err = BoundedTextError;
+
+    fn from_str(text: &str) -> Result<Self, BoundedTextError> {
+        Self::try_from(text)
+    }
+}
+
+impl<const MAX: usize> fmt::Display for AdvisoryText<MAX> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }

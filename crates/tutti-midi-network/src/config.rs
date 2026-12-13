@@ -38,6 +38,53 @@ pub struct Timer(Duration);
 ))]
 pub struct IdleInterval(Duration);
 
+/// Defines the [`Timer`] roles of a [`SessionConfig`]: one type per timer, so that
+/// two timers of different roles cannot be swapped at the call that builds it.
+macro_rules! timer_roles {
+    ($($(#[$meta:meta])* $name:ident,)*) => {$(
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct $name(Timer);
+
+        impl $name {
+            /// The role's timer.
+            #[must_use]
+            pub const fn new(timer: Timer) -> Self {
+                Self(timer)
+            }
+
+            /// The timer.
+            #[must_use]
+            pub const fn get(self) -> Timer {
+                self.0
+            }
+        }
+    )*};
+}
+
+timer_roles! {
+    /// How long a missing sequence number is waited for before a Retransmit Request asks for
+    /// it (M2-124 section 7.2.3 suggests about 10 ms).
+    ReorderWait,
+    /// How long a peer is silent before a Ping is sent.
+    PingInterval,
+    /// How long a peer is silent before the Session is ended with a Bye for timeout.
+    LivenessTimeout,
+    /// The delay between the repeats of an Invitation, Session Reset or Bye (M2-124 section
+    /// 6.2 recommends 300 ms to 2 s).
+    RepeatInterval,
+    /// How long a repeated command is repeated before the endpoint gives up and ends the
+    /// Session with a Bye.
+    CommandTimeout,
+    /// How long a Client waits for an Invitation Reply: Accepted after the Host said it was
+    /// Pending, and how long a Host holds a challenge or a confirmation open.
+    PendingTimeout,
+    /// The interval past which the Zero Length UMP Data Commands of an idle period stop,
+    /// each doubling from the [`IdleInterval`] (M2-124 section 7.2.1 leaves the stop to the
+    /// Sender).
+    IdleStop,
+}
+
 /// Forward error correction (M2-124 section 7.2.2), an optional mechanism.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fec {
@@ -165,21 +212,22 @@ impl SessionConfig {
     /// ahead of the expected one a command may be and still wait for the
     /// commands between; past it the gap is given up at once. `outstanding_pings`
     /// is how many Pings may be unanswered before the oldest is forgotten, so a
-    /// late Ping Reply to a forgotten one is not matched. The rest are
-    /// described by their setters.
+    /// late Ping Reply to a forgotten one is not matched. Each timer is its own
+    /// type ([`ReorderWait`], [`PingInterval`] and the rest), so two cannot be
+    /// swapped; each value is also a setter, which replaces it.
     #[must_use]
     pub const fn new(
         fec: Fec,
         retransmit: Retransmit,
         requests: Requests,
         idle_interval: IdleInterval,
-        reorder_wait: Timer,
-        ping_interval: Timer,
-        liveness_timeout: Timer,
-        repeat_interval: Timer,
-        command_timeout: Timer,
-        pending_timeout: Timer,
-        idle_stop: Timer,
+        reorder_wait: ReorderWait,
+        ping_interval: PingInterval,
+        liveness_timeout: LivenessTimeout,
+        repeat_interval: RepeatInterval,
+        command_timeout: CommandTimeout,
+        pending_timeout: PendingTimeout,
+        idle_stop: IdleStop,
         reorder_window: NonZeroU16,
         outstanding_pings: NonZeroUsize,
     ) -> Self {
@@ -187,14 +235,14 @@ impl SessionConfig {
             fec,
             retransmit,
             idle_interval,
-            reorder_wait,
+            reorder_wait: reorder_wait.get(),
             requests,
-            ping_interval,
-            liveness_timeout,
-            repeat_interval,
-            command_timeout,
-            pending_timeout,
-            idle_stop,
+            ping_interval: ping_interval.get(),
+            liveness_timeout: liveness_timeout.get(),
+            repeat_interval: repeat_interval.get(),
+            command_timeout: command_timeout.get(),
+            pending_timeout: pending_timeout.get(),
+            idle_stop: idle_stop.get(),
             reorder_window,
             outstanding_pings,
         }
@@ -283,6 +331,29 @@ impl SessionConfig {
         self.pending_timeout = timeout;
         self
     }
+
+    /// The interval past which the Zero Length UMP Data Commands of an idle
+    /// period stop ([`IdleStop`]).
+    #[must_use]
+    pub const fn idle_stop(mut self, interval: Timer) -> Self {
+        self.idle_stop = interval;
+        self
+    }
+
+    /// How many sequence numbers ahead of the expected one a command may be and
+    /// still wait for the commands between; past it the gap is given up at once.
+    #[must_use]
+    pub const fn reorder_window(mut self, window: NonZeroU16) -> Self {
+        self.reorder_window = window;
+        self
+    }
+
+    /// How many Pings may be unanswered before the oldest is forgotten.
+    #[must_use]
+    pub const fn outstanding_pings(mut self, count: NonZeroUsize) -> Self {
+        self.outstanding_pings = count;
+        self
+    }
 }
 
 #[cfg(test)]
@@ -293,18 +364,19 @@ mod tests {
     const MS: fn(u64) -> Duration = Duration::from_millis;
 
     fn config() -> SessionConfig {
+        let timer = |ms| Timer::new(MS(ms)).unwrap();
         SessionConfig::new(
             Fec::Off,
             Retransmit::Unsupported,
             Requests::Never,
             IdleInterval::new(MS(10)).unwrap(),
-            Timer::new(MS(10)).unwrap(),
-            Timer::new(MS(2000)).unwrap(),
-            Timer::new(MS(6000)).unwrap(),
-            Timer::new(MS(500)).unwrap(),
-            Timer::new(MS(5000)).unwrap(),
-            Timer::new(MS(60_000)).unwrap(),
-            Timer::new(MS(2000)).unwrap(),
+            ReorderWait::new(timer(10)),
+            PingInterval::new(timer(2000)),
+            LivenessTimeout::new(timer(6000)),
+            RepeatInterval::new(timer(500)),
+            CommandTimeout::new(timer(5000)),
+            PendingTimeout::new(timer(60_000)),
+            IdleStop::new(timer(2000)),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         )
@@ -353,7 +425,10 @@ mod tests {
             .liveness_timeout(Timer::new(TIMER_MAX).unwrap())
             .repeat_interval(Timer::new(MS(300)).unwrap())
             .command_timeout(Timer::new(MS(7)).unwrap())
-            .pending_timeout(Timer::new(MS(9)).unwrap());
+            .pending_timeout(Timer::new(MS(9)).unwrap())
+            .idle_stop(Timer::new(MS(11)).unwrap())
+            .reorder_window(NonZeroU16::new(3).unwrap())
+            .outstanding_pings(NonZeroUsize::new(2).unwrap());
         assert_eq!(config.idle_interval.get(), MS(300));
         assert_eq!(config.reorder_wait.get(), MS(1));
         assert_eq!(config.ping_interval.get(), MS(250));
@@ -361,6 +436,9 @@ mod tests {
         assert_eq!(config.repeat_interval.get(), MS(300));
         assert_eq!(config.command_timeout.get(), MS(7));
         assert_eq!(config.pending_timeout.get(), MS(9));
+        assert_eq!(config.idle_stop.get(), MS(11));
+        assert_eq!(config.reorder_window.get(), 3);
+        assert_eq!(config.outstanding_pings.get(), 2);
     }
 
     /// Spec: m2-124/6.7#13

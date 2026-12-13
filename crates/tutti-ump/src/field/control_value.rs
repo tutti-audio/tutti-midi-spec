@@ -89,6 +89,24 @@ impl ControlValue {
         }
     }
 
+    /// Whether a switch controller's value is on: at least the centre, so a MIDI 1.0 value
+    /// of 64 or more is on and 0 to 63 off (MIDI 1.0 Detailed Specification, Control Change
+    /// messages: "recognize 0-63 as OFF and 64-127 as ON"), and the MIDI 2.0 value a MIDI
+    /// 1.0 one scales to keeps the rule (M2-115 section 4.1). One comparison serves both
+    /// protocols.
+    ///
+    /// ```
+    /// use tutti_ump::{ControlValue, U7};
+    ///
+    /// assert!(ControlValue::from(U7::new(64).unwrap()).is_on());
+    /// assert!(!ControlValue::from(U7::new(63).unwrap()).is_on());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_on(self) -> bool {
+        self >= Self::CENTER
+    }
+
     /// The value as 7 bits: the top 7 bits, the downscale of M2-115 section 3.4
     /// as a plain right shift.
     #[inline]

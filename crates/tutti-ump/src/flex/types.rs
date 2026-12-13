@@ -3,12 +3,14 @@
 //! kinds. [`Message`](crate::Message) holds a [`Flex`]; the writer and the
 //! reader of the text sit above both.
 
+use core::num::NonZeroU8;
+
 use tutti_units::Unit;
 
 use tutti_music::TimeSignature;
 
 use crate::flex::{BarAccents, FlexTempo};
-use crate::{Field, Form, MidiChannel, Reserved, U4};
+use crate::{Field, Form, MidiChannel, Reserved, System, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -209,6 +211,52 @@ pub struct Metronome {
     pub subdivision_1: u8,
     /// Subdivision clicks, second set.
     pub subdivision_2: u8,
+}
+
+/// A meter whose beat is not a whole number of MIDI clocks: a Set Metronome counts its
+/// primary click in clocks (§7.5.5), and a 64th note is a clock and a half.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("a beat of 1/{} of a whole note is not a whole number of MIDI clocks", .0.note_value().get())]
+pub struct NoWholeClocksError(pub TimeSignature);
+
+/// The Set Metronome of a metronome that clicks once on each beat of a meter and accents the
+/// bar's first beat (§7.5.5): the primary click is a beat, which is `4 * 24 / note value`
+/// MIDI clocks (24 Timing Clocks make a quarter note), the bar is undivided (Part 1 the beats
+/// per bar, Parts 2 and 3 zero) and no subdivision clicks sound. A whole note has one (96
+/// clocks), though its Set Time Signature does not ([`WholeNoteDenominatorError`]).
+///
+/// ```
+/// use tutti_music::TimeSignature;
+/// use tutti_ump::flex::{Metronome, NoWholeClocksError};
+///
+/// let six_eight = Metronome::try_from(TimeSignature::from_numbers(6, 8).unwrap()).unwrap();
+/// assert_eq!(six_eight.clocks_per_click, 12);
+/// assert_eq!(six_eight.accents.parts(), [6, 0, 0]);
+/// let sixty_fourth = TimeSignature::from_numbers(4, 64).unwrap();
+/// assert_eq!(Metronome::try_from(sixty_fourth), Err(NoWholeClocksError(sixty_fourth)));
+/// ```
+impl TryFrom<TimeSignature> for Metronome {
+    type Error = NoWholeClocksError;
+
+    /// Refuses a note value whose beat is not a whole number of clocks: see
+    /// [`NoWholeClocksError`].
+    fn try_from(signature: TimeSignature) -> Result<Self, NoWholeClocksError> {
+        let clocks = 4 * System::TIMING_CLOCKS_PER_QUARTER;
+        let value = signature.note_value().get();
+        if !clocks.is_multiple_of(value) {
+            return Err(NoWholeClocksError(signature));
+        }
+        // A bar has 1 to 64 beats, never zero.
+        let beats = NonZeroU8::new(signature.beats_per_bar().get() as u8)
+            .ok_or(NoWholeClocksError(signature))?;
+        Ok(Self {
+            // At most 96, for a whole note.
+            clocks_per_click: (clocks / value) as u8,
+            accents: BarAccents::Undivided(beats),
+            subdivision_1: 0,
+            subdivision_2: 0,
+        })
+    }
 }
 
 /// Set Key Signature fields (§7.5.7).

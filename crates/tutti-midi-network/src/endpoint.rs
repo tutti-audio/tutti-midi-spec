@@ -46,7 +46,7 @@ pub trait NetworkEndpoint {
     /// peer sent partly unreadable is [lost](Losses::lost) too, though the
     /// command is acted on, and so is each UMP Data Command given up as lost
     /// (an [`Event::DataLost`] reports the run).
-    fn losses(&self) -> Losses;
+    fn dropped(&self) -> Losses;
 
     /// When [`on_timeout`](Self::on_timeout) next has work, if ever.
     fn deadline(&self) -> Option<Instant>;
@@ -59,7 +59,7 @@ pub trait NetworkEndpoint {
 /// The events an endpoint holds for the application, at most as many as its
 /// cap: an application that never polls costs the endpoint a bounded amount of
 /// memory. Every event lost is counted
-/// ([`losses`](NetworkEndpoint::losses)).
+/// ([`dropped`](NetworkEndpoint::dropped)).
 ///
 /// A data event (`Ump`, `DataLost`, `Reset`, `Nak`) that finds the queue full
 /// is dropped. The events of a session's life (`Established`, `Confirm`,
@@ -110,10 +110,10 @@ struct Outbox {
 }
 
 impl Outbox {
-    fn new(max_queued_events: NonZeroUsize) -> Self {
+    fn new(events: EventCapacity) -> Self {
         Self {
             transmits: VecDeque::new(),
-            events: EventQueue::new(max_queued_events),
+            events: EventQueue::new(events.get()),
             losses: Losses::ZERO,
         }
     }
@@ -170,7 +170,7 @@ pub struct Client {
 
 impl Client {
     /// A Client that will invite the Host at `host` and holds at most
-    /// `max_queued_events` events for the application. Nothing is sent until
+    /// `events` events for the application. Nothing is sent until
     /// [`connect`](Self::connect).
     #[must_use]
     pub fn new(
@@ -178,13 +178,13 @@ impl Client {
         credentials: Credentials,
         config: SessionConfig,
         host: SocketAddr,
-        max_queued_events: NonZeroUsize,
+        events: EventCapacity,
         now: Instant,
     ) -> Self {
         Self {
             host,
             session: Session::client(credentials, config, identity, host, now),
-            outbox: Outbox::new(max_queued_events),
+            outbox: Outbox::new(events),
         }
     }
 
@@ -223,8 +223,10 @@ impl Client {
         self.outbox.drain(self.host, &mut self.session);
     }
 
-    /// Resets the sequence numbers at both ends (M2-124 section 6.11).
-    pub fn reset(&mut self, now: Instant) {
+    /// Sends a Session Reset: resets the sequence numbers at both ends (M2-124 section
+    /// 6.11). It does not clear this endpoint's queues: that is a restart, not a Session
+    /// Reset.
+    pub fn session_reset(&mut self, now: Instant) {
         self.session.reset(now);
         self.outbox.drain(self.host, &mut self.session);
     }
@@ -253,7 +255,7 @@ impl NetworkEndpoint for Client {
         self.outbox.events.pop()
     }
 
-    fn losses(&self) -> Losses {
+    fn dropped(&self) -> Losses {
         self.outbox.losses
     }
 
@@ -266,32 +268,48 @@ impl NetworkEndpoint for Client {
     }
 }
 
+/// How many events an endpoint holds for the application: a [`Client`] or a [`Host`] drops
+/// the data events that find the queue full and counts them
+/// ([`dropped`](NetworkEndpoint::dropped)). Its own type, so it is not swapped with the
+/// number of Clients a Host serves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EventCapacity(NonZeroUsize);
+
+impl EventCapacity {
+    /// A queue of `events` events.
+    #[must_use]
+    pub const fn new(events: NonZeroUsize) -> Self {
+        Self(events)
+    }
+
+    /// How many events.
+    #[must_use]
+    pub const fn get(self) -> NonZeroUsize {
+        self.0
+    }
+}
+
 /// How a Host is set up.
 #[derive(Clone, Debug)]
 pub struct HostConfig {
-    /// Who the Host is, as it tells every Client.
-    pub identity: EndpointIdentity,
-    /// How an Invitation becomes a Session.
-    pub admission: Admission,
-    /// How many Clients are served at once.
-    pub max_sessions: NonZeroUsize,
-    /// How many events the Host holds for the application.
-    pub max_queued_events: NonZeroUsize,
-    /// How each Session sends, repeats and recovers.
-    pub session: SessionConfig,
-    /// How a Client that fails authentication is slowed and ended.
-    pub auth_throttle: AuthThrottle,
+    identity: EndpointIdentity,
+    admission: Admission,
+    max_sessions: NonZeroUsize,
+    events: EventCapacity,
+    session: SessionConfig,
+    auth_throttle: AuthThrottle,
 }
 
 impl HostConfig {
-    /// A Host that accepts every Invitation ([`Admission::Open`]) and serves at
-    /// most `max_sessions` Clients at once. Change `admission` for another way
-    /// in.
+    /// A Host of `identity` that accepts every Invitation ([`Admission::Open`]), serves at
+    /// most `max_sessions` Clients at once, holds `events` events for the application, runs
+    /// each Session as `session` says and slows and ends a Client that fails authentication
+    /// as `auth_throttle` says. [`admission`](Self::admission) chooses another way in.
     #[must_use]
-    pub fn new(
+    pub const fn new(
         identity: EndpointIdentity,
         max_sessions: NonZeroUsize,
-        max_queued_events: NonZeroUsize,
+        events: EventCapacity,
         session: SessionConfig,
         auth_throttle: AuthThrottle,
     ) -> Self {
@@ -299,10 +317,38 @@ impl HostConfig {
             identity,
             admission: Admission::Open,
             max_sessions,
-            max_queued_events,
+            events,
             session,
             auth_throttle,
         }
+    }
+
+    /// How an Invitation becomes a Session.
+    #[must_use]
+    pub fn admission(mut self, admission: Admission) -> Self {
+        self.admission = admission;
+        self
+    }
+
+    /// How many Clients are served at once.
+    #[must_use]
+    pub const fn max_sessions(mut self, max_sessions: NonZeroUsize) -> Self {
+        self.max_sessions = max_sessions;
+        self
+    }
+
+    /// How a Client that fails authentication is slowed and ended.
+    #[must_use]
+    pub const fn auth_throttle(mut self, throttle: AuthThrottle) -> Self {
+        self.auth_throttle = throttle;
+        self
+    }
+
+    /// How each Session sends, repeats and recovers.
+    #[must_use]
+    pub const fn session(mut self, session: SessionConfig) -> Self {
+        self.session = session;
+        self
     }
 }
 
@@ -330,7 +376,7 @@ impl Host {
             identity,
             admission,
             max_sessions,
-            max_queued_events,
+            events,
             session,
             auth_throttle,
         } = config;
@@ -342,7 +388,7 @@ impl Host {
             auth_throttle,
             nonce_source: Arc::new(nonce_source),
             sessions: HashMap::new(),
-            outbox: Outbox::new(max_queued_events),
+            outbox: Outbox::new(events),
         }
     }
 
@@ -391,8 +437,9 @@ impl Host {
         self.with_session(peer, |session| session.close(now, reason));
     }
 
-    /// Resets the sequence numbers at both ends of the Session with a Client.
-    pub fn reset(&mut self, now: Instant, peer: SocketAddr) {
+    /// Sends a Session Reset to a Client: resets the sequence numbers at both ends of the
+    /// Session with it (M2-124 section 6.11).
+    pub fn session_reset(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(peer, |session| session.reset(now));
     }
 
@@ -475,7 +522,7 @@ impl NetworkEndpoint for Host {
         self.outbox.events.pop()
     }
 
-    fn losses(&self) -> Losses {
+    fn dropped(&self) -> Losses {
         self.outbox.losses
     }
 

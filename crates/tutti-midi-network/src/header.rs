@@ -75,7 +75,13 @@ impl Header {
     /// and the 16-bit command-specific `data`.
     #[must_use]
     pub const fn new(code: CommandCode, payload_words: u8, data: u16) -> Self {
-        Self((code.get() as u32) << 24 | (payload_words as u32) << 16 | data as u32)
+        let [data1, data2] = data.to_be_bytes();
+        Self(u32::from_be_bytes([
+            code.get(),
+            payload_words,
+            data1,
+            data2,
+        ]))
     }
 
     /// The header read from its word.
@@ -102,33 +108,47 @@ impl Header {
     /// The Command Code, or the reserved raw of one this crate does not know.
     #[must_use]
     pub fn code(self) -> Field<CommandCode> {
-        Field::from_raw((self.0 >> 24) as u8)
+        Field::from_raw(self.0.to_be_bytes()[0])
     }
 
     /// The payload length in 32-bit words.
     #[must_use]
     pub const fn payload_words(self) -> u8 {
-        (self.0 >> 16) as u8
+        self.0.to_be_bytes()[1]
     }
 
     /// The 16-bit command-specific data.
     #[must_use]
     pub const fn data(self) -> u16 {
-        self.0 as u16
+        let [.., data1, data2] = self.0.to_be_bytes();
+        data_of(data1, data2)
     }
 
     /// Command Specific Data 1: the high byte of [`data`](Self::data).
     pub(crate) const fn data1(self) -> u8 {
-        (self.0 >> 8) as u8
+        self.0.to_be_bytes()[2]
     }
 
     /// Command Specific Data 2: the low byte of [`data`](Self::data).
     pub(crate) const fn data2(self) -> u8 {
-        self.0 as u8
+        self.0.to_be_bytes()[3]
     }
 }
 
 /// The 16-bit Command Specific Data of a command that splits it into two bytes.
 pub(crate) const fn data_of(data1: u8, data2: u8) -> u16 {
     u16::from_be_bytes([data1, data2])
+}
+
+/// A command payload word that carries a 16-bit field in its high half and nothing in the low
+/// half (M2-124 Tables 30 and 31).
+pub(crate) const fn word_of_high_half(half: u16) -> u32 {
+    let [high, low] = half.to_be_bytes();
+    u32::from_be_bytes([high, low, 0, 0])
+}
+
+/// The 16-bit field in the high half of a command payload word.
+pub(crate) const fn high_half_of(word: u32) -> u16 {
+    let [high, low, ..] = word.to_be_bytes();
+    u16::from_be_bytes([high, low])
 }

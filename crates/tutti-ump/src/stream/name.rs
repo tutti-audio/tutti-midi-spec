@@ -1,13 +1,13 @@
 //! The bounded text of a UMP Stream: Endpoint Name, Product Instance Id and
 //! Function Block Name, held without allocating.
 
-use alloc::borrow::ToOwned;
+use alloc::borrow::{Cow, ToOwned};
 use alloc::string::String;
 use core::fmt;
 use core::str::FromStr;
 
 use crate::{BoundedText, BoundedTextError};
-use unicode_normalization::is_nfc;
+use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// Why a text is not a [`ProductInstanceId`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -86,6 +86,39 @@ impl<const N: usize> Name<N> {
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         Self::parse(text).ok()
+    }
+
+    /// The name for display: `text` composed to NFC (§1.8), and cut at the last character
+    /// boundary within `N` bytes when it is longer. The cut is lossy text for a reader to
+    /// show, never an identity: two longer names that share a prefix share this name. A name
+    /// a user typed or a peer sent goes through [`new`](Self::new), which refuses a longer
+    /// one and text that is not composed.
+    ///
+    /// `None` for a leading Byte Order Mark or a NUL anywhere in the text, the cut-off tail
+    /// included, which no name holds; never for length.
+    ///
+    /// ```
+    /// use tutti_ump::stream::BlockName;
+    ///
+    /// let name = BlockName::truncated(&"a".repeat(200)).unwrap();
+    /// assert_eq!(name.as_str(), "a".repeat(91));
+    /// assert_eq!(BlockName::truncated("a\0"), None);
+    /// ```
+    #[must_use]
+    pub fn truncated(text: &str) -> Option<Self> {
+        let composed: Cow<'_, str> = if is_nfc(text) {
+            Cow::Borrowed(text)
+        } else {
+            Cow::Owned(text.nfc().collect::<String>())
+        };
+        let mut end = composed.len().min(N);
+        while !composed.is_char_boundary(end) {
+            end -= 1;
+        }
+        if composed.contains('\0') || composed.starts_with('\u{FEFF}') {
+            return None;
+        }
+        Self::new(&composed[..end])
     }
 
     /// The name a Stream message's `bytes` hold, or `None` for bytes that are

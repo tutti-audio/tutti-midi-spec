@@ -274,3 +274,41 @@ fn an_instance_id_names_its_character_before_its_length() {
         Err(InstanceIdError::NotPrintableAscii)
     );
 }
+
+/// Spec: m2-104/1.8#1. A display name is composed to NFC, cut at a character boundary
+/// within the bound, and refused for a NUL or leading BOM even in the part that is cut.
+#[test]
+fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
+    // "e" and a combining acute compose to one two-byte character.
+    let composed = BlockName::truncated("e\u{301}").unwrap();
+    assert_eq!(composed.as_str(), "\u{e9}");
+    // 90 bytes then a two-byte character: the cut falls before it, not inside.
+    let text = format!("{}\u{e9}", "a".repeat(90));
+    assert_eq!(
+        BlockName::truncated(&text).unwrap().as_str(),
+        "a".repeat(90)
+    );
+    assert_eq!(
+        BlockName::truncated(&"a".repeat(98)).unwrap().as_str(),
+        "a".repeat(91)
+    );
+    // The NUL is in the cut-off tail.
+    assert_eq!(
+        BlockName::truncated(&format!("{}\0", "a".repeat(100))),
+        None
+    );
+    assert_eq!(BlockName::truncated("\u{FEFF}a"), None);
+    assert_eq!(BlockName::truncated(""), Some(BlockName::EMPTY));
+}
+
+/// Spec: m2-104/1.8#1. The display cut composes before it cuts: 49 "e" with a combining
+/// accent are 147 bytes as sent and 98 composed, and a fiftieth is cut away whole.
+#[test]
+fn a_truncated_name_is_composed_before_it_is_cut() {
+    assert_eq!(
+        BlockName::truncated(&"e\u{301}".repeat(60))
+            .unwrap()
+            .as_str(),
+        "\u{e9}".repeat(45)
+    );
+}

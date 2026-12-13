@@ -12,7 +12,7 @@ use tutti_ump::{BoundedText, BoundedTextError, Field, Reserved};
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
 const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
-use crate::header::data_of;
+use crate::header::{data_of, high_half_of, word_of_high_half};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
     AdvisoryText, AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header,
@@ -466,8 +466,8 @@ impl Command {
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
             Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
-            Self::RetransmitRequest(req) => out.extend([u32::from(req.count.wire()) << 16]),
-            Self::RetransmitError(err) => out.extend([u32::from(err.first.get()) << 16]),
+            Self::RetransmitRequest(req) => out.extend([word_of_high_half(req.count.wire())]),
+            Self::RetransmitError(err) => out.extend([word_of_high_half(err.first.get())]),
             Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}
             Self::Nak(nak) => {
                 out.extend([nak.refused.word()]);
@@ -556,14 +556,14 @@ impl Command {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitRequest(RetransmitRequest {
                     first: SequenceNumber::new(header.data()),
-                    count: NonZeroU16::new((word >> 16) as u16).into(),
+                    count: NonZeroU16::new(high_half_of(word)).into(),
                 }))
             }
             CommandCode::RetransmitError => {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitError(RetransmitRefusal {
                     reason: Field::from_raw(header.data1()),
-                    first: SequenceNumber::new((word >> 16) as u16),
+                    first: SequenceNumber::new(high_half_of(word)),
                 }))
             }
             CommandCode::SessionReset => Ok(Self::SessionReset),

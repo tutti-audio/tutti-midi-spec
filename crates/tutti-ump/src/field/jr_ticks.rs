@@ -29,6 +29,11 @@ impl JrTicks {
     /// timestamp is 16 bits).
     pub const WRAP: Samples = Samples::new(1 << 16);
 
+    /// Half of [`WRAP`](Self::WRAP): the largest step [`since`](Self::since) and
+    /// [`near`](Self::near) read unambiguously, the one below which a timestamp's 16 bits name
+    /// one running count.
+    pub const HALF_WRAP: Samples = Samples::new(1 << 15);
+
     /// The value of `ticks` ticks.
     #[must_use]
     pub const fn new(ticks: u16) -> Self {

@@ -23,7 +23,7 @@ pub use reader::{FlexText, FlexTextAssembler};
 pub use types::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
     FlexAddress, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome, NoMeterError,
-    SharpsFlats, WholeNoteDenominatorError,
+    NoWholeClocksError, SharpsFlats, WholeNoteDenominatorError,
 };
 
 use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};

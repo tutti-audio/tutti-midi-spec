@@ -38,3 +38,7 @@ mod value_types;
 // The Flex setup messages.
 mod flex_meter;
 mod flex_setup;
+
+// MIDI 1.0 rules the crate states once.
+mod mono_mode;
+mod song_position;
