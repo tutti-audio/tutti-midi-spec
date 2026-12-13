@@ -73,7 +73,7 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     ];
     let routing = routing(ChannelResponse::Polyphonic);
     for (voice, [mgr_tx, mgr_rx, mem_tx, mem_rx]) in rows {
-        let message = Message::of(voice);
+        let message = Message::from(voice);
         let at = |role, direction| routing.requirement(role, direction, message);
         assert_eq!(at(Role::Manager, Direction::Send), mgr_tx, "{voice:?}");
         assert_eq!(at(Role::Manager, Direction::Receive), mgr_rx, "{voice:?}");
@@ -106,7 +106,7 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
         assert_eq!(mono.sending(ch(1), voice), Some(O));
         assert_eq!(mono.receive(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(mono.receive(ch(1), voice), Some(Reach::MemberNotes(ch(1))));
-        let manager = poly.requirement(Role::Manager, Direction::Receive, Message::of(voice));
+        let manager = poly.requirement(Role::Manager, Direction::Receive, Message::from(voice));
         assert_eq!(manager, M);
     }
 }
@@ -130,11 +130,11 @@ fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
         assert_eq!(routing.receive(ch(2), voice), None, "{voice:?}");
     }
     assert_eq!(
-        Message::of(cc(ControllerNumber::SUSTAIN)),
+        Message::from(cc(ControllerNumber::SUSTAIN)),
         Message::DamperPedal
     );
-    assert_eq!(Message::of(rpn(0, 1)), Message::FineTuning);
-    assert_eq!(Message::of(rpn(0, 2)), Message::CoarseTuning);
+    assert_eq!(Message::from(rpn(0, 1)), Message::FineTuning);
+    assert_eq!(Message::from(rpn(0, 2)), Message::CoarseTuning);
 }
 
 /// M2-120 §4.2, §4.3: Pitch Bend, Channel Pressure and Control Change 74 (and the bipolar
@@ -200,8 +200,8 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
         note: NoteNumber::new(60).unwrap(),
         value: BendValue::CENTER,
     };
-    assert_eq!(Message::of(key_pressure), Message::PolyKeyPressure);
-    assert_eq!(Message::of(per_note), Message::PerNote);
+    assert_eq!(Message::from(key_pressure), Message::PolyKeyPressure);
+    assert_eq!(Message::from(per_note), Message::PerNote);
     for voice in [key_pressure, per_note, cc(ControllerNumber::MOD_WHEEL)] {
         for channel in [0, 1] {
             assert_eq!(routing.sending(ch(channel), voice), Some(U), "{voice:?}");

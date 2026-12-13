@@ -311,7 +311,7 @@ impl Instrument {
     /// A device may place extra sounds on 0 through 26 and 89 through 127
     /// (M2-125 §4.1); the map does not name them.
     #[must_use]
-    pub const fn of_note(note: NoteNumber) -> Option<Self> {
+    pub const fn from_note_number(note: NoteNumber) -> Option<Self> {
         let n = note.get();
         if n >= Self::FIRST_NOTE.get() && n <= Self::LAST_NOTE.get() {
             Some(TABLE[(n - Self::FIRST_NOTE.get()) as usize].instrument)
@@ -405,7 +405,7 @@ impl Control {
     /// outside Table 8. The Universal System Exclusive message that carries it is
     /// `tutti-universal-sysex`'s; `nn` is its Controller Number byte (M2-125 §6.2, Table 8).
     #[must_use]
-    pub fn of_key_based(nn: U7) -> Option<Self> {
+    pub fn from_controller_number(nn: U7) -> Option<Self> {
         Self::ALL.into_iter().find(|control| control.number() == nn)
     }
 

@@ -40,15 +40,15 @@ fn each_control_matches_its_row_of_the_tables() {
     for (control, index, default) in CONTROLS {
         let rc = Rpn::new(U7::new(0x60).unwrap(), U7::new(index).unwrap());
         assert_eq!(control.controller(), rc, "{control:?}");
-        assert_eq!(Control::of_controller(rc), Some(control));
+        assert_eq!(Control::from_controller(rc), Some(control));
         assert_eq!(control.default_value().get(), default, "{control:?}");
     }
     assert_eq!(
-        Control::of_controller(Rpn::new(U7::new(0x60).unwrap(), U7::new(0x2E).unwrap())),
+        Control::from_controller(Rpn::new(U7::new(0x60).unwrap(), U7::new(0x2E).unwrap())),
         None
     );
     assert_eq!(
-        Control::of_controller(Rpn::new(U7::new(0x61).unwrap(), U7::new(0x20).unwrap())),
+        Control::from_controller(Rpn::new(U7::new(0x61).unwrap(), U7::new(0x20).unwrap())),
         None
     );
 }

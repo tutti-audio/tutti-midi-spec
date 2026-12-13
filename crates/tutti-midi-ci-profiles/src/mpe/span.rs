@@ -14,7 +14,7 @@ use tutti_mpe::{MemberCount, zone::Span};
 /// `manager` up: `None` when the count is below two (a Manager and one Member at least) or the zone
 /// runs past channel 16.
 #[must_use]
-pub fn of_number_of_channels(manager: MidiChannel, channels: Channels) -> Option<Span> {
+pub fn from_number_of_channels(manager: MidiChannel, channels: Channels) -> Option<Span> {
     let members = u8::try_from(channels.get().checked_sub(1)?).ok()?;
     Span::new(manager, MemberCount::new(members)?)
 }

@@ -50,12 +50,12 @@ fn the_nine_drawbars_are_the_registered_controllers_of_table_7() {
     assert_eq!(rows.map(|r| r.0), Drawbar::ALL);
     for (drawbar, index) in rows {
         assert_eq!(drawbar.controller(), rc(index), "{drawbar:?}");
-        assert_eq!(Drawbar::of_controller(rc(index)), Some(drawbar));
+        assert_eq!(Drawbar::from_controller(rc(index)), Some(drawbar));
     }
-    assert_eq!(Drawbar::of_controller(rc(0x2F)), None);
-    assert_eq!(Drawbar::of_controller(rc(0x39)), None);
+    assert_eq!(Drawbar::from_controller(rc(0x2F)), None);
+    assert_eq!(Drawbar::from_controller(rc(0x39)), None);
     assert_eq!(
-        Drawbar::of_controller(Rpn::new(U7::new(0x41).unwrap(), U7::new(0x30).unwrap())),
+        Drawbar::from_controller(Rpn::new(U7::new(0x41).unwrap(), U7::new(0x30).unwrap())),
         None
     );
 }
@@ -175,10 +175,10 @@ fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     assert_eq!(rows.map(|r| r.0), Optional::ALL);
     for (option, index, kind) in rows {
         assert_eq!(option.controller(), rc(index), "{option:?}");
-        assert_eq!(Optional::of_controller(rc(index)), Some(option));
+        assert_eq!(Optional::from_controller(rc(index)), Some(option));
         assert_eq!(option.value_kind(), kind, "{option:?}");
     }
-    assert_eq!(Optional::of_controller(rc(0x3F)), None);
+    assert_eq!(Optional::from_controller(rc(0x3F)), None);
 }
 
 #[test]

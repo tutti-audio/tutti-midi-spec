@@ -170,7 +170,7 @@ impl Drawbar {
 
     /// The drawbar a Registered Controller sets, or `None`.
     #[must_use]
-    pub fn of_controller(controller: Rpn) -> Option<Self> {
+    pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
             .then(|| Self::new(controller.index().get()))
             .flatten()
@@ -360,7 +360,7 @@ impl Optional {
 
     /// The option a Registered Controller sets, or `None`.
     #[must_use]
-    pub fn of_controller(controller: Rpn) -> Option<Self> {
+    pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
             .then(|| Self::new(controller.index().get()))
             .flatten()

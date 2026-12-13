@@ -9,7 +9,7 @@ use CcFunction as F;
 use tutti_midi_ci::testing::{channel, profile_table};
 
 fn cc(n: u8) -> SuggestedCc {
-    SuggestedCc::of(ControllerNumber::new(n).unwrap())
+    SuggestedCc::from(ControllerNumber::new(n).unwrap())
 }
 
 /// Spec: m2-113/2.2#1
@@ -921,7 +921,7 @@ fn a_function_has_the_name_cc_number_gives_its_number() {
         (ControllerNumber::RPN_LSB, F::RpnSelect),
         (ControllerNumber::RPN_MSB, F::RpnSelect),
     ] {
-        assert_eq!(SuggestedCc::of(number).function(), function, "{number:?}");
+        assert_eq!(SuggestedCc::from(number).function(), function, "{number:?}");
     }
 }
 
@@ -930,7 +930,7 @@ fn the_part_of_a_fine_control_follows_cc_number_lsb() {
     for n in 0..32 {
         let msb = ControllerNumber::new(n).unwrap();
         let lsb = msb.lsb().unwrap();
-        assert_eq!(SuggestedCc::of(msb).part(), CcPart::Msb);
-        assert_eq!(SuggestedCc::of(lsb).part(), CcPart::Lsb);
+        assert_eq!(SuggestedCc::from(msb).part(), CcPart::Msb);
+        assert_eq!(SuggestedCc::from(lsb).part(), CcPart::Lsb);
     }
 }

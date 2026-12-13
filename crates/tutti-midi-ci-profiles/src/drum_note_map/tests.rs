@@ -132,7 +132,7 @@ fn each_instrument_matches_its_row_of_table_5() {
 fn a_note_number_names_its_instrument_only_from_27_to_88() {
     // M2-125 §4.1: a device may add sounds on 0 to 26 and 89 to 127.
     for n in 0..=127u8 {
-        let found = Instrument::of_note(NoteNumber::new(n).unwrap());
+        let found = Instrument::from_note_number(NoteNumber::new(n).unwrap());
         assert_eq!(found.is_some(), (27..=88).contains(&n), "note {n}");
         if let Some(i) = found {
             assert_eq!(i.note().get(), n);
@@ -243,7 +243,7 @@ fn the_features_data_is_the_bytes_of_table_11() {
         per_note_controllers: false,
         key_based_controllers: true,
         sounds: [27, 35, 88]
-            .map(|n| Instrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Instrument::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
@@ -261,7 +261,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
         per_note_controllers: true,
         key_based_controllers: false,
         sounds: [36, 38, 42]
-            .map(|n| Instrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Instrument::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
@@ -361,10 +361,13 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
 #[test]
 fn a_key_based_controller_number_names_one_of_the_eight_controls() {
     for control in Control::ALL {
-        assert_eq!(Control::of_key_based(control.number()), Some(control));
+        assert_eq!(
+            Control::from_controller_number(control.number()),
+            Some(control)
+        );
     }
     let named: Vec<u8> = (0..=127)
-        .filter(|&nn| Control::of_key_based(U7::new(nn).unwrap()).is_some())
+        .filter(|&nn| Control::from_controller_number(U7::new(nn).unwrap()).is_some())
         .collect();
     assert_eq!(named, [7, 10, 71, 72, 73, 74, 75, 91]);
     assert_eq!(Control::key_based_value(U7::new(0).unwrap()).get(), 0);

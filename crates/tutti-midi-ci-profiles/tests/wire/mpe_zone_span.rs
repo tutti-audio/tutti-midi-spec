@@ -12,7 +12,7 @@ fn ch(n: u8) -> MidiChannel {
 
 /// The zone of `channels` Number of Channels from `manager`.
 fn span(manager: u8, channels: u16) -> Span {
-    mpe::of_number_of_channels(ch(manager), Channels::new(channels).unwrap()).unwrap()
+    mpe::from_number_of_channels(ch(manager), Channels::new(channels).unwrap()).unwrap()
 }
 
 /// Spec: m2-120/2.1#1
@@ -21,7 +21,7 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     // §2.1: a Manager Channel and one or more Member Channels; the Number of Channels counts both.
     for count in [0, 1, 17] {
         assert_eq!(
-            mpe::of_number_of_channels(ch(0), Channels::new(count).unwrap()),
+            mpe::from_number_of_channels(ch(0), Channels::new(count).unwrap()),
             None,
             "{count}"
         );
@@ -46,7 +46,7 @@ fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
 #[test]
 fn a_zone_ends_by_channel_16() {
     for (manager, count, fits) in [(0, 16, true), (14, 2, true), (15, 2, false), (4, 13, false)] {
-        let zone = mpe::of_number_of_channels(ch(manager), Channels::new(count).unwrap());
+        let zone = mpe::from_number_of_channels(ch(manager), Channels::new(count).unwrap());
         assert_eq!(zone.is_some(), fits, "{count} channels from {manager}");
     }
 }

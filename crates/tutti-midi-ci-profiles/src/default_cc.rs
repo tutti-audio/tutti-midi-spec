@@ -2,7 +2,7 @@
 //!
 //! While the Profile is enabled on a channel, each Control Change number has
 //! the function the specification's Appendix A assigns (M2-113 §2.1, §2.3).
-//! [`SuggestedCc::of`] is that table as data: the function, how the value is
+//! [`SuggestedCc::from`] is that table as data: the function, how the value is
 //! read, whether the number is the MSB or the LSB of a 14-bit pair, and the
 //! value Reset All Controllers sets (§2.4). They are suggestions an
 //! application may bind to its controls, and route nothing.
@@ -221,13 +221,14 @@ pub struct SuggestedCc {
 /// The 128 rows, in order of number.
 const TABLE: [SuggestedCc; 128] = table();
 
-impl SuggestedCc {
+impl From<ControllerNumber> for SuggestedCc {
     /// The assignment for `controller`.
-    #[must_use]
-    pub const fn of(controller: ControllerNumber) -> Self {
-        TABLE[controller.get() as usize]
+    fn from(controller: ControllerNumber) -> Self {
+        TABLE[usize::from(controller.get())]
     }
+}
 
+impl SuggestedCc {
     /// Every number's assignment, in order of number.
     pub fn all() -> impl Iterator<Item = Self> {
         TABLE.into_iter()

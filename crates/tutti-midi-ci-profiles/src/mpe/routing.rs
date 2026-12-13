@@ -63,10 +63,9 @@ pub enum Message {
     Other,
 }
 
-impl Message {
+impl From<midi2::ChannelVoice> for Message {
     /// The row of the Table `voice` is.
-    #[must_use]
-    pub fn of(voice: midi2::ChannelVoice) -> Self {
+    fn from(voice: midi2::ChannelVoice) -> Self {
         if let Some((expression, _)) = Expression::read(voice) {
             return Self::Expression(expression);
         }
@@ -86,7 +85,9 @@ impl Message {
             _ => Self::Other,
         }
     }
+}
 
+impl Message {
     fn of_registered(controller: Rpn) -> Self {
         if controller.bank() != U7::MIN {
             return Self::Other;
@@ -100,7 +101,7 @@ impl Message {
     }
 
     fn of_control_change(controller: ControllerNumber) -> Self {
-        if let Some(mode) = ModeMessage::of_controller(controller) {
+        if let Some(mode) = ModeMessage::from_controller(controller) {
             return Self::Mode(mode);
         }
         match controller {
@@ -252,7 +253,7 @@ impl Routing {
     #[must_use]
     pub fn sending(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Requirement> {
         self.role(channel)
-            .map(|role| self.requirement(role, Direction::Send, Message::of(voice)))
+            .map(|role| self.requirement(role, Direction::Send, Message::from(voice)))
     }
 
     /// The notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
@@ -261,7 +262,7 @@ impl Routing {
     #[must_use]
     pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Reach> {
         let role = self.role(channel)?;
-        self.requirement(role, Direction::Receive, Message::of(voice))
+        self.requirement(role, Direction::Receive, Message::from(voice))
             .responds()
             .then_some(match role {
                 Role::Manager => Reach::AllNotes,

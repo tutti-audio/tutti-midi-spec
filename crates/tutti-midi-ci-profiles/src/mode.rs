@@ -60,19 +60,8 @@ impl ModeMessage {
 
     /// The Mode message a Control Change number is, or `None`.
     #[must_use]
-    pub fn of_controller(controller: ControllerNumber) -> Option<Self> {
+    pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
         Self::ALL.into_iter().find(|m| m.controller() == controller)
-    }
-
-    /// The Mode message `voice` is, or `None` for any other message.
-    #[must_use]
-    pub fn of_voice(voice: midi2::ChannelVoice) -> Option<Self> {
-        match voice {
-            midi2::ChannelVoice::ControlChange { controller, .. } => {
-                Self::of_controller(controller)
-            }
-            _ => None,
-        }
     }
 }
 

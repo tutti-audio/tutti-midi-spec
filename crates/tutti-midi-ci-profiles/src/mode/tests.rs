@@ -11,23 +11,13 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
     let numbers = ModeMessage::ALL.map(|m| m.controller().get());
     assert_eq!(numbers, [120, 121, 123, 124, 125, 126, 127]);
     for m in ModeMessage::ALL {
-        assert_eq!(ModeMessage::of_controller(m.controller()), Some(m));
+        assert_eq!(ModeMessage::from_controller(m.controller()), Some(m));
     }
     assert_eq!(
-        ModeMessage::of_controller(ControllerNumber::LOCAL_CONTROL),
+        ModeMessage::from_controller(ControllerNumber::LOCAL_CONTROL),
         None
     );
-    assert_eq!(ModeMessage::of_controller(ControllerNumber::VOLUME), None);
-    let message =
-        midi2::ChannelVoice::control_change(ControllerNumber::ALL_NOTES_OFF, ControlValue::MIN);
-    assert_eq!(
-        ModeMessage::of_voice(message),
-        Some(ModeMessage::AllNotesOff)
-    );
-    assert_eq!(
-        ModeMessage::of_voice(midi2::ChannelVoice::ChannelPressure(ControlValue::MIN)),
-        None
-    );
+    assert_eq!(ModeMessage::from_controller(ControllerNumber::VOLUME), None);
 }
 
 /// M2-121 §5.1.4.2, M2-125 §5.3.2: a reset happens on `0x00000000` only; Channel Pressure goes to
