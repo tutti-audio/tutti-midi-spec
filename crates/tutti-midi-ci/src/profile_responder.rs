@@ -1,13 +1,12 @@
 //! [`Offer`], the Profiles a device offers, and the Responder that answers
 //! Profile Configuration from it (M2-101 §7, M2-102 §2.4 to §2.7).
 //!
-//! The Responder is a pure state machine in the shape of
-//! the Property Exchange resource responder: every step returns the
-//! [`Action`]s to carry out and nothing here reads a clock or sends a byte.
-//! A [`Device`](crate::device::Device) holds one and routes it the Profile messages
-//! addressed to the device.
+//! The Responder answers a peer's Profile Configuration messages from the Profiles the
+//! device offers. It sends no bytes and keeps no clock: each step puts the [`Action`]s to
+//! carry out in the collection it is given. A [`Device`](crate::device::Device) holds one and
+//! passes it the Profile messages addressed to the device.
 //!
-//! # The rules
+//! # Behavior
 //!
 //! - Profile Inquiry (§2.4): on a Channel or the Group, one Reply for that address; on the
 //!   Function Block, a Reply for each Channel with Profiles, in Channel order, then the
@@ -25,13 +24,13 @@
 //!   Registered target and leaves Profile Specific ones to the Profile's own specification,
 //!   and says nothing of a target not defined: it is answered with a generic NAK (Status
 //!   `0x00`) carrying the Profile Id.
-//! - A new offer (`offer`) is diffed entry by entry, keyed by
-//!   address and Profile. An entry whose fields changed takes the app's value and drops a peer's
-//!   switch of it; an entry left equal keeps the switch. A new entry is Added (§7.4) and, if
-//!   enabled, Enabled at once; one gone is Disabled if it was enabled, then Removed (§7.5).
-//!   A change of an entry that changes its state or Channels is Report as
-//!   Enabled or Disabled. An entry disabled by the app keeps the Channels it last used (at
-//!   most its maximum), as a peer's Set Profile Off does.
+//! - A new offer replaces the old one. Each entry that differs from the previous offer is
+//!   reported to peers: a new entry is reported Added (§7.4), and also Enabled if it is
+//!   enabled; an entry that is gone is reported Disabled if it was enabled, then Removed
+//!   (§7.5); an entry whose state or Channels changed is reported Enabled or Disabled. An
+//!   entry that changed takes the app's value and drops any switch a peer made; an
+//!   unchanged entry keeps the switch. An entry the app disables keeps the Channels it last
+//!   used (at most its maximum), as a peer's Set Profile Off does.
 //! - An offer cannot hold an invalid entry ([`Offer::try_from`]): a count above the maximum;
 //!   [`Offer::admitted`] holds it to a [`profile_rule::Rule`] too.
 
@@ -65,7 +64,22 @@ pub(crate) enum PeerSwitching {
     Fixed,
 }
 
-/// One Profile offered at one address.
+/// A Profile a device offers at one Channel, Group or Function Block, and whether it is
+/// enabled.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::profile::Channels;
+/// use tutti_midi_ci::profile_responder::OfferEntry;
+///
+/// // A Profile that can use up to 4 Channels, enabled on 2 of them, which peers may not switch.
+/// let entry = OfferEntry::new(Channels::new(4).unwrap())
+///     .enabled(Channels::new(2).unwrap())
+///     .fixed();
+/// // The entry differs from the same Profile left disabled.
+/// assert_ne!(entry, OfferEntry::new(Channels::new(4).unwrap()));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OfferEntry {
     enabled: Option<profile::Channels>,
@@ -74,9 +88,14 @@ pub struct OfferEntry {
 }
 
 impl OfferEntry {
-    /// A disabled Profile that can use at most `max` Channels (M2-102 §2.5.1): 1
-    /// for a Profile on one Channel, [`|raw| profile::Channels::new(raw).unwrap()`]`(0)` on a Group or
-    /// Function Block, whose width is the address's.
+    /// Creates a disabled entry for a Profile that can use at most `max` Channels.
+    /// Peers may switch it until [`fixed`](Self::fixed) is called.
+    ///
+    /// Use 1 for a Profile at a single Channel address. At a Group or Function Block
+    /// address use `Channels::new(0)`: the count is then the width of that address
+    /// (M2-102 §2.5.1).
+    ///
+    /// [`Channels::new(0)`]: profile::Channels::new
     #[must_use]
     pub const fn new(max: profile::Channels) -> Self {
         Self {
@@ -86,7 +105,7 @@ impl OfferEntry {
         }
     }
 
-    /// The Profile enabled, using `channels` Channels.
+    /// Returns this entry enabled, using `channels` Channels.
     #[must_use]
     pub const fn enabled(self, channels: profile::Channels) -> Self {
         Self {
@@ -95,7 +114,8 @@ impl OfferEntry {
         }
     }
 
-    /// Peers may not switch the Profile.
+    /// Returns this entry with peers forbidden to switch the Profile. A peer's Set Profile On
+    /// or Off is answered with the state the entry keeps.
     #[must_use]
     pub const fn fixed(self) -> Self {
         Self {
@@ -151,9 +171,9 @@ pub enum OfferError {
         /// Its maximum.
         max: profile::Channels,
     },
-    /// A Channel entry has a maximum of no Channels, or is enabled with none: on a
-    /// Channel the count is the Manager plus Members, at least 1, and `0` means the
-    /// width of a Group or Function Block (§7.8, §7.10).
+    /// A Channel entry has a maximum of no Channels, or is enabled with none. On a
+    /// Channel the count includes the Manager and all Members, so it is at least 1. A
+    /// count of 0 is only valid for a Group or Function Block (M2-101 §7.8, §7.10).
     #[error("a Profile on a Channel uses at least 1 Channel")]
     NoChannels,
     /// More Profiles at one address than a Reply to Profile Inquiry lists: each of its two lists
@@ -175,9 +195,32 @@ pub enum OfferError {
     },
 }
 
-/// The Profiles a device offers, each at a Channel, the Group or the Function
-/// Block ([`DeviceId`]), by address and Profile Id. Plain data compared by
-/// content.
+/// The Profiles a device offers, keyed by address (a Channel, the Group or the Function
+/// Block, a [`DeviceId`]) and Profile Id. Two offers are equal when they hold the same
+/// entries.
+///
+/// Build one with [`Offer::try_from`] and give it to
+/// [`Device::offer_profiles`](crate::device::Device::offer_profiles).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci::profile::Channels;
+/// use tutti_midi_ci::profile_responder::{Offer, OfferEntry};
+/// use tutti_midi_ci::ProfileId;
+/// use tutti_midi1::MidiChannel;
+///
+/// let id = ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+/// let one = Channels::new(1).unwrap();
+/// let offer = Offer::try_from(vec![(
+///     DeviceId::Channel(MidiChannel::MIN),
+///     id,
+///     OfferEntry::new(one).enabled(one),
+/// )])
+/// .unwrap();
+/// assert!(!offer.is_empty());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Offer {
     entries: BTreeMap<(DeviceId, ProfileId), OfferEntry>,
@@ -238,14 +281,14 @@ impl Offer {
             .unwrap_or(requested)
     }
 
-    /// Whether nothing is offered.
+    /// Returns `true` if nothing is offered.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    /// The offer, if `rule` admits each of its enabled entries alongside the enabled entries
-    /// before it, in order of address and Profile.
+    /// Returns this offer if `rule` admits each of its enabled entries alongside the enabled
+    /// entries before it, in order of address and Profile.
     ///
     /// # Errors
     ///
@@ -276,17 +319,16 @@ impl Offer {
 impl TryFrom<Vec<(DeviceId, ProfileId, OfferEntry)>> for Offer {
     type Error = OfferError;
 
-    /// The offer of `entries`, each an entry for a Profile at an address; a later one
-    /// replaces an earlier one for the same Profile and address. A Group or Function
-    /// Block has no Channel count: its entry's maximum and count become the width of
-    /// the address (`0`), so entries that differ only in a count that means nothing
-    /// there are equal.
+    /// Creates the offer of `entries`, each an entry for a Profile at an address. A later
+    /// entry replaces an earlier one for the same Profile and address. A Group or Function
+    /// Block has no Channel count: its entry's maximum and count become 0, the width of the
+    /// address, so entries that differ only in a count that means nothing there are equal.
     ///
     /// # Errors
     ///
     /// [`OfferError::NoChannels`] for a Channel entry with no Channels as its maximum
     /// or enabled count; [`OfferError::OverMaximum`] for an entry enabled with more Channels than its
-    /// maximum (M2-102 §2.5.1: m2-102/2.5.1#4).
+    /// maximum (M2-102 §2.5.1).
     fn try_from(entries: Vec<(DeviceId, ProfileId, OfferEntry)>) -> Result<Self, OfferError> {
         let mut offer = Self::default();
         for (address, profile, entry) in entries {

@@ -1,4 +1,5 @@
-//! DeviceInfo and JSONSchema (M2-105 §3, §5).
+//! The Property Data of the DeviceInfo Resource, which says who made the device and what it is,
+//! and of the JSONSchema Resource (M2-105 sections 3 and 5).
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;

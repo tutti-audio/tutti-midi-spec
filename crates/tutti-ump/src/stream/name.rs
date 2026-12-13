@@ -29,7 +29,7 @@ pub enum InstanceIdError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NameError {
-    /// The text is not in Unicode Normalization Form C (M2-104 §1.8).
+    /// The text is not in Unicode Normalization Form C (M2-104 section 1.8).
     #[error("the text is not in Unicode Normalization Form C")]
     NotNfc,
     /// The text holds a NUL or a leading Byte Order Mark, or is longer than the name's bound.
@@ -37,42 +37,48 @@ pub enum NameError {
     Text(#[from] BoundedTextError),
 }
 
-/// A UTF-8 name of at most `N` bytes with no NUL, held inline.
+/// A UTF-8 name of at most `N` bytes, stored inline (no allocation).
 ///
-/// A NUL ends a name on the wire (M2-104 §7.1.4: unused bytes of the last
-/// packet are `0x00`), so a name cannot contain one. [`EndpointName`] and
-/// [`BlockName`] are the two sizes.
-///
-/// M2-104 §1.8 (Unicode in Message Fields) has MIDI messages carry only
-/// NFC-normalized UTF-8 text, with no Byte Order Mark. A name is held as given
-/// and never composed here: [`new`](Self::new) and [`FromStr`] refuse text that
-/// is not in NFC ([`NameError::NotNfc`]) and a leading BOM, so a name read from
-/// a peer that sent loosely spelled text is refused and a caller that wants it
-/// composes the text first. The length bound is on the bytes.
+/// It cannot contain a NUL, because a NUL marks the end of a name on the wire
+/// (M2-104 section 7.1.4), and it must be in Unicode Normalization Form C with no
+/// leading Byte Order Mark (section 1.8). [`Name::new`] returns an error for text that
+/// breaks either rule or is longer than `N` bytes; it does not convert. Normalize the
+/// text first if you need to (for example with the `unicode-normalization` crate).
+/// [`EndpointName`] and [`BlockName`] are the two sizes.
 ///
 /// With the `serde` feature it is its text, read back through [`FromStr`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::stream::EndpointName;
+///
+/// let name = EndpointName::new("Piano").unwrap();
+/// assert_eq!(name.as_str(), "Piano");
+/// assert!(EndpointName::new("a\0b").is_err());
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String", into = "String"))]
 pub struct Name<const N: usize>(BoundedText<0, N>);
 
-/// The bytes of an Endpoint Name (M2-104 §7.1.4), which is also the capacity
+/// The bytes of an Endpoint Name (M2-104 section 7.1.4), which is also the capacity
 /// of the assembler that reads one.
 pub const ENDPOINT_NAME_BYTES: usize = 98;
 
-/// The bytes of a Function Block Name (M2-104 §7.1.9).
+/// The bytes of a Function Block Name (M2-104 section 7.1.9).
 pub const BLOCK_NAME_BYTES: usize = 91;
 
-/// The bytes of a Product Instance Id (M2-104 §7.1.5).
+/// The bytes of a Product Instance Id (M2-104 section 7.1.5).
 pub const INSTANCE_ID_BYTES: usize = 42;
 
 /// An Endpoint Name: at most 98 bytes, a Start, five Continue and an End
-/// packet of 14 bytes (M2-104 §7.1.4).
+/// packet of 14 bytes (M2-104 section 7.1.4).
 pub type EndpointName = Name<ENDPOINT_NAME_BYTES>;
 
 /// A Function Block Name: at most 91 bytes.
 ///
-/// M2-104 §7.1.9 bounds the name at 91 bytes, whether it is one Complete
+/// M2-104 section 7.1.9 bounds the name at 91 bytes, whether it is one Complete
 /// message or a Start, up to five Continue messages and an End. A Function
 /// Block Name packet carries 13 bytes, and 7 x 13 = 91, one less than an
 /// Endpoint Name's 98 (7 x 14).
@@ -80,7 +86,7 @@ pub type BlockName = Name<BLOCK_NAME_BYTES>;
 
 impl<const N: usize> Name<N> {
     /// The empty name: a Function Block with no name is still answered with one (M2-104
-    /// §7.1.9: "one Function Block Name Notification message per Function Block"), and an
+    /// section 7.1.9: "one Function Block Name Notification message per Function Block"), and an
     /// empty text is one `Complete` packet of zeros.
     pub const EMPTY: Self = {
         let Ok(text) = BoundedText::new("") else {
@@ -95,7 +101,7 @@ impl<const N: usize> Name<N> {
     ///
     /// [`BoundedTextError::Bom`] for a leading Byte Order Mark, [`BoundedTextError::Nul`] for
     /// a NUL, [`BoundedTextError::TooLong`] when the text is longer than `N` bytes (each as
-    /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC (§1.8).
+    /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC (section 1.8).
     pub fn new(text: &str) -> Result<Self, NameError> {
         let held = text.parse().map(Self)?;
         if is_nfc(text) {
@@ -105,11 +111,11 @@ impl<const N: usize> Name<N> {
         }
     }
 
-    /// The name for display: `text` composed to NFC (§1.8), and cut at the last character
-    /// boundary within `N` bytes when it is longer. The cut is lossy text for a reader to
-    /// show, never an identity: two longer names that share a prefix share this name. A name
-    /// a user typed or a peer sent goes through [`new`](Self::new), which refuses a longer
-    /// one and text that is not composed.
+    /// Creates a name from `text`, converting it to NFC (section 1.8) and cutting it at a
+    /// character boundary if it is longer than `N` bytes. The result may differ from
+    /// `text`; do not use it to identify anything, because two longer names that share a
+    /// prefix share this name. For a name a user typed or a peer sent, use
+    /// [`new`](Self::new), which refuses a longer one and text that is not composed.
     ///
     /// # Errors
     ///
@@ -209,7 +215,7 @@ impl<const N: usize> FromStr for Name<N> {
 }
 
 /// A Product Instance Id: ASCII `32..=126`, at most 42 bytes, a Start, one
-/// Continue and an End packet of 14 bytes (M2-104 §7.1.5). It may be empty.
+/// Continue and an End packet of 14 bytes (M2-104 section 7.1.5). It may be empty.
 ///
 /// With the `serde` feature it is its text, read back through
 /// [`FromStr`].
@@ -239,6 +245,16 @@ impl ProductInstanceId {
     ///
     /// [`InstanceIdError::NotPrintableAscii`] for any byte outside `32..=126`
     /// (a NUL included), [`InstanceIdError::Text`] past 42 bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::stream::ProductInstanceId;
+    ///
+    /// let id = ProductInstanceId::new("SN-0001").unwrap();
+    /// assert_eq!(id.as_str(), "SN-0001");
+    /// assert!(ProductInstanceId::new("caf\u{e9}").is_err());
+    /// ```
     pub fn new(text: &str) -> Result<Self, InstanceIdError> {
         if !text.bytes().all(|b| (32..=126).contains(&b)) {
             return Err(InstanceIdError::NotPrintableAscii);

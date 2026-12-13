@@ -41,7 +41,7 @@ impl PartialEq for Object {
 }
 
 impl Object {
-    /// An object with no property.
+    /// Creates an empty object.
     #[must_use]
     pub fn new() -> Self {
         Self::default()

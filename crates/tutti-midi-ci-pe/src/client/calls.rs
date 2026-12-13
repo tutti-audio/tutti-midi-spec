@@ -19,13 +19,15 @@ impl ResourceInitiator {
         started.map(drop)
     }
 
-    /// Get Property Data. While the `cacheTime` of an earlier reply to the same
-    /// request (Resource, entry and page) has not elapsed at `now`, the data is
-    /// that reply's: the actions put in `out` hold its [`ResourceEvent::Got`] and
-    /// nothing is sent (M2-103 §7.4.3). A Subscription update of the Resource
-    /// drops what is held for it, every page (§7.4.3). A successful Set of it does
-    /// too, which the spec does not ask for: the data held is the data the Set
-    /// replaced.
+    /// Requests the Property Data of a Resource from the peer. Returns an id that appears in the
+    /// matching [`ResourceEvent::Got`] once the reply arrives.
+    ///
+    /// # Caching
+    ///
+    /// If the `cacheTime` of an earlier reply to the same request (Resource, entry and page) has not
+    /// run out at `now`, nothing is sent and the saved data is reported at once (M2-103 section 7.4.3).
+    /// A Subscription update of the Resource drops what is saved for it, every page. A successful Set
+    /// of it does too, which the spec does not ask for: the data saved is the data the Set replaced.
     ///
     /// # Errors
     ///
@@ -116,7 +118,8 @@ impl ResourceInitiator {
         Ok(call)
     }
 
-    /// Set Property Data.
+    /// Sends new Property Data for a Resource to the peer. Returns an id that appears in the matching
+    /// [`ResourceEvent::Set`] once the peer answers.
     ///
     /// # Errors
     ///

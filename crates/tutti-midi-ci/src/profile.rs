@@ -11,10 +11,9 @@
 //! go to one MUID; Profile Specific Data carries a [`Destination`],
 //! since §7.12 allows the Broadcast MUID only where the Profile defines it. A
 //! message of the wrong kind decodes to an [`Unread`](super::Unread) with
-//! [`WrongDestination`](super::UnreadReason::WrongDestination). A Message Format
-//! Version 1 sender has no Number of Channels field, which §5.3's rule to read
-//! only the fields of the received version asks for: a message of Version 1 has
-//! no count (`channels` is `None`).
+//! [`WrongDestination`](super::UnreadReason::WrongDestination). A device using Message Format
+//! Version 1 sends no Number of Channels field, so `channels` is `None` for its messages
+//! (M2-101 §5.3).
 //!
 //! [`ProfileId::from_bytes`] refuses what [`ProfileId::to_bytes`] could not give
 //! back, a one-byte id followed by a non-zero byte (§7.3.1 fills the rest
@@ -39,27 +38,27 @@ use {
     },
 };
 
-/// Profile Inquiry, Sub-ID#2 `0x20` (§7.2).
+/// The sub-ID#2 byte of the Profile Inquiry message, `0x20` (M2-101 §7.2). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_INQUIRY: U7 = U7::new(0x20).unwrap();
-/// Reply to Profile Inquiry (§7.3).
+/// The sub-ID#2 byte of the Reply to Profile Inquiry message, `0x21` (M2-101 §7.3). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_REPLY: U7 = U7::new(0x21).unwrap();
-/// Set Profile On (§7.8).
+/// The sub-ID#2 byte of the Set Profile On message, `0x22` (M2-101 §7.8). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_SET_PROFILE_ON: U7 = U7::new(0x22).unwrap();
-/// Set Profile Off (§7.9).
+/// The sub-ID#2 byte of the Set Profile Off message, `0x23` (M2-101 §7.9). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_SET_PROFILE_OFF: U7 = U7::new(0x23).unwrap();
-/// Profile Enabled Report (§7.10).
+/// The sub-ID#2 byte of the Profile Enabled Report message, `0x24` (M2-101 §7.10). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_ENABLED: U7 = U7::new(0x24).unwrap();
-/// Profile Disabled Report (§7.11).
+/// The sub-ID#2 byte of the Profile Disabled Report message, `0x25` (M2-101 §7.11). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_DISABLED: U7 = U7::new(0x25).unwrap();
-/// Profile Added Report (§7.4).
+/// The sub-ID#2 byte of the Profile Added Report message, `0x26` (M2-101 §7.4). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_ADDED: U7 = U7::new(0x26).unwrap();
-/// Profile Removed Report (§7.5).
+/// The sub-ID#2 byte of the Profile Removed Report message, `0x27` (M2-101 §7.5). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_REMOVED: U7 = U7::new(0x27).unwrap();
-/// Profile Details Inquiry (§7.6).
+/// The sub-ID#2 byte of the Profile Details Inquiry message, `0x28` (M2-101 §7.6). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_DETAILS_INQUIRY: U7 = U7::new(0x28).unwrap();
-/// Reply to Profile Details Inquiry (§7.7).
+/// The sub-ID#2 byte of the Reply to Profile Details Inquiry message, `0x29` (M2-101 §7.7). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_DETAILS_REPLY: U7 = U7::new(0x29).unwrap();
-/// Profile Specific Data (§7.12).
+/// The sub-ID#2 byte of the Profile Specific Data message, `0x2F` (M2-101 §7.12). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROFILE_SPECIFIC_DATA: U7 = U7::new(0x2F).unwrap();
 
 /// The first Profile Id byte of a Standard Defined Profile (§7.3.1).
@@ -76,9 +75,9 @@ pub struct StandardProfile {
 }
 
 impl StandardProfile {
-    /// A Standard Defined Profile. Every combination of the four bytes is one;
-    /// what each means is the Profile's specification's (byte 5, the level, is
-    /// M2-102 §3.2's).
+    /// Creates a Standard Defined Profile Id from its four bytes. Every combination is
+    /// accepted; what each means is defined by the Profile's own specification. `level` is
+    /// the Profile Level defined by that specification (M2-102 §3.2).
     #[must_use]
     pub const fn new(bank: U7, number: U7, version: U7, level: U7) -> Self {
         Self {
@@ -117,13 +116,14 @@ impl StandardProfile {
     /// offers: `0x7F`, "Highest Possible" (M2-102 §3.2, Table 13).
     pub const HIGHEST_LEVEL: U7 = U7::new(0x7F).unwrap();
 
-    /// This Profile asking for the highest Level ([`HIGHEST_LEVEL`](Self::HIGHEST_LEVEL)).
+    /// Returns this Profile with its Level set to [`HIGHEST_LEVEL`](Self::HIGHEST_LEVEL), so
+    /// that a Set Profile On naming it asks for the highest Level the receiver supports.
     #[must_use]
     pub const fn at_highest_level(self) -> Self {
         Self::new(self.bank, self.number, self.version, Self::HIGHEST_LEVEL)
     }
 
-    /// Whether this names the highest Level the receiver offers, not one Level.
+    /// Returns `true` if this names "Highest Possible" (Level `0x7F`) and not one Level.
     #[must_use]
     pub const fn asks_highest_level(self) -> bool {
         self.level.get() == Self::HIGHEST_LEVEL.get()
@@ -173,7 +173,7 @@ pub enum ProfileId {
 }
 
 impl ProfileId {
-    /// Whether a Set Profile On naming `self` is met by `other`: `other` is
+    /// Returns `true` if a Set Profile On naming `self` is satisfied by enabling `other`: `other` is
     /// `self`, or `self` asks for the highest Level (Level `0x7F`, M2-102 Table
     /// 13) and `other` is a Level of the same Standard Defined Profile (bank,
     /// number and version).
@@ -230,10 +230,9 @@ impl ProfileId {
 /// The number of Channels a Profile uses or is requested to use (§7.8, §7.10,
 /// §7.11): the Manager plus Member Channels, 14 bits.
 ///
-/// Zero is a value the spec gives a meaning: when the Profile Destination is
-/// address 0x7E or 0x7F, the number of Channels is the
-/// width of the Group or Function Block, and the field is then 0
-/// (`BY_ADDRESS`).
+/// Zero is a value the spec gives a meaning: when the Profile Destination is a
+/// Group (address `0x7E`) or a Function Block (`0x7F`), the number of Channels is
+/// the width of that Group or Function Block, and the field is sent as 0.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "a 14-bit Channel count", valid = |raw| raw <= 0x3FFF))]
 pub struct Channels(u16);
@@ -424,9 +423,10 @@ impl SpecificData {
     /// 4-byte length and `F7`).
     pub const BROADCAST_MAX_DATA: usize = 512 - 24;
 
-    /// The message `header` and `profile` send `data` to `destination`, or `None` for data
-    /// over [`BROADCAST_MAX_DATA`](Self::BROADCAST_MAX_DATA) bytes to the
-    /// Broadcast MUID.
+    /// Creates the message that sends `data` for `profile` from `header` to `destination`.
+    ///
+    /// Returns `None` if `destination` is the Broadcast MUID and `data` is longer than
+    /// [`BROADCAST_MAX_DATA`](Self::BROADCAST_MAX_DATA) bytes.
     pub fn new(
         header: Header,
         destination: Destination,
@@ -610,11 +610,11 @@ pub(crate) fn encode_counted_body(
     }
 }
 
-/// A Set Profile On that names no peer (M2-116 section 6.2): its Source and
-/// Destination MUIDs are both Broadcast, as a Clip File's header carries it.
+/// A Set Profile On message without MUIDs, as stored in a MIDI Clip File (M2-116 section
+/// 6.2): its Source and Destination MUIDs are both Broadcast.
 ///
-/// [`profile_configuration::SetProfileOn`](crate::profile_configuration::SetProfileOn) is the message on a link, between two MUIDs;
-/// this is the same message at rest. The [`Target`] holds the Device ID
+/// This is not the same type as [`profile_configuration::SetProfileOn`](crate::profile_configuration::SetProfileOn),
+/// the message sent between two MUIDs on a connection; this is the same message stored. The [`Target`] holds the Device ID
 /// and the Number of Channels Requested together as §7.8's note asks: a Group
 /// or Function Block address asks for 0 Channels, so only a Channel carries a
 /// count.
@@ -645,8 +645,8 @@ pub struct SetProfileOn {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SetProfileOnError {
-    /// Not a MIDI-CI Set Profile On: the bytes are not `7E <device> 0D 22` and
-    /// a preamble, or are too short for one.
+    /// The payload is not a Set Profile On message: the bytes are not `7E <device> 0D 22`
+    /// and a preamble, or are too short for one.
     #[error("not a MIDI-CI Set Profile On")]
     NotThatMessage,
     /// The Message Format Version byte is 0 or has a reserved bit set.
@@ -668,13 +668,15 @@ pub enum SetProfileOnError {
 impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
     type Error = SetProfileOnError;
 
-    /// Reads a CI byte payload. The MUIDs are not read: whatever they are, the
-    /// message is a request for the Profile. A Message Format Version 1
-    /// message, which has no Number of Channels field, asks for 0.
+    /// Reads a Set Profile On from a MIDI-CI payload. The MUIDs are not read: whatever they
+    /// are, the message is a request for the Profile. A Message Format Version 1 message has
+    /// no Number of Channels field and asks for 0.
     ///
     /// # Errors
     ///
-    /// [`SetProfileOnError`], naming the first thing that is wrong.
+    /// Returns a [`SetProfileOnError`] naming the first thing that is wrong: the payload is
+    /// not a Set Profile On, its version or Device ID is invalid, its body cannot be read,
+    /// or a Group or Function Block address asks for a Channel count other than 0.
     fn try_from(payload: sysex7::Payload<'_>) -> Result<Self, SetProfileOnError> {
         let Some((preamble, body)) = read::preamble(payload) else {
             return Err(SetProfileOnError::NotThatMessage);

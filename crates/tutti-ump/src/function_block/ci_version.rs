@@ -1,15 +1,15 @@
 //! [`CiVersion`]: the MIDI-CI Message Format Version a message or a Function
 //! Block declares.
 
-/// The Message Format Version byte (M2-101 §5.2.1, §5.3, §5.4): `0x01` to
-/// `0x1F`.
+/// The MIDI-CI message format version a Function Block supports, `0x01` to `0x1F` (the
+/// Message Format Version byte of M2-101 sections 5.2.1, 5.3 and 5.4).
 ///
 /// Version 1.1 is 0x01 and version 1.2 is 0x02. Bits 7 to 5 are reserved for
 /// future major revisions, and a device that sees one set replies with a NAK
 /// (error code 0x02), so a value with one set is not a version a message
-/// carries; Message Format Version 0x00 is deprecated (§5.4). A Function Block
+/// carries; Message Format Version 0x00 is deprecated (section 5.4). A Function Block
 /// that declares no MIDI-CI is `None` where a `CiVersion` is optional
-/// (M2-104 §7.1.8: `0` is none).
+/// (M2-104 section 7.1.8: `0` is none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(

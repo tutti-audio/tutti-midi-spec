@@ -52,21 +52,21 @@ impl Body {
         }
     }
 
-    /// The state with its revision.
+    /// Sets the revision the device gave.
     #[must_use]
     pub fn revised(mut self, rev: StateRev) -> Self {
         self.rev = Some(rev);
         self
     }
 
-    /// The state with the time it was last changed.
+    /// Sets the time the state was last changed.
     #[must_use]
     pub fn stamped(mut self, timestamp: UnixSeconds) -> Self {
         self.timestamp = Some(timestamp);
         self
     }
 
-    /// The body.
+    /// Returns the contents of the state.
     #[must_use]
     pub fn body(&self) -> &OpaqueBody {
         &self.body

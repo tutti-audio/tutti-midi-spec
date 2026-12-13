@@ -1,19 +1,13 @@
-//! A value a spec table reserves, as the decoder reads it.
+//! Values the specification reserves, kept as the decoder read them.
 
-/// A value a table of M2-104 reserves, read from the wire: a Flex Data address
-/// of 2 or 3, a key letter of 8 to 15, a Function Block direction of 0, a
-/// controller number Appendix A leaves open, and so on.
+/// A value that the specification marks as reserved, kept exactly as read so a message from
+/// a newer revision can be forwarded unchanged: for example a Flex Data address of 2 or 3, a
+/// key letter of 8 to 15, a Function Block direction of 0, or a controller number Appendix A
+/// leaves open (M2-104 section 2.1.3).
 ///
-/// Only the decoder and [`Field::from_raw`] build one. A caller names a
-/// reserved value (M2-104 §2.1.3) only by reading one, with the decoder or
-/// [`Field::from_raw`]: every message a caller constructs
-/// otherwise encodes a defined value. A message read from the wire keeps its reserved value and
-/// re-encodes exactly, so a forwarder passes a later revision's message on
-/// unchanged.
-///
-/// It implements [`Error`](core::error::Error) so a caller that needs a defined
-/// value can return it, but it is not named `...Error`: a reserved value is
-/// data the decoder keeps and a receiver forwards, not a failure.
+/// A program cannot construct one; it only comes from decoding (or [`Field::from_raw`]). Use
+/// [`get`](Self::get) for the raw number. A message read from the wire keeps its reserved
+/// value and re-encodes exactly.
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::Reserved;
@@ -37,10 +31,22 @@ impl Reserved {
     }
 }
 
-/// A field a table bounds, as read from the wire: a value in range, or the
-/// [`Reserved`] raw outside it. Only the decoder and [`Field::from_raw`] build the
-/// second, so a caller names a reserved raw only by reading one, and a message a
-/// receiver read re-encodes exactly.
+/// A field of a message that has a fixed set of valid values: either a
+/// [`Value`](Field::Value) of type `T`, or a [`Reserved`](Field::Reserved) number outside the
+/// set, as received.
+///
+/// Only the decoder and [`Field::from_raw`] build a `Reserved`, so a message a receiver read
+/// re-encodes exactly.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::function_block::Id;
+/// use tutti_ump::reserved::Field;
+///
+/// assert!(matches!(Field::<Id>::from_raw(5), Field::Value(id) if id.get() == 5));
+/// assert!(matches!(Field::<Id>::from_raw(40), Field::Reserved(r) if r.get() == 40));
+/// ```
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::Field;

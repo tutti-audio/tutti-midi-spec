@@ -1,22 +1,23 @@
-//! The 7-bit string codec two dialects share: M2-101 §5.10.4 (Message Text) and
-//! M2-103 §6.1.1 (JSON string values) give the same rule for a character that
-//! is not 7-bit ASCII: it becomes UTF-16 and each unit a `\uXXXX` escape, as in
-//! JSON. What differs is the rest of each dialect, which its own module holds:
-//! Message Text is not a JSON document (a quote is plain text, a line feed is
-//! allowed and every other control character is ignored), where a Property
-//! Exchange string value is one (a quote, a backslash and every control
-//! character are escaped).
+//! Helpers for the `\uXXXX` escape used in MIDI-CI Message Text (M2-101 §5.10.4) and in
+//! Property Exchange JSON strings (M2-103 §6.1.1).
+//!
+//! Both specifications send a character that is not 7-bit ASCII as UTF-16, each unit
+//! written as `\uXXXX`, as in JSON. The rest of each dialect differs: Message Text is
+//! not a JSON document (a quote is plain text, a line feed is allowed and every other
+//! control character is ignored), while a Property Exchange string value is one (a
+//! quote, a backslash and every control character are escaped).
 
 use std::fmt::Write as _;
 
-/// Whether `c` is 7-bit ASCII from space to DEL, which both dialects send as it
-/// is (a dialect escapes some of these itself, a quote or a backslash).
+/// Returns `true` if `c` is 7-bit ASCII from space to DEL (`0x20..=0x7F`), which both
+/// dialects send as it is. A dialect may still escape some of these itself, such as a
+/// quote or a backslash.
 pub fn is_plain(c: char) -> bool {
     matches!(c, ' '..='\u{7f}')
 }
 
-/// Appends `c` as one `\uXXXX` per UTF-16 unit: a character past the Basic
-/// Multilingual Plane is a surrogate pair.
+/// Appends `c` to `out` as one `\uXXXX` per UTF-16 unit, in lowercase hex. A character
+/// past the Basic Multilingual Plane is written as a surrogate pair.
 pub fn push_utf16_escapes(out: &mut String, c: char) {
     let mut units = [0u16; 2];
     for unit in c.encode_utf16(&mut units) {
@@ -25,8 +26,9 @@ pub fn push_utf16_escapes(out: &mut String, c: char) {
     }
 }
 
-/// The character a one-letter JSON escape stands for: `"`, `\`, `/`, `b`, `f`,
-/// `n`, `r` and `t` (M2-101 §5.10.4, M2-103 §6.1.1, RFC 8259 §7).
+/// Returns the character that the one-letter escape `\letter` stands for, or `None`
+/// if `letter` is not one of `"`, `\`, `/`, `b`, `f`, `n`, `r` and `t` (M2-101 §5.10.4,
+/// M2-103 §6.1.1, RFC 8259 §7).
 pub fn simple_escape(letter: u8) -> Option<char> {
     Some(match letter {
         b'"' => '"',
@@ -41,7 +43,8 @@ pub fn simple_escape(letter: u8) -> Option<char> {
     })
 }
 
-/// Four ASCII hex digits, either case, as the UTF-16 unit they spell.
+/// Returns the UTF-16 unit spelled by four ASCII hex digits of either case, or `None`
+/// if `digits` is not exactly four hex digits.
 pub fn hex4(digits: &[u8]) -> Option<u16> {
     if digits.len() != 4 || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;

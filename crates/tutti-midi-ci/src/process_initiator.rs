@@ -1,14 +1,13 @@
-//! [`ProcessInitiator`]: the Initiator's side of Process Inquiry with one
-//! discovered peer (M2-101 §9).
+//! [`ProcessInitiator`]: asks one peer for its Process Inquiry capabilities and for MIDI
+//! Message Reports (M2-101 §9).
 //!
-//! A pure state machine in the shape of [`profile_initiator::Initiator`](crate::profile_initiator::Initiator):
-//! every step returns the [`Action`]s to carry out, time is an [`Instant`]
-//! argument, and nothing here reads a clock or sends a byte. The caller makes one
-//! per peer that declared Process Inquiry in Discovery (Table 7, bit D4), routes
-//! to it every decoded message of that Group, sends each [`Action::Send`]
-//! on that Group, and drops it when the peer is lost.
+//! It works like [`profile_initiator::Initiator`](crate::profile_initiator::Initiator): each
+//! call puts the [`Action`]s to carry out in the collection you pass, and the current time is
+//! an [`Instant`] argument. Make one for each peer that declared Process Inquiry in Discovery
+//! (Table 7, bit D4), pass it every decoded message of that Group, send each
+//! [`Action::Send`] on that Group, and drop it when the peer is lost.
 //!
-//! # The rules
+//! # Behavior
 //!
 //! - Capabilities (§9.2, §9.3): [`new`](ProcessInitiator::new) sends an Inquiry:
 //!   Process Inquiry Capabilities, to the Function Block, the only address it may
@@ -67,24 +66,25 @@ use {
     },
 };
 
-/// What a MIDI Message Report asks (§9.5): how much, and of what.
+/// What a MIDI Message Report asks for (M2-101 §9.5): how much to report, and of what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReportRequest {
     /// How much the peer reports.
     pub control: DataControl,
-    /// Where, and which kinds of message.
+    /// The address to report on, and which kinds of message to report.
     pub scope: ReportScope,
 }
 
 impl ReportRequest {
-    /// A request of `scope` at `control`.
+    /// Creates a request for the messages in `scope`, as much as `control` says.
     #[must_use]
     pub const fn new(control: DataControl, scope: ReportScope) -> Self {
         Self { control, scope }
     }
 }
 
-/// What the driver does next.
+/// Something that happened to a [`ProcessInitiator`]: the capabilities inquiry ended, or a
+/// MIDI Message Report began or ended.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ProcessEvent {
@@ -118,7 +118,7 @@ pub enum ReportEvent {
 #[non_exhaustive]
 pub enum ProcessError {
     /// A report is still waiting for its Reply or its End.
-    #[error("a MIDI Message Report is already in flight")]
+    #[error("a MIDI Message Report is already pending")]
     AlreadyInquiring,
     /// The peer's capabilities say it does not support MIDI Message Report.
     #[error("the peer does not support MIDI Message Report")]
@@ -140,7 +140,42 @@ struct Report {
     wait: Option<Instant>,
 }
 
-/// The Initiator of Process Inquiry with one peer.
+/// Asks one peer for its Process Inquiry capabilities and starts MIDI Message Reports. Create
+/// one for each peer that declared Process Inquiry.
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci::{
+///     Action, ChannelControllers, DataControl, Muid, NoteData, ProcessEvent, ProcessInitiator,
+///     ReportRequest, ReportScope, SystemMessages,
+/// };
+/// use tutti_ump::Instant;
+///
+/// let own = Muid::new(0x0123_4567).unwrap();
+/// let peer = Muid::new(0x0765_4321).unwrap();
+/// let now = Instant::from_micros(0);
+/// let mut out: Vec<Action<ProcessEvent>> = Vec::new();
+/// let mut initiator = ProcessInitiator::new(own, peer, Duration::from_secs(1), now, &mut out);
+/// // The Inquiry: Process Inquiry Capabilities to send.
+/// assert_eq!(out.len(), 1);
+///
+/// // Ask for the Channel controllers of the whole Function Block.
+/// let scope = ReportScope::FunctionBlock {
+///     system: SystemMessages::empty(),
+///     controllers: ChannelControllers::CONTROL_CHANGE,
+///     notes: NoteData::empty(),
+/// };
+/// out.clear();
+/// initiator
+///     .report(ReportRequest::new(DataControl::Full, scope), now, &mut out)
+///     .unwrap();
+/// assert_eq!(out.len(), 1);
+/// // Only one report may be pending at a time.
+/// assert!(initiator.is_reporting());
+/// ```
 #[derive(Clone, Debug)]
 pub struct ProcessInitiator {
     link: Link,
@@ -150,11 +185,11 @@ pub struct ProcessInitiator {
 }
 
 impl ProcessInitiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
-    /// start it at `now`: an Inquiry: Process Inquiry Capabilities.
+    /// Creates an Initiator for `peer`, from this device's MUID `own`, and puts in `out` the
+    /// Inquiry: Process Inquiry Capabilities that starts it at `now`.
     ///
-    /// `reply_timeout` is how long it waits on the peer's answer: M2-101 gives none for Process
-    /// Inquiry, so the caller chooses it.
+    /// `reply_timeout` is how long to wait for each reply. M2-101 gives no value for Process
+    /// Inquiry, so you choose one.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -185,7 +220,8 @@ impl ProcessInitiator {
         self.capabilities.reply().copied()
     }
 
-    /// Asks for the capabilities again: a wait already running starts over.
+    /// Asks for the capabilities again, putting the Inquiry to send in `out`. A wait already
+    /// running starts over.
     pub fn inquire_capabilities(
         &mut self,
         now: Instant,
@@ -202,8 +238,8 @@ impl ProcessInitiator {
         })]);
     }
 
-    /// Asks the peer for a MIDI Message Report; its Reply, End or refusal is a
-    /// [`Action`] of a later step.
+    /// Asks the peer for a MIDI Message Report, putting the Inquiry to send in `out`. The
+    /// peer's Reply, End or refusal arrives later as a [`ProcessEvent`].
     ///
     /// # Errors
     ///

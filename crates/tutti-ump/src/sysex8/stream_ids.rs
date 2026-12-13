@@ -12,31 +12,28 @@ use crate::{Message, MidiGroup, Ump};
 /// ([`MaxStreams`]), and its Stream IDs are the numbers below it.
 const STREAM_COUNT_MAX: usize = u8::MAX as usize;
 
-/// The Stream IDs of a SysEx 8 receiver (M2-104 section 7.8, "Stream id") and
-/// which of them are in use: the only source of a [`Stream`], so the only
-/// source of a Stream ID a sender writes.
+/// Hands out the Stream IDs for the SysEx 8 messages you send to one receiver (M2-104
+/// section 7.8, "Stream id").
 ///
-/// A receiver that declares `N` simultaneous streams (the `Max Number of
-/// SysEx 8 Streams` of its Function Block Info, section 7.1.8) takes the
-/// Stream IDs `0` to `N - 1`. `1` is one stream, ID 0, and `0` is a receiver
-/// that takes no System Exclusive 8 at all: [`open`](Self::open) never
-/// succeeds. A sender that cannot discover the receiver
-/// ([`default`](Self::default)) sends one stream at a time, ID 0.
-/// [`open`](Self::open) hands out the lowest free ID and answers `None` while
-/// all are in use, so two messages never share an ID. A merger opens one
-/// stream per source it is writing, all from the one `StreamIds` of its
-/// receiver.
+/// A receiver that supports `N` simultaneous streams (the `Max Number of SysEx 8 Streams`
+/// of its Function Block Info, section 7.1.8) accepts the IDs `0` to `N - 1`. A count of 1
+/// is one stream, ID 0, and 0 is a receiver that takes no System Exclusive 8 at all:
+/// [`open`](Self::open) never succeeds. For a receiver you cannot ask,
+/// [`default`](Self::default) sends one stream at a time, ID 0. [`open`](Self::open)
+/// returns the lowest unused ID, or `None` if all are in use, so two open messages never
+/// share one.
 ///
-/// An ID is in use from [`open`](Self::open) until its [`Stream`] is dropped
-/// unused, or the [`Packets`] of its message is dropped finished,
-/// [aborted](Packets::abort) or [ended early](Packets::end_early). A message
-/// dropped part-way owes the abort of section 7.8.1: its ID stays in use
-/// until [`take_abort`](Self::take_abort).
+/// An ID is free again when its [`Stream`] is dropped unused, or the [`Packets`] of its
+/// message is dropped finished, [aborted](Packets::abort) or
+/// [ended early](Packets::end_early). If a message is dropped before it is finished, the
+/// receiver still has it open and its ID stays in use: call
+/// [`take_abort`](Self::take_abort) to get the packet that cancels it (section 7.8.1), and
+/// send it.
 ///
-/// The count is the Function Block's, shared by all its Groups: with the
-/// receiver keying messages by Group and ID, that only uses fewer IDs than
-/// allowed. The allocator is single-threaded (`Cell`, so not `Sync`); a
-/// merger over several threads needs its own lock.
+/// The count is the Function Block's, shared by all its Groups; the receiver keys messages
+/// by Group and ID, so this only uses fewer IDs than allowed. To write several sources to
+/// one receiver, open one stream per source from the same `StreamIds`. `StreamIds` is not
+/// `Sync` (it holds `Cell`s): wrap it in a lock to share it between threads.
 ///
 /// ```
 /// use tutti_ump::{Message, MidiGroup};
@@ -71,9 +68,9 @@ pub struct StreamIds {
     count: MaxStreams,
     /// The Stream IDs in use.
     used: Cell<Set<StreamId>>,
-    /// The Group of the unfinished message of each Stream ID that is owed an
+    /// The Group of the unfinished message of each Stream ID that is pending an
     /// abort; the ID stays in use until [`take_abort`](Self::take_abort).
-    owed: Cell<[Option<MidiGroup>; STREAM_COUNT_MAX]>,
+    pending: Cell<[Option<MidiGroup>; STREAM_COUNT_MAX]>,
 }
 
 impl Default for StreamIds {
@@ -93,7 +90,7 @@ impl StreamIds {
         Self {
             count: max_streams,
             used: Cell::new(Set::EMPTY),
-            owed: Cell::new([None; STREAM_COUNT_MAX]),
+            pending: Cell::new([None; STREAM_COUNT_MAX]),
         }
     }
 
@@ -104,8 +101,8 @@ impl StreamIds {
         self.count
     }
 
-    /// Take the lowest free Stream ID, or `None` while all are in use (or the
-    /// receiver takes none).
+    /// Returns the lowest unused Stream ID, or `None` while all are in use (or the receiver
+    /// takes none).
     pub fn open(&self) -> Option<Stream<'_>> {
         let used = self.used.get();
         let id = (0..self.count.get())
@@ -115,20 +112,19 @@ impl StreamIds {
         Some(Stream(Lease { ids: self, id }))
     }
 
-    /// The abort (section 7.8.1: an End with `# of bytes` `0xF`) of the lowest
-    /// Stream ID whose message was dropped part-way, on that message's Group,
-    /// or `None` when none is owed. Taking it frees the ID: the caller writes
-    /// what it returns. A sender drains this before [`open`](Self::open), or
-    /// in a loop, because [`open`](Self::open) never hands out an ID that is
-    /// owed an abort.
+    /// Returns the abort (section 7.8.1: an End with `# of bytes` `0xF`) of the lowest
+    /// Stream ID whose message was dropped part-way, on that message's Group, or `None`
+    /// if there is none. Taking it frees the ID: send what it returns. Call this before
+    /// [`open`](Self::open), or in a loop, because [`open`](Self::open) never returns an
+    /// ID that still has an abort pending.
     #[must_use = "the abort is written to the receiver; the Stream ID is free once it is taken"]
     pub fn take_abort(&self) -> Option<Ump> {
-        let mut owed = self.owed.get();
+        let mut pending = self.pending.get();
         let id = (0..self.count.get())
-            .find(|&i| owed[usize::from(i)].is_some())
+            .find(|&i| pending[usize::from(i)].is_some())
             .map(StreamId::new)?;
-        let group = owed[usize::from(id.get())].take()?;
-        self.owed.set(owed);
+        let group = pending[usize::from(id.get())].take()?;
+        self.pending.set(pending);
         self.mark(id, false);
         Some(Ump::from(Message::SysEx8(group, Packet::abort(id))))
     }
@@ -145,7 +141,7 @@ impl StreamIds {
 }
 
 /// One Stream ID held from a [`StreamIds`]: freed when dropped, unless
-/// [`keep`](Self::keep) turns it into an owed abort.
+/// [`keep`](Self::keep) turns it into a pending abort.
 #[derive(Debug)]
 pub(super) struct Lease<'a> {
     ids: &'a StreamIds,
@@ -159,11 +155,11 @@ impl Lease<'_> {
     }
 
     /// The message of this ID was left open on `group`: the ID stays in use
-    /// and is owed an abort.
+    /// and has an abort pending.
     pub(super) fn keep(self, group: MidiGroup) {
-        let mut owed = self.ids.owed.get();
-        owed[usize::from(self.id.get())] = Some(group);
-        self.ids.owed.set(owed);
+        let mut pending = self.ids.pending.get();
+        pending[usize::from(self.id.get())] = Some(group);
+        self.ids.pending.set(pending);
         core::mem::forget(self);
     }
 }
@@ -210,13 +206,12 @@ impl Drop for Lease<'_> {
 pub struct Stream<'a>(Lease<'a>);
 
 impl<'a> Stream<'a> {
-    /// `payload` (the bytes after the Stream ID) as the [`Packets`] of one
-    /// message of this stream on `group`. The ID is in use until the packets
-    /// are dropped having written every packet, or
-    /// [`abort`](Packets::abort) or [`end_early`](Packets::end_early) ends the
-    /// message. Dropped part-way, the message is open on the receiver: its ID
-    /// stays in use and is owed an abort, which [`StreamIds::take_abort`]
-    /// gives (section 7.8.1).
+    /// Returns the [`Packets`] of one message of this stream on `group`; `payload` is the
+    /// bytes after the Stream ID. The ID is in use until the packets are dropped having
+    /// written every packet, or [`abort`](Packets::abort) or
+    /// [`end_early`](Packets::end_early) ends the message. Dropped part-way, the message
+    /// is open on the receiver: its ID stays in use with an abort pending, which
+    /// [`StreamIds::take_abort`] gives (section 7.8.1).
     pub fn packets(self, group: MidiGroup, payload: &'a [u8]) -> Packets<'a> {
         Packets::leased(group, self.0, payload)
     }

@@ -62,11 +62,19 @@ pub enum BodyError {
     BadStream,
 }
 
-/// The bytes Property Data takes on the wire: `body` in `encoding`.
+/// Returns the bytes Property Data takes on the wire: `body` in `encoding`.
 ///
 /// # Errors
 ///
 /// [`BodyError::NotAscii`] for a byte past 7 bits in an ASCII body.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::encoding::{Mutual, encode_body};
+///
+/// assert_eq!(encode_body(Mutual::Ascii, b"{}").unwrap(), b"{}");
+/// ```
 pub fn encode_body(encoding: Mutual, body: &[u8]) -> Result<Vec<u8>, BodyError> {
     match encoding {
         Mutual::Ascii => {
@@ -89,6 +97,16 @@ pub fn encode_body(encoding: Mutual, body: &[u8]) -> Result<Vec<u8>, BodyError> 
 ///
 /// [`BodyError`] naming the layer that broke, and [`BodyError::TooLarge`]
 /// for a body past `limit`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
+///
+/// let wire = encode_body(Mutual::Mcoded7, &[0xFF, 0x00]).unwrap();
+/// let limit = BodyLimit::new(16).unwrap();
+/// assert_eq!(decode_body(Mutual::Mcoded7, &wire, limit).unwrap(), [0xFF, 0x00]);
+/// ```
 pub fn decode_body(encoding: Mutual, wire: &[u8], limit: BodyLimit) -> Result<Vec<u8>, BodyError> {
     let body = match encoding {
         Mutual::Ascii => {

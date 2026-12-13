@@ -11,19 +11,20 @@ use crate::stream::{
 };
 use crate::{Message, Ump};
 
-/// What a Stream Configuration Request changed (M2-104 §7.1.6.1 step 3): "the Receiver
-/// replies with a Stream Configuration Notification message to confirm the requested
-/// configuration. If the Receiver is unable to change some or all parts of the
-/// configuration, the Receiver replies with its current configuration."
+/// What a Stream Configuration Request changed: either the Endpoint took the whole request
+/// ([`Confirmed`](Self::Confirmed)) or it kept part of its current configuration
+/// ([`Current`](Self::Current)) (M2-104 section 7.1.6.1 step 3).
 ///
-/// A part the Endpoint is able to take is one its Capabilities declare (§7.1.2's `M1`,
-/// `M2`, `RXJR` and `TXJR`): a Protocol it supports, a JR direction it supports, or any JR
-/// direction turned off. A part it cannot take keeps its value.
+/// A part the Endpoint can take is one its [`Capabilities`](super::Capabilities) declare
+/// (the `M1`, `M2`, `RXJR` and `TXJR` bits of section 7.1.2): a Protocol it supports, a JR
+/// direction it supports, or any JR direction turned off. A part it cannot take keeps its
+/// value.
 ///
-/// The owner switches its transport when it sees a configuration: §7.1.6.2 has an Endpoint
-/// that was requested to transmit JR Timestamps "prefix all messages with JR Timestamps", and
-/// the Endpoint that requested to receive them send none "until after a Stream Configuration
-/// Notification" arrives.
+/// After sending the reply, switch your transport to the new configuration, for example
+/// start or stop sending JR Timestamps. Section 7.1.6.2 has an Endpoint that was requested to
+/// transmit JR Timestamps "prefix all messages with JR Timestamps", and the Endpoint that
+/// requested to receive them send none "until after a Stream Configuration Notification"
+/// arrives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Notification {
     /// The Notification confirms the requested configuration: every part of it is active.
@@ -50,15 +51,16 @@ impl Notification {
 
 /// The Endpoint's answer to one Stream message: see [`Endpoint::respond`].
 ///
-/// It iterates as the [`Replies`] it holds, so `queue.extend(endpoint.respond(stream).into_iter().flatten())`
-/// sends them.
+/// Both variants are iterators over the reply packets (see [`Replies`]); use
+/// `.into_iter().flatten()` on the `Option<Response>` that [`Endpoint::respond`] returns,
+/// as in `queue.extend(endpoint.respond(stream).into_iter().flatten())`.
 #[derive(Clone, Debug)]
 #[must_use = "the replies are the answer"]
 pub enum Response<'a> {
     /// A Discovery, answered with as many packets as it asks for and the Endpoint has,
     /// possibly none.
     Discovery(Replies<'a>),
-    /// A Stream Configuration Request: what became active, and its Notification (§7.1.6.3:
+    /// A Stream Configuration Request: what became active, and its Notification (section 7.1.6.3:
     /// an Endpoint "shall send a Stream Configuration Notification ... as a reply to a
     /// Stream Configuration Request message").
     Configuration {
@@ -81,21 +83,23 @@ impl<'a> IntoIterator for Response<'a> {
 }
 
 impl Endpoint {
-    /// The answer to one received Stream message, `None` for a message an Endpoint does not
-    /// answer, applying a Stream Configuration Request's
-    /// effect to [`configuration`](Self::configuration).
+    /// Handles a received Stream message and returns the reply, if any. Returns `None` for a
+    /// message an Endpoint does not answer. A Stream Configuration Request also changes this
+    /// Endpoint's [`configuration`](Self::configuration).
     ///
-    /// - **Endpoint Discovery** (§7.1.1): each Filter bit set gets its own reply, the Endpoint
-    ///   Info (§7.1.2), Device Identity (§7.1.3), Endpoint Name (§7.1.4), Product Instance Id
-    ///   (§7.1.5) and Stream Configuration (§7.1.6.3), the three optional ones when the
-    ///   Endpoint holds the part. The Discovery of a version below 1.1 gets `None`:
+    /// - **Endpoint Discovery** (M2-104 section 7.1.1): replies with one notification for each
+    ///   Filter bit set: the Endpoint Info (section 7.1.2), Device Identity (7.1.3), Endpoint
+    ///   Name (7.1.4), Product Instance Id (7.1.5) and Stream Configuration (7.1.6.3), the
+    ///   three optional ones only when the Endpoint holds the part. The Discovery of a
+    ///   version below 1.1 gets `None`:
     ///   UMP 1.0 defines no Stream message, so "only the fields, values, and bits defined in
     ///   the received version" are none. A higher version is answered by the 1.1 fields.
-    /// - **Function Block Discovery** (§7.1.7 to §7.1.9): the Info of the block requested for, and
-    ///   its Name; `0xFF` is one of each per Function Block. A number the Endpoint does not
-    ///   have, and a reserved one, is answered with nothing: the spec has no negative reply.
-    /// - **Stream Configuration Request** (§7.1.6.1): see [`Notification`]. The Notification
-    ///   is always sent.
+    /// - **Function Block Discovery** (sections 7.1.7 to 7.1.9): replies with the Info and the
+    ///   Name of the block asked for; `0xFF` asks for every block. A number the Endpoint does
+    ///   not have, and a reserved one, is answered with nothing: the specification has no
+    ///   negative reply.
+    /// - **Stream Configuration Request** (section 7.1.6.1): replies with a Stream
+    ///   Configuration Notification, always; see [`Notification`].
     /// - Anything else, a packet that is no Stream message too, gets `None`.
     ///
     /// The `packet` is a [`Ump`] or a [`Stream`] (which converts to one).
@@ -160,10 +164,36 @@ impl Endpoint {
         }
     }
 
-    /// What a Discovery would ask for, without the Discovery: §7.1.3 to §7.1.5 let an
-    /// Endpoint send its Device Identity, Name and Instance Id "at any time", §7.1.8 and
-    /// §7.1.9 its Function Block Info and Name. `endpoint` is the Endpoint Discovery's
-    /// Filter bitmap and `blocks` the Function Block Discovery's block and Filter.
+    /// Returns the notifications a Discovery would have asked for, for sending without having
+    /// been asked, for example when a name changes. `endpoint` selects which Endpoint
+    /// notifications to include (the Endpoint Discovery's Filter bitmap), and `blocks`
+    /// selects Function Block Info and Name notifications (the Function Block Discovery's
+    /// block and Filter).
+    ///
+    /// An Endpoint may send its Device Identity, Name and Instance Id "at any time" (M2-104
+    /// sections 7.1.3 to 7.1.5), and its Function Block Info and Name likewise (sections
+    /// 7.1.8 and 7.1.9).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+    /// use tutti_ump::stream::{DiscoveryFilter, EndpointName, Protocol};
+    ///
+    /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+    ///     .name(EndpointName::new("Piano").unwrap())
+    ///     .build()
+    ///     .unwrap();
+    /// let filter = DiscoveryFilter {
+    ///     endpoint_info: false,
+    ///     device_identity: false,
+    ///     endpoint_name: true,
+    ///     product_instance_id: false,
+    ///     stream_configuration: false,
+    /// };
+    /// // "Piano" fits in one Endpoint Name packet.
+    /// assert_eq!(endpoint.announce(filter, None).len(), 1);
+    /// ```
     pub fn announce(
         &self,
         endpoint: DiscoveryFilter,

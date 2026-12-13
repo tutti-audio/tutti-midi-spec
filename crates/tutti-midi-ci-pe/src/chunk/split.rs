@@ -43,6 +43,20 @@ pub enum SplitError {
 /// [`SplitError::Header`] when the header alone does not fit `max`,
 /// [`SplitError::Chunk`] for a body byte with its top bit set and
 /// [`SplitError::TooManyChunks`] for a body past 16383 chunks.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::{MaxSysexSize, property_exchange::RequestId};
+/// use tutti_midi_ci_pe::chunk::split_message;
+/// use tutti_midi_ci_pe::header::{self, ResourceName};
+///
+/// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
+/// let body = vec![0x20; 400];
+/// let chunks =
+///     split_message(RequestId::new(1).unwrap(), &header, &body, MaxSysexSize::new(128).unwrap()).unwrap();
+/// assert!(chunks.len() > 1);
+/// ```
 pub fn split_message(
     request_id: RequestId,
     header: &header::Data,

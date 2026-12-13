@@ -35,8 +35,8 @@ impl Nonce {
         Digest::hash(&[&self.0, username.as_str().as_bytes(), password.as_bytes()])
     }
 
-    /// A nonce this crate issues: the bytes of printable ASCII (`32..=126`) the
-    /// specification requires of a sender (M2-124 section 6.7), or `None` when one is outside it.
+    /// Creates a nonce from 16 bytes. Returns `None` unless every byte is printable ASCII (32
+    /// to 126), as M2-124 section 6.7 requires of a sender.
     #[must_use]
     pub fn new(bytes: [u8; 16]) -> Option<Self> {
         bytes
@@ -51,16 +51,26 @@ impl Nonce {
         bytes.is_ascii().then_some(Self(bytes))
     }
 
-    /// A nonce drawn from blocks of random bytes: each byte below 190 picks
-    /// the printable character `b % 95` above the space, and every other byte
-    /// is skipped, so the 95 characters are equally likely (190 is two whole
-    /// turns of 95; a modulo over all 256 values would favour the first 66).
-    /// More blocks are asked for until 16 characters are picked.
+    /// Creates a nonce from random bytes, by calling `next_block` for 16 random bytes at a time
+    /// until it has 16 printable characters.
     ///
     /// # Errors
     ///
-    /// The error of `next_block`, which ends the draw.
+    /// Returns the error of `next_block`, which ends the draw.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::convert::Infallible;
+    /// use tutti_network_midi::Nonce;
+    ///
+    /// let nonce = Nonce::draw(|| Ok::<_, Infallible>([7u8; 16])).unwrap();
+    /// assert!(nonce.get().iter().all(|b| (32..=126).contains(b)));
+    /// ```
     pub fn draw<E>(mut next_block: impl FnMut() -> Result<[u8; 16], E>) -> Result<Self, E> {
+        // A byte below 190 picks the character `b % 95` above the space; 190 is two whole turns
+        // of 95, so the 95 characters are equally likely (a modulo over all 256 values would
+        // favour the first 66). Every other byte is skipped.
         let mut nonce = [0u8; 16];
         let mut filled = 0;
         while filled < nonce.len() {
@@ -74,24 +84,26 @@ impl Nonce {
         Ok(Self(nonce))
     }
 
-    /// The 16 bytes.
+    /// Returns the 16 bytes of the nonce.
     #[must_use]
     pub const fn get(&self) -> [u8; 16] {
         self.0
     }
 }
 
-/// A source of no nonce: it has no random bytes to give.
+/// The error returned when a [`NonceSource`] has no random bytes to give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no random bytes are available for a nonce")]
 pub struct NonceError;
 
-/// What supplies the nonces a Host issues, drawn with [`Nonce::draw`] from random bytes.
+/// A supplier of the nonces (random challenges) a [`Host`](crate::Host) sends to a Client that must
+/// authenticate. A plain function `fn() -> Result<Nonce, NonceError>` is a `NonceSource`; make a
+/// [`Nonce`] from random bytes with [`Nonce::draw`].
 ///
 /// A Host shares one source among its sessions, so it takes `&self`; a source that keeps state
 /// holds it behind interior mutability.
 pub trait NonceSource: std::fmt::Debug + Send + Sync {
-    /// A nonce for an Invitation.
+    /// Returns a nonce for an Invitation.
     ///
     /// # Errors
     ///

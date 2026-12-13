@@ -6,8 +6,9 @@
 //! the bit that declares it in the Profile Details Reply. [`Features`] is the
 //! reply's Inquiry Target Data (§7.1.3), the optional features and the Note
 //! Numbers with a sound available. [`Control`] names the controllers the
-//! Profile responds to per note (§6.1) and per channel (§5). The data routes
-//! nothing; an application binds it. [`Level::enabled_on`] says
+//! Profile responds to per note (§6.1) and per channel (§5). This crate only describes the
+//! controls; it does not change a sound. Your program binds them to its own parameters.
+//! [`Level::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_set::{Set, Slot};
@@ -24,8 +25,40 @@ use crate::mode::{ModeMessage, ModeResponse, common_response};
 use crate::{DataError, common::Levels};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
-/// How completely a device implements the Profile (M2-125 §3.1, Table 4, the
-/// Profile Level byte).
+/// How completely a device implements the Default Drum Note Map Profile (M2-125 §3.1, Table 4,
+/// the Profile Level byte).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
+/// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi_ci_profiles::drum_note_map::Level;
+/// use tutti_midi1::MidiChannel;
+///
+/// let channel = MidiChannel::new(9).unwrap();
+/// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimum.profile(), true);
+/// assert_eq!(Level::enabled_on(&table, channel), Some(Level::MeetsMinimum));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
@@ -51,9 +84,10 @@ impl Levels for Level {
 }
 
 impl Level {
-    /// What a receiver does on a Mode message (M2-125 §5.3): All Sound Off, Reset All Controllers
-    /// and All Notes Off are as the Drawbar Organ's, and the response to Omni Mode Off, Omni Mode
-    /// On, Mono Mode On and Poly Mode On is optional and the device's own (§5.3.4).
+    /// Returns what a receiver does on a Mode message (M2-125 §5.3). The responses to All Sound
+    /// Off, Reset All Controllers and All Notes Off are the same as the Drawbar Organ's; the
+    /// device chooses its response to Omni Mode Off, Omni Mode On, Mono Mode On and Poly Mode On
+    /// (§5.3.4).
     #[must_use]
     pub const fn mode_response(message: ModeMessage) -> ModeResponse {
         match common_response(message) {
@@ -86,133 +120,133 @@ impl MutuallyExclusiveSet {
 }
 
 /// A drum sound of the Default Drum Note Map (M2-125 §4.1, Table 5), named
-/// for the sound its Note Number plays. A sound's tone is the device's
-/// own; only its role is defined.
+/// for the sound its Note Number plays; the names are the General MIDI percussion names. A
+/// sound's tone is the device's own; only its role is defined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Instrument {
-    /// High Q.
+    /// The High Q sound, on Note Number 27.
     HighQ,
-    /// Slap.
+    /// The Slap sound, on Note Number 28.
     Slap,
-    /// Scratch Push.
+    /// The Scratch Push sound, on Note Number 29.
     ScratchPush,
-    /// Scratch Pull.
+    /// The Scratch Pull sound, on Note Number 30.
     ScratchPull,
-    /// Sticks.
+    /// The Sticks sound, on Note Number 31.
     Sticks,
-    /// Square Click.
+    /// The Square Click sound, on Note Number 32.
     SquareClick,
-    /// Metronome Click.
+    /// The Metronome Click sound, on Note Number 33.
     MetronomeClick,
-    /// Metronome Bell.
+    /// The Metronome Bell sound, on Note Number 34.
     MetronomeBell,
-    /// Acoustic Bass Drum.
+    /// The Acoustic Bass Drum sound, on Note Number 35.
     AcousticBassDrum,
-    /// Bass Drum 1.
+    /// The Bass Drum 1 sound, on Note Number 36.
     BassDrum1,
-    /// Side Stick.
+    /// The Side Stick sound, on Note Number 37.
     SideStick,
-    /// Acoustic Snare.
+    /// The Acoustic Snare sound, on Note Number 38.
     AcousticSnare,
-    /// Hand Clap.
+    /// The Hand Clap sound, on Note Number 39.
     HandClap,
-    /// Electric Snare.
+    /// The Electric Snare sound, on Note Number 40.
     ElectricSnare,
-    /// Low Floor Tom.
+    /// The Low Floor Tom sound, on Note Number 41.
     LowFloorTom,
-    /// Closed Hi-hat.
+    /// The Closed Hi-hat sound, on Note Number 42.
     ClosedHiHat,
-    /// High Floor Tom.
+    /// The High Floor Tom sound, on Note Number 43.
     HighFloorTom,
-    /// Pedal Hi-hat.
+    /// The Pedal Hi-hat sound, on Note Number 44.
     PedalHiHat,
-    /// Low Tom.
+    /// The Low Tom sound, on Note Number 45.
     LowTom,
-    /// Open Hi-hat.
+    /// The Open Hi-hat sound, on Note Number 46.
     OpenHiHat,
-    /// Low-Mid Tom.
+    /// The Low-Mid Tom sound, on Note Number 47.
     LowMidTom,
-    /// High Mid Tom.
+    /// The High Mid Tom sound, on Note Number 48.
     HighMidTom,
-    /// Crash Cymbal 1.
+    /// The Crash Cymbal 1 sound, on Note Number 49.
     CrashCymbal1,
-    /// High Tom.
+    /// The High Tom sound, on Note Number 50.
     HighTom,
-    /// Ride Cymbal 1.
+    /// The Ride Cymbal 1 sound, on Note Number 51.
     RideCymbal1,
-    /// Chinese Cymbal.
+    /// The Chinese Cymbal sound, on Note Number 52.
     ChineseCymbal,
-    /// Ride Bell.
+    /// The Ride Bell sound, on Note Number 53.
     RideBell,
-    /// Tambourine.
+    /// The Tambourine sound, on Note Number 54.
     Tambourine,
-    /// Splash Cymbal.
+    /// The Splash Cymbal sound, on Note Number 55.
     SplashCymbal,
-    /// Cowbell.
+    /// The Cowbell sound, on Note Number 56.
     Cowbell,
-    /// Crash Cymbal 2.
+    /// The Crash Cymbal 2 sound, on Note Number 57.
     CrashCymbal2,
-    /// Vibra-slap.
+    /// The Vibra-slap sound, on Note Number 58.
     VibraSlap,
-    /// Ride Cymbal 2.
+    /// The Ride Cymbal 2 sound, on Note Number 59.
     RideCymbal2,
-    /// High Bongo.
+    /// The High Bongo sound, on Note Number 60.
     HighBongo,
-    /// Low Bongo.
+    /// The Low Bongo sound, on Note Number 61.
     LowBongo,
-    /// Mute High Conga.
+    /// The Mute High Conga sound, on Note Number 62.
     MuteHighConga,
-    /// Open High Conga.
+    /// The Open High Conga sound, on Note Number 63.
     OpenHighConga,
-    /// Low Conga.
+    /// The Low Conga sound, on Note Number 64.
     LowConga,
-    /// High Timbale.
+    /// The High Timbale sound, on Note Number 65.
     HighTimbale,
-    /// Low Timbale.
+    /// The Low Timbale sound, on Note Number 66.
     LowTimbale,
-    /// High Agogo.
+    /// The High Agogo sound, on Note Number 67.
     HighAgogo,
-    /// Low Agogo.
+    /// The Low Agogo sound, on Note Number 68.
     LowAgogo,
-    /// Cabasa.
+    /// The Cabasa sound, on Note Number 69.
     Cabasa,
-    /// Maracas.
+    /// The Maracas sound, on Note Number 70.
     Maracas,
-    /// Short Whistle.
+    /// The Short Whistle sound, on Note Number 71.
     ShortWhistle,
-    /// Long Whistle.
+    /// The Long Whistle sound, on Note Number 72.
     LongWhistle,
-    /// Short Guiro.
+    /// The Short Guiro sound, on Note Number 73.
     ShortGuiro,
-    /// Long Guiro.
+    /// The Long Guiro sound, on Note Number 74.
     LongGuiro,
-    /// Claves.
+    /// The Claves sound, on Note Number 75.
     Claves,
-    /// High Wood Block.
+    /// The High Wood Block sound, on Note Number 76.
     HighWoodBlock,
-    /// Low Wood Block.
+    /// The Low Wood Block sound, on Note Number 77.
     LowWoodBlock,
-    /// Mute Cuica.
+    /// The Mute Cuica sound, on Note Number 78.
     MuteCuica,
-    /// Open Cuica.
+    /// The Open Cuica sound, on Note Number 79.
     OpenCuica,
-    /// Mute Triangle.
+    /// The Mute Triangle sound, on Note Number 80.
     MuteTriangle,
-    /// Open Triangle.
+    /// The Open Triangle sound, on Note Number 81.
     OpenTriangle,
-    /// Shaker.
+    /// The Shaker sound, on Note Number 82.
     Shaker,
-    /// Jingle Bell.
+    /// The Jingle Bell sound, on Note Number 83.
     JingleBell,
-    /// Bell Tree.
+    /// The Bell Tree sound, on Note Number 84.
     BellTree,
-    /// Castanets.
+    /// The Castanets sound, on Note Number 85.
     Castanets,
-    /// Mute Surdo.
+    /// The Mute Surdo sound, on Note Number 86.
     MuteSurdo,
-    /// Open Surdo.
+    /// The Open Surdo sound, on Note Number 87.
     OpenSurdo,
-    /// Applause.
+    /// The Applause sound, on Note Number 88.
     Applause,
 }
 
@@ -307,9 +341,20 @@ impl Instrument {
     /// The highest Note Number of the map (88).
     pub const LAST_NOTE: NoteNumber = NoteNumber::new(88).unwrap();
 
-    /// The instrument on `note`, or `None` for a Note Number outside 27 to 88.
+    /// Returns the instrument on `note`, or `None` for a Note Number outside 27 to 88.
     /// A device may place extra sounds on 0 through 26 and 89 through 127
     /// (M2-125 §4.1); the map does not name them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Instrument;
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let snare = Instrument::from_note_number(NoteNumber::new(38).unwrap());
+    /// assert_eq!(snare, Some(Instrument::AcousticSnare));
+    /// assert_eq!(Instrument::from_note_number(NoteNumber::new(10).unwrap()), None);
+    /// ```
     #[must_use]
     pub const fn from_note_number(note: NoteNumber) -> Option<Self> {
         let n = note.get();
@@ -337,7 +382,7 @@ impl Instrument {
         NoteNumber::masked(Self::FIRST_NOTE.get() + self as u8)
     }
 
-    /// The name Table 5 gives it.
+    /// Returns the name the specification gives the sound (Table 5).
     #[must_use]
     pub const fn name(self) -> &'static str {
         TABLE[self.index()].name
@@ -360,9 +405,9 @@ impl Instrument {
 /// and §6.1, Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Control {
-    /// Volume, CC#7 and RPNC#7; its curve is [`volume_gain`](super::volume_gain).
+    /// Volume: Control Change 7 and Registered Per-Note Controller 7. Its curve is [`volume_gain`](super::volume_gain).
     Volume,
-    /// Pan, RPNC#10 (and Key-Based Instrument Controller 10).
+    /// Pan: Registered Per-Note Controller 10 (and Key-Based Instrument Controller 10).
     Pan,
     /// Timbre/Harmonic Intensity, controller 71.
     Timbre,
@@ -374,7 +419,8 @@ pub enum Control {
     Brightness,
     /// Decay Time, controller 75.
     DecayTime,
-    /// Reverb Send Level (Effects 1 Depth), CC#91 and RPNC#91; its curve is
+    /// Reverb Send Level (Effects 1 Depth): Control Change 91 and Registered Per-Note
+    /// Controller 91. Its curve is
     /// [`send_level`](super::send_level).
     ReverbSend,
 }
@@ -401,9 +447,9 @@ impl Control {
         U7::masked(self.per_note().number())
     }
 
-    /// The control a Key-Based Instrument Controller's number `nn` sets, or `None` for a number
-    /// outside Table 8. The Universal System Exclusive message that carries it is
-    /// `tutti-universal-sysex`'s; `nn` is its Controller Number byte (M2-125 §6.2, Table 8).
+    /// Returns the control that a Key-Based Instrument Controller's number `nn` sets, or `None`
+    /// for a number outside Table 8. `nn` is the Controller Number byte of the Universal System
+    /// Exclusive message that carries it, which this crate does not read (M2-125 §6.2).
     #[must_use]
     pub fn from_controller_number(nn: U7) -> Option<Self> {
         Self::ALL.into_iter().find(|control| control.number() == nn)
@@ -475,14 +521,14 @@ impl Slot for Instrument {
     }
 }
 
-/// What a receiver declares in its Reply to a Profile Details Inquiry for the
-/// Optional Features target (M2-125 §7.1.3, Table 11): the Inquiry Target Data.
+/// What a receiver of the Default Drum Note Map Profile declares in its Reply to a Profile
+/// Details Inquiry for the Optional Features target (M2-125 §7.1.3, Table 11): the Inquiry Target Data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features {
-    /// Whether it responds to MIDI 2.0 Per-Note Controllers (byte 1, `D0`).
+    /// Whether the receiver responds to MIDI 2.0 Per-Note Controllers (byte 1, bit `D0`).
     pub per_note_controllers: bool,
-    /// Whether it responds to MIDI 1.0 Key-Based Instrument Controllers (byte
-    /// 1, `D1`).
+    /// Whether the receiver responds to MIDI 1.0 Key-Based Instrument Controllers (byte 1,
+    /// bit `D1`).
     pub key_based_controllers: bool,
     /// The Note Numbers that have a default sound available (bytes 2 to 10).
     pub sounds: Set<Instrument>,
@@ -503,7 +549,18 @@ impl Features {
     /// `D0` and `D1` of byte 1; the others are reserved.
     const FEATURE_BITS: u64 = 0b11;
 
-    /// The Inquiry Target Data. The reserved bits are zero.
+    /// Returns the Inquiry Target Data. The reserved bits are zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drum_note_map::Features;
+    ///
+    /// let features = Features { per_note_controllers: true, ..Features::default() };
+    /// let data = features.to_data();
+    /// assert_eq!(data[0], 0b01);
+    /// assert_eq!(Features::from_data(&data), Ok(features));
+    /// ```
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         let [features] =

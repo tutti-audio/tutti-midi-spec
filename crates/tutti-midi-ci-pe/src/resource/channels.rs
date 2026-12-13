@@ -1,5 +1,5 @@
-//! ChannelList (M2-105 §4): the Channels in use across a device or a Function
-//! Block.
+//! The Property Data of the ChannelList Resource, which lists the Channels in use across a device
+//! or a Function Block (M2-105 section 4).
 
 use crate::ExpectedJson;
 use crate::data;
@@ -28,7 +28,8 @@ pub struct Cluster {
 }
 
 impl Cluster {
-    /// A Cluster in the defaults of the spec: Mode 3 and kind `other`.
+    /// Creates a Cluster starting at `start` with `length` Channels, in MIDI mode 3 and of kind
+    /// `other` (the defaults of M2-105 Table 10).
     #[must_use]
     pub fn new(start: fields::Channel, length: fields::Channel) -> Self {
         Self {
@@ -123,10 +124,8 @@ impl Entry {
         }
     }
 
-    /// The Channel §4.4 and the examples of §4.6 make the Basic Channel of the entry:
-    /// its `channel` when it has no Cluster, and when the Cluster is Mode 1 or 2, whose
-    /// entry shall be on the Basic Channel; the start of the Cluster of Mode 3 or 4,
-    /// whose Basic Channel is its first Channel.
+    /// Returns the entry's Basic Channel (M2-105 section 4.4): `channel` itself when the entry has no
+    /// Cluster or a Mode 1 or 2 Cluster, and the first Channel of the Cluster for a Mode 3 or 4 Cluster.
     #[must_use]
     pub fn basic_channel(&self) -> fields::Channel {
         match &self.cluster {
@@ -208,7 +207,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// An entry for `channel` with a title and nothing else.
+    /// Creates an entry for `channel` with a title and nothing else.
     #[must_use]
     pub fn new(title: fields::Text, channel: fields::Channel) -> Self {
         Self {

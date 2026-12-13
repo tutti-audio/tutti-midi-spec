@@ -1,4 +1,5 @@
-//! ProgramList (M2-107 §2) and ModeList (M2-106 §2).
+//! The Property Data of the ProgramList Resource, which lists a device's programs (M2-107
+//! section 2), and of the ModeList Resource, which lists its modes (M2-106 section 2).
 
 mod category;
 mod mode_list;

@@ -44,7 +44,8 @@ pub enum AuthFailure {
     UserNotFound,
 }
 
-/// What happened in a session, for the application.
+/// Something that happened to a Session, returned by [`Client::poll_event`](crate::Client::poll_event)
+/// and [`Host::poll_event`](crate::Host::poll_event).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// A Session is Established with a peer.
@@ -77,7 +78,7 @@ pub enum Event {
         peer: SocketAddr,
         /// The first sequence number that was lost.
         first: SequenceNumber,
-        /// How many consecutive numbers, [lost](Losses::lost).
+        /// How many UMP Data Commands in a row were lost, starting at `first`.
         count: Losses,
     },
     /// Both ends reset the sequence numbers and flushed their buffers; the
@@ -92,7 +93,7 @@ pub enum Event {
         peer: SocketAddr,
         /// Which end ended it.
         ended_by: EndedBy,
-        /// The reason given.
+        /// Why the Session ended, as the peer or this endpoint stated it.
         reason: Field<ByeReason>,
     },
     /// The Host could not issue a nonce to an Invitation that needs one, and
@@ -107,14 +108,14 @@ pub enum Event {
     AuthenticationFailed {
         /// The peer's address.
         peer: SocketAddr,
-        /// Why.
+        /// Why the Host did not accept the Client's answer.
         failure: AuthFailure,
     },
     /// The peer refused a command with a NAK.
     Nak {
         /// The peer's address.
         peer: SocketAddr,
-        /// Why.
+        /// The reason the peer gave for refusing the command.
         reason: Field<NakReason>,
         /// The Command Code of the command that was refused.
         refused: Field<CommandCode>,

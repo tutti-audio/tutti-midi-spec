@@ -4,71 +4,74 @@
 use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
 use tutti_ump::function_block::CiVersion;
 
-/// Inquiry: Process Inquiry Capabilities (§9.2): asks which Process Inquiry
-/// features a device supports. To one device, on the Function Block: its Device
-/// ID is `0x7F`.
+/// An Inquiry: Process Inquiry Capabilities message, which asks which Process Inquiry
+/// features a device supports (M2-101 §9.2). It goes to one device, on the Function Block
+/// (Device ID `0x7F`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesInquiry {
-    /// Addressing preamble: its Device ID is the Function Block's.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`).
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
 }
 
-/// Reply to Process Inquiry Capabilities (§9.3), on the Function Block.
+/// A Reply to Process Inquiry Capabilities, which lists the features the sender supports
+/// (M2-101 §9.3). It is sent on the Function Block.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesReply {
-    /// Addressing preamble: its Device ID is the Function Block's.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`).
     pub header: Header,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The features supported.
     pub features: ProcessFeatures,
 }
 
-/// Inquiry: MIDI Message Report (§9.5): asks a device to report the state of
-/// its parameters as MIDI messages. Its Device ID is the scope's address.
+/// An Inquiry: MIDI Message Report message, which asks a device to report the state of its
+/// parameters as MIDI messages (M2-101 §9.5). Its Device ID is the address of the scope.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportInquiry {
-    /// CI message version of the preamble.
+    /// The Message Format Version of the message.
     pub ci_version: CiVersion,
-    /// MUID of the sender.
+    /// The MUID of the sending device.
     pub source: Muid,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// How much to report.
     pub control: DataControl,
-    /// Where, and which kinds of message.
+    /// The address to report on, and which kinds of message to report.
     pub scope: ReportScope,
 }
 
-/// Reply to MIDI Message Report (§9.6): begins the report, declaring the kinds
-/// of message the Responder is about to send. Its Device ID is the scope's
-/// address, which is the Inquiry's.
+/// A Reply to MIDI Message Report, which begins the report and declares the kinds of message
+/// the Responder is about to send (M2-101 §9.6). Its Device ID is the address of the scope,
+/// which is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportReply {
-    /// CI message version of the preamble.
+    /// The Message Format Version of the message.
     pub ci_version: CiVersion,
-    /// MUID of the sender.
+    /// The MUID of the sending device.
     pub source: Muid,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// What the Responder will report.
     pub scope: ReportScope,
 }
 
-/// End of MIDI Message Report (§9.8): the report is complete. Its Device ID, in
-/// the header, is the Inquiry's.
+/// An End of MIDI Message Report message, which says the report is complete (M2-101 §9.8).
+/// Its Device ID is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportEnd {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
 }
 
 impl MessageReportInquiry {
-    /// The preamble: its Device ID is the `scope`'s address, the one home of that fact.
+    /// The header of the message. Its Device ID is the address of `scope`.
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
@@ -80,7 +83,7 @@ impl MessageReportInquiry {
 }
 
 impl MessageReportReply {
-    /// The preamble: its Device ID is the `scope`'s address, the one home of that fact.
+    /// The header of the message. Its Device ID is the address of `scope`.
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
@@ -95,21 +98,15 @@ impl MessageReportReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Message {
-    /// Inquiry: Process Inquiry Capabilities (§9.2): asks which Process Inquiry
-    /// features a device supports. To one device, on the Function Block: its Device
-    /// ID is `0x7F`.
+    /// An Inquiry: Process Inquiry Capabilities message.
     CapabilitiesInquiry(CapabilitiesInquiry),
-    /// Reply to Process Inquiry Capabilities (§9.3), on the Function Block.
+    /// A Reply to Process Inquiry Capabilities.
     CapabilitiesReply(CapabilitiesReply),
-    /// Inquiry: MIDI Message Report (§9.5): asks a device to report the state of
-    /// its parameters as MIDI messages. Its Device ID is the scope's address.
+    /// An Inquiry: MIDI Message Report message.
     MessageReportInquiry(MessageReportInquiry),
-    /// Reply to MIDI Message Report (§9.6): begins the report, declaring the kinds
-    /// of message the Responder is about to send. Its Device ID is the scope's
-    /// address, which is the Inquiry's.
+    /// A Reply to MIDI Message Report.
     MessageReportReply(MessageReportReply),
-    /// End of MIDI Message Report (§9.8): the report is complete. Its Device ID, in
-    /// the header, is the Inquiry's.
+    /// An End of MIDI Message Report message.
     MessageReportEnd(MessageReportEnd),
 }
 

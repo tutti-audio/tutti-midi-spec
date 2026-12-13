@@ -25,11 +25,13 @@ mod sealed {
 }
 
 /// The wire field that counts the bytes of a [`SevenBitData`]: [`U14`] or [`U28`].
+///
+/// This trait is sealed: only those two types implement it.
 pub trait LengthField: sealed::Sealed + Copy {
     /// The most bytes the field holds.
     const MAX_LEN: usize;
 
-    /// The field for `len` bytes, or `None` when it holds no more than that.
+    /// Returns the field for `len` bytes, or `None` if `len` is more than the field holds.
     fn from_len(len: usize) -> Option<Self>;
 }
 
@@ -53,10 +55,12 @@ impl LengthField for U28 {
     }
 }
 
-/// 7-bit data whose count a length field `L` carries: the Inquiry Target Data
-/// of a Reply to Profile Details Inquiry (§7.7.3, [`U14`], at most 16383 bytes,
-/// whose format is the target's) or the data of a Profile Specific Data message
-/// (§7.12, [`U28`], at most 2^28 - 1 bytes, whose meaning is the Profile's).
+/// Bytes that each fit in 7 bits, as carried in System Exclusive.
+///
+/// `L` is the length field that precedes the data on the wire: [`U14`] for the
+/// Inquiry Target Data of a Reply to Profile Details Inquiry (at most 16383 bytes,
+/// M2-101 §7.7.3), or [`U28`] for the data of a Profile Specific Data message (at
+/// most 2^28 - 1 bytes, §7.12).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SevenBitData<L: LengthField>(Vec<u8>, PhantomData<L>);
 
@@ -70,7 +74,7 @@ impl<L: LengthField> Default for SevenBitData<L> {
 impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
     type Error = DataError;
 
-    /// The data, or why it cannot be carried.
+    /// Creates the data from `bytes`.
     ///
     /// # Errors
     ///
@@ -86,10 +90,10 @@ impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
 }
 
 impl<L: LengthField> SevenBitData<L> {
-    /// The most bytes the length field holds.
+    /// The most bytes the length field `L` holds.
     pub const MAX_LEN: usize = L::MAX_LEN;
 
-    /// The bytes.
+    /// Returns the bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
@@ -100,7 +104,7 @@ impl<L: LengthField> SevenBitData<L> {
         L::from_len(self.0.len()).expect("the data was checked to fit the length field")
     }
 
-    /// The bytes, by value.
+    /// Returns the bytes, consuming the data.
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
         self.0

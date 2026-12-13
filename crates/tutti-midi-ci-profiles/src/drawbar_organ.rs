@@ -6,7 +6,8 @@
 //! [`Drawbar`] is the nine, [`Setting`] the nine positions a drawbar
 //! has and the 32-bit range each covers, [`Optional`] the optional
 //! controllers, and [`Features`] the Reply to a Profile Details Inquiry
-//! (§4.2). The data routes nothing; an application binds it.
+//! (§4.2). This crate only describes the controls; it does not change a sound. Your program
+//! binds them to its own parameters.
 //! [`Level::enabled_on`] says whether a peer has the Profile enabled on a
 //! channel.
 
@@ -26,8 +27,40 @@ use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
 use crate::{DataError, TwoState, common::Levels, volume_gain};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
-/// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
+/// How completely a device implements the Drawbar Organ Profile (M2-121 §4.1, Table 4, the
 /// Profile Level byte).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
+/// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi_ci_profiles::drawbar_organ::Level;
+/// use tutti_midi1::MidiChannel;
+///
+/// let channel = MidiChannel::new(0).unwrap();
+/// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile(), true);
+/// assert_eq!(Level::enabled_on(&table, channel), Some(Level::Extended));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
@@ -70,7 +103,7 @@ impl Level {
         }
     }
 
-    /// Hold 1 (Damper/Sustain), CC#64: an optional Control Change whose
+    /// Hold 1 (Damper/Sustain), Control Change 64: an optional Control Change whose
     /// value is a [`TwoState`] (M2-121 §6.1.1.1).
     pub const HOLD_1: ControllerNumber = ControllerNumber::SUSTAIN;
 
@@ -84,7 +117,7 @@ impl Level {
         TwoState::from(value) == TwoState::High
     }
 
-    /// The gain Volume (CC#7) and Expression (CC#11) give together: each sets its own gain along
+    /// The gain Volume (Control Change 7) and Expression (Control Change 11) give together: each sets its own gain along
     /// the curve of [`volume_gain`] and the resulting volume depends on both, so the gains add in
     /// dB (M2-121 §5.1.3.1 and §5.1.3.2).
     #[must_use]
@@ -128,31 +161,31 @@ pub const ORGAN_REFERENCE_NOTE: U7 = U7::new(69).unwrap();
 /// for its footage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Drawbar {
-    /// 16', RC `0x40 0x30`.
+    /// The 16' drawbar (Registered Controller `0x40 0x30`).
     #[wire(0x30)]
     Feet16,
-    /// 5-1/3', RC `0x40 0x31`.
+    /// The 5-1/3' drawbar (Registered Controller `0x40 0x31`).
     #[wire(0x31)]
     Feet5And1Third,
-    /// 8', RC `0x40 0x32`.
+    /// The 8' drawbar (Registered Controller `0x40 0x32`).
     #[wire(0x32)]
     Feet8,
-    /// 4', RC `0x40 0x33`.
+    /// The 4' drawbar (Registered Controller `0x40 0x33`).
     #[wire(0x33)]
     Feet4,
-    /// 2-2/3', RC `0x40 0x34`.
+    /// The 2-2/3' drawbar (Registered Controller `0x40 0x34`).
     #[wire(0x34)]
     Feet2And2Thirds,
-    /// 2', RC `0x40 0x35`.
+    /// The 2' drawbar (Registered Controller `0x40 0x35`).
     #[wire(0x35)]
     Feet2,
-    /// 1-3/5', RC `0x40 0x36`.
+    /// The 1-3/5' drawbar (Registered Controller `0x40 0x36`).
     #[wire(0x36)]
     Feet1And3Fifths,
-    /// 1-1/3', RC `0x40 0x37`.
+    /// The 1-1/3' drawbar (Registered Controller `0x40 0x37`).
     #[wire(0x37)]
     Feet1And1Third,
-    /// 1', RC `0x40 0x38`.
+    /// The 1' drawbar (Registered Controller `0x40 0x38`).
     #[wire(0x38)]
     Feet1,
 }
@@ -162,13 +195,23 @@ pub enum Drawbar {
 const BANK: U7 = U7::new(0x40).unwrap();
 
 impl Drawbar {
-    /// The Registered Controller that sets the drawbar (Table 7).
+    /// Returns the Registered Controller that sets the drawbar (Table 7).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::Drawbar;
+    ///
+    /// let controller = Drawbar::Feet8.controller();
+    /// assert_eq!(Drawbar::from_controller(controller), Some(Drawbar::Feet8));
+    /// assert_eq!(controller.index().get(), 0x32);
+    /// ```
     #[must_use]
     pub const fn controller(self) -> Rpn {
         Rpn::new(BANK, U7::masked(self.get()))
     }
 
-    /// The drawbar a Registered Controller sets, or `None`.
+    /// Returns the drawbar that a Registered Controller sets, or `None` if it sets none.
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -243,7 +286,7 @@ impl Setting {
     /// Full or Out.
     pub const FULL: Self = Self::new(8).unwrap();
 
-    /// The values the setting covers.
+    /// Returns the range of 32-bit controller values that select this position.
     #[must_use]
     pub fn range(self) -> RangeInclusive<ControlValue> {
         let first = SETTINGS[usize::from(self.get())].0;
@@ -253,7 +296,7 @@ impl Setting {
         first..=ControlValue::new(last)
     }
 
-    /// The value a sender gives the setting when it switches to it.
+    /// Returns the 32-bit value that a sender uses to select this position.
     #[must_use]
     pub fn discrete_value(self) -> ControlValue {
         SETTINGS[usize::from(self.get())].1
@@ -263,17 +306,17 @@ impl Setting {
 /// The names of the six vibrato/chorus types (M2-121 §6.1.2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum VibratoChorus {
-    /// V1.
+    /// Vibrato 1.
     V1,
-    /// C1.
+    /// Chorus 1.
     C1,
-    /// V2.
+    /// Vibrato 2.
     V2,
-    /// C2.
+    /// Chorus 2.
     C2,
-    /// V3.
+    /// Vibrato 3.
     V3,
-    /// C3.
+    /// Chorus 3.
     C3,
 }
 
@@ -310,7 +353,7 @@ impl VibratoChorus {
     }
 }
 
-/// How an optional controller's value is read (M2-121 §6.1.2).
+/// How the value of an optional controller of the Drawbar Organ Profile is read (M2-121 §6.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
     /// One of the six [`VibratoChorus`] types.
@@ -322,31 +365,31 @@ pub enum Value {
 }
 
 /// An optional Registered Controller of the Profile (M2-121 §6.1.2, Table 10).
-/// RC `0x40 0x3F` is reserved and has no variant.
+/// Registered Controller `0x40 0x3F` is reserved and has no variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum Optional {
-    /// Vibrato / Chorus Type, RC `0x40 0x39`.
+    /// Vibrato / Chorus Type (Registered Controller `0x40 0x39`).
     #[wire(0x39)]
     VibratoChorusType,
-    /// Vibrato / Chorus Off / On, RC `0x40 0x3A`.
+    /// Vibrato / Chorus Off / On (Registered Controller `0x40 0x3A`).
     #[wire(0x3a)]
     VibratoChorusOn,
-    /// Percussion Off / On, RC `0x40 0x3B`.
+    /// Percussion Off / On (Registered Controller `0x40 0x3B`).
     #[wire(0x3b)]
     PercussionOn,
-    /// Percussion Normal / Soft, RC `0x40 0x3C`.
+    /// Percussion Normal / Soft (Registered Controller `0x40 0x3C`).
     #[wire(0x3c)]
     PercussionSoft,
-    /// Percussion Slow / Fast, RC `0x40 0x3D`.
+    /// Percussion Slow / Fast (Registered Controller `0x40 0x3D`).
     #[wire(0x3d)]
     PercussionFast,
-    /// Percussion 2nd / 3rd Harmonic, RC `0x40 0x3E`.
+    /// Percussion 2nd / 3rd Harmonic (Registered Controller `0x40 0x3E`).
     #[wire(0x3e)]
     PercussionThird,
-    /// Amount of Key Click, RC `0x40 0x40`.
+    /// Amount of Key Click (Registered Controller `0x40 0x40`).
     #[wire(0x40)]
     KeyClick,
-    /// Amount of Crosstalk / Leakage, RC `0x40 0x41`.
+    /// Amount of Crosstalk / Leakage (Registered Controller `0x40 0x41`).
     #[wire(0x41)]
     Crosstalk,
 }
@@ -358,7 +401,7 @@ impl Optional {
         Rpn::new(BANK, U7::masked(self.get()))
     }
 
-    /// The option a Registered Controller sets, or `None`.
+    /// Returns the optional control that a Registered Controller sets, or `None` if it sets none.
     #[must_use]
     pub fn from_controller(controller: Rpn) -> Option<Self> {
         (controller.bank() == BANK)
@@ -391,20 +434,21 @@ impl Optional {
     }
 }
 
-/// The optional features a receiver declares in its Reply to a Profile
+/// The optional features of the Drawbar Organ Profile that a receiver declares in its Reply to a Profile
 /// Details Inquiry for the Optional Features target (M2-121 §4.2, Table 5): the
 /// one-byte Inquiry Target Data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features {
-    /// Soft Pedal, CC#67, the Volume Normal/Soft tab (`D0`).
+    /// Whether the receiver supports Soft Pedal (Control Change 67), the Volume Normal/Soft
+    /// tab, bit `D0`.
     pub soft_pedal: bool,
-    /// Both vibrato/chorus controllers (`D1`).
+    /// Whether the receiver supports both vibrato/chorus controllers, bit `D1`.
     pub vibrato_chorus: bool,
-    /// All four percussion controllers (`D2`).
+    /// Whether the receiver supports all four percussion controllers, bit `D2`.
     pub percussion: bool,
-    /// Amount of Key Click (`D3`).
+    /// Whether the receiver supports Amount of Key Click, bit `D3`.
     pub key_click: bool,
-    /// Amount of Crosstalk/Leakage (`D4`).
+    /// Whether the receiver supports Amount of Crosstalk/Leakage, bit `D4`.
     pub crosstalk: bool,
 }
 
@@ -418,7 +462,17 @@ impl Features {
     /// The Target Data length: one bitmap byte.
     pub const DATA_LEN: usize = 1;
 
-    /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
+    /// Returns the Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::drawbar_organ::Features;
+    ///
+    /// let features = Features { soft_pedal: true, key_click: true, ..Features::default() };
+    /// assert_eq!(features.to_data(), [0b0_1001]);
+    /// assert_eq!(Features::from_data(&features.to_data()), Ok(features));
+    /// ```
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         Bitmap::from([

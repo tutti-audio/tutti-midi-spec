@@ -19,8 +19,7 @@ impl Slot for RequestId {
     }
 }
 
-/// The Request IDs of one peer: a set of the 128 that are in use, and where the
-/// next search starts.
+/// Tracks which of the 128 Property Exchange Request IDs are in use with one peer.
 #[derive(Clone, Debug, Default)]
 pub struct RequestIds {
     used: Set<RequestId>,
@@ -30,8 +29,9 @@ pub struct RequestIds {
 impl RequestIds {
     const COUNT: u8 = 128;
 
-    /// An ID not in use, searching on from the one after the last given, unless
-    /// `limit` IDs are in use already.
+    /// Returns an unused Request ID and marks it in use, or `None` if `limit` IDs are
+    /// already in use (no free ID is allowed). It tries the IDs in order, starting after the
+    /// one it gave last.
     pub fn allocate(&mut self, limit: SimultaneousRequests) -> Option<RequestId> {
         if self.used.len() >= usize::from(limit.get()) {
             return None;

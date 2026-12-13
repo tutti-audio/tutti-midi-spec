@@ -1,17 +1,38 @@
-//! A request sent again until it is answered, for the initiators that wait on a peer: the
-//! UMP Endpoint [`discovery::Initiator`](crate::discovery::Initiator) and the Device
-//! Inquiry of `tutti_universal_sysex`.
+//! Retrying a request that has no reply yet.
 //!
-//! No spec gives a timeout or a number of sends for these requests, so a [`Schedule`]
-//! takes both. It reads no clock: every method takes the `now` it is asked at, an [`Instant`]
-//! on a clock the caller chooses.
+//! The specifications give no timeout and no number of attempts for requests such as
+//! UMP Endpoint Discovery (see [`discovery::Initiator`](crate::discovery::Initiator)),
+//! so you choose both with a [`Schedule`]. A `Schedule` does not read a clock: pass the
+//! current time as an [`Instant`] to each method.
 
 use core::num::NonZeroU8;
 use core::time::Duration;
 
 use crate::Instant;
 
-/// A request sent up to `attempts` times, each awaited for `timeout`.
+/// Tracks the attempts made at one request and when the current attempt times out.
+///
+/// A request is sent up to `attempts` times, and each send waits `timeout` for a reply.
+///
+/// # Examples
+///
+/// ```
+/// use core::num::NonZeroU8;
+/// use core::time::Duration;
+/// use tutti_ump::Instant;
+/// use tutti_ump::retry::Schedule;
+///
+/// let mut schedule = Schedule::first(
+///     Instant::from_micros(0),
+///     Duration::from_millis(100),
+///     NonZeroU8::new(2).unwrap(),
+/// );
+/// assert!(!schedule.due(Instant::from_micros(50_000)));
+/// assert!(schedule.due(Instant::from_micros(100_000)));
+/// assert!(!schedule.spent());
+/// schedule.resend(Instant::from_micros(100_000));
+/// assert!(schedule.spent());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Schedule {
     timeout: Duration,
@@ -21,8 +42,9 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// A request sent for the first time at `now`, awaited for `timeout`, and sent at most
-    /// `attempts` times in all, the first included.
+    /// Starts a schedule for a request sent for the first time at `now`, which waits
+    /// `timeout` for a reply, and is sent at most `attempts` times in all, the first
+    /// included.
     #[must_use]
     pub fn first(now: Instant, timeout: Duration, attempts: NonZeroU8) -> Self {
         Self {
@@ -33,25 +55,26 @@ impl Schedule {
         }
     }
 
-    /// Whether the last send's wait is over at `now`.
+    /// Returns `true` if the wait for the last send's reply is over at `now`.
     #[must_use]
     pub fn due(self, now: Instant) -> bool {
         self.wait.is_some_and(|at| now >= at)
     }
 
-    /// The time the last send's wait ends.
+    /// Returns the time at which the current wait ends, or `None` if it does not end
+    /// (the time overflows [`Instant`]).
     #[must_use]
     pub const fn deadline(self) -> Option<Instant> {
         self.wait
     }
 
-    /// Whether every send is made.
+    /// Returns `true` if every attempt has been made.
     #[must_use]
     pub const fn spent(self) -> bool {
         self.sent >= self.attempts.get()
     }
 
-    /// The request is sent again at `now`, awaited for the timeout.
+    /// Records another attempt made at `now`, and starts waiting `timeout` for its reply.
     pub fn resend(&mut self, now: Instant) {
         self.wait = now.checked_add(self.timeout);
         self.sent = self.sent.saturating_add(1);

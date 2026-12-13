@@ -13,7 +13,7 @@ pub enum TwoState {
     High,
 }
 
-/// The state `value` is in.
+/// Reads a controller value as a state: the upper half of the range is [`High`](TwoState::High).
 impl From<ControlValue> for TwoState {
     fn from(value: ControlValue) -> Self {
         if value.get() >= ControlValue::CENTER.get() {
@@ -25,11 +25,19 @@ impl From<ControlValue> for TwoState {
 }
 
 impl TwoState {
-    /// The value a sender gives the state: the end of its half,
-    /// `0x00000000` or `0xFFFFFFFF`. M2-122 Table 5 says a two-position
-    /// controller should send these; M2-121 §6.1 states only the ranges of
-    /// its switches, so for it these are this crate's choice of value inside
-    /// the range.
+    /// Returns the value a sender should use for this state: `0x00000000` or `0xFFFFFFFF`,
+    /// the end of its half. M2-122 Table 5 recommends these; M2-121 §6.1 defines only the
+    /// ranges, so for the Drawbar Organ they are a choice of this crate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::TwoState;
+    /// use tutti_ump::channel_voice::ControlValue;
+    ///
+    /// assert_eq!(TwoState::from(ControlValue::new(0x8000_0000)), TwoState::High);
+    /// assert_eq!(TwoState::Low.value(), ControlValue::new(0));
+    /// ```
     #[must_use]
     pub const fn value(self) -> ControlValue {
         match self {
@@ -43,20 +51,20 @@ impl TwoState {
 /// §6.1.2.6; M2-122 Table 5, Table 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwitchMeaning {
-    /// Off or on.
+    /// The low half is off and the high half is on.
     OffOn,
-    /// Normal or soft.
+    /// The low half is normal and the high half is soft.
     NormalSoft,
-    /// Slow or fast.
+    /// The low half is slow and the high half is fast.
     SlowFast,
-    /// Rotate or stop.
+    /// The low half is rotate and the high half is stop.
     RotateStop,
-    /// The 2nd or the 3rd harmonic.
+    /// The low half is the 2nd harmonic and the high half is the 3rd.
     SecondThirdHarmonic,
 }
 
 impl SwitchMeaning {
-    /// The name of `state` under this meaning.
+    /// Returns the name that `state` has under this meaning, such as `"off"` or `"soft"`.
     #[must_use]
     pub const fn name(self, state: TwoState) -> &'static str {
         match (self, state) {

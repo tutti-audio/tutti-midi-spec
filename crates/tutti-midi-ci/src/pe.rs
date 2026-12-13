@@ -1,7 +1,7 @@
-//! The Property Exchange messages of MIDI-CI (M2-101 §8): the Capabilities pair and
-//! the six chunked messages, each as the fields of its table: the Request ID, the
-//! Header Data and the Property Data as bytes, and the chunk numbers. What the
-//! Header Data and the Property Data say is M2-103's, in `tutti-midi-ci-pe`.
+//! The Property Exchange messages of MIDI-CI (M2-101 §8): the Capabilities pair and the six
+//! chunked messages. Each is the fields of its table: the Request ID, the chunk numbers, and
+//! the Header Data and Property Data as bytes. What the Header Data and the Property Data
+//! mean is defined by M2-103 and read by the `tutti-midi-ci-pe` crate.
 
 mod capabilities;
 mod chunk;

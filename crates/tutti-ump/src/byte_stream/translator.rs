@@ -232,10 +232,14 @@ impl Channel {
     }
 }
 
-/// MIDI 1.0 in, MIDI 2.0 out: the stateful Default Translation of M2-104 Appendix D.3.
+/// Converts a stream of MIDI 1.0 packets to MIDI 2.0, combining Control Change sequences
+/// into single messages.
 ///
-/// State is kept per Group and Channel, and the Group is kept. A MIDI 1.0 channel
-/// voice message becomes the MIDI 2.0 channel voice message it means, by
+/// Use it instead of [`Message::to_midi2`] when the input may contain Bank Select, RPN or
+/// NRPN sequences, or High Resolution Velocity prefixes. It is the stateful Default
+/// Translation of M2-104 Appendix D.3. Each Group and channel is tracked separately, and
+/// the Group is kept. A MIDI 1.0 channel voice message becomes the MIDI 2.0 channel voice
+/// message it means, by
 /// `crate::midi2::ChannelVoice::try_from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
 /// messages around it:
 ///
@@ -252,13 +256,16 @@ impl Channel {
 /// section 7.4.6, [`receivers_ignore`](crate::byte_stream::receivers_ignore)), and every other packet
 /// passes through unchanged. Each packet in gives at most one packet out.
 ///
-/// A CC 6 with no CC 38 after it waits for a trigger, which a stream that ends never
-/// sends: [`flush`](Self::flush) sends what is still waiting. D.3.3's short timeout
-/// after a CC 6 is not built, since the translator reads no clock. A
-/// [`reset_group`](Self::reset_group) is for a transport that delimits the stream of
-/// one Group.
+/// A Data Entry MSB (CC 6) is held back until its LSB (CC 38), a later CC 6 or a new select
+/// completes it. If your stream ends first, call [`flush`](Self::flush) to send what is
+/// still held. The specification suggests a short timeout for this (D.3.3); the translator
+/// does not implement it, because it takes no time input. Call
+/// [`reset_group`](Self::reset_group) when a transport that delimits the stream of one
+/// Group starts a new stream.
 ///
-/// It allocates nothing and holds no clock.
+/// It does not allocate.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::{Address, Message, MidiGroup, Ump};
@@ -305,18 +312,20 @@ impl byte_stream::Translator {
         }
     }
 
-    /// Forgets every selection, Data Entry and Bank Select, as at
-    /// [`new`](Self::new). Nothing waiting is sent: each Data Entry it discards
-    /// is counted in [`dropped`](Self::dropped), which it keeps.
+    /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).
+    ///
+    /// Nothing held back is sent: each Data Entry it discards is counted in
+    /// [`dropped`](Self::dropped), which it keeps.
     pub fn reset(&mut self) {
         for group in MidiGroup::all() {
             self.reset_group(group);
         }
     }
 
-    /// [`reset`](Self::reset) for the sixteen channels of `group` alone: a Group
-    /// is a channel space of its own (M2-104 section 2.1.2), so the runs of the
-    /// others stay as they were.
+    /// [`reset`](Self::reset) for the sixteen channels of `group` alone.
+    ///
+    /// A Group is a channel space of its own (M2-104 section 2.1.2), so the sequences in
+    /// progress on the other Groups stay as they were.
     pub fn reset_group(&mut self, group: MidiGroup) {
         for channel in &mut self.channels[group.index()] {
             self.dropped += channel.waiting();
@@ -324,19 +333,20 @@ impl byte_stream::Translator {
         }
     }
 
-    /// Data Entry messages lost since this translator was made (a
-    /// [`reset`](Self::reset) does not zero it), each counted once, when it is lost:
-    /// a CC 6 or a CC 38 still waiting for a trigger when a reset or a Reset All
-    /// Controllers discards it. A Data Entry after the Null Function or with
-    /// nothing selected is not a loss: D.3.3 does not translate it.
+    /// Returns the number of held Data Entry messages that were discarded.
+    ///
+    /// A CC 6 or a CC 38 still waiting for its completion is discarded by
+    /// [`reset`](Self::reset), [`reset_group`](Self::reset_group) or a Reset All
+    /// Controllers, and counted once. The count is never reset. A Data Entry after the
+    /// Null Function or with nothing selected is not a loss: D.3.3 does not translate it.
     #[must_use]
     pub const fn dropped(&self) -> Losses {
         self.dropped
     }
 
-    /// Sends every run still waiting for a trigger, as its CC 6 or CC 38 would
-    /// have (a CC 6 with no CC 38 is sent at LSB 0, a CC 38 with no CC 6 at MSB 0),
-    /// adding each packet to `out`. Nothing else changes: the selections stay.
+    /// Sends every sequence still held back, as its CC 6 or CC 38 would have (a CC 6 with
+    /// no CC 38 is sent with LSB 0, a CC 38 with no CC 6 with MSB 0), appending each packet
+    /// to `out`. Nothing else changes: the selections stay.
     pub fn flush(&mut self, out: &mut impl Extend<Ump>) {
         for (group, row) in MidiGroup::all().zip(&mut self.channels) {
             for (channel, state) in MidiChannel::all().zip(row) {
@@ -349,10 +359,13 @@ impl byte_stream::Translator {
         }
     }
 
-    /// Takes in one packet: `None` for an absorbed select, Data Entry or Bank
-    /// Select that ends no run, or a MIDI 2.0 Control Change the Protocol
-    /// ignores, and the packet it becomes otherwise (a select or a CC 6 that ends
-    /// a run sends that run's controller, and is itself absorbed).
+    /// Converts one packet.
+    ///
+    /// Returns `None` if the packet is held back as part of a sequence that is not
+    /// finished yet (a select, Data Entry or Bank Select that ends no sequence), or is a
+    /// MIDI 2.0 Control Change that the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
+    /// Otherwise it returns the converted packet; a select or a CC 6 that ends a sequence
+    /// returns that sequence's controller, and is itself absorbed.
     #[must_use = "the translation is the returned packet"]
     pub fn push(&mut self, ump: Ump) -> Option<Ump> {
         let (address, voice) = match ump.decode() {

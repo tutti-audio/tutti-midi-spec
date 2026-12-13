@@ -25,16 +25,17 @@ pub enum Arrival<'a> {
 pub enum StateCheck {
     /// Not enough to tell yet.
     Undecided,
-    /// The body is the device's.
+    /// The body is correct.
     Sound,
     /// The body is not correct. Mid-transfer the Responder sends a Terminate Transaction
     /// NAK (M2-103 §12.1.1) and drops the rest; at the end it answers 400.
     Refuse,
 }
 
-/// The device's say over the states its Responder is sent (M2-111 §3.3): whether a
-/// body is its own, and what revision and time an accepted one gets. It is `Send`:
-/// the Responder that holds it moves with the session that drives it.
+/// Implement this to check the states an Initiator sends to your device before they are
+/// accepted, and to give each accepted state a revision and a timestamp (M2-111 section 3.3).
+/// A [`ResourceResponder`](crate::ResourceResponder) calls it as the state arrives. A device is
+/// [`Send`] so that the responder that holds it can move between threads.
 pub trait StateDevice: std::fmt::Debug + Send {
     /// Checks the body of the state `id` that an Initiator is setting. It is called
     /// after each chunk with the prefix that has come, until it answers
@@ -128,7 +129,8 @@ impl ResourceStore {
     }
 }
 
-/// A state that is not sent where it was not taken from.
+/// The error returned when a saved state is restored to a different device from the one it was
+/// saved from.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the state was saved from another device than the one it is restored to")]
 #[non_exhaustive]

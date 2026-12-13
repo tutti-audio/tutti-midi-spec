@@ -6,8 +6,8 @@ fn collect<const W: usize>(bytes: &[u8]) -> Vec<(Form, [u8; W])> {
     text_packets::<W>(bytes).collect()
 }
 
-// The longest text of each kind, from the packet counts of M2-104 §7.1.4,
-// §7.1.5 and §7.1.9.
+// The longest text of each kind, from the packet counts of M2-104 section 7.1.4,
+// section 7.1.5 and section 7.1.9.
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.5#6, m2-104/7.1.9#5, m2-124/4.4#6
 #[test]
 fn a_name_holds_exactly_what_its_packets_carry() {
@@ -47,7 +47,7 @@ fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
     assert_eq!(EndpointName::new("Pièce 5").unwrap().as_str(), "Pièce 5");
 }
 
-/// M2-104 §1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is held as given: text in NFC
+/// M2-104 section 1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is held as given: text in NFC
 /// is kept, text that is not is refused, never composed.
 #[test]
 fn a_name_is_refused_unless_it_is_in_nfc() {
@@ -82,7 +82,7 @@ fn a_leading_byte_order_mark_is_refused() {
     assert!(EndpointName::new("Piano").is_ok());
 }
 
-// §7.1.5: ASCII 32 to 126.
+// section 7.1.5: ASCII 32 to 126.
 /// Spec: m2-104/7.1.5#4
 #[test]
 fn an_instance_id_is_printable_ascii() {
@@ -92,7 +92,7 @@ fn an_instance_id_is_printable_ascii() {
     assert!(ProductInstanceId::new("é").is_err());
 }
 
-// §7.1.4: a message under 15 bytes is Complete, else a Start, up to five
+// section 7.1.4: a message under 15 bytes is Complete, else a Start, up to five
 // Continue and an End.
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.4#4, m2-104/7.1.4#5
 #[test]
@@ -124,7 +124,7 @@ fn packets_are_complete_start_continue_end() {
     assert!(seven[6].1.iter().all(|&b| b == b'a'));
 }
 
-// §7.1.4, §7.1.5, §7.1.9: a name at its limit is seven, seven and three packets.
+// section 7.1.4, section 7.1.5, section 7.1.9: a name at its limit is seven, seven and three packets.
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.5#6, m2-104/7.1.9#5
 #[test]
 fn the_longest_names_are_seven_seven_and_three_packets() {
@@ -254,7 +254,7 @@ mod serde_text {
     }
 }
 
-/// M2-104 §7.1.5 sets no minimum, so an empty Id is one.
+/// M2-104 section 7.1.5 sets no minimum, so an empty Id is one.
 #[test]
 fn an_empty_instance_id_is_accepted() {
     assert_eq!(ProductInstanceId::new("").unwrap().as_str(), "");

@@ -52,20 +52,31 @@ impl PlayingPosition {
     /// for drums and cymbals.
     pub const NUT: Self = Self(ControlValue::MAX);
 
-    /// A position from its 32-bit value; every value is one.
+    /// Creates a position from its 32-bit value; every value is one.
     #[must_use]
     pub const fn new(value: ControlValue) -> Self {
         Self(value)
     }
 
-    /// The 32-bit value.
+    /// Returns the 32-bit value.
     #[must_use]
     pub const fn get(self) -> ControlValue {
         self.0
     }
 
-    /// The Registered Per-Note Controller message that sets the position of
+    /// Returns the Registered Per-Note Controller message that sets the position of
     /// `note`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi_ci_profiles::PlayingPosition;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let message = PlayingPosition::BRIDGE.to_voice(note);
+    /// assert_eq!(PlayingPosition::from_voice(&message), Some((note, PlayingPosition::BRIDGE)));
+    /// ```
     #[must_use]
     pub fn to_voice(self, note: NoteNumber) -> midi2::ChannelVoice {
         midi2::ChannelVoice::RegisteredPerNote {
@@ -75,8 +86,8 @@ impl PlayingPosition {
         }
     }
 
-    /// The position a Registered Per-Note Controller message sets, or `None`
-    /// for any other message.
+    /// Returns the note and position that a Registered Per-Note Controller message sets, or
+    /// `None` for any other message.
     #[must_use]
     pub const fn from_voice(message: &midi2::ChannelVoice) -> Option<(NoteNumber, Self)> {
         match message {
@@ -283,7 +294,16 @@ pub enum MuteMessage {
 }
 
 impl MuteMessage {
-    /// The Registered Controller message.
+    /// Returns the Registered Controller message.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::{MuteMessage, MuteType};
+    ///
+    /// let message = MuteMessage::Type(MuteType::NoMute);
+    /// assert_eq!(MuteMessage::try_from(&message.to_voice()), Ok(message));
+    /// ```
     #[must_use]
     pub const fn to_voice(self) -> midi2::ChannelVoice {
         let (rc, value) = match self {
@@ -300,7 +320,7 @@ impl MuteMessage {
 impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
     type Error = MuteError;
 
-    /// The mute message a Registered Controller carries.
+    /// Reads the mute message that a Registered Controller carries.
     ///
     /// # Errors
     ///
@@ -336,8 +356,8 @@ pub struct MuteState {
 }
 
 impl MuteState {
-    /// The state after `message`: a Mute Type sets the Amount to
-    /// [`MuteAmount::CLOSED`] (M2-123 §8.1.1), and an Amount sets only itself.
+    /// Returns the state after applying `message`. A Mute Type message also sets the Amount to
+    /// fully closed ([`MuteAmount::CLOSED`], M2-123 §8.1.1); an Amount message sets only itself.
     #[must_use]
     pub const fn apply(self, message: MuteMessage) -> Self {
         match message {

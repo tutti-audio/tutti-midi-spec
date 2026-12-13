@@ -3,10 +3,9 @@
 /// A UMP Data Command's sequence number (M2-124 section 5.6): 16 bits that
 /// count up from `0x0000` and wrap to `0x0000` after `0xFFFF`.
 ///
-/// Every value is a valid number, so the type has no range check; it has the
-/// wrapping arithmetic. [`distance_from`](Self::distance_from) reads a pair as
-/// a signed distance in serial-number order, so a number just past the wrap
-/// is ahead of one just before it.
+/// Every value is a valid number. [`distance_from`](Self::distance_from) compares two numbers by
+/// the shorter way round the 16-bit cycle (RFC 1982 serial number arithmetic), so `0x0000` is
+/// one ahead of `0xFFFF`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SequenceNumber(u16);
 
@@ -14,13 +13,13 @@ impl SequenceNumber {
     /// The number a session's first UMP Data Command carries.
     pub const ZERO: Self = Self(0);
 
-    /// The number with this raw value.
+    /// Creates the sequence number with the value `raw`.
     #[must_use]
     pub const fn new(raw: u16) -> Self {
         Self(raw)
     }
 
-    /// The raw value.
+    /// Returns the value of the number.
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0

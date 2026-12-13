@@ -88,7 +88,7 @@ impl ResourceEntry {
     /// (M2-103 §14.3), so the builder has no setter for them:
     ///
     /// ```compile_fail,E0599
-    /// use tutti_midi_ci::{CanSet, ResourceEntry, StandardResource};
+    /// use tutti_midi_ci_pe::{CanSet, ResourceEntry, StandardResource};
     ///
     /// let _ = ResourceEntry::standard(StandardResource::DeviceInfo).can_set(CanSet::Full);
     /// ```
@@ -179,49 +179,49 @@ impl ResourceEntry {
         self
     }
 
-    /// The Resource.
+    /// Returns the Resource the entry is for.
     #[must_use]
     pub fn resource(&self) -> &kind::Resource {
         &self.resource
     }
 
-    /// Whether Get reads the Resource.
+    /// Returns whether the Resource can be read with Get.
     #[must_use]
     pub fn can_get(&self) -> bool {
         self.can_get
     }
 
-    /// Whether a Get may use Flow Control.
+    /// Returns whether a Get may use Flow Control.
     #[must_use]
     pub fn fc_on_get(&self) -> bool {
         self.fc_on_get
     }
 
-    /// What Set may do.
+    /// Returns what Set may do to the Resource (see [`CanSet`]).
     #[must_use]
     pub fn can_set(&self) -> CanSet {
         self.can_set
     }
 
-    /// Whether a Set must use Flow Control.
+    /// Returns whether a Set must use Flow Control.
     #[must_use]
     pub fn fc_on_set(&self) -> bool {
         self.fc_on_set
     }
 
-    /// Whether the Resource can be subscribed to.
+    /// Returns whether the Resource can be subscribed to.
     #[must_use]
     pub fn can_subscribe(&self) -> bool {
         self.can_subscribe
     }
 
-    /// Whether an inquiry names an entry with `resId`.
+    /// Returns whether an inquiry must name an entry with `resId`.
     #[must_use]
     pub fn require_res_id(&self) -> bool {
         self.require_res_id
     }
 
-    /// Whether a Get may page the List Resource.
+    /// Returns whether a Get may page the List Resource.
     #[must_use]
     pub fn can_paginate(&self) -> bool {
         self.can_paginate

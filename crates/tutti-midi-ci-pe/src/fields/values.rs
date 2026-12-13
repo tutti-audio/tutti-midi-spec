@@ -11,9 +11,9 @@ use super::*;
 pub struct Channel(u16);
 
 impl Channel {
-    /// The Channel of a Function Block that starts on `first_group` that `address`
-    /// is, counted from the first Channel of the first Group and on across the Groups
-    /// (M2-105 Table 10), or `None` for an address of a Group before `first_group`.
+    /// Returns the channel number (1 to 256) that `address` has within a Function Block whose
+    /// first Group is `first_group`, counted across its Groups (M2-105 Table 10), or `None` if
+    /// `address` is in an earlier Group.
     #[must_use]
     pub fn from_address(first_group: MidiGroup, address: Address) -> Option<Self> {
         let groups = address.group.get().checked_sub(first_group.get())?;

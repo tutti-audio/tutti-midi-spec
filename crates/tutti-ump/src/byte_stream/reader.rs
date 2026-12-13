@@ -55,21 +55,19 @@ impl Run {
     }
 }
 
-/// Reads MIDI 1.0 bytes, one at a time, into [`Message`]s on one Group.
+/// Converts a MIDI 1.0 byte stream from one port into [`Message`]s on a Group you choose.
 ///
-/// MIDI 1.0 has no Group: a stream is one cable, so the Group is a property of the port it came
-/// in on, which the reader is built with. [`crate::midi1::wire::Parser`] reads the bytes (running
-/// status, real-time bytes inside a message, stray bytes) into [`crate::midi1::Message`]s; a
-/// Channel Voice message becomes message type `0x2` and a System message type `0x1`. A System
-/// Exclusive message, which MIDI 1.0 delivers a byte at a time, is grouped into SysEx7 packets
-/// (type `0x3`) of six data bytes: a `Complete` packet when it has six or fewer, otherwise a
-/// `Start`, a `Continue` for each six after, and an `End` with the rest, which goes out at the
-/// `0xF7`. A message that is cut (a status byte other than a real-time one arrives before the
-/// `0xF7`, or another `0xF0`) has ended: any such status byte ends a System Exclusive message
-/// (MIDI 1.0, System Exclusive), so the reader writes the `End` (a `Complete` when none went
-/// out) with the bytes it holds, then reads the new message.
+/// MIDI 1.0 has no Group (a stream is one cable), so you give the reader the Group of the
+/// port the bytes came in on. Running status and real-time bytes inside a message are
+/// handled for you. Channel voice messages become message type `0x2`, System messages type
+/// `0x1`, and a System Exclusive message becomes SysEx7 packets (type `0x3`) of up to six
+/// data bytes: a `Complete` packet when it has six or fewer, otherwise a `Start`, a `Continue`
+/// for each six after, and an `End` with the rest, which goes out at the `0xF7`. If a System
+/// Exclusive message is interrupted by another status byte (other than a real-time byte) or
+/// by another `0xF0`, the reader ends it with the bytes received so far (an `End`, or a
+/// `Complete` when no packet went out yet) and then reads the new message.
 ///
-/// It holds at most six bytes and allocates nothing.
+/// The reader holds at most six bytes and never allocates.
 ///
 /// ```
 /// use tutti_ump::byte_stream::Reader;
@@ -100,8 +98,25 @@ impl Reader {
         }
     }
 
-    /// Reads one byte, writing the messages it completes to `out`: none, one, or two when the
-    /// byte cuts a System Exclusive message (the `End` of the cut message, then the new one).
+    /// Reads one byte and appends any messages it completes to `out`.
+    ///
+    /// A byte yields zero, one, or two messages: two when it interrupts a System Exclusive
+    /// message (the `End` of the interrupted message, then the new one).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::byte_stream::Reader;
+    /// use tutti_ump::{Message, MidiGroup};
+    ///
+    /// let mut reader = Reader::new(MidiGroup::MIN);
+    /// let mut out: Vec<Message> = Vec::new();
+    /// reader.push(0x90, &mut out);
+    /// reader.push(60, &mut out);
+    /// assert!(out.is_empty());
+    /// reader.push(100, &mut out);
+    /// assert_eq!(out.len(), 1);
+    /// ```
     pub fn push(&mut self, byte: u8, out: &mut impl Extend<Message>) {
         let group = self.group;
         if ends_sysex(byte)
@@ -137,20 +152,23 @@ impl Reader {
         out.extend([message]);
     }
 
-    /// Reads `bytes` in order, writing the messages to `out`.
+    /// Reads `bytes` in order and appends the messages they complete to `out`.
     pub fn push_all(&mut self, bytes: &[u8], out: &mut impl Extend<Message>) {
         for &byte in bytes {
             self.push(byte, out);
         }
     }
 
-    /// Ends the message being read and the running status, but not a System Exclusive message in
-    /// flight: for a transport that delimits messages (a host's event, an OS packet).
+    /// Ends the channel message being read and forgets running status.
+    ///
+    /// Use it when your transport delivers one message at a time, such as an operating
+    /// system's MIDI event. A System Exclusive message in progress is not ended; call
+    /// [`reset`](Self::reset) for that.
     pub fn end_of_message(&mut self) {
         self.parser.end_of_message();
     }
 
-    /// Forgets the message being read, a System Exclusive message in flight included.
+    /// Discards all partial state, including a System Exclusive message in progress.
     pub fn reset(&mut self) {
         self.parser.reset();
         self.open = None;
@@ -163,9 +181,22 @@ const fn ends_sysex(byte: u8) -> bool {
     matches!(byte, 0x80..=0xF6)
 }
 
-/// The one message at the start of `bytes` on `group`, as
-/// [`crate::midi1::wire::parse_exact`] reads it: a padded fixed-size host event is one message and
-/// a System Exclusive message is none.
+/// Reads a single MIDI 1.0 message from the start of `bytes` and places it on `group`.
+///
+/// Returns `None` if `bytes` do not start a complete message, or if they start a System
+/// Exclusive message (use [`Reader`] for those). Bytes after the message are ignored, so a
+/// fixed-size host event padded with zeros is one message.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::byte_stream::parse_exact;
+/// use tutti_ump::{Message, MidiGroup};
+///
+/// let note_on = parse_exact(MidiGroup::MIN, &[0x90, 60, 100, 0]);
+/// assert!(matches!(note_on, Some(Message::Midi1ChannelVoice(..))));
+/// assert_eq!(parse_exact(MidiGroup::MIN, &[0x90, 60]), None);
+/// ```
 #[must_use]
 pub fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
     match tutti_midi1::wire::parse_exact(bytes)? {

@@ -1,10 +1,5 @@
-//! What one standard Resource is to [`data::Property`]: its name, the type of its
-//! Property Data, and how that data reads from and writes to JSON.
-//!
-//! A standard Resource is one `Resource` impl. [`data::Property`] is the sum of the
-//! data types and consults a Resource only to decode; the rules a Resource has
-//! (its name, whether an inquiry needs a `resId`, its defaults) are the rows of
-//! [`StandardResource`].
+//! Internal: how each standard Resource's Property Data reads from and writes to JSON. The module
+//! has no public items.
 
 use std::iter;
 use std::marker::PhantomData;
