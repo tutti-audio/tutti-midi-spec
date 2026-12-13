@@ -295,37 +295,6 @@ impl EndpointBuilder {
         self
     }
 
-    /// The Endpoint, for a caller that takes the configuration as the truth: the
-    /// Capabilities are widened to the starting Protocol and the JR directions that start on
-    /// (the Protocols to [`Protocols::Both`] when the Protocol is not among them), and the
-    /// blocks are static only when none is inactive, since §7.1.2's `S` bit says there is
-    /// none. It cannot refuse.
-    pub fn build_widening(mut self) -> Endpoint {
-        if !self.capabilities.protocols().contains(self.protocol) {
-            self.capabilities = Capabilities::new(Protocols::Both)
-                .receiving_jr(self.capabilities.receives_jr())
-                .sending_jr(self.capabilities.sends_jr());
-        }
-        self.capabilities = self
-            .capabilities
-            .receiving_jr(self.capabilities.receives_jr() || self.rx_jr)
-            .sending_jr(self.capabilities.sends_jr() || self.tx_jr);
-        let held = usize::from(self.count);
-        if self
-            .blocks
-            .iter()
-            .take(held)
-            .any(|block| !block.is_active())
-        {
-            self.static_blocks = false;
-        }
-        match self.build() {
-            Ok(endpoint) => endpoint,
-            // Every refusal `build` has was removed above.
-            Err(_) => unreachable!("widened capabilities hold the Protocol and JR in use"),
-        }
-    }
-
     /// The Endpoint.
     ///
     /// # Errors
