@@ -1,9 +1,9 @@
 use super::*;
 use crate::testing::*;
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::ExtremeValues;
-use tutti_ump::channel_voice::{ControllerNumber, NoteNumber, NoteVelocity};
-use tutti_ump::midi1;
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
@@ -15,7 +15,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
             group: MidiGroup::MIN,
             channel: MidiChannel::masked(status & 0x0F),
         },
-        midi1::ChannelVoice::ControlChange {
+        tutti_midi1::channel_voice::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(controller).unwrap(),
             value: U7::new(value).unwrap(),
         },

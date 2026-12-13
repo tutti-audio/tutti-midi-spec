@@ -2,7 +2,8 @@ use super::*;
 use crate::ModeMessage;
 use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::{BendValue, PitchBendSensitivity};
+use tutti_midi1::channel_mode::PitchBendSensitivity;
+use tutti_ump::channel_voice::BendValue;
 use tutti_units::Semitones;
 
 fn ch(n: u8) -> MidiChannel {

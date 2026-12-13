@@ -27,8 +27,8 @@ use tutti_universal_sysex::visual_control::{
 };
 use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, UniversalRead, read};
 
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::{Field, U28};
 
 fn parse(bytes: &[u8]) -> UniversalRead {

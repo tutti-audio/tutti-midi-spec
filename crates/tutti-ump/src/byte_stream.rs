@@ -2,7 +2,7 @@
 //! reader that turns a byte stream into [`Message`]s.
 //!
 //! Every status byte and bit position of the MIDI 1.0 wire lives here.
-//! [`crate::midi1::ChannelVoice::bytes`] and [`System::bytes`] write it; [`Parser`] reads it
+//! [`ChannelVoice::bytes`](tutti_midi1::channel_voice::ChannelVoice::bytes) and [`System::bytes`](tutti_midi1::system::System::bytes) write it; [`Parser`] reads it
 //! one byte at a time, with bounded state and no allocation. The stateless translation
 //! to and from MIDI 2.0 values is `crate::midi2::ChannelVoice::from` and [`Message::to_midi1`]; the
 //! stateful translation to MIDI 2.0 (Appendix D.3) is [`Translator`].
@@ -10,194 +10,34 @@
 mod translation;
 mod translator;
 
-use crate::midi1;
 use crate::sysex7;
-pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
+pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, ignored_in_midi2};
 pub use translator::Translator;
 
-use core::iter::FusedIterator;
-use core::slice;
-
-use crate::channel_voice::{Bank, ControllerNumber, NoteNumber};
-use crate::system::System;
+use crate::channel_voice::Bank;
 use crate::{Address, Form, Message, MidiGroup};
+use tutti_midi1::channel_voice::ChannelVoice;
+use tutti_midi1::system::System;
+use tutti_midi1::wire::{Bytes, Framed, frame};
 use tutti_midi1::{MidiChannel, U7, U14};
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
 
-// ---- bytes out ---------------------------------------------------------------
-
-/// The wire bytes of one MIDI 1.0 message: a status byte and up to two data
-/// bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Bytes {
-    bytes: [u8; 3],
-    len: u8,
-}
-
-impl Bytes {
-    const fn one(status: u8) -> Self {
-        Self {
-            bytes: [status, 0, 0],
-            len: 1,
-        }
-    }
-
-    const fn two(status: u8, d1: u8) -> Self {
-        Self {
-            bytes: [status, d1, 0],
-            len: 2,
-        }
-    }
-
-    const fn three(status: u8, d1: u8, d2: u8) -> Self {
-        Self {
-            bytes: [status, d1, d2],
-            len: 3,
-        }
-    }
-
-    /// The message's bytes, 1 to 3 of them.
-    #[must_use]
-    pub fn as_slice(&self) -> &[u8] {
-        self.bytes.split_at(usize::from(self.len)).0
-    }
-
-    /// The bytes with zeros after the last data byte: the form of a host event
-    /// with a fixed three-byte field.
-    #[must_use]
-    pub const fn padded(self) -> [u8; 3] {
-        self.bytes
-    }
-}
-
-impl midi1::ChannelVoice {
-    /// How many data bytes follow a channel voice `status` byte: one for a
-    /// Program Change (`C0`..`CF`) or Channel Pressure (`D0`..`DF`), two for
-    /// the rest of `80`..`EF`. `None` for a data byte (top bit clear) and for
-    /// a system status (`F0`..`FF`), which is not a channel voice message.
-    #[must_use]
-    pub const fn data_len(status: u8) -> Option<u8> {
-        match status {
-            0x80..=0xEF => Some(data_bytes(status)),
-            _ => None,
-        }
-    }
-
-    /// The message on `channel` as MIDI 1.0 bytes.
-    #[must_use]
-    pub fn bytes(self, channel: MidiChannel) -> Bytes {
-        let c = channel.get();
-        match self {
-            Self::NoteOff { note, velocity } => Bytes::three(0x80 | c, note.get(), velocity.get()),
-            Self::NoteOn { note, velocity } => Bytes::three(0x90 | c, note.get(), velocity.get()),
-            Self::PolyPressure { note, pressure } => {
-                Bytes::three(0xA0 | c, note.get(), pressure.get())
-            }
-            Self::ControlChange { controller, value } => {
-                Bytes::three(0xB0 | c, controller.get(), value.get())
-            }
-            Self::ProgramChange(program) => Bytes::two(0xC0 | c, program.get()),
-            Self::ChannelPressure(pressure) => Bytes::two(0xD0 | c, pressure.get()),
-            Self::PitchBend(bend) => Bytes::three(0xE0 | c, bend.lsb().get(), bend.msb().get()),
-        }
-    }
-}
-
-impl System {
-    /// The message as MIDI 1.0 bytes.
-    #[must_use]
-    pub fn bytes(self) -> Bytes {
-        match self {
-            Self::TimeCode(data) => Bytes::two(0xF1, data.get()),
-            Self::SongPosition(p) => Bytes::three(0xF2, p.lsb().get(), p.msb().get()),
-            Self::SongSelect(song) => Bytes::two(0xF3, song.get()),
-            Self::TuneRequest => Bytes::one(0xF6),
-            Self::TimingClock => Bytes::one(0xF8),
-            Self::Start => Bytes::one(0xFA),
-            Self::Continue => Bytes::one(0xFB),
-            Self::Stop => Bytes::one(0xFC),
-            Self::ActiveSensing => Bytes::one(0xFE),
-            Self::Reset => Bytes::one(0xFF),
-        }
-    }
-}
+// ---- Bank and SysEx7 framing ----------------------------------------------------
 
 impl Bank {
     /// The two Control Changes that select the bank before a Program Change
     /// (M2-104 Appendix D): CC 0 carries the MSB, CC 32 the LSB.
     #[must_use]
     pub fn bytes(self, channel: MidiChannel) -> [Bytes; 2] {
-        let c = 0xB0 | channel.get();
+        let control_change = |controller: ControllerNumber, value: U7| {
+            ChannelVoice::control_change(controller, value).bytes(channel)
+        };
         [
-            Bytes::three(c, 0, self.msb.get()),
-            Bytes::three(c, 32, self.lsb.get()),
+            control_change(ControllerNumber::BANK_SELECT, self.msb),
+            control_change(ControllerNumber::BANK_SELECT_LSB, self.lsb),
         ]
     }
 }
-
-// ---- SysEx framing -------------------------------------------------------------
-
-/// Which byte of a framed message comes next.
-#[derive(Clone, Copy, Debug)]
-enum Frame {
-    Start,
-    Body,
-    End,
-    Done,
-}
-
-/// A SysEx payload with its `0xF0` and `0xF7`, as the bytes on the wire. It
-/// knows its length.
-#[derive(Clone, Debug)]
-pub struct Framed<'a, B> {
-    payload: slice::Iter<'a, B>,
-    next: Frame,
-}
-
-/// `payload` between `0xF0` and `0xF7`.
-#[must_use]
-pub fn frame<B: Copy + Into<u8>>(payload: &[B]) -> Framed<'_, B> {
-    Framed {
-        payload: payload.iter(),
-        next: Frame::Start,
-    }
-}
-
-impl<B: Copy + Into<u8>> Iterator for Framed<'_, B> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<u8> {
-        loop {
-            match self.next {
-                Frame::Start => {
-                    self.next = Frame::Body;
-                    return Some(0xF0);
-                }
-                Frame::Body => match self.payload.next() {
-                    Some(&byte) => return Some(byte.into()),
-                    None => self.next = Frame::End,
-                },
-                Frame::End => {
-                    self.next = Frame::Done;
-                    return Some(0xF7);
-                }
-                Frame::Done => return None,
-            }
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let delimiters = match self.next {
-            Frame::Start => 2,
-            Frame::Body | Frame::End => 1,
-            Frame::Done => 0,
-        };
-        let n = delimiters + self.payload.len();
-        (n, Some(n))
-    }
-}
-
-impl<B: Copy + Into<u8>> ExactSizeIterator for Framed<'_, B> {}
-impl<B: Copy + Into<u8>> FusedIterator for Framed<'_, B> {}
 
 impl sysex7::Packet {
     /// The whole message with its delimiters, for a packet that is one
@@ -453,25 +293,25 @@ fn short(group: MidiGroup, status: u8, d1: u8, d2: u8) -> Option<Message> {
     };
     let note = || NoteNumber::new(d1);
     let voice = match status >> 4 {
-        0x8 => midi1::ChannelVoice::NoteOff {
+        0x8 => tutti_midi1::channel_voice::ChannelVoice::NoteOff {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0x9 => midi1::ChannelVoice::NoteOn {
+        0x9 => tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: note()?,
             velocity: u7(d2)?,
         },
-        0xA => midi1::ChannelVoice::PolyPressure {
+        0xA => tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
             note: note()?,
             pressure: u7(d2)?,
         },
-        0xB => midi1::ChannelVoice::ControlChange {
+        0xB => tutti_midi1::channel_voice::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(d1)?,
             value: u7(d2)?,
         },
-        0xC => midi1::ChannelVoice::ProgramChange(u7(d1)?),
-        0xD => midi1::ChannelVoice::ChannelPressure(u7(d1)?),
-        _ => midi1::ChannelVoice::PitchBend(u14()?),
+        0xC => tutti_midi1::channel_voice::ChannelVoice::ProgramChange(u7(d1)?),
+        0xD => tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(u7(d1)?),
+        _ => tutti_midi1::channel_voice::ChannelVoice::PitchBend(u14()?),
     };
     Some(Message::Midi1ChannelVoice(address, voice))
 }

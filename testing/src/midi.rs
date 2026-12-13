@@ -1,4 +1,4 @@
-//! Builders for MIDI tests: one library call puts a `tutti_ump::midi1::ChannelVoice` or `tutti_ump::midi2::ChannelVoice` constructor at an
+//! Builders for MIDI tests: one library call puts a `tutti_midi1::channel_voice::ChannelVoice` or `tutti_ump::midi2::ChannelVoice` constructor at an
 //! address with `Message::midi1` or `Message::midi2` and returns the [`Ump`]. A builder takes
 //! a note as a bare `u8` where a test writes a literal, and panics on a number the field type
 //! refuses.
@@ -9,7 +9,8 @@ use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 use tutti_ump::sysex7;
 
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::{Address, ManufacturerId, Message, Ump};
 
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (M1 p.40's

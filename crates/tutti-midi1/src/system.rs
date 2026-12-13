@@ -2,7 +2,7 @@
 
 use tutti_units::{Beat, Real};
 
-use tutti_midi1::{U7, U14};
+use crate::{U7, U14};
 
 /// System Common and System Real Time messages (M2-104 §7.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,7 +47,7 @@ impl System {
     /// short of 4096).
     ///
     /// ```
-    /// use tutti_ump::system::System;
+    /// use tutti_midi1::system::System;
     /// use tutti_units::Beat;
     ///
     /// assert_eq!(System::song_position(Beat::new(2.0)).map(|p| p.get()), Some(8));

@@ -5,7 +5,6 @@
 use crate::common;
 use crate::common::{encoded, encoded_clip, read_bytes, read_clip};
 use tutti_ump::flex;
-use tutti_ump::midi1;
 use tutti_ump::sysex7;
 
 use tutti_midi_ci::{
@@ -17,10 +16,11 @@ use tutti_midi_file::{
     SmfReadError, StandardMidiFile, Tick, TooLargeError,
 };
 use tutti_midi_testing::{note_off, note_on};
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{BarNumber, TimeSignature};
 use tutti_ump::channel_voice::ControlValue;
-use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::flex::{Data, SetTempo};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
@@ -434,7 +434,7 @@ fn then(parts: &[&[Ump]]) -> Vec<Ump> {
 fn program_change() -> Ump {
     Message::Midi1ChannelVoice(
         Address::from(MidiChannel::MIN),
-        midi1::ChannelVoice::ProgramChange(U7::new(5).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(5).unwrap()),
     )
     .into()
 }

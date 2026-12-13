@@ -8,7 +8,6 @@ use crate::flex::{
 use crate::function_block;
 use crate::function_block::{GroupSpan, Midi1Bandwidth};
 use crate::mds::{Packet, Payload};
-use crate::midi1;
 use crate::midi2;
 use crate::stream;
 use crate::stream::Stream;
@@ -16,11 +15,11 @@ use crate::sysex7;
 use crate::sysex8;
 
 use crate::midi2::{Attribute, RegisteredPerNoteController};
-use crate::system::System;
 use crate::utility::Utility;
 use crate::{Address, Field, Form, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
+use tutti_midi1::system::System;
 
 impl From<Stream> for Ump {
     fn from(stream: Stream) -> Ump {
@@ -103,23 +102,23 @@ fn system(g: MidiGroup, s: System) -> u32 {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(a: Address, v: midi1::ChannelVoice) -> u32 {
+fn voice1(a: Address, v: tutti_midi1::channel_voice::ChannelVoice) -> u32 {
     let (opcode, d1, d2) = match v {
-        midi1::ChannelVoice::NoteOff { note, velocity } => {
+        tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity } => {
             (0x8, u32::from(note.get()), u7(velocity))
         }
-        midi1::ChannelVoice::NoteOn { note, velocity } => {
+        tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } => {
             (0x9, u32::from(note.get()), u7(velocity))
         }
-        midi1::ChannelVoice::PolyPressure { note, pressure } => {
+        tutti_midi1::channel_voice::ChannelVoice::PolyPressure { note, pressure } => {
             (0xA, u32::from(note.get()), u7(pressure))
         }
-        midi1::ChannelVoice::ControlChange { controller, value } => {
+        tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
             (0xB, u32::from(controller.get()), u7(value))
         }
-        midi1::ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
-        midi1::ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
-        midi1::ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
+        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(p) => (0xC, u7(p), 0),
+        tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(p) => (0xD, u7(p), 0),
+        tutti_midi1::channel_voice::ChannelVoice::PitchBend(b) => (0xE, u7(b.lsb()), u7(b.msb())),
     };
     address(0x2, a, opcode) | (d1 << 8) | d2
 }

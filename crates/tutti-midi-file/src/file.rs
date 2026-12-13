@@ -9,7 +9,7 @@
 //! [`Sequence::events`] is where they become [`Beat`](tutti_units::Beat)s.
 //!
 //! The file layer does not translate. An SMF channel message is a MIDI 1.0
-//! [`midi1::ChannelVoice`](tutti_ump::midi1::ChannelVoice) on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
+//! [`tutti_midi1::channel_voice::ChannelVoice`] on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
 //! one (it is a note-off by the MIDI 1.0 rule, which [`Track::notes`] applies).
 //! Translation runs where a clip is loaded for playback. A file allocates and
 //! never reaches the audio thread.

@@ -2,9 +2,9 @@
 //! together (M2-104 §7.7.1 and the assemblers' framing).
 
 use core::num::NonZeroU16;
+use tutti_midi1::system;
 use tutti_ump::flex;
 use tutti_ump::sysex7;
-use tutti_ump::system;
 use tutti_ump::utility;
 
 use tutti_ump::flex::Data;

@@ -5,7 +5,7 @@
 //! a message a receiver answers affects.
 
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::{ControllerNumber, Rpn};
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Rpn};
 use tutti_ump::midi2;
 
 use crate::{ChannelResponse, ModeMessage, MpeExpression, MpeZoneSpan};

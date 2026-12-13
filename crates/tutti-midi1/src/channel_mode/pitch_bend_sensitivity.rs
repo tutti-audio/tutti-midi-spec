@@ -1,7 +1,7 @@
 //! [`PitchBendSensitivity`]: the data of Registered Controller 0/0.
 
+use crate::U7;
 use crate::channel_voice::RegisteredData;
-use tutti_midi1::U7;
 use tutti_units::{Semitones, Unit};
 
 /// The cents of a [`PitchBendSensitivity`]: hundredths of a semitone, `0..=99` (M2-104
@@ -20,18 +20,20 @@ impl BendCents {
 /// Hundred-Cent Units, and cents (RPN #00/00, M2-104 section 7.4.7.1, M2-115 section 4.1).
 ///
 /// It is not the range of Per-Note Pitch Bend, RPN #00/07, whose data is a 7.25 fixed-point
-/// count of semitones (M2-104 section 7.4.13): that word is a [`Pitch`](crate::midi2::Pitch), a
-/// different format that M2-104 itself sets apart. There is no `Default`: the MIDI 1.0 range
+/// count of semitones (M2-104 section 7.4.13), a different format that M2-104 itself sets
+/// apart. There is no `Default`: the MIDI 1.0 range
 /// is 2 semitones and an MPE Member Channel's is 48 (M1-100 section 2.2.5), so each use names
 /// its own.
 ///
 /// ```
-/// use tutti_ump::channel_voice::{BendCents, PitchBendSensitivity, RegisteredData};
+/// use tutti_midi1::channel_mode::{BendCents, PitchBendSensitivity};
+/// use tutti_midi1::channel_voice::RegisteredData;
 /// use tutti_midi1::U7;
 ///
 /// let range = PitchBendSensitivity::new(U7::new(2).unwrap(), BendCents::new(50).unwrap());
 /// assert_eq!(range.semitones().get(), 2.5);
-/// assert_eq!(RegisteredData::from(range).to_word(), 2 << 25 | 50 << 18);
+/// let data = RegisteredData::from(range);
+/// assert_eq!((data.msb().get(), data.lsb().get()), (2, 50));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

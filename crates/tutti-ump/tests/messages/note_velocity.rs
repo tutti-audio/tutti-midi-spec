@@ -2,7 +2,8 @@
 //! zero included (M2-104 section 7.4.2).
 
 use tutti_midi1::MidiChannel;
-use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, Ump};
 

@@ -11,19 +11,16 @@ fn data(semitones: u8, cents: u8) -> RegisteredData {
 
 /// **RPN #00/00's data is whole semitones then cents** (M2-104 section 7.4.7.1,
 /// M2-115 section 4.1): the MSB is the Hundred-Cent Units and the LSB the cents, so 2
-/// semitones 50 cents is 2.5 semitones, and the word is the two fields in its top 14 bits.
+/// semitones 50 cents is 2.5 semitones.
 /// Spec: m2-104/7.4.7.1#1, m2-115/4.1#1
 #[test]
 fn channel_data_is_semitones_and_cents() {
     let data = data(2, 50);
-    assert_eq!(data.to_word(), 2 << 25 | 50 << 18);
     let sens = PitchBendSensitivity::try_from(data).unwrap();
     assert_eq!(sens.semitones().get(), 2.5);
     assert_eq!(sens.whole_semitones().get(), 2);
     assert_eq!(sens.cents(), cents(50));
     assert_eq!(sens.to_channel_data(), data);
-    // The 18 bits below the two fields are ignored.
-    assert_eq!(RegisteredData::from_word(data.to_word() | 0x3_FFFF), data);
 }
 
 /// Every (semitones, cents) pair with cents below 100 is a range and writes back as read.

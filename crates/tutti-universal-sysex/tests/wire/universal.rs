@@ -2,7 +2,6 @@
 //! and the instrument's edge that reassembles, filters by device id and reads.
 
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
-use tutti_ump::midi1;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
 use tutti_universal_sysex::MtcLabels;
@@ -14,8 +13,8 @@ use tutti_universal_sysex::{
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::{Address, ManufacturerId, Message, MidiGroup, U4, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
@@ -672,14 +671,20 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
             group: MidiGroup::new(0).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::note_on(
+            NoteNumber::new(60).unwrap(),
+            U7::new(64).unwrap(),
+        ),
     ));
     let other_group_note = Ump::from(Message::midi1(
         Address {
             group: MidiGroup::new(1).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::note_on(
+            NoteNumber::new(60).unwrap(),
+            U7::new(64).unwrap(),
+        ),
     ));
     let umps = packets(0, &REPLY);
     let mut r = reader(0);

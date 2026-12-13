@@ -1,9 +1,8 @@
 //! [`ControllerNumber`]: which Control Change controller a message addresses.
 //!
 //! An address, not a quantity: the index selects a controller, and the value
-//! it carries is a [`ControlValue`](crate::channel_voice::ControlValue) (MIDI 2.0) or a
-//! [`U7`](tutti_midi1::U7) (MIDI 1.0). The index is 7 bits in both protocols
-//! (M2-104 §7.4.6), so the range is `0..=127`.
+//! it carries is a [`U7`](crate::U7). The index is 7 bits (MIDI 1.0 Detailed
+//! Specification, Control Change Messages), so the range is `0..=127`.
 
 use tutti_units::Unit;
 
@@ -138,7 +137,7 @@ impl ControllerNumber {
     /// included.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControllerNumber;
+    /// use tutti_midi1::channel_voice::ControllerNumber;
     ///
     /// assert_eq!(ControllerNumber::DATA_ENTRY.lsb(), Some(ControllerNumber::DATA_ENTRY_LSB));
     /// assert_eq!(ControllerNumber::DATA_ENTRY_LSB.lsb(), None);
@@ -158,7 +157,7 @@ impl ControllerNumber {
     /// Control, All Notes Off and the Omni, Mono and Poly modes.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControllerNumber;
+    /// use tutti_midi1::channel_voice::ControllerNumber;
     ///
     /// assert!(ControllerNumber::POLY_MODE_ON.is_channel_mode());
     /// assert!(!ControllerNumber::DATA_DECREMENT.is_channel_mode());
@@ -176,7 +175,7 @@ impl ControllerNumber {
     /// and Local Control (122) end no note.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::ControllerNumber;
+    /// use tutti_midi1::channel_voice::ControllerNumber;
     ///
     /// assert!(ControllerNumber::ALL_SOUND_OFF.ends_notes());
     /// assert!(ControllerNumber::MONO_MODE_ON.ends_notes());
@@ -186,25 +185,6 @@ impl ControllerNumber {
     #[must_use]
     pub const fn ends_notes(self) -> bool {
         matches!(self.0, 120 | 123..=127)
-    }
-
-    /// Whether a MIDI 2.0 Protocol receiver ignores this controller as a
-    /// Control Change (M2-104 §7.4.6): Bank Select (0 and 32), Data Entry (6
-    /// and 38) and the RPN and NRPN selects (98 to 101), which the Program
-    /// Change, Registered Controller and Assignable Controller messages
-    /// carry instead.
-    ///
-    /// ```
-    /// use tutti_ump::channel_voice::ControllerNumber;
-    ///
-    /// assert!(ControllerNumber::BANK_SELECT.is_ignored_in_midi2());
-    /// assert!(ControllerNumber::RPN_MSB.is_ignored_in_midi2());
-    /// assert!(!ControllerNumber::VOLUME.is_ignored_in_midi2());
-    /// ```
-    #[inline]
-    #[must_use]
-    pub const fn is_ignored_in_midi2(self) -> bool {
-        matches!(self.0, 0 | 6 | 32 | 38 | 98..=101)
     }
 }
 

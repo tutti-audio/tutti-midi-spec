@@ -4,8 +4,6 @@
 //! spec's fields as well as against the writer.
 
 use tutti_midi1::MidiChannel;
-use tutti_ump::channel_voice;
-use tutti_ump::midi1;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 use tutti_ump::{Form, Message, MidiGroup, Step, Ump};
@@ -233,8 +231,8 @@ fn other_messages_inside_a_message_end_nothing() {
             group: G0,
             channel: MidiChannel::new(0).unwrap(),
         },
-        midi1::ChannelVoice::NoteOn {
-            note: channel_voice::NoteNumber::new(60).unwrap(),
+        tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+            note: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
             velocity: tutti_midi1::U7::new(64).unwrap(),
         },
     ));

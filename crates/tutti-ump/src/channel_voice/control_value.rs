@@ -16,7 +16,8 @@ use tutti_midi1::{U7, U14};
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::channel_voice::{ControlValue, ControllerNumber};
+/// use tutti_ump::channel_voice::ControlValue;
+/// use tutti_midi1::channel_voice::ControllerNumber;
 /// use tutti_ump::Message;
 /// use tutti_midi1::MidiChannel;
 ///

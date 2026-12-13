@@ -1,6 +1,6 @@
 use tutti_midi1::MidiChannel;
-use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
-use tutti_ump::midi1;
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
@@ -23,21 +23,23 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
     match ump.decode().ok()? {
         Message::Midi1ChannelVoice(
             address,
-            midi1::ChannelVoice::NoteOn { note, .. } | midi1::ChannelVoice::NoteOff { note, .. },
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, .. }
+            | tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. },
         )
         | Message::Midi2ChannelVoice(address, midi2::ChannelVoice::NoteOff { note, .. })
             if off =>
         {
             Some((address, NoteEdge::Off(note)))
         }
-        Message::Midi1ChannelVoice(address, voice @ midi1::ChannelVoice::NoteOn { .. }) => {
-            match midi2::ChannelVoice::from(voice) {
-                midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
-                    Some((address, NoteEdge::On(note, velocity)))
-                }
-                _ => None,
+        Message::Midi1ChannelVoice(
+            address,
+            voice @ tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. },
+        ) => match midi2::ChannelVoice::from(voice) {
+            midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
+                Some((address, NoteEdge::On(note, velocity)))
             }
-        }
+            _ => None,
+        },
         Message::Midi2ChannelVoice(address, midi2::ChannelVoice::NoteOn { note, velocity, .. }) => {
             Some((address, NoteEdge::On(note, velocity)))
         }

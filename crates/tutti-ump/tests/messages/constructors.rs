@@ -1,19 +1,22 @@
 //! The constructors that spell a packet's parts: `Address::first`, the
-//! `tutti_ump::midi1::ChannelVoice` and `tutti_ump::midi2::ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
+//! `tutti_midi1::channel_voice::ChannelVoice` and `tutti_ump::midi2::ChannelVoice` constructors, `Message::midi1` and `midi2`, and the
 //! Timing Clock rate.
 
 use tutti_ump::byte_stream::parse_exact;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
+use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::channel_voice::{
-    BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
 };
 use tutti_ump::midi2::Attribute;
-use tutti_ump::system::System;
 use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{
+    channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
+};
 use tutti_units::OutOfRange;
 
 #[test]
@@ -145,27 +148,30 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     let cc = ControllerNumber::new(7).unwrap();
     let words = |m: Message| Ump::from(m).words()[0];
     assert_eq!(
-        words(Message::midi1(ch, midi1::ChannelVoice::note_on(note, v))),
+        words(Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note, v)
+        )),
         0x2092_3C64
     );
     assert_eq!(
         words(Message::midi1(
             ch,
-            midi1::ChannelVoice::note_off(note, U7::new(64).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::note_off(note, U7::new(64).unwrap())
         )),
         0x2082_3C40
     );
     assert_eq!(
         words(Message::midi1(
             ch,
-            midi1::ChannelVoice::control_change(cc, v)
+            tutti_midi1::channel_voice::ChannelVoice::control_change(cc, v)
         )),
         0x20B2_0764
     );
     assert_eq!(
         words(Message::midi1(
             ch,
-            midi1::ChannelVoice::ProgramChange(U7::new(5).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(5).unwrap())
         )),
         0x20C2_0500
     );
@@ -173,7 +179,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     assert_eq!(
         words(Message::midi1(
             ch,
-            midi1::ChannelVoice::PitchBend(U14::new(0x2000).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::PitchBend(U14::new(0x2000).unwrap())
         )),
         0x20E2_0040
     );
@@ -183,7 +189,10 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
         channel: ch,
     };
     assert_eq!(
-        words(Message::midi1(g3, midi1::ChannelVoice::note_on(note, v))),
+        words(Message::midi1(
+            g3,
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note, v)
+        )),
         0x2392_3C64
     );
 }
@@ -250,11 +259,26 @@ fn a_constructed_message_decodes_back_to_itself() {
     let (note, v) = (NoteNumber::new(127).unwrap(), U7::new(127).unwrap());
     let cc = ControllerNumber::new(64).unwrap();
     for m in [
-        Message::midi1(ch, midi1::ChannelVoice::note_on(note, v)),
-        Message::midi1(ch, midi1::ChannelVoice::note_off(note, v)),
-        Message::midi1(ch, midi1::ChannelVoice::control_change(cc, v)),
-        Message::midi1(ch, midi1::ChannelVoice::ProgramChange(v)),
-        Message::midi1(ch, midi1::ChannelVoice::PitchBend(U14::MAX)),
+        Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note, v),
+        ),
+        Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::note_off(note, v),
+        ),
+        Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::control_change(cc, v),
+        ),
+        Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(v),
+        ),
+        Message::midi1(
+            ch,
+            tutti_midi1::channel_voice::ChannelVoice::PitchBend(U14::MAX),
+        ),
         Message::Midi2ChannelVoice(
             ch.into(),
             midi2::ChannelVoice::note_on(note, NoteVelocity::new(0xFFFF)),
@@ -303,27 +327,30 @@ fn an_unknown_packet_says_which_words_it_could_not_read() {
 #[test]
 fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     let note = NoteNumber::new(60).unwrap();
-    let words = |channel: u8, voice: midi1::ChannelVoice| {
+    let words = |channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice| {
         Ump::from(Message::midi1(MidiChannel::new(channel).unwrap(), voice))
     };
     assert_eq!(
         <[u32; 4]>::from(words(
             0,
-            midi1::ChannelVoice::note_on(note, U7::new(100).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note, U7::new(100).unwrap())
         )),
         [0x2090_3C64, 0, 0, 0]
     );
     assert_eq!(
         <[u32; 4]>::from(words(
             3,
-            midi1::ChannelVoice::note_off(note, U7::new(0).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::note_off(note, U7::new(0).unwrap())
         )),
         [0x2083_3C00, 0, 0, 0]
     );
     assert_eq!(
         <[u32; 4]>::from(words(
             2,
-            midi1::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(100).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::control_change(
+                ControllerNumber::VOLUME,
+                U7::new(100).unwrap()
+            )
         )),
         [0x20B2_0764, 0, 0, 0]
     );
@@ -331,7 +358,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
         parse_exact(MidiGroup::MIN, &[0x90, 60, 100]).map(Ump::from),
         Some(words(
             0,
-            midi1::ChannelVoice::note_on(note, U7::new(100).unwrap())
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note, U7::new(100).unwrap())
         ))
     );
     assert_eq!(parse_exact(MidiGroup::MIN, &[0xF0, 1, 0xF7]), None);
@@ -339,7 +366,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
     assert_eq!(
         words(
             1,
-            midi1::ChannelVoice::PolyPressure {
+            tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
                 note,
                 pressure: U7::new(9).unwrap()
             }

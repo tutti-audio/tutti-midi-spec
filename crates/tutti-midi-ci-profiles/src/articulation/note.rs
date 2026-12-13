@@ -18,7 +18,8 @@
 //! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, OtherAttribute};
 use tutti_ump::{Field, U4};
@@ -470,7 +471,8 @@ impl NoteArticulation {
     /// A Note On of `note` carrying this articulation.
     ///
     /// ```
-    /// use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+    /// use tutti_ump::channel_voice::NoteVelocity;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     /// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
     ///
     /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));

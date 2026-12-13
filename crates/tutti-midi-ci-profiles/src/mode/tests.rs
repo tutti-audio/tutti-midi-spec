@@ -1,5 +1,6 @@
+use tutti_midi1::channel_voice::ControllerNumber;
 use tutti_ump::channel_voice;
-use tutti_ump::channel_voice::{ControlValue, ControllerNumber};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 
 use super::*;

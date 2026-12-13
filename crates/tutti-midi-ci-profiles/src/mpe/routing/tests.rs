@@ -1,8 +1,11 @@
 use super::*;
 use crate::MpeChannels;
-use tutti_ump::channel_voice::{BendValue, ControlValue, NoteNumber, NoteVelocity, Rpn};
+use tutti_midi1::{channel_voice::NoteNumber, channel_voice::Rpn};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
+use tutti_ump::{
+    channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
+};
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()

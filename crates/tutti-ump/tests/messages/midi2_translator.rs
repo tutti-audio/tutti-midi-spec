@@ -10,13 +10,16 @@
 use crate::common::{A, cc, cc_on};
 use tutti_ump::byte_stream;
 use tutti_ump::channel_voice::ControlValue;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn};
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
+};
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
+use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 use tutti_units::Losses;
 
 /// What each input became, one entry per input: a run's controller is sent
@@ -344,7 +347,7 @@ fn other_controllers_are_scaled_min_center_max() {
                 let _ = t.push(s);
                 let Ok(Message::Midi1ChannelVoice(
                     _,
-                    midi1::ChannelVoice::ControlChange { controller, value },
+                    tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value },
                 )) = s.decode()
                 else {
                     unreachable!()
@@ -461,8 +464,11 @@ fn groups_keep_their_own_runs() {
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let mut t = byte_stream::Translator::new();
     let pc = |p: u8| -> Ump {
-        Message::Midi1ChannelVoice(A, midi1::ChannelVoice::ProgramChange(U7::new(p).unwrap()))
-            .into()
+        Message::Midi1ChannelVoice(
+            A,
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(p).unwrap()),
+        )
+        .into()
     };
     let program = |p: u8, bank: Option<(u8, u8)>| {
         Message::Midi2ChannelVoice(
@@ -526,8 +532,11 @@ fn program_change(address: Address, p: u8, bank: Option<(u8, u8)>) -> Message {
 fn an_unrelated_control_change_leaves_the_bank_valid() {
     let mut t = byte_stream::Translator::new();
     let pc = |p: u8| -> Ump {
-        Message::Midi1ChannelVoice(A, midi1::ChannelVoice::ProgramChange(U7::new(p).unwrap()))
-            .into()
+        Message::Midi1ChannelVoice(
+            A,
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(p).unwrap()),
+        )
+        .into()
     };
     let out = run(
         &mut t,
@@ -562,7 +571,7 @@ fn the_valid_bank_is_per_channel_and_group() {
     let pc = |address: Address, p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             address,
-            midi1::ChannelVoice::ProgramChange(U7::new(p).unwrap()),
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(p).unwrap()),
         )
         .into()
     };
@@ -588,7 +597,7 @@ fn stateless_messages_are_translated() {
     let note = NoteNumber::new(60).unwrap();
     let on0: Ump = Message::Midi1ChannelVoice(
         A,
-        midi1::ChannelVoice::NoteOn {
+        tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note,
             velocity: U7::new(0).unwrap(),
         },
@@ -761,7 +770,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let note_on = |v: u8| -> Ump {
         Message::Midi1ChannelVoice(
             A,
-            midi1::ChannelVoice::NoteOn {
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(v).unwrap(),
             },
@@ -815,7 +824,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
                 group: MidiGroup::MIN,
                 channel: MidiChannel::new(channel).unwrap(),
             },
-            midi1::ChannelVoice::NoteOn {
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(v).unwrap(),
             },
@@ -866,7 +875,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     let note = |v: u8| -> Ump {
         Message::Midi1ChannelVoice(
             A,
-            midi1::ChannelVoice::NoteOn {
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(v).unwrap(),
             },
@@ -1096,7 +1105,10 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
     for (velocity, wide) in [(1, 0x0200), (126, 0xFDF7), (127, 0xFFFF)] {
         let on = Message::midi1(
             A,
-            midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(velocity).unwrap()),
+            tutti_midi1::channel_voice::ChannelVoice::note_on(
+                NoteNumber::new(60).unwrap(),
+                U7::new(velocity).unwrap(),
+            ),
         );
         let out = t.push(on.into()).and_then(|u| u.decode().ok());
         assert!(
@@ -1176,7 +1188,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
     // The Bank Select is forgotten too: the Program Change carries no bank.
     let program: Ump = Message::midi1(
         other,
-        midi1::ChannelVoice::ProgramChange(U7::new(3).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(3).unwrap()),
     )
     .into();
     assert_eq!(

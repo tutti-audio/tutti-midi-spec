@@ -11,11 +11,10 @@
 //! range. The shaping only biases the search; no expected value comes from it.
 
 use crate::common;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 
 use proptest::prelude::*;
-use tutti_ump::system::System;
+use tutti_midi1::system::System;
 use tutti_ump::utility::Utility;
 use tutti_ump::{Message, Ump};
 
@@ -271,8 +270,8 @@ proptest! {
             _ => {}
         }
         let by_decode = match Ump::masked(w).decode() {
-            Ok(Message::Midi1ChannelVoice(_, midi1::ChannelVoice::NoteOff { .. })) => true,
-            Ok(Message::Midi1ChannelVoice(_, midi1::ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
+            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::ChannelVoice::NoteOff { .. })) => true,
+            Ok(Message::Midi1ChannelVoice(_, tutti_midi1::channel_voice::ChannelVoice::NoteOn { velocity, .. })) => velocity.get() == 0,
             Ok(Message::Midi2ChannelVoice(_, midi2::ChannelVoice::NoteOff { .. })) => true,
             _ => false,
         };

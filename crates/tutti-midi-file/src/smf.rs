@@ -8,7 +8,7 @@
 //! # Everything here is 7-bit
 //!
 //! An SMF cannot express MIDI 2.0 resolution: a channel message is a
-//! [`midi1::ChannelVoice`](tutti_ump::midi1::ChannelVoice) on a channel, with no Group, and the MIDI 2.0 side of the
+//! [`tutti_midi1::channel_voice::ChannelVoice`] on a channel, with no Group, and the MIDI 2.0 side of the
 //! crate (the Clip File) is a *different format*, not a wider encoding of
 //! this one.
 //!

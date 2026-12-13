@@ -3,7 +3,8 @@
 
 use crate::ControllerSupport;
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::{ControlValue, ControllerNumber, Rpn};
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Rpn};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 
 /// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,

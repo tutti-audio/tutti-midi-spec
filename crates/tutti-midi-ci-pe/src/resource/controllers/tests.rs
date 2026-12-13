@@ -3,13 +3,11 @@
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::U7;
+use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_midi1::channel_voice::Nrpn;
+use tutti_midi1::channel_voice::Rpn;
 use tutti_ump::Field;
-use tutti_ump::channel_voice;
 use tutti_ump::channel_voice::ControlValue;
-use tutti_ump::channel_voice::ControllerNumber;
-use tutti_ump::channel_voice::Nrpn;
-use tutti_ump::channel_voice::Rpn;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::OutOfRange;
@@ -556,7 +554,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         )),
         ["Aftertouch"]
     );
-    let note = channel_voice::NoteNumber::new(60).unwrap();
+    let note = tutti_midi1::channel_voice::NoteNumber::new(60).unwrap();
     assert_eq!(
         titles(&midi2(
             0,
@@ -585,20 +583,22 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
     // matches none.
     let midi1 = |voice| tutti_ump::Message::midi1(tutti_midi1::MidiChannel::new(5).unwrap(), voice);
     assert_eq!(
-        titles(&midi1(midi1::ChannelVoice::ControlChange {
-            controller: ControllerNumber::new(7).unwrap(),
-            value: U7::new(1).unwrap()
-        })),
+        titles(&midi1(
+            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+                controller: ControllerNumber::new(7).unwrap(),
+                value: U7::new(1).unwrap()
+            }
+        )),
         ["Volume"]
     );
     assert_eq!(
-        titles(&midi1(midi1::ChannelVoice::ChannelPressure(
-            U7::new(1).unwrap()
-        ))),
+        titles(&midi1(
+            tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(U7::new(1).unwrap())
+        )),
         ["Aftertouch"]
     );
     assert!(
-        titles(&midi1(midi1::ChannelVoice::note_on(
+        titles(&midi1(tutti_midi1::channel_voice::ChannelVoice::note_on(
             note,
             U7::new(1).unwrap()
         )))

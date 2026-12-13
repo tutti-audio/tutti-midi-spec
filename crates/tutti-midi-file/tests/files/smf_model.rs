@@ -13,17 +13,16 @@ use crate::common::{
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::midi1;
 
 use tutti_midi_file::{
     Meta, MicrosPerQuarter, MidiFile, MidiFileKind, OtherMetaKind, PairedNote, ReadError,
     SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLargeError, TracksError,
 };
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::MidiGroup;
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_units::{Beat, Bpm, Seconds};
 
 const TPQ: u16 = 480;
@@ -34,7 +33,7 @@ fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
     build_smf(format, Division::Metrical(TPQ), tracks)
 }
 
-fn voice(channel: u8, voice: midi1::ChannelVoice) -> SmfEvent {
+fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> SmfEvent {
     SmfEvent::Channel {
         channel: MidiChannel::new(channel).unwrap(),
         message: voice,
@@ -44,14 +43,20 @@ fn voice(channel: u8, voice: midi1::ChannelVoice) -> SmfEvent {
 fn on(channel: u8, key: u8, vel: u8) -> SmfEvent {
     voice(
         channel,
-        midi1::ChannelVoice::note_on(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::note_on(
+            NoteNumber::new(key).unwrap(),
+            U7::new(vel).unwrap(),
+        ),
     )
 }
 
 fn off(channel: u8, key: u8, vel: u8) -> SmfEvent {
     voice(
         channel,
-        midi1::ChannelVoice::note_off(NoteNumber::new(key).unwrap(), U7::new(vel).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::note_off(
+            NoteNumber::new(key).unwrap(),
+            U7::new(vel).unwrap(),
+        ),
     )
 }
 
@@ -197,7 +202,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
                 Tick::new(10),
                 voice(
                     0,
-                    midi1::ChannelVoice::PolyPressure {
+                    tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
                         note: NoteNumber::new(60).unwrap(),
                         pressure: U7::new(33).unwrap()
                     }
@@ -208,7 +213,9 @@ fn every_event_kind_survives_a_read_and_a_write() {
             at(20).1,
             voice(
                 4,
-                midi1::ChannelVoice::PitchBend(U14::new(0x40 << 7 | 0x01).unwrap())
+                tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+                    U14::new(0x40 << 7 | 0x01).unwrap()
+                )
             )
         );
         assert_eq!(

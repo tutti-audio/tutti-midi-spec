@@ -3,7 +3,6 @@
 
 use tutti_midi_set::MidiSet;
 use tutti_music::PitchClass;
-use tutti_ump::channel_voice;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
 use tutti_universal_sysex::{
@@ -11,8 +10,8 @@ use tutti_universal_sysex::{
     TuningMessage, Universal, UniversalRead, read,
 };
 
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::channel_voice::NoteNumber;
 
 fn parse(payload: &[u8]) -> UniversalRead {
     let mut framed = vec![0xF0];
@@ -492,9 +491,9 @@ fn frequency_data_keeps_the_range_contract() {
 #[test]
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     let change = tutti_universal_sysex::KeyChange {
-        key: channel_voice::NoteNumber::new(60).unwrap(),
+        key: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
         frequency: tutti_universal_sysex::TuningFrequency::equal(
-            channel_voice::NoteNumber::new(60).unwrap(),
+            tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
         ),
     };
     let mut changes = tutti_universal_sysex::KeyChanges::new();

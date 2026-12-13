@@ -15,11 +15,11 @@ use tutti_midi_file::{
     SmpteFractionalFrames, SmpteOffset, StandardMidiFile, SysEx, TextKind, Tick, Track,
     TracksError,
 };
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::ManufacturerId;
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_units::{Beat, Bpm};
 
 mod formats;

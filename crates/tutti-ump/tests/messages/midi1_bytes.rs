@@ -3,14 +3,18 @@
 
 use crate::common::{A, cc};
 use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
+};
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::{ExtremeValues, NoMidi1FormError};
-use tutti_ump::channel_voice::{
-    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
-};
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup};
+use tutti_ump::{
+    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
+    channel_voice::NoteVelocity,
+};
 
 /// The MIDI 1.0 messages `message` is under `mode`.
 fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
@@ -169,7 +173,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
             n,
             Message::Midi1ChannelVoice(
                 A,
-                midi1::ChannelVoice::ControlChange {
+                tutti_midi1::channel_voice::ChannelVoice::ControlChange {
                     controller: moved,
                     value: U7::new(9).unwrap(),
                 },

@@ -24,7 +24,6 @@ use crate::flex::{
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
-use crate::midi1;
 use crate::midi2;
 use crate::stream;
 use crate::stream::{
@@ -34,15 +33,20 @@ use crate::stream::{
 use crate::sysex7;
 use crate::sysex8;
 
-use crate::channel_voice::{
-    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
-};
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
-use crate::system::System;
 use crate::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
 use crate::{Address, Field, Form, ManufacturerId, Message, MidiGroup, Reserved, U4, Ump, Unknown};
+use crate::{
+    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
+    channel_voice::NoteVelocity,
+};
 use core::num::NonZeroU16;
+use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
+};
 
 impl TryFrom<Ump> for Message {
     type Error = Unknown;
@@ -175,29 +179,33 @@ fn system(w0: u32) -> Option<System> {
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(w0: u32) -> Option<midi1::ChannelVoice> {
+fn voice1(w0: u32) -> Option<tutti_midi1::channel_voice::ChannelVoice> {
     let d1 = u7(w0, 1);
     let d2 = u7(w0, 0);
     match (w0 >> 20) & 0xf {
-        0x8 => Some(midi1::ChannelVoice::NoteOff {
+        0x8 => Some(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0x9 => Some(midi1::ChannelVoice::NoteOn {
+        0x9 => Some(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: note(w0, 1),
             velocity: d2,
         }),
-        0xA => Some(midi1::ChannelVoice::PolyPressure {
+        0xA => Some(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
             note: note(w0, 1),
             pressure: d2,
         }),
-        0xB => Some(midi1::ChannelVoice::ControlChange {
+        0xB => Some(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
             controller: ControllerNumber::masked(d1.get()),
             value: d2,
         }),
-        0xC => Some(midi1::ChannelVoice::ProgramChange(d1)),
-        0xD => Some(midi1::ChannelVoice::ChannelPressure(d1)),
-        0xE => Some(midi1::ChannelVoice::PitchBend(U14::from_halves(d2, d1))),
+        0xC => Some(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(d1)),
+        0xD => Some(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+            d1,
+        )),
+        0xE => Some(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+            U14::from_halves(d2, d1),
+        )),
         _ => None,
     }
 }

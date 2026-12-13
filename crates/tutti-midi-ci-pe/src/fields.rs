@@ -7,8 +7,9 @@ use std::num::TryFromIntError;
 use tutti_units::OutOfRange;
 use tutti_units::Unit;
 
+use tutti_midi1::channel_voice::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::{Bank, ControllerNumber};
+use tutti_ump::channel_voice::Bank;
 use tutti_ump::{Address, ManufacturerBytesError, MidiGroup};
 
 use tutti_midi_derive::{CheckedText, TextEnum, WireEnum};

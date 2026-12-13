@@ -5,15 +5,19 @@ use crate::common::{A, cc};
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::ExtremeValues;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::{
-    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
 };
 use tutti_ump::{Form, Message, MidiGroup};
+use tutti_ump::{
+    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
+    channel_voice::NoteVelocity,
+};
 
 fn note() -> NoteNumber {
     NoteNumber::new(60).unwrap()
@@ -39,12 +43,16 @@ fn the_midi_2_translator_allocates_nothing() {
         // Bank Select 1/2 rides on the Program Change.
         cc(ControllerNumber::BANK_SELECT, 1),
         cc(ControllerNumber::BANK_SELECT_LSB, 2),
-        Message::midi1(A, midi1::ChannelVoice::ProgramChange(U7::new(3).unwrap())).into(),
+        Message::midi1(
+            A,
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(U7::new(3).unwrap()),
+        )
+        .into(),
         // A High Resolution Velocity Prefix, then its Note On.
         cc(ControllerNumber::VELOCITY_PREFIX, 5),
         Message::midi1(
             A,
-            midi1::ChannelVoice::note_on(note(), U7::new(100).unwrap()),
+            tutti_midi1::channel_voice::ChannelVoice::note_on(note(), U7::new(100).unwrap()),
         )
         .into(),
         // A Control Change with no state, a MIDI 2.0 message and an ignored MIDI 2.0 CC.

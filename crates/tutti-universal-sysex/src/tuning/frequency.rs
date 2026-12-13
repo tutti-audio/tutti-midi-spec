@@ -1,7 +1,7 @@
 //! [`TuningFrequency`]: one frequency data word of MTS.
 
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{U7, U14, U21};
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_units::{Real, Semitones, Unit};
 
 /// Steps of a [`TuningFrequency`] in a semitone: the 14-bit fraction.

@@ -18,11 +18,12 @@ workspace = true
 default = []
 # `Serialize`/`Deserialize` on every public value type: a range-checked one reads back
 # through its own check.
-serde = ["dep:serde"]
+serde = ["dep:serde", "tutti-music/serde"]
 
 [dependencies]
 bytemuck = { workspace = true }
 tutti-units = { workspace = true }
+tutti-music = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, optional = true }
 

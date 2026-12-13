@@ -14,7 +14,6 @@ use tutti_ump::flex::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 use tutti_ump::stream;
 use tutti_ump::stream::{
@@ -24,15 +23,19 @@ use tutti_ump::stream::{
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
+use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::channel_voice::{Bank, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn};
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
+};
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
-use tutti_ump::system::System;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, JrTicks, Utility};
 use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, U4, Ump};
 use tutti_ump::{ManufacturerId, Unknown};
+use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
 fn g(n: u8) -> MidiGroup {
     MidiGroup::new(n).unwrap()
@@ -136,14 +139,14 @@ fn midi1_channel_voice() {
     let v = |v| Message::Midi1ChannelVoice(addr(3, 5), v);
     pin(
         [0x2385_3C40, 0, 0, 0],
-        v(midi1::ChannelVoice::NoteOff {
+        v(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(64).unwrap(),
         }),
     );
     pin(
         [0x2395_3C7F, 0, 0, 0],
-        v(midi1::ChannelVoice::NoteOn {
+        v(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(127).unwrap(),
         }),
@@ -151,14 +154,14 @@ fn midi1_channel_voice() {
     // Velocity 0 is a Note On to the codec; translation reads it as an off.
     pin(
         [0x2395_3C00, 0, 0, 0],
-        v(midi1::ChannelVoice::NoteOn {
+        v(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap(),
         }),
     );
     pin(
         [0x23A5_3C10, 0, 0, 0],
-        v(midi1::ChannelVoice::PolyPressure {
+        v(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
             note: NoteNumber::new(60).unwrap(),
             pressure: U7::new(16).unwrap(),
         }),
@@ -166,27 +169,35 @@ fn midi1_channel_voice() {
     // CC 74 = 0x4A, value 0x20.
     pin(
         [0x23B5_4A20, 0, 0, 0],
-        v(midi1::ChannelVoice::ControlChange {
+        v(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(74).unwrap(),
             value: U7::new(0x20).unwrap(),
         }),
     );
     pin(
         [0x23C5_0900, 0, 0, 0],
-        v(midi1::ChannelVoice::ProgramChange(U7::new(9).unwrap())),
+        v(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
+            U7::new(9).unwrap(),
+        )),
     );
     pin(
         [0x23D5_3300, 0, 0, 0],
-        v(midi1::ChannelVoice::ChannelPressure(U7::new(0x33).unwrap())),
+        v(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+            U7::new(0x33).unwrap(),
+        )),
     );
     // Pitch Bend 0x2345: LSB 0x45 in byte 3, MSB 0x46 in byte 4.
     pin(
         [0x23E5_4546, 0, 0, 0],
-        v(midi1::ChannelVoice::PitchBend(U14::new(0x2345).unwrap())),
+        v(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+            U14::new(0x2345).unwrap(),
+        )),
     );
     pin(
         [0x23E5_0040, 0, 0, 0],
-        v(midi1::ChannelVoice::PitchBend(U14::new(0x2000).unwrap())),
+        v(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+            U14::new(0x2000).unwrap(),
+        )),
     );
 }
 

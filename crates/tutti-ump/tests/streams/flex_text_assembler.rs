@@ -4,10 +4,10 @@
 //! against the writer.
 
 use core::str::FromStr;
+use tutti_midi1::system::System;
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{Data, PlainTextKind, SetTempo, TextAssembler};
-use tutti_ump::system::System;
 use tutti_ump::utility::{JrTicks, Utility};
 use tutti_ump::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;

@@ -1,6 +1,5 @@
 use super::*;
 use tutti_ump::flex;
-use tutti_ump::midi1;
 use tutti_ump::midi2;
 
 // ---- M2-116 conformance of the reader and the writer -----------
@@ -322,7 +321,8 @@ fn is_note(packet: &Ump) -> bool {
         packet.decode(),
         Ok(Message::Midi1ChannelVoice(
             _,
-            midi1::ChannelVoice::NoteOn { .. } | midi1::ChannelVoice::NoteOff { .. }
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. }
+                | tutti_midi1::channel_voice::ChannelVoice::NoteOff { .. }
         ) | Message::Midi2ChannelVoice(
             _,
             midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. }
@@ -370,8 +370,8 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
 /// Spec: m2-104/7.5.2#2, m2-104/7.5.2#3
 #[test]
 fn a_flex_message_is_not_interrupted_in_a_clip() {
+    use tutti_midi1::system::System;
     use tutti_ump::flex::TextKind::{Arranger, Composer};
-    use tutti_ump::system::System;
     // 25 bytes: a Start, a Continue and an End, at ticks 10, 20 and 30.
     let text = "0123456789ab0123456789abX";
     let at = |tick: u64, (_, event): (Tick, Ump)| (Tick::new(tick), event);
@@ -447,7 +447,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             group: MidiGroup::new(4).unwrap(),
             channel: MidiChannel::new(0).unwrap(),
         },
-        midi1::ChannelVoice::NoteOn {
+        tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap(),
         },

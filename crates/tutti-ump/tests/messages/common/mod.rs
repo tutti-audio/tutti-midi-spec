@@ -5,9 +5,8 @@
 #![allow(dead_code)]
 
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
+use tutti_midi1::channel_voice::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::ControllerNumber;
-use tutti_ump::midi1;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 /// Group 0, channel 0.
@@ -20,7 +19,10 @@ pub(crate) const A: Address = Address {
 pub(crate) fn cc_on(address: Address, controller: ControllerNumber, value: u8) -> Ump {
     Message::midi1(
         address,
-        midi1::ChannelVoice::control_change(controller, U7::new(value).unwrap()),
+        tutti_midi1::channel_voice::ChannelVoice::control_change(
+            controller,
+            U7::new(value).unwrap(),
+        ),
     )
     .into()
 }

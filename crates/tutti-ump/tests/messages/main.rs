@@ -30,7 +30,6 @@ mod translator_properties;
 mod bipolar;
 mod fields;
 mod normalized;
-mod note_number_pitch;
 mod note_velocity;
 mod serde;
 mod value_types;
@@ -41,4 +40,3 @@ mod flex_setup;
 
 // MIDI 1.0 rules the crate states once.
 mod mono_mode;
-mod song_position;

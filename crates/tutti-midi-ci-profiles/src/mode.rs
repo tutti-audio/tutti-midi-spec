@@ -6,8 +6,9 @@
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
 //! `mode_response`.
 
-use tutti_ump::channel_voice::{ControlValue, ControllerNumber, ResetAllControllers};
+use tutti_midi1::channel_voice::ControllerNumber;
 use tutti_ump::midi2;
+use tutti_ump::{channel_voice::ControlValue, channel_voice::ResetAllControllers};
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.

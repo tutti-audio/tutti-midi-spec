@@ -1,7 +1,7 @@
 //! Ranges wider than a word and an implementor's own.
 
 use tutti_midi_set::MidiSet;
-use tutti_ump::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::sysex8;
 
 /// A set over the 128 notes or the 256 Stream IDs holds each across its word

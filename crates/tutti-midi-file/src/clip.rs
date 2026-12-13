@@ -6,17 +6,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use tutti_ump::flex;
-use tutti_ump::midi1;
 
 use tutti_midi_ci::ProfileOnRequest;
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;
 
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::system::System;
 use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
-use tutti_ump::system::System;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{Address, Form, Message, MidiGroup, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
@@ -182,7 +181,7 @@ impl ClipSequence {
     /// ```
     /// use tutti_midi_file::{ClipSequence, Tick};
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_ump::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let sequence = ClipSequence::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
@@ -222,13 +221,17 @@ impl ClipSequence {
         let address = address.into();
         self.run.place(
             start,
-            Message::midi1(address, midi1::ChannelVoice::note_on(note, velocity)).into(),
+            Message::midi1(
+                address,
+                tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
+            )
+            .into(),
         );
         self.run.place(
             end.max(start),
             Message::midi1(
                 address,
-                midi1::ChannelVoice::note_off(note, RELEASE_VELOCITY),
+                tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
             )
             .into(),
         );
@@ -315,7 +318,7 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 /// ```
 /// use tutti_midi_file::{ClipFile, ClipHeader, ClipSequence, Tick};
 /// use tutti_midi1::{MidiChannel, U7};
-/// use tutti_ump::channel_voice::NoteNumber;
+/// use tutti_midi1::channel_voice::NoteNumber;
 /// use tutti_ump::utility::TicksPerQuarterNote;
 ///
 /// let sequence = ClipSequence::new()

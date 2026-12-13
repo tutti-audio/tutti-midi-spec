@@ -7,11 +7,16 @@ mod pitch;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use pitch::Pitch;
 
-use crate::channel_voice::{
-    Bank, BendValue, ControlValue, ControllerNumber, NoteNumber, NoteVelocity, Nrpn, Rpn,
-};
 use crate::{Field, Reserved};
+use crate::{
+    channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
+    channel_voice::NoteVelocity,
+};
 use tutti_midi1::U7;
+use tutti_midi1::{
+    channel_voice::ControllerNumber, channel_voice::NoteNumber, channel_voice::Nrpn,
+    channel_voice::Rpn,
+};
 
 /// A Registered Per-Note Controller number (M2-104 Appendix A, Table 22). A number the table leaves reserved is a
 /// [`Field::Reserved`] of one, which only the decoder builds, so its message

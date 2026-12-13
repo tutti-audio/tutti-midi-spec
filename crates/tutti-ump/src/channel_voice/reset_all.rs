@@ -1,6 +1,7 @@
 //! [`ResetAllControllers`]: everything Reset All Controllers (CC 121) resets, and what it keeps.
 
-use crate::channel_voice::{BendValue, ControlValue, ControllerNumber, Nrpn, Rpn};
+use crate::{channel_voice::BendValue, channel_voice::ControlValue};
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Nrpn, channel_voice::Rpn};
 
 /// What a channel does with one controller on Reset All Controllers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,7 +34,8 @@ pub enum ControllerReset {
 /// not reset either (M2-104 Appendix B.2).
 ///
 /// ```
-/// use tutti_ump::channel_voice::{ControlValue, ControllerNumber, ControllerReset, ResetAllControllers};
+/// use tutti_ump::{channel_voice::ControlValue, channel_voice::ControllerReset, channel_voice::ResetAllControllers};
+/// use tutti_midi1::channel_voice::ControllerNumber;
 ///
 /// assert_eq!(
 ///     ResetAllControllers::controller(ControllerNumber::EXPRESSION),

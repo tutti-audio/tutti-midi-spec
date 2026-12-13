@@ -10,8 +10,9 @@
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
+use tutti_midi1::{channel_voice::NoteNumber, channel_voice::Rpn};
 use tutti_ump::Field;
-use tutti_ump::channel_voice::{ControlValue, NoteNumber, Rpn};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 

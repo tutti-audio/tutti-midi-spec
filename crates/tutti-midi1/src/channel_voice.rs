@@ -1,10 +1,19 @@
-//! The MIDI 1.0 Channel Voice messages (M2-104 section 7.3).
+//! The MIDI 1.0 Channel Voice messages (MIDI 1.0 Detailed Specification, Channel Voice
+//! Messages) and the values they carry: note numbers, controller numbers and Registered and
+//! Non-Registered Parameter Numbers.
 
-use crate::channel_voice::{ControllerNumber, NoteNumber};
-use tutti_midi1::{U7, U14};
+mod controller_number;
+mod note_number;
+mod rpn;
 
-/// MIDI 1.0 Channel Voice messages (M2-104 §7.3). A Note On at velocity 0 is
-/// a Note On here; reading it as a Note Off is translation's.
+pub use controller_number::ControllerNumber;
+pub use note_number::{NoteNumber, NoteNumberError};
+pub use rpn::{Nrpn, RegisteredData, Rpn};
+
+use crate::{U7, U14};
+
+/// MIDI 1.0 Channel Voice messages. A Note On at velocity 0 is a Note On here; reading it as
+/// a Note Off is a receiver's.
 ///
 /// Exhaustive on purpose: MIDI 1.0's channel voice set is closed, and a match
 /// that ignores one is a match that should not compile.
@@ -49,7 +58,7 @@ pub enum ChannelVoice {
 
 impl ChannelVoice {
     /// A Note On. At velocity 0 it is still a Note On here (a receiver reads
-    /// it as a Note Off, M2-104 section 7.3.2).
+    /// it as a Note Off, MIDI 1.0 Detailed Specification, Note On).
     #[inline]
     #[must_use]
     pub const fn note_on(note: NoteNumber, velocity: U7) -> Self {

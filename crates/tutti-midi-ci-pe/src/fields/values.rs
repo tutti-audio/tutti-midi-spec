@@ -1,5 +1,4 @@
 use super::*;
-use tutti_ump::midi1;
 
 /// A MIDI Channel of a Function Block: 1 to 256, counted from the first
 /// Channel of the first Group of the block and on across its Groups
@@ -152,17 +151,17 @@ impl PeBankProgram {
     /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry
     /// whose `links` declared the Program Collection.
     #[must_use]
-    pub const fn recall(self) -> [midi1::ChannelVoice; 3] {
+    pub const fn recall(self) -> [tutti_midi1::channel_voice::ChannelVoice; 3] {
         [
-            midi1::ChannelVoice::ControlChange {
+            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
                 controller: ControllerNumber::BANK_SELECT,
                 value: self.bank.msb,
             },
-            midi1::ChannelVoice::ControlChange {
+            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
                 controller: ControllerNumber::BANK_SELECT_LSB,
                 value: self.bank.lsb,
             },
-            midi1::ChannelVoice::ProgramChange(self.program),
+            tutti_midi1::channel_voice::ChannelVoice::ProgramChange(self.program),
         ]
     }
 

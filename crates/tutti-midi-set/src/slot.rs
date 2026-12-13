@@ -2,8 +2,8 @@
 
 use crate::word::Word;
 use tutti_midi1::MidiChannel;
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::MidiGroup;
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_ump::function_block;
 use tutti_ump::sysex8;
 

@@ -3,13 +3,12 @@
 
 use crate::flex;
 use crate::mds;
-use crate::midi1;
 use crate::midi2;
 use crate::stream::Stream;
-use crate::system::System;
 use crate::utility::Utility;
 use crate::{Address, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
+use tutti_midi1::system::System;
 
 /// One UMP, decoded.
 ///
@@ -17,7 +16,7 @@ use crate::{sysex7, sysex8};
 /// different here. Utility and Stream messages have no group (M2-104 §2.1.2),
 /// so they carry none.
 ///
-/// Exhaustive on purpose, as [`crate::midi1::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
+/// Exhaustive on purpose, as [`tutti_midi1::channel_voice::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
 /// closes the set of message types, and [`Unknown`] carries a packet no
 /// revision defined (or this crate cannot frame), so a later revision is not a
 /// new variant. A consumer that matches on it, and on the voice messages, is
@@ -30,7 +29,7 @@ pub enum Message {
     /// Message type `0x1`.
     System(MidiGroup, System),
     /// Message type `0x2`.
-    Midi1ChannelVoice(Address, midi1::ChannelVoice),
+    Midi1ChannelVoice(Address, tutti_midi1::channel_voice::ChannelVoice),
     /// Message type `0x3`: one System Exclusive packet.
     SysEx7(MidiGroup, sysex7::Packet),
     /// Message type `0x4`.
@@ -74,14 +73,17 @@ impl Message {
     /// ```
     /// use tutti_ump::Message;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_ump::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
-    /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let note = Message::midi1(MidiChannel::MIN, tutti_midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// # let _ = note;
     /// ```
     #[inline]
     #[must_use]
-    pub fn midi1(address: impl Into<Address>, voice: midi1::ChannelVoice) -> Self {
+    pub fn midi1(
+        address: impl Into<Address>,
+        voice: tutti_midi1::channel_voice::ChannelVoice,
+    ) -> Self {
         Self::Midi1ChannelVoice(address.into(), voice)
     }
 
@@ -92,7 +94,8 @@ impl Message {
     /// ```
     /// use tutti_ump::{Address, Message, MidiGroup};
     /// use tutti_midi1::MidiChannel;
-    /// use tutti_ump::channel_voice::{BendValue, NoteNumber, NoteVelocity};
+    /// use tutti_ump::{channel_voice::BendValue, channel_voice::NoteVelocity};
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let channel = MidiChannel::new(3).unwrap();
     /// let note = Message::midi2(

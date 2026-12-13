@@ -18,7 +18,8 @@ use tutti_midi1::{U7, U14};
 /// ```
 /// use tutti_ump::Message;
 /// use tutti_midi1::MidiChannel;
-/// use tutti_ump::channel_voice::{NoteNumber, NoteVelocity};
+/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_midi1::channel_voice::NoteNumber;
 ///
 /// // Half of the 16-bit range, which is a MIDI 1.0 velocity of 64.
 /// let on = Message::Midi2ChannelVoice(

@@ -8,12 +8,11 @@
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::byte_stream;
 use tutti_ump::byte_stream::parse_exact;
-use tutti_ump::midi1;
 use tutti_ump::sysex7;
 
+use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::channel_voice::{ControllerNumber, NoteNumber};
-use tutti_ump::system::System;
+use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
 use tutti_ump::{Address, Form, Message, MidiGroup};
 
 /// A small, fast generator: the same stream for the same seed.
@@ -161,25 +160,25 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
     };
     let note = NoteNumber::new(rng.byte(128)).unwrap();
     let voice = match rng.below(7) {
-        0 => midi1::ChannelVoice::NoteOff {
+        0 => tutti_midi1::channel_voice::ChannelVoice::NoteOff {
             note,
             velocity: u7(rng),
         },
-        1 => midi1::ChannelVoice::NoteOn {
+        1 => tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note,
             velocity: u7(rng),
         },
-        2 => midi1::ChannelVoice::PolyPressure {
+        2 => tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
             note,
             pressure: u7(rng),
         },
-        3 => midi1::ChannelVoice::ControlChange {
+        3 => tutti_midi1::channel_voice::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(rng.byte(128)).unwrap(),
             value: u7(rng),
         },
-        4 => midi1::ChannelVoice::ProgramChange(u7(rng)),
-        5 => midi1::ChannelVoice::ChannelPressure(u7(rng)),
-        _ => midi1::ChannelVoice::PitchBend(
+        4 => tutti_midi1::channel_voice::ChannelVoice::ProgramChange(u7(rng)),
+        5 => tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(u7(rng)),
+        _ => tutti_midi1::channel_voice::ChannelVoice::PitchBend(
             U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
         ),
     };
@@ -317,7 +316,7 @@ fn generated_streams_read_back_to_their_messages() {
     assert!(sysex_packets > 10_000, "{sysex_packets}");
 }
 
-/// `tutti_ump::midi1::ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
+/// `tutti_midi1::channel_voice::ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel
 /// Pressure take one data byte, the other channel voice statuses two, and
 /// nothing else has a count.
 #[test]
@@ -329,7 +328,7 @@ fn a_channel_status_says_how_many_data_bytes_follow() {
             _ => None,
         };
         assert_eq!(
-            midi1::ChannelVoice::data_len(status),
+            tutti_midi1::channel_voice::ChannelVoice::data_len(status),
             expected,
             "status {status:#04x}"
         );

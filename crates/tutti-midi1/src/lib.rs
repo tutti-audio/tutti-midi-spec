@@ -4,6 +4,15 @@
 //! It holds no UMP: `tutti-ump` carries these values in packets and depends on this crate.
 //! The crate is `no_std`, allocates nothing and does no I/O.
 //!
+//! The root holds the values every message carries ([`U7`], [`U14`], [`U21`], [`MidiChannel`]).
+//! Each part of the specification is a module named for it, and an item never repeats its
+//! module's name:
+//!
+//! - [`channel_voice`]: the Channel Voice messages, note and controller numbers, RPN and NRPN.
+//! - [`channel_mode`]: the Channel Mode messages' parameters.
+//! - [`system`]: System Common and System Real Time.
+//! - [`wire`]: the bytes of a message and SysEx framing.
+//!
 //! # Features
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types; a range-checked one reads
@@ -13,8 +22,12 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
+pub mod channel_mode;
+pub mod channel_voice;
 mod midi_channel;
+pub mod system;
 mod values;
+pub mod wire;
 
 pub use midi_channel::MidiChannel;
 pub use values::{U7, U14, U21};

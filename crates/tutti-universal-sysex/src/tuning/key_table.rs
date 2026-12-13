@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::NoteNumber;
 
 use super::{TuningFrequency, TuningListError};
 

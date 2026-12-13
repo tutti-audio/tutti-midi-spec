@@ -1,6 +1,5 @@
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::channel_voice::NoteNumber;
-use tutti_ump::midi1;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 
@@ -53,7 +52,7 @@ impl Track {
     /// use tutti_midi_file::{Meta, Tick, Track};
     /// use tutti_units::Bpm;
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_ump::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
     ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
@@ -105,7 +104,7 @@ impl Track {
     /// use tutti_midi_file::{Tick, Track};
     /// use tutti_ump::{Address, MidiGroup};
     /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_ump::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
     /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
@@ -123,14 +122,14 @@ impl Track {
             start,
             SmfEvent::Channel {
                 channel,
-                message: midi1::ChannelVoice::note_on(note, velocity),
+                message: tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
             },
         );
         self.run.place(
             end.max(start),
             SmfEvent::Channel {
                 channel,
-                message: midi1::ChannelVoice::note_off(note, RELEASE_VELOCITY),
+                message: tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
             },
         );
         self

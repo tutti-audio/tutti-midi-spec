@@ -10,7 +10,6 @@ use crate::sample_dump::SampleDump;
 use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
 use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
 use tutti_ump::ManufacturerId;
-use tutti_ump::channel_voice;
 use tutti_ump::stream::SoftwareRevision;
 use tutti_ump::sysex7;
 
@@ -140,7 +139,7 @@ fn every_universal_message_is_written_and_read_back() {
         ),
         Universal::KeyBasedControl(crate::key_based::KeyBasedControl::new(
             tutti_midi1::MidiChannel::new(9).unwrap(),
-            channel_voice::NoteNumber::new(36).unwrap(),
+            tutti_midi1::channel_voice::NoteNumber::new(36).unwrap(),
         )),
         Universal::ScalablePolyphony(crate::scalable_polyphony::MipTable::new()),
         Universal::MobilePhone(crate::mobile_phone::MobilePhoneControl {

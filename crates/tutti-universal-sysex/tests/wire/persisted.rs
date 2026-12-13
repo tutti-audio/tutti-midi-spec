@@ -2,9 +2,9 @@
 //! reads back equal, and a document that names no value is refused with its text.
 
 use tutti_midi_set::MidiSet;
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::SmpteFrameRate;
-use tutti_ump::channel_voice::NoteNumber;
 use tutti_universal_sysex::MtcLabels;
 use tutti_universal_sysex::{
     KeyChange, KeyChanges, KeyTable, MtcRate, MtcTimeCode, OctaveOffsets, Timing, TuningFrequency,

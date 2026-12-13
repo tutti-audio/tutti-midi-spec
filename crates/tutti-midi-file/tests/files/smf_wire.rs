@@ -9,7 +9,6 @@ use tutti_midi_file::{
     DropReason, Meta, MicrosPerQuarter, SmfDivision, SmfEvent, SmfFormat, SmfParseError,
     SmfReadError, StandardMidiFile, TextKind, Tick,
 };
-use tutti_ump::midi1;
 
 use tutti_units::Seconds;
 
@@ -31,7 +30,7 @@ fn ticks(bytes: &[u8]) -> Vec<u64> {
     unspecified(&file, 0).iter().map(|(t, _)| t.get()).collect()
 }
 
-fn voices(bytes: &[u8]) -> Vec<midi1::ChannelVoice> {
+fn voices(bytes: &[u8]) -> Vec<tutti_midi1::channel_voice::ChannelVoice> {
     let file = read_bytes(bytes).expect("reads");
     unspecified(&file, 0)
         .iter()
@@ -132,7 +131,9 @@ fn running_status_repeats_the_last_channel_status() {
     let notes: Vec<_> = voices(&bytes)
         .into_iter()
         .filter_map(|v| match v {
-            midi1::ChannelVoice::NoteOn { note, velocity } => Some((note.get(), velocity.get())),
+            tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } => {
+                Some((note.get(), velocity.get()))
+            }
             _ => None,
         })
         .collect();

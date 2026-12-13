@@ -1,7 +1,8 @@
 //! Helpers the tests of the zone types share.
 
 use tutti_midi1::MidiChannel;
-use tutti_ump::channel_voice::{ControlValue, PitchBendSensitivity, Rpn};
+use tutti_midi1::{channel_mode::PitchBendSensitivity, channel_voice::Rpn};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 

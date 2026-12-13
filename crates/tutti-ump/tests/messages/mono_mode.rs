@@ -2,7 +2,8 @@
 //! the MIDI 1.0 Detailed Specification's Omni-Off/Mono).
 
 use tutti_midi1::U7;
-use tutti_ump::channel_voice::{ControlValue, ControllerNumber, MonoChannels};
+use tutti_midi1::{channel_mode::MonoChannels, channel_voice::ControllerNumber};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::{Message, Ump};
 
@@ -26,7 +27,7 @@ fn cc126_value(value: u32) -> ControlValue {
 fn the_channel_count_is_the_top_seven_bits_of_the_value() {
     for count in 0..=127u32 {
         for low in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
-            let read = MonoChannels::from_value(cc126_value(count << 25 | low));
+            let read = MonoChannels::try_from(cc126_value(count << 25 | low)).ok();
             // M = 1 to 16 channels, 0 for every voice, and nothing past 16.
             let want = match count {
                 0..=16 => Some(count as u8),
@@ -49,10 +50,10 @@ fn the_channel_count_is_the_top_seven_bits_of_the_value() {
 fn a_channel_count_writes_as_the_top_seven_bits_and_the_data_byte() {
     for count in 0..=16u8 {
         let channels = MonoChannels::new(count).unwrap();
-        assert_eq!(channels.to_value().get(), u32::from(count) << 25);
+        assert_eq!(ControlValue::from(channels).get(), u32::from(count) << 25);
         assert_eq!(
-            MonoChannels::from_value(channels.to_value()),
-            Some(channels)
+            MonoChannels::try_from(ControlValue::from(channels)),
+            Ok(channels)
         );
         assert_eq!(channels.to_data_byte().get(), count);
         assert_eq!(

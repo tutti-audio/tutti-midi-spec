@@ -7,8 +7,9 @@ use tutti_midi_ci_profiles::{
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };
 use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::{channel_voice::NoteNumber, channel_voice::Rpn};
 use tutti_ump::channel_voice;
-use tutti_ump::channel_voice::{ControlValue, NoteNumber, Rpn};
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::{Address, Field, Message, MidiGroup, Ump};

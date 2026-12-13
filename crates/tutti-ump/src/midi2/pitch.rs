@@ -1,7 +1,7 @@
 //! The Q7.25 pitch of a Registered Per-Note Controller and a Note On attribute
 //! (M2-104 section 7.4.15).
 
-use crate::channel_voice::NoteNumber;
+use tutti_midi1::channel_voice::NoteNumber;
 
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
 /// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
@@ -63,7 +63,7 @@ impl Pitch {
 #[cfg(test)]
 mod tests {
     use super::Pitch;
-    use crate::channel_voice::NoteNumber;
+    use tutti_midi1::channel_voice::NoteNumber;
 
     #[test]
     fn q7_9_is_widened_by_zero_extension() {
