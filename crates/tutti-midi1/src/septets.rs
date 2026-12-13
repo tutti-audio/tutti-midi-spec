@@ -182,10 +182,7 @@ mod tests {
         let bytes: Vec<U7> = septets.to_le_bytes().collect();
         assert_eq!(bytes, seven(&[0x34, 0x24, 0x00]));
         assert_eq!(Septets::from_le_bytes(&bytes), Some(septets));
-        assert_eq!(
-            Septets::to_le_bytes_masked::<3>(0x1234),
-            [0x34, 0x24, 0x00]
-        );
+        assert_eq!(Septets::to_le_bytes_masked::<3>(0x1234), [0x34, 0x24, 0x00]);
         assert_eq!(Septets::to_le_bytes_masked::<2>(0x1234), [0x34, 0x24]);
         assert_eq!(
             Septets::from_le_byte_array([0x34, 0x24, 0x00]),
