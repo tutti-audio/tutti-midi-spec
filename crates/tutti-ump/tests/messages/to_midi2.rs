@@ -36,27 +36,33 @@ fn repeat_rule(v: u32, src: u32, dst: u32) -> u32 {
 }
 
 fn velocity(v: u8) -> u16 {
-    match midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(v).unwrap(),
-    }) {
+    })
+    .unwrap()
+    {
         midi2::ChannelVoice::NoteOff { velocity, .. } => velocity.get(),
         other => panic!("{other:?}"),
     }
 }
 fn value(v: u8) -> u32 {
-    match midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
         controller: ControllerNumber::new(74).unwrap(),
         value: U7::new(v).unwrap(),
-    }) {
+    })
+    .unwrap()
+    {
         midi2::ChannelVoice::ControlChange { value, .. } => value.get(),
         other => panic!("{other:?}"),
     }
 }
 fn bend(v: u16) -> u32 {
-    match midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
+    match midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::PitchBend(
         U14::new(v).unwrap(),
-    )) {
+    ))
+    .unwrap()
+    {
         midi2::ChannelVoice::PitchBend(b) => b.get(),
         other => panic!("{other:?}"),
     }
@@ -183,10 +189,11 @@ fn the_core_rules_hold() {
 #[test]
 fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     assert_eq!(
-        midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap()
-        }),
+        })
+        .unwrap(),
         midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x8000),
@@ -194,10 +201,11 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
         }
     );
     assert_eq!(
-        midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap()
-        }),
+        })
+        .unwrap(),
         midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x0200),
@@ -206,10 +214,11 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     );
     for v in 1..=127u8 {
         assert_eq!(
-            midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
                 velocity: U7::new(v).unwrap()
-            }),
+            })
+            .unwrap(),
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
                 velocity: NoteVelocity::new(velocity(v)),
@@ -233,26 +242,29 @@ fn a_note_off_keeps_its_velocity() {
 fn every_variant_translates_and_keeps_its_fields() {
     let n = NoteNumber::new(72).unwrap();
     assert_eq!(
-        midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
             note: n,
             pressure: U7::new(96).unwrap()
-        }),
+        })
+        .unwrap(),
         midi2::ChannelVoice::PolyPressure {
             note: n,
             value: ControlValue::new(0xC104_1041)
         }
     );
     assert_eq!(
-        midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(
             U7::new(120).unwrap()
-        )),
+        ))
+        .unwrap(),
         midi2::ChannelVoice::ChannelPressure(ControlValue::new(0xF1C7_1C71))
     );
     // No bank: choosing one needs the latched Bank Select.
     assert_eq!(
-        midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
+        midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ProgramChange(
             U7::new(33).unwrap()
-        )),
+        ))
+        .unwrap(),
         midi2::ChannelVoice::ProgramChange {
             program: U7::new(33).unwrap(),
             bank: None
@@ -275,7 +287,11 @@ fn every_variant_translates_and_keeps_its_fields() {
             )
             .to_midi2();
             if ignored.contains(&c) {
-                assert_eq!(translated, Err(IgnoredInMidi2Error(controller)), "CC {c}");
+                assert_eq!(
+                    translated,
+                    Err(IgnoredInMidi2Error::from_controller(controller).unwrap()),
+                    "CC {c}"
+                );
             } else {
                 assert_eq!(
                     translated,
@@ -301,10 +317,11 @@ fn the_translated_message_is_a_message() {
         group: tutti_ump::MidiGroup::new(5).unwrap(),
         channel: tutti_midi1::MidiChannel::new(9).unwrap(),
     };
-    let voice = midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+    let voice = midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(64).unwrap(),
-    });
+    })
+    .unwrap();
     let ump = Ump::from(Message::Midi2ChannelVoice(address, voice));
     // Group 5, channel 9, Note On, note 60, velocity 0x8000, no attribute.
     assert_eq!(ump, Ump::masked([0x4599_3C00, 0x8000_0000, 0, 0]));
@@ -362,10 +379,11 @@ fn bytes_become_a_midi_2_packet() {
         on,
         Ump::from(Message::Midi2ChannelVoice(
             address,
-            midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
+            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(100).unwrap()
             })
+            .unwrap()
         ))
     );
     assert_eq!(on.message_type(), MessageType::Midi2ChannelVoice);
@@ -456,4 +474,58 @@ fn a_packet_converts_to_a_message_or_is_unknown() {
     assert_eq!(Message::try_from(on), on.decode());
     let reserved = Ump::masked([0x6000_0000, 0, 0, 0]);
     assert_eq!(Message::try_from(reserved).unwrap_err().ump(), reserved);
+}
+
+/// One Control Change on its own, translated through `TryFrom`.
+fn alone(controller: u8) -> Result<midi2::ChannelVoice, IgnoredInMidi2Error> {
+    midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+        controller: ControllerNumber::new(controller).unwrap(),
+        value: U7::new(64).unwrap(),
+    })
+}
+
+/// M2-104 Appendix D.3.3: "Individual use of controllers CC 6, 38, 98, 99, 100, and 101 do
+/// not translate to the MIDI 2.0 Protocol, unless they are properly formed RPN/NRPN
+/// messages": each alone is refused, with its cause.
+#[test]
+fn d33_rpn_nrpn_controllers_alone_do_not_translate() {
+    let controller = |c| ControllerNumber::new(c).unwrap();
+    assert_eq!(alone(6), Err(IgnoredInMidi2Error::DataEntry(controller(6))));
+    assert_eq!(
+        alone(38),
+        Err(IgnoredInMidi2Error::DataEntry(controller(38)))
+    );
+    assert_eq!(alone(98), Err(IgnoredInMidi2Error::Nrpn(controller(98))));
+    assert_eq!(alone(99), Err(IgnoredInMidi2Error::Nrpn(controller(99))));
+    assert_eq!(alone(100), Err(IgnoredInMidi2Error::Rpn(controller(100))));
+    assert_eq!(alone(101), Err(IgnoredInMidi2Error::Rpn(controller(101))));
+}
+
+/// M2-104 Appendix D.3.3: "Individual use of controllers CC 0 and CC 32 shall not translate
+/// to the MIDI 2.0 Protocol, unless they are used in a MIDI 2.0 Protocol Program Change
+/// message with the Bank Valid bit set": each alone is refused as Bank Select.
+#[test]
+fn d33_bank_select_controllers_alone_do_not_translate() {
+    let controller = |c| ControllerNumber::new(c).unwrap();
+    assert_eq!(
+        alone(0),
+        Err(IgnoredInMidi2Error::BankSelect(controller(0)))
+    );
+    assert_eq!(
+        alone(32),
+        Err(IgnoredInMidi2Error::BankSelect(controller(32)))
+    );
+}
+
+/// M2-104 Appendix D.3.3 names only CC 0, 6, 32, 38, 98, 99, 100 and 101: an ordinary
+/// Control Change still translates.
+#[test]
+fn d33_an_ordinary_control_change_translates() {
+    assert_eq!(
+        alone(7),
+        Ok(midi2::ChannelVoice::control_change(
+            ControllerNumber::new(7).unwrap(),
+            ControlValue::new(value(64)),
+        ))
+    );
 }

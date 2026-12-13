@@ -1,7 +1,7 @@
 //! The translation between MIDI 1.0 and MIDI 2.0 messages (M2-104 Appendix D, M2-115), over
 //! the MIDI 1.0 bytes [`crate::midi1::wire`] reads and writes.
 //!
-//! The stateless translation to and from MIDI 2.0 values is `crate::midi2::ChannelVoice::from` and
+//! The stateless translation to and from MIDI 2.0 values is `crate::midi2::ChannelVoice::try_from` and
 //! [`Message::to_midi1`](crate::Message::to_midi1); the stateful translation to MIDI 2.0
 //! (Appendix D.3) is [`Translator`]. The bytes of a port reach a Group through [`Reader`].
 

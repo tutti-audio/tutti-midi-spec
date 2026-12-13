@@ -56,15 +56,57 @@ pub enum NoMidi1FormError {
 
 /// Why a MIDI 1.0 voice message has no MIDI 2.0 message by itself: a Control Change
 /// a MIDI 2.0 Protocol receiver ignores (M2-104 section 7.4.6, which
-/// [`receivers_ignore`] names), because Bank Select, Data Entry and the
-/// RPN and NRPN selects are carried by the Program Change, Registered Controller and Assignable
-/// Controller messages, which only a translator that sees the run of Control Changes can
-/// assemble (M2-115 section 4).
+/// [`receivers_ignore`] names). M2-104 Appendix D.3.3: "Individual use of controllers CC 6,
+/// 38, 98, 99, 100, and 101 do not translate to the MIDI 2.0 Protocol, unless they are
+/// properly formed RPN/NRPN messages", and CC 0 and CC 32 alone "shall not translate ... unless
+/// they are used in a MIDI 2.0 Protocol Program Change message with the Bank Valid bit set".
+/// Only a translator that sees the run of Control Changes can assemble those messages
+/// (M2-115 section 4).
 ///
-/// The error is the refused controller, so a stateful translator can take the Control Change on.
+/// Each variant is the cause and holds the refused controller, so a stateful translator can
+/// take the Control Change on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("Control Change {} is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
-pub struct IgnoredInMidi2Error(pub ControllerNumber);
+#[non_exhaustive]
+pub enum IgnoredInMidi2Error {
+    /// Bank Select, CC 0 or CC 32: a Program Change with the Bank Valid bit carries the bank.
+    #[error("Control Change {} (Bank Select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
+    BankSelect(ControllerNumber),
+    /// Data Entry, CC 6 or CC 38: part of a Registered or Assignable Controller.
+    #[error("Control Change {} (Data Entry) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
+    DataEntry(ControllerNumber),
+    /// A Registered Parameter Number select, CC 101 or CC 100.
+    #[error("Control Change {} (RPN select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
+    Rpn(ControllerNumber),
+    /// A Non-Registered Parameter Number select, CC 99 or CC 98.
+    #[error("Control Change {} (NRPN select) is ignored by a MIDI 2.0 Protocol receiver", .0.get())]
+    Nrpn(ControllerNumber),
+}
+
+impl IgnoredInMidi2Error {
+    /// The cause that makes a MIDI 2.0 Protocol receiver ignore `controller`, or `None` for a
+    /// controller it takes as a Control Change (M2-104 section 7.4.6).
+    #[must_use]
+    pub const fn from_controller(controller: ControllerNumber) -> Option<Self> {
+        match controller.get() {
+            0 | 32 => Some(Self::BankSelect(controller)),
+            6 | 38 => Some(Self::DataEntry(controller)),
+            100 | 101 => Some(Self::Rpn(controller)),
+            98 | 99 => Some(Self::Nrpn(controller)),
+            _ => None,
+        }
+    }
+
+    /// The refused controller.
+    #[must_use]
+    pub const fn controller(self) -> ControllerNumber {
+        match self {
+            Self::BankSelect(controller)
+            | Self::DataEntry(controller)
+            | Self::Rpn(controller)
+            | Self::Nrpn(controller) => controller,
+        }
+    }
+}
 
 /// Whether devices receiving the MIDI 2.0 Protocol ignore `controller` as a Control Change index.
 /// M2-104 §7.4.6, Implementation Recommendations: "Devices receiving the MIDI 2.0 Protocol
@@ -83,7 +125,7 @@ pub struct IgnoredInMidi2Error(pub ControllerNumber);
 /// ```
 #[must_use]
 pub const fn receivers_ignore(controller: ControllerNumber) -> bool {
-    matches!(controller.get(), 0 | 6 | 32 | 38 | 98..=101)
+    IgnoredInMidi2Error::from_controller(controller).is_some()
 }
 
 /// How a value that translates to the smallest or largest MIDI 1.0 value is
@@ -280,10 +322,9 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// Change has no bank, and a 7-bit value is scaled up by M2-115's min-center-max rule. A Control
 /// Change that a MIDI 2.0 Protocol receiver ignores
 /// ([`receivers_ignore`]: Bank Select, Data Entry, the RPN and NRPN
-/// selects) converts as the plain Control Change it is: the run of them is a Program Change bank
+/// selects) is refused with [`IgnoredInMidi2Error`]: the run of them is a Program Change bank
 /// or a Registered or Assignable Controller, which only a stateful
-/// [`Translator`](crate::byte_stream::Translator) builds, and [`Message::to_midi2`] refuses
-/// them for that reason.
+/// [`Translator`](crate::byte_stream::Translator) builds (M2-104 D.3.3).
 ///
 /// ```
 /// use tutti_ump::{channel_voice::ControlValue, channel_voice::NoteVelocity};
@@ -293,20 +334,22 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
 /// let volume = tutti_ump::midi1::channel_voice::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
 /// assert_eq!(
-///     tutti_ump::midi2::ChannelVoice::from(volume),
-///     tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX)),
+///     tutti_ump::midi2::ChannelVoice::try_from(volume),
+///     Ok(tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX))),
 /// );
 /// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
 /// let note = NoteNumber::new(60).unwrap();
-/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::from(tutti_ump::midi1::channel_voice::ChannelVoice::note_on(note, U7::MIN)) else {
+/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::try_from(tutti_ump::midi1::channel_voice::ChannelVoice::note_on(note, U7::MIN)).unwrap() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(velocity, NoteVelocity::new(0x8000));
 /// ```
-impl From<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
+impl TryFrom<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
+    type Error = IgnoredInMidi2Error;
+
     #[inline]
-    fn from(voice: tutti_midi1::channel_voice::ChannelVoice) -> Self {
-        match voice {
+    fn try_from(voice: tutti_midi1::channel_voice::ChannelVoice) -> Result<Self, Self::Error> {
+        Ok(match voice {
             tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity }
                 if velocity.get() == 0 =>
             {
@@ -333,6 +376,9 @@ impl From<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
                 }
             }
             tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
+                if let Some(error) = IgnoredInMidi2Error::from_controller(controller) {
+                    return Err(error);
+                }
                 Self::ControlChange {
                     controller,
                     value: ControlValue::from(value),
@@ -350,13 +396,13 @@ impl From<tutti_midi1::channel_voice::ChannelVoice> for midi2::ChannelVoice {
             tutti_midi1::channel_voice::ChannelVoice::PitchBend(bend) => {
                 Self::PitchBend(BendValue::from(bend))
             }
-        }
+        })
     }
 }
 
 impl Message {
     /// This message as MIDI 2.0 when it is a MIDI 1.0 channel voice message
-    /// (`crate::midi2::ChannelVoice::from`, address kept); every other message as it came.
+    /// (`crate::midi2::ChannelVoice::try_from`, address kept); every other message as it came.
     ///
     /// Stateless: a Control Change that is part of a Bank Select, Data Entry or RPN
     /// or NRPN run is refused, because only a translator that sees the whole run can
@@ -369,21 +415,15 @@ impl Message {
     #[inline]
     pub fn to_midi2(self) -> Result<Self, IgnoredInMidi2Error> {
         Ok(match self {
-            Self::Midi1ChannelVoice(
-                _,
-                tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, .. },
-            ) if crate::byte_stream::receivers_ignore(controller) => {
-                return Err(IgnoredInMidi2Error(controller));
-            }
             Self::Midi1ChannelVoice(address, voice) => {
-                Self::Midi2ChannelVoice(address, midi2::ChannelVoice::from(voice))
+                Self::Midi2ChannelVoice(address, midi2::ChannelVoice::try_from(voice)?)
             }
             other => other,
         })
     }
 
     /// The channel voice message this message carries, as the MIDI 2.0 message it means, whichever
-    /// protocol it was sent in: a MIDI 2.0 one as it is, a MIDI 1.0 one by `crate::midi2::ChannelVoice::from`
+    /// protocol it was sent in: a MIDI 2.0 one as it is, a MIDI 1.0 one by `crate::midi2::ChannelVoice::try_from`
     /// (so its Note On at velocity 0 is a Note Off, while a MIDI 2.0 Note On at velocity 0 stays a
     /// Note On, M2-104 Appendix D.3.1). `None` for every other message, and for a MIDI 1.0 Control
     /// Change that a MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects,

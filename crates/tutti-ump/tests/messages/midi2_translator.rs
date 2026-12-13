@@ -866,7 +866,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
 
 /// **CA-031: `9n kk 00` is still a valid Note Off, and a preceding `Bn 58 xx`
 /// has no effect.** The Note Off is the one
-/// `tutti_ump::midi2::ChannelVoice::from` makes (release velocity `0x8000`, M2-104 D.3.1), and the prefix does
+/// `tutti_ump::midi2::ChannelVoice::try_from` makes (release velocity `0x8000`, M2-104 D.3.1), and the prefix does
 /// not carry over to the Note On after it.
 /// Spec: m2-104/d.3.1#1
 #[test]

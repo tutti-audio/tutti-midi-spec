@@ -139,8 +139,9 @@ impl Channel {
                 self.bank = Some(Bank { msb, lsb: value });
                 None
             }
-            _ => Some(midi2::ChannelVoice::from(
-                tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value },
+            _ => Some(midi2::ChannelVoice::control_change(
+                controller,
+                ControlValue::from(value),
             )),
         }
     }
@@ -235,7 +236,7 @@ impl Channel {
 ///
 /// State is kept per Group and Channel, and the Group is kept. A MIDI 1.0 channel
 /// voice message becomes the MIDI 2.0 channel voice message it means, by
-/// `crate::midi2::ChannelVoice::from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
+/// `crate::midi2::ChannelVoice::try_from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
 /// messages around it:
 ///
 /// - Registered and Assignable Controllers: a select (CC 101 and 100, or 99 and 98)
@@ -373,11 +374,9 @@ impl byte_stream::Translator {
                 value,
             } => {
                 self.dropped += channel.reset_all();
-                Some(midi2::ChannelVoice::from(
-                    tutti_midi1::channel_voice::ChannelVoice::ControlChange {
-                        controller: ControllerNumber::RESET_ALL,
-                        value,
-                    },
+                Some(midi2::ChannelVoice::control_change(
+                    ControllerNumber::RESET_ALL,
+                    ControlValue::from(value),
                 ))
             }
             tutti_midi1::channel_voice::ChannelVoice::ControlChange { controller, value } => {
@@ -414,7 +413,7 @@ impl byte_stream::Translator {
                 ) {
                     channel.velocity_low = None;
                 }
-                Some(midi2::ChannelVoice::from(other))
+                midi2::ChannelVoice::try_from(other).ok()
             }
         };
         voice.map(|voice| Message::Midi2ChannelVoice(address, voice).into())

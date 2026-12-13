@@ -34,8 +34,8 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
         Message::Midi1ChannelVoice(
             address,
             voice @ tutti_midi1::channel_voice::ChannelVoice::NoteOn { .. },
-        ) => match midi2::ChannelVoice::from(voice) {
-            midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
+        ) => match midi2::ChannelVoice::try_from(voice) {
+            Ok(midi2::ChannelVoice::NoteOn { note, velocity, .. }) => {
                 Some((address, NoteEdge::On(note, velocity)))
             }
             _ => None,

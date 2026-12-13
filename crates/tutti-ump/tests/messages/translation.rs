@@ -251,7 +251,10 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             ];
             for voice in voices {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(voice)),
+                    voice1(
+                        ExtremeValues::Scaled,
+                        midi2::ChannelVoice::try_from(voice).unwrap()
+                    ),
                     Ok(voice),
                     "{voice:?}"
                 );
@@ -264,12 +267,15 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             if tutti_ump::byte_stream::receivers_ignore(controller) {
                 assert_eq!(
                     Message::Midi1ChannelVoice(address(0), change).to_midi2(),
-                    Err(IgnoredInMidi2Error(controller)),
+                    Err(IgnoredInMidi2Error::from_controller(controller).unwrap()),
                     "{change:?}"
                 );
             } else {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(change)),
+                    voice1(
+                        ExtremeValues::Scaled,
+                        midi2::ChannelVoice::try_from(change).unwrap()
+                    ),
                     Ok(change),
                     "{change:?}"
                 );
@@ -284,7 +290,10 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 on
             };
             assert_eq!(
-                voice1(ExtremeValues::Scaled, midi2::ChannelVoice::from(on)),
+                voice1(
+                    ExtremeValues::Scaled,
+                    midi2::ChannelVoice::try_from(on).unwrap()
+                ),
                 Ok(want),
                 "{on:?}"
             );
@@ -484,20 +493,24 @@ fn the_top_bits_are_kept() {
 #[test]
 fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
     for v in 0..=127u8 {
-        let off = midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
-            note: NoteNumber::new(60).unwrap(),
-            velocity: U7::new(v).unwrap(),
-        });
+        let off =
+            midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::ChannelVoice::NoteOff {
+                note: NoteNumber::new(60).unwrap(),
+                velocity: U7::new(v).unwrap(),
+            })
+            .unwrap();
         let midi2::ChannelVoice::NoteOff { velocity, .. } = off else {
             panic!("{off:?}")
         };
         assert_eq!(velocity.to_u7(), U7::new(v).unwrap(), "velocity {v}");
 
-        let cc =
-            midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+        let cc = midi2::ChannelVoice::try_from(
+            tutti_midi1::channel_voice::ChannelVoice::ControlChange {
                 controller: ControllerNumber::new(7).unwrap(),
                 value: U7::new(v).unwrap(),
-            });
+            },
+        )
+        .unwrap();
         let midi2::ChannelVoice::ControlChange { value, .. } = cc else {
             panic!("{cc:?}")
         };
@@ -509,9 +522,10 @@ fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
 fn to_midi2_then_to_midi1_returns_every_fourteen_bit_bend() {
     for v in 0..=16383u16 {
         let bend = U14::new(v).unwrap();
-        let midi2::ChannelVoice::PitchBend(wide) =
-            midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::PitchBend(bend))
-        else {
+        let midi2::ChannelVoice::PitchBend(wide) = midi2::ChannelVoice::try_from(
+            tutti_midi1::channel_voice::ChannelVoice::PitchBend(bend),
+        )
+        .unwrap() else {
             panic!("{v}")
         };
         assert_eq!(wide.to_u14(), bend, "bend {v}");
@@ -748,7 +762,10 @@ fn a_control_change_a_midi2_receiver_ignores_is_refused_not_converted() {
                 )
             ),
             Err(error) => {
-                assert_eq!(error, IgnoredInMidi2Error(controller));
+                assert_eq!(
+                    Some(error),
+                    IgnoredInMidi2Error::from_controller(controller)
+                );
                 refused.push(number);
             }
         }
