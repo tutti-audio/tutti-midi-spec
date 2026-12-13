@@ -1,0 +1,111 @@
+#[cfg(doc)]
+use super::MetricalView;
+use tutti_ump::TicksPerQuarterNote;
+use tutti_units::Beat;
+
+/// A position in a file, in ticks of its division: whole numbers, so a file
+/// written back lands every event on the tick it was read at.
+///
+/// A tick is a count, and the whole of `u64` is in range. Arithmetic is
+/// checked: [`checked_add`](Tick::checked_add), [`ticks_since`](Tick::ticks_since)
+/// and [`quarters`](Tick::quarters) answer `None` where `u64` would wrap.
+/// [`MetricalView::beat_at`] is the conversion to a [`Beat`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Tick(pub u64);
+
+impl Tick {
+    /// `count` quarter notes in a file of division `ticks_per_quarter`, `None`
+    /// when the tick is past `u64::MAX`.
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_ump::TicksPerQuarterNote;
+    ///
+    /// assert_eq!(Tick::quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick(1_920)));
+    /// assert_eq!(Tick::quarters(u64::MAX, TicksPerQuarterNote::new(2).unwrap()), None);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn quarters(count: u64, ticks_per_quarter: TicksPerQuarterNote) -> Option<Self> {
+        match count.checked_mul(ticks_per_quarter.get() as u64) {
+            Some(ticks) => Some(Self(ticks)),
+            None => None,
+        }
+    }
+
+    /// `ticks` later, `None` when the tick is past `u64::MAX`.
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    ///
+    /// assert_eq!(Tick(10).checked_add(5), Some(Tick(15)));
+    /// assert_eq!(Tick(u64::MAX).checked_add(1), None);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn checked_add(self, ticks: u64) -> Option<Self> {
+        match self.0.checked_add(ticks) {
+            Some(tick) => Some(Self(tick)),
+            None => None,
+        }
+    }
+
+    /// The ticks from `earlier` to this tick, `None` when `earlier` is after
+    /// it.
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    ///
+    /// assert_eq!(Tick(15).ticks_since(Tick(10)), Some(5));
+    /// assert_eq!(Tick(10).ticks_since(Tick(15)), None);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn ticks_since(self, earlier: Tick) -> Option<u64> {
+        self.0.checked_sub(earlier.0)
+    }
+
+    /// This tick in quarter notes: the tick over the division
+    /// (`ticks_per_quarter`, [`MetricalView::ticks_per_quarter`]).
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_units::Beat;
+    /// use tutti_ump::TicksPerQuarterNote;
+    ///
+    /// assert_eq!(Tick(720).beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn beats(self, ticks_per_quarter: TicksPerQuarterNote) -> Beat {
+        Beat::new(self.0 as f64 / f64::from(ticks_per_quarter.get()))
+    }
+
+    /// The tick nearest `beat` in a file of division `ticks_per_quarter`: the
+    /// inverse of [`beats`](Self::beats).
+    ///
+    /// A beat between two ticks rounds to the nearer; exactly halfway rounds to
+    /// the later. `None` for a beat before 0, NaN, or whose tick is past
+    /// `u64::MAX`; nothing saturates. Past 2^53 ticks an `f64` beat no longer
+    /// names every tick, and the nearest one it does name is returned.
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_units::Beat;
+    /// use tutti_ump::TicksPerQuarterNote;
+    ///
+    /// assert_eq!(Tick::from_beat(Beat::new(1.5), TicksPerQuarterNote::new(480).unwrap()), Some(Tick(720)));
+    /// // 0.5 tick at 128 ticks per quarter rounds up.
+    /// assert_eq!(Tick::from_beat(Beat::new(1.0 / 256.0), TicksPerQuarterNote::new(128).unwrap()), Some(Tick(1)));
+    /// assert_eq!(Tick::from_beat(Beat::new(-1.0), TicksPerQuarterNote::new(480).unwrap()), None);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn from_beat(beat: Beat, ticks_per_quarter: TicksPerQuarterNote) -> Option<Self> {
+        // `round` takes a tie away from zero, which is later for a beat at or
+        // after 0. A beat in (-0.5 tick, 0) is before 0 and is refused.
+        let ticks = (beat.get() * f64::from(ticks_per_quarter.get())).round();
+        // `u64::MAX as f64` is 2^64, the first value out of range.
+        (beat.get() >= 0.0 && ticks < u64::MAX as f64).then_some(Self(ticks as u64))
+    }
+}
