@@ -606,12 +606,12 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
         let actions = device.on_message(&reply(from, OURS, None), now);
         assert_eq!(actions, [CiAction::Found(Muid::new(from).unwrap())]);
     }
-    assert_eq!(device.losses(), Losses::ZERO);
+    assert_eq!(device.dropped(), Losses::ZERO);
     for from in [0x102, 0x103] {
         assert!(device.on_message(&reply(from, OURS, None), now).is_empty());
     }
     assert_eq!(device.peers().count(), 2);
-    assert_eq!(device.losses(), Losses::lost(2));
+    assert_eq!(device.dropped(), Losses::lost(2));
     // A second Reply of a peer already held is still a collision (§5.9.2).
     let actions = device.on_message(&reply(0x100, OURS, None), now);
     assert!(actions.contains(&CiAction::Lost(Muid::new(0x100).unwrap())));

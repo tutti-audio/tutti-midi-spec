@@ -208,7 +208,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     }
 
     /// Holds at most `max` peers (and takes at most `max` Replies a round): a
-    /// Reply past it is refused and counted ([`losses`](Self::losses)).
+    /// Reply past it is refused and counted ([`dropped`](Self::dropped)).
     /// [`DEFAULT_MAX_PEERS`] unless set.
     #[must_use]
     pub fn max_peers(mut self, max: usize) -> Self {
@@ -229,7 +229,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     /// The Replies to Discovery refused because the device held
     /// [`max_peers`](Self::max_peers) already, each [lost](Losses::lost) once.
     #[must_use]
-    pub fn losses(&self) -> Losses {
+    pub fn dropped(&self) -> Losses {
         self.refused
     }
 

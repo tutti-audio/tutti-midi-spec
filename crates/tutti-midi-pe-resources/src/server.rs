@@ -387,7 +387,7 @@ impl ResourceResponder {
 
     /// Holds at most `max` Subscriptions (a peer sets none of this: each Start
     /// adds one). A Start past it is answered `343` and counted
-    /// ([`losses`](Self::losses)).
+    /// ([`dropped`](Self::dropped)).
     #[must_use]
     pub fn max_subscriptions(mut self, max: usize) -> Self {
         self.max_subscriptions = max;
@@ -398,7 +398,7 @@ impl ResourceResponder {
     /// [`max_subscriptions`](Self::max_subscriptions) already, each
     /// [lost](Losses::lost) once.
     #[must_use]
-    pub fn losses(&self) -> Losses {
+    pub fn dropped(&self) -> Losses {
         self.refused
     }
 

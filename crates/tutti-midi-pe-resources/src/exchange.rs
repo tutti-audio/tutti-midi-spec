@@ -1227,13 +1227,13 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
         .subscribe(&get(StandardResource::ChannelList), link.now);
     let _ = link.call(first);
     assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.losses(), Losses::ZERO);
+    assert_eq!(link.resp.dropped(), Losses::ZERO);
     let second = link
         .init
         .subscribe(&get(StandardResource::ChannelList), link.now);
     let call = link.call(second);
     assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.losses(), Losses::lost(1));
+    assert_eq!(link.resp.dropped(), Losses::lost(1));
     assert!(
         link.events.iter().any(|e| matches!(
             e,
