@@ -1,13 +1,15 @@
-//! What a read of an SMF refused: [`ParseError`], the bytes that are not
-//! well formed or end too soon.
+//! [`ParseError`]: the rule a Standard MIDI File broke when it could not be read.
 
-/// Why Standard MIDI File bytes are not a well-formed file. A file that is cut
-/// off is refused with one of the cut-off variants and never read as a
-/// shorter file.
+/// The rule that a Standard MIDI File broke when it could not be read; found
+/// in [`ReadError::Parse`](crate::smf::ReadError::Parse).
+///
+/// A file that ends too soon gives one of the `...CutOff` variants and is never
+/// read as a shorter file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {
-    /// A variable-length quantity of more than four bytes, or one that does not end.
+    /// A delta time or length is longer than four bytes or never ends. (A
+    /// variable-length quantity stores a number in 7 bits per byte.)
     #[error("a variable-length quantity is longer than four bytes or never ends")]
     VariableLengthQuantity,
     /// The division is zero ticks per quarter note.
@@ -33,10 +35,12 @@ pub enum ParseError {
     /// A channel message whose data bytes are missing or have their top bit set.
     #[error("a channel message has a missing data byte or one with its top bit set")]
     ChannelData,
-    /// A data byte where a running status is not active.
+    /// A data byte appears where there is no earlier status byte to reuse
+    /// (running status).
     #[error("a data byte comes where no running status is active")]
     NoRunningStatus,
-    /// A system common or real-time status in a file.
+    /// A system common or system real-time status byte appears; an SMF cannot
+    /// contain them.
     #[error("a system common or real-time status byte is in a file, which holds none")]
     SystemStatus,
     /// An End of Track that is not the last event of its track.

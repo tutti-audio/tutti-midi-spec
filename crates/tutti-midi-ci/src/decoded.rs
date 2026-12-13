@@ -22,11 +22,12 @@ pub enum Decoded {
     NotCi,
 }
 
-/// A MIDI-CI message the codec could not read, with the fields of its preamble
-/// that were there: what a device needs to address the NAK that §5.3 and §5.11
-/// require: a reply to a message the device does not support, one of a version
-/// or format it does not support, a malformed one, or one whose Message Format
-/// Version has reserved bits set.
+/// A MIDI-CI message that could not be read. It keeps the fields of the header that
+/// were there, so you can answer with a NAK (M2-101 §5.3, §5.11).
+///
+/// A message is unread when its sub-ID#2 is not one this crate models, its version or
+/// format is not supported, its Message Format Version has reserved bits set, or it
+/// is malformed.
 ///
 /// The fields are the raw bytes, because the reason may be that one of them was
 /// not valid: the Device ID may be reserved, the version may be 0, the source may
@@ -100,15 +101,17 @@ impl UnreadReason {
 }
 
 impl Unread {
-    /// The NAK that answers this message from the device `own`: to the sender,
-    /// on the Device ID it used (the Function Block when that was reserved), in
-    /// this codec's [`CI_VERSION`] (the Receiver's own Message Format
-    /// Version, §5.4), with the Status Code of `UnreadReason::nak_status` and
-    /// the failed sub-ID#2 as the Original Transaction.
+    /// Returns the NAK that answers this message from the device `own`, or `None` if
+    /// the sender is unknown (its source was not a valid MUID) or the message is itself
+    /// an ACK or NAK.
     ///
-    /// `None` when there is nobody to answer (the source was not a MUID) and for an ACK or a NAK, which are never
-    /// answered with a NAK: a pair of devices would trade them forever (the spec
-    /// does not say; this is this crate's rule).
+    /// The NAK goes to the sender on the Device ID it used (the Function Block when that
+    /// was reserved), in this crate's [`CI_VERSION`] (M2-101 §5.4). Its Status Code
+    /// follows [`reason`](Self::reason) and its Original Transaction is the sub-ID#2
+    /// that failed.
+    ///
+    /// This crate never NAKs an ACK or a NAK, so two devices cannot answer each other
+    /// forever. The spec does not say so; it is this crate's rule.
     #[must_use]
     pub fn nak(&self, own: Muid) -> Option<message::Message> {
         if matches!(self.sub_id2, SUB_ID2_ACK | SUB_ID2_NAK) {

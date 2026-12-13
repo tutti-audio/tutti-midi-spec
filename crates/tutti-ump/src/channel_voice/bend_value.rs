@@ -52,13 +52,24 @@ impl BendValue {
         self.0
     }
 
-    /// The bend as a position on `-1..=1`, centre-exact and piecewise.
+    /// Returns the bend as a number from -1.0 (lowest) to +1.0 (highest), with exactly 0.0 at
+    /// [`CENTER`](Self::CENTER).
     ///
-    /// M2-104 section 7.4.13 gives "an equal range of pitch bend up" as down,
-    /// with `0x8000_0000..=0xFFFF_FFFF` the whole up range. With
-    /// `k = get() - 2^31`: below the centre the position is `k / 2^31`, from
-    /// the centre up it is `k / (2^31 - 1)`. So `0` is `-1.0`,
-    /// [`CENTER`](Self::CENTER) is `0.0` and `u32::MAX` is `+1.0`, each exact.
+    /// The range above the centre has one fewer step than the range below it, so the two
+    /// halves use slightly different scales (M2-104 section 7.4.13 gives an equal range of
+    /// pitch bend up and down). With `k = get() - 2^31`, the position below the centre is
+    /// `k / 2^31` and from the centre up it is `k / (2^31 - 1)`. So `0` is `-1.0` and
+    /// `u32::MAX` is `+1.0`, each exact.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::BendValue;
+    ///
+    /// assert_eq!(BendValue::new(0).bipolar().get(), -1.0);
+    /// assert_eq!(BendValue::CENTER.bipolar().get(), 0.0);
+    /// assert_eq!(BendValue::new(u32::MAX).bipolar().get(), 1.0);
+    /// ```
     #[inline]
     #[must_use]
     pub fn bipolar(self) -> Bipolar {

@@ -1,6 +1,4 @@
-//! The parts of a [`Meta`](crate::smf::Meta) that are not a plain field: the wire's
-//! 24-bit tempo, the SMPTE Offset, the type byte of an untyped meta event, and a
-//! meta event the reader could not type.
+//! Types for the meta event fields that are more than a plain number.
 
 use tutti_midi1::U7;
 use tutti_music::SmpteTimecode;
@@ -10,9 +8,11 @@ use crate::smf::MetaType;
 use crate::smf::TextKind;
 use tutti_units::{Bpm, Seconds, Unit};
 
-/// Microseconds per quarter note as a Set Tempo holds it: 24 bits,
-/// `0..=0xFF_FFFF` (SMF 1.0 section 3.3, `FF 51 03 tttttt`). Zero is no
-/// valid tempo and is kept so a file writes back as it was read.
+/// The length of a quarter note in microseconds, as a Set Tempo event stores
+/// it: 0 to 16,777,215 (SMF 1.0 section 3.3).
+///
+/// Zero is not a usable tempo but is accepted so a file writes back unchanged.
+/// [`bpm`](Self::bpm) gives beats per minute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "within 0..=16777215",
@@ -21,7 +21,17 @@ use tutti_units::{Bpm, Seconds, Unit};
 pub struct MicrosPerQuarter(u32);
 
 impl MicrosPerQuarter {
-    /// The tempo in beats per minute, `None` for zero (no valid tempo).
+    /// Returns the tempo in beats per minute, or `None` for zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::MicrosPerQuarter;
+    ///
+    /// let half_second = MicrosPerQuarter::new(500_000).unwrap();
+    /// assert_eq!(half_second.bpm().unwrap().get(), 120.0);
+    /// assert!(MicrosPerQuarter::new(0).unwrap().bpm().is_none());
+    /// ```
     #[must_use]
     pub fn bpm(self) -> Option<Bpm> {
         (self.0 != 0)
@@ -41,18 +51,18 @@ impl MicrosPerQuarter {
     }
 }
 
-/// The fractional frames of an SMPTE Offset, `0..=99`: the `ff` field is in
-/// 100ths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
+/// The fractional part of an SMPTE Offset's frame, from 0 to 99 hundredths of a
+/// frame (the `ff` field of SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(what = "within 0..=99", valid = |raw| raw <= 99))]
 pub struct SmpteFractionalFrames(u8);
 
-/// The SMPTE time a track starts at: the five data bytes of `FF 54 05 hr mn se
-/// fr ff` (SMF 1.0 section 3.3).
+/// The SMPTE time at which a track starts: hours, minutes, seconds, frames and
+/// hundredths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
 ///
-/// The hour byte is encoded as MIDI Time Code encodes it, `0rrhhhhh`: the frame
-/// rate in bits 5 and 6 over the hour in bits 0 to 4. So the time's rate is one
-/// of MTC's four, and [`new`](Self::new) refuses a timecode at any other.
+/// The hour byte also carries the frame rate, as MIDI Time Code encodes it, so
+/// the rate is one of MTC's four: [`new`](Self::new) returns `None` for any
+/// other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
     time: mtc::TimeCode,
@@ -60,8 +70,20 @@ pub struct SmpteOffset {
 }
 
 impl SmpteOffset {
-    /// The offset of `time` and `fractional` 100ths of a frame, or `None` when
-    /// `time` is counted at a rate MTC has no code for.
+    /// Creates an offset of `time` plus `fractional` hundredths of a frame, or
+    /// returns `None` if the frame rate of `time` is not one that MIDI Time
+    /// Code can encode (24, 25, 29.97 drop-frame or 30).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::{SmpteFractionalFrames, SmpteOffset};
+    /// use tutti_music::{SmpteFrameRate, SmpteTimecode};
+    ///
+    /// let time = SmpteTimecode::new(1, 2, 3, 4, SmpteFrameRate::Fps25).unwrap();
+    /// let offset = SmpteOffset::new(time, SmpteFractionalFrames::new(50).unwrap()).unwrap();
+    /// assert_eq!(offset.time(), time);
+    /// ```
     #[must_use]
     pub fn new(time: SmpteTimecode, fractional: SmpteFractionalFrames) -> Option<Self> {
         let time = mtc::TimeCode::try_from(time).ok()?;
@@ -120,11 +142,11 @@ const fn is_typed(kind: u8) -> bool {
     TextKind::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
-/// The type byte of a [`Meta::Other`](crate::smf::Meta::Other): any of `0..=127`
-/// that [`Meta`](crate::smf::Meta) has no variant for. A typed kind (`00` to `09`,
-/// `20`, `2F`, `51`, `54`, `58`, `59`, `7F`) is refused, so an `Other` is
-/// never read back as the variant of its kind, and a type byte has no top
-/// bit (SMF 1.0 section 3.3).
+/// The type byte (0 to 127) of a meta event this crate has no named variant for
+/// ([`Meta::Other`](crate::smf::Meta::Other)).
+///
+/// Type bytes that have a variant are refused, so the same event never has two
+/// representations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a meta type byte below 128 that has no Meta variant",
@@ -132,16 +154,13 @@ const fn is_typed(kind: u8) -> bool {
 ))]
 pub struct OtherMetaKind(u8);
 
-/// A meta event whose type the model types but whose data is not what the type
-/// defines: a Set Tempo, Time Signature or Key Signature shorter than its
-/// fixed part, a Key Signature whose mode is neither 0 nor 1, a MIDI Channel
-/// Prefix of a channel past 15, an SMPTE Offset with a field out of its range, a
-/// Sequencer-Specific with no manufacturer id, an End of Track with data (SMF
-/// 1.0 section 3.3), or a type byte with its top bit set.
+/// A meta event of a known type whose data is invalid for that type, for
+/// example a Set Tempo with fewer than three data bytes, a Key Signature whose
+/// mode is neither 0 nor 1, a Channel Prefix past channel 15, or a type byte
+/// with its top bit set (SMF 1.0 section 3.3).
 ///
-/// A lenient reader keeps it: the file's other events are read, and a write
-/// gives the event's bytes back exactly. Only a read makes one, so a
-/// `MalformedMeta` is never one that reads back as a typed event.
+/// A read keeps it unchanged, so the rest of the file is still read and the
+/// file writes back exactly. Building a file never produces one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MalformedMeta {
     kind: u8,

@@ -12,28 +12,18 @@ use crate::ordered::Ordered;
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
 pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 
-/// A track: events in order, each at an absolute [`Tick`], and where the track
-/// ends.
+/// A sequence of timed events: one `MTrk` chunk of an [`Smf`].
 ///
-/// A track is one `MTrk` chunk of a [`Smf`]. Of the four meta
-/// events SMF 1.0 section 3.3 puts at the start of a track, the Track Name is
-/// the track's field ([`named`](Self::named)), not an event. The Sequence
-/// Number, the SMPTE Offset and the copyright notice are held beside the track
-/// by a [`FirstTrack`] or a [`Pattern`], where the specification allows them, so
-/// a track a file hands out carries none of them and cannot be placed where
-/// they do not belong. The writer puts them at tick 0 before every event, in
-/// this crate's order: copyright (section 3.3: "the first event in the first track
-/// chunk"), Sequence Number, Track Name, SMPTE Offset; the specification does
-/// not order the other three among themselves. They are written ahead of every
-/// other event at tick 0, so a track read with a Set Tempo and then a Track
-/// Name at tick 0 writes back with the Track Name first. So a track cannot
-/// hold one late.
-///
-/// The builder methods ([`note`](Self::note), [`meta`](Self::meta),
-/// [`push`](Self::push)) and [`Extend`] keep the events in tick order and the
-/// end at or after the last one, so a track a caller builds is always ordered;
-/// the fields are read through [`events`](Self::events) and
-/// [`end`](Self::end).
+/// Each event is at an absolute [`Tick`], events are always in tick order, and
+/// the track has an end position never before its last event. Build one with
+/// [`Track::new`] and [`note`](Self::note), [`meta`](Self::meta),
+/// [`push`](Self::push), [`named`](Self::named) and
+/// [`ending_at`](Self::ending_at). A track holds its name but not the other
+/// metadata that opens a track (Sequence Number, SMPTE Offset, copyright
+/// notice); those belong to the file and are set with [`FirstTrack`] or
+/// [`Pattern`]. The writer puts the metadata ahead of every other event at tick
+/// 0, so a track read with a Set Tempo and then a Track Name at tick 0 writes
+/// back with the Track Name first.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Track {
     /// The Track Name's bytes.
@@ -53,7 +43,7 @@ impl Track {
     /// use tutti_midi_file::smf::{Meta, Track};
     /// use tutti_units::Bpm;
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
     ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
@@ -89,15 +79,14 @@ impl Track {
         self.run.end()
     }
 
-    /// A note: a Note On at `start` and its Note Off at `end`, on `channel`.
-    /// The Note Off carries the MIDI release velocity of 64, which means none.
-    /// An `end` before `start` is `start`: a note of no length.
+    /// Adds a note: a Note On at `start`, a Note Off at `end`, on `channel`.
     ///
-    /// Events are placed in tick order, after the events already at their
-    /// tick, so notes may be added in any order, overlap, or start together
-    /// (a chord). At one tick the events are in the order they were added: a
-    /// Note Off lands before the Note On of a note that starts where it ends
-    /// only when its note was added first.
+    /// The Note Off has release velocity 64, the MIDI 1.0 value for
+    /// "unspecified". If `end` is before `start` the note has no length. Events
+    /// are inserted in tick order after any already at the same tick, so notes
+    /// can be added in any order, overlap, or start together (a chord). A Note
+    /// Off lands before the Note On of a note that starts where it ends only
+    /// when its note was added first.
     ///
     /// A track names no Group, so a note in another Group is not a program:
     ///
@@ -106,7 +95,7 @@ impl Track {
     /// use tutti_midi_file::smf::Track;
     /// use tutti_ump::{Address, MidiGroup};
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
     /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
@@ -137,20 +126,19 @@ impl Track {
         self
     }
 
-    /// A meta event at `tick`, placed in tick order as [`note`](Self::note) is.
-    /// This is the one way to add a tempo: `.meta(tick, Meta::tempo(bpm))`.
+    /// Adds a meta event, for example a tempo built with [`Meta::tempo`], at
+    /// `tick`, in tick order as [`note`](Self::note) does.
     ///
-    /// A second Set Tempo at the same tick is kept, after the first, and not
-    /// refused (an SMF may hold any number): the later one governs the file's
-    /// [`tempo_map`](Metrical::tempo_map), as a sequencer applying them in order
-    /// would.
+    /// Several Set Tempo events at one tick are all kept, in the order added;
+    /// the last one added is the one the file's
+    /// [`tempo_map`](Metrical::tempo_map) uses.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::smf::{Meta, Track};
-    ///use tutti_units::Bpm;
+    /// use tutti_units::Bpm;
     ///
     /// let track = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
     /// assert_eq!(track.events().len(), 1);
@@ -161,15 +149,30 @@ impl Track {
         self
     }
 
-    /// Appends `event` at `tick`: a [`Event`] or a [`Meta`]. Where [`note`](Self::note)
-    /// places an event by its tick, this one is the strict door: the track's
-    /// events do not go back in time. The track's end moves to `tick` if it is
-    /// past it.
+    /// Adds `event` (an [`Event`] or a [`Meta`]) at `tick`, which must not be
+    /// before the last event.
+    ///
+    /// Unlike [`note`](Self::note) it does not reorder, so it is the cheap way
+    /// to append events that are already in order. The track's end moves to
+    /// `tick` if `tick` is past it.
     ///
     /// # Errors
     ///
-    /// [`OutOfOrderError`] if `tick` is before the last event's, naming both; the
+    /// Returns [`OutOfOrderError`] if `tick` is before the last event; the
     /// event is not added.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Meta, Track};
+    /// use tutti_units::Bpm;
+    ///
+    /// let tempo = Meta::tempo(Bpm::new(120.0).unwrap()).unwrap();
+    /// let track = Track::new().push(Tick::new(10), tempo.clone())?;
+    /// assert!(track.push(Tick::new(5), tempo).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn push(
         mut self,
         tick: Tick,
@@ -179,13 +182,12 @@ impl Track {
         Ok(self)
     }
 
-    /// The track ends at `end`, or where it ends already if that is later: the
-    /// end is never before the last event, so a track stays as ordered as the
-    /// constructors need it. An SMF's End of Track is written there.
+    /// Sets where the track ends (its End of Track event) to `end`; if a later
+    /// event exists the track ends at that event instead.
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    ///use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::Track;
     ///
     /// let track = Track::new().ending_at(Tick::new(1_920));
     /// assert_eq!(track.end(), Tick::new(1_920));
@@ -197,27 +199,52 @@ impl Track {
         self
     }
 
-    /// The track's Track Name is `name` (replacing the one it has), written at
-    /// tick 0 (SMF 1.0 section 3.3: it appears at time 0). The name of a format
-    /// 0 track or of the first track of a format 1 file names the sequence.
+    /// Sets the track's name, replacing any earlier one. It is written at tick
+    /// 0. By convention the name of the first track of a format 0 or 1 file
+    /// names the whole sequence (SMF 1.0 section 3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::Track;
+    ///
+    /// let track = Track::new().named("Lead");
+    /// assert_eq!(track.name(), Some("Lead"));
+    /// ```
     #[must_use]
     pub fn named(mut self, name: &str) -> Self {
         self.name = Some(name.as_bytes().into());
         self
     }
 
-    /// The track's name as the file stores it (no encoding is declared), if it
-    /// has one.
+    /// Returns the name as bytes in the file's own encoding, or `None`.
     #[must_use]
     pub fn name_bytes(&self) -> Option<&[u8]> {
         self.name.as_deref()
     }
 
-    /// The events with the channel each belongs to (SMF 1.0 section 3.3, MIDI
-    /// Channel Prefix): a channel message its own, and a SysEx or meta event
-    /// the channel of the prefix before it, effective until the next channel
-    /// message or prefix; `None` with no prefix in effect. A prefix event
-    /// itself is `None`: it names the events that follow it.
+    /// Returns each event with the channel it applies to: a channel message's
+    /// own channel or, for a System Exclusive or meta event, the channel of the
+    /// most recent MIDI Channel Prefix (SMF 1.0 section 3.3), or `None`.
+    ///
+    /// A prefix stays in effect until the next channel message or prefix. The
+    /// prefix event itself is `None`: it names the events that follow it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Meta, TextKind, Track};
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let track = Track::new()
+    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "before"))
+    ///     .meta(Tick::new(0), Meta::channel_prefix(MidiChannel::MIN))
+    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "after"));
+    /// let channels: Vec<_> = track.events_with_channel().map(|(_, _, channel)| channel).collect();
+    /// // No prefix yet, the prefix itself, then the channel it names.
+    /// assert_eq!(channels, [None, None, Some(MidiChannel::MIN)]);
+    /// ```
     pub fn events_with_channel(&self) -> impl Iterator<Item = (Tick, &Event, Option<MidiChannel>)> {
         let mut prefix = None;
         self.events().iter().map(move |(tick, event)| {
@@ -236,9 +263,32 @@ impl Track {
         })
     }
 
-    /// The track's events as the packets a clip plays, at their beats for a
-    /// file of division `ticks_per_quarter`, in the track's order. The rule is
-    /// [`Sequence::timeline`]'s.
+    /// Returns the track's playable events as UMP packets with their positions
+    /// in beats, for a file with `ticks_per_quarter` ticks per quarter note, in
+    /// the track's order. The rules are those of [`Sequence::timeline`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::utility::TicksPerQuarterNote;
+    /// use tutti_units::Beat;
+    ///
+    /// let track = Track::new().note(
+    ///     Tick::new(480),
+    ///     Tick::new(960),
+    ///     MidiChannel::MIN,
+    ///     NoteNumber::new(60).unwrap(),
+    ///     U7::new(100).unwrap(),
+    /// );
+    /// let timeline = track.timeline(TicksPerQuarterNote::new(480).unwrap());
+    /// assert_eq!(timeline.packets.len(), 2);
+    /// assert_eq!(timeline.packets[0].0, Beat::new(1.0));
+    /// assert_eq!(timeline.packets[1].0, Beat::new(2.0));
+    /// ```
     pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> Timeline {
         self.timeline_by(|tick| tick.beats(ticks_per_quarter))
     }
@@ -253,26 +303,42 @@ impl Track {
         )
     }
 
-    /// The track's name, if it has one and it is UTF-8 text
-    /// ([`name_bytes`](Self::name_bytes) is the bytes).
+    /// Returns the name if it is valid UTF-8; [`name_bytes`](Self::name_bytes)
+    /// gives the raw bytes.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
         std::str::from_utf8(self.name.as_deref()?).ok()
     }
 
-    /// The track's notes, a Note On paired with its Note Off, in order of
-    /// onset and then `(group, channel, note)`.
+    /// Returns the track's notes, each a Note On with the Note Off that ends
+    /// it, ordered by start tick, then Group, channel and note number.
     ///
-    /// Pairing is keyed on `(group, channel, note)`: a Note Off only closes a
-    /// Note On on the same group and channel, overlapping identical notes close
-    /// last-on first-off, and a note still open at the track's end is dropped
-    /// (its length is unknowable). A MIDI 1.0 Note On at velocity 0 is a Note
-    /// Off, as the MIDI 1.0 specification says; a MIDI 2.0 one is neither a
-    /// start nor an end.
+    /// A Note Off only closes a Note On on the same Group, channel and note.
+    /// Overlapping notes of one pitch end last-on first-off, and a note still
+    /// sounding at the end of the track is left out. A MIDI 1.0 Note On with
+    /// velocity 0 counts as a Note Off, as MIDI 1.0 says; a MIDI 2.0 one is
+    /// neither a start nor an end. Each call walks the whole track and
+    /// allocates.
     ///
-    /// The order is by onset, which a Note Off decides, so the iterator is over the
-    /// notes paired and sorted when it is made: each call walks the whole
-    /// track and allocates the list.
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let track = Track::new().note(
+    ///     Tick::new(0),
+    ///     Tick::new(480),
+    ///     MidiChannel::MIN,
+    ///     NoteNumber::new(60).unwrap(),
+    ///     U7::new(100).unwrap(),
+    /// );
+    /// let notes: Vec<_> = track.notes().collect();
+    /// assert_eq!(notes.len(), 1);
+    /// assert_eq!((notes[0].start, notes[0].end), (Tick::new(0), Tick::new(480)));
+    /// ```
     pub fn notes(&self) -> impl ExactSizeIterator<Item = PairedNote> {
         pair_notes(
             self.events()

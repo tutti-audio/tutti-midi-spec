@@ -1,18 +1,15 @@
-//! The Process Inquiry messages (M2-101 §9, Tables 40 to 46): the capabilities
-//! inquiry and its reply, and the three messages that bracket a MIDI Message
-//! Report.
+//! The Process Inquiry messages, which ask a device for the MIDI state it is holding
+//! (M2-101 §9, Tables 40 to 46): the capabilities inquiry and its reply, and the three
+//! messages of a MIDI Message Report.
 //!
-//! Every limit the tables set is a type. The three bitmaps of which messages to
-//! report are flag sets ([`SystemMessages`], [`ChannelControllers`], [`NoteData`])
-//! that hold no reserved bit: `from_bits` refuses one, and a message read from the
-//! wire drops one a later revision may define. The Message Data Control is the
-//! closed set [`DataControl`]. Which bitmaps a request may carry depends on its
-//! Device ID (§9.5: System Messages are requested of the Function Block alone),
-//! so the Device ID and the bitmaps are one value, [`ReportScope`], and a system
-//! bitmap on a Channel or a Group cannot be built. Both ends of the wire are
-//! held to it: a message that breaks it decodes as an
-//! [`Unread`](super::Unread) for the NAK, and the Device ID of these messages is
-//! the one the message or its scope fixes, never the header's.
+//! The three bitmaps that choose which messages to report are flag sets
+//! ([`SystemMessages`], [`ChannelControllers`], [`NoteData`]). They hold no reserved bit:
+//! `from_bits` refuses one, and a message read from the wire drops any bit a later revision
+//! may define. [`DataControl`] is how much to report. System Messages may be requested of
+//! the Function Block alone (M2-101 §9.5), so the Device ID and the bitmaps are one value,
+//! [`ReportScope`], and a System Messages bitmap on a Channel or a Group cannot be built.
+//! A message that breaks the rule is decoded as an [`Unread`](super::Unread), so it can be
+//! answered with a NAK.
 
 use bitflags::bitflags;
 use tutti_midi_derive::WireEnum;
@@ -20,15 +17,15 @@ use tutti_midi1::{MidiChannel, U7};
 
 use crate::header::DeviceId;
 
-/// Sub-ID#2: Inquiry: Process Inquiry Capabilities (M2-101 §9.2).
+/// The sub-ID#2 byte of the Inquiry: Process Inquiry Capabilities message, `0x40` (M2-101 §9.2). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROCESS_CAPABILITIES_INQUIRY: U7 = U7::new(0x40).unwrap();
-/// Sub-ID#2: Reply to Process Inquiry Capabilities (§9.3).
+/// The sub-ID#2 byte of the Reply to Process Inquiry Capabilities message, `0x41` (M2-101 §9.3). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PROCESS_CAPABILITIES_REPLY: U7 = U7::new(0x41).unwrap();
-/// Sub-ID#2: Inquiry: MIDI Message Report (§9.5).
+/// The sub-ID#2 byte of the Inquiry: MIDI Message Report message, `0x42` (M2-101 §9.5). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_MESSAGE_REPORT_INQUIRY: U7 = U7::new(0x42).unwrap();
-/// Sub-ID#2: Reply to MIDI Message Report (§9.6).
+/// The sub-ID#2 byte of the Reply to MIDI Message Report message, `0x43` (M2-101 §9.6). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_MESSAGE_REPORT_REPLY: U7 = U7::new(0x43).unwrap();
-/// Sub-ID#2: End of MIDI Message Report (§9.8).
+/// The sub-ID#2 byte of the End of MIDI Message Report message, `0x44` (M2-101 §9.8). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_MESSAGE_REPORT_END: U7 = U7::new(0x44).unwrap();
 
 bitflags! {
@@ -102,14 +99,14 @@ bitflags! {
     }
 }
 
-/// How much a Responder reports (§9.5.1, Table 44): the Message Data Control of
-/// an Inquiry: MIDI Message Report.
+/// How much a Responder reports: the Message Data Control of an Inquiry: MIDI Message Report
+/// (M2-101 §9.5.1, Table 44).
 ///
 /// `0x02` to `0x7E` are reserved and a message carrying one is not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum DataControl {
-    /// `0x00`: no data, the Reply and the End alone, which shows which messages
-    /// the Responder can report.
+    /// `0x00`: report no data. Only the Reply and the End are sent, which shows which
+    /// messages the Responder can report.
     #[wire(0x00)]
     Capabilities,
     /// `0x01`: only the controllers with non-default values, the notes that are
@@ -121,9 +118,9 @@ pub enum DataControl {
     Full,
 }
 
-/// Where a MIDI Message Report is, and which kinds of message it covers: the
-/// Device ID and the three bitmaps of an Inquiry: MIDI Message Report or of its
-/// Reply (§9.5, §9.6).
+/// The address a MIDI Message Report is about, and which kinds of message it covers: the
+/// Device ID and the three bitmaps of an Inquiry: MIDI Message Report or of its Reply
+/// (M2-101 §9.5, §9.6).
 ///
 /// System Messages are requested of the Function Block alone: only that variant
 /// has the bitmap. Asked of the Function Block, the channelized bitmaps cover
@@ -159,8 +156,8 @@ pub enum ReportScope {
 }
 
 impl ReportScope {
-    /// A scope at `address` that covers nothing: what a Responder with nothing
-    /// to report declares.
+    /// Creates a scope at `address` that covers no kind of message. A Responder with nothing
+    /// to report declares it.
     #[must_use]
     pub const fn none(address: DeviceId) -> Self {
         let (controllers, notes) = (ChannelControllers::empty(), NoteData::empty());
@@ -179,10 +176,10 @@ impl ReportScope {
         }
     }
 
-    /// The scope a message's three bitmap bytes and Device ID describe, or `None`
-    /// when System Messages are set at a Device ID other than the Function
-    /// Block's. A bit this revision reserves is dropped, as §5.3 has a receiver
-    /// read only the bits of its own version.
+    /// Creates the scope that a message's Device ID and three bitmap bytes describe.
+    ///
+    /// Returns `None` if System Messages are set at a Device ID other than the Function
+    /// Block's. A bit this revision reserves is dropped (M2-101 §5.3).
     #[must_use]
     pub const fn from_wire(
         address: DeviceId,
@@ -209,7 +206,7 @@ impl ReportScope {
         }
     }
 
-    /// The Device ID of the message.
+    /// The Device ID of the scope: the Function Block, the Group or one Channel.
     #[must_use]
     pub const fn address(&self) -> DeviceId {
         match self {
@@ -248,14 +245,15 @@ impl ReportScope {
         }
     }
 
-    /// Whether no kind of message is covered.
+    /// Returns `true` if no kind of message is covered.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.system().is_empty() && self.controllers().is_empty() && self.notes().is_empty()
     }
 
-    /// What this covers of `requested`: the kinds in both, at this scope's
-    /// address. A Reply may not set a bit its Inquiry did not (§9.6).
+    /// Returns this scope reduced to the kinds of message that `requested` also asks for.
+    /// A Reply to a MIDI Message Report may not report kinds the Inquiry did not ask for
+    /// (M2-101 §9.6).
     #[must_use]
     pub fn within(&self, requested: &Self) -> Self {
         let (system, controllers, notes) = (

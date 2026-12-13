@@ -25,13 +25,11 @@ const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 /// The size of a Mixed Data Set chunk in bytes, header included
 /// (section 7.9, "Number of Valid Bytes in this Message Chunk").
 ///
-/// A chunk is a header UMP of 16 bytes and then payload UMPs of 16 bytes
-/// each, the last one padded: the size counts the bytes of those UMPs, the
-/// two prefix bytes of every payload UMP among them. This is the reading of
-/// the section's "multiple of 16" and its "16 (header bytes only)". So the
-/// smallest chunk is 16 bytes, a header with no payload, and a size that ends
-/// one byte into a payload UMP's prefix ([`new`](Self::new) refuses
-/// `16 + 16n + 1`) has no data to carry.
+/// A chunk is a 16-byte header followed by payload packets of 16 bytes each, of which 14
+/// carry data; the last packet is padded. The size counts the bytes of all those packets,
+/// the two prefix bytes of every payload packet included. The smallest size is 16, a
+/// header with no payload, and a size that ends one byte into a payload packet's prefix
+/// ([`new`](Self::new) refuses `16 + 16n + 1`) has no data to carry.
 ///
 /// ```
 /// use tutti_ump::mixed_data_set::ChunkSize;
@@ -80,10 +78,10 @@ impl ChunkSize {
     }
 }
 
-/// Whose data a Mixed Data Set is: the manufacturer, device and the two sub
-/// ids of its header (section 7.9). With a Universal System Exclusive
-/// manufacturer id the device id and sub ids are the MMA/AMEI specification's;
-/// with a manufacturer's own they are the manufacturer's.
+/// Identifies who defines the data of a Mixed Data Set: a manufacturer, a device and two
+/// sub IDs (section 7.9). With a Universal System Exclusive manufacturer id the device id
+/// and sub ids are defined by the MIDI Association and AMEI; with a manufacturer's own id
+/// they are defined by that manufacturer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Identity {
@@ -123,7 +121,7 @@ impl ChunkUmps {
     }
 }
 
-/// A Mixed Data Set chunk header (§7.9): the first UMP of a chunk, which says
+/// A Mixed Data Set chunk header (section 7.9): the first UMP of a chunk, which says
 /// how many payload UMPs follow it ([`ChunkSize::payload_umps`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -132,9 +130,9 @@ pub struct Header {
     pub mds_id: U4,
     /// The size of this chunk in bytes, header included.
     pub chunk_size: ChunkSize,
-    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"), from
-    /// 1; `None` is zero on the wire, a count not known yet, as in streaming data, which the
-    /// last chunk resolves by declaring its own number.
+    /// The number of chunks in the set (section 7.9, "Number of Chunks in Mixed Data Set"),
+    /// from 1. `None` means the number is not yet known (for streamed data; zero on the
+    /// wire); the last chunk then gives its own number as the total.
     pub chunks: Option<NonZeroU16>,
     /// This chunk's number (section 7.9, "Number of This Chunk"), counted from 1; `None` is zero
     /// on the wire, the final chunk of a set whose data the sender cannot vouch for: the set
@@ -144,7 +142,7 @@ pub struct Header {
     pub identity: Identity,
 }
 
-/// A Mixed Data Set payload packet (§7.9): 14 bytes, zero-padded.
+/// A Mixed Data Set payload packet (section 7.9): 14 bytes, zero-padded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Payload {
@@ -154,7 +152,7 @@ pub struct Payload {
     pub bytes: [u8; 14],
 }
 
-/// A Mixed Data Set packet: message type `0x5` status `0x8` or `0x9` (§7.9).
+/// A Mixed Data Set packet: message type `0x5` status `0x8` or `0x9` (section 7.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Packet {

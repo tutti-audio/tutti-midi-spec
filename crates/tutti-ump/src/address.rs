@@ -8,6 +8,16 @@ use tutti_midi1::MidiChannel;
 /// A Group and a Channel within it.
 ///
 /// Ordered by Group, then Channel.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::MidiChannel;
+/// use tutti_ump::{Address, MidiGroup};
+///
+/// let a = Address { group: MidiGroup::MIN, channel: MidiChannel::new(9).unwrap() };
+/// assert!(a < Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN });
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Address {
@@ -33,7 +43,8 @@ impl core::fmt::Display for Address {
     }
 }
 
-/// A channel in the first Group ([`MidiGroup::MIN`]), the Group a single-group sender uses.
+/// A channel in the first Group ([`MidiGroup::MIN`], Group 0), which a device with a
+/// single cable uses: `Address::from(channel).group == MidiGroup::MIN`.
 impl From<MidiChannel> for Address {
     #[inline]
     fn from(channel: MidiChannel) -> Self {

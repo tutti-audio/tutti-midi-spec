@@ -40,20 +40,30 @@ pub enum PitchBendSupport {
     Supported,
 }
 
-/// The optional features a receiver declares in its Reply to a Profile
-/// Details Inquiry for the Profile's Optional Features target (M2-120 section
-/// 3.7, Table 8): the four-byte Inquiry Target Data.
+/// The optional features of the MPE Profile that a receiver reports: whether it supports Pitch
+/// Bend, Channel Pressure and Third Dimension of Control, and the Channel Response notification.
+/// A receiver declares them in its Reply to a Profile Details Inquiry for the Optional Features
+/// target (M2-120 section 3.7, Table 8), as four bytes of Inquiry Target Data.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::mpe::Features;
+///
+/// let features = Features::default();
+/// assert_eq!(Features::from_data(&features.to_data()), Ok(features));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Features {
     /// Whether the receiver responds to the Channel Response Type
     /// Notification ([`ChannelResponse`](crate::ChannelResponse)).
     pub channel_response_notification: bool,
-    /// Pitch Bend.
+    /// Whether the receiver supports Pitch Bend.
     pub pitch_bend: PitchBendSupport,
-    /// Channel Pressure.
+    /// What the receiver supports of Channel Pressure.
     pub channel_pressure: ControllerSupport,
-    /// The Third Dimension of Control.
+    /// What the receiver supports of the Third Dimension of Control.
     pub third_dimension: ControllerSupport,
 }
 
@@ -110,7 +120,7 @@ impl Features {
 }
 
 impl Features {
-    /// The Inquiry Target Data. The reserved bits of the bitmap are zero.
+    /// Returns the Inquiry Target Data. The reserved bits of the bitmap are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         let [flags] = Bitmap::from([self.channel_response_notification]).to_bytes();

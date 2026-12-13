@@ -25,7 +25,8 @@ pub struct ResourceDefaults {
 /// What Set Property Data may do to a Resource (M2-103 §14.2, Table 79).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum CanSet {
-    /// `none`: the Resource is read only.
+    /// `none`: the Resource is read only. The name is the value M2-103 section 14.2 (Table 79)
+    /// gives the `canSet` property.
     #[text("none")]
     None,
     /// `full`: the whole Property Data can be set.
@@ -58,10 +59,10 @@ impl CustomResource {
     }
 }
 
-/// A Resource a specification defines and this crate has a type for: the
-/// Resources of M2-103 and its companions. Its entry declares nothing of
-/// `canGet`, `canSet`, `requireResId`, `canPaginate` or `schema`: they are the
-/// defaults of the Resource (M2-103 §14.3).
+/// A Resource defined by an AMEI/MMA specification that this crate has a type for: the Resources
+/// of M2-103 and its companions. Its ResourceList entry does not state `canGet`, `canSet`,
+/// `requireResId`, `canPaginate` or `schema`: the defaults of the Resource are always used
+/// (M2-103 section 14.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 #[non_exhaustive]
 pub enum StandardResource {
@@ -196,7 +197,7 @@ impl StandardResource {
         self.row().requires_res_id
     }
 
-    /// The name as a header carries it.
+    /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
     pub fn name(self) -> ResourceName {
         // Every standard name is a valid name; a test holds it.
@@ -223,9 +224,9 @@ fn names_a_list(name: &str) -> bool {
     name.ends_with("List")
 }
 
-/// The name of a Resource no AMEI/MMA specification this crate models defines
-/// and that is not manufacturer-specific. A companion specification may define
-/// it, with defaults this crate does not know, so its entry declares its own.
+/// A Resource name that is neither one of the standard Resources this crate knows nor a
+/// manufacturer's own (`X-`) name. A specification this crate does not cover may define it, so
+/// its ResourceList entry states its own flags.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UnmodelledResource(ResourceName);
 
@@ -247,20 +248,20 @@ impl UnmodelledResource {
     }
 }
 
-/// A Resource this crate has no type for: a manufacturer's own, `X-` and a name
-/// (M2-103 §8.4), or one of another specification. Its Property Data is
-/// opaque and its entry declares its own flags.
+/// A Resource this crate has no Rust type for: a manufacturer's own (`X-` and a name, M2-103
+/// section 8.4), or one that another specification defines. Its Property Data is kept as JSON or
+/// bytes ([`Opaque`](crate::data::Opaque)) and its entry states its own flags.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum UntypedResource {
     /// A manufacturer-specific Resource. Its entry gives a schema (M2-103
     /// §14.4).
     Custom(CustomResource),
-    /// A Resource with a name no standard Resource and no manufacturer has.
+    /// A Resource with a name that is neither a standard Resource's nor a manufacturer's own.
     Unmodelled(UnmodelledResource),
 }
 
 impl UntypedResource {
-    /// The name as the wire writes it.
+    /// Returns the name as text, as it is written in JSON.
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
@@ -269,7 +270,7 @@ impl UntypedResource {
         }
     }
 
-    /// The name as a header carries it.
+    /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
     pub fn name(&self) -> ResourceName {
         match self {
@@ -376,7 +377,7 @@ impl Resource {
         }
     }
 
-    /// The name as the wire writes it.
+    /// Returns the name as text, as it is written in JSON.
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
@@ -385,7 +386,7 @@ impl Resource {
         }
     }
 
-    /// The name as a header carries it.
+    /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
     pub fn name(&self) -> ResourceName {
         match self {

@@ -29,34 +29,34 @@ pub enum CommandCode {
     /// 6.8).
     #[wire(0x13)]
     UserAuthRequired,
-    /// Ping (section 6.13).
+    /// Ping, sent to check that the peer is still there (section 6.13).
     #[wire(0x20)]
     Ping,
-    /// Ping Reply (section 6.14).
+    /// Ping Reply, the answer to a Ping (section 6.14).
     #[wire(0x21)]
     PingReply,
-    /// Retransmit Request (section 7.2.3).
+    /// Retransmit Request, which asks the sender to send missing UMP Data Commands again (section 7.2.3).
     #[wire(0x80)]
     RetransmitRequest,
-    /// Retransmit Error (section 7.2.4).
+    /// Retransmit Error, which says a requested UMP Data Command cannot be sent again (section 7.2.4).
     #[wire(0x81)]
     RetransmitError,
-    /// Session Reset (section 6.11).
+    /// Session Reset, which restarts the numbering of UMP Data Commands (section 6.11).
     #[wire(0x82)]
     SessionReset,
-    /// Session Reset Reply (section 6.12).
+    /// Session Reset Reply, the answer to a Session Reset (section 6.12).
     #[wire(0x83)]
     SessionResetReply,
-    /// NAK (section 6.15).
+    /// NAK, the refusal of a command (section 6.15).
     #[wire(0x8F)]
     Nak,
-    /// Bye (section 6.16).
+    /// Bye, which ends the Session (section 6.16).
     #[wire(0xF0)]
     Bye,
-    /// Bye Reply (section 6.17).
+    /// Bye Reply, the answer to a Bye (section 6.17).
     #[wire(0xF1)]
     ByeReply,
-    /// UMP Data (section 7.1).
+    /// UMP Data, the command that carries UMPs (section 7.1).
     #[wire(0xFF)]
     UmpData,
 }

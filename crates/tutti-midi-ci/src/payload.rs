@@ -32,7 +32,7 @@ impl Payload {
         Self(bytes)
     }
 
-    /// The bytes as a SysEx7 payload.
+    /// Returns the bytes as a SysEx7 payload, the type [`Message::decode`](crate::message::Message::decode) takes.
     ///
     /// # Panics
     ///
@@ -42,8 +42,8 @@ impl Payload {
         sysex7::Payload::try_from(&self.0[..]).expect("`new` checked the bytes are seven-bit")
     }
 
-    /// The payload as SysEx7 packets on `group` (M2-104 section 7.7): a `Complete`, or a `Start`,
-    /// `Continue`s and an `End`. Nothing is allocated.
+    /// Returns the payload as SysEx7 packets on `group` (M2-104 section 7.7): one `Complete`
+    /// packet, or a `Start`, any number of `Continue`s and an `End`. Nothing is allocated.
     #[must_use]
     pub fn packets(&self, group: MidiGroup) -> sysex7::Packets<'_> {
         sysex7::Packets::from_payload(group, self.payload())

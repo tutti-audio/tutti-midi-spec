@@ -38,16 +38,16 @@ pub enum ConfirmType {
 /// The icon of a confirmation box (`confirmIcon`, M2-103 Table 68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum ConfirmIcon {
-    /// `exclamation`.
+    /// `exclamation`: an exclamation mark icon.
     #[text("exclamation")]
     Exclamation,
-    /// `warning`.
+    /// `warning`: a warning sign icon.
     #[text("warning")]
     Warning,
-    /// `information`.
+    /// `information`: an information sign icon.
     #[text("information")]
     Information,
-    /// `question`.
+    /// `question`: a question mark icon.
     #[text("question")]
     Question,
 }
@@ -114,7 +114,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// A Link to `resource` with no other property.
+    /// Creates a Link to `resource` with no other property.
     #[must_use]
     pub fn new(resource: impl Into<kind::Resource>) -> Self {
         Self {

@@ -138,7 +138,7 @@ impl ResourceTarget {
         }
     }
 
-    /// The entry `res_id` of the Resource.
+    /// Targets the entry `res_id` of a Resource that has several entries.
     ///
     /// # Errors
     ///
@@ -191,7 +191,7 @@ pub struct ResourceGet {
 }
 
 impl ResourceGet {
-    /// A Get of the whole Property Data, in ASCII, with no Flow Control.
+    /// Creates a Get of the whole Property Data of `target`, in ASCII, with no Flow Control.
     #[must_use]
     pub fn new(target: ResourceTarget) -> Self {
         Self {
@@ -240,7 +240,7 @@ impl ResourceGet {
         self
     }
 
-    /// The Resource and its entry.
+    /// Returns the Resource and entry this request is for.
     #[must_use]
     pub fn target(&self) -> &ResourceTarget {
         &self.target
@@ -326,9 +326,9 @@ impl ResourceGet {
 /// (M2-103 §10).
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetBody {
-    /// Method 1: the whole Property Data a Get would return.
+    /// The whole Property Data, as a Get would return it.
     Full(data::Property),
-    /// Method 2: `setPartial`, each change a JSON Pointer and a scalar.
+    /// A Partial Set (`setPartial`): a list of changes, each a JSON Pointer and a new value.
     Partial(PartialUpdate),
 }
 
@@ -406,7 +406,7 @@ impl ResourceSet {
         &self.target
     }
 
-    /// What is sent.
+    /// Returns the Property Data this Set will send.
     #[must_use]
     pub fn body(&self) -> &SetBody {
         &self.body
@@ -539,7 +539,7 @@ pub(super) fn link_target(
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ActionError {
-    /// The Link has not the role.
+    /// The Link does not have the role this action needs.
     #[error("the Link is not a {0} Link")]
     NotThatAction(&'static str),
     /// The chosen entry has no property `selectedProperty` names.

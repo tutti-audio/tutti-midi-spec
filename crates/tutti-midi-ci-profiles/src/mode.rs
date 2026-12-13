@@ -1,10 +1,10 @@
-//! The Channel Mode messages and what a Profile's receiver does with each: [`ModeMessage`] is
-//! Control Change 120 to 127 (but 122), [`ModeResponse`] is a Profile's answer to one, and
-//! [`Reset`] is how the Profiles take Reset All Controllers.
+//! The Channel Mode messages and what a Profile's receiver does with each. [`ModeMessage`] is
+//! Control Change 120 to 127 (except 122), [`ModeResponse`] is a Profile's answer to one, and
+//! [`Reset`] describes how these Profiles handle Reset All Controllers.
 //!
-//! The Drawbar Organ (M2-121 §5.1.4), the Default Drum Note Map (M2-125 §5.3) and the MPE
-//! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
-//! `mode_response`.
+//! Each of the Drawbar Organ, Default Drum Note Map and MPE Profiles states its response to
+//! each message, and the Profile's type returns it as `mode_response` (M2-121 §5.1.4,
+//! M2-125 §5.3, M2-120 §4.7).
 
 use tutti_midi1::channel_mode::ChannelMode;
 use tutti_midi1::channel_mode::ResetAllControllers;
@@ -16,19 +16,19 @@ use tutti_ump::midi2;
 /// here defines a response to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModeMessage {
-    /// All Sound Off, CC#120.
+    /// All Sound Off, Control Change 120.
     AllSoundOff,
-    /// Reset All Controllers, CC#121.
+    /// Reset All Controllers, Control Change 121.
     ResetAllControllers,
-    /// All Notes Off, CC#123.
+    /// All Notes Off, Control Change 123.
     AllNotesOff,
-    /// Omni Mode Off, CC#124.
+    /// Omni Mode Off, Control Change 124.
     OmniModeOff,
-    /// Omni Mode On, CC#125.
+    /// Omni Mode On, Control Change 125.
     OmniModeOn,
-    /// Mono Mode On, CC#126.
+    /// Mono Mode On, Control Change 126.
     MonoModeOn,
-    /// Poly Mode On, CC#127.
+    /// Poly Mode On, Control Change 127.
     PolyModeOn,
 }
 
@@ -58,7 +58,21 @@ impl ModeMessage {
         }
     }
 
-    /// The Mode message a Control Change number is, or `None`.
+    /// Returns the Mode message that a Control Change number is, or `None` if it is not one
+    /// of the seven.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_profiles::ModeMessage;
+    /// use tutti_midi1::controller::ControllerNumber;
+    ///
+    /// assert_eq!(
+    ///     ModeMessage::from_controller(ControllerNumber::ALL_NOTES_OFF),
+    ///     Some(ModeMessage::AllNotesOff)
+    /// );
+    /// assert_eq!(ModeMessage::from_controller(ControllerNumber::VOLUME), None);
+    /// ```
     #[must_use]
     pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
         Self::ALL.into_iter().find(|m| m.controller() == controller)
@@ -68,8 +82,7 @@ impl ModeMessage {
 /// What a Profile's receiver does on a Mode message it answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ModeEffect {
-    /// Every sounding note is released at once and muted as quickly as possible without a click
-    /// or other audible noise (All Sound Off).
+    /// Silence every sounding note immediately, without a click (All Sound Off).
     MuteNotes,
     /// The Channel's controllers are reset as [`Reset`] says.
     ResetControllers,
@@ -84,12 +97,12 @@ pub enum ModeEffect {
 pub enum ModeResponse {
     /// The Profile states what a receiver does.
     Defined(ModeEffect),
-    /// The Profile leaves the response optional and the device's own.
+    /// The Profile leaves the response to the device.
     DeviceSpecific,
 }
 
 /// How the Drawbar Organ (M2-121 §5.1.4.2) and the Default Drum Note Map (M2-125 §5.3.2) take
-/// Reset All Controllers (CC#121), which differs from RP-015's
+/// Reset All Controllers (Control Change 121), which differs from RP-015's
 /// ([`ResetAllControllers`]) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
@@ -102,14 +115,15 @@ impl Reset {
     /// The value the message carries by default, and the only one it resets on: `0x00000000`.
     pub const DEFAULT_VALUE: ControlValue = ControlValue::MIN;
 
-    /// Whether a Reset All Controllers message with `value` resets: only `0x00000000` does.
+    /// Returns `true` if a Reset All Controllers message with `value` resets the Channel: only
+    /// `0x00000000` does.
     #[must_use]
     pub const fn applies(value: ControlValue) -> bool {
         value.get() == Self::DEFAULT_VALUE.get()
     }
 
-    /// Whether a reset leaves the state `voice` sets as it is: a Program Change, and a Control
-    /// Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
+    /// Returns `true` if Reset All Controllers leaves unchanged what `voice` sets: a Program
+    /// Change, and a Control Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
     /// ([`KEPT_BY_NAME`](tutti_midi1::channel_mode::ResetAllControllers::KEPT_BY_NAME)).
     #[must_use]
     pub fn keeps(voice: midi2::ChannelVoice) -> bool {

@@ -1,5 +1,5 @@
-//! The Property Data a Get got, kept for the `cacheTime` of its reply
-//! (M2-103 §7.4.3). Every method takes the `now` it is asked at.
+//! Keeps the Property Data a Get returned until the `cacheTime` of its reply runs out
+//! (M2-103 §7.4.3). Methods that depend on time take the current time as an argument.
 
 use tutti_ump::Instant;
 
@@ -33,12 +33,10 @@ pub enum Scope {
     /// `cacheTime`: the spec's recommendation.
     #[default]
     PerRequest,
-    /// One `cacheTime` per Resource entry, `resId` and all: the data held for an
-    /// entry expires together. The oldest `cacheTime` is retained (M2-103 §7.4.3), read
-    /// strictly: a reply that arrives while data is held cannot lengthen the
-    /// time, and one with a shorter time shortens it, so no page is used past its
-    /// own reply's `cacheTime` or the oldest. A reply that arrives after the time
-    /// held ended finds all the data held dropped, and only it is valid.
+    /// The data of a Resource entry is kept together. The whole saved entry expires when the
+    /// earliest `cacheTime` among its replies runs out, and a reply that arrives later never
+    /// makes it last longer; a reply with a shorter `cacheTime` shortens it (M2-103 §7.4.3). A
+    /// reply that arrives after the time ended finds all the saved data dropped.
     PerResource,
 }
 

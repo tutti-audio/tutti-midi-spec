@@ -7,7 +7,7 @@ use crate::request::ResourceTarget;
 use crate::resource::links::LinkRole;
 use crate::resource::resource_list::{self, ResourceEntry};
 
-/// A value the store refuses.
+/// The error returned when the store cannot accept the data or entry.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum StoreError {
@@ -48,7 +48,23 @@ pub struct ResourceStore {
 }
 
 impl ResourceStore {
-    /// A store with nothing in it.
+    /// Creates an empty store.
+    ///
+    /// # Examples
+    ///
+    /// Declare a Resource, put its data, and read it back:
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::data::Property;
+    /// use tutti_midi_ci_pe::{ResourceEntry, ResourceStore, ResourceTarget, StandardResource};
+    ///
+    /// let mut store = ResourceStore::new();
+    /// store.declare(ResourceEntry::standard(StandardResource::LocalOn).build().unwrap());
+    /// store.put(None, Property::LocalOn(true)).unwrap();
+    ///
+    /// let target = ResourceTarget::try_from(StandardResource::LocalOn).unwrap();
+    /// assert_eq!(store.get(&target), Some(&Property::LocalOn(true)));
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -70,7 +86,8 @@ impl ResourceStore {
         }
     }
 
-    /// Sets the data of the Resource it is of, or of the entry `res_id` of it.
+    /// Stores the Property Data of a Resource, replacing what was there. Use `res_id` for a Resource
+    /// that has several entries.
     ///
     /// # Errors
     ///
@@ -147,7 +164,7 @@ impl ResourceStore {
             .find(|e| e.resource() == resource)
     }
 
-    /// The data of a Resource, or of an entry of it.
+    /// Returns the Property Data of a Resource or of one of its entries, or `None` if it has none.
     #[must_use]
     pub fn get(&self, target: &ResourceTarget) -> Option<&data::Property> {
         self.resources

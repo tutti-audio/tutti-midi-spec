@@ -8,6 +8,15 @@ use tutti_units::Unit;
 /// A Function Block number (`0..=31`). A reserved number read from the
 /// wire is a [`Field::Reserved`], not a value of
 /// this type.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::function_block::Id;
+///
+/// assert!(Id::new(31).is_some());
+/// assert!(Id::new(32).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 31))]
@@ -35,7 +44,7 @@ impl tutti_midi_set::Slot for Id {
 pub struct GroupSpan(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
-/// (`0..=32`, M2-104 §7.1.2). A reserved count (`33..=127`) read from the
+/// (`0..=32`, M2-104 section 7.1.2). A reserved count (`33..=127`) read from the
 /// wire is a [`Field::Reserved`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
@@ -63,7 +72,7 @@ impl function_block::Count {
     }
 }
 
-/// A Function Block's connection direction (§7.1.8), from the device's own side; `0b00` is
+/// A Function Block's connection direction (section 7.1.8), from the device's own side; `0b00` is
 /// reserved, a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -78,7 +87,7 @@ pub enum Direction {
 }
 
 impl function_block::Direction {
-    /// Whether a block of this direction receives (§7.1.8): an Input or Bidirectional one.
+    /// Whether a block of this direction receives (section 7.1.8): an Input or Bidirectional one.
     #[must_use]
     pub const fn receives(self) -> bool {
         matches!(self, Self::Input | Self::Bidirectional)
@@ -106,10 +115,11 @@ impl From<function_block::Direction> for u8 {
     }
 }
 
-/// The primary role a Function Block declares (§7.1.8, Figure 22: two bits).
+/// A hint to a user interface about whether a Function Block mainly sends, mainly receives,
+/// or both (M2-104 section 7.1.8, Figure 22: two bits).
 ///
-/// [`TryFrom<u8>`] reads a value the field holds (`0` to `3`), and any other is the
-/// [`Reserved`] raw: the field has no reserved value of its own.
+/// [`TryFrom<u8>`] reads a value the field holds (`0` to `3`); any other number is returned
+/// as a [`Reserved`], though the two-bit field never holds one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -160,16 +170,16 @@ impl From<UiHint> for u8 {
     }
 }
 
-/// How a Function Block that is a MIDI 1.0 Port restricts its bandwidth (M2-104 §7.1.8's
-/// MIDI 1.0 field: `0x01` and `0x02`; `0x00` is no port, which is `None` where a bandwidth is
-/// optional, and `0x03` is reserved).
+/// How a Function Block that is a MIDI 1.0 port limits its bandwidth (the MIDI 1.0 field of
+/// M2-104 section 7.1.8: `0x01` and `0x02`). `0x00` is no port, which is `None` where a
+/// bandwidth is optional, and `0x03` is reserved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum Midi1Bandwidth {
-    /// "Yes - Don't restrict Bandwidth" (`0x01`).
+    /// A MIDI 1.0 port at full speed (`0x01`).
     Unrestricted = 1,
-    /// "Yes - Restrict Bandwidth to 31.25Kbps" (`0x02`).
+    /// A MIDI 1.0 port limited to 31.25 kbit/s, the speed of a MIDI 1.0 cable (`0x02`).
     Restricted = 2,
 }
 

@@ -82,7 +82,8 @@ pub enum Code {
 }
 
 impl Code {
-    /// What the spec says to do about the status (Table 15).
+    /// Returns the [`Class`] of the status, which says whether the request succeeded, should be
+    /// retried or failed (M2-103 Table 15).
     #[must_use]
     pub const fn class(self) -> Class {
         match self {
@@ -125,7 +126,7 @@ pub enum Class {
 ///
 /// # Panics
 ///
-/// Never: the header is a few bytes, which a chunk holds.
+/// Panics if the header does not fit a chunk. The header is a few bytes, so it always fits.
 #[must_use]
 pub fn notify(request_id: RequestId, status: Code) -> Chunk {
     let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
@@ -149,9 +150,8 @@ pub fn notified(chunk: &Chunk) -> Option<Code> {
     }
 }
 
-/// The timeout period (M2-103 §12.2): a Responder replies to an inquiry within 3 seconds, and the
-/// time between consecutive chunks of a message is under 3 seconds. A wait that ends only on
-/// this time, and a Timeout Wait adds to it (§12.2.1).
+/// How long to wait for a reply, or for the next chunk of a message: 3 seconds (M2-103 section
+/// 12.2). An ACK with a Timeout Wait extends the wait (section 12.2.1).
 pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What a device says about a chunked transaction in an ACK or a NAK.
@@ -229,8 +229,8 @@ impl Signal {
         }
     }
 
-    /// The ACK or NAK that says it, for a message of `transaction`, from `header`'s sender to
-    /// `destination`.
+    /// Builds the ACK or NAK MIDI-CI message that carries this signal, for a message of
+    /// `transaction`, sent from the device that sent `header` to `destination`.
     #[must_use]
     pub fn message(
         self,

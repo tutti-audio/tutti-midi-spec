@@ -133,9 +133,8 @@ pub enum ParseError {
     /// header if there are none.
     #[error("a message comes before the clip file's DCTPQ")]
     DctpqNotFirst,
-    /// The DCTPQ has no Delta Clockstamp right before it, or one that is not 0.
-    /// Section 3.2.1 and section 6: the DCTPQ has a preceding Delta
-    /// Clockstamp (see Section 3.2.2) of 0 ticks.
+    /// The DCTPQ has a Delta Clockstamp that is not 0, or has none (M2-116
+    /// sections 3.2.1 and 6 require a clockstamp of 0 before it).
     #[error("the clip file's DCTPQ has no Delta Clockstamp of 0 before it")]
     DctpqDelta,
     /// A Set Profile On message has a Delta Clockstamp before it. Section 6:

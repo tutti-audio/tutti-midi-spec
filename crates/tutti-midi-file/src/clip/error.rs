@@ -11,51 +11,48 @@ use crate::{Tick, TooLargeError};
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
-    /// The bytes are not a well-formed Clip File, or are cut off.
+    /// The bytes are not a valid Clip File or end too soon. `error` says which
+    /// rule was broken; `word` says where.
     #[error("clip file at word {word}: {error}")]
     Parse {
-        /// The index of the 32-bit word (after the magic) where the rule that
-        /// refused began to match: the Delta Clockstamps before a message
-        /// belong to it. A rule that ran out of packets without a start is
-        /// at the word the input had reached.
+        /// The position, counted in 32-bit words after the `SMF2CLIP`
+        /// signature, of the message that broke the rule; if the file ended
+        /// before a required message appeared, the position where it ended.
         word: usize,
         /// The rule broken.
         error: ParseError,
     },
 
-    /// The decoded messages are refused as the constructor refuses them: tempo
-    /// messages that do not make a tempo map, or a clip past the writer's
-    /// bound.
+    /// The messages were read but cannot form a valid Clip File, for the
+    /// reasons in [`BuildError`].
     #[error(transparent)]
     Build(#[from] BuildError),
 }
 
-/// Which part of a Clip File an error is about.
+/// Whether an error concerns the configuration header or the sequence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
-    /// The configuration header (M2-116 section 6), on a clock of its own.
+    /// The configuration header (M2-116 section 6), which has its own
+    /// timeline.
     Header,
     /// The Sequence Data (section 7).
     Sequence,
 }
 
-/// Why the header and sequence cannot make a Clip File
-/// ([`Clip::new`](crate::clip::Clip::new), and a read): each variant is one
-/// rule of M2-116, with where it was broken.
+/// Why a header and sequence cannot be made into a Clip File. Returned by
+/// [`Clip::new`](crate::clip::Clip::new) and by a read.
+///
+/// Each variant is one rule of M2-116, with where it was broken.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {
-    /// The messages break a rule of the format that a read enforces as well. The
-    /// [`ParseError`] is one of the header's rules (M2-116 sections 6 to
-    /// 6.2): [`DuplicateHeaderTempo`](ParseError::DuplicateHeaderTempo),
-    /// [`MisplacedHeaderTempo`](ParseError::MisplacedHeaderTempo),
-    /// [`DuplicateHeaderTimeSignature`](ParseError::DuplicateHeaderTimeSignature),
-    /// [`MisplacedHeaderTimeSignature`](ParseError::MisplacedHeaderTimeSignature)
-    /// or [`ProfileOn`](ParseError::ProfileOn); or
-    /// [`PropertyExchange`](ParseError::PropertyExchange), a MIDI-CI Property
-    /// Exchange message in the header or the sequence (sections 6.4 and 7.2). A
-    /// build raises no other variant: the rest are rules of the byte stream.
+    /// The messages break a structural rule of M2-116 that a read also
+    /// enforces. The [`ParseError`] names it: a second Set Tempo or Time
+    /// Signature in the header, a header Set Tempo or Time Signature out of
+    /// place, a Set Profile On that cannot be read, or a Property Exchange
+    /// message (sections 6 to 6.2, 6.4 and 7.2). A build raises no other
+    /// [`ParseError`] variant: the rest are rules of the byte stream.
     #[error("the clip is not well formed")]
     Format(#[from] ParseError),
     /// A Flex Data message (a text of several packets) is interrupted by
@@ -78,20 +75,22 @@ pub enum BuildError {
         /// Which rule it broke.
         refusal: RefusalError,
     },
-    /// A gap needs more NOOP restarts than the writer holds. The writer's
-    /// bound on what it allocates is not M2-116's: the format holds any gap
-    /// with NOOP restarts (section 3.2.2), and the writer refuses a gap whose
-    /// restarts alone would be over 4 GB.
+    /// A gap between two messages is so long it would need more padding (NOOP)
+    /// messages than this crate will write (over 4 GiB of them). M2-116
+    /// section 3.2.2 sets no such limit; this one protects against huge
+    /// allocations.
     #[error(transparent)]
     TooLarge(#[from] TooLargeError),
-    /// The Set Tempo messages do not make a tempo map: two changes on ticks past
-    /// 2^53 that share one `f64` beat. The writer's size bound keeps a clip below
-    /// 2^50 ticks, so a built or read clip does not raise it.
+    /// The Set Tempo messages cannot form a tempo map: two changes fall on ticks
+    /// so large (past 2^53) that they become the same position. A clip the
+    /// writer accepts cannot reach this.
     #[error("the clip's tempo messages do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
 }
 
-/// Why a Clip File cannot hold a message ([`BuildError::Refused`]).
+/// Why a Clip File cannot hold a particular message ([`BuildError::Refused`]):
+/// it is one of the file's own structure messages (a Utility message, Start of
+/// Clip or End of Clip).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RefusalError {

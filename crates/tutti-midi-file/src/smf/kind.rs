@@ -1,14 +1,11 @@
 use tutti_units::Unit;
 
-/// The format word of an SMF header whose format the specification does not
-/// define: `3..=65535`. The words 0, 1 and 2 are [`Format`](super::Format)'s
-/// named formats, so one format is never spelled two ways.
+/// A header format number above 2, which SMF 1.0 does not define (3 to 65535).
 ///
-/// SMF 1.0 section 2.1: "A program encountering an unknown format ID may
-/// still read other MTrk chunks it finds from the file, as format 1 or 2".
-/// This crate reads one as format 2, each track its own pattern, since
-/// nothing says the tracks share a timeline, and keeps the word to write it
-/// back as it was read ([`Format::Format2`](super::Format::Format2)).
+/// Section 2.1 lets a reader treat an unknown format as 1 or 2. This crate
+/// reads it as format 2, each track an independent pattern, and keeps the
+/// number so the file writes back unchanged. See
+/// [`Format::Format2`](super::Format::Format2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 3..=65535", valid = |raw| raw >= 3))]
 pub struct UndefinedFormat(u16);

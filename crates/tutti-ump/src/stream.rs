@@ -1,14 +1,12 @@
-//! The UMP Stream and endpoint discovery (M2-104 section 7.1).
+//! The UMP Stream messages (M2-104 section 7.1): how two UMP devices find out what each
+//! other can do.
 //!
-//! [`Stream`] is one Stream message: an Endpoint or Function Block discovery or
-//! notification, a configuration, a name or a product instance id. [`DiscoveryFilter`]
-//! and [`BlockFilter`] say what a discovery asks for, [`EndpointInfo`],
-//! [`DeviceIdentity`](crate::midi1::identity::DeviceIdentity) and [`function_block::Info`](crate::function_block::Info) are what answers it, and
-//! [`Configuration`] sets the protocol.
-//!
-//! An [`Endpoint`](crate::discovery::Endpoint) is the device's side of it: the Capabilities, Function Blocks and names it
-//! declares, which [`Endpoint::respond`](crate::discovery::Endpoint::respond) answers a Discovery or a Stream Configuration Request
-//! from, as [`Replies`](crate::discovery::Replies) that allocate nothing, and an [`crate::discovery::Reader`] reads a peer's back into one.
+//! [`Stream`] is one message. The values inside the messages are here too:
+//! [`DiscoveryFilter`] and [`BlockFilter`] say what a discovery asks for,
+//! [`EndpointInfo`], [`DeviceIdentity`](crate::midi1::identity::DeviceIdentity) and
+//! [`function_block::Info`](crate::function_block::Info) are what answers it, and
+//! [`Configuration`] sets the protocol. To act on these messages, see
+//! [`discovery`](crate::discovery).
 //!
 //! A name is a checked [`Name`] ([`EndpointName`], [`BlockName`], [`ProductInstanceId`]),
 //! cut into packets by [`text_packets`] and read back by [`TextAssembler`].

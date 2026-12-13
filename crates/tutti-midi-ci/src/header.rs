@@ -29,10 +29,23 @@ impl Muid {
     /// The broadcast value, `0x0FFF_FFFF` (M2-101 §3.3.3).
     pub(crate) const BROADCAST_RAW: u32 = U28::MAX.get();
 
-    /// A MUID from a caller's random word: its low 28 bits, or `None` when
-    /// they fall in the reserved range or on the broadcast value, so the caller
-    /// draws again. No random source is named here: a MUID should come from a
-    /// good one (M2-101 Appendix A.1), and whose is the owner's.
+    /// Creates a MUID from the low 28 bits of `word`.
+    ///
+    /// Returns `None` if the result is a reserved value or the broadcast MUID; draw
+    /// another random word and try again. Use a good random source (M2-101 Appendix A.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::Muid;
+    ///
+    /// // Only the low 28 bits count.
+    /// assert_eq!(Muid::from_entropy(0xF000_0001), Muid::from_entropy(1));
+    /// assert!(Muid::from_entropy(1).is_some());
+    /// // The broadcast MUID and the reserved range are refused.
+    /// assert_eq!(Muid::from_entropy(0x0FFF_FFFF), None);
+    /// assert_eq!(Muid::from_entropy(0x0FFF_FF00), None);
+    /// ```
     #[must_use]
     pub const fn from_entropy(word: u32) -> Option<Self> {
         Self::new(word & U28::MAX.get())
@@ -103,8 +116,19 @@ pub struct Header {
 }
 
 impl Header {
-    /// A header from `source`, to the whole Function Block, at [`CI_VERSION`]:
-    /// the default of an inquiry and its reply (§5.2.1).
+    /// Creates a header from `source` to the whole Function Block, at [`CI_VERSION`]:
+    /// the default of an inquiry and its reply (M2-101 §5.2.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::{DeviceId, Header};
+    /// use tutti_midi_ci::{CI_VERSION, Muid};
+    ///
+    /// let header = Header::new(Muid::new(0x1234).unwrap());
+    /// assert_eq!(header.device_id, DeviceId::FunctionBlock);
+    /// assert_eq!(header.ci_version, CI_VERSION);
+    /// ```
     #[must_use]
     pub const fn new(source: Muid) -> Self {
         Self {

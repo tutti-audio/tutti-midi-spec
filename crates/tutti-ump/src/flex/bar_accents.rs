@@ -2,7 +2,7 @@
 
 use core::num::NonZeroU8;
 
-/// The Bar Accent fields of Set Metronome (§7.5.5): how a bar divides.
+/// The Bar Accent fields of Set Metronome (section 7.5.5): how a bar divides.
 ///
 /// The three parts are the beats of each division, and they add up to the
 /// beats in the bar. An undivided bar has its beat count in Part 1 and zero in
@@ -20,7 +20,7 @@ pub enum BarAccents {
     Two(NonZeroU8, NonZeroU8),
     /// The bar is divided in three, like 3 + 3 + 3 or 4 + 4 + 1 in 9/4.
     Three(NonZeroU8, NonZeroU8, NonZeroU8),
-    /// A shape §7.5.5 does not have, as read from the wire: Part 1 zero, or a
+    /// A shape section 7.5.5 does not have, as read from the wire: Part 1 zero, or a
     /// part after a zero part.
     Reserved(ReservedAccents),
 }
@@ -53,7 +53,7 @@ impl BarAccents {
         }
     }
 
-    /// The accents of three fields, or `None` for a shape §7.5.5 does not
+    /// The accents of three fields, or `None` for a shape section 7.5.5 does not
     /// have: Part 1 zero, or a part after a zero part.
     #[must_use]
     pub const fn from_parts(parts: [u8; 3]) -> Option<Self> {
@@ -70,7 +70,7 @@ impl BarAccents {
     }
 
     /// The accents of the three fields as the wire carried them: a shape
-    /// §7.5.5 does not have is kept as [`Reserved`](Self::Reserved).
+    /// section 7.5.5 does not have is kept as [`Reserved`](Self::Reserved).
     pub(crate) const fn wire(parts: [u8; 3]) -> Self {
         match Self::from_parts(parts) {
             Some(accents) => accents,
@@ -79,7 +79,7 @@ impl BarAccents {
     }
 }
 
-/// The Bar Accent fields of a Set Metronome of a shape M2-104 §7.5.5 does not
+/// The Bar Accent fields of a Set Metronome of a shape M2-104 section 7.5.5 does not
 /// have (Part 1 zero, or a part after a zero part), read from the wire. Only
 /// the decoder builds one, so the rest of the message stays readable and
 /// re-encodes exactly, and no sender writes the shape.
@@ -100,7 +100,7 @@ pub struct ReservedAccents([u8; 3]);
 #[error("accents {0:?} are a shape section 7.5.5 has, not a reserved one")]
 pub struct DefinedAccentsError(pub [u8; 3]);
 
-// The serde form is the three parts, read back only for a shape §7.5.5 does
+// The serde form is the three parts, read back only for a shape section 7.5.5 does
 // not have.
 #[cfg(feature = "serde")]
 impl TryFrom<[u8; 3]> for ReservedAccents {

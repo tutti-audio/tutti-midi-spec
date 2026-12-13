@@ -32,8 +32,8 @@ pub enum Controller {
     Nrpn(Nrpn),
     /// `pBend`: Pitch Bend.
     PitchBend,
-    /// `pnrc`: a Per-Note Registered Controller (M2-104 Appendix A Table 22): a number
-    /// the table does not define reads as reserved and writes back unchanged.
+    /// `pnrc`: a Per-Note Registered Controller (M2-104 Appendix A Table 22). A number the table does
+    /// not define is kept as it was read.
     PerNoteRegistered(Field<RegisteredPerNoteController>),
     /// `pnac`: a Per-Note Assignable Controller, by index.
     PerNoteAssignable(u8),
@@ -72,11 +72,9 @@ impl Controller {
         }
     }
 
-    /// Whether `message` is a message of this controller: the match an Initiator makes
-    /// between a message of a MIDI Message Report and an entry of AllCtrlList or
-    /// ChCtrlList by `ctrlType` and `ctrlIndex` (M2-117 §2.3, §3.3). The Channel is not
-    /// compared here: the AllCtrlList list matches it in its `matching`, and a
-    /// ChCtrlList is one Channel's.
+    /// Returns `true` if `message`, from a MIDI Message Report, is the one this entry describes. It
+    /// compares `ctrlType` and `ctrlIndex` (M2-117 sections 2.3 and 3.3) and not the Channel: the
+    /// AllCtrlList matches it in its `matching`, and a ChCtrlList is one Channel's.
     ///
     /// A Control Change matches the `cc` entry whose index is its number, or, for a
     /// 14-bit entry, either of the MSB and LSB numbers. A MIDI 2.0 Registered or
@@ -283,9 +281,10 @@ pub struct Ctrl {
     pub description: Option<String>,
     /// The controller message.
     pub controller: Controller,
-    /// How prominent to make it.
+    /// How important the controller is, from 1 (most) to 5 (hidden), for a user interface that
+    /// decides what to show.
     pub priority: Option<Priority>,
-    /// The value when reset, unsigned 32-bit.
+    /// The value the controller has after a reset, an unsigned 32-bit number.
     pub default: Option<ControlValue>,
     /// The values it sends.
     pub transmit: CtrlValueKind,
@@ -304,7 +303,7 @@ pub struct Ctrl {
 }
 
 impl Ctrl {
-    /// A controller with only the properties the spec requires: absolute values
+    /// Creates a controller with only the properties the spec requires: absolute values
     /// both ways, any control, the whole range.
     #[must_use]
     pub fn new(title: fields::Text, controller: Controller) -> Self {

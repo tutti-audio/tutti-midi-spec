@@ -2,7 +2,7 @@
 //! Channel of the zone is the Manager or a Member ([`Role`]), a message is one of the rows of
 //! Table 15 ([`Message`]), and what the Profile asks of a sender or a receiver for the pair is
 //! a [`Requirement`]. [`Routing`] is the zone's table of them, and [`Reach`] is which notes
-//! a message a receiver answers affects.
+//! a message applies to when it arrives at a receiver.
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
@@ -30,7 +30,8 @@ pub enum Direction {
     Receive,
 }
 
-/// A row of M2-120 Table 15 and the messages §4.1 names as Manager Channel messages.
+/// A kind of message of the MPE Profile: a row of M2-120 Table 15 or one of the messages §4.1
+/// names as Manager Channel messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// Registered Controller `0x00/0x00`, Pitch Bend Sensitivity (§3.5).
@@ -114,26 +115,27 @@ impl From<ControllerNumber> for Message {
     }
 }
 
-/// What the Profile asks of a sender or a receiver for a message on a Channel (M2-120 Table 15,
-/// with the conformance words of §4).
+/// What the MPE Profile asks of a sender or a receiver for a message on a Channel: required,
+/// recommended, optional, advised against, forbidden or not used (M2-120 Table 15, with the
+/// conformance words of §4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Requirement {
-    /// Shall (Table 15: M).
+    /// The Profile requires this ("shall", Table 15: M).
     Mandatory,
-    /// Should.
+    /// The Profile recommends this ("should").
     Recommended,
-    /// May (Table 15: O).
+    /// This is optional ("may", Table 15: O).
     Optional,
-    /// Should not.
+    /// The Profile advises against this ("should not").
     Discouraged,
-    /// Shall not (Table 15: P).
+    /// The Profile forbids this ("shall not", Table 15: P).
     Prohibited,
     /// The Profile does not use it (Table 15: U, §4.10, §4.11).
     Undefined,
 }
 
 impl Requirement {
-    /// Whether a receiver answers a message with this requirement: it does for a message it shall,
+    /// Returns `true` if a receiver answers a message with this requirement: it does for a message it shall,
     /// should or may answer, and does not for one it should not answer, shall not answer, or the
     /// Profile does not define.
     #[must_use]
@@ -142,7 +144,7 @@ impl Requirement {
     }
 }
 
-/// Which notes a message a receiver answers affects (M2-120 §4.1 to §4.5).
+/// Which notes a message applies to when it arrives at a receiver (M2-120 §4.1 to §4.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Reach {
     /// A message on the Manager Channel: every Sounding Note of the zone, also after its Note
@@ -153,7 +155,7 @@ pub enum Reach {
 }
 
 impl Reach {
-    /// Whether a note that has had its Note Off, and still sounds, is affected: it is by a
+    /// Returns `true` if a note that has had its Note Off, and still sounds, is affected: it is by a
     /// Manager Channel message and is not by a Member Channel one (§4.3, §4.4, §4.5).
     #[must_use]
     pub const fn affects_released_notes(self) -> bool {
@@ -161,7 +163,7 @@ impl Reach {
     }
 }
 
-/// The routing of one MPE Profile zone: its Channels and Channel Response, the two things Table 15
+/// The routing table of one MPE Profile zone: its Channels and Channel Response, the two things Table 15
 /// depends on besides the message and the Channel's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Routing {
@@ -176,7 +178,7 @@ impl Routing {
         Self { span, response }
     }
 
-    /// What `channel` is in the zone, or `None` for a Channel outside it.
+    /// Returns what `channel` is in the zone, or `None` for a Channel outside it.
     #[must_use]
     pub fn role(&self, channel: MidiChannel) -> Option<Role> {
         if !self.span.contains(channel) {
@@ -188,7 +190,7 @@ impl Routing {
         }
     }
 
-    /// What the Profile asks of `direction` for `message` on a Channel of role `role` (Table 15,
+    /// Returns what the Profile asks of `direction` for `message` on a Channel of role `role` (Table 15,
     /// §4.1 to §4.11).
     ///
     /// Program Change and Bank Select on a Member Channel depend on the Channel Response: they
@@ -250,15 +252,15 @@ impl Routing {
         }
     }
 
-    /// What the Profile asks of a sender that transmits `voice` on `channel`, or `None` for a
-    /// Channel outside the zone.
+    /// Returns what the Profile asks of a sender that transmits `voice` on `channel`, or `None`
+    /// for a Channel outside the zone.
     #[must_use]
     pub fn sending(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Requirement> {
         self.role(channel)
             .map(|role| self.requirement(role, Direction::Send, Message::from(voice)))
     }
 
-    /// The notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
+    /// Returns the notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
     /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
     /// message one a receiver should not, shall not or need not answer ([`Requirement::responds`]).
     #[must_use]

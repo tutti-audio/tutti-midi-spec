@@ -1,39 +1,24 @@
-//! [`Smf`]: a Standard MIDI File, lossless, with a tempo map.
+//! Standard MIDI Files (SMF 1.0, `.mid`).
 //!
-//! `.mid` is worn by a Standard MIDI File and a MIDI 2.0 Clip File alike, so
-//! which decoder runs is decided by the leading bytes ([`MidiFileKind::from_bytes`](crate::MidiFileKind::from_bytes)),
-//! never by the name ([`MidiFile::from_bytes`](crate::MidiFile::from_bytes)). A Standard
-//! MIDI File is [`Track`]s of `(Tick, Event)`, the file's division, and the
-//! [`TempoMap`](tutti_tempo::TempoMap) its tempo events declare. Ticks are integers, so a file read
-//! and written holds the same events with no rounding;
-//! [`Sequence::events`] is where they become [`Beat`](tutti_units::Beat)s.
+//! A file is a list of [`Track`]s of timed [`Event`]s, a division that says what
+//! a tick means, and the tempo map its Set Tempo events describe. Start with
+//! [`Smf`]. [`Sequence::events`] converts ticks to [`Beat`](tutti_units::Beat)s.
 //!
-//! The file layer does not translate. An SMF channel message is a MIDI 1.0
-//! [`tutti_midi1::channel_voice::ChannelVoice`] on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
-//! one (it is a note-off by the MIDI 1.0 rule, which [`Track::notes`] applies).
-//! Translation runs where a clip is loaded for playback. A file allocates and
-//! never reaches the audio thread.
-//!
-//! The bytes are read by a `winnow` parser and written by a fold of pure
-//! functions, the reader's inverse (both private). Both parse onto and write
-//! from this module's own types ([`Event`], [`Meta`]).
-//!
-//! # Everything here is 7-bit
-//!
-//! An SMF cannot express MIDI 2.0 resolution: a channel message is a
-//! [`tutti_midi1::channel_voice::ChannelVoice`] on a channel, with no Group, and the MIDI 2.0 side of the
-//! crate (the Clip File) is a *different format*, not a wider encoding of
-//! this one.
+//! A channel message is a MIDI 1.0
+//! [`ChannelVoice`](tutti_midi1::channel_voice::ChannelVoice) message with no
+//! Group, and its values are 7-bit. A MIDI 1.0 Note On with velocity 0 stays as
+//! it is; it is a Note Off by the MIDI 1.0 rule, which [`Track::notes`] applies.
+//! MIDI 2.0 data lives in a [`Clip`](crate::clip::Clip), which is a different
+//! format rather than a wider one.
 //!
 //! # Truncation
 //!
-//! A chunk that runs past the end of the file, fewer track chunks than the
-//! header declares, or a track that ends mid-event is a
-//! [`ReadError::Parse`] whose cause is one of the
-//! [`ParseError`] cut-off variants, with the track
-//! and byte offset it was found at. A write the fields cannot hold is
-//! [`BuildError::TooLarge`], refused when the
-//! file is built.
+//! A cut-off file is an error, never a shorter file: a chunk that runs past the
+//! end of the file, fewer track chunks than the header declares, or a track
+//! that ends in the middle of an event is a [`ReadError::Parse`] with one of the
+//! cut-off [`ParseError`] variants, naming the track and byte offset. A file
+//! that is too large to write is refused when it is built
+//! ([`BuildError::TooLarge`]).
 
 mod check;
 mod defaults;
@@ -118,9 +103,8 @@ use tutti_music::SmpteFrameRate;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Unit;
 
-/// A metrical division in ticks per quarter note, `1..=0x7FFF`: the
-/// header's division word has 15 bits for it, and its top bit says SMPTE
-/// timing (SMF 1.0 section 2.1). Zero is no division.
+/// The number of ticks in a quarter note, from 1 to 32767: the resolution of a
+/// file whose division is metrical.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "within 1..=32767",
@@ -128,8 +112,8 @@ use tutti_units::Unit;
 ))]
 pub struct TicksPerQuarter(u16);
 
-/// An SMPTE division's resolution within a frame, `1..=255`: the low byte
-/// of the division word (SMF 1.0 section 2.1). Zero is no resolution.
+/// The number of ticks in one SMPTE frame, from 1 to 255: the resolution of a
+/// file whose division is SMPTE.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 1..=255", valid = |raw| raw >= 1))]
 pub struct TicksPerFrame(u8);
@@ -141,24 +125,25 @@ impl From<TicksPerQuarter> for TicksPerQuarterNote {
     }
 }
 
-/// The frame rate an SMPTE division names (SMF 1.0 section 2.1): the high byte
-/// of the division word, a negative two's-complement frame count.
+/// The frame rate of an SMPTE-timed file: 24, 25, 29.97 (drop-frame) or 30
+/// frames per second.
 ///
-/// The discriminants are those bytes, [`get`](Self::get) and [`new`](Self::new):
-/// -24, -25, -29 and -30 as `0xE8`, `0xE7`, `0xE3` and `0xE2`. The
-/// specification says "-29 corresponds to 30 drop frame", the 30000/1001 rate.
+/// The file header stores it as a negative number (-24, -25, -29, -30);
+/// [`get`](Self::get) and [`new`](Self::new) convert to and from that stored
+/// byte (`0xE8`, `0xE7`, `0xE3`, `0xE2`). SMF 1.0 section 2.1 says "-29
+/// corresponds to 30 drop frame", the 30000/1001 rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum FrameRate {
-    /// -24: 24 frames per second.
+    /// 24 frames per second (stored as -24).
     #[wire(0xE8)]
     Fps24,
-    /// -25: 25 frames per second.
+    /// 25 frames per second (stored as -25).
     #[wire(0xE7)]
     Fps25,
-    /// -29: 29.97 frames per second, drop-frame.
+    /// 29.97 frames per second, drop-frame, exactly 30000/1001 (stored as -29).
     #[wire(0xE3)]
     Fps2997Df,
-    /// -30: 30 frames per second, non-drop.
+    /// 30 frames per second, non-drop (stored as -30).
     #[wire(0xE2)]
     Fps30,
 }
@@ -174,14 +159,16 @@ impl From<FrameRate> for SmpteFrameRate {
     }
 }
 
-/// The division word of an SMF header (SMF 1.0 section 2.1): what a delta
-/// time counts.
+/// What a tick means in a Standard MIDI File: a fraction of a quarter note
+/// ([`Metrical`](Self::Metrical)) or a fraction of a second at an SMPTE frame
+/// rate ([`Smpte`](Self::Smpte)).
 ///
-/// With the word's top bit clear the file is metrical, the word being ticks
-/// per quarter note. With it set the file is in SMPTE time: the high byte is
-/// the frame rate as a negative two's-complement number and the low byte the
-/// ticks per frame, so a tick is a fixed fraction of a second and the file has
-/// no beat grid.
+/// A metrical file has beats, a tempo map and a meter. An SMPTE file has none
+/// of them, because its ticks are fixed lengths of time. Most files are
+/// metrical, with 96 to 960 ticks per quarter note. The header stores the
+/// division as one 16-bit word: with the top bit clear it is the ticks per
+/// quarter note, and with it set the high byte is the frame rate as a negative
+/// number and the low byte the ticks per frame (SMF 1.0 section 2.1).
 ///
 /// ```
 /// use tutti_midi_file::smf::{Division, FrameRate, TicksPerFrame};
@@ -205,11 +192,22 @@ pub enum Division {
 }
 
 impl Division {
-    /// A metrical division of `ticks_per_quarter` for a literal or a constant.
+    /// Creates a metrical division with `ticks_per_quarter` ticks per quarter
+    /// note, for literals and constants.
+    ///
+    /// Use [`TicksPerQuarter::new`] for a value that may be out of range.
     ///
     /// # Panics
     ///
-    /// When `ticks_per_quarter` is not within `1..=32767`.
+    /// Panics if `ticks_per_quarter` is not from 1 to 32767.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::Division;
+    ///
+    /// assert_eq!(Division::per_quarter(480).word(), 480);
+    /// ```
     #[must_use]
     #[track_caller]
     pub const fn per_quarter(ticks_per_quarter: u16) -> Self {
@@ -240,8 +238,7 @@ impl Division {
         })
     }
 
-    /// The header word: ticks per quarter note, or the negated frame rate over
-    /// the ticks per frame.
+    /// Returns the 16-bit division word as it is stored in the file header.
     #[must_use]
     pub const fn word(self) -> u16 {
         match self {

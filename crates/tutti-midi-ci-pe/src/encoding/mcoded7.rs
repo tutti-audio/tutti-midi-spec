@@ -8,8 +8,8 @@
 //! bits zero, so `n` data bytes take [`encoded_len`]`(n)` bytes.
 //!
 //! The functions work over slices and the caller supplies the output, so nothing
-//! here allocates; [`encode_vec`] and [`decode_vec`] allocate it for a control
-//! thread.
+//! here allocates; [`encode_vec`] and [`decode_vec`] allocate the output for you. Prefer them
+//! unless you must not allocate.
 //!
 //! ```
 //! use tutti_midi_ci_pe::encoding::mcoded7;

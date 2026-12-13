@@ -10,8 +10,8 @@ use crate::{
 /// (M2-101 §5.5). Always to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Discovery {
-    /// Addressing preamble: its Device ID is the Function Block's, and its Message
-    /// Format Version says whether the body has the Output Path ID.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`), and the Message Format Version says whether the body has the Output Path ID.
     pub header: Header,
     /// Advertised identity and capabilities, and the initiator's Output Path ID.
     pub data: DiscoveryData,
@@ -20,8 +20,8 @@ pub struct Discovery {
 /// Reply to Discovery (M2-101 §5.6): the same device body, to the initiator.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DiscoveryReply {
-    /// Addressing preamble: its Message Format Version says whether the body has
-    /// the Version 2 fields.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Message Format Version says whether the body has the Version 2 fields.
     pub header: Header,
     /// The initiator, whose MUID the Discovery came from.
     pub destination: Muid,
@@ -34,7 +34,7 @@ pub struct DiscoveryReply {
 /// one (M2-101 §5.9). Always to the Broadcast MUID. Carries the target MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InvalidateMuid {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
     /// The MUID being invalidated: the colliding one, not the sender's.
     pub target: Muid,
@@ -44,9 +44,9 @@ pub struct InvalidateMuid {
 /// Block for one piece of information. To one device, never broadcast.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EndpointInquiry {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// What is asked.
     pub status: EndpointStatus,
@@ -55,9 +55,9 @@ pub struct EndpointInquiry {
 /// Reply to Endpoint (M2-101 §5.8): the Status and the data it names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EndpointReply {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The answer.
     pub info: EndpointInfo,
@@ -66,9 +66,9 @@ pub struct EndpointReply {
 /// ACK: a positive answer or a notice of activity under way (M2-101 §5.10).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Ack {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
-    /// The device being answered.
+    /// The MUID of the receiving device, the one being answered.
     pub destination: Muid,
     /// What it says.
     pub ack: StatusMessage<AckStatus>,
@@ -77,9 +77,9 @@ pub struct Ack {
 /// NAK: a device rejects a CI message it cannot handle (M2-101 §5.11).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Nak {
-    /// Addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
-    /// The device being answered.
+    /// The MUID of the receiving device, the one being answered.
     pub destination: Muid,
     /// Which message was rejected, and why.
     pub nak: StatusMessage<NakStatus>,

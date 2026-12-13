@@ -5,13 +5,13 @@ use super::{Kind, Lead, Opening, SmpteOffset, Track, UndefinedFormat};
 use crate::smf::BuildError;
 use crate::smf::{Division, SmfParts, Source};
 
-/// The first track of a format 0 or 1 file: a [`Track`] and the three metas
-/// SMF 1.0 section 3.3 puts in the first track, the file's Sequence Number,
-/// SMPTE Offset and copyright notice. They belong to the lead and to no other
-/// type a file is built from, so a file cannot hold one anywhere else
-/// ([`Format::Format0`], [`Format::Format1`]). The writer puts them at tick 0
-/// before every event of the track, in this crate's order: copyright, Sequence
-/// Number, Track Name, SMPTE Offset.
+/// The first track of a format 0 or 1 file together with the file-wide
+/// information SMF 1.0 stores in it: copyright notice, Sequence Number and SMPTE
+/// Offset (section 3.3).
+///
+/// Add them with the builder methods. They are written at tick 0 before the
+/// track's other events, in the order copyright notice, Sequence Number, Track
+/// Name, SMPTE Offset. Use it in [`Format::Format0`] and [`Format::Format1`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FirstTrack {
     track: Track,
@@ -20,10 +20,11 @@ pub struct FirstTrack {
 }
 
 impl FirstTrack {
-    /// The lead of a file: `track` with its events and name, and none of the
-    /// file's opening metas until [`sequence_number`](Self::sequence_number),
-    /// [`smpte_offset`](Self::smpte_offset) and [`copyright_notice`](Self::copyright_notice)
-    /// give them.
+    /// Creates a first track from `track`, with its events and name and no
+    /// copyright notice, Sequence Number or SMPTE Offset. Add them with
+    /// [`sequence_number`](Self::sequence_number),
+    /// [`smpte_offset`](Self::smpte_offset) and
+    /// [`copyright_notice`](Self::copyright_notice).
     #[must_use]
     pub fn new(track: Track) -> Self {
         Self {
@@ -51,9 +52,9 @@ impl FirstTrack {
         self
     }
 
-    /// A copyright notice, written as the file's first event at tick 0 (SMF
-    /// 1.0 section 3.3: the first event of the first track chunk). A file
-    /// holds one notice: a second is appended to it on a new line.
+    /// Sets the copyright notice, written as the file's first event at tick 0
+    /// (SMF 1.0 section 3.3). Calling it again appends the new text on a new
+    /// line, because a file holds one notice.
     #[must_use]
     pub fn copyright_notice(mut self, notice: &str) -> Self {
         self.copyright = Some(append_notice(self.copyright.take(), notice));
@@ -61,10 +62,10 @@ impl FirstTrack {
     }
 }
 
-/// One sequence of a format 2 file: a [`Track`] with its own Sequence Number
-/// and SMPTE Offset (SMF 1.0 section 3.3: in a format 2 file the number
-/// identifies each pattern, and the offset says where its track chunk starts).
-/// The writer puts them at tick 0 before every event, in this crate's order.
+/// One independent pattern of a format 2 file: a [`Track`] with its own
+/// Sequence Number and SMPTE Offset (SMF 1.0 section 3.3).
+///
+/// They are written at tick 0 before the track's other events.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     track: Track,
@@ -99,18 +100,46 @@ impl Pattern {
     }
 }
 
-/// The format of an SMF (SMF 1.0 section 2.1, `<format>`: 0, 1 or 2) and the
-/// tracks it holds. Each format holds the opening metas of section 3.3 where
-/// the specification allows them, so none can be misplaced ([`Smf::new`]);
-/// [`Smf::format`] reads back the value a file was built with.
+/// Which SMF format a file uses, together with its tracks.
+///
+/// [`Format0`](Self::Format0) is one track, [`Format1`](Self::Format1) is
+/// several tracks that share one timeline, the first holding the tempo changes,
+/// and [`Format2`](Self::Format2) is independent patterns (SMF 1.0 section
+/// 2.1). Pass it to [`Smf::new`]; [`Smf::format`] gives back the value a file
+/// was built with. Each format holds the Sequence Number, SMPTE Offset and
+/// copyright notice only where the specification allows them, so none can be
+/// misplaced.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_file::smf::{Division, FirstTrack, Format, Pattern, Smf, Track};
+///
+/// let first = FirstTrack::new(Track::new().named("Conductor")).copyright_notice("(c) 2026");
+/// let one_timeline = Smf::new(
+///     Division::per_quarter(480),
+///     Format::Format1 { first, tracks: vec![Track::new()] },
+/// )?;
+/// assert_eq!(one_timeline.copyright_notice(), Some(&b"(c) 2026"[..]));
+/// assert_eq!(one_timeline.sequences().len(), 1);
+///
+/// let patterns = vec![Pattern::new(Track::new()), Pattern::new(Track::new())];
+/// let independent = Smf::new(
+///     Division::per_quarter(480),
+///     Format::Format2 { copyright: None, patterns, undefined: None },
+/// )?;
+/// assert_eq!(independent.sequences().len(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Format {
     /// Format 0: one track holding everything.
     Format0(FirstTrack),
     /// Format 1: simultaneous tracks of one timeline. `first` is the first
-    /// track, which carries the file's opening metas and, by this crate's rule
-    /// ([`BuildError::TempoMapNotInFirstTrack`]), the tempo map.
+    /// track, which holds the file's Sequence Number, SMPTE Offset and
+    /// copyright notice and, by this crate's rule
+    /// ([`BuildError::TempoMapNotInFirstTrack`]), all the tempo changes.
     Format1 {
         /// The first track.
         first: FirstTrack,

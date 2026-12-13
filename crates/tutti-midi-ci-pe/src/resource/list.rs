@@ -1,4 +1,4 @@
-//! The list a list Resource's Property Data holds.
+//! The list of entries that the Property Data of a List Resource holds.
 
 use crate::data;
 use crate::fields;

@@ -27,102 +27,118 @@ pub enum Party {
     Responder,
 }
 
-/// Inquiry: Property Exchange Capabilities (M2-101 §8.5), sub-ID#2 `0x30`.
+/// An Inquiry: Property Exchange Capabilities message, which tells a peer what Property
+/// Exchange features the sender supports (sub-ID#2 `0x30`, M2-101 §8.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesInquiry {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// What the sender supports.
     pub capabilities: Capabilities,
 }
 
-/// Reply to Property Exchange Capabilities (M2-101 §8.6), sub-ID#2 `0x31`.
+/// A Reply to Property Exchange Capabilities, which tells the asker what the sender
+/// supports (sub-ID#2 `0x31`, M2-101 §8.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesReply {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// What the sender supports.
     pub capabilities: Capabilities,
 }
 
-/// Get Property Data Inquiry (M2-101 §8), sub-ID#2 `0x34`: one chunk of it.
+/// A Get Property Data inquiry, which asks for the value of a property (sub-ID#2 `0x34`,
+/// M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GetInquiry {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Reply to Get Property Data (M2-101 §8), sub-ID#2 `0x35`: one chunk of it.
+/// A Reply to Get Property Data, which carries the value asked for (sub-ID#2 `0x35`,
+/// M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GetReply {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Set Property Data Inquiry (M2-101 §8), sub-ID#2 `0x36`: one chunk of it.
+/// A Set Property Data inquiry, which asks the receiver to change a property (sub-ID#2
+/// `0x36`, M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetInquiry {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Reply to Set Property Data (M2-101 §8), sub-ID#2 `0x37`: one chunk of it.
+/// A Reply to Set Property Data, which says whether the change was made (sub-ID#2 `0x37`,
+/// M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetReply {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Subscription Inquiry (M2-101 §8), sub-ID#2 `0x38`: one chunk of it.
+/// A Subscription inquiry, which asks to be told when a property changes, or to stop
+/// (sub-ID#2 `0x38`, M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SubscriptionInquiry {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Reply to Subscription (M2-101 §8), sub-ID#2 `0x39`: one chunk of it.
+/// A Reply to Subscription (sub-ID#2 `0x39`, M2-101 §8). Carries one chunk of the message.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SubscriptionReply {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk: the Request ID, the chunk numbers, the Header Data and the Property Data.
     pub chunk: Chunk,
 }
 
-/// Notify (M2-101 §8.13, Table 39), sub-ID#2 `0x3F`: the status of a transaction, by Request ID,
-/// in the fields of a chunk. A device should not send one; one received is read as M2-103 §12
+/// A Notify message, which reports the status of a transaction by its Request ID, in the
+/// fields of a chunk (sub-ID#2 `0x3F`, M2-101 §8.13, Table 39). A device should not send one; one received is read as M2-103 §12
 /// says, with its status in the Header Data.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Notify {
-    /// Addressing preamble; its Device ID is the Function Block (§8.2).
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the Function Block (`0x7F`) (M2-101 §8.2).
     pub header: Header,
-    /// The device it is for.
+    /// The MUID of the receiving device.
     pub destination: Muid,
     /// The chunk that carries the status.
     pub chunk: Chunk,
@@ -132,22 +148,22 @@ pub struct Notify {
 /// Subscription Inquiries and their Replies.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Chunked {
-    /// See [`GetInquiry`].
+    /// A Get Property Data inquiry.
     GetInquiry(GetInquiry),
-    /// See [`GetReply`].
+    /// A Reply to Get Property Data.
     GetReply(GetReply),
-    /// See [`SetInquiry`].
+    /// A Set Property Data inquiry.
     SetInquiry(SetInquiry),
-    /// See [`SetReply`].
+    /// A Reply to Set Property Data.
     SetReply(SetReply),
-    /// See [`SubscriptionInquiry`].
+    /// A Subscription inquiry.
     SubscriptionInquiry(SubscriptionInquiry),
-    /// See [`SubscriptionReply`].
+    /// A Reply to Subscription.
     SubscriptionReply(SubscriptionReply),
 }
 
 impl Chunked {
-    /// The row of `kind` holding `chunk`.
+    /// Creates the message of `kind` from `header`, `destination` and `chunk`.
     #[must_use]
     pub fn new(kind: MessageKind, header: Header, destination: Muid, chunk: Chunk) -> Self {
         match kind {
@@ -184,7 +200,7 @@ impl Chunked {
         }
     }
 
-    /// The addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
@@ -197,7 +213,7 @@ impl Chunked {
         }
     }
 
-    /// The device the row is for.
+    /// The MUID of the receiving device.
     #[must_use]
     pub fn destination(&self) -> Muid {
         match self {
@@ -210,7 +226,7 @@ impl Chunked {
         }
     }
 
-    /// The kind of the row.
+    /// Which of the six Get, Set and Subscription messages this is.
     #[must_use]
     pub const fn kind(&self) -> MessageKind {
         match self {
@@ -223,7 +239,7 @@ impl Chunked {
         }
     }
 
-    /// The chunk the row carries.
+    /// The chunk of the message that this carries.
     #[must_use]
     pub fn chunk(&self) -> &Chunk {
         match self {
@@ -241,13 +257,13 @@ impl Chunked {
 /// carry a chunk, and Notify.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// See [`CapabilitiesInquiry`].
+    /// An Inquiry: Property Exchange Capabilities.
     CapabilitiesInquiry(CapabilitiesInquiry),
-    /// See [`CapabilitiesReply`].
+    /// A Reply to Property Exchange Capabilities.
     CapabilitiesReply(CapabilitiesReply),
     /// One of the six rows that carry a chunk.
     Chunked(Chunked),
-    /// See [`Notify`].
+    /// A Notify message.
     Notify(Notify),
 }
 
@@ -258,7 +274,7 @@ impl From<Chunked> for Message {
 }
 
 impl Message {
-    /// The addressing preamble.
+    /// The sender, Device ID and Message Format Version of the message.
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
@@ -269,7 +285,7 @@ impl Message {
         }
     }
 
-    /// The device the message is for.
+    /// The MUID of the receiving device.
     #[must_use]
     pub fn destination(&self) -> Muid {
         match self {

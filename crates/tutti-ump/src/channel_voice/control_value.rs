@@ -62,6 +62,15 @@ impl ControlValue {
     ///
     /// The map is linear over the whole word, so the centre `0x8000_0000` is
     /// just above one half, not exactly `0.5`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::ControlValue;
+    ///
+    /// assert_eq!(ControlValue::MIN.normalized().get(), 0.0);
+    /// assert_eq!(ControlValue::MAX.normalized().get(), 1.0);
+    /// ```
     #[inline]
     #[must_use]
     pub fn normalized(self) -> Normalized {
@@ -70,9 +79,24 @@ impl ControlValue {
 }
 
 impl ControlValue {
-    /// The data of Registered Controller `index` from its 14-bit MIDI 1.0 form
-    /// (M2-115 section 4.1): zero-extended for an index of 0 to 31 in every
-    /// bank, scaled Min-Center-Max otherwise.
+    /// Converts the 14-bit MIDI 1.0 data of Registered Controller `index` to the 32-bit
+    /// value of a MIDI 2.0 message (M2-115 section 4.1): zero-extended for an index of 0 to
+    /// 31 in every bank, scaled Min-Center-Max otherwise.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::ControlValue;
+    /// use tutti_ump::midi1::{U7, U14};
+    ///
+    /// let data = U14::new(0x2000).unwrap();
+    /// // Index 1 is in 0 to 31: the 14 bits go to the top of the word unchanged.
+    /// let low = ControlValue::from_registered(U7::new(1).unwrap(), data);
+    /// assert_eq!(low.get(), 0x2000 << 18);
+    /// // Index 32 is scaled, so the centre of 14 bits is the centre of 32.
+    /// let high = ControlValue::from_registered(U7::new(32).unwrap(), data);
+    /// assert_eq!(high, ControlValue::CENTER);
+    /// ```
     #[inline]
     #[must_use]
     pub fn from_registered(index: U7, data: U14) -> Self {
@@ -83,11 +107,10 @@ impl ControlValue {
         }
     }
 
-    /// Whether a switch controller's value is on: at least the centre, so a MIDI 1.0 value
-    /// of 64 or more is on and 0 to 63 off (MIDI 1.0 Detailed Specification, Control Change
-    /// messages: "recognize 0-63 as OFF and 64-127 as ON"), and the MIDI 2.0 value a MIDI
-    /// 1.0 one scales to keeps the rule (M2-115 section 4.1). One comparison serves both
-    /// protocols.
+    /// Returns `true` if this value means *on* for a switch controller: at or above the
+    /// centre, which is 64 or more on a MIDI 1.0 scale (the MIDI 1.0 Detailed Specification
+    /// recognizes 0 to 63 as off and 64 to 127 as on; M2-115 section 4.1 keeps that rule when a
+    /// MIDI 1.0 value is scaled up). One comparison serves both protocols.
     ///
     /// ```
     /// use tutti_ump::channel_voice::ControlValue;
@@ -104,6 +127,15 @@ impl ControlValue {
 
     /// The value as 7 bits: the top 7 bits, the downscale of M2-115 section 3.4
     /// as a plain right shift.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::channel_voice::ControlValue;
+    ///
+    /// assert_eq!(ControlValue::CENTER.to_u7().get(), 64);
+    /// assert_eq!(ControlValue::MAX.to_u7().get(), 127);
+    /// ```
     #[inline]
     #[must_use]
     pub fn to_u7(self) -> U7 {

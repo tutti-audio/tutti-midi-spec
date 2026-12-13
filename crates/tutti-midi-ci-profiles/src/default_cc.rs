@@ -4,8 +4,8 @@
 //! the function the specification's Appendix A assigns (M2-113 §2.1, §2.3).
 //! [`SuggestedCc::from`] is that table as data: the function, how the value is
 //! read, whether the number is the MSB or the LSB of a 14-bit pair, and the
-//! value Reset All Controllers sets (§2.4). They are suggestions an
-//! application may bind to its controls, and route nothing.
+//! value Reset All Controllers sets (§2.4). This crate only describes the mapping; your
+//! program decides what a controller controls.
 //! [`DefaultCcLevel::enabled_on`] says whether a peer has the Profile enabled
 //! on a channel.
 
@@ -16,8 +16,41 @@ use crate::common::Levels;
 use crate::common::standard;
 use tutti_midi_ci::ProfileId;
 
-/// How completely a device implements the Profile (M2-113 §2.2, the Profile
-/// Level byte).
+/// How completely a device implements the Default Control Change Mapping Profile (M2-113 §2.2,
+/// the Profile Level byte).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::header::DeviceId;
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
+/// use tutti_midi_ci_profiles::DefaultCcLevel;
+/// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi1::MidiChannel;
+///
+/// let channel = MidiChannel::new(0).unwrap();
+/// let level = DefaultCcLevel::Partial;
+/// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
+/// assert_eq!(DefaultCcLevel::enabled_on(&table, channel), Some(level));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DefaultCcLevel {
     /// Level `0x00`: some implementation, not to the minimum requirements.
@@ -175,7 +208,7 @@ pub enum CcValue {
     LegatoSwitch,
     /// The value is not used: a Data Increment or Decrement is the message.
     Unused,
-    /// The value is 0.
+    /// Always sent as 0.
     Zero,
     /// 0 is off, 127 is on.
     OnOff127,
@@ -200,15 +233,27 @@ pub enum CcPart {
 /// What Reset All Controllers sets the number to (M2-113 §2.4, Appendix A).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CcReset {
-    /// The value.
+    /// Reset All Controllers sets the number to this value.
     To(U7),
-    /// The number is not set.
+    /// Reset All Controllers leaves the number unchanged.
     Keep,
-    /// The value is the device's own.
+    /// The value after the reset is chosen by the device.
     DeviceSpecific,
 }
 
-/// What the Profile assigns to one Control Change number (M2-113 Appendix A).
+/// The function that the Default Control Change Mapping Profile suggests for one Control Change
+/// number (M2-113 Appendix A): what it does, how its value is read, whether it is the high
+/// (MSB) or low (LSB) half of a 14-bit value, and what Reset All Controllers sets it to.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::{CcFunction, SuggestedCc};
+/// use tutti_midi1::controller::ControllerNumber;
+///
+/// let volume = SuggestedCc::from(ControllerNumber::VOLUME);
+/// assert_eq!(volume.function(), CcFunction::Volume);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SuggestedCc {
     controller: ControllerNumber,
@@ -222,14 +267,14 @@ pub struct SuggestedCc {
 const TABLE: [SuggestedCc; 128] = table();
 
 impl From<ControllerNumber> for SuggestedCc {
-    /// The assignment for `controller`.
+    /// Returns the assignment for `controller`.
     fn from(controller: ControllerNumber) -> Self {
         TABLE[usize::from(controller.get())]
     }
 }
 
 impl SuggestedCc {
-    /// Every number's assignment, in order of number.
+    /// Returns every number's assignment, in order of number.
     pub fn all() -> impl Iterator<Item = Self> {
         TABLE.into_iter()
     }
@@ -240,25 +285,25 @@ impl SuggestedCc {
         self.controller
     }
 
-    /// What it does.
+    /// Returns what the number does.
     #[must_use]
     pub const fn function(self) -> CcFunction {
         self.function
     }
 
-    /// How its value is read.
+    /// Returns how the number's value is read.
     #[must_use]
     pub const fn value(self) -> CcValue {
         self.value
     }
 
-    /// The part of a 14-bit value it carries.
+    /// Returns the part of a 14-bit value that the number carries.
     #[must_use]
     pub const fn part(self) -> CcPart {
         self.part
     }
 
-    /// What Reset All Controllers sets it to.
+    /// Returns what Reset All Controllers sets the number to.
     #[must_use]
     pub const fn reset(self) -> CcReset {
         self.reset

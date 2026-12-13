@@ -9,125 +9,134 @@ use crate::{
     profile::{self, Lists, SpecificData},
 };
 
-/// Profile Inquiry (M2-101 §7.2): asks which Profiles a device supports at
-/// the address in the header. To one device.
+/// A Profile Inquiry, which asks which Profiles a device supports at the address in the
+/// header (M2-101 §7.2). It goes to one device.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Inquiry {
-    /// Addressing preamble; its Device ID is the address asked.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address asked.
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
 }
 
-/// Reply to Profile Inquiry (§7.3): the Profiles enabled and disabled at the
-/// address in the header.
+/// A Reply to Profile Inquiry, which lists the Profiles enabled and disabled at the address
+/// in the header (M2-101 §7.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Reply {
-    /// Addressing preamble; its Device ID is the address described.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address described.
     pub header: Header,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The two lists.
     pub profiles: Lists,
 }
 
-/// Set Profile On (§7.8): enables a Profile at the address of the target. The
-/// preamble's Device ID and `Number Channels Requested` are the target's,
-/// so a Group or Function Block address with a count is not writable.
+/// A Set Profile On message, which asks a device to enable a Profile at the address in the
+/// header (M2-101 §7.8). This is not the same type as [`profile::SetProfileOn`], which is the
+/// message stored without MUIDs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOn {
-    /// Addressing preamble: its Device ID is the address, and its Message Format
-    /// Version decides whether the count is on the wire.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
+    /// Format Version decides whether the Channel count is sent.
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// The Profile to enable.
     pub profile: ProfileId,
-    /// The Number of Channels Requested: `None` from a Version 1 sender, which has no
-    /// count field. A Group or Function Block address has no count to give, so
-    /// it writes 0.
+    /// The number of Channels the Profile uses. `None` if the sender uses Message Format
+    /// Version 1, which has no such field. Use 0 for a Group or Function Block address.
     pub channels: Option<profile::Channels>,
 }
 
-/// Set Profile Off (§7.9): disables a Profile at the address in the header.
+/// A Set Profile Off message, which asks a device to disable a Profile at the address in
+/// the header (M2-101 §7.9).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOff {
-    /// Addressing preamble; its Device ID is the address.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address.
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// The Profile to disable.
     pub profile: ProfileId,
 }
 
-/// Profile Enabled Report (§7.10): a Profile is now enabled. Always sent to the
-/// Broadcast MUID.
+/// A Profile Enabled Report, which says a Profile is now enabled (M2-101 §7.10). It is
+/// always sent to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EnabledReport {
-    /// Addressing preamble: its Device ID is the address, and its Message Format
-    /// Version decides whether the count is on the wire.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
+    /// Format Version decides whether the Channel count is sent.
     pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
-    /// The `Number Channels enabled`: `None` from a Version 1 sender, which has no
-    /// such field; 0 for a Group or Function Block address.
+    /// The number of Channels the Profile is now enabled on. `None` if the sender uses
+    /// Message Format Version 1, which has no such field; 0 for a Group or Function Block
+    /// address.
     pub channels: Option<profile::Channels>,
 }
 
-/// Profile Disabled Report (§7.11): a Profile is now disabled. Always sent to the
-/// Broadcast MUID.
+/// A Profile Disabled Report, which says a Profile is now disabled (M2-101 §7.11). It is
+/// always sent to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DisabledReport {
-    /// Addressing preamble: its Device ID is the address, and its Message Format
-    /// Version decides whether the count is on the wire.
+    /// The sender, Device ID and Message Format Version of the message. The Device ID is the address, and the Message
+    /// Format Version decides whether the Channel count is sent.
     pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
-    /// The `Number Channels disabled`: `None` from a Version 1 sender, which has no
-    /// such field; 0 for a Group or Function Block address.
+    /// The number of Channels the Profile is now disabled on. `None` if the sender uses
+    /// Message Format Version 1, which has no such field; 0 for a Group or Function Block
+    /// address.
     pub channels: Option<profile::Channels>,
 }
 
-/// Profile Added Report (§7.4): a Profile is newly supported. To the
-/// Broadcast MUID.
+/// A Profile Added Report, which says a Profile is newly supported (M2-101 §7.4). It is sent
+/// to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AddedReport {
-    /// Addressing preamble; its Device ID is the address.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address.
     pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
 }
 
-/// Profile Removed Report (§7.5): a Profile is no longer supported. To the
-/// Broadcast MUID.
+/// A Profile Removed Report, which says a Profile is no longer supported (M2-101 §7.5). It
+/// is sent to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RemovedReport {
-    /// Addressing preamble; its Device ID is the address.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address.
     pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
 }
 
-/// Profile Details Inquiry (§7.6): asks for a detail of a Profile's
-/// implementation.
+/// A Profile Details Inquiry, which asks for one detail of how a device implements a Profile
+/// (M2-101 §7.6).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetailsInquiry {
-    /// Addressing preamble; its Device ID is the address.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address.
     pub header: Header,
-    /// The device asked.
+    /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// The Profile.
     pub profile: ProfileId,
-    /// What is asked.
+    /// The Inquiry Target, which says which detail is asked for.
     pub target: InquiryTarget,
 }
 
-/// Reply to Profile Details Inquiry (§7.7).
+/// A Reply to Profile Details Inquiry, which carries the detail asked for (M2-101 §7.7).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetailsReply {
-    /// Addressing preamble; its Device ID is the address.
+    /// The sender, Device ID and Message Format Version of the message.
+    /// The Device ID is the address.
     pub header: Header,
-    /// The device that asked.
+    /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The Profile.
     pub profile: ProfileId,
@@ -141,37 +150,28 @@ pub struct DetailsReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Message {
-    /// Profile Inquiry (M2-101 §7.2): asks which Profiles a device supports at
-    /// the address in the header. To one device.
+    /// A Profile Inquiry.
     Inquiry(Inquiry),
-    /// Reply to Profile Inquiry (§7.3): the Profiles enabled and disabled at the
-    /// address in the header.
+    /// A Reply to Profile Inquiry.
     Reply(Reply),
-    /// Set Profile On (§7.8): enables a Profile at the address of the target. The
-    /// preamble's Device ID and `Number Channels Requested` are the target's,
-    /// so a Group or Function Block address with a count is not writable.
+    /// A Set Profile On message.
     SetProfileOn(SetProfileOn),
-    /// Set Profile Off (§7.9): disables a Profile at the address in the header.
+    /// A Set Profile Off message.
     SetProfileOff(SetProfileOff),
-    /// Profile Enabled Report (§7.10): a Profile is now enabled. Always sent to the
-    /// Broadcast MUID.
+    /// A Profile Enabled Report.
     EnabledReport(EnabledReport),
-    /// Profile Disabled Report (§7.11): a Profile is now disabled. Always sent to the
-    /// Broadcast MUID.
+    /// A Profile Disabled Report.
     DisabledReport(DisabledReport),
-    /// Profile Added Report (§7.4): a Profile is newly supported. To the
-    /// Broadcast MUID.
+    /// A Profile Added Report.
     AddedReport(AddedReport),
-    /// Profile Removed Report (§7.5): a Profile is no longer supported. To the
-    /// Broadcast MUID.
+    /// A Profile Removed Report.
     RemovedReport(RemovedReport),
-    /// Profile Details Inquiry (§7.6): asks for a detail of a Profile's
-    /// implementation.
+    /// A Profile Details Inquiry.
     DetailsInquiry(DetailsInquiry),
-    /// Reply to Profile Details Inquiry (§7.7).
+    /// A Reply to Profile Details Inquiry.
     DetailsReply(DetailsReply),
-    /// Profile Specific Data (§7.12): data the Profile's specification defines.
-    /// To one device or, when the Profile says so, to the Broadcast MUID.
+    /// A Profile Specific Data message, which carries data a Profile's specification
+    /// defines. It goes to one device or, when the Profile says so, to the Broadcast MUID.
     SpecificData(SpecificData),
 }
 

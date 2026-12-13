@@ -1,16 +1,15 @@
-//! [`Initiator`]: the Initiator's side of Profile Configuration with one
-//! discovered peer (M2-101 §7, M2-102 §2).
+//! [`Initiator`]: asks one peer which Profiles it supports and turns them on or off
+//! (M2-101 §7, M2-102 §2).
 //!
-//! A pure state machine in the shape of [`Device`](crate::device::Device): every step
-//! returns the [`Action`]s to carry out, time is an [`Instant`] argument,
-//! and nothing here reads a clock or sends a byte. The caller makes one per peer
-//! the Management core found ([`action::Event::Found`](crate::action::Event::Found)), routes
-//! to it every decoded message of that Group, sends each
-//! [`Action::Send`] on that Group, and drops it when the peer is
-//! [`Lost`](crate::action::Event::Lost) or the device's MUID changes. CI messages carry
-//! no Group, so the Group is the caller's.
+//! An [`Initiator`] sends no bytes and keeps no clock. Each call puts the [`Action`]s to
+//! carry out in the collection you pass, and the current time is an [`Instant`] argument.
+//! Make one for each peer a [`Device`](crate::device::Device) finds
+//! ([`action::Event::Found`](crate::action::Event::Found)), pass it every decoded message of
+//! that Group, send each [`Action::Send`] on that Group, and drop it when the peer is
+//! [`Lost`](crate::action::Event::Lost) or the device's MUID changes. A CI message carries no
+//! Group, so you track the Group yourself.
 //!
-//! # The rules
+//! # Behavior
 //!
 //! - The inquiry (M2-102 §2.4, the `0x21` Reply to Profile Inquiry): [`new`](Initiator::new)
 //!   sends a Profile Inquiry to the Function Block (`0x7F`), which asks for every Profile
@@ -99,25 +98,25 @@ use {
 pub enum Request {
     /// A Set Profile On.
     SetOn {
-        /// Where, and with how many Channels.
+        /// The address to enable the Profile at, and the number of Channels to give it.
         target: profile::Target,
-        /// What.
+        /// The Profile to enable.
         profile: ProfileId,
     },
     /// A Set Profile Off.
     SetOff {
-        /// Where.
+        /// The Channel, Group or Function Block to disable the Profile at.
         address: DeviceId,
-        /// What.
+        /// The Profile to disable.
         profile: ProfileId,
     },
     /// A Profile Details Inquiry.
     Details {
-        /// Where.
+        /// The Channel, Group or Function Block the inquiry was sent to.
         address: DeviceId,
-        /// What.
+        /// The Profile the inquiry is about.
         profile: ProfileId,
-        /// The target asked.
+        /// The Inquiry Target, which says what kind of detail was asked for.
         target: InquiryTarget,
     },
 }
@@ -187,7 +186,8 @@ pub enum Change {
     MaxDeclared,
 }
 
-/// What the driver does next.
+/// Something that happened to an [`Initiator`]: an inquiry ended, a peer's Report changed
+/// its table, a request was answered, or Profile Specific Data arrived.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
@@ -198,18 +198,18 @@ pub enum Event {
     Inquiry(Result<(), InquiryError>),
     /// A Report changed the table.
     Changed {
-        /// Where.
+        /// The Channel, Group or Function Block the Report was about.
         address: DeviceId,
-        /// Which Profile.
+        /// The Profile the Report was about.
         profile: ProfileId,
-        /// What happened to it.
+        /// What the Report did to the table.
         change: Change,
     },
     /// A request ended.
     Resolved {
-        /// Which.
+        /// The request that ended.
         request: Request,
-        /// How.
+        /// The peer's answer, or why none came.
         result: Result<Reply, InquiryError>,
     },
     /// Profile Specific Data arrived (§7.12), uninterpreted.
@@ -229,7 +229,7 @@ pub enum Event {
 pub enum RequestError {
     /// The same request, or a Set On or Off of the same Profile at the same
     /// address, is still waiting for its answer.
-    #[error("a request for that Profile at that address is already in flight")]
+    #[error("a request for that Profile at that address is already pending")]
     AlreadyInquiring,
     /// A Set Profile On asks for more Channels than the peer declared as the
     /// Profile's maximum (M2-102 §2.5.1; M2-120 §3.1, §A.3).
@@ -242,7 +242,8 @@ pub enum RequestError {
     },
 }
 
-/// One Profile of the table.
+/// What the table holds about one Profile of a peer at one address: whether it is enabled,
+/// with how many Channels, and the most Channels it can use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     state: profile::State,
@@ -271,8 +272,8 @@ impl Entry {
         self.max
     }
 
-    /// Whether a count of `channels` is within the declared maximum; any count
-    /// is while none is known.
+    /// Returns `true` if `channels` is within the declared maximum. Any count is allowed
+    /// while the maximum is unknown.
     #[must_use]
     pub fn allows(&self, channels: profile::Channels) -> bool {
         self.max.is_none_or(|max| channels <= max)
@@ -292,7 +293,8 @@ impl Entry {
     }
 }
 
-/// The Profiles a peer supports, per address.
+/// The Profiles a peer supports, by address (a Channel, the Group or the Function Block) and
+/// Profile Id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Table {
     addresses: BTreeMap<DeviceId, BTreeMap<ProfileId, Entry>>,
@@ -401,7 +403,32 @@ struct InFlight {
     wait: Option<Instant>,
 }
 
-/// The Initiator of Profile Configuration with one peer.
+/// Asks one peer which Profiles it supports, and turns them on or off. Create one for each
+/// peer a [`Device`](crate::device::Device) finds.
+///
+/// [`new`](Self::new) sends the first Profile Inquiry. The peer's answers, passed to
+/// [`on_message`](Self::on_message), fill [`table`](Self::table).
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use tutti_midi_ci::action::Action;
+/// use tutti_midi_ci::profile_initiator::{Event, Initiator};
+/// use tutti_midi_ci::Muid;
+/// use tutti_ump::Instant;
+///
+/// let own = Muid::new(0x0123_4567).unwrap();
+/// let peer = Muid::new(0x0765_4321).unwrap();
+/// let mut out: Vec<Action<Event>> = Vec::new();
+/// let initiator = Initiator::new(own, peer, Duration::from_secs(1), Instant::from_micros(0), &mut out);
+///
+/// // The Profile Inquiry to send to the peer.
+/// assert_eq!(out.len(), 1);
+/// assert!(out[0].message().is_some());
+/// // Nothing is known until the peer's final Reply arrives.
+/// assert!(!initiator.is_known());
+/// ```
 #[derive(Clone, Debug)]
 pub struct Initiator {
     link: Link,
@@ -414,11 +441,11 @@ pub struct Initiator {
 }
 
 impl Initiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
-    /// start it at `now`: a Profile Inquiry to the Function Block.
+    /// Creates an Initiator for `peer`, from this device's MUID `own`, and puts in `out` the
+    /// Profile Inquiry to the Function Block that starts it at `now`.
     ///
-    /// `reply_timeout` is how long it waits on the peer's answer: M2-101 gives none for Profile
-    /// Configuration, so the caller chooses it.
+    /// `reply_timeout` is how long to wait for each reply. M2-101 gives no value for Profile
+    /// Configuration, so you choose one.
     pub fn new(
         own: Muid,
         peer: Muid,
@@ -449,17 +476,18 @@ impl Initiator {
         &self.table
     }
 
-    /// Whether an inquiry has ended with the final Reply, so the table is the peer's
-    /// whole declaration (and the Reports since). It is not while an inquiry
-    /// waits: its Replies replace the table address by address, so the table is
-    /// then partly the new declaration and partly the old.
+    /// Returns `true` once the peer has sent its last Reply to the Profile Inquiry, so
+    /// [`table`](Self::table) lists all of its Profiles. While a new inquiry is waiting, the
+    /// table mixes old and new data, because each Reply replaces the table one address at a
+    /// time.
     #[must_use]
     pub fn is_known(&self) -> bool {
         matches!(self.inquiry, Handshake::Reply(()))
     }
 
-    /// Asks again, to the Function Block: a new inquiry starts (one already waiting
-    /// is replaced). The table is kept until the final Reply replaces it.
+    /// Sends a new Profile Inquiry to the Function Block, replacing one that is still
+    /// waiting. The action to send is put in `out`. The table is kept until the final Reply
+    /// replaces it.
     pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.inquiry
             .inquire(now, self.reply_timeout, BTreeSet::new());
@@ -473,8 +501,8 @@ impl Initiator {
         })]);
     }
 
-    /// Asks the peer to enable `profile` at `target`; the answer is a
-    /// [`Event::Resolved`].
+    /// Asks the peer to enable `profile` at `target`. The Set Profile On to send is put in
+    /// `out`, and the answer arrives as an [`Event::Resolved`].
     ///
     /// # Errors
     ///
@@ -514,7 +542,8 @@ impl Initiator {
         Ok(())
     }
 
-    /// Asks the peer to disable `profile` at `address`.
+    /// Asks the peer to disable `profile` at `address`. The Set Profile Off to send is put in
+    /// `out`, and the answer arrives as an [`Event::Resolved`].
     ///
     /// # Errors
     ///
@@ -539,7 +568,9 @@ impl Initiator {
         Ok(())
     }
 
-    /// Asks the peer for a detail of `profile` at `address`.
+    /// Asks the peer for the detail of `profile` at `address` that `target` names. The
+    /// Profile Details Inquiry to send is put in `out`, and the answer arrives as an
+    /// [`Event::Resolved`] with a [`Reply::Details`].
     ///
     /// # Errors
     ///
@@ -575,8 +606,9 @@ impl Initiator {
 
     /// Asks for the Registered Target Data `Number of MIDI Channels` (M2-102 §2.5.1)
     /// of every Profile the peer lists on a Channel without a declared maximum, so
-    /// that [`set_on`](Self::set_on) can hold a request to it. An inquiry already
-    /// waiting for the same answer is not asked again.
+    /// that [`set_on`](Self::set_on) can refuse a request over it. An inquiry already
+    /// waiting for the same answer is not asked again. Nothing is sent, and `out` is left
+    /// unchanged, when every Profile on a Channel already has a declared maximum.
     pub fn inquire_details(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         let unknown: Vec<_> = self
             .table

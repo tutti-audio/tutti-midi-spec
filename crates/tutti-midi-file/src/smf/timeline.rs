@@ -8,32 +8,35 @@ use tutti_units::Beat;
 use super::Sequence;
 use super::{Event, RunPart, SysEx, SysexRun, Then, channel_packet};
 
-/// Events as the packets a clip plays ([`Sequence::timeline`]), and the events
-/// that gave none.
+/// A sequence's events as UMP packets with their positions in beats, ready to
+/// play, plus the events that could not be converted. Returned by
+/// [`Sequence::timeline`].
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`dropped` lists the events with no packet"]
 #[non_exhaustive]
 pub struct Timeline {
-    /// The packets at their beats, in order.
+    /// The UMP packets in time order, each with its beat.
     pub packets: Vec<(Beat, Ump)>,
-    /// The [`SysEx`](Event::SysEx) and [`Escape`](SysEx::Escape)
-    /// events that have no packet, at their beats and with why, in order. A divided message that gave none is all
-    /// of its parts.
+    /// The [`SysEx`](Event::SysEx) and [`Escape`](SysEx::Escape) events that
+    /// have no UMP packet, each with its beat and the reason, in order. If one
+    /// split message cannot be converted, every part of it is listed.
     pub dropped: Vec<(Beat, Event, TimelineDrop)>,
 }
 
-/// Why an event of [`Sequence::timeline`] has no packet ([`Timeline::dropped`]).
+/// The reason a System Exclusive event is not in [`Timeline::packets`]; see
+/// [`Timeline::dropped`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TimelineDrop {
-    /// An `F7` event with no divided message open: the escape of arbitrary
-    /// bytes SMF 1.0 section 3.2 allows, which no SysEx7 packet holds.
+    /// An `F7` event that does not continue a split message. It holds
+    /// arbitrary bytes (SMF 1.0 section 3.2), which a UMP System Exclusive
+    /// packet cannot carry.
     BareEscape,
-    /// A part of a divided message that was never ended: a transmittable
-    /// event, the next `F0` event or the end of the file came before its `F7`.
+    /// A part of a split message that never received its closing `F7`: another
+    /// MIDI event, another `F0` or the end of the file came first.
     Unfinished,
-    /// A part of a message with a byte of 128 or more, which SysEx7 does not
-    /// carry.
+    /// A part of a message with a byte of 128 or more, which a 7-bit System
+    /// Exclusive packet cannot hold.
     NotSevenBit,
 }
 

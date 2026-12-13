@@ -1,5 +1,8 @@
-//! Fixtures the tests of the CI modules and of the crates over them share; built for ci's own
-//! tests and by the `testing` feature, which no normal dependency turns on.
+//! Helpers for testing code that uses this crate: fixed MUIDs and headers, and functions
+//! that build the messages a test feeds a [`Device`](crate::device::Device) or an
+//! initiator.
+//!
+//! This module exists only under the `testing` feature, which a dev-dependency turns on.
 
 #![allow(
     clippy::missing_panics_doc,
@@ -21,25 +24,27 @@ use {
     },
 };
 
-/// How long an Initiator of a test waits on its peer: the figure is the test's, as M2-101 gives none.
+/// The reply timeout the helpers here give an initiator: 3 seconds. M2-101 gives no value, so
+/// this one is the tests' choice.
 pub const REPLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// How many peers the Device of a test holds: the figure is the test's, as M2-101 gives none.
+/// The number of peers a test device holds: 256. M2-101 gives no limit, so this one is the
+/// tests' choice.
 pub const MAX_PEERS: usize = 256;
 
-/// The source of the messages a test decodes.
+/// The source MUID of the messages built here.
 pub const SRC: u32 = 0x0123_4567;
-/// The destination of the messages a test decodes.
+/// The destination MUID of the messages built here.
 pub const DST: u32 = 0x0007_7777;
-/// The device under test, in a test with a peer.
+/// The MUID of the device under test, in a test with a peer.
 pub const OURS: u32 = 0x0100_0001;
-/// The peer of the device under test.
+/// The MUID of the peer of the device under test.
 pub const PEER: u32 = 0x0200_0002;
-/// A third device, neither of the two.
+/// The MUID of a third device, neither [`OURS`] nor [`PEER`].
 pub const OTHER: u32 = 0x0300_0003;
 
-/// The target at `address` that names `channels`; a Group or Function Block
-/// names none (§7.8 note).
+/// Returns the Profile target at `address` that uses `channels` Channels. A Group or a
+/// Function Block has no Channel count, so `channels` is ignored there (M2-101 §7.8 note).
 pub fn target_at(address: DeviceId, channels: u16) -> profile::Target {
     match address {
         DeviceId::Channel(channel) => profile::Target::Channel {
@@ -51,7 +56,7 @@ pub fn target_at(address: DeviceId, channels: u16) -> profile::Target {
     }
 }
 
-/// A header from `source`, on `address`.
+/// Returns a header from the MUID `source` on the Device ID `address`.
 pub fn header_from(source: u32, address: DeviceId) -> Header {
     Header {
         device_id: address,
@@ -59,23 +64,23 @@ pub fn header_from(source: u32, address: DeviceId) -> Header {
     }
 }
 
-/// A header from [`SRC`], on `address`.
+/// Returns a header from [`SRC`] on the Device ID `address`.
 pub fn header_on(address: DeviceId) -> Header {
     header_from(SRC, address)
 }
 
-/// A header from [`SRC`] to the Function Block.
+/// Returns a header from [`SRC`] to the Function Block.
 pub fn header() -> Header {
     Header::new(Muid::new(SRC).unwrap())
 }
 
-/// The Destination bytes of [`DST`].
+/// Returns the four wire bytes of the destination MUID [`DST`].
 pub fn to_dst() -> [u8; 4] {
     Muid::new(DST).unwrap().to_le7()
 }
 
-/// `7E <id> 0D <sub> 02 src dst`, the preamble of a Version 2 message from
-/// [`SRC`].
+/// Returns the 13 preamble bytes of a Message Format Version 2 message from [`SRC`]:
+/// `7E <device_id> 0D <sub_id2> 02 <source> <destination>`.
 pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, device_id, 0x0D, sub, 0x02];
     bytes.extend(Muid::new(SRC).unwrap().to_le7());
@@ -83,12 +88,12 @@ pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
     bytes
 }
 
-/// The Channel `n`.
+/// Returns the Device ID of MIDI Channel `n`, counting from 0.
 pub fn channel(n: u8) -> DeviceId {
     DeviceId::Channel(MidiChannel::new(n).unwrap())
 }
 
-/// The message `payload` decodes to.
+/// Decodes `payload` and returns the message, panicking if it is not one.
 pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
     match message::Message::decode(payload) {
         Decoded::Message(message) => message,
@@ -96,7 +101,7 @@ pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
     }
 }
 
-/// The [`Unread`] `payload` decodes to.
+/// Decodes `payload` and returns the [`Unread`], panicking if it is anything else.
 pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
     match message::Message::decode(payload) {
         Decoded::Unread(unread) => unread,
@@ -104,8 +109,8 @@ pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
     }
 }
 
-/// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`, with
-/// `details`.
+/// Returns a NAK from [`PEER`] to [`OURS`], on the Device ID `address`, for a message with
+/// sub-ID#2 `original`, with `status` and the five `details` bytes.
 pub fn nak_with(address: DeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
     Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
@@ -118,13 +123,15 @@ pub fn nak_with(address: DeviceId, original: U7, status: NakStatus, details: [u8
     )))
 }
 
-/// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`.
+/// Returns a NAK from [`PEER`] to [`OURS`], on the Device ID `address`, for a message with
+/// sub-ID#2 `original`, with `status` and zero details.
 pub fn nak(address: DeviceId, original: U7, status: NakStatus) -> Decoded {
     nak_with(address, original, status, [0; 5])
 }
 
-/// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
-/// asking `tenths` of a second more, with `details`.
+/// Returns a Timeout Wait ACK from [`PEER`] to [`OURS`], on the Device ID `address`, for a
+/// message with sub-ID#2 `original`. It asks for `tenths` tenths of a second more and
+/// carries the five `details` bytes.
 pub fn wait_with(address: DeviceId, original: U7, tenths: u8, details: [u8; 5]) -> Decoded {
     Decoded::Message(message::Message::Management(management::Message::Ack(
         management::Ack {
@@ -141,24 +148,25 @@ pub fn wait_with(address: DeviceId, original: U7, tenths: u8, details: [u8; 5]) 
     )))
 }
 
-/// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
-/// asking `tenths` of a second more.
+/// Returns a Timeout Wait ACK from [`PEER`] to [`OURS`], on the Device ID `address`, for a
+/// message with sub-ID#2 `original`. It asks for `tenths` tenths of a second more and
+/// carries zero details.
 pub fn wait(address: DeviceId, original: U7, tenths: u8) -> Decoded {
     wait_with(address, original, tenths, [0; 5])
 }
 
-/// The messages among `actions`, in order.
+/// Returns the messages to send among `actions`, in order.
 pub fn sent<E>(actions: &[Action<E>]) -> Vec<&message::Message> {
     actions.iter().filter_map(Action::message).collect()
 }
 
-/// A Standard Defined Profile Id: bank `0x31`, number `0x00`, version `0x01`, level `0x01`.
+/// Returns a Standard Defined Profile Id: bank `0x31`, number `0x00`, version `0x01`, level `0x01`.
 pub fn standard_profile() -> ProfileId {
     ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap()
 }
 
-/// The table of a fresh Initiator after `profile` is reported enabled or
-/// disabled at `address` by the peer, on one channel.
+/// Returns the table of a new initiator after the peer reports `profile` enabled (or
+/// disabled, if `enabled` is `false`) at `address` on one Channel.
 pub fn profile_table(
     address: DeviceId,
     profile: ProfileId,

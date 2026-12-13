@@ -28,7 +28,7 @@ pub enum NoteStart {
 }
 
 impl ChannelResponse {
-    /// What a new note does on a Member Channel that has `sounding` notes: with a polyphonic
+    /// Returns what a new note does on a Member Channel that has `sounding` notes: with a polyphonic
     /// response it starts a note of its own (M2-120 §3.6.1), and with a monophonic one it stops
     /// the older note when one is playing (§3.6.2).
     #[must_use]
@@ -39,7 +39,7 @@ impl ChannelResponse {
         }
     }
 
-    /// The data of a Channel Response Type Notification, the one Profile
+    /// Returns the data of a Channel Response Type Notification, the one Profile
     /// Specific Data message of the Profile (M2-120 section 3.6.3): one byte.
     #[inline]
     #[must_use]

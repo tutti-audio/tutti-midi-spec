@@ -36,41 +36,114 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: Prof
         .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
 }
 
-/// A Profile whose specification defines one Profile Id.
+/// A Profile that has a single Profile Id.
+///
+/// `PROFILE` is that Id, and [`enabled_at`](Self::enabled_at) and
+/// [`enabled_on`](Self::enabled_on) tell whether a peer has the Profile enabled, from the
+/// [`tutti_midi_ci::profile_initiator::Table`] of an Initiator.
+///
+/// # Examples
+///
+/// ```
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci_profiles::common::Spec;
+/// use tutti_midi_ci_profiles::rotary_speaker::Profile;
+/// use tutti_midi1::MidiChannel;
+///
+/// let channel = MidiChannel::new(2).unwrap();
+/// let table = profile_table(DeviceId::Channel(channel), Profile::PROFILE, true);
+/// assert!(Profile::enabled_on(&table, channel));
+/// assert!(!Profile::enabled_on(&table, MidiChannel::new(3).unwrap()));
+/// ```
 pub trait Spec {
     /// The Profile Id (Table 4 of the Profile's specification).
     const PROFILE: ProfileId;
 
-    /// Whether the Profile is enabled at `address` in `table`.
+    /// Returns `true` if the peer that `table` describes has the Profile enabled at `address`.
     #[must_use]
     fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
         enabled(table, address, Self::PROFILE)
     }
 
-    /// Whether the Profile is enabled on `channel` in `table`: a Profile that works on a Channel
-    /// counts only a Channel address.
+    /// Returns `true` if the peer that `table` describes has the Profile enabled on `channel`.
+    /// Only an entry at that Channel's address counts, not one at a Group or Function Block.
     #[must_use]
     fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> bool {
         Self::enabled_at(table, DeviceId::Channel(channel))
     }
 }
 
-/// The Levels of a Profile whose Profile Id carries its Level.
+/// A Profile with several Levels, each with its own Profile Id (the Level is the last byte
+/// of the Id).
+///
+/// It is implemented by the Level enums such as [`DefaultCcLevel`](crate::DefaultCcLevel).
+///
+/// # Examples
+///
+/// ```
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
+/// use tutti_midi_ci::header::DeviceId;
+/// use tutti_midi_ci_profiles::DefaultCcLevel;
+/// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi1::MidiChannel;
+///
+/// let channel = MidiChannel::new(0).unwrap();
+/// let level = DefaultCcLevel::MeetsMinimum;
+/// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
+/// assert_eq!(DefaultCcLevel::enabled_on(&table, channel), Some(level));
+/// ```
 pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.
     const LEVELS: &'static [Self];
 
-    /// The Level the Level byte `0x7F`, "Highest level of Profile support", is the same as in
-    /// this Profile (M2-121 §4.1: `0x02`; M2-125 §3.1: `0x01`), or `None` where the specification
-    /// gives the byte no meaning (M2-113 §2.2).
+    /// The Level that a Profile Id with Level byte `0x7F` ("Highest Possible") stands for, or
+    /// `None` if the Profile gives that byte no meaning (M2-113 §2.2). It is `0x02` for the
+    /// Drawbar Organ Profile (M2-121 §4.1) and `0x01` for the Default Drum Note Map (M2-125 §3.1).
     const HIGHEST: Option<Self> = None;
 
     /// The Profile Id of the Profile at this Level.
     #[must_use]
     fn profile(self) -> ProfileId;
 
-    /// The other Id a Profile at this Level has: the one with the Level byte `0x7F`, when
-    /// [`HIGHEST`](Self::HIGHEST) is this Level.
+    /// Returns the second Id a Profile at this Level has, the one with Level byte `0x7F`, when
+    /// [`HIGHEST`](Self::HIGHEST) is this Level, and `None` otherwise.
     #[must_use]
     fn highest_profile(self) -> Option<ProfileId> {
         let highest = Self::HIGHEST?;
@@ -82,8 +155,8 @@ pub trait Levels: Copy + Sized + 'static {
         }
     }
 
-    /// The Level `profile` is an Id of, or `None` for any other Profile. The Id with the Level byte
-    /// `0x7F` is that of [`HIGHEST`](Self::HIGHEST).
+    /// Returns the Level that `profile` is an Id of, or `None` for any other Profile. The Id with
+    /// Level byte `0x7F` is that of [`HIGHEST`](Self::HIGHEST).
     #[must_use]
     fn from_profile(profile: ProfileId) -> Option<Self> {
         Self::LEVELS
@@ -92,8 +165,8 @@ pub trait Levels: Copy + Sized + 'static {
             .find(|level| level.profile() == profile || level.highest_profile() == Some(profile))
     }
 
-    /// The most complete Level of the Profile enabled at `address` in `table`, or `None` when no
-    /// Level is.
+    /// Returns the most complete Level of the Profile that the peer described by `table` has
+    /// enabled at `address`, or `None` if no Level is enabled there.
     #[must_use]
     fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
         Self::LEVELS.iter().copied().find(|level| {
@@ -104,8 +177,8 @@ pub trait Levels: Copy + Sized + 'static {
         })
     }
 
-    /// The most complete Level of the Profile enabled on `channel` in `table`, or `None` when no
-    /// Level is.
+    /// Returns the most complete Level of the Profile that the peer described by `table` has
+    /// enabled on `channel`, or `None` if no Level is enabled there.
     #[must_use]
     fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> Option<Self> {
         Self::enabled_at(table, DeviceId::Channel(channel))
