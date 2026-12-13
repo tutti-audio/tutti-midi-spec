@@ -152,6 +152,18 @@ fn wire_rows(
         let Lit::Int(lit) = lit else {
             return Err(refused(lit.span()));
         };
+        if !lit.suffix().is_empty() && repr.ident() != lit.suffix() {
+            return Err(refusal(
+                lit.span(),
+                ty,
+                derive,
+                format!(
+                    "variant `{name}` has a value suffixed `{}`, and the repr is `{}`",
+                    lit.suffix(),
+                    repr.ident()
+                ),
+            ));
+        }
         let value = match repr {
             Repr::U8 => lit.base10_parse::<u8>().map(u16::from),
             Repr::U16 => lit.base10_parse::<u16>(),

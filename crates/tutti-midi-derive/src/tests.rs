@@ -334,3 +334,28 @@ fn a_checked_text_refuses_what_it_cannot_write_naming_the_type() {
         );
     }
 }
+
+/// A suffix that is not the repr would put a mismatched literal into the expansion.
+#[test]
+fn a_wire_enum_refuses_a_suffix_that_is_not_its_repr() {
+    let msg = wire_refusal(quote! {
+        enum E { #[wire(1u16)] A }
+    });
+    assert!(
+        msg.contains("`E`") && msg.contains("suffixed `u16`") && msg.contains("repr is `u8`"),
+        "{msg}"
+    );
+    let ok = wire_out(quote! {
+        enum E { #[wire(1u8)] A }
+    });
+    assert!(ok.contains("1u8 =>"), "{ok}");
+}
+
+/// A discriminant beside the attribute would read as the wire value and be ignored.
+#[test]
+fn an_enum_refuses_an_explicit_discriminant() {
+    let msg = wire_refusal(quote! {
+        enum E { #[wire(1)] A = 7 }
+    });
+    assert!(msg.contains("`E`") && msg.contains("discriminant"), "{msg}");
+}
