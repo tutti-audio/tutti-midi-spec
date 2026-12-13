@@ -46,6 +46,12 @@ impl QuarterFrame {
         Some(Self(U7::masked(piece.get() << 4 | nibble.get())))
     }
 
+    /// The Quarter Frame of `piece` carrying the low four bits of `nibble`.
+    #[must_use]
+    pub const fn masked(piece: QuarterFramePiece, nibble: U7) -> Self {
+        Self(U7::masked(piece.get() << 4 | nibble.get() & 0x0F))
+    }
+
     /// The data byte, `0nnn dddd`.
     #[must_use]
     pub const fn data(self) -> U7 {

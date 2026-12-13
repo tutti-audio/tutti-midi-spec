@@ -52,6 +52,16 @@ impl Septets {
         self.width
     }
 
+    /// `value` in `width` septets with the bits past `7 * width` dropped; `None` for a width of 0
+    /// or past [`MAX_WIDTH`](Self::MAX_WIDTH).
+    #[must_use]
+    pub const fn masked(value: u64, width: u8) -> Option<Self> {
+        if width == 0 || width > Self::MAX_WIDTH {
+            return None;
+        }
+        Self::new(value & (u64::MAX >> (64 - 7 * width as u32)), width)
+    }
+
     /// The number of `N` data bytes, least significant first; `None` when a byte has its top
     /// bit set or `N` is no width.
     #[must_use]
@@ -185,5 +195,7 @@ mod tests {
         assert_eq!(Septets::new(1 << 35, 5), None);
         assert_eq!(Septets::new(0, 0), None);
         assert_eq!(Septets::new(0, 6), None);
+        assert_eq!(Septets::masked(0x4001, 2), Septets::new(1, 2));
+        assert_eq!(Septets::masked(1, 0), None);
     }
 }

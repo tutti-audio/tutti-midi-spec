@@ -25,7 +25,7 @@ impl QuarterFrameCycle {
     #[must_use]
     pub const fn frame(&self, piece: QuarterFramePiece) -> QuarterFrame {
         let nibble = self.0[piece.get() as usize].get();
-        QuarterFrame::from_data(U7::masked(piece.get() << 4 | nibble))
+        QuarterFrame::masked(piece, U7::masked(nibble))
     }
 
     /// The eight Quarter Frames, in piece order.

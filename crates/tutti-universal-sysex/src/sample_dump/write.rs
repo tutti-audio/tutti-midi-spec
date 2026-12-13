@@ -41,8 +41,7 @@ impl UniversalPayload {
     fn put_le(&mut self, value: u64, count: usize) {
         // The bits of `value` past `count` septets are dropped.
         let width = u8::try_from(count).unwrap_or(Septets::MAX_WIDTH);
-        let kept = value & (u64::MAX >> (64 - 7 * u32::from(width)));
-        for byte in Septets::new(kept, width)
+        for byte in Septets::masked(value, width)
             .into_iter()
             .flat_map(Septets::to_le7)
         {
