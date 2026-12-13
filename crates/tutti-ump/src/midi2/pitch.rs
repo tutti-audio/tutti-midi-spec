@@ -2,6 +2,7 @@
 //! (M2-104 section 7.4.15).
 
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_units::Semitones;
 
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
 /// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
@@ -51,12 +52,12 @@ impl Pitch {
         (self.0 >> 16) as u16
     }
 
-    /// The fractional MIDI note number: 69.0 is A4, and 0.5 above is a
-    /// quarter tone up.
+    /// The fractional MIDI note number as semitones above note 0: 69 is A4, and 0.5 above
+    /// is a quarter tone up.
     #[inline]
     #[must_use]
-    pub fn note_number(self) -> f64 {
-        f64::from(self.0) / f64::from(1u32 << 25)
+    pub fn note_number(self) -> Semitones {
+        Semitones::new(f64::from(self.0) / f64::from(1u32 << 25))
     }
 }
 
@@ -76,11 +77,11 @@ mod tests {
 
     #[test]
     fn the_note_number_is_the_integer_part_plus_the_fraction() {
-        assert_eq!(Pitch::from_q7_9(60 << 9).note_number(), 60.0);
-        assert_eq!(Pitch::from_q7_9((60 << 9) | 256).note_number(), 60.5);
-        assert_eq!(Pitch::from_q7_25(69 << 25).note_number(), 69.0);
-        assert_eq!(Pitch::from_q7_25(1 << 24).note_number(), 0.5);
-        assert_eq!(Pitch::from_q7_25(127 << 25).note_number(), 127.0);
+        assert_eq!(Pitch::from_q7_9(60 << 9).note_number().get(), 60.0);
+        assert_eq!(Pitch::from_q7_9((60 << 9) | 256).note_number().get(), 60.5);
+        assert_eq!(Pitch::from_q7_25(69 << 25).note_number().get(), 69.0);
+        assert_eq!(Pitch::from_q7_25(1 << 24).note_number().get(), 0.5);
+        assert_eq!(Pitch::from_q7_25(127 << 25).note_number().get(), 127.0);
         assert_eq!(
             Pitch::from(NoteNumber::new(127).unwrap()),
             Pitch::from_q7_25(127 << 25)
