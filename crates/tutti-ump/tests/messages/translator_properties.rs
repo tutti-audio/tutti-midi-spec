@@ -6,7 +6,7 @@ use tutti_ump::translation;
 use crate::common::parse_exact;
 use proptest::prelude::*;
 use tutti_ump::translation::Translation;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 /// A packet of any bits, or a channel voice packet of either protocol with the status, the
 /// controller and the data the translations treat specially.

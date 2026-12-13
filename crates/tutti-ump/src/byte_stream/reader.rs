@@ -5,7 +5,7 @@ use tutti_midi1::sysex::Byte;
 use tutti_midi1::{Message as Midi1, U7};
 
 use crate::Form;
-use crate::{Address, Message, Group, sysex7};
+use crate::{Address, Group, Message, sysex7};
 
 /// The most data bytes of a SysEx7 packet (M2-104 section 7.7).
 const PACKET: usize = 6;
@@ -56,6 +56,8 @@ impl Run {
 }
 
 /// Converts a MIDI 1.0 byte stream from one port into [`Message`]s on a Group you choose.
+///
+/// M2-104 section 6.2 (MIDI 1.0 Byte Stream Ports).
 ///
 /// MIDI 1.0 has no Group (a stream is one cable), so you give the reader the Group of the
 /// port the bytes came in on. Running status and real-time bytes inside a message are

@@ -16,6 +16,8 @@ use tutti_units::Unit;
 
 /// One of the 16 Groups (virtual cables) in a UMP Endpoint.
 ///
+/// M2-104 section 2.1.2 (the Group field).
+///
 /// A `Group` is a number from 0 to 15. [`Group::MIN`] is the first Group, the
 /// only one a single-cable endpoint uses. There is no `Default`: name the Group you
 /// mean. [`new`](Self::new) returns `None` for a larger number. Displayed, it is the

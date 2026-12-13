@@ -6,7 +6,7 @@ use crate::midi2;
 use crate::mixed_data_set;
 use crate::stream::Stream;
 use crate::utility::Utility;
-use crate::{Address, MessageType, Group, Ump};
+use crate::{Address, Group, MessageType, Ump};
 use crate::{sysex7, sysex8};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ChannelEffect;

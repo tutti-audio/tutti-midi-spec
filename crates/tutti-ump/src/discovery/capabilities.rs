@@ -165,6 +165,8 @@ impl Capabilities {
 }
 
 /// A builder of [`Capabilities`], from [`Capabilities::builder`].
+///
+/// M2-104 section 7.1.2 (the M1, M2, RXJR and TXJR bits of the Endpoint Info Notification).
 #[derive(Clone, Copy, Debug)]
 #[must_use = "a Builder does nothing until `build`"]
 pub struct Builder {

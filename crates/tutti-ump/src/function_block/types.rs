@@ -9,13 +9,15 @@ use tutti_units::Unit;
 /// wire is a [`MaybeReserved::Reserved`], not a value of
 /// this type.
 ///
+/// M2-104 section 7.1.8 (Function Block Number).
+///
 /// # Examples
 ///
 /// ```
 /// use tutti_ump::function_block::Number;
 ///
-/// assert!(Id::new(31).is_some());
-/// assert!(Id::new(32).is_none());
+/// assert!(Number::new(31).is_some());
+/// assert!(Number::new(32).is_none());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -38,6 +40,8 @@ impl tutti_midi_set::Slot for Number {
 
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
 /// from the wire is a [`MaybeReserved::Reserved`].
+///
+/// M2-104 section 7.1.8 (Number of Groups Spanned).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 1, max = 16))]

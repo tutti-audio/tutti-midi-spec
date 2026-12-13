@@ -2,8 +2,8 @@
 //! a note is playing (M2-120 §4.3, §4.4, §4.5).
 
 use tutti_midi1::MidiChannel;
-use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::midi2;
+use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_units::Semitones;
 
 use crate::mpe::{Expression, Zone};

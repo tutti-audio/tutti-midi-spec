@@ -19,7 +19,9 @@ fn a_function_block_set_has_the_same_set_operations() {
     let id = |raw| function_block::Number::new(raw).unwrap();
     let mut set: Set<function_block::Number> = [31, 0, 7, 7].map(id).into_iter().collect();
     assert_eq!(
-        set.iter().map(function_block::Number::get).collect::<Vec<_>>(),
+        set.iter()
+            .map(function_block::Number::get)
+            .collect::<Vec<_>>(),
         [0, 7, 31]
     );
     assert_eq!(

@@ -15,6 +15,8 @@ use tutti_units::Losses;
 
 /// The result of giving one packet to an assembler.
 ///
+/// M2-104 Table 9 (the Form field: Complete, Start, Continue, End) and Table 18 (System Exclusive).
+///
 /// `T` is what the assembler hands on when a message completes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step<T> {
@@ -30,6 +32,8 @@ pub enum Step<T> {
 
 /// The error returned when an assembler cannot be created over the buffer and lane count it
 /// was given.
+///
+/// M2-104 sections 7.8 and 7.9 (simultaneous System Exclusive 8 Stream IDs, simultaneous Mixed Data Set messages) and section 2.1.2 (16 Groups).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum CapacityError {

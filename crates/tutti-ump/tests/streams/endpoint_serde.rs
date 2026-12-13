@@ -9,7 +9,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::function_block::{GroupRange, GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::stream::Protocol;
-use tutti_ump::stream::{FunctionBlockName, EndpointName};
+use tutti_ump::stream::{EndpointName, FunctionBlockName};
 
 fn endpoint() -> Endpoint {
     let groups = GroupRange::new(Group::MIN, GroupsSpanned::new(4).unwrap()).unwrap();

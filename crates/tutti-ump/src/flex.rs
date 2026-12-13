@@ -20,15 +20,15 @@ pub use bar_accents::{BarAccents, ReservedAccents};
 pub use flex_tempo::SetTempo;
 pub use reader::{Text, TextAssembler};
 pub use types::{
-    SharpsFlats, Address, Alteration, AlterationType, ChordBass, SetChordName, ChordPitch, ChordType,
-    Data, SetKeySignature, Note, MetadataStatus, SetMetronome, NoMeterError, NoWholeClocksError,
-    Packet, PerformanceStatus, SetTimeSignature, Setup, KeySharpsFlats, Status,
+    Address, Alteration, AlterationType, ChordBass, ChordPitch, ChordType, Data, KeySharpsFlats,
+    MetadataStatus, NoMeterError, NoWholeClocksError, Note, Packet, PerformanceStatus,
+    SetChordName, SetKeySignature, SetMetronome, SetTimeSignature, Setup, SharpsFlats, Status,
     WholeNoteDenominatorError,
 };
 
 use crate::unicode::BoundedText;
 use crate::unicode::BoundedTextError;
-use crate::{Message, Group, Ump};
+use crate::{Group, Message, Ump};
 use thiserror::Error;
 
 use crate::stream;
@@ -45,6 +45,8 @@ const MAX_PACKETS: usize = 32;
 pub const TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
 /// Why an [`ListEntry`] cannot be made.
+///
+/// M2-104 section 7.5.9.1 (Multiple Entities/Names).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
@@ -228,6 +230,8 @@ impl AsRef<str> for SyllableBody {
 }
 
 /// Why a [`SyllableBody`] cannot be made.
+///
+/// M2-104 section 7.5.10 (Lyric Data Message).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SyllableError {
@@ -320,6 +324,8 @@ pub struct Syllable {
 }
 
 /// What follows a melisma that ends a word (see [`Lyric::WordEnd`]).
+///
+/// M2-104 section 7.5.10.1 (Melisma Event).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WordEnd {
     /// A space: the word ends.
@@ -572,6 +578,8 @@ impl PerformanceText {
 
 /// The packets of one text message; see [`MetadataText::packets`],
 /// and [`PerformanceText::packets`]. It holds a copy of the text.
+///
+/// M2-104 sections 7.5.1 and 7.5.9 (Flex Data Messages General Format; Text Messages Common Format).
 #[derive(Clone, Debug)]
 pub struct Packets {
     group: Group,

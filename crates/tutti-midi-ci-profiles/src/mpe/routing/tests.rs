@@ -3,9 +3,7 @@ use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
 use tutti_mpe::{MemberCount, zone::Span};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{
-    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
-};
+use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()

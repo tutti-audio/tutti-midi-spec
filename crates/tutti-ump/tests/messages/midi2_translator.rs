@@ -8,9 +8,9 @@
 //! ignores.
 
 use crate::common::{A, cc, cc_on};
-use tutti_ump::translation;
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
+use tutti_ump::translation;
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{
@@ -18,7 +18,7 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 use tutti_units::Losses;
 
@@ -962,7 +962,8 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
     let mut flushed: Vec<Ump> = Vec::new();
     t.flush(&mut flushed);
     let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
-    let Message::Midi2ChannelVoice(_, midi2::ChannelVoice::AssignableController { controller, .. }) = sent[0]
+    let Message::Midi2ChannelVoice(_, midi2::ChannelVoice::AssignableController { controller, .. }) =
+        sent[0]
     else {
         panic!("an Assignable Controller, got {:?}", sent[0]);
     };

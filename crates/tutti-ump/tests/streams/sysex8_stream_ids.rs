@@ -4,7 +4,7 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::assembler::Step;
-use tutti_ump::function_block::{self, MidiCiVersion, GroupRange};
+use tutti_ump::function_block::{self, GroupRange, MidiCiVersion};
 use tutti_ump::sysex8::{self, StreamIds};
 use tutti_ump::{Group, Ump};
 use tutti_units::Losses;

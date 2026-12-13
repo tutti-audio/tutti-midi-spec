@@ -10,11 +10,11 @@ use tutti_midi_ci_profiles::{
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
-use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2::{Attribute, Pitch};
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()

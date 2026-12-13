@@ -39,7 +39,10 @@ fn blocks_by_count_number_each_block_by_position_up_to_the_most() {
         })
         .build()
         .unwrap();
-    assert_eq!(endpoint.number_of_function_blocks(), function_block::Count::MAX);
+    assert_eq!(
+        endpoint.number_of_function_blocks(),
+        function_block::Count::MAX
+    );
     assert_eq!(endpoint.blocks().len(), 32);
     for index in 0..32 {
         let id = function_block::Number::new(index).unwrap();

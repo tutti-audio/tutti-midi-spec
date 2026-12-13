@@ -74,7 +74,7 @@ pub enum Untranslatable {
 ///
 /// These only make sense as part of a sequence, such as a Program Change with its bank or
 /// a Registered or Assignable Controller with its value. Use a
-/// [`Translator`](crate::translation::Translator), which watches the sequence. A MIDI 2.0
+/// [`Translator`], which watches the sequence. A MIDI 2.0
 /// receiver ignores a Control Change with these indexes (M2-104 section 7.4.6; see
 /// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone.
 ///
@@ -374,7 +374,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// Returns [`IgnoredInMidi2Error`] for a Control Change that a MIDI 2.0 receiver ignores
 /// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A run of them
 /// is a Program Change bank or a Registered or Assignable Controller, which only a
-/// [`Translator`](crate::translation::Translator) builds (M2-104 D.3.3).
+/// [`Translator`] builds (M2-104 D.3.3).
 ///
 /// # Examples
 ///
@@ -458,7 +458,7 @@ impl Message {
     /// `crate::midi2::ChannelVoice::try_from`: a MIDI 1.0 Note On with velocity 0 becomes a
     /// Note Off. It looks at one message only, so a Control Change that is part of a Bank
     /// Select, Data Entry or RPN/NRPN sequence is refused; a
-    /// [`Translator`](crate::translation::Translator) can convert those.
+    /// [`Translator`] can convert those.
     ///
     /// # Errors
     ///
@@ -500,7 +500,7 @@ impl Message {
     /// Returns `None` for every other message, and for a MIDI 1.0 Control Change that a
     /// MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects; the
     /// refusal of [`to_midi2`](Self::to_midi2)): a
-    /// [`Translator`](crate::translation::Translator) assembles those into the messages
+    /// [`Translator`] assembles those into the messages
     /// they stand for.
     ///
     /// # Examples

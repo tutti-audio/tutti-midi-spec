@@ -3,7 +3,6 @@
 //! The expected bytes are written out from M2-104 Appendix D and M2-115, or
 //! follow from `tutti_ump::midi2::ChannelVoice::try_from` and the figures pinned below.
 
-use tutti_ump::translation::{Translation, IgnoredInMidi2Error, Untranslatable};
 use tutti_ump::flex;
 use tutti_ump::flex::Data;
 use tutti_ump::midi2;
@@ -12,6 +11,7 @@ use tutti_ump::mixed_data_set::{ChunkUmps, MfrId};
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
+use tutti_ump::translation::{IgnoredInMidi2Error, Translation, Untranslatable};
 
 use tutti_midi1::data_types::U4;
 use tutti_midi1::parameter_number::Rpn;
@@ -23,7 +23,7 @@ use tutti_ump::Form;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use tutti_ump::{Address, Message, Group};
+use tutti_ump::{Address, Group, Message};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 use tutti_ump::{midi2::BendValue, midi2::ControlValue};
 
@@ -329,11 +329,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         (relative, Untranslatable::Relative),
         (management, Untranslatable::PerNoteManagement),
     ] {
-        assert_eq!(
-            voice1(Translation::Default, voice),
-            Err(kind),
-            "{voice:?}"
-        );
+        assert_eq!(voice1(Translation::Default, voice), Err(kind), "{voice:?}");
         assert_eq!(
             refusal(Message::Midi2ChannelVoice(address(0), voice)),
             Some(kind),
@@ -390,9 +386,9 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         group: g,
         mds_id: U4::new(1).unwrap(),
         manufacturer_id: MfrId::from(ManufacturerId::NON_COMMERCIAL),
-            device_id: 0xFFFF,
-            sub_id_1: 1,
-            sub_id_2: 2,
+        device_id: 0xFFFF,
+        sub_id_1: 1,
+        sub_id_2: 2,
         data: &data,
     };
     let mixed: Vec<_> = set.packets(ChunkUmps::new(1).unwrap()).unwrap().collect();
@@ -470,9 +466,7 @@ fn the_top_bits_are_kept() {
         let step = 1u32 << 9;
         assert_eq!(Velocity::new((v * step) as u16).to_u7().get(), v as u8);
         assert_eq!(
-            Velocity::new((v * step + step - 1) as u16)
-                .to_u7()
-                .get(),
+            Velocity::new((v * step + step - 1) as u16).to_u7().get(),
             v as u8
         );
         let step = 1u32 << 25;
@@ -560,9 +554,7 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_midi1::{U7, U14};
     use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
     use tutti_ump::translation::Translation;
-    use tutti_ump::{
-        midi2::BendValue, midi2::ControlValue, midi2::Velocity,
-    };
+    use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
     let cc = |value: u32| midi2::ChannelVoice::ControlChange {
         controller: ControllerNumber::MODULATION_WHEEL,
@@ -579,18 +571,12 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         (0, 0, 0),
         (u32::MAX, 127, 127),
     ] {
-        assert_eq!(
-            cc_of(voice1(Translation::Default, cc(value))),
-            scaled
-        );
+        assert_eq!(cc_of(voice1(Translation::Default, cc(value))), scaled);
         assert_eq!(
             cc_of(voice1(Translation::SpecialConsiderations, cc(value))),
             avoided
         );
-        assert_eq!(
-            cc_of(voice1(Translation::Default, cc(value))),
-            scaled
-        );
+        assert_eq!(cc_of(voice1(Translation::Default, cc(value))), scaled);
     }
 
     let note = NoteNumber::new(60).unwrap();
@@ -628,7 +614,10 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         U14::new(1).unwrap()
     );
     assert_eq!(
-        bend_of(voice1(Translation::SpecialConsiderations, bend(u32::MAX - 1))),
+        bend_of(voice1(
+            Translation::SpecialConsiderations,
+            bend(u32::MAX - 1)
+        )),
         U14::new(0x3FFE).unwrap()
     );
     assert_eq!(
@@ -734,10 +723,7 @@ fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
         ))
     );
     for other in [
-        Message::System(
-            Group::MIN,
-            system::Message::RealTime(RealTime::TimingClock),
-        ),
+        Message::System(Group::MIN, system::Message::RealTime(RealTime::TimingClock)),
         Message::Utility(Utility::Noop),
         Message::Midi2ChannelVoice(
             at,

@@ -3,8 +3,8 @@
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::{Address, Message, Ump};
 
 /// Every `u16` is a velocity: `new` keeps it and `get` gives it back, and the

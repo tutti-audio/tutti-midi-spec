@@ -2,7 +2,7 @@ use super::*;
 use crate::testing::*;
 use tutti_midi1::{channel_voice, control_change::ControllerNumber};
 use tutti_ump::translation::{self, Translation};
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
 fn midi1(bytes: [u8; 3]) -> Ump {

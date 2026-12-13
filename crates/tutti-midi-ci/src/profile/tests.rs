@@ -971,9 +971,7 @@ fn a_profile_on_request_is_cut_into_sysex7_packets() {
         profile: standard_profile(),
     };
     let payload = on.encode();
-    let packets: Vec<_> = payload
-        .packets(tutti_ump::Group::new(3).unwrap())
-        .collect();
+    let packets: Vec<_> = payload.packets(tutti_ump::Group::new(3).unwrap()).collect();
     assert_eq!(packets.len(), 4);
     assert!(
         packets

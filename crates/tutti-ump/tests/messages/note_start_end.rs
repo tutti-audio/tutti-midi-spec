@@ -5,7 +5,7 @@ use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::{ControlValue, Velocity};
-use tutti_ump::{Address, Message, Group, Ump, midi2};
+use tutti_ump::{Address, Group, Message, Ump, midi2};
 
 const ADDRESS: Address = Address {
     group: Group::MIN,

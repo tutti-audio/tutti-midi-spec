@@ -8,7 +8,7 @@ use core::num::NonZeroU16;
 use super::MfrId;
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{ChunkUmps, Header, Packet, Payload};
-use crate::assembler::{Entry, CapacityError, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, Entry, LanePool, Slot, Step};
 use crate::{Group, Ump};
 use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
@@ -322,7 +322,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         if count {
             self.pool.count_drop();
         }
-        self.skip(i, group, h.mds_id, h.number_of_valid_bytes.payload_umps(), ends(h));
+        self.skip(
+            i,
+            group,
+            h.mds_id,
+            h.number_of_valid_bytes.payload_umps(),
+            ends(h),
+        );
     }
 
     /// Set `i` skips the next `skip` payload UMPs, and its `ends` says whether
@@ -422,12 +428,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         Step::Consumed
     }
 
-    fn payload(
-        &mut self,
-        group: Group,
-        mds_id: U4,
-        bytes: &[u8; 14],
-    ) -> Step<Message<'_>> {
+    fn payload(&mut self, group: Group, mds_id: U4, bytes: &[u8; 14]) -> Step<Message<'_>> {
         let Some(i) = self.find(group, mds_id) else {
             // A payload UMP with no header before it.
             self.pool.count_drop();

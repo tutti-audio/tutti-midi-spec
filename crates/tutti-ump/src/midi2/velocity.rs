@@ -1,6 +1,5 @@
 //! The velocity field of a MIDI 2.0 Note On or Note Off.
 
-
 use crate::scale;
 use tutti_midi1::{U7, U14};
 

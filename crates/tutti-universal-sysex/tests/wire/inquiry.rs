@@ -6,7 +6,7 @@ use core::time::Duration;
 
 use tutti_midi_testing::device_identity_one_byte_manufacturer as identity;
 use tutti_midi1::device_inquiry::IdentityReply;
-use tutti_ump::{Instant, Group};
+use tutti_ump::{Group, Instant};
 use tutti_universal_sysex::general_information::{Action, Inquiry};
 
 /// The figures M1 does not give: a request waits one second and is sent twice.

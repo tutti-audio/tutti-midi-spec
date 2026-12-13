@@ -13,7 +13,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::unicode::BoundedTextError;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 type Text = BoundedText<0, { flex::TEXT_MAX_LEN }>;
 
@@ -77,7 +77,8 @@ fn the_length_is_exact() {
         ("0123456789ab0123456789ab", 2),
     ] {
         let name = text(s);
-        let it = MetadataText::ProjectName(name).packets(Group::new(0).unwrap(), flex::Address::Group);
+        let it =
+            MetadataText::ProjectName(name).packets(Group::new(0).unwrap(), flex::Address::Group);
         assert_eq!(it.len(), n, "{s}");
         assert_eq!(it.count(), n, "{s}");
     }
@@ -109,7 +110,8 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
 fn a_message_has_at_most_32_packets() {
     let longest = "x".repeat(flex::TEXT_MAX_LEN);
     let name = text(&longest);
-    let umps = MetadataText::ProjectName(name).packets(Group::new(0).unwrap(), flex::Address::Group);
+    let umps =
+        MetadataText::ProjectName(name).packets(Group::new(0).unwrap(), flex::Address::Group);
     assert_eq!(umps.len(), 32);
     assert_eq!(
         Text::from_str(&format!("{longest}x")).err(),
@@ -170,7 +172,10 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
             )
         };
         let mut all = vec![
-            metadata(M::UnknownMetadataTextEvent, T::UnknownMetadataTextEvent(text(s))),
+            metadata(
+                M::UnknownMetadataTextEvent,
+                T::UnknownMetadataTextEvent(text(s)),
+            ),
             metadata(M::CompositionName, T::CompositionName(text(s))),
             metadata(M::CopyrightNotice, T::CopyrightNotice(text(s))),
             metadata(M::ComposerName, T::ComposerName(text(s))),
@@ -178,8 +183,14 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
             metadata(M::ArrangerName, T::ArrangerName(text(s))),
             metadata(M::PublisherName, T::PublisherName(text(s))),
             metadata(M::PrimaryPerformerName, T::PrimaryPerformerName(text(s))),
-            metadata(M::AccompanyingPerformerName, T::AccompanyingPerformerName(text(s))),
-            metadata(M::RecordingConcertLocation, T::RecordingConcertLocation(text(s))),
+            metadata(
+                M::AccompanyingPerformerName,
+                T::AccompanyingPerformerName(text(s)),
+            ),
+            metadata(
+                M::RecordingConcertLocation,
+                T::RecordingConcertLocation(text(s)),
+            ),
             metadata(M::RecordingConcertDate, T::RecordingConcertDate(date)),
             performance(
                 PerformanceStatus::UnknownPerformanceTextEvents,
@@ -218,10 +229,10 @@ fn project_and_clip_names_are_addressed_to_the_group() {
     let group = Group::new(2).unwrap();
     let name = text("Demo");
     assert_eq!(
-        seen(MetadataText::ProjectName(name).packets(
-            group,
-            flex::Address::Channel(MidiChannel::new(9).unwrap())
-        )),
+        seen(
+            MetadataText::ProjectName(name)
+                .packets(group, flex::Address::Channel(MidiChannel::new(9).unwrap()))
+        ),
         [(
             group,
             flex::Address::Group,
@@ -372,8 +383,8 @@ fn a_recording_date_keeps_its_text() {
     let date = written.parse::<Iso8601Date>().unwrap();
     let mut assembler = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
-    for ump in
-        MetadataText::RecordingConcertDate(date).packets(Group::new(0).unwrap(), flex::Address::Group)
+    for ump in MetadataText::RecordingConcertDate(date)
+        .packets(Group::new(0).unwrap(), flex::Address::Group)
     {
         if let Step::Complete(t) = assembler.push(ump) {
             read = Some(t.text.to_owned());

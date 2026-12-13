@@ -19,7 +19,7 @@ use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Address, Message, Group, Ump, Unknown};
+use tutti_ump::{Address, Group, Message, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::ordered::Ordered;

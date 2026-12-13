@@ -13,6 +13,8 @@ use crate::{stream::EndpointName, stream::ProductInstanceId};
 use tutti_midi1::device_inquiry::IdentityReply;
 
 /// One change of an [`Endpoint`], applied by [`Endpoint::change`].
+///
+/// M2-104 section 7.1.2 (an Endpoint sends a notification again when a property it declares changes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Change {
@@ -35,6 +37,8 @@ pub enum Change {
 }
 
 /// Why an [`Endpoint`] refuses a change; nothing is changed.
+///
+/// M2-104 sections 7.1.2 and 7.1.8 (an Endpoint declares its properties; Function Blocks may not change when declared static).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ChangeError {

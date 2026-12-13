@@ -80,6 +80,8 @@ impl ValidBytes {
 
 /// How many payload UMPs a chunk of [`Packets`](crate::mixed_data_set::Packets) holds (`1..=4094`):
 /// the most a 16-bit chunk size reaches.
+///
+/// M2-104 section 7.9 (Number of Valid Bytes in this Message Chunk).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(

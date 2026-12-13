@@ -7,7 +7,7 @@ use crate::assembler::{CapacityError, LanePool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::unicode::BoundedText;
-use crate::{Message, Group, Ump};
+use crate::{Group, Message, Ump};
 use tutti_units::Losses;
 
 /// A message in `lane`, `len` bytes so far, of the text `of`.
@@ -29,6 +29,8 @@ struct Of {
 
 /// A text message the [`TextAssembler`] completed: where it came from and
 /// its text, without the zero padding.
+///
+/// M2-104 section 7.5.9 (Text Messages Common Format).
 ///
 /// It borrows the assembler and is valid until the next
 /// [`push`](TextAssembler::push).
@@ -136,7 +138,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// `simultaneous * N`.
     pub fn new(buf: B, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| s.lost(|open| open.of))?,
+            pool: LanePool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| {
+                s.lost(|open| open.of)
+            })?,
             single: [0; BYTES_PER_PACKET],
             invalid: Losses::ZERO,
         })

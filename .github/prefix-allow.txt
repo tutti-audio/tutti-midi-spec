@@ -5,8 +5,10 @@ tutti-midi-ci-profiles ProfileDetails M2-101 "Profile Details" (Profile Details 
 tutti-midi-file MidiFile SMF 1.0 title "Standard MIDI Files": the MIDI File is the container both specs name (M2-116 "MIDI Clip File")
 tutti-midi-file MidiFileKind the kind of a MidiFile: its own name with the spec word "kind" of file (M2-116 section 4)
 tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages
-tutti-ump CiVersion "MIDI-CI Version", M2-104 section 7.1.8 (Function Block Info Notification)
-tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9
+tutti-ump FunctionBlockDiscovery "Function Block Discovery", M2-104 section 7.1.7
+tutti-ump FunctionBlockName "Function Block Name Notification", M2-104 section 7.1.9
+tutti-ump FunctionBlockNamePacket "Function Block Name Notification", M2-104 section 7.1.9: one UMP of the name
+tutti-ump MidiCiVersion "MIDI-CI Message Version/Format", M2-104 section 7.1.8 (Function Block Info Notification)
 tutti-ump StreamId "Stream ID", M2-104 section 7.8 (System Exclusive 8)
 tutti-ump StreamIds "Stream ID", M2-104 section 7.8 (System Exclusive 8): the Stream IDs of a receiver, the plural of StreamId
 tutti-ump UmpVersion "UMP Version", M2-104 section 7.1.1 and Table 5

@@ -8,8 +8,8 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupsSpanned};
 use tutti_ump::stream;
 use tutti_ump::stream::Protocol;
-use tutti_ump::stream::{FunctionBlockName, EndpointDiscovery, Stream};
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::stream::{EndpointDiscovery, FunctionBlockName, Stream};
+use tutti_ump::{Group, Message, Ump};
 
 fn largest() -> Endpoint {
     let groups = GroupRange::new(Group::MIN, GroupsSpanned::MIN).unwrap();

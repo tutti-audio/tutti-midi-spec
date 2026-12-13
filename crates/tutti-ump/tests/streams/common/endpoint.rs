@@ -6,14 +6,14 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::sysex8;
 use tutti_ump::{
-    stream::FunctionBlockName, stream::EndpointName, stream::ProductInstanceId, stream::Stream,
+    stream::EndpointName, stream::FunctionBlockName, stream::ProductInstanceId, stream::Stream,
 };
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 pub(crate) fn group(n: u8) -> Group {
     Group::new(n).unwrap()
@@ -64,7 +64,10 @@ pub(crate) fn blocks() -> [function_block::Block; 3] {
 }
 
 /// `block` named `name`.
-pub(crate) fn named(block: function_block::Block, name: FunctionBlockName) -> function_block::Block {
+pub(crate) fn named(
+    block: function_block::Block,
+    name: FunctionBlockName,
+) -> function_block::Block {
     function_block::Builder::from(block)
         .name(name)
         .build()

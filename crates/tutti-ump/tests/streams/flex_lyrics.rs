@@ -13,7 +13,7 @@ use tutti_ump::flex::{
     SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
 use tutti_ump::unicode::BoundedTextError;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
 const G0: Group = Group::new(0).unwrap();

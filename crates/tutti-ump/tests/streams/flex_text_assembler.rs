@@ -11,7 +11,7 @@ use tutti_ump::flex;
 use tutti_ump::flex::{Data, SetTempo, Setup, TextAssembler};
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::{Jr, Timestamp, Utility};
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
 const G0: Group = Group::new(0).unwrap();

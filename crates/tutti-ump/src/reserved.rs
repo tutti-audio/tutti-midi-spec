@@ -35,6 +35,8 @@ impl Reserved {
 /// [`Value`](MaybeReserved::Value) of type `T`, or a [`Reserved`](MaybeReserved::Reserved) number outside the
 /// set, as received.
 ///
+/// M2-104 section 2.1.3 (Reserved Items).
+///
 /// Only the decoder and [`MaybeReserved::from_raw`] build a `Reserved`, so a message a receiver read
 /// re-encodes exactly.
 ///
@@ -44,8 +46,8 @@ impl Reserved {
 /// use tutti_ump::function_block::Number;
 /// use tutti_ump::reserved::MaybeReserved;
 ///
-/// assert!(matches!(MaybeReserved::<Id>::from_raw(5), MaybeReserved::Value(id) if id.get() == 5));
-/// assert!(matches!(MaybeReserved::<Id>::from_raw(40), MaybeReserved::Reserved(r) if r.get() == 40));
+/// assert!(matches!(MaybeReserved::<Number>::from_raw(5), MaybeReserved::Value(id) if id.get() == 5));
+/// assert!(matches!(MaybeReserved::<Number>::from_raw(40), MaybeReserved::Reserved(r) if r.get() == 40));
 /// ```
 ///
 /// ```compile_fail,E0423

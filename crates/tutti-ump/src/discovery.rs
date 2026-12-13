@@ -202,6 +202,8 @@ impl Endpoint {
 
 /// An [`Endpoint`] under construction: see [`Endpoint::builder`].
 ///
+/// M2-104 sections 7.1.2 to 7.1.9 (the properties an Endpoint declares).
+///
 /// ```
 /// use tutti_ump::{Group};
 /// use tutti_ump::stream::Protocol;

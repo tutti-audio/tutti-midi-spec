@@ -211,8 +211,12 @@ fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
             lyric(PerformanceText::Lyrics)
         }
         flex::Status::Performance(flex::PerformanceStatus::Ruby) => lyric(PerformanceText::Ruby),
-        flex::Status::Metadata(flex::MetadataStatus::ComposerName) => plain(MetadataText::ComposerName),
-        flex::Status::Metadata(flex::MetadataStatus::ArrangerName) => plain(MetadataText::ArrangerName),
+        flex::Status::Metadata(flex::MetadataStatus::ComposerName) => {
+            plain(MetadataText::ComposerName)
+        }
+        flex::Status::Metadata(flex::MetadataStatus::ArrangerName) => {
+            plain(MetadataText::ArrangerName)
+        }
         other => panic!("{other:?}"),
     };
     umps.into_iter().map(|ump| (Tick::new(10), ump)).collect()

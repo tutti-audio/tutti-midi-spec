@@ -6,8 +6,8 @@ use core::iter::FusedIterator;
 use crate::discovery::Endpoint;
 use crate::reserved::MaybeReserved;
 use crate::stream::{
-    BlockFilter, FunctionBlockNamePacket, BlockSelect, Packet, DiscoveryFilter, EndpointInfo, Stream,
-    text_packets,
+    BlockFilter, BlockSelect, DiscoveryFilter, EndpointInfo, FunctionBlockNamePacket, Packet,
+    Stream, text_packets,
 };
 use crate::{Message, Ump};
 
@@ -217,12 +217,11 @@ impl<'a> Replies<'a> {
                 Some(Stream::EndpointName(Packet { form, bytes }))
             }
             INSTANCE_ID => {
-                let (form, bytes) = text_packets::<14>(endpoint.product_instance_id?.as_bytes()).nth(at)?;
+                let (form, bytes) =
+                    text_packets::<14>(endpoint.product_instance_id?.as_bytes()).nth(at)?;
                 Some(Stream::ProductInstanceId(Packet { form, bytes }))
             }
-            CONFIGURATION => Some(Stream::ConfigurationNotification(
-                endpoint.configuration(),
-            )),
+            CONFIGURATION => Some(Stream::ConfigurationNotification(endpoint.configuration())),
             BLOCK_INFO => {
                 let id = function_block::Number::new(self.block)?;
                 let block = endpoint.block(id)?;

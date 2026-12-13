@@ -8,7 +8,7 @@ use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
 const G0: Group = Group::new(0).unwrap();

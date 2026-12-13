@@ -3,8 +3,8 @@ use tutti_midi1::{
     control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
 };
 use tutti_ump::Message;
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
 

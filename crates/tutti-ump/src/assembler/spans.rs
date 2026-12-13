@@ -9,7 +9,7 @@
 //! [`sysex8::Assembler`],
 //! [`Assembler`](crate::mixed_data_set::Assembler),
 //! [`TextAssembler`](crate::flex::TextAssembler) and
-//! [`stream::TextAssembler`](crate::stream::TextAssembler)) read a stream by, without
+//! [`stream::TextAssembler`]) read a stream by, without
 //! assembling a message.
 //!
 //! A packet that is not a message of several is a message on its own, as is a continuation or an
@@ -26,12 +26,12 @@
 use crate::flex;
 use crate::function_block;
 use crate::mixed_data_set::{Packet, Payload};
-use crate::stream::{FunctionBlockNamePacket, Stream, self};
+use crate::stream::{self, FunctionBlockNamePacket, Stream};
 use crate::sysex8;
 
 use crate::Form;
 use crate::reserved::MaybeReserved;
-use crate::{Message, MessageType, Group, Ump};
+use crate::{Group, Message, MessageType, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -88,7 +88,9 @@ fn part(ump: Ump) -> Part {
             form(at, Run::ProductInstanceId)
         }
         Ok(Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket {
-            block, form: at, ..
+            block,
+            form: at,
+            ..
         }))) => form(at, Run::FunctionBlockName(block)),
         _ => Part::Whole,
     }

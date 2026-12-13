@@ -11,8 +11,8 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
 

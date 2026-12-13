@@ -6,7 +6,7 @@ use crate::discovery::Endpoint;
 use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::{
-    FunctionBlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
+    BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, FunctionBlockDiscovery, Stream,
     UmpVersion,
 };
 use crate::{Message, Ump};
@@ -50,6 +50,8 @@ impl Notification {
 }
 
 /// The Endpoint's answer to one Stream message: see [`Endpoint::respond`].
+///
+/// M2-104 section 7.1.1 (Endpoint Discovery: each bit set results in an individual reply) and section 7.1.7.
 ///
 /// Both variants are iterators over the reply packets (see [`Replies`]); use
 /// `.into_iter().flatten()` on the `Option<Response>` that [`Endpoint::respond`] returns,

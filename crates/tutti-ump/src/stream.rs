@@ -17,12 +17,12 @@ mod text;
 mod types;
 
 pub use name::{
-    FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName, ENDPOINT_NAME_BYTES, EndpointName, PRODUCT_INSTANCE_ID_BYTES,
-    InstanceIdError, Name, NameError, ProductInstanceId,
+    ENDPOINT_NAME_BYTES, EndpointName, FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName,
+    InstanceIdError, Name, NameError, PRODUCT_INSTANCE_ID_BYTES, ProductInstanceId,
 };
 pub use protocol::Protocol;
 pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
-    FunctionBlockDiscovery, BlockFilter, FunctionBlockNamePacket, BlockSelect, Packet, Configuration,
-    DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion,
+    BlockFilter, BlockSelect, Configuration, DiscoveryFilter, EndpointDiscovery, EndpointInfo,
+    FunctionBlockDiscovery, FunctionBlockNamePacket, Packet, Stream, UmpVersion,
 };

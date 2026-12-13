@@ -33,6 +33,8 @@ pub enum Address {
 /// A note note: `A` is 1 to `G` is 7. The field's `0` is `None` where a
 /// message uses it, and `8` to `15` are reserved: a
 /// [`MaybeReserved::Reserved`].
+///
+/// M2-104 section 7.5.7 (Tonic Note Field) and section 7.5.8 (Chord Tonic Note, Bass Note).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -355,6 +357,8 @@ impl From<SharpsFlats> for u8 {
 
 /// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
 /// a [`MaybeReserved::Reserved`].
+///
+/// M2-104 section 7.5.8 (Alteration Type and Alteration Degree Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -394,6 +398,8 @@ impl From<AlterationType> for u8 {
 }
 
 /// A chord alteration: a kind and the degree it acts on.
+///
+/// M2-104 section 7.5.8 (Alteration Type and Alteration Degree Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
@@ -404,6 +410,8 @@ pub struct Alteration {
 }
 
 /// A chord note with its accidental.
+///
+/// M2-104 section 7.5.8 (Tonic or Bass Sharps/Flats, with Chord Tonic Note or Bass Note; Tables 13 and 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
@@ -414,6 +422,8 @@ pub struct ChordPitch {
 }
 
 /// A chord's bass note and the chord on it.
+///
+/// M2-104 section 7.5.8 (Bass Sharps/Flats, Bass Note and Bass Chord Type Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordBass {
@@ -619,6 +629,8 @@ impl Data {
 pub struct ChordType(u8);
 
 /// Sharps (positive) or flats (negative) in a key signature, `-7..=7`.
+///
+/// M2-104 section 7.5.7 (Sharps/Flats Field).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = -7, max = 7))]

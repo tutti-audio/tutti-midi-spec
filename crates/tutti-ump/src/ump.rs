@@ -68,6 +68,8 @@ impl MessageType {
 
 /// One Universal MIDI Packet, stored as four 32-bit words.
 ///
+/// M2-104 section 2.1 (UMP Basic Packet and Message Format) and Table 4 (Message Type Allocation).
+///
 /// A packet uses one to four of them, set by its message type (the top four bits
 /// of the first word; see [`words`](Self::words)). The rest are always zero, so two
 /// packets with the same contents compare equal. A `Ump` does not check the message:
@@ -88,6 +90,8 @@ impl MessageType {
 pub struct Ump([u32; 4]);
 
 /// Why words are not a [`Ump`].
+///
+/// M2-104 sections 2.1.1 and 2.1.4 (a UMP is one to four words, by its Message Type).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum WordsError {
@@ -362,6 +366,8 @@ pub fn packets(words: &[u32]) -> Packets<'_> {
 }
 
 /// The packets of a word stream, from [`packets`].
+///
+/// M2-104 section 2.1.4 and Table 4 (the size of a UMP by Message Type).
 #[derive(Clone, Debug)]
 pub struct Packets<'a> {
     rest: &'a [u32],

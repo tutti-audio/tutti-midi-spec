@@ -15,10 +15,10 @@ use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{
-    FunctionBlockName, DiscoveryFilter, EndpointName, ProductInstanceId, Stream, UmpVersion,
+    DiscoveryFilter, EndpointName, FunctionBlockName, ProductInstanceId, Stream, UmpVersion,
 };
 use tutti_ump::sysex8::MaxStreams;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_ump::{discovery, function_block, stream};
 use tutti_units::Losses;
 
@@ -256,13 +256,11 @@ fn discovery_asking(name: bool, configuration: bool) -> Stream {
 }
 
 fn notification(protocol: impl Into<MaybeReserved<Protocol>>, rx_jr: bool, tx_jr: bool) -> Message {
-    stream(Stream::ConfigurationNotification(
-        stream::Configuration {
-            protocol: protocol.into(),
-            rx_jr,
-            tx_jr,
-        },
-    ))
+    stream(Stream::ConfigurationNotification(stream::Configuration {
+        protocol: protocol.into(),
+        rx_jr,
+        tx_jr,
+    }))
 }
 
 /// A connection to a MIDI 2.0 capable peer with no blocks, fed its Discovery

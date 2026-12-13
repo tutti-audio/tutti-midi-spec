@@ -11,29 +11,29 @@
 //! and a `0ddddddd` data byte with its top bit set are `Unknown`, which keeps
 //! the words.
 
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    SharpsFlats, Alteration, AlterationType, ChordBass, SetChordName, ChordPitch, ChordType, Data,
-    SetKeySignature, Note, Setup, KeySharpsFlats,
+    Alteration, AlterationType, ChordBass, ChordPitch, ChordType, Data, KeySharpsFlats, Note,
+    SetChordName, SetKeySignature, Setup, SharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::stream;
-use tutti_ump::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, BlockSelect, Stream};
+use tutti_ump::stream::{BlockSelect, FunctionBlockDiscovery, FunctionBlockNamePacket, Stream};
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
-use tutti_ump::midi2::Velocity;
 use tutti_ump::function_block::MidiCiVersion;
+use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Address, Message, Group, Ump, Unknown};
+use tutti_ump::{Address, Group, Message, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.
@@ -356,10 +356,7 @@ fn reserved_values_are_kept() {
     else {
         panic!()
     };
-    assert_eq!(
-        (address.raw(), key.tonic),
-        (Some(2), Some(Note::D.into()))
-    );
+    assert_eq!((address.raw(), key.tonic), (Some(2), Some(Note::D.into())));
     let Some(flex::Packet {
         address,
         status: kind,
@@ -417,7 +414,9 @@ fn reserved_values_are_kept() {
             panic!("{count}")
         };
         assert_eq!(
-            info.number_of_function_blocks.value().map(function_block::Count::get),
+            info.number_of_function_blocks
+                .value()
+                .map(function_block::Count::get),
             Some(count)
         );
     }
@@ -468,7 +467,10 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
         panic!("a Function Block Info with zeroed fields is a Function Block Info");
     };
     assert!(!info.active);
-    assert_eq!(info.number.value().map(function_block::Number::get), Some(5));
+    assert_eq!(
+        info.number.value().map(function_block::Number::get),
+        Some(5)
+    );
     assert!(matches!(info.direction, MaybeReserved::Reserved(r) if r.get() == 0));
     assert!(matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0));
     assert_eq!(

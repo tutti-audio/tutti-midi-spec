@@ -11,7 +11,7 @@ use tutti_ump::sysex8;
 
 use tutti_ump::Form;
 use tutti_ump::assembler::Step;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
 /// The plugin layer's size: a longest message of 64 KiB of payload.
@@ -157,10 +157,7 @@ fn a_single_beside_an_open_run() {
 
     // On the run's own group a SINGLE ends the run.
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
-    assert_eq!(
-        feed(&mut asm, &packets(Group::MIN, &[5])),
-        vec![vec![5]]
-    );
+    assert_eq!(feed(&mut asm, &packets(Group::MIN, &[5])), vec![vec![5]]);
     assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
@@ -380,7 +377,10 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
         TextAssembler::<_, 50>::new(vec![0u8; 99], 2).err(),
         short(99, 100)
     );
-    let many = Some(TooMany { simultaneous: 17, max: 16 });
+    let many = Some(TooMany {
+        simultaneous: 17,
+        max: 16,
+    });
     assert_eq!(sysex7::Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
     assert_eq!(sysex7::Assembler::boxed(100, 17).err(), many);
     assert_eq!(sysex8::Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
@@ -529,10 +529,7 @@ fn each_completed_message_is_its_own_bytes() {
         feed(&mut asm, &packets(Group::MIN, &body)),
         vec![body.clone()]
     );
-    assert_eq!(
-        feed(&mut asm, &packets(Group::MIN, &[3])),
-        vec![vec![3]]
-    );
+    assert_eq!(feed(&mut asm, &packets(Group::MIN, &[3])), vec![vec![3]]);
 }
 
 /// **A message counts once, however it breaks, and the next one assembles
@@ -547,10 +544,7 @@ mod counted_once {
 
     fn then_the_next_message_is_whole(asm: &mut sysex7::Assembler<Vec<u8>>) {
         let body = body();
-        assert_eq!(
-            feed(asm, &packets(Group::MIN, &body)),
-            vec![body.clone()]
-        );
+        assert_eq!(feed(asm, &packets(Group::MIN, &body)), vec![body.clone()]);
         assert_eq!(
             asm.dropped(),
             Losses::lost(1),

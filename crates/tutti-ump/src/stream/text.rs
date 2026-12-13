@@ -12,8 +12,8 @@ use tutti_units::Losses;
 use crate::Form;
 use crate::reserved::MaybeReserved;
 use crate::stream::{
-    FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName, FunctionBlockNamePacket, Packet, ENDPOINT_NAME_BYTES, EndpointName,
-    PRODUCT_INSTANCE_ID_BYTES, ProductInstanceId, Stream,
+    ENDPOINT_NAME_BYTES, EndpointName, FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName,
+    FunctionBlockNamePacket, PRODUCT_INSTANCE_ID_BYTES, Packet, ProductInstanceId, Stream,
 };
 
 /// Returns an iterator over the packets of a text message, each holding `W` bytes.
@@ -51,6 +51,8 @@ pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
 }
 
 /// The packets of one text; see [`text_packets`].
+///
+/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9 (the Form of a name that spans UMPs).
 #[derive(Clone, Debug)]
 pub struct TextPackets<'a, const W: usize> {
     rest: &'a [u8],
@@ -100,6 +102,8 @@ const BLOCK_LANES: usize = 32;
 
 /// A text a [`crate::stream::TextAssembler`] finished, as the validated name type of the
 /// message it came from.
+///
+/// M2-104 sections 7.1.4, 7.1.5 and 7.1.9 (Endpoint Name, Product Instance Id and Function Block Name Notifications).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Text {
     /// An Endpoint Name Notification (M2-104 section 7.1.4).
@@ -708,9 +712,10 @@ mod tests {
                     bytes: b,
                 });
                 match a.push(stream)? {
-                    stream::Text::FunctionBlockName { block, name } => {
-                        Some((block.raw(function_block::Number::get), name.as_str().to_owned()))
-                    }
+                    stream::Text::FunctionBlockName { block, name } => Some((
+                        block.raw(function_block::Number::get),
+                        name.as_str().to_owned(),
+                    )),
                     _ => None,
                 }
             })

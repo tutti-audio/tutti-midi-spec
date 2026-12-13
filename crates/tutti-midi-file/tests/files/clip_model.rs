@@ -19,12 +19,12 @@ use tutti_midi_testing::{note_off, note_on};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{BarNumber, TimeSignature};
+use tutti_ump::flex::{Data, SetTempo, Setup};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::Velocity;
-use tutti_ump::flex::{Data, SetTempo, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 
 mod building;
@@ -399,11 +399,8 @@ fn profile_payload(device: u8, version: u8, profile: [u8; 5], channels: &[u8]) -
     payload.extend([0x7F; 8]);
     payload.extend(profile);
     payload.extend(channels);
-    sysex7::Packets::from_payload(
-        Group::MIN,
-        sysex7::Payload::try_from(&payload[..]).unwrap(),
-    )
-    .collect()
+    sysex7::Packets::from_payload(Group::MIN, sysex7::Payload::try_from(&payload[..]).unwrap())
+        .collect()
 }
 
 fn set_profile_on_of(id: [u8; 5]) -> Vec<Ump> {

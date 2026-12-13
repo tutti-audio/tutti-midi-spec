@@ -7,7 +7,7 @@ use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
 /// The packets of a payload of 7-bit values, checked through `tutti_ump::sysex7::Payload::try_from`.
@@ -41,10 +41,7 @@ use Form::{Complete, Continue, End, Start};
 /// Spec: m2-104/7.7#1
 #[test]
 fn a_short_payload_is_one_complete_packet() {
-    assert_eq!(
-        decoded(Group::new(0).unwrap(), &[]),
-        [(Complete, vec![])]
-    );
+    assert_eq!(decoded(Group::new(0).unwrap(), &[]), [(Complete, vec![])]);
     let one = payload(1);
     assert_eq!(
         decoded(Group::new(0).unwrap(), &one),

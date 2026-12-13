@@ -18,9 +18,9 @@ pub use per_note_management::Tracker;
 pub use pitch::Pitch;
 pub use velocity::Velocity;
 
-use crate::translation::is_ignored_by_midi2_receivers;
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
+use crate::translation::is_ignored_by_midi2_receivers;
 use tutti_midi1::U7;
 use tutti_midi1::control_change::{ChannelEffect, ChannelState, StateValue};
 use tutti_midi1::{

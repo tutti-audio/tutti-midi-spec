@@ -8,14 +8,14 @@ use tutti_ump::sysex7;
 use tutti_ump::utility;
 
 use tutti_ump::flex::Data;
-use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
-use tutti_ump::stream::{Stream, self};
+use tutti_ump::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
+use tutti_ump::stream::{self, Stream};
 
 use tutti_midi1::data_types::U4;
 use tutti_ump::Form;
 use tutti_ump::assembler::message_len;
 use tutti_ump::assembler::messages;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 const G: Group = Group::MIN;
 

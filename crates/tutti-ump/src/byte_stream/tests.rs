@@ -1,12 +1,12 @@
 use super::*;
 use crate::Form;
 use crate::Ump;
+use crate::midi2;
 use crate::midi2::Bank;
 use crate::midi2::ControlValue;
-use crate::midi2;
 use crate::sysex7;
 use crate::translation::Translation;
-use crate::{Address, Message, Group};
+use crate::{Address, Group, Message};
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 

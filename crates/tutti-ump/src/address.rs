@@ -7,6 +7,8 @@ use tutti_midi1::MidiChannel;
 
 /// A Group and a Channel within it.
 ///
+/// M2-104 section 2.1.2 (UMP Format Commonly Used Fields: the Group and Channel fields).
+///
 /// Ordered by Group, then Channel.
 ///
 /// # Examples

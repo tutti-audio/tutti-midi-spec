@@ -16,7 +16,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::Form;
-use tutti_ump::{Address, Message, Group};
+use tutti_ump::{Address, Group, Message};
 
 /// A sink that counts the messages and keeps none, so a read allocates nothing.
 struct Count(u64);

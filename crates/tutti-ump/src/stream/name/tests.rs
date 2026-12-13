@@ -188,7 +188,10 @@ fn the_text_types_convert_display_and_parse() {
     let name: EndpointName = "Keystep".parse().unwrap();
     assert_eq!(name.to_string(), "Keystep");
     assert_eq!(name.as_ref() as &str, "Keystep");
-    assert_eq!("Keys".parse::<FunctionBlockName>().unwrap().as_str(), "Keys");
+    assert_eq!(
+        "Keys".parse::<FunctionBlockName>().unwrap().as_str(),
+        "Keys"
+    );
     let id: ProductInstanceId = "SN-0001".parse().unwrap();
     assert_eq!(
         (id.to_string(), id.as_ref() as &str),
@@ -285,7 +288,9 @@ fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
         "a".repeat(90)
     );
     assert_eq!(
-        FunctionBlockName::truncated(&"a".repeat(98)).unwrap().as_str(),
+        FunctionBlockName::truncated(&"a".repeat(98))
+            .unwrap()
+            .as_str(),
         "a".repeat(91)
     );
     // The NUL is in the cut-off tail.
@@ -297,7 +302,10 @@ fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
         FunctionBlockName::truncated("\u{FEFF}a"),
         Err(NameError::Text(BoundedTextError::Bom))
     );
-    assert_eq!(FunctionBlockName::truncated(""), Ok(FunctionBlockName::EMPTY));
+    assert_eq!(
+        FunctionBlockName::truncated(""),
+        Ok(FunctionBlockName::EMPTY)
+    );
 }
 
 /// Spec: m2-104/1.8#1. The display cut composes before it cuts: 49 "e" with a combining

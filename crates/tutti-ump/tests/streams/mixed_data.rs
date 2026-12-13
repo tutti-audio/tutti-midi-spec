@@ -9,11 +9,11 @@ use tutti_units::Losses;
 
 use tutti_ump::assembler::Step;
 use tutti_ump::mixed_data_set::{
-    Assembler, ChunkUmps, Header, MfrId, Message as Set, Packet, Payload, ValidBytes,
+    Assembler, ChunkUmps, Header, Message as Set, MfrId, Packet, Payload, ValidBytes,
 };
 
 use tutti_midi1::data_types::U4;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 const G0: Group = Group::new(0).unwrap();
 /// The Manufacturer ID, Device ID and Sub IDs of a header (section 7.9).
@@ -146,7 +146,10 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
         else {
             panic!("not a Mixed Data header: {counts:#x}")
         };
-        (h.chunks.map(NonZeroU16::get), h.number_of_this_chunk.map(NonZeroU16::get))
+        (
+            h.chunks.map(NonZeroU16::get),
+            h.number_of_this_chunk.map(NonZeroU16::get),
+        )
     };
     assert_eq!(decode(0x0000_0000), (None, None));
     assert_eq!(decode(0x0000_0001), (None, Some(1)));

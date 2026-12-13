@@ -13,10 +13,8 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, Group, Ump, Unknown};
-use tutti_ump::{
-    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
-};
+use tutti_ump::{Address, Group, Message, Ump, Unknown};
+use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 use tutti_units::OutOfRange;
 
 #[test]

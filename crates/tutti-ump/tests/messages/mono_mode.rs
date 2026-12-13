@@ -3,8 +3,8 @@
 
 use tutti_midi1::U7;
 use tutti_midi1::{channel_mode::NumberOfChannels, control_change::ControllerNumber};
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::{Message, Ump};
 
 /// The value of the MIDI 2.0 Control Change 126 packet `words` carry.

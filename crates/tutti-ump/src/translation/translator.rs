@@ -1,12 +1,12 @@
 //! The stateful MIDI 1.0 to MIDI 2.0 translation of M2-104 Appendix D.3: the
 //! [`crate::translation::Translator`].
 
-use crate::translation;
 use crate::midi2;
+use crate::translation;
 use tutti_units::Losses;
 
 use crate::midi2::Attribute;
-use crate::{Address, Message, Group, Ump};
+use crate::{Address, Group, Message, Ump};
 use crate::{midi2::Bank, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{

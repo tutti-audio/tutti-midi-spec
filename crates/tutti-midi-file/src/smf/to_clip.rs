@@ -7,15 +7,15 @@ use tutti_ump::sysex7;
 use tutti_midi_ci::is_property_exchange;
 use tutti_midi1::data_format::system_exclusive;
 use tutti_ump::flex::{
-    BarAccents, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
-    KeySharpsFlats,
+    BarAccents, Data, KeySharpsFlats, Note, SetKeySignature, SetMetronome, SetTempo,
+    SetTimeSignature, Setup,
 };
 use tutti_ump::flex::{MetadataText, SyllableError};
 
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 

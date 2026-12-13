@@ -5,9 +5,9 @@ use tutti_midi1::{
     parameter_number::PitchBendSensitivity,
     parameter_number::{DataEntry, Rpn},
 };
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::midi2::ControlValue;
+use tutti_ump::{Address, Group, Message, Ump};
 
 use crate::zone::{Layout, Side};
 use crate::{Mcm, MemberCount, Mpe11Zone};
@@ -37,8 +37,10 @@ pub(crate) fn ump_of(mcm: Mcm) -> Ump {
 /// The triple a Registered Controller of ump carries: the count is the data's MSB and the bits
 /// below it are ignored (M2-104 section 7.4.7.1).
 pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, DataEntry)> {
-    let Message::Midi2ChannelVoice(address, midi2::ChannelVoice::RegisteredController { controller, value }) =
-        ump.decode().ok()?
+    let Message::Midi2ChannelVoice(
+        address,
+        midi2::ChannelVoice::RegisteredController { controller, value },
+    ) = ump.decode().ok()?
     else {
         return None;
     };

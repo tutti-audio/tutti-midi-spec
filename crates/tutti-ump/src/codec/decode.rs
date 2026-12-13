@@ -18,15 +18,15 @@
 
 use crate::flex::{self, Setup};
 use crate::flex::{
-    SharpsFlats, Alteration, BarAccents, ChordBass, SetChordName, ChordPitch, ChordType, Data,
-    SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, KeySharpsFlats,
+    Alteration, BarAccents, ChordBass, ChordPitch, ChordType, Data, KeySharpsFlats, Note,
+    SetChordName, SetKeySignature, SetMetronome, SetTempo, SetTimeSignature, SharpsFlats,
 };
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UserInterfaceHint};
 use crate::midi2;
 use crate::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
 use crate::stream;
-use crate::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery};
+use crate::stream::{EndpointDiscovery, FunctionBlockDiscovery, FunctionBlockNamePacket};
 use crate::sysex7;
 use crate::sysex8;
 use crate::{
@@ -41,11 +41,8 @@ use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use crate::{Address, Message, Group, Ump, Unknown};
-use crate::{
-    midi2::Bank, midi2::BendValue, midi2::ControlValue,
-    midi2::Velocity,
-};
+use crate::{Address, Group, Message, Ump, Unknown};
+use crate::{midi2::Bank, midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 use core::num::NonZeroU16;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::sysex::ManufacturerId;

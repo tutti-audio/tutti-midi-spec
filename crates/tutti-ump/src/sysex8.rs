@@ -10,11 +10,13 @@ use stream_ids::Lease;
 pub use stream_ids::{Stream, StreamIds};
 
 use crate::Form;
-use crate::assembler::{Entry, CapacityError, LanePool, Slot, Step};
-use crate::{MessageType, Group, Ump};
+use crate::assembler::{CapacityError, Entry, LanePool, Slot, Step};
+use crate::{Group, MessageType, Ump};
 use tutti_units::Losses;
 
 /// More than 13 data bytes: the data is not a [`Packet`].
+///
+/// M2-104 section 7.8 (the `# of bytes` field of a System Exclusive 8 UMP).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a SysEx8 packet holds at most 13 bytes")]
 pub struct PacketTooLong;
@@ -54,6 +56,8 @@ impl From<Packet> for (Form, StreamId, u8, [u8; 13]) {
 }
 
 /// One System Exclusive 8 packet: a stream id and up to 13 data bytes.
+///
+/// M2-104 section 7.8 and Table 19 (System Exclusive 8 (8-Bit) Messages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -646,14 +650,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// Append `bytes` to the message of `len` bytes in lane `i`, or drop it
     /// whole past capacity.
-    fn extend(
-        &mut self,
-        i: usize,
-        group: Group,
-        stream_id: StreamId,
-        len: usize,
-        bytes: &[u8],
-    ) {
+    fn extend(&mut self, i: usize, group: Group, stream_id: StreamId, len: usize, bytes: &[u8]) {
         if len + bytes.len() > self.pool.lane_len() {
             self.pool.drop_whole_key(i, group, stream_id, ());
             return;

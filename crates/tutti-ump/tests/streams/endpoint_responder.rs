@@ -18,8 +18,8 @@ use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{
-    stream::BlockFilter, stream::FunctionBlockName, stream::BlockSelect, stream::DiscoveryFilter,
-    stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion,
+    stream::BlockFilter, stream::BlockSelect, stream::DiscoveryFilter, stream::EndpointName,
+    stream::FunctionBlockName, stream::ProductInstanceId, stream::UmpVersion,
 };
 
 /// The packets the Endpoint answers to the message of `words`.
@@ -623,10 +623,7 @@ fn a_static_endpoint_has_only_active_blocks() {
         .block(blocks()[0])
         .block(inactive)
         .build();
-    assert_eq!(
-        built.unwrap_err(),
-        discovery::Error::InactiveBlock(id(1))
-    );
+    assert_eq!(built.unwrap_err(), discovery::Error::InactiveBlock(id(1)));
 }
 
 /// "A UMP Endpoint may declare up to 32 Function Blocks." (6.1.1) The 33rd is refused.
@@ -672,15 +669,36 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
     let output = function_block::Builder::new(function_block::Direction::Output, range(0, 1));
-    let refused = output.user_interface_hint(UserInterfaceHint::Receiver).build().unwrap_err();
+    let refused = output
+        .user_interface_hint(UserInterfaceHint::Receiver)
+        .build()
+        .unwrap_err();
     assert_eq!(
         (refused.direction, refused.hint),
-        (function_block::Direction::Output, UserInterfaceHint::Receiver)
+        (
+            function_block::Direction::Output,
+            UserInterfaceHint::Receiver
+        )
     );
     let input = function_block::Builder::new(function_block::Direction::Input, range(0, 1));
-    assert!(input.user_interface_hint(UserInterfaceHint::Sender).build().is_err());
-    assert!(input.user_interface_hint(UserInterfaceHint::Receiver).build().is_ok());
-    assert!(output.user_interface_hint(UserInterfaceHint::Both).build().is_ok());
+    assert!(
+        input
+            .user_interface_hint(UserInterfaceHint::Sender)
+            .build()
+            .is_err()
+    );
+    assert!(
+        input
+            .user_interface_hint(UserInterfaceHint::Receiver)
+            .build()
+            .is_ok()
+    );
+    assert!(
+        output
+            .user_interface_hint(UserInterfaceHint::Both)
+            .build()
+            .is_ok()
+    );
     // An Endpoint refuses the conflicting block when it is built, naming it.
     let built = Endpoint::builder(caps(), Protocol::Midi1)
         .block(blocks()[0])
@@ -743,7 +761,10 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ..valid
     };
     let cases = [
-        (bad_id, function_block::Error::ReservedNumber(res(bad_id.number))),
+        (
+            bad_id,
+            function_block::Error::ReservedNumber(res(bad_id.number)),
+        ),
         (
             bad_direction,
             function_block::Error::ReservedDirection(res(bad_direction.direction)),

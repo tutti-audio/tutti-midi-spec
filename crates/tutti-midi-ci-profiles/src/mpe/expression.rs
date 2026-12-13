@@ -4,8 +4,8 @@
 use crate::ControllerSupport;
 use tutti_midi1::U7;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 
 /// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,
 /// from the centre `0x8000_0000` up (M2-120 section 4.9: "send only the upper half of the total

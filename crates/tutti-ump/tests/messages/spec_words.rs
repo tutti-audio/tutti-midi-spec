@@ -11,16 +11,16 @@ use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisio
 use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    SharpsFlats, Alteration, AlterationType, BarAccents, ChordBass, SetChordName, ChordPitch,
-    ChordType, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
-    KeySharpsFlats,
+    Alteration, AlterationType, BarAccents, ChordBass, ChordPitch, ChordType, Data, KeySharpsFlats,
+    Note, SetChordName, SetKeySignature, SetMetronome, SetTempo, SetTimeSignature, Setup,
+    SharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
 use tutti_ump::midi2;
-use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
+use tutti_ump::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
 use tutti_ump::stream;
-use tutti_ump::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery};
+use tutti_ump::stream::{EndpointDiscovery, FunctionBlockDiscovery, FunctionBlockNamePacket};
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 use tutti_ump::{
@@ -37,13 +37,13 @@ use tutti_midi1::{
 };
 use tutti_ump::Form;
 use tutti_ump::Unknown;
-use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
+use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 
 fn g(n: u8) -> Group {
@@ -327,9 +327,9 @@ fn mixed_data_set() {
                 chunks: NonZeroU16::new(2),
                 number_of_this_chunk: NonZeroU16::new(1),
                 manufacturer_id: MfrId::new(0x8213).unwrap(),
-            device_id: 0xFFFF,
-            sub_id_1: 0x0102,
-            sub_id_2: 0x0304,
+                device_id: 0xFFFF,
+                sub_id_1: 0x0102,
+                sub_id_2: 0x0304,
             }),
         ),
     );
@@ -835,9 +835,7 @@ fn stream_named_values_are_the_specs_words() {
     // Stream Configuration: protocol 0x01 in bits 15-8, RXJR and TXJR clear.
     pin(
         [0xF005_0100, 0, 0, 0],
-        s(Stream::ConfigurationRequest(
-            stream::Configuration::MIDI1,
-        )),
+        s(Stream::ConfigurationRequest(stream::Configuration::MIDI1)),
     );
 }
 
@@ -965,13 +963,11 @@ fn stream_configuration() {
     );
     pin(
         [0xF006_0100, 0, 0, 0],
-        Message::Stream(Stream::ConfigurationNotification(
-            stream::Configuration {
-                protocol: Protocol::Midi1.into(),
-                rx_jr: false,
-                tx_jr: false,
-            },
-        )),
+        Message::Stream(Stream::ConfigurationNotification(stream::Configuration {
+            protocol: Protocol::Midi1.into(),
+            rx_jr: false,
+            tx_jr: false,
+        })),
     );
     pin(
         [0xF005_0201, 0, 0, 0],

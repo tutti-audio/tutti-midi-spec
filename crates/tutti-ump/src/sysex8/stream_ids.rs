@@ -6,7 +6,7 @@ use core::cell::Cell;
 use tutti_midi_set::Set;
 
 use super::{MaxStreams, Packet, Packets, StreamId};
-use crate::{Message, Group, Ump};
+use crate::{Group, Message, Ump};
 
 /// The most streams a receiver declares: a Function Block's SysEx 8 stream count is a byte
 /// ([`MaxStreams`]), and its Stream IDs are the numbers below it.
@@ -174,6 +174,8 @@ impl Drop for Lease<'_> {
 /// One Stream ID taken from a [`StreamIds`]: the proof that the ID is one the
 /// receiver takes and that no other message is using it. It borrows its
 /// allocator, and [`packets`](Self::packets) consumes it.
+///
+/// M2-104 section 7.8 (Stream ID).
 ///
 /// ```compile_fail,E0382
 /// use tutti_ump::Group;

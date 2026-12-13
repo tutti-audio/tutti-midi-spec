@@ -4,7 +4,7 @@
 use tutti_music::TimeSignature;
 use tutti_ump::flex::SetTimeSignature as Wire;
 use tutti_ump::flex::{
-    BarAccents, SetMetronome, NoMeterError, NoWholeClocksError, SetTempo, WholeNoteDenominatorError,
+    BarAccents, NoMeterError, NoWholeClocksError, SetMetronome, SetTempo, WholeNoteDenominatorError,
 };
 use tutti_units::Bpm;
 

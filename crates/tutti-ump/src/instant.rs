@@ -5,6 +5,9 @@ use core::time::Duration;
 
 /// A point in time, measured in microseconds from an origin you choose.
 ///
+/// M2-104 section 7.2.2 (JR Timestamps) and section 7.2.3 (Delta Clockstamp) count time in ticks; an `Instant` is a point in
+/// microseconds, the unit this crate's timeouts use.
+///
 /// `Instant` does not read a clock, and there is no `Instant::now`. Types in this
 /// crate that wait for something, such as a reply or a timeout, take the current
 /// time as an argument instead, and report when they next need to be called back as

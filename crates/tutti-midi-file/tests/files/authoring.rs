@@ -18,7 +18,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;

@@ -11,6 +11,8 @@ use crate::unicode::BoundedTextError;
 use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// Why a text is not a [`ProductInstanceId`].
+///
+/// M2-104 section 7.1.5 (Product Instance Id Notification Message).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum InstanceIdError {
@@ -26,6 +28,8 @@ pub enum InstanceIdError {
 }
 
 /// Why a text is not a [`Name`].
+///
+/// M2-104 sections 7.1.4 and 7.1.9 (Endpoint and Function Block Name Notifications) and section 1.8 (Unicode in Message Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NameError {

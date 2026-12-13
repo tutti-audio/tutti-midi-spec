@@ -19,8 +19,8 @@ use core::num::NonZeroU8;
 use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    SharpsFlats, Alteration, AlterationType, BarAccents, ChordBass, SetChordName, ChordPitch,
-    ChordType, Data, Note, SetMetronome, Setup,
+    Alteration, AlterationType, BarAccents, ChordBass, ChordPitch, ChordType, Data, Note,
+    SetChordName, SetMetronome, Setup, SharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupsSpanned, Midi1Bandwidth, UserInterfaceHint};
@@ -33,7 +33,7 @@ use tutti_ump::Form;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
@@ -162,7 +162,9 @@ fn accidentals_are_tables_13_and_15() {
 // Word 1 is `0xF011_0000 | user_interface_hint << 4 | midi1 << 2 | direction`.
 #[test]
 fn function_block_fields() {
-    let info = |direction: function_block::Direction, user_interface_hint, midi1: Option<Midi1Bandwidth>| {
+    let info = |direction: function_block::Direction,
+                user_interface_hint,
+                midi1: Option<Midi1Bandwidth>| {
         Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: false,
             number: function_block::Number::new(0).unwrap().into(),
@@ -215,7 +217,11 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0001 | bits << 2, word2, 0, 0],
-            info(function_block::Direction::Input, UserInterfaceHint::Unknown, port),
+            info(
+                function_block::Direction::Input,
+                UserInterfaceHint::Unknown,
+                port,
+            ),
         );
     }
     let Ok(Message::Stream(Stream::FunctionBlockInfo(three))) =

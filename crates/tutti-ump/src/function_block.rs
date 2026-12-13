@@ -5,7 +5,7 @@ pub(crate) mod ci_version;
 mod types;
 
 pub use ci_version::MidiCiVersion;
-pub use types::{Count, Direction, GroupsSpanned, Number, Midi1Bandwidth, UserInterfaceHint};
+pub use types::{Count, Direction, GroupsSpanned, Midi1Bandwidth, Number, UserInterfaceHint};
 
 use crate::stream::FunctionBlockName;
 use crate::sysex8;
@@ -133,6 +133,8 @@ pub struct UserInterfaceHintError {
 
 /// The error returned when an [`Info`] message, or a deserialized block, does not describe a
 /// valid [`Block`].
+///
+/// M2-104 section 7.1.8 (Function Block Info Notification).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -207,6 +209,8 @@ pub struct Block {
 /// made by [`build`](Self::build). A [`discovery::Builder`](crate::discovery::Builder) checks
 /// the builder you give it when the Endpoint is built.
 ///
+/// M2-104 section 7.1.8 (Function Block Info Notification).
+///
 /// ```
 /// use tutti_ump::Group;
 /// use tutti_ump::function_block::UserInterfaceHint;
@@ -235,11 +239,7 @@ impl Builder {
 
     /// A MIDI 1.0 Port: one Group (M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number
     /// of Groups Spanned shall be 1"), with `bandwidth`. Otherwise as [`new`](Self::new).
-    pub const fn midi1_port(
-        direction: Direction,
-        group: Group,
-        bandwidth: Midi1Bandwidth,
-    ) -> Self {
+    pub const fn midi1_port(direction: Direction, group: Group, bandwidth: Midi1Bandwidth) -> Self {
         let mut block = Block::new(direction, GroupRange::single(group));
         block.midi1 = Some(bandwidth);
         Self(block)
@@ -287,12 +287,11 @@ impl Builder {
     /// Sender (its "nonsensical settings that conflict with the Direction field").
     pub const fn build(self) -> Result<Block, UserInterfaceHintError> {
         match (self.0.direction, self.0.user_interface_hint) {
-            (Direction::Output, UserInterfaceHint::Receiver) | (Direction::Input, UserInterfaceHint::Sender) => {
-                Err(UserInterfaceHintError {
-                    direction: self.0.direction,
-                    hint: self.0.user_interface_hint,
-                })
-            }
+            (Direction::Output, UserInterfaceHint::Receiver)
+            | (Direction::Input, UserInterfaceHint::Sender) => Err(UserInterfaceHintError {
+                direction: self.0.direction,
+                hint: self.0.user_interface_hint,
+            }),
             _ => Ok(self.0),
         }
     }

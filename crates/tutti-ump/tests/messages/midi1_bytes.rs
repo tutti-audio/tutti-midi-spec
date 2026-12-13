@@ -7,14 +7,11 @@ use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
     parameter_number::Rpn,
 };
+use tutti_ump::midi2;
 use tutti_ump::translation;
 use tutti_ump::translation::{Translation, Untranslatable};
-use tutti_ump::midi2;
-use tutti_ump::{Address, Message, Group};
-use tutti_ump::{
-    midi2::Bank, midi2::BendValue, midi2::ControlValue,
-    midi2::Velocity,
-};
+use tutti_ump::{Address, Group, Message};
+use tutti_ump::{midi2::Bank, midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
 /// The MIDI 1.0 messages `message` is under `mode`.
 fn bytes_of(mode: Translation, message: Message) -> Vec<Vec<u8>> {
@@ -319,10 +316,7 @@ fn relative_controllers_have_no_midi_1_form() {
 #[test]
 fn a_controller_is_never_refused() {
     for message in [rpn(A, 0, 0, 0), nrpn(A, 0, 0, 0)] {
-        for mode in [
-            Translation::Default,
-            Translation::SpecialConsiderations,
-        ] {
+        for mode in [Translation::Default, Translation::SpecialConsiderations] {
             assert_eq!(bytes_of(mode, message).len(), 4);
         }
     }
@@ -352,10 +346,7 @@ fn the_round_trip_returns_the_controller_sequence() {
             let mut back = Vec::new();
             for ump in sent {
                 if let Some(u) = t.push(ump) {
-                    back.extend(bytes_of(
-                        Translation::Default,
-                        u.decode().unwrap(),
-                    ));
+                    back.extend(bytes_of(Translation::Default, u.decode().unwrap()));
                 }
             }
             let want: Vec<Vec<u8>> = [

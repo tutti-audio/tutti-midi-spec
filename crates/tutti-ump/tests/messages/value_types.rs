@@ -6,8 +6,8 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
-use tutti_ump::stream::{FunctionBlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::stream::{EndpointDiscovery, FunctionBlockDiscovery, Stream, UmpVersion};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::BendValue, midi2::ControlValue};
 
 /// The Pitch Bend data word is `0x8000_0000` at the centre (M2-104 section

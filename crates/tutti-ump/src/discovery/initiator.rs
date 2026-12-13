@@ -98,6 +98,8 @@ impl Timing {
 }
 
 /// How an Endpoint Discovery ended.
+///
+/// M2-104 section 7.1.6.1 (Steps to Select Protocol and Jitter Reduction Timestamps).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExitStatus {
     /// Discovery finished and the peer answered. [`Initiator::reader`] holds what it said,
@@ -115,6 +117,8 @@ pub enum ExitStatus {
 }
 
 /// What the caller of an [`Initiator`] does next.
+///
+/// M2-104 section 7.1.6.1 (Steps to Select Protocol and Jitter Reduction Timestamps).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// Send this packet to the peer.
@@ -277,8 +281,7 @@ impl Initiator {
             Phase::Discover => self.discover(stream, now),
             Phase::Request(_) => match stream {
                 Stream::ConfigurationNotification(config) => {
-                    self.reader
-                        .push(Stream::ConfigurationNotification(config));
+                    self.reader.push(Stream::ConfigurationNotification(config));
                     self.start_blocks(now)
                 }
                 _ => None,

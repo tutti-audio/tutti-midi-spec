@@ -7,13 +7,11 @@ use crate::common::parse_exact;
 use tutti_midi1::system;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
-use tutti_ump::translation::IgnoredInMidi2Error;
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
-use tutti_ump::{Address, Message, MessageType, Group, Ump};
-use tutti_ump::{
-    midi2::BendValue, midi2::ControlValue, midi2::Velocity,
-};
+use tutti_ump::translation::IgnoredInMidi2Error;
+use tutti_ump::{Address, Group, Message, MessageType, Ump};
+use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
 /// M2-115 section 3.3 stated bit by bit: up to the centre a left shift; above
 /// it, the low `src - 1` bits repeated, most significant first, into the
@@ -100,10 +98,7 @@ fn velocity_from_u7_keeps_the_anchors_and_to_u7_inverts_it() {
             "{v}"
         );
     }
-    assert_eq!(
-        Velocity::from(U7::new(64).unwrap()),
-        Velocity::CENTER
-    );
+    assert_eq!(Velocity::from(U7::new(64).unwrap()), Velocity::CENTER);
     for v in 0..=127 {
         assert_eq!(
             Velocity::from(U7::new(v).unwrap()).to_u7(),

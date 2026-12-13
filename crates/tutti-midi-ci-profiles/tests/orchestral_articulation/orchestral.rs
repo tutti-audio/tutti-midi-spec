@@ -8,11 +8,11 @@ use tutti_midi_ci_profiles::{
 };
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
-use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2;
+use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 
 fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {

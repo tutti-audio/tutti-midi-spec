@@ -3,14 +3,14 @@
 
 use crate::flex::{self, Setup};
 use crate::flex::{
-    SharpsFlats, Alteration, SetChordName, ChordPitch, ChordType, Data, SetKeySignature, Note,
+    Alteration, ChordPitch, ChordType, Data, Note, SetChordName, SetKeySignature, SharpsFlats,
 };
 use crate::function_block;
 use crate::function_block::{GroupsSpanned, Midi1Bandwidth};
 use crate::midi2;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
-use crate::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery, Stream};
+use crate::stream::{EndpointDiscovery, FunctionBlockDiscovery, FunctionBlockNamePacket, Stream};
 use crate::sysex7;
 use crate::sysex8;
 
@@ -20,7 +20,7 @@ use crate::midi2::{Attribute, RegisteredPerNoteController};
 use crate::reserved::MaybeReserved;
 use crate::stream::Protocol;
 use crate::utility::{DeltaClockstamp, Jr, Utility};
-use crate::{Address, Message, Group, Ump};
+use crate::{Address, Group, Message, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
 use tutti_midi1::system::{self, Common, RealTime};
@@ -190,7 +190,9 @@ fn mixed_data(g: Group, p: Packet) -> [u32; 4] {
     let h = head(0x5, g);
     match p {
         Packet::Header(m) => [
-            h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.number_of_valid_bytes.get()),
+            h | (0x8 << 20)
+                | (u32::from(m.mds_id.get()) << 16)
+                | u32::from(m.number_of_valid_bytes.get()),
             (u32::from(m.chunks.map_or(0, NonZeroU16::get)) << 16)
                 | u32::from(m.number_of_this_chunk.map_or(0, NonZeroU16::get)),
             (u32::from(m.manufacturer_id.get()) << 16) | u32::from(m.device_id),
@@ -458,11 +460,13 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u7(d.software_revision_level.get()[2]) << 8)
                 | u7(d.software_revision_level.get()[3]),
         ],
-        Stream::EndpointName(stream::Packet { form: f, bytes: b }) => pack(stream_head(f, 0x03), 2, b),
-        Stream::ProductInstanceId(stream::Packet { form: f, bytes: b }) => pack(stream_head(f, 0x04), 2, b),
-        Stream::ConfigurationRequest(c) => {
-            [stream_head(done, 0x05) | stream_config(c), 0, 0, 0]
+        Stream::EndpointName(stream::Packet { form: f, bytes: b }) => {
+            pack(stream_head(f, 0x03), 2, b)
         }
+        Stream::ProductInstanceId(stream::Packet { form: f, bytes: b }) => {
+            pack(stream_head(f, 0x04), 2, b)
+        }
+        Stream::ConfigurationRequest(c) => [stream_head(done, 0x05) | stream_config(c), 0, 0, 0],
         Stream::ConfigurationNotification(c) => {
             [stream_head(done, 0x06) | stream_config(c), 0, 0, 0]
         }

@@ -3,7 +3,9 @@
 
 use std::num::NonZeroU16;
 
-use tutti_ump::stream::{ENDPOINT_NAME_BYTES, PRODUCT_INSTANCE_ID_BYTES, InstanceIdError, NameError};
+use tutti_ump::stream::{
+    ENDPOINT_NAME_BYTES, InstanceIdError, NameError, PRODUCT_INSTANCE_ID_BYTES,
+};
 
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;

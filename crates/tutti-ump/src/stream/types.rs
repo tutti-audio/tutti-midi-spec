@@ -94,6 +94,8 @@ pub struct EndpointInfo {
 }
 
 /// The payload of Stream Configuration Request and Notification.
+///
+/// M2-104 sections 7.1.6.2 and 7.1.6.3 (Stream Configuration Request and Notification).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Configuration {
@@ -186,6 +188,8 @@ impl From<BlockSelect> for u8 {
 }
 
 /// Which notifications a Function Block Discovery asks for.
+///
+/// M2-104 section 7.1.7 (Function Block Discovery Message: the Filter Bitmap field).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockFilter {

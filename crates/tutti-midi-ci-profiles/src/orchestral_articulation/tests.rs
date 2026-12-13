@@ -13,8 +13,8 @@ use tutti_midi_ci::profile_initiator as ci_profile_initiator;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U14};
-use tutti_ump::midi2::Velocity;
 use tutti_ump::midi2;
+use tutti_ump::midi2::Velocity;
 
 use super::super::*;
 use tutti_midi_ci::testing::{self, channel, header_on};
@@ -85,8 +85,7 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
             ShortSound::Pizzicato
         ))))
     );
-    let plain =
-        midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
+    let plain = midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));
     assert_eq!(
         NoteArticulation::read(&table(channel(5), true), ch, &plain),
         Some(Err(

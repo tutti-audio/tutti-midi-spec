@@ -1,8 +1,8 @@
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::reset_all_controllers;
+use tutti_ump::midi2;
 use tutti_ump::midi2::BendValue;
 use tutti_ump::midi2::ControlValue;
-use tutti_ump::midi2;
 
 use super::*;
 

@@ -4,9 +4,9 @@
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_ump::midi2::{BendValue, ControlValue, Velocity};
 use tutti_ump::midi2::Tracker;
 use tutti_ump::midi2::{self, Attribute, PerNoteManagement, RegisteredPerNoteController};
+use tutti_ump::midi2::{BendValue, ControlValue, Velocity};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Address, Group};
 
@@ -52,10 +52,7 @@ fn manager(choice: PerNoteManagement) -> Tracker {
 }
 
 /// What a sender sends for `script`, the management owed put in.
-fn send(
-    m: &mut Tracker,
-    script: &[midi2::ChannelVoice],
-) -> Vec<midi2::ChannelVoice> {
+fn send(m: &mut Tracker, script: &[midi2::ChannelVoice]) -> Vec<midi2::ChannelVoice> {
     script
         .iter()
         .flat_map(|&v| m.before(A, &v).into_iter().chain([v]))

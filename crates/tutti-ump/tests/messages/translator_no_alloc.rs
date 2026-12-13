@@ -3,10 +3,10 @@
 
 use crate::common::{A, cc};
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::translation;
-use tutti_ump::translation::Translation;
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
+use tutti_ump::translation;
+use tutti_ump::translation::Translation;
 
 use tutti_midi1::U7;
 use tutti_midi1::{
@@ -14,11 +14,8 @@ use tutti_midi1::{
     parameter_number::Rpn,
 };
 use tutti_ump::Form;
-use tutti_ump::{Message, Group};
-use tutti_ump::{
-    midi2::Bank, midi2::BendValue, midi2::ControlValue,
-    midi2::Velocity,
-};
+use tutti_ump::{Group, Message};
+use tutti_ump::{midi2::Bank, midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
 fn note() -> NoteNumber {
     NoteNumber::new(60).unwrap()

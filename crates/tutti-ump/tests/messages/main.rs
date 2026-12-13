@@ -31,10 +31,10 @@ mod translator_properties;
 mod bipolar;
 mod fields;
 mod normalized;
-mod velocity;
 mod serde;
 mod slot;
 mod value_types;
+mod velocity;
 
 // The Flex setup messages.
 mod flex_meter;

@@ -5,6 +5,8 @@ use core::hash::{Hash, Hasher};
 use core::str::FromStr;
 
 /// Why a string is not a [`BoundedText`]. Lengths are in bytes, not characters.
+///
+/// M2-104 section 1.8 (Unicode in Message Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BoundedTextError {

@@ -30,8 +30,8 @@
 //!   Clockstamps (M2-104 section 7.2).
 //! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
 //!   and Channel Voice (7.3) messages are [`crate::midi1::system::Message`] and
-//!   [`crate::midi1::channel_voice::Message`], carried by [`Message`];
-//!   [`channel_voice`] holds the values MIDI 2.0's Channel Voice messages carry.
+//!   [`crate::midi1::channel_voice::Message`], carried by [`Message`]; [`midi2`] also holds
+//!   the values those messages carry ([`midi2::Velocity`], [`midi2::Pitch`], ...).
 //! - [`sysex7`], [`sysex8`]: System Exclusive messages (7.7, 7.8). [`mixed_data_set`]:
 //!   Mixed Data Set messages, for large binary data (7.9). Each has its packets, writers
 //!   and assembler.
@@ -41,11 +41,12 @@
 //!   (section 5, M2-100 Table 4). [`function_block`]: Function Blocks (section 6).
 //!   [`retry`]: how long to wait for a reply, and how many times to ask again, for
 //!   requests the specification gives no timeout for.
-//! - [`byte_stream`]: converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D,
-//!   M2-115): the stateless conversions ([`Message::to_midi2`]), the stateful
-//!   [`translation::Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
-//!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2, with the
-//!   run of four Control Changes of a Registered or Assignable Controller).
+//! - [`byte_stream`]: a MIDI 1.0 byte stream into UMPs (section 6.2). [`translation`]:
+//!   converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D, M2-115): the stateless
+//!   conversions ([`Message::to_midi2`]), the stateful [`translation::Translator`] (D.3:
+//!   RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and Reset All
+//!   Controllers) and [`Message::to_midi1`] (D.2, with the run of four Control Changes of a
+//!   Registered or Assignable Controller).
 //!
 //! # Re-exported crates
 //!

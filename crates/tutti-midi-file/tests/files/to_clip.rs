@@ -22,8 +22,8 @@ use tutti_midi_file::smf::{
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    BarAccents, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
-    KeySharpsFlats,
+    BarAccents, Data, KeySharpsFlats, Note, SetKeySignature, SetMetronome, SetTempo,
+    SetTimeSignature, Setup,
 };
 
 use tutti_midi1::MidiChannel;
@@ -33,7 +33,7 @@ use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Stream;
 use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Message, Group, Ump, packets};
+use tutti_ump::{Group, Message, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
 mod grid;

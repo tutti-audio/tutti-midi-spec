@@ -12,6 +12,8 @@ use crate::Instant;
 
 /// Tracks the attempts made at one request and when the current attempt times out.
 ///
+/// M2-104 section 7.1 states no timeout or retry count for a request; both are the caller's.
+///
 /// A request is sent up to `attempts` times, and each send waits `timeout` for a reply.
 ///
 /// # Examples

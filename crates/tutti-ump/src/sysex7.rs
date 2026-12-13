@@ -8,11 +8,13 @@ use alloc::boxed::Box;
 
 use crate::assembler::{CapacityError, LanePool, Slot, Step};
 
-use crate::{Form, MessageType, Group, Ump};
+use crate::{Form, Group, MessageType, Ump};
 use tutti_midi1::U7;
 use tutti_units::Losses;
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
+///
+/// M2-104 section 7.7 and Table 18 (System Exclusive (7-Bit) Messages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -26,6 +28,8 @@ pub struct Packet {
 }
 
 /// Why the data is not a [`Packet`].
+///
+/// M2-104 section 7.7 (the `# of bytes` field is 0 to 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum PacketError {
@@ -39,6 +43,8 @@ pub enum PacketError {
 
 /// The error returned when deserializing a SysEx7 or SysEx8 packet whose fields are
 /// inconsistent.
+///
+/// M2-104 sections 7.7 and 7.8 (the `# of bytes` field; unused bytes shall be zero).
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -164,6 +170,8 @@ pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
 /// A MIDI 1.0 System Exclusive message: bytes that start with `0xF0`, end with `0xF7`,
 /// and contain only 7-bit bytes in between.
 ///
+/// M2-104 section 7.7 (System Exclusive (7-Bit) Messages).
+///
 /// It borrows the bytes, framed as they appear on a MIDI 1.0 wire. Create one with
 /// `Message::try_from(bytes)`, which checks them. To use the bytes without the `0xF0`
 /// and `0xF7`, see [`Payload`].
@@ -254,6 +262,8 @@ impl<'a> From<Payload<'a>> for &'a [u8] {
 
 /// Why bytes are not a System Exclusive message ([`Message`]) or a SysEx7
 /// payload ([`Payload`]).
+///
+/// M2-104 section 7.7 (System Exclusive (7-Bit) Messages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -581,7 +591,11 @@ impl Assembler<Box<[u8]>> {
     /// the buffer is allocated).
     pub fn boxed(max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let room = Assembler::buffer_len(max_payload, simultaneous);
-        Self::new(alloc::vec![0; room].into_boxed_slice(), max_payload, simultaneous)
+        Self::new(
+            alloc::vec![0; room].into_boxed_slice(),
+            max_payload,
+            simultaneous,
+        )
     }
 }
 
@@ -596,7 +610,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// `simultaneous * max_payload`.
     pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| s.lost(|_| ()))?,
+            pool: LanePool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| {
+                s.lost(|_| ())
+            })?,
             single: [0; 6],
         })
     }

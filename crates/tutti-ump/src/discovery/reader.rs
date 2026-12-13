@@ -12,8 +12,8 @@ use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::{Message, Ump};
 use crate::{
-    stream::FunctionBlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
-    stream::Stream,
+    stream::EndpointInfo, stream::EndpointName, stream::FunctionBlockName,
+    stream::ProductInstanceId, stream::Stream,
 };
 use tutti_midi1::device_inquiry::IdentityReply;
 
@@ -21,6 +21,8 @@ use tutti_midi1::device_inquiry::IdentityReply;
 const BLOCKS: usize = 32;
 
 /// Why an [`crate::discovery::Reader`] holds no [`Endpoint`] yet.
+///
+/// M2-104 sections 7.1.2 and 7.1.6.3 (the Endpoint Info and Stream Configuration notifications an Endpoint answers with).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NotComplete {
@@ -143,19 +145,21 @@ impl discovery::Reader {
             Stream::FunctionBlockInfo(info) => self.hear_block(info),
             Stream::EndpointName(..)
             | Stream::ProductInstanceId(..)
-            | Stream::FunctionBlockName(FunctionBlockNamePacket { .. }) => match self.text.push(stream) {
-                Some(stream::Text::EndpointName(name)) => {
-                    set(&mut self.name, name);
+            | Stream::FunctionBlockName(FunctionBlockNamePacket { .. }) => {
+                match self.text.push(stream) {
+                    Some(stream::Text::EndpointName(name)) => {
+                        set(&mut self.name, name);
+                    }
+                    Some(stream::Text::ProductInstanceId(id)) => {
+                        set(&mut self.product_instance_id, id);
+                    }
+                    Some(stream::Text::FunctionBlockName {
+                        block: MaybeReserved::Value(id),
+                        name,
+                    }) => self.hear_name(id, name),
+                    _ => {}
                 }
-                Some(stream::Text::ProductInstanceId(id)) => {
-                    set(&mut self.product_instance_id, id);
-                }
-                Some(stream::Text::FunctionBlockName {
-                    block: MaybeReserved::Value(id),
-                    name,
-                }) => self.hear_name(id, name),
-                _ => {}
-            },
+            }
             _ => {}
         }
     }
@@ -198,7 +202,10 @@ impl discovery::Reader {
     }
 
     /// The block, when it is a number the Endpoint Info declares; else the loss is counted.
-    fn declared_block(&mut self, id: Option<function_block::Number>) -> Option<function_block::Number> {
+    fn declared_block(
+        &mut self,
+        id: Option<function_block::Number>,
+    ) -> Option<function_block::Number> {
         let declared = id.filter(|id| id.get() < self.declared());
         if declared.is_none() {
             self.refused += Losses::lost(1);

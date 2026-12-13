@@ -4,7 +4,7 @@
 
 use core::num::NonZeroU8;
 use tutti_ump::flex::{BarAccents, Data, SetMetronome, SetTempo, SetTimeSignature, Setup};
-use tutti_ump::{Message, Group, Ump};
+use tutti_ump::{Group, Message, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
 /// Bank 0: message type 0xD, Format 0 in bits 23-22, Address 1 in bits 21-20.

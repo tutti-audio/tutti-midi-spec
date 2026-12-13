@@ -19,7 +19,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{MessageType, QuarterFrame};
 use tutti_midi1::{MidiChannel, U7, data_types::U4};
-use tutti_ump::{Address, Message, Group, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::OutOfRange;
 use tutti_units::{Losses, Seconds};
 

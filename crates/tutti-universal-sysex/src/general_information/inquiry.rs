@@ -22,7 +22,7 @@ use core::time::Duration;
 
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::retry::Schedule;
-use tutti_ump::{Form, Instant, Group, Ump, sysex7};
+use tutti_ump::{Form, Group, Instant, Ump, sysex7};
 
 use super::Message;
 use crate::universal::{NonRealTime, Universal};

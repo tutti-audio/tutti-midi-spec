@@ -14,10 +14,10 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::Group;
 use tutti_ump::flex::{ChordType, KeySharpsFlats};
 use tutti_ump::function_block;
-use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::function_block::GroupsSpanned;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::mixed_data_set::MfrId;
-use tutti_ump::mixed_data_set::{ValidBytes, ChunkUmps};
+use tutti_ump::mixed_data_set::{ChunkUmps, ValidBytes};
 use tutti_ump::utility::{Ticks, TicksPerQuarterNote};
 use tutti_units::OutOfRange;
 
@@ -76,8 +76,14 @@ fn a_range_error_names_the_type_the_raw_and_the_range() {
 #[test]
 fn an_integer_range_has_its_ends() {
     assert_eq!((U7::MIN.get(), U7::MAX.get()), (0, 127));
-    assert_eq!((GroupsSpanned::MIN.get(), GroupsSpanned::MAX.get()), (1, 16));
-    assert_eq!((KeySharpsFlats::MIN.get(), KeySharpsFlats::MAX.get()), (-7, 7));
+    assert_eq!(
+        (GroupsSpanned::MIN.get(), GroupsSpanned::MAX.get()),
+        (1, 16)
+    );
+    assert_eq!(
+        (KeySharpsFlats::MIN.get(), KeySharpsFlats::MAX.get()),
+        (-7, 7)
+    );
 }
 
 /// Every bounded field over its whole raw range.

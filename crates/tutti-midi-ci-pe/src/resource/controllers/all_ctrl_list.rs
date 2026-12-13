@@ -6,7 +6,7 @@ use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::channels::channel;
 use crate::resource::list::{EntryList, ListEntry};
-use tutti_ump::{Message, Group};
+use tutti_ump::{Group, Message};
 
 /// An entry of AllCtrlList: a controller of one Channel (M2-117 Table 5).
 #[derive(Clone, Debug, PartialEq)]

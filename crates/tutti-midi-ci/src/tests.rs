@@ -513,7 +513,7 @@ fn long_message() -> message::Message {
 #[test]
 fn packets_carry_the_payload_in_sysex7_packets() {
     use tutti_ump::Form;
-    use tutti_ump::{Message, Group};
+    use tutti_ump::{Group, Message};
     let message = long_message();
     let payload = message.encode();
     let packets: Vec<_> = payload.packets(Group::new(3).unwrap()).collect();
