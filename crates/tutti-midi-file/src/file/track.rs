@@ -52,10 +52,10 @@ impl Track {
     /// use tutti_ump::{MidiChannel, NoteNumber, U7};
     ///
     /// let track = Track::new()
-    ///     .meta(Tick(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
-    ///     .note(Tick(0), Tick(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
-    ///     .note(Tick(480), Tick(960), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
-    /// assert_eq!(track.end(), Tick(960));
+    ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+    ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
+    ///     .note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
+    /// assert_eq!(track.end(), Tick::new(960));
     /// assert_eq!(track.events().len(), 5);
     /// ```
     #[must_use]
@@ -102,7 +102,7 @@ impl Track {
     /// use tutti_ump::{Address, MidiChannel, MidiGroup, NoteNumber, U7};
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
-    /// let _ = Track::new().note(Tick(0), Tick(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
+    /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
     /// ```
     #[must_use]
     pub fn note(
@@ -144,7 +144,7 @@ impl Track {
     /// use tutti_midi_file::{Meta, Tick, Track};
     /// use tutti_units::Bpm;
     ///
-    /// let track = Track::new().meta(Tick(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
+    /// let track = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
     /// assert_eq!(track.events().len(), 1);
     /// ```
     #[must_use]
@@ -178,9 +178,9 @@ impl Track {
     /// ```
     /// use tutti_midi_file::{Tick, Track};
     ///
-    /// let track = Track::new().ending_at(Tick(1_920));
-    /// assert_eq!(track.end(), Tick(1_920));
-    /// assert_eq!(track.ending_at(Tick(0)).end(), Tick(1_920));
+    /// let track = Track::new().ending_at(Tick::new(1_920));
+    /// assert_eq!(track.end(), Tick::new(1_920));
+    /// assert_eq!(track.ending_at(Tick::new(0)).end(), Tick::new(1_920));
     /// ```
     #[must_use]
     pub fn ending_at(mut self, end: Tick) -> Self {

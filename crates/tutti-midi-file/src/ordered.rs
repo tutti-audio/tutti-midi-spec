@@ -20,7 +20,7 @@ impl<E> Default for Ordered<E> {
     fn default() -> Self {
         Self {
             events: Vec::new(),
-            end: Tick(0),
+            end: Tick::new(0),
         }
     }
 }
@@ -47,8 +47,8 @@ impl<E> Ordered<E> {
     /// since tick 0) and its own tick. The order of a run makes every delta
     /// a count.
     pub(crate) fn deltas(&self) -> impl Iterator<Item = (u64, Tick, &E)> {
-        self.events.iter().scan(Tick(0), |at, (tick, event)| {
-            let delta = tick.0.saturating_sub(at.0);
+        self.events.iter().scan(Tick::new(0), |at, (tick, event)| {
+            let delta = tick.get().saturating_sub(at.get());
             *at = *tick;
             Some((delta, *tick, event))
         })
@@ -56,8 +56,8 @@ impl<E> Ordered<E> {
 
     /// The ticks from the last event (tick 0 for none) to the end.
     pub(crate) fn end_delta(&self) -> u64 {
-        let last = self.events.last().map_or(0, |&(tick, _)| tick.0);
-        self.end.0.saturating_sub(last)
+        let last = self.events.last().map_or(0, |&(tick, _)| tick.get());
+        self.end.get().saturating_sub(last)
     }
 
     /// Places `event` at `tick`, after the events already at that tick, and

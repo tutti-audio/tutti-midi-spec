@@ -191,7 +191,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         assert_eq!(
             at(16),
             &(
-                Tick(10),
+                Tick::new(10),
                 voice(
                     0,
                     Voice1::PolyPressure {
@@ -215,7 +215,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         };
         assert_eq!(long.len(), 300);
         assert_eq!(at(23).1, SmfEvent::Escape(vec![1, 2, 3].into()));
-        assert_eq!(at(24).0, Tick(20 + u64::from(BEAT)));
+        assert_eq!(at(24).0, Tick::new(20 + u64::from(BEAT)));
 
         let written = encoded(&file);
         // SMF 1.0 section 2.1: the header's format word, after the chunk type
@@ -241,12 +241,12 @@ fn the_end_of_a_track_is_kept() {
     bytes[18..22].copy_from_slice(&len.to_be_bytes());
 
     let file = read(&bytes);
-    assert_eq!(file.tracks()[0].end(), Tick(4 * u64::from(BEAT)));
+    assert_eq!(file.tracks()[0].end(), Tick::new(4 * u64::from(BEAT)));
     assert_eq!(
         metrical(&file).beat_at(sequence(&file).end()),
         Beat::new(4.0)
     );
-    assert_eq!(read(&encoded(&file)).tracks()[0].end(), Tick(1920));
+    assert_eq!(read(&encoded(&file)).tracks()[0].end(), Tick::new(1920));
 }
 
 /// A delta on a non-note event advances the clock: the note after a SysEx a
@@ -263,9 +263,9 @@ fn a_sysex_between_notes_does_not_shift_the_beat_grid() {
             RawEvent::note_on(BEAT, 0, 62, 100),
         ]],
     ));
-    let ticks: Vec<u64> = unspecified(&file, 0).iter().map(|(t, _)| t.0).collect();
+    let ticks: Vec<u64> = unspecified(&file, 0).iter().map(|(t, _)| t.get()).collect();
     assert_eq!(ticks, [0, 240, 480, 960]);
-    assert_eq!(metrical(&file).beat_at(Tick(960)), Beat::new(2.0));
+    assert_eq!(metrical(&file).beat_at(Tick::new(960)), Beat::new(2.0));
 }
 
 /// **Format 2 keeps its sequences apart, each on its own tempo map.**
@@ -304,13 +304,13 @@ fn format_2_keeps_its_sequences_apart() {
     let seconds = |tick: u64| -> Vec<Seconds> {
         sequences
             .iter()
-            .map(|s| s.seconds_at(Tick(tick * u64::from(BEAT))))
+            .map(|s| s.seconds_at(Tick::new(tick * u64::from(BEAT))))
             .collect()
     };
     assert_eq!(seconds(1), [Seconds::new(0.5), Seconds::new(1.0)]);
     assert_eq!(seconds(2), [Seconds::new(1.0), Seconds::new(2.0)]);
     assert_eq!(
-        metrical_of(sequences[1]).beat_at(Tick(2 * u64::from(BEAT))),
+        metrical_of(sequences[1]).beat_at(Tick::new(2 * u64::from(BEAT))),
         Beat::new(2.0)
     );
     // Each sequence's events are its own track's, at its own beats.
@@ -362,7 +362,7 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
         ],
     ));
     let sequences = sequences(&file);
-    let at = |beats: u64| Tick(beats * u64::from(BEAT));
+    let at = |beats: u64| Tick::new(beats * u64::from(BEAT));
     assert_eq!(
         metrical_of(sequences[0])
             .tempo_map()
@@ -442,7 +442,7 @@ fn the_tempo_map_follows_the_file() {
         ]],
     ));
     let close = |a: Seconds, b: f64| assert!((a.get() - b).abs() < 1e-12, "{a:?} vs {b}");
-    let beats = |beats: f64| Tick((beats * f64::from(BEAT)) as u64);
+    let beats = |beats: f64| Tick::new((beats * f64::from(BEAT)) as u64);
     close(metrical(&file).seconds_at(beats(0.0)), 0.0);
     close(metrical(&file).seconds_at(beats(1.0)), 0.5);
     close(metrical(&file).seconds_at(beats(4.0)), 2.0);
@@ -456,7 +456,7 @@ fn the_tempo_map_follows_the_file() {
         metrical(&file).tempo_map().tempo_at(Beat::new(4.0)),
         Bpm::new(60.0).unwrap()
     );
-    assert_eq!(metrical(&file).beat_at(Tick(480)), Beat::new(1.0));
+    assert_eq!(metrical(&file).beat_at(Tick::new(480)), Beat::new(1.0));
     // And it comes back out: the tempo events are events of the track.
     assert_eq!(
         metrical(&read(&encoded(&file))).seconds_at(beats(8.0)),
@@ -505,7 +505,7 @@ fn a_file_with_no_tempo_plays_at_120() {
         Some(Bpm::new(120.0).unwrap())
     );
     assert_eq!(
-        metrical(&none).seconds_at(Tick(2 * u64::from(BEAT))),
+        metrical(&none).seconds_at(Tick::new(2 * u64::from(BEAT))),
         Seconds::new(1.0)
     );
 
@@ -796,7 +796,7 @@ fn a_note_pairs_its_on_and_off_with_16_bit_velocity() {
         (MidiGroup::MIN, MidiChannel::new(2).unwrap())
     );
     assert_eq!(n.note, NoteNumber::new(60).unwrap());
-    assert_eq!((n.start, n.end), (Tick(0), Tick(720)));
+    assert_eq!((n.start, n.end), (Tick::new(0), Tick::new(720)));
     // The 7-bit velocity upscaled by the specification's scaling (M2-104 D.3).
     assert!(
         n.velocity.get() > 100 << 9 && n.velocity.get() < 101 << 9,
@@ -814,7 +814,7 @@ fn overlapping_same_key_notes_pair_last_on_first_off() {
         RawEvent::note_off(BEAT, 0, 60, 0),
     ]]);
     // The first Note Off (tick 960) closes the second On (tick 480).
-    let spans: Vec<(u64, u64)> = notes.iter().map(|n| (n.start.0, n.end.0)).collect();
+    let spans: Vec<(u64, u64)> = notes.iter().map(|n| (n.start.get(), n.end.get())).collect();
     assert_eq!(spans, [(0, 1440), (480, 960)]);
 }
 
@@ -826,7 +826,7 @@ fn a_note_off_does_not_close_another_channels_note() {
         RawEvent::note_off(BEAT, 0, 60, 0),
     ]]);
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].end, Tick(960));
+    assert_eq!(notes[0].end, Tick::new(960));
 }
 
 #[test]
@@ -838,7 +838,7 @@ fn a_velocity_zero_note_on_closes_the_note() {
         RawEvent::note_on(0, 0, 64, 100),
     ]]);
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].end, Tick(480));
+    assert_eq!(notes[0].end, Tick::new(480));
 }
 
 /// The file layer does not translate: a velocity-0 Note On is read as the Note
@@ -940,7 +940,7 @@ fn an_other_meta_event_of_every_allowed_kind_writes_and_reads_back_equal() {
         .map(|kind| {
             let data = vec![0x7F; usize::from(kind.get() % 5)];
             (
-                Tick(0),
+                Tick::new(0),
                 SmfEvent::Meta(Meta::Other {
                     kind,
                     data: data.into(),
@@ -961,7 +961,7 @@ fn a_gap_over_28_bits_is_refused() {
         gap.map(drop),
         Err(TracksError::Gap {
             track: 0,
-            at: Tick(0x1000_0000)
+            at: Tick::new(0x1000_0000)
         })
     );
 }
@@ -985,7 +985,7 @@ fn a_gap_in_a_later_track_names_that_track() {
         wide(0x1000_0000),
         Err(TracksError::Gap {
             track: 1,
-            at: Tick(5 + 0x1000_0000)
+            at: Tick::new(5 + 0x1000_0000)
         })
     );
 }
@@ -1072,7 +1072,7 @@ fn bytes_of_neither_container_are_named_as_such() {
 /// End of Track meta (SMF 1.0 section 1.1), and the refusal names the track and the end.
 #[test]
 fn an_end_over_28_bits_after_the_last_event_is_refused() {
-    let end = Tick(5 + 0x1000_0000);
+    let end = Tick::new(5 + 0x1000_0000);
     let late = track(vec![(5, on(0, 60, 1))]).ending_at(end);
     assert_eq!(
         crate::common::format0(SMF_DIVISION, late).map(drop),

@@ -137,10 +137,10 @@
 //! use tutti_ump::{MidiChannel, NoteNumber, U7};
 //!
 //! // 120 BPM, then 60 from beat 4, at 480 ticks per quarter.
-//! let four_quarters = Tick(4 * 480);
+//! let four_quarters = Tick::new(4 * 480);
 //! let track = Track::new()
-//!     .meta(Tick(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
-//!     .note(Tick(0), Tick(1_440), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
+//!     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
+//!     .note(Tick::new(0), Tick::new(1_440), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
 //!     .meta(four_quarters, Meta::tempo(Bpm::new(60.0).unwrap()).unwrap());
 //! let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
 //!
@@ -149,9 +149,9 @@
 //! let read = StandardMidiFile::from_bytes(&bytes)?;
 //! assert_eq!(read, file);
 //! let Timebase::Shared(shared) = read.timebase() else { panic!("one timeline") };
-//! assert_eq!(shared.sequence().seconds_at(Tick(8 * 480)), Seconds::new(6.0));
+//! assert_eq!(shared.sequence().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
 //! let notes = read.tracks()[0].notes();
-//! assert_eq!((notes[0].start, notes[0].end), (Tick(0), Tick(1_440)));
+//! assert_eq!((notes[0].start, notes[0].end), (Tick::new(0), Tick::new(1_440)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -195,7 +195,7 @@
 //! use tutti_midi_file::{ClipSequence, Meta, Tick};
 //! use tutti_units::Bpm;
 //!
-//! let _ = ClipSequence::new().push(Tick(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap());
+//! let _ = ClipSequence::new().push(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap());
 //! ```
 //!
 //! A Clip File is already a clip, so it has no conversion to one:

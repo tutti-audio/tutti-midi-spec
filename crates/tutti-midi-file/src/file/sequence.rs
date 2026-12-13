@@ -213,7 +213,7 @@ impl Smpte {
     pub fn seconds_at(self, tick: Tick) -> Seconds {
         let (frames, per) = self.fps().ratio();
         let ticks = frames * u64::from(self.ticks_per_frame.get());
-        Seconds::new(tick.0 as f64 * per as f64 / ticks as f64)
+        Seconds::new(tick.get() as f64 * per as f64 / ticks as f64)
     }
 }
 
@@ -337,7 +337,7 @@ impl<'a> Sequence<'a> {
     /// use tutti_units::Beat;
     /// use tutti_ump::{MidiChannel, NoteNumber, U7};
     ///
-    /// let track = Track::new().note(Tick(480), Tick(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     /// let file = StandardMidiFile::new(SmfDivision::per_quarter(480), Layout::Format0(LeadTrack::new(track)))?;
     /// let Timebase::Shared(shared) = file.timebase() else { panic!("one timeline") };
     /// let sequence = shared.sequence();

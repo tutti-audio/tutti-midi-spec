@@ -98,7 +98,7 @@ impl ClipHeader {
     pub fn profile_on(mut self, request: ProfileOnRequest) -> Self {
         let leading = clip_file::leading_profile_len(self.run.events());
         for (offset, packet) in clip_file::profile_packets(request).enumerate() {
-            self.run.insert_at(leading + offset, Tick(0), packet);
+            self.run.insert_at(leading + offset, Tick::new(0), packet);
         }
         self
     }
@@ -151,7 +151,7 @@ impl ClipHeader {
 
     /// Where the header ends, on its own clock: the tick of Start of Clip,
     /// which is the last message's tick plus the Delta Clockstamp before Start
-    /// of Clip. Not before the last message; `Tick(0)` for a header that asks
+    /// of Clip. Not before the last message; `Tick::new(0)` for a header that asks
     /// for no time.
     #[must_use]
     pub fn end(&self) -> Tick {
@@ -180,9 +180,9 @@ impl ClipSequence {
     /// use tutti_ump::{MidiChannel, NoteNumber, U7};
     ///
     /// let sequence = ClipSequence::new()
-    ///     .note(Tick(0), Tick(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
-    ///     .note(Tick(96), Tick(192), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
-    /// assert_eq!(sequence.end(), Tick(192));
+    ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
+    ///     .note(Tick::new(96), Tick::new(192), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
+    /// assert_eq!(sequence.end(), Tick::new(192));
     /// assert_eq!(sequence.events().len(), 4);
     /// ```
     #[must_use]
@@ -308,13 +308,13 @@ impl Extend<(Tick, Ump)> for ClipSequence {
 /// use tutti_ump::{MidiChannel, NoteNumber, TicksPerQuarterNote, U7};
 ///
 /// let sequence = ClipSequence::new()
-///     .note(Tick(0), Tick(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let clip = ClipFile::new(TicksPerQuarterNote::new(96).unwrap(), ClipHeader::new(), sequence)?;
 ///
 /// let mut bytes = Vec::new();
 /// clip.write(&mut bytes)?;
 /// assert_eq!(ClipFile::from_bytes(&bytes)?, clip);
-/// assert_eq!(clip.end(), Tick(96));
+/// assert_eq!(clip.end(), Tick::new(96));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -323,6 +323,8 @@ pub struct ClipFile {
     header: ClipHeader,
     sequence: ClipSequence,
     tempo_map: Arc<TempoMap>,
+    meter: MeterMap,
+    refused: Vec<RefusedTimeSignature>,
 }
 
 /// Two Clip Files are equal when their division, header and sequence are; the
@@ -392,11 +394,14 @@ impl ClipFile {
             return Err(ClipBuildError::TooLarge(TooLargeError));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
+        let (meter, refused) = meter_of(stated(ticks_per_quarter, &header, &sequence));
         Ok(Self {
             ticks_per_quarter,
             header,
             sequence,
             tempo_map,
+            meter,
+            refused,
         })
     }
 
@@ -496,38 +501,15 @@ impl ClipFile {
     ///
     /// Like the tempo map, the meter is the file's data and is applied to nothing.
     #[must_use]
-    pub fn meter_map(&self) -> MeterMap {
-        meter_of(self.stated()).0
+    pub fn meter_map(&self) -> &MeterMap {
+        &self.meter
     }
 
     /// The Set Time Signature messages of the clip that
     /// [`meter_map`](Self::meter_map) leaves out, in order.
     #[must_use]
-    pub fn refused_time_signatures(&self) -> Vec<RefusedTimeSignature> {
-        meter_of(self.stated()).1
-    }
-
-    /// The time signatures the clip states and the beats they land on: the
-    /// header's at beat 0 (a Set Time Signature there holds from the
-    /// sequence's first beat, as its Set Tempo does), then the sequence's.
-    fn stated(&self) -> impl Iterator<Item = (Beat, Stated)> + '_ {
-        let tpq = self.ticks_per_quarter;
-        let header = self
-            .header
-            .messages()
-            .iter()
-            .map(|&(_, ump)| (Beat::ZERO, ump));
-        let sequence = self
-            .sequence
-            .events()
-            .iter()
-            .map(move |&(tick, ump)| (tick.beats(tpq), ump));
-        header
-            .chain(sequence)
-            .filter_map(|(beat, ump)| match Statement::of(ump) {
-                Statement::Meter(stated) => Some((beat, stated)),
-                _ => None,
-            })
+    pub fn refused_time_signatures(&self) -> &[RefusedTimeSignature] {
+        &self.refused
     }
 
     /// Where the clip ends: its sequence's end, at least where the last event
@@ -625,6 +607,27 @@ fn check_part(part: ClipPart, messages: &[(Tick, Ump)]) -> Result<(), ClipBuildE
 }
 
 /// The tempo map of a clip: its Set Tempo messages as steps.
+/// The time signatures a clip states and the beats they land on: the header's
+/// at beat 0 (a Set Time Signature there holds from the sequence's first
+/// beat, as its Set Tempo does), then the sequence's.
+fn stated<'a>(
+    ticks_per_quarter: TicksPerQuarterNote,
+    header: &'a ClipHeader,
+    sequence: &'a ClipSequence,
+) -> impl Iterator<Item = (Beat, Stated)> + 'a {
+    let header = header.messages().iter().map(|&(_, ump)| (Beat::ZERO, ump));
+    let sequence = sequence
+        .events()
+        .iter()
+        .map(move |&(tick, ump)| (tick.beats(ticks_per_quarter), ump));
+    header
+        .chain(sequence)
+        .filter_map(|(beat, ump)| match Statement::of(ump) {
+            Statement::Meter(stated) => Some((beat, stated)),
+            _ => None,
+        })
+}
+
 fn tempo_map(
     ticks_per_quarter: TicksPerQuarterNote,
     header: &ClipHeader,
@@ -640,7 +643,7 @@ fn tempo_map(
     let from_header = header
         .messages()
         .iter()
-        .filter_map(|(_, ump)| set_tempo(ump).map(|bpm| (Tick(0), bpm)));
+        .filter_map(|(_, ump)| set_tempo(ump).map(|bpm| (Tick::new(0), bpm)));
     let from_sequence = sequence
         .events()
         .iter()

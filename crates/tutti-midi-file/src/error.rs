@@ -122,7 +122,7 @@ pub enum ClipBuildError {
     /// another message, or has no End: a message between its Start and End is
     /// only a Continue of it or a System Real Time message (M2-104 section
     /// 7.5.2).
-    #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", at.0)]
+    #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", at.get())]
     TextInterrupted {
         /// The part it is in.
         part: ClipPart,
@@ -144,7 +144,9 @@ pub enum ClipBuildError {
     /// restarts alone would be over 4 GB.
     #[error(transparent)]
     TooLarge(#[from] TooLargeError),
-    /// The Set Tempo messages do not make a tempo map.
+    /// The Set Tempo messages do not make a tempo map: two changes on ticks past
+    /// 2^53 that share one `f64` beat. The writer's size bound keeps a clip below
+    /// 2^50 ticks, so a built or read clip does not raise it.
     #[error("the clip's tempo messages do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
 }

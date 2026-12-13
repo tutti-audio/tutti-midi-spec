@@ -241,7 +241,7 @@ fn set_profile_on(input: &mut Input<'_>) -> Res<Vec<Ump>> {
 pub(crate) fn leading_profile_len(header: &[(Tick, Ump)]) -> usize {
     let packets: Vec<Packet> = header
         .iter()
-        .take_while(|(tick, _)| *tick == Tick(0))
+        .take_while(|(tick, _)| *tick == Tick::new(0))
         .map(|&(_, ump)| classify(ump))
         .collect();
     let mut input = &packets[..];
@@ -525,7 +525,7 @@ fn absolute(timed: &[Timed]) -> Vec<(Tick, Ump)> {
         .iter()
         .scan(0u64, |tick, t| {
             *tick += t.delta;
-            Some((Tick(*tick), t.ump))
+            Some((Tick::new(*tick), t.ump))
         })
         .collect()
 }
@@ -576,13 +576,14 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
     let mut header: Vec<(Tick, Ump)> = clip
         .preamble
         .into_iter()
-        .map(|ump| (Tick(0), ump))
+        .map(|ump| (Tick::new(0), ump))
         .collect();
     let after_preamble = absolute(&clip.header);
-    let header_end = Tick(after_preamble.last().map_or(0, |&(tick, _)| tick.0) + clip.header_gap);
+    let header_end =
+        Tick::new(after_preamble.last().map_or(0, |&(tick, _)| tick.get()) + clip.header_gap);
     header.extend(after_preamble);
     let events = absolute(&clip.events);
-    let end = Tick(events.last().map_or(0, |&(tick, _)| tick.0) + clip.end_gap);
+    let end = Tick::new(events.last().map_or(0, |&(tick, _)| tick.get()) + clip.end_gap);
     Ok(ParsedClip {
         ticks_per_quarter: clip.ticks_per_quarter,
         header,
@@ -605,7 +606,7 @@ pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ClipFileError> 
     for message in super::profiles(header[..leading].iter().map(|&(_, ump)| ump)) {
         message.map_err(ClipFileError::ProfileOn)?;
     }
-    let mut at = Tick(0);
+    let mut at = Tick::new(0);
     let packets: Vec<Packet> = header[leading..]
         .iter()
         .flat_map(|&(tick, ump)| {

@@ -112,7 +112,7 @@ fn clip_error(parts: &[Ump]) -> (usize, ClipFileError) {
 
 /// The sequence of `events`, each `(tick, packet)`.
 fn sequence(events: Vec<(u64, Ump)>) -> ClipSequence {
-    events.into_iter().map(|(t, e)| (Tick(t), e)).collect()
+    events.into_iter().map(|(t, e)| (Tick::new(t), e)).collect()
 }
 
 /// Spec: m2-116/3.2.2#1, m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2
@@ -126,8 +126,8 @@ fn a_clip_reads_at_absolute_ticks() {
     assert_eq!(file.ticks_per_quarter(), DIVISION);
     let events = &file.sequence().events();
     assert_eq!(events.len(), 2, "structure is not an event");
-    assert_eq!(events[0].0, Tick(0));
-    assert_eq!(events[1].0, Tick(96));
+    assert_eq!(events[0].0, Tick::new(0));
+    assert_eq!(events[1].0, Tick::new(96));
     assert_eq!(events[0].1, on(60, 0xABCD));
     assert_eq!(events[1].0.beats(file.ticks_per_quarter()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
@@ -135,7 +135,10 @@ fn a_clip_reads_at_absolute_ticks() {
     // And a clip's notes keep all 16 bits.
     let notes: Vec<_> = file.sequence().notes();
     assert_eq!(notes.len(), 1);
-    assert_eq!((notes[0].start, notes[0].end), (Tick(0), Tick(96)));
+    assert_eq!(
+        (notes[0].start, notes[0].end),
+        (Tick::new(0), Tick::new(96))
+    );
     assert_eq!(notes[0].velocity, NoteVelocity::new(0xABCD));
 }
 
@@ -149,7 +152,7 @@ fn the_clip_length_is_the_delta_before_end_of_clip() {
     let n = parts.len();
     parts[n - 2] = dcs(4 * u32::from(TPQ));
     let file = read_clip(clip(&parts)).unwrap();
-    assert_eq!(file.end(), Tick(5 * u64::from(TPQ)));
+    assert_eq!(file.end(), Tick::new(5 * u64::from(TPQ)));
     let again = read_clip(encoded_clip(&file)).unwrap();
     assert_eq!(again, file);
 }
@@ -182,7 +185,7 @@ fn a_gap_past_the_dcs_field_round_trips() {
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
-    assert_eq!(file.sequence().events()[2].0, Tick(u64::from(gap)));
+    assert_eq!(file.sequence().events()[2].0, Tick::new(u64::from(gap)));
     let written = encoded_clip(&file);
     assert_eq!(read_clip(&written).unwrap(), file);
 }
@@ -221,8 +224,8 @@ fn the_tempo_map_is_the_set_tempo_messages() {
     ]))
     .unwrap();
     let close = |a: Seconds, b: f64| assert!((a.get() - b).abs() < 1e-9, "{a:?} vs {b}");
-    close(file.seconds_at(Tick(4 * u64::from(q))), 2.0);
-    close(file.seconds_at(Tick(8 * u64::from(q))), 6.0);
+    close(file.seconds_at(Tick::new(4 * u64::from(q))), 2.0);
+    close(file.seconds_at(Tick::new(8 * u64::from(q))), 6.0);
     assert_eq!(
         file.tempo_map().tempo_at(Beat::new(5.0)),
         Bpm::new(60.0).unwrap()
@@ -422,7 +425,7 @@ fn a_wall_clock_clip_has_a_millisecond_tick() {
         .iter()
         .find(|(_, e)| matches!(e.decode(), Ok(Message::Midi2(..))))
         .unwrap();
-    assert_eq!(note.0, Tick(2500));
+    assert_eq!(note.0, Tick::new(2500));
     let seconds = file.seconds_at(note.0).get();
     assert!((seconds - 2.5).abs() < 1e-9, "{seconds}");
 }
@@ -564,9 +567,9 @@ fn a_gap_past_a_u32_round_trips() {
         DIVISION,
         ClipHeader::new(),
         ClipSequence::new()
-            .push(Tick(at), on(60, 1))
+            .push(Tick::new(at), on(60, 1))
             .unwrap()
-            .ending_at(Tick(at + 7)),
+            .ending_at(Tick::new(at + 7)),
     )
     .unwrap();
     let bytes = encoded_clip(&file);
@@ -583,7 +586,7 @@ fn a_gap_too_long_to_write_is_too_large() {
         ClipFile::new(
             DIVISION,
             ClipHeader::new(),
-            ClipSequence::new().ending_at(Tick(u64::MAX))
+            ClipSequence::new().ending_at(Tick::new(u64::MAX))
         ),
         Err(ClipBuildError::TooLarge(TooLargeError))
     );
@@ -617,7 +620,7 @@ fn a_note_off_only_closes_its_own_group() {
         (20, off(60)),
     ]);
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].end, Tick(20));
+    assert_eq!(notes[0].end, Tick::new(20));
 }
 
 /// A MIDI 2.0 Note On at velocity 0 is a note (M2-104 section 7.4.2), and
@@ -626,7 +629,10 @@ fn a_note_off_only_closes_its_own_group() {
 fn a_midi2_note_on_at_velocity_zero_is_neither_start_nor_end() {
     let notes = notes_of(vec![(0, on(60, 100)), (10, on(60, 0)), (20, off(60))]);
     assert_eq!(notes.len(), 1);
-    assert_eq!((notes[0].start, notes[0].end), (Tick(0), Tick(20)));
+    assert_eq!(
+        (notes[0].start, notes[0].end),
+        (Tick::new(0), Tick::new(20))
+    );
 }
 
 /// An SMF and a Clip File holding the same MIDI 1.0 messages pair the same
@@ -779,7 +785,7 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
     let file = read_clip(clip(&parts)).unwrap();
     let header = file.header().messages();
     assert_eq!(header.len(), messages.len());
-    assert!(header.iter().all(|(t, _)| *t == Tick(0)));
+    assert!(header.iter().all(|(t, _)| *t == Tick::new(0)));
     // The write puts them before the DCTPQ again, with no DCS between.
     let written = encoded_clip(&file);
     let mut expected = MAGIC.to_vec();
@@ -829,7 +835,12 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
         sysex,
     ])))
     .unwrap();
-    let ticks: Vec<u64> = file.header().messages().iter().map(|(t, _)| t.0).collect();
+    let ticks: Vec<u64> = file
+        .header()
+        .messages()
+        .iter()
+        .map(|(t, _)| t.get())
+        .collect();
     assert_eq!(ticks, [0, 10, 15]);
     assert_eq!(file.header().messages()[2].1, sysex);
     // Not on the sequence's timeline, not sounding at bar 1.
@@ -930,7 +941,7 @@ fn the_header_set_tempo_is_the_tempo_from_the_start_of_the_sequence() {
     assert_eq!(map.tempo_at(Beat::new(1.5)), Bpm::new(50.0).unwrap());
     // One beat at 100 BPM (0.6 s) and one at 50 (1.2 s).
     let close = |a: Seconds, b: f64| assert!((a.get() - b).abs() < 1e-9, "{a:?} vs {b}");
-    close(file.seconds_at(Tick(2 * u64::from(q))), 1.8);
+    close(file.seconds_at(Tick::new(2 * u64::from(q))), 1.8);
     assert_eq!(file.header().messages().len(), 1);
 }
 
@@ -1117,8 +1128,8 @@ fn the_header_keeps_its_duration() {
     let file = read_clip(clip(&parts)).unwrap();
     let header = file.header();
     assert_eq!(header.messages().len(), 1);
-    assert_eq!(header.messages()[0].0, Tick(4));
-    assert_eq!(header.end(), Tick(30));
+    assert_eq!(header.messages()[0].0, Tick::new(4));
+    assert_eq!(header.end(), Tick::new(30));
     // Written back with the same Delta Clockstamp before Start of Clip.
     let bytes = encoded_clip(&file);
     let written = packets_of(&bytes);
@@ -1128,11 +1139,11 @@ fn the_header_keeps_its_duration() {
     // A header with no message has its duration too.
     let empty = [dcs(0), dctpq(TPQ), dcs(12), start(), dcs(0), end()];
     let file = read_clip(clip(&empty)).unwrap();
-    assert_eq!(file.header().end(), Tick(12));
+    assert_eq!(file.header().end(), Tick::new(12));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
     // None, as in `valid`, is zero.
     let file = read_clip(clip(&valid())).unwrap();
-    assert_eq!(file.header().end(), Tick(0));
+    assert_eq!(file.header().end(), Tick::new(0));
 }
 
 fn text_packets(kind: tutti_ump::flex::FlexTextKind, text: &str) -> Vec<(Tick, Ump)> {
@@ -1161,7 +1172,7 @@ fn text_packets(kind: tutti_ump::flex::FlexTextKind, text: &str) -> Vec<(Tick, U
         FlexTextKind::Arranger => plain(PlainTextKind::Arranger),
         other => panic!("{other:?}"),
     };
-    umps.into_iter().map(|ump| (Tick(10), ump)).collect()
+    umps.into_iter().map(|ump| (Tick::new(10), ump)).collect()
 }
 
 /// M2-104 sections 7.5.10 and 7.5.12: in a Clip File all parts of a Lyric
@@ -1301,7 +1312,16 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
     let events = &file.sequence().events();
     assert_eq!(events.len(), 5);
     let ticks: Vec<Tick> = events.iter().map(|e| e.0).collect();
-    assert_eq!(ticks, [Tick(0), Tick(0), Tick(0), Tick(0), Tick(96)]);
+    assert_eq!(
+        ticks,
+        [
+            Tick::new(0),
+            Tick::new(0),
+            Tick::new(0),
+            Tick::new(0),
+            Tick::new(96)
+        ]
+    );
     for (event, want) in events.iter().zip(at_zero) {
         assert_eq!(event.1, want);
     }
@@ -1323,7 +1343,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     use tutti_ump::flex::FlexTextKind::{Arranger, Composer};
     // 25 bytes: a Start, a Continue and an End, at ticks 10, 20 and 30.
     let text = "0123456789ab0123456789abX";
-    let at = |tick: u64, (_, event): (Tick, Ump)| (Tick(tick), event);
+    let at = |tick: u64, (_, event): (Tick, Ump)| (Tick::new(tick), event);
     let parts = |kind| -> Vec<(Tick, Ump)> {
         text_packets(kind, text)
             .into_iter()
@@ -1338,7 +1358,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             events
                 .into_iter()
                 .collect::<ClipSequence>()
-                .ending_at(Tick(100)),
+                .ending_at(Tick::new(100)),
         )
     };
     let interrupted = |events| match build(events) {
@@ -1350,10 +1370,10 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         Err(other) => panic!("{other:?}"),
     };
     let composer = parts(Composer);
-    let note = (Tick(15), on(60, 1));
+    let note = (Tick::new(15), on(60, 1));
     let real_time = |system, tick| {
         (
-            Tick(tick),
+            Tick::new(tick),
             Ump::from(Message::System(MidiGroup::MIN, system)),
         )
     };
@@ -1365,10 +1385,10 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
 
     assert_eq!(interrupted(composer.clone()), None);
     // A note of the Group, between Start and Continue or Continue and End.
-    assert_eq!(interrupted(with(note)), Some(Tick(15)));
+    assert_eq!(interrupted(with(note)), Some(Tick::new(15)));
     let mut between_continue_and_end = composer.clone();
-    between_continue_and_end.insert(2, (Tick(25), note.1));
-    assert_eq!(interrupted(between_continue_and_end), Some(Tick(25)));
+    between_continue_and_end.insert(2, (Tick::new(25), note.1));
+    assert_eq!(interrupted(between_continue_and_end), Some(Tick::new(25)));
     // Every System Real Time message is allowed, of any Group.
     for system in [
         System::TimingClock,
@@ -1386,7 +1406,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     // A System Common message is not real time.
     assert_eq!(
         interrupted(with(real_time(System::TuneRequest, 15))),
-        Some(Tick(15))
+        Some(Tick::new(15))
     );
     // A note of another Group, and a message of another Group, are not in
     // the way.
@@ -1416,7 +1436,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     .into();
     assert_eq!(interrupted(elsewhere), None);
     // A Complete message of the Group, or a Start of another text, interrupts.
-    let mut complete = with((Tick(15), composer[2].1));
+    let mut complete = with((Tick::new(15), composer[2].1));
     complete[1].1 = Message::Flex(
         MidiGroup::MIN,
         Flex::Text {
@@ -1427,15 +1447,15 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         },
     )
     .into();
-    assert_eq!(interrupted(complete), Some(Tick(15)));
+    assert_eq!(interrupted(complete), Some(Tick::new(15)));
     // A message that never ends is reported at the last event; a Continue or
     // End with no Start, or of another text, at its own tick.
-    assert_eq!(interrupted(composer[..2].to_vec()), Some(Tick(20)));
-    assert_eq!(interrupted(composer[1..].to_vec()), Some(Tick(20)));
-    assert_eq!(interrupted(composer[2..].to_vec()), Some(Tick(30)));
+    assert_eq!(interrupted(composer[..2].to_vec()), Some(Tick::new(20)));
+    assert_eq!(interrupted(composer[1..].to_vec()), Some(Tick::new(20)));
+    assert_eq!(interrupted(composer[2..].to_vec()), Some(Tick::new(30)));
     let mut other_kind = composer.clone();
     other_kind[1] = at(20, parts(Arranger).remove(1));
-    assert_eq!(interrupted(other_kind), Some(Tick(20)));
+    assert_eq!(interrupted(other_kind), Some(Tick::new(20)));
 }
 
 /// The header of a clip made of `leading`, the DCTPQ and nothing else, read.
@@ -1592,8 +1612,8 @@ fn the_first_tempo_and_signature_use_the_delta_clockstamp_before_start_of_clip()
         ]
     );
     let events = &file.sequence().events();
-    assert!(events.iter().all(|(tick, _)| *tick == Tick(0)));
-    assert_eq!(file.header().end(), Tick(5));
+    assert!(events.iter().all(|(tick, _)| *tick == Tick::new(0)));
+    assert_eq!(file.header().end(), Tick::new(5));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
 }
 
@@ -1631,8 +1651,8 @@ fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
     ];
     let file = read_clip(clip(&parts)).unwrap();
     let ticks: Vec<_> = file.sequence().events().iter().map(|e| e.0).collect();
-    assert_eq!(ticks, [Tick(0), Tick(0)]);
-    assert_eq!(file.header().end(), Tick(5));
+    assert_eq!(ticks, [Tick::new(0), Tick::new(0)]);
+    assert_eq!(file.header().end(), Tick::new(5));
 }
 
 /// A packet no definition covers has no message to play: the timeline lists it
@@ -1651,9 +1671,9 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
         DIVISION,
         ClipHeader::new(),
         ClipSequence::new()
-            .push(Tick(0), reserved)
+            .push(Tick::new(0), reserved)
             .unwrap()
-            .push(Tick(96), known)
+            .push(Tick::new(96), known)
             .unwrap(),
     )
     .unwrap();
@@ -1680,7 +1700,7 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
         profile: mpe_profile(),
     });
     assert!(!header.messages().is_empty());
-    let sequence = ClipSequence::new().push(Tick(48), note).unwrap();
+    let sequence = ClipSequence::new().push(Tick::new(48), note).unwrap();
     let file = ClipFile::new(DIVISION, header, sequence).unwrap();
     assert_eq!(file.timeline().packets, [(Beat::new(0.5), note)]);
 }
@@ -1719,7 +1739,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     let header = messages
         .into_iter()
         .fold(ClipHeader::new().profile_on(profile), |h, m| {
-            h.push(Tick(0), m).unwrap()
+            h.push(Tick::new(0), m).unwrap()
         });
     // The Set Profile On packets lead; the six pushed messages follow them.
     assert_eq!(header.profiles(), [profile]);
@@ -1728,9 +1748,9 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
     assert_eq!(
         header.setup_messages().collect::<Vec<_>>(),
         [
-            (Tick(0), zero_tempo),
-            (Tick(0), program_change()),
-            (Tick(0), metronome)
+            (Tick::new(0), zero_tempo),
+            (Tick::new(0), program_change()),
+            (Tick::new(0), metronome)
         ]
     );
 }
@@ -1747,9 +1767,9 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
 #[test]
 fn a_clip_of_one_note_is_these_bytes() {
     let sequence = ClipSequence::new()
-        .push(Tick(0), on(60, 0xC000))
+        .push(Tick::new(0), on(60, 0xC000))
         .unwrap()
-        .ending_at(Tick(96));
+        .ending_at(Tick::new(96));
     let file = ClipFile::new(DIVISION, ClipHeader::new(), sequence).unwrap();
     let expected: Vec<u8> = b"SMF2CLIP"
         .iter()

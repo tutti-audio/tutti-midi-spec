@@ -31,9 +31,9 @@ fn lengths(track: Track, leads: Vec<Lead>) -> (u64, usize) {
 #[test]
 fn running_status_is_measured_as_written() {
     let track = Track::new()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(10), note_on(62))
+        .push(Tick::new(10), note_on(62))
         .unwrap();
     assert_eq!(lengths(track, vec![]), (33, 33));
 }
@@ -50,17 +50,17 @@ fn running_status_resets_after_sysex_and_meta() {
     let sysex = SmfEvent::SysEx(SysEx::complete(&[1, 2]).unwrap());
     let text = SmfEvent::Meta(Meta::text(TextKind::Text, "hi"));
     let track = Track::new()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(0), sysex)
+        .push(Tick::new(0), sysex)
         .unwrap()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(0), text)
+        .push(Tick::new(0), text)
         .unwrap()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(0), note_on(62))
+        .push(Tick::new(0), note_on(62))
         .unwrap();
     assert_eq!(lengths(track, vec![]), (53, 53));
 }
@@ -76,15 +76,15 @@ fn escape_start_lead_and_wide_delta_are_measured_as_written() {
     let escape = SmfEvent::Escape([1, 2, 3].into());
     let start = SmfEvent::SysEx(SysEx::start(&[5, 6]).unwrap());
     let track = Track::new()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(0), escape)
+        .push(Tick::new(0), escape)
         .unwrap()
-        .push(Tick(0), note_on(60))
+        .push(Tick::new(0), note_on(60))
         .unwrap()
-        .push(Tick(0), start)
+        .push(Tick::new(0), start)
         .unwrap()
-        .push(Tick(200), note_on(60))
+        .push(Tick::new(200), note_on(60))
         .unwrap();
     let lead = Lead::TrackName((*b"ab").into());
     assert_eq!(lengths(track, vec![lead]), (56, 56));

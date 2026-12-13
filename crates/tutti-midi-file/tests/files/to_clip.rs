@@ -112,7 +112,10 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let clip = shared(&smf).to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0],
-        (Tick(0), flex(Flex::SetTempo(FlexTempo::new(50_000_000))))
+        (
+            Tick::new(0),
+            flex(Flex::SetTempo(FlexTempo::new(50_000_000)))
+        )
     );
     // The widest the wire holds still fits the field: 0xFFFFFF us is 1_677_721_500.
     let slow = format0(vec![(
@@ -269,7 +272,7 @@ fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     let ticks: Vec<u64> = events_of(&clip)
         .iter()
         .filter(|(_, e)| matches!(message(e), Some(Message::Flex(_, Flex::Text { .. }))))
-        .map(|(t, _)| t.0)
+        .map(|(t, _)| t.get())
         .collect();
     assert_eq!(ticks, [0, 0, 10]);
 }
@@ -328,7 +331,7 @@ fn a_complete_sysex_is_sysex7_packets() {
     let packets: Vec<_> = events_of(&converted.clip)
         .iter()
         .filter_map(|(t, e)| match message(e) {
-            Some(Message::Sysex7(_, p)) => Some((t.0, p.status(), p.bytes().to_vec())),
+            Some(Message::Sysex7(_, p)) => Some((t.get(), p.status(), p.bytes().to_vec())),
             _ => None,
         })
         .collect();
@@ -361,7 +364,7 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
     let report: Vec<_> = converted
         .dropped
         .iter()
-        .map(|d| (d.tick.0, d.part.clone(), d.reason))
+        .map(|d| (d.tick.get(), d.part.clone(), d.reason))
         .collect();
     assert_eq!(
         report,
@@ -392,7 +395,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
     let notes: Vec<(u64, Ump)> = events_of(&clip)
         .iter()
         .filter(|(_, e)| matches!(message(e), Some(Message::Midi1(..))))
-        .map(|(t, e)| (t.0, *e))
+        .map(|(t, e)| (t.get(), *e))
         .collect();
     assert_eq!(
         notes,
@@ -404,7 +407,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
         ]
     );
     // The end is the longest track's.
-    assert_eq!(clip.end(), Tick(100));
+    assert_eq!(clip.end(), Tick::new(100));
 }
 
 /// M2-116 sections 7.1.1 and 7.1.2: the first Set Tempo, then the first Set
@@ -467,7 +470,10 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
     ]);
     let clip = shared(&smf).to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(4, 2, 8, 24);
-    let got: Vec<_> = events_of(&clip).iter().map(|(t, e)| (t.0, *e)).collect();
+    let got: Vec<_> = events_of(&clip)
+        .iter()
+        .map(|(t, e)| (t.get(), *e))
+        .collect();
     assert_eq!(
         got,
         [
@@ -480,7 +486,10 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
         ]
     );
     // Two beats at the default 120 bpm (1 s), then two at 240 bpm (0.5 s).
-    assert_eq!(clip.seconds_at(Tick(4 * u64::from(TPQ))), Seconds::new(1.5));
+    assert_eq!(
+        clip.seconds_at(Tick::new(4 * u64::from(TPQ))),
+        Seconds::new(1.5)
+    );
 }
 
 #[test]
@@ -509,19 +518,19 @@ fn the_division_and_the_end_carry_over() {
         SmfDivision::per_quarter(96),
         vec![
             Track::new()
-                .push(Tick(10), note(0, 60))
+                .push(Tick::new(10), note(0, 60))
                 .unwrap()
-                .ending_at(Tick(400)),
+                .ending_at(Tick::new(400)),
             Track::new()
-                .push(Tick(10), note(1, 60))
+                .push(Tick::new(10), note(1, 60))
                 .unwrap()
-                .ending_at(Tick(250)),
+                .ending_at(Tick::new(250)),
         ],
     )
     .unwrap();
     let clip = shared(&smf).to_clip().unwrap().clip;
     assert_eq!(clip.ticks_per_quarter().get(), 96);
-    assert_eq!(clip.end(), Tick(400));
+    assert_eq!(clip.end(), Tick::new(400));
     assert!(clip.header().messages().is_empty());
 }
 
@@ -596,7 +605,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
-        .map(|d| (d.tick.0, d.reason))
+        .map(|d| (d.tick.get(), d.reason))
         .collect();
     use DropReason::*;
     assert_eq!(
@@ -641,7 +650,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
                 Some(Message::Flex(_, Flex::SetTimeSignature(_)))
             )
         })
-        .map(|(t, _)| t.0)
+        .map(|(t, _)| t.get())
         .collect();
     assert_eq!(signatures, [0]);
 }
@@ -787,7 +796,7 @@ fn property_exchange_and_empty_text_are_reported() {
     let reasons: Vec<(u64, DropReason)> = converted
         .dropped
         .iter()
-        .map(|d| (d.tick.0, d.reason))
+        .map(|d| (d.tick.get(), d.reason))
         .collect();
     assert_eq!(
         reasons,
@@ -800,7 +809,7 @@ fn property_exchange_and_empty_text_are_reported() {
     let sysex_ticks: Vec<u64> = events_of(&converted.clip)
         .iter()
         .filter(|(_, e)| matches!(message(e), Some(Message::Sysex7(..))))
-        .map(|(t, _)| t.0)
+        .map(|(t, _)| t.get())
         .collect();
     assert_eq!(sysex_ticks, [2], "Discovery is carried");
 }
@@ -867,7 +876,7 @@ fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
-        .map(|(t, _)| t.0)
+        .map(|(t, _)| t.get())
         .collect()
 }
 
@@ -896,7 +905,11 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
     ]);
     let done = shared(&smf).to_clip().unwrap();
     assert_eq!(at_ticks(&done.clip, is_tempo), [0, 20, 40, 60]);
-    let moves: Vec<_> = done.moved.iter().map(|m| (m.from.0, m.to.0)).collect();
+    let moves: Vec<_> = done
+        .moved
+        .iter()
+        .map(|m| (m.from.get(), m.to.get()))
+        .collect();
     assert_eq!(moves, [(29, 20), (30, 40)]);
 }
 
@@ -922,7 +935,9 @@ fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
 fn a_tempo_does_not_move_past_the_end_of_the_clip() {
     let smf = crate::common::format0(
         SmfDivision::per_quarter(96),
-        Track::new().push(Tick(90), tempo_event(400_000)).unwrap(),
+        Track::new()
+            .push(Tick::new(90), tempo_event(400_000))
+            .unwrap(),
     )
     .unwrap();
     let clip = shared(&smf).to_clip().unwrap().clip;
@@ -945,7 +960,11 @@ fn a_time_signature_off_a_bar_line_moves_to_the_nearest_bar_boundary() {
     ]);
     let done = shared(&smf).to_clip().unwrap();
     assert_eq!(at_ticks(&done.clip, is_signature), [0, 1440, 4320]);
-    let moves: Vec<_> = done.moved.iter().map(|m| (m.from.0, m.to.0)).collect();
+    let moves: Vec<_> = done
+        .moved
+        .iter()
+        .map(|m| (m.from.get(), m.to.get()))
+        .collect();
     assert_eq!(moves, [(1500, 1440), (4160, 4320)]);
 }
 
@@ -982,7 +1001,7 @@ fn flex_events(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
     events_of(clip)
         .iter()
         .filter(|(_, e)| wanted(e))
-        .map(|(t, e)| (t.0, *e))
+        .map(|(t, e)| (t.get(), *e))
         .collect()
 }
 
@@ -1018,9 +1037,17 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
             (384, metronome)
         ]
     );
-    let dropped: Vec<_> = done.dropped.iter().map(|d| (d.tick.0, d.reason)).collect();
-    assert_eq!(dropped, [(Tick(200).0, DropReason::Superseded)]);
-    let moves: Vec<_> = done.moved.iter().map(|m| (m.from.0, m.to.0)).collect();
+    let dropped: Vec<_> = done
+        .dropped
+        .iter()
+        .map(|d| (d.tick.get(), d.reason))
+        .collect();
+    assert_eq!(dropped, [(Tick::new(200).get(), DropReason::Superseded)]);
+    let moves: Vec<_> = done
+        .moved
+        .iter()
+        .map(|m| (m.from.get(), m.to.get()))
+        .collect();
     assert_eq!(moves, [(300, 384)]);
 }
 
@@ -1044,7 +1071,11 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
             (20, flex(Flex::SetTempo(FlexTempo::new(30_000_000))))
         ]
     );
-    let dropped: Vec<_> = done.dropped.iter().map(|d| (d.tick.0, d.reason)).collect();
+    let dropped: Vec<_> = done
+        .dropped
+        .iter()
+        .map(|d| (d.tick.get(), d.reason))
+        .collect();
     assert_eq!(dropped, [(22, DropReason::Superseded)]);
 }
 
@@ -1069,7 +1100,11 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
             (480, flex(Flex::SetTempo(FlexTempo::new(25_000_000)))),
         ]
     );
-    let dropped: Vec<_> = done.dropped.iter().map(|d| (d.tick.0, d.reason)).collect();
+    let dropped: Vec<_> = done
+        .dropped
+        .iter()
+        .map(|d| (d.tick.get(), d.reason))
+        .collect();
     assert_eq!(
         dropped,
         [(0, DropReason::ZeroTempo), (480, DropReason::ZeroTempo)]
@@ -1148,9 +1183,17 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
         flex_events(&done.clip, is_signature).pop(),
         Some((288, three_four))
     );
-    let dropped: Vec<_> = done.dropped.iter().map(|d| (d.tick.0, d.reason)).collect();
+    let dropped: Vec<_> = done
+        .dropped
+        .iter()
+        .map(|d| (d.tick.get(), d.reason))
+        .collect();
     assert_eq!(dropped, [(200, DropReason::Superseded)]);
-    let moves: Vec<_> = done.moved.iter().map(|m| (m.from.0, m.to.0)).collect();
+    let moves: Vec<_> = done
+        .moved
+        .iter()
+        .map(|m| (m.from.get(), m.to.get()))
+        .collect();
     assert_eq!(moves, [(250, 288)]);
 }
 
@@ -1170,7 +1213,10 @@ fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
                 },
             )) => {
                 let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-                Some((tick.0, String::from_utf8(bytes[..end].to_vec()).unwrap()))
+                Some((
+                    tick.get(),
+                    String::from_utf8(bytes[..end].to_vec()).unwrap(),
+                ))
             }
             _ => None,
         })
@@ -1282,8 +1328,11 @@ fn a_lyric_whose_text_changes_is_listed_as_altered() {
         (40, text(TextKind::Lyric, "-")),
     ]);
     let done = shared(&smf).to_clip().unwrap();
-    let altered: Vec<(u64, LyricChange)> =
-        done.altered.iter().map(|a| (a.tick.0, a.change)).collect();
+    let altered: Vec<(u64, LyricChange)> = done
+        .altered
+        .iter()
+        .map(|a| (a.tick.get(), a.change))
+        .collect();
     assert_eq!(
         altered,
         [
@@ -1379,7 +1428,7 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
     assert_eq!(signatures, [pickup, bar]);
     // The pickup is one beat: the second bar begins a quarter note in.
     assert_eq!(
-        Tick(480).beats(done.clip.ticks_per_quarter()),
+        Tick::new(480).beats(done.clip.ticks_per_quarter()),
         Beat::new(1.0)
     );
 }
@@ -1391,6 +1440,10 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
 fn a_signature_that_does_not_declare_the_pickup_is_off_the_bar_line() {
     let smf = format0(vec![(480, signature_meta(3, 2)), (480, note(0, 60))]);
     let done = shared(&smf).to_clip().unwrap();
-    let moves: Vec<_> = done.moved.iter().map(|m| (m.from.0, m.to.0)).collect();
+    let moves: Vec<_> = done
+        .moved
+        .iter()
+        .map(|m| (m.from.get(), m.to.get()))
+        .collect();
     assert_eq!(moves, [(480, 0)]);
 }

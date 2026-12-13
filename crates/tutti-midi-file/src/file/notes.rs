@@ -1,5 +1,5 @@
 use tutti_ump::{
-    Address, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, U7, Ump, Voice1, Voice2,
+    Address, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Ump, Voice1, Voice2,
 };
 
 use super::Tick;
@@ -17,12 +17,12 @@ pub(crate) enum NoteEdge {
 /// The key a Note On or Note Off packet names, in either protocol. A MIDI 1.0 Note On at
 /// velocity 0 is an off, a MIDI 2.0 one an on, as in [`Ump::is_note_off`].
 pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
+    let off = ump.is_note_off();
     match ump.decode().ok()? {
-        Message::Midi1(address, Voice1::NoteOn { note, velocity }) if velocity == U7::MIN => {
-            Some((address, NoteEdge::Off(note)))
-        }
-        Message::Midi1(address, Voice1::NoteOff { note, .. })
-        | Message::Midi2(address, Voice2::NoteOff { note, .. }) => {
+        Message::Midi1(address, Voice1::NoteOn { note, .. } | Voice1::NoteOff { note, .. })
+        | Message::Midi2(address, Voice2::NoteOff { note, .. })
+            if off =>
+        {
             Some((address, NoteEdge::Off(note)))
         }
         Message::Midi1(address, voice @ Voice1::NoteOn { .. }) => match Voice2::try_from(voice) {

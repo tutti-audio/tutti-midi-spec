@@ -11,9 +11,23 @@ use tutti_units::Beat;
 /// and [`quarters`](Tick::quarters) answer `None` where `u64` would wrap.
 /// [`Metrical::beat_at`] is the conversion to a [`Beat`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Tick(pub u64);
+pub struct Tick(u64);
 
 impl Tick {
+    /// The tick `count` ticks into the file.
+    #[inline]
+    #[must_use]
+    pub const fn new(count: u64) -> Self {
+        Self(count)
+    }
+
+    /// The count of ticks from the start of the file.
+    #[inline]
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+
     /// `count` quarter notes in a file of division `ticks_per_quarter`, `None`
     /// when the tick is past `u64::MAX`.
     ///
@@ -21,7 +35,7 @@ impl Tick {
     /// use tutti_midi_file::Tick;
     /// use tutti_ump::TicksPerQuarterNote;
     ///
-    /// assert_eq!(Tick::quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick(1_920)));
+    /// assert_eq!(Tick::quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(1_920)));
     /// assert_eq!(Tick::quarters(u64::MAX, TicksPerQuarterNote::new(2).unwrap()), None);
     /// ```
     #[inline]
@@ -38,8 +52,8 @@ impl Tick {
     /// ```
     /// use tutti_midi_file::Tick;
     ///
-    /// assert_eq!(Tick(10).checked_add(5), Some(Tick(15)));
-    /// assert_eq!(Tick(u64::MAX).checked_add(1), None);
+    /// assert_eq!(Tick::new(10).checked_add(5), Some(Tick::new(15)));
+    /// assert_eq!(Tick::new(u64::MAX).checked_add(1), None);
     /// ```
     #[inline]
     #[must_use]
@@ -56,8 +70,8 @@ impl Tick {
     /// ```
     /// use tutti_midi_file::Tick;
     ///
-    /// assert_eq!(Tick(15).ticks_since(Tick(10)), Some(5));
-    /// assert_eq!(Tick(10).ticks_since(Tick(15)), None);
+    /// assert_eq!(Tick::new(15).ticks_since(Tick::new(10)), Some(5));
+    /// assert_eq!(Tick::new(10).ticks_since(Tick::new(15)), None);
     /// ```
     #[inline]
     #[must_use]
@@ -73,7 +87,7 @@ impl Tick {
     /// use tutti_units::Beat;
     /// use tutti_ump::TicksPerQuarterNote;
     ///
-    /// assert_eq!(Tick(720).beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
+    /// assert_eq!(Tick::new(720).beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
     /// ```
     #[inline]
     #[must_use]
@@ -94,9 +108,9 @@ impl Tick {
     /// use tutti_units::Beat;
     /// use tutti_ump::TicksPerQuarterNote;
     ///
-    /// assert_eq!(Tick::from_beat(Beat::new(1.5), TicksPerQuarterNote::new(480).unwrap()), Some(Tick(720)));
+    /// assert_eq!(Tick::from_beat(Beat::new(1.5), TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(720)));
     /// // 0.5 tick at 128 ticks per quarter rounds up.
-    /// assert_eq!(Tick::from_beat(Beat::new(1.0 / 256.0), TicksPerQuarterNote::new(128).unwrap()), Some(Tick(1)));
+    /// assert_eq!(Tick::from_beat(Beat::new(1.0 / 256.0), TicksPerQuarterNote::new(128).unwrap()), Some(Tick::new(1)));
     /// assert_eq!(Tick::from_beat(Beat::new(-1.0), TicksPerQuarterNote::new(480).unwrap()), None);
     /// ```
     #[inline]

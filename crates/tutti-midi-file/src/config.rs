@@ -34,7 +34,7 @@ pub enum TracksError {
         tracks: usize,
     },
     /// Two events are further apart than an SMF's delta (28 bits).
-    #[error("track {track}: the gap before tick {} is wider than the wire holds", at.0)]
+    #[error("track {track}: the gap before tick {} is wider than the wire holds", at.get())]
     Gap {
         /// The track.
         track: usize,
@@ -42,7 +42,7 @@ pub enum TracksError {
         at: Tick,
     },
     /// The track ends further after its last event than the wire's delta holds.
-    #[error("track {track}: ends at tick {}, too long after its last event", end.0)]
+    #[error("track {track}: ends at tick {}, too long after its last event", end.get())]
     EndTooFar {
         /// The track.
         track: usize,
@@ -52,7 +52,7 @@ pub enum TracksError {
     /// A divided System Exclusive message that is never ended by a packet ending
     /// in `F7` (SMF 1.0 section 3: its last packet ends with it, so the reader
     /// knows it has read all of it).
-    #[error("track {track}: the divided SysEx message at tick {} does not end in F7", at.0)]
+    #[error("track {track}: the divided SysEx message at tick {} does not end in F7", at.get())]
     SysExNotEnded {
         /// The track.
         track: usize,
@@ -62,7 +62,7 @@ pub enum TracksError {
     /// A channel message or an `F0` event between the packets of a divided
     /// System Exclusive message (SMF 1.0 section 3: no transmittable MIDI event
     /// goes between them).
-    #[error("track {track}: an event at tick {} interrupts a divided SysEx message", at.0)]
+    #[error("track {track}: an event at tick {} interrupts a divided SysEx message", at.get())]
     SysExInterrupted {
         /// The track.
         track: usize,
@@ -72,7 +72,7 @@ pub enum TracksError {
     /// A Set Tempo or Time Signature in a track of a format 1 file other than
     /// the first (SMF 1.0 section 2.2: the tempo map is stored as the first
     /// track).
-    #[error("track {track}: the tempo map at tick {} belongs in the first track", at.0)]
+    #[error("track {track}: the tempo map at tick {} belongs in the first track", at.get())]
     TempoMapNotInFirstTrack {
         /// The track.
         track: usize,
@@ -83,7 +83,9 @@ pub enum TracksError {
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).
     #[error(transparent)]
     TooLarge(#[from] TooLargeError),
-    /// The tempo events do not make a tempo map.
+    /// The tempo events do not make a tempo map: two changes on ticks past 2^53
+    /// that share one `f64` beat. A file reaches such a tick only with over 2^25
+    /// events, as no gap is wider than 2^28 ticks.
     #[error("the file's tempo events do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
 }
@@ -92,7 +94,7 @@ pub enum TracksError {
 /// ([`Track::push`](crate::Track::push), [`ClipSequence::push`](crate::ClipSequence::push)):
 /// events do not go back in time.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
-#[error("an event at tick {} follows one at tick {}", at.0, last.0)]
+#[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
 pub struct OutOfOrderError {
     /// The tick of the last event of the track.
     pub last: Tick,

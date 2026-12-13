@@ -31,7 +31,7 @@ fn a_clip_build_error_names_its_part() {
     assert!(refused.to_string().starts_with("Header: "));
     let interrupted = ClipBuildError::TextInterrupted {
         part: ClipPart::Sequence,
-        at: Tick(3),
+        at: Tick::new(3),
     };
     assert!(interrupted.to_string().starts_with("Sequence: "));
     assert_eq!(

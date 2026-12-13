@@ -76,7 +76,7 @@ fn start(data: &[u8]) -> SmfEvent {
 fn changed(track: usize, at: u64, lead: Lead, placement: LeadRepair) -> ReadRepair {
     ReadRepair::Lead {
         track,
-        at: Tick(at),
+        at: Tick::new(at),
         lead,
         placement,
     }
@@ -100,8 +100,8 @@ fn tempo(bpm: f64) -> SmfEvent {
 
 fn played() -> Track {
     Track::new().note(
-        Tick(0),
-        Tick(10),
+        Tick::new(0),
+        Tick::new(10),
         MidiChannel::MIN,
         NoteNumber::new(60).unwrap(),
         U7::new(100).unwrap(),
@@ -680,8 +680,8 @@ fn a_track_carries_16_channels() {
     let mut t = Track::new();
     for c in 0..16u8 {
         t = t.note(
-            Tick(u64::from(c)),
-            Tick(u64::from(c) + 5),
+            Tick::new(u64::from(c)),
+            Tick::new(u64::from(c) + 5),
             MidiChannel::new(c).unwrap(),
             NoteNumber::new(60).unwrap(),
             U7::new(100).unwrap(),
@@ -710,7 +710,7 @@ fn a_track_chunk_always_has_an_event() {
     bytes[18..22].copy_from_slice(&0u32.to_be_bytes());
     let read = read_bytes(&bytes).unwrap();
     assert!(unspecified(&read, 0).is_empty());
-    assert_eq!(read.tracks()[0].end(), Tick(0));
+    assert_eq!(read.tracks()[0].end(), Tick::new(0));
 }
 
 /// A System Exclusive message ends in `F7` however a device sent it: whole in an
@@ -732,13 +732,13 @@ fn a_sysex_message_ends_in_f7() {
     let ended = |t| {
         Err(TracksError::SysExNotEnded {
             track: 0,
-            at: Tick(t),
+            at: Tick::new(t),
         })
     };
     let interrupted = |t| {
         Err(TracksError::SysExInterrupted {
             track: 0,
-            at: Tick(t),
+            at: Tick::new(t),
         })
     };
     assert_eq!(check(vec![(5, start(&[0x43, 0x12]))]), ended(5));
@@ -972,7 +972,7 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
     let length = u32::from_be_bytes(bytes[18..22].try_into().unwrap()) - 4;
     bytes[18..22].copy_from_slice(&length.to_be_bytes());
     let file = read_bytes(&bytes).unwrap();
-    assert_eq!(file.tracks()[0].end(), Tick(100));
+    assert_eq!(file.tracks()[0].end(), Tick::new(100));
     assert_eq!(unspecified(&file, 0).len(), 2);
     assert_eq!(
         placed(&file),
@@ -1020,11 +1020,11 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
         [
             ReadRepair::SysExEscaped {
                 track: 0,
-                at: Tick(1)
+                at: Tick::new(1)
             },
             ReadRepair::SysExClosed {
                 track: 0,
-                at: Tick(0)
+                at: Tick::new(0)
             },
         ]
     );
@@ -1060,11 +1060,11 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
 fn an_unended_divided_sysex_is_closed_and_listed() {
     let closed = |at| ReadRepair::SysExClosed {
         track: 0,
-        at: Tick(at),
+        at: Tick::new(at),
     };
     // Never ended.
     let file = read(0, &[vec![RawEvent::new(7, [0xF0, 2, 1, 2])]]);
-    assert_eq!(unspecified(&file, 0), [(Tick(7), complete(&[1, 2]))]);
+    assert_eq!(unspecified(&file, 0), [(Tick::new(7), complete(&[1, 2]))]);
     assert_eq!(placed(&file), [closed(7)]);
     assert_eq!(body(&file)[..6], [7, 0xF0, 3, 1, 2, 0xF7]);
     // Interrupted by a channel message, and by another `F0`.
@@ -1118,7 +1118,7 @@ fn a_format_1_tempo_map_is_the_first_track() {
             smf(Format::One, tracks(event.clone())).map(drop),
             Err(TracksError::TempoMapNotInFirstTrack {
                 track: 1,
-                at: Tick(480)
+                at: Tick::new(480)
             })
         );
         assert!(smf(Format::Two, tracks(event)).is_ok());
@@ -1211,7 +1211,7 @@ fn a_format_2_file_is_written_with_tempo_and_time_signature_in_each_pattern() {
 /// Spec: smf/formats#11
 #[test]
 fn a_given_tempo_stays_and_the_missing_time_signature_joins_it() {
-    let given = Track::new().meta(Tick(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
+    let given = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
     let bodies = chunk_bodies(&encoded(&lead(LeadTrack::new(given).copyright("c"))));
     // The copyright first, then the 90 BPM (666 667 us), then the signature.
     let mut expected = vec![

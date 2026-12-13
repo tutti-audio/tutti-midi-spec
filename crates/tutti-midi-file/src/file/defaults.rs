@@ -28,7 +28,7 @@ pub(crate) fn specify_tempo_and_meter(format: SmfFormat, tracks: &mut [Track]) -
         let has = |wanted: fn(&Meta) -> bool| {
             tracks[timeline.clone()].iter().any(|track| {
                 track.events().iter().any(|(tick, event)| {
-                    *tick == Tick(0) && matches!(event, SmfEvent::Meta(meta) if wanted(meta))
+                    *tick == Tick::new(0) && matches!(event, SmfEvent::Meta(meta) if wanted(meta))
                 })
             })
         };
@@ -40,14 +40,16 @@ pub(crate) fn specify_tempo_and_meter(format: SmfFormat, tracks: &mut [Track]) -
         let lead = track
             .events()
             .iter()
-            .take_while(|(tick, e)| *tick == Tick(0) && matches!(e, SmfEvent::Meta(_)))
+            .take_while(|(tick, e)| *tick == Tick::new(0) && matches!(e, SmfEvent::Meta(_)))
             .count();
         let missing = [
             tempo.then(default_tempo),
             meter.then(default_time_signature),
         ];
         for (offset, meta) in missing.into_iter().flatten().enumerate() {
-            track.run.insert_at(lead + offset, Tick(0), meta.into());
+            track
+                .run
+                .insert_at(lead + offset, Tick::new(0), meta.into());
         }
         if tempo {
             added.push(ReadRepair::DefaultTempo { track: first });
@@ -108,8 +110,11 @@ pub(crate) fn tempo_map_of(
     // later one governs.
     changes.sort_by_key(|&(tick, _)| tick);
     let mut points: Vec<(Tick, Bpm)> = Vec::with_capacity(changes.len() + 1);
-    if changes.first().is_none_or(|&(tick, _)| tick != Tick(0)) {
-        points.push((Tick(0), DEFAULT_TEMPO));
+    if changes
+        .first()
+        .is_none_or(|&(tick, _)| tick != Tick::new(0))
+    {
+        points.push((Tick::new(0), DEFAULT_TEMPO));
     }
     for change in changes {
         match points.last_mut() {

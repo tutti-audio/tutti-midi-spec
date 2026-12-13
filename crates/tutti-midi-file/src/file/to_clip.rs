@@ -605,7 +605,7 @@ impl Shared<'_> {
                 }
                 _ => None,
             };
-            let snapped = |grid: (u64, u64)| Tick(snap(from.0, grid.0, grid.1, end.0));
+            let snapped = |grid: (u64, u64)| Tick::new(snap(from.get(), grid.0, grid.1, end.get()));
             let mut to = from;
             if is_tempo {
                 to = snapped((0, tempo_step));
@@ -624,7 +624,7 @@ impl Shared<'_> {
                     to = snapped(grids.last().copied().unwrap_or(four_four));
                 }
                 last_signature = Some(landings.len());
-                grids.push((to.0, step));
+                grids.push((to.get(), step));
             }
             landings.push(Landing {
                 track,
@@ -638,7 +638,7 @@ impl Shared<'_> {
         // The defaults a SMF reader assumes, unless an event lands at tick 0.
         let live_at_start = |wanted: fn(&Meta) -> bool| {
             landings.iter().any(|l| {
-                l.to == Tick(0)
+                l.to == Tick::new(0)
                     && !l.superseded
                     && matches!(l.event, SmfEvent::Meta(m) if wanted(m))
             })
@@ -647,11 +647,15 @@ impl Shared<'_> {
         if !live_at_start(
             |m| matches!(m, Meta::Tempo { micros_per_quarter, .. } if micros_per_quarter.bpm().is_some()),
         ) {
-            placed.push((Tick(0), Rank::Tempo, flex(Flex::SetTempo(DEFAULT_TEMPO))));
+            placed.push((
+                Tick::new(0),
+                Rank::Tempo,
+                flex(Flex::SetTempo(DEFAULT_TEMPO)),
+            ));
         }
         if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {
             for ev in signature(FOUR_BEATS, 2, 8, 24) {
-                placed.push((Tick(0), Rank::Signature, ev));
+                placed.push((Tick::new(0), Rank::Signature, ev));
             }
         }
         let mut lyrics = Lyrics::default();
@@ -679,11 +683,11 @@ impl Shared<'_> {
             for lead in track_leads {
                 match convert_lead(track, &lead) {
                     Ok(events) => {
-                        placed.extend(events.into_iter().map(|e| (Tick(0), Rank::Other, e)))
+                        placed.extend(events.into_iter().map(|e| (Tick::new(0), Rank::Other, e)))
                     }
                     Err(reason) => dropped.push(Dropped {
                         track,
-                        tick: Tick(0),
+                        tick: Tick::new(0),
                         part: SmfPart::Lead(lead),
                         reason,
                     }),
@@ -730,7 +734,11 @@ impl Shared<'_> {
                         change,
                     }));
                     // Only tick 0 is ordered by rank; a later tempo is where it was.
-                    let rank = if to == Tick(0) { rank } else { Rank::Other };
+                    let rank = if to == Tick::new(0) {
+                        rank
+                    } else {
+                        Rank::Other
+                    };
                     placed.extend(events.into_iter().map(|e| (to, rank, e)));
                 }
                 Err(reason) => dropped.push(Dropped {
