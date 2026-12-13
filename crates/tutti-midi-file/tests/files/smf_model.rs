@@ -9,7 +9,7 @@
 
 use crate::common::{self, metrical, sequences, track, unspecified};
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
 use tutti_midi_file::{
@@ -716,12 +716,8 @@ fn a_file_missing_a_track_is_truncated() {
 /// would keep the events before it and say nothing.
 #[test]
 fn a_track_that_ends_mid_event_is_a_parse_error() {
-    let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
-    // Replace the track body with `00 90 3C` (a Note On missing its velocity).
-    bytes.truncate(14);
-    bytes.extend_from_slice(b"MTrk");
-    bytes.extend_from_slice(&3u32.to_be_bytes());
-    bytes.extend_from_slice(&[0x00, 0x90, 0x3C]);
+    // The track body is `00 90 3C` (a Note On missing its velocity).
+    let bytes = frame_smf(0, Division::Metrical(TPQ), &[vec![0x00, 0x90, 0x3C]]);
     // The header chunk is 14 bytes and the track chunk's own header 8.
     assert!(matches!(
         read_bytes(&bytes),
@@ -737,12 +733,8 @@ fn a_track_that_ends_mid_event_is_a_parse_error() {
 /// the error names the track and where the event starts.
 #[test]
 fn a_meta_event_longer_than_its_chunk_is_an_event_cut_off() {
-    let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
-    bytes.truncate(14);
-    bytes.extend_from_slice(b"MTrk");
-    bytes.extend_from_slice(&4u32.to_be_bytes());
     // A Text meta event declaring 5 bytes of text and holding none.
-    bytes.extend_from_slice(&[0x00, 0xFF, 0x01, 0x05]);
+    let bytes = frame_smf(0, Division::Metrical(TPQ), &[vec![0x00, 0xFF, 0x01, 0x05]]);
     let err = read_bytes(&bytes).unwrap_err();
     assert!(
         matches!(
@@ -766,9 +758,7 @@ fn a_meta_event_longer_than_its_chunk_is_an_event_cut_off() {
 fn a_chunk_past_the_declared_tracks_is_named_where_it_starts() {
     let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
     let second = bytes.len();
-    bytes.extend_from_slice(b"MTrk");
-    bytes.extend_from_slice(&4u32.to_be_bytes());
-    bytes.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
+    bytes.extend(chunk(b"MTrk", &[0x00, 0xFF, 0x2F, 0x00]));
     assert!(matches!(
         read_bytes(&bytes),
         Err(SmfReadError::Parse {

@@ -1,5 +1,6 @@
 //! What the file tests share: a track of events and a note.
 
+use crate::support::event_spans;
 use tutti_midi_file::{
     ClipFile, ClipReadError, Layout, LeadTrack, Meta, Pattern, ReadRepair, Sequence, Shared,
     SmfDivision, SmfEvent, SmfReadError, StandardMidiFile, SysEx, Tick, Timebase, Track,
@@ -94,53 +95,6 @@ pub(crate) fn format2(
 pub(crate) const DEFAULTS: [u8; 15] = [
     0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0x00, 0xFF, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08,
 ];
-
-/// Where each event of the track body `body` starts and ends, and whether it
-/// is a meta event at delta-time 0.
-fn event_spans(body: &[u8]) -> Vec<(usize, usize, bool)> {
-    let vlq = |at: &mut usize| {
-        let mut value = 0usize;
-        loop {
-            let byte = body[*at];
-            *at += 1;
-            value = value << 7 | usize::from(byte & 0x7F);
-            if byte & 0x80 == 0 {
-                return value;
-            }
-        }
-    };
-    let mut spans = Vec::new();
-    let (mut at, mut running) = (0, 0u8);
-    while at < body.len() {
-        let start = at;
-        let delta = vlq(&mut at);
-        let mut status = body[at];
-        if status >= 0x80 {
-            at += 1;
-            if status < 0xF0 {
-                running = status;
-            }
-        } else {
-            status = running;
-        }
-        let meta = status == 0xFF;
-        match status {
-            0xFF => {
-                at += 1;
-                let len = vlq(&mut at);
-                at += len;
-            }
-            0xF0 | 0xF7 => {
-                let len = vlq(&mut at);
-                at += len;
-            }
-            0xC0..=0xDF => at += 1,
-            _ => at += 2,
-        }
-        spans.push((start, at, meta && delta == 0));
-    }
-    spans
-}
 
 /// `bytes` of a track, or of a file of one track, without the default Set Tempo
 /// and Time Signature of [`DEFAULTS`], for a test of what else it holds. Each

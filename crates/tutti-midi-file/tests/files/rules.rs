@@ -9,7 +9,7 @@ use crate::common::{
     self, DEFAULTS, metrical, note, placed, sequences, track, unspecified, without_defaults,
 };
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
 use tutti_midi_file::{
     Layout, Lead, LeadRepair, LeadTrack, Meta, Pattern, ReadRepair, SmfDivision, SmfEvent,
     SmpteFractionalFrames, SmpteOffset, StandardMidiFile, SysEx, TextKind, Tick, Track,
@@ -1165,19 +1165,6 @@ fn a_format_0_tempo_map_is_the_scattered_tempos() {
             Bpm::new(240.0).unwrap()
         )
     );
-}
-
-/// The body of each MTrk chunk of the file `bytes`.
-fn chunk_bodies(bytes: &[u8]) -> Vec<Vec<u8>> {
-    let mut at = 14;
-    let mut bodies = Vec::new();
-    while at < bytes.len() {
-        assert_eq!(&bytes[at..at + 4], b"MTrk");
-        let len = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-        bodies.push(bytes[at + 8..at + 8 + len].to_vec());
-        at += 8 + len;
-    }
-    bodies
 }
 
 /// A format 0 file with no tempo or time signature is written with the defaults

@@ -4,7 +4,7 @@
 
 use crate::common::{self, metrical, note, shared, track, unspecified, without_defaults};
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
 use tutti_midi_file::{
     DropReason, Meta, MicrosPerQuarter, SmfDivision, SmfEvent, SmfFormat, SmfParseError,
     SmfReadError, StandardMidiFile, TextKind, Tick,
@@ -22,12 +22,7 @@ fn file(events: Vec<RawEvent>) -> Vec<u8> {
 /// A format 0 file whose one track body is exactly `body` (no End of Track
 /// added), for bytes the builder cannot spell.
 fn raw_track(body: &[u8]) -> Vec<u8> {
-    let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
-    bytes.truncate(14);
-    bytes.extend_from_slice(b"MTrk");
-    bytes.extend_from_slice(&(body.len() as u32).to_be_bytes());
-    bytes.extend_from_slice(body);
-    bytes
+    frame_smf(0, Division::Metrical(TPQ), &[body.to_vec()])
 }
 
 fn ticks(bytes: &[u8]) -> Vec<u64> {
@@ -278,13 +273,11 @@ fn more_tracks_than_declared_is_malformed() {
 /// Spec: smf/formats#18, smf/header-chunk#2, smf/header-chunk#3
 #[test]
 fn a_longer_header_is_read() {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"MThd");
-    bytes.extend_from_slice(&8u32.to_be_bytes());
-    bytes.extend_from_slice(&[0, 0, 0, 1, 0, TPQ as u8, 0xAA, 0xBB]);
-    bytes.extend_from_slice(b"MTrk");
-    bytes.extend_from_slice(&4u32.to_be_bytes());
-    bytes.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
+    let bytes = [
+        chunk(b"MThd", &[0, 0, 0, 1, 0, TPQ as u8, 0xAA, 0xBB]),
+        chunk(b"MTrk", &[0x00, 0xFF, 0x2F, 0x00]),
+    ]
+    .concat();
     assert_eq!(
         metrical(&read_bytes(&bytes).unwrap()).division(),
         SMF_DIVISION
@@ -549,9 +542,7 @@ fn a_typed_meta_event_with_data_its_type_does_not_define_is_kept_malformed() {
 fn a_second_header_chunk_is_refused_where_it_starts() {
     let mut bytes = file(vec![]);
     bytes.truncate(14);
-    bytes.extend_from_slice(b"MThd");
-    bytes.extend_from_slice(&6u32.to_be_bytes());
-    bytes.extend_from_slice(&[0, 0, 0, 1, 0, TPQ as u8]);
+    bytes.extend(chunk(b"MThd", &[0, 0, 0, 1, 0, TPQ as u8]));
     assert!(matches!(
         read_bytes(&bytes),
         Err(SmfReadError::Parse {
@@ -566,10 +557,7 @@ fn a_second_header_chunk_is_refused_where_it_starts() {
 /// Spec: smf/header-chunk#2, smf/header-chunk#3
 #[test]
 fn a_header_shorter_than_six_bytes_is_refused() {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"MThd");
-    bytes.extend_from_slice(&4u32.to_be_bytes());
-    bytes.extend_from_slice(&[0, 0, 0, 1]);
+    let bytes = chunk(b"MThd", &[0, 0, 0, 1]);
     assert!(matches!(
         read_bytes(&bytes),
         Err(SmfReadError::Parse {
@@ -670,18 +658,15 @@ fn each_track_chunk_length_is_the_length_of_its_body() {
     let plain = track(vec![(0, note(1, 60))]);
     let bytes = crate::common::format1(SMF_DIVISION, vec![busy, plain]).unwrap();
     let bytes = encoded(&bytes);
-    // The header chunk is 14 bytes; each track chunk is a type, a length, a body.
-    let mut at = 14;
-    let mut chunks = 0;
-    while at < bytes.len() {
-        assert_eq!(&bytes[at..at + 4], b"MTrk");
-        let len = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-        // The body ends in End of Track, and the next chunk follows it.
-        assert_eq!(&bytes[at + 8 + len - 3..at + 8 + len], [0xFF, 0x2F, 0x00]);
-        at += 8 + len;
-        chunks += 1;
-    }
-    assert_eq!((chunks, at), (2, bytes.len()));
+    // Each track chunk is a type, a length and a body; the body ends in End of
+    // Track, and the next chunk follows it.
+    let bodies = chunk_bodies(&bytes);
+    assert!(
+        bodies
+            .iter()
+            .all(|body| body.ends_with(&[0xFF, 0x2F, 0x00]))
+    );
+    assert_eq!(bodies.len(), 2);
 }
 
 // ---- the specification's own examples (SMF 1.0 sections 1.1, 3.1, 3.3, 4) ---

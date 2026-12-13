@@ -4,6 +4,7 @@
 
 use crate::common::read_bytes;
 use crate::common::{metrical, sequences};
+use crate::support::{Division, frame_smf};
 use tutti_midi_file::StandardMidiFile;
 use tutti_music::{BarNumber, BeatsPerBar, TimeSignature};
 use tutti_units::Beat;
@@ -11,17 +12,11 @@ use tutti_units::Beat;
 /// An SMF of `format` over 480 ticks a quarter, one MTrk per `events` list,
 /// each ended by End of Track.
 fn smf(format: u16, tracks: &[&[u8]]) -> StandardMidiFile {
-    let mut bytes = b"MThd\0\0\0\x06".to_vec();
-    bytes.extend(format.to_be_bytes());
-    bytes.extend((tracks.len() as u16).to_be_bytes());
-    bytes.extend(480u16.to_be_bytes());
-    for events in tracks {
-        let body: Vec<u8> = events.iter().copied().chain([0, 0xFF, 0x2F, 0]).collect();
-        bytes.extend(b"MTrk");
-        bytes.extend((body.len() as u32).to_be_bytes());
-        bytes.extend(body);
-    }
-    read_bytes(&bytes).expect("reads")
+    let bodies: Vec<Vec<u8>> = tracks
+        .iter()
+        .map(|events| events.iter().copied().chain([0, 0xFF, 0x2F, 0]).collect())
+        .collect();
+    read_bytes(frame_smf(format, Division::Metrical(480), &bodies)).expect("reads")
 }
 
 /// 3/4 at tick 0, then 6/8 from tick 1440 (beat 3, the downbeat of bar 2).
