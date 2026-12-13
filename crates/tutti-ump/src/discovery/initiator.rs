@@ -1,7 +1,7 @@
 //! The initiating side of a UMP link (M2-100 Table 4, steps 2 to 4: "UMP Endpoint
 //! Discovery", "Select Protocol", "Function Blocks Discovery"; M2-104 §7.1.6.1): the
 //! [`Initiator`] asks a peer Endpoint what it is, selects the Protocol and JR Timestamps,
-//! and reads its Function Blocks. [`Endpoint::respond`] is the other side.
+//! and reads its Function Blocks. [`Endpoint::respond`](super::Endpoint::respond) is the other side.
 //!
 //! An [`Initiator`] is a state machine over received messages and time. It reads no clock
 //! and sends nothing itself: every step extends the caller's `out` with the [`Action`]s it
