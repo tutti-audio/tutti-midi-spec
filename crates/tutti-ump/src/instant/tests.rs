@@ -72,11 +72,28 @@ fn checked_sub_is_none_past_the_origin() {
     assert_eq!(t.checked_sub(Duration::from_micros(6)), None);
 }
 
+/// A span with a fraction of a microsecond is rounded up, both ways, so an instant a span
+/// away is never nearer than the span: a deadline set from a timeout is never early.
 #[test]
-fn a_span_is_truncated_to_whole_microseconds() {
+fn a_span_is_rounded_up_so_a_deadline_is_never_early() {
     let t = Instant::from_micros(10);
-    assert_eq!(t + Duration::from_nanos(1_999), Instant::from_micros(11));
-    assert_eq!(t + Duration::from_nanos(999), t);
+    assert_eq!(t + Duration::from_nanos(1), Instant::from_micros(11));
+    assert_eq!(t + Duration::from_nanos(1_000), Instant::from_micros(11));
+    assert_eq!(t + Duration::from_nanos(1_001), Instant::from_micros(12));
+    assert_eq!(t - Duration::from_nanos(1), Instant::from_micros(9));
+    for nanos in [1, 999, 1_000, 1_001, 2_500, 1_000_000_007] {
+        let span = Duration::from_nanos(nanos);
+        let later = Instant::from_micros(5_000_000) + span;
+        assert!(
+            later - Instant::from_micros(5_000_000) >= span,
+            "{nanos} ns"
+        );
+        let earlier = Instant::from_micros(5_000_000) - span;
+        assert!(
+            Instant::from_micros(5_000_000) - earlier >= span,
+            "{nanos} ns"
+        );
+    }
 }
 
 #[test]

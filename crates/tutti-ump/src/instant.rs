@@ -16,8 +16,9 @@ use core::time::Duration;
 /// shipped.
 ///
 /// The resolution is one microsecond. A [`Duration`] added to or taken from an instant is
-/// truncated to whole microseconds, and a span between two instants is whole
-/// microseconds.
+/// rounded up to whole microseconds, so an instant a span away is never nearer than the
+/// span: a deadline is never earlier than the timeout it was set from. A span between two
+/// instants is whole microseconds.
 ///
 /// ```
 /// use core::time::Duration;
@@ -96,9 +97,9 @@ impl Instant {
     }
 }
 
-/// A span in whole microseconds, or `None` past `u64::MAX`.
+/// A span in whole microseconds, rounded up, or `None` past `u64::MAX`.
 const fn micros(span: Duration) -> Option<u64> {
-    let micros = span.as_micros();
+    let micros = span.as_micros() + (span.subsec_nanos() % 1_000 != 0) as u128;
     if micros > u64::MAX as u128 {
         None
     } else {
