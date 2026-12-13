@@ -44,14 +44,24 @@ impl Side {
     }
 }
 
-/// An MPE 1.1 zone as M1-100 defines it: "Contiguous MIDI Channels comprising a Manager Channel and one
-/// or more Member Channels". Where its channels sit: the Manager Channel at the zone's end of the
-/// sixteen and the Member Channels beside it, `member_count` of them, counting up from Channel 2 for the
-/// Lower Zone and down from Channel 15 for the Upper one (M1-100 section 2.2.1).
+/// Which channels one MPE 1.1 zone uses: its side and its number of Member Channels (M1-100
+/// section 2.2.1). The Lower Zone's Manager Channel is channel 1 and its Member Channels are 2
+/// upward; the Upper Zone's Manager Channel is channel 16 and its Member Channels count down from
+/// 15.
 ///
-/// Every `(side, member_count)` is a layout, so there is nothing to refuse: the zone ends by Channel 16
-/// because a zone has at most 15 members, and one zone's Manager Channel may be a Member Channel
-/// of the other's.
+/// Every `(side, member_count)` is a layout. Two zones may overlap, because one zone's Manager
+/// Channel may be a Member Channel of the other's.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_mpe::MemberCount;
+/// use tutti_mpe::zone::{Layout, Side};
+///
+/// let layout = Layout::new(Side::Lower, MemberCount::new(7).unwrap());
+/// assert_eq!(layout.manager_channel().get(), 0);
+/// assert_eq!(layout.first_member().get(), 1);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Layout {
@@ -138,14 +148,16 @@ impl Layout {
     }
 }
 
-/// A list of zones that is not a set of MPE 1.1 zones.
+/// The reason a list of zones is not valid [`Mpe11Zones`](crate::Mpe11Zones): it is empty, or two
+/// zones share a channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// The list holds no zone.
     #[error("no MPE zone")]
     Empty,
-    /// Two zones share a channel, which two zones of one side always do: their Manager Channel.
+    /// Two zones use the same channel. Two zones on the same side always do, because they share
+    /// the Manager Channel.
     #[error("MPE zones share a channel")]
     Overlap,
 }

@@ -7,8 +7,9 @@ use tutti_midi1::MidiChannel;
 
 use crate::MemberCount;
 
-/// The channels of one MPE Profile zone: "Contiguous MIDI Channels comprising a Manager Channel
-/// and one or more Member Channels" (M2-120 §2.1). The Manager Channel is the lowest and may be any
+/// The channels of one zone of the MPE Profile (MIDI-CI): a Manager Channel with 1 to 15 Member
+/// Channels above it, ending by channel 16. The Profile describes it as "Contiguous MIDI Channels
+/// comprising a Manager Channel and one or more Member Channels" (M2-120 §2.1). The Manager Channel is the lowest and may be any
 /// channel, and the Member Channels are the `members` above it, so the zone ends by channel 16
 /// (§3.1 steps 3 and 5). A [`Layout`](super::Layout) is the MPE 1.1 zone, whose Manager Channel is
 /// fixed by its side.

@@ -3,13 +3,22 @@
 use tutti_midi1::U7;
 use tutti_units::Unit;
 
-/// How many Member Channels an MPE zone claims: `1..=15`, the sixteen channels less the zone's own
-/// Manager Channel (M1-100 section 2.2.1). A count of `0` is not a zone: in an MPE Configuration
-/// Message it deactivates one ([`Mcm::Deactivate`](crate::Mcm::Deactivate)).
+/// The number of Member Channels in an MPE zone, from 1 to 15 (M1-100 section 2.2.1, the MPE
+/// specification, MIDI Association RP-053).
 ///
-/// This counts Member Channels only, as M1-100's "Number of Member MIDI Channels" does. M2-120's
-/// "Number of Channels" counts the Manager Channel too: the Profile's wire edge converts, and a
-/// caller never adds one.
+/// The zone's Manager Channel is not counted. (The MPE Profile of MIDI-CI, M2-120, counts it;
+/// do not add one here.) A count of 0 is not a zone: in an MPE Configuration Message it
+/// deactivates one ([`Mcm::Deactivate`](crate::Mcm::Deactivate)).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_mpe::MemberCount;
+///
+/// assert_eq!(MemberCount::new(15).map(MemberCount::get), Some(15));
+/// assert_eq!(MemberCount::new(0), None);
+/// assert_eq!(MemberCount::new(16), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]

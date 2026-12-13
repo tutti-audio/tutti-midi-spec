@@ -6,10 +6,12 @@ use tutti_midi1::{MidiChannel, U7};
 use crate::MemberCount;
 use crate::zone::{Layout, Side};
 
-/// An MPE Configuration Message (M1-100 section 2.2.1): the Registered Parameter Number 0/6 sent
-/// on a zone's Manager Channel, whose data MSB is the zone's Number of Member MIDI Channels. It is
-/// built from and written to that RPN as the triple `(MidiChannel, Rpn, RegisteredData)`: the
-/// channel it is sent on, the parameter and its data. Collect the triple from the Control Change
+/// The MPE Configuration Message: a message sent on a zone's Manager Channel that turns the zone
+/// on, with a number of Member Channels, or off (M1-100 section 2.2.1).
+///
+/// It is sent as Registered Parameter Number 0/6, whose data MSB is the zone's number of Member
+/// Channels. Convert with `TryFrom` and `From` to and from the triple
+/// `(MidiChannel, Rpn, RegisteredData)`: the channel it is sent on, the parameter and its data. Collect the triple from the Control Change
 /// messages 101, 100 and 6 of a MIDI 1.0 stream, or from a UMP Registered Controller message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mcm {
@@ -23,15 +25,13 @@ pub enum Mcm {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The Registered Parameter is another than RPN 0/6.
+    /// The parameter is not the MPE Configuration parameter (RPN 0/6).
     #[error("the Registered Parameter is {0:?}, not the MPE Configuration RPN 0/6")]
     NotConfiguration(Rpn),
-    /// The message is on a channel that is neither zone's Manager Channel: "All other values are
-    /// invalid and should be ignored".
+    /// The message was sent on a channel that is not a Manager Channel (channel 1 or 16).
     #[error("an MPE Configuration Message goes on Channel 1 or 16, not on {0:?}")]
     NotManagerChannel(MidiChannel),
-    /// The member count is more than 15. It is refused, not clamped, so a receiver keeps the zone
-    /// it had.
+    /// The member count is more than 15.
     #[error("a zone has at most 15 Member Channels, not {0:?}")]
     TooManyMembers(U7),
 }

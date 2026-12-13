@@ -1,6 +1,6 @@
-//! What a machine's call made, collected into a `Vec` for a test to read.
+//! Collects the actions a call produces into a `Vec`, so a test can compare them.
 
-/// What a call that fills a sink returns, joined with what it put there.
+/// Pairs the result of a call with the items it wrote to its output collection.
 pub trait Collected<A> {
     /// What the test reads.
     type Output;
@@ -25,8 +25,8 @@ impl<A, T, E> Collected<A> for Result<T, E> {
     }
 }
 
-/// Runs `call` with an empty `Vec` as its sink, and returns the `Vec` with it: the actions
-/// for a call that returns nothing, and `Ok((value, actions))` for one that returns a `Result`.
+/// Calls `call` with an empty `Vec`. Returns the `Vec`, or `Ok((value, vec))` if the call returns
+/// `Ok(value)`.
 pub fn collected<A, R: Collected<A>>(call: impl FnOnce(&mut Vec<A>) -> R) -> R::Output {
     let mut made = Vec::new();
     let result = call(&mut made);

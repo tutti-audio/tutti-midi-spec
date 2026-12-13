@@ -1,9 +1,11 @@
-//! Derive macros for the MIDI crates' wire and text types.
+//! Derive macros for enums and strings that have a fixed set of valid values: [`WireEnum`] for an
+//! enum with one number for each variant, [`TextEnum`] for an enum with one text for each
+//! variant, and [`CheckedText`] for a string type that checks its content.
 //!
-//! A proc-macro crate holds only what a `macro_rules!` cannot say: a generator written
-//! over a user's enum or struct. It depends on no tutti crate and the code it writes
-//! names `::core` and the user's own types only; `WireEnum` also names `::tutti_units` and
-//! `CheckedText` `::std`'s `String`.
+//! # Requirements
+//!
+//! The code `WireEnum` writes uses the `tutti-units` crate, so your crate must depend on it.
+//! `CheckedText` writes code that uses `String`.
 #![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
@@ -129,8 +131,30 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Writes `ALL`, `as_str`, `new`, `TryFrom<&str>`, `FromStr` and `Display` for a fieldless enum whose
-/// variants each stand for one text.
+/// Derives conversions between a fieldless enum and the text each variant stands for.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_derive::TextEnum;
+///
+/// #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+/// enum Kind {
+///     #[text("cc")]
+///     ControlChange,
+///     #[text("pc")]
+///     ProgramChange,
+/// }
+///
+/// assert_eq!(Kind::new("cc"), Some(Kind::ControlChange));
+/// assert_eq!(Kind::ProgramChange.to_string(), "pc");
+/// assert_eq!(Kind::new("xx"), None);
+/// ```
+///
+/// # Generated items
+///
+/// The derive writes `ALL`, `as_str`, `new`, `TryFrom<&str>`, `FromStr` and `Display` for a
+/// fieldless enum whose variants each stand for one text.
 ///
 /// The text is a variant attribute, `#[text("cc")]`, a string literal. A refused text is
 /// answered with the enum's own error, a struct `<Name>Error` the derive writes (visible as
@@ -139,9 +163,9 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
 /// struct of that shape instead, for enums that share one. `ALL` is every variant in
 /// declaration order, `const fn as_str(self) -> &'static str` is the variant's text,
 /// `new(&str) -> Option<Self>`, `TryFrom<&str>` and `FromStr` read a text back, and `Display`
-/// writes it. The enum writes its own `derive` list (`Clone, Copy, Debug, PartialEq, Eq,
-/// Hash`); without one the code does not compile, and the error names the enum and says what
-/// it needs. See [`WireEnum`] for why this is a derive of its own.
+/// writes it. Your enum must also derive `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` and
+/// `Hash`; without one the code does not compile, and the error names the enum and says what
+/// it needs.
 ///
 /// A struct, a union, a generic enum, an empty enum, a variant with fields, a variant
 /// without exactly one `#[text(..)]`, a value that is no string and a text two variants
@@ -165,7 +189,34 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Writes a checked text type's `new`, `as_str`, `TryFrom<&str>`, `TryFrom<String>`,
+/// Derives a string wrapper that checks its content when it is created.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_derive::CheckedText;
+///
+/// #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// struct Empty;
+///
+/// // The inner type's own parse error (`Infallible` for a `String`) converts into the check's.
+/// impl From<std::convert::Infallible> for Empty {
+///     fn from(never: std::convert::Infallible) -> Self {
+///         match never {}
+///     }
+/// }
+///
+/// #[derive(CheckedText, Clone, Debug, PartialEq, Eq, Hash)]
+/// #[checked_text(error = Empty, check = |text| if text.is_empty() { Err(Empty) } else { Ok(()) })]
+/// struct Name(String);
+///
+/// assert_eq!(Name::new("a").map(|name| name.to_string()), Some("a".to_owned()));
+/// assert_eq!(Name::try_from(""), Err(Empty));
+/// ```
+///
+/// # Generated items
+///
+/// The derive writes `new`, `as_str`, `TryFrom<&str>`, `TryFrom<String>`,
 /// `From<Self> for String` and `Display`.
 ///
 /// It is written on a tuple struct `Name(Store)` with one private field and no generics.

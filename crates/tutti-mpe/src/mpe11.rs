@@ -8,11 +8,22 @@ use tutti_midi1::{MidiChannel, U7};
 use crate::zone::{self, Layout, Side};
 use crate::{Mcm, MemberCount};
 
-/// One MPE 1.1 zone (M1-100): its [`Layout`], which fixes the Manager Channel at Channel 1 or 16,
-/// the way the Member Channels count and how many there are, and a Pitch Bend Sensitivity for the
-/// Manager Channel and one for the Member Channels (section 2.2.5). It is what an MPE
-/// Configuration Message declares ([`Mcm`]); `From<Layout>` gives the zone at the default
-/// sensitivities.
+/// An MPE zone: its [`Layout`] (which channels it uses) and the pitch bend range of its Manager
+/// Channel and of its Member Channels (M1-100 section 2.2.5). An MPE Configuration Message
+/// ([`Mcm`]) declares one; `From<Layout>` gives the zone with the default ranges, 2 semitones on
+/// the Manager Channel and 48 on the Member Channels.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::MidiChannel;
+/// use tutti_mpe::{Mpe11Zone, MemberCount};
+/// use tutti_mpe::zone::{Layout, Side};
+///
+/// let zone = Mpe11Zone::from(Layout::new(Side::Lower, MemberCount::new(7).unwrap()));
+/// let member = MidiChannel::new(3).unwrap();
+/// assert_eq!(zone.bend_sensitivity(member), Mpe11Zone::MEMBER_DEFAULT);
+/// ```
 ///
 /// There is no zone for a deactivated one ([`Mcm::Deactivate`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -70,8 +81,8 @@ impl Mpe11Zone {
         }
     }
 
-    /// The Pitch Bend Sensitivity that applies to `channel`: the Manager Channel's on the Manager
-    /// Channel (default 2 semitones), the Member Channels' anywhere else (default 48).
+    /// Returns the pitch bend range that applies to notes on `channel`: the Manager Channel's
+    /// on the Manager Channel, the Member Channels' anywhere else.
     #[must_use]
     pub fn bend_sensitivity(self, channel: MidiChannel) -> PitchBendSensitivity {
         if self.layout.is_manager_channel(channel) {
@@ -107,14 +118,15 @@ impl Mpe11Zone {
     }
 }
 
-/// The MPE 1.1 zones of an instrument or of one Group: a Lower Zone, an Upper Zone or both,
-/// sharing no channel. `Option<Mpe11Zones>` is the state of M1-100's MPE Mode ("enabled in a
-/// controller or a synthesizer when at least one MPE Zone is configured"): `None` is no zone.
+/// The zones of one instrument: a Lower Zone, an Upper Zone, or both. The two zones never share a
+/// channel. There is no empty `Mpe11Zones`; use `Option<Mpe11Zones>`, where `None` means MPE is
+/// off (M1-100's MPE Mode is "enabled in a controller or a synthesizer when at least one MPE Zone
+/// is configured").
 ///
 /// Sixteen channels less two Manager Channels leave 14 members to share between the Lower Zone's
 /// `1..=l` and the Upper Zone's `15-u..=14`. The zones are kept by side, so equal sets compare
-/// equal whatever order their zones were added in. There is no empty set: no zones is no
-/// `Mpe11Zones` ([`without`](Self::without)).
+/// equal whatever order their zones were added in. Removing the last zone leaves `None`
+/// ([`without`](Self::without)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(

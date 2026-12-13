@@ -4,7 +4,8 @@ use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
 use crate::{Slot, bits::Ops};
 
-/// The members of a [`Set`](crate::Set), lowest first.
+/// An iterator over the members of a [`Set`](crate::Set), lowest first. Created by
+/// [`Set::iter`](crate::Set::iter).
 pub struct Iter<T: Slot> {
     bits: T::Bits,
     slots: PhantomData<T>,

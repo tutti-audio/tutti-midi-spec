@@ -1,5 +1,6 @@
-//! Helpers the tutti-midi crates' tests share: MIDI message builders, a collector for
-//! a machine's output and a seeded generator. It is a dev-dependency only and never ships.
+//! Helpers shared by the tests of the tutti-midi crates: builders for MIDI messages, a way to
+//! collect the actions of the state-machine types, and a fixed-seed proptest configuration. Not
+//! published.
 
 mod collect;
 mod midi;

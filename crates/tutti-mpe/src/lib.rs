@@ -1,9 +1,10 @@
 #![doc = include_str!("../README.md")]
-//! MIDI Polyphonic Expression (MPE 1.1, M1-100, RP-053): the zones of an MPE instrument and the
-//! MPE Configuration Message that declares them.
+//! Types for MIDI Polyphonic Expression (MPE) 1.1 (M1-100, MIDI Association RP-053): the zones
+//! that divide the 16 MIDI channels among notes, and the message that sets them up.
 //!
-//! MPE spreads one instrument's notes across several MIDI 1.0 channels so each note gets its own
-//! pitch bend, pressure and timbre, the expression MIDI 1.0 otherwise only has per *channel*. A
+//! In MPE, each sounding note gets its own channel so it can have its own pitch bend, pressure
+//! and timbre, which MIDI 1.0 otherwise only has per *channel*. A zone is a Manager Channel
+//! (channel 1 for the Lower Zone, 16 for the Upper Zone) and 1 to 15 Member Channels beside it. A
 //! [`Mpe11Zone`] is one zone ([`zone::Layout`]: a Lower or an Upper one, [`zone::Side`], with its
 //! Member Channels) with its Manager Channel's and its Member Channels' Pitch Bend Sensitivities
 //! ([`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)), [`Mpe11Zones`] the

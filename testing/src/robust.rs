@@ -3,9 +3,9 @@
 use proptest::prelude::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 
-/// A seven-bit payload: arbitrary bytes, or a CI preamble from `peer` to `own` (or to the
-/// Broadcast MUID) on a drawn Device ID and Sub-ID#2, and seven-bit bytes behind it. Most
-/// carry the preamble, so the bytes reach the body decoders and the transitions behind them.
+/// A proptest strategy that produces 7-bit byte vectors. Most start with a valid MIDI-CI header
+/// from `peer` to `own` (or to the broadcast MUID), so the tests exercise the message decoders
+/// and not only the header check.
 pub fn ci_payload(peer: [u8; 4], own: [u8; 4]) -> impl Strategy<Value = Vec<u8>> {
     const SUB_IDS: [u8; 24] = [
         0x70, 0x71, 0x72, 0x73, 0x7D, 0x7E, 0x7F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
@@ -30,7 +30,8 @@ pub fn ci_payload(peer: [u8; 4], own: [u8; 4]) -> impl Strategy<Value = Vec<u8>>
     prop_oneof![1 => seven_bit(48), 7 => addressed]
 }
 
-/// The configuration of a robustness test: `cases` draws from the fixed `seed`.
+/// Returns a proptest configuration that draws `cases` cases from a generator seeded with
+/// `seed`, so a failure repeats.
 #[must_use]
 pub fn fixed_seed(seed: u64, cases: u32) -> ProptestConfig {
     ProptestConfig {

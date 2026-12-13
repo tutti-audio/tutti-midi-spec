@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/tutti-mpe/badge.svg)](https://docs.rs/tutti-mpe)
 [![license](https://img.shields.io/crates/l/tutti-mpe.svg)](#license)
 
-MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone layout (RP-053, MIDI Manufacturers Association M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `zone::Span`.
+MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone layout (MIDI Association specification RP-053, also called M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `zone::Span`.
 
 The MPE Configuration Message that activates the Lower Zone with 7 Member Channels:
 

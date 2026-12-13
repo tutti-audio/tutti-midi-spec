@@ -9,14 +9,38 @@ use core::{
 
 use crate::{Iter, Slot, bits::Ops};
 
-/// A set of the members of one small range, one bit each: the sixteen
-/// channels or groups, the thirty-two Function Block numbers, the 128 note numbers, the 256
-/// SysEx 8 Stream IDs (each a [`Slot`] its own crate implements), or any other [`Slot`].
+/// A set of values from a small numbered range, stored as one bit for each possible member: the 16
+/// channels or groups, the 32 Function Block numbers, the 128 note numbers, the 256 SysEx 8 Stream
+/// IDs, or any other [`Slot`].
 ///
-/// It reads as `BTreeSet`: [`insert`](Self::insert) and [`remove`](Self::remove) answer what
-/// std's do, [`iter`](Self::iter) walks the members lowest first, and the set collects, extends,
-/// compares, hashes and (with `T: Debug`) prints as the members. It is `Copy` and holds no
-/// allocation, so its methods take `self`.
+/// Its methods are like those of std's `BTreeSet`, and members are
+/// visited lowest first. `Set` is `Copy` and does not allocate, so most methods take `self` by
+/// value.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_set::{Set, Slot};
+///
+/// #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// struct Pad(u8);
+///
+/// impl Slot for Pad {
+///     type Bits = u16;
+///     const SLOTS: u16 = 0x00FF;
+///     fn slot(self) -> u8 {
+///         self.0
+///     }
+///     fn from_slot(slot: u8) -> Option<Self> {
+///         (slot < 8).then_some(Pad(slot))
+///     }
+/// }
+///
+/// let mut pads: Set<Pad> = Set::EMPTY;
+/// assert!(pads.insert(Pad(2)));
+/// assert!(pads.contains(Pad(2)));
+/// assert_eq!(pads.union(Set::ALL).len(), 8);
+/// ```
 pub struct Set<T: Slot>(T::Bits, PhantomData<fn() -> T>);
 
 impl<T: Slot> Set<T> {
@@ -25,15 +49,14 @@ impl<T: Slot> Set<T> {
     /// Every member of the range.
     pub const ALL: Self = Self(T::SLOTS, PhantomData);
 
-    /// The set whose bit `n` is the member of slot `n`, or `None` when a bit is no slot of the
-    /// range ([`Slot::SLOTS`]); a range that fills its word has none.
+    /// Creates a set from raw bits, where bit `n` stands for the member in slot `n`. Returns
+    /// `None` if a bit is set that is not a slot of the range ([`Slot::SLOTS`]).
     #[must_use]
     pub fn new(bits: T::Bits) -> Option<Self> {
         (bits.and(T::SLOTS) == bits).then_some(Self(bits, PhantomData))
     }
 
-    /// The set of the bits of `bits` that are slots of the range; the others are dropped. For
-    /// the bits a decoder has just framed from a field wider than the range.
+    /// Creates a set from raw bits, ignoring bits that are not slots of the range.
     #[must_use]
     pub fn masked(bits: T::Bits) -> Self {
         Self(bits.and(T::SLOTS), PhantomData)
@@ -45,7 +68,7 @@ impl<T: Slot> Set<T> {
         self.0
     }
 
-    /// Adds `item`; whether it was not a member before.
+    /// Adds `item` to the set. Returns `true` if the set did not already contain it.
     #[inline]
     pub fn insert(&mut self, item: T) -> bool {
         let was = self.contains(item);
@@ -53,7 +76,7 @@ impl<T: Slot> Set<T> {
         !was
     }
 
-    /// Removes `item`; whether it was a member.
+    /// Removes `item`. Returns `true` if it was in the set.
     #[inline]
     pub fn remove(&mut self, item: T) -> bool {
         let was = self.contains(item);
@@ -61,7 +84,7 @@ impl<T: Slot> Set<T> {
         was
     }
 
-    /// Whether `item` is a member.
+    /// Returns `true` if the set contains `item`.
     #[inline]
     #[must_use]
     pub fn contains(self, item: T) -> bool {
@@ -102,7 +125,7 @@ impl<T: Slot> Set<T> {
         self.0.highest().and_then(T::from_slot)
     }
 
-    /// The members, lowest first.
+    /// Returns an iterator over the members, lowest first.
     #[inline]
     #[must_use]
     pub fn iter(self) -> Iter<T> {
@@ -137,21 +160,21 @@ impl<T: Slot> Set<T> {
         Self(self.0.and_not(other.0), PhantomData)
     }
 
-    /// Whether every member of this set is a member of `other`.
+    /// Returns `true` if every member of `self` is also in `other`.
     #[inline]
     #[must_use]
     pub fn is_subset(self, other: Self) -> bool {
         self.difference(other).is_empty()
     }
 
-    /// Whether every member of `other` is a member of this set.
+    /// Returns `true` if every member of `other` is also in `self`.
     #[inline]
     #[must_use]
     pub fn is_superset(self, other: Self) -> bool {
         other.is_subset(self)
     }
 
-    /// Whether the two sets share no member.
+    /// Returns `true` if the two sets have no member in common.
     #[inline]
     #[must_use]
     pub fn is_disjoint(self, other: Self) -> bool {
@@ -278,7 +301,7 @@ impl<T: Slot + fmt::Debug> fmt::Debug for Set<T> {
     }
 }
 
-/// A set is its bits.
+/// Serializes the set as its raw bits.
 #[cfg(feature = "serde")]
 impl<T: Slot> serde::Serialize for Set<T>
 where
@@ -289,7 +312,7 @@ where
     }
 }
 
-/// Bits past the range are refused, not dropped.
+/// Deserializes raw bits; returns an error if a bit is set for a position that has no member.
 #[cfg(feature = "serde")]
 impl<'de, T: Slot> serde::Deserialize<'de> for Set<T>
 where
