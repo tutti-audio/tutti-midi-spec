@@ -68,7 +68,6 @@ use crate::{AckStatus, NakStatus};
 use crate::{deadline_passed, sooner};
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
-use std::vec::Vec;
 use web_time::Instant;
 
 use super::Initiator;

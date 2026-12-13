@@ -23,7 +23,6 @@
 //! per list, the most two 7-bit bytes can count, so a Reply it builds is always
 //! writable.
 
-use std::vec::Vec;
 use tutti_units::Unit;
 
 use tutti_ump::sysex::Sysex7Payload;

@@ -18,17 +18,21 @@
 //!
 //! [`CiMessage::encode`] returns those bytes (without `F0` and `F7`); frame them
 //! with `tutti_ump::midi1::frame` for a byte stream, or into SysEx7 packets, and hand
-//! the payload a `tutti_ump::sysex::Sysex7Assembler` completes (`Sysex7Message::payload`) to [`CiMessage::decode`], which takes a `Sysex7Payload`: a byte with its top bit set cannot be written.
+//! the payload a `tutti_ump::sysex::Sysex7Assembler` completes
+//! (`Sysex7Message::payload`) to [`CiMessage::decode`], which takes a `Sysex7Payload`: a byte
+//! with its top bit set cannot be written.
 //! A message the codec cannot read comes back as an [`Unread`] that keeps what
 //! its header said, so the NAK that §5.3 and §5.11 require can be addressed.
 //! The codec holds no state and no transport; the state machine over it is
 //! [`CiDevice`], and nothing reads a clock: time is an argument.
 //!
+//! The crate needs `std`: the machines name `Instant` (re-exported as [`web_time`], which is
+//! `std::time` off the web) and the Property Exchange state shares `Arc`.
+//!
 //! The Profile Configuration mechanism is here; what each Profile defines (the Default
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral
 //! Articulation and MPE Profiles) is `tutti-midi-profiles`'. A device asks a [`ProfileRule`]
 //! before it enables a Profile, which a Profile's crate supplies.
-//!
 #![forbid(unsafe_code)]
 
 #[cfg(test)]
@@ -37,15 +41,20 @@ use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::{CiVersion, MidiChannel, MidiGroup, U7, U28};
 
 mod action;
+mod decoded;
 mod device;
+mod device_id;
 mod discovery;
 mod endpoint;
 mod escape;
 mod handshake;
+mod header;
 mod initiate;
 mod initiator;
 mod link;
+mod message;
 mod pe;
+mod preamble;
 mod process;
 mod process_initiator;
 mod profile;
@@ -56,6 +65,8 @@ mod seven_bit;
 mod status;
 mod text;
 mod wait;
+
+pub use web_time;
 
 pub use action::CiAction;
 pub use device::{CiDevice, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
@@ -108,12 +119,6 @@ pub use status::{AckStatus, NakStatus, PeTerminator, StatusCode, StatusDetails, 
 pub use text::MessageText;
 pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait};
 pub(crate) use wait::{deadline_passed, sooner};
-
-mod decoded;
-mod device_id;
-mod header;
-mod message;
-mod preamble;
 
 pub(crate) use decoded::nak_message;
 pub use decoded::{Decoded, Unread, UnreadReason};

@@ -530,7 +530,7 @@ impl PeReassembler {
     /// Extends the timeout of a message by the wait its sender asked for in a
     /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
     /// whether the message is held.
-    pub fn extend(&mut self, key: PeStreamKey, wait: TimeoutWait) -> bool {
+    pub fn extend_timeout(&mut self, key: PeStreamKey, wait: TimeoutWait) -> bool {
         match self.find(key) {
             Some(stream) => {
                 stream.wait = wait.extended(stream.wait);

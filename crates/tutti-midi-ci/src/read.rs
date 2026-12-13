@@ -87,7 +87,7 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
     seq!(Preamble {
         _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
         device_id: any,
-        _: literal(CI_SUB_ID_1),
+        _: literal(CI_SUB_ID_1.get()),
         sub_id2: u7,
         version: any,
         source: wire4.map(Muid::from_le7),

@@ -779,7 +779,7 @@ impl PeInitiator {
                 self.pending[at].wait = NOTIFY_WAIT.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
                 let key = self.stream(kind, id);
-                self.reassembler.extend(key, NOTIFY_WAIT);
+                self.reassembler.extend_timeout(key, NOTIFY_WAIT);
             }
             // As a NAK that terminates; the peer is the Responder.
             PeStatus::Terminate => {
@@ -1087,7 +1087,7 @@ impl PeInitiator {
                 self.pending[at].wait = wait.extended(self.pending[at].wait);
                 let kind = self.pending[at].work.reply_kind();
                 let key = self.stream(kind, id);
-                self.reassembler.extend(key, wait);
+                self.reassembler.extend_timeout(key, wait);
             }
             PeSignal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, out),
             PeSignal::Resend { .. } => self.on_resend(at, now, out),
