@@ -220,7 +220,9 @@ impl<'a> Replies<'a> {
                 let (form, bytes) = text_packets::<14>(endpoint.instance_id?.as_bytes()).nth(at)?;
                 Some(Stream::ProductInstanceId(Chunk { form, bytes }))
             }
-            CONFIGURATION => Some(Stream::StreamConfigurationNotification(endpoint.active())),
+            CONFIGURATION => Some(Stream::StreamConfigurationNotification(
+                endpoint.configuration(),
+            )),
             BLOCK_INFO => {
                 let id = function_block::Id::new(self.block)?;
                 let block = endpoint.block(id)?;

@@ -20,8 +20,7 @@ fn an_endpoint_reports_the_protocol_it_started_in() {
         let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), protocol)
             .build()
             .unwrap();
-        assert_eq!(endpoint.protocol(), protocol);
-        assert_eq!(endpoint.active().protocol, Field::Value(protocol));
+        assert_eq!(endpoint.configuration().protocol, Field::Value(protocol));
     }
 }
 

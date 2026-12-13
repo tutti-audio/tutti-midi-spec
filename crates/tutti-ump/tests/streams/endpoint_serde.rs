@@ -22,7 +22,7 @@ fn endpoint() -> Endpoint {
     .midi_ci(CiVersion::new(2).unwrap())
     .name(BlockName::new("Out").unwrap());
     Endpoint::builder(
-        Capabilities::new(Protocols::Both).receiving_jr(true),
+        Capabilities::new(Protocols::Both).rx_jr(true),
         Protocol::Midi2,
     )
     .name(EndpointName::new("Piano").unwrap())

@@ -98,12 +98,12 @@ impl Endpoint {
             discovery::Change::Capabilities(capabilities) => {
                 if capabilities != self.capabilities {
                     plan.info = true;
-                    let before = self.active();
+                    let before = self.configuration();
                     self.capabilities = capabilities;
                     self.protocol = capabilities.protocols().remaining(self.protocol);
                     self.rx_jr &= capabilities.receives_jr();
                     self.tx_jr &= capabilities.sends_jr();
-                    plan.configuration = self.active() != before;
+                    plan.configuration = self.configuration() != before;
                 }
             }
             discovery::Change::Active(active) => {
@@ -117,11 +117,11 @@ impl Endpoint {
                 if rx || tx {
                     return Err(ChangeError::JrNotSupported { rx, tx });
                 }
-                let before = self.active();
+                let before = self.configuration();
                 self.protocol = protocol;
                 self.rx_jr = active.rx_jr;
                 self.tx_jr = active.tx_jr;
-                plan.configuration = self.active() != before;
+                plan.configuration = self.configuration() != before;
             }
             discovery::Change::Identity(identity) => {
                 plan.identity = self.identity != Some(identity);

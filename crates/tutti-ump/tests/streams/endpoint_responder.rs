@@ -162,7 +162,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     );
 
     // MIDI 2.0 only, receive JR only, no blocks.
-    let caps = Capabilities::new(Protocols::Midi2).receiving_jr(true);
+    let caps = Capabilities::new(Protocols::Midi2).rx_jr(true);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi2).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
@@ -170,7 +170,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     );
 
     // MIDI 1.0 only, send JR only.
-    let caps = Capabilities::new(Protocols::Midi1).sending_jr(true);
+    let caps = Capabilities::new(Protocols::Midi1).tx_jr(true);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
@@ -354,10 +354,13 @@ fn configured(response: Option<Response<'_>>) -> (Outcome, Vec<Ump>) {
 fn a_supported_configuration_is_granted() {
     let mut endpoint = fixture();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
-    assert!(matches!(outcome, Outcome::Granted(asked) if asked == endpoint.active()));
+    assert!(matches!(outcome, Outcome::Granted(asked) if asked == endpoint.configuration()));
     assert_eq!(replies, [Ump::masked([0xF006_0203, 0, 0, 0])]);
-    assert_eq!(endpoint.active().protocol, Field::Value(Protocol::Midi2));
-    assert!(endpoint.active().rx_jr && endpoint.active().tx_jr);
+    assert_eq!(
+        endpoint.configuration().protocol,
+        Field::Value(Protocol::Midi2)
+    );
+    assert!(endpoint.configuration().rx_jr && endpoint.configuration().tx_jr);
 }
 
 /// "If the Receiver is unable to change some or all parts of the configuration, the Receiver
@@ -383,7 +386,7 @@ fn an_unsupported_protocol_keeps_the_current_one() {
 /// Spec: m2-104/7.1.6.1#6
 #[test]
 fn each_part_of_a_request_is_taken_or_kept() {
-    let caps = Capabilities::new(Protocols::Both).sending_jr(true);
+    let caps = Capabilities::new(Protocols::Both).tx_jr(true);
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     // Protocol 2, RXJR and TXJR.
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
@@ -812,7 +815,7 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
         }
     );
     assert_eq!(
-        Endpoint::builder(midi1.receiving_jr(true), Protocol::Midi1)
+        Endpoint::builder(midi1.rx_jr(true), Protocol::Midi1)
             .rx_jr(true)
             .tx_jr(true)
             .build()
@@ -903,7 +906,7 @@ fn an_active_change_notifies_the_configuration() {
         ),
         [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
-    let midi1 = Capabilities::new(Protocols::Midi1).receiving_jr(true);
+    let midi1 = Capabilities::new(Protocols::Midi1).rx_jr(true);
     let mut endpoint = Endpoint::builder(midi1, Protocol::Midi1).build().unwrap();
     let before = endpoint.clone();
     assert_eq!(

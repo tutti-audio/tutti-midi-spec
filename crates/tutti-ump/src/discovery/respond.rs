@@ -41,7 +41,7 @@ pub enum Outcome {
 impl Outcome {
     /// The configuration the Endpoint is in after the request.
     #[must_use]
-    pub const fn active(self) -> stream::Configuration {
+    pub const fn configuration(self) -> stream::Configuration {
         match self {
             Self::Granted(active) | Self::Reduced { active, .. } => active,
         }
@@ -83,7 +83,7 @@ impl<'a> IntoIterator for Response<'a> {
 impl Endpoint {
     /// The answer to one received Stream message, `None` for a message an Endpoint does not
     /// answer, applying a Stream Configuration Request's
-    /// effect to [`active`](Self::active).
+    /// effect to [`configuration`](Self::configuration).
     ///
     /// - **Endpoint Discovery** (§7.1.1): each Filter bit set gets its own reply, the Endpoint
     ///   Info (§7.1.2), Device Identity (§7.1.3), Endpoint Name (§7.1.4), Product Instance Id
@@ -186,7 +186,7 @@ impl Endpoint {
         }
         self.rx_jr = asked.rx_jr && self.capabilities.receives_jr();
         self.tx_jr = asked.tx_jr && self.capabilities.sends_jr();
-        let active = self.active();
+        let active = self.configuration();
         if active == asked {
             Outcome::Granted(asked)
         } else {

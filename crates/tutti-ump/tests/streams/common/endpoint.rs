@@ -36,9 +36,7 @@ pub(crate) fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 }
 
 pub(crate) fn caps() -> Capabilities {
-    Capabilities::new(Protocols::Both)
-        .receiving_jr(true)
-        .sending_jr(true)
+    Capabilities::new(Protocols::Both).rx_jr(true).tx_jr(true)
 }
 
 /// Block 0: bidirectional over Groups 0 to 3, unnamed. Block 1: a MIDI 1.0 Port, Output, on

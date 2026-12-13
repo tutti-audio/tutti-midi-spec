@@ -68,12 +68,12 @@ impl Protocols {
 /// `TXJR`).
 ///
 /// The JR directions start off: `Capabilities::new(protocols)` supports neither, and
-/// [`receiving_jr`](Self::receiving_jr) and [`sending_jr`](Self::sending_jr) add them.
+/// [`rx_jr`](Self::rx_jr) and [`tx_jr`](Self::tx_jr) add them.
 ///
 /// ```
 /// use tutti_ump::discovery::{Capabilities, Protocols};
 ///
-/// let capabilities = Capabilities::new(Protocols::Both).receiving_jr(true);
+/// let capabilities = Capabilities::new(Protocols::Both).rx_jr(true);
 /// assert!(capabilities.receives_jr());
 /// assert!(!capabilities.sends_jr());
 /// ```
@@ -96,9 +96,9 @@ impl Capabilities {
         }
     }
 
-    /// Whether the Endpoint supports receiving JR Timestamps (`RXJR`).
+    /// The Endpoint supports receiving JR Timestamps (`RXJR`) or not.
     #[must_use]
-    pub const fn receiving_jr(mut self, supported: bool) -> Self {
+    pub const fn rx_jr(mut self, supported: bool) -> Self {
         self.rx_jr = supported;
         self
     }
@@ -122,7 +122,7 @@ impl Capabilities {
     /// };
     /// assert_eq!(
     ///     Capabilities::declared(&info),
-    ///     Some(Capabilities::new(Protocols::Both).receiving_jr(true))
+    ///     Some(Capabilities::new(Protocols::Both).rx_jr(true))
     /// );
     /// ```
     #[must_use]
@@ -137,9 +137,9 @@ impl Capabilities {
         }
     }
 
-    /// Whether the Endpoint supports sending JR Timestamps (`TXJR`).
+    /// The Endpoint supports sending JR Timestamps (`TXJR`) or not.
     #[must_use]
-    pub const fn sending_jr(mut self, supported: bool) -> Self {
+    pub const fn tx_jr(mut self, supported: bool) -> Self {
         self.tx_jr = supported;
         self
     }

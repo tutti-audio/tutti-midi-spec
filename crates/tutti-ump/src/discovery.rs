@@ -94,7 +94,7 @@ impl fmt::Debug for Endpoint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Endpoint")
             .field("capabilities", &self.capabilities)
-            .field("active", &self.active())
+            .field("configuration", &self.configuration())
             .field("identity", &self.identity)
             .field("name", &self.name)
             .field("instance_id", &self.instance_id)
@@ -133,18 +133,11 @@ impl Endpoint {
         self.capabilities
     }
 
-    /// The Protocol it is in: always one of [`capabilities`](Self::capabilities), never a
-    /// reserved value ([`active`](Self::active) reports it as a Notification does).
-    #[must_use]
-    pub const fn protocol(&self) -> Protocol {
-        self.protocol
-    }
-
     /// The configuration it is in: the Protocol and the JR Timestamp directions a Stream
     /// Configuration Notification reports (§7.1.6.3). Always within
     /// [`capabilities`](Self::capabilities).
     #[must_use]
-    pub const fn active(&self) -> stream::Configuration {
+    pub const fn configuration(&self) -> stream::Configuration {
         stream::Configuration {
             protocol: Field::Value(self.protocol),
             rx_jr: self.rx_jr,
@@ -172,7 +165,7 @@ impl Endpoint {
 
     /// Whether its Function Blocks are static (§7.1.2's `S` bit).
     #[must_use]
-    pub const fn is_static(&self) -> bool {
+    pub const fn static_blocks(&self) -> bool {
         self.static_blocks
     }
 

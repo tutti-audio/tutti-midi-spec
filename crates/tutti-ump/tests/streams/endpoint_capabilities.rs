@@ -34,11 +34,11 @@ fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> stream::Configuratio
 fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
     assert_eq!(
         Capabilities::declared(&info(true, false, false, true)),
-        Some(Capabilities::new(Protocols::Midi1).sending_jr(true))
+        Some(Capabilities::new(Protocols::Midi1).tx_jr(true))
     );
     assert_eq!(
         Capabilities::declared(&info(false, true, true, false)),
-        Some(Capabilities::new(Protocols::Midi2).receiving_jr(true))
+        Some(Capabilities::new(Protocols::Midi2).rx_jr(true))
     );
     assert_eq!(
         Capabilities::declared(&info(true, true, false, false)),
@@ -55,7 +55,7 @@ fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
 /// Spec: m2-104/7.1.6.1#2
 #[test]
 fn a_request_is_reduced_to_the_protocols_and_jr_directions_declared() {
-    let both = Capabilities::new(Protocols::Both).receiving_jr(true);
+    let both = Capabilities::new(Protocols::Both).rx_jr(true);
     assert_eq!(
         request(Protocol::Midi2, true, true).within(both),
         request(Protocol::Midi2, true, false)
