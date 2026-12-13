@@ -1,5 +1,5 @@
 //! The MPE Profile's rule for the zones enabled together (M2-120 §3.4): they share no Channel.
-//! [`Rule`] is the [`ci_profile_rule::Rule`] a device asks it with, and [`mpe_zones`] reads the
+//! [`Rule`] is the [`tutti_midi_ci::profile_rule::Rule`] a device asks it with, and [`mpe_zones`] reads the
 //! zones a [`ci_profile_initiator::Table`] has enabled.
 
 use tutti_midi_ci::{

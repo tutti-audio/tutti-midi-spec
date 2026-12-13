@@ -24,6 +24,84 @@
 //! These are values over a Profile Id's table: the Profile Configuration messages and their
 //! state machines are `tutti-midi-ci`'s.
 //!
+//! # Examples
+//!
+//! A device offers the Rotary Speaker Profile on Channel 1, and a peer asks which Profiles it
+//! has. The Profile type then says whether the peer's answer enabled it on a Channel. The
+//! messages between the two are carried as bytes, as a transport would.
+//!
+//! ```
+//! use std::time::Duration;
+//! use tutti_midi_ci::action::Action;
+//! use tutti_midi_ci::device::Device;
+//! use tutti_midi_ci::header::DeviceId;
+//! use tutti_midi_ci::message::Message;
+//! use tutti_midi_ci::profile::Channels;
+//! use tutti_midi_ci::profile_initiator::{self, Initiator};
+//! use tutti_midi_ci::profile_responder::{Offer, OfferEntry};
+//! use tutti_midi_ci::MaxSysexSize;
+//! use tutti_midi_ci::discovery::Categories;
+//! use tutti_midi_ci_profiles::common::Spec;
+//! use tutti_midi_ci_profiles::rotary_speaker;
+//! use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+//! use tutti_midi1::sysex::ManufacturerId;
+//! use tutti_midi1::{MidiChannel, U7};
+//! use tutti_ump::Instant;
+//!
+//! fn u7(n: u8) -> U7 {
+//!     U7::new(n).unwrap()
+//! }
+//! let identity = DeviceIdentity {
+//!     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
+//!     family: [u7(1), u7(2)],
+//!     model: [u7(3), u7(4)],
+//!     revision: SoftwareRevision::from([u7(5), u7(6), u7(7), u7(8)]),
+//! };
+//! let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8)
+//!     .categories(Categories::PROFILE_CONFIGURATION);
+//! let random = |mut seed: u32| {
+//!     move || {
+//!         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+//!         seed
+//!     }
+//! };
+//! let across = |message: &Message| Message::decode(message.encode().payload());
+//! let now = Instant::from_micros(0);
+//!
+//! // The responding device offers the Profile, enabled, on Channel 1.
+//! let channel = MidiChannel::new(0).unwrap();
+//! let one = Channels::new(1).unwrap();
+//! let offer = Offer::try_from(vec![(
+//!     DeviceId::Channel(channel),
+//!     rotary_speaker::Profile::PROFILE,
+//!     OfferEntry::new(one).enabled(one),
+//! )])
+//! .unwrap();
+//! let mut sink = Vec::new();
+//! let mut responder = builder.clone().start(random(2), now, &mut sink);
+//! responder.offer_profiles(&offer, &mut sink);
+//!
+//! // The asking device is any other MUID; it asks which Profiles the responder has.
+//! let mut out = Vec::new();
+//! let mut initiator = Initiator::new(
+//!     builder.start(random(1), now, &mut sink).muid(),
+//!     responder.muid(),
+//!     Duration::from_secs(1),
+//!     now,
+//!     &mut out,
+//! );
+//! let mut answers = Vec::new();
+//! responder.on_message(&across(out[0].message().unwrap()), now, &mut answers);
+//! for answer in answers.iter().filter_map(Action::message) {
+//!     let mut events: Vec<Action<profile_initiator::Event>> = Vec::new();
+//!     initiator.on_message(&across(answer), now, &mut events);
+//! }
+//!
+//! let table = initiator.table();
+//! assert!(rotary_speaker::Profile::enabled_on(table, channel));
+//! assert!(!rotary_speaker::Profile::enabled_on(table, MidiChannel::new(1).unwrap()));
+//! ```
+//!
 //! # One shape for every Profile
 //!
 //! A Profile here is a type with its Profile Id, its Details and Specific Data codec where its

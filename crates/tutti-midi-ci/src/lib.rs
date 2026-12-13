@@ -33,6 +33,78 @@
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral
 //! Articulation and MPE Profiles) is `tutti-midi-ci-profiles`'. A device asks a [`profile_rule::Rule`]
 //! before it enables a Profile, which a Profile's crate supplies.
+//!
+//! # Examples
+//!
+//! Two devices find each other with Discovery, then one asks the other which Profiles it
+//! has. The program carries each message between them: here it is encoded to SysEx payload
+//! bytes and decoded again, as a transport would.
+//!
+//! ```
+//! use tutti_midi_ci::action::{Action, Event};
+//! use tutti_midi_ci::device::Device;
+//! use tutti_midi_ci::message::Message;
+//! use tutti_midi_ci::profile_initiator::{self, Initiator};
+//! use tutti_midi_ci::MaxSysexSize;
+//! use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+//! use tutti_midi1::sysex::ManufacturerId;
+//! use tutti_midi1::U7;
+//! use tutti_ump::Instant;
+//! use std::time::Duration;
+//!
+//! fn u7(n: u8) -> U7 {
+//!     U7::new(n).unwrap()
+//! }
+//! let identity = DeviceIdentity {
+//!     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
+//!     family: [u7(1), u7(2)],
+//!     model: [u7(3), u7(4)],
+//!     revision: SoftwareRevision::from([u7(5), u7(6), u7(7), u7(8)]),
+//! };
+//! let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8);
+//! // Each device draws its MUID from the numbers its closure returns.
+//! let random = |mut seed: u32| {
+//!     move || {
+//!         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+//!         seed
+//!     }
+//! };
+//!
+//! let now = Instant::from_micros(0);
+//! let mut a_out = Vec::new();
+//! let mut a = builder.clone().start(random(1), now, &mut a_out);
+//! let mut b_out = Vec::new();
+//! let mut b = builder.start(random(2), now, &mut b_out);
+//!
+//! // Carries one message across: to bytes and back.
+//! let across = |message: &Message| {
+//!     let bytes = message.encode();
+//!     Message::decode(bytes.payload())
+//! };
+//!
+//! // `a` sent a Discovery; `b` answers it.
+//! let discovery = a_out.iter().find_map(Action::message).unwrap();
+//! let mut reply = Vec::new();
+//! b.on_message(&across(discovery), now, &mut reply);
+//! assert_eq!(reply.len(), 1);
+//!
+//! // The Reply tells `a` that `b` exists.
+//! let mut found = Vec::new();
+//! a.on_message(&across(reply[0].message().unwrap()), now, &mut found);
+//! assert_eq!(found, [Action::Event(Event::Found(b.muid()))]);
+//!
+//! // `a` asks `b` for its Profiles. `b` offered none, so it answers with empty lists.
+//! let mut out = Vec::new();
+//! let mut initiator = Initiator::new(a.muid(), b.muid(), Duration::from_secs(1), now, &mut out);
+//! let mut answer = Vec::new();
+//! b.on_message(&across(out[0].message().unwrap()), now, &mut answer);
+//! for action in &answer {
+//!     let mut events: Vec<Action<profile_initiator::Event>> = Vec::new();
+//!     initiator.on_message(&across(action.message().unwrap()), now, &mut events);
+//! }
+//! assert!(initiator.is_known());
+//! assert!(initiator.table().is_empty());
+//! ```
 #![forbid(unsafe_code)]
 
 pub mod action;

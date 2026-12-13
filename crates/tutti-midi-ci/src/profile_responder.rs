@@ -74,9 +74,13 @@ pub struct OfferEntry {
 }
 
 impl OfferEntry {
-    /// A disabled Profile that can use at most `max` Channels (M2-102 §2.5.1): 1
-    /// for a Profile on one Channel, [`|raw| profile::Channels::new(raw).unwrap()`]`(0)` on a Group or
-    /// Function Block, whose width is the address's.
+    /// Creates a disabled entry for a Profile that can use at most `max` Channels.
+    ///
+    /// Use 1 for a Profile at a single Channel address. At a Group or Function Block
+    /// address use `Channels::new(0)`: the count is then the width of that address
+    /// (M2-102 §2.5.1).
+    ///
+    /// [`Channels::new(0)`]: profile::Channels::new
     #[must_use]
     pub const fn new(max: profile::Channels) -> Self {
         Self {
@@ -286,7 +290,7 @@ impl TryFrom<Vec<(DeviceId, ProfileId, OfferEntry)>> for Offer {
     ///
     /// [`OfferError::NoChannels`] for a Channel entry with no Channels as its maximum
     /// or enabled count; [`OfferError::OverMaximum`] for an entry enabled with more Channels than its
-    /// maximum (M2-102 §2.5.1: m2-102/2.5.1#4).
+    /// maximum (M2-102 §2.5.1).
     fn try_from(entries: Vec<(DeviceId, ProfileId, OfferEntry)>) -> Result<Self, OfferError> {
         let mut offer = Self::default();
         for (address, profile, entry) in entries {

@@ -230,10 +230,9 @@ impl ProfileId {
 /// The number of Channels a Profile uses or is requested to use (§7.8, §7.10,
 /// §7.11): the Manager plus Member Channels, 14 bits.
 ///
-/// Zero is a value the spec gives a meaning: when the Profile Destination is
-/// address 0x7E or 0x7F, the number of Channels is the
-/// width of the Group or Function Block, and the field is then 0
-/// (`BY_ADDRESS`).
+/// Zero is a value the spec gives a meaning: when the Profile Destination is a
+/// Group (address `0x7E`) or a Function Block (`0x7F`), the number of Channels is
+/// the width of that Group or Function Block, and the field is sent as 0.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "a 14-bit Channel count", valid = |raw| raw <= 0x3FFF))]
 pub struct Channels(u16);

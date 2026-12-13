@@ -249,6 +249,16 @@ impl Builder {
     /// The device with a MUID drawn from `entropy`, and, in `out`, the actions that start its
     /// first round at `now`: the Discovery to send. The Output Path ID and Function Block of
     /// its Discovery data are the device's, not a caller's: 0 and none.
+    ///
+    /// `entropy` returns 32-bit random numbers. A number that is not a valid MUID, or whose
+    /// MUID is already in use, is discarded and `entropy` is called again.
+    ///
+    /// # Hangs
+    ///
+    /// This call never returns if `entropy` stops giving usable numbers, for example by
+    /// returning the same value every time. The device draws a new MUID the same way when
+    /// it answers a collision in [`on_message`](Device::on_message), so the same closure
+    /// must keep giving fresh numbers for the life of the device.
     pub fn start<R: FnMut() -> u32>(
         self,
         mut entropy: R,
