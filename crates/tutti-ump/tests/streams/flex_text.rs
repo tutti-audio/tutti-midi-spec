@@ -10,7 +10,8 @@ use tutti_ump::flex::{
     Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText,
     PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
-use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{BoundedText, BoundedTextError, Message, MidiGroup, Ump};
 
 type Text = BoundedText<0, { flex::TEXT_MAX_LEN }>;
 

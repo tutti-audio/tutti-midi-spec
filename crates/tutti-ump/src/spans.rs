@@ -28,7 +28,8 @@ use crate::mixed_data_set::{Packet, Payload};
 use crate::stream::{BlockNameChunk, Chunk, Stream};
 use crate::sysex8;
 
-use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
+use crate::sysex7::Form;
+use crate::{Field, Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,7 +100,8 @@ fn part(ump: Ump) -> Part {
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
-/// use tutti_ump::{Form, Message, MidiGroup, Ump, message_len};
+/// use tutti_ump::{Message, MidiGroup, Ump, message_len};
+/// use tutti_ump::sysex7::Form;
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
@@ -240,7 +242,8 @@ impl Run {
 /// together ([`message_len`]).
 ///
 /// ```
-/// use tutti_ump::{Form, Message, MidiGroup, Ump, messages};
+/// use tutti_ump::{Message, MidiGroup, Ump, messages};
+/// use tutti_ump::sysex7::Form;
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))

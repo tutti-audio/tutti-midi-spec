@@ -12,7 +12,8 @@ use tutti_midi1::U7;
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
-use tutti_ump::{Form, Message, MidiGroup};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{Message, MidiGroup};
 use tutti_ump::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
     channel_voice::NoteVelocity,

@@ -1,6 +1,6 @@
 use super::*;
-use crate::Form;
 use crate::stream::text_packets;
+use crate::sysex7::Form;
 
 fn collect<const W: usize>(bytes: &[u8]) -> Vec<(Form, [u8; W])> {
     text_packets::<W>(bytes).collect()

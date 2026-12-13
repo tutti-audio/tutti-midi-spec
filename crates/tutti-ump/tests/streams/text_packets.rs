@@ -1,7 +1,7 @@
 //! `text_packets`, the cut of a text into Complete, Start, Continue and End packets.
 
-use tutti_ump::Form;
 use tutti_ump::stream::text_packets;
+use tutti_ump::sysex7::Form;
 
 /// M2-104 7.1.4: a name of up to W bytes is one Complete packet; a longer
 /// one is Start, Continues, End with the last padded with zeros.

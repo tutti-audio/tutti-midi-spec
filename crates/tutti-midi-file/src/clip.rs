@@ -16,8 +16,9 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::system::{RealTime, System};
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
+use tutti_ump::sysex7::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{Address, Form, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};

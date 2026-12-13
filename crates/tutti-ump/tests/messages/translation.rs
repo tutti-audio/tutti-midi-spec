@@ -20,8 +20,9 @@ use tutti_midi1::system::{Common, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
+use tutti_ump::sysex7::Form;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use tutti_ump::{Address, Field, Form, Message, MidiGroup};
+use tutti_ump::{Address, Field, Message, MidiGroup};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 use tutti_ump::{channel_voice::BendValue, channel_voice::ControlValue};
 

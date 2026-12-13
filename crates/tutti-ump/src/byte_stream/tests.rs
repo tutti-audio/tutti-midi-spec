@@ -4,7 +4,8 @@ use crate::channel_voice::Bank;
 use crate::channel_voice::ControlValue;
 use crate::midi2;
 use crate::sysex7;
-use crate::{Address, Form, Message, MidiGroup};
+use crate::sysex7::Form;
+use crate::{Address, Message, MidiGroup};
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 

@@ -145,7 +145,7 @@ fn a_bounded_field_is_refused_one_past_either_end() {
 /// A packet read back keeps its length within its capacity.
 #[test]
 fn a_packet_longer_than_its_capacity_is_refused() {
-    let seven = sysex7::Packet::new(tutti_ump::Form::Complete, &[1, 2, 3]).unwrap();
+    let seven = sysex7::Packet::new(tutti_ump::sysex7::Form::Complete, &[1, 2, 3]).unwrap();
     let text = serde_json::to_string(&seven).unwrap();
     assert_eq!(
         serde_json::from_str::<sysex7::Packet>(&text).unwrap(),

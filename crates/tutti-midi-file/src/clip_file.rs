@@ -52,8 +52,9 @@ use crate::ordered::Ordered;
 use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
+use tutti_ump::sysex7::Form;
 use tutti_ump::utility::{DeltaClockstamp, Ticks, TicksPerQuarterNote, Utility};
-use tutti_ump::{Form, Message, Ump};
+use tutti_ump::{Message, Ump};
 
 mod profile;
 mod read;

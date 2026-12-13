@@ -386,7 +386,7 @@ fn a_clip_of_one_note_is_these_bytes() {
 }
 
 // ---- shared by the parts above ---------------------------------------------
-fn sysex7(status: tutti_ump::Form, data: &[u8]) -> Ump {
+fn sysex7(status: tutti_ump::sysex7::Form, data: &[u8]) -> Ump {
     Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, data).unwrap()).into()
 }
 

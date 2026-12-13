@@ -39,8 +39,9 @@ use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};
 use winnow::error::{ContextError, ModalResult};
 use winnow::token::any;
 
+use tutti_ump::sysex7::Form;
 use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
-use tutti_ump::{Form, Message, MessageType, Ump, packets};
+use tutti_ump::{Message, MessageType, Ump, packets};
 
 use tutti_ump::flex::{Data, Setup};
 

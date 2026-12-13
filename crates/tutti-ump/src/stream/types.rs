@@ -5,7 +5,8 @@ use crate::discovery::{Capabilities, Protocols};
 use crate::function_block;
 use crate::stream;
 
-use crate::{Field, Form, Protocol, Reserved};
+use crate::sysex7::Form;
+use crate::{Field, Protocol, Reserved};
 use tutti_midi1::identity::DeviceIdentity;
 
 /// A UMP version (Table 5).

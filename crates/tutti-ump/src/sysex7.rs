@@ -3,11 +3,15 @@
 
 use core::iter::FusedIterator;
 
+mod form;
+
+pub use form::Form;
+
 use alloc::boxed::Box;
 
 use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 
-use crate::{Form, MessageType, MidiGroup, Ump};
+use crate::{MessageType, MidiGroup, Ump};
 use tutti_midi1::U7;
 use tutti_units::Losses;
 
@@ -129,7 +133,7 @@ impl Packet {
     /// packet holding only 7-bit values.
     ///
     /// ```
-    /// use tutti_ump::Form;
+    /// use tutti_ump::sysex7::Form;
     /// use tutti_ump::sysex7::{Packet, Payload};
     ///
     /// let packet = Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
@@ -304,7 +308,8 @@ impl<'a> Message<'a> {
 /// the caller pairs each with an offset. [`Assembler`] is the inverse.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Form, Message};
+/// use tutti_ump::{MidiGroup, Message};
+/// use tutti_ump::sysex7::Form;
 ///
 /// use tutti_ump::sysex7::{Packets, Payload};
 ///

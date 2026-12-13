@@ -11,7 +11,8 @@ use tutti_ump::flex::{
     Data, Lyric, Packet, PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody,
     SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
-use tutti_ump::{BoundedTextError, Form, Message, MidiGroup, Ump};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{BoundedTextError, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();

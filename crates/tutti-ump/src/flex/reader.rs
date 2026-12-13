@@ -5,7 +5,8 @@
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::lanes::{LaneCountError, LanePool, Slot, Step};
-use crate::{BoundedText, Form, Message, MidiGroup, Ump};
+use crate::sysex7::Form;
+use crate::{BoundedText, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// A message in `lane`, `len` bytes so far, of the text `of`.

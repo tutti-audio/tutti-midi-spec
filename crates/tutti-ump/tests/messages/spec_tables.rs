@@ -30,7 +30,8 @@ use tutti_ump::sysex8;
 
 use tutti_midi1::U4;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, Ump};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{Field, Message, MidiGroup, Protocol, Ump};
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {

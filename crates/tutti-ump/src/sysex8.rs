@@ -5,7 +5,8 @@
 use core::iter::FusedIterator;
 
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{Form, MessageType, MidiGroup, Ump};
+use crate::sysex7::Form;
+use crate::{MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// More than 13 data bytes: the data is not a [`Packet`].
@@ -245,7 +246,8 @@ pub struct Message<'a> {
 /// 7.8.1).
 ///
 /// ```
-/// use tutti_ump::{Message, MidiGroup, Form};
+/// use tutti_ump::{Message, MidiGroup};
+/// use tutti_ump::sysex7::Form;
 ///
 /// use tutti_ump::sysex8::{Packets, StreamId};
 ///

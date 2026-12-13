@@ -501,7 +501,8 @@ impl MetadataText {
     /// not read for them.
     ///
     /// ```
-    /// use tutti_ump::{BoundedText, Form, Message, MidiGroup};
+    /// use tutti_ump::{BoundedText, Message, MidiGroup};
+    /// use tutti_ump::sysex7::Form;
     /// use tutti_ump::flex::{self, Data, MetadataText};
     ///
     /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();

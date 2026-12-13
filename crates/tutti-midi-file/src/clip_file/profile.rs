@@ -5,7 +5,8 @@
 use tutti_midi_ci::{ProfileOnRequest, SetProfileOnError};
 use tutti_ump::sysex7;
 
-use tutti_ump::{Form, Message, Ump};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{Message, Ump};
 
 /// The Set Profile On messages in `packets`, the leading packets of a header
 /// (as [`leading_profile_len`](super::leading_profile_len) counts them), each

@@ -9,7 +9,8 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
-use tutti_ump::{Form, Message, MidiGroup, Step, Ump};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{Message, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 /// The plugin layer's size: a longest message of 64 KiB of payload.

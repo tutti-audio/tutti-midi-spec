@@ -12,7 +12,8 @@ use tutti_ump::mixed_data_set::{ChunkSize, Header, Identity, MfrId, Packet, Payl
 use tutti_ump::stream::{Chunk, Stream};
 
 use tutti_midi1::U4;
-use tutti_ump::{Form, Message, MidiGroup, Ump, message_len, messages};
+use tutti_ump::sysex7::Form;
+use tutti_ump::{Message, MidiGroup, Ump, message_len, messages};
 
 const G: MidiGroup = MidiGroup::MIN;
 

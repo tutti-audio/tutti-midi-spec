@@ -8,8 +8,9 @@ use tutti_midi1::system::{Common, RealTime, System};
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{Data, SetTempo, Setup, TextAssembler};
+use tutti_ump::sysex7::Form;
 use tutti_ump::utility::{Jr, Timestamp, Utility};
-use tutti_ump::{BoundedText, Form, Message, MidiGroup, Ump};
+use tutti_ump::{BoundedText, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();

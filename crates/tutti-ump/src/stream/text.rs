@@ -9,11 +9,12 @@ use core::iter::FusedIterator;
 
 use tutti_units::Losses;
 
+use crate::Field;
 use crate::stream::{
     BLOCK_NAME_BYTES, BlockName, BlockNameChunk, Chunk, ENDPOINT_NAME_BYTES, EndpointName,
     INSTANCE_ID_BYTES, ProductInstanceId, Stream,
 };
-use crate::{Field, Form};
+use crate::sysex7::Form;
 
 /// The packets of `bytes`, `W` bytes each: one `Complete` when it fits, else a
 /// `Start`, any number of `Continue` and an `End`, the last padded with `0x00`.
@@ -30,7 +31,7 @@ use crate::{Field, Form};
 /// ```
 ///
 /// ```
-/// use tutti_ump::{Form};
+/// use tutti_ump::sysex7::Form;
 /// use tutti_ump::stream::{text_packets};
 ///
 /// let mut packets = text_packets::<4>(b"hello");

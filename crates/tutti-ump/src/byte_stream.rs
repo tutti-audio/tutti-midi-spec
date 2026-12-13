@@ -14,8 +14,8 @@ pub use reader::{Reader, parse_exact};
 pub use translation::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError, receivers_ignore};
 pub use translator::Translator;
 
-use crate::Form;
 use crate::channel_voice::Bank;
+use crate::sysex7::Form;
 use tutti_midi1::channel_voice::ChannelVoice;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::wire::{Bytes, Framed, frame};

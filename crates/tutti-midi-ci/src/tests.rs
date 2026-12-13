@@ -471,7 +471,8 @@ fn long_message() -> CiMessage {
 /// Continues and an End; reassembled they are the payload.
 #[test]
 fn packets_carry_the_payload_in_sysex7_packets() {
-    use tutti_ump::{Form, Message, MidiGroup};
+    use tutti_ump::sysex7::Form;
+    use tutti_ump::{Message, MidiGroup};
     let message = long_message();
     let payload = message.encode();
     let packets: Vec<_> = payload.packets(MidiGroup::new(3).unwrap()).collect();
