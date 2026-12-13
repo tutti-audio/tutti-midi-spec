@@ -1,6 +1,12 @@
 //! The two ends of an Initiator's connection.
 
-use super::{CiDeviceId, CiHeader, CiMessage, Destination, Muid};
+use {
+    super::{Destination, Muid},
+    crate::{
+        header::{DeviceId, Header},
+        message,
+    },
+};
 
 /// This device and the peer an Initiator talks to.
 #[derive(Clone, Copy, Debug)]
@@ -13,12 +19,12 @@ pub struct Link {
 
 impl Link {
     /// Whether `message` is from the peer.
-    pub fn is_from_peer(&self, message: &CiMessage) -> bool {
+    pub fn is_from_peer(&self, message: &message::Message) -> bool {
         message.header().source == self.peer
     }
 
     /// Whether `message` is addressed to this device alone.
-    pub fn is_to_us(&self, message: &CiMessage) -> bool {
+    pub fn is_to_us(&self, message: &message::Message) -> bool {
         message.destination() == Destination::Muid(self.own)
     }
 
@@ -26,13 +32,13 @@ impl Link {
     /// the peer's MUID.
     pub fn message(
         &self,
-        address: CiDeviceId,
-        build: impl FnOnce(CiHeader, Muid) -> CiMessage,
-    ) -> CiMessage {
+        address: DeviceId,
+        build: impl FnOnce(Header, Muid) -> message::Message,
+    ) -> message::Message {
         build(
-            CiHeader {
+            Header {
                 device_id: address,
-                ..CiHeader::new(self.own)
+                ..Header::new(self.own)
             },
             self.peer,
         )

@@ -2,9 +2,9 @@
 //! received, each collected in order until its last chunk, as a value stepped
 //! by chunks and by time.
 //!
-//! Nothing here reads a clock or sends: [`PeReassembler::push`] takes the time
-//! a chunk arrived, [`PeReassembler::expire`] the time now, and what the spec
-//! says to send comes back as a [`PeSignal`].
+//! Nothing here reads a clock or sends: [`Reassembler::push`] takes the time
+//! a chunk arrived, [`Reassembler::expire`] the time now, and what the spec
+//! says to send comes back as a [`Signal`].
 
 use crate::deadline::{passed as deadline_passed, sooner};
 use tutti_midi_ci::{
@@ -14,8 +14,8 @@ use tutti_midi_ci::{
 use tutti_units::Unit;
 use web_time::Instant;
 
-use crate::header::{PeHeader, PeHeaderError, PeSubscription};
-use crate::status::{PE_TIMEOUT, PeSignal};
+use crate::header;
+use crate::status::{PE_TIMEOUT, Signal};
 
 mod split;
 
@@ -28,9 +28,9 @@ pub use split::{SplitError, split_message};
     what = "a stream limit (1 to 128)",
     valid = |raw| raw >= 1 && raw <= 128
 ))]
-pub struct StreamLimit(u8);
+pub struct Simultaneous(u8);
 
-impl StreamLimit {
+impl Simultaneous {
     /// The most there can be, 128.
     pub const MAX: u8 = 128;
 }
@@ -41,18 +41,18 @@ impl StreamLimit {
 #[unit(range(what = "a buffer limit (at least 1)", valid = |raw| raw >= 1))]
 pub struct BufferLimit(usize);
 
-/// What a [`PeReassembler`] holds at most.
+/// What a [`Reassembler`] holds at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeReassemblyLimits {
+pub struct ReassemblyLimits {
     /// Messages at once.
-    pub streams: StreamLimit,
+    pub streams: Simultaneous,
     /// Bytes buffered.
     pub bytes: BufferLimit,
 }
 
-/// What a [`PeReassembler`] holds now.
+/// What a [`Reassembler`] holds now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub struct PeBuffered {
+pub struct Buffered {
     /// Messages being received.
     pub streams: usize,
     /// Bytes buffered.
@@ -62,7 +62,7 @@ pub struct PeBuffered {
 /// Whether a transaction uses Flow Control: the Receiver acknowledges each chunk
 /// before the Sender sends the next (M2-103 §15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeFlowControl {
+pub enum FlowControl {
     /// No acknowledgements.
     Off,
     /// An ACK for each chunk.
@@ -71,7 +71,7 @@ pub enum PeFlowControl {
 
 /// A message received whole.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeReceived {
+pub struct Received {
     /// The device that sent it.
     pub peer: Muid,
     /// Which message it is.
@@ -79,26 +79,26 @@ pub struct PeReceived {
     /// Its Request ID.
     pub request_id: PeRequestId,
     /// The Header Data, read.
-    pub header: PeHeader,
+    pub header: header::Data,
     /// The Property Data of all chunks, in order, still in the header's encoding.
     pub body: Vec<u8>,
 }
 
 /// What a chunk did to the message it belongs to.
 #[derive(Clone, Debug, PartialEq)]
-pub enum PeStep {
+pub enum Step {
     /// The chunk is taken, or is a repeat of the last one and ignored; more is
     /// expected.
     Pending {
         /// What to send, under Flow Control.
-        send: Option<PeSignal>,
+        send: Option<Signal>,
     },
     /// The chunk was the last and the message is whole.
     Complete {
         /// The message.
-        message: Box<PeReceived>,
+        message: Box<Received>,
         /// What to send, under Flow Control.
-        send: Option<PeSignal>,
+        send: Option<Signal>,
     },
     /// The sender abandoned the message with a final chunk numbered 0 (M2-101
     /// §8.3): its data is dropped, and there is nothing to send.
@@ -106,9 +106,9 @@ pub enum PeStep {
 }
 
 /// Why a chunk is refused.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
-pub enum PeReassemblyError {
+pub enum ReassemblyError {
     /// A first chunk for a Request ID whose message is still being received
     /// (M2-103 §5.3: an ID is reused only after its transaction is complete).
     #[error("request id {} is in use", .0.get())]
@@ -129,37 +129,37 @@ pub enum PeReassemblyError {
     /// smaller than the chunk's own number.
     #[error("the chunk count disagrees with the message's")]
     CountMismatch,
-    /// The message would be the one past the [`StreamLimit`].
+    /// The message would be the one past the [`Simultaneous`].
     #[error("{} messages are already being received", .0.get())]
-    TooManyStreams(StreamLimit),
+    TooManyStreams(Simultaneous),
     /// The chunk would take the buffer past its [`BufferLimit`].
     #[error("the message would take more than {} buffered bytes", .0.get())]
     Overflow(BufferLimit),
     /// The Header Data of a complete first chunk is not a header.
     #[error("the Header Data is not valid")]
-    Header(#[from] PeHeaderError),
+    Header(#[from] header::Error),
 }
 
 /// A refused chunk, and the signal the spec has the receiver send for it, if
 /// any.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("a chunk was refused")]
-pub struct PeRefusedError {
+pub struct RefusedError {
     /// Why.
     #[source]
-    pub error: PeReassemblyError,
+    pub error: ReassemblyError,
     /// What to send.
-    pub send: Option<PeSignal>,
+    pub send: Option<Signal>,
 }
 
-impl PeRefusedError {
+impl RefusedError {
     /// A chunk refused for `error`, with nothing to send.
-    const fn silent(error: PeReassemblyError) -> Self {
+    const fn silent(error: ReassemblyError) -> Self {
         Self { error, send: None }
     }
 
     /// A chunk refused for `error`, which the receiver answers with `signal`.
-    const fn answered(error: PeReassemblyError, signal: PeSignal) -> Self {
+    const fn answered(error: ReassemblyError, signal: Signal) -> Self {
         Self {
             error,
             send: Some(signal),
@@ -168,28 +168,28 @@ impl PeRefusedError {
 
     /// A chunk of message `request_id` refused for `error`, which the receiver
     /// answers as out of sequence (M2-103 §12.2.2).
-    const fn out_of_sequence(error: PeReassemblyError, request_id: PeRequestId) -> Self {
-        Self::answered(error, PeSignal::OutOfSequence { request_id })
+    const fn out_of_sequence(error: ReassemblyError, request_id: PeRequestId) -> Self {
+        Self::answered(error, Signal::OutOfSequence { request_id })
     }
 }
 
 /// A message whose next chunk did not come in time (M2-103 §12.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeExpired {
+pub struct Expired {
     /// The device sending it.
     pub peer: Muid,
     /// Which message it is.
     pub kind: PeMessageKind,
-    /// What to send: [`PeSignal::TimedOut`], NAK `0x42` (§12.2.3). The message
+    /// What to send: [`Signal::TimedOut`], NAK `0x42` (§12.2.3). The message
     /// is dropped, the transaction concluded.
-    pub send: PeSignal,
+    pub send: Signal,
 }
 
-/// A message partly received: what [`PeReassembler::held`] shows of it.
+/// A message partly received: what [`Reassembler::held`] shows of it.
 #[derive(Clone, Copy, Debug)]
-pub struct PeHeld<'a> {
+pub struct Held<'a> {
     /// The Header Data, read from the first chunk.
-    pub header: &'a PeHeader,
+    pub header: &'a header::Data,
     /// The Property Data of the chunks so far, as sent: before its encoding is
     /// undone.
     pub data: &'a [u8],
@@ -199,7 +199,7 @@ pub struct PeHeld<'a> {
 /// ID. The two directions of a transaction use the Request ID independently, so an inquiry
 /// and a reply of the same ID are different messages (M2-103 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeStreamKey {
+pub struct Key {
     /// The device sending the message.
     pub peer: Muid,
     /// Which message it is.
@@ -211,9 +211,9 @@ pub struct PeStreamKey {
 /// A message being received.
 #[derive(Debug)]
 struct Stream {
-    key: PeStreamKey,
+    key: Key,
     /// The Header Data, read from the first chunk.
-    header: PeHeader,
+    header: header::Data,
     data: Vec<u8>,
     header_len: usize,
     /// The total the first chunk declared.
@@ -221,7 +221,7 @@ struct Stream {
     /// The number of the last chunk taken.
     last: ChunkNo,
     wait: Option<Instant>,
-    flow: PeFlowControl,
+    flow: FlowControl,
 }
 
 impl Stream {
@@ -246,15 +246,15 @@ impl Stream {
 /// messages that have a first chunk are held; the wait for a first chunk is the
 /// transaction's.
 #[derive(Debug)]
-pub struct PeReassembler {
-    limits: PeReassemblyLimits,
+pub struct Reassembler {
+    limits: ReassemblyLimits,
     streams: Vec<Stream>,
 }
 
-impl PeReassembler {
+impl Reassembler {
     /// A reassembler that holds at most `limits`.
     #[must_use]
-    pub const fn new(limits: PeReassemblyLimits) -> Self {
+    pub const fn new(limits: ReassemblyLimits) -> Self {
         Self {
             limits,
             streams: Vec::new(),
@@ -263,8 +263,8 @@ impl PeReassembler {
 
     /// What is buffered.
     #[must_use]
-    pub fn buffered(&self) -> PeBuffered {
-        PeBuffered {
+    pub fn buffered(&self) -> Buffered {
+        Buffered {
             streams: self.streams.len(),
             bytes: self.streams.iter().map(Stream::bytes).sum(),
         }
@@ -290,7 +290,7 @@ impl PeReassembler {
     /// `reply_flow` says whether the transaction uses Flow Control, for the first
     /// chunk of a reply, whose header does not say; an inquiry's header says,
     /// with `flowControl`, and either one turns it on (M2-103 §15). Under Flow
-    /// Control each chunk is acknowledged with [`PeSignal::SendNext`], and the
+    /// Control each chunk is acknowledged with [`Signal::SendNext`], and the
     /// last too when it is a Get reply, which no other message acknowledges
     /// (§15.2, §15.3).
     ///
@@ -299,20 +299,20 @@ impl PeReassembler {
     ///
     /// # Errors
     ///
-    /// A [`PeRefusedError`]: the message the chunk belongs to is dropped when the
+    /// A [`RefusedError`]: the message the chunk belongs to is dropped when the
     /// chunk is out of sequence, has a count that disagrees, passes the buffer
     /// limit or has a bad header, and is kept when the chunk is a first chunk for
-    /// an ID in use or comes past the [`StreamLimit`].
+    /// an ID in use or comes past the [`Simultaneous`].
     pub fn push(
         &mut self,
         peer: Muid,
         kind: PeMessageKind,
         chunk: PeChunk,
-        reply_flow: PeFlowControl,
+        reply_flow: FlowControl,
         now: Instant,
-    ) -> Result<PeStep, PeRefusedError> {
+    ) -> Result<Step, RefusedError> {
         let id = chunk.request_id();
-        let key = PeStreamKey {
+        let key = Key {
             peer,
             kind,
             request_id: id,
@@ -325,10 +325,10 @@ impl PeReassembler {
                 return match at {
                     Some(at) => {
                         self.streams.remove(at);
-                        Ok(PeStep::Abandoned)
+                        Ok(Step::Abandoned)
                     }
-                    None => Err(PeRefusedError::out_of_sequence(
-                        PeReassemblyError::NoMessage(id),
+                    None => Err(RefusedError::out_of_sequence(
+                        ReassemblyError::NoMessage(id),
                         id,
                     )),
                 };
@@ -343,14 +343,12 @@ impl PeReassembler {
                 return if stream.last == ChunkNo::FIRST {
                     Ok(Self::repeat(stream))
                 } else {
-                    Err(PeRefusedError::silent(PeReassemblyError::RequestIdInUse(
-                        id,
-                    )))
+                    Err(RefusedError::silent(ReassemblyError::RequestIdInUse(id)))
                 };
             }
             (None, false) => {
-                return Err(PeRefusedError::out_of_sequence(
-                    PeReassemblyError::NoMessage(id),
+                return Err(RefusedError::out_of_sequence(
+                    ReassemblyError::NoMessage(id),
                     id,
                 ));
             }
@@ -363,8 +361,8 @@ impl PeReassembler {
                 let expected = last.next();
                 if expected != Some(number) {
                     self.streams.remove(at);
-                    return Err(PeRefusedError::out_of_sequence(
-                        PeReassemblyError::OutOfSequence {
+                    return Err(RefusedError::out_of_sequence(
+                        ReassemblyError::OutOfSequence {
                             expected: expected.unwrap_or(last),
                             got: number,
                         },
@@ -383,26 +381,24 @@ impl PeReassembler {
         peer: Muid,
         kind: PeMessageKind,
         chunk: &PeChunk,
-        reply_flow: PeFlowControl,
+        reply_flow: FlowControl,
         now: Instant,
-    ) -> Result<usize, PeRefusedError> {
+    ) -> Result<usize, RefusedError> {
         let id = chunk.request_id();
         if self.streams.len() >= usize::from(self.limits.streams.get()) {
-            return Err(PeRefusedError::silent(PeReassemblyError::TooManyStreams(
+            return Err(RefusedError::silent(ReassemblyError::TooManyStreams(
                 self.limits.streams,
             )));
         }
-        let header = PeHeader::try_from(chunk.header()).map_err(|e| {
-            PeRefusedError::answered(e.into(), PeSignal::Malformed { request_id: id })
-        })?;
+        let header = header::Data::try_from(chunk.header())
+            .map_err(|e| RefusedError::answered(e.into(), Signal::Malformed { request_id: id }))?;
         let asks = match &header {
-            PeHeader::Request(r) | PeHeader::Subscription(PeSubscription::Start(r)) => {
-                r.flow_control
-            }
-            _ => PeFlowControl::Off,
+            header::Data::Request(r)
+            | header::Data::Subscription(header::Subscription::Start(r)) => r.flow_control,
+            _ => FlowControl::Off,
         };
         self.streams.push(Stream {
-            key: PeStreamKey {
+            key: Key {
                 peer,
                 kind,
                 request_id: id,
@@ -413,8 +409,8 @@ impl PeReassembler {
             declared: chunk.total(),
             last: ChunkNo::FIRST,
             wait: now.checked_add(PE_TIMEOUT),
-            flow: if reply_flow == PeFlowControl::On {
-                PeFlowControl::On
+            flow: if reply_flow == FlowControl::On {
+                FlowControl::On
             } else {
                 asks
             },
@@ -423,9 +419,9 @@ impl PeReassembler {
     }
 
     /// The step for a chunk the message already has.
-    fn repeat(stream: &Stream) -> PeStep {
-        PeStep::Pending {
-            send: (stream.flow == PeFlowControl::On).then_some(PeSignal::SendNext {
+    fn repeat(stream: &Stream) -> Step {
+        Step::Pending {
+            send: (stream.flow == FlowControl::On).then_some(Signal::SendNext {
                 request_id: stream.key.request_id,
                 chunk: stream.last,
             }),
@@ -439,9 +435,9 @@ impl PeReassembler {
         number: ChunkNo,
         chunk: &PeChunk,
         now: Instant,
-    ) -> Result<PeStep, PeRefusedError> {
+    ) -> Result<Step, RefusedError> {
         let id = chunk.request_id();
-        let drop_with = |this: &mut Self, refused: PeRefusedError| {
+        let drop_with = |this: &mut Self, refused: RefusedError| {
             this.streams.remove(at);
             Err(refused)
         };
@@ -455,7 +451,7 @@ impl PeReassembler {
             _ => {
                 return drop_with(
                     self,
-                    PeRefusedError::out_of_sequence(PeReassemblyError::CountMismatch, id),
+                    RefusedError::out_of_sequence(ReassemblyError::CountMismatch, id),
                 );
             }
         };
@@ -476,9 +472,9 @@ impl PeReassembler {
             };
             return drop_with(
                 self,
-                PeRefusedError::answered(
-                    PeReassemblyError::Overflow(self.limits.bytes),
-                    PeSignal::Terminate { request_id: id, by },
+                RefusedError::answered(
+                    ReassemblyError::Overflow(self.limits.bytes),
+                    Signal::Terminate { request_id: id, by },
                 ),
             );
         }
@@ -487,18 +483,18 @@ impl PeReassembler {
         stream.data.extend_from_slice(chunk.data());
         stream.last = number;
         stream.wait = now.checked_add(PE_TIMEOUT);
-        let acknowledge = stream.flow == PeFlowControl::On
+        let acknowledge = stream.flow == FlowControl::On
             && (!last || stream.key.kind == PeMessageKind::GET_REPLY);
-        let send = acknowledge.then_some(PeSignal::SendNext {
+        let send = acknowledge.then_some(Signal::SendNext {
             request_id: id,
             chunk: number,
         });
         if !last {
-            return Ok(PeStep::Pending { send });
+            return Ok(Step::Pending { send });
         }
         let stream = self.streams.remove(at);
-        Ok(PeStep::Complete {
-            message: Box::new(PeReceived {
+        Ok(Step::Complete {
+            message: Box::new(Received {
                 peer: stream.key.peer,
                 kind: stream.key.kind,
                 request_id: stream.key.request_id,
@@ -515,14 +511,14 @@ impl PeReassembler {
     /// A chunk is due [`PE_TIMEOUT`] after the one before it; the time between
     /// chunks is under that, so a chunk that arrives at the deadline is late
     /// (M2-103 §12.2).
-    pub fn expire(&mut self, now: Instant, out: &mut impl Extend<PeExpired>) {
+    pub fn expire(&mut self, now: Instant, out: &mut impl Extend<Expired>) {
         self.streams.retain(|s| {
             let due = deadline_passed(s.wait, now);
             if due {
-                out.extend([PeExpired {
+                out.extend([Expired {
                     peer: s.key.peer,
                     kind: s.key.kind,
-                    send: PeSignal::TimedOut {
+                    send: Signal::TimedOut {
                         request_id: s.key.request_id,
                     },
                 }]);
@@ -534,7 +530,7 @@ impl PeReassembler {
     /// Extends the timeout of a message by the wait its sender asked for in a
     /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
     /// whether the message is held.
-    pub fn extend_timeout(&mut self, key: PeStreamKey, wait: TimeoutWait) -> bool {
+    pub fn extend_timeout(&mut self, key: Key, wait: TimeoutWait) -> bool {
         match self.find(key) {
             Some(stream) => {
                 stream.wait = wait.extended(stream.wait);
@@ -547,8 +543,8 @@ impl PeReassembler {
     /// What has come of a message still being received: its Header Data and the
     /// Property Data so far, as sent. `None` when no such message is held.
     #[must_use]
-    pub fn held(&self, key: PeStreamKey) -> Option<PeHeld<'_>> {
-        self.streams.iter().find(|s| s.key == key).map(|s| PeHeld {
+    pub fn held(&self, key: Key) -> Option<Held<'_>> {
+        self.streams.iter().find(|s| s.key == key).map(|s| Held {
             header: &s.header,
             data: &s.data,
         })
@@ -556,7 +552,7 @@ impl PeReassembler {
 
     /// Drops a message its sender ended with a Terminate NAK (M2-103 §12.1).
     /// Returns whether it was held.
-    pub fn terminate(&mut self, key: PeStreamKey) -> bool {
+    pub fn terminate(&mut self, key: Key) -> bool {
         let before = self.streams.len();
         self.streams.retain(|s| s.key != key);
         self.streams.len() != before
@@ -566,15 +562,15 @@ impl PeReassembler {
     /// the caller could not read; it names the last chunk this message took
     /// (M2-103 §15.4). `None` when no such message is held.
     #[must_use]
-    pub fn resend_request(&self, key: PeStreamKey) -> Option<PeSignal> {
+    pub fn resend_request(&self, key: Key) -> Option<Signal> {
         let stream = self.streams.iter().find(|s| s.key == key)?;
-        Some(PeSignal::Resend {
+        Some(Signal::Resend {
             request_id: key.request_id,
             last_good: Some(stream.last),
         })
     }
 
-    fn find(&mut self, key: PeStreamKey) -> Option<&mut Stream> {
+    fn find(&mut self, key: Key) -> Option<&mut Stream> {
         self.streams.iter_mut().find(|s| s.key == key)
     }
 }

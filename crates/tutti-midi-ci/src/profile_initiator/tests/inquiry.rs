@@ -1,5 +1,7 @@
 use super::*;
 use crate::Action;
+use crate::header::DeviceId;
+use crate::profile_initiator::Event;
 use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.2#1
@@ -8,8 +10,8 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     // M2-102 §2.4: an Inquiry to 0x7F asks for every Profile.
     let (initiator, actions, now) = start();
     let [
-        Action::Send(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileInquiry(profile_configuration::ProfileInquiry {
+        Action::Send(message::Message::ProfileConfiguration(
+            profile_configuration::Message::Inquiry(profile_configuration::Inquiry {
                 header,
                 destination,
             }),
@@ -18,7 +20,7 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     else {
         panic!("one Inquiry, got {actions:?}");
     };
-    assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
@@ -35,7 +37,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
     );
     assert!(
         collected(|out| i.on_message(
-            &reply(CiDeviceId::Group, &[], &[profile(2)]),
+            &reply(DeviceId::Group, &[], &[profile(2)]),
             Instant::now(),
             out
         ))
@@ -44,17 +46,17 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
     assert!(!i.is_known());
     let actions = collected(|out| {
         i.on_message(
-            &reply(CiDeviceId::FunctionBlock, &[profile(3)], &[]),
+            &reply(DeviceId::FunctionBlock, &[profile(3)], &[]),
             Instant::now(),
             out,
         )
     });
-    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
+    assert_eq!(actions, [Action::Event(Event::Inquiry(Ok(())))]);
     assert!(i.is_known());
     assert_eq!(i.deadline(), None);
     assert_eq!(
         i.table().addresses().collect::<Vec<_>>(),
-        [channel(0), CiDeviceId::Group, CiDeviceId::FunctionBlock]
+        [channel(0), DeviceId::Group, DeviceId::FunctionBlock]
     );
 }
 
@@ -70,11 +72,11 @@ fn the_enabled_list_is_enabled_and_the_disabled_list_disabled() {
     });
     assert_eq!(
         state(&i, channel(4), profile(1)),
-        Some(ProfileState::Enabled)
+        Some(profile::State::Enabled)
     );
     assert_eq!(
         state(&i, channel(4), profile(2)),
-        Some(ProfileState::Disabled)
+        Some(profile::State::Disabled)
     );
     assert_eq!(state(&i, channel(5), profile(1)), None);
     // A Reply carries no Channel count.
@@ -90,7 +92,7 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
     // follow, so an address that did not reply this round has no Profiles now.
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[]), now, out));
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     assert!(i.is_known());
     assert_eq!(i.table().addresses().count(), 1);
     // A second inquiry: channel 0 is not heard again, so the final Reply drops it.
@@ -104,7 +106,7 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
         !i.is_known(),
         "the table is partly replaced while an inquiry waits"
     );
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     assert!(i.table().is_empty());
 }
 
@@ -118,7 +120,7 @@ fn a_reply_replaces_its_address_whole() {
     assert_eq!(state(&i, channel(0), profile(2)), None);
     assert_eq!(
         state(&i, channel(0), profile(3)),
-        Some(ProfileState::Disabled)
+        Some(profile::State::Disabled)
     );
 }
 
@@ -127,7 +129,7 @@ fn a_reply_from_another_muid_or_to_another_muid_is_not_ours() {
     let (mut i, _, _) = start();
     assert!(
         collected(|out| i.on_message(
-            &reply_from(OTHER, OURS, CiDeviceId::FunctionBlock, &[profile(1)], &[]),
+            &reply_from(OTHER, OURS, DeviceId::FunctionBlock, &[profile(1)], &[]),
             Instant::now(),
             out
         ))
@@ -135,7 +137,7 @@ fn a_reply_from_another_muid_or_to_another_muid_is_not_ours() {
     );
     assert!(
         collected(|out| i.on_message(
-            &reply_from(PEER, OTHER, CiDeviceId::FunctionBlock, &[profile(1)], &[]),
+            &reply_from(PEER, OTHER, DeviceId::FunctionBlock, &[profile(1)], &[]),
             Instant::now(),
             out
         ))
@@ -150,7 +152,7 @@ fn a_reply_when_no_inquiry_is_waiting_changes_nothing() {
     let (mut i, _, _) = start();
     collected(|out| {
         i.on_message(
-            &reply(CiDeviceId::FunctionBlock, &[], &[]),
+            &reply(DeviceId::FunctionBlock, &[], &[]),
             Instant::now(),
             out,
         )
@@ -171,14 +173,12 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProfileEvent::Inquiry(Err(
-            InquiryError::TimedOut
-        )))]
+        [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
     );
     assert!(!i.is_known());
     assert_eq!(
         state(&i, channel(0), profile(1)),
-        Some(ProfileState::Enabled)
+        Some(profile::State::Enabled)
     );
     assert_eq!(i.deadline(), None);
 }
@@ -186,16 +186,16 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
 #[test]
 fn a_nak_of_the_inquiry_ends_it() {
     let (mut i, _, _) = start();
-    let refusal = Decoded::Message(CiMessage::Management(management::Message::Nak(
+    let refusal = Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
-            header: header_from(PEER, CiDeviceId::FunctionBlock),
+            header: header_from(PEER, DeviceId::FunctionBlock),
             destination: Muid::new(OURS).unwrap(),
             nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
         },
     )));
     let actions = collected(|out| i.on_message(&refusal, Instant::now(), out));
     assert!(
-        matches!(&actions[..], [Action::Event(ProfileEvent::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == NakStatus::MessageNotSupported)
+        matches!(&actions[..], [Action::Event(Event::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == NakStatus::MessageNotSupported)
     );
     assert_eq!(i.deadline(), None);
     assert!(!i.is_known());

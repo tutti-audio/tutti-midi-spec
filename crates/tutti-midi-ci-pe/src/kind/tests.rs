@@ -1,5 +1,6 @@
 //! Tests of the kind.
 
+use crate::kind::Resource;
 use crate::testing::*;
 use crate::*;
 
@@ -14,8 +15,8 @@ fn a_standard_or_manufacturer_name_is_not_unmodelled() {
     assert!(UnmodelledResource::new("TuningList").is_some());
     let name = crate::header::ResourceName::new("DeviceInfo").unwrap();
     assert_eq!(
-        PeResource::from_name(&name),
-        PeResource::Standard(StandardResource::DeviceInfo)
+        Resource::from_name(&name),
+        Resource::Standard(StandardResource::DeviceInfo)
     );
 }
 
@@ -66,7 +67,7 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
         (StandardResource::State, "State"),
     ] {
         assert_eq!(resource.as_str(), name);
-        assert_eq!(PeResource::from_name(&resource.name()), resource);
+        assert_eq!(Resource::from_name(&resource.name()), resource);
         assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
         assert!(name.chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
     }
@@ -87,9 +88,9 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
 #[test]
 fn every_standard_name_is_a_valid_resource_name() {
     for standard in StandardResource::ALL {
-        let resource = PeResource::from(standard);
+        let resource = Resource::from(standard);
         assert_eq!(resource.name().as_str(), standard.as_str());
-        assert_eq!(PeResource::from_name(&resource.name()), resource);
+        assert_eq!(Resource::from_name(&resource.name()), resource);
     }
 }
 

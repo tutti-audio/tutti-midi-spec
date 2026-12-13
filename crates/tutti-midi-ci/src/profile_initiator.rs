@@ -1,37 +1,37 @@
-//! [`ProfileInitiator`]: the Initiator's side of Profile Configuration with one
+//! [`Initiator`]: the Initiator's side of Profile Configuration with one
 //! discovered peer (M2-101 §7, M2-102 §2).
 //!
-//! A pure state machine in the shape of [`CiDevice`](super::CiDevice): every step
+//! A pure state machine in the shape of [`Device`](crate::device::Device): every step
 //! returns the [`Action`]s to carry out, time is an [`Instant`] argument,
 //! and nothing here reads a clock or sends a byte. The caller makes one per peer
-//! the Management core found ([`CiEvent::Found`](super::CiEvent::Found)), routes
+//! the Management core found ([`action::Event::Found`](crate::action::Event::Found)), routes
 //! to it every decoded message of that Group, sends each
 //! [`Action::Send`] on that Group, and drops it when the peer is
-//! [`Lost`](super::CiEvent::Lost) or the device's MUID changes. CI messages carry
+//! [`Lost`](crate::action::Event::Lost) or the device's MUID changes. CI messages carry
 //! no Group, so the Group is the caller's.
 //!
 //! # The rules
 //!
-//! - The inquiry (M2-102 §2.4, the `0x21` Reply to Profile Inquiry): [`new`](ProfileInitiator::new)
+//! - The inquiry (M2-102 §2.4, the `0x21` Reply to Profile Inquiry): [`new`](Initiator::new)
 //!   sends a Profile Inquiry to the Function Block (`0x7F`), which asks for every Profile
 //!   whatever the MIDI Channel structure. The peer answers with one Reply per address that
 //!   has Profiles, in the order Channels, then Groups (`0x7E`), and then a final Reply on
 //!   `0x7F`, reporting no Profiles to show that no further replies will follow,
 //!   when it has none. That last Reply is the rule for the set being complete
-//!   ([`ProfileEvent::Inquiry`]); an address that replied is replaced by its Reply, and
+//!   ([`Event::Inquiry`]); an address that replied is replaced by its Reply, and
 //!   an address that did not is dropped from the table then. Neither spec gives a time limit,
 //!   so a peer that never sends the final Reply is given up on after [`PEER_REPLY_TIMEOUT`]
-//!   ([`ProfileEvent::Inquiry`]): the table keeps what it heard, and nothing is
+//!   ([`Event::Inquiry`]): the table keeps what it heard, and nothing is
 //!   pruned, since the set is not known to be complete. A NAK of the Inquiry
-//!   ([`ProfileEvent::Inquiry`]) ends it too: the peer has no Profile Configuration.
-//! - The table ([`ProfileTable`]): per address (a Channel, the Group, the Function Block),
+//!   ([`Event::Inquiry`]) ends it too: the peer has no Profile Configuration.
+//! - The table ([`Table`]): per address (a Channel, the Group, the Function Block),
 //!   the Profiles the peer supports, each enabled or disabled, and the number of Channels it
 //!   reported while enabled. The reports update it at any time after, from the peer only:
 //!   Added (§7.4, disabled), Removed (§7.5), Enabled (§7.10) and Disabled (§7.11), each a
-//!   [`ProfileEvent::Changed`] when it changed something. An Enabled or Disabled Report for a
+//!   [`Event::Changed`] when it changed something. An Enabled or Disabled Report for a
 //!   Profile the table lacks adds it: the peer supports it, since it says so.
-//! - Set On and Set Off ([`set_on`](ProfileInitiator::set_on),
-//!   [`set_off`](ProfileInitiator::set_off)): the Enabled Report acknowledges a Set
+//! - Set On and Set Off ([`set_on`](Initiator::set_on),
+//!   [`set_off`](Initiator::set_off)): the Enabled Report acknowledges a Set
 //!   Profile On (§7.10), so the request resolves on the Enabled or Disabled Report of
 //!   that Profile at that address, whichever state it reports (M2-102 §2.6 and §2.7: a peer that
 //!   cannot comply reports the state it kept), on a NAK of that message for that Profile
@@ -39,10 +39,10 @@
 //!   or any other; the NAK's five detail bytes are the Profile Id, §5.11.3), or on
 //!   [`PEER_REPLY_TIMEOUT`]. A Report of another Profile (M2-102 §2.8: a Profile Disabled
 //!   Report for the Profile it replaced) is a change and resolves nothing.
-//! - Details ([`details`](ProfileInitiator::details)): the Reply that echoes the Profile
+//! - Details ([`details`](Initiator::details)): the Reply that echoes the Profile
 //!   and Inquiry Target at that address resolves it; so does a NAK or the timeout.
 //! - Profile Specific Data from the peer, to this device or to the Broadcast MUID, is
-//!   handed out as it is ([`ProfileEvent::SpecificData`]).
+//!   handed out as it is ([`Event::SpecificData`]).
 //!
 //! - Timeout Wait (M2-101 §5.10, Table 14): an ACK with Status Code `0x10` from the peer, to
 //!   this device, says to wait for Status Data times 100 ms (0 to 12.7 s). It names its transaction
@@ -80,34 +80,40 @@ use crate::InquiryError;
 use tutti_midi1::U28;
 use tutti_midi1::{U7, U14};
 
-use super::{
-    CiDeviceId, CiHeader, CiMessage, Decoded, Destination, InquiryTarget, Muid, PEER_REPLY_TIMEOUT,
-    ProfileChannels, ProfileFormat, ProfileId, ProfileLists, ProfileState, ProfileTarget,
-    SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_SET_PROFILE_OFF,
-    SUB_ID2_SET_PROFILE_ON, SevenBitData, StatusMessage,
+use {
+    super::{
+        Decoded, Destination, InquiryTarget, Muid, PEER_REPLY_TIMEOUT, ProfileId,
+        SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_SET_PROFILE_OFF,
+        SUB_ID2_SET_PROFILE_ON, SevenBitData, StatusMessage,
+    },
+    crate::{
+        header::{DeviceId, Header},
+        message,
+        profile::{self, Lists},
+    },
 };
 
-/// A request in flight: what [`ProfileEvent::Resolved`] names.
+/// A request in flight: what [`Event::Resolved`] names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ProfileRequest {
+pub enum Request {
     /// A Set Profile On.
     SetOn {
         /// Where, and with how many Channels.
-        target: ProfileTarget,
+        target: profile::Target,
         /// What.
         profile: ProfileId,
     },
     /// A Set Profile Off.
     SetOff {
         /// Where.
-        address: CiDeviceId,
+        address: DeviceId,
         /// What.
         profile: ProfileId,
     },
     /// A Profile Details Inquiry.
     Details {
         /// Where.
-        address: CiDeviceId,
+        address: DeviceId,
         /// What.
         profile: ProfileId,
         /// The target asked.
@@ -115,8 +121,8 @@ pub enum ProfileRequest {
     },
 }
 
-impl ProfileRequest {
-    fn address(&self) -> CiDeviceId {
+impl Request {
+    fn address(&self) -> DeviceId {
         match self {
             Self::SetOn { target, .. } => target.address(),
             Self::SetOff { address, .. } | Self::Details { address, .. } => *address,
@@ -144,29 +150,29 @@ impl ProfileRequest {
     }
 }
 
-/// How a [`ProfileRequest`] ended with an answer; one that got none ended with an
+/// How a [`Request`] ended with an answer; one that got none ended with an
 /// [`InquiryError`] ([`NakStatus::ProfileNotSupported`] says the peer lacks the Profile).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ProfileOutcome {
+pub enum Outcome {
     /// A Set Profile On or Off was answered by a Report: the state the peer says
     /// the Profile is in now (it is the state asked for unless the peer could not
     /// comply) and its Channel count: 0 for a Group or Function Block address,
     /// none from a Version 1 peer, whose Report has no such field.
     Reported {
         /// Enabled or disabled.
-        state: ProfileState,
+        state: profile::State,
         /// The Number Channels field of the Report.
-        channels: Option<ProfileChannels>,
+        channels: Option<profile::Channels>,
     },
     /// A Details Inquiry was answered with this data.
     Details(SevenBitData<U14>),
 }
 
-/// What a Report changed ([`ProfileEvent::Changed`]).
+/// What a Report changed ([`Event::Changed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ProfileChange {
+pub enum Change {
     /// Profile Added Report: newly supported, disabled.
     Added,
     /// Profile Removed Report: no longer supported.
@@ -176,14 +182,14 @@ pub enum ProfileChange {
     /// Profile Disabled Report.
     Disabled,
     /// A reply to the inquiry for the Registered Target Data `Number of MIDI
-    /// Channels` declared the Profile's maximum ([`ProfileEntry::max`]).
+    /// Channels` declared the Profile's maximum ([`Entry::max`]).
     MaxDeclared,
 }
 
 /// What the driver does next.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ProfileEvent {
+pub enum Event {
     /// The Profile Inquiry ended: `Ok` when the final Reply (address `0x7F`) arrived and the
     /// table holds every Profile the peer declared; [`InquiryError::TimedOut`] when
     /// [`PEER_REPLY_TIMEOUT`] passed before it and the table holds what was heard;
@@ -192,23 +198,23 @@ pub enum ProfileEvent {
     /// A Report changed the table.
     Changed {
         /// Where.
-        address: CiDeviceId,
+        address: DeviceId,
         /// Which Profile.
         profile: ProfileId,
         /// What happened to it.
-        change: ProfileChange,
+        change: Change,
     },
     /// A request ended.
     Resolved {
         /// Which.
-        request: ProfileRequest,
+        request: Request,
         /// How.
-        result: Result<ProfileOutcome, InquiryError>,
+        result: Result<Outcome, InquiryError>,
     },
     /// Profile Specific Data arrived (§7.12), uninterpreted.
     SpecificData {
         /// The Device ID it came on.
-        address: CiDeviceId,
+        address: DeviceId,
         /// The Profile it belongs to.
         profile: ProfileId,
         /// The data.
@@ -219,7 +225,7 @@ pub enum ProfileEvent {
 /// A request that cannot be made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum ProfileRequestError {
+pub enum RequestError {
     /// The same request, or a Set On or Off of the same Profile at the same
     /// address, is still waiting for its answer.
     #[error("a request for that Profile at that address is already in flight")]
@@ -229,25 +235,25 @@ pub enum ProfileRequestError {
     #[error("{} Channels asked for, past the declared maximum {}", .requested.get(), .max.get())]
     OverMaximum {
         /// The count asked.
-        requested: ProfileChannels,
+        requested: profile::Channels,
         /// The count the peer declared.
-        max: ProfileChannels,
+        max: profile::Channels,
     },
 }
 
 /// One Profile of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileEntry {
-    state: ProfileState,
-    channels: Option<ProfileChannels>,
-    max: Option<ProfileChannels>,
+pub struct Entry {
+    state: profile::State,
+    channels: Option<profile::Channels>,
+    max: Option<profile::Channels>,
 }
 
-impl ProfileEntry {
+impl Entry {
     pub(crate) const fn new(
-        state: ProfileState,
-        channels: Option<ProfileChannels>,
-        max: Option<ProfileChannels>,
+        state: profile::State,
+        channels: Option<profile::Channels>,
+        max: Option<profile::Channels>,
     ) -> Self {
         Self {
             state,
@@ -260,49 +266,46 @@ impl ProfileEntry {
     /// Data `Number of MIDI Channels` (M2-102 §2.5.1): `None` while none was read
     /// or declared.
     #[must_use]
-    pub const fn max(&self) -> Option<ProfileChannels> {
+    pub const fn max(&self) -> Option<profile::Channels> {
         self.max
     }
 
     /// Whether a count of `channels` is within the declared maximum; any count
     /// is while none is known.
     #[must_use]
-    pub fn allows(&self, channels: ProfileChannels) -> bool {
+    pub fn allows(&self, channels: profile::Channels) -> bool {
         self.max.is_none_or(|max| channels <= max)
     }
 
     /// Enabled or disabled.
     #[must_use]
-    pub const fn state(&self) -> ProfileState {
+    pub const fn state(&self) -> profile::State {
         self.state
     }
 
     /// The Number Channels of the last Enabled or Disabled Report of a Version 2
     /// peer, `None` while none arrived (a Reply to Profile Inquiry carries no count).
     #[must_use]
-    pub const fn channels(&self) -> Option<ProfileChannels> {
+    pub const fn channels(&self) -> Option<profile::Channels> {
         self.channels
     }
 }
 
 /// The Profiles a peer supports, per address.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ProfileTable {
-    addresses: BTreeMap<CiDeviceId, BTreeMap<ProfileId, ProfileEntry>>,
+pub struct Table {
+    addresses: BTreeMap<DeviceId, BTreeMap<ProfileId, Entry>>,
 }
 
-impl ProfileTable {
+impl Table {
     /// The addresses with at least one Profile, Channels first, then the Group,
     /// then the Function Block.
-    pub fn addresses(&self) -> impl Iterator<Item = CiDeviceId> + '_ {
+    pub fn addresses(&self) -> impl Iterator<Item = DeviceId> + '_ {
         self.addresses.keys().copied()
     }
 
     /// The Profiles at one address, by Profile Id; none for an address with none.
-    pub fn profiles(
-        &self,
-        address: CiDeviceId,
-    ) -> impl Iterator<Item = (ProfileId, &ProfileEntry)> + '_ {
+    pub fn profiles(&self, address: DeviceId) -> impl Iterator<Item = (ProfileId, &Entry)> + '_ {
         self.addresses
             .get(&address)
             .into_iter()
@@ -311,7 +314,7 @@ impl ProfileTable {
 
     /// One Profile at one address.
     #[must_use]
-    pub fn get(&self, address: CiDeviceId, profile: ProfileId) -> Option<&ProfileEntry> {
+    pub fn get(&self, address: DeviceId, profile: ProfileId) -> Option<&Entry> {
         self.addresses.get(&address)?.get(&profile)
     }
 
@@ -325,9 +328,9 @@ impl ProfileTable {
     /// was known.
     fn declare_max(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
-        max: ProfileChannels,
+        max: profile::Channels,
     ) -> bool {
         let Some(entry) = self
             .addresses
@@ -342,12 +345,7 @@ impl ProfileTable {
     }
 
     /// Sets one entry; whether it differs from what was there.
-    pub(crate) fn set(
-        &mut self,
-        address: CiDeviceId,
-        profile: ProfileId,
-        entry: ProfileEntry,
-    ) -> bool {
+    pub(crate) fn set(&mut self, address: DeviceId, profile: ProfileId, entry: Entry) -> bool {
         self.addresses
             .entry(address)
             .or_default()
@@ -355,7 +353,7 @@ impl ProfileTable {
             != Some(entry)
     }
 
-    pub(crate) fn remove(&mut self, address: CiDeviceId, profile: ProfileId) -> bool {
+    pub(crate) fn remove(&mut self, address: DeviceId, profile: ProfileId) -> bool {
         let Some(profiles) = self.addresses.get_mut(&address) else {
             return false;
         };
@@ -368,12 +366,12 @@ impl ProfileTable {
 
     /// An address as a Reply declares it: the lists replace what was there, and a
     /// Profile that stays enabled keeps its Channel count.
-    fn replace(&mut self, address: CiDeviceId, lists: &ProfileLists) {
+    fn replace(&mut self, address: DeviceId, lists: &Lists) {
         let before = self.addresses.remove(&address).unwrap_or_default();
         let mut after = BTreeMap::new();
         for (list, state) in [
-            (lists.disabled(), ProfileState::Disabled),
-            (lists.enabled(), ProfileState::Enabled),
+            (lists.disabled(), profile::State::Disabled),
+            (lists.enabled(), profile::State::Enabled),
         ] {
             for profile in list {
                 let kept = before
@@ -382,7 +380,7 @@ impl ProfileTable {
                     .and_then(|entry| entry.channels);
                 after.insert(
                     *profile,
-                    ProfileEntry {
+                    Entry {
                         state,
                         channels: kept,
                         max: before.get(profile).and_then(|entry| entry.max),
@@ -398,33 +396,28 @@ impl ProfileTable {
 
 #[derive(Clone, Debug)]
 struct InFlight {
-    request: ProfileRequest,
+    request: Request,
     wait: Option<Instant>,
 }
 
 /// The Initiator of Profile Configuration with one peer.
 #[derive(Clone, Debug)]
-pub struct ProfileInitiator {
+pub struct Initiator {
     link: Link,
-    table: ProfileTable,
+    table: Table,
     /// The Profile Inquiry: waiting with the addresses that replied, or answered
     /// by the final Reply.
-    inquiry: Handshake<(), BTreeSet<CiDeviceId>>,
+    inquiry: Handshake<(), BTreeSet<DeviceId>>,
     pending: Vec<InFlight>,
 }
 
-impl ProfileInitiator {
+impl Initiator {
     /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: a Profile Inquiry to the Function Block.
-    pub fn new(
-        own: Muid,
-        peer: Muid,
-        now: Instant,
-        out: &mut impl Extend<Action<ProfileEvent>>,
-    ) -> Self {
+    pub fn new(own: Muid, peer: Muid, now: Instant, out: &mut impl Extend<Action<Event>>) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
-            table: ProfileTable::default(),
+            table: Table::default(),
             inquiry: Handshake::Unanswered,
             pending: Vec::new(),
         };
@@ -440,7 +433,7 @@ impl ProfileInitiator {
 
     /// The Profiles the peer is known to support.
     #[must_use]
-    pub fn table(&self) -> &ProfileTable {
+    pub fn table(&self) -> &Table {
         &self.table
     }
 
@@ -455,53 +448,51 @@ impl ProfileInitiator {
 
     /// Asks again, to the Function Block: a new inquiry starts (one already waiting
     /// is replaced). The table is kept until the final Reply replaces it.
-    pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<ProfileEvent>>) {
+    pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.inquiry.ask(now, PEER_REPLY_TIMEOUT, BTreeSet::new());
-        out.extend(
-            [self.send(CiDeviceId::FunctionBlock, |header, destination| {
-                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                    profile_configuration::ProfileInquiry {
-                        header,
-                        destination,
-                    },
-                ))
-            })],
-        );
+        out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
+            message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry {
+                    header,
+                    destination,
+                },
+            ))
+        })]);
     }
 
     /// Asks the peer to enable `profile` at `target`; the answer is a
-    /// [`ProfileEvent::Resolved`].
+    /// [`Event::Resolved`].
     ///
     /// # Errors
     ///
-    /// [`ProfileRequestError::AlreadyAsking`] when a Set On or Off of that Profile at
-    /// that address is waiting; [`ProfileRequestError::OverMaximum`] when `target`
+    /// [`RequestError::AlreadyAsking`] when a Set On or Off of that Profile at
+    /// that address is waiting; [`RequestError::OverMaximum`] when `target`
     /// names more Channels than the peer declared for the Profile
-    /// ([`ProfileEntry::max`]): nothing is sent, and a maximum not yet known
+    /// ([`Entry::max`]): nothing is sent, and a maximum not yet known
     /// refuses nothing.
     pub fn set_on(
         &mut self,
-        target: ProfileTarget,
+        target: profile::Target,
         profile: ProfileId,
         now: Instant,
-        out: &mut impl Extend<Action<ProfileEvent>>,
-    ) -> Result<(), ProfileRequestError> {
+        out: &mut impl Extend<Action<Event>>,
+    ) -> Result<(), RequestError> {
         let address = target.address();
         if let Some(entry) = self.table.get(address, profile)
             && let Some(max) = entry.max()
             && !entry.allows(target.channels())
         {
-            return Err(ProfileRequestError::OverMaximum {
+            return Err(RequestError::OverMaximum {
                 requested: target.channels(),
                 max,
             });
         }
-        self.begin(ProfileRequest::SetOn { target, profile }, now)?;
+        self.begin(Request::SetOn { target, profile }, now)?;
         out.extend([self.send(address, |header, destination| {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {
                     source: header.source,
-                    format: ProfileFormat::current(target),
+                    format: profile::Format::current(target),
                     destination,
                     profile,
                 },
@@ -514,17 +505,17 @@ impl ProfileInitiator {
     ///
     /// # Errors
     ///
-    /// [`ProfileRequestError::AlreadyAsking`] as for [`set_on`](Self::set_on).
+    /// [`RequestError::AlreadyAsking`] as for [`set_on`](Self::set_on).
     pub fn set_off(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
         now: Instant,
-        out: &mut impl Extend<Action<ProfileEvent>>,
-    ) -> Result<(), ProfileRequestError> {
-        self.begin(ProfileRequest::SetOff { address, profile }, now)?;
+        out: &mut impl Extend<Action<Event>>,
+    ) -> Result<(), RequestError> {
+        self.begin(Request::SetOff { address, profile }, now)?;
         out.extend([self.send(address, |header, destination| {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+            message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff {
                     header,
                     destination,
@@ -539,17 +530,17 @@ impl ProfileInitiator {
     ///
     /// # Errors
     ///
-    /// [`ProfileRequestError::AlreadyAsking`] when the same inquiry is waiting.
+    /// [`RequestError::AlreadyAsking`] when the same inquiry is waiting.
     pub fn details(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
         target: InquiryTarget,
         now: Instant,
-        out: &mut impl Extend<Action<ProfileEvent>>,
-    ) -> Result<(), ProfileRequestError> {
+        out: &mut impl Extend<Action<Event>>,
+    ) -> Result<(), RequestError> {
         self.begin(
-            ProfileRequest::Details {
+            Request::Details {
                 address,
                 profile,
                 target,
@@ -557,8 +548,8 @@ impl ProfileInitiator {
             now,
         )?;
         out.extend([self.send(address, |header, destination| {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
-                profile_configuration::ProfileDetailsInquiry {
+            message::Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                profile_configuration::DetailsInquiry {
                     header,
                     destination,
                     profile,
@@ -573,11 +564,11 @@ impl ProfileInitiator {
     /// of every Profile the peer lists on a Channel without a declared maximum, so
     /// that [`set_on`](Self::set_on) can hold a request to it. An inquiry already
     /// waiting for the same answer is not asked again.
-    pub fn inquire_details(&mut self, now: Instant, out: &mut impl Extend<Action<ProfileEvent>>) {
+    pub fn inquire_details(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         let unknown: Vec<_> = self
             .table
             .addresses()
-            .filter(|address| matches!(address, CiDeviceId::Channel(_)))
+            .filter(|address| matches!(address, DeviceId::Channel(_)))
             .flat_map(|address| {
                 self.table
                     .profiles(address)
@@ -597,48 +588,43 @@ impl ProfileInitiator {
         }
     }
 
-    fn on_reply(
-        &mut self,
-        address: CiDeviceId,
-        lists: &ProfileLists,
-        out: &mut impl Extend<Action<ProfileEvent>>,
-    ) {
+    fn on_reply(&mut self, address: DeviceId, lists: &Lists, out: &mut impl Extend<Action<Event>>) {
         // A Reply is only an answer to an Inquiry.
         let Some(replied) = self.inquiry.progress_mut() else {
             return;
         };
         replied.insert(address);
         self.table.replace(address, lists);
-        if address == CiDeviceId::FunctionBlock {
+        if address == DeviceId::FunctionBlock {
             // The final reply, with no Profiles, shows that no further replies will follow (M2-102 §2.4).
             let replied = std::mem::take(replied);
             self.inquiry = Handshake::Answered(());
             self.table.addresses.retain(|at, _| replied.contains(at));
-            out.extend([Action::Event(ProfileEvent::Inquiry(Ok(())))]);
+            out.extend([Action::Event(Event::Inquiry(Ok(())))]);
         }
     }
 
     fn on_state(
         &mut self,
         profile: ProfileId,
-        state: ProfileState,
-        format: ProfileFormat,
-        out: &mut impl Extend<Action<ProfileEvent>>,
+        state: profile::State,
+        format: profile::Format,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         let address = format.address();
-        let entry = ProfileEntry {
+        let entry = Entry {
             state,
             // A Version 1 sender has no count to report.
             channels: format.channels(),
             max: self.table.get(address, profile).and_then(|e| e.max),
         };
         if self.table.set(address, profile, entry) {
-            out.extend([Action::Event(ProfileEvent::Changed {
+            out.extend([Action::Event(Event::Changed {
                 address,
                 profile,
                 change: match state {
-                    ProfileState::Enabled => ProfileChange::Enabled,
-                    ProfileState::Disabled => ProfileChange::Disabled,
+                    profile::State::Enabled => Change::Enabled,
+                    profile::State::Disabled => Change::Disabled,
                 },
             })]);
         }
@@ -649,9 +635,9 @@ impl ProfileInitiator {
         });
         if let Some(at) = at {
             let pending = self.pending.remove(at);
-            out.extend([Action::Event(ProfileEvent::Resolved {
+            out.extend([Action::Event(Event::Resolved {
                 request: pending.request,
-                result: Ok(ProfileOutcome::Reported {
+                result: Ok(Outcome::Reported {
                     state,
                     channels: format.channels(),
                 }),
@@ -661,10 +647,10 @@ impl ProfileInitiator {
 
     /// A Timeout Wait: the time asked is added to the deadline of the transaction it
     /// names.
-    fn on_wait(&mut self, address: CiDeviceId, ack: &StatusMessage<AckStatus>, wait: TimeoutWait) {
+    fn on_wait(&mut self, address: DeviceId, ack: &StatusMessage<AckStatus>, wait: TimeoutWait) {
         let original = ack.original_sub_id2;
         if original == SUB_ID2_PROFILE_INQUIRY {
-            if address == CiDeviceId::FunctionBlock {
+            if address == DeviceId::FunctionBlock {
                 self.inquiry.extend_wait(wait);
             }
             return;
@@ -680,16 +666,16 @@ impl ProfileInitiator {
 
     fn on_nak(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         nak: &StatusMessage<NakStatus>,
-        out: &mut impl Extend<Action<ProfileEvent>>,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         let original = nak.original_sub_id2;
         if original == SUB_ID2_PROFILE_INQUIRY {
             if self.inquiry.refuse() {
-                out.extend([Action::Event(ProfileEvent::Inquiry(Err(
-                    InquiryError::Refused(nak.clone()),
-                )))]);
+                out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Refused(
+                    nak.clone(),
+                ))))]);
             }
             return;
         }
@@ -702,14 +688,14 @@ impl ProfileInitiator {
         });
         if let Some(at) = at {
             let pending = self.pending.remove(at);
-            out.extend([Action::Event(ProfileEvent::Resolved {
+            out.extend([Action::Event(Event::Resolved {
                 request: pending.request,
                 result: Err(InquiryError::Refused(nak.clone())),
             })]);
         }
     }
 
-    fn begin(&mut self, request: ProfileRequest, now: Instant) -> Result<(), ProfileRequestError> {
+    fn begin(&mut self, request: Request, now: Instant) -> Result<(), RequestError> {
         let clash = self.pending.iter().any(|pending| {
             pending.request == request
                 || (request.is_set()
@@ -718,7 +704,7 @@ impl ProfileInitiator {
                     && pending.request.profile() == request.profile())
         });
         if clash {
-            return Err(ProfileRequestError::AlreadyAsking);
+            return Err(RequestError::AlreadyAsking);
         }
         self.pending.push(InFlight {
             request,
@@ -729,14 +715,14 @@ impl ProfileInitiator {
 
     fn send(
         &self,
-        address: CiDeviceId,
-        message: impl FnOnce(CiHeader, Muid) -> CiMessage,
-    ) -> Action<ProfileEvent> {
+        address: DeviceId,
+        message: impl FnOnce(Header, Muid) -> message::Message,
+    ) -> Action<Event> {
         Action::Send(self.link.message(address, message))
     }
 }
 
-impl ProfileInitiator {
+impl Initiator {
     /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
@@ -751,7 +737,7 @@ impl ProfileInitiator {
         &mut self,
         decoded: &Decoded,
         _now: Instant,
-        out: &mut impl Extend<Action<ProfileEvent>>,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         let Decoded::Message(message) = decoded else {
             return;
@@ -760,60 +746,67 @@ impl ProfileInitiator {
         let to_us = self.link.is_to_us(message);
         let address = message.header().device_id;
         match message {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                profile_configuration::ProfileReply { profiles, .. },
+            message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                profile_configuration::Reply { profiles, .. },
             )) if from_peer && to_us => {
                 self.on_reply(address, profiles, out);
             }
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled {
-                    format, profile, ..
-                },
-            )) if from_peer => self.on_state(*profile, ProfileState::Enabled, *format, out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled {
-                    format, profile, ..
-                },
-            )) if from_peer => self.on_state(*profile, ProfileState::Disabled, *format, out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                profile_configuration::ProfileAdded { profile, .. },
-            )) if from_peer => {
-                let entry = ProfileEntry::new(ProfileState::Disabled, None, None);
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::EnabledReport(
+                    profile_configuration::EnabledReport {
+                        format, profile, ..
+                    },
+                ),
+            ) if from_peer => self.on_state(*profile, profile::State::Enabled, *format, out),
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::DisabledReport(
+                    profile_configuration::DisabledReport {
+                        format, profile, ..
+                    },
+                ),
+            ) if from_peer => self.on_state(*profile, profile::State::Disabled, *format, out),
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::AddedReport(profile_configuration::AddedReport {
+                    profile,
+                    ..
+                }),
+            ) if from_peer => {
+                let entry = Entry::new(profile::State::Disabled, None, None);
                 // A Profile already listed keeps its state: the Report says only
                 // that it is supported.
                 if self.table.get(address, *profile).is_none() {
                     self.table.set(address, *profile, entry);
-                    out.extend([Action::Event(ProfileEvent::Changed {
+                    out.extend([Action::Event(Event::Changed {
                         address,
                         profile: *profile,
-                        change: ProfileChange::Added,
+                        change: Change::Added,
                     })]);
                 }
             }
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                profile_configuration::ProfileRemoved { profile, .. },
-            )) if from_peer => {
-                if self.table.remove(address, *profile) {
-                    out.extend([Action::Event(ProfileEvent::Changed {
-                        address,
-                        profile: *profile,
-                        change: ProfileChange::Removed,
-                    })]);
-                }
-            }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsReply(
-                    profile_configuration::ProfileDetailsReply {
-                        profile,
-                        target,
-                        data,
-                        ..
-                    },
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::RemovedReport(
+                    profile_configuration::RemovedReport { profile, .. },
                 ),
+            ) if from_peer => {
+                if self.table.remove(address, *profile) {
+                    out.extend([Action::Event(Event::Changed {
+                        address,
+                        profile: *profile,
+                        change: Change::Removed,
+                    })]);
+                }
+            }
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+                    profile,
+                    target,
+                    data,
+                    ..
+                }),
             ) if from_peer && to_us => {
                 let at = self.pending.iter().position(|pending| {
                     pending.request
-                        == ProfileRequest::Details {
+                        == Request::Details {
                             address,
                             profile: *profile,
                             target: *target,
@@ -825,37 +818,37 @@ impl ProfileInitiator {
                         && let Some(detail) = data.as_channels()
                         && self.table.declare_max(address, *profile, detail.max)
                     {
-                        out.extend([Action::Event(ProfileEvent::Changed {
+                        out.extend([Action::Event(Event::Changed {
                             address,
                             profile: *profile,
-                            change: ProfileChange::MaxDeclared,
+                            change: Change::MaxDeclared,
                         })]);
                     }
-                    out.extend([Action::Event(ProfileEvent::Resolved {
+                    out.extend([Action::Event(Event::Resolved {
                         request: pending.request,
-                        result: Ok(ProfileOutcome::Details(data.clone())),
+                        result: Ok(Outcome::Details(data.clone())),
                     })]);
                 }
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileSpecificData(specific),
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::SpecificData(specific),
             ) if from_peer && (specific.destination() == Destination::Broadcast || to_us) => {
-                out.extend([Action::Event(ProfileEvent::SpecificData {
+                out.extend([Action::Event(Event::SpecificData {
                     address,
                     profile: specific.profile(),
                     data: specific.data().clone(),
                 })]);
             }
-            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. }))
-                if from_peer && to_us =>
-            {
+            message::Message::Management(management::Message::Ack(management::Ack {
+                ack, ..
+            })) if from_peer && to_us => {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
                     self.on_wait(address, ack, wait);
                 }
             }
-            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))
-                if from_peer && to_us =>
-            {
+            message::Message::Management(management::Message::Nak(management::Nak {
+                nak, ..
+            })) if from_peer && to_us => {
                 self.on_nak(address, nak, out);
             }
             _ => {}
@@ -864,18 +857,16 @@ impl ProfileInitiator {
 
     /// Time has passed: every wait that has run out ends as an action of its own. Calling it
     /// early is harmless: a wait that has not run out is kept.
-    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<ProfileEvent>>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.inquiry.expire(now) {
-            out.extend([Action::Event(ProfileEvent::Inquiry(Err(
-                InquiryError::TimedOut,
-            )))]);
+            out.extend([Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]);
         }
         let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
             .partition(|pending| deadline_passed(pending.wait, now));
         self.pending = waiting;
         out.extend(expired.into_iter().map(|pending| {
-            Action::Event(ProfileEvent::Resolved {
+            Action::Event(Event::Resolved {
                 request: pending.request,
                 result: Err(InquiryError::TimedOut),
             })

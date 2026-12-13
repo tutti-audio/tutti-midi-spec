@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use super::tree::PeJson;
+use super::tree::Json;
 use tutti_midi_ci::escape::{is_plain, push_utf16_escapes};
 
 /// Appends `text` to `out` as a JSON string, quotes included: `"`, `\` and
@@ -36,12 +36,12 @@ pub(super) fn escaped_len(text: &str) -> usize {
 }
 
 /// A JSON object being written, property by property.
-pub(super) struct Object {
+pub(super) struct ObjectWriter {
     out: String,
     empty: bool,
 }
 
-impl Object {
+impl ObjectWriter {
     pub(super) fn new() -> Self {
         Self {
             out: String::from("{"),
@@ -75,7 +75,7 @@ impl Object {
     }
 
     /// A property whose value is a scalar.
-    pub(super) fn value(&mut self, key: &str, value: &PeJson) {
+    pub(super) fn value(&mut self, key: &str, value: &Json) {
         self.key(key);
         json(&mut self.out, value);
     }
@@ -87,20 +87,20 @@ impl Object {
 }
 
 /// Appends `value` to `out` as compact JSON.
-pub(super) fn json(out: &mut String, value: &PeJson) {
+pub(super) fn json(out: &mut String, value: &Json) {
     match value {
-        PeJson::Null => out.push_str("null"),
-        PeJson::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        PeJson::Integer(n) => {
+        Json::Null => out.push_str("null"),
+        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Json::Integer(n) => {
             // Writing to a `String` cannot fail.
             let _ = write!(out, "{n}");
         }
-        PeJson::Decimal(d) => {
+        Json::Decimal(d) => {
             // `Debug` keeps a point or an exponent, so a decimal reads back as one.
             let _ = write!(out, "{:?}", d.get());
         }
-        PeJson::String(text) => string(out, text),
-        PeJson::Array(items) => {
+        Json::String(text) => string(out, text),
+        Json::Array(items) => {
             out.push('[');
             for (at, item) in items.iter().enumerate() {
                 if at > 0 {
@@ -110,7 +110,7 @@ pub(super) fn json(out: &mut String, value: &PeJson) {
             }
             out.push(']');
         }
-        PeJson::Object(object) => {
+        Json::Object(object) => {
             out.push('{');
             for (at, (name, item)) in object.iter().enumerate() {
                 if at > 0 {
@@ -125,7 +125,7 @@ pub(super) fn json(out: &mut String, value: &PeJson) {
     }
 }
 
-impl PeJson {
+impl Json {
     /// The compact text of the value: no whitespace, every character beyond
     /// printable ASCII escaped as UTF-16 (§6.1.1).
     #[must_use]

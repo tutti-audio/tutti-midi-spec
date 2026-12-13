@@ -1,15 +1,18 @@
-//! [`Action`]: what a MIDI-CI machine asks its driver to do, and [`CiEvent`], what the Management core
+//! [`Action`]: what a MIDI-CI machine asks its driver to do, and [`Event`], what the Management core
 //! tells it.
 
-use super::{CiMessage, DataControl, Muid, ProfileId, ProfileState, ProfileTarget, ReportScope};
+use {
+    super::{DataControl, Muid, ProfileId, ReportScope},
+    crate::{message, profile},
+};
 
 /// What a machine asks its driver to do next: send a message, or take note of an
-/// event `E` of the machine (a [`CiEvent`], a [`ProfileEvent`](crate::ProfileEvent), a
+/// event `E` of the machine (a [`Event`], a [`profile_initiator::Event`](crate::profile_initiator::Event), a
 /// [`ProcessEvent`](crate::ProcessEvent) or a Property Exchange event).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Action<E> {
     /// Send this message to the peer(s) on the connection.
-    Send(CiMessage),
+    Send(message::Message),
     /// A fact the machine reports.
     Event(E),
 }
@@ -17,7 +20,7 @@ pub enum Action<E> {
 impl<E> Action<E> {
     /// The message to send, or `None` for an event.
     #[must_use]
-    pub fn message(&self) -> Option<&CiMessage> {
+    pub fn message(&self) -> Option<&message::Message> {
         match self {
             Self::Send(message) => Some(message),
             Self::Event(_) => None,
@@ -25,11 +28,11 @@ impl<E> Action<E> {
     }
 }
 
-/// What the Management core ([`CiDevice`](crate::CiDevice)) reports to its driver.
+/// What the Management core ([`Device`](crate::device::Device)) reports to its driver.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum CiEvent {
-    /// A peer answered the Discovery: [`CiDevice::peer`](super::CiDevice::peer) has it.
+pub enum Event {
+    /// A peer answered the Discovery: [`Device::peer`](crate::device::Device::peer) has it.
     Found(Muid),
     /// What a peer's entry holds changed (its Product Instance Id arrived).
     Updated(Muid),
@@ -47,16 +50,16 @@ pub enum CiEvent {
     /// The Discovery round's window ([`DISCOVERY_WINDOW`](super::DISCOVERY_WINDOW)) has ended.
     WindowClosed,
     /// A peer's Set Profile On or Off changed a Profile the device offers
-    /// ([`CiDevice::offer_profiles`](super::CiDevice::offer_profiles)); the Report was sent with it.
+    /// ([`Device::offer_profiles`](crate::device::Device::offer_profiles)); the Report was sent with it.
     ProfileSwitched {
         /// The peer that asked.
         peer: Muid,
         /// The Profile.
         profile: ProfileId,
         /// Where, and the Channels it uses there.
-        target: ProfileTarget,
+        target: profile::Target,
         /// What the Profile is now.
-        state: ProfileState,
+        state: profile::State,
     },
     /// A peer asked for a MIDI Message Report (M2-101 §9.5) of a device that
     /// declares Process Inquiry. The device answers none of it: the caller owns the

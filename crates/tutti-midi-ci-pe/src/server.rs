@@ -9,31 +9,30 @@ use web_time::Instant;
 
 use tutti_units::Losses;
 
+use crate::chunk::Key;
 use crate::chunk::split_message;
-use crate::chunk::{PeExpired, PeStreamKey};
-use crate::chunk::{PeFlowControl, PeReassembler, PeReassemblyLimits, PeReceived, PeStep};
-use crate::data::PeData;
-use crate::encoding::PeEncoding;
+use crate::chunk::{self, FlowControl, Reassembler, ReassemblyLimits};
+use crate::data;
+use crate::encoding::Mutual;
 use crate::encoding::{BodyLimit, decode_body, encode_body};
-use crate::fields::PeDataError;
-use crate::header::PeJson;
+use crate::fields;
+use crate::header::SubscribeId;
+use crate::header::{self, EndedBy, SetScope, UpdateCommand};
 use crate::header::{JsonPointer, PartialError, PartialUpdate};
-use crate::header::{
-    PeEndedBy, PeHeader, PeReply, PeRequest, PeSetScope, PeSubscription, PeUpdateCommand,
-};
-use crate::header::{PeMessage, SubscribeId};
-use crate::kind::{PeResource, StandardResource};
+use crate::kind::{self, StandardResource};
 use crate::request::{
     RequestRefusedError, ResourceGet, ResourceTarget, SetHeader, judging_entry, link_target,
 };
 use crate::resource::resource_list::ResourceEntry;
-use crate::resource::state::{Arrival, PeState, RefusedAt, StateDevice, StateId, StateVerdict};
-use crate::status::{PE_TIMEOUT, PeSignal};
-use crate::status::{PeStatus, PeStatusClass};
+use crate::resource::state::{self, Arrival, RefusedAt, StateDevice, StateId, StateVerdict};
+use crate::status;
+use crate::status::{PE_TIMEOUT, Signal};
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
-use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Destination, MaxSysexSize, Muid, TimeoutWait};
+use tutti_midi_ci::{
+    Decoded, Destination, MaxSysexSize, Muid, TimeoutWait, header::Header, message as ci_message,
+};
 use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
 use tutti_midi_ci::{PeChunk, PeRequestId};
 use tutti_midi_ci::{PeMessageKind, PeTransaction};
@@ -61,7 +60,7 @@ pub struct ResponderSettings {
     /// the peer's it takes at once (M2-103 §5.3).
     pub capabilities: PeCapabilities,
     /// What the inquiries being received may buffer.
-    pub reassembly: PeReassemblyLimits,
+    pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be.
     pub body_limit: BodyLimit,
 }
@@ -78,7 +77,7 @@ pub enum ResponderEvent {
         target: ResourceTarget,
         /// How: a Set of the whole Property Data replaced it, a Partial Set changed a
         /// part of it.
-        how: PeSetScope,
+        how: SetScope,
     },
     /// A Subscription started.
     Subscribed {
@@ -96,7 +95,7 @@ pub enum ResponderEvent {
         /// The Subscription.
         subscribe_id: SubscribeId,
         /// Which device ended it.
-        by: PeEndedBy,
+        by: EndedBy,
     },
     /// The device refused the body of a state an Initiator was setting.
     StateRefused {
@@ -136,7 +135,7 @@ impl ResponderEvent {
 #[non_exhaustive]
 pub enum ResponderAction {
     /// Send this message to the peer.
-    Send(CiMessage),
+    Send(ci_message::Message),
     /// Something happened.
     Event(ResponderEvent),
 }
@@ -152,19 +151,19 @@ pub enum PublishError {
     #[error("the data is of {data} and the target is {target}")]
     DataOfAnotherResource {
         /// The Resource of the data.
-        data: PeResource,
+        data: kind::Resource,
         /// The target.
-        target: PeResource,
+        target: kind::Resource,
     },
     /// The store holds no data to change.
     #[error("{0} has no data to change")]
-    NoData(PeResource),
+    NoData(kind::Resource),
     /// A change cannot be made to the data.
     #[error(transparent)]
     Change(#[from] PartialError),
     /// The data to change is not JSON, or the changed data is not the Resource's.
     #[error(transparent)]
-    Data(#[from] PeDataError),
+    Data(#[from] fields::DataError),
 }
 
 #[derive(Debug)]
@@ -182,7 +181,7 @@ struct Served {
     id: SubscribeId,
     peer: Muid,
     target: ResourceTarget,
-    encoding: PeEncoding,
+    encoding: Mutual,
 }
 
 /// A Subscription message sent and not yet replied to.
@@ -229,7 +228,7 @@ struct Stream {
 /// An inquiry held while its Resource is busy.
 #[derive(Debug)]
 struct Deferred {
-    received: PeReceived,
+    received: chunk::Received,
     target: ResourceTarget,
     wait: TimeoutWait,
     /// When to ask the Initiator for more time if the Resource is still busy;
@@ -238,9 +237,9 @@ struct Deferred {
 }
 
 enum Answer {
-    Reply(PeReply, Vec<u8>),
+    Reply(header::Reply, Vec<u8>),
     /// A reply to send under Flow Control.
-    Streamed(PeReply, Vec<u8>),
+    Streamed(header::Reply, Vec<u8>),
     Defer(ResourceTarget, TimeoutWait),
 }
 
@@ -279,9 +278,9 @@ pub struct ResourceResponder {
     settings: ResponderSettings,
     device: Option<Box<dyn StateDevice>>,
     peers: Vec<Peer>,
-    reassembler: PeReassembler,
+    reassembler: Reassembler,
     /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
-    expired: Vec<PeExpired>,
+    expired: Vec<chunk::Expired>,
     subs: Vec<Served>,
     outgoing: Vec<Outgoing>,
     queue: Vec<Queued>,
@@ -294,9 +293,9 @@ pub struct ResourceResponder {
 }
 
 /// The status a request is answered with, and the explanation.
-type Refusal = (PeStatus, String);
+type Refusal = (status::Code, String);
 
-fn refusal(status: PeStatus, why: impl Into<String>) -> Refusal {
+fn refusal(status: status::Code, why: impl Into<String>) -> Refusal {
     (status, why.into())
 }
 
@@ -304,20 +303,20 @@ fn refusal(status: PeStatus, why: impl Into<String>) -> Refusal {
 /// M2-103 Table 15 for the rule it breaks.
 fn refused(error: RequestRefusedError) -> Refusal {
     let status = match &error {
-        RequestRefusedError::NotListed(_) => PeStatus::NotFound,
+        RequestRefusedError::NotListed(_) => status::Code::NotFound,
         RequestRefusedError::CannotGet(_)
         | RequestRefusedError::CannotSet { .. }
-        | RequestRefusedError::CannotSubscribe(_) => PeStatus::NotAllowed,
-        RequestRefusedError::FlowControlNotDeclared(_) => PeStatus::FlowControlUnsupported,
+        | RequestRefusedError::CannotSubscribe(_) => status::Code::NotAllowed,
+        RequestRefusedError::FlowControlNotDeclared(_) => status::Code::FlowControlUnsupported,
         RequestRefusedError::EncodingNotDeclared { .. }
-        | RequestRefusedError::MediaTypeNotDeclared { .. } => PeStatus::UnsupportedMedia,
+        | RequestRefusedError::MediaTypeNotDeclared { .. } => status::Code::UnsupportedMedia,
         // The Initiator's `ResourceSet::full` raises DataOfAnotherResource; a Set
         // the Responder reads is built from its own header and data.
         RequestRefusedError::ResIdRequired(_)
         | RequestRefusedError::ResIdUnused(_)
         | RequestRefusedError::NotPaginable(_)
         | RequestRefusedError::NotDeclaredPaginable(_)
-        | RequestRefusedError::DataOfAnotherResource { .. } => PeStatus::BadRequest,
+        | RequestRefusedError::DataOfAnotherResource { .. } => status::Code::BadRequest,
     };
     refusal(status, error.to_string())
 }
@@ -326,9 +325,9 @@ fn refused(error: RequestRefusedError) -> Refusal {
 /// ResourceList's own.
 fn judged<'s>(
     store: &'s ResourceStore,
-    request: &PeRequest,
+    request: &header::Request,
 ) -> Result<(ResourceTarget, Cow<'s, ResourceEntry>), Refusal> {
-    let resource = PeResource::from_name(&request.resource);
+    let resource = kind::Resource::from_name(&request.resource);
     let entry = judging_entry(store.entry(&resource), &resource).map_err(refused)?;
     let target = link_target(&resource, request.res_id.as_ref()).map_err(refused)?;
     Ok((target, entry))
@@ -337,11 +336,11 @@ fn judged<'s>(
 /// The Get an inquiry asks for, with no Flow Control, and the entry that judges it.
 fn resolve<'s>(
     store: &'s ResourceStore,
-    request: &PeRequest,
+    request: &header::Request,
 ) -> Result<(ResourceGet, Cow<'s, ResourceEntry>), Refusal> {
     let (target, entry) = judged(store, request)?;
     let mut get =
-        ResourceGet::new(target).encoded(request.mutual_encoding.unwrap_or(PeEncoding::Ascii));
+        ResourceGet::new(target).encoded(request.mutual_encoding.unwrap_or(Mutual::Ascii));
     if let Some(page) = request.page {
         get = get.paged(page);
     }
@@ -373,8 +372,8 @@ pub(super) fn merged(old: &PartialUpdate, new: &PartialUpdate) -> Option<Partial
 }
 
 /// The Set `request_id` of `peer` is sending.
-fn set_stream(peer: Muid, request_id: PeRequestId) -> PeStreamKey {
-    PeStreamKey {
+fn set_stream(peer: Muid, request_id: PeRequestId) -> Key {
+    Key {
         peer,
         kind: PeMessageKind::SET_INQUIRY,
         request_id,
@@ -391,7 +390,7 @@ impl ResourceResponder {
             settings,
             device: None,
             peers: Vec::new(),
-            reassembler: PeReassembler::new(settings.reassembly),
+            reassembler: Reassembler::new(settings.reassembly),
             expired: Vec::new(),
             subs: Vec::new(),
             outgoing: Vec::new(),
@@ -478,8 +477,8 @@ impl ResourceResponder {
         self.deferred.retain(|d| d.received.peer != peer);
     }
 
-    fn header(&self) -> CiHeader {
-        CiHeader::new(self.own)
+    fn header(&self) -> Header {
+        Header::new(self.own)
     }
 
     fn peer(&self, muid: Muid) -> Option<&Peer> {
@@ -561,7 +560,7 @@ impl ResourceResponder {
                 out.extend([self.signal(
                     peer,
                     kind,
-                    PeSignal::TimeoutWait {
+                    Signal::TimeoutWait {
                         request_id: id,
                         wait,
                         chunk: None,
@@ -583,7 +582,7 @@ impl ResourceResponder {
                 at += 1;
             } else {
                 let s = self.streams.remove(at);
-                let signal = PeSignal::Terminate {
+                let signal = Signal::Terminate {
                     request_id: s.id,
                     by: PeTerminator::Responder,
                 };
@@ -616,34 +615,40 @@ impl ResourceResponder {
             return;
         }
         match message {
-            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
-                match message {
-                    PeCiMessage::CapabilitiesInquiry(capabilities) => {
-                        if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
-                            peer.takes = capabilities.requests;
-                        }
-                        out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
-                            property_exchange::Message {
-                                header: self.header(),
-                                destination: source,
-                                message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
-                            },
-                        ))]);
-                        self.drain(store, source, now, out);
+            ci_message::Message::PropertyExchange(property_exchange::Message {
+                message, ..
+            }) => match message {
+                PeCiMessage::CapabilitiesInquiry(capabilities) => {
+                    if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
+                        peer.takes = capabilities.requests;
                     }
-                    PeCiMessage::Chunk { kind, chunk } => {
-                        self.on_chunk(store, source, *kind, chunk.clone(), now, out);
-                    }
-                    PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
+                    out.extend([ResponderAction::Send(
+                        ci_message::Message::PropertyExchange(property_exchange::Message {
+                            header: self.header(),
+                            destination: source,
+                            message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
+                        }),
+                    )]);
+                    self.drain(store, source, now, out);
                 }
-            }
-            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
-                if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
+                PeCiMessage::Chunk { kind, chunk } => {
+                    self.on_chunk(store, source, *kind, chunk.clone(), now, out);
+                }
+                PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
+            },
+            ci_message::Message::Management(management::Message::Ack(management::Ack {
+                ack,
+                ..
+            })) => {
+                if let Some((transaction, signal)) = Signal::from_ack(ack) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }
             }
-            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
-                if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
+            ci_message::Message::Management(management::Message::Nak(management::Nak {
+                nak,
+                ..
+            })) => {
+                if let Some((transaction, signal)) = Signal::from_nak(nak) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }
             }

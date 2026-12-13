@@ -1,10 +1,12 @@
+use crate::profile::Levels as _;
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::profile_initiator as ci_profile_initiator;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;
 use CcFunction as F;
 use tutti_midi_ci::testing::{channel, profile_table};
-use tutti_midi_ci::*;
 
 fn cc(n: u8) -> SuggestedCc {
     SuggestedCc::of(ControllerNumber::new(n).unwrap())
@@ -24,7 +26,11 @@ fn the_profile_id_is_7e_21_00_01_and_the_level() {
     );
 }
 
-fn table_with(address: CiDeviceId, level: DefaultCcLevel, enabled: bool) -> ProfileTable {
+fn table_with(
+    address: DeviceId,
+    level: DefaultCcLevel,
+    enabled: bool,
+) -> ci_profile_initiator::Table {
     profile_table(address, level.profile(), enabled)
 }
 
@@ -55,7 +61,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 /// Spec: m2-113/2.2.1#1
 #[test]
 fn a_group_wide_enable_is_not_a_channel_enable() {
-    let table = table_with(CiDeviceId::Group, DefaultCcLevel::MeetsMinimum, true);
+    let table = table_with(DeviceId::Group, DefaultCcLevel::MeetsMinimum, true);
     assert_eq!(
         DefaultCcLevel::enabled_on(&table, MidiChannel::new(0).unwrap()),
         None

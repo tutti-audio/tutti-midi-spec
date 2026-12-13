@@ -1,3 +1,4 @@
+use crate::header::DeviceId;
 use crate::{management, process_inquiry};
 use tutti_midi_testing::payload;
 use tutti_midi1::MidiChannel;
@@ -99,15 +100,12 @@ fn the_data_control_is_a_range_checked_value() {
 fn a_system_bitmap_is_unwritable_off_the_function_block() {
     let system = SystemMessages::SONG_SELECT.bits();
     assert_eq!(ReportScope::from_wire(channel(2), system, 0, 0), None);
-    assert_eq!(
-        ReportScope::from_wire(CiDeviceId::Group, system, 0, 0),
-        None
-    );
-    let scope = ReportScope::from_wire(CiDeviceId::FunctionBlock, system, 0, 0).unwrap();
+    assert_eq!(ReportScope::from_wire(DeviceId::Group, system, 0, 0), None);
+    let scope = ReportScope::from_wire(DeviceId::FunctionBlock, system, 0, 0).unwrap();
     assert_eq!(scope.system(), SystemMessages::SONG_SELECT);
     // The channelized bitmaps are at every address, and a Group or Channel
     // scope has an empty system bitmap.
-    let group = ReportScope::from_wire(CiDeviceId::Group, 0, 0x01, 0x02).unwrap();
+    let group = ReportScope::from_wire(DeviceId::Group, 0, 0x01, 0x02).unwrap();
     assert_eq!(group.system(), SystemMessages::empty());
     assert_eq!(group.controllers(), ChannelControllers::PITCH_BEND);
     assert_eq!(group.notes(), NoteData::POLY_PRESSURE);
@@ -115,7 +113,7 @@ fn a_system_bitmap_is_unwritable_off_the_function_block() {
 
 #[test]
 fn a_scope_read_from_the_wire_drops_a_reserved_bit() {
-    let scope = ReportScope::from_wire(CiDeviceId::FunctionBlock, 0x7F, 0x7F, 0x7F).unwrap();
+    let scope = ReportScope::from_wire(DeviceId::FunctionBlock, 0x7F, 0x7F, 0x7F).unwrap();
     assert_eq!(scope.system(), SystemMessages::all());
     assert_eq!(scope.controllers(), ChannelControllers::all());
     assert_eq!(scope.notes(), NoteData::all());
@@ -146,7 +144,7 @@ fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
 /// Spec: m2-101/9.2#1
 #[test]
 fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
-    let message = CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+    let message = message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
         process_inquiry::CapabilitiesInquiry {
             source: Muid::new(SRC).unwrap(),
             ci_version: CI_VERSION,
@@ -158,7 +156,7 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
     assert_eq!(decoded(payload(&want)), message);
     // Per-channel requests are not allowed: the Device ID is 0x7F, and a message
     // on another Device ID is not read.
-    assert_eq!(message.header().device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(message.header().device_id, DeviceId::FunctionBlock);
     want[1] = 0x04;
     assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
     want[1] = 0x7E;
@@ -167,7 +165,7 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
 
 #[test]
 fn the_capabilities_reply_is_table_41_with_the_features_byte() {
-    let message = CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+    let message = message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
         process_inquiry::CapabilitiesReply {
             source: Muid::new(SRC).unwrap(),
             ci_version: CI_VERSION,
@@ -184,7 +182,7 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     *want.last_mut().unwrap() = 0x7F;
     assert_eq!(decoded(payload(&want)), message);
     *want.last_mut().unwrap() = 0x00;
-    let CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+    let message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
         process_inquiry::CapabilitiesReply { features, .. },
     )) = decoded(payload(&want))
     else {
@@ -198,8 +196,8 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
 }
 
-fn inquiry(control: DataControl, scope: ReportScope) -> CiMessage {
-    CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+fn inquiry(control: DataControl, scope: ReportScope) -> message::Message {
+    message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
         process_inquiry::MessageReportInquiry {
             source: Muid::new(SRC).unwrap(),
             ci_version: CI_VERSION,
@@ -230,8 +228,8 @@ fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
     for (scope, id) in [
         (ReportScope::none(channel(0)), 0x00),
         (ReportScope::none(channel(15)), 0x0F),
-        (ReportScope::none(CiDeviceId::Group), 0x7E),
-        (ReportScope::none(CiDeviceId::FunctionBlock), 0x7F),
+        (ReportScope::none(DeviceId::Group), 0x7E),
+        (ReportScope::none(DeviceId::FunctionBlock), 0x7F),
     ] {
         let message = inquiry(DataControl::Capabilities, scope);
         let mut want = preamble(id, 0x42, to_dst());
@@ -264,8 +262,10 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
         want[13] = control;
         let got = unread(payload(&want));
         assert_eq!(got.reason, UnreadReason::Malformed, "{control:#x}");
-        let Some(CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))) =
-            got.nak(Muid::new(9).unwrap())
+        let Some(message::Message::Management(management::Message::Nak(management::Nak {
+            nak,
+            ..
+        }))) = got.nak(Muid::new(9).unwrap())
         else {
             panic!("a NAK");
         };
@@ -289,7 +289,7 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     let mut asked = want.clone();
     asked[15] = 0x7F;
     asked[16] = 0x7F;
-    let CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+    let message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
         process_inquiry::MessageReportInquiry { scope, .. },
     )) = decoded(payload(&asked))
     else {
@@ -305,7 +305,7 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
         controllers: ChannelControllers::CONTROL_CHANGE | ChannelControllers::REGISTERED_CONTROLLER,
         notes: NoteData::empty(),
     };
-    let message = CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+    let message = message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
         process_inquiry::MessageReportReply {
             source: Muid::new(SRC).unwrap(),
             ci_version: CI_VERSION,
@@ -326,10 +326,10 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
 fn the_end_of_message_report_is_table_46_with_no_body() {
     for (address, id) in [
         (channel(7), 0x07),
-        (CiDeviceId::Group, 0x7E),
-        (CiDeviceId::FunctionBlock, 0x7F),
+        (DeviceId::Group, 0x7E),
+        (DeviceId::FunctionBlock, 0x7F),
     ] {
-        let message = CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+        let message = message::Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
             process_inquiry::MessageReportEnd {
                 header: header_on(address),
                 destination: Muid::new(DST).unwrap(),

@@ -1,6 +1,6 @@
 //! Tests.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_testing::collected;
@@ -20,27 +20,23 @@ fn the_encodings_of_a_resource_are_those_the_resource_list_gave() {
     };
     assert_eq!(
         encodings("ChannelList"),
-        [
-            PeEncoding::Ascii,
-            PeEncoding::Mcoded7,
-            PeEncoding::ZlibMcoded7
-        ]
+        [Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7]
     );
-    assert_eq!(encodings("DeviceInfo"), [PeEncoding::Ascii]);
-    assert_eq!(encodings("X-Blob"), [PeEncoding::Mcoded7]);
+    assert_eq!(encodings("DeviceInfo"), [Mutual::Ascii]);
+    assert_eq!(encodings("X-Blob"), [Mutual::Mcoded7]);
     // Each one the list gives is used; the ones it does not give are not.
     for (resource, encoding, listed) in [
         (
-            PeResource::from(StandardResource::ChannelList),
-            PeEncoding::ZlibMcoded7,
+            kind::Resource::from(StandardResource::ChannelList),
+            Mutual::ZlibMcoded7,
             true,
         ),
         (
             StandardResource::DeviceInfo.into(),
-            PeEncoding::ZlibMcoded7,
+            Mutual::ZlibMcoded7,
             false,
         ),
-        (custom("X-Blob"), PeEncoding::Ascii, false),
+        (custom("X-Blob"), Mutual::Ascii, false),
     ] {
         let made = collected(|out| {
             link.init
@@ -65,7 +61,7 @@ fn an_unlisted_encoding_is_refused_by_the_initiator() {
     let sent = link.wire.len();
     let made = collected(|out| {
         link.init.get(
-            &get(StandardResource::DeviceInfo).encoded(PeEncoding::Mcoded7),
+            &get(StandardResource::DeviceInfo).encoded(Mutual::Mcoded7),
             link.now,
             out,
         )

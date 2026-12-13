@@ -9,7 +9,7 @@
 //! articulation itself (§5.1).
 //!
 //! A receiver declares what it has through the Profile Details Inquiry (§9):
-//! [`ArticulationDetails`] is the reply to Inquiry Target `0x01` (the optional
+//! [`Details`] is the reply to Inquiry Target `0x01` (the optional
 //! features and the variations of each Subclass of the eight defined
 //! Classifications) and [`CustomSounds`] the reply to Inquiry Target `0x40`
 //! (the six custom Classifications). The Profile defines no Profile Specific
@@ -26,8 +26,8 @@ mod orchestral;
 mod sounds;
 
 pub use note::{
-    Articulation, ArticulationError, Classification, CustomClassification, DeclaredEnding,
-    NoteArticulation, NoteEnding, NoteOffArticulation, StringAssignment, Stroke,
+    Articulation, Classification, CustomClassification, DeclaredEnding, Error, NoteArticulation,
+    NoteEnding, NoteOffArticulation, StringAssignment, Stroke,
 };
 pub use orchestral::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, MuteTypeError, ORCHESTRAL_MUTE_AMOUNT,
@@ -38,18 +38,18 @@ pub use sounds::{
     ShortSound,
 };
 
-use tutti_midi_ci::{InquiryTarget, ProfileId, ProfileTable};
+use tutti_midi_ci::{InquiryTarget, ProfileId, profile_initiator as ci_profile_initiator};
 
 use crate::data::Bitmap;
 use crate::profile::level_one;
-use crate::{DataError, ProfileSpec};
+use crate::{DataError, profile::Spec};
 
 /// The Profile Number Bank (M2-123 Table 4).
 const BANK: U7 = U7::new(0x21).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x01).unwrap();
 
-impl ProfileSpec for NoteArticulation {
+impl Spec for NoteArticulation {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
     /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
     /// (§3.1), so only a channel address counts.
@@ -66,17 +66,17 @@ impl NoteArticulation {
     ///
     /// # Errors
     ///
-    /// When the Profile is enabled, the inner [`ArticulationError`] of
+    /// When the Profile is enabled, the inner [`Error`] of
     /// [`NoteArticulation::try_from`]: the message is not a Note On, the
     /// attribute type is not an articulation's (a Sender with no articulation
     /// sends `0x00`, §5.1), or the attribute names a reserved Classification,
     /// Subclass or stroke or sets a reserved bit.
     #[must_use]
     pub fn read(
-        table: &ProfileTable,
+        table: &ci_profile_initiator::Table,
         channel: MidiChannel,
         note_on: &midi2::ChannelVoice,
-    ) -> Option<Result<Self, ArticulationError>> {
+    ) -> Option<Result<Self, Error>> {
         Self::enabled_on(table, channel).then(|| Self::try_from(note_on))
     }
 }
@@ -117,7 +117,7 @@ impl SubclassCounts {
 /// Why Inquiry Target Data is not what the Profile defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum ArticulationDetailsError {
+pub enum DetailsError {
     /// The data is not the length the Inquiry Target defines, or sets a bit M2-123 Table 21
     /// reserves (D5 to D13).
     #[error(transparent)]
@@ -136,7 +136,7 @@ pub enum ArticulationDetailsError {
 /// The bitmap is 14 bits in two 7-bit bytes, D0 the least significant bit of
 /// the first (Figure 7).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ArticulationFeatures {
+pub struct Features {
     /// D0: Registered Controller `0x20/0x22`, Orchestral Mute Type.
     pub mute_type: bool,
     /// D1: Registered Controller `0x20/0x23`, Orchestral Mute Amount.
@@ -149,7 +149,7 @@ pub struct ArticulationFeatures {
     pub custom_sound_discovery: bool,
 }
 
-impl ArticulationFeatures {
+impl Features {
     /// D0 to D4; D5 to D13 are reserved.
     const DEFINED: u64 = 0x1F;
 
@@ -179,9 +179,9 @@ impl ArticulationFeatures {
 /// Classifications, the Variations of each Subclass. The Target Data is 130
 /// bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ArticulationDetails {
+pub struct Details {
     /// The optional features supported.
-    pub features: ArticulationFeatures,
+    pub features: Features,
     sounds: [SubclassCounts; 8],
 }
 
@@ -190,22 +190,21 @@ pub struct ArticulationDetails {
 fn read_counts<const N: usize>(
     bytes: &[u8],
     base: usize,
-) -> Result<[SubclassCounts; N], ArticulationDetailsError> {
+) -> Result<[SubclassCounts; N], DetailsError> {
     let mut out = [SubclassCounts::default(); N];
     let (declarations, _) = bytes.as_chunks::<16>();
     for (class, (counts, chunk)) in out.iter_mut().zip(declarations).enumerate() {
         for (subclass, &value) in chunk.iter().enumerate() {
-            counts.0[subclass] =
-                VariationCount::new(value).ok_or(ArticulationDetailsError::Count {
-                    index: base + class * 16 + subclass,
-                    value,
-                })?;
+            counts.0[subclass] = VariationCount::new(value).ok_or(DetailsError::Count {
+                index: base + class * 16 + subclass,
+                value,
+            })?;
         }
     }
     Ok(out)
 }
 
-impl ArticulationDetails {
+impl Details {
     /// Inquiry Target `0x01`, Profile Optional Features Supported (M2-123
     /// §9.1.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
@@ -218,9 +217,9 @@ impl ArticulationDetails {
     ///
     /// # Errors
     ///
-    /// [`ArticulationDetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN)
+    /// [`DetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN)
     /// bytes, sets a reserved feature bit, or has a count above 16.
-    pub fn from_data(data: &[u8]) -> Result<Self, ArticulationDetailsError> {
+    pub fn from_data(data: &[u8]) -> Result<Self, DetailsError> {
         let (bitmap, counts) = data
             .split_first_chunk::<2>()
             .filter(|_| data.len() == Self::DATA_LEN)
@@ -228,9 +227,9 @@ impl ArticulationDetails {
                 expected: Self::DATA_LEN,
                 got: data.len(),
             })?;
-        let features = Bitmap::read::<2>(bitmap, ArticulationFeatures::DEFINED)?;
+        let features = Bitmap::read::<2>(bitmap, Features::DEFINED)?;
         Ok(Self {
-            features: ArticulationFeatures::of_bitmap(features),
+            features: Features::of_bitmap(features),
             sounds: read_counts(counts, 2)?,
         })
     }
@@ -238,7 +237,7 @@ impl ArticulationDetails {
     /// The declaration of the features and the Variations of each Subclass of
     /// the Classifications `0x10` to `0x17`, in that order.
     #[must_use]
-    pub const fn new(features: ArticulationFeatures, sounds: [SubclassCounts; 8]) -> Self {
+    pub const fn new(features: Features, sounds: [SubclassCounts; 8]) -> Self {
         Self { features, sounds }
     }
 
@@ -255,12 +254,12 @@ impl ArticulationDetails {
     /// The Target Data of the reply (§9.1.2, Tables 21 and 22).
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::ArticulationDetails;
+    /// use tutti_midi_ci_profiles::articulation::Details;
     ///
     /// // The bitmap and 16 counts for each of eight Classifications.
-    /// let data = ArticulationDetails::default().to_data();
-    /// assert_eq!(data.len(), ArticulationDetails::DATA_LEN);
-    /// assert_eq!(ArticulationDetails::DATA_LEN, 130);
+    /// let data = Details::default().to_data();
+    /// assert_eq!(data.len(), Details::DATA_LEN);
+    /// assert_eq!(Details::DATA_LEN, 130);
     /// ```
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
@@ -299,9 +298,9 @@ impl CustomSounds {
     ///
     /// # Errors
     ///
-    /// [`ArticulationDetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN) bytes or
+    /// [`DetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN) bytes or
     /// has a count above 16.
-    pub fn from_data(data: &[u8]) -> Result<Self, ArticulationDetailsError> {
+    pub fn from_data(data: &[u8]) -> Result<Self, DetailsError> {
         if data.len() != Self::DATA_LEN {
             return Err(DataError::Length {
                 expected: Self::DATA_LEN,
@@ -345,7 +344,7 @@ pub struct Sound {
 /// The sounds a receiver declared, with the fallback of M2-123 §6.1.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SoundSet {
-    details: ArticulationDetails,
+    details: Details,
     custom: CustomSounds,
 }
 
@@ -353,7 +352,7 @@ impl SoundSet {
     /// The sounds of a receiver. A receiver that does not declare its custom
     /// Classifications is [`CustomSounds::default`]: it has none.
     #[must_use]
-    pub const fn new(details: ArticulationDetails, custom: CustomSounds) -> Self {
+    pub const fn new(details: Details, custom: CustomSounds) -> Self {
         Self { details, custom }
     }
 

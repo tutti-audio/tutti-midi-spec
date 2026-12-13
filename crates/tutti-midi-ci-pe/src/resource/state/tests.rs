@@ -1,5 +1,8 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
+use crate::exchange::TransactionError;
+use crate::resource::state::Body;
+use crate::resource::state::Entry;
 use std::num::NonZeroU32;
 use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
@@ -12,30 +15,29 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::encoding::BodyLimit;
-use crate::encoding::PeEncoding;
-use crate::header::PeExtra;
-use crate::header::PeJson;
-use crate::header::{MediaType, PeTextError, PropertyName};
-use crate::header::{PeHeader, PeSetScope};
-use crate::status::PeSignal;
-use crate::status::PeStatus;
+use crate::encoding::Mutual;
+use crate::header::Extra;
+use crate::header::SetScope;
+use crate::header::{self, MediaType, PropertyName};
+use crate::status;
+use crate::status::Signal;
 use crate::testing::{Link, octets, target};
 use crate::*;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeTerminator;
+use tutti_midi_ci::message as ci_message;
 
-fn json(text: &str) -> PeJson {
-    PeJson::try_from(text.as_bytes()).unwrap()
+fn json(text: &str) -> header::Json {
+    header::Json::try_from(text.as_bytes()).unwrap()
 }
 
 fn state_id(text: &str) -> StateId {
     StateId::new(text).unwrap()
 }
 
-fn text(t: &str) -> PeText {
-    PeText::new(t).unwrap()
+fn text(t: &str) -> fields::Text {
+    fields::Text::new(t).unwrap()
 }
 
 /// The device the states of these tests come from: manufacturer 7D, family 0,
@@ -76,17 +78,17 @@ fn bytes(len: usize) -> Vec<u8> {
     (0..len).map(|n| (n * 13 % 256) as u8).collect()
 }
 
-fn stored(len: usize) -> PeState {
-    PeState::octet_stream(bytes(len))
+fn stored(len: usize) -> Body {
+    Body::octet_stream(bytes(len))
         .revised(StateRev::from("buui890adj"))
         .stamped(UnixSeconds::new(1_586_786_400).unwrap())
 }
 
-fn store_with(states: &[(&str, PeState)]) -> ResourceStore {
+fn store_with(states: &[(&str, Body)]) -> ResourceStore {
     let mut store = ResourceStore::new();
     store.declare_states();
     for (id, state) in states {
-        let entry = PeStateEntry::new(state_id(id), text(id));
+        let entry = Entry::new(state_id(id), text(id));
         store.put_state(entry, state.clone()).unwrap();
     }
     store
@@ -94,7 +96,7 @@ fn store_with(states: &[(&str, PeState)]) -> ResourceStore {
 
 /// Gets the state `id` the way an Initiator with no size in hand does.
 fn fetch(link: &mut Link, id: &str, limit: usize) -> CallId {
-    let entry = PeStateEntry::new(state_id(id), text(id));
+    let entry = Entry::new(state_id(id), text(id));
     let (call, actions) = collected(|out| {
         link.init
             .get_state(&entry, BodyLimit::new(limit).unwrap(), link.now, out)
@@ -114,8 +116,8 @@ fn page() -> NonZeroU32 {
 fn a_state_list_entry_has_the_properties_of_table_3() {
     let text = r#"[{"title":"User Programs","stateId":"userPrograms","stateRev":"ahd822nkdla","timestamp":1583330400,"description":"all","size":300}]"#;
     let lower = text.to_owned();
-    let PeData::StateList(list) =
-        PeData::decode(StandardResource::StateList, &json(&lower)).unwrap()
+    let data::Property::StateList(list) =
+        data::Property::decode(StandardResource::StateList, &json(&lower)).unwrap()
     else {
         panic!("not a StateList");
     };
@@ -125,7 +127,7 @@ fn a_state_list_entry_has_the_properties_of_table_3() {
     assert_eq!(entry.rev.as_ref().unwrap().as_str(), "ahd822nkdla");
     assert_eq!(entry.timestamp.unwrap().get(), 1_583_330_400);
     assert_eq!(entry.size.unwrap().get(), 300);
-    assert_eq!(PeData::StateList(list).to_json(), Ok(json(&lower)));
+    assert_eq!(data::Property::StateList(list).to_json(), Ok(json(&lower)));
 }
 
 // M2-111 §2.3: the reply the spec gives, with three States, is read and written back
@@ -136,8 +138,8 @@ fn the_state_list_of_the_spec_example_round_trips() {
         {"title":"User Programs","stateId":"userPrograms","stateRev":"ahd822nkdla","timestamp":1583330400,"description":"This is all of the User Programs","size":300},
         {"title":"Samples","stateId":"samples","stateRev":"dj8293n3289","timestamp":1579701600,"description":"A complete snapshot of all the Samples","size":2056789},
         {"title":"Buffer","stateId":"buffer","stateRev":"adoi234dvd","timestamp":1580652000,"description":"This is the current buffer RAM Memory","size":4456953}]"#;
-    let data = PeData::decode(StandardResource::StateList, &json(text)).unwrap();
-    let PeData::StateList(list) = &data else {
+    let data = data::Property::decode(StandardResource::StateList, &json(text)).unwrap();
+    let data::Property::StateList(list) = &data else {
         panic!("not a StateList");
     };
     assert_eq!(list.as_slice().len(), 3);
@@ -148,11 +150,11 @@ fn the_state_list_of_the_spec_example_round_trips() {
 // M2-111 §2.3: `title` and `stateId` are required, the rest optional.
 #[test]
 fn a_state_list_entry_requires_title_and_state_id() {
-    let decode = |t: &str| PeData::decode(StandardResource::StateList, &json(t));
+    let decode = |t: &str| data::Property::decode(StandardResource::StateList, &json(t));
     assert!(decode(r#"[{"title":"A","stateId":"a"}]"#).is_ok());
     for bad in [r#"[{"stateId":"a"}]"#, r#"[{"title":"A"}]"#] {
         let error = decode(bad).unwrap_err();
-        assert_eq!(error.fault, PeDataValueError::Missing, "{bad}");
+        assert_eq!(error.fault, fields::ValueError::Missing, "{bad}");
     }
 }
 
@@ -166,14 +168,14 @@ fn a_state_id_is_36_of_letters_digits_and_underscore() {
     for bad in ["", "a-b", "a b", "é", &"a".repeat(37)] {
         assert!(StateId::new(bad).is_none(), "{bad:?}");
     }
-    let error = PeData::decode(
+    let error = data::Property::decode(
         StandardResource::StateList,
         &json(r#"[{"title":"A","stateId":"B-d"}]"#),
     )
     .unwrap_err();
     assert!(matches!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Text(PeTextError::Character { .. }))
+        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
     ));
 }
 
@@ -186,7 +188,7 @@ fn a_state_list_entry_refuses_a_negative_time_and_size() {
         r#"[{"title":"A","stateId":"a","size":"big"}]"#,
     ] {
         assert!(
-            PeData::decode(StandardResource::StateList, &json(bad)).is_err(),
+            data::Property::decode(StandardResource::StateList, &json(bad)).is_err(),
             "{bad}"
         );
     }
@@ -236,7 +238,7 @@ fn the_resources_have_the_defaults_of_the_entries() {
 #[test]
 fn the_state_entry_lists_mcoded7_and_octet_stream() {
     let entry = ResourceEntry::device_state();
-    assert_eq!(entry.encodings(), &[PeEncoding::Mcoded7]);
+    assert_eq!(entry.encodings(), &[Mutual::Mcoded7]);
     assert_eq!(entry.media_types(), vec![octets()]);
     assert_eq!(entry.can_set(), CanSet::Full);
     assert!(entry.require_res_id() && entry.can_get() && !entry.can_subscribe());
@@ -265,7 +267,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
 
     let made = collected(|out| link.init.list_states(page(), link.now, out));
     let call = link.call(made);
-    let Ok(PeData::StateList(list)) = link.got(call) else {
+    let Ok(data::Property::StateList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 2);
@@ -274,7 +276,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert_eq!(buffer.rev.as_ref().unwrap().as_str(), "buui890adj");
 
     let call = fetch(&mut link, "buffer", 1 << 20);
-    let Ok(PeData::State(got)) = link.got(call) else {
+    let Ok(data::Property::State(got)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(got, original);
@@ -283,13 +285,13 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
 
     // The responder's copy is changed, then the Initiator restores what it saved.
     let saved = SavedState::new(device(), state_id("buffer"), got);
-    let changed = PeState::octet_stream(bytes(50));
+    let changed = Body::octet_stream(bytes(50));
     collected(|out| {
         link.resp.publish(
             &mut link.store,
             &ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id())
                 .unwrap(),
-            PeData::State(changed.clone()),
+            data::Property::State(changed.clone()),
             link.now,
             out,
         )
@@ -299,7 +301,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let (call, actions) =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     let chunks_to_responder = chunks(&link, true, PeMessageKind::SET_INQUIRY);
     assert!(chunks_to_responder > 10, "{chunks_to_responder} chunks");
     let held = link
@@ -310,14 +312,14 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
         )
         .unwrap()
         .clone();
-    let PeData::State(held) = held else {
+    let data::Property::State(held) = held else {
         panic!("not a State");
     };
     assert_eq!(held.to_wire(), original.to_wire());
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: PeSetScope::Full,
+            how: SetScope::Full,
             ..
         })
     ));
@@ -330,7 +332,7 @@ fn chunks(link: &Link, to_responder: bool, kind: PeMessageKind) -> usize {
             *destination == to_responder
                 && matches!(
                     message,
-                    CiMessage::PropertyExchange(property_exchange::Message {
+                    ci_message::Message::PropertyExchange(property_exchange::Message {
                         message: PeCiMessage::Chunk { kind: k, .. },
                         ..
                     }) if *k == kind
@@ -350,15 +352,15 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
         .wire
         .iter()
         .find_map(|(destination, message)| match message {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) if !*destination
                 && *kind == PeMessageKind::GET_REPLY
                 && !chunk.header().is_empty() =>
             {
-                match PeHeader::try_from(chunk.header()) {
-                    Ok(PeHeader::Reply(reply)) if reply.media_type.is_some() => Some(reply),
+                match header::Data::try_from(chunk.header()) {
+                    Ok(header::Data::Reply(reply)) if reply.media_type.is_some() => Some(reply),
                     _ => None,
                 }
             }
@@ -368,35 +370,36 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
     assert_eq!(reply.media_type, Some(octets()));
     assert_eq!(
         reply.extra.get("stateRev"),
-        Some(&PeJson::from("buui890adj"))
+        Some(&header::Json::from("buui890adj"))
     );
     assert_eq!(
         reply.extra.get("timestamp"),
-        Some(&PeJson::Integer(1_586_786_400))
+        Some(&header::Json::Integer(1_586_786_400))
     );
 }
 
 // M2-111 §3.1.1: a reply whose `timestamp` is no time is not a state.
 #[test]
 fn a_reply_header_with_a_bad_timestamp_is_refused() {
-    let mut extra = PeExtra::default();
+    let mut extra = Extra::default();
     extra
         .insert(
             PropertyName::new("timestamp").unwrap(),
-            PeJson::from("noon"),
+            header::Json::from("noon"),
         )
         .unwrap();
-    let error = PeState::octet_stream(vec![1])
-        .read_header(&extra)
-        .unwrap_err();
+    let error = Body::octet_stream(vec![1]).read_header(&extra).unwrap_err();
     assert_eq!(error.place.what(), "State");
     assert_eq!(error.place.at_property(), Some("timestamp"));
     assert_eq!(error.place.to_string(), "State.timestamp");
-    let mut extra = PeExtra::default();
+    let mut extra = Extra::default();
     extra
-        .insert(PropertyName::new("timestamp").unwrap(), PeJson::Integer(-3))
+        .insert(
+            PropertyName::new("timestamp").unwrap(),
+            header::Json::Integer(-3),
+        )
         .unwrap();
-    assert!(PeState::octet_stream(vec![1]).read_header(&extra).is_err());
+    assert!(Body::octet_stream(vec![1]).read_header(&extra).is_err());
 }
 
 // M2-103 Table 15 as M2-111 uses it: a state id the device does not have is 404.
@@ -407,10 +410,10 @@ fn a_state_the_device_does_not_have_is_answered_404() {
     let Err(ResourceError::Peer(outcome)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    let PeTransactionError::Failed(response) = *outcome else {
+    let TransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
-    assert_eq!(response.status(), PeStatus::NotFound);
+    assert_eq!(response.status(), status::Code::NotFound);
 }
 
 // M2-111 §3.4: State lists `application/octet-stream`, so a state of another media
@@ -419,7 +422,7 @@ fn a_state_the_device_does_not_have_is_answered_404() {
 fn a_state_of_an_unlisted_media_type_is_refused_before_it_is_sent() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
     let wav = MediaType::new("audio/wav").unwrap();
-    let state = PeState::binary(wav, bytes(4)).unwrap();
+    let state = Body::binary(wav, bytes(4)).unwrap();
     let saved = SavedState::new(device(), state_id("buffer"), state);
     let sent = link.wire.len();
     let error =
@@ -442,7 +445,7 @@ fn a_set_of_the_state_list_is_refused() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
     let set = ResourceSet::full(
         target(StandardResource::StateList),
-        PeData::StateList(EntryList::default()),
+        data::Property::StateList(EntryList::default()),
     )
     .unwrap();
     let error = collected(|out| link.init.set(&set, link.now, out)).unwrap_err();
@@ -494,7 +497,7 @@ fn a_restore_to_another_device_is_refused_and_sends_nothing() {
 // its own; a time the Responder gave stays.
 #[test]
 fn the_initiator_tags_a_state_without_a_time_and_keeps_the_devices() {
-    let bare = SavedState::new(device(), state_id("buffer"), PeState::octet_stream(vec![1]));
+    let bare = SavedState::new(device(), state_id("buffer"), Body::octet_stream(vec![1]));
     let tagged = bare.clone().stamped(UnixSeconds::new(5).unwrap());
     assert_eq!(
         tagged.state().timestamp(),
@@ -514,12 +517,10 @@ fn the_initiator_tags_a_state_without_a_time_and_keeps_the_devices() {
 fn the_store_lists_each_state_it_holds_with_its_size() {
     let mut store = store_with(&[("buffer", stored(10)), ("system", stored(20))]);
     store
-        .put_state(
-            PeStateEntry::new(state_id("buffer"), text("Buffer")),
-            stored(99),
-        )
+        .put_state(Entry::new(state_id("buffer"), text("Buffer")), stored(99))
         .unwrap();
-    let Some(PeData::StateList(list)) = store.get(&target(StandardResource::StateList)) else {
+    let Some(data::Property::StateList(list)) = store.get(&target(StandardResource::StateList))
+    else {
         panic!("no list");
     };
     assert_eq!(list.as_slice().len(), 2);
@@ -538,7 +539,7 @@ fn the_store_lists_each_state_it_holds_with_its_size() {
 fn a_store_without_the_states_declared_refuses_one() {
     let mut store = ResourceStore::new();
     let error = store
-        .put_state(PeStateEntry::new(state_id("buffer"), text("B")), stored(1))
+        .put_state(Entry::new(state_id("buffer"), text("B")), stored(1))
         .unwrap_err();
     assert!(matches!(error, StoreError::NotDeclared(_)));
 }
@@ -547,12 +548,12 @@ fn a_store_without_the_states_declared_refuses_one() {
 // type.
 #[test]
 fn a_json_state_is_json_and_an_unnamed_media_type_is_refused() {
-    let state = PeState::json(json(r#"{"a":1}"#));
+    let state = Body::json(json(r#"{"a":1}"#));
     let (media, wire) = state.to_wire();
     assert_eq!(media, None);
-    assert_eq!(PeState::from_wire(None, &wire), Ok(state));
-    assert!(PeState::binary(MediaType::new("application/json").unwrap(), vec![]).is_none());
-    assert!(PeState::from_wire(None, b"{").is_err());
+    assert_eq!(Body::from_wire(None, &wire), Ok(state));
+    assert!(Body::binary(MediaType::new("application/json").unwrap(), vec![]).is_none());
+    assert!(Body::from_wire(None, b"{").is_err());
 }
 
 // M2-103 §8.5 as State has it: an inquiry for State names a state with `resId`.
@@ -629,7 +630,7 @@ impl StateDevice for Device {
         }
     }
 
-    fn stamp(&mut self, _: &StateId, _: &PeState) -> StateStamp {
+    fn stamp(&mut self, _: &StateId, _: &Body) -> StateStamp {
         StateStamp {
             rev: Some(StateRev::from("fejwiofij2w")),
             timestamp: Some(UnixSeconds::new(1_586_786_400).unwrap()),
@@ -649,7 +650,7 @@ fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
     Link::judged(store, 256, device)
 }
 
-fn restore(link: &mut Link, state: PeState) -> CallId {
+fn restore(link: &mut Link, state: Body) -> CallId {
     let saved = SavedState::new(device(), state_id("buffer"), state);
     let (call, actions) =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
@@ -661,31 +662,34 @@ fn terminates(link: &Link, to_responder: bool) -> bool {
     link.wire.iter().any(|(destination, message)| {
         *destination == to_responder
             && match message {
-                CiMessage::Management(management::Message::Nak(management::Nak {
-                    nak, ..
-                })) => PeSignal::from_nak(nak),
-                CiMessage::Management(management::Message::Ack(management::Ack {
-                    ack, ..
-                })) => PeSignal::from_ack(ack),
+                ci_message::Message::Management(management::Message::Nak(management::Nak {
+                    nak,
+                    ..
+                })) => Signal::from_nak(nak),
+                ci_message::Message::Management(management::Message::Ack(management::Ack {
+                    ack,
+                    ..
+                })) => Signal::from_ack(ack),
                 _ => None,
             }
-            .is_some_and(|(_, signal)| matches!(signal, PeSignal::Terminate { .. }))
+            .is_some_and(|(_, signal)| matches!(signal, Signal::Terminate { .. }))
     })
 }
 
-fn stored_state(link: &Link, id: &str) -> PeState {
+fn stored_state(link: &Link, id: &str) -> Body {
     let target =
         ResourceTarget::entry(StandardResource::State, state_id(id).resource_id()).unwrap();
     let store = &link.store;
-    let Some(PeData::State(state)) = store.get(&target) else {
+    let Some(data::Property::State(state)) = store.get(&target) else {
         panic!("no state");
     };
     state.clone()
 }
 
-fn listed(link: &Link, id: &str) -> PeStateEntry {
+fn listed(link: &Link, id: &str) -> Entry {
     let store = &link.store;
-    let Some(PeData::StateList(list)) = store.get(&target(StandardResource::StateList)) else {
+    let Some(data::Property::StateList(list)) = store.get(&target(StandardResource::StateList))
+    else {
         panic!("no list");
     };
     list.entry(&state_id(id)).unwrap().clone()
@@ -697,8 +701,8 @@ fn listed(link: &Link, id: &str) -> PeStateEntry {
 fn the_set_reply_carries_the_state_rev_and_timestamp_the_device_gave() {
     let (device, ..) = Device::new();
     let mut link = big_link(Some(Box::new(device)));
-    let call = restore(&mut link, PeState::octet_stream(bytes(500)));
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    let call = restore(&mut link, Body::octet_stream(bytes(500)));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     let stamp = link
         .events
         .iter()
@@ -726,7 +730,7 @@ fn an_accepted_set_refreshes_the_state_list_entry() {
     let (device, ..) = Device::new();
     let mut link = big_link(Some(Box::new(device)));
     assert_eq!(listed(&link, "buffer").size.unwrap().get(), 3000);
-    restore(&mut link, PeState::octet_stream(bytes(500)));
+    restore(&mut link, Body::octet_stream(bytes(500)));
     let entry = listed(&link, "buffer");
     assert_eq!(entry.size.unwrap().get(), 500);
     assert_eq!(entry.rev.unwrap().as_str(), "fejwiofij2w");
@@ -739,10 +743,10 @@ fn an_accepted_set_refreshes_the_state_list_entry() {
 #[test]
 fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
     let mut link = big_link(None);
-    restore(&mut link, PeState::octet_stream(bytes(70)));
+    restore(&mut link, Body::octet_stream(bytes(70)));
     let entry = listed(&link, "buffer");
     assert_eq!((entry.size.unwrap().get(), entry.rev), (70, None));
-    let saved = SavedState::new(device(), state_id("fresh"), PeState::octet_stream(bytes(9)));
+    let saved = SavedState::new(device(), state_id("fresh"), Body::octet_stream(bytes(9)));
     let (_, actions) =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
@@ -760,13 +764,13 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
     let sent = chunks(&link, true, PeMessageKind::SET_INQUIRY);
-    let call = restore(&mut link, PeState::octet_stream(bytes(3000)));
+    let call = restore(&mut link, Body::octet_stream(bytes(3000)));
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(
         *outcome,
-        PeTransactionError::Terminated(PeTerminator::Responder)
+        TransactionError::Terminated(PeTerminator::Responder)
     );
     assert!(terminates(&link, false));
     let used = chunks(&link, true, PeMessageKind::SET_INQUIRY) - sent;
@@ -790,8 +794,8 @@ fn the_device_is_asked_after_each_chunk_with_the_decoded_start_of_the_body() {
     let (device, asked, seen) = Device::new();
     let mut link = big_link(Some(Box::new(device)));
     let body = bytes(3000);
-    let call = restore(&mut link, PeState::octet_stream(body.clone()));
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    let call = restore(&mut link, Body::octet_stream(body.clone()));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     let asked = locked(&asked);
     type Judged<'a> = Vec<&'a (usize, bool)>;
     let (whole, prefixes): (Judged, Judged) = asked.iter().partition(|(_, w)| *w);
@@ -810,14 +814,14 @@ fn a_body_refused_at_the_end_is_answered_400() {
     device.refuse_whole = true;
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
-    let call = restore(&mut link, PeState::octet_stream(bytes(400)));
+    let call = restore(&mut link, Body::octet_stream(bytes(400)));
     let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    let PeTransactionError::Failed(response) = *outcome else {
+    let TransactionError::Failed(response) = *outcome else {
         panic!("not a failure");
     };
-    assert_eq!(response.status(), PeStatus::BadRequest);
+    assert_eq!(response.status(), status::Code::BadRequest);
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
         link.served.last(),
@@ -847,7 +851,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
     };
     assert_eq!(
         *outcome,
-        PeTransactionError::TooLarge(BodyLimit::new(1000).unwrap())
+        TransactionError::TooLarge(BodyLimit::new(1000).unwrap())
     );
     assert!(terminates(&link, true));
     let got = chunks(&link, false, PeMessageKind::GET_REPLY);
@@ -859,7 +863,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
 fn a_state_within_the_limit_is_fetched_whole() {
     let mut link = big_link(None);
     let call = fetch(&mut link, "buffer", 3000);
-    assert!(matches!(link.got(call), Ok(PeData::State(_))));
+    assert!(matches!(link.got(call), Ok(data::Property::State(_))));
     assert!(!terminates(&link, true));
 }
 
@@ -868,7 +872,7 @@ fn a_state_within_the_limit_is_fetched_whole() {
 #[test]
 fn a_listed_size_past_the_limit_refuses_the_get_before_it_is_sent() {
     let mut link = big_link(None);
-    let mut entry = PeStateEntry::new(state_id("buffer"), text("Buffer"));
+    let mut entry = Entry::new(state_id("buffer"), text("Buffer"));
     entry.size = StateSize::new(5000);
     let sent = link.wire.len();
     let error = collected(|out| {

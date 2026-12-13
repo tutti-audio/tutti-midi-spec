@@ -3,7 +3,7 @@
 
 use super::limits::PropertyName;
 use super::pairs::Pairs;
-use super::tree::PeJson;
+use super::tree::Json;
 
 /// The property names the header types carry themselves.
 const RESERVED: &[&str] = &[
@@ -25,9 +25,9 @@ const RESERVED: &[&str] = &[
 ];
 
 /// A property that cannot be an extra property of a header.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
-pub enum PeExtraError {
+pub enum ExtraError {
     /// The name is one the header types carry as a field.
     #[error("{0:?} is a property of the header types, not an extra property")]
     Reserved(String),
@@ -40,22 +40,22 @@ pub enum PeExtraError {
 /// version (M2-103 §7.6) and manufacturer-specific `x-` properties (§6.1.4), in
 /// the order they were read or added. A name holds one value.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PeExtra(Vec<(PropertyName, PeJson)>);
+pub struct Extra(Vec<(PropertyName, Json)>);
 
-impl PeExtra {
+impl Extra {
     /// Adds a property, replacing the value of one with the same name.
     ///
     /// # Errors
     ///
-    /// [`PeExtraError::Reserved`] for a name the header types carry as a field,
-    /// and [`PeExtraError::NotScalar`] for a value that is not a number, a
+    /// [`ExtraError::Reserved`] for a name the header types carry as a field,
+    /// and [`ExtraError::NotScalar`] for a value that is not a number, a
     /// boolean or a string.
-    pub fn insert(&mut self, name: PropertyName, value: PeJson) -> Result<(), PeExtraError> {
+    pub fn insert(&mut self, name: PropertyName, value: Json) -> Result<(), ExtraError> {
         if RESERVED.contains(&name.as_str()) {
-            return Err(PeExtraError::Reserved(name.into()));
+            return Err(ExtraError::Reserved(name.into()));
         }
         if !value.is_scalar() {
-            return Err(PeExtraError::NotScalar);
+            return Err(ExtraError::NotScalar);
         }
         match self.0.iter_mut().find(|(n, _)| *n == name) {
             Some((_, old)) => *old = value,
@@ -66,7 +66,7 @@ impl PeExtra {
 
     /// The value of the property `name`.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&PeJson> {
+    pub fn get(&self, name: &str) -> Option<&Json> {
         self.0
             .iter()
             .find(|(n, _)| n.as_str() == name)
@@ -74,7 +74,7 @@ impl PeExtra {
     }
 
     /// The properties, in order.
-    pub fn iter(&self) -> Pairs<'_, PropertyName, PeJson> {
+    pub fn iter(&self) -> Pairs<'_, PropertyName, Json> {
         Pairs::new(&self.0)
     }
 

@@ -6,8 +6,8 @@ use tutti_ump::function_block::CiVersion;
 use tutti_ump::sysex7;
 
 use crate::{
-    CiDeviceId, Destination, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_NOTIFY,
-    SUB_ID2_SET_PROFILE_ON,
+    Destination, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_NOTIFY, SUB_ID2_SET_PROFILE_ON,
+    header::DeviceId,
 };
 
 /// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
@@ -74,7 +74,7 @@ pub const CI_VERSION: CiVersion = CiVersion::new(0x02).unwrap();
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source
 /// MUID's four bytes and the Destination MUID.
 pub(crate) fn encode_preamble(
-    device_id: CiDeviceId,
+    device_id: DeviceId,
     sub_id2: U7,
     version: CiVersion,
     source: [u8; 4],

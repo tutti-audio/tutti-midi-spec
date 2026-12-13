@@ -1,6 +1,7 @@
 use super::*;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::management;
+use tutti_midi_ci::message as ci_message;
 
 // M2-103 §3.2 step 2, M2-101 §8.5: Property Exchange Capabilities is asked
 // before anything else, and Table 30 is its message.
@@ -9,7 +10,7 @@ use tutti_midi_ci::management;
 fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the_reply() {
     let now = Instant::now();
     let mut actions = Vec::new();
-    let mut i = PeInitiator::new(
+    let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         settings(),
@@ -30,15 +31,15 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
     );
     assert_eq!(
         collected(|out| i.start(get("State"), now, out)),
-        Err(PeError::CapabilitiesPending)
+        Err(Error::CapabilitiesPending)
     );
     assert_eq!(i.capabilities(), None);
     let actions = collected(|out| i.on_message(&caps_reply(3), now, out));
     assert_eq!(
         actions,
-        [Action::Event(PeEvent::Capabilities(Ok(
-            PeCapabilities::new(SimultaneousRequests::new(3).unwrap())
-        )))]
+        [Action::Event(Event::Capabilities(Ok(PeCapabilities::new(
+            SimultaneousRequests::new(3).unwrap()
+        ))))]
     );
     assert!(collected(|out| i.start(get("State"), now, out)).is_ok());
 }
@@ -48,7 +49,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
 #[test]
 fn a_version_1_capabilities_reply_is_enough() {
     let now = Instant::now();
-    let mut i = PeInitiator::new(
+    let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         settings(),
@@ -68,7 +69,7 @@ fn a_version_1_capabilities_reply_is_enough() {
 #[test]
 fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     let now = Instant::now();
-    let mut i = PeInitiator::new(
+    let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         settings(),
@@ -81,17 +82,17 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + 3 * SECOND, out)),
-        [Action::Event(PeEvent::Capabilities(Err(
+        [Action::Event(Event::Capabilities(Err(
             InquiryError::TimedOut
         )))]
     );
     assert_eq!(
         collected(|out| i.start(get("State"), now, out)),
-        Err(PeError::CapabilitiesUnavailable)
+        Err(Error::CapabilitiesUnavailable)
     );
     assert_eq!(i.deadline(), None);
 
-    let mut i = PeInitiator::new(
+    let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         settings(),
@@ -99,16 +100,16 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
         &mut Vec::new(),
     );
     let nak = StatusMessage::new(U7::new(0x30).unwrap(), NakStatus::MessageNotSupported);
-    let refusal = Decoded::Message(CiMessage::Management(management::Message::Nak(
+    let refusal = Decoded::Message(ci_message::Message::Management(management::Message::Nak(
         management::Nak {
-            header: CiHeader::new(Muid::new(PEER).unwrap()),
+            header: Header::new(Muid::new(PEER).unwrap()),
             destination: Muid::new(OURS).unwrap(),
             nak: nak.clone(),
         },
     )));
     assert_eq!(
         collected(|out| i.on_message(&refusal, now, out)),
-        [Action::Event(PeEvent::Capabilities(Err(
+        [Action::Event(Event::Capabilities(Err(
             InquiryError::Refused(nak)
         )))]
     );

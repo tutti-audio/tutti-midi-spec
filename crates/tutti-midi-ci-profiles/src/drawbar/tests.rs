@@ -1,3 +1,11 @@
+use crate::drawbar::Features;
+use crate::drawbar::Level;
+use crate::drawbar::Optional;
+use crate::drawbar::Setting;
+use crate::drawbar::Value;
+use crate::profile::Levels as _;
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7, U14};
@@ -16,9 +24,9 @@ fn rc(index: u8) -> Rpn {
 fn the_profile_id_is_7e_20_01_01_and_the_level() {
     // M2-121 Table 4.
     for (level, byte) in [
-        (OrganLevel::Partial, 0x00),
-        (OrganLevel::MeetsMinimum, 0x01),
-        (OrganLevel::Extended, 0x02),
+        (Level::Partial, 0x00),
+        (Level::MeetsMinimum, 0x01),
+        (Level::Extended, 0x02),
     ] {
         assert_eq!(level.profile().to_bytes(), [0x7E, 0x20, 0x01, 0x01, byte]);
     }
@@ -70,7 +78,7 @@ const TABLE_6: [(u8, u32, u32, u32); 9] = [
 #[test]
 fn each_setting_matches_its_row_of_table_6() {
     for (setting, first, last, discrete) in TABLE_6 {
-        let s = DrawbarSetting::new(setting).unwrap();
+        let s = Setting::new(setting).unwrap();
         assert_eq!(
             s.range(),
             ControlValue::new(first)..=ControlValue::new(last),
@@ -78,10 +86,7 @@ fn each_setting_matches_its_row_of_table_6() {
         );
         assert_eq!(s.discrete_value().get(), discrete, "setting {setting}");
     }
-    assert_eq!(
-        (DrawbarSetting::OFF.get(), DrawbarSetting::FULL.get()),
-        (0, 8)
-    );
+    assert_eq!((Setting::OFF.get(), Setting::FULL.get()), (0, 8));
 }
 
 /// Spec: m2-121/5.1.2#5
@@ -91,7 +96,7 @@ fn a_value_falls_in_the_range_whose_ends_it_borders() {
     for (setting, first, last, discrete) in TABLE_6 {
         for value in [first, last, discrete] {
             assert_eq!(
-                DrawbarSetting::from(ControlValue::new(value)).get(),
+                Setting::from(ControlValue::new(value)).get(),
                 setting,
                 "{value:#x}"
             );
@@ -104,8 +109,8 @@ fn a_drawbar_setting_is_0_to_8() {
     check_range_contract(&RangeContract {
         valid: &[0, 1, 8],
         invalid: &[9, 255],
-        new: DrawbarSetting::new,
-        get: DrawbarSetting::get,
+        new: Setting::new,
+        get: Setting::get,
     });
 }
 
@@ -138,57 +143,53 @@ fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
 fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     // M2-121 Table 10.
     let rows = [
+        (Optional::VibratoChorusType, 0x39, Value::VibratoChorus),
         (
-            OrganOption::VibratoChorusType,
-            0x39,
-            OrganValue::VibratoChorus,
-        ),
-        (
-            OrganOption::VibratoChorusOn,
+            Optional::VibratoChorusOn,
             0x3A,
-            OrganValue::Switch(SwitchMeaning::OffOn),
+            Value::Switch(SwitchMeaning::OffOn),
         ),
         (
-            OrganOption::PercussionOn,
+            Optional::PercussionOn,
             0x3B,
-            OrganValue::Switch(SwitchMeaning::OffOn),
+            Value::Switch(SwitchMeaning::OffOn),
         ),
         (
-            OrganOption::PercussionSoft,
+            Optional::PercussionSoft,
             0x3C,
-            OrganValue::Switch(SwitchMeaning::NormalSoft),
+            Value::Switch(SwitchMeaning::NormalSoft),
         ),
         (
-            OrganOption::PercussionFast,
+            Optional::PercussionFast,
             0x3D,
-            OrganValue::Switch(SwitchMeaning::SlowFast),
+            Value::Switch(SwitchMeaning::SlowFast),
         ),
         (
-            OrganOption::PercussionThird,
+            Optional::PercussionThird,
             0x3E,
-            OrganValue::Switch(SwitchMeaning::SecondThirdHarmonic),
+            Value::Switch(SwitchMeaning::SecondThirdHarmonic),
         ),
-        (OrganOption::KeyClick, 0x40, OrganValue::Amount),
-        (OrganOption::Crosstalk, 0x41, OrganValue::Amount),
+        (Optional::KeyClick, 0x40, Value::Amount),
+        (Optional::Crosstalk, 0x41, Value::Amount),
     ];
-    assert_eq!(rows.map(|r| r.0), OrganOption::ALL);
+    assert_eq!(rows.map(|r| r.0), Optional::ALL);
     for (option, index, kind) in rows {
         assert_eq!(option.controller(), rc(index), "{option:?}");
-        assert_eq!(OrganOption::of_controller(rc(index)), Some(option));
+        assert_eq!(Optional::of_controller(rc(index)), Some(option));
         assert_eq!(option.value_kind(), kind, "{option:?}");
     }
-    assert_eq!(OrganOption::of_controller(rc(0x3F)), None);
+    assert_eq!(Optional::of_controller(rc(0x3F)), None);
 }
 
 #[test]
 fn the_defaults_are_those_of_section_6_1_2() {
     // §6.1.2.2: Off; §6.1.2.7 and §6.1.2.8: 0x80000000; the rest state none.
-    let default = |o: OrganOption| o.default_value().map(ControlValue::get);
-    assert_eq!(default(OrganOption::VibratoChorusOn), Some(0));
-    assert_eq!(default(OrganOption::KeyClick), Some(0x8000_0000));
-    assert_eq!(default(OrganOption::Crosstalk), Some(0x8000_0000));
-    assert_eq!(default(OrganOption::VibratoChorusType), None);
-    assert_eq!(default(OrganOption::PercussionOn), None);
+    let default = |o: Optional| o.default_value().map(ControlValue::get);
+    assert_eq!(default(Optional::VibratoChorusOn), Some(0));
+    assert_eq!(default(Optional::KeyClick), Some(0x8000_0000));
+    assert_eq!(default(Optional::Crosstalk), Some(0x8000_0000));
+    assert_eq!(default(Optional::VibratoChorusType), None);
+    assert_eq!(default(Optional::PercussionOn), None);
 }
 
 /// Spec: m2-121/5.1.1#1
@@ -210,39 +211,39 @@ fn the_key_range_is_36_to_96_with_69_sounding_a440() {
 fn the_features_data_is_the_byte_of_table_5() {
     // M2-121 Table 5: D0 soft pedal, D1 vibrato/chorus, D2 percussion, D3 key
     // click, D4 crosstalk.
-    assert_eq!(OrganFeatures::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
-    assert_eq!(OrganFeatures::default().to_data(), [0x00]);
+    assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
+    assert_eq!(Features::default().to_data(), [0x00]);
     let each = [
         (
-            OrganFeatures {
+            Features {
                 soft_pedal: true,
                 ..Default::default()
             },
             0x01,
         ),
         (
-            OrganFeatures {
+            Features {
                 vibrato_chorus: true,
                 ..Default::default()
             },
             0x02,
         ),
         (
-            OrganFeatures {
+            Features {
                 percussion: true,
                 ..Default::default()
             },
             0x04,
         ),
         (
-            OrganFeatures {
+            Features {
                 key_click: true,
                 ..Default::default()
             },
             0x08,
         ),
         (
-            OrganFeatures {
+            Features {
                 crosstalk: true,
                 ..Default::default()
             },
@@ -251,7 +252,7 @@ fn the_features_data_is_the_byte_of_table_5() {
     ];
     for (features, byte) in each {
         assert_eq!(features.to_data(), [byte]);
-        assert_eq!(OrganFeatures::from_data(&[byte]), Ok(features));
+        assert_eq!(Features::from_data(&[byte]), Ok(features));
     }
 }
 
@@ -260,7 +261,7 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
     // Table 5: D5 and D6 reserved, D7 a status bit that is 0.
     for byte in [0x20, 0x40] {
         assert_eq!(
-            OrganFeatures::from_data(&[byte]),
+            Features::from_data(&[byte]),
             Err(DataError::ReservedBits {
                 bits: u64::from(byte)
             }),
@@ -268,12 +269,12 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
         );
     }
     assert_eq!(
-        OrganFeatures::from_data(&[0x80]),
+        Features::from_data(&[0x80]),
         Err(DataError::NotSevenBit { index: 0 })
     );
     for (data, got) in [(&[][..], 0), (&[0, 0][..], 2)] {
         assert_eq!(
-            OrganFeatures::from_data(data),
+            Features::from_data(data),
             Err(DataError::Length { expected: 1, got })
         );
     }
@@ -284,22 +285,15 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-121 §4: the Profile works on a Channel.
     let ch = MidiChannel::new(0).unwrap();
-    for level in [
-        OrganLevel::Partial,
-        OrganLevel::MeetsMinimum,
-        OrganLevel::Extended,
-    ] {
+    for level in [Level::Partial, Level::MeetsMinimum, Level::Extended] {
         let on = profile_table(channel(0), level.profile(), true);
-        assert_eq!(OrganLevel::enabled_on(&on, ch), Some(level));
-        assert_eq!(
-            OrganLevel::enabled_on(&on, MidiChannel::new(1).unwrap()),
-            None
-        );
+        assert_eq!(Level::enabled_on(&on, ch), Some(level));
+        assert_eq!(Level::enabled_on(&on, MidiChannel::new(1).unwrap()), None);
         let off = profile_table(channel(0), level.profile(), false);
-        assert_eq!(OrganLevel::enabled_on(&off, ch), None);
+        assert_eq!(Level::enabled_on(&off, ch), None);
     }
-    let group = profile_table(CiDeviceId::Group, OrganLevel::Extended.profile(), true);
-    assert_eq!(OrganLevel::enabled_on(&group, ch), None);
+    let group = profile_table(DeviceId::Group, Level::Extended.profile(), true);
+    assert_eq!(Level::enabled_on(&group, ch), None);
 }
 
 /// Spec: m2-121/4.2.2#1
@@ -307,22 +301,21 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
     // M2-121 §4.2.2: target 0x01, a one-byte Inquiry Target Data.
-    let features = OrganFeatures {
+    let features = Features {
         soft_pedal: true,
         percussion: true,
         crosstalk: true,
         ..Default::default()
     };
-    let reply =
-        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
-            profile_configuration::ProfileDetailsReply {
-                header: header_on(channel(0)),
-                destination: Muid::new(DST).unwrap(),
-                profile: OrganLevel::Extended.profile(),
-                target: OrganFeatures::INQUIRY_TARGET,
-                data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
-            },
-        ));
+    let reply = ci_message::Message::ProfileConfiguration(
+        profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+            header: header_on(channel(0)),
+            destination: Muid::new(DST).unwrap(),
+            profile: Level::Extended.profile(),
+            target: Features::INQUIRY_TARGET,
+            data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
+        }),
+    );
     let mut want = preamble(0x00, 0x29, to_dst());
     want.extend([0x7E, 0x20, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0b1_0101]);
     assert_eq!(reply.encode().to_vec(), want);
@@ -336,9 +329,9 @@ fn the_organ_sounds_36_to_96_and_ignores_velocity_by_default() {
         (ORGAN_LOWEST_NOTE.get(), ORGAN_HIGHEST_NOTE.get()),
         (36, 96)
     );
-    assert!(!OrganLevel::responds_to_velocity(None));
-    assert!(OrganLevel::responds_to_velocity(Some(true)));
-    assert!(!OrganLevel::responds_to_velocity(Some(false)));
+    assert!(!Level::responds_to_velocity(None));
+    assert!(Level::responds_to_velocity(Some(true)));
+    assert!(!Level::responds_to_velocity(Some(false)));
 }
 
 /// M2-121 §5.1.3.1 and §5.1.3.2: Volume and Expression each follow the curve of Tables 8 and 9
@@ -348,7 +341,7 @@ fn the_organ_sounds_36_to_96_and_ignores_velocity_by_default() {
 fn volume_and_expression_gains_add_in_db() {
     let full = ControlValue::MAX;
     let half = ControlValue::CENTER;
-    let db = |volume, expression| OrganLevel::channel_gain(volume, expression).get();
+    let db = |volume, expression| Level::channel_gain(volume, expression).get();
     assert_eq!(db(full, full), 0.0);
     assert_eq!(db(half, full), volume_gain(half).get());
     assert_eq!(db(full, half), volume_gain(half).get());
@@ -365,8 +358,8 @@ fn volume_and_expression_gains_add_in_db() {
 fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
     use crate::{ModeEffect, ModeMessage, ModeResponse};
     use tutti_midi1::channel_mode::ChannelMode;
-    assert_eq!(OrganLevel::MODE, ChannelMode::OmniOffPoly);
-    assert_eq!(OrganLevel::MODE.number(), 3);
+    assert_eq!(Level::MODE, ChannelMode::OmniOffPoly);
+    assert_eq!(Level::MODE.number(), 3);
     let expected = [
         (ModeMessage::AllSoundOff, ModeEffect::MuteNotes),
         (
@@ -385,7 +378,7 @@ fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says(
     assert_eq!(expected.map(|e| e.0), ModeMessage::ALL);
     for (message, effect) in expected {
         assert_eq!(
-            OrganLevel::mode_response(message),
+            Level::mode_response(message),
             ModeResponse::Defined(effect),
             "{message:?}"
         );
@@ -397,9 +390,9 @@ fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says(
 /// Spec: m2-121/6.1.1#1
 #[test]
 fn hold_1_is_cc_64_and_on_from_the_centre() {
-    assert_eq!(OrganLevel::HOLD_1.get(), 64);
-    assert!(!OrganLevel::holds(OrganLevel::HOLD_1_DEFAULT));
-    assert!(!OrganLevel::holds(ControlValue::new(0x7FFF_FFFF)));
-    assert!(OrganLevel::holds(ControlValue::new(0x8000_0000)));
-    assert!(OrganLevel::holds(ControlValue::MAX));
+    assert_eq!(Level::HOLD_1.get(), 64);
+    assert!(!Level::holds(Level::HOLD_1_DEFAULT));
+    assert!(!Level::holds(ControlValue::new(0x7FFF_FFFF)));
+    assert!(Level::holds(ControlValue::new(0x8000_0000)));
+    assert!(Level::holds(ControlValue::MAX));
 }

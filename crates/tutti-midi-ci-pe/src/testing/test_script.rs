@@ -1,4 +1,6 @@
 use super::*;
+use crate::resource::resource_list;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 
 /// An Initiator whose peer is the test: it answers what the test says.
@@ -7,12 +9,12 @@ pub(crate) struct Script {
     start: Instant,
     pub(crate) now: Instant,
     pub(crate) events: Vec<ResourceEvent>,
-    pub(crate) sent: Vec<CiMessage>,
+    pub(crate) sent: Vec<ci_message::Message>,
 }
 
 impl Script {
     /// An Initiator that has the peer's capabilities and a ResourceList of `list`.
-    pub(crate) fn new(list: &PeResourceList) -> Self {
+    pub(crate) fn new(list: &resource_list::List) -> Self {
         let now = Instant::now();
         let mut actions = Vec::new();
         let init = ResourceInitiator::new(
@@ -37,9 +39,11 @@ impl Script {
         let request = script.last_request_id();
         script.reply(
             request,
-            PeStatus::Ok,
+            status::Code::Ok,
             None,
-            &PeData::ResourceList(list.clone()).to_json().unwrap(),
+            &data::Property::ResourceList(list.clone())
+                .to_json()
+                .unwrap(),
         );
         script.events.clear();
         script.sent.clear();
@@ -47,7 +51,7 @@ impl Script {
     }
 
     /// The script with its Initiator keeping the cache `scope`.
-    pub(crate) fn cache_scope(self, scope: PeCacheScope) -> Self {
+    pub(crate) fn cache_scope(self, scope: cache::Scope) -> Self {
         Self {
             init: self.init.cache_scope(scope),
             ..self
@@ -69,11 +73,13 @@ impl Script {
     }
 
     pub(crate) fn peer_sends(&mut self, message: PeCiMessage) {
-        let decoded = Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
-            header: CiHeader::new(Muid::new(PEER).unwrap()),
-            destination: Muid::new(OURS).unwrap(),
-            message,
-        }));
+        let decoded = Decoded::Message(ci_message::Message::PropertyExchange(
+            property_exchange::Message {
+                header: Header::new(Muid::new(PEER).unwrap()),
+                destination: Muid::new(OURS).unwrap(),
+                message,
+            },
+        ));
         let actions = collected(|out| self.init.on_message(&decoded, self.now, out));
         self.take(actions);
     }
@@ -83,7 +89,7 @@ impl Script {
             .iter()
             .rev()
             .find_map(|m| match m {
-                CiMessage::PropertyExchange(property_exchange::Message {
+                ci_message::Message::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { chunk, .. },
                     ..
                 }) => Some(chunk.request_id()),
@@ -98,7 +104,7 @@ impl Script {
             .iter()
             .rev()
             .find_map(|m| match m {
-                CiMessage::PropertyExchange(property_exchange::Message {
+                ci_message::Message::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, chunk },
                     ..
                 }) if *kind == PeMessageKind::GET_INQUIRY => Some(chunk.request_id()),
@@ -111,11 +117,11 @@ impl Script {
     pub(crate) fn reply(
         &mut self,
         id: PeRequestId,
-        status: PeStatus,
+        status: status::Code,
         total: Option<u32>,
-        body: &PeJson,
+        body: &header::Json,
     ) {
-        let mut header = PeReply::new(status);
+        let mut header = header::Reply::new(status);
         header.total_count = total;
         self.reply_with(id, PeMessageKind::GET_REPLY, header, body.encode());
     }
@@ -124,12 +130,12 @@ impl Script {
         &mut self,
         id: PeRequestId,
         kind: PeMessageKind,
-        header: PeReply,
+        header: header::Reply,
         body: Vec<u8>,
     ) {
         let chunks = split_message(
             id,
-            &PeHeader::Reply(header),
+            &header::Data::Reply(header),
             &body,
             MaxSysexSize::new(512).unwrap(),
         )
@@ -140,10 +146,10 @@ impl Script {
     }
 
     /// A Subscription message of the peer, with `body`.
-    pub(crate) fn subscription(&mut self, id: u8, header: PeSubscription, body: &[u8]) {
+    pub(crate) fn subscription(&mut self, id: u8, header: header::Subscription, body: &[u8]) {
         let chunks = split_message(
             PeRequestId::new(id).unwrap(),
-            &PeHeader::Subscription(header),
+            &header::Data::Subscription(header),
             body,
             MaxSysexSize::new(512).unwrap(),
         )

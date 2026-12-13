@@ -1,5 +1,5 @@
 //! The Property Exchange Initiator against a scripted peer built from the pure
-//! pieces: `split_message` for what the peer sends and a `PeReassembler` for what
+//! pieces: `split_message` for what the peer sends and a `Reassembler` for what
 //! it receives. Each test names the property of the spec it holds.
 
 use std::time::Duration;
@@ -15,12 +15,13 @@ use tutti_midi1::U7;
 
 use super::*;
 use crate::chunk::SplitError;
-use crate::chunk::{BufferLimit, PeReassembler, StreamLimit, split_message};
-use crate::header::{PeCacheTime, PeExtra, ResourceName};
+use crate::chunk::{BufferLimit, Reassembler, Simultaneous, split_message};
+use crate::header::{CacheTime, Extra, ResourceName};
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::testing::{OTHER, OURS, PEER};
 use tutti_midi_ci::{
-    AckStatus, CiHeader, CiMessage, Decoded, Muid, NakStatus, StatusMessage, TimeoutWait,
+    AckStatus, Decoded, Muid, NakStatus, StatusMessage, TimeoutWait, header::Header,
+    message as ci_message,
 };
 use tutti_midi_ci::{ChunkPosition, ChunkTotal};
 
@@ -35,12 +36,12 @@ fn name(text: &str) -> ResourceName {
     ResourceName::new(text).unwrap()
 }
 
-fn settings() -> PeSettings {
-    PeSettings {
+fn settings() -> Settings {
+    Settings {
         capabilities: PeCapabilities::new(SimultaneousRequests::new(4).unwrap()),
         peer_max_sysex: MaxSysexSize::new(MAX).unwrap(),
-        reassembly: PeReassemblyLimits {
-            streams: StreamLimit::new(8).unwrap(),
+        reassembly: ReassemblyLimits {
+            streams: Simultaneous::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),
         },
         body_limit: BodyLimit::new(1 << 16).unwrap(),
@@ -48,11 +49,13 @@ fn settings() -> PeSettings {
 }
 
 fn from_peer(message: PeCiMessage) -> Decoded {
-    Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
-        header: CiHeader::new(Muid::new(PEER).unwrap()),
-        destination: Muid::new(OURS).unwrap(),
-        message,
-    }))
+    Decoded::Message(ci_message::Message::PropertyExchange(
+        property_exchange::Message {
+            header: Header::new(Muid::new(PEER).unwrap()),
+            destination: Muid::new(OURS).unwrap(),
+            message,
+        },
+    ))
 }
 
 fn caps_reply(requests: u8) -> Decoded {
@@ -66,9 +69,9 @@ fn chunk_from_peer(kind: PeMessageKind, chunk: PeChunk) -> Decoded {
 }
 
 /// A peer that takes `requests` at once, ready for requests at the returned time.
-fn ready(requests: u8) -> (PeInitiator, Instant) {
+fn ready(requests: u8) -> (Initiator, Instant) {
     let now = Instant::now();
-    let mut initiator = PeInitiator::new(
+    let mut initiator = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         settings(),
@@ -79,7 +82,7 @@ fn ready(requests: u8) -> (PeInitiator, Instant) {
     (initiator, now)
 }
 
-fn sent(actions: &[Action<PeEvent>]) -> Vec<&CiMessage> {
+fn sent(actions: &[Action<Event>]) -> Vec<&ci_message::Message> {
     actions
         .iter()
         .filter_map(|a| match a {
@@ -90,11 +93,11 @@ fn sent(actions: &[Action<PeEvent>]) -> Vec<&CiMessage> {
 }
 
 /// The chunks sent, in order, with the kind of message each is in.
-fn chunks(actions: &[Action<PeEvent>]) -> Vec<(PeMessageKind, PeChunk)> {
+fn chunks(actions: &[Action<Event>]) -> Vec<(PeMessageKind, PeChunk)> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) => Some((*kind, chunk.clone())),
@@ -103,13 +106,11 @@ fn chunks(actions: &[Action<PeEvent>]) -> Vec<(PeMessageKind, PeChunk)> {
         .collect()
 }
 
-fn finished(
-    actions: &[Action<PeEvent>],
-) -> Vec<(PeRequestId, Result<PeResponse, PeTransactionError>)> {
+fn finished(actions: &[Action<Event>]) -> Vec<(PeRequestId, Result<Response, TransactionError>)> {
     actions
         .iter()
         .filter_map(|a| match a {
-            Action::Event(PeEvent::Finished {
+            Action::Event(Event::Finished {
                 request_id,
                 result: outcome,
             }) => Some((*request_id, outcome.clone())),
@@ -118,33 +119,33 @@ fn finished(
         .collect()
 }
 
-fn one_finished(
-    actions: &[Action<PeEvent>],
-) -> (PeRequestId, Result<PeResponse, PeTransactionError>) {
+fn one_finished(actions: &[Action<Event>]) -> (PeRequestId, Result<Response, TransactionError>) {
     let mut all = finished(actions);
     assert_eq!(all.len(), 1, "{actions:?}");
     all.remove(0)
 }
 
-fn naks(actions: &[Action<PeEvent>]) -> Vec<&StatusMessage<NakStatus>> {
+fn naks(actions: &[Action<Event>]) -> Vec<&StatusMessage<NakStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
-                Some(nak)
-            }
+            ci_message::Message::Management(management::Message::Nak(management::Nak {
+                nak,
+                ..
+            })) => Some(nak),
             _ => None,
         })
         .collect()
 }
 
-fn acks(actions: &[Action<PeEvent>]) -> Vec<&StatusMessage<AckStatus>> {
+fn acks(actions: &[Action<Event>]) -> Vec<&StatusMessage<AckStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
-                Some(ack)
-            }
+            ci_message::Message::Management(management::Message::Ack(management::Ack {
+                ack,
+                ..
+            })) => Some(ack),
             _ => None,
         })
         .collect()
@@ -154,8 +155,8 @@ fn raw(details: &StatusDetails) -> [u8; 5] {
     details.get().map(U7::get)
 }
 
-fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
-    let header = CiHeader::new(Muid::new(PEER).unwrap());
+fn signal_message(transaction: PeTransaction, signal: Signal) -> Decoded {
+    let header = Header::new(Muid::new(PEER).unwrap());
     let destination = Muid::new(OURS).unwrap();
     Decoded::Message(signal.message(transaction, header, destination))
 }
@@ -163,12 +164,12 @@ fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
 /// The chunks of a reply of the peer's.
 fn reply_chunks(
     request: PeRequestId,
-    reply: PeReply,
+    reply: header::Reply,
     wire_body: &[u8],
 ) -> Vec<(PeMessageKind, PeChunk)> {
     split_message(
         request,
-        &PeHeader::Reply(reply),
+        &header::Data::Reply(reply),
         wire_body,
         MaxSysexSize::new(MAX).unwrap(),
     )
@@ -185,16 +186,16 @@ fn with_kind(
     chunks.into_iter().map(|(_, c)| (kind, c)).collect()
 }
 
-fn ok(status: PeStatus) -> PeReply {
-    PeReply::new(status)
+fn ok(status: status::Code) -> header::Reply {
+    header::Reply::new(status)
 }
 
 /// Delivers a whole reply at `now` and returns the actions of its last chunk.
 fn deliver(
-    initiator: &mut PeInitiator,
+    initiator: &mut Initiator,
     chunks: Vec<(PeMessageKind, PeChunk)>,
     now: Instant,
-) -> Vec<Action<PeEvent>> {
+) -> Vec<Action<Event>> {
     let mut last = Vec::new();
     for (kind, chunk) in chunks {
         last = collected(|out| initiator.on_message(&chunk_from_peer(kind, chunk), now, out));
@@ -202,11 +203,11 @@ fn deliver(
     last
 }
 
-fn get(resource: &str) -> PeCall {
-    PeCall::Get(PeGet::new(name(resource)))
+fn get(resource: &str) -> Call {
+    Call::Get(Get::new(name(resource)))
 }
 
-fn success(outcome: Result<PeResponse, PeTransactionError>) -> PeResponse {
+fn success(outcome: Result<Response, TransactionError>) -> Response {
     match outcome {
         Ok(response) => response,
         other => panic!("not a success: {other:?}"),
@@ -214,18 +215,14 @@ fn success(outcome: Result<PeResponse, PeTransactionError>) -> PeResponse {
 }
 
 /// The peer's side of a message the Initiator sent: its chunks reassembled.
-fn received(sent_chunks: Vec<(PeMessageKind, PeChunk)>) -> PeReceived {
-    let mut inbox = PeReassembler::new(settings().reassembly);
+fn received(sent_chunks: Vec<(PeMessageKind, PeChunk)>) -> chunk::Received {
+    let mut inbox = Reassembler::new(settings().reassembly);
     let now = Instant::now();
     let mut done = None;
     for (kind, chunk) in sent_chunks {
-        if let Ok(PeStep::Complete { message, .. }) = inbox.push(
-            Muid::new(OURS).unwrap(),
-            kind,
-            chunk,
-            PeFlowControl::Off,
-            now,
-        ) {
+        if let Ok(chunk::Step::Complete { message, .. }) =
+            inbox.push(Muid::new(OURS).unwrap(), kind, chunk, FlowControl::Off, now)
+        {
             done = Some(*message);
         }
     }

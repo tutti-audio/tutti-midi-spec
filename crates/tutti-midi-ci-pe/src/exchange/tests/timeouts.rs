@@ -1,5 +1,6 @@
 use super::*;
 use tutti_midi_ci::management;
+use tutti_midi_ci::message as ci_message;
 
 // M2-103 §12.2: the time between chunks is under 3 seconds, from each chunk.
 /// Spec: m2-103/12.2#2
@@ -7,9 +8,9 @@ use tutti_midi_ci::management;
 fn the_time_between_chunks_counts_from_each_chunk() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::Mcoded7);
-    let wire = encode_body(PeEncoding::Mcoded7, &[1u8; 200]).unwrap();
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::Mcoded7);
+    let wire = encode_body(Mutual::Mcoded7, &[1u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);
     assert!(chunks.len() >= 3);
     let (kind, first) = chunks[0].clone();
@@ -19,7 +20,7 @@ fn the_time_between_chunks_counts_from_each_chunk() {
         collected(|out| i.on_timeout(now + 5 * SECOND - Duration::from_nanos(1), out)).is_empty()
     );
     let actions = collected(|out| i.on_timeout(now + 5 * SECOND, out));
-    assert_eq!(one_finished(&actions).1, Err(PeTransactionError::TimedOut));
+    assert_eq!(one_finished(&actions).1, Err(TransactionError::TimedOut));
     assert_eq!(naks(&actions).len(), 1);
     // The reply's remaining chunks are for nothing now.
     let (kind, second) = chunks[1].clone();
@@ -32,7 +33,7 @@ fn the_time_between_chunks_counts_from_each_chunk() {
 fn timeout_wait(request: PeRequestId, tenths: u8) -> Decoded {
     signal_message(
         PeTransaction::Get,
-        PeSignal::TimeoutWait {
+        Signal::TimeoutWait {
             request_id: request,
             wait: TimeoutWait::new(tenths).unwrap(),
             chunk: None,
@@ -62,7 +63,7 @@ fn a_timeout_wait_adds_its_period_to_the_deadline() {
     assert_eq!(i.deadline(), Some(now + 12 * SECOND));
     assert_eq!(
         one_finished(&collected(|out| i.on_timeout(now + 12 * SECOND, out))).1,
-        Err(PeTransactionError::TimedOut)
+        Err(TransactionError::TimedOut)
     );
 }
 
@@ -75,24 +76,24 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
     collected(|out| i.on_message(&timeout_wait(id(request.get() ^ 1), 0x7F), now, out));
     let set_wait = signal_message(
         PeTransaction::Set,
-        PeSignal::TimeoutWait {
+        Signal::TimeoutWait {
             request_id: request,
             wait: TimeoutWait::new(0x7F).unwrap(),
             chunk: None,
         },
     );
     collected(|out| i.on_message(&set_wait, now, out));
-    let Decoded::Message(CiMessage::Management(management::Message::Ack(management::Ack {
-        destination,
-        ack,
-        ..
-    }))) = timeout_wait(request, 0x7F)
+    let Decoded::Message(ci_message::Message::Management(management::Message::Ack(
+        management::Ack {
+            destination, ack, ..
+        },
+    ))) = timeout_wait(request, 0x7F)
     else {
         unreachable!()
     };
-    let other = Decoded::Message(CiMessage::Management(management::Message::Ack(
+    let other = Decoded::Message(ci_message::Message::Management(management::Message::Ack(
         management::Ack {
-            header: CiHeader::new(Muid::new(OTHER).unwrap()),
+            header: Header::new(Muid::new(OTHER).unwrap()),
             destination,
             ack,
         },
@@ -106,9 +107,9 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
 fn a_timeout_wait_holds_a_reply_that_has_begun() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::Mcoded7);
-    let wire = encode_body(PeEncoding::Mcoded7, &[1u8; 200]).unwrap();
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::Mcoded7);
+    let wire = encode_body(Mutual::Mcoded7, &[1u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);
     let (kind, first) = chunks[0].clone();
     collected(|out| i.on_message(&chunk_from_peer(kind, first), now, out));
@@ -128,7 +129,7 @@ fn a_terminate_nak_ends_the_request() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let terminate = signal_message(
         PeTransaction::Get,
-        PeSignal::Terminate {
+        Signal::Terminate {
             request_id: request,
             by: PeTerminator::Responder,
         },
@@ -138,7 +139,7 @@ fn a_terminate_nak_ends_the_request() {
         one_finished(&actions),
         (
             request,
-            Err(PeTransactionError::Terminated(PeTerminator::Responder))
+            Err(TransactionError::Terminated(PeTerminator::Responder))
         )
     );
     assert!(sent(&actions).is_empty());
@@ -151,9 +152,9 @@ fn a_terminate_nak_ends_the_request() {
 #[test]
 fn the_other_chunk_naks_end_the_request_with_their_signal() {
     for signal in [
-        PeSignal::OutOfSequence { request_id: id(0) },
-        PeSignal::Malformed { request_id: id(0) },
-        PeSignal::TimedOut { request_id: id(0) },
+        Signal::OutOfSequence { request_id: id(0) },
+        Signal::Malformed { request_id: id(0) },
+        Signal::TimedOut { request_id: id(0) },
     ] {
         let (mut i, now) = ready(1);
         let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
@@ -162,7 +163,7 @@ fn the_other_chunk_naks_end_the_request_with_their_signal() {
             collected(|out| i.on_message(&signal_message(PeTransaction::Get, signal), now, out));
         assert_eq!(
             one_finished(&actions).1,
-            Err(PeTransactionError::Refused(signal))
+            Err(TransactionError::Refused(signal))
         );
     }
 }

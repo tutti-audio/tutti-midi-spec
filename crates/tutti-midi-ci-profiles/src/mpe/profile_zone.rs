@@ -9,23 +9,27 @@ use tutti_ump::channel_voice::BendValue;
 use tutti_units::Semitones;
 
 use crate::profile::level_one;
-use crate::{ChannelResponse, MpeFeatures, MpeRouting, MpeZoneSpan, ProfileSpec};
+use crate::{
+    ChannelResponse,
+    mpe::{Features, Routing, ZoneSpan},
+    profile::Spec,
+};
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
 /// anywhere, the channels above it, the one bend range of the Manager and
 /// every Member (section 3.5), and the Channel Response of its Members
 /// (section 3.6), and the optional features its receiver declared (section 3.7,
-/// [`MpeFeatures`], which a receiver that did not answer is taken to have the
+/// [`Features`], which a receiver that did not answer is taken to have the
 /// default of). A MIDI-CI peer sets it through the Profile; it has no MPE
 /// Configuration Message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ProfileZone {
-    span: MpeZoneSpan,
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize, Hash))]
+pub struct Zone {
+    span: ZoneSpan,
     range: PitchBendSensitivity,
     response: ChannelResponse,
     #[cfg_attr(feature = "serde", serde(default))]
-    features: MpeFeatures,
+    features: Features,
 }
 
 /// The Profile Number Bank (M2-120 Table 4).
@@ -33,13 +37,13 @@ const BANK: U7 = U7::new(0x31).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl ProfileSpec for ProfileZone {
+impl Spec for Zone {
     /// The Profile Id (M2-120 §3.2, Table 4): bank `0x31`, number `0x00`, version
     /// `0x01`, level `0x01`.
     const PROFILE: ProfileId = level_one(BANK, NUMBER);
 }
 
-impl ProfileZone {
+impl Zone {
     /// The bend range a Profile zone starts at, for its Manager and every Member: 48 semitones
     /// (M2-120 section 3.5).
     pub const DEFAULT_RANGE: PitchBendSensitivity =
@@ -48,22 +52,22 @@ impl ProfileZone {
     /// A Profile zone over `span`'s channels (the Number of Channels of Set
     /// Profile On, appendix A.3), with `range` as the one bend range of the
     /// Manager and every Member (the Profile starts at
-    /// [`ProfileZone::DEFAULT_RANGE`]), a polyphonic response,
-    /// and the default [`MpeFeatures`]. Any channel can be a Manager.
+    /// [`Zone::DEFAULT_RANGE`]), a polyphonic response,
+    /// and the default [`Features`]. Any channel can be a Manager.
     #[must_use]
-    pub const fn new(span: MpeZoneSpan, range: PitchBendSensitivity) -> Self {
+    pub const fn new(span: ZoneSpan, range: PitchBendSensitivity) -> Self {
         Self {
             span,
             range,
             response: ChannelResponse::Polyphonic,
-            features: MpeFeatures::DEFAULT,
+            features: Features::DEFAULT,
         }
     }
 
     /// The channels the zone occupies.
     #[inline]
     #[must_use]
-    pub const fn span(&self) -> MpeZoneSpan {
+    pub const fn span(&self) -> ZoneSpan {
         self.span
     }
 
@@ -96,11 +100,11 @@ impl ProfileZone {
         self
     }
 
-    /// The zone's [`MpeRouting`]: which Channels are Manager and Member, and what the Profile asks
+    /// The zone's [`Routing`]: which Channels are Manager and Member, and what the Profile asks
     /// for each message on each (M2-120 §4, Appendix E).
     #[must_use]
-    pub const fn routing(&self) -> MpeRouting {
-        MpeRouting::new(self.span, self.response)
+    pub const fn routing(&self) -> Routing {
+        Routing::new(self.span, self.response)
     }
 
     /// The Pitch Bend in Hundred Cent Units that `value` is under the zone's range, the same for
@@ -140,14 +144,14 @@ impl ProfileZone {
     /// carry Pitch Bend, Channel Pressure and the Third Dimension of Control.
     #[inline]
     #[must_use]
-    pub const fn features(&self) -> MpeFeatures {
+    pub const fn features(&self) -> Features {
         self.features
     }
 
     /// The zone with `features` as what its receiver declared
     /// ([`features`](Self::features)).
     #[must_use]
-    pub const fn with_features(mut self, features: MpeFeatures) -> Self {
+    pub const fn with_features(mut self, features: Features) -> Self {
         self.features = features;
         self
     }

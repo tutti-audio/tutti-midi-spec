@@ -1,8 +1,8 @@
-use super::{ControllerListError, PeCtrl, check_unique};
+use super::{ControllerListError, Ctrl, check_unique};
 
-use crate::data::PeData;
-use crate::fields::{Fields, PeChannel, PeDataError, PeDataValueError};
-use crate::header::{PeJson, PeObject};
+use crate::data;
+use crate::fields::{self, Fields};
+use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::channels::channel;
 use crate::resource::list::{EntryList, ListEntry};
@@ -10,14 +10,14 @@ use tutti_ump::{Message, MidiGroup};
 
 /// An entry of AllCtrlList: a controller of one Channel (M2-117 Table 5).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeAllCtrlEntry {
+pub struct AllCtrlEntry {
     /// The Channel of the Function Block it is on.
-    pub channel: PeChannel,
+    pub channel: fields::Channel,
     /// The controller.
-    pub ctrl: PeCtrl,
+    pub ctrl: Ctrl,
 }
 
-impl PeAllCtrlEntry {
+impl AllCtrlEntry {
     fn check_unique(entries: &[Self]) -> Result<(), ControllerListError> {
         check_unique(
             entries
@@ -28,7 +28,7 @@ impl PeAllCtrlEntry {
 }
 
 /// The Property Data of AllCtrlList (M2-117 §2).
-impl TryFrom<Vec<PeAllCtrlEntry>> for EntryList<PeAllCtrlEntry> {
+impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     type Error = ControllerListError;
 
     /// The list of `entries`.
@@ -37,13 +37,13 @@ impl TryFrom<Vec<PeAllCtrlEntry>> for EntryList<PeAllCtrlEntry> {
     ///
     /// [`ControllerListError`] for a controller listed twice, other than once for what it
     /// sends and once for what it recognizes.
-    fn try_from(entries: Vec<PeAllCtrlEntry>) -> Result<Self, ControllerListError> {
-        PeAllCtrlEntry::check_unique(&entries)?;
+    fn try_from(entries: Vec<AllCtrlEntry>) -> Result<Self, ControllerListError> {
+        AllCtrlEntry::check_unique(&entries)?;
         Ok(Self::new(entries))
     }
 }
 
-impl EntryList<PeAllCtrlEntry> {
+impl EntryList<AllCtrlEntry> {
     /// The entries a message of a MIDI Message Report is a message of: those of its
     /// Channel and of its controller by `ctrlType` and `ctrlIndex` (M2-117 §2.3). An
     /// entry for what the controller sends and one for what it recognizes both match.
@@ -55,10 +55,10 @@ impl EntryList<PeAllCtrlEntry> {
         &'a self,
         first_group: MidiGroup,
         message: &'a Message,
-    ) -> impl Iterator<Item = &'a PeAllCtrlEntry> + 'a {
+    ) -> impl Iterator<Item = &'a AllCtrlEntry> + 'a {
         let channel = match message {
             Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) => {
-                PeChannel::of(first_group, *address)
+                fields::Channel::of(first_group, *address)
             }
             _ => None,
         };
@@ -68,31 +68,32 @@ impl EntryList<PeAllCtrlEntry> {
     }
 }
 
-impl ListEntry for PeAllCtrlEntry {
+impl ListEntry for AllCtrlEntry {
     const RESOURCE: StandardResource = StandardResource::AllCtrlList;
 
-    fn wrap(list: EntryList<Self>) -> PeData {
-        PeData::AllCtrlList(list)
+    fn wrap(list: EntryList<Self>) -> data::Property {
+        data::Property::AllCtrlList(list)
     }
 
-    fn to_json(&self) -> PeJson {
-        let mut o = PeObject::new();
+    fn to_json(&self) -> header::Json {
+        let mut o = header::Object::new();
         o.insert("channel", i64::from(self.channel.get()).into());
         self.ctrl.write(&mut o);
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "AllCtrlList entry")?;
         let channel = channel(&mut f, "channel")?
-            .ok_or_else(|| f.fail("channel", PeDataValueError::Missing))?;
-        let mut ctrl = PeCtrl::read(&mut f)?;
+            .ok_or_else(|| f.fail("channel", fields::ValueError::Missing))?;
+        let mut ctrl = Ctrl::read(&mut f)?;
         ctrl.extensions = f.finish()?;
         Ok(Self { channel, ctrl })
     }
 
-    fn check_list(entries: &[Self]) -> Result<(), PeDataError> {
-        Self::check_unique(entries)
-            .map_err(|e| PeDataError::new("AllCtrlList", PeDataValueError::NotValid(e.into())))
+    fn check_list(entries: &[Self]) -> Result<(), fields::DataError> {
+        Self::check_unique(entries).map_err(|e| {
+            fields::DataError::new("AllCtrlList", fields::ValueError::NotValid(e.into()))
+        })
     }
 }

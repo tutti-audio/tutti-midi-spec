@@ -6,17 +6,17 @@ use std::time::{Duration, Instant};
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities, ProfileInitiator,
-    SimultaneousRequests,
+    MaxSysexSize, Muid, PeCapabilities, SimultaneousRequests, device::Device,
+    discovery::Categories, message as ci_message, profile_initiator as ci_profile_initiator,
 };
 
-use tutti_midi_ci_pe::encoding::{BodyLimit, PeEncoding};
-use tutti_midi_ci_pe::header::PeJson;
+use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual};
+use tutti_midi_ci_pe::header;
 
-use tutti_midi_ci_pe::chunk::{BufferLimit, PeReassemblyLimits, StreamLimit};
+use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
 
 use proptest::prelude::*;
-use tutti_midi_ci_pe::{PeInitiator, PeSettings};
+use tutti_midi_ci_pe::exchange;
 use tutti_midi_ci_pe::{ResourceResponder, ResourceStore, ResponderSettings};
 use tutti_midi_testing::{ci_payload, device_identity_one_byte_manufacturer, fixed_seed, payload};
 
@@ -29,31 +29,31 @@ fn muid(raw: u32) -> [u8; 4] {
     Muid::new(raw).unwrap().to_le7()
 }
 
-fn reassembly() -> PeReassemblyLimits {
-    PeReassemblyLimits {
-        streams: StreamLimit::new(4).unwrap(),
+fn reassembly() -> ReassemblyLimits {
+    ReassemblyLimits {
+        streams: Simultaneous::new(4).unwrap(),
         bytes: BufferLimit::new(1 << 16).unwrap(),
     }
 }
 
 fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let t0 = Instant::now();
-    let mut device = CiDevice::builder(
+    let mut device = Device::builder(
         device_identity_one_byte_manufacturer(),
         MaxSysexSize::new(512).unwrap(),
     )
-    .categories(CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE)
+    .categories(Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE)
     .start(|| 0x0200_0001, t0, &mut Vec::new());
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();
-    let mut profiles = ProfileInitiator::new(own, peer, t0, &mut Vec::new());
-    let settings = PeSettings {
+    let mut profiles = ci_profile_initiator::Initiator::new(own, peer, t0, &mut Vec::new());
+    let settings = exchange::Settings {
         capabilities: PeCapabilities::new(SimultaneousRequests::new(2).unwrap()),
         peer_max_sysex: MaxSysexSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
     };
-    let mut exchange = PeInitiator::new(own, peer, settings, t0, &mut Vec::new());
+    let mut exchange = exchange::Initiator::new(own, peer, settings, t0, &mut Vec::new());
     let mut responder = ResourceResponder::new(
         own,
         ResponderSettings {
@@ -66,7 +66,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let mut now = t0;
     for (advance, bytes, timeout) in steps {
         now += Duration::from_millis(*advance);
-        let decoded = CiMessage::decode(payload(bytes));
+        let decoded = ci_message::Message::decode(payload(bytes));
         let _ = collected(|out| device.on_message(&decoded, now, out));
         let _ = collected(|out| profiles.on_message(&decoded, now, out));
         let _ = collected(|out| exchange.on_message(&decoded, now, out));
@@ -101,8 +101,8 @@ proptest! {
     fn the_property_exchange_parsers_never_panic_on_any_bytes(
         bytes in prop::collection::vec(any::<u8>(), 0..96),
     ) {
-        let _ = PeJson::try_from(bytes.as_slice());
-        for encoding in [PeEncoding::Ascii, PeEncoding::Mcoded7, PeEncoding::ZlibMcoded7] {
+        let _ = header::Json::try_from(bytes.as_slice());
+        for encoding in [Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7] {
             let _ = tutti_midi_ci_pe::encoding::decode_body(
                 encoding,
                 &bytes,
@@ -115,5 +115,5 @@ proptest! {
 #[test]
 fn deep_json_nesting_is_refused_not_recursed_into_without_bound() {
     let deep = vec![b'['; 100_000];
-    assert!(PeJson::try_from(deep.as_slice()).is_err());
+    assert!(header::Json::try_from(deep.as_slice()).is_err());
 }

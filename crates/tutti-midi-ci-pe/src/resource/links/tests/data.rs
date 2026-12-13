@@ -1,5 +1,6 @@
 //! Tests of the resource link.
 
+use crate::resource::links::Column;
 use crate::testing::*;
 use crate::*;
 
@@ -13,7 +14,7 @@ fn only_a_list_resource_paginates_and_has_columns() {
         entry().can_paginate(true).build(),
         Err(EntryError::NotAList(_))
     ));
-    let columns = vec![PeColumn {
+    let columns = vec![Column {
         source: ColumnSource::Property(crate::header::PropertyName::new("title").unwrap()),
         title: Some("Title".to_owned()),
     }];

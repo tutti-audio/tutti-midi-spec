@@ -2,8 +2,8 @@
 //! number of Channels a Profile uses, the two lists of a Reply to Profile Inquiry,
 //! and the Inquiry Target and data of the Details messages.
 //!
-//! The messages themselves are [`CiMessage`](super::CiMessage)'s variants; the
-//! Initiator's state over them is [`ProfileInitiator`](super::ProfileInitiator).
+//! The messages themselves are [`message::Message`](crate::message::Message)'s variants; the
+//! Initiator's state over them is [`profile_initiator::Initiator`](crate::profile_initiator::Initiator).
 //!
 //! Each message's destination follows its table in M2-101 §7. The four reports
 //! (Added, Removed, Enabled, Disabled) always go to the Broadcast MUID and carry
@@ -13,13 +13,13 @@
 //! message of the wrong kind decodes to an [`Unread`](super::Unread) with
 //! [`WrongDestination`](super::UnreadReason::WrongDestination). A Message Format
 //! Version 1 sender has no Number of Channels field, which §5.3's rule to read
-//! only the fields of the received version asks for: [`ProfileFormat`] has no
+//! only the fields of the received version asks for: [`Format`] has no
 //! count in its Version 1 arm.
 //!
 //! [`ProfileId::from_bytes`] refuses what [`ProfileId::to_bytes`] could not give
 //! back, a one-byte id followed by a non-zero byte (§7.3.1 fills the rest
 //! with zeroes), and a manufacturer Profile cannot carry the id `7E`, which would
-//! read back as a Standard Profile. [`ProfileList`] holds at most 16383 Profiles
+//! read back as a Standard Profile. [`List`] holds at most 16383 Profiles
 //! per list, the most two 7-bit bytes can count, so a Reply it builds is always
 //! writable.
 
@@ -31,8 +31,12 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::function_block::CiVersion;
 
-use super::{
-    CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, encode_preamble, read,
+use {
+    super::{CI_VERSION, Destination, SevenBitData, encode_preamble, read},
+    crate::{
+        header::{DeviceId, Header},
+        payload::Payload,
+    },
 };
 
 /// Profile Inquiry, Sub-ID#2 `0x20` (§7.2).
@@ -230,9 +234,9 @@ impl ProfileId {
 /// (`BY_ADDRESS`).
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "a 14-bit Channel count", valid = |raw| raw <= 0x3FFF))]
-pub struct ProfileChannels(u16);
+pub struct Channels(u16);
 
-impl ProfileChannels {
+impl Channels {
     /// `0x0000`: the width of the Group or Function Block addressed.
     pub(crate) const BY_ADDRESS: Self = Self::new(0).unwrap();
     /// The most the field holds, 16383.
@@ -245,15 +249,15 @@ impl ProfileChannels {
     }
 }
 
-impl From<U14> for ProfileChannels {
+impl From<U14> for Channels {
     /// The field's 14 bits are every count.
     fn from(wire: U14) -> Self {
         Self::new(wire.get()).unwrap()
     }
 }
 
-impl From<ProfileChannels> for U14 {
-    fn from(channels: ProfileChannels) -> Self {
+impl From<Channels> for U14 {
+    fn from(channels: Channels) -> Self {
         // The range is 14 bits: nothing is masked off.
         U14::masked(channels.get())
     }
@@ -261,7 +265,7 @@ impl From<ProfileChannels> for U14 {
 
 /// Whether a Profile is active (§7.3.2, §7.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ProfileState {
+pub enum State {
     /// Supported and currently enabled.
     Enabled,
     /// Supported but currently disabled.
@@ -269,9 +273,9 @@ pub enum ProfileState {
 }
 
 /// A list the wire cannot hold: a count is 14 bits (§7.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{} Profile Ids do not fit a 14-bit count (at most {})", .len, ProfileList::MAX_LEN)]
-pub struct ProfileListError {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
+#[error("{} Profile Ids do not fit a 14-bit count (at most {})", .len, List::MAX_LEN)]
+pub struct ListError {
     /// The length refused.
     pub len: usize,
 }
@@ -279,9 +283,9 @@ pub struct ProfileListError {
 /// A list of Profile Ids of at most `MAX_LEN` Ids, the largest count a Reply to
 /// Profile Inquiry carries.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ProfileList(Vec<ProfileId>);
+pub struct List(Vec<ProfileId>);
 
-impl ProfileList {
+impl List {
     /// The longest list: the count is two 7-bit bytes.
     pub const MAX_LEN: usize = 0x3FFF;
 
@@ -298,7 +302,7 @@ impl ProfileList {
     }
 }
 
-impl<'a> IntoIterator for &'a ProfileList {
+impl<'a> IntoIterator for &'a List {
     type Item = &'a ProfileId;
     type IntoIter = core::slice::Iter<'a, ProfileId>;
 
@@ -307,12 +311,12 @@ impl<'a> IntoIterator for &'a ProfileList {
     }
 }
 
-impl TryFrom<Vec<ProfileId>> for ProfileList {
-    type Error = ProfileListError;
+impl TryFrom<Vec<ProfileId>> for List {
+    type Error = ListError;
 
-    fn try_from(ids: Vec<ProfileId>) -> Result<Self, ProfileListError> {
+    fn try_from(ids: Vec<ProfileId>) -> Result<Self, ListError> {
         if ids.len() > Self::MAX_LEN {
-            return Err(ProfileListError { len: ids.len() });
+            return Err(ListError { len: ids.len() });
         }
         Ok(Self(ids))
     }
@@ -321,15 +325,15 @@ impl TryFrom<Vec<ProfileId>> for ProfileList {
 /// The two lists of a Reply to Profile Inquiry (§7.3): the Profiles supported and
 /// currently enabled, and those supported but currently disabled.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ProfileLists {
-    enabled: ProfileList,
-    disabled: ProfileList,
+pub struct Lists {
+    enabled: List,
+    disabled: List,
 }
 
-impl ProfileLists {
+impl Lists {
     /// The lists of the Profiles enabled and of those disabled.
     #[must_use]
-    pub fn new(enabled: ProfileList, disabled: ProfileList) -> Self {
+    pub fn new(enabled: List, disabled: List) -> Self {
         Self { enabled, disabled }
     }
 
@@ -353,7 +357,7 @@ impl ProfileLists {
 
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
         for list in [&self.enabled, &self.disabled] {
-            // A `ProfileList` holds its length to 14 bits.
+            // A `List` holds its length to 14 bits.
             out.extend(
                 U14::from_len(list.as_slice().len())
                     .unwrap_or(U14::MAX)
@@ -405,14 +409,14 @@ impl InquiryTarget {
 /// refuses a larger one. A receiver reads the message whatever its size, as a
 /// sender's mistake is not a reason to drop data.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileSpecificData {
-    header: CiHeader,
+pub struct SpecificData {
+    header: Header,
     destination: Destination,
     profile: ProfileId,
     data: SevenBitData<U28>,
 }
 
-impl ProfileSpecificData {
+impl SpecificData {
     /// The most bytes of data a message to the Broadcast MUID carries: 512 less
     /// the 24 that are not data (`F0`, the 13-byte preamble, the Profile Id, the
     /// 4-byte length and `F7`).
@@ -422,7 +426,7 @@ impl ProfileSpecificData {
     /// over [`BROADCAST_MAX_DATA`](Self::BROADCAST_MAX_DATA) bytes to the
     /// Broadcast MUID.
     pub fn new(
-        header: CiHeader,
+        header: Header,
         destination: Destination,
         profile: ProfileId,
         data: SevenBitData<U28>,
@@ -436,7 +440,7 @@ impl ProfileSpecificData {
 
     /// The message as it was received, whatever its size.
     pub(super) fn read(
-        header: CiHeader,
+        header: Header,
         destination: Destination,
         profile: ProfileId,
         data: SevenBitData<U28>,
@@ -451,7 +455,7 @@ impl ProfileSpecificData {
 
     /// The addressing preamble; its Device ID is the address.
     #[must_use]
-    pub fn header(&self) -> CiHeader {
+    pub fn header(&self) -> Header {
         self.header
     }
 
@@ -479,9 +483,9 @@ impl ProfileSpecificData {
 pub struct ChannelsDetail {
     /// The number of Channels currently in use by this Profile, 0 when it is
     /// not enabled.
-    pub in_use: ProfileChannels,
+    pub in_use: Channels,
     /// The maximum number of Channels available for use by this Profile.
-    pub max: ProfileChannels,
+    pub max: Channels,
 }
 
 impl ChannelsDetail {
@@ -502,7 +506,7 @@ impl SevenBitData<U14> {
             return None;
         };
         // The bytes are 7-bit: `SevenBitData::<U14>::try_from` refused any other.
-        let count = |lsb: u8, msb: u8| U14::from_le7([lsb, msb]).map(ProfileChannels::from);
+        let count = |lsb: u8, msb: u8| U14::from_le7([lsb, msb]).map(Channels::from);
         Some(ChannelsDetail {
             in_use: count(a, b)?,
             max: count(c, d)?,
@@ -518,7 +522,7 @@ impl SevenBitData<U14> {
 /// is 0x0000: so only a Channel has a count to give, and a Group or Function
 /// Block has none to get wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ProfileTarget {
+pub enum Target {
     /// A Channel, the Manager Channel of a multi-Channel Profile, and the total
     /// number of Channels: requested by a Set Profile On (M2-102 §2.5.1: no
     /// more than the peer's declared maximum), enabled or disabled by a report.
@@ -526,7 +530,7 @@ pub enum ProfileTarget {
         /// The Channel.
         channel: MidiChannel,
         /// The Manager plus Member Channels.
-        channels: ProfileChannels,
+        channels: Channels,
     },
     /// The whole Group (`0x7E`).
     Group,
@@ -534,14 +538,14 @@ pub enum ProfileTarget {
     FunctionBlock,
 }
 
-impl ProfileTarget {
+impl Target {
     /// The Device ID the message goes to.
     #[must_use]
-    pub const fn address(self) -> CiDeviceId {
+    pub const fn address(self) -> DeviceId {
         match self {
-            Self::Channel { channel, .. } => CiDeviceId::Channel(channel),
-            Self::Group => CiDeviceId::Group,
-            Self::FunctionBlock => CiDeviceId::FunctionBlock,
+            Self::Channel { channel, .. } => DeviceId::Channel(channel),
+            Self::Group => DeviceId::Group,
+            Self::FunctionBlock => DeviceId::FunctionBlock,
         }
     }
 
@@ -551,12 +555,9 @@ impl ProfileTarget {
     /// # Errors
     ///
     /// The count, for a Group or Function Block address.
-    pub(crate) const fn from_wire(
-        address: CiDeviceId,
-        channels: ProfileChannels,
-    ) -> Result<Self, u16> {
+    pub(crate) const fn from_wire(address: DeviceId, channels: Channels) -> Result<Self, u16> {
         match address {
-            CiDeviceId::Group | CiDeviceId::FunctionBlock if !channels.is_by_address() => {
+            DeviceId::Group | DeviceId::FunctionBlock if !channels.is_by_address() => {
                 Err(channels.get())
             }
             _ => Ok(Self::at(address, channels)),
@@ -565,20 +566,20 @@ impl ProfileTarget {
 
     /// The target at `address`; `channels` is the count of a Channel and is
     /// dropped for a Group or Function Block, which have none.
-    pub(crate) const fn at(address: CiDeviceId, channels: ProfileChannels) -> Self {
+    pub(crate) const fn at(address: DeviceId, channels: Channels) -> Self {
         match address {
-            CiDeviceId::Channel(channel) => Self::Channel { channel, channels },
-            CiDeviceId::Group => Self::Group,
-            CiDeviceId::FunctionBlock => Self::FunctionBlock,
+            DeviceId::Channel(channel) => Self::Channel { channel, channels },
+            DeviceId::Group => Self::Group,
+            DeviceId::FunctionBlock => Self::FunctionBlock,
         }
     }
 
     /// The Number of Channels field.
     #[must_use]
-    pub const fn channels(self) -> ProfileChannels {
+    pub const fn channels(self) -> Channels {
         match self {
             Self::Channel { channels, .. } => channels,
-            Self::Group | Self::FunctionBlock => ProfileChannels::BY_ADDRESS,
+            Self::Group | Self::FunctionBlock => Channels::BY_ADDRESS,
         }
     }
 }
@@ -605,13 +606,13 @@ impl From<CountedVersion> for CiVersion {
 ///
 /// A Version 1 message is the Profile Id alone and names only an address; a
 /// later version also carries the Number of Channels, which a
-/// [`ProfileTarget`] holds with the address.
+/// [`Target`] holds with the address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ProfileFormat {
+pub enum Format {
     /// Message Format Version 1: no Number of Channels field.
     Version1 {
         /// The Device ID of the Profile Destination.
-        address: CiDeviceId,
+        address: DeviceId,
     },
     /// Message Format Version 2 or later: the Number of Channels follows the
     /// Profile Id.
@@ -619,14 +620,14 @@ pub enum ProfileFormat {
         /// The version the message carries.
         ci_version: CountedVersion,
         /// The address and the Channels named there.
-        target: ProfileTarget,
+        target: Target,
     },
 }
 
-impl ProfileFormat {
+impl Format {
     /// A message at this codec's [`CI_VERSION`] naming `target`.
     #[must_use]
-    pub const fn current(target: ProfileTarget) -> Self {
+    pub const fn current(target: Target) -> Self {
         Self::Counted {
             ci_version: const { CountedVersion::new(CI_VERSION.get()).unwrap() },
             target,
@@ -635,7 +636,7 @@ impl ProfileFormat {
 
     /// The Device ID the message goes to.
     #[must_use]
-    pub const fn address(self) -> CiDeviceId {
+    pub const fn address(self) -> DeviceId {
         match self {
             Self::Version1 { address } => address,
             Self::Counted { target, .. } => target.address(),
@@ -653,7 +654,7 @@ impl ProfileFormat {
 
     /// The Number of Channels field, none for Version 1, which has no such field.
     #[must_use]
-    pub const fn channels(self) -> Option<ProfileChannels> {
+    pub const fn channels(self) -> Option<Channels> {
         match self {
             Self::Version1 { .. } => None,
             Self::Counted { target, .. } => Some(target.channels()),
@@ -670,10 +671,10 @@ impl ProfileFormat {
     /// than 0.
     pub(crate) fn from_wire(
         ci_version: CiVersion,
-        address: CiDeviceId,
-        channels: ProfileChannels,
+        address: DeviceId,
+        channels: Channels,
     ) -> Result<Self, u16> {
-        let target = ProfileTarget::from_wire(address, channels)?;
+        let target = Target::from_wire(address, channels)?;
         Ok(match CountedVersion::new(ci_version.get()) {
             Some(ci_version) => Self::Counted { ci_version, target },
             None => Self::Version1 { address },
@@ -693,33 +694,34 @@ impl ProfileFormat {
 /// Destination MUIDs are both Broadcast, as a Clip File's header carries it.
 ///
 /// [`profile_configuration::SetProfileOn`](crate::profile_configuration::SetProfileOn) is the message on a link, between two MUIDs;
-/// this is the same message at rest. The [`ProfileTarget`] holds the Device ID
+/// this is the same message at rest. The [`Target`] holds the Device ID
 /// and the Number of Channels Requested together as §7.8's note asks: a Group
 /// or Function Block address asks for 0 Channels, so only a Channel carries a
 /// count.
 ///
 /// ```
-/// use tutti_midi_ci::{ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget};
+/// use tutti_midi_ci::profile::{Channels, OnRequest, Target};
+/// use tutti_midi_ci::ProfileId;
 /// use tutti_midi1::MidiChannel;
 ///
-/// let on = ProfileOnRequest {
-///     target: ProfileTarget::Channel {
+/// let on = OnRequest {
+///     target: Target::Channel {
 ///         channel: MidiChannel::MIN,
-///         channels: ProfileChannels::new(15).unwrap(),
+///         channels: Channels::new(15).unwrap(),
 ///     },
 ///     profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap(),
 /// };
-/// assert_eq!(ProfileOnRequest::try_from(on.encode().payload()), Ok(on));
+/// assert_eq!(OnRequest::try_from(on.encode().payload()), Ok(on));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileOnRequest {
+pub struct OnRequest {
     /// Where the Profile is enabled, and how many Channels are requested.
-    pub target: ProfileTarget,
+    pub target: Target,
     /// The Profile to enable.
     pub profile: ProfileId,
 }
 
-/// Why bytes are not a [`ProfileOnRequest`].
+/// Why bytes are not a [`OnRequest`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SetProfileOnError {
@@ -743,7 +745,7 @@ pub enum SetProfileOnError {
     ChannelsForBlock(u16),
 }
 
-impl TryFrom<sysex7::Payload<'_>> for ProfileOnRequest {
+impl TryFrom<sysex7::Payload<'_>> for OnRequest {
     type Error = SetProfileOnError;
 
     /// Reads a CI byte payload. The MUIDs are not read: whatever they are, the
@@ -761,21 +763,21 @@ impl TryFrom<sysex7::Payload<'_>> for ProfileOnRequest {
             return Err(SetProfileOnError::NotThatMessage);
         }
         CiVersion::new(preamble.version).ok_or(SetProfileOnError::Version(preamble.version))?;
-        let device_id = CiDeviceId::new(preamble.device_id)
+        let device_id = DeviceId::new(preamble.device_id)
             .ok_or(SetProfileOnError::DeviceId(preamble.device_id))?;
         let (profile, channels) =
             read::profile_with_count_body(body).ok_or(SetProfileOnError::Body)?;
-        let target = ProfileTarget::from_wire(device_id, channels)
-            .map_err(SetProfileOnError::ChannelsForBlock)?;
+        let target =
+            Target::from_wire(device_id, channels).map_err(SetProfileOnError::ChannelsForBlock)?;
         Ok(Self { target, profile })
     }
 }
 
-impl ProfileOnRequest {
-    /// The CI payload, as [`CiMessage::encode`](super::CiMessage::encode)
+impl OnRequest {
+    /// The CI payload, as [`message::Message::encode`](crate::message::Message::encode)
     /// gives one: Message Format Version [`CI_VERSION`], both MUIDs Broadcast.
     #[must_use]
-    pub fn encode(self) -> CiPayload {
+    pub fn encode(self) -> Payload {
         let mut out = Vec::new();
         encode_preamble(
             self.target.address(),
@@ -785,8 +787,8 @@ impl ProfileOnRequest {
             Destination::Broadcast,
             &mut out,
         );
-        ProfileFormat::current(self.target).encode_body(self.profile, &mut out);
-        CiPayload::new(out)
+        Format::current(self.target).encode_body(self.profile, &mut out);
+        Payload::new(out)
     }
 }
 

@@ -13,14 +13,14 @@ fn bytes_of(sub_id2: u8, source: u32, destination: [u8; 4]) -> Vec<u8> {
 fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
     // §5.3, Appendix E: a sub-ID#2 no message uses (0x3E) is not supported.
     let (mut device, _, now) = device([OURS]);
-    let decoded = CiMessage::decode(payload(&bytes_of(
+    let decoded = message::Message::decode(payload(&bytes_of(
         0x3E,
         PEER,
         Muid::new(OURS).unwrap().to_le7(),
     )));
     let actions = collected(|out| device.on_message(&decoded, now, out));
     let [
-        CiMessage::Management(management::Message::Nak(management::Nak {
+        message::Message::Management(management::Message::Nak(management::Nak {
             header,
             destination,
             nak,
@@ -40,8 +40,8 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
 #[test]
 fn a_notify_to_us_is_not_nakked() {
     let (mut device, _, now) = device([OURS]);
-    let notify = CiMessage::PropertyExchange(property_exchange::Message {
-        header: CiHeader::new(Muid::new(PEER).unwrap()),
+    let notify = message::Message::PropertyExchange(property_exchange::Message {
+        header: Header::new(Muid::new(PEER).unwrap()),
         destination: Muid::new(OURS).unwrap(),
         message: PeCiMessage::Notify(
             PeChunk::new(
@@ -54,7 +54,7 @@ fn a_notify_to_us_is_not_nakked() {
             .unwrap(),
         ),
     });
-    let decoded = CiMessage::decode(payload(&notify.encode()));
+    let decoded = message::Message::decode(payload(&notify.encode()));
     assert_eq!(decoded, Decoded::Message(notify));
     assert!(collected(|out| device.on_message(&decoded, now, out)).is_empty());
 }
@@ -65,8 +65,9 @@ fn a_malformed_message_to_us_is_nakked_with_0x41() {
     // A Discovery reply cut short.
     let mut bytes = bytes_of(0x71, PEER, Muid::new(OURS).unwrap().to_le7());
     bytes.truncate(13 + 3);
-    let actions = collected(|out| device.on_message(&CiMessage::decode(payload(&bytes)), now, out));
-    let [CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))] =
+    let actions =
+        collected(|out| device.on_message(&message::Message::decode(payload(&bytes)), now, out));
+    let [message::Message::Management(management::Message::Nak(management::Nak { nak, .. }))] =
         sent(&actions)[..]
     else {
         panic!("a NAK, got {actions:?}");
@@ -77,13 +78,13 @@ fn a_malformed_message_to_us_is_nakked_with_0x41() {
 #[test]
 fn a_message_for_another_muid_or_for_everyone_is_never_nakked() {
     let (mut device, _, now) = device([OURS]);
-    let to_other = CiMessage::decode(payload(&bytes_of(
+    let to_other = message::Message::decode(payload(&bytes_of(
         0x30,
         PEER,
         Muid::new(OTHER).unwrap().to_le7(),
     )));
     assert!(collected(|out| device.on_message(&to_other, now, out)).is_empty());
-    let to_all = CiMessage::decode(payload(&bytes_of(0x30, PEER, [0x7F; 4])));
+    let to_all = message::Message::decode(payload(&bytes_of(0x30, PEER, [0x7F; 4])));
     assert!(collected(|out| device.on_message(&to_all, now, out)).is_empty());
     assert!(collected(|out| device.on_message(&Decoded::NotCi, now, out)).is_empty());
 }
@@ -94,7 +95,7 @@ fn an_ack_or_a_nak_is_never_nakked() {
     for sub in [0x7D, 0x7F] {
         // Too short to read as a body, so each decodes however it does: unread
         // or read, neither is answered.
-        let decoded = CiMessage::decode(payload(&bytes_of(
+        let decoded = message::Message::decode(payload(&bytes_of(
             sub,
             PEER,
             Muid::new(OURS).unwrap().to_le7(),

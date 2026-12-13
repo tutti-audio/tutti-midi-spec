@@ -3,10 +3,10 @@ use crate::ExpectedJson;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_derive::TextEnum;
 
-use crate::data::PeData;
-use crate::fields::{Fields, PeDataError, PeExtensions, PeText, integer, required_text, text};
+use crate::data;
+use crate::fields::{self, Extensions, Fields, integer, required_text, text};
+use crate::header;
 use crate::header::UnlistedTextError;
-use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
@@ -45,11 +45,11 @@ pub enum CommonState {
 
 /// One state a device lists (M2-111 §2.3).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeStateEntry {
+pub struct Entry {
     /// The id the State Resource takes as `resId`.
     pub state_id: StateId,
     /// The name of the state.
-    pub title: PeText,
+    pub title: fields::Text,
     /// The device's mark of its content.
     pub rev: Option<StateRev>,
     /// When the device last changed it.
@@ -59,13 +59,13 @@ pub struct PeStateEntry {
     /// The size of the state in bytes.
     pub size: Option<StateSize>,
     /// The manufacturer-specific properties.
-    pub extensions: PeExtensions,
+    pub extensions: Extensions,
 }
 
-impl PeStateEntry {
+impl Entry {
     /// An entry with an id and a title, and nothing else.
     #[must_use]
-    pub fn new(state_id: StateId, title: PeText) -> Self {
+    pub fn new(state_id: StateId, title: fields::Text) -> Self {
         Self {
             state_id,
             title,
@@ -73,20 +73,20 @@ impl PeStateEntry {
             timestamp: None,
             description: None,
             size: None,
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
         }
     }
 }
 
-impl ListEntry for PeStateEntry {
+impl ListEntry for Entry {
     const RESOURCE: StandardResource = StandardResource::StateList;
 
-    fn wrap(list: EntryList<Self>) -> PeData {
-        PeData::StateList(list)
+    fn wrap(list: EntryList<Self>) -> data::Property {
+        data::Property::StateList(list)
     }
 
-    fn to_json(&self) -> PeJson {
-        let mut o = PeObject::new();
+    fn to_json(&self) -> header::Json {
+        let mut o = header::Object::new();
         o.insert("title", self.title.as_str().into());
         o.insert("stateId", self.state_id.as_str().into());
         if let Some(rev) = &self.rev {
@@ -102,10 +102,10 @@ impl ListEntry for PeStateEntry {
             o.insert("size", integer_json(s.get()));
         }
         self.extensions.write(&mut o);
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "StateList entry")?;
         let title = required_text(&mut f, "title")?;
         let id = f
@@ -135,10 +135,10 @@ impl ListEntry for PeStateEntry {
 }
 
 /// The Property Data of StateList: the states a device has (M2-111 §2.3).
-impl EntryList<PeStateEntry> {
+impl EntryList<Entry> {
     /// The entry of the state `id`.
     #[must_use]
-    pub fn entry(&self, id: &StateId) -> Option<&PeStateEntry> {
+    pub fn entry(&self, id: &StateId) -> Option<&Entry> {
         self.as_slice().iter().find(|e| e.state_id == *id)
     }
 }

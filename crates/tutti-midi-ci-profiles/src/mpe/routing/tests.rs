@@ -1,5 +1,5 @@
 use super::*;
-use crate::MpeChannels;
+use crate::mpe::Channels;
 use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
@@ -12,9 +12,9 @@ fn ch(n: u8) -> MidiChannel {
 }
 
 /// Channels 1 to 4 of a zone: the Manager on Channel 1 and Members on 2 to 4.
-fn routing(response: ChannelResponse) -> MpeRouting {
-    MpeRouting::new(
-        MpeZoneSpan::new(ch(0), MpeChannels::new(4).unwrap()).unwrap(),
+fn routing(response: ChannelResponse) -> Routing {
+    Routing::new(
+        ZoneSpan::new(ch(0), Channels::new(4).unwrap()).unwrap(),
         response,
     )
 }
@@ -73,24 +73,12 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     ];
     let routing = routing(ChannelResponse::Polyphonic);
     for (voice, [mgr_tx, mgr_rx, mem_tx, mem_rx]) in rows {
-        let message = MpeMessage::of(voice);
+        let message = Message::of(voice);
         let at = |role, direction| routing.requirement(role, direction, message);
-        assert_eq!(
-            at(MpeRole::Manager, MpeDirection::Send),
-            mgr_tx,
-            "{voice:?}"
-        );
-        assert_eq!(
-            at(MpeRole::Manager, MpeDirection::Receive),
-            mgr_rx,
-            "{voice:?}"
-        );
-        assert_eq!(at(MpeRole::Member, MpeDirection::Send), mem_tx, "{voice:?}");
-        assert_eq!(
-            at(MpeRole::Member, MpeDirection::Receive),
-            mem_rx,
-            "{voice:?}"
-        );
+        assert_eq!(at(Role::Manager, Direction::Send), mgr_tx, "{voice:?}");
+        assert_eq!(at(Role::Manager, Direction::Receive), mgr_rx, "{voice:?}");
+        assert_eq!(at(Role::Member, Direction::Send), mem_tx, "{voice:?}");
+        assert_eq!(at(Role::Member, Direction::Receive), mem_rx, "{voice:?}");
     }
 }
 
@@ -113,19 +101,12 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
         let mono = routing(ChannelResponse::Monophonic);
         assert_eq!(poly.sending(ch(0), voice), Some(O));
         assert_eq!(poly.sending(ch(1), voice), Some(P));
-        assert_eq!(poly.receive(ch(0), voice), Some(MpeReach::AllNotes));
+        assert_eq!(poly.receive(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(poly.receive(ch(1), voice), None);
         assert_eq!(mono.sending(ch(1), voice), Some(O));
-        assert_eq!(mono.receive(ch(0), voice), Some(MpeReach::AllNotes));
-        assert_eq!(
-            mono.receive(ch(1), voice),
-            Some(MpeReach::MemberNotes(ch(1)))
-        );
-        let manager = poly.requirement(
-            MpeRole::Manager,
-            MpeDirection::Receive,
-            MpeMessage::of(voice),
-        );
+        assert_eq!(mono.receive(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(mono.receive(ch(1), voice), Some(Reach::MemberNotes(ch(1))));
+        let manager = poly.requirement(Role::Manager, Direction::Receive, Message::of(voice));
         assert_eq!(manager, M);
     }
 }
@@ -145,15 +126,15 @@ fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
             routing.sending(ch(2), voice),
             Some(Requirement::Discouraged)
         );
-        assert_eq!(routing.receive(ch(0), voice), Some(MpeReach::AllNotes));
+        assert_eq!(routing.receive(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(routing.receive(ch(2), voice), None, "{voice:?}");
     }
     assert_eq!(
-        MpeMessage::of(cc(ControllerNumber::SUSTAIN)),
-        MpeMessage::DamperPedal
+        Message::of(cc(ControllerNumber::SUSTAIN)),
+        Message::DamperPedal
     );
-    assert_eq!(MpeMessage::of(rpn(0, 1)), MpeMessage::FineTuning);
-    assert_eq!(MpeMessage::of(rpn(0, 2)), MpeMessage::CoarseTuning);
+    assert_eq!(Message::of(rpn(0, 1)), Message::FineTuning);
+    assert_eq!(Message::of(rpn(0, 2)), Message::CoarseTuning);
 }
 
 /// M2-120 §4.2, §4.3: Pitch Bend, Channel Pressure and Control Change 74 (and the bipolar
@@ -170,14 +151,14 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
         rpn(0x20, 0x20),
         rpn(0x20, 0x21),
     ] {
-        assert_eq!(routing.receive(ch(0), voice), Some(MpeReach::AllNotes));
+        assert_eq!(routing.receive(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(
             routing.receive(ch(3), voice),
-            Some(MpeReach::MemberNotes(ch(3)))
+            Some(Reach::MemberNotes(ch(3)))
         );
     }
-    assert!(MpeReach::AllNotes.affects_released_notes());
-    assert!(!MpeReach::MemberNotes(ch(3)).affects_released_notes());
+    assert!(Reach::AllNotes.affects_released_notes());
+    assert!(!Reach::MemberNotes(ch(3)).affects_released_notes());
 }
 
 /// M2-120 §4.7: All Sounds Off is answered on both kinds of Channel, and Reset All Controllers
@@ -219,8 +200,8 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
         note: NoteNumber::new(60).unwrap(),
         value: BendValue::CENTER,
     };
-    assert_eq!(MpeMessage::of(key_pressure), MpeMessage::PolyKeyPressure);
-    assert_eq!(MpeMessage::of(per_note), MpeMessage::PerNote);
+    assert_eq!(Message::of(key_pressure), Message::PolyKeyPressure);
+    assert_eq!(Message::of(per_note), Message::PerNote);
     for voice in [key_pressure, per_note, cc(ControllerNumber::MOD_WHEEL)] {
         for channel in [0, 1] {
             assert_eq!(routing.sending(ch(channel), voice), Some(U), "{voice:?}");
@@ -232,8 +213,8 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
 #[test]
 fn a_channel_outside_the_zone_has_no_role() {
     let routing = routing(ChannelResponse::Polyphonic);
-    assert_eq!(routing.role(ch(0)), Some(MpeRole::Manager));
-    assert_eq!(routing.role(ch(3)), Some(MpeRole::Member));
+    assert_eq!(routing.role(ch(0)), Some(Role::Manager));
+    assert_eq!(routing.role(ch(3)), Some(Role::Member));
     assert_eq!(routing.role(ch(4)), None);
     let voice = midi2::ChannelVoice::PitchBend(BendValue::CENTER);
     assert_eq!(routing.sending(ch(4), voice), None);
@@ -243,9 +224,6 @@ fn a_channel_outside_the_zone_has_no_role() {
         velocity: NoteVelocity::new(1),
         attribute: Attribute::None,
     };
-    assert_eq!(
-        routing.receive(ch(1), on),
-        Some(MpeReach::MemberNotes(ch(1)))
-    );
+    assert_eq!(routing.receive(ch(1), on), Some(Reach::MemberNotes(ch(1))));
     assert_eq!(routing.receive(ch(0), on), None);
 }

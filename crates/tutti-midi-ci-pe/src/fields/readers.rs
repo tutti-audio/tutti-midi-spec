@@ -1,11 +1,11 @@
 use super::*;
 
 /// An array of integers as JSON.
-pub(crate) fn ints(values: &[u8]) -> PeJson {
-    PeJson::Array(
+pub(crate) fn ints(values: &[u8]) -> header::Json {
+    header::Json::Array(
         values
             .iter()
-            .map(|&n| PeJson::Integer(i64::from(n)))
+            .map(|&n| header::Json::Integer(i64::from(n)))
             .collect(),
     )
 }
@@ -26,14 +26,14 @@ where
 }
 
 /// An array of `N` 7-bit integers.
-pub(crate) fn u7_array<const N: usize>(json: &PeJson) -> Option<[U7; N]> {
+pub(crate) fn u7_array<const N: usize>(json: &header::Json) -> Option<[U7; N]> {
     let items = json.as_array()?;
     if items.len() != N {
         return None;
     }
     let mut out = [U7::new(0).unwrap(); N];
     for (slot, item) in out.iter_mut().zip(items) {
-        let PeJson::Integer(n) = item else {
+        let header::Json::Integer(n) = item else {
             return None;
         };
         *slot = U7::new(u8::try_from(*n).ok()?)?;

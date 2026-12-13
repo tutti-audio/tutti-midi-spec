@@ -5,15 +5,15 @@ use core::marker::PhantomData;
 
 use crate::Conflict;
 use crate::ExpectedJson;
-use crate::encoding::PeEncoding;
-use crate::fields::{Fields, PeDataError, PeDataValueError, PeExtensions, list, text};
+use crate::encoding::Mutual;
+use crate::fields::{self, Extensions, Fields, list, text};
+use crate::header;
 use crate::header::UnlistedTextError;
 use crate::header::{MediaType, ResourceName};
-use crate::header::{PeJson, PeObject};
 use crate::kind::{
-    CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
+    self, CanSet, CustomResource, StandardResource, UnmodelledResource, UntypedResource,
 };
-use crate::resource::links::{PeColumn, flag};
+use crate::resource::links::{self, flag};
 
 mod builder;
 mod list;
@@ -24,7 +24,7 @@ pub use list::*;
 use peer::encoding_of;
 
 /// A ResourceList entry that the rules of Property Exchange refuse.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
     /// The ResourceList does not list itself (M2-103 §14).
@@ -67,7 +67,7 @@ pub enum EntryError {
 /// property that differs is written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResourceEntry {
-    resource: PeResource,
+    resource: kind::Resource,
     can_get: bool,
     fc_on_get: bool,
     can_set: CanSet,
@@ -76,10 +76,10 @@ pub struct ResourceEntry {
     require_res_id: bool,
     can_paginate: bool,
     media_types: Option<Vec<MediaType>>,
-    encodings: Option<Vec<PeEncoding>>,
-    schema: Option<PeJson>,
-    columns: Vec<PeColumn>,
-    extensions: PeExtensions,
+    encodings: Option<Vec<Mutual>>,
+    schema: Option<header::Json>,
+    columns: Vec<links::Column>,
+    extensions: Extensions,
 }
 
 impl ResourceEntry {
@@ -101,8 +101,11 @@ impl ResourceEntry {
     /// A builder of the entry for the manufacturer-specific Resource `name`,
     /// with its `schema` (M2-103 §14.4).
     #[must_use]
-    pub fn custom(name: CustomResource, schema: PeJson) -> ResourceEntryBuilder<UntypedResource> {
-        let mut entry = Self::bare(PeResource::Untyped(name.into()));
+    pub fn custom(
+        name: CustomResource,
+        schema: header::Json,
+    ) -> ResourceEntryBuilder<UntypedResource> {
+        let mut entry = Self::bare(kind::Resource::Untyped(name.into()));
         entry.schema = Some(schema);
         ResourceEntryBuilder::of(entry)
     }
@@ -113,7 +116,7 @@ impl ResourceEntry {
     /// `canPaginate`, which this crate cannot check.
     #[must_use]
     pub fn unmodelled(name: UnmodelledResource) -> ResourceEntryBuilder<UntypedResource> {
-        ResourceEntryBuilder::of(Self::bare(PeResource::Untyped(
+        ResourceEntryBuilder::of(Self::bare(kind::Resource::Untyped(
             UntypedResource::Unmodelled(name),
         )))
     }
@@ -123,7 +126,7 @@ impl ResourceEntry {
     #[must_use]
     pub fn device_state() -> Self {
         Self {
-            encodings: Some(vec![PeEncoding::Mcoded7]),
+            encodings: Some(vec![Mutual::Mcoded7]),
             media_types: Some(vec![MediaType::OCTET_STREAM]),
             ..Self::bare(StandardResource::State.into())
         }
@@ -140,11 +143,7 @@ impl ResourceEntry {
     /// is judged by it (M2-103 §14).
     pub(crate) fn resource_list() -> Self {
         Self {
-            encodings: Some(vec![
-                PeEncoding::Ascii,
-                PeEncoding::Mcoded7,
-                PeEncoding::ZlibMcoded7,
-            ]),
+            encodings: Some(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7]),
             ..Self::bare(StandardResource::ResourceList.into())
         }
     }
@@ -155,7 +154,7 @@ impl ResourceEntry {
         Self::bare(StandardResource::StateList.into())
     }
 
-    fn bare(resource: PeResource) -> Self {
+    fn bare(resource: kind::Resource) -> Self {
         let d = resource.defaults();
         Self {
             can_get: d.can_get,
@@ -169,7 +168,7 @@ impl ResourceEntry {
             encodings: None,
             schema: None,
             columns: Vec::new(),
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
             resource,
         }
     }
@@ -183,7 +182,7 @@ impl ResourceEntry {
 
     /// The Resource.
     #[must_use]
-    pub fn resource(&self) -> &PeResource {
+    pub fn resource(&self) -> &kind::Resource {
         &self.resource
     }
 
@@ -240,35 +239,35 @@ impl ResourceEntry {
 
     /// The encodings of the Property Data: ASCII unless the entry lists others.
     #[must_use]
-    pub fn encodings(&self) -> &[PeEncoding] {
-        self.encodings.as_deref().unwrap_or(&[PeEncoding::Ascii])
+    pub fn encodings(&self) -> &[Mutual] {
+        self.encodings.as_deref().unwrap_or(&[Mutual::Ascii])
     }
 
     /// The JSON Schema, when the entry gives one.
     #[must_use]
-    pub fn schema(&self) -> Option<&PeJson> {
+    pub fn schema(&self) -> Option<&header::Json> {
         self.schema.as_ref()
     }
 
     /// The Columns of a List Resource.
     #[must_use]
-    pub fn columns(&self) -> &[PeColumn] {
+    pub fn columns(&self) -> &[links::Column] {
         &self.columns
     }
 
     /// The manufacturer-specific properties.
     #[must_use]
-    pub fn extensions(&self) -> &PeExtensions {
+    pub fn extensions(&self) -> &Extensions {
         &self.extensions
     }
 
-    pub(crate) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> header::Json {
         let d = self.resource.defaults();
-        let mut o = PeObject::new();
+        let mut o = header::Object::new();
         o.insert("resource", self.resource.as_str().into());
-        let flag_if = |o: &mut PeObject, name: &str, value: bool, default: bool| {
+        let flag_if = |o: &mut header::Object, name: &str, value: bool, default: bool| {
             if value != default {
-                o.insert(name, PeJson::Bool(value));
+                o.insert(name, header::Json::Bool(value));
             }
         };
         flag_if(&mut o, "canGet", self.can_get, d.can_get);
@@ -288,13 +287,13 @@ impl ResourceEntry {
         if let Some(types) = &self.media_types {
             o.insert(
                 "mediaTypes",
-                PeJson::Array(types.iter().map(|m| m.as_str().into()).collect()),
+                header::Json::Array(types.iter().map(|m| m.as_str().into()).collect()),
             );
         }
         if let Some(encodings) = &self.encodings {
             o.insert(
                 "encodings",
-                PeJson::Array(encodings.iter().map(|e| e.as_str().into()).collect()),
+                header::Json::Array(encodings.iter().map(|e| e.as_str().into()).collect()),
             );
         }
         if let Some(schema) = &self.schema {
@@ -303,20 +302,20 @@ impl ResourceEntry {
         if !self.columns.is_empty() {
             o.insert(
                 "columns",
-                PeJson::Array(self.columns.iter().map(PeColumn::to_json).collect()),
+                header::Json::Array(self.columns.iter().map(links::Column::to_json).collect()),
             );
         }
         self.extensions.write(&mut o);
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "resource entry")?;
         let name = f
             .required("resource", ExpectedJson::String, text)?
             .to_owned();
         let resource = ResourceName::try_from(name)
-            .map(|n| PeResource::from_name(&n))
+            .map(|n| kind::Resource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
         let defaults = Self::bare(resource);
         let mut entry = Self {
@@ -336,8 +335,8 @@ impl ResourceEntry {
         let types = list(&mut f, "mediaTypes", |j| {
             let text = j
                 .as_str()
-                .ok_or(PeDataValueError::WrongType(ExpectedJson::String))?;
-            MediaType::try_from(text).map_err(|e| PeDataValueError::NotValid(e.into()))
+                .ok_or(fields::ValueError::WrongType(ExpectedJson::String))?;
+            MediaType::try_from(text).map_err(|e| fields::ValueError::NotValid(e.into()))
         })?;
         if !types.is_empty() {
             entry.media_types = Some(types);
@@ -345,8 +344,8 @@ impl ResourceEntry {
         let encodings = list(&mut f, "encodings", |j| {
             let text = j
                 .as_str()
-                .ok_or(PeDataValueError::WrongType(ExpectedJson::String))?;
-            encoding_of(text).map_err(|e| PeDataValueError::NotValid(e.into()))
+                .ok_or(fields::ValueError::WrongType(ExpectedJson::String))?;
+            encoding_of(text).map_err(|e| fields::ValueError::NotValid(e.into()))
         })?;
         if !encodings.is_empty() {
             entry.encodings = Some(encodings);
@@ -355,7 +354,7 @@ impl ResourceEntry {
             j.as_object().map(|_| j.clone())
         })?;
         let columns = list(&mut f, "columns", |j| {
-            PeColumn::from_json(j).map_err(|e| e.fault)
+            links::Column::from_json(j).map_err(|e| e.fault)
         })?;
         entry.columns = columns;
         entry.received().map_err(|(e, field)| f.invalid(field, e))?;

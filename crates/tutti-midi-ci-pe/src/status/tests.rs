@@ -3,28 +3,29 @@
 
 use super::*;
 use tutti_midi_ci::{
-    AckStatus, CiHeader, CiMessage, Muid, NakStatus, StatusCode, StatusMessage, management,
+    AckStatus, Muid, NakStatus, StatusCode, StatusMessage, header::Header, management,
+    message as ci_message,
 };
 
 fn id() -> PeRequestId {
     PeRequestId::new(0x2A).unwrap()
 }
 
-fn message(signal: PeSignal, transaction: PeTransaction) -> CiMessage {
-    let header = CiHeader::new(Muid::new(1).unwrap());
+fn message(signal: Signal, transaction: PeTransaction) -> ci_message::Message {
+    let header = Header::new(Muid::new(1).unwrap());
     signal.message(transaction, header, Muid::new(2).unwrap())
 }
 
-fn ack(signal: PeSignal) -> StatusMessage<AckStatus> {
+fn ack(signal: Signal) -> StatusMessage<AckStatus> {
     match message(signal, PeTransaction::Get) {
-        CiMessage::Management(management::Message::Ack(ack)) => ack.ack,
+        ci_message::Message::Management(management::Message::Ack(ack)) => ack.ack,
         other => panic!("not an ACK: {other:?}"),
     }
 }
 
-fn nak(signal: PeSignal, transaction: PeTransaction) -> StatusMessage<NakStatus> {
+fn nak(signal: Signal, transaction: PeTransaction) -> StatusMessage<NakStatus> {
     match message(signal, transaction) {
-        CiMessage::Management(management::Message::Nak(nak)) => nak.nak,
+        ci_message::Message::Management(management::Message::Nak(nak)) => nak.nak,
         other => panic!("not a NAK: {other:?}"),
     }
 }
@@ -39,7 +40,7 @@ fn raw(details: &StatusDetails) -> [u8; 5] {
 /// Spec: m2-103/12.2.1#1
 #[test]
 fn a_timeout_wait_ack_lays_out_table_61() {
-    let wait = ack(PeSignal::TimeoutWait {
+    let wait = ack(Signal::TimeoutWait {
         request_id: id(),
         wait: TimeoutWait::new(0x1E).unwrap(),
         chunk: Some(ChunkNo::new(0x81).unwrap()),
@@ -66,7 +67,7 @@ fn a_timeout_wait_ack_lays_out_table_61() {
 // M2-103 §12.2.1, Table 61: a Timeout Wait for a reply not begun has chunk 0.
 #[test]
 fn a_timeout_wait_without_a_chunk_writes_zero() {
-    let wait = ack(PeSignal::TimeoutWait {
+    let wait = ack(Signal::TimeoutWait {
         request_id: id(),
         wait: TimeoutWait::new(1).unwrap(),
         chunk: None,
@@ -78,7 +79,7 @@ fn a_timeout_wait_without_a_chunk_writes_zero() {
 // of the chunk received.
 #[test]
 fn a_flow_control_ack_lays_out_table_94() {
-    let next = ack(PeSignal::SendNext {
+    let next = ack(Signal::SendNext {
         request_id: id(),
         chunk: ChunkNo::new(300).unwrap(),
     });
@@ -93,7 +94,7 @@ fn a_flow_control_ack_lays_out_table_94() {
 #[test]
 fn a_resend_nak_lays_out_table_97() {
     let resend = nak(
-        PeSignal::Resend {
+        Signal::Resend {
             request_id: id(),
             last_good: Some(ChunkNo::new(7).unwrap()),
         },
@@ -111,7 +112,7 @@ fn a_resend_nak_lays_out_table_97() {
 fn a_terminate_nak_says_who_ends_the_transaction() {
     let by = |by| {
         nak(
-            PeSignal::Terminate {
+            Signal::Terminate {
                 request_id: id(),
                 by,
             },
@@ -129,9 +130,9 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
 #[test]
 fn the_failure_naks_carry_their_codes() {
     for (signal, code) in [
-        (PeSignal::OutOfSequence { request_id: id() }, 0x21),
-        (PeSignal::Malformed { request_id: id() }, 0x41),
-        (PeSignal::TimedOut { request_id: id() }, 0x42),
+        (Signal::OutOfSequence { request_id: id() }, 0x21),
+        (Signal::Malformed { request_id: id() }, 0x41),
+        (Signal::TimedOut { request_id: id() }, 0x42),
     ] {
         let n = nak(signal, PeTransaction::Subscription);
         assert_eq!(n.original_sub_id2.get(), 0x38);
@@ -150,30 +151,34 @@ fn every_signal_reads_back_from_its_message() {
         PeTransaction::Subscription,
     ] {
         for signal in [
-            PeSignal::TimeoutWait {
+            Signal::TimeoutWait {
                 request_id: id(),
                 wait: TimeoutWait::new(60).unwrap(),
                 chunk: Some(ChunkNo::new(2).unwrap()),
             },
-            PeSignal::SendNext {
+            Signal::SendNext {
                 request_id: id(),
                 chunk: ChunkNo::new(16383).unwrap(),
             },
-            PeSignal::Resend {
+            Signal::Resend {
                 request_id: id(),
                 last_good: None,
             },
-            PeSignal::Terminate {
+            Signal::Terminate {
                 request_id: id(),
                 by: PeTerminator::Initiator,
             },
-            PeSignal::OutOfSequence { request_id: id() },
-            PeSignal::Malformed { request_id: id() },
-            PeSignal::TimedOut { request_id: id() },
+            Signal::OutOfSequence { request_id: id() },
+            Signal::Malformed { request_id: id() },
+            Signal::TimedOut { request_id: id() },
         ] {
             let read = match message(signal, transaction) {
-                CiMessage::Management(management::Message::Ack(a)) => PeSignal::from_ack(&a.ack),
-                CiMessage::Management(management::Message::Nak(n)) => PeSignal::from_nak(&n.nak),
+                ci_message::Message::Management(management::Message::Ack(a)) => {
+                    Signal::from_ack(&a.ack)
+                }
+                ci_message::Message::Management(management::Message::Nak(n)) => {
+                    Signal::from_nak(&n.nak)
+                }
                 other => panic!("neither an ACK nor a NAK: {other:?}"),
             };
             assert_eq!(read, Some((transaction, signal)));
@@ -186,28 +191,24 @@ fn every_signal_reads_back_from_its_message() {
 #[test]
 fn other_acks_and_naks_are_not_signals() {
     let plain = StatusMessage::new(U7::new(0x34).unwrap(), AckStatus::Ack);
-    assert_eq!(PeSignal::from_ack(&plain), None);
+    assert_eq!(Signal::from_ack(&plain), None);
     let profile = StatusMessage::new(
         U7::new(0x20).unwrap(),
         AckStatus::TimeoutWait(TimeoutWait::new(5).unwrap()),
     );
-    assert_eq!(PeSignal::from_ack(&profile), None);
+    assert_eq!(Signal::from_ack(&profile), None);
     let busy = StatusMessage::new(
         U7::new(0x34).unwrap(),
         NakStatus::Busy(TimeoutWait::new(5).unwrap()),
     );
-    assert_eq!(PeSignal::from_nak(&busy), None);
+    assert_eq!(Signal::from_nak(&busy), None);
 }
 
 // The three statuses a Notify carries (M2-103 §12) survive the round trip, and
 // Header Data that is not a header with a status is not one.
 #[test]
 fn a_notify_status_is_read_back_from_its_header_data() {
-    for status in [
-        PeStatus::TimeoutWait,
-        PeStatus::Terminate,
-        PeStatus::TimedOut,
-    ] {
+    for status in [Code::TimeoutWait, Code::Terminate, Code::TimedOut] {
         assert_eq!(
             notified(&notify(PeRequestId::new(0).unwrap(), status)),
             Some(status)

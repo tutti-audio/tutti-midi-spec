@@ -1,8 +1,10 @@
 //! Tests of the resource channels.
 
+use crate::resource::channels::Cluster;
+use crate::resource::channels::Entry;
 mod data;
 
-use crate::header::PeJson;
+use crate::header;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::channel_mode::ChannelMode;
@@ -14,7 +16,8 @@ use tutti_units::OutOfRange;
 fn channel_list_reads_table_11() {
     let text = r#"[{"title":"Lead","channel":1,"programTitle":"Piano + Strings","bankPC":[1,0,76]},
         {"title":"Drums","channel":10,"programTitle":"GM2 Jazz Drum Set","bankPC":[0,0,33]}]"#;
-    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+    let crate::data::Property::ChannelList(list) = round_trips(StandardResource::ChannelList, text)
+    else {
         panic!("not ChannelList");
     };
     let first = &list.as_slice()[0];
@@ -41,7 +44,7 @@ fn a_channel_number_is_1_to_256() {
     assert!(decode(StandardResource::ChannelList, &entry(257)).is_err());
     assert_eq!(
         fails(StandardResource::ChannelList, r#"[{"channel":1}]"#).fault,
-        PeDataValueError::Missing
+        fields::ValueError::Missing
     );
 }
 
@@ -51,7 +54,8 @@ fn a_channel_number_is_1_to_256() {
 fn a_cluster_reads_its_start_length_and_mode() {
     let text = r#"[{"title":"Mode 4 Device Option A","channel":3,"clusterChannelStart":3,
         "clusterLength":6,"clusterMidiMode":4,"programTitle":"Church Organ 1","bankPC":[2,0,1]}]"#;
-    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+    let crate::data::Property::ChannelList(list) = round_trips(StandardResource::ChannelList, text)
+    else {
         panic!("not ChannelList");
     };
     let cluster = list.as_slice()[0].cluster.unwrap();
@@ -67,7 +71,8 @@ fn a_cluster_reads_its_start_length_and_mode() {
 fn a_cluster_has_the_defaults_of_table_10() {
     let text = r#"[{"title":"MPE Lower Zone Mode 3","channel":1,"programTitle":"MPE Synth",
         "bankPC":[2,0,1],"clusterChannelStart":2,"clusterLength":6,"clusterType":"mpe1"}]"#;
-    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+    let crate::data::Property::ChannelList(list) = round_trips(StandardResource::ChannelList, text)
+    else {
         panic!("not ChannelList");
     };
     let cluster = list.as_slice()[0].cluster.unwrap();
@@ -98,7 +103,8 @@ fn channel_links_name_program_collections() {
     let text = r#"[{"title":"Lead","channel":1,"programTitle":"Piano + Strings","bankPC":[1,0,76],
         "links":[{"resource":"ProgramList","resId":"presets","title":"Factory Presets"},
         {"resource":"ProgramList","resId":"user1","title":"User Programs"}]}]"#;
-    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+    let crate::data::Property::ChannelList(list) = round_trips(StandardResource::ChannelList, text)
+    else {
         panic!("not ChannelList");
     };
     let links = &list.as_slice()[0].links;
@@ -116,8 +122,8 @@ fn a_channel_fault_carries_the_function_block_channel_error() {
     );
     assert_eq!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::FunctionBlockChannel(OutOfRange::<
-            PeChannel,
+        fields::ValueError::NotValid(InvalidValueError::FunctionBlockChannel(OutOfRange::<
+            fields::Channel,
         >(257)))
     );
 }
@@ -140,14 +146,15 @@ fn a_property_data_number_is_written_and_read_in_decimal() {
     );
     for hex in ["0x0A", "0X0a", "0Ah", "$0A"] {
         let text = format!(r#"[{{"title":"T","channel":{hex}}}]"#);
-        assert!(PeJson::try_from(text.as_bytes()).is_err(), "{text}");
+        assert!(header::Json::try_from(text.as_bytes()).is_err(), "{text}");
     }
-    assert_eq!(PeJson::Integer(0x7D).encode(), b"125");
-    assert_eq!(PeJson::Integer(-0x10).encode(), b"-16");
+    assert_eq!(header::Json::Integer(0x7D).encode(), b"125");
+    assert_eq!(header::Json::Integer(-0x10).encode(), b"-16");
 }
 
-fn entries(text: &str) -> Vec<PeChannelEntry> {
-    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+fn entries(text: &str) -> Vec<Entry> {
+    let crate::data::Property::ChannelList(list) = round_trips(StandardResource::ChannelList, text)
+    else {
         panic!("not ChannelList");
     };
     list.into_vec()
@@ -165,7 +172,7 @@ fn a_single_channel_entry_is_a_basic_channel() {
         panic!("one entry");
     };
     assert_eq!(entry.placement(), ChannelPlacement::Single);
-    assert_eq!(entry.basic_channel(), PeChannel::new(4).unwrap());
+    assert_eq!(entry.basic_channel(), fields::Channel::new(4).unwrap());
     assert_eq!(entry.check_cluster(), Ok(()));
 }
 
@@ -193,9 +200,9 @@ fn a_cluster_entry_is_placed_in_or_beside_its_cluster() {
     )[0];
     assert_eq!(table_16.placement(), ChannelPlacement::OutsideCluster);
     // Each marks the start of the Cluster as its Basic Channel.
-    assert_eq!(a.basic_channel(), PeChannel::new(3).unwrap());
-    assert_eq!(b.basic_channel(), PeChannel::new(3).unwrap());
-    assert_eq!(table_16.basic_channel(), PeChannel::new(1).unwrap());
+    assert_eq!(a.basic_channel(), fields::Channel::new(3).unwrap());
+    assert_eq!(b.basic_channel(), fields::Channel::new(3).unwrap());
+    assert_eq!(table_16.basic_channel(), fields::Channel::new(1).unwrap());
     // Channel 5 is a member after the first, and Channel 9, past the Cluster's 3 to 8,
     // is outside it.
     assert_eq!(
@@ -210,7 +217,7 @@ fn a_cluster_entry_is_placed_in_or_beside_its_cluster() {
         entries(&table_15(9))[0].placement(),
         ChannelPlacement::OutsideCluster
     );
-    assert_eq!(a.cluster.unwrap().last(), PeChannel::new(8));
+    assert_eq!(a.cluster.unwrap().last(), fields::Channel::new(8));
 }
 
 // M2-105 §4.6.3 Table 17, §4.6.4 Tables 18 and 19: a MultiChannel Profile device and the
@@ -243,13 +250,13 @@ fn profile_and_mpe_entries_sit_beside_their_clusters() {
     }
     assert_eq!(
         multichannel_mode_4.basic_channel(),
-        PeChannel::new(3).unwrap()
+        fields::Channel::new(3).unwrap()
     );
     assert_eq!(
         multichannel_mode_3.basic_channel(),
-        PeChannel::new(3).unwrap()
+        fields::Channel::new(3).unwrap()
     );
-    assert_eq!(upper.basic_channel(), PeChannel::new(10).unwrap());
+    assert_eq!(upper.basic_channel(), fields::Channel::new(10).unwrap());
 }
 
 // M2-105 §4.4, §4.6.5 Table 20: a Mode 1 or 2 device declares one entry for a Group, a
@@ -266,7 +273,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
         )
     };
     // The property as Table 20 prints it is no property of Table 10, and is not read.
-    let Ok(PeData::ChannelList(printed)) = decode(
+    let Ok(crate::data::Property::ChannelList(printed)) = decode(
         StandardResource::ChannelList,
         r#"[{"title":"Mode 1 Device","channel":1,"clusterChannelStart":1,
         "clusterLength":16,"clusterMode":1,"programTitle":"Omni Mode","bankPC":[2,0,1]}]"#,
@@ -281,15 +288,15 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
         panic!("one entry");
     };
     assert_eq!(entry.placement(), ChannelPlacement::FirstOfCluster);
-    assert_eq!(entry.basic_channel(), PeChannel::new(1).unwrap());
+    assert_eq!(entry.basic_channel(), fields::Channel::new(1).unwrap());
     assert_eq!(entry.check_cluster(), Ok(()));
     // The second Group of a block, Mode 2.
     assert_eq!(entries(&table_20("2", 17, 16))[0].check_cluster(), Ok(()));
-    let cluster = |mode, start, length| PeCluster {
+    let cluster = |mode, start, length| Cluster {
         mode,
-        ..PeCluster::new(
-            PeChannel::new(start).unwrap(),
-            PeChannel::new(length).unwrap(),
+        ..Cluster::new(
+            fields::Channel::new(start).unwrap(),
+            fields::Channel::new(length).unwrap(),
         )
     };
     // A Cluster of another length, or that starts inside a Group, is not one Group.
@@ -299,8 +306,8 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
         assert_eq!(
             bad.check_cluster(),
             Err(ClusterRuleError::NotOneGroup {
-                start: PeChannel::new(start).unwrap(),
-                length: PeChannel::new(length).unwrap()
+                start: fields::Channel::new(start).unwrap(),
+                length: fields::Channel::new(length).unwrap()
             }),
             "{start} {length}"
         );
@@ -318,7 +325,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
     assert_eq!(
         list.check_clusters(),
         Err(ClusterRuleError::GroupListedTwice {
-            start: PeChannel::new(1).unwrap()
+            start: fields::Channel::new(1).unwrap()
         })
     );
     let groups = [table_20("1", 1, 16), table_20("1", 17, 16)]
@@ -332,9 +339,9 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
 #[test]
 fn a_cluster_does_not_run_past_channel_256() {
     let cluster = |start, length| {
-        PeCluster::new(
-            PeChannel::new(start).unwrap(),
-            PeChannel::new(length).unwrap(),
+        Cluster::new(
+            fields::Channel::new(start).unwrap(),
+            fields::Channel::new(length).unwrap(),
         )
     };
     let mut entry = channel(1, "Long");
@@ -342,12 +349,12 @@ fn a_cluster_does_not_run_past_channel_256() {
     assert_eq!(
         entry.check_cluster(),
         Err(ClusterRuleError::PastLastChannel {
-            start: PeChannel::new(251).unwrap(),
-            length: PeChannel::new(7).unwrap()
+            start: fields::Channel::new(251).unwrap(),
+            length: fields::Channel::new(7).unwrap()
         })
     );
     entry.cluster = Some(cluster(250, 7));
     assert_eq!(entry.check_cluster(), Ok(()));
-    assert_eq!(cluster(250, 7).last(), PeChannel::new(256));
+    assert_eq!(cluster(250, 7).last(), fields::Channel::new(256));
     assert_eq!(cluster(251, 7).last(), None);
 }

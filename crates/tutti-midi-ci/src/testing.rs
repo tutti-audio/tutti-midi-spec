@@ -10,10 +10,15 @@ use crate::{management, profile_configuration};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::sysex7;
 
-use super::{
-    AckStatus, Action, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProfileChannels,
-    ProfileFormat, ProfileId, ProfileInitiator, ProfileTable, ProfileTarget, StatusDetails,
-    StatusMessage, TimeoutWait, Unread,
+use {
+    super::{
+        AckStatus, Action, Decoded, Muid, NakStatus, ProfileId, StatusDetails, StatusMessage,
+        TimeoutWait, Unread,
+    },
+    crate::{
+        header::{DeviceId, Header},
+        message, profile, profile_initiator,
+    },
 };
 
 /// The source of the messages a test decodes.
@@ -29,33 +34,33 @@ pub const OTHER: u32 = 0x0300_0003;
 
 /// The target at `address` that names `channels`; a Group or Function Block
 /// names none (§7.8 note).
-pub fn target_at(address: CiDeviceId, channels: u16) -> ProfileTarget {
+pub fn target_at(address: DeviceId, channels: u16) -> profile::Target {
     match address {
-        CiDeviceId::Channel(channel) => ProfileTarget::Channel {
+        DeviceId::Channel(channel) => profile::Target::Channel {
             channel,
-            channels: ProfileChannels::new(channels).unwrap(),
+            channels: profile::Channels::new(channels).unwrap(),
         },
-        CiDeviceId::Group => ProfileTarget::Group,
-        CiDeviceId::FunctionBlock => ProfileTarget::FunctionBlock,
+        DeviceId::Group => profile::Target::Group,
+        DeviceId::FunctionBlock => profile::Target::FunctionBlock,
     }
 }
 
 /// A header from `source`, on `address`.
-pub fn header_from(source: u32, address: CiDeviceId) -> CiHeader {
-    CiHeader {
+pub fn header_from(source: u32, address: DeviceId) -> Header {
+    Header {
         device_id: address,
-        ..CiHeader::new(Muid::new(source).unwrap())
+        ..Header::new(Muid::new(source).unwrap())
     }
 }
 
 /// A header from [`SRC`], on `address`.
-pub fn header_on(address: CiDeviceId) -> CiHeader {
+pub fn header_on(address: DeviceId) -> Header {
     header_from(SRC, address)
 }
 
 /// A header from [`SRC`] to the Function Block.
-pub fn header() -> CiHeader {
-    CiHeader::new(Muid::new(SRC).unwrap())
+pub fn header() -> Header {
+    Header::new(Muid::new(SRC).unwrap())
 }
 
 /// The Destination bytes of [`DST`].
@@ -73,13 +78,13 @@ pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
 }
 
 /// The Channel `n`.
-pub fn channel(n: u8) -> CiDeviceId {
-    CiDeviceId::Channel(MidiChannel::new(n).unwrap())
+pub fn channel(n: u8) -> DeviceId {
+    DeviceId::Channel(MidiChannel::new(n).unwrap())
 }
 
 /// The message `payload` decodes to.
-pub fn decoded(payload: sysex7::Payload<'_>) -> CiMessage {
-    match CiMessage::decode(payload) {
+pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
+    match message::Message::decode(payload) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }
@@ -87,7 +92,7 @@ pub fn decoded(payload: sysex7::Payload<'_>) -> CiMessage {
 
 /// The [`Unread`] `payload` decodes to.
 pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
-    match CiMessage::decode(payload) {
+    match message::Message::decode(payload) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
     }
@@ -95,8 +100,8 @@ pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
 
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`, with
 /// `details`.
-pub fn nak_with(address: CiDeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
-    Decoded::Message(CiMessage::Management(management::Message::Nak(
+pub fn nak_with(address: DeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
+    Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
             header: header_from(PEER, address),
             destination: Muid::new(OURS).unwrap(),
@@ -108,14 +113,14 @@ pub fn nak_with(address: CiDeviceId, original: U7, status: NakStatus, details: [
 }
 
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`.
-pub fn nak(address: CiDeviceId, original: U7, status: NakStatus) -> Decoded {
+pub fn nak(address: DeviceId, original: U7, status: NakStatus) -> Decoded {
     nak_with(address, original, status, [0; 5])
 }
 
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
 /// asking `tenths` of a second more, with `details`.
-pub fn wait_with(address: CiDeviceId, original: U7, tenths: u8, details: [u8; 5]) -> Decoded {
-    Decoded::Message(CiMessage::Management(management::Message::Ack(
+pub fn wait_with(address: DeviceId, original: U7, tenths: u8, details: [u8; 5]) -> Decoded {
+    Decoded::Message(message::Message::Management(management::Message::Ack(
         management::Ack {
             header: header_from(PEER, address),
             destination: Muid::new(OURS).unwrap(),
@@ -132,12 +137,12 @@ pub fn wait_with(address: CiDeviceId, original: U7, tenths: u8, details: [u8; 5]
 
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
 /// asking `tenths` of a second more.
-pub fn wait(address: CiDeviceId, original: U7, tenths: u8) -> Decoded {
+pub fn wait(address: DeviceId, original: U7, tenths: u8) -> Decoded {
     wait_with(address, original, tenths, [0; 5])
 }
 
 /// The messages among `actions`, in order.
-pub fn sent<E>(actions: &[Action<E>]) -> Vec<&CiMessage> {
+pub fn sent<E>(actions: &[Action<E>]) -> Vec<&message::Message> {
     actions.iter().filter_map(Action::message).collect()
 }
 
@@ -148,8 +153,12 @@ pub fn standard_profile() -> ProfileId {
 
 /// The table of a fresh Initiator after `profile` is reported enabled or
 /// disabled at `address` by the peer, on one channel.
-pub fn profile_table(address: CiDeviceId, profile: ProfileId, enabled: bool) -> ProfileTable {
-    let mut peer = ProfileInitiator::new(
+pub fn profile_table(
+    address: DeviceId,
+    profile: ProfileId,
+    enabled: bool,
+) -> profile_initiator::Table {
+    let mut peer = profile_initiator::Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         web_time::Instant::now(),
@@ -159,18 +168,18 @@ pub fn profile_table(address: CiDeviceId, profile: ProfileId, enabled: bool) -> 
     let target = target_at(address, 1);
     peer.on_message(
         &Decoded::Message(if enabled {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled {
+            message::Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport {
                     source: header.source,
-                    format: ProfileFormat::current(target),
+                    format: profile::Format::current(target),
                     profile,
                 },
             ))
         } else {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled {
+            message::Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport {
                     source: header.source,
-                    format: ProfileFormat::current(target),
+                    format: profile::Format::current(target),
                     profile,
                 },
             ))

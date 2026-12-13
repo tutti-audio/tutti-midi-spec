@@ -8,9 +8,9 @@ mod subscription;
 
 use std::num::NonZeroU32;
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
 
-use crate::header::{PeJson, PePage};
+use crate::header;
 
 use super::{CallId, MAX_LIST_ENTRIES, PaginationError, ResourceError, Stepped, Walk};
 use crate::{ResourceTarget, StandardResource};
@@ -20,11 +20,11 @@ fn walk() -> Walk {
     Walk {
         call: CallId(0),
         target: ResourceTarget::try_from(StandardResource::ChannelList).unwrap(),
-        encoding: PeEncoding::Ascii,
+        encoding: Mutual::Ascii,
         size,
         pages: Vec::new(),
         have: 0,
-        asked: PePage {
+        asked: header::Page {
             offset: 0,
             limit: size,
         },
@@ -36,7 +36,7 @@ fn walk() -> Walk {
 // `TooLong` the page that takes it past the cap, and not the page before.
 #[test]
 fn a_list_past_the_cap_ends_the_walk_with_too_long() {
-    let page = |len: usize| PeJson::Array(vec![PeJson::Null; len]);
+    let page = |len: usize| header::Json::Array(vec![header::Json::Null; len]);
     let total = u32::try_from(MAX_LIST_ENTRIES + 2).unwrap();
     let mut walk = walk();
     assert!(matches!(

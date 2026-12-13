@@ -2,7 +2,8 @@
 //! share none.
 
 use tutti_midi_ci_profiles::{
-    MpeChannels, MpeOverlapError, MpeZoneSpan, MpeZoneSpanError, ZoneSet,
+    ZoneSet,
+    mpe::{self, ZoneSpan, ZoneSpanError},
 };
 use tutti_midi1::MidiChannel;
 
@@ -10,34 +11,34 @@ fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn span(manager: u8, channels: u8) -> MpeZoneSpan {
-    MpeZoneSpan::new(ch(manager), MpeChannels::new(channels).unwrap()).unwrap()
+fn span(manager: u8, channels: u8) -> ZoneSpan {
+    ZoneSpan::new(ch(manager), mpe::Channels::new(channels).unwrap()).unwrap()
 }
 
 #[test]
 fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     // §2.1: a Manager Channel and one or more Member Channels.
-    assert_eq!(MpeChannels::new(1), None);
-    assert_eq!(MpeChannels::new(0), None);
-    assert_eq!(MpeChannels::new(17), None);
-    assert_eq!(MpeChannels::new(2).map(MpeChannels::get), Some(2));
-    assert_eq!(MpeChannels::new(16).map(MpeChannels::get), Some(16));
+    assert_eq!(mpe::Channels::new(1), None);
+    assert_eq!(mpe::Channels::new(0), None);
+    assert_eq!(mpe::Channels::new(17), None);
+    assert_eq!(mpe::Channels::new(2).map(mpe::Channels::get), Some(2));
+    assert_eq!(mpe::Channels::new(16).map(mpe::Channels::get), Some(16));
 }
 
 #[test]
 fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
-    let (manager, channels) = (ch(15), MpeChannels::new(2).unwrap());
+    let (manager, channels) = (ch(15), mpe::Channels::new(2).unwrap());
     assert_eq!(
-        MpeZoneSpan::try_from((manager, channels)),
-        Err(MpeZoneSpanError { manager, channels })
+        ZoneSpan::try_from((manager, channels)),
+        Err(ZoneSpanError { manager, channels })
     );
-    assert_eq!(MpeZoneSpan::try_from((ch(14), channels)), Ok(span(14, 2)));
+    assert_eq!(ZoneSpan::try_from((ch(14), channels)), Ok(span(14, 2)));
 }
 
 #[test]
 fn a_zone_ends_by_channel_16() {
     for (manager, count, fits) in [(0, 16, true), (14, 2, true), (15, 2, false), (4, 13, false)] {
-        let zone = MpeZoneSpan::new(ch(manager), MpeChannels::new(count).unwrap());
+        let zone = ZoneSpan::new(ch(manager), mpe::Channels::new(count).unwrap());
         assert_eq!(zone.is_some(), fits, "{count} channels from {manager}");
     }
 }
@@ -74,7 +75,7 @@ fn a_zone_that_shares_a_channel_is_refused_with_both() {
     let added = span(3, 4);
     assert_eq!(
         ZoneSet::single(held).with(added),
-        Err(MpeOverlapError { held, added })
+        Err(mpe::OverlapError { held, added })
     );
 }
 
@@ -84,6 +85,6 @@ fn sixteen_channels_hold_eight_zones_and_no_ninth() {
     for manager in (2..16).step_by(2) {
         set = set.with(span(manager, 2)).unwrap();
     }
-    assert_eq!(set.zones().count(), ZoneSet::<MpeZoneSpan>::MAX);
+    assert_eq!(set.zones().count(), ZoneSet::<ZoneSpan>::MAX);
     assert!((0..15).all(|m| set.with(span(m, 2)).is_err()));
 }

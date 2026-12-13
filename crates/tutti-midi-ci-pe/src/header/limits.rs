@@ -13,11 +13,11 @@ use super::write::escaped_len;
 /// Why a text is not a Property Exchange text type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum PeTextError {
+pub enum TextError {
     /// The text is empty where the type needs at least one character.
     #[error("the text is empty")]
     Empty,
-    /// The text is longer than `max` bytes (for a [`PeMessage`], bytes once escaped).
+    /// The text is longer than `max` bytes (for a [`Message`], bytes once escaped).
     #[error("the text is longer than {max} bytes")]
     TooLong {
         /// The most bytes the type holds.
@@ -55,13 +55,13 @@ pub struct UnlistedTextError {
 pub enum PropertyNameError {
     /// The text breaks a limit every Property Exchange text has.
     #[error(transparent)]
-    Text(#[from] PeTextError),
+    Text(#[from] TextError),
     /// The name is all digits (§6.1), after an `x-` prefix if it has one.
     #[error("the name is all digits")]
     AllDigits,
 }
 
-impl From<Infallible> for PeTextError {
+impl From<Infallible> for TextError {
     fn from(never: Infallible) -> Self {
         match never {}
     }
@@ -80,12 +80,12 @@ impl From<BoundedTextError> for PropertyNameError {
 }
 
 /// A non-empty run of ASCII letters and digits.
-fn alphanumeric(body: &str) -> Result<(), PeTextError> {
+fn alphanumeric(body: &str) -> Result<(), TextError> {
     if body.is_empty() {
-        return Err(PeTextError::Empty);
+        return Err(TextError::Empty);
     }
     if !body.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(PeTextError::Character {
+        return Err(TextError::Character {
             allowed: "ASCII letters and digits",
         });
     }
@@ -105,7 +105,7 @@ fn alphanumeric(body: &str) -> Result<(), PeTextError> {
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
+#[checked_text(error = TextError, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
 pub struct ResourceName(BoundedText<1, 36>);
 
 /// A Resource ID (§8.5): 1 to 36 ASCII alphanumeric or `_` characters
@@ -116,7 +116,7 @@ pub struct ResourceName(BoundedText<1, 36>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
+#[checked_text(error = TextError, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
 pub struct ResourceId(BoundedText<1, 36>);
 
 /// A Subscription Id (§11.1, Table 39): 1 to 8 characters of `a-z`, `0-9` and `_`.
@@ -126,7 +126,7 @@ pub struct ResourceId(BoundedText<1, 36>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'), "`a-z`, `0-9` and `_`"))]
+#[checked_text(error = TextError, check = |t| alphabet(t, |b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'), "`a-z`, `0-9` and `_`"))]
 pub struct SubscribeId(BoundedText<1, 8>);
 
 /// `text` made only of the bytes `allowed` accepts, which `named` describes in
@@ -134,12 +134,12 @@ pub struct SubscribeId(BoundedText<1, 8>);
 ///
 /// # Errors
 ///
-/// [`PeTextError::Character`] naming `named` when a byte is not allowed.
-fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<(), PeTextError> {
+/// [`TextError::Character`] naming `named` when a byte is not allowed.
+fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<(), TextError> {
     if text.bytes().all(allowed) {
         Ok(())
     } else {
-        Err(PeTextError::Character { allowed: named })
+        Err(TextError::Character { allowed: named })
     }
 }
 
@@ -173,7 +173,7 @@ pub struct PropertyName(BoundedText<1, 20>);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| alphabet(t, |b| matches!(b, b' '..=b'~'), "printable ASCII"))]
+#[checked_text(error = TextError, check = |t| alphabet(t, |b| matches!(b, b' '..=b'~'), "printable ASCII"))]
 pub struct MediaType(BoundedText<1, 75>);
 
 const fn media_type_valid(text: &str) -> bool {
@@ -240,14 +240,14 @@ impl MediaType {
 ///
 /// Owned: the bound is on the escaped length, which is not the bytes held.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
-#[checked_text(error = PeTextError, check = |t| if escaped_len(t) > PeMessage::MAX_ESCAPED_LEN {
-    Err(PeTextError::TooLong { max: PeMessage::MAX_ESCAPED_LEN })
+#[checked_text(error = TextError, check = |t| if escaped_len(t) > Message::MAX_ESCAPED_LEN {
+    Err(TextError::TooLong { max: Message::MAX_ESCAPED_LEN })
 } else {
     Ok(())
 })]
-pub struct PeMessage(String);
+pub struct Message(String);
 
-impl PeMessage {
+impl Message {
     /// The most escaped bytes a message may take, 512.
     pub const MAX_ESCAPED_LEN: usize = 512;
 }
@@ -263,12 +263,12 @@ mod tests {
     // that says why and leave as `as_str`. `new` is `try_from(..).ok()` by
     // definition, so no test compares the two.
 
-    fn too_long(max: usize) -> Result<(), PeTextError> {
-        Err(PeTextError::TooLong { max })
+    fn too_long(max: usize) -> Result<(), TextError> {
+        Err(TextError::TooLong { max })
     }
 
-    fn refused(cause: BoundedTextError) -> Result<(), PeTextError> {
-        Err(PeTextError::Bounded(cause))
+    fn refused(cause: BoundedTextError) -> Result<(), TextError> {
+        Err(TextError::Bounded(cause))
     }
 
     /// A type of 1 to `max` bytes of `a`: exactly `max` is held, one more is
@@ -276,7 +276,7 @@ mod tests {
     /// refused for its character (these alphabets are ASCII), never split.
     fn bound<T>(max: usize)
     where
-        for<'a> T: TryFrom<&'a str, Error = PeTextError> + fmt::Debug,
+        for<'a> T: TryFrom<&'a str, Error = TextError> + fmt::Debug,
     {
         assert!(T::try_from("a".repeat(max).as_str()).is_ok());
         assert_eq!(
@@ -286,13 +286,13 @@ mod tests {
         // The type's own check (an empty body) or the inline text's.
         assert!(matches!(
             T::try_from("").map(drop),
-            Err(PeTextError::Empty | PeTextError::Bounded(BoundedTextError::TooShort { min: 1 }))
+            Err(TextError::Empty | TextError::Bounded(BoundedTextError::TooShort { min: 1 }))
         ));
         let straddling = format!("{}é", "a".repeat(max - 1));
         assert_eq!(straddling.len(), max + 1);
         assert!(matches!(
             T::try_from(straddling.as_str()),
-            Err(PeTextError::Character { .. })
+            Err(TextError::Character { .. })
         ));
     }
 
@@ -317,7 +317,7 @@ mod tests {
         );
         assert_eq!(
             ResourceName::try_from("X-").map(drop),
-            Err(PeTextError::Empty)
+            Err(TextError::Empty)
         );
         for bad in [
             "Channel List",
@@ -328,7 +328,7 @@ mod tests {
         ] {
             assert_eq!(
                 ResourceName::try_from(bad).map(drop),
-                Err(PeTextError::Character {
+                Err(TextError::Character {
                     allowed: "ASCII letters and digits"
                 }),
                 "{bad}"
@@ -342,14 +342,14 @@ mod tests {
         for bad in ["prog-1", "prog 1", "prog\u{e9}"] {
             assert!(matches!(
                 ResourceId::try_from(bad),
-                Err(PeTextError::Character { .. })
+                Err(TextError::Character { .. })
             ));
         }
         assert!(ResourceId::new("prog_1").is_some());
         for bad in ["Sub328", "sub-1"] {
             assert!(matches!(
                 SubscribeId::try_from(bad),
-                Err(PeTextError::Character { .. })
+                Err(TextError::Character { .. })
             ));
         }
         assert!(SubscribeId::new("sub_328").is_some());
@@ -357,7 +357,7 @@ mod tests {
         for bad in ["\u{1f}", "\u{7f}", "a\0"] {
             assert!(matches!(
                 MediaType::try_from(bad),
-                Err(PeTextError::Character { .. })
+                Err(TextError::Character { .. })
             ));
         }
         assert!(MediaType::new(" ~").is_some());
@@ -371,29 +371,29 @@ mod tests {
         assert!(PropertyName::new(&"a".repeat(20)).is_some());
         assert_eq!(
             PropertyName::try_from("a".repeat(21)).map(drop),
-            Err(text(PeTextError::Bounded(BoundedTextError::TooLong {
+            Err(text(TextError::Bounded(BoundedTextError::TooLong {
                 max: 20
             })))
         );
         assert!(PropertyName::new(&format!("x-{}", "a".repeat(18))).is_some());
         assert_eq!(
             PropertyName::try_from(format!("x-{}", "a".repeat(19))).map(drop),
-            Err(text(PeTextError::Bounded(BoundedTextError::TooLong {
+            Err(text(TextError::Bounded(BoundedTextError::TooLong {
                 max: 20
             })))
         );
         let straddling = format!("{}é", "a".repeat(19));
         assert!(matches!(
             PropertyName::try_from(straddling),
-            Err(PropertyNameError::Text(PeTextError::Character { .. }))
+            Err(PropertyNameError::Text(TextError::Character { .. }))
         ));
         assert_eq!(
             PropertyName::try_from("").map(drop),
-            Err(text(PeTextError::Empty))
+            Err(text(TextError::Empty))
         );
         assert_eq!(
             PropertyName::try_from("x-").map(drop),
-            Err(text(PeTextError::Empty))
+            Err(text(TextError::Empty))
         );
         assert_eq!(
             PropertyName::try_from("120").map(drop),
@@ -407,7 +407,7 @@ mod tests {
         for bad in ["my_key", "my key", "X-key"] {
             assert!(matches!(
                 PropertyName::try_from(bad),
-                Err(PropertyNameError::Text(PeTextError::Character { .. }))
+                Err(PropertyNameError::Text(TextError::Character { .. }))
             ));
         }
     }
@@ -416,7 +416,7 @@ mod tests {
     /// six bytes across the bound is refused whole.
     #[test]
     fn a_message_is_bounded_by_its_escaped_bytes() {
-        let ok = |t: &str| PeMessage::try_from(t).map(drop);
+        let ok = |t: &str| Message::try_from(t).map(drop);
         assert_eq!(ok(&"a".repeat(512)), Ok(()));
         assert_eq!(ok(&"a".repeat(513)), too_long(512));
         // A quote escapes to two bytes, a BMP character to six, one outside the
@@ -441,8 +441,8 @@ mod tests {
             BoundedTextError::Nul,
             BoundedTextError::Bom,
         ] {
-            let error = PeTextError::from(cause);
-            assert_eq!(error, PeTextError::Bounded(cause));
+            let error = TextError::from(cause);
+            assert_eq!(error, TextError::Bounded(cause));
             assert_eq!(
                 std::error::Error::source(&error).map(ToString::to_string),
                 None,

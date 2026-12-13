@@ -1,21 +1,19 @@
 //! Tests of the server media.
 
-use crate::PeCall;
-use crate::PeSet;
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
+use crate::exchange;
+use crate::header;
 use crate::header::MediaType;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
-use crate::header::PeHeader;
-use crate::header::PeSetScope;
-use crate::header::PeSubscription;
 use crate::header::ResourceName;
-use crate::status::PeStatus;
+use crate::header::SetScope;
+use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
@@ -24,11 +22,7 @@ use tutti_midi_testing::collected;
 #[test]
 fn get_returns_the_data_in_each_encoding_the_entry_lists() {
     let mut link = Link::new(store(), 128);
-    for encoding in [
-        PeEncoding::Ascii,
-        PeEncoding::Mcoded7,
-        PeEncoding::ZlibMcoded7,
-    ] {
+    for encoding in [Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7] {
         let made = collected(|out| {
             link.init.get(
                 &get(StandardResource::ChannelList).encoded(encoding),
@@ -37,7 +31,7 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
             )
         });
         let call = link.call(made);
-        let Ok(PeData::ChannelList(list)) = link.got(call) else {
+        let Ok(data::Property::ChannelList(list)) = link.got(call) else {
             panic!("{encoding:?}: {:?}", link.events);
         };
         assert_eq!(list.as_slice().len(), 2, "{encoding:?}");
@@ -50,8 +44,11 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
 fn the_responder_answers_415_for_an_encoding_the_entry_does_not_list() {
     let mut raw = Raw::new();
     let mut get = pe_get("DeviceInfo");
-    get.encoding = PeEncoding::Mcoded7;
-    assert_eq!(raw.status(PeCall::Get(get)), PeStatus::UnsupportedMedia);
+    get.encoding = Mutual::Mcoded7;
+    assert_eq!(
+        raw.status(exchange::Call::Get(get)),
+        status::Code::UnsupportedMedia
+    );
 }
 
 // M2-103 §7.3: a reply carries Property Data in the mutualEncoding the Get asked
@@ -62,7 +59,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
     use crate::encoding::decode_body;
     use crate::encoding::mcoded7;
     let mut link = Link::new(store(), 4096);
-    let expected = PeData::ChannelList(EntryList::new(vec![
+    let expected = data::Property::ChannelList(EntryList::new(vec![
         channel(1, "Lead"),
         channel(10, "Drums"),
     ]))
@@ -70,11 +67,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
     .unwrap()
     .encode();
     let limit = crate::encoding::BodyLimit::new(1 << 16).unwrap();
-    for encoding in [
-        PeEncoding::Mcoded7,
-        PeEncoding::ZlibMcoded7,
-        PeEncoding::Ascii,
-    ] {
+    for encoding in [Mutual::Mcoded7, Mutual::ZlibMcoded7, Mutual::Ascii] {
         let mark = link.wire.len();
         let made = collected(|out| {
             link.init.get(
@@ -90,7 +83,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         let mut header = None;
         let mut wire = Vec::new();
         for (to_resp, message) in &link.wire[mark..] {
-            if let CiMessage::PropertyExchange(property_exchange::Message {
+            if let ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) = message
@@ -98,43 +91,43 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
                 && *kind == PeMessageKind::GET_REPLY
             {
                 if !chunk.header().is_empty() {
-                    header = PeHeader::try_from(chunk.header()).ok();
+                    header = header::Data::try_from(chunk.header()).ok();
                 }
                 wire.extend_from_slice(chunk.data());
             }
         }
-        let Some(PeHeader::Reply(reply)) = header else {
+        let Some(header::Data::Reply(reply)) = header else {
             panic!("{encoding:?}: no reply header");
         };
-        assert_eq!(reply.mutual_encoding.unwrap_or(PeEncoding::Ascii), encoding);
+        assert_eq!(reply.mutual_encoding.unwrap_or(Mutual::Ascii), encoding);
         assert_eq!(
             decode_body(encoding, &wire, limit).as_deref(),
             Ok(&expected[..]),
             "{encoding:?}"
         );
         match encoding {
-            PeEncoding::Ascii => assert_eq!(wire, expected),
+            Mutual::Ascii => assert_eq!(wire, expected),
             _ => {
                 assert!(wire.iter().all(|b| *b < 0x80), "{encoding:?} is 7-bit");
                 assert_ne!(wire, expected, "{encoding:?} is not plain JSON");
             }
         }
-        if encoding == PeEncoding::Mcoded7 {
+        if encoding == Mutual::Mcoded7 {
             assert_eq!(mcoded7::decode_vec(&wire).as_deref(), Ok(&expected[..]));
         }
     }
 }
 
-fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::PeReply> {
+fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::Reply> {
     link.wire
         .iter()
         .filter(|(destination, _)| *destination != to_initiator)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { chunk, .. },
                 ..
-            }) => match PeHeader::try_from(chunk.header()) {
-                Ok(PeHeader::Reply(r)) => Some(r),
+            }) => match header::Data::try_from(chunk.header()) {
+                Ok(header::Data::Reply(r)) => Some(r),
                 _ => None,
             },
             _ => None,
@@ -151,13 +144,13 @@ fn binary_property_data_reaches_the_caller_with_its_media_type() {
     let blob = crate::testing::target(custom("X-Blob"));
     let made = collected(|out| {
         link.init.get(
-            &ResourceGet::new(blob).encoded(PeEncoding::Mcoded7),
+            &ResourceGet::new(blob).encoded(Mutual::Mcoded7),
             link.now,
             out,
         )
     });
     let call = link.call(made);
-    let Ok(PeData::Opaque(opaque)) = link.got(call) else {
+    let Ok(data::Property::Opaque(opaque)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     let OpaqueBody::Binary(binary) = opaque.body() else {
@@ -177,17 +170,17 @@ fn a_set_of_binary_data_carries_its_media_type() {
     let new = blob_bytes(90);
     let set = ResourceSet::full(blob.clone(), blob_data("X-Blob", &new))
         .unwrap()
-        .encoded(PeEncoding::Mcoded7);
+        .encoded(Mutual::Mcoded7);
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert_eq!(link.store.get(&blob), Some(&blob_data("X-Blob", &new)));
     let sets: Vec<_> = link
         .wire
         .iter()
         .filter(|(destination, _)| *destination)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
@@ -196,11 +189,11 @@ fn a_set_of_binary_data_carries_its_media_type() {
             _ => None,
         })
         .collect();
-    let [PeHeader::Request(request)] = sets.as_slice() else {
+    let [header::Data::Request(request)] = sets.as_slice() else {
         panic!("{sets:?}");
     };
     assert_eq!(request.media_type, Some(octets()));
-    assert_eq!(request.set_scope, PeSetScope::Full);
+    assert_eq!(request.set_scope, SetScope::Full);
 }
 
 // M2-103 §14.2: a media type the entry does not list is refused, by the Initiator
@@ -210,10 +203,10 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
     let mut link = Link::new(store(), 256);
     // JSON data for a Resource whose entry lists only octet-stream.
     let blob = crate::testing::target(custom("X-Blob"));
-    let json_data = PeData::decode(custom("X-Blob"), &json(r#"{"a":1}"#)).unwrap();
+    let json_data = data::Property::decode(custom("X-Blob"), &json(r#"{"a":1}"#)).unwrap();
     let set = ResourceSet::full(blob, json_data)
         .unwrap()
-        .encoded(PeEncoding::Mcoded7);
+        .encoded(Mutual::Mcoded7);
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
         Err(CallError::Refused(
@@ -222,13 +215,19 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
     ));
     // The Responder: text/plain, and JSON by omission.
     let mut raw = Raw::new();
-    let mut plain = PeSet::new(ResourceName::new("X-Blob").unwrap(), b"hello".to_vec());
+    let mut plain = exchange::Set::new(ResourceName::new("X-Blob").unwrap(), b"hello".to_vec());
     plain.media_type = MediaType::new("text/plain");
-    plain.encoding = PeEncoding::Mcoded7;
-    assert_eq!(raw.status(PeCall::Set(plain)), PeStatus::UnsupportedMedia);
-    let mut jsonish = PeSet::new(ResourceName::new("X-Blob").unwrap(), b"{}".to_vec());
-    jsonish.encoding = PeEncoding::Mcoded7;
-    assert_eq!(raw.status(PeCall::Set(jsonish)), PeStatus::UnsupportedMedia);
+    plain.encoding = Mutual::Mcoded7;
+    assert_eq!(
+        raw.status(exchange::Call::Set(plain)),
+        status::Code::UnsupportedMedia
+    );
+    let mut jsonish = exchange::Set::new(ResourceName::new("X-Blob").unwrap(), b"{}".to_vec());
+    jsonish.encoding = Mutual::Mcoded7;
+    assert_eq!(
+        raw.status(exchange::Call::Set(jsonish)),
+        status::Code::UnsupportedMedia
+    );
 }
 
 // M2-103 §10: a Partial Set is for JSON; binary data has no pointers.
@@ -264,7 +263,7 @@ fn a_full_update_of_binary_data_carries_its_media_type() {
     .map(|((), v)| v)
     .unwrap();
     let updates = updates_of(&actions);
-    let [(PeSubscription::Update { media_type, .. }, _)] = updates.as_slice() else {
+    let [(header::Subscription::Update { media_type, .. }, _)] = updates.as_slice() else {
         panic!("{updates:?}");
     };
     assert_eq!(*media_type, Some(octets()));

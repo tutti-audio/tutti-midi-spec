@@ -5,7 +5,7 @@ use super::*;
 use crate::pe::{ChunkNo, ChunkPosition, ChunkTotal, PeRequestId};
 use crate::property_exchange;
 use crate::testing::decoded;
-use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
+use crate::{Decoded, Muid, Unread, UnreadReason, header::Header, message};
 use tutti_midi_testing::payload;
 use tutti_ump::function_block::CiVersion;
 
@@ -22,8 +22,8 @@ fn notify(request_id: PeRequestId, status: u16) -> PeChunk {
     .unwrap()
 }
 
-fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
-    CiMessage::PropertyExchange(property_exchange::Message {
+fn pe(header: Header, message: PeCiMessage) -> message::Message {
+    message::Message::PropertyExchange(property_exchange::Message {
         header,
         destination: Muid::new(2).unwrap(),
         message,
@@ -36,7 +36,7 @@ fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
 #[test]
 fn the_capabilities_inquiry_lays_out_table_30() {
     let message = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesInquiry(PeCapabilities {
             requests: SimultaneousRequests::new(4).unwrap(),
             version: Some(PeVersion::COMMON_RULES_1_1),
@@ -56,7 +56,7 @@ fn the_capabilities_inquiry_lays_out_table_30() {
 #[test]
 fn the_capabilities_reply_lays_out_table_32() {
     let message = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesReply(PeCapabilities::new(
             SimultaneousRequests::new(127).unwrap(),
         )),
@@ -72,9 +72,9 @@ fn the_capabilities_reply_lays_out_table_32() {
 // absent; §5.3 has a receiver read the fields of the version it received.
 #[test]
 fn a_version_1_capabilities_message_has_no_version() {
-    let header = CiHeader {
+    let header = Header {
         ci_version: CiVersion::new(1).unwrap(),
-        ..CiHeader::new(Muid::new(1).unwrap())
+        ..Header::new(Muid::new(1).unwrap())
     };
     let message = pe(
         header,
@@ -93,13 +93,13 @@ fn a_version_1_capabilities_message_has_no_version() {
 #[test]
 fn fields_a_later_version_appends_are_ignored() {
     let mut bytes = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesReply(PeCapabilities::new(SimultaneousRequests::new(2).unwrap())),
     )
     .encode()
     .to_vec();
     bytes.extend([5, 6]);
-    let CiMessage::PropertyExchange(property_exchange::Message {
+    let message::Message::PropertyExchange(property_exchange::Message {
         message: PeCiMessage::CapabilitiesReply(caps),
         ..
     }) = decoded(payload(&bytes))
@@ -117,7 +117,7 @@ fn fields_a_later_version_appends_are_ignored() {
 #[test]
 fn a_capabilities_body_of_no_requests_or_half_a_version_is_malformed() {
     let base = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(
             SimultaneousRequests::new(2).unwrap(),
         )),
@@ -128,7 +128,7 @@ fn a_capabilities_body_of_no_requests_or_half_a_version_is_malformed() {
         bytes.extend(body.clone());
         assert!(
             matches!(
-                CiMessage::decode(payload(&bytes)),
+                message::Message::decode(payload(&bytes)),
                 Decoded::Unread(Unread {
                     reason: UnreadReason::Malformed,
                     ..
@@ -153,7 +153,7 @@ fn a_get_inquiry_lays_out_table_33() {
     )
     .unwrap();
     let message = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::Chunk {
             kind: PeMessageKind::GET_INQUIRY,
             chunk,
@@ -197,7 +197,7 @@ fn each_chunked_message_is_sent_under_its_sub_id2() {
         )
         .unwrap();
         let bytes = pe(
-            CiHeader::new(Muid::new(1).unwrap()),
+            Header::new(Muid::new(1).unwrap()),
             PeCiMessage::Chunk { kind, chunk },
         )
         .encode();
@@ -211,14 +211,14 @@ fn each_chunked_message_is_sent_under_its_sub_id2() {
 #[test]
 fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed() {
     let mut bytes = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(SimultaneousRequests::ONE)),
     )
     .encode()
     .to_vec();
     bytes[3] = 0x3E;
     assert!(matches!(
-        CiMessage::decode(payload(&bytes)),
+        message::Message::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::UnsupportedMessage,
             ..
@@ -227,7 +227,7 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
     bytes[3] = 0x30;
     bytes[9..13].copy_from_slice(&[0x7F; 4]);
     assert!(matches!(
-        CiMessage::decode(payload(&bytes)),
+        message::Message::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::WrongDestination,
             ..
@@ -254,7 +254,7 @@ fn the_request_count_is_a_range_checked_value() {
 fn notify_lays_out_table_39_and_goes_to_one_device() {
     let chunk = notify(PeRequestId::new(5).unwrap(), 144);
     let message = pe(
-        CiHeader::new(Muid::new(1).unwrap()),
+        Header::new(Muid::new(1).unwrap()),
         PeCiMessage::Notify(chunk.clone()),
     );
     let text = br#"{"status":144}"#;
@@ -285,7 +285,7 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     let mut broadcast = expected;
     broadcast[9..13].copy_from_slice(&[0x7F; 4]);
     assert!(matches!(
-        CiMessage::decode(payload(&broadcast)),
+        message::Message::decode(payload(&broadcast)),
         Decoded::Unread(Unread {
             reason: UnreadReason::WrongDestination,
             ..

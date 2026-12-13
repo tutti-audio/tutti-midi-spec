@@ -1,15 +1,14 @@
 //! Tests.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
+use crate::header;
+use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
-use crate::header::PeEndedBy;
-use crate::header::PeJson;
-use crate::header::PeSubscription;
-use crate::header::PeUpdateCommand;
+use crate::header::UpdateCommand;
+use crate::status;
 use crate::status::PE_TIMEOUT;
-use crate::status::PeSignal;
-use crate::status::PeStatus;
+use crate::status::Signal;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
@@ -73,15 +72,15 @@ fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
     .unwrap();
     assert!(second.is_empty() && third.is_empty());
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
-    let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
+    let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     assert_eq!(updates.len(), 1);
-    let (PeSubscription::Update { command, .. }, body) = &updates[0] else {
+    let (header::Subscription::Update { command, .. }, body) = &updates[0] else {
         panic!("not an update");
     };
-    assert_eq!(*command, PeUpdateCommand::Full);
+    assert_eq!(*command, UpdateCommand::Full);
     assert_eq!(
-        PeJson::try_from(body.as_slice()).unwrap(),
+        header::Json::try_from(body.as_slice()).unwrap(),
         channels(3).to_json().unwrap(),
         "the newest data goes, and the two before it with it"
     );
@@ -155,15 +154,15 @@ fn queued_partial_updates_fold_into_one() {
     .map(|((), v)| v)
     .unwrap();
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
-    let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
+    let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
-    let (PeSubscription::Update { command, .. }, body) = &updates[0] else {
+    let (header::Subscription::Update { command, .. }, body) = &updates[0] else {
         panic!("not an update");
     };
-    assert_eq!(*command, PeUpdateCommand::Partial);
+    assert_eq!(*command, UpdateCommand::Partial);
     assert_eq!(
-        PeJson::try_from(body.as_slice()).unwrap(),
-        PeJson::try_from(
+        header::Json::try_from(body.as_slice()).unwrap(),
+        header::Json::try_from(
             br#"{"/pitchEnvelope/rates/0":81,"/pitchEnvelope/levels/0":60}"#.as_slice()
         )
         .unwrap()
@@ -199,20 +198,20 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
         .map(|((), v)| v)
         .unwrap();
     }
-    let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
+    let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
-    let (PeSubscription::Update { command, .. }, body) = &updates[0] else {
+    let (header::Subscription::Update { command, .. }, body) = &updates[0] else {
         panic!("not an update");
     };
     // The data as it is: a `full` when it fits one chunk, a `notify` when not.
     match command {
-        PeUpdateCommand::Full => {
+        UpdateCommand::Full => {
             let held = link.store.get(&target).unwrap().to_json().unwrap();
-            assert_eq!(PeJson::try_from(body.as_slice()).unwrap(), held);
+            assert_eq!(header::Json::try_from(body.as_slice()).unwrap(), held);
         }
-        other => assert_eq!(*other, PeUpdateCommand::Notify),
+        other => assert_eq!(*other, UpdateCommand::Notify),
     }
-    assert_ne!(*command, PeUpdateCommand::Partial);
+    assert_ne!(*command, UpdateCommand::Partial);
 }
 
 // M2-103 §11.5: the End of a Subscription is told even when updates wait; it takes
@@ -239,13 +238,13 @@ fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
     });
     assert!(chunks_of(&ended).is_empty(), "no Request ID is free");
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
-    let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
+    let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     assert!(matches!(
         updates.as_slice(),
         [(
-            PeSubscription::End {
-                ended_by: Some(PeEndedBy::Responder),
+            header::Subscription::End {
+                ended_by: Some(EndedBy::Responder),
                 ..
             },
             _
@@ -265,7 +264,7 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
     .map(|((), v)| v)
     .unwrap();
     let before = link.resp.deadline().unwrap();
-    let signal = PeSignal::TimeoutWait {
+    let signal = Signal::TimeoutWait {
         request_id: request_id(&sent),
         wait: TimeoutWait::new(30).unwrap(),
         chunk: None,
@@ -300,7 +299,7 @@ fn a_terminate_of_an_update_frees_its_request_id() {
     })
     .map(|((), v)| v)
     .unwrap();
-    let signal = PeSignal::Terminate {
+    let signal = Signal::Terminate {
         request_id: request_id(&sent),
         by: PeTerminator::Initiator,
     };
@@ -325,7 +324,7 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
     for _ in 1..=most {
         let made = collected(|out| {
             link.init.subscribe(
-                &ResourceGet::new(target.clone()).encoded(PeEncoding::Ascii),
+                &ResourceGet::new(target.clone()).encoded(Mutual::Ascii),
                 link.now,
                 out,
             )
@@ -351,7 +350,7 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
         1,
         "the 128th waits"
     );
-    let after = reply_to_update(&mut link, request_id(&sent), PeStatus::Ok);
+    let after = reply_to_update(&mut link, request_id(&sent), status::Code::Ok);
     assert_eq!(updates_of(&after).len(), 1, "it goes when one completes");
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
 }

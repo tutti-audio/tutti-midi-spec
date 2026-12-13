@@ -1,4 +1,5 @@
 use crate::Action;
+use crate::header::DeviceId;
 use crate::process_inquiry;
 use std::time::Duration;
 use tutti_midi_testing::collected;
@@ -22,7 +23,7 @@ fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
 }
 
 fn features_reply(features: ProcessFeatures) -> Decoded {
-    Decoded::Message(CiMessage::ProcessInquiry(
+    Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::CapabilitiesReply(process_inquiry::CapabilitiesReply {
             source: Muid::new(PEER).unwrap(),
             ci_version: CI_VERSION,
@@ -33,7 +34,7 @@ fn features_reply(features: ProcessFeatures) -> Decoded {
 }
 
 fn begin(scope: ReportScope) -> Decoded {
-    Decoded::Message(CiMessage::ProcessInquiry(
+    Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
             source: Muid::new(PEER).unwrap(),
             ci_version: CI_VERSION,
@@ -43,8 +44,8 @@ fn begin(scope: ReportScope) -> Decoded {
     ))
 }
 
-fn end(address: CiDeviceId) -> Decoded {
-    Decoded::Message(CiMessage::ProcessInquiry(
+fn end(address: DeviceId) -> Decoded {
+    Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportEnd(process_inquiry::MessageReportEnd {
             header: header_from(PEER, address),
             destination: Muid::new(OURS).unwrap(),
@@ -53,8 +54,8 @@ fn end(address: CiDeviceId) -> Decoded {
 }
 
 /// Every kind of message the address may be asked for.
-fn everything(address: CiDeviceId) -> ReportScope {
-    let system = if address == CiDeviceId::FunctionBlock {
+fn everything(address: DeviceId) -> ReportScope {
+    let system = if address == DeviceId::FunctionBlock {
         SystemMessages::all()
     } else {
         SystemMessages::empty()
@@ -69,7 +70,7 @@ fn everything(address: CiDeviceId) -> ReportScope {
 }
 
 fn function_block() -> ReportRequest {
-    ReportRequest::new(DataControl::Full, everything(CiDeviceId::FunctionBlock))
+    ReportRequest::new(DataControl::Full, everything(DeviceId::FunctionBlock))
 }
 
 /// An Initiator whose capabilities are known, and so nothing waits.
@@ -86,7 +87,7 @@ fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
     // §9.2: the Destination is the Function Block, never a Channel.
     let (initiator, actions, now) = start();
     let [
-        inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+        inquiry @ message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
             process_inquiry::CapabilitiesInquiry { destination, .. },
         )),
     ] = sent(&actions)[..]
@@ -94,7 +95,7 @@ fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
         panic!("one inquiry, got {actions:?}");
     };
     let header = inquiry.header();
-    assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(initiator.peer(), Muid::new(PEER).unwrap());
@@ -154,7 +155,7 @@ fn a_silent_peer_times_out_the_capabilities_after_the_process_timeout() {
 fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
     let (mut initiator, _, now) = start();
     let refusal = nak(
-        CiDeviceId::FunctionBlock,
+        DeviceId::FunctionBlock,
         SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
         NakStatus::MessageNotSupported,
     );
@@ -171,9 +172,9 @@ fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
 fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
     // §9.4 stages 1, 2 and 4.
     for address in [
-        CiDeviceId::FunctionBlock,
-        CiDeviceId::Group,
-        CiDeviceId::Channel(MidiChannel::new(6).unwrap()),
+        DeviceId::FunctionBlock,
+        DeviceId::Group,
+        DeviceId::Channel(MidiChannel::new(6).unwrap()),
     ] {
         let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
         let request = ReportRequest::new(DataControl::NonDefault, everything(address));
@@ -181,14 +182,16 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
             .map(|((), v)| v)
             .unwrap();
         let [
-            inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry {
-                    destination,
-                    control,
-                    scope,
-                    ..
-                },
-            )),
+            inquiry @ message::Message::ProcessInquiry(
+                process_inquiry::Message::MessageReportInquiry(
+                    process_inquiry::MessageReportInquiry {
+                        destination,
+                        control,
+                        scope,
+                        ..
+                    },
+                ),
+            ),
         ] = sent(&actions)[..]
         else {
             panic!("one inquiry, got {actions:?}");
@@ -246,7 +249,7 @@ fn a_reply_or_end_on_another_device_id_is_not_the_reports() {
     collected(|out| initiator.report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let other = CiDeviceId::Group;
+    let other = DeviceId::Group;
     assert!(collected(|out| initiator.on_message(&begin(everything(other)), now, out)).is_empty());
     assert!(collected(|out| initiator.on_message(&end(other), now, out)).is_empty());
     assert!(initiator.is_reporting());
@@ -259,7 +262,7 @@ fn an_end_before_the_reply_does_not_end_the_report() {
         .map(|((), v)| v)
         .unwrap();
     assert!(
-        collected(|out| initiator.on_message(&end(CiDeviceId::FunctionBlock), now, out)).is_empty()
+        collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out)).is_empty()
     );
     assert!(initiator.is_reporting());
 }
@@ -277,12 +280,12 @@ fn a_nak_ends_the_report_without_an_end() {
             .map(|((), v)| v)
             .unwrap();
         collected(|out| {
-            initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now, out)
+            initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), now, out)
         });
         let actions = collected(|out| {
             initiator.on_message(
                 &nak(
-                    CiDeviceId::FunctionBlock,
+                    DeviceId::FunctionBlock,
                     SUB_ID2_MESSAGE_REPORT_INQUIRY,
                     status,
                 ),
@@ -303,7 +306,7 @@ fn a_nak_ends_the_report_without_an_end() {
 #[test]
 fn a_nak_of_the_report_before_the_reply_ends_it_too() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    let channel = CiDeviceId::Channel(MidiChannel::new(2).unwrap());
+    let channel = DeviceId::Channel(MidiChannel::new(2).unwrap());
     let request = ReportRequest::new(DataControl::Full, everything(channel));
     collected(|out| initiator.report(request, now, out))
         .map(|((), v)| v)
@@ -331,7 +334,7 @@ fn a_nak_of_the_capabilities_does_not_end_a_report() {
         .map(|((), v)| v)
         .unwrap();
     let refusal = nak(
-        CiDeviceId::FunctionBlock,
+        DeviceId::FunctionBlock,
         SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
         NakStatus::Nak,
     );
@@ -348,9 +351,7 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
     // The Reply arrives late in its wait; the End gets a wait of its own.
     let later = now + PEER_REPLY_TIMEOUT - Duration::from_millis(1);
-    collected(|out| {
-        initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), later, out)
-    });
+    collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), later, out));
     assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert_eq!(
         collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
@@ -379,7 +380,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     collected(|out| {
         initiator.on_message(
             &wait(
-                CiDeviceId::FunctionBlock,
+                DeviceId::FunctionBlock,
                 SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
                 100,
             ),
@@ -394,7 +395,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     collected(|out| {
         initiator.on_message(
             &wait(
-                CiDeviceId::FunctionBlock,
+                DeviceId::FunctionBlock,
                 SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
                 0,
             ),
@@ -413,11 +414,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
         .unwrap();
     collected(|out| {
         initiator.on_message(
-            &wait(
-                CiDeviceId::FunctionBlock,
-                SUB_ID2_MESSAGE_REPORT_INQUIRY,
-                50,
-            ),
+            &wait(DeviceId::FunctionBlock, SUB_ID2_MESSAGE_REPORT_INQUIRY, 50),
             now,
             out,
         )
@@ -429,7 +426,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     // On another Device ID, or naming another message, it is not this report's.
     collected(|out| {
         initiator.on_message(
-            &wait(CiDeviceId::Group, SUB_ID2_MESSAGE_REPORT_INQUIRY, 120),
+            &wait(DeviceId::Group, SUB_ID2_MESSAGE_REPORT_INQUIRY, 120),
             now,
             out,
         )
@@ -437,7 +434,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     collected(|out| {
         initiator.on_message(
             &wait(
-                CiDeviceId::FunctionBlock,
+                DeviceId::FunctionBlock,
                 SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
                 120,
             ),
@@ -481,8 +478,8 @@ fn a_second_report_is_refused_while_one_is_in_flight() {
         collected(|out| initiator.report(function_block(), now, out)).map(|((), v)| v),
         Err(ProcessError::AlreadyAsking)
     );
-    collected(|out| initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now, out));
-    collected(|out| initiator.on_message(&end(CiDeviceId::FunctionBlock), now, out));
+    collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), now, out));
+    collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out));
     assert!(
         collected(|out| initiator.report(function_block(), now, out))
             .map(|((), v)| v)
@@ -496,8 +493,8 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
     collected(|out| initiator.report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let scope = everything(CiDeviceId::FunctionBlock);
-    let from_other = Decoded::Message(CiMessage::ProcessInquiry(
+    let scope = everything(DeviceId::FunctionBlock);
+    let from_other = Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
             source: Muid::new(OTHER).unwrap(),
             ci_version: CI_VERSION,
@@ -505,7 +502,7 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
             scope,
         }),
     ));
-    let to_other = Decoded::Message(CiMessage::ProcessInquiry(
+    let to_other = Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
             source: Muid::new(PEER).unwrap(),
             ci_version: CI_VERSION,

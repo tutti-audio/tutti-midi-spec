@@ -29,13 +29,13 @@ use winnow::combinator::{alt, delimited, opt, repeat, separated};
 use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
-use super::tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeJsonError, PeObject};
+use super::tree::{Decimal, Json, JsonError, Object, PE_JSON_MAX_DEPTH};
 use tutti_midi_ci::escape::{hex4, simple_escape};
 
 type Res<T> = winnow::ModalResult<T, ContextError>;
 
 /// One property as written: its name and its value.
-pub(super) type Member = (String, PeJson);
+pub(super) type Member = (String, Json);
 
 /// A piece of a string, in UTF-16 units.
 fn piece(input: &mut &[u8]) -> Res<Vec<u16>> {
@@ -76,7 +76,7 @@ fn digit1<'a>(input: &mut &'a [u8]) -> Res<&'a [u8]> {
     take_while(1.., b'0'..=b'9').parse_next(input)
 }
 
-fn number(input: &mut &[u8]) -> Res<PeJson> {
+fn number(input: &mut &[u8]) -> Res<Json> {
     (
         opt(literal(b'-')),
         alt((
@@ -90,12 +90,9 @@ fn number(input: &mut &[u8]) -> Res<PeJson> {
         .verify_map(|raw: &[u8]| {
             let text = std::str::from_utf8(raw).ok()?;
             if raw.iter().any(|b| matches!(b, b'.' | b'e' | b'E')) {
-                text.parse()
-                    .ok()
-                    .and_then(PeDecimal::new)
-                    .map(PeJson::Decimal)
+                text.parse().ok().and_then(Decimal::new).map(Json::Decimal)
             } else {
-                text.parse().ok().map(PeJson::Integer)
+                text.parse().ok().map(Json::Integer)
             }
         })
         .parse_next(input)
@@ -121,30 +118,30 @@ fn white(input: &mut &[u8], grammar: Grammar) -> Res<()> {
 }
 
 /// A value at nesting `depth`, with the whitespace around it.
-fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<PeJson> {
+fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<Json> {
     if depth > PE_JSON_MAX_DEPTH {
         return Err(ErrMode::Cut(ContextError::new()));
     }
     white(input, grammar)?;
     let value = match grammar {
         Grammar::Header => alt((
-            string.map(PeJson::String),
+            string.map(Json::String),
             number,
-            literal("true").value(PeJson::Bool(true)),
-            literal("false").value(PeJson::Bool(false)),
+            literal("true").value(Json::Bool(true)),
+            literal("false").value(Json::Bool(false)),
         ))
         .parse_next(input)?,
         Grammar::Data => alt((
-            string.map(PeJson::String),
+            string.map(Json::String),
             number,
-            literal("true").value(PeJson::Bool(true)),
-            literal("false").value(PeJson::Bool(false)),
-            literal("null").value(PeJson::Null),
+            literal("true").value(Json::Bool(true)),
+            literal("false").value(Json::Bool(false)),
+            literal("null").value(Json::Null),
             |i: &mut &[u8]| array(i, depth),
             |i: &mut &[u8]| {
                 members(i, depth, grammar).and_then(|m| {
-                    PeObject::from_members(m)
-                        .map(PeJson::Object)
+                    Object::from_members(m)
+                        .map(Json::Object)
                         .ok_or_else(|| ErrMode::Backtrack(ContextError::new()))
                 })
             },
@@ -155,7 +152,7 @@ fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<PeJson> {
     Ok(value)
 }
 
-fn array(input: &mut &[u8], depth: usize) -> Res<PeJson> {
+fn array(input: &mut &[u8], depth: usize) -> Res<Json> {
     delimited(
         literal(b'['),
         separated(
@@ -165,7 +162,7 @@ fn array(input: &mut &[u8], depth: usize) -> Res<PeJson> {
         ),
         literal(b']'),
     )
-    .map(PeJson::Array)
+    .map(Json::Array)
     .parse_next(input)
 }
 
@@ -196,14 +193,14 @@ pub(super) fn object(bytes: &[u8]) -> Result<Vec<Member>, usize> {
 
 /// The value the Property Data text `bytes` holds, or the offset of the first byte
 /// that is not the grammar.
-pub(super) fn document(bytes: &[u8]) -> Result<PeJson, usize> {
+pub(super) fn document(bytes: &[u8]) -> Result<Json, usize> {
     (|i: &mut &[u8]| node(i, 0, Grammar::Data))
         .parse(bytes)
         .map_err(|e| e.offset())
 }
 
-impl TryFrom<&[u8]> for PeJson {
-    type Error = PeJsonError;
+impl TryFrom<&[u8]> for Json {
+    type Error = JsonError;
 
     /// Reads the JSON text `bytes`: any whitespace between tokens, strings
     /// of 7-bit ASCII with `\u` escapes (§6.1.1), each name once in an object
@@ -211,8 +208,8 @@ impl TryFrom<&[u8]> for PeJson {
     ///
     /// # Errors
     ///
-    /// [`PeJsonError`] with the offset where the text stopped being the grammar.
-    fn try_from(bytes: &[u8]) -> Result<Self, PeJsonError> {
-        document(bytes).map_err(|offset| PeJsonError { offset })
+    /// [`JsonError`] with the offset where the text stopped being the grammar.
+    fn try_from(bytes: &[u8]) -> Result<Self, JsonError> {
+        document(bytes).map_err(|offset| JsonError { offset })
     }
 }

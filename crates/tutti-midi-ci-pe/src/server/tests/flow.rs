@@ -1,19 +1,18 @@
 //! Tests of the server flow.
 
-use crate::PeCall;
-use crate::PeSet;
-use crate::chunk::PeFlowControl;
+use crate::chunk::FlowControl;
 use crate::chunk::split_message;
-use crate::encoding::PeEncoding;
-use crate::header::PeHeader;
+use crate::encoding::Mutual;
+use crate::exchange;
+use crate::header;
 use crate::header::ResourceName;
+use crate::resource::channels;
+use crate::status;
 use crate::status::PE_TIMEOUT;
-use crate::status::PeSignal;
-use crate::status::PeStatus;
+use crate::status::Signal;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::PeChunk;
@@ -24,6 +23,7 @@ use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::management;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -32,23 +32,23 @@ use tutti_midi_testing::collected;
 fn the_responder_answers_406_for_flow_control_it_does_not_do() {
     let mut raw = Raw::new();
     let mut get = pe_get("DeviceInfo");
-    get.flow_control = PeFlowControl::On;
+    get.flow_control = FlowControl::On;
     assert_eq!(
-        raw.status(PeCall::Get(get)),
-        PeStatus::FlowControlUnsupported
+        raw.status(exchange::Call::Get(get)),
+        status::Code::FlowControlUnsupported
     );
 }
 
-fn acks_and_naks(actions: &[ResponderAction]) -> Vec<PeSignal> {
+fn acks_and_naks(actions: &[ResponderAction]) -> Vec<Signal> {
     actions
         .iter()
         .filter_map(|a| match a {
-            ResponderAction::Send(CiMessage::Management(management::Message::Ack(
+            ResponderAction::Send(ci_message::Message::Management(management::Message::Ack(
                 management::Ack { ack, .. },
-            ))) => PeSignal::from_ack(ack).map(|(_, s)| s),
-            ResponderAction::Send(CiMessage::Management(management::Message::Nak(
+            ))) => Signal::from_ack(ack).map(|(_, s)| s),
+            ResponderAction::Send(ci_message::Message::Management(management::Message::Nak(
                 management::Nak { nak, .. },
-            ))) => PeSignal::from_nak(nak).map(|(_, s)| s),
+            ))) => Signal::from_nak(nak).map(|(_, s)| s),
             _ => None,
         })
         .collect()
@@ -57,14 +57,14 @@ fn acks_and_naks(actions: &[ResponderAction]) -> Vec<PeSignal> {
 /// A link whose ChannelList is long enough for several chunks.
 fn long_channel_link() -> Link {
     let mut link = Link::new(store(), 128);
-    let many: Vec<PeChannelEntry> = (1..=12)
+    let many: Vec<channels::Entry> = (1..=12)
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
     collected(|out| {
         link.resp.publish(
             &mut link.store,
             &crate::testing::target(StandardResource::ChannelList),
-            PeData::ChannelList(EntryList::new(many)),
+            data::Property::ChannelList(EntryList::new(many)),
             link.now,
             out,
         )
@@ -89,7 +89,7 @@ fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
         )
     });
     let call = link.call(made);
-    let Ok(PeData::ChannelList(list)) = link.got(call) else {
+    let Ok(data::Property::ChannelList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 12);
@@ -129,7 +129,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     let resend = || {
         signal_message(
             PeTransaction::Get,
-            PeSignal::Resend {
+            Signal::Resend {
                 request_id: PeRequestId::new(9).unwrap(),
                 last_good: None,
             },
@@ -151,7 +151,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     assert!(chunks_of(&end).is_empty());
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
-        [PeSignal::Terminate {
+        [Signal::Terminate {
             by: PeTerminator::Responder,
             ..
         }]
@@ -177,7 +177,7 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     let end = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
-        [PeSignal::Terminate {
+        [Signal::Terminate {
             by: PeTerminator::Responder,
             ..
         }]
@@ -193,7 +193,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
     let ack = |n: u16| {
         signal_message(
             PeTransaction::Get,
-            PeSignal::SendNext {
+            Signal::SendNext {
                 request_id: PeRequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
             },
@@ -229,11 +229,11 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
     let target = crate::testing::target(custom("X-BigBlob"));
     let set = ResourceSet::full(target.clone(), blob_data("X-BigBlob", &bytes))
         .unwrap()
-        .encoded(PeEncoding::Mcoded7);
+        .encoded(Mutual::Mcoded7);
     let mark = link.wire.len();
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert_eq!(
         link.store.get(&target),
         Some(&blob_data("X-BigBlob", &bytes))
@@ -261,25 +261,28 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
 fn a_set_answers_407_without_flow_control_and_406_with_it_unasked() {
     let mut raw = Raw::new();
     let body = blob_bytes(20);
-    let set = |name: &str, flow: PeFlowControl| {
-        let mut set = PeSet::new(ResourceName::new(name).unwrap(), body.clone());
+    let set = |name: &str, flow: FlowControl| {
+        let mut set = exchange::Set::new(ResourceName::new(name).unwrap(), body.clone());
         set.media_type = Some(octets());
-        set.encoding = PeEncoding::Mcoded7;
+        set.encoding = Mutual::Mcoded7;
         set.flow_control = flow;
-        PeCall::Set(set)
+        exchange::Call::Set(set)
     };
     assert_eq!(
-        raw.status(set("X-BigBlob", PeFlowControl::Off)),
-        PeStatus::FlowControlRequired
+        raw.status(set("X-BigBlob", FlowControl::Off)),
+        status::Code::FlowControlRequired
     );
     assert_eq!(
-        raw.status(set("X-Blob", PeFlowControl::On)),
-        PeStatus::FlowControlUnsupported
+        raw.status(set("X-Blob", FlowControl::On)),
+        status::Code::FlowControlUnsupported
     );
-    assert_eq!(raw.status(set("X-Blob", PeFlowControl::Off)), PeStatus::Ok);
     assert_eq!(
-        raw.status(set("X-BigBlob", PeFlowControl::On)),
-        PeStatus::Ok
+        raw.status(set("X-Blob", FlowControl::Off)),
+        status::Code::Ok
+    );
+    assert_eq!(
+        raw.status(set("X-BigBlob", FlowControl::On)),
+        status::Code::Ok
     );
 }
 
@@ -317,7 +320,10 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     );
     let sent = collected(|out| link.resp.ready(&mut link.store, &device, link.now, out));
     link.publish(sent);
-    assert_eq!(link.got(call), Ok(PeData::DeviceInfo(device_info())));
+    assert_eq!(
+        link.got(call),
+        Ok(data::Property::DeviceInfo(device_info()))
+    );
 }
 
 // M2-103 §12.2.1: while the Resource stays busy the Responder asks for more time
@@ -338,7 +344,7 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
     });
     assert!(matches!(
         acks_and_naks(&again).as_slice(),
-        [PeSignal::TimeoutWait { wait, .. }] if wait.get() == 20
+        [Signal::TimeoutWait { wait, .. }] if wait.get() == 20
     ));
     // A Resource that is not busy is answered at once.
     let other = collected(|out| {
@@ -356,20 +362,26 @@ fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
     let local_on = crate::testing::target(StandardResource::LocalOn);
     link.resp
         .mark_busy(local_on.clone(), TimeoutWait::new(10).unwrap());
-    let set = ResourceSet::full(local_on.clone(), PeData::LocalOn(true)).unwrap();
+    let set = ResourceSet::full(local_on.clone(), data::Property::LocalOn(true)).unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
-    assert_eq!(link.store.get(&local_on), Some(&PeData::LocalOn(false)));
+    assert_eq!(
+        link.store.get(&local_on),
+        Some(&data::Property::LocalOn(false))
+    );
     let sent = collected(|out| link.resp.ready(&mut link.store, &local_on, link.now, out));
     link.publish(sent);
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
-    assert_eq!(link.store.get(&local_on), Some(&PeData::LocalOn(true)));
+    assert_eq!(link.set_result(call), Ok(status::Code::Ok));
+    assert_eq!(
+        link.store.get(&local_on),
+        Some(&data::Property::LocalOn(true))
+    );
 }
 
 fn terminate_message(transaction: PeTransaction, id: u8) -> Decoded {
     signal_message(
         transaction,
-        PeSignal::Terminate {
+        Signal::Terminate {
             request_id: PeRequestId::new(id).unwrap(),
             by: PeTerminator::Initiator,
         },
@@ -378,13 +390,13 @@ fn terminate_message(transaction: PeTransaction, id: u8) -> Decoded {
 
 /// The chunks of a Set of X-Blob, of three or more chunks, from the Initiator.
 fn blob_set_chunks() -> Vec<PeChunk> {
-    let mut request = crate::header::PeRequest::new(ResourceName::new("X-Blob").unwrap());
-    request.mutual_encoding = Some(PeEncoding::Mcoded7);
+    let mut request = crate::header::Request::new(ResourceName::new("X-Blob").unwrap());
+    request.mutual_encoding = Some(Mutual::Mcoded7);
     request.media_type = Some(octets());
     let body = crate::encoding::mcoded7::encode_vec(&blob_bytes(400));
     let chunks = split_message(
         PeRequestId::new(5).unwrap(),
-        &PeHeader::Request(request),
+        &header::Data::Request(request),
         &body,
         MaxSysexSize::new(192).unwrap(),
     )
@@ -453,7 +465,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     let next = |n: u16| {
         signal_message(
             PeTransaction::Get,
-            PeSignal::SendNext {
+            Signal::SendNext {
                 request_id: PeRequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
             },
@@ -472,11 +484,11 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
         1
     );
     for signal in [
-        PeSignal::Terminate {
+        Signal::Terminate {
             request_id: PeRequestId::new(9).unwrap(),
             by: PeTerminator::Initiator,
         },
-        PeSignal::TimedOut {
+        Signal::TimedOut {
             request_id: PeRequestId::new(9).unwrap(),
         },
     ] {

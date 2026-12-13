@@ -1,10 +1,10 @@
-use super::{PeState, PeStateEntry, StateId, StateSize, StateStamp};
+use super::{Body, Entry, StateId, StateSize, StateStamp};
 use crate::resource::list::EntryList;
 
 use tutti_midi1::identity::DeviceIdentity;
 
-use crate::data::PeData;
-use crate::fields::PeText;
+use crate::data;
+use crate::fields;
 use crate::request::ResourceTarget;
 use crate::resource::resource_list::ResourceEntry;
 use crate::store::{ResourceStore, StoreError};
@@ -17,7 +17,7 @@ pub enum Arrival<'a> {
     /// part (zlib) gives no prefix, and the device judges the whole body.
     Prefix(&'a [u8]),
     /// The whole body, decoded.
-    Whole(&'a PeState),
+    Whole(&'a Body),
 }
 
 /// What a [`StateDevice`] makes of a state's body.
@@ -44,7 +44,7 @@ pub trait StateDevice: std::fmt::Debug + Send {
 
     /// The revision and time of the state `id` just accepted, which the reply
     /// carries and the StateList then lists.
-    fn stamp(&mut self, id: &StateId, state: &PeState) -> StateStamp;
+    fn stamp(&mut self, id: &StateId, state: &Body) -> StateStamp;
 }
 
 /// Where a state was refused.
@@ -60,10 +60,10 @@ impl ResourceStore {
     /// Lists the state `id` as `state` is: its revision, time and size, with the
     /// title, description and extensions of an entry already there. A state the
     /// list lacks is listed with its id as the title.
-    pub(crate) fn note_state(&mut self, id: &StateId, state: &PeState) -> Result<(), StoreError> {
+    pub(crate) fn note_state(&mut self, id: &StateId, state: &Body) -> Result<(), StoreError> {
         let target = ResourceTarget::state_list();
         let mut entries = match self.get(&target) {
-            Some(PeData::StateList(list)) => list.clone().into_vec(),
+            Some(data::Property::StateList(list)) => list.clone().into_vec(),
             _ => Vec::new(),
         };
         let (_, bytes) = state.to_wire();
@@ -75,16 +75,16 @@ impl ResourceStore {
                 entry.size = size;
             }
             None => {
-                let title = PeText::new(id.as_str())
+                let title = fields::Text::new(id.as_str())
                     .unwrap_or_else(|| unreachable!("a state id is not empty"));
-                let mut entry = PeStateEntry::new(id.clone(), title);
+                let mut entry = Entry::new(id.clone(), title);
                 entry.rev = state.rev.clone();
                 entry.timestamp = state.timestamp;
                 entry.size = size;
                 entries.push(entry);
             }
         }
-        self.put(None, PeData::StateList(EntryList::new(entries)))
+        self.put(None, data::Property::StateList(EntryList::new(entries)))
     }
 }
 
@@ -94,7 +94,7 @@ impl ResourceStore {
         self.declare(ResourceEntry::state_list());
         self.declare(ResourceEntry::device_state());
         // An empty list answers a Get before any state is put.
-        let _ = self.put(None, PeData::StateList(EntryList::default()));
+        let _ = self.put(None, data::Property::StateList(EntryList::default()));
     }
 
     /// Puts a state and lists it: the State under `entry.state_id` and `entry` in
@@ -106,10 +106,10 @@ impl ResourceStore {
     ///
     /// [`StoreError::NotDeclared`] when [`declare_states`](Self::declare_states)
     /// has not been called.
-    pub fn put_state(&mut self, mut entry: PeStateEntry, state: PeState) -> Result<(), StoreError> {
+    pub fn put_state(&mut self, mut entry: Entry, state: Body) -> Result<(), StoreError> {
         let list_target = ResourceTarget::state_list();
         let mut entries = match self.get(&list_target) {
-            Some(PeData::StateList(list)) => list.clone().into_vec(),
+            Some(data::Property::StateList(list)) => list.clone().into_vec(),
             _ => Vec::new(),
         };
         entry.rev = entry.rev.or_else(|| state.rev.clone());
@@ -123,8 +123,8 @@ impl ResourceStore {
             Some(old) => *old = entry,
             None => entries.push(entry),
         }
-        self.put(Some(id), PeData::State(state))?;
-        self.put(None, PeData::StateList(EntryList::new(entries)))
+        self.put(Some(id), data::Property::State(state))?;
+        self.put(None, data::Property::StateList(EntryList::new(entries)))
     }
 }
 

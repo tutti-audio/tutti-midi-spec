@@ -1,7 +1,7 @@
 use super::*;
 use tutti_ump::midi2;
 
-fn rc(expression: MpeExpression, data: u32) -> midi2::ChannelVoice {
+fn rc(expression: Expression, data: u32) -> midi2::ChannelVoice {
     midi2::ChannelVoice::Registered {
         controller: expression.bipolar_rpn(),
         value: ControlValue::new(data),
@@ -13,22 +13,22 @@ fn rc(expression: MpeExpression, data: u32) -> midi2::ChannelVoice {
 /// Spec: m2-120/4.9#4
 #[test]
 fn the_bipolar_controllers_are_registered_controllers_0x20_0x20_and_0x20_0x21() {
-    let address = |e: MpeExpression| (e.bipolar_rpn().bank().get(), e.bipolar_rpn().index().get());
-    assert_eq!(address(MpeExpression::Pressure), (0x20, 0x20));
-    assert_eq!(address(MpeExpression::ThirdDimension), (0x20, 0x21));
+    let address = |e: Expression| (e.bipolar_rpn().bank().get(), e.bipolar_rpn().index().get());
+    assert_eq!(address(Expression::Pressure), (0x20, 0x20));
+    assert_eq!(address(Expression::ThirdDimension), (0x20, 0x21));
     assert_eq!(
-        MpeExpression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x20).unwrap())),
-        Some(MpeExpression::Pressure)
+        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x20).unwrap())),
+        Some(Expression::Pressure)
     );
     assert_eq!(
-        MpeExpression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x21).unwrap())),
-        Some(MpeExpression::ThirdDimension)
+        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x21).unwrap())),
+        Some(Expression::ThirdDimension)
     );
     assert_eq!(
-        MpeExpression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x22).unwrap())),
+        Expression::of_rpn(Rpn::new(U7::new(0x20).unwrap(), U7::new(0x22).unwrap())),
         None
     );
-    assert_eq!(MpeExpression::of_rpn(Rpn::PITCH_BEND_SENSITIVITY), None);
+    assert_eq!(Expression::of_rpn(Rpn::PITCH_BEND_SENSITIVITY), None);
 }
 
 /// Section 4.9: a property that is not bipolar is sent as the upper half of
@@ -37,7 +37,7 @@ fn the_bipolar_controllers_are_registered_controllers_0x20_0x20_and_0x20_0x21() 
 /// Spec: m2-120/4.9#4
 #[test]
 fn pressure_is_the_upper_half_and_the_third_dimension_is_as_it_is() {
-    let pressure = MpeExpression::Pressure;
+    let pressure = Expression::Pressure;
     assert_eq!(
         pressure.bipolar(ControlValue::MIN),
         rc(pressure, 0x8000_0000)
@@ -50,11 +50,11 @@ fn pressure_is_the_upper_half_and_the_third_dimension_is_as_it_is() {
         pressure.bipolar(ControlValue::CENTER),
         rc(pressure, 0xC000_0000)
     );
-    let third = MpeExpression::ThirdDimension;
+    let third = Expression::ThirdDimension;
     for data in [0, 0x4000_0000, 0x8000_0000, 0xFFFF_FFFF] {
         assert_eq!(third.bipolar(ControlValue::new(data)), rc(third, data));
         assert_eq!(
-            MpeExpression::read(rc(third, data)),
+            Expression::read(rc(third, data)),
             Some((third, ControlValue::new(data)))
         );
     }
@@ -64,8 +64,8 @@ fn pressure_is_the_upper_half_and_the_third_dimension_is_as_it_is() {
 /// is 0; above it, the upper half is the whole range.
 #[test]
 fn a_bipolar_pressure_below_the_centre_is_zero() {
-    let read = |data| MpeExpression::read(rc(MpeExpression::Pressure, data));
-    let at = |value| Some((MpeExpression::Pressure, ControlValue::new(value)));
+    let read = |data| Expression::read(rc(Expression::Pressure, data));
+    let at = |value| Some((Expression::Pressure, ControlValue::new(value)));
     assert_eq!(read(0), at(0));
     assert_eq!(read(0x7FFF_FFFF), at(0));
     assert_eq!(read(0x8000_0000), at(0));
@@ -79,14 +79,14 @@ fn a_bipolar_pressure_below_the_centre_is_zero() {
 #[test]
 fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
     let value = ControlValue::new(0x1234_5678);
-    for control in [MpeExpression::Pressure, MpeExpression::ThirdDimension] {
+    for control in [Expression::Pressure, Expression::ThirdDimension] {
         let form = control.control_change(value);
-        assert_eq!(MpeExpression::read(form), Some((control, value)));
-        assert_eq!(MpeExpression::control_change_form(form), form);
+        assert_eq!(Expression::read(form), Some((control, value)));
+        assert_eq!(Expression::control_change_form(form), form);
         let bipolar = control.bipolar(value);
-        let (_, read) = MpeExpression::read(bipolar).unwrap();
+        let (_, read) = Expression::read(bipolar).unwrap();
         assert_eq!(
-            MpeExpression::control_change_form(bipolar),
+            Expression::control_change_form(bipolar),
             control.control_change(read)
         );
     }
@@ -94,8 +94,8 @@ fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
         controller: Rpn::PITCH_BEND_SENSITIVITY,
         value,
     };
-    assert_eq!(MpeExpression::control_change_form(other), other);
-    assert_eq!(MpeExpression::read(other), None);
+    assert_eq!(Expression::control_change_form(other), other);
+    assert_eq!(Expression::read(other), None);
 }
 
 /// Section 4.9: a receiver of the bipolar form is sent that form and not the
@@ -105,7 +105,7 @@ fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
 #[test]
 fn a_form_is_the_one_the_receiver_supports_and_never_both() {
     let value = ControlValue::new(0x4000_0000);
-    for control in [MpeExpression::Pressure, MpeExpression::ThirdDimension] {
+    for control in [Expression::Pressure, Expression::ThirdDimension] {
         assert_eq!(control.form(ControllerSupport::Unsupported, value), None);
         assert_eq!(
             control.form(ControllerSupport::ControlChange, value),

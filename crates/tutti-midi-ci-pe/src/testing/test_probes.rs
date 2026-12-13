@@ -1,23 +1,26 @@
 use super::*;
+use crate::exchange::TransactionError;
+use crate::resource::resource_list;
 use tutti_midi_ci::Action;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 
-pub(crate) fn paginating_list() -> PeResourceList {
-    PeResourceList::new().with(
+pub(crate) fn paginating_list() -> resource_list::List {
+    resource_list::List::new().with(
         ResourceEntry::standard(StandardResource::ProgramList)
             .build()
             .unwrap(),
     )
 }
 
-pub(crate) fn program_page(from: u8, destination: u8) -> PeJson {
-    PeData::ProgramList(EntryList::new((from..destination).map(program).collect()))
+pub(crate) fn program_page(from: u8, destination: u8) -> header::Json {
+    data::Property::ProgramList(EntryList::new((from..destination).map(program).collect()))
         .to_json()
         .unwrap()
 }
 
 pub(crate) fn subscribed_script() -> (Script, SubscribeId) {
-    let list = PeResourceList::new().with(
+    let list = resource_list::List::new().with(
         ResourceEntry::standard(StandardResource::LocalOn)
             .can_subscribe(true)
             .build()
@@ -32,17 +35,17 @@ pub(crate) fn subscribed_script() -> (Script, SubscribeId) {
     .unwrap();
     script.take(actions);
     let start = script.last_request_id();
-    let mut reply = PeReply::new(PeStatus::Ok);
+    let mut reply = header::Reply::new(status::Code::Ok);
     let subscribe_id = SubscribeId::new("s1").unwrap();
     reply.subscribe_id = Some(subscribe_id.clone());
     script.reply_with(start, PeMessageKind::SUBSCRIPTION_REPLY, reply, Vec::new());
     let seed = script.last_request_id();
-    script.reply(seed, PeStatus::Ok, None, &PeJson::Bool(false));
+    script.reply(seed, status::Code::Ok, None, &header::Json::Bool(false));
     (script, subscribe_id)
 }
 
-pub(crate) fn update(command: PeUpdateCommand, id: &SubscribeId) -> PeSubscription {
-    PeSubscription::Update {
+pub(crate) fn update(command: UpdateCommand, id: &SubscribeId) -> header::Subscription {
+    header::Subscription::Update {
         command,
         subscribe_id: id.clone(),
         mutual_encoding: None,
@@ -58,7 +61,7 @@ pub(crate) fn sent_gets(script: &Script) -> usize {
         .filter(|m| {
             matches!(
                 m,
-                CiMessage::PropertyExchange(property_exchange::Message {
+                ci_message::Message::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, .. },
                     ..
                 }) if *kind == PeMessageKind::GET_INQUIRY
@@ -67,17 +70,19 @@ pub(crate) fn sent_gets(script: &Script) -> usize {
         .count()
 }
 
-pub(crate) fn from_initiator(message: CiMessage) -> Decoded {
+pub(crate) fn from_initiator(message: ci_message::Message) -> Decoded {
     Decoded::Message(message)
 }
 
 /// A message from the Initiator to the Responder.
 pub(crate) fn pe_message(message: PeCiMessage) -> Decoded {
-    from_initiator(CiMessage::PropertyExchange(property_exchange::Message {
-        header: CiHeader::new(Muid::new(OURS).unwrap()),
-        destination: Muid::new(PEER).unwrap(),
-        message,
-    }))
+    from_initiator(ci_message::Message::PropertyExchange(
+        property_exchange::Message {
+            header: Header::new(Muid::new(OURS).unwrap()),
+            destination: Muid::new(PEER).unwrap(),
+            message,
+        },
+    ))
 }
 
 /// An inquiry from the Initiator, all its chunks, and what the Responder did.
@@ -85,7 +90,7 @@ pub(crate) fn inquire(
     link: &mut Link,
     kind: PeMessageKind,
     id: u8,
-    header: PeHeader,
+    header: header::Data,
     body: &[u8],
 ) -> Vec<ResponderAction> {
     let chunks = split_message(
@@ -113,36 +118,41 @@ pub(crate) fn chunks_of(actions: &[ResponderAction]) -> Vec<(PeMessageKind, PeCh
     actions
         .iter()
         .filter_map(|a| match a {
-            ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            })) => Some((*kind, chunk.clone())),
+            ResponderAction::Send(ci_message::Message::PropertyExchange(
+                property_exchange::Message {
+                    message: PeCiMessage::Chunk { kind, chunk },
+                    ..
+                },
+            )) => Some((*kind, chunk.clone())),
             _ => None,
         })
         .collect()
 }
 
-pub(crate) fn header_of(chunk: &PeChunk) -> PeHeader {
-    PeHeader::try_from(chunk.header()).unwrap()
+pub(crate) fn header_of(chunk: &PeChunk) -> header::Data {
+    header::Data::try_from(chunk.header()).unwrap()
 }
 
-pub(crate) fn channels(n: u16) -> PeData {
-    PeData::ChannelList(EntryList::new(vec![channel(n, "Changing")]))
+pub(crate) fn channels(n: u16) -> data::Property {
+    data::Property::ChannelList(EntryList::new(vec![channel(n, "Changing")]))
 }
 
 pub(crate) fn request_id(actions: &[ResponderAction]) -> PeRequestId {
     chunks_of(actions)[0].1.request_id()
 }
 
-pub(crate) fn decode(resource: impl Into<PeResource>, text: &str) -> Result<PeData, PeDataError> {
-    PeData::decode(resource, &json(text))
+pub(crate) fn decode(
+    resource: impl Into<kind::Resource>,
+    text: &str,
+) -> Result<data::Property, fields::DataError> {
+    data::Property::decode(resource, &json(text))
 }
 
-pub(crate) fn ok(resource: impl Into<PeResource>, text: &str) -> PeData {
+pub(crate) fn ok(resource: impl Into<kind::Resource>, text: &str) -> data::Property {
     decode(resource, text).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-pub(crate) fn fails(resource: impl Into<PeResource>, text: &str) -> PeDataError {
+pub(crate) fn fails(resource: impl Into<kind::Resource>, text: &str) -> fields::DataError {
     match decode(resource, text) {
         Err(error) => error,
         Ok(data) => panic!("{text} was read as {data:?}"),
@@ -150,12 +160,12 @@ pub(crate) fn fails(resource: impl Into<PeResource>, text: &str) -> PeDataError 
 }
 
 /// The data written and read again is the data, and its JSON is `text`'s.
-pub(crate) fn round_trips(resource: impl Into<PeResource>, text: &str) -> PeData {
+pub(crate) fn round_trips(resource: impl Into<kind::Resource>, text: &str) -> data::Property {
     let resource = resource.into();
     let data = ok(resource.clone(), text);
     assert_eq!(data.to_json(), Ok(json(text)), "{text}");
     assert_eq!(
-        PeData::decode(resource, &data.to_json().unwrap()),
+        data::Property::decode(resource, &data.to_json().unwrap()),
         Ok(data.clone())
     );
     data
@@ -165,15 +175,15 @@ pub(crate) fn entry_of(resource: StandardResource) -> ResourceEntry {
     ResourceEntry::standard(resource).build().unwrap()
 }
 
-pub(crate) fn programs(n: u8) -> PeData {
-    PeData::ProgramList(EntryList::new(vec![crate::testing::program(n)]))
+pub(crate) fn programs(n: u8) -> data::Property {
+    data::Property::ProgramList(EntryList::new(vec![crate::testing::program(n)]))
 }
 
 /// A Responder and a Get-and-Set Initiator of the transaction layer, without the
 /// checks of the ResourceList: what the Responder does with a request it should
 /// refuse.
 pub(crate) struct Raw {
-    pub(crate) init: PeInitiator,
+    pub(crate) init: exchange::Initiator,
     pub(crate) resp: ResourceResponder,
     pub(crate) store: ResourceStore,
     pub(crate) now: Instant,
@@ -183,7 +193,7 @@ impl Raw {
     pub(crate) fn new() -> Self {
         let now = Instant::now();
         let mut actions = Vec::new();
-        let init = PeInitiator::new(
+        let init = exchange::Initiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings(256),
@@ -202,9 +212,12 @@ impl Raw {
         raw
     }
 
-    pub(crate) fn pump(&mut self, actions: Vec<Action<PeEvent>>) -> Vec<Action<PeEvent>> {
+    pub(crate) fn pump(
+        &mut self,
+        actions: Vec<Action<exchange::Event>>,
+    ) -> Vec<Action<exchange::Event>> {
         let mut seen = Vec::new();
-        let mut queue: VecDeque<Action<PeEvent>> = actions.into();
+        let mut queue: VecDeque<Action<exchange::Event>> = actions.into();
         while let Some(action) = queue.pop_front() {
             match action {
                 Action::Send(message) => {
@@ -229,12 +242,15 @@ impl Raw {
         seen
     }
 
-    pub(crate) fn outcome(&mut self, call: PeCall) -> Result<PeResponse, PeTransactionError> {
+    pub(crate) fn outcome(
+        &mut self,
+        call: exchange::Call,
+    ) -> Result<exchange::Response, TransactionError> {
         let (_, actions) = collected(|out| self.init.start(call, self.now, out)).unwrap();
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
-                Action::Event(PeEvent::Finished {
+                Action::Event(exchange::Event::Finished {
                     result: outcome, ..
                 }) => Some(outcome),
                 _ => None,
@@ -242,22 +258,22 @@ impl Raw {
             .expect("the request ended")
     }
 
-    pub(crate) fn status(&mut self, call: PeCall) -> PeStatus {
+    pub(crate) fn status(&mut self, call: exchange::Call) -> status::Code {
         match self.outcome(call) {
             Ok(r) => r.status(),
-            Err(PeTransactionError::Retry(r) | PeTransactionError::Failed(r)) => r.status(),
+            Err(TransactionError::Retry(r) | TransactionError::Failed(r)) => r.status(),
             other => panic!("{other:?}"),
         }
     }
 }
 
-pub(crate) fn pe_get(name: &str) -> PeGet {
-    PeGet::new(ResourceName::new(name).unwrap())
+pub(crate) fn pe_get(name: &str) -> exchange::Get {
+    exchange::Get::new(ResourceName::new(name).unwrap())
 }
 
 /// A Get of `resource` as the Responder's store holds it: in the first encoding its
 /// entry lists, with `entry_id` as the `resId`.
-pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> PeGet {
+pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> exchange::Get {
     let mut get = pe_get(entry.resource().as_str());
     get.res_id = entry_id.and_then(ResourceId::new);
     get.encoding = entry.encodings()[0];
@@ -265,19 +281,19 @@ pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> PeGet 
 }
 
 /// The ResourceList a Responder answers a Get of it with, read off the wire.
-pub(crate) fn resource_list_on_the_wire(raw: &mut Raw) -> PeResourceList {
-    let Ok(response) = raw.outcome(PeCall::Get(pe_get("ResourceList"))) else {
+pub(crate) fn resource_list_on_the_wire(raw: &mut Raw) -> resource_list::List {
+    let Ok(response) = raw.outcome(exchange::Call::Get(pe_get("ResourceList"))) else {
         panic!("ResourceList was not answered");
     };
-    let body = PeJson::try_from(response.body.as_slice()).unwrap();
-    match PeData::decode(StandardResource::ResourceList, &body) {
-        Ok(PeData::ResourceList(list)) => list,
+    let body = header::Json::try_from(response.body.as_slice()).unwrap();
+    match data::Property::decode(StandardResource::ResourceList, &body) {
+        Ok(data::Property::ResourceList(list)) => list,
         other => panic!("{other:?}"),
     }
 }
 
 /// The `resId` of the one entry the test store holds of each Resource that has them.
-pub(crate) fn entry_id_of(resource: &PeResource) -> Option<&'static str> {
+pub(crate) fn entry_id_of(resource: &kind::Resource) -> Option<&'static str> {
     match resource.as_str() {
         "ProgramList" => Some("general"),
         "X-ProgramEdit" => Some("abcd"),
@@ -286,19 +302,19 @@ pub(crate) fn entry_id_of(resource: &PeResource) -> Option<&'static str> {
 }
 
 /// A signal of the Initiator about a transaction of the Responder's.
-pub(crate) fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
-    let header = CiHeader::new(Muid::new(OURS).unwrap());
+pub(crate) fn signal_message(transaction: PeTransaction, signal: Signal) -> Decoded {
+    let header = Header::new(Muid::new(OURS).unwrap());
     let destination = Muid::new(PEER).unwrap();
     from_initiator(signal.message(transaction, header, destination))
 }
 
 /// The Subscription messages among the actions: header and Property Data.
-pub(crate) fn updates_of(actions: &[ResponderAction]) -> Vec<(PeSubscription, Vec<u8>)> {
+pub(crate) fn updates_of(actions: &[ResponderAction]) -> Vec<(header::Subscription, Vec<u8>)> {
     chunks_of(actions)
         .into_iter()
         .filter(|(kind, _)| *kind == PeMessageKind::SUBSCRIPTION_INQUIRY)
         .filter_map(|(_, chunk)| match header_of(&chunk) {
-            PeHeader::Subscription(s) => Some((s, chunk.data().to_vec())),
+            header::Data::Subscription(s) => Some((s, chunk.data().to_vec())),
             _ => None,
         })
         .collect()
@@ -306,15 +322,15 @@ pub(crate) fn updates_of(actions: &[ResponderAction]) -> Vec<(PeSubscription, Ve
 
 pub(crate) fn subscribed_link(
     requests: u8,
-    resource: impl Into<PeResource>,
+    resource: impl Into<kind::Resource>,
     res_id: Option<&str>,
 ) -> (Link, ResourceTarget) {
     let resource = resource.into();
     let mut link = Link::taking(store(), 256, requests);
     let encoding = if resource == custom("X-Blob") {
-        PeEncoding::Mcoded7
+        Mutual::Mcoded7
     } else {
-        PeEncoding::Ascii
+        Mutual::Ascii
     };
     let target = match res_id {
         Some(i) => entry_target(resource, i),
@@ -332,10 +348,10 @@ pub(crate) fn subscribed_link(
     (link, target)
 }
 
-pub(crate) fn flow_get(resource: &str) -> PeHeader {
-    let mut request = crate::header::PeRequest::new(ResourceName::new(resource).unwrap());
-    request.flow_control = PeFlowControl::On;
-    PeHeader::Request(request)
+pub(crate) fn flow_get(resource: &str) -> header::Data {
+    let mut request = crate::header::Request::new(ResourceName::new(resource).unwrap());
+    request.flow_control = FlowControl::On;
+    header::Data::Request(request)
 }
 
 /// The Subscription Ids the transaction layer answers for are the ones the
@@ -356,11 +372,11 @@ pub(crate) fn assert_one_table(link: &Link) {
 pub(crate) fn reply_to_update(
     link: &mut Link,
     id: PeRequestId,
-    status: PeStatus,
+    status: status::Code,
 ) -> Vec<ResponderAction> {
     let chunks = split_message(
         id,
-        &PeHeader::Reply(PeReply::new(status)),
+        &header::Data::Reply(header::Reply::new(status)),
         &[],
         MaxSysexSize::new(256).unwrap(),
     )
@@ -382,8 +398,8 @@ pub(crate) fn reply_to_update(
     out
 }
 
-pub(crate) fn custom_or_standard(name: &str) -> PeResource {
-    PeResource::from_name(&crate::header::ResourceName::new(name).unwrap())
+pub(crate) fn custom_or_standard(name: &str) -> kind::Resource {
+    kind::Resource::from_name(&crate::header::ResourceName::new(name).unwrap())
 }
 
 pub(crate) fn selector_channels() -> &'static str {

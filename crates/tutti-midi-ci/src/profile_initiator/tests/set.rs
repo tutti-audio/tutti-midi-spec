@@ -1,20 +1,25 @@
 use super::*;
 use crate::Action;
+use crate::header::DeviceId;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Request;
+use crate::profile_initiator::RequestError;
 use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.8#1
 #[test]
 fn set_on_a_channel_sends_the_request_with_its_channel_count() {
     let (mut i, _, now) = start();
-    let target = ProfileTarget::Channel {
+    let target = profile::Target::Channel {
         channel: MidiChannel::new(6).unwrap(),
-        channels: ProfileChannels::new(7).unwrap(),
+        channels: profile::Channels::new(7).unwrap(),
     };
     let actions = collected(|out| i.set_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let [
-        Action::Send(CiMessage::ProfileConfiguration(
+        Action::Send(message::Message::ProfileConfiguration(
             profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
                 source,
                 destination,
@@ -35,7 +40,7 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
             profile(1)
         )
     );
-    assert_eq!(*sent, ProfileFormat::current(target));
+    assert_eq!(*sent, profile::Format::current(target));
 }
 
 /// Spec: m2-101/7.8#1
@@ -43,15 +48,15 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
 fn set_on_a_group_or_function_block_asks_for_zero_channels() {
     // §7.8: a Group or Function Block address sets Number Channels Requested to 0x0000.
     for (target, address) in [
-        (ProfileTarget::Group, CiDeviceId::Group),
-        (ProfileTarget::FunctionBlock, CiDeviceId::FunctionBlock),
+        (profile::Target::Group, DeviceId::Group),
+        (profile::Target::FunctionBlock, DeviceId::FunctionBlock),
     ] {
         let (mut i, _, now) = start();
         let actions = collected(|out| i.set_on(target, profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
         let [
-            Action::Send(CiMessage::ProfileConfiguration(
+            Action::Send(message::Message::ProfileConfiguration(
                 profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
                     format: sent,
                     ..
@@ -62,21 +67,24 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
             panic!("a Set On");
         };
         assert_eq!(sent.address(), address);
-        assert!(sent.channels().is_some_and(ProfileChannels::is_by_address));
+        assert!(
+            sent.channels()
+                .is_some_and(profile::Channels::is_by_address)
+        );
     }
 }
 
 #[test]
 fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
     let (mut i, now) = known();
-    let target = ProfileTarget::Channel {
+    let target = profile::Target::Channel {
         channel: MidiChannel::new(0).unwrap(),
-        channels: ProfileChannels::new(2).unwrap(),
+        channels: profile::Channels::new(2).unwrap(),
     };
     collected(|out| i.set_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let request = ProfileRequest::SetOn {
+    let request = Request::SetOn {
         target,
         profile: profile(1),
     };
@@ -85,21 +93,21 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
     assert!(
         actions
             .iter()
-            .all(|a| !matches!(a, Action::Event(ProfileEvent::Resolved { .. })))
+            .all(|a| !matches!(a, Action::Event(Event::Resolved { .. })))
     );
     let actions = collected(|out| i.on_message(&enabled(channel(1), profile(1), 2), now, out));
     assert!(
         actions
             .iter()
-            .all(|a| !matches!(a, Action::Event(ProfileEvent::Resolved { .. })))
+            .all(|a| !matches!(a, Action::Event(Event::Resolved { .. })))
     );
     // The Report is.
     let actions = collected(|out| i.on_message(&enabled(channel(0), profile(1), 2), now, out));
-    assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
+    assert!(actions.contains(&Action::Event(Event::Resolved {
         request,
-        result: Ok(ProfileOutcome::Reported {
-            state: ProfileState::Enabled,
-            channels: Some(ProfileChannels::new(2).unwrap()),
+        result: Ok(Outcome::Reported {
+            state: profile::State::Enabled,
+            channels: Some(profile::Channels::new(2).unwrap()),
         }),
     })));
     assert_eq!(i.deadline(), None);
@@ -109,9 +117,9 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
 #[test]
 fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_profile() {
     let (mut i, now) = known();
-    let target = ProfileTarget::Channel {
+    let target = profile::Target::Channel {
         channel: MidiChannel::new(0).unwrap(),
-        channels: ProfileChannels::new(2).unwrap(),
+        channels: profile::Channels::new(2).unwrap(),
     };
     let ProfileId::Standard(base) = profile(1) else {
         panic!("a Standard Defined Profile");
@@ -121,7 +129,7 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
         .map(|((), v)| v)
         .unwrap();
     let [
-        Action::Send(CiMessage::ProfileConfiguration(
+        Action::Send(message::Message::ProfileConfiguration(
             profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
                 profile,
                 ..
@@ -138,16 +146,16 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
     assert!(
         actions
             .iter()
-            .all(|a| !matches!(a, Action::Event(ProfileEvent::Resolved { .. })))
+            .all(|a| !matches!(a, Action::Event(Event::Resolved { .. })))
     );
     // A Level of the asked Profile is.
     let actions =
         collected(|out| i.on_message(&enabled(channel(0), profile_at(1, 2), 2), now, out));
     assert!(actions.iter().any(|a| matches!(
         a,
-        Action::Event(ProfileEvent::Resolved {
-            result: Ok(ProfileOutcome::Reported {
-                state: ProfileState::Enabled,
+        Action::Event(Event::Resolved {
+            result: Ok(Outcome::Reported {
+                state: profile::State::Enabled,
                 ..
             }),
             ..
@@ -159,19 +167,19 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
 fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
     // M2-102 §2.6: the device replies with a Profile Disabled Report.
     let (mut i, _, now) = start();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let actions =
-        collected(|out| i.on_message(&disabled(CiDeviceId::Group, profile(1), 0), now, out));
-    assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
-        request: ProfileRequest::SetOn {
-            target: ProfileTarget::Group,
+        collected(|out| i.on_message(&disabled(DeviceId::Group, profile(1), 0), now, out));
+    assert!(actions.contains(&Action::Event(Event::Resolved {
+        request: Request::SetOn {
+            target: profile::Target::Group,
             profile: profile(1)
         },
-        result: Ok(ProfileOutcome::Reported {
-            state: ProfileState::Disabled,
-            channels: Some(ProfileChannels::BY_ADDRESS),
+        result: Ok(Outcome::Reported {
+            state: profile::State::Disabled,
+            channels: Some(profile::Channels::BY_ADDRESS),
         }),
     })));
 }
@@ -179,15 +187,18 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
 #[test]
 fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_not() {
     for (report, state) in [
-        (disabled(channel(3), profile(1), 1), ProfileState::Disabled),
-        (enabled(channel(3), profile(1), 1), ProfileState::Enabled),
+        (
+            disabled(channel(3), profile(1), 1),
+            profile::State::Disabled,
+        ),
+        (enabled(channel(3), profile(1), 1), profile::State::Enabled),
     ] {
         let (mut i, _, now) = start();
         let actions = collected(|out| i.set_off(channel(3), profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
         let [
-            Action::Send(CiMessage::ProfileConfiguration(
+            Action::Send(message::Message::ProfileConfiguration(
                 profile_configuration::Message::SetProfileOff(
                     profile_configuration::SetProfileOff {
                         header, profile: p, ..
@@ -200,14 +211,14 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
         };
         assert_eq!((header.device_id, *p), (channel(3), profile(1)));
         let actions = collected(|out| i.on_message(&report, now, out));
-        assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
-            request: ProfileRequest::SetOff {
+        assert!(actions.contains(&Action::Event(Event::Resolved {
+            request: Request::SetOff {
                 address: channel(3),
                 profile: profile(1)
             },
-            result: Ok(ProfileOutcome::Reported {
+            result: Ok(Outcome::Reported {
                 state,
-                channels: Some(ProfileChannels::new(1).unwrap()),
+                channels: Some(profile::Channels::new(1).unwrap()),
             }),
         })));
     }
@@ -219,10 +230,10 @@ fn a_report_from_another_muid_does_not_resolve_a_request() {
     collected(|out| i.set_off(channel(0), profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let other = Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileDisabled(profile_configuration::ProfileDisabled {
+    let other = Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
             source: Muid::new(OTHER).unwrap(),
-            format: ProfileFormat::current(target_at(channel(0), 1)),
+            format: profile::Format::current(target_at(channel(0), 1)),
             profile: profile(1),
         }),
     ));
@@ -237,13 +248,13 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         NakStatus::Busy(TimeoutWait::new(30).unwrap()),
     ] {
         let (mut i, now) = known();
-        collected(|out| i.set_on(ProfileTarget::FunctionBlock, profile(1), now, out))
+        collected(|out| i.set_on(profile::Target::FunctionBlock, profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
         let actions = collected(|out| {
             i.on_message(
                 &nak_with(
-                    CiDeviceId::FunctionBlock,
+                    DeviceId::FunctionBlock,
                     SUB_ID2_SET_PROFILE_ON,
                     status,
                     profile(1).to_bytes(),
@@ -253,7 +264,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
             )
         });
         let [
-            Action::Event(ProfileEvent::Resolved {
+            Action::Event(Event::Resolved {
                 request,
                 result: Err(InquiryError::Refused(n)),
             }),
@@ -263,8 +274,8 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         };
         assert_eq!(
             *request,
-            ProfileRequest::SetOn {
-                target: ProfileTarget::FunctionBlock,
+            Request::SetOn {
+                target: profile::Target::FunctionBlock,
                 profile: profile(1)
             }
         );
@@ -276,19 +287,19 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
 #[test]
 fn a_nak_for_another_profile_or_another_message_resolves_nothing() {
     let (mut i, _, now) = start();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     // The details name another Profile; the original message is a Set Off; another address.
     for refusal in [
         nak_with(
-            CiDeviceId::Group,
+            DeviceId::Group,
             SUB_ID2_SET_PROFILE_ON,
             NakStatus::ProfileNotSupported,
             profile(2).to_bytes(),
         ),
         nak_with(
-            CiDeviceId::Group,
+            DeviceId::Group,
             SUB_ID2_SET_PROFILE_OFF,
             NakStatus::ProfileNotSupported,
             profile(1).to_bytes(),
@@ -308,12 +319,12 @@ fn a_nak_for_another_profile_or_another_message_resolves_nothing() {
 #[test]
 fn a_nak_from_another_muid_resolves_nothing() {
     let (mut i, _, now) = start();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let foreign = Decoded::Message(CiMessage::Management(management::Message::Nak(
+    let foreign = Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
-            header: header_from(OTHER, CiDeviceId::Group),
+            header: header_from(OTHER, DeviceId::Group),
             destination: Muid::new(OURS).unwrap(),
             nak: StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
                 .details(StatusDetails::profile(profile(1))),
@@ -326,17 +337,17 @@ fn a_nak_from_another_muid_resolves_nothing() {
 fn a_request_with_no_answer_times_out() {
     let (mut i, _, now) = start();
     let later = now + Duration::from_secs(10);
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), later, out))
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
+    collected(|out| i.set_on(profile::Target::Group, profile(1), later, out))
         .map(|((), v)| v)
         .unwrap();
     assert_eq!(i.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert!(collected(|out| i.on_timeout(later, out)).is_empty());
     assert_eq!(
         collected(|out| i.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
-        [Action::Event(ProfileEvent::Resolved {
-            request: ProfileRequest::SetOn {
-                target: ProfileTarget::Group,
+        [Action::Event(Event::Resolved {
+            request: Request::SetOn {
+                target: profile::Target::Group,
                 profile: profile(1)
             },
             result: Err(InquiryError::TimedOut),
@@ -347,20 +358,20 @@ fn a_request_with_no_answer_times_out() {
 #[test]
 fn the_same_set_cannot_be_asked_twice_at_once() {
     let (mut i, _, now) = start();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     assert_eq!(
-        collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(ProfileRequestError::AlreadyAsking)
+        collected(|out| i.set_on(profile::Target::Group, profile(1), now, out)).map(|((), v)| v),
+        Err(RequestError::AlreadyAsking)
     );
     assert_eq!(
-        collected(|out| i.set_off(CiDeviceId::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(ProfileRequestError::AlreadyAsking)
+        collected(|out| i.set_off(DeviceId::Group, profile(1), now, out)).map(|((), v)| v),
+        Err(RequestError::AlreadyAsking)
     );
     // Another Profile or address is a request of its own.
     assert!(
-        collected(|out| i.set_on(ProfileTarget::Group, profile(2), now, out))
+        collected(|out| i.set_on(profile::Target::Group, profile(2), now, out))
             .map(|((), v)| v)
             .is_ok()
     );
@@ -370,9 +381,9 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
             .is_ok()
     );
     // And once it ends the same one can be asked again.
-    collected(|out| i.on_message(&enabled(CiDeviceId::Group, profile(1), 0), now, out));
+    collected(|out| i.on_message(&enabled(DeviceId::Group, profile(1), 0), now, out));
     assert!(
-        collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+        collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
             .map(|((), v)| v)
             .is_ok()
     );

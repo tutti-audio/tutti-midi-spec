@@ -15,7 +15,7 @@ pub mod mcoded7;
 /// The encoding of Property Data (M2-103 §6.1.6, Table 12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 #[text_enum(error = UnlistedTextError)]
-pub enum PeEncoding {
+pub enum Mutual {
     /// Uncompressed and unencoded; 7-bit data.
     #[text("ASCII")]
     Ascii,
@@ -37,9 +37,9 @@ const ZLIB_LEVEL: u8 = 6;
 pub struct BodyLimit(usize);
 
 /// A body that cannot be encoded or decoded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
-pub enum PeBodyError {
+pub enum BodyError {
     /// ASCII Property Data holds 7-bit bytes only.
     #[error("byte {at} is not 7-bit ASCII")]
     NotAscii {
@@ -68,64 +68,60 @@ pub enum PeBodyError {
 ///
 /// # Errors
 ///
-/// [`PeBodyError::NotAscii`] for a byte past 7 bits in an ASCII body.
-pub fn encode_body(encoding: PeEncoding, body: &[u8]) -> Result<Vec<u8>, PeBodyError> {
+/// [`BodyError::NotAscii`] for a byte past 7 bits in an ASCII body.
+pub fn encode_body(encoding: Mutual, body: &[u8]) -> Result<Vec<u8>, BodyError> {
     match encoding {
-        PeEncoding::Ascii => {
+        Mutual::Ascii => {
             ascii(body)?;
             Ok(body.to_vec())
         }
-        PeEncoding::Mcoded7 => Ok(mcoded7::encode_vec(body)),
-        PeEncoding::ZlibMcoded7 => Ok(mcoded7::encode_vec(&compress_to_vec_zlib(body, ZLIB_LEVEL))),
+        Mutual::Mcoded7 => Ok(mcoded7::encode_vec(body)),
+        Mutual::ZlibMcoded7 => Ok(mcoded7::encode_vec(&compress_to_vec_zlib(body, ZLIB_LEVEL))),
     }
 }
 
 /// The body that Property Data on the wire carries in `encoding`, of at most
 /// `limit` bytes.
 ///
-/// For [`PeEncoding::ZlibMcoded7`] the wire is Mcoded7 decoded, then
+/// For [`Mutual::ZlibMcoded7`] the wire is Mcoded7 decoded, then
 /// inflated as a zlib stream, header and Adler-32 included. The inflation stops
 /// at `limit`, so a bomb costs the caller `limit` bytes and no more.
 ///
 /// # Errors
 ///
-/// [`PeBodyError`] naming the layer that broke, and [`PeBodyError::TooLarge`]
+/// [`BodyError`] naming the layer that broke, and [`BodyError::TooLarge`]
 /// for a body past `limit`.
-pub fn decode_body(
-    encoding: PeEncoding,
-    wire: &[u8],
-    limit: BodyLimit,
-) -> Result<Vec<u8>, PeBodyError> {
+pub fn decode_body(encoding: Mutual, wire: &[u8], limit: BodyLimit) -> Result<Vec<u8>, BodyError> {
     let body = match encoding {
-        PeEncoding::Ascii => {
+        Mutual::Ascii => {
             ascii(wire)?;
             wire.to_vec()
         }
-        PeEncoding::Mcoded7 => mcoded7::decode_vec(wire)?,
-        PeEncoding::ZlibMcoded7 => {
+        Mutual::Mcoded7 => mcoded7::decode_vec(wire)?,
+        Mutual::ZlibMcoded7 => {
             let compressed = mcoded7::decode_vec(wire)?;
             // The inflation itself stops at the limit.
             return decompress_to_vec_zlib_with_limit(&compressed, limit.get()).map_err(
                 |e| match e.status {
-                    TINFLStatus::HasMoreOutput => PeBodyError::TooLarge(limit),
-                    TINFLStatus::Adler32Mismatch => PeBodyError::BadChecksum,
+                    TINFLStatus::HasMoreOutput => BodyError::TooLarge(limit),
+                    TINFLStatus::Adler32Mismatch => BodyError::BadChecksum,
                     TINFLStatus::FailedCannotMakeProgress | TINFLStatus::NeedsMoreInput => {
-                        PeBodyError::Truncated
+                        BodyError::Truncated
                     }
-                    _ => PeBodyError::BadStream,
+                    _ => BodyError::BadStream,
                 },
             );
         }
     };
     if body.len() > limit.get() {
-        return Err(PeBodyError::TooLarge(limit));
+        return Err(BodyError::TooLarge(limit));
     }
     Ok(body)
 }
 
-fn ascii(bytes: &[u8]) -> Result<(), PeBodyError> {
+fn ascii(bytes: &[u8]) -> Result<(), BodyError> {
     match bytes.iter().position(|b| !b.is_ascii()) {
-        Some(at) => Err(PeBodyError::NotAscii { at }),
+        Some(at) => Err(BodyError::NotAscii { at }),
         None => Ok(()),
     }
 }

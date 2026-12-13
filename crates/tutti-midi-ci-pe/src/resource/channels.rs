@@ -2,35 +2,35 @@
 //! Block.
 
 use crate::ExpectedJson;
-use crate::data::PeData;
+use crate::data;
 use crate::fields::{
-    ClusterKind, Fields, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
-    PeText, integer, list, midi_mode, narrowed, required_text, text,
+    self, BankProgram, ClusterKind, Extensions, Fields, integer, list, midi_mode, narrowed,
+    required_text, text,
 };
-use crate::header::{PeJson, PeObject};
+use crate::header;
 use crate::kind::StandardResource;
-use crate::resource::links::PeLink;
+use crate::resource::links;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 use tutti_midi1::channel_mode::ChannelMode;
 
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeCluster {
+pub struct Cluster {
     /// The lowest Channel of the Cluster (`clusterChannelStart`).
-    pub start: PeChannel,
+    pub start: fields::Channel,
     /// How many Channels there are in it, the first included (`clusterLength`).
-    pub length: PeChannel,
+    pub length: fields::Channel,
     /// Its MIDI mode (`clusterMidiMode`).
     pub mode: ChannelMode,
     /// Its kind (`clusterType`).
     pub kind: ClusterKind,
 }
 
-impl PeCluster {
+impl Cluster {
     /// A Cluster in the defaults of the spec: Mode 3 and kind `other`.
     #[must_use]
-    pub fn new(start: PeChannel, length: PeChannel) -> Self {
+    pub fn new(start: fields::Channel, length: fields::Channel) -> Self {
         Self {
             start,
             length,
@@ -42,13 +42,13 @@ impl PeCluster {
     /// The highest Channel of the Cluster, or `None` when its length runs it past
     /// Channel 256.
     #[must_use]
-    pub fn last(self) -> Option<PeChannel> {
-        PeChannel::new(self.start.get() + self.length.get() - 1)
+    pub fn last(self) -> Option<fields::Channel> {
+        fields::Channel::new(self.start.get() + self.length.get() - 1)
     }
 
     /// Whether `channel` is a member of the Cluster.
     #[must_use]
-    pub fn contains(self, channel: PeChannel) -> bool {
+    pub fn contains(self, channel: fields::Channel) -> bool {
         self.start <= channel && channel.get() < self.start.get() + self.length.get()
     }
 }
@@ -86,9 +86,9 @@ pub enum ClusterRuleError {
     )]
     PastLastChannel {
         /// Its `clusterChannelStart`.
-        start: PeChannel,
+        start: fields::Channel,
         /// Its `clusterLength`.
-        length: PeChannel,
+        length: fields::Channel,
     },
     /// A Mode 1 or Mode 2 device declares a Cluster that is not the 16 Channels of one
     /// Group (§4.4).
@@ -99,19 +99,19 @@ pub enum ClusterRuleError {
     )]
     NotOneGroup {
         /// Its `clusterChannelStart`.
-        start: PeChannel,
+        start: fields::Channel,
         /// Its `clusterLength`.
-        length: PeChannel,
+        length: fields::Channel,
     },
     /// A Mode 1 or Mode 2 device declares two entries for one Group (§4.4).
     #[error("a second entry for the Mode 1 or 2 Cluster that starts at Channel {}", .start.get())]
     GroupListedTwice {
         /// The `clusterChannelStart` of both.
-        start: PeChannel,
+        start: fields::Channel,
     },
 }
 
-impl PeChannelEntry {
+impl Entry {
     /// Where the entry's `channel` stands against its Cluster (M2-105 §4.4).
     #[must_use]
     pub fn placement(&self) -> ChannelPlacement {
@@ -128,7 +128,7 @@ impl PeChannelEntry {
     /// entry shall be on the Basic Channel; the start of the Cluster of Mode 3 or 4,
     /// whose Basic Channel is its first Channel.
     #[must_use]
-    pub fn basic_channel(&self) -> PeChannel {
+    pub fn basic_channel(&self) -> fields::Channel {
         match &self.cluster {
             Some(c) if matches!(c.mode, ChannelMode::OmniOffPoly | ChannelMode::OmniOffMono) => {
                 c.start
@@ -164,15 +164,15 @@ impl PeChannelEntry {
 }
 
 /// The Property Data of ChannelList (M2-105 §4.3).
-impl EntryList<PeChannelEntry> {
-    /// Checks every entry's Cluster ([`PeChannelEntry::check_cluster`]) and that a Mode 1
+impl EntryList<Entry> {
+    /// Checks every entry's Cluster ([`Entry::check_cluster`]) and that a Mode 1
     /// or 2 Group has a single entry (M2-105 §4.4).
     ///
     /// # Errors
     ///
     /// The first [`ClusterRuleError`] found, in the order of the entries.
     pub fn check_clusters(&self) -> Result<(), ClusterRuleError> {
-        let mut groups: Vec<PeChannel> = Vec::new();
+        let mut groups: Vec<fields::Channel> = Vec::new();
         for entry in self {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
@@ -189,28 +189,28 @@ impl EntryList<PeChannelEntry> {
 
 /// One Channel, or the Channel of a Cluster, of the ChannelList (M2-105 §4.3, Table 10).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeChannelEntry {
+pub struct Entry {
     /// The name of the Channel.
-    pub title: PeText,
+    pub title: fields::Text,
     /// The Channel described.
-    pub channel: PeChannel,
+    pub channel: fields::Channel,
     /// The name of the Program active on it.
     pub program_title: Option<String>,
     /// The Program active on it, as Bank Select and Program Change.
-    pub bank_program: Option<PeBankProgram>,
+    pub bank_program: Option<BankProgram>,
     /// The Cluster it belongs to.
-    pub cluster: Option<PeCluster>,
+    pub cluster: Option<Cluster>,
     /// Links to the Resources of the Channel, ProgramList and ChCtrlList
     /// among them (§4.5).
-    pub links: Vec<PeLink>,
+    pub links: Vec<links::Link>,
     /// The manufacturer-specific properties.
-    pub extensions: PeExtensions,
+    pub extensions: Extensions,
 }
 
-impl PeChannelEntry {
+impl Entry {
     /// An entry for `channel` with a title and nothing else.
     #[must_use]
-    pub fn new(title: PeText, channel: PeChannel) -> Self {
+    pub fn new(title: fields::Text, channel: fields::Channel) -> Self {
         Self {
             title,
             channel,
@@ -218,24 +218,24 @@ impl PeChannelEntry {
             bank_program: None,
             cluster: None,
             links: Vec::new(),
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
         }
     }
 }
 
-impl ListEntry for PeChannelEntry {
+impl ListEntry for Entry {
     const RESOURCE: StandardResource = StandardResource::ChannelList;
 
-    fn wrap(list: EntryList<Self>) -> PeData {
-        PeData::ChannelList(list)
+    fn wrap(list: EntryList<Self>) -> data::Property {
+        data::Property::ChannelList(list)
     }
 
-    fn links(&self) -> &[PeLink] {
+    fn links(&self) -> &[links::Link] {
         &self.links
     }
 
-    fn to_json(&self) -> PeJson {
-        let mut o = PeObject::new();
+    fn to_json(&self) -> header::Json {
+        let mut o = header::Object::new();
         o.insert("title", self.title.as_str().into());
         o.insert("channel", i64::from(self.channel.get()).into());
         if let Some(t) = &self.program_title {
@@ -257,26 +257,23 @@ impl ListEntry for PeChannelEntry {
         if !self.links.is_empty() {
             o.insert(
                 "links",
-                PeJson::Array(self.links.iter().map(PeLink::to_json).collect()),
+                header::Json::Array(self.links.iter().map(links::Link::to_json).collect()),
             );
         }
         self.extensions.write(&mut o);
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "ChannelList entry")?;
         let title = required_text(&mut f, "title")?;
         let channel = channel(&mut f, "channel")?
-            .ok_or_else(|| f.fail("channel", PeDataValueError::Missing))?;
+            .ok_or_else(|| f.fail("channel", fields::ValueError::Missing))?;
         let program_title = f.optional("programTitle", ExpectedJson::String, |j| {
             text(j).map(str::to_owned)
         })?;
-        let bank_program = f.optional(
-            "bankPC",
-            ExpectedJson::DataBytes(3),
-            PeBankProgram::from_json,
-        )?;
+        let bank_program =
+            f.optional("bankPC", ExpectedJson::DataBytes(3), BankProgram::from_json)?;
         let start = self::channel(&mut f, "clusterChannelStart")?;
         let length = self::channel(&mut f, "clusterLength")?;
         let mode = f
@@ -288,18 +285,18 @@ impl ListEntry for PeChannelEntry {
             .map(|t| ClusterKind::try_from(t).map_err(|e| f.invalid("clusterType", e)))
             .transpose()?;
         let cluster = match (start, length) {
-            (Some(start), Some(length)) => Some(PeCluster {
+            (Some(start), Some(length)) => Some(Cluster {
                 start,
                 length,
                 mode: mode.unwrap_or(ChannelMode::OmniOffPoly),
                 kind: kind.unwrap_or(ClusterKind::Other),
             }),
             (None, None) if mode.is_none() && kind.is_none() => None,
-            (None, _) => return Err(f.fail("clusterChannelStart", PeDataValueError::Missing)),
-            (Some(_), None) => return Err(f.fail("clusterLength", PeDataValueError::Missing)),
+            (None, _) => return Err(f.fail("clusterChannelStart", fields::ValueError::Missing)),
+            (Some(_), None) => return Err(f.fail("clusterLength", fields::ValueError::Missing)),
         };
         let links = list(&mut f, "links", |j| {
-            PeLink::from_json(j).map_err(|e| e.fault)
+            links::Link::from_json(j).map_err(|e| e.fault)
         })?;
         Ok(Self {
             title,
@@ -317,9 +314,9 @@ impl ListEntry for PeChannelEntry {
 pub(crate) fn channel(
     f: &mut Fields<'_>,
     name: &'static str,
-) -> Result<Option<PeChannel>, PeDataError> {
+) -> Result<Option<fields::Channel>, fields::DataError> {
     f.optional(name, ExpectedJson::Integer, integer)?
-        .map(|n| narrowed::<u16, PeChannel>(n).map_err(|e| f.invalid(name, e)))
+        .map(|n| narrowed::<u16, fields::Channel>(n).map_err(|e| f.invalid(name, e)))
         .transpose()
 }
 

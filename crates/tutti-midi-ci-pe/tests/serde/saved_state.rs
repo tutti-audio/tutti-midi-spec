@@ -1,7 +1,7 @@
 //! A saved state is the value an app stores: the device it came from, the state's
 //! id, and what the device gave (M2-111 §3.1.1).
-use tutti_midi_ci_pe::header::{MediaType, PeJson};
-use tutti_midi_ci_pe::{PeState, SavedState, StateId, StateRev, UnixSeconds};
+use tutti_midi_ci_pe::header::{self, MediaType};
+use tutti_midi_ci_pe::{SavedState, StateId, StateRev, UnixSeconds, resource::state};
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
@@ -15,7 +15,7 @@ fn device() -> DeviceIdentity {
     }
 }
 
-fn saved(state: PeState) -> SavedState {
+fn saved(state: state::Body) -> SavedState {
     SavedState::new(device(), StateId::new("fullState").unwrap(), state)
 }
 
@@ -25,7 +25,7 @@ fn round_trip(saved: &SavedState) -> SavedState {
 
 #[test]
 fn a_binary_state_reads_back_with_its_device_revision_and_time() {
-    let state = PeState::octet_stream(vec![0, 127, 128, 255])
+    let state = state::Body::octet_stream(vec![0, 127, 128, 255])
         .revised(StateRev::from("buui890adj"))
         .stamped(UnixSeconds::new(1_586_786_400).unwrap());
     let saved = saved(state);
@@ -34,8 +34,8 @@ fn a_binary_state_reads_back_with_its_device_revision_and_time() {
 
 #[test]
 fn a_json_state_reads_back_as_json() {
-    let json = PeJson::try_from(br#"{"a":[1,2]}"#.as_slice()).unwrap();
-    let saved = saved(PeState::json(json));
+    let json = header::Json::try_from(br#"{"a":[1,2]}"#.as_slice()).unwrap();
+    let saved = saved(state::Body::json(json));
     let back = round_trip(&saved);
     assert_eq!(back, saved);
     assert_eq!(back.state().to_wire().0, None);
@@ -43,7 +43,7 @@ fn a_json_state_reads_back_as_json() {
 
 #[test]
 fn the_document_names_each_part() {
-    let state = PeState::binary(MediaType::new("audio/wav").unwrap(), vec![9])
+    let state = state::Body::binary(MediaType::new("audio/wav").unwrap(), vec![9])
         .unwrap()
         .stamped(UnixSeconds::new(5).unwrap());
     assert_eq!(
@@ -54,7 +54,7 @@ fn the_document_names_each_part() {
 
 #[test]
 fn a_document_that_breaks_a_rule_of_its_parts_is_refused() {
-    let good = serde_json::to_string(&saved(PeState::octet_stream(vec![1]))).unwrap();
+    let good = serde_json::to_string(&saved(state::Body::octet_stream(vec![1]))).unwrap();
     for (from, to, says) in [
         (
             r#""state_id":"fullState""#,
@@ -79,7 +79,7 @@ fn a_document_that_breaks_a_rule_of_its_parts_is_refused() {
 /// in the document error's text, since a serde error keeps only its text.
 #[test]
 fn bytes_that_are_not_the_state_name_their_cause() {
-    let good = serde_json::to_string(&saved(PeState::octet_stream(vec![1]))).unwrap();
+    let good = serde_json::to_string(&saved(state::Body::octet_stream(vec![1]))).unwrap();
     let bad = good
         .replace(
             r#""media_type":"application/octet-stream""#,

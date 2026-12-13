@@ -2,13 +2,13 @@
 //! the spec it holds.
 
 use super::*;
-use crate::header::{PeRequest, ResourceName};
+use crate::header::{self, ResourceName};
 
 /// The smallest Receivable Maximum SysEx Message Size.
 const SMALLEST: MaxSysexSize = MaxSysexSize::new(128).unwrap();
 
-fn header() -> PeHeader {
-    PeHeader::Request(PeRequest::new(ResourceName::new("State").unwrap()))
+fn header() -> header::Data {
+    header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()))
 }
 
 /// The bytes of [`header`]: `{"resource":"State"}`.
@@ -109,11 +109,11 @@ fn a_message_without_data_is_not_chunked() {
 }
 
 /// A request whose header is `len` bytes: the resource and a media type.
-fn header_of(len: usize) -> PeHeader {
-    let mut request = PeRequest::new(ResourceName::new("State").unwrap());
+fn header_of(len: usize) -> header::Data {
+    let mut request = header::Request::new(ResourceName::new("State").unwrap());
     // `{"resource":"State","mediaType":""}` is 35 bytes around the media type.
     request.media_type = crate::header::MediaType::new(&"a".repeat(len - 35));
-    PeHeader::Request(request)
+    header::Data::Request(request)
 }
 
 // M2-101 §5.5.3: 128 is the smallest maximum, and a header that fills the first
@@ -189,7 +189,7 @@ fn a_header_past_the_maximum_is_refused() {
     assert!(split_message(id(), &header_of(104), &[], SMALLEST).is_ok());
     assert_eq!(
         split_message(id(), &header_of(105), &[], SMALLEST),
-        Err(SplitError::Header(PeHeaderSizeError {
+        Err(SplitError::Header(header::SizeError {
             len: 105,
             limit: 104
         }))

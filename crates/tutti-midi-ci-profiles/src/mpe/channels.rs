@@ -7,4 +7,4 @@ use tutti_units::Unit;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 2, max = 16))]
-pub struct MpeChannels(u8);
+pub struct Channels(u8);

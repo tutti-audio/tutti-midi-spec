@@ -6,11 +6,11 @@ use super::*;
 #[test]
 fn a_get_is_one_header_only_chunk() {
     let (mut i, now) = ready(2);
-    let mut get = PeGet::new(name("State"));
+    let mut get = Get::new(name("State"));
     get.res_id = Some(ResourceId::new("buffer").unwrap());
-    get.encoding = PeEncoding::Mcoded7;
-    get.flow_control = PeFlowControl::On;
-    let (request, actions) = collected(|out| i.start(PeCall::Get(get), now, out)).unwrap();
+    get.encoding = Mutual::Mcoded7;
+    get.flow_control = FlowControl::On;
+    let (request, actions) = collected(|out| i.start(Call::Get(get), now, out)).unwrap();
     let [message] = sent(&actions)[..] else {
         panic!("one message");
     };
@@ -46,14 +46,14 @@ fn a_get_is_one_header_only_chunk() {
 #[test]
 fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
     let (mut i, now) = ready(2);
-    let mut call = PeGet::new(name("State"));
-    call.encoding = PeEncoding::Mcoded7;
-    let (request, _) = collected(|out| i.start(PeCall::Get(call), now, out)).unwrap();
+    let mut call = Get::new(name("State"));
+    call.encoding = Mutual::Mcoded7;
+    let (request, _) = collected(|out| i.start(Call::Get(call), now, out)).unwrap();
     let body: Vec<u8> = (0..=255).cycle().take(300).collect();
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::Mcoded7);
-    reply.cache_time = Some(PeCacheTime::from_secs(30));
-    let wire = encode_body(PeEncoding::Mcoded7, &body).unwrap();
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::Mcoded7);
+    reply.cache_time = Some(CacheTime::from_secs(30));
+    let wire = encode_body(Mutual::Mcoded7, &body).unwrap();
     let chunks = reply_chunks(request, reply.clone(), &wire);
     assert!(chunks.len() > 2);
     let early = &chunks[..chunks.len() - 1];
@@ -66,7 +66,7 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
     let (finished_id, outcome) = one_finished(&actions);
     assert_eq!(finished_id, request);
     let response = success(outcome);
-    assert_eq!(response.status(), PeStatus::Ok);
+    assert_eq!(response.status(), status::Code::Ok);
     assert_eq!(response.header, reply);
     assert_eq!(response.body, body);
 }
@@ -78,15 +78,15 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
 fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
-    let chunks = reply_chunks(request, ok(PeStatus::Ok), br#"{"a":1}"#);
+    let chunks = reply_chunks(request, ok(status::Code::Ok), br#"{"a":1}"#);
     let outcome = one_finished(&deliver(&mut i, chunks, now)).1;
     assert_eq!(success(outcome).body, br#"{"a":1}"#);
 
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let body = vec![b'x'; 2000];
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::ZlibMcoded7);
-    let wire = encode_body(PeEncoding::ZlibMcoded7, &body).unwrap();
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
+    let wire = encode_body(Mutual::ZlibMcoded7, &body).unwrap();
     let outcome = one_finished(&deliver(&mut i, reply_chunks(request, reply, &wire), now)).1;
     assert_eq!(success(outcome).body, body);
 }
@@ -96,8 +96,8 @@ fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
 fn a_body_that_does_not_decode_is_unreadable() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::ZlibMcoded7);
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
     let outcome = one_finished(&deliver(
         &mut i,
         reply_chunks(request, reply, b"not zlib"),
@@ -106,7 +106,7 @@ fn a_body_that_does_not_decode_is_unreadable() {
     .1;
     assert!(matches!(
         outcome,
-        Err(PeTransactionError::Unreadable(PeReplyError::Body(_)))
+        Err(TransactionError::Unreadable(ReplyError::Body(_)))
     ));
 }
 
@@ -115,27 +115,26 @@ fn a_body_that_does_not_decode_is_unreadable() {
 #[test]
 fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
     for (status, class) in [
-        (PeStatus::Ok, 'S'),
-        (PeStatus::Accepted, 'S'),
-        (PeStatus::Unavailable, 'R'),
-        (PeStatus::BadData, 'R'),
-        (PeStatus::TooManyRequests, 'R'),
-        (PeStatus::BadRequest, 'F'),
-        (PeStatus::NotFound, 'F'),
-        (PeStatus::PayloadTooLarge, 'F'),
-        (PeStatus::InternalError, 'F'),
+        (status::Code::Ok, 'S'),
+        (status::Code::Accepted, 'S'),
+        (status::Code::Unavailable, 'R'),
+        (status::Code::BadData, 'R'),
+        (status::Code::TooManyRequests, 'R'),
+        (status::Code::BadRequest, 'F'),
+        (status::Code::NotFound, 'F'),
+        (status::Code::PayloadTooLarge, 'F'),
+        (status::Code::InternalError, 'F'),
     ] {
         let (mut i, now) = ready(2);
         let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
         let mut reply = ok(status);
-        reply.message = PeMessage::new("why");
+        reply.message = header::Message::new("why");
         let actions = deliver(&mut i, reply_chunks(request, reply.clone(), b""), now);
         assert_eq!(sent(&actions).len(), 0, "{status:?} is not retried");
         let outcome = one_finished(&actions).1;
         let response = match (class, outcome) {
             ('S', Ok(r)) => r,
-            ('R', Err(PeTransactionError::Retry(r)))
-            | ('F', Err(PeTransactionError::Failed(r))) => *r,
+            ('R', Err(TransactionError::Retry(r))) | ('F', Err(TransactionError::Failed(r))) => *r,
             (class, other) => panic!("{status:?} is {class}, got {other:?}"),
         };
         assert_eq!(response.status(), status);
@@ -152,15 +151,15 @@ fn a_notify_status_is_not_a_reply_status() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let outcome = one_finished(&deliver(
         &mut i,
-        reply_chunks(request, ok(PeStatus::TimedOut), b""),
+        reply_chunks(request, ok(status::Code::TimedOut), b""),
         now,
     ))
     .1;
     assert_eq!(
         outcome,
-        Err(PeTransactionError::Unreadable(
-            PeReplyError::NotAReplyStatus(PeStatus::TimedOut)
-        ))
+        Err(TransactionError::Unreadable(ReplyError::NotAReplyStatus(
+            status::Code::TimedOut
+        )))
     );
 }
 
@@ -170,13 +169,13 @@ fn a_notify_status_is_not_a_reply_status() {
 #[test]
 fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
     let (mut i, now) = ready(2);
-    let mut call = PeGet::new(name("State"));
-    call.encoding = PeEncoding::Mcoded7;
-    call.flow_control = PeFlowControl::On;
-    let (request, _) = collected(|out| i.start(PeCall::Get(call), now, out)).unwrap();
-    let mut reply = ok(PeStatus::Ok);
-    reply.mutual_encoding = Some(PeEncoding::Mcoded7);
-    let wire = encode_body(PeEncoding::Mcoded7, &[7u8; 200]).unwrap();
+    let mut call = Get::new(name("State"));
+    call.encoding = Mutual::Mcoded7;
+    call.flow_control = FlowControl::On;
+    let (request, _) = collected(|out| i.start(Call::Get(call), now, out)).unwrap();
+    let mut reply = ok(status::Code::Ok);
+    reply.mutual_encoding = Some(Mutual::Mcoded7);
+    let wire = encode_body(Mutual::Mcoded7, &[7u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);
     let count = chunks.len();
     assert!(count >= 3);
@@ -213,13 +212,13 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     assert_eq!(raw(&nak.details)[0], request.get());
     assert_eq!(
         one_finished(&actions),
-        (request, Err(PeTransactionError::TimedOut))
+        (request, Err(TransactionError::TimedOut))
     );
     assert_eq!(i.in_flight(), 0);
     assert_eq!(i.deadline(), None);
     // The Transaction is concluded: a reply that comes after it is for nothing, and
     // draws no answer.
-    let late = reply_chunks(request, ok(PeStatus::Ok), b"{}");
+    let late = reply_chunks(request, ok(status::Code::Ok), b"{}");
     assert!(deliver(&mut i, late, now + 3 * SECOND).is_empty());
     // The one request the peer takes can be made again.
     assert!(collected(|out| i.start(get("State"), now + 3 * SECOND, out)).is_ok());
@@ -232,10 +231,10 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
 #[test]
 fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let (mut i, now) = ready(1);
-    let mut get = PeGet::new(name("State"));
+    let mut get = Get::new(name("State"));
     get.reply_limit = Some(BodyLimit::new(20).unwrap());
-    let (request, _) = collected(|out| i.start(PeCall::Get(get), now, out)).unwrap();
-    let chunks = reply_chunks(request, ok(PeStatus::Ok), &[b'1'; 300]);
+    let (request, _) = collected(|out| i.start(Call::Get(get), now, out)).unwrap();
+    let chunks = reply_chunks(request, ok(status::Code::Ok), &[b'1'; 300]);
     assert!(chunks.len() >= 3, "{} chunks", chunks.len());
     let mut at = 0;
     let ended = loop {
@@ -253,7 +252,7 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
     assert!(matches!(
         one_finished(&ended).1,
-        Err(PeTransactionError::TooLarge(_))
+        Err(TransactionError::TooLarge(_))
     ));
     assert_eq!(i.in_flight(), 0);
     assert_eq!(i.deadline(), None);

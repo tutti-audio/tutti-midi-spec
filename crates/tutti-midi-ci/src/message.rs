@@ -1,18 +1,19 @@
 //! The MIDI-CI message and its codec (M2-101 §5).
 
-use crate::CiPayload;
+use crate::payload::Payload;
 use crate::read;
 use crate::{
-    AckStatus, CiDeviceId, CiHeader, Decoded, Destination, DiscoveryData, EndpointInfo,
-    EndpointStatus, NakStatus, PeCiMessage, ProfileSpecificData, ReplyData, SUB_ID2_ACK,
-    SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY,
-    SUB_ID2_INVALIDATE_MUID, SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY,
-    SUB_ID2_MESSAGE_REPORT_REPLY, SUB_ID2_NAK, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
-    SUB_ID2_PROCESS_CAPABILITIES_REPLY, SUB_ID2_PROFILE_ADDED, SUB_ID2_PROFILE_DETAILS_INQUIRY,
-    SUB_ID2_PROFILE_DETAILS_REPLY, SUB_ID2_PROFILE_DISABLED, SUB_ID2_PROFILE_ENABLED,
-    SUB_ID2_PROFILE_INQUIRY, SUB_ID2_PROFILE_REMOVED, SUB_ID2_PROFILE_REPLY,
-    SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, StatusMessage,
-    Unread, UnreadReason,
+    AckStatus, Decoded, Destination, DiscoveryData, EndpointInfo, EndpointStatus, NakStatus,
+    PeCiMessage, ReplyData, SUB_ID2_ACK, SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY,
+    SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY, SUB_ID2_INVALIDATE_MUID,
+    SUB_ID2_MESSAGE_REPORT_END, SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY,
+    SUB_ID2_NAK, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY,
+    SUB_ID2_PROFILE_ADDED, SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY,
+    SUB_ID2_PROFILE_DISABLED, SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY,
+    SUB_ID2_PROFILE_REMOVED, SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA,
+    SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, StatusMessage, Unread, UnreadReason,
+    header::{DeviceId, Header},
+    profile::SpecificData,
 };
 use crate::{management, process_inquiry, profile_configuration, property_exchange};
 use tutti_ump::stream::ProductInstanceId;
@@ -27,7 +28,7 @@ use tutti_ump::function_block::CiVersion;
 /// [`UnreadReason::UnsupportedMessage`], and one may be added.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum CiMessage {
+pub enum Message {
     /// Management Messages, `0x70` to `0x7F`: Discovery, Invalidate MUID, Endpoint, ACK
     /// and NAK.
     Management(management::Message),
@@ -40,39 +41,39 @@ pub enum CiMessage {
     ProcessInquiry(process_inquiry::Message),
 }
 
-impl CiMessage {
+impl Message {
     /// The message's preamble.
     #[must_use]
-    pub fn header(&self) -> CiHeader {
+    pub fn header(&self) -> Header {
         match self {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn { source, format, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled { source, format, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport { source, format, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled { source, format, .. },
-            )) => CiHeader {
+            | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport { source, format, .. },
+            )) => Header {
                 device_id: format.address(),
                 ci_version: format.ci_version(),
                 source: *source,
             },
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
                     source, ci_version, ..
                 },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply {
                     source, ci_version, ..
                 },
-            )) => CiHeader {
-                device_id: CiDeviceId::FunctionBlock,
+            )) => Header {
+                device_id: DeviceId::FunctionBlock,
                 ci_version: *ci_version,
                 source: *source,
             },
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry {
                     source,
                     ci_version,
@@ -80,82 +81,78 @@ impl CiMessage {
                     ..
                 },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                 process_inquiry::MessageReportReply {
                     source,
                     ci_version,
                     scope,
                     ..
                 },
-            )) => CiHeader {
+            )) => Header {
                 device_id: scope.address(),
                 ci_version: *ci_version,
                 source: *source,
             },
-            CiMessage::Management(management::Message::Discovery(management::Discovery {
+            Message::Management(management::Message::Discovery(management::Discovery {
                 device_id,
                 source,
                 data,
-            })) => CiHeader {
+            })) => Header {
                 device_id: *device_id,
                 ci_version: data.ci_version(),
                 source: *source,
             },
-            CiMessage::Management(management::Message::DiscoveryReply(
+            Message::Management(management::Message::DiscoveryReply(
                 management::DiscoveryReply {
                     device_id,
                     source,
                     data,
                     ..
                 },
-            )) => CiHeader {
+            )) => Header {
                 device_id: *device_id,
                 ci_version: data.ci_version(),
                 source: *source,
             },
-            CiMessage::Management(management::Message::InvalidateMuid(
+            Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { header, .. },
             ))
-            | CiMessage::Management(management::Message::EndpointInquiry(
+            | Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { header, .. },
             ))
-            | CiMessage::Management(management::Message::EndpointReply(
+            | Message::Management(management::Message::EndpointReply(
                 management::EndpointReply { header, .. },
             ))
-            | CiMessage::Management(management::Message::Ack(management::Ack { header, .. }))
-            | CiMessage::Management(management::Message::Nak(management::Nak { header, .. }))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            | Message::Management(management::Message::Ack(management::Ack { header, .. }))
+            | Message::Management(management::Message::Nak(management::Nak { header, .. }))
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
                 process_inquiry::MessageReportEnd { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                profile_configuration::ProfileInquiry { header, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                profile_configuration::ProfileReply { header, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                profile_configuration::Reply { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+            | Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                profile_configuration::ProfileAdded { header, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                profile_configuration::AddedReport { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                profile_configuration::ProfileRemoved { header, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                profile_configuration::RemovedReport { header, .. },
             ))
-            | CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsInquiry(
-                    profile_configuration::ProfileDetailsInquiry { header, .. },
-                ),
-            )
-            | CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsReply(
-                    profile_configuration::ProfileDetailsReply { header, .. },
-                ),
-            )
-            | CiMessage::PropertyExchange(property_exchange::Message { header, .. }) => *header,
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileSpecificData(specific),
-            ) => specific.header(),
+            | Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                profile_configuration::DetailsInquiry { header, .. },
+            ))
+            | Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                profile_configuration::DetailsReply { header, .. },
+            ))
+            | Message::PropertyExchange(property_exchange::Message { header, .. }) => *header,
+            Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
+                specific,
+            )) => specific.header(),
         }
     }
 
@@ -165,82 +162,76 @@ impl CiMessage {
     #[must_use]
     pub fn destination(&self) -> Destination {
         match self {
-            CiMessage::Management(management::Message::Discovery(management::Discovery {
+            Message::Management(management::Message::Discovery(management::Discovery {
                 ..
             }))
-            | CiMessage::Management(management::Message::InvalidateMuid(
+            | Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled { .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport { .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled { .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport { .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                profile_configuration::ProfileAdded { .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                profile_configuration::AddedReport { .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                profile_configuration::ProfileRemoved { .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                profile_configuration::RemovedReport { .. },
             )) => Destination::Broadcast,
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileSpecificData(specific),
-            ) => specific.destination(),
-            CiMessage::Management(management::Message::DiscoveryReply(
+            Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
+                specific,
+            )) => specific.destination(),
+            Message::Management(management::Message::DiscoveryReply(
                 management::DiscoveryReply { destination, .. },
             ))
-            | CiMessage::Management(management::Message::EndpointInquiry(
+            | Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { destination, .. },
             ))
-            | CiMessage::Management(management::Message::EndpointReply(
+            | Message::Management(management::Message::EndpointReply(
                 management::EndpointReply { destination, .. },
             ))
-            | CiMessage::Management(management::Message::Ack(management::Ack {
-                destination,
-                ..
+            | Message::Management(management::Message::Ack(management::Ack {
+                destination, ..
             }))
-            | CiMessage::Management(management::Message::Nak(management::Nak {
-                destination,
-                ..
+            | Message::Management(management::Message::Nak(management::Nak {
+                destination, ..
             }))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { destination, .. },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { destination, .. },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry { destination, .. },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                 process_inquiry::MessageReportReply { destination, .. },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
                 process_inquiry::MessageReportEnd { destination, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                profile_configuration::ProfileInquiry { destination, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry { destination, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                profile_configuration::ProfileReply { destination, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                profile_configuration::Reply { destination, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            | Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn { destination, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+            | Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { destination, .. },
             ))
-            | CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsInquiry(
-                    profile_configuration::ProfileDetailsInquiry { destination, .. },
-                ),
-            )
-            | CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsReply(
-                    profile_configuration::ProfileDetailsReply { destination, .. },
-                ),
-            )
-            | CiMessage::PropertyExchange(property_exchange::Message { destination, .. }) => {
+            | Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                profile_configuration::DetailsInquiry { destination, .. },
+            ))
+            | Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                profile_configuration::DetailsReply { destination, .. },
+            ))
+            | Message::PropertyExchange(property_exchange::Message { destination, .. }) => {
                 Destination::Muid(*destination)
             }
         }
@@ -250,92 +241,88 @@ impl CiMessage {
     #[must_use]
     pub fn sub_id2(&self) -> U7 {
         match self {
-            CiMessage::Management(management::Message::Discovery(management::Discovery {
+            Message::Management(management::Message::Discovery(management::Discovery {
                 ..
             })) => SUB_ID2_DISCOVERY,
-            CiMessage::Management(management::Message::DiscoveryReply(
+            Message::Management(management::Message::DiscoveryReply(
                 management::DiscoveryReply { .. },
             )) => SUB_ID2_DISCOVERY_REPLY,
-            CiMessage::Management(management::Message::InvalidateMuid(
+            Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { .. },
             )) => SUB_ID2_INVALIDATE_MUID,
-            CiMessage::Management(management::Message::EndpointInquiry(
+            Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { .. },
             )) => SUB_ID2_ENDPOINT_INQUIRY,
-            CiMessage::Management(management::Message::EndpointReply(
+            Message::Management(management::Message::EndpointReply(
                 management::EndpointReply { .. },
             )) => SUB_ID2_ENDPOINT_REPLY,
-            CiMessage::Management(management::Message::Ack(management::Ack { .. })) => SUB_ID2_ACK,
-            CiMessage::Management(management::Message::Nak(management::Nak { .. })) => SUB_ID2_NAK,
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            Message::Management(management::Message::Ack(management::Ack { .. })) => SUB_ID2_ACK,
+            Message::Management(management::Message::Nak(management::Nak { .. })) => SUB_ID2_NAK,
+            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { .. },
             )) => SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { .. },
             )) => SUB_ID2_PROCESS_CAPABILITIES_REPLY,
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry { .. },
             )) => SUB_ID2_MESSAGE_REPORT_INQUIRY,
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                 process_inquiry::MessageReportReply { .. },
             )) => SUB_ID2_MESSAGE_REPORT_REPLY,
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
                 process_inquiry::MessageReportEnd { .. },
             )) => SUB_ID2_MESSAGE_REPORT_END,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                profile_configuration::ProfileInquiry { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry { .. },
             )) => SUB_ID2_PROFILE_INQUIRY,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                profile_configuration::ProfileReply { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                profile_configuration::Reply { .. },
             )) => SUB_ID2_PROFILE_REPLY,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn { .. },
             )) => SUB_ID2_SET_PROFILE_ON,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { .. },
             )) => SUB_ID2_SET_PROFILE_OFF,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport { .. },
             )) => SUB_ID2_PROFILE_ENABLED,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport { .. },
             )) => SUB_ID2_PROFILE_DISABLED,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                profile_configuration::ProfileAdded { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                profile_configuration::AddedReport { .. },
             )) => SUB_ID2_PROFILE_ADDED,
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                profile_configuration::ProfileRemoved { .. },
+            Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                profile_configuration::RemovedReport { .. },
             )) => SUB_ID2_PROFILE_REMOVED,
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsInquiry(
-                    profile_configuration::ProfileDetailsInquiry { .. },
-                ),
-            ) => SUB_ID2_PROFILE_DETAILS_INQUIRY,
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsReply(
-                    profile_configuration::ProfileDetailsReply { .. },
-                ),
-            ) => SUB_ID2_PROFILE_DETAILS_REPLY,
-            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
+            Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                profile_configuration::DetailsInquiry { .. },
+            )) => SUB_ID2_PROFILE_DETAILS_INQUIRY,
+            Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                profile_configuration::DetailsReply { .. },
+            )) => SUB_ID2_PROFILE_DETAILS_REPLY,
+            Message::PropertyExchange(property_exchange::Message { message, .. }) => {
                 message.sub_id2()
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileSpecificData(_),
-            ) => SUB_ID2_PROFILE_SPECIFIC_DATA,
+            Message::ProfileConfiguration(profile_configuration::Message::SpecificData(_)) => {
+                SUB_ID2_PROFILE_SPECIFIC_DATA
+            }
         }
     }
 
     /// The CI payload: the bytes carried *inside* a SysEx, starting at
     /// `0x7E`, without the `0xF0` and `0xF7` delimiters, seven-bit by type.
     ///
-    /// [`CiPayload::packets`] cuts them into UMP packets without allocating, and
+    /// [`Payload::packets`] cuts them into UMP packets without allocating, and
     /// [`encode_into`](Self::encode_into) writes them into a buffer of the
     /// caller's.
     #[must_use]
-    pub fn encode(&self) -> CiPayload {
+    pub fn encode(&self) -> Payload {
         let mut out = Vec::new();
         self.encode_into(&mut out);
-        CiPayload::new(out)
+        Payload::new(out)
     }
 
     /// Appends the bytes of the CI payload (what [`encode`](Self::encode) holds, each below 128)
@@ -345,114 +332,110 @@ impl CiMessage {
         self.header()
             .encode(self.sub_id2(), self.destination(), out);
         match self {
-            CiMessage::Management(management::Message::Discovery(management::Discovery {
+            Message::Management(management::Message::Discovery(management::Discovery {
                 data,
                 ..
             })) => data.encode_body(out),
-            CiMessage::Management(management::Message::DiscoveryReply(
+            Message::Management(management::Message::DiscoveryReply(
                 management::DiscoveryReply { data, .. },
             )) => data.encode_body(out),
-            CiMessage::Management(management::Message::InvalidateMuid(
+            Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { target, .. },
             )) => out.extend(target.to_le7()),
-            CiMessage::Management(management::Message::EndpointInquiry(
+            Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { status, .. },
             )) => out.extend([status.get()]),
-            CiMessage::Management(management::Message::EndpointReply(
+            Message::Management(management::Message::EndpointReply(
                 management::EndpointReply { info, .. },
             )) => info.encode_body(out),
-            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
+            Message::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 ack.encode_body(out)
             }
-            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
+            Message::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 nak.encode_body(out)
             }
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { .. },
             ))
-            | CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
                 process_inquiry::MessageReportEnd { .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                profile_configuration::ProfileInquiry { .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry { .. },
             )) => {}
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { features, .. },
             )) => out.extend([features.bits()]),
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry { control, scope, .. },
             )) => {
                 out.extend([control.get()]);
                 out.extend(scope.bitmap_bytes());
             }
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                 process_inquiry::MessageReportReply { scope, .. },
             )) => out.extend(scope.bitmap_bytes()),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                profile_configuration::ProfileReply { profiles, .. },
+            Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                profile_configuration::Reply { profiles, .. },
             )) => profiles.encode_body(out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {
                     profile, format, ..
                 },
             )) => format.encode_body(*profile, out),
             // Two reserved bytes (Table 25).
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { profile, .. },
             )) => {
                 out.extend(profile.to_bytes());
                 out.extend([0, 0]);
             }
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                profile_configuration::ProfileEnabled {
+            Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport {
                     profile, format, ..
                 },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled {
+            | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport {
                     profile, format, ..
                 },
             )) => format.encode_body(*profile, out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                profile_configuration::ProfileAdded { profile, .. },
+            Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                profile_configuration::AddedReport { profile, .. },
             ))
-            | CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                profile_configuration::ProfileRemoved { profile, .. },
+            | Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                profile_configuration::RemovedReport { profile, .. },
             )) => {
                 out.extend(profile.to_bytes());
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsInquiry(
-                    profile_configuration::ProfileDetailsInquiry {
-                        profile, target, ..
-                    },
-                ),
-            ) => {
+            Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                profile_configuration::DetailsInquiry {
+                    profile, target, ..
+                },
+            )) => {
                 out.extend(profile.to_bytes());
                 out.extend([target.get().get()]);
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsReply(
-                    profile_configuration::ProfileDetailsReply {
-                        profile,
-                        target,
-                        data,
-                        ..
-                    },
-                ),
-            ) => {
+            Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                profile_configuration::DetailsReply {
+                    profile,
+                    target,
+                    data,
+                    ..
+                },
+            )) => {
                 out.extend(profile.to_bytes());
                 out.extend([target.get().get()]);
                 // Table 23: 14-bit length, least significant byte first.
                 out.extend(data.wire_len().to_le7());
                 out.extend(data.as_bytes().iter().copied());
             }
-            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
+            Message::PropertyExchange(property_exchange::Message { message, .. }) => {
                 message.encode_body(out)
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileSpecificData(specific),
-            ) => {
+            Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
+                specific,
+            )) => {
                 let (profile, data) = (specific.profile(), specific.data());
                 out.extend(profile.to_bytes());
                 // Table 28: a 4-byte length of the Profile Specific Data that follows, LSB first.
@@ -498,7 +481,7 @@ impl CiMessage {
                 UnreadReason::ReservedVersionBits
             });
         };
-        let Some(device_id) = CiDeviceId::new(device_id) else {
+        let Some(device_id) = DeviceId::new(device_id) else {
             return unread(UnreadReason::ReservedDeviceId);
         };
         let Some(source) = source else {
@@ -507,7 +490,7 @@ impl CiMessage {
         let Some(destination) = destination else {
             return unread(UnreadReason::BadDestination);
         };
-        let header = CiHeader {
+        let header = Header {
             device_id,
             ci_version,
             source,
@@ -534,25 +517,25 @@ impl CiMessage {
                     Some(_)
                 )
         );
-        if fixed_to_function_block && header.device_id != CiDeviceId::FunctionBlock {
+        if fixed_to_function_block && header.device_id != DeviceId::FunctionBlock {
             return unread(UnreadReason::Malformed);
         }
         let message = match (sub_id2, unicast) {
             (SUB_ID2_DISCOVERY, None) => DiscoveryData::decode_body(body).map(|data| {
-                CiMessage::Management(management::Message::Discovery(management::Discovery {
+                Message::Management(management::Message::Discovery(management::Discovery {
                     device_id: header.device_id,
                     source: header.source,
                     data,
                 }))
             }),
             (SUB_ID2_INVALIDATE_MUID, None) => read::target_body(body).map(|target| {
-                CiMessage::Management(management::Message::InvalidateMuid(
+                Message::Management(management::Message::InvalidateMuid(
                     management::InvalidateMuid { header, target },
                 ))
             }),
             (SUB_ID2_DISCOVERY_REPLY, Some(destination)) => {
                 ReplyData::decode_body(body).map(|data| {
-                    CiMessage::Management(management::Message::DiscoveryReply(
+                    Message::Management(management::Message::DiscoveryReply(
                         management::DiscoveryReply {
                             device_id: header.device_id,
                             source: header.source,
@@ -566,7 +549,7 @@ impl CiMessage {
                 match read::endpoint_inquiry_body(body) {
                     None => None,
                     Some(raw) => match EndpointStatus::new(raw) {
-                        Some(status) => Some(CiMessage::Management(
+                        Some(status) => Some(Message::Management(
                             management::Message::EndpointInquiry(management::EndpointInquiry {
                                 header,
                                 destination,
@@ -582,7 +565,7 @@ impl CiMessage {
                 Some((raw, data)) => match EndpointStatus::new(raw) {
                     Some(EndpointStatus::ProductInstanceId) => {
                         ProductInstanceId::from_bytes(data).ok().map(|id| {
-                            CiMessage::Management(management::Message::EndpointReply(
+                            Message::Management(management::Message::EndpointReply(
                                 management::EndpointReply {
                                     header,
                                     destination,
@@ -595,7 +578,7 @@ impl CiMessage {
                 },
             },
             (SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, Some(destination)) => Some(
-                CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                     process_inquiry::CapabilitiesInquiry {
                         source: header.source,
                         ci_version: header.ci_version,
@@ -605,7 +588,7 @@ impl CiMessage {
             ),
             (SUB_ID2_PROCESS_CAPABILITIES_REPLY, Some(destination)) => read::features_body(body)
                 .map(|features| {
-                    CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+                    Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                         process_inquiry::CapabilitiesReply {
                             source: header.source,
                             ci_version: header.ci_version,
@@ -616,7 +599,7 @@ impl CiMessage {
                 }),
             (SUB_ID2_MESSAGE_REPORT_INQUIRY, Some(destination)) => {
                 read::report_inquiry_body(header.device_id, body).map(|(control, scope)| {
-                    CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+                    Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                         process_inquiry::MessageReportInquiry {
                             source: header.source,
                             ci_version: header.ci_version,
@@ -629,7 +612,7 @@ impl CiMessage {
             }
             (SUB_ID2_MESSAGE_REPORT_REPLY, Some(destination)) => {
                 read::report_reply_body(header.device_id, body).map(|scope| {
-                    CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+                    Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                         process_inquiry::MessageReportReply {
                             source: header.source,
                             ci_version: header.ci_version,
@@ -639,24 +622,22 @@ impl CiMessage {
                     ))
                 })
             }
-            (SUB_ID2_MESSAGE_REPORT_END, Some(destination)) => Some(CiMessage::ProcessInquiry(
+            (SUB_ID2_MESSAGE_REPORT_END, Some(destination)) => Some(Message::ProcessInquiry(
                 process_inquiry::Message::MessageReportEnd(process_inquiry::MessageReportEnd {
                     header,
                     destination,
                 }),
             )),
-            (SUB_ID2_PROFILE_INQUIRY, Some(destination)) => Some(CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileInquiry(
-                    profile_configuration::ProfileInquiry {
-                        header,
-                        destination,
-                    },
-                ),
+            (SUB_ID2_PROFILE_INQUIRY, Some(destination)) => Some(Message::ProfileConfiguration(
+                profile_configuration::Message::Inquiry(profile_configuration::Inquiry {
+                    header,
+                    destination,
+                }),
             )),
             (SUB_ID2_PROFILE_REPLY, Some(destination)) => {
                 read::profile_reply_body(body).map(|profiles| {
-                    CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
-                        profile_configuration::ProfileReply {
+                    Message::ProfileConfiguration(profile_configuration::Message::Reply(
+                        profile_configuration::Reply {
                             header,
                             destination,
                             profiles,
@@ -666,7 +647,7 @@ impl CiMessage {
             }
             (SUB_ID2_SET_PROFILE_ON, Some(destination)) => {
                 read::format_body(header, body).map(|(format, profile)| {
-                    CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                    Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn {
                             source: header.source,
                             format,
@@ -678,7 +659,7 @@ impl CiMessage {
             }
             (SUB_ID2_SET_PROFILE_OFF, Some(destination)) => {
                 read::profile_body(body).map(|profile| {
-                    CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                    Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                         profile_configuration::SetProfileOff {
                             header,
                             destination,
@@ -689,8 +670,8 @@ impl CiMessage {
             }
             (SUB_ID2_PROFILE_ENABLED, None) => {
                 read::format_body(header, body).map(|(format, profile)| {
-                    CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
-                        profile_configuration::ProfileEnabled {
+                    Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                        profile_configuration::EnabledReport {
                             source: header.source,
                             format,
                             profile,
@@ -700,67 +681,59 @@ impl CiMessage {
             }
             (SUB_ID2_PROFILE_DISABLED, None) => {
                 read::format_body(header, body).map(|(format, profile)| {
-                    CiMessage::ProfileConfiguration(
-                        profile_configuration::Message::ProfileDisabled(
-                            profile_configuration::ProfileDisabled {
-                                source: header.source,
-                                format,
-                                profile,
-                            },
-                        ),
-                    )
+                    Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                        profile_configuration::DisabledReport {
+                            source: header.source,
+                            format,
+                            profile,
+                        },
+                    ))
                 })
             }
             (SUB_ID2_PROFILE_ADDED, None) => read::profile_body(body).map(|profile| {
-                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
-                    profile_configuration::ProfileAdded { header, profile },
+                Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                    profile_configuration::AddedReport { header, profile },
                 ))
             }),
             (SUB_ID2_PROFILE_REMOVED, None) => read::profile_body(body).map(|profile| {
-                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
-                    profile_configuration::ProfileRemoved { header, profile },
+                Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                    profile_configuration::RemovedReport { header, profile },
                 ))
             }),
             (SUB_ID2_PROFILE_DETAILS_INQUIRY, Some(destination)) => {
                 read::details_inquiry_body(body).map(|(profile, target)| {
-                    CiMessage::ProfileConfiguration(
-                        profile_configuration::Message::ProfileDetailsInquiry(
-                            profile_configuration::ProfileDetailsInquiry {
-                                header,
-                                destination,
-                                profile,
-                                target,
-                            },
-                        ),
-                    )
+                    Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
+                        profile_configuration::DetailsInquiry {
+                            header,
+                            destination,
+                            profile,
+                            target,
+                        },
+                    ))
                 })
             }
             (SUB_ID2_PROFILE_DETAILS_REPLY, Some(destination)) => read::details_reply_body(body)
                 .map(|(profile, target, data)| {
-                    CiMessage::ProfileConfiguration(
-                        profile_configuration::Message::ProfileDetailsReply(
-                            profile_configuration::ProfileDetailsReply {
-                                header,
-                                destination,
-                                profile,
-                                target,
-                                data,
-                            },
-                        ),
-                    )
+                    Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                        profile_configuration::DetailsReply {
+                            header,
+                            destination,
+                            profile,
+                            target,
+                            data,
+                        },
+                    ))
                 }),
             (SUB_ID2_PROFILE_SPECIFIC_DATA, _) => {
                 read::specific_data_body(body).map(|(profile, data)| {
-                    CiMessage::ProfileConfiguration(
-                        profile_configuration::Message::ProfileSpecificData(
-                            ProfileSpecificData::read(header, destination, profile, data),
-                        ),
-                    )
+                    Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
+                        SpecificData::read(header, destination, profile, data),
+                    ))
                 })
             }
             (id, Some(destination)) if PeCiMessage::is_sub_id2(id) => {
                 PeCiMessage::decode(sub_id2, body).map(|message| {
-                    CiMessage::PropertyExchange(property_exchange::Message {
+                    Message::PropertyExchange(property_exchange::Message {
                         header,
                         destination,
                         message,
@@ -769,7 +742,7 @@ impl CiMessage {
             }
             (SUB_ID2_ACK, Some(destination)) => {
                 StatusMessage::<AckStatus>::decode_body(body).map(|ack| {
-                    CiMessage::Management(management::Message::Ack(management::Ack {
+                    Message::Management(management::Message::Ack(management::Ack {
                         header,
                         destination,
                         ack,
@@ -778,7 +751,7 @@ impl CiMessage {
             }
             (SUB_ID2_NAK, Some(destination)) => {
                 StatusMessage::<NakStatus>::decode_body(body).map(|nak| {
-                    CiMessage::Management(management::Message::Nak(management::Nak {
+                    Message::Management(management::Message::Nak(management::Nak {
                         header,
                         destination,
                         nak,

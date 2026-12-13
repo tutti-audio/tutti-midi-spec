@@ -1,6 +1,6 @@
 //! M2-120 §2.1: the channel count of a Profile zone keeps the range contract.
 
-use tutti_midi_ci_profiles::MpeChannels;
+use tutti_midi_ci_profiles::mpe;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract, check_range_serde};
 
 /// An MPE Profile zone has a Manager Channel and one to fifteen Member Channels: 2 to 16
@@ -9,8 +9,8 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract, ch
 #[test]
 fn an_mpe_channel_count_keeps_the_range_contract() {
     let counts = RangeContract {
-        new: MpeChannels::new,
-        get: MpeChannels::get,
+        new: mpe::Channels::new,
+        get: mpe::Channels::get,
         valid: &[2, 3, 15, 16],
         invalid: &[0, 1, 17, 255],
     };

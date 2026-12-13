@@ -1,6 +1,6 @@
 //! Tests of the resource simple.
 
-use crate::header::PeJson;
+use crate::header;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::MidiChannel;
@@ -16,7 +16,8 @@ fn channel_mode_is_the_number_of_the_mode() {
         (3, ChannelMode::OmniOffPoly),
         (4, ChannelMode::OmniOffMono),
     ] {
-        let PeData::ChannelMode(got) = round_trips(StandardResource::ChannelMode, &n.to_string())
+        let data::Property::ChannelMode(got) =
+            round_trips(StandardResource::ChannelMode, &n.to_string())
         else {
             panic!("not ChannelMode");
         };
@@ -30,11 +31,13 @@ fn channel_mode_is_the_number_of_the_mode() {
 // MidiChannel holds.
 #[test]
 fn a_basic_channel_is_written_1_to_16() {
-    let PeData::BasicChannelRx(rx) = round_trips(StandardResource::BasicChannelRx, "1") else {
+    let data::Property::BasicChannelRx(rx) = round_trips(StandardResource::BasicChannelRx, "1")
+    else {
         panic!("not BasicChannelRx");
     };
     assert_eq!(rx, MidiChannel::new(0).unwrap());
-    let PeData::BasicChannelTx(tx) = round_trips(StandardResource::BasicChannelTx, "16") else {
+    let data::Property::BasicChannelTx(tx) = round_trips(StandardResource::BasicChannelTx, "16")
+    else {
         panic!("not BasicChannelTx");
     };
     assert_eq!(tx, MidiChannel::new(15).unwrap());
@@ -53,18 +56,18 @@ fn a_basic_channel_is_written_1_to_16() {
 fn local_on_and_external_sync_are_booleans() {
     assert_eq!(
         round_trips(StandardResource::LocalOn, "false"),
-        PeData::LocalOn(false)
+        data::Property::LocalOn(false)
     );
     assert_eq!(
         round_trips(StandardResource::ExternalSync, "true"),
-        PeData::ExternalSync(true)
+        data::Property::ExternalSync(true)
     );
     assert!(decode(StandardResource::LocalOn, "1").is_err());
     assert!(decode(StandardResource::ExternalSync, r#""true""#).is_err());
 }
 
 fn entries(text: &str) -> Vec<ResourceEntry> {
-    let PeData::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
         panic!("not ResourceList");
     };
     list.as_slice().to_vec()
@@ -130,11 +133,11 @@ fn the_full_channel_mode_entry_is_read_only_with_a_1_to_4_schema() {
     let schema = entry.schema().unwrap();
     assert_eq!(
         schema.as_object().unwrap().get("min"),
-        Some(&PeJson::Integer(1))
+        Some(&header::Json::Integer(1))
     );
     assert_eq!(
         schema.as_object().unwrap().get("max"),
-        Some(&PeJson::Integer(4))
+        Some(&header::Json::Integer(4))
     );
     // The word the table prints is no `canSet` value.
     let printed = example.replace(r#""canSet": "none""#, r#""canSet": "no""#);
@@ -168,7 +171,7 @@ fn the_full_basic_channel_entries_are_settable_with_a_1_to_16_schema() {
         let entry = full_default_entry(resource, &example);
         assert_eq!(entry.can_set(), CanSet::Full);
         let schema = entry.schema().unwrap().as_object().unwrap().clone();
-        assert_eq!(schema.get("max"), Some(&PeJson::Integer(16)));
+        assert_eq!(schema.get("max"), Some(&header::Json::Integer(16)));
         // The 1 to 16 of the schema is what the data holds.
         assert!(decode(resource, "16").is_ok());
         assert!(decode(resource, "17").is_err());
@@ -211,7 +214,10 @@ fn the_full_local_on_and_external_sync_entries_are_settable_booleans() {
         let entry = full_default_entry(resource, example);
         assert_eq!(entry.can_set(), CanSet::Full);
         let schema = entry.schema().unwrap().as_object().unwrap().clone();
-        assert_eq!(schema.get("type").and_then(PeJson::as_str), Some("boolean"));
+        assert_eq!(
+            schema.get("type").and_then(header::Json::as_str),
+            Some("boolean")
+        );
     }
 }
 

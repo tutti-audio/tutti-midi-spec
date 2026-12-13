@@ -2,8 +2,7 @@
 
 mod data;
 
-use crate::header::PeJson;
-use crate::header::PeTextError;
+use crate::header;
 use crate::header::PropertyNameError;
 use crate::testing::*;
 use crate::*;
@@ -17,7 +16,7 @@ fn device_info_reads_the_ids_of_table_6() {
     let text = r#"{"version":"1.0","manufacturerId":[125,0,0],"manufacturer":"Educational Use",
         "familyId":[0,0],"family":"Test Range","modelId":[48,0],"model":"MIDI-CI Test Workbench",
         "versionId":[0,0,1,0],"links":[{"resource":"X-SystemSettings"},{"resource":"X-LocalOn"}]}"#;
-    let PeData::DeviceInfo(info) = ok(StandardResource::DeviceInfo, text) else {
+    let crate::data::Property::DeviceInfo(info) = ok(StandardResource::DeviceInfo, text) else {
         panic!("not DeviceInfo");
     };
     assert_eq!(info.identity.manufacturer, ManufacturerId::NON_COMMERCIAL);
@@ -59,11 +58,12 @@ fn device_info_requires_its_properties() {
         "version",
     ] {
         let mut object = json(full);
-        if let PeJson::Object(o) = &mut object {
+        if let header::Json::Object(o) = &mut object {
             o.remove(key);
         }
-        let error = PeData::decode(StandardResource::DeviceInfo, &object).unwrap_err();
-        assert_eq!(error.fault, PeDataValueError::Missing, "{key}");
+        let error =
+            crate::data::Property::decode(StandardResource::DeviceInfo, &object).unwrap_err();
+        assert_eq!(error.fault, fields::ValueError::Missing, "{key}");
     }
     // A required string is never empty.
     for (key, value) in [
@@ -76,7 +76,7 @@ fn device_info_requires_its_properties() {
         assert_ne!(empty, full, "{key}");
         assert_eq!(
             fails(StandardResource::DeviceInfo, &empty).fault,
-            PeDataValueError::Missing,
+            fields::ValueError::Missing,
             "{key}"
         );
     }
@@ -86,7 +86,7 @@ fn device_info_requires_its_properties() {
             r#"[{"title":"","channel":1}]"#
         )
         .fault,
-        PeDataValueError::Missing
+        fields::ValueError::Missing
     );
 }
 
@@ -119,12 +119,13 @@ fn a_manufacturer_property_is_kept_and_written_back() {
     let text = r#"{"manufacturerId":[125,0,0],"manufacturer":"Educational Use","familyId":[0,0],
         "family":"Example Range","modelId":[48,0],"model":"Example Pedal",
         "versionId":[0,0,1,0],"version":"1.0","x-uniqueKey":"myuniquevalue"}"#;
-    let PeData::DeviceInfo(info) = round_trips(StandardResource::DeviceInfo, text) else {
+    let crate::data::Property::DeviceInfo(info) = round_trips(StandardResource::DeviceInfo, text)
+    else {
         panic!("not DeviceInfo");
     };
     assert_eq!(
         info.extensions.get("x-uniqueKey"),
-        Some(&PeJson::String("myuniquevalue".to_owned()))
+        Some(&header::Json::String("myuniquevalue".to_owned()))
     );
     let later = text.replace(r#""x-uniqueKey":"myuniquevalue""#, r#""futureProp":1"#);
     assert!(decode(StandardResource::DeviceInfo, &later).is_ok());
@@ -132,8 +133,8 @@ fn a_manufacturer_property_is_kept_and_written_back() {
     let bad = text.replace(r#""x-uniqueKey""#, r#""not_a_name""#);
     assert!(matches!(
         fails(StandardResource::DeviceInfo, &bad).fault,
-        PeDataValueError::NotValid(InvalidValueError::PropertyName(PropertyNameError::Text(
-            PeTextError::Character { .. }
+        fields::ValueError::NotValid(InvalidValueError::PropertyName(PropertyNameError::Text(
+            header::TextError::Character { .. }
         )))
     ));
 }
@@ -143,7 +144,8 @@ fn a_manufacturer_property_is_kept_and_written_back() {
 fn json_schema_is_an_object() {
     let text = r#"{"$schema":"http://json-schema.org/draft-04/schema#","type":"object",
         "properties":{"audioOut":{"type":"string","enum":["USB","line"]}}}"#;
-    let PeData::JsonSchema(schema) = round_trips(StandardResource::JsonSchema, text) else {
+    let crate::data::Property::JsonSchema(schema) = round_trips(StandardResource::JsonSchema, text)
+    else {
         panic!("not JSONSchema");
     };
     assert!(schema.as_object().get("properties").is_some());
@@ -160,13 +162,13 @@ fn a_device_info_fault_carries_the_manufacturer_bytes_error() {
     };
     assert_eq!(
         fails(StandardResource::DeviceInfo, &text("[0,0,0]")).fault,
-        PeDataValueError::NotValid(InvalidValueError::ManufacturerId(
+        fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
             ManufacturerBytesError::AllZero
         ))
     );
     assert_eq!(
         fails(StandardResource::DeviceInfo, &text("[65,1,0]")).fault,
-        PeDataValueError::NotValid(InvalidValueError::ManufacturerId(
+        fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
             ManufacturerBytesError::TrailingBytes { first: 65 }
         ))
     );

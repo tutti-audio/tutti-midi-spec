@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 
 /// An Initiator and a Responder joined by a wire that delivers every message.
@@ -11,7 +12,7 @@ pub(crate) struct Link {
     pub(crate) events: Vec<ResourceEvent>,
     pub(crate) served: Vec<ResponderEvent>,
     /// Every message, with `true` when it went to the Responder.
-    pub(crate) wire: Vec<(bool, CiMessage)>,
+    pub(crate) wire: Vec<(bool, ci_message::Message)>,
 }
 
 impl Link {
@@ -68,8 +69,8 @@ impl Link {
 
     /// Delivers what each side sent, and what that provoked, until the wire is quiet.
     pub(crate) fn run(&mut self, from_init: Vec<ResourceAction>, from_resp: Vec<ResponderAction>) {
-        let mut to_resp: VecDeque<CiMessage> = VecDeque::new();
-        let mut to_init: VecDeque<CiMessage> = VecDeque::new();
+        let mut to_resp: VecDeque<ci_message::Message> = VecDeque::new();
+        let mut to_init: VecDeque<ci_message::Message> = VecDeque::new();
         self.absorb_init(from_init, &mut to_resp);
         self.absorb_resp(from_resp, &mut to_init);
         loop {
@@ -96,7 +97,7 @@ impl Link {
     pub(crate) fn absorb_init(
         &mut self,
         actions: Vec<ResourceAction>,
-        to_resp: &mut VecDeque<CiMessage>,
+        to_resp: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
@@ -109,7 +110,7 @@ impl Link {
     pub(crate) fn absorb_resp(
         &mut self,
         actions: Vec<ResponderAction>,
-        to_init: &mut VecDeque<CiMessage>,
+        to_init: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
@@ -133,7 +134,7 @@ impl Link {
     }
 
     /// The result of the Get that call `call` made.
-    pub(crate) fn got(&self, call: CallId) -> Result<PeData, ResourceError> {
+    pub(crate) fn got(&self, call: CallId) -> Result<data::Property, ResourceError> {
         self.events
             .iter()
             .find_map(|e| match e {
@@ -145,7 +146,7 @@ impl Link {
             .unwrap_or_else(|| panic!("no Got for {call:?}: {:?}", self.events))
     }
 
-    pub(crate) fn set_result(&self, call: CallId) -> Result<PeStatus, ResourceError> {
+    pub(crate) fn set_result(&self, call: CallId) -> Result<status::Code, ResourceError> {
         self.events
             .iter()
             .find_map(|e| match e {
@@ -158,19 +159,19 @@ impl Link {
     }
 
     /// The headers of the Get inquiries the Initiator sent, in order.
-    pub(crate) fn get_requests(&self) -> Vec<crate::header::PeRequest> {
+    pub(crate) fn get_requests(&self) -> Vec<crate::header::Request> {
         self.wire
             .iter()
             .filter_map(|(to_resp, message)| match message {
-                CiMessage::PropertyExchange(property_exchange::Message {
+                ci_message::Message::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, chunk },
                     ..
                 }) if *to_resp
                     && *kind == PeMessageKind::GET_INQUIRY
                     && !chunk.header().is_empty() =>
                 {
-                    match PeHeader::try_from(chunk.header()) {
-                        Ok(PeHeader::Request(request)) => Some(request),
+                    match header::Data::try_from(chunk.header()) {
+                        Ok(header::Data::Request(request)) => Some(request),
                         _ => None,
                     }
                 }
@@ -179,7 +180,7 @@ impl Link {
             .collect()
     }
 
-    pub(crate) fn updates(&self) -> Vec<(SubscribeId, PeData, UpdateKind)> {
+    pub(crate) fn updates(&self) -> Vec<(SubscribeId, data::Property, UpdateKind)> {
         self.events
             .iter()
             .filter_map(|e| match e {

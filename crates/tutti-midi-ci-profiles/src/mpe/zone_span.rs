@@ -4,7 +4,7 @@
 //! (§3.1 steps 3 and 5): the Manager is the lowest and the Members are the
 //! channels above it, so the zone ends by channel 16.
 
-use crate::{ModeMessage, MpeChannels};
+use crate::{ModeMessage, mpe::Channels};
 use tutti_midi1::MidiChannel;
 
 /// The channels of one MPE Profile zone: the Manager Channel, which is the
@@ -13,14 +13,11 @@ use tutti_midi1::MidiChannel;
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(
-        try_from = "(MidiChannel, MpeChannels)",
-        into = "(MidiChannel, MpeChannels)"
-    )
+    serde(try_from = "(MidiChannel, Channels)", into = "(MidiChannel, Channels)")
 )]
-pub struct MpeZoneSpan {
+pub struct ZoneSpan {
     manager: MidiChannel,
-    channels: MpeChannels,
+    channels: Channels,
 }
 
 /// A Manager Channel and a channel count whose zone runs past channel 16.
@@ -30,37 +27,37 @@ pub struct MpeZoneSpan {
     .channels.get(),
     .manager.get() + 1
 )]
-pub struct MpeZoneSpanError {
+pub struct ZoneSpanError {
     /// The Manager Channel.
     pub manager: MidiChannel,
     /// The channel count.
-    pub channels: MpeChannels,
+    pub channels: Channels,
 }
 
-impl TryFrom<(MidiChannel, MpeChannels)> for MpeZoneSpan {
-    type Error = MpeZoneSpanError;
+impl TryFrom<(MidiChannel, Channels)> for ZoneSpan {
+    type Error = ZoneSpanError;
 
     /// The zone of `channels` channels from `manager` up.
     ///
     /// # Errors
     ///
-    /// [`MpeZoneSpanError`] when it would run past channel 16.
-    fn try_from((manager, channels): (MidiChannel, MpeChannels)) -> Result<Self, Self::Error> {
-        Self::new(manager, channels).ok_or(MpeZoneSpanError { manager, channels })
+    /// [`ZoneSpanError`] when it would run past channel 16.
+    fn try_from((manager, channels): (MidiChannel, Channels)) -> Result<Self, Self::Error> {
+        Self::new(manager, channels).ok_or(ZoneSpanError { manager, channels })
     }
 }
 
-impl From<MpeZoneSpan> for (MidiChannel, MpeChannels) {
-    fn from(span: MpeZoneSpan) -> Self {
+impl From<ZoneSpan> for (MidiChannel, Channels) {
+    fn from(span: ZoneSpan) -> Self {
         (span.manager, span.channels)
     }
 }
 
-impl MpeZoneSpan {
+impl ZoneSpan {
     /// The zone of `channels` channels from `manager` up, or `None` when it
     /// would run past channel 16.
     #[must_use]
-    pub const fn new(manager: MidiChannel, channels: MpeChannels) -> Option<Self> {
+    pub const fn new(manager: MidiChannel, channels: Channels) -> Option<Self> {
         if manager.get() + channels.get() <= MidiChannel::MAX.get() + 1 {
             Some(Self { manager, channels })
         } else {
@@ -76,7 +73,7 @@ impl MpeZoneSpan {
 
     /// How many channels the zone has, the Manager Channel included.
     #[must_use]
-    pub const fn channels(self) -> MpeChannels {
+    pub const fn channels(self) -> Channels {
         self.channels
     }
 

@@ -12,7 +12,7 @@
 use tutti_midi1::U7;
 use tutti_midi1::controller::ControllerNumber;
 
-use crate::ProfileLevel;
+use crate::profile::Levels;
 use crate::profile::standard;
 use tutti_midi_ci::ProfileId;
 
@@ -26,7 +26,7 @@ pub enum DefaultCcLevel {
     MeetsMinimum,
 }
 
-impl ProfileLevel for DefaultCcLevel {
+impl Levels for DefaultCcLevel {
     const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
 
     /// The Profile Id of the Profile at this level (M2-113 §2.2): Bank `0x21`,

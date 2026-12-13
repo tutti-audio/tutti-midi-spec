@@ -1,11 +1,16 @@
 //! The list a list Resource's Property Data holds.
 
-use crate::data::PeData;
-use crate::fields::PeDataError;
-use crate::header::PeJson;
+use crate::data;
+use crate::fields;
+use crate::header;
 use crate::kind::StandardResource;
-use crate::resource::links::PeLink;
-use crate::{PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry, PeStateEntry};
+use crate::resource::links;
+use crate::resource::{
+    channels,
+    controllers::CtrlMapEntry,
+    programs::{ModeEntry, ProgramEntry},
+    state,
+};
 
 /// The Property Data of a Resource that is a list of entries: ChannelList
 /// (M2-105 §4.3), AllCtrlList (M2-117 §2), ChCtrlList (M2-117 §3), CtrlMapList
@@ -63,27 +68,27 @@ pub(crate) trait ListEntry: Sized {
     const RESOURCE: StandardResource;
 
     /// The list as the Property Data of its Resource.
-    fn wrap(list: EntryList<Self>) -> PeData;
+    fn wrap(list: EntryList<Self>) -> data::Property;
 
     /// The Links of the entry.
-    fn links(&self) -> &[PeLink] {
+    fn links(&self) -> &[links::Link] {
         &[]
     }
 
     /// The JSON element of the entry.
-    fn to_json(&self) -> PeJson;
+    fn to_json(&self) -> header::Json;
 
     /// The entry of the JSON element `json`.
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError>;
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError>;
 
     /// Whether `entries` are a list of the Resource; every list is.
-    fn check_list(_entries: &[Self]) -> Result<(), PeDataError> {
+    fn check_list(_entries: &[Self]) -> Result<(), fields::DataError> {
         Ok(())
     }
 }
 
 impl<T> EntryList<T> {
-    pub(crate) fn from_items(items: &[PeJson]) -> Result<Self, PeDataError>
+    pub(crate) fn from_items(items: &[header::Json]) -> Result<Self, fields::DataError>
     where
         T: ListEntry,
     {
@@ -106,8 +111,8 @@ impl<T: Unchecked> From<Vec<T>> for EntryList<T> {
     }
 }
 
-impl Unchecked for PeChannelEntry {}
-impl Unchecked for PeModeEntry {}
-impl Unchecked for PeProgramEntry {}
-impl Unchecked for PeCtrlMapEntry {}
-impl Unchecked for PeStateEntry {}
+impl Unchecked for channels::Entry {}
+impl Unchecked for ModeEntry {}
+impl Unchecked for ProgramEntry {}
+impl Unchecked for CtrlMapEntry {}
+impl Unchecked for state::Entry {}

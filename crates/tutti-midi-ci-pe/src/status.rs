@@ -2,27 +2,27 @@
 //! Wait, the Flow Control acknowledgement and the resend request, and the
 //! notices that end a transaction (M2-101 §5.10, §5.11; M2-103 §12 and §15).
 //!
-//! A [`PeSignal`] is the value of one of them. It is built by the reassembler
-//! and turned into an ACK or a NAK ([`StatusMessage`]) with [`PeSignal::message`]; nothing
+//! A [`Signal`] is the value of one of them. It is built by the reassembler
+//! and turned into an ACK or a NAK ([`StatusMessage`]) with [`Signal::message`]; nothing
 //! here sends.
 
 use std::time::Duration;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
-use crate::header::PeHeader;
+use crate::header;
 
 use tutti_midi_ci::{
-    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, CiHeader, CiMessage, Muid, NakStatus, PeChunk,
-    PeRequestId, PeTerminator, PeTransaction, StatusDetails, StatusMessage, TimeoutWait,
-    management,
+    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, Muid, NakStatus, PeChunk, PeRequestId,
+    PeTerminator, PeTransaction, StatusDetails, StatusMessage, TimeoutWait, header::Header,
+    management, message as ci_message,
 };
 
 /// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
 /// message uses (§12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 #[wire_enum(repr = u16)]
-pub enum PeStatus {
+pub enum Code {
     /// 200: success.
     #[wire(200)]
     Ok,
@@ -79,15 +79,15 @@ pub enum PeStatus {
     TimedOut,
 }
 
-impl PeStatus {
+impl Code {
     /// What the spec says to do about the status (Table 15).
     #[must_use]
-    pub const fn class(self) -> PeStatusClass {
+    pub const fn class(self) -> Class {
         match self {
-            Self::Ok | Self::Accepted => PeStatusClass::Success,
-            Self::Unavailable | Self::BadData | Self::TooManyRequests => PeStatusClass::Retry,
-            Self::InternalError => PeStatusClass::ServerError,
-            Self::TimeoutWait | Self::Terminate | Self::TimedOut => PeStatusClass::Notify,
+            Self::Ok | Self::Accepted => Class::Success,
+            Self::Unavailable | Self::BadData | Self::TooManyRequests => Class::Retry,
+            Self::InternalError => Class::ServerError,
+            Self::TimeoutWait | Self::Terminate | Self::TimedOut => Class::Notify,
             Self::BadRequest
             | Self::Forbidden
             | Self::NotFound
@@ -96,15 +96,15 @@ impl PeStatus {
             | Self::FlowControlRequired
             | Self::PayloadTooLarge
             | Self::UnsupportedMedia
-            | Self::InvalidVersion => PeStatusClass::ClientError,
+            | Self::InvalidVersion => Class::ClientError,
         }
     }
 }
 
-/// The class of a [`PeStatus`]: Table 15 groups the codes by what the sender of
+/// The class of a [`Code`]: Table 15 groups the codes by what the sender of
 /// the inquiry does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeStatusClass {
+pub enum Class {
     /// 200 to 299: do not retry.
     Success,
     /// 300 to 399: the inquiry should be retried.
@@ -125,7 +125,7 @@ pub enum PeStatusClass {
 ///
 /// Never: the header is a few bytes, which a chunk holds.
 #[must_use]
-pub fn notify(request_id: PeRequestId, status: PeStatus) -> PeChunk {
+pub fn notify(request_id: PeRequestId, status: Code) -> PeChunk {
     let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
     PeChunk::new(
         request_id,
@@ -140,9 +140,9 @@ pub fn notify(request_id: PeRequestId, status: PeStatus) -> PeChunk {
 /// The status a chunk's Header Data gives, as a Notify message carries it, or
 /// `None` when the Header Data is not a header with a status the spec lists.
 #[must_use]
-pub fn notified(chunk: &PeChunk) -> Option<PeStatus> {
-    match PeHeader::try_from(chunk.header()) {
-        Ok(PeHeader::Reply(reply)) => Some(reply.status),
+pub fn notified(chunk: &PeChunk) -> Option<Code> {
+    match header::Data::try_from(chunk.header()) {
+        Ok(header::Data::Reply(reply)) => Some(reply.status),
         _ => None,
     }
 }
@@ -158,7 +158,7 @@ pub const PE_TIMEOUT: Duration = Duration::from_secs(3);
 /// the Property Exchange details (the stream id, the 14-bit chunk number, two
 /// reserved bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeSignal {
+pub enum Signal {
     /// ACK `0x10`: the sender cannot produce a reply or the next chunk in time,
     /// and asks to keep the transaction open for `wait` longer (M2-103 §12.2.1).
     TimeoutWait {
@@ -211,7 +211,7 @@ pub enum PeSignal {
     },
 }
 
-impl PeSignal {
+impl Signal {
     /// The Request ID of the transaction it is about.
     #[must_use]
     pub const fn request_id(self) -> PeRequestId {
@@ -232,21 +232,21 @@ impl PeSignal {
     pub fn message(
         self,
         transaction: PeTransaction,
-        header: CiHeader,
+        header: Header,
         destination: Muid,
-    ) -> CiMessage {
+    ) -> ci_message::Message {
         let sub_id2 = U7::masked(transaction.get());
         let detail =
             |chunk: Option<ChunkNo>| StatusDetails::property_exchange(self.request_id(), chunk);
         let ack = |status: AckStatus, chunk| {
-            CiMessage::Management(management::Message::Ack(management::Ack {
+            ci_message::Message::Management(management::Message::Ack(management::Ack {
                 header,
                 destination,
                 ack: StatusMessage::new(sub_id2, status).details(detail(chunk)),
             }))
         };
         let nak = |status: NakStatus, chunk| {
-            CiMessage::Management(management::Message::Nak(management::Nak {
+            ci_message::Message::Management(management::Message::Nak(management::Nak {
                 header,
                 destination,
                 nak: StatusMessage::new(sub_id2, status).details(detail(chunk)),

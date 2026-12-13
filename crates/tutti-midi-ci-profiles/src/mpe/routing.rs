@@ -1,19 +1,22 @@
 //! How the MPE Profile (M2-120 §4, Appendix E) reads a message by the Channel it arrives on: a
-//! Channel of the zone is the Manager or a Member ([`MpeRole`]), a message is one of the rows of
-//! Table 15 ([`MpeMessage`]), and what the Profile asks of a sender or a receiver for the pair is
-//! a [`Requirement`]. [`MpeRouting`] is the zone's table of them, and [`MpeReach`] is which notes
+//! Channel of the zone is the Manager or a Member ([`Role`]), a message is one of the rows of
+//! Table 15 ([`Message`]), and what the Profile asks of a sender or a receiver for the pair is
+//! a [`Requirement`]. [`Routing`] is the zone's table of them, and [`Reach`] is which notes
 //! a message a receiver answers affects.
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{controller::ControllerNumber, controller::Rpn};
 use tutti_ump::midi2;
 
-use crate::{ChannelResponse, ModeMessage, MpeExpression, MpeZoneSpan};
+use crate::{
+    ChannelResponse, ModeMessage,
+    mpe::{Expression, ZoneSpan},
+};
 
 /// What a Channel of an MPE Profile zone is (M2-120 §2.1): the Manager Channel, or a Member
 /// Channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MpeRole {
+pub enum Role {
     /// The zone's lowest Channel, whose messages affect every Sounding Note (§4.1).
     Manager,
     /// A Channel above the Manager, which carries the notes assigned to it (§3.6).
@@ -22,7 +25,7 @@ pub enum MpeRole {
 
 /// Which way a message goes (M2-120 Table 15's Tx and Rx columns).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MpeDirection {
+pub enum Direction {
     /// The sender transmits it.
     Send,
     /// The receiver answers it.
@@ -31,14 +34,14 @@ pub enum MpeDirection {
 
 /// A row of M2-120 Table 15 and the messages §4.1 names as Manager Channel messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MpeMessage {
+pub enum Message {
     /// Registered Controller `0x00/0x00`, Pitch Bend Sensitivity (§3.5).
     PitchBendSensitivity,
     /// Pitch Bend (§4.3).
     PitchBend,
     /// Channel Pressure or Control Change 74, or the bipolar Registered Controller that replaces
     /// it (§4.4, §4.5, §4.8).
-    Expression(MpeExpression),
+    Expression(Expression),
     /// A Channel Mode message (§4.7).
     Mode(ModeMessage),
     /// Program Change (§4.6), with or without a bank.
@@ -62,11 +65,11 @@ pub enum MpeMessage {
     Other,
 }
 
-impl MpeMessage {
+impl Message {
     /// The row of the Table `voice` is.
     #[must_use]
     pub fn of(voice: midi2::ChannelVoice) -> Self {
-        if let Some((expression, _)) = MpeExpression::read(voice) {
+        if let Some((expression, _)) = Expression::read(voice) {
             return Self::Expression(expression);
         }
         match voice {
@@ -140,7 +143,7 @@ impl Requirement {
 
 /// Which notes a message a receiver answers affects (M2-120 §4.1 to §4.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MpeReach {
+pub enum Reach {
     /// A message on the Manager Channel: every Sounding Note of the zone, also after its Note
     /// Off.
     AllNotes,
@@ -148,7 +151,7 @@ pub enum MpeReach {
     MemberNotes(MidiChannel),
 }
 
-impl MpeReach {
+impl Reach {
     /// Whether a note that has had its Note Off, and still sounds, is affected: it is by a
     /// Manager Channel message and is not by a Member Channel one (§4.3, §4.4, §4.5).
     #[must_use]
@@ -159,28 +162,28 @@ impl MpeReach {
 
 /// The routing of one MPE Profile zone: its Channels and Channel Response, the two things Table 15
 /// depends on besides the message and the Channel's role.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MpeRouting {
-    span: MpeZoneSpan,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Routing {
+    span: ZoneSpan,
     response: ChannelResponse,
 }
 
-impl MpeRouting {
+impl Routing {
     /// The routing of a zone over `span` with `response`.
     #[must_use]
-    pub const fn new(span: MpeZoneSpan, response: ChannelResponse) -> Self {
+    pub const fn new(span: ZoneSpan, response: ChannelResponse) -> Self {
         Self { span, response }
     }
 
     /// What `channel` is in the zone, or `None` for a Channel outside it.
     #[must_use]
-    pub fn role(&self, channel: MidiChannel) -> Option<MpeRole> {
+    pub fn role(&self, channel: MidiChannel) -> Option<Role> {
         if !self.span.contains(channel) {
             None
         } else if channel == self.span.manager() {
-            Some(MpeRole::Manager)
+            Some(Role::Manager)
         } else {
-            Some(MpeRole::Member)
+            Some(Role::Member)
         }
     }
 
@@ -192,65 +195,57 @@ impl MpeRouting {
     #[must_use]
     pub const fn requirement(
         &self,
-        role: MpeRole,
-        direction: MpeDirection,
-        message: MpeMessage,
+        role: Role,
+        direction: Direction,
+        message: Message,
     ) -> Requirement {
-        use MpeDirection::{Receive, Send};
-        use MpeRole::{Manager, Member};
+        use Direction::{Receive, Send};
         use Requirement::{Discouraged, Mandatory, Optional, Prohibited, Recommended, Undefined};
+        use Role::{Manager, Member};
         match (message, role, direction) {
-            (MpeMessage::PitchBendSensitivity, Manager, Send) => Optional,
-            (MpeMessage::PitchBendSensitivity, Manager, Receive) => Mandatory,
-            (MpeMessage::PitchBendSensitivity, Member, _) => Prohibited,
-            (MpeMessage::PitchBend | MpeMessage::Expression(_), _, Send) => Optional,
-            (MpeMessage::PitchBend | MpeMessage::Expression(_), _, Receive) => Mandatory,
-            (MpeMessage::Mode(ModeMessage::AllSoundOff), _, Send) => Optional,
-            (MpeMessage::Mode(ModeMessage::AllSoundOff), _, Receive) => Recommended,
+            (Message::PitchBendSensitivity, Manager, Send) => Optional,
+            (Message::PitchBendSensitivity, Manager, Receive) => Mandatory,
+            (Message::PitchBendSensitivity, Member, _) => Prohibited,
+            (Message::PitchBend | Message::Expression(_), _, Send) => Optional,
+            (Message::PitchBend | Message::Expression(_), _, Receive) => Mandatory,
+            (Message::Mode(ModeMessage::AllSoundOff), _, Send) => Optional,
+            (Message::Mode(ModeMessage::AllSoundOff), _, Receive) => Recommended,
             (
-                MpeMessage::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
                 Manager,
                 Send,
             ) => Optional,
             (
-                MpeMessage::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
                 Manager,
                 Receive,
             ) => Mandatory,
             (
-                MpeMessage::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
                 Member,
                 _,
             ) => Prohibited,
-            (MpeMessage::Mode(_), _, _) => Prohibited,
-            (MpeMessage::ProgramChange | MpeMessage::BankSelect, Manager, Send) => Optional,
-            (MpeMessage::ProgramChange | MpeMessage::BankSelect, Manager, Receive) => Mandatory,
-            (MpeMessage::ProgramChange | MpeMessage::BankSelect, Member, _) => {
-                match self.response {
-                    ChannelResponse::Polyphonic => Prohibited,
-                    ChannelResponse::Monophonic => Optional,
-                }
+            (Message::Mode(_), _, _) => Prohibited,
+            (Message::ProgramChange | Message::BankSelect, Manager, Send) => Optional,
+            (Message::ProgramChange | Message::BankSelect, Manager, Receive) => Mandatory,
+            (Message::ProgramChange | Message::BankSelect, Member, _) => match self.response {
+                ChannelResponse::Polyphonic => Prohibited,
+                ChannelResponse::Monophonic => Optional,
+            },
+            (Message::Note, Manager, _) => Undefined,
+            (Message::Note, Member, _) => Mandatory,
+            (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Manager, Send) => {
+                Recommended
             }
-            (MpeMessage::Note, Manager, _) => Undefined,
-            (MpeMessage::Note, Member, _) => Mandatory,
             (
-                MpeMessage::DamperPedal | MpeMessage::FineTuning | MpeMessage::CoarseTuning,
-                Manager,
-                Send,
-            ) => Recommended,
-            (
-                MpeMessage::DamperPedal | MpeMessage::FineTuning | MpeMessage::CoarseTuning,
+                Message::DamperPedal | Message::FineTuning | Message::CoarseTuning,
                 Manager,
                 Receive,
             ) => Optional,
-            (
-                MpeMessage::DamperPedal | MpeMessage::FineTuning | MpeMessage::CoarseTuning,
-                Member,
-                _,
-            ) => Discouraged,
-            (MpeMessage::PolyKeyPressure | MpeMessage::PerNote | MpeMessage::Other, _, _) => {
-                Undefined
+            (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Member, _) => {
+                Discouraged
             }
+            (Message::PolyKeyPressure | Message::PerNote | Message::Other, _, _) => Undefined,
         }
     }
 
@@ -259,20 +254,20 @@ impl MpeRouting {
     #[must_use]
     pub fn sending(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Requirement> {
         self.role(channel)
-            .map(|role| self.requirement(role, MpeDirection::Send, MpeMessage::of(voice)))
+            .map(|role| self.requirement(role, Direction::Send, Message::of(voice)))
     }
 
     /// The notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
     /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
     /// message one a receiver should not, shall not or need not answer ([`Requirement::answers`]).
     #[must_use]
-    pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<MpeReach> {
+    pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Reach> {
         let role = self.role(channel)?;
-        self.requirement(role, MpeDirection::Receive, MpeMessage::of(voice))
+        self.requirement(role, Direction::Receive, Message::of(voice))
             .answers()
             .then_some(match role {
-                MpeRole::Manager => MpeReach::AllNotes,
-                MpeRole::Member => MpeReach::MemberNotes(channel),
+                Role::Manager => Reach::AllNotes,
+                Role::Member => Reach::MemberNotes(channel),
             })
     }
 }

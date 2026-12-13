@@ -18,7 +18,7 @@ use bitflags::bitflags;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::{MidiChannel, U7};
 
-use super::CiDeviceId;
+use crate::header::DeviceId;
 
 /// Sub-ID#2: Inquiry: Process Inquiry Capabilities (M2-101 §9.2).
 pub const SUB_ID2_PROCESS_CAPABILITIES_INQUIRY: U7 = U7::new(0x40).unwrap();
@@ -162,16 +162,16 @@ impl ReportScope {
     /// A scope at `address` that covers nothing: what a Responder with nothing
     /// to report declares.
     #[must_use]
-    pub const fn none(address: CiDeviceId) -> Self {
+    pub const fn none(address: DeviceId) -> Self {
         let (controllers, notes) = (ChannelControllers::empty(), NoteData::empty());
         match address {
-            CiDeviceId::FunctionBlock => Self::FunctionBlock {
+            DeviceId::FunctionBlock => Self::FunctionBlock {
                 system: SystemMessages::empty(),
                 controllers,
                 notes,
             },
-            CiDeviceId::Group => Self::Group { controllers, notes },
-            CiDeviceId::Channel(channel) => Self::Channel {
+            DeviceId::Group => Self::Group { controllers, notes },
+            DeviceId::Channel(channel) => Self::Channel {
                 channel,
                 controllers,
                 notes,
@@ -185,7 +185,7 @@ impl ReportScope {
     /// read only the bits of its own version.
     #[must_use]
     pub const fn from_wire(
-        address: CiDeviceId,
+        address: DeviceId,
         system: u8,
         controllers: u8,
         notes: u8,
@@ -194,14 +194,14 @@ impl ReportScope {
         let controllers = ChannelControllers::from_bits_truncate(controllers);
         let notes = NoteData::from_bits_truncate(notes);
         match address {
-            CiDeviceId::FunctionBlock => Some(Self::FunctionBlock {
+            DeviceId::FunctionBlock => Some(Self::FunctionBlock {
                 system,
                 controllers,
                 notes,
             }),
             _ if !system.is_empty() => None,
-            CiDeviceId::Group => Some(Self::Group { controllers, notes }),
-            CiDeviceId::Channel(channel) => Some(Self::Channel {
+            DeviceId::Group => Some(Self::Group { controllers, notes }),
+            DeviceId::Channel(channel) => Some(Self::Channel {
                 channel,
                 controllers,
                 notes,
@@ -211,11 +211,11 @@ impl ReportScope {
 
     /// The Device ID of the message.
     #[must_use]
-    pub const fn address(&self) -> CiDeviceId {
+    pub const fn address(&self) -> DeviceId {
         match self {
-            Self::FunctionBlock { .. } => CiDeviceId::FunctionBlock,
-            Self::Group { .. } => CiDeviceId::Group,
-            Self::Channel { channel, .. } => CiDeviceId::Channel(*channel),
+            Self::FunctionBlock { .. } => DeviceId::FunctionBlock,
+            Self::Group { .. } => DeviceId::Group,
+            Self::Channel { channel, .. } => DeviceId::Channel(*channel),
         }
     }
 

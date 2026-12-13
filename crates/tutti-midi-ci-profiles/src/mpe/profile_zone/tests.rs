@@ -1,6 +1,9 @@
 use super::*;
 use crate::ModeMessage;
-use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
+use crate::{
+    ControllerSupport, PitchBendSupport, ZoneSet,
+    mpe::{Channels, Features},
+};
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode::PitchBendSensitivity;
 use tutti_ump::channel_voice::BendValue;
@@ -10,11 +13,10 @@ fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn pzone(manager: u8, channels: u8) -> ProfileZone {
-    ProfileZone::new(
-        MpeZoneSpan::new(ch(manager), MpeChannels::new(channels).unwrap())
-            .expect("a layout that fits"),
-        ProfileZone::DEFAULT_RANGE,
+fn pzone(manager: u8, channels: u8) -> Zone {
+    Zone::new(
+        ZoneSpan::new(ch(manager), Channels::new(channels).unwrap()).expect("a layout that fits"),
+        Zone::DEFAULT_RANGE,
     )
 }
 
@@ -27,7 +29,7 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
     assert_eq!(default.pitch_bend, PitchBendSupport::Supported);
     assert_eq!(default.channel_pressure, ControllerSupport::ControlChange);
     assert_eq!(default.third_dimension, ControllerSupport::ControlChange);
-    let declared = MpeFeatures {
+    let declared = Features {
         channel_pressure: ControllerSupport::Bipolar,
         ..default
     };
@@ -40,10 +42,10 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
 #[test]
 fn the_profile_defaults_the_manager_and_members_to_48() {
     assert_eq!(
-        ProfileZone::DEFAULT_RANGE,
+        Zone::DEFAULT_RANGE,
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap())
     );
-    assert_eq!(pzone(0, 4).range(), ProfileZone::DEFAULT_RANGE);
+    assert_eq!(pzone(0, 4).range(), Zone::DEFAULT_RANGE);
 }
 
 /// M2-120 appendix A: the Number of Channels counts the Manager and the
@@ -88,38 +90,38 @@ mod serde_tests {
     /// A persisted Profile zone and set are read back through the check too.
     #[test]
     fn a_persisted_profile_zone_is_read_back_through_its_check() {
-        let bipolar = MpeFeatures {
+        let bipolar = Features {
             channel_pressure: ControllerSupport::Bipolar,
             third_dimension: ControllerSupport::Unsupported,
-            ..MpeFeatures::default()
+            ..Features::default()
         };
         let set = ZoneSet::single(
             pzone(0, 4)
                 .with_response(ChannelResponse::Monophonic)
                 .with_features(bipolar),
         )
-        .with(ProfileZone::new(
-            MpeZoneSpan::new(ch(8), MpeChannels::new(8).unwrap()).unwrap(),
+        .with(Zone::new(
+            ZoneSpan::new(ch(8), Channels::new(8).unwrap()).unwrap(),
             PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
         ))
         .unwrap();
         let json = serde_json::to_string(&set).unwrap();
-        let back = serde_json::from_str::<ZoneSet<ProfileZone>>(&json).unwrap();
+        let back = serde_json::from_str::<ZoneSet<Zone>>(&json).unwrap();
         assert_eq!(back, set);
         assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
 
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([0, 1]);
-        assert!(serde_json::from_value::<ProfileZone>(bad).is_err());
+        assert!(serde_json::from_value::<Zone>(bad).is_err());
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([15, 4]);
-        assert!(serde_json::from_value::<ProfileZone>(bad).is_err());
+        assert!(serde_json::from_value::<Zone>(bad).is_err());
         assert_eq!(
             serde_json::to_value(pzone(0, 4)).unwrap()["span"],
             serde_json::json!([0, 4])
         );
         let overlapping = serde_json::to_value([pzone(0, 4), pzone(3, 2)]).unwrap();
-        assert!(serde_json::from_value::<ZoneSet<ProfileZone>>(overlapping).is_err());
+        assert!(serde_json::from_value::<ZoneSet<Zone>>(overlapping).is_err());
     }
 
     /// A zone persisted before it carried features reads with the features of a
@@ -128,9 +130,9 @@ mod serde_tests {
     fn a_persisted_zone_without_features_has_the_default() {
         let mut old = serde_json::to_value(pzone(0, 4)).unwrap();
         old.as_object_mut().unwrap().remove("features");
-        let zone = serde_json::from_value::<ProfileZone>(old).unwrap();
+        let zone = serde_json::from_value::<Zone>(old).unwrap();
         assert_eq!(zone, pzone(0, 4));
-        assert_eq!(zone.features(), MpeFeatures::default());
+        assert_eq!(zone.features(), Features::default());
     }
 }
 

@@ -1,16 +1,16 @@
 use super::*;
-use crate::MpeChannels;
+use crate::mpe::Channels;
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn span(manager: u8, channels: u8) -> MpeZoneSpan {
-    MpeZoneSpan::new(ch(manager), MpeChannels::new(channels).unwrap()).expect("a layout that fits")
+fn span(manager: u8, channels: u8) -> ZoneSpan {
+    ZoneSpan::new(ch(manager), Channels::new(channels).unwrap()).expect("a layout that fits")
 }
 
-fn pzone(manager: u8, channels: u8) -> ProfileZone {
-    ProfileZone::new(span(manager, channels), ProfileZone::DEFAULT_RANGE)
+fn pzone(manager: u8, channels: u8) -> Zone {
+    Zone::new(span(manager, channels), Zone::DEFAULT_RANGE)
 }
 
 /// M2-120 section 3.4: zones never share a channel; a set refuses one that does, naming both, and
@@ -21,7 +21,7 @@ fn zones_never_share_a_channel_and_a_set_has_no_order() {
     let (low, mid, high) = (pzone(0, 4), pzone(4, 4), pzone(8, 8));
     assert_eq!(
         ZoneSet::single(low).with(pzone(3, 2)),
-        Err(MpeOverlapError {
+        Err(OverlapError {
             held: span(0, 4),
             added: span(3, 2)
         })
@@ -55,8 +55,8 @@ fn eight_zones_fill_the_channels_and_a_ninth_is_refused() {
         zones = zones.with(pzone(manager, 2)).expect("fits");
         spans = spans.with(span(manager, 2)).expect("fits");
     }
-    assert_eq!(zones.zones().count(), ZoneSet::<ProfileZone>::MAX);
-    assert_eq!(spans.zones().count(), ZoneSet::<MpeZoneSpan>::MAX);
+    assert_eq!(zones.zones().count(), ZoneSet::<Zone>::MAX);
+    assert_eq!(spans.zones().count(), ZoneSet::<ZoneSpan>::MAX);
     assert!(MidiChannel::all().all(|c| zones.zone_of(c).is_some()));
     for manager in 0..15 {
         assert!(zones.with(pzone(manager, 2)).is_err(), "manager {manager}");
@@ -69,7 +69,7 @@ fn eight_zones_fill_the_channels_and_a_ninth_is_refused() {
 fn a_list_of_zones_is_a_set_when_it_has_one_and_they_share_no_channel() {
     assert_eq!(
         ZoneSet::try_from(vec![pzone(8, 4), pzone(10, 4), pzone(0, 4)]),
-        Err(ZoneSetError::Overlap(MpeOverlapError {
+        Err(ZoneSetError::Overlap(OverlapError {
             held: span(8, 4),
             added: span(10, 4)
         }))
@@ -79,7 +79,7 @@ fn a_list_of_zones_is_a_set_when_it_has_one_and_they_share_no_channel() {
         Ok(ZoneSet::single(pzone(0, 4)).with(pzone(8, 4)).unwrap())
     );
     assert_eq!(
-        ZoneSet::<ProfileZone>::try_from(Vec::new()),
+        ZoneSet::<Zone>::try_from(Vec::new()),
         Err(ZoneSetError::Empty)
     );
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{MpeChannels, MpeZoneSpan};
+use crate::mpe::{Channels, ZoneSpan};
 use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2;
 
@@ -8,10 +8,10 @@ fn ch(n: u8) -> MidiChannel {
 }
 
 /// A zone of four Channels from Channel 1: the Manager and Members on 2 to 4.
-fn tracker() -> MpeControlTracker {
-    MpeControlTracker::new(ProfileZone::new(
-        MpeZoneSpan::new(ch(0), MpeChannels::new(4).unwrap()).unwrap(),
-        ProfileZone::DEFAULT_RANGE,
+fn tracker() -> ControlTracker {
+    ControlTracker::new(Zone::new(
+        ZoneSpan::new(ch(0), Channels::new(4).unwrap()).unwrap(),
+        Zone::DEFAULT_RANGE,
     ))
 }
 
@@ -45,7 +45,7 @@ fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
     // Another Member Channel has only the Manager's values.
     let other = t.note_controls(ch(3)).unwrap();
     assert_eq!(other.manager, note.manager);
-    assert_eq!(other.member, MpeControlValues::default());
+    assert_eq!(other.member, ControlValues::default());
 }
 
 /// M2-120 §4.4, §4.5, §4.8: the bipolar Registered Controllers are the same controls, read as the
@@ -54,7 +54,7 @@ fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
 #[test]
 fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
     let mut t = tracker();
-    let bipolar = MpeExpression::ThirdDimension
+    let bipolar = Expression::ThirdDimension
         .form(
             crate::ControllerSupport::Bipolar,
             ControlValue::new(0x1234_5678),
@@ -73,9 +73,9 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
 #[test]
 fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() {
     let mut t = tracker();
-    let zone = ProfileZone::new(
-        MpeZoneSpan::new(ch(0), MpeChannels::new(4).unwrap()).unwrap(),
-        ProfileZone::DEFAULT_RANGE,
+    let zone = Zone::new(
+        ZoneSpan::new(ch(0), Channels::new(4).unwrap()).unwrap(),
+        Zone::DEFAULT_RANGE,
     );
     assert_eq!(t.pitch_bend_total(ch(1)).unwrap().get(), 0.0);
     t.record(

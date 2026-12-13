@@ -1,6 +1,7 @@
 use super::super::testing::{DST, SRC, decoded};
 use super::super::*;
 use super::*;
+use crate::header::DeviceId;
 use crate::management;
 use tutti_midi_testing::payload;
 use tutti_midi1::identity::SoftwareRevision;
@@ -23,7 +24,7 @@ fn sample_body() -> DeviceBody {
             model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
             revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
         },
-        categories: CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE,
+        categories: Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE,
         max_sysex_size: MaxSysexSize::new(512).unwrap(),
     }
 }
@@ -47,8 +48,8 @@ fn sample_reply() -> ReplyData {
 
 #[test]
 fn discovery_round_trips() {
-    let msg = CiMessage::Management(management::Message::Discovery(management::Discovery {
-        device_id: CiDeviceId::FunctionBlock,
+    let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
+        device_id: DeviceId::FunctionBlock,
         source: Muid::new(SRC).unwrap(),
         data: sample_discovery(),
     }));
@@ -63,8 +64,8 @@ fn discovery_round_trips() {
 /// Spec: m2-101/d#1
 #[test]
 fn discovery_carries_the_special_manufacturer_id_7c() {
-    let msg = CiMessage::Management(management::Message::Discovery(management::Discovery {
-        device_id: CiDeviceId::FunctionBlock,
+    let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
+        device_id: DeviceId::FunctionBlock,
         source: Muid::new(SRC).unwrap(),
         data: DiscoveryData {
             body: DeviceBody {
@@ -175,9 +176,9 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
 /// Spec: m2-101/5.3#6, m2-101/5.4#7
 #[test]
 fn a_version_1_discovery_reply_message_is_read() {
-    let mut bytes = CiMessage::Management(management::Message::DiscoveryReply(
+    let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: CiDeviceId::FunctionBlock,
+            device_id: DeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
@@ -188,7 +189,7 @@ fn a_version_1_discovery_reply_message_is_read() {
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
     match decoded(payload(&bytes)) {
-        CiMessage::Management(management::Message::DiscoveryReply(
+        message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
                 destination, data, ..
             },
@@ -215,9 +216,9 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     // The Version 2 trailer of a Reply is its path id and Function Block, both.
     assert!(is_malformed(&body[..17], true));
     assert!(!is_malformed(&body[..17], false));
-    let mut bytes = CiMessage::Management(management::Message::DiscoveryReply(
+    let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: CiDeviceId::FunctionBlock,
+            device_id: DeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
@@ -227,7 +228,7 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     .to_vec();
     bytes.truncate(13 + 15);
     assert!(matches!(
-        CiMessage::decode(payload(&bytes)),
+        message::Message::decode(payload(&bytes)),
         Decoded::Unread(Unread {
             reason: UnreadReason::Malformed,
             ..
@@ -237,9 +238,9 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 
 #[test]
 fn a_discovery_reply_round_trips() {
-    let msg = CiMessage::Management(management::Message::DiscoveryReply(
+    let msg = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: CiDeviceId::FunctionBlock,
+            device_id: DeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
@@ -248,7 +249,7 @@ fn a_discovery_reply_round_trips() {
     let bytes = msg.encode();
     assert_eq!(bytes[3], SUB_ID2_DISCOVERY_REPLY.get());
     match decoded(payload(&bytes)) {
-        CiMessage::Management(management::Message::DiscoveryReply(
+        message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
                 destination, data, ..
             },
@@ -265,26 +266,23 @@ fn categories_survive_round_trip() {
     let mut body = Vec::new();
     sample_reply().encode_body(&mut body);
     let back = ReplyData::decode_body(&body).expect("decodes").body;
-    assert!(
-        back.categories
-            .contains(CiCategories::PROFILE_CONFIGURATION)
-    );
-    assert!(back.categories.contains(CiCategories::PROPERTY_EXCHANGE));
-    assert!(!back.categories.contains(CiCategories::PROCESS_INQUIRY));
+    assert!(back.categories.contains(Categories::PROFILE_CONFIGURATION));
+    assert!(back.categories.contains(Categories::PROPERTY_EXCHANGE));
+    assert!(!back.categories.contains(Categories::PROCESS_INQUIRY));
 }
 
 // Table 7: D2 Profile Configuration, D3 Property Exchange, D4 Process Inquiry;
 // D1, Protocol Negotiation, is deprecated, so a 1.1 peer's D1 is not read.
 #[test]
 fn the_category_bits_are_table_7s_and_a_peers_deprecated_d1_is_dropped() {
-    assert_eq!(CiCategories::PROFILE_CONFIGURATION.bits(), 0x04);
-    assert_eq!(CiCategories::PROPERTY_EXCHANGE.bits(), 0x08);
-    assert_eq!(CiCategories::PROCESS_INQUIRY.bits(), 0x10);
+    assert_eq!(Categories::PROFILE_CONFIGURATION.bits(), 0x04);
+    assert_eq!(Categories::PROPERTY_EXCHANGE.bits(), 0x08);
+    assert_eq!(Categories::PROCESS_INQUIRY.bits(), 0x10);
     let mut body = Vec::new();
     sample_reply().encode_body(&mut body);
     body[11] = 0x02 | 0x04;
     let back = ReplyData::decode_body(&body).expect("decodes").body;
-    assert_eq!(back.categories, CiCategories::PROFILE_CONFIGURATION);
+    assert_eq!(back.categories, Categories::PROFILE_CONFIGURATION);
 }
 
 // §5.5.3: the Receivable Maximum SysEx Message Size is 128 or greater.
@@ -400,12 +398,13 @@ fn a_written_discovery_names_the_version_its_body_has() {
         ..sample_discovery()
     };
     for (data, version, len) in [(sample_discovery(), 2, 17), (version_1, 1, 16)] {
-        let bytes = CiMessage::Management(management::Message::Discovery(management::Discovery {
-            device_id: CiDeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
-            data,
-        }))
-        .encode();
+        let bytes =
+            message::Message::Management(management::Message::Discovery(management::Discovery {
+                device_id: DeviceId::FunctionBlock,
+                source: Muid::new(SRC).unwrap(),
+                data,
+            }))
+            .encode();
         assert_eq!((bytes[4], bytes.len()), (version, 13 + len), "{data:?}");
     }
     let version_1 = ReplyData {
@@ -413,9 +412,9 @@ fn a_written_discovery_names_the_version_its_body_has() {
         ..sample_reply()
     };
     for (data, version, len) in [(sample_reply(), 2, 18), (version_1, 1, 16)] {
-        let bytes = CiMessage::Management(management::Message::DiscoveryReply(
+        let bytes = message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: CiDeviceId::FunctionBlock,
+                device_id: DeviceId::FunctionBlock,
                 source: Muid::new(SRC).unwrap(),
                 destination: Muid::new(DST).unwrap(),
                 data,

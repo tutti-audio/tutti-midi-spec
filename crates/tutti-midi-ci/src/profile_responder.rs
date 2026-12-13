@@ -1,10 +1,10 @@
-//! [`ProfileOffer`], the Profiles a device offers, and the Responder that answers
+//! [`Offer`], the Profiles a device offers, and the Responder that answers
 //! Profile Configuration from it (M2-101 §7, M2-102 §2.4 to §2.7).
 //!
 //! The Responder is a pure state machine in the shape of
 //! the Property Exchange resource responder: every step returns the
 //! [`Action`]s to carry out and nothing here reads a clock or sends a byte.
-//! A [`CiDevice`](super::CiDevice) holds one and routes it the Profile messages
+//! A [`Device`](crate::device::Device) holds one and routes it the Profile messages
 //! addressed to the device.
 //!
 //! # The rules
@@ -16,24 +16,24 @@
 //! - Set Profile On and Off (§2.6, §2.7): the Profile at that address is switched and the
 //!   Enabled or Disabled Report goes to the Broadcast MUID. A Profile that is not offered at the
 //!   address is a NAK, Status `0x04`. A Profile that cannot be switched is answered with the
-//!   Report of the state it keeps: an entry that is [`fixed`](ProfileOfferEntry::fixed), a Set On
-//!   for more Channels than the entry's maximum (§2.5.1), and a Profile its [`ProfileRule`] does
+//!   Report of the state it keeps: an entry that is [`fixed`](OfferEntry::fixed), a Set On
+//!   for more Channels than the entry's maximum (§2.5.1), and a Profile its [`profile_rule::Rule`] does
 //!   not admit (the MPE Profile's zones share no Channel, M2-120 §3.4).
-//!   A switch that changed the Profile is a [`CiEvent::ProfileSwitched`].
+//!   A switch that changed the Profile is a [`action::Event::ProfileSwitched`].
 //! - Profile Details Inquiry (§2.5.1): the Registered Target Data `Number of MIDI
 //!   Channels` is the Channels in use and the entry's maximum. M2-102 defines no other
 //!   Registered target and leaves Profile Specific ones to the Profile's own specification,
 //!   and says nothing of a target not defined: it is answered with a generic NAK (Status
 //!   `0x00`) carrying the Profile Id.
-//! - A new offer ([`offer`](ProfileResponder::offer)) is diffed entry by entry, keyed by
+//! - A new offer (`offer`) is diffed entry by entry, keyed by
 //!   address and Profile. An entry whose fields changed takes the app's value and drops a peer's
 //!   switch of it; an entry left equal keeps the switch. A new entry is Added (§7.4) and, if
 //!   enabled, Enabled at once; one gone is Disabled if it was enabled, then Removed (§7.5).
 //!   A change of an entry that changes its state or Channels is Reported as
 //!   Enabled or Disabled. An entry disabled by the app keeps the Channels it last used (at
 //!   most its maximum), as a peer's Set Profile Off does.
-//! - An offer cannot hold an invalid entry ([`ProfileOffer::try_from`]): a count above the maximum;
-//!   [`ProfileOffer::admitted`] holds it to a [`ProfileRule`] too.
+//! - An offer cannot hold an invalid entry ([`Offer::try_from`]): a count above the maximum;
+//!   [`Offer::admitted`] holds it to a [`profile_rule::Rule`] too.
 
 use crate::profile_configuration;
 use std::collections::BTreeMap;
@@ -42,10 +42,17 @@ use std::sync::Arc;
 use tutti_midi1::U7;
 
 use super::profile_rule::AdmitAll;
-use super::{
-    Action, CI_VERSION, ChannelsDetail, CiDeviceId, CiEvent, CiHeader, CiMessage, InquiryTarget,
-    Muid, NakStatus, ProfileChannels, ProfileEntry, ProfileFormat, ProfileId, ProfileList,
-    ProfileLists, ProfileRule, ProfileState, ProfileTable, ProfileTarget, nak_message,
+use {
+    super::{
+        Action, CI_VERSION, ChannelsDetail, InquiryTarget, Muid, NakStatus, ProfileId, nak_message,
+    },
+    crate::{
+        action,
+        header::{DeviceId, Header},
+        message,
+        profile::{self, Lists},
+        profile_initiator, profile_rule,
+    },
 };
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
@@ -60,18 +67,18 @@ pub(crate) enum PeerSwitching {
 
 /// One Profile offered at one address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileOfferEntry {
-    enabled: Option<ProfileChannels>,
-    max: ProfileChannels,
+pub struct OfferEntry {
+    enabled: Option<profile::Channels>,
+    max: profile::Channels,
     switching: PeerSwitching,
 }
 
-impl ProfileOfferEntry {
+impl OfferEntry {
     /// A disabled Profile that can use at most `max` Channels (M2-102 §2.5.1): 1
-    /// for a Profile on one Channel, [`|raw| ProfileChannels::new(raw).unwrap()`]`(0)` on a Group or
+    /// for a Profile on one Channel, [`|raw| profile::Channels::new(raw).unwrap()`]`(0)` on a Group or
     /// Function Block, whose width is the address's.
     #[must_use]
-    pub const fn new(max: ProfileChannels) -> Self {
+    pub const fn new(max: profile::Channels) -> Self {
         Self {
             enabled: None,
             max,
@@ -81,7 +88,7 @@ impl ProfileOfferEntry {
 
     /// The Profile enabled, using `channels` Channels.
     #[must_use]
-    pub const fn enabled(self, channels: ProfileChannels) -> Self {
+    pub const fn enabled(self, channels: profile::Channels) -> Self {
         Self {
             enabled: Some(channels),
             ..self
@@ -99,7 +106,7 @@ impl ProfileOfferEntry {
 
     /// The entry at `address`: a Group or Function Block has no count, so its
     /// maximum and count are the width of the address and carry no other value.
-    fn normalised(self, address: CiDeviceId) -> Self {
+    fn normalised(self, address: DeviceId) -> Self {
         Self {
             enabled: self.enabled.map(|count| counted(address, count)),
             max: counted(address, self.max),
@@ -109,14 +116,14 @@ impl ProfileOfferEntry {
 
     /// The table entry of this entry; `idle` is the Channels a disabled entry last
     /// used, if it had been enabled.
-    fn applied(&self, idle: Option<ProfileChannels>) -> ProfileEntry {
+    fn applied(&self, idle: Option<profile::Channels>) -> profile_initiator::Entry {
         let count = self
             .enabled
             .or_else(|| idle.map(|last| last.min(self.max)))
             .unwrap_or(self.max);
-        ProfileEntry::new(
+        profile_initiator::Entry::new(
             self.enabled
-                .map_or(ProfileState::Disabled, |_| ProfileState::Enabled),
+                .map_or(profile::State::Disabled, |_| profile::State::Enabled),
             Some(count),
             Some(self.max),
         )
@@ -124,14 +131,14 @@ impl ProfileOfferEntry {
 }
 
 /// `count` as the Number of Channels of `address`: 0 for a Group or Function Block.
-const fn counted(address: CiDeviceId, count: ProfileChannels) -> ProfileChannels {
+const fn counted(address: DeviceId, count: profile::Channels) -> profile::Channels {
     match address {
-        CiDeviceId::Channel(_) => count,
-        CiDeviceId::Group | CiDeviceId::FunctionBlock => ProfileChannels::BY_ADDRESS,
+        DeviceId::Channel(_) => count,
+        DeviceId::Group | DeviceId::FunctionBlock => profile::Channels::BY_ADDRESS,
     }
 }
 
-/// Why an entry cannot be part of a [`ProfileOffer`].
+/// Why an entry cannot be part of a [`Offer`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum OfferError {
@@ -140,9 +147,9 @@ pub enum OfferError {
     #[error("{} Channels in use, past the declared maximum {}", .enabled.get(), .max.get())]
     OverMaximum {
         /// The Channels the entry is enabled with.
-        enabled: ProfileChannels,
+        enabled: profile::Channels,
         /// Its maximum.
-        max: ProfileChannels,
+        max: profile::Channels,
     },
     /// A Channel entry has a maximum of no Channels, or is enabled with none: on a
     /// Channel the count is the Manager plus Members, at least 1, and `0` means the
@@ -150,43 +157,43 @@ pub enum OfferError {
     #[error("a Profile on a Channel uses at least 1 Channel")]
     NoChannels,
     /// More Profiles at one address than a Reply to Profile Inquiry lists: each of its two lists
-    /// counts its Ids in two 7-bit bytes ([`ProfileList::MAX_LEN`], M2-102 §2.4), and an address
+    /// counts its Ids in two 7-bit bytes ([`profile::List::MAX_LEN`], M2-102 §2.4), and an address
     /// whose Profiles are all enabled, or all disabled, fills one list.
-    #[error("more than {} Profiles at one address", ProfileList::MAX_LEN)]
+    #[error("more than {} Profiles at one address", profile::List::MAX_LEN)]
     TooManyProfiles {
         /// The address.
-        address: CiDeviceId,
+        address: DeviceId,
     },
-    /// The rule given to [`ProfileOffer::admitted`] refuses the entry: it enables a Profile the
+    /// The rule given to [`Offer::admitted`] refuses the entry: it enables a Profile the
     /// rule does not admit alongside the entries of the offer before it.
     #[error("the Profile rule refuses to enable the Profile at that address")]
     NotAdmitted {
         /// The address of the entry.
-        address: CiDeviceId,
+        address: DeviceId,
         /// Its Profile.
         profile: ProfileId,
     },
 }
 
 /// The Profiles a device offers, each at a Channel, the Group or the Function
-/// Block ([`CiDeviceId`]), by address and Profile Id. Plain data compared by
+/// Block ([`DeviceId`]), by address and Profile Id. Plain data compared by
 /// content.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ProfileOffer {
-    entries: BTreeMap<(CiDeviceId, ProfileId), ProfileOfferEntry>,
+pub struct Offer {
+    entries: BTreeMap<(DeviceId, ProfileId), OfferEntry>,
 }
 
-impl ProfileOffer {
+impl Offer {
     fn insert(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
-        entry: ProfileOfferEntry,
+        entry: OfferEntry,
     ) -> Result<(), OfferError> {
         let entry = entry.normalised(address);
-        if matches!(address, CiDeviceId::Channel(_))
+        if matches!(address, DeviceId::Channel(_))
             && (entry.max.is_by_address()
-                || entry.enabled.is_some_and(ProfileChannels::is_by_address))
+                || entry.enabled.is_some_and(profile::Channels::is_by_address))
         {
             return Err(OfferError::NoChannels);
         }
@@ -198,9 +205,10 @@ impl ProfileOffer {
                 max: entry.max,
             });
         }
-        if self.entries.len() >= ProfileList::MAX_LEN
+        if self.entries.len() >= profile::List::MAX_LEN
             && !self.entries.contains_key(&(address, profile))
-            && self.entries.keys().filter(|(at, _)| *at == address).count() >= ProfileList::MAX_LEN
+            && self.entries.keys().filter(|(at, _)| *at == address).count()
+                >= profile::List::MAX_LEN
         {
             return Err(OfferError::TooManyProfiles { address });
         }
@@ -208,14 +216,14 @@ impl ProfileOffer {
         Ok(())
     }
 
-    fn get(&self, address: CiDeviceId, profile: ProfileId) -> Option<&ProfileOfferEntry> {
+    fn get(&self, address: DeviceId, profile: ProfileId) -> Option<&OfferEntry> {
         self.entries.get(&(address, profile))
     }
 
     /// The Profile a Set Profile On naming `asked` enables at `address`: `asked`,
     /// or for the Level `0x7F` ("Highest Possible", M2-102 Table 13) the highest
     /// Level offered of that Profile; `asked` again when nothing is offered.
-    fn resolve(&self, address: CiDeviceId, asked: ProfileId) -> ProfileId {
+    fn resolve(&self, address: DeviceId, asked: ProfileId) -> ProfileId {
         if self.entries.contains_key(&(address, asked)) {
             return asked;
         }
@@ -242,8 +250,8 @@ impl ProfileOffer {
     /// # Errors
     ///
     /// [`OfferError::NotAdmitted`] for the first enabled entry the rule refuses.
-    pub fn admitted(self, rule: &dyn ProfileRule) -> Result<Self, OfferError> {
-        let mut enabled = ProfileTable::default();
+    pub fn admitted(self, rule: &dyn profile_rule::Rule) -> Result<Self, OfferError> {
+        let mut enabled = profile_initiator::Table::default();
         for (&(address, profile), entry) in &self.entries {
             let Some(count) = entry.enabled else {
                 continue;
@@ -254,14 +262,18 @@ impl ProfileOffer {
             enabled.set(
                 address,
                 profile,
-                ProfileEntry::new(ProfileState::Enabled, Some(count), Some(entry.max)),
+                profile_initiator::Entry::new(
+                    profile::State::Enabled,
+                    Some(count),
+                    Some(entry.max),
+                ),
             );
         }
         Ok(self)
     }
 }
 
-impl TryFrom<Vec<(CiDeviceId, ProfileId, ProfileOfferEntry)>> for ProfileOffer {
+impl TryFrom<Vec<(DeviceId, ProfileId, OfferEntry)>> for Offer {
     type Error = OfferError;
 
     /// The offer of `entries`, each an entry for a Profile at an address; a later one
@@ -275,9 +287,7 @@ impl TryFrom<Vec<(CiDeviceId, ProfileId, ProfileOfferEntry)>> for ProfileOffer {
     /// [`OfferError::NoChannels`] for a Channel entry with no Channels as its maximum
     /// or enabled count; [`OfferError::OverMaximum`] for an entry enabled with more Channels than its
     /// maximum (M2-102 §2.5.1: m2-102/2.5.1#4).
-    fn try_from(
-        entries: Vec<(CiDeviceId, ProfileId, ProfileOfferEntry)>,
-    ) -> Result<Self, OfferError> {
+    fn try_from(entries: Vec<(DeviceId, ProfileId, OfferEntry)>) -> Result<Self, OfferError> {
         let mut offer = Self::default();
         for (address, profile, entry) in entries {
             offer.insert(address, profile, entry)?;
@@ -290,23 +300,23 @@ impl TryFrom<Vec<(CiDeviceId, ProfileId, ProfileOfferEntry)>> for ProfileOffer {
 /// in with the peers' switches.
 #[derive(Clone, Debug)]
 pub(crate) struct ProfileResponder {
-    offer: ProfileOffer,
-    table: ProfileTable,
-    rule: Arc<dyn ProfileRule>,
+    offer: Offer,
+    table: profile_initiator::Table,
+    rule: Arc<dyn profile_rule::Rule>,
 }
 
 impl Default for ProfileResponder {
     fn default() -> Self {
         Self {
-            offer: ProfileOffer::default(),
-            table: ProfileTable::default(),
+            offer: Offer::default(),
+            table: profile_initiator::Table::default(),
             rule: Arc::new(AdmitAll),
         }
     }
 }
 
-fn header(own: Muid, address: CiDeviceId) -> CiHeader {
-    CiHeader {
+fn header(own: Muid, address: DeviceId) -> Header {
+    Header {
         device_id: address,
         ci_version: CI_VERSION,
         source: own,
@@ -316,43 +326,41 @@ fn header(own: Muid, address: CiDeviceId) -> CiHeader {
 /// The Enabled or Disabled Report of `entry`.
 fn report(
     own: Muid,
-    address: CiDeviceId,
+    address: DeviceId,
     profile: ProfileId,
-    entry: &ProfileEntry,
-) -> Action<CiEvent> {
-    let target = ProfileTarget::at(
+    entry: &profile_initiator::Entry,
+) -> Action<action::Event> {
+    let target = profile::Target::at(
         address,
-        entry.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
+        entry.channels().unwrap_or(profile::Channels::BY_ADDRESS),
     );
-    let format = ProfileFormat::current(target);
+    let format = profile::Format::current(target);
     Action::Send(match entry.state() {
-        ProfileState::Enabled => CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+        profile::State::Enabled => message::Message::ProfileConfiguration(
+            profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
                 source: own,
                 format,
                 profile,
             }),
         ),
-        ProfileState::Disabled => {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
-                profile_configuration::ProfileDisabled {
-                    source: own,
-                    format,
-                    profile,
-                },
-            ))
-        }
+        profile::State::Disabled => message::Message::ProfileConfiguration(
+            profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
+                source: own,
+                format,
+                profile,
+            }),
+        ),
     })
 }
 
 impl ProfileResponder {
     /// The Profiles enabled and offered now.
-    pub(crate) const fn table(&self) -> &ProfileTable {
+    pub(crate) const fn table(&self) -> &profile_initiator::Table {
         &self.table
     }
 
     /// Takes `rule` as what a Set Profile On is asked against.
-    pub(crate) fn set_rule(&mut self, rule: Arc<dyn ProfileRule>) {
+    pub(crate) fn set_rule(&mut self, rule: Arc<dyn profile_rule::Rule>) {
         self.rule = rule;
     }
 
@@ -360,8 +368,8 @@ impl ProfileResponder {
     pub(crate) fn offer(
         &mut self,
         own: Muid,
-        offer: &ProfileOffer,
-        out: &mut impl Extend<Action<CiEvent>>,
+        offer: &Offer,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         if *offer == self.offer {
             return;
@@ -373,16 +381,19 @@ impl ProfileResponder {
             .filter(|(key, _)| !offer.entries.contains_key(key))
         {
             if let Some(entry) = self.table.get(address, profile)
-                && entry.state() == ProfileState::Enabled
+                && entry.state() == profile::State::Enabled
             {
-                let disabled =
-                    ProfileEntry::new(ProfileState::Disabled, entry.channels(), entry.max());
+                let disabled = profile_initiator::Entry::new(
+                    profile::State::Disabled,
+                    entry.channels(),
+                    entry.max(),
+                );
                 out.extend([report(own, address, profile, &disabled)]);
             }
             self.table.remove(address, profile);
-            out.extend([Action::Send(CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileRemoved(
-                    profile_configuration::ProfileRemoved {
+            out.extend([Action::Send(message::Message::ProfileConfiguration(
+                profile_configuration::Message::RemovedReport(
+                    profile_configuration::RemovedReport {
                         header: header(own, address),
                         profile,
                     },
@@ -398,9 +409,9 @@ impl ProfileResponder {
             let applied = entry.applied(kept.and_then(|k| k.channels()));
             self.table.set(address, profile, applied);
             if was.is_none() {
-                out.extend([Action::Send(CiMessage::ProfileConfiguration(
-                    profile_configuration::Message::ProfileAdded(
-                        profile_configuration::ProfileAdded {
+                out.extend([Action::Send(message::Message::ProfileConfiguration(
+                    profile_configuration::Message::AddedReport(
+                        profile_configuration::AddedReport {
                             header: header(own, address),
                             profile,
                         },
@@ -409,10 +420,10 @@ impl ProfileResponder {
             }
             let reported = kept.is_none_or(|kept| {
                 kept.state() != applied.state()
-                    || (applied.state() == ProfileState::Enabled
+                    || (applied.state() == profile::State::Enabled
                         && kept.channels() != applied.channels())
             });
-            if reported && (was.is_some() || applied.state() == ProfileState::Enabled) {
+            if reported && (was.is_some() || applied.state() == profile::State::Enabled) {
                 out.extend([report(own, address, profile, &applied)]);
             }
         }
@@ -423,36 +434,38 @@ impl ProfileResponder {
     pub(crate) fn on_message(
         &mut self,
         own: Muid,
-        message: &CiMessage,
-        out: &mut impl Extend<Action<CiEvent>>,
+        message: &message::Message,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         match message {
-            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-                profile_configuration::ProfileInquiry {
+            message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+                profile_configuration::Inquiry {
                     header,
                     destination,
                 },
             )) if *destination == own => self.inquiry(own, header.device_id, header.source, out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
-                profile_configuration::SetProfileOn {
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
                     source,
                     format,
                     destination,
                     profile,
-                },
-            )) if *destination == own => self.set_on(own, *source, *format, *profile, out),
-            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
-                profile_configuration::SetProfileOff {
-                    header,
-                    destination,
-                    profile,
-                },
-            )) if *destination == own => {
+                }),
+            ) if *destination == own => self.set_on(own, *source, *format, *profile, out),
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::SetProfileOff(
+                    profile_configuration::SetProfileOff {
+                        header,
+                        destination,
+                        profile,
+                    },
+                ),
+            ) if *destination == own => {
                 self.set_off(own, header.source, header.device_id, *profile, out)
             }
-            CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileDetailsInquiry(
-                    profile_configuration::ProfileDetailsInquiry {
+            message::Message::ProfileConfiguration(
+                profile_configuration::Message::DetailsInquiry(
+                    profile_configuration::DetailsInquiry {
                         header,
                         destination,
                         profile,
@@ -469,13 +482,13 @@ impl ProfileResponder {
     fn inquiry(
         &self,
         own: Muid,
-        address: CiDeviceId,
+        address: DeviceId,
         destination: Muid,
-        out: &mut impl Extend<Action<CiEvent>>,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
-        let reply = |at: CiDeviceId| {
-            Action::Send(CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+        let reply = |at: DeviceId| {
+            Action::Send(message::Message::ProfileConfiguration(
+                profile_configuration::Message::Reply(profile_configuration::Reply {
                     header: header(own, at),
                     destination,
                     profiles: self.lists(at),
@@ -483,11 +496,11 @@ impl ProfileResponder {
             ))
         };
         match address {
-            CiDeviceId::FunctionBlock => out.extend(
+            DeviceId::FunctionBlock => out.extend(
                 self.table
                     .addresses()
-                    .filter(|at| *at != CiDeviceId::FunctionBlock)
-                    .chain([CiDeviceId::FunctionBlock])
+                    .filter(|at| *at != DeviceId::FunctionBlock)
+                    .chain([DeviceId::FunctionBlock])
                     .map(reply),
             ),
             _ => out.extend([reply(address)]),
@@ -496,28 +509,28 @@ impl ProfileResponder {
 
     /// The two lists of the Reply for `address`: an offer holds at most `MAX_LEN` Profiles at an
     /// address ([`OfferError::TooManyProfiles`]), so each list fits its count.
-    fn lists(&self, address: CiDeviceId) -> ProfileLists {
+    fn lists(&self, address: DeviceId) -> Lists {
         let (mut enabled, mut disabled) = (Vec::new(), Vec::new());
         for (profile, entry) in self.table.profiles(address) {
             match entry.state() {
-                ProfileState::Enabled => enabled.push(profile),
-                ProfileState::Disabled => disabled.push(profile),
+                profile::State::Enabled => enabled.push(profile),
+                profile::State::Disabled => disabled.push(profile),
             }
         }
         let list = |ids: Vec<ProfileId>| {
-            ProfileList::new(ids).expect("an offer holds at most MAX_LEN Profiles at an address")
+            profile::List::new(ids).expect("an offer holds at most MAX_LEN Profiles at an address")
         };
-        ProfileLists::new(list(enabled), list(disabled))
+        Lists::new(list(enabled), list(disabled))
     }
 
     /// The NAK for a Profile not offered at `address`.
     fn not_offered(
         own: Muid,
         destination: Muid,
-        address: CiDeviceId,
+        address: DeviceId,
         original: U7,
         profile: ProfileId,
-        out: &mut impl Extend<Action<CiEvent>>,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         out.extend([Action::Send(nak_message(
             header(own, address),
@@ -532,9 +545,9 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         peer: Muid,
-        format: ProfileFormat,
+        format: profile::Format,
         profile: ProfileId,
-        out: &mut impl Extend<Action<CiEvent>>,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         let address = format.address();
         let asked = profile;
@@ -568,7 +581,7 @@ impl ProfileResponder {
             out.extend([report(own, address, profile, &kept)]);
             return;
         }
-        let now = ProfileEntry::new(ProfileState::Enabled, Some(count), kept.max());
+        let now = profile_initiator::Entry::new(profile::State::Enabled, Some(count), kept.max());
         self.switched(own, peer, address, profile, kept, now, out);
     }
 
@@ -576,9 +589,9 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         peer: Muid,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
-        out: &mut impl Extend<Action<CiEvent>>,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         let (Some(offered), Some(kept)) = (
             self.offer.get(address, profile).copied(),
@@ -597,7 +610,8 @@ impl ProfileResponder {
             out.extend([report(own, address, profile, &kept)]);
             return;
         }
-        let now = ProfileEntry::new(ProfileState::Disabled, kept.channels(), kept.max());
+        let now =
+            profile_initiator::Entry::new(profile::State::Disabled, kept.channels(), kept.max());
         self.switched(own, peer, address, profile, kept, now, out);
     }
 
@@ -606,21 +620,21 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         peer: Muid,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
-        kept: ProfileEntry,
-        now: ProfileEntry,
-        out: &mut impl Extend<Action<CiEvent>>,
+        kept: profile_initiator::Entry,
+        now: profile_initiator::Entry,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         out.extend([report(own, address, profile, &now)]);
         if kept.state() != now.state() || kept.channels() != now.channels() {
             self.table.set(address, profile, now);
-            out.extend([Action::Event(CiEvent::ProfileSwitched {
+            out.extend([Action::Event(action::Event::ProfileSwitched {
                 peer,
                 profile,
-                target: ProfileTarget::at(
+                target: profile::Target::at(
                     address,
-                    now.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
+                    now.channels().unwrap_or(profile::Channels::BY_ADDRESS),
                 ),
                 state: now.state(),
             })]);
@@ -631,10 +645,10 @@ impl ProfileResponder {
         &self,
         own: Muid,
         destination: Muid,
-        address: CiDeviceId,
+        address: DeviceId,
         profile: ProfileId,
         target: InquiryTarget,
-        out: &mut impl Extend<Action<CiEvent>>,
+        out: &mut impl Extend<Action<action::Event>>,
     ) {
         let Some(entry) = self.table.get(address, profile) else {
             return Self::not_offered(
@@ -657,23 +671,21 @@ impl ProfileResponder {
             return;
         }
         let in_use = match entry.state() {
-            ProfileState::Enabled => entry.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
-            ProfileState::Disabled => ProfileChannels::BY_ADDRESS,
+            profile::State::Enabled => entry.channels().unwrap_or(profile::Channels::BY_ADDRESS),
+            profile::State::Disabled => profile::Channels::BY_ADDRESS,
         };
         let detail = ChannelsDetail {
             in_use,
-            max: entry.max().unwrap_or(ProfileChannels::BY_ADDRESS),
+            max: entry.max().unwrap_or(profile::Channels::BY_ADDRESS),
         };
-        out.extend([Action::Send(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileDetailsReply(
-                profile_configuration::ProfileDetailsReply {
-                    header: header(own, address),
-                    destination,
-                    profile,
-                    target,
-                    data: detail.to_data(),
-                },
-            ),
+        out.extend([Action::Send(message::Message::ProfileConfiguration(
+            profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+                header: header(own, address),
+                destination,
+                profile,
+                target,
+                data: detail.to_data(),
+            }),
         ))]);
     }
 }

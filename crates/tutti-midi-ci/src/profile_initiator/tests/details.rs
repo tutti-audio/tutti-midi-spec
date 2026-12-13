@@ -1,6 +1,11 @@
 use super::*;
 use crate::Action;
+use crate::header::DeviceId;
+use crate::profile::SpecificData;
 use crate::profile_configuration;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Request;
 use tutti_midi1::U28;
 
 #[test]
@@ -11,15 +16,13 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         .map(|((), v)| v)
         .unwrap();
     let [
-        Action::Send(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileDetailsInquiry(
-                profile_configuration::ProfileDetailsInquiry {
-                    header,
-                    destination,
-                    profile: p,
-                    target: t,
-                },
-            ),
+        Action::Send(message::Message::ProfileConfiguration(
+            profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
+                header,
+                destination,
+                profile: p,
+                target: t,
+            }),
         )),
     ] = &actions[..]
     else {
@@ -31,21 +34,19 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     );
 
     let data = ChannelsDetail {
-        in_use: ProfileChannels::new(0).unwrap(),
-        max: ProfileChannels::new(6).unwrap(),
+        in_use: profile::Channels::new(0).unwrap(),
+        max: profile::Channels::new(6).unwrap(),
     }
     .to_data();
     let answer = |address, p, target, destination| {
-        Decoded::Message(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileDetailsReply(
-                profile_configuration::ProfileDetailsReply {
-                    header: from_peer(address),
-                    destination: Muid::new(destination).unwrap(),
-                    profile: p,
-                    target,
-                    data: data.clone(),
-                },
-            ),
+        Decoded::Message(message::Message::ProfileConfiguration(
+            profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+                header: from_peer(address),
+                destination: Muid::new(destination).unwrap(),
+                profile: p,
+                target,
+                data: data.clone(),
+            }),
         ))
     };
     // Another target, Profile, address or destination is not the answer.
@@ -66,13 +67,13 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         collected(|out| i.on_message(&answer(channel(2), profile(1), target, OURS), now, out));
     assert_eq!(
         actions,
-        [Action::Event(ProfileEvent::Resolved {
-            request: ProfileRequest::Details {
+        [Action::Event(Event::Resolved {
+            request: Request::Details {
                 address: channel(2),
                 profile: profile(1),
                 target
             },
-            result: Ok(ProfileOutcome::Details(data)),
+            result: Ok(Outcome::Details(data)),
         })]
     );
     assert_eq!(i.deadline(), None);
@@ -99,16 +100,16 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
     });
     assert!(matches!(
         &actions[..],
-        [Action::Event(ProfileEvent::Resolved { result: Err(InquiryError::Refused(n)), .. })] if n.status == NakStatus::ProfileNotSupported
+        [Action::Event(Event::Resolved { result: Err(InquiryError::Refused(n)), .. })] if n.status == NakStatus::ProfileNotSupported
     ));
     collected(|out| i.details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     assert!(matches!(
         &collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out))[..],
-        [Action::Event(ProfileEvent::Resolved {
+        [Action::Event(Event::Resolved {
             result: Err(InquiryError::TimedOut),
-            request: ProfileRequest::Details { .. }
+            request: Request::Details { .. }
         })]
     ));
 }
@@ -121,9 +122,9 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
         Destination::Broadcast,
         Destination::Muid(Muid::new(OURS).unwrap()),
     ] {
-        let message = Decoded::Message(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileSpecificData(
-                ProfileSpecificData::new(
+        let message = Decoded::Message(message::Message::ProfileConfiguration(
+            profile_configuration::Message::SpecificData(
+                SpecificData::new(
                     header_from(PEER, channel(9)),
                     destination,
                     profile(1),
@@ -134,7 +135,7 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
         ));
         assert_eq!(
             collected(|out| i.on_message(&message, Instant::now(), out)),
-            [Action::Event(ProfileEvent::SpecificData {
+            [Action::Event(Event::SpecificData {
                 address: channel(9),
                 profile: profile(1),
                 data: data.clone()
@@ -147,9 +148,9 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
 fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
     let (mut i, _, _) = start();
     for (source, destination) in [(PEER, OTHER), (OTHER, OURS)] {
-        let message = Decoded::Message(CiMessage::ProfileConfiguration(
-            profile_configuration::Message::ProfileSpecificData(
-                ProfileSpecificData::new(
+        let message = Decoded::Message(message::Message::ProfileConfiguration(
+            profile_configuration::Message::SpecificData(
+                SpecificData::new(
                     header_from(source, channel(0)),
                     Destination::Muid(Muid::new(destination).unwrap()),
                     profile(1),
@@ -166,7 +167,7 @@ fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
 fn the_wire_of_what_it_sends_decodes_back() {
     // The messages it sends are messages a peer's decoder reads.
     let (mut i, first, now) = start();
-    let mut sent: Vec<CiMessage> = first
+    let mut sent: Vec<message::Message> = first
         .into_iter()
         .map(|a| match a {
             Action::Send(m) => m,
@@ -176,9 +177,9 @@ fn the_wire_of_what_it_sends_decodes_back() {
     for actions in [
         collected(|out| {
             i.set_on(
-                ProfileTarget::Channel {
+                profile::Target::Channel {
                     channel: MidiChannel::new(1).unwrap(),
-                    channels: ProfileChannels::new(2).unwrap(),
+                    channels: profile::Channels::new(2).unwrap(),
                 },
                 profile(1),
                 now,
@@ -187,7 +188,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
         })
         .map(|((), v)| v)
         .unwrap(),
-        collected(|out| i.set_off(CiDeviceId::Group, profile(2), now, out))
+        collected(|out| i.set_off(DeviceId::Group, profile(2), now, out))
             .map(|((), v)| v)
             .unwrap(),
         collected(|out| {
@@ -209,7 +210,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
     }
     for message in sent {
         assert_eq!(
-            CiMessage::decode(payload(&message.encode())),
+            message::Message::decode(payload(&message.encode())),
             Decoded::Message(message)
         );
     }

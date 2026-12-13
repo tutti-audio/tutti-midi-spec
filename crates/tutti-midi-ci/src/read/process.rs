@@ -4,7 +4,7 @@ use winnow::Parser;
 
 use super::field::{Res, u7};
 
-use crate::{CiDeviceId, DataControl, ProcessFeatures, ReportScope};
+use crate::{DataControl, ProcessFeatures, ReportScope, header::DeviceId};
 
 /// The Supported Features bitmap of a Reply to Process Inquiry Capabilities
 /// (Table 42), a reserved bit dropped.
@@ -17,7 +17,7 @@ pub(crate) fn features_body(mut body: &[u8]) -> Option<ProcessFeatures> {
 /// The three bitmaps, with the reserved byte after the first (Tables 43 and 45),
 /// as the scope at `address`: `None` when a byte has its top bit set or System
 /// Messages are set away from the Function Block.
-fn scope(address: CiDeviceId, input: &mut &[u8]) -> Res<ReportScope> {
+fn scope(address: DeviceId, input: &mut &[u8]) -> Res<ReportScope> {
     (u7, u7, u7, u7)
         .verify_map(|(system, _reserved, controllers, notes)| {
             ReportScope::from_wire(address, system.get(), controllers.get(), notes.get())
@@ -28,7 +28,7 @@ fn scope(address: CiDeviceId, input: &mut &[u8]) -> Res<ReportScope> {
 /// The Message Data Control and the scope of an Inquiry: MIDI Message Report
 /// (Table 43): `None` for a reserved control.
 pub(crate) fn report_inquiry_body(
-    address: CiDeviceId,
+    address: DeviceId,
     mut body: &[u8],
 ) -> Option<(DataControl, ReportScope)> {
     (
@@ -40,6 +40,6 @@ pub(crate) fn report_inquiry_body(
 }
 
 /// The scope of a Reply to MIDI Message Report (Table 45).
-pub(crate) fn report_reply_body(address: CiDeviceId, mut body: &[u8]) -> Option<ReportScope> {
+pub(crate) fn report_reply_body(address: DeviceId, mut body: &[u8]) -> Option<ReportScope> {
     scope(address, &mut body).ok()
 }

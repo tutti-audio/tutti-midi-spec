@@ -1,28 +1,26 @@
 //! Tests of the server subscription.
 
-use crate::PeCall;
-use crate::PeSet;
-use crate::chunk::PeFlowControl;
+use crate::chunk::FlowControl;
 use crate::chunk::split_message;
+use crate::exchange;
+use crate::header;
+use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
-use crate::header::PeEndedBy;
-use crate::header::PeHeader;
-use crate::header::PeReply;
-use crate::header::PeSubscription;
-use crate::header::PeUpdateCommand;
 use crate::header::ResourceName;
 use crate::header::SubscribeId;
-use crate::status::PeStatus;
+use crate::header::UpdateCommand;
+use crate::resource::channels;
+use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::CiHeader;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
@@ -34,21 +32,31 @@ use tutti_units::Losses;
 #[test]
 fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
     let mut raw = Raw::new();
-    let set = PeSet::new(ResourceName::new("DeviceInfo").unwrap(), b"{}".to_vec());
-    assert_eq!(raw.status(PeCall::Set(set)), PeStatus::NotAllowed);
-    let resource_list = PeSet::new(ResourceName::new("ResourceList").unwrap(), b"[]".to_vec());
-    assert_eq!(raw.status(PeCall::Set(resource_list)), PeStatus::NotAllowed);
+    let set = exchange::Set::new(ResourceName::new("DeviceInfo").unwrap(), b"{}".to_vec());
     assert_eq!(
-        raw.status(PeCall::Subscribe(pe_get("DeviceInfo"))),
-        PeStatus::NotAllowed
+        raw.status(exchange::Call::Set(set)),
+        status::Code::NotAllowed
+    );
+    let resource_list =
+        exchange::Set::new(ResourceName::new("ResourceList").unwrap(), b"[]".to_vec());
+    assert_eq!(
+        raw.status(exchange::Call::Set(resource_list)),
+        status::Code::NotAllowed
+    );
+    assert_eq!(
+        raw.status(exchange::Call::Subscribe(pe_get("DeviceInfo"))),
+        status::Code::NotAllowed
     );
     // A Partial Set to a Resource whose `canSet` is `full`.
-    let mut partial = PeSet::new(
+    let mut partial = exchange::Set::new(
         ResourceName::new("LocalOn").unwrap(),
         br#"{"":true}"#.to_vec(),
     );
-    partial.scope = crate::header::PeSetScope::Partial;
-    assert_eq!(raw.status(PeCall::Set(partial)), PeStatus::NotAllowed);
+    partial.scope = crate::header::SetScope::Partial;
+    assert_eq!(
+        raw.status(exchange::Call::Set(partial)),
+        status::Code::NotAllowed
+    );
 }
 
 // M2-103 §11.5: only an Invalidate MUID ends a Subscription without a message, so a
@@ -133,7 +141,7 @@ fn a_set_is_announced_to_the_subscribers() {
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
     assert_eq!(*how, UpdateKind::Partial);
-    let PeData::Opaque(opaque) = data else {
+    let data::Property::Opaque(opaque) = data else {
         panic!("not opaque");
     };
     let OpaqueBody::Json(body) = opaque.body() else {
@@ -156,10 +164,10 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
     link.call(made);
-    let big: Vec<PeChannelEntry> = (1..=12)
+    let big: Vec<channels::Entry> = (1..=12)
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
-    let data = PeData::ChannelList(EntryList::new(big));
+    let data = data::Property::ChannelList(EntryList::new(big));
     let actions = collected(|out| {
         link.resp.publish(
             &mut link.store,
@@ -173,16 +181,18 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     .unwrap();
     // The Subscription message the Responder sent is a `notify`, with no data.
     let notify = actions.iter().find_map(|a| match a {
-        ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
-            message: PeCiMessage::Chunk { chunk, .. },
-            ..
-        })) => PeHeader::try_from(chunk.header()).ok(),
+        ResponderAction::Send(ci_message::Message::PropertyExchange(
+            property_exchange::Message {
+                message: PeCiMessage::Chunk { chunk, .. },
+                ..
+            },
+        )) => header::Data::try_from(chunk.header()).ok(),
         _ => None,
     });
     assert!(matches!(
         notify,
-        Some(PeHeader::Subscription(PeSubscription::Update {
-            command: PeUpdateCommand::Notify,
+        Some(header::Data::Subscription(header::Subscription::Update {
+            command: UpdateCommand::Notify,
             ..
         }))
     ));
@@ -216,16 +226,18 @@ fn the_responder_ends_a_subscription() {
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_eq!(link.resp.subscriptions().count(), 0);
     let end = link.wire.iter().find_map(|(to_resp, m)| match m {
-        CiMessage::PropertyExchange(property_exchange::Message {
+        ci_message::Message::PropertyExchange(property_exchange::Message {
             message: PeCiMessage::Chunk { chunk, .. },
             ..
-        }) if !to_resp => match PeHeader::try_from(chunk.header()) {
-            Ok(PeHeader::Subscription(PeSubscription::End { ended_by, .. })) => Some(ended_by),
+        }) if !to_resp => match header::Data::try_from(chunk.header()) {
+            Ok(header::Data::Subscription(header::Subscription::End { ended_by, .. })) => {
+                Some(ended_by)
+            }
             _ => None,
         },
         _ => None,
     });
-    assert_eq!(end, Some(Some(PeEndedBy::Responder)));
+    assert_eq!(end, Some(Some(EndedBy::Responder)));
 }
 
 // M2-103 §14.2: a Subscription to a Resource that is not `canSubscribe` is refused.
@@ -247,22 +259,22 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
     let (mut script, _) = subscribed_script();
     script.subscription(
         9,
-        update(PeUpdateCommand::Full, &SubscribeId::new("zz").unwrap()),
+        update(UpdateCommand::Full, &SubscribeId::new("zz").unwrap()),
         b"true",
     );
     let reply = script.sent.iter().rev().find_map(|m| match m {
-        CiMessage::PropertyExchange(property_exchange::Message {
+        ci_message::Message::PropertyExchange(property_exchange::Message {
             message: PeCiMessage::Chunk { kind, chunk },
             ..
         }) if *kind == PeMessageKind::SUBSCRIPTION_REPLY => {
-            match PeHeader::try_from(chunk.header()) {
-                Ok(PeHeader::Reply(r)) => Some(r.status),
+            match header::Data::try_from(chunk.header()) {
+                Ok(header::Data::Reply(r)) => Some(r.status),
                 _ => None,
             }
         }
         _ => None,
     });
-    assert_eq!(reply, Some(PeStatus::BadRequest));
+    assert_eq!(reply, Some(status::Code::BadRequest));
 }
 
 // M2-103 §11.2: a failure in reply to a Subscription message may end the
@@ -276,7 +288,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
     link.call(made);
-    let data = PeData::ChannelList(EntryList::new(vec![channel(2, "Next")]));
+    let data = data::Property::ChannelList(EntryList::new(vec![channel(2, "Next")]));
     let actions = collected(|out| {
         link.resp.publish(
             &mut link.store,
@@ -291,26 +303,28 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     let request_id = actions
         .iter()
         .find_map(|a| match a {
-            ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
-                message: PeCiMessage::Chunk { chunk, .. },
-                ..
-            })) => Some(chunk.request_id()),
+            ResponderAction::Send(ci_message::Message::PropertyExchange(
+                property_exchange::Message {
+                    message: PeCiMessage::Chunk { chunk, .. },
+                    ..
+                },
+            )) => Some(chunk.request_id()),
             _ => None,
         })
         .unwrap();
     // The Initiator never saw the update: the reply is the test's.
-    let reply = PeReply::new(PeStatus::BadRequest);
+    let reply = header::Reply::new(status::Code::BadRequest);
     let chunks = split_message(
         request_id,
-        &PeHeader::Reply(reply),
+        &header::Data::Reply(reply),
         &[],
         MaxSysexSize::new(256).unwrap(),
     )
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        let message = CiMessage::PropertyExchange(property_exchange::Message {
-            header: CiHeader::new(Muid::new(OURS).unwrap()),
+        let message = ci_message::Message::PropertyExchange(property_exchange::Message {
+            header: Header::new(Muid::new(OURS).unwrap()),
             destination: Muid::new(PEER).unwrap(),
             message: PeCiMessage::Chunk {
                 kind: PeMessageKind::SUBSCRIPTION_REPLY,
@@ -326,7 +340,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     assert!(out.iter().any(|a| matches!(
         a,
         ResponderAction::Event(ResponderEvent::Unsubscribed {
-            by: PeEndedBy::Responder,
+            by: EndedBy::Responder,
             ..
         })
     )));
@@ -352,12 +366,12 @@ fn the_resource_list_reply_marks_exactly_the_subscribable_resources() {
     let mut raw = Raw::new();
     for entry in list.as_slice() {
         let mut start = pe_get_of(entry, entry_id_of(entry.resource()));
-        start.flow_control = PeFlowControl::Off;
-        let status = raw.status(PeCall::Subscribe(start));
+        start.flow_control = FlowControl::Off;
+        let status = raw.status(exchange::Call::Subscribe(start));
         let want = if entry.can_subscribe() {
-            PeStatus::Ok
+            status::Code::Ok
         } else {
-            PeStatus::NotAllowed
+            status::Code::NotAllowed
         };
         assert_eq!(status, want, "{}", entry.resource());
     }

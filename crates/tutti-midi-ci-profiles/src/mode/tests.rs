@@ -36,8 +36,8 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
 /// Spec: m2-121/5.1.4.2#1, m2-121/5.1.4.2#2, m2-125/5.3.2#1, m2-125/5.3.2#2
 #[test]
 fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression() {
-    assert!(ProfileReset::applies(ControlValue::new(0)));
-    assert!(!ProfileReset::applies(ControlValue::new(1)));
+    assert!(Reset::applies(ControlValue::new(0)));
+    assert!(!Reset::applies(ControlValue::new(1)));
     // The MIDI 1.0 values RP-015 gives, scaled to MIDI 2.0 words.
     assert_eq!(
         ControlValue::from(ResetAllControllers::CHANNEL_PRESSURE).get(),
@@ -53,7 +53,7 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
                 ControllerNumber::new(n).unwrap(),
                 ControlValue::MAX,
             );
-            ProfileReset::keeps(voice)
+            Reset::keeps(voice)
         })
         .collect();
     assert_eq!(kept, [0, 7, 10, 11, 32]);
@@ -61,8 +61,8 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         program: tutti_midi1::U7::MIN,
         bank: None,
     };
-    assert!(ProfileReset::keeps(program));
-    assert!(!ProfileReset::keeps(midi2::ChannelVoice::ChannelPressure(
+    assert!(Reset::keeps(program));
+    assert!(!Reset::keeps(midi2::ChannelVoice::ChannelPressure(
         ControlValue::MAX
     )));
 }

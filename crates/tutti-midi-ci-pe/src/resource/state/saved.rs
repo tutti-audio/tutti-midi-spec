@@ -1,11 +1,11 @@
 use super::StateDeviceError;
-use super::{PeState, RestoreError, StateId, UnixSeconds};
+use super::{Body, RestoreError, StateId, UnixSeconds};
 
 use tutti_midi1::identity::DeviceIdentity;
 
-use crate::data::PeData;
+use crate::data;
 #[cfg(feature = "serde")]
-use crate::fields::PeDataError;
+use crate::fields;
 use crate::kind::StandardResource;
 use crate::request::{ResourceSet, ResourceTarget};
 
@@ -23,13 +23,13 @@ use crate::request::{ResourceSet, ResourceTarget};
 pub struct SavedState {
     device: DeviceIdentity,
     state_id: StateId,
-    state: PeState,
+    state: Body,
 }
 
 impl SavedState {
     /// The state `state_id` as `device` gave it.
     #[must_use]
-    pub fn new(device: DeviceIdentity, state_id: StateId, state: PeState) -> Self {
+    pub fn new(device: DeviceIdentity, state_id: StateId, state: Body) -> Self {
         Self {
             device,
             state_id,
@@ -59,7 +59,7 @@ impl SavedState {
 
     /// The state.
     #[must_use]
-    pub fn state(&self) -> &PeState {
+    pub fn state(&self) -> &Body {
         &self.state
     }
 
@@ -79,7 +79,7 @@ impl SavedState {
         let target = ResourceTarget::entry(StandardResource::State, self.state_id.resource_id())?;
         Ok(ResourceSet::full(
             target,
-            PeData::State(self.state.clone()),
+            data::Property::State(self.state.clone()),
         )?)
     }
 }
@@ -98,7 +98,7 @@ pub enum SavedStateError {
     MediaType(String),
     /// The bytes are not the state of the media type.
     #[error("the state's bytes do not read back: {}: {}", .0, .0.fault)]
-    State(#[source] PeDataError),
+    State(#[source] fields::DataError),
 }
 
 #[cfg(feature = "serde")]
@@ -107,7 +107,9 @@ mod wire {
     //! checks of their types.
 
     use crate::header::MediaType;
-    use crate::{PeState, SavedState, SavedStateError, StateId, StateRev, UnixSeconds};
+    use crate::{
+        SavedState, SavedStateError, StateId, StateRev, UnixSeconds, resource::state::Body,
+    };
     use tutti_midi1::identity::DeviceIdentity;
 
     #[derive(serde::Serialize, serde::Deserialize)]
@@ -145,7 +147,7 @@ mod wire {
                 .as_deref()
                 .map(|m| MediaType::new(m).ok_or_else(|| SavedStateError::MediaType(m.to_owned())))
                 .transpose()?;
-            let mut state = PeState::from_wire(media_type.as_ref(), &wire.bytes)
+            let mut state = Body::from_wire(media_type.as_ref(), &wire.bytes)
                 .map_err(SavedStateError::State)?;
             state.rev = wire.rev.as_deref().map(StateRev::from);
             state.timestamp = wire.timestamp;

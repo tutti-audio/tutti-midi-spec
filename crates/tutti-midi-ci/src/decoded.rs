@@ -2,17 +2,19 @@
 
 use crate::management;
 use crate::{
-    CI_VERSION, CiDeviceId, CiHeader, CiMessage, Destination, Muid, NakStatus, ProfileId,
-    SUB_ID2_ACK, SUB_ID2_NAK, StatusDetails, StatusMessage,
+    CI_VERSION, Destination, Muid, NakStatus, ProfileId, SUB_ID2_ACK, SUB_ID2_NAK, StatusDetails,
+    StatusMessage,
+    header::{DeviceId, Header},
+    message,
 };
 use tutti_midi1::U7;
 
-/// What [`CiMessage::decode`] made of a payload.
+/// What [`message::Message::decode`] made of a payload.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use]
 pub enum Decoded {
     /// A message this codec models.
-    Message(CiMessage),
+    Message(message::Message),
     /// A MIDI-CI message that could not be read, with what its header said.
     Unread(Unread),
     /// Not a MIDI-CI message (not `7E <id> 0D`), or too short to hold the 13-byte
@@ -108,14 +110,14 @@ impl Unread {
     /// answered with a NAK: a pair of devices would trade them forever (the spec
     /// does not say; this is this crate's rule).
     #[must_use]
-    pub fn nak(&self, own: Muid) -> Option<CiMessage> {
+    pub fn nak(&self, own: Muid) -> Option<message::Message> {
         if matches!(self.sub_id2, SUB_ID2_ACK | SUB_ID2_NAK) {
             return None;
         }
-        Some(CiMessage::Management(management::Message::Nak(
+        Some(message::Message::Management(management::Message::Nak(
             management::Nak {
-                header: CiHeader {
-                    device_id: CiDeviceId::new(self.device_id).unwrap_or(CiDeviceId::FunctionBlock),
+                header: Header {
+                    device_id: DeviceId::new(self.device_id).unwrap_or(DeviceId::FunctionBlock),
                     ci_version: CI_VERSION,
                     source: own,
                 },
@@ -130,14 +132,14 @@ impl Unread {
 /// message with Sub-ID#2 `original`; `profile` fills the five detail bytes
 /// (§5.11.3) of a NAK about a Profile.
 pub(crate) fn nak_message(
-    from: CiHeader,
+    from: Header,
     destination: Muid,
     original: U7,
     status: NakStatus,
     profile: Option<ProfileId>,
-) -> CiMessage {
+) -> message::Message {
     let nak = StatusMessage::new(original, status);
-    CiMessage::Management(management::Message::Nak(management::Nak {
+    message::Message::Management(management::Message::Nak(management::Nak {
         header: from,
         destination,
         nak: match profile {

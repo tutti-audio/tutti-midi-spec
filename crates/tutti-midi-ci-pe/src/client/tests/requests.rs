@@ -1,8 +1,9 @@
 //! Tests of the client requests.
 
-use crate::header::PePage;
-use crate::header::PeReply;
-use crate::status::PeStatus;
+use crate::header;
+use crate::resource::resource_list;
+use crate::resource::state;
+use crate::status;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -21,8 +22,8 @@ fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {
     script.last_request_id()
 }
 
-fn local_on_list() -> PeResourceList {
-    PeResourceList::new().with(
+fn local_on_list() -> resource_list::List {
+    resource_list::List::new().with(
         ResourceEntry::standard(StandardResource::LocalOn)
             .build()
             .unwrap(),
@@ -37,7 +38,7 @@ fn a_reply_body_that_is_no_json_ends_the_get_with_a_json_fault() {
     script.reply_with(
         id,
         PeMessageKind::GET_REPLY,
-        PeReply::new(PeStatus::Ok),
+        header::Reply::new(status::Code::Ok),
         b"{".to_vec(),
     );
     assert!(matches!(
@@ -55,12 +56,12 @@ fn a_reply_body_that_is_no_json_ends_the_get_with_a_json_fault() {
 fn a_reply_that_is_not_the_resources_data_ends_the_get_with_a_data_fault() {
     let mut script = Script::new(&local_on_list());
     let id = one_get(&mut script, StandardResource::LocalOn);
-    script.reply(id, PeStatus::Ok, None, &json("7"));
+    script.reply(id, status::Code::Ok, None, &json("7"));
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Got {
-            result: Err(ResourceError::Data(PeDataError {
-                fault: PeDataValueError::WrongType(ExpectedJson::Boolean),
+            result: Err(ResourceError::Data(fields::DataError {
+                fault: fields::ValueError::WrongType(ExpectedJson::Boolean),
                 ..
             })),
             ..
@@ -89,9 +90,9 @@ fn a_get_past_the_requests_the_peer_takes_is_a_transaction_fault() {
 #[test]
 fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
     let mut script = Script::new(&local_on_list());
-    let entry = PeStateEntry::new(
+    let entry = state::Entry::new(
         StateId::new("buffer").unwrap(),
-        PeText::new("Buffer").unwrap(),
+        fields::Text::new("Buffer").unwrap(),
     );
     let refused = collected(|out| {
         script.init.get_state(
@@ -121,7 +122,7 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
         &mut Vec::new(),
     );
     let target = || ResourceTarget::try_from(StandardResource::ResourceList).unwrap();
-    let page = PePage {
+    let page = header::Page {
         offset: 0,
         limit: NonZeroU32::new(5).unwrap(),
     };
@@ -141,7 +142,11 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
         collected(|out| init.subscribe(&ResourceGet::new(target()), now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
     ));
-    let set = ResourceSet::full(target(), PeData::ResourceList(PeResourceList::new())).unwrap();
+    let set = ResourceSet::full(
+        target(),
+        data::Property::ResourceList(resource_list::List::new()),
+    )
+    .unwrap();
     assert!(matches!(
         collected(|out| init.set(&set, now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
@@ -191,7 +196,7 @@ fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
     let sent = link.wire.len();
     let set = ResourceSet::full(
         target(StandardResource::ChannelMode),
-        PeData::ChannelMode(ChannelMode::OmniOnPoly),
+        data::Property::ChannelMode(ChannelMode::OmniOnPoly),
     )
     .unwrap();
     assert!(matches!(

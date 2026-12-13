@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 
 impl ResourceResponder {
@@ -9,7 +10,7 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         peer: Muid,
         transaction: PeTransaction,
-        signal: PeSignal,
+        signal: Signal,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
@@ -24,10 +25,10 @@ impl ResourceResponder {
                     return;
                 };
                 match signal {
-                    PeSignal::TimeoutWait { wait, .. } => {
+                    Signal::TimeoutWait { wait, .. } => {
                         self.streams[at].wait = wait.extended(self.streams[at].wait);
                     }
-                    PeSignal::SendNext { chunk, .. } => {
+                    Signal::SendNext { chunk, .. } => {
                         let s = &mut self.streams[at];
                         // An ACK of an earlier chunk is a repeat.
                         if usize::from(chunk.get()) != s.sent {
@@ -43,22 +44,22 @@ impl ResourceResponder {
                         s.wait = now.checked_add(PE_TIMEOUT);
                         self.send_chunks(peer, PeMessageKind::GET_REPLY, vec![next], out);
                     }
-                    PeSignal::Resend { .. } => {
+                    Signal::Resend { .. } => {
                         if self.streams[at].resends < MAX_RESENDS {
                             self.resend(at, now, out);
                         } else {
                             self.streams.remove(at);
-                            let terminate = PeSignal::Terminate {
+                            let terminate = Signal::Terminate {
                                 request_id: id,
                                 by: PeTerminator::Responder,
                             };
                             out.extend([self.signal(peer, PeMessageKind::GET_INQUIRY, terminate)]);
                         }
                     }
-                    PeSignal::Terminate { .. }
-                    | PeSignal::OutOfSequence { .. }
-                    | PeSignal::Malformed { .. }
-                    | PeSignal::TimedOut { .. } => {
+                    Signal::Terminate { .. }
+                    | Signal::OutOfSequence { .. }
+                    | Signal::Malformed { .. }
+                    | Signal::TimedOut { .. } => {
                         self.streams.remove(at);
                     }
                 }
@@ -72,14 +73,14 @@ impl ResourceResponder {
                     return;
                 };
                 match signal {
-                    PeSignal::TimeoutWait { wait, .. } => {
+                    Signal::TimeoutWait { wait, .. } => {
                         self.outgoing[at].wait = wait.extended(self.outgoing[at].wait);
                     }
-                    PeSignal::SendNext { .. } | PeSignal::Resend { .. } => {}
-                    PeSignal::Terminate { .. }
-                    | PeSignal::OutOfSequence { .. }
-                    | PeSignal::Malformed { .. }
-                    | PeSignal::TimedOut { .. } => {
+                    Signal::SendNext { .. } | Signal::Resend { .. } => {}
+                    Signal::Terminate { .. }
+                    | Signal::OutOfSequence { .. }
+                    | Signal::Malformed { .. }
+                    | Signal::TimedOut { .. } => {
                         let gone = self.outgoing.remove(at);
                         self.release(peer, gone.id);
                         self.drain(store, peer, now, out);
@@ -89,7 +90,7 @@ impl ResourceResponder {
             PeTransaction::Set => {
                 // The Responder is the side that expects a Set's chunks: a Terminate
                 // ends the reassembly, and the transaction is concluded with no reply.
-                if matches!(signal, PeSignal::Terminate { .. }) {
+                if matches!(signal, Signal::Terminate { .. }) {
                     self.reassembler.terminate(set_stream(peer, id));
                 }
             }
@@ -117,9 +118,9 @@ impl ResourceResponder {
         let request_id = chunk.request_id();
         match self
             .reassembler
-            .push(peer, kind, chunk, PeFlowControl::Off, now)
+            .push(peer, kind, chunk, FlowControl::Off, now)
         {
-            Ok(PeStep::Pending { send }) => {
+            Ok(chunk::Step::Pending { send }) => {
                 if kind == PeMessageKind::SET_INQUIRY
                     && self.state_refused_midway(peer, request_id, out)
                 {
@@ -127,11 +128,11 @@ impl ResourceResponder {
                 }
                 out.extend(send.map(|s| self.signal(peer, kind, s)));
             }
-            Ok(PeStep::Complete { message, send }) => {
+            Ok(chunk::Step::Complete { message, send }) => {
                 out.extend(send.map(|s| self.signal(peer, kind, s)));
                 self.complete(store, *message, now, out);
             }
-            Ok(PeStep::Abandoned) => {}
+            Ok(chunk::Step::Abandoned) => {}
             Err(refused) => out.extend(refused.send.map(|s| self.signal(peer, kind, s))),
         }
     }
@@ -151,10 +152,10 @@ impl ResourceResponder {
         let Some(held) = self.reassembler.held(set_stream(peer, request_id)) else {
             return false;
         };
-        let PeHeader::Request(request) = held.header else {
+        let header::Data::Request(request) = held.header else {
             return false;
         };
-        if PeResource::from_name(&request.resource) != StandardResource::State {
+        if kind::Resource::from_name(&request.resource) != StandardResource::State {
             return false;
         }
         let Some(id) = request
@@ -164,13 +165,13 @@ impl ResourceResponder {
         else {
             return false;
         };
-        let prefix = match request.mutual_encoding.unwrap_or(PeEncoding::Ascii) {
-            PeEncoding::Ascii => Some(held.data.to_vec()),
+        let prefix = match request.mutual_encoding.unwrap_or(Mutual::Ascii) {
+            Mutual::Ascii => Some(held.data.to_vec()),
             // Whole groups of 8 bytes decode; the rest waits for its chunk.
-            PeEncoding::Mcoded7 => {
+            Mutual::Mcoded7 => {
                 crate::encoding::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
             }
-            PeEncoding::ZlibMcoded7 => None,
+            Mutual::ZlibMcoded7 => None,
         };
         let Some(prefix) = prefix else {
             return false;
@@ -179,7 +180,7 @@ impl ResourceResponder {
             return false;
         }
         self.reassembler.terminate(set_stream(peer, request_id));
-        let terminate = PeSignal::Terminate {
+        let terminate = Signal::Terminate {
             request_id,
             by: PeTerminator::Responder,
         };
@@ -196,7 +197,7 @@ impl ResourceResponder {
         &self,
         peer: Muid,
         kind: PeMessageKind,
-        signal: PeSignal,
+        signal: Signal,
     ) -> ResponderAction {
         ResponderAction::Send(signal.message(kind.transaction, self.header(), peer))
     }
@@ -204,27 +205,27 @@ impl ResourceResponder {
     pub(super) fn complete(
         &mut self,
         store: &mut ResourceStore,
-        received: PeReceived,
+        received: chunk::Received,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
         let (peer, kind, request_id) = (received.peer, received.kind, received.request_id);
         let answer = match (&received.header, kind) {
-            (PeHeader::Request(request), k) if k == PeMessageKind::GET_INQUIRY => {
+            (header::Data::Request(request), k) if k == PeMessageKind::GET_INQUIRY => {
                 self.get(store, request)
             }
-            (PeHeader::Request(request), k) if k == PeMessageKind::SET_INQUIRY => {
+            (header::Data::Request(request), k) if k == PeMessageKind::SET_INQUIRY => {
                 self.set(store, peer, request, &received.body, now, out)
             }
-            (PeHeader::Subscription(sub), k) if k == PeMessageKind::SUBSCRIPTION_INQUIRY => {
+            (header::Data::Subscription(sub), k) if k == PeMessageKind::SUBSCRIPTION_INQUIRY => {
                 self.subscription(store, peer, sub, out)
             }
-            (PeHeader::Reply(reply), k) if k == PeMessageKind::SUBSCRIPTION_REPLY => {
+            (header::Data::Reply(reply), k) if k == PeMessageKind::SUBSCRIPTION_REPLY => {
                 self.update_replied(store, peer, request_id, reply, now, out);
                 return;
             }
             _ => Err(refusal(
-                PeStatus::BadRequest,
+                status::Code::BadRequest,
                 "not the header of this kind of message",
             )),
         };
@@ -244,7 +245,7 @@ impl ResourceResponder {
                     peer,
                     target: target.clone(),
                 })]);
-                let signal = PeSignal::TimeoutWait {
+                let signal = Signal::TimeoutWait {
                     request_id,
                     wait,
                     chunk: None,
@@ -258,8 +259,8 @@ impl ResourceResponder {
                 });
             }
             Err((status, why)) => {
-                let mut reply = PeReply::new(status);
-                reply.message = PeMessage::new(&why);
+                let mut reply = header::Reply::new(status);
+                reply.message = header::Message::new(&why);
                 self.reply(peer, reply_kind, request_id, reply, &[], false, now, out);
             }
         }
@@ -271,7 +272,7 @@ impl ResourceResponder {
         peer: Muid,
         kind: PeMessageKind,
         id: PeRequestId,
-        reply: PeReply,
+        reply: header::Reply,
         body: &[u8],
         flow: bool,
         now: Instant,
@@ -280,10 +281,10 @@ impl ResourceResponder {
         let Some(max) = self.peer(peer).map(|p| p.max_sysex) else {
             return;
         };
-        let chunks = split_message(id, &PeHeader::Reply(reply), body, max).or_else(|_| {
+        let chunks = split_message(id, &header::Data::Reply(reply), body, max).or_else(|_| {
             split_message(
                 id,
-                &PeHeader::Reply(PeReply::new(PeStatus::PayloadTooLarge)),
+                &header::Data::Reply(header::Reply::new(status::Code::PayloadTooLarge)),
                 &[],
                 max,
             )
@@ -313,13 +314,13 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
-            out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
-                property_exchange::Message {
+            out.extend([ResponderAction::Send(
+                ci_message::Message::PropertyExchange(property_exchange::Message {
                     header: self.header(),
                     destination: peer,
                     message: PeCiMessage::Chunk { kind, chunk },
-                },
-            ))]);
+                }),
+            )]);
         }
     }
 }

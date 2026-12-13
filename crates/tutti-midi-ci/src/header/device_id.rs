@@ -8,7 +8,7 @@ use tutti_midi1::MidiChannel;
 /// `00` to `0F` address MIDI Channels 1 to 16, `7E` the Group and `7F` the
 /// Function Block; `10` to `7D` are reserved, and a reserved value is not one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum CiDeviceId {
+pub enum DeviceId {
     /// One MIDI Channel of the Group (`0x00..=0x0F`).
     Channel(MidiChannel),
     /// The whole Group, not channelized (`0x7E`).
@@ -18,7 +18,7 @@ pub enum CiDeviceId {
     FunctionBlock,
 }
 
-impl CiDeviceId {
+impl DeviceId {
     /// The Device ID, or `None` for a reserved value (`0x10..=0x7D`) or one with
     /// the top bit set.
     #[must_use]
@@ -45,20 +45,20 @@ impl CiDeviceId {
 }
 
 /// A raw value that is not a Device ID.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{0} ({0:#04x}) is not a MIDI-CI Device ID (reserved)")]
-pub struct CiDeviceIdError(pub u8);
+pub struct DeviceIdError(pub u8);
 
-impl TryFrom<u8> for CiDeviceId {
-    type Error = CiDeviceIdError;
+impl TryFrom<u8> for DeviceId {
+    type Error = DeviceIdError;
 
-    fn try_from(raw: u8) -> Result<Self, CiDeviceIdError> {
-        Self::new(raw).ok_or(CiDeviceIdError(raw))
+    fn try_from(raw: u8) -> Result<Self, DeviceIdError> {
+        Self::new(raw).ok_or(DeviceIdError(raw))
     }
 }
 
-impl From<CiDeviceId> for u8 {
-    fn from(id: CiDeviceId) -> u8 {
+impl From<DeviceId> for u8 {
+    fn from(id: DeviceId) -> u8 {
         id.get()
     }
 }

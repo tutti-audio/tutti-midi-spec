@@ -43,21 +43,21 @@ impl<R> ResourceEntryBuilder<R> {
 
     /// Declares `encodings`.
     #[must_use]
-    pub fn encodings(mut self, encodings: Vec<PeEncoding>) -> Self {
+    pub fn encodings(mut self, encodings: Vec<Mutual>) -> Self {
         self.0.encodings = Some(encodings);
         self
     }
 
     /// Declares `columns`.
     #[must_use]
-    pub fn columns(mut self, columns: Vec<PeColumn>) -> Self {
+    pub fn columns(mut self, columns: Vec<links::Column>) -> Self {
         self.0.columns = columns;
         self
     }
 
     /// Takes the manufacturer-specific properties.
     #[must_use]
-    pub fn extensions(mut self, extensions: PeExtensions) -> Self {
+    pub fn extensions(mut self, extensions: Extensions) -> Self {
         self.0.extensions = extensions;
         self
     }
@@ -115,7 +115,7 @@ impl ResourceEntryBuilder<UntypedResource> {
 
     /// Declares `schema`.
     #[must_use]
-    pub fn schema(mut self, schema: PeJson) -> Self {
+    pub fn schema(mut self, schema: header::Json) -> Self {
         self.0.schema = Some(schema);
         self
     }

@@ -1,14 +1,14 @@
-use super::{PeStateEntry, SavedState, StateDeviceError, StateSize};
+use super::{Entry, SavedState, StateDeviceError, StateSize};
 use std::num::NonZeroU32;
 use web_time::Instant;
 
 use tutti_midi1::identity::DeviceIdentity;
 
 use crate::encoding::BodyLimit;
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
 
 use crate::client::{CallError, CallId, ResourceInitiator};
-use crate::kind::{PeResource, StandardResource};
+use crate::kind::{self, StandardResource};
 use crate::request::{RequestRefusedError, ResourceGet, ResourceTarget};
 use crate::resource::resource_list::ResourceEntry;
 
@@ -44,17 +44,15 @@ pub enum RestoreError {
 impl ResourceInitiator {
     /// The `encoding` a call for `resource` is made in: ASCII where the entry
     /// takes it, and the first it lists otherwise.
-    fn state_encoding<R>(&self, resource: &R) -> PeEncoding
+    fn state_encoding<R>(&self, resource: &R) -> Mutual
     where
-        PeResource: PartialEq<R>,
+        kind::Resource: PartialEq<R>,
     {
         match self.resource_list().and_then(|l| l.entry(resource)) {
-            Some(entry) if !entry.encodings().contains(&PeEncoding::Ascii) => entry
-                .encodings()
-                .first()
-                .copied()
-                .unwrap_or(PeEncoding::Ascii),
-            _ => PeEncoding::Ascii,
+            Some(entry) if !entry.encodings().contains(&Mutual::Ascii) => {
+                entry.encodings().first().copied().unwrap_or(Mutual::Ascii)
+            }
+            _ => Mutual::Ascii,
         }
     }
 
@@ -70,7 +68,7 @@ impl ResourceInitiator {
 
     /// Gets the list of the device's states. The result is a
     /// [`ResourceEvent::Got`](crate::ResourceEvent::Got) with a
-    /// [`PeData::StateList`](crate::PeData::StateList).
+    /// [`data::Property::StateList`](crate::data::Property::StateList).
     ///
     /// # Errors
     ///
@@ -89,7 +87,7 @@ impl ResourceInitiator {
     /// Gets the state `entry` lists, under Flow Control when the entry of State
     /// declares it, as long as it stays within `limit`. The result is a
     /// [`ResourceEvent::Got`](crate::ResourceEvent::Got) with a
-    /// [`PeData::State`](crate::PeData::State), or a [`PeTransactionError::TooLarge`](crate::PeTransactionError::TooLarge)
+    /// [`data::Property::State`](crate::data::Property::State), or a [`TransactionError::TooLarge`](crate::exchange::TransactionError::TooLarge)
     /// failure when the body grew past `limit` and the Responder was told to stop
     /// (M2-111 §3.2).
     ///
@@ -99,7 +97,7 @@ impl ResourceInitiator {
     /// past `limit`, and [`GetStateError::Call`] as for [`get`](Self::get).
     pub fn get_state(
         &mut self,
-        entry: &PeStateEntry,
+        entry: &Entry,
         limit: BodyLimit,
         now: Instant,
         out: &mut impl Extend<crate::ResourceAction>,

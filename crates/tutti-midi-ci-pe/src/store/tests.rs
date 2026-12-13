@@ -13,9 +13,9 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
             r#"[{{"title":"Piano","channel":1,"links":[
             {{"resource":"{resource}","propData":1,"role":"simpleAction"}}]}}]"#
         );
-        PeData::decode(StandardResource::ChannelList, &json(&text)).unwrap()
+        data::Property::decode(StandardResource::ChannelList, &json(&text)).unwrap()
     };
-    let selector = PeData::decode(
+    let selector = data::Property::decode(
         StandardResource::ChannelList,
         &json(
             r#"[{"title":"Piano","channel":1,"links":[{"resource":"X-OptionList",
@@ -40,13 +40,13 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
         Err(StoreError::ActionNotDeclared(custom("X-Paste")))
     );
     // The options of a selector are a List Resource on write too (§13.1.2).
-    let PeData::ChannelList(list) = selector.clone() else {
+    let data::Property::ChannelList(list) = selector.clone() else {
         panic!("not ChannelList");
     };
     let mut entries = list.into_vec();
     entries[0].links[0].resource = custom("X-Options");
     assert_eq!(
-        store.put(None, PeData::ChannelList(EntryList::new(entries))),
+        store.put(None, data::Property::ChannelList(EntryList::new(entries))),
         Err(StoreError::OptionsNotAList(custom("X-Options")))
     );
     assert_eq!(
@@ -68,7 +68,7 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
         .unwrap();
     store.declare(edit);
     store.declare(entry_of(StandardResource::LocalOn));
-    let edit_data = || PeData::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
+    let edit_data = || data::Property::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
     assert!(store.put(Some(id("a")), programs(1)).is_ok());
     assert!(store.put(Some(id("a")), edit_data()).is_ok());
     assert_eq!(
@@ -86,14 +86,14 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
         })
     );
     assert_eq!(
-        store.put(Some(id("a")), PeData::LocalOn(true)),
+        store.put(Some(id("a")), data::Property::LocalOn(true)),
         Err(StoreError::ResIdDisagrees {
             resource: StandardResource::LocalOn.into(),
             required: false
         })
     );
     let list = store.resource_list();
-    let requires = |resource: PeResource| list.entry(&resource).unwrap().require_res_id();
+    let requires = |resource: kind::Resource| list.entry(&resource).unwrap().require_res_id();
     assert!(requires(StandardResource::ProgramList.into()));
     assert!(requires(custom("X-Edit")));
     assert!(!requires(StandardResource::LocalOn.into()));

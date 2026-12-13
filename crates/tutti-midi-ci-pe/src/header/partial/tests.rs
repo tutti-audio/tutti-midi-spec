@@ -3,8 +3,8 @@
 
 use super::*;
 
-fn json(text: &str) -> PeJson {
-    PeJson::try_from(text.as_bytes()).unwrap()
+fn json(text: &str) -> Json {
+    Json::try_from(text.as_bytes()).unwrap()
 }
 
 fn pointer(text: &str) -> JsonPointer {
@@ -12,7 +12,7 @@ fn pointer(text: &str) -> JsonPointer {
 }
 
 /// §10.2 Table 32: the Property Data of X-ProgramEdit before a change.
-fn program() -> PeJson {
+fn program() -> Json {
     json(
         r#"{"name":"PIANO 4","lfoSpeed":30,"lfoWaveform":"triangle",
             "pitchEnvelope":{"rates":[94,67,95,60],"levels":[50,50,50,50]}}"#,
@@ -136,10 +136,7 @@ fn a_change_adds_a_property_the_object_lacks() {
 #[test]
 fn the_empty_pointer_replaces_the_whole_value() {
     let update = PartialUpdate::new().with(pointer(""), PartialValue::Bool(true));
-    assert_eq!(
-        update.apply(&PeJson::Bool(false)).unwrap(),
-        PeJson::Bool(true)
-    );
+    assert_eq!(update.apply(&Json::Bool(false)).unwrap(), Json::Bool(true));
 }
 
 // A pointer is in a change once: a second value for it replaces the first.

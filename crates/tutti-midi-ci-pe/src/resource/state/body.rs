@@ -1,10 +1,10 @@
 use super::{StateRev, UnixSeconds, integer_json};
 
 use crate::ExpectedJson;
-use crate::data::{OpaqueBody, PeBinary};
-use crate::fields::{InvalidValueError, PeDataError, PeDataValueError, Place, text};
-use crate::header::PeExtra;
-use crate::header::PeJson;
+use crate::data::{Binary, OpaqueBody};
+use crate::fields::{self, InvalidValueError, Place, text};
+use crate::header;
+use crate::header::Extra;
 use crate::header::{MediaType, PropertyName};
 
 /// The Property Data of State: what a device's state is, as the device gives it
@@ -13,19 +13,19 @@ use crate::header::{MediaType, PropertyName};
 /// The body is the device's own: bytes with the media type that names them, or
 /// JSON.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeState {
+pub struct Body {
     pub(super) body: OpaqueBody,
     pub(super) rev: Option<StateRev>,
     pub(super) timestamp: Option<UnixSeconds>,
 }
 
-impl PeState {
+impl Body {
     /// A state of `bytes` that are no format a media type names:
     /// `application/octet-stream`.
     #[must_use]
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
-            body: OpaqueBody::Binary(PeBinary::octet_stream(bytes)),
+            body: OpaqueBody::Binary(Binary::octet_stream(bytes)),
             rev: None,
             timestamp: None,
         }
@@ -35,7 +35,7 @@ impl PeState {
     /// which [`json`](Self::json) holds.
     #[must_use]
     pub fn binary(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
-        PeBinary::new(media_type, bytes).map(|binary| Self {
+        Binary::new(media_type, bytes).map(|binary| Self {
             body: OpaqueBody::Binary(binary),
             rev: None,
             timestamp: None,
@@ -44,7 +44,7 @@ impl PeState {
 
     /// A state that is JSON.
     #[must_use]
-    pub fn json(json: PeJson) -> Self {
+    pub fn json(json: header::Json) -> Self {
         Self {
             body: OpaqueBody::Json(json),
             rev: None,
@@ -95,8 +95,11 @@ impl PeState {
     ///
     /// # Errors
     ///
-    /// [`PeDataError`] for JSON text that is not JSON.
-    pub fn from_wire(media_type: Option<&MediaType>, bytes: &[u8]) -> Result<Self, PeDataError> {
+    /// [`fields::DataError`] for JSON text that is not JSON.
+    pub fn from_wire(
+        media_type: Option<&MediaType>,
+        bytes: &[u8],
+    ) -> Result<Self, fields::DataError> {
         match media_type {
             Some(media_type) => Self::binary(media_type.clone(), bytes.to_vec())
                 .map_or_else(|| Self::parse_json(bytes), Ok),
@@ -104,14 +107,14 @@ impl PeState {
         }
     }
 
-    fn parse_json(bytes: &[u8]) -> Result<Self, PeDataError> {
-        PeJson::try_from(bytes)
+    fn parse_json(bytes: &[u8]) -> Result<Self, fields::DataError> {
+        header::Json::try_from(bytes)
             .map(Self::json)
-            .map_err(|e| PeDataError::new("State", PeDataValueError::NotValid(e.into())))
+            .map_err(|e| fields::DataError::new("State", fields::ValueError::NotValid(e.into())))
     }
 
     /// Writes the revision and time into the header of a reply.
-    pub(crate) fn write_header(&self, extra: &mut PeExtra) {
+    pub(crate) fn write_header(&self, extra: &mut Extra) {
         StateStamp {
             rev: self.rev.clone(),
             timestamp: self.timestamp,
@@ -123,9 +126,9 @@ impl PeState {
     ///
     /// # Errors
     ///
-    /// [`PeDataError`] for a `stateRev` that is no string and a `timestamp` that is
+    /// [`fields::DataError`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(crate) fn read_header(mut self, extra: &PeExtra) -> Result<Self, PeDataError> {
+    pub(crate) fn read_header(mut self, extra: &Extra) -> Result<Self, fields::DataError> {
         let stamp = StateStamp::read(extra)?;
         self.rev = stamp.rev.or(self.rev);
         self.timestamp = stamp.timestamp.or(self.timestamp);
@@ -150,7 +153,7 @@ pub struct StateStamp {
 }
 
 impl StateStamp {
-    pub(crate) fn write(&self, extra: &mut PeExtra) {
+    pub(crate) fn write(&self, extra: &mut Extra) {
         // Both names are no field of the header types and both values scalars, so an
         // insert cannot be refused.
         if let (Some(rev), Some(name)) = (&self.rev, PropertyName::new("stateRev")) {
@@ -165,14 +168,14 @@ impl StateStamp {
     ///
     /// # Errors
     ///
-    /// [`PeDataError`] for a `stateRev` that is no string and a `timestamp` that is
+    /// [`fields::DataError`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(crate) fn read(extra: &PeExtra) -> Result<Self, PeDataError> {
+    pub(crate) fn read(extra: &Extra) -> Result<Self, fields::DataError> {
         let rev = match extra.get("stateRev") {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
-                PeDataError::new(
+                fields::DataError::new(
                     Place::of("State").property("stateRev"),
-                    PeDataValueError::WrongType(ExpectedJson::String),
+                    fields::ValueError::WrongType(ExpectedJson::String),
                 )
             })?),
             None => None,
@@ -180,17 +183,17 @@ impl StateStamp {
         let timestamp = match extra.get("timestamp") {
             Some(json) => {
                 let place = Place::of("State").property("timestamp");
-                let PeJson::Integer(n) = json else {
-                    return Err(PeDataError::new(
+                let header::Json::Integer(n) = json else {
+                    return Err(fields::DataError::new(
                         place,
-                        PeDataValueError::WrongType(ExpectedJson::Integer),
+                        fields::ValueError::WrongType(ExpectedJson::Integer),
                     ));
                 };
                 // A non-negative i64 is below 2^63, the range of UnixSeconds.
                 let raw = u64::try_from(*n).map_err(|source| {
-                    PeDataError::new(
+                    fields::DataError::new(
                         place,
-                        PeDataValueError::NotValid(InvalidValueError::Width {
+                        fields::ValueError::NotValid(InvalidValueError::Width {
                             value: *n,
                             bits: 63,
                             source,

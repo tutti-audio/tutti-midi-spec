@@ -1,6 +1,7 @@
 //! Tests of the resource channels.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
+use crate::fields::Extensions;
 use crate::testing::*;
 use crate::*;
 
@@ -81,8 +82,8 @@ fn a_standard_resource_keeps_its_defaults() {
         assert!(
             matches!(
                 &refused,
-                Err(PeDataError {
-                    fault: PeDataValueError::NotValid(InvalidValueError::Entry(
+                Err(fields::DataError {
+                    fault: fields::ValueError::NotValid(InvalidValueError::Entry(
                         EntryError::NotOverridable { .. }
                     )),
                     ..
@@ -129,9 +130,9 @@ fn a_standard_resource_keeps_its_defaults() {
                 )))
             };
             let refused = entry(&flipped);
-            let Err(PeDataError {
+            let Err(fields::DataError {
                 fault:
-                    PeDataValueError::NotValid(InvalidValueError::Entry(EntryError::NotOverridable {
+                    fields::ValueError::NotValid(InvalidValueError::Entry(EntryError::NotOverridable {
                         property: named,
                         ..
                     })),
@@ -154,7 +155,7 @@ fn a_standard_resource_keeps_its_defaults() {
     );
     assert!(
         entry(StandardResource::ChannelList)
-            .encodings(vec![PeEncoding::Ascii, PeEncoding::ZlibMcoded7])
+            .encodings(vec![Mutual::Ascii, Mutual::ZlibMcoded7])
             .build()
             .is_ok()
     );
@@ -174,7 +175,8 @@ fn columns_name_a_property_or_a_link() {
     let text = r#"[{"resource":"ChannelList","canSubscribe":true,"columns":[
         {"property":"channel","title":"MIDI Channel"},{"property":"programTitle","title":"Program Name"},
         {"link":"ProgramList","title":"Program List"}]}]"#;
-    let PeData::ResourceList(list) = round_trips(StandardResource::ResourceList, text) else {
+    let data::Property::ResourceList(list) = round_trips(StandardResource::ResourceList, text)
+    else {
         panic!("not ResourceList");
     };
     let columns = list.as_slice()[0].columns();
@@ -202,7 +204,8 @@ fn columns_name_a_property_or_a_link() {
 #[test]
 fn a_list_object_extension_holds_no_nested_object() {
     let entry = |extra: &str| format!(r#"[{{"title":"T","channel":1,{extra}}}]"#);
-    let decode = |extra: &str| PeData::decode(StandardResource::ChannelList, &json(&entry(extra)));
+    let decode =
+        |extra: &str| data::Property::decode(StandardResource::ChannelList, &json(&entry(extra)));
     for plain in [
         r#""x-s":"a""#,
         r#""x-n":null"#,
@@ -219,8 +222,8 @@ fn a_list_object_extension_holds_no_nested_object() {
         assert!(
             matches!(
                 decode(nested),
-                Err(PeDataError {
-                    fault: PeDataValueError::NotValid(InvalidValueError::Extension(
+                Err(fields::DataError {
+                    fault: fields::ValueError::NotValid(InvalidValueError::Extension(
                         ExtensionError::Nested
                     )),
                     ..
@@ -230,7 +233,7 @@ fn a_list_object_extension_holds_no_nested_object() {
         );
     }
     let name = crate::header::PropertyName::new("x-obj").unwrap();
-    let mut extensions = PeExtensions::default();
+    let mut extensions = Extensions::default();
     assert_eq!(
         extensions.insert(name.clone(), json(r#"{"a":1}"#)),
         Err(ExtensionError::Nested)
@@ -252,13 +255,14 @@ fn a_selector_link_needs_a_list_resource_for_its_options() {
             "actionResource":"X-Set","selectedProperty":"value"}}]}}]"#
         )
     };
-    let decode =
-        |resource: &str| PeData::decode(StandardResource::ChannelList, &json(&entry(resource)));
+    let decode = |resource: &str| {
+        data::Property::decode(StandardResource::ChannelList, &json(&entry(resource)))
+    };
     assert!(decode("X-OptionList").is_ok());
     assert!(matches!(
         decode("X-Options"),
-        Err(PeDataError {
-            fault: PeDataValueError::NotValid(InvalidValueError::NotAListResource),
+        Err(fields::DataError {
+            fault: fields::ValueError::NotValid(InvalidValueError::NotAListResource),
             ..
         })
     ));

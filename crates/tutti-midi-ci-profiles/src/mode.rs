@@ -1,6 +1,6 @@
 //! The Channel Mode messages and what a Profile's receiver does with each: [`ModeMessage`] is
 //! Control Change 120 to 127 (but 122), [`ModeResponse`] is a Profile's answer to one, and
-//! [`ProfileReset`] is how the Profiles take Reset All Controllers.
+//! [`Reset`] is how the Profiles take Reset All Controllers.
 //!
 //! The Drawbar Organ (M2-121 §5.1.4), the Default Drum Note Map (M2-125 §5.3) and the MPE
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
@@ -82,7 +82,7 @@ pub enum ModeEffect {
     /// Every sounding note is released at once and muted as quickly as possible without a click
     /// or other audible noise (All Sound Off).
     MuteNotes,
-    /// The Channel's controllers are reset as [`ProfileReset`] says.
+    /// The Channel's controllers are reset as [`Reset`] says.
     ResetControllers,
     /// Every sounding note is turned off, and the mode is not changed.
     TurnOffNotes,
@@ -107,9 +107,9 @@ pub enum ModeResponse {
 /// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_midi1::channel_mode::ResetAllControllers::CHANNEL_PRESSURE) and
 /// [`PITCH_BEND`](tutti_midi1::channel_mode::ResetAllControllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileReset;
+pub struct Reset;
 
-impl ProfileReset {
+impl Reset {
     /// The value the message carries by default, and the only one it resets on: `0x00000000`.
     pub const DEFAULT_VALUE: ControlValue = ControlValue::MIN;
 

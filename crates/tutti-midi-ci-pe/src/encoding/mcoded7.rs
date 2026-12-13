@@ -26,7 +26,7 @@ use tutti_ump::sysex7::first_non_seven_bit;
 const GROUP: usize = 7;
 
 /// Why a buffer could not be encoded or decoded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Mcoded7Error {
     /// The output slice is shorter than the result.

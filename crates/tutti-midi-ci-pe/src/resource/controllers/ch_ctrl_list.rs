@@ -1,9 +1,9 @@
-use super::{CcIndex, ControllerListError, PeController, PeCtrl, check_unique};
+use super::{CcIndex, Controller, ControllerListError, Ctrl, check_unique};
 
 use crate::ExpectedJson;
-use crate::data::PeData;
-use crate::fields::{Fields, InvalidValueError, PeDataError, PeDataValueError, Place, boolean};
-use crate::header::{PeJson, PeObject};
+use crate::data;
+use crate::fields::{self, Fields, InvalidValueError, Place, boolean};
+use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_ump::Message;
@@ -11,15 +11,15 @@ use tutti_ump::Message;
 /// An entry of ChCtrlList: a controller of the Channel the list was asked for
 /// (M2-117 Table 11).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeChCtrlEntry {
-    ctrl: PeCtrl,
+pub struct ChCtrlEntry {
+    ctrl: Ctrl,
     default_cc_map: bool,
 }
 
-impl PeChCtrlEntry {
+impl ChCtrlEntry {
     /// An entry with `defaultCCMap` false.
     #[must_use]
-    pub fn new(ctrl: PeCtrl) -> Self {
+    pub fn new(ctrl: Ctrl) -> Self {
         Self {
             ctrl,
             default_cc_map: false,
@@ -30,8 +30,8 @@ impl PeChCtrlEntry {
     /// Profile, Level 1 (`defaultCCMap`): `ctrl` with its controller set to the
     /// Control Change `index`.
     #[must_use]
-    pub fn with_default_cc_map(mut ctrl: PeCtrl, index: CcIndex) -> Self {
-        ctrl.controller = PeController::ControlChange(index);
+    pub fn with_default_cc_map(mut ctrl: Ctrl, index: CcIndex) -> Self {
+        ctrl.controller = Controller::ControlChange(index);
         Self {
             ctrl,
             default_cc_map: true,
@@ -40,7 +40,7 @@ impl PeChCtrlEntry {
 
     /// The controller.
     #[must_use]
-    pub fn ctrl(&self) -> &PeCtrl {
+    pub fn ctrl(&self) -> &Ctrl {
         &self.ctrl
     }
 
@@ -52,60 +52,60 @@ impl PeChCtrlEntry {
     }
 }
 
-impl PeChCtrlEntry {
+impl ChCtrlEntry {
     fn check_unique(entries: &[Self]) -> Result<(), ControllerListError> {
         check_unique(entries.iter().map(|e| (e.ctrl.controller, None, &e.ctrl)))
     }
 }
 
 /// The Property Data of ChCtrlList (M2-117 §3).
-impl TryFrom<Vec<PeChCtrlEntry>> for EntryList<PeChCtrlEntry> {
+impl TryFrom<Vec<ChCtrlEntry>> for EntryList<ChCtrlEntry> {
     type Error = ControllerListError;
 
     /// The list of `entries`.
     ///
     /// # Errors
     ///
-    /// [`ControllerListError`] as for [`EntryList<PeAllCtrlEntry>`](EntryList)'s `TryFrom`.
-    fn try_from(entries: Vec<PeChCtrlEntry>) -> Result<Self, ControllerListError> {
-        PeChCtrlEntry::check_unique(&entries)?;
+    /// [`ControllerListError`] as for [`EntryList<AllCtrlEntry>`](EntryList)'s `TryFrom`.
+    fn try_from(entries: Vec<ChCtrlEntry>) -> Result<Self, ControllerListError> {
+        ChCtrlEntry::check_unique(&entries)?;
         Ok(Self::new(entries))
     }
 }
 
-impl EntryList<PeChCtrlEntry> {
+impl EntryList<ChCtrlEntry> {
     /// The entries a message of a MIDI Message Report is a message of, by `ctrlType`
     /// and `ctrlIndex` (M2-117 §3.3). The list is the controllers of one Channel, so
     /// the caller has taken only that Channel's messages.
     pub fn matching<'a>(
         &'a self,
         message: &'a Message,
-    ) -> impl Iterator<Item = &'a PeChCtrlEntry> + 'a {
+    ) -> impl Iterator<Item = &'a ChCtrlEntry> + 'a {
         self.as_slice()
             .iter()
             .filter(move |e| e.ctrl.controller.covers(message))
     }
 }
 
-impl ListEntry for PeChCtrlEntry {
+impl ListEntry for ChCtrlEntry {
     const RESOURCE: StandardResource = StandardResource::ChCtrlList;
 
-    fn wrap(list: EntryList<Self>) -> PeData {
-        PeData::ChCtrlList(list)
+    fn wrap(list: EntryList<Self>) -> data::Property {
+        data::Property::ChCtrlList(list)
     }
 
-    fn to_json(&self) -> PeJson {
-        let mut o = PeObject::new();
+    fn to_json(&self) -> header::Json {
+        let mut o = header::Object::new();
         self.ctrl.write(&mut o);
         if self.default_cc_map {
             o.insert("defaultCCMap", true.into());
         }
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "ChCtrlList entry")?;
-        let mut ctrl = PeCtrl::read(&mut f)?;
+        let mut ctrl = Ctrl::read(&mut f)?;
         let map = f
             .optional("defaultCCMap", ExpectedJson::Boolean, boolean)?
             .unwrap_or(false);
@@ -114,16 +114,17 @@ impl ListEntry for PeChCtrlEntry {
             return Ok(Self::new(ctrl));
         }
         match ctrl.controller {
-            PeController::ControlChange(index) => Ok(Self::with_default_cc_map(ctrl, index)),
-            _ => Err(PeDataError::new(
+            Controller::ControlChange(index) => Ok(Self::with_default_cc_map(ctrl, index)),
+            _ => Err(fields::DataError::new(
                 Place::of("ChCtrlList entry").property("defaultCCMap"),
-                PeDataValueError::NotValid(InvalidValueError::NotControlChange),
+                fields::ValueError::NotValid(InvalidValueError::NotControlChange),
             )),
         }
     }
 
-    fn check_list(entries: &[Self]) -> Result<(), PeDataError> {
-        Self::check_unique(entries)
-            .map_err(|e| PeDataError::new("ChCtrlList", PeDataValueError::NotValid(e.into())))
+    fn check_list(entries: &[Self]) -> Result<(), fields::DataError> {
+        Self::check_unique(entries).map_err(|e| {
+            fields::DataError::new("ChCtrlList", fields::ValueError::NotValid(e.into()))
+        })
     }
 }

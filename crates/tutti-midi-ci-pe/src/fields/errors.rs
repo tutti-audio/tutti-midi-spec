@@ -5,12 +5,12 @@ use super::*;
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Property Data refused at {place}")]
 #[non_exhaustive]
-pub struct PeDataError {
+pub struct DataError {
     /// Where the fault is.
     pub place: Place,
     /// What is wrong with it.
     #[source]
-    pub fault: PeDataValueError,
+    pub fault: ValueError,
 }
 
 /// The JSON type a property of Property Data must have (M2-103 §8.2, with the
@@ -68,7 +68,7 @@ pub enum Conflict {
 /// What is wrong with a property of Property Data.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-pub enum PeDataValueError {
+pub enum ValueError {
     /// The property is required and absent, or empty where the spec requires it
     /// not to be (M2-103 §8.3).
     #[error("required and missing")]
@@ -94,7 +94,7 @@ pub enum PeDataValueError {
 pub enum InvalidValueError {
     /// A text that breaks the limit of its text type.
     #[error(transparent)]
-    Text(#[from] PeTextError),
+    Text(#[from] header::TextError),
     /// A text that is no property name.
     #[error(transparent)]
     PropertyName(#[from] PropertyNameError),
@@ -103,13 +103,13 @@ pub enum InvalidValueError {
     Unlisted(#[from] UnlistedTextError),
     /// A number that is no Channel of a Function Block.
     #[error(transparent)]
-    FunctionBlockChannel(#[from] OutOfRange<PeChannel>),
+    FunctionBlockChannel(#[from] OutOfRange<Channel>),
     /// A number that is no MIDI Channel.
     #[error(transparent)]
     MidiChannel(#[from] OutOfRange<MidiChannel>),
     /// A number that is no MIDI mode.
     #[error(transparent)]
-    MidiMode(#[from] PeMidiModeError),
+    MidiMode(#[from] ModeError),
     /// A number that is no controller priority.
     #[error(transparent)]
     Priority(#[from] OutOfRange<Priority>),
@@ -131,7 +131,7 @@ pub enum InvalidValueError {
     },
     /// Text that is not JSON of the Property Exchange form.
     #[error(transparent)]
-    Json(#[from] PeJsonError),
+    Json(#[from] JsonError),
     /// A ResourceList entry the rules of Property Exchange refuse.
     #[error(transparent)]
     Entry(#[from] EntryError),
@@ -225,8 +225,8 @@ impl From<&str> for Place {
     }
 }
 
-impl PeDataError {
-    pub(crate) fn new(place: impl Into<Place>, fault: PeDataValueError) -> Self {
+impl DataError {
+    pub(crate) fn new(place: impl Into<Place>, fault: ValueError) -> Self {
         Self {
             place: place.into(),
             fault,

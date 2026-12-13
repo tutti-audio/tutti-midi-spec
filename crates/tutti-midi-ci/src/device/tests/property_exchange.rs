@@ -10,11 +10,13 @@ fn pe_message(kind: PeMessageKind) -> Decoded {
         vec![],
     )
     .unwrap();
-    Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
-        header: header_from(PEER, CiDeviceId::FunctionBlock),
-        destination: Muid::new(OURS).unwrap(),
-        message: PeCiMessage::Chunk { kind, chunk },
-    }))
+    Decoded::Message(message::Message::PropertyExchange(
+        property_exchange::Message {
+            header: header_from(PEER, DeviceId::FunctionBlock),
+            destination: Muid::new(OURS).unwrap(),
+            message: PeCiMessage::Chunk { kind, chunk },
+        },
+    ))
 }
 
 // A device that is no Property Exchange Responder refuses the inquiries of one
@@ -23,11 +25,15 @@ fn pe_message(kind: PeMessageKind) -> Decoded {
 #[test]
 fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator() {
     let (mut device, _, now) = device([OURS]);
-    let inquiry = Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
-        header: header_from(PEER, CiDeviceId::FunctionBlock),
-        destination: Muid::new(OURS).unwrap(),
-        message: PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(SimultaneousRequests::ONE)),
-    }));
+    let inquiry = Decoded::Message(message::Message::PropertyExchange(
+        property_exchange::Message {
+            header: header_from(PEER, DeviceId::FunctionBlock),
+            destination: Muid::new(OURS).unwrap(),
+            message: PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(
+                SimultaneousRequests::ONE,
+            )),
+        },
+    ));
     for (message, sub_id2) in [
         (inquiry, 0x30),
         (pe_message(PeMessageKind::GET_INQUIRY), 0x34),
@@ -35,7 +41,7 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
     ] {
         let actions = collected(|out| device.on_message(&message, now, out));
         let [
-            CiMessage::Management(management::Message::Nak(management::Nak {
+            message::Message::Management(management::Message::Nak(management::Nak {
                 destination,
                 nak,
                 ..
@@ -66,8 +72,8 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
 #[test]
 fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
     let now = Instant::now();
-    let mut device = CiDevice::builder(identity(), MaxSysexSize::new(512).unwrap())
-        .categories(CiCategories::PROPERTY_EXCHANGE)
+    let mut device = Device::builder(identity(), MaxSysexSize::new(512).unwrap())
+        .categories(Categories::PROPERTY_EXCHANGE)
         .start(
             {
                 let mut n = 0x0400_0000u32;
@@ -95,7 +101,7 @@ fn an_inquiry_a_responder_did_not_accept_is_refused_with_a_nak() {
         (PeMessageKind::SET_INQUIRY, 0x36),
         (PeMessageKind::SUBSCRIPTION_INQUIRY, 0x38),
     ] {
-        let Some(CiMessage::Management(management::Message::Nak(management::Nak {
+        let Some(message::Message::Management(management::Message::Nak(management::Nak {
             destination,
             nak,
             ..

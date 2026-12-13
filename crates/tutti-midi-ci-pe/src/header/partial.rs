@@ -7,7 +7,7 @@ use std::convert::Infallible;
 use tutti_midi_derive::CheckedText;
 
 use super::pairs::Pairs;
-use super::tree::{PeDecimal, PeJson, PeObject};
+use super::tree::{Decimal, Json, Object};
 
 /// A JSON Pointer (RFC 6901): the empty text, or `/` and a reference token, any
 /// number of times. In a token `~0` stands for `~` and `~1` for `/`, and a `~`
@@ -86,12 +86,12 @@ pub enum PartialValue {
     /// A number written without a point or an exponent.
     Integer(i64),
     /// A number written with a point or an exponent.
-    Decimal(PeDecimal),
+    Decimal(Decimal),
     /// A string, unescaped.
     String(String),
 }
 
-impl From<PartialValue> for PeJson {
+impl From<PartialValue> for Json {
     fn from(value: PartialValue) -> Self {
         match value {
             PartialValue::Bool(b) => Self::Bool(b),
@@ -102,7 +102,7 @@ impl From<PartialValue> for PeJson {
     }
 }
 
-impl TryFrom<&PeJson> for PartialValue {
+impl TryFrom<&Json> for PartialValue {
     type Error = PartialError;
 
     /// The value of a change.
@@ -111,18 +111,18 @@ impl TryFrom<&PeJson> for PartialValue {
     ///
     /// [`PartialError::NotAChange`] unless the JSON is a string, a number or a
     /// boolean.
-    fn try_from(json: &PeJson) -> Result<Self, PartialError> {
+    fn try_from(json: &Json) -> Result<Self, PartialError> {
         match json {
-            PeJson::Bool(b) => Ok(Self::Bool(*b)),
-            PeJson::Integer(n) => Ok(Self::Integer(*n)),
-            PeJson::Decimal(d) => Ok(Self::Decimal(*d)),
-            PeJson::String(s) => Ok(Self::String(s.clone())),
-            PeJson::Null | PeJson::Array(_) | PeJson::Object(_) => Err(PartialError::NotAChange),
+            Json::Bool(b) => Ok(Self::Bool(*b)),
+            Json::Integer(n) => Ok(Self::Integer(*n)),
+            Json::Decimal(d) => Ok(Self::Decimal(*d)),
+            Json::String(s) => Ok(Self::String(s.clone())),
+            Json::Null | Json::Array(_) | Json::Object(_) => Err(PartialError::NotAChange),
         }
     }
 }
 
-impl TryFrom<&PeJson> for PartialUpdate {
+impl TryFrom<&Json> for PartialUpdate {
     type Error = PartialError;
 
     /// Reads the changes of Property Data.
@@ -131,8 +131,8 @@ impl TryFrom<&PeJson> for PartialUpdate {
     ///
     /// [`PartialError::NotAChange`] unless it is an object whose names are
     /// pointers and whose values are strings, numbers or booleans.
-    fn try_from(json: &PeJson) -> Result<Self, PartialError> {
-        let PeJson::Object(object) = json else {
+    fn try_from(json: &Json) -> Result<Self, PartialError> {
+        let Json::Object(object) = json else {
             return Err(PartialError::NotAChange);
         };
         let mut update = Self::new();
@@ -175,12 +175,12 @@ impl PartialUpdate {
     /// The Property Data that carries the changes: an object whose names are
     /// the pointers.
     #[must_use]
-    pub fn to_json(&self) -> PeJson {
-        PeJson::Object(self.object())
+    pub fn to_json(&self) -> Json {
+        Json::Object(self.object())
     }
 
-    fn object(&self) -> PeObject {
-        let mut object = PeObject::new();
+    fn object(&self) -> Object {
+        let mut object = Object::new();
         for (pointer, value) in &self.0 {
             object.insert(pointer.as_str(), value.clone().into());
         }
@@ -196,7 +196,7 @@ impl PartialUpdate {
     /// # Errors
     ///
     /// [`PartialError::NoSuchPlace`] for the first pointer that cannot be followed.
-    pub fn apply(&self, data: &PeJson) -> Result<PeJson, PartialError> {
+    pub fn apply(&self, data: &Json) -> Result<Json, PartialError> {
         let mut out = data.clone();
         for (pointer, value) in &self.0 {
             let tokens: Vec<String> = pointer.tokens().collect();
@@ -210,21 +210,21 @@ impl PartialUpdate {
 
 /// The value at `tokens` below `node`. The last token of an object that has no
 /// such property adds it, as a null to be replaced.
-fn place<'a>(node: &'a mut PeJson, tokens: &[String]) -> Option<&'a mut PeJson> {
+fn place<'a>(node: &'a mut Json, tokens: &[String]) -> Option<&'a mut Json> {
     let Some((first, rest)) = tokens.split_first() else {
         return Some(node);
     };
     match node {
-        PeJson::Object(object) => {
+        Json::Object(object) => {
             if object.get(first).is_none() {
                 if !rest.is_empty() {
                     return None;
                 }
-                object.insert(first.as_str(), PeJson::Null);
+                object.insert(first.as_str(), Json::Null);
             }
             place(object.get_mut(first)?, rest)
         }
-        PeJson::Array(items) => {
+        Json::Array(items) => {
             let index = array_index(first)?;
             place(items.get_mut(index)?, rest)
         }

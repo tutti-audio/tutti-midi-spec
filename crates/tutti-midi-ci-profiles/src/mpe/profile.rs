@@ -1,7 +1,7 @@
 //! The Profile Specific Data value of the MIDI-CI MPE Profile (M2-120) a receiver
-//! declares: its [`MpeFeatures`], with the support values they hold.
+//! declares: its [`Features`], with the support values they hold.
 //!
-//! The zone the Profile enables is a [`ProfileZone`](crate::ProfileZone), and a
+//! The zone the Profile enables is a [`Zone`](crate::mpe::Zone), and a
 //! Group's zones together [`ZoneSet`](crate::ZoneSet).
 
 use tutti_midi_ci::InquiryTarget;
@@ -45,7 +45,7 @@ pub enum PitchBendSupport {
 /// 3.7, Table 8): the four-byte Inquiry Target Data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct MpeFeatures {
+pub struct Features {
     /// Whether the receiver responds to the Channel Response Type
     /// Notification ([`ChannelResponse`](crate::ChannelResponse)).
     pub channel_response_notification: bool,
@@ -57,7 +57,7 @@ pub struct MpeFeatures {
     pub third_dimension: ControllerSupport,
 }
 
-impl Default for MpeFeatures {
+impl Default for Features {
     /// What a receiver that did not answer is taken to support: Pitch Bend,
     /// and Channel Pressure and the Third Dimension of Control in their
     /// Control Change forms (M2-120 section 4.8: MPE uses these three by
@@ -67,7 +67,7 @@ impl Default for MpeFeatures {
     }
 }
 
-impl MpeFeatures {
+impl Features {
     /// [`Default::default`], for a `const` context.
     pub(crate) const DEFAULT: Self = Self {
         channel_response_notification: false,
@@ -109,7 +109,7 @@ impl MpeFeatures {
     }
 }
 
-impl MpeFeatures {
+impl Features {
     /// The Inquiry Target Data. The reserved bits of the bitmap are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {

@@ -1,6 +1,11 @@
 use super::*;
 use crate::Action;
+use crate::header::DeviceId;
 use crate::profile_configuration;
+use crate::profile_initiator::Change;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Request;
 
 /// Spec: m2-102/2.4#5, m2-102/2.4#6, m2-102/2.4#7, m2-102/2.4#8
 #[test]
@@ -8,7 +13,7 @@ fn the_reports_update_the_table_and_say_what_changed() {
     let (mut i, _, _) = start();
     let p = profile(7);
     let changed = |address, change| {
-        Action::Event(ProfileEvent::Changed {
+        Action::Event(Event::Changed {
             address,
             profile: p,
             change,
@@ -16,31 +21,31 @@ fn the_reports_update_the_table_and_say_what_changed() {
     };
 
     // Added (§7.4): newly supported, disabled.
-    let added = Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileAdded(profile_configuration::ProfileAdded {
+    let added = Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::AddedReport(profile_configuration::AddedReport {
             header: header_from(PEER, channel(1)),
             profile: p,
         }),
     ));
     assert_eq!(
         collected(|out| i.on_message(&added, Instant::now(), out)),
-        [changed(channel(1), ProfileChange::Added)]
+        [changed(channel(1), Change::Added)]
     );
-    assert_eq!(state(&i, channel(1), p), Some(ProfileState::Disabled));
+    assert_eq!(state(&i, channel(1), p), Some(profile::State::Disabled));
     // The same Report again changes nothing.
     assert!(collected(|out| i.on_message(&added, Instant::now(), out)).is_empty());
 
     // Enabled (§7.10), with its Channel count.
     assert_eq!(
         collected(|out| i.on_message(&enabled(channel(1), p, 3), Instant::now(), out)),
-        [changed(channel(1), ProfileChange::Enabled)]
+        [changed(channel(1), Change::Enabled)]
     );
     let entry = *i.table().get(channel(1), p).unwrap();
     assert_eq!(
         (entry.state(), entry.channels()),
         (
-            ProfileState::Enabled,
-            Some(ProfileChannels::new(3).unwrap())
+            profile::State::Enabled,
+            Some(profile::Channels::new(3).unwrap())
         )
     );
     assert!(
@@ -48,25 +53,25 @@ fn the_reports_update_the_table_and_say_what_changed() {
     );
     // An Added Report of an enabled Profile does not disable it.
     assert!(collected(|out| i.on_message(&added, Instant::now(), out)).is_empty());
-    assert_eq!(state(&i, channel(1), p), Some(ProfileState::Enabled));
+    assert_eq!(state(&i, channel(1), p), Some(profile::State::Enabled));
 
     // Disabled (§7.11).
     assert_eq!(
         collected(|out| i.on_message(&disabled(channel(1), p, 3), Instant::now(), out)),
-        [changed(channel(1), ProfileChange::Disabled)]
+        [changed(channel(1), Change::Disabled)]
     );
-    assert_eq!(state(&i, channel(1), p), Some(ProfileState::Disabled));
+    assert_eq!(state(&i, channel(1), p), Some(profile::State::Disabled));
 
     // Removed (§7.5).
-    let removed = Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileRemoved(profile_configuration::ProfileRemoved {
+    let removed = Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::RemovedReport(profile_configuration::RemovedReport {
             header: header_from(PEER, channel(1)),
             profile: p,
         }),
     ));
     assert_eq!(
         collected(|out| i.on_message(&removed, Instant::now(), out)),
-        [changed(channel(1), ProfileChange::Removed)]
+        [changed(channel(1), Change::Removed)]
     );
     assert_eq!(state(&i, channel(1), p), None);
     assert!(i.table().is_empty());
@@ -79,35 +84,35 @@ fn a_report_of_a_profile_the_table_lacks_adds_it() {
     let (mut i, _, _) = start();
     collected(|out| {
         i.on_message(
-            &enabled(CiDeviceId::Group, profile(1), 0),
+            &enabled(DeviceId::Group, profile(1), 0),
             Instant::now(),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &disabled(CiDeviceId::Group, profile(2), 0),
+            &disabled(DeviceId::Group, profile(2), 0),
             Instant::now(),
             out,
         )
     });
     assert_eq!(
-        state(&i, CiDeviceId::Group, profile(1)),
-        Some(ProfileState::Enabled)
+        state(&i, DeviceId::Group, profile(1)),
+        Some(profile::State::Enabled)
     );
     assert_eq!(
-        state(&i, CiDeviceId::Group, profile(2)),
-        Some(ProfileState::Disabled)
+        state(&i, DeviceId::Group, profile(2)),
+        Some(profile::State::Disabled)
     );
 }
 
 #[test]
 fn a_report_from_another_source_is_not_this_peers() {
     let (mut i, _, _) = start();
-    let other = Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+    let other = Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
             source: Muid::new(OTHER).unwrap(),
-            format: ProfileFormat::current(target_at(channel(0), 1)),
+            format: profile::Format::current(target_at(channel(0), 1)),
             profile: profile(1),
         }),
     ));
@@ -123,11 +128,11 @@ fn a_report_at_one_address_leaves_the_same_profile_at_another_alone() {
     collected(|out| i.on_message(&enabled(channel(0), profile(1), 1), Instant::now(), out));
     assert_eq!(
         state(&i, channel(0), profile(1)),
-        Some(ProfileState::Enabled)
+        Some(profile::State::Enabled)
     );
     assert_eq!(
         state(&i, channel(1), profile(1)),
-        Some(ProfileState::Disabled)
+        Some(profile::State::Disabled)
     );
 }
 
@@ -135,20 +140,20 @@ fn a_report_at_one_address_leaves_the_same_profile_at_another_alone() {
 #[test]
 fn a_version_1_peers_report_has_no_channel_count() {
     let (mut i, _, now) = start();
-    let target = ProfileTarget::Channel {
+    let target = profile::Target::Channel {
         channel: MidiChannel::new(0).unwrap(),
-        channels: ProfileChannels::new(1).unwrap(),
+        channels: profile::Channels::new(1).unwrap(),
     };
     collected(|out| i.set_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let actions = collected(|out| {
         i.on_message(
-            &Decoded::Message(CiMessage::ProfileConfiguration(
-                profile_configuration::Message::ProfileEnabled(
-                    profile_configuration::ProfileEnabled {
+            &Decoded::Message(message::Message::ProfileConfiguration(
+                profile_configuration::Message::EnabledReport(
+                    profile_configuration::EnabledReport {
                         source: Muid::new(PEER).unwrap(),
-                        format: ProfileFormat::Version1 {
+                        format: profile::Format::Version1 {
                             address: channel(0),
                         },
                         profile: profile(1),
@@ -164,13 +169,13 @@ fn a_version_1_peers_report_has_no_channel_count() {
         None
     );
     // The answer to the request carries none either.
-    assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
-        request: ProfileRequest::SetOn {
+    assert!(actions.contains(&Action::Event(Event::Resolved {
+        request: Request::SetOn {
             target,
             profile: profile(1)
         },
-        result: Ok(ProfileOutcome::Reported {
-            state: ProfileState::Enabled,
+        result: Ok(Outcome::Reported {
+            state: profile::State::Enabled,
             channels: None,
         }),
     })));

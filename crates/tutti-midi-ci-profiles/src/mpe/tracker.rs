@@ -6,16 +6,16 @@ use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2;
 use tutti_units::Semitones;
 
-use crate::{MpeExpression, ProfileZone};
+use crate::mpe::{Expression, Zone};
 
 /// The latest value of each expression control one Channel received: `None` for one it has not
 /// received.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MpeControlValues {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ControlValues {
     /// Pitch Bend (§4.3).
     pub pitch_bend: Option<BendValue>,
     /// Channel Pressure, in its Control Change form (§4.4). A bipolar value is read as the form it
-    /// replaces ([`MpeExpression::control_change_form`]).
+    /// replaces ([`Expression::control_change_form`]).
     pub pressure: Option<ControlValue>,
     /// The Third Dimension of Control, in its Control Change 74 form (§4.5).
     pub third_dimension: Option<ControlValue>,
@@ -23,30 +23,30 @@ pub struct MpeControlValues {
 
 /// What a note on one Member Channel has: the values of the Manager Channel and of the Member
 /// Channel, which a receiver combines for each Sounding Note (§4.2, Appendix D).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MpeNoteControls {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoteControls {
     /// The Manager Channel's latest values.
-    pub manager: MpeControlValues,
+    pub manager: ControlValues,
     /// The Member Channel's latest values.
-    pub member: MpeControlValues,
+    pub member: ControlValues,
 }
 
 /// The expression controls of every Channel of one zone. A value is kept from the message that
 /// sets it, before any note, and stays after a Note Off: a new note on a Channel starts from the
 /// latest values of the Manager Channel and its own Channel (§4.3 to §4.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MpeControlTracker {
-    zone: ProfileZone,
-    channels: [MpeControlValues; 16],
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ControlTracker {
+    zone: Zone,
+    channels: [ControlValues; 16],
 }
 
-impl MpeControlTracker {
+impl ControlTracker {
     /// A tracker of `zone`'s Channels with no value received.
     #[must_use]
-    pub const fn new(zone: ProfileZone) -> Self {
+    pub const fn new(zone: Zone) -> Self {
         Self {
             zone,
-            channels: [MpeControlValues {
+            channels: [ControlValues {
                 pitch_bend: None,
                 pressure: None,
                 third_dimension: None,
@@ -54,7 +54,7 @@ impl MpeControlTracker {
         }
     }
 
-    fn slot(&mut self, channel: MidiChannel) -> Option<&mut MpeControlValues> {
+    fn slot(&mut self, channel: MidiChannel) -> Option<&mut ControlValues> {
         self.zone
             .span()
             .contains(channel)
@@ -73,9 +73,9 @@ impl MpeControlTracker {
             values.pitch_bend = Some(bend);
             return true;
         }
-        match MpeExpression::read(voice) {
-            Some((MpeExpression::Pressure, value)) => values.pressure = Some(value),
-            Some((MpeExpression::ThirdDimension, value)) => values.third_dimension = Some(value),
+        match Expression::read(voice) {
+            Some((Expression::Pressure, value)) => values.pressure = Some(value),
+            Some((Expression::ThirdDimension, value)) => values.third_dimension = Some(value),
             None => return false,
         }
         true
@@ -83,7 +83,7 @@ impl MpeControlTracker {
 
     /// The latest values of `channel`, or `None` for a Channel outside the zone.
     #[must_use]
-    pub fn values(&self, channel: MidiChannel) -> Option<MpeControlValues> {
+    pub fn values(&self, channel: MidiChannel) -> Option<ControlValues> {
         self.zone
             .span()
             .contains(channel)
@@ -93,17 +93,17 @@ impl MpeControlTracker {
     /// What a note starting on `member` has: the Manager Channel's and `member`'s latest values.
     /// `None` when `member` is not a Member Channel of the zone.
     #[must_use]
-    pub fn note_controls(&self, member: MidiChannel) -> Option<MpeNoteControls> {
+    pub fn note_controls(&self, member: MidiChannel) -> Option<NoteControls> {
         let span = self.zone.span();
         (member != span.manager()).then_some(())?;
-        Some(MpeNoteControls {
+        Some(NoteControls {
             manager: self.values(span.manager())?,
             member: self.values(member)?,
         })
     }
 
     /// The Pitch Bend a note on `member` has, the sum of the Manager Channel's and the Member
-    /// Channel's in [`ProfileZone::range`] units, a Channel with no Pitch Bend yet counting as
+    /// Channel's in [`Zone::range`] units, a Channel with no Pitch Bend yet counting as
     /// the centre (Appendix C.3). `None` when `member` is not a Member Channel of the zone.
     #[must_use]
     pub fn pitch_bend_total(&self, member: MidiChannel) -> Option<Semitones> {

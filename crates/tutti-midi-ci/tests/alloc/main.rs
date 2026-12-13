@@ -1,11 +1,11 @@
-//! The allocation count the docs promise: `CiMessage::encode_into` into a reserved buffer allocates nothing. A counting allocator counts what the thread under
+//! The allocation count the docs promise: `message::Message::encode_into` into a reserved buffer allocates nothing. A counting allocator counts what the thread under
 //! test allocates, so the tests of this binary do not disturb one another.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use tutti_midi_ci::profile_configuration;
 
-use tutti_midi_ci::{CiHeader, CiMessage, Muid};
+use tutti_midi_ci::{Muid, header::Header, message};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -41,13 +41,13 @@ fn allocations_in<T>(work: impl FnOnce() -> T) -> (T, usize) {
     (out, ALLOCATIONS.with(Cell::get) - before)
 }
 
-/// The documented promise of `CiMessage::encode_into`: into a collection with the room, it
+/// The documented promise of `message::Message::encode_into`: into a collection with the room, it
 /// allocates nothing.
 #[test]
 fn a_message_encoded_into_a_reserved_buffer_allocates_nothing() {
-    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
-        profile_configuration::ProfileInquiry {
-            header: CiHeader::new(Muid::new(0x0100_0002).unwrap()),
+    let message = message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
+        profile_configuration::Inquiry {
+            header: Header::new(Muid::new(0x0100_0002).unwrap()),
             destination: Muid::new(0x0100_0001).unwrap(),
         },
     ));

@@ -1,5 +1,8 @@
 use super::testing::{SRC, decoded, header, unread};
 use super::*;
+use crate::discovery::Categories;
+use crate::header::DeviceId;
+use crate::header::Header;
 use crate::management;
 use tutti_midi_testing::payload;
 use tutti_midi1::identity::DeviceIdentity;
@@ -53,7 +56,7 @@ fn sample_body() -> DeviceBody {
             model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
             revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
         },
-        CiCategories::PROFILE_CONFIGURATION,
+        Categories::PROFILE_CONFIGURATION,
         MaxSysexSize::new(512).unwrap(),
     )
 }
@@ -68,7 +71,7 @@ fn sample_reply() -> ReplyData {
 
 /// A broadcast Invalidate MUID with the target `5`, as bytes.
 fn invalidate() -> Vec<u8> {
-    CiMessage::Management(management::Message::InvalidateMuid(
+    message::Message::Management(management::Message::InvalidateMuid(
         management::InvalidateMuid {
             header: header(),
             target: Muid::new(5).unwrap(),
@@ -80,7 +83,7 @@ fn invalidate() -> Vec<u8> {
 
 #[test]
 fn invalidate_muid_round_trips() {
-    let msg = CiMessage::Management(management::Message::InvalidateMuid(
+    let msg = message::Message::Management(management::Message::InvalidateMuid(
         management::InvalidateMuid {
             header: header(),
             target: Muid::new(0x0ABC_DEF0 & 0x0FFF_FFFF).unwrap(),
@@ -98,7 +101,7 @@ fn invalidate_muid_round_trips() {
 
 #[test]
 fn a_reply_keeps_the_device_it_goes_to() {
-    let msg = CiMessage::Management(management::Message::Nak(management::Nak {
+    let msg = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(0x0042_4242).unwrap(),
         nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
@@ -117,14 +120,14 @@ fn non_ci_sysex_is_not_ci() {
     // Not `7E <id> 0D ...`: a manufacturer message, a different Universal
     // SysEx sub-ID#1, and a message too short for the preamble.
     assert_eq!(
-        CiMessage::decode(payload(&[0x01, 0x02, 0x03])),
+        message::Message::decode(payload(&[0x01, 0x02, 0x03])),
         Decoded::NotCi
     );
     let mut other = invalidate();
     other[2] = 0x06;
-    assert_eq!(CiMessage::decode(payload(&other)), Decoded::NotCi);
+    assert_eq!(message::Message::decode(payload(&other)), Decoded::NotCi);
     assert_eq!(
-        CiMessage::decode(payload(&invalidate()[..12])),
+        message::Message::decode(payload(&invalidate()[..12])),
         Decoded::NotCi
     );
 }
@@ -157,9 +160,9 @@ fn a_message_that_is_not_read_keeps_its_header() {
         .expect("the sender is known");
     assert_eq!(
         reply,
-        CiMessage::Management(management::Message::Nak(management::Nak {
-            header: CiHeader {
-                device_id: CiDeviceId::Channel(MidiChannel::new(3).unwrap()),
+        message::Message::Management(management::Message::Nak(management::Nak {
+            header: Header {
+                device_id: DeviceId::Channel(MidiChannel::new(3).unwrap()),
                 ci_version: CI_VERSION,
                 source: Muid::new(0x77).unwrap(),
             },
@@ -186,8 +189,10 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
             "{version:#x}"
         );
         assert_eq!(got.version, version, "the version as sent is kept");
-        let CiMessage::Management(management::Message::Nak(management::Nak {
-            header, nak, ..
+        let message::Message::Management(management::Message::Nak(management::Nak {
+            header,
+            nak,
+            ..
         })) = got.nak(Muid::new(9).unwrap()).unwrap()
         else {
             panic!("a NAK")
@@ -215,10 +220,9 @@ fn a_higher_version_is_read_and_its_appended_fields_ignored() {
     let mut bytes = invalidate();
     bytes[4] = 0x05;
     bytes.extend_from_slice(&[0x11, 0x22]);
-    let CiMessage::Management(management::Message::InvalidateMuid(management::InvalidateMuid {
-        header,
-        target,
-    })) = decoded(payload(&bytes))
+    let message::Message::Management(management::Message::InvalidateMuid(
+        management::InvalidateMuid { header, target },
+    )) = decoded(payload(&bytes))
     else {
         panic!("Invalidate MUID")
     };
@@ -235,25 +239,26 @@ fn a_reserved_device_id_is_refused() {
         let got = unread(payload(&bytes));
         assert_eq!(got.reason, UnreadReason::ReservedDeviceId, "{id:#x}");
         // The NAK still goes out, on the Function Block.
-        let CiMessage::Management(management::Message::Nak(management::Nak {
-            header, nak, ..
+        let message::Message::Management(management::Message::Nak(management::Nak {
+            header,
+            nak,
+            ..
         })) = got.nak(Muid::new(9).unwrap()).unwrap()
         else {
             panic!("a NAK")
         };
-        assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+        assert_eq!(header.device_id, DeviceId::FunctionBlock);
         assert_eq!(nak.status, NakStatus::Malformed);
     }
     let mut bytes = invalidate();
     bytes[1] = 0x7F;
-    let CiMessage::Management(management::Message::InvalidateMuid(management::InvalidateMuid {
-        header,
-        ..
-    })) = decoded(payload(&bytes))
+    let message::Message::Management(management::Message::InvalidateMuid(
+        management::InvalidateMuid { header, .. },
+    )) = decoded(payload(&bytes))
     else {
         panic!("Invalidate MUID")
     };
-    assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(header.device_id, DeviceId::FunctionBlock);
 }
 
 // §5.2.1 defers a message's Device ID to its table; Tables 6, 8, 9, 11 and 12
@@ -264,37 +269,37 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
     let (source, destination) = (Muid::new(SRC).unwrap(), Muid::new(9).unwrap());
     let body = DeviceBody::new(
         tutti_midi_testing::device_identity_one_byte_manufacturer(),
-        CiCategories::PROFILE_CONFIGURATION,
+        Categories::PROFILE_CONFIGURATION,
         MaxSysexSize::new(512).unwrap(),
     );
     let messages = [
-        CiMessage::Management(management::Message::Discovery(management::Discovery {
-            device_id: CiDeviceId::FunctionBlock,
+        message::Message::Management(management::Message::Discovery(management::Discovery {
+            device_id: DeviceId::FunctionBlock,
             source,
             data: DiscoveryData::new(body),
         })),
-        CiMessage::Management(management::Message::DiscoveryReply(
+        message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: CiDeviceId::FunctionBlock,
+                device_id: DeviceId::FunctionBlock,
                 source,
                 destination,
                 data: ReplyData::new(body),
             },
         )),
-        CiMessage::Management(management::Message::InvalidateMuid(
+        message::Message::Management(management::Message::InvalidateMuid(
             management::InvalidateMuid {
                 header: header(),
                 target: destination,
             },
         )),
-        CiMessage::Management(management::Message::EndpointInquiry(
+        message::Message::Management(management::Message::EndpointInquiry(
             management::EndpointInquiry {
                 header: header(),
                 destination,
                 status: EndpointStatus::ProductInstanceId,
             },
         )),
-        CiMessage::Management(management::Message::EndpointReply(
+        message::Message::Management(management::Message::EndpointReply(
             management::EndpointReply {
                 header: header(),
                 destination,
@@ -314,8 +319,9 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
                 UnreadReason::Malformed,
                 "{message:?} at {id:#x}"
             );
-            let CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) =
-                got.nak(destination).unwrap()
+            let message::Message::Management(management::Message::Nak(management::Nak {
+                nak, ..
+            })) = got.nak(destination).unwrap()
             else {
                 panic!("a NAK")
             };
@@ -355,8 +361,8 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
 #[test]
 fn the_broadcast_rule_is_held_in_both_directions() {
     let mut discovery_to_one =
-        CiMessage::Management(management::Message::Discovery(management::Discovery {
-            device_id: CiDeviceId::FunctionBlock,
+        message::Message::Management(management::Message::Discovery(management::Discovery {
+            device_id: DeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             data: sample(),
         }))
@@ -376,20 +382,20 @@ fn the_broadcast_rule_is_held_in_both_directions() {
     );
 
     for msg in [
-        CiMessage::Management(management::Message::DiscoveryReply(
+        message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: CiDeviceId::FunctionBlock,
+                device_id: DeviceId::FunctionBlock,
                 source: Muid::new(SRC).unwrap(),
                 destination: Muid::new(7).unwrap(),
                 data: sample_reply(),
             },
         )),
-        CiMessage::Management(management::Message::Ack(management::Ack {
+        message::Message::Management(management::Message::Ack(management::Ack {
             header: header(),
             destination: Muid::new(7).unwrap(),
             ack: StatusMessage::new(U7::new(0x34).unwrap(), AckStatus::Ack),
         })),
-        CiMessage::Management(management::Message::Nak(management::Nak {
+        message::Message::Management(management::Message::Nak(management::Nak {
             header: header(),
             destination: Muid::new(7).unwrap(),
             nak: StatusMessage::new(U7::new(0x34).unwrap(), NakStatus::Nak),
@@ -426,11 +432,11 @@ fn an_unreadable_ack_or_nak_is_not_nakked() {
 #[test]
 fn a_group_and_a_function_block_are_the_device_id_and_profile_target_of_their_byte() {
     for (id, byte, target) in [
-        (CiDeviceId::Group, 0x7E, ProfileTarget::Group),
+        (DeviceId::Group, 0x7E, profile::Target::Group),
         (
-            CiDeviceId::FunctionBlock,
+            DeviceId::FunctionBlock,
             0x7F,
-            ProfileTarget::FunctionBlock,
+            profile::Target::FunctionBlock,
         ),
     ] {
         assert_eq!(id.get(), byte);
@@ -442,8 +448,8 @@ fn a_group_and_a_function_block_are_the_device_id_and_profile_target_of_their_by
 fn the_device_id_is_a_range_checked_value() {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
     let c = RangeContract {
-        new: CiDeviceId::new,
-        get: CiDeviceId::get,
+        new: DeviceId::new,
+        get: DeviceId::get,
         valid: &[0x00, 0x05, 0x0F, 0x7E, 0x7F],
         invalid: &[0x10, 0x7D, 0x80, 0xFF],
     };
@@ -486,17 +492,17 @@ fn the_ci_ranged_values_keep_the_range_contract() {
         invalid: &[0, 0x4000],
     });
     check_range_contract(&RangeContract {
-        new: ProfileChannels::new,
-        get: ProfileChannels::get,
+        new: profile::Channels::new,
+        get: profile::Channels::get,
         valid: &[0, 1, 0x3FFF],
         invalid: &[0x4000, u16::MAX],
     });
 }
 
-fn long_message() -> CiMessage {
-    CiMessage::Management(management::Message::DiscoveryReply(
+fn long_message() -> message::Message {
+    message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: CiDeviceId::FunctionBlock,
+            device_id: DeviceId::FunctionBlock,
             source: Muid::new(SRC).unwrap(),
             destination: Muid::new(2).unwrap(),
             data: sample_reply(),
@@ -585,12 +591,12 @@ fn the_preamble_tells_property_exchange_and_set_profile_on() {
 #[test]
 #[should_panic(expected = "seven-bit")]
 fn a_payload_that_is_not_seven_bit_is_never_built() {
-    let _ = crate::CiPayload::new(vec![0x01, 0x80, 0x02]);
+    let _ = crate::payload::Payload::new(vec![0x01, 0x80, 0x02]);
 }
 
 /// A payload of seven-bit bytes is one `Complete` packet up to six bytes.
 #[test]
 fn a_short_payload_is_one_complete_packet() {
-    let payload = crate::CiPayload::new(vec![0x01, 0x7F]);
+    let payload = crate::payload::Payload::new(vec![0x01, 0x7F]);
     assert_eq!(payload.packets(MidiGroup::new(3).unwrap()).count(), 1);
 }

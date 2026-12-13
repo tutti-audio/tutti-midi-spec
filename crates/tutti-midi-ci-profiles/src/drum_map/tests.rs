@@ -1,3 +1,10 @@
+use crate::drum_map::Control;
+use crate::drum_map::Features;
+use crate::drum_map::Instrument;
+use crate::drum_map::Level;
+use crate::profile::Levels as _;
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
@@ -82,11 +89,11 @@ const TABLE_5: [(u8, &str, u8, i8, u8, u8); 62] = [
 fn the_profile_id_is_7e_20_03_01_and_the_level() {
     // M2-125 Table 4.
     assert_eq!(
-        DrumNoteMapLevel::MeetsMinimum.profile().to_bytes(),
+        Level::MeetsMinimum.profile().to_bytes(),
         [0x7E, 0x20, 0x03, 0x01, 0x01]
     );
     assert_eq!(
-        DrumNoteMapLevel::Partial.profile().to_bytes(),
+        Level::Partial.profile().to_bytes(),
         [0x7E, 0x20, 0x03, 0x01, 0x00]
     );
 }
@@ -94,7 +101,7 @@ fn the_profile_id_is_7e_20_03_01_and_the_level() {
 /// Spec: m2-125/4#1, m2-125/4.1#1
 #[test]
 fn each_instrument_matches_its_row_of_table_5() {
-    let rows: Vec<_> = DrumInstrument::all().collect();
+    let rows: Vec<_> = Instrument::all().collect();
     assert_eq!(rows.len(), TABLE_5.len());
     for (instrument, (note, name, mes, pan, byte, bit)) in rows.into_iter().zip(TABLE_5) {
         assert_eq!(instrument.note().get(), note, "{name}");
@@ -110,11 +117,11 @@ fn each_instrument_matches_its_row_of_table_5() {
             "{name}"
         );
         // The instrument alone sets the bit Table 5 gives it, counted from data byte 1.
-        let alone = DrumFeatures {
+        let alone = Features {
             sounds: [instrument].into(),
             ..Default::default()
         };
-        let mut expected = [0; DrumFeatures::DATA_LEN];
+        let mut expected = [0; Features::DATA_LEN];
         expected[usize::from(byte) - 1] = 1 << bit;
         assert_eq!(alone.to_data(), expected, "{name}");
     }
@@ -125,7 +132,7 @@ fn each_instrument_matches_its_row_of_table_5() {
 fn a_note_number_names_its_instrument_only_from_27_to_88() {
     // M2-125 §4.1: a device may add sounds on 0 to 26 and 89 to 127.
     for n in 0..=127u8 {
-        let found = DrumInstrument::of_note(NoteNumber::new(n).unwrap());
+        let found = Instrument::of_note(NoteNumber::new(n).unwrap());
         assert_eq!(found.is_some(), (27..=88).contains(&n), "note {n}");
         if let Some(i) = found {
             assert_eq!(i.note().get(), n);
@@ -169,16 +176,16 @@ fn a_mutually_exclusive_set_is_numbered_1_to_7() {
 fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
     // M2-125 Table 8 (controller numbers) and §5.1, §5.2 (the channel CCs).
     let rows = [
-        (DrumControl::Volume, 7, Some(7)),
-        (DrumControl::Pan, 10, None),
-        (DrumControl::Timbre, 71, None),
-        (DrumControl::ReleaseTime, 72, None),
-        (DrumControl::AttackTime, 73, None),
-        (DrumControl::Brightness, 74, None),
-        (DrumControl::DecayTime, 75, None),
-        (DrumControl::ReverbSend, 91, Some(91)),
+        (Control::Volume, 7, Some(7)),
+        (Control::Pan, 10, None),
+        (Control::Timbre, 71, None),
+        (Control::ReleaseTime, 72, None),
+        (Control::AttackTime, 73, None),
+        (Control::Brightness, 74, None),
+        (Control::DecayTime, 75, None),
+        (Control::ReverbSend, 91, Some(91)),
     ];
-    assert_eq!(rows.map(|r| r.0), DrumControl::ALL);
+    assert_eq!(rows.map(|r| r.0), Control::ALL);
     for (control, number, cc) in rows {
         assert_eq!(control.number().get(), number, "{control:?}");
         assert_eq!(
@@ -188,7 +195,7 @@ fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
         );
     }
     assert_eq!(
-        DrumControl::Volume.per_note(),
+        Control::Volume.per_note(),
         RegisteredPerNoteController::Volume
     );
 }
@@ -196,26 +203,26 @@ fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
 #[test]
 fn the_defaults_are_the_figures_of_section_5_and_6() {
     // §5.1 and §6.1.1: Volume 0xC8000000; §6.1.3 to §6.1.7: 0x80000000.
-    let default = |c: DrumControl| c.default_value().map(|v| v.get());
-    assert_eq!(default(DrumControl::Volume), Some(0xC800_0000));
+    let default = |c: Control| c.default_value().map(|v| v.get());
+    assert_eq!(default(Control::Volume), Some(0xC800_0000));
     for c in [
-        DrumControl::Timbre,
-        DrumControl::ReleaseTime,
-        DrumControl::AttackTime,
-        DrumControl::Brightness,
-        DrumControl::DecayTime,
+        Control::Timbre,
+        Control::ReleaseTime,
+        Control::AttackTime,
+        Control::Brightness,
+        Control::DecayTime,
     ] {
         assert_eq!(default(c), Some(0x8000_0000), "{c:?}");
     }
-    assert_eq!(default(DrumControl::Pan), None);
-    assert_eq!(default(DrumControl::ReverbSend), None);
+    assert_eq!(default(Control::Pan), None);
+    assert_eq!(default(Control::ReverbSend), None);
 }
 
 /// Spec: m2-125/7.1.1#1
 #[test]
 fn the_optional_features_target_is_01() {
     // M2-125 §7.1.1, Table 9.
-    assert_eq!(DrumFeatures::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
+    assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
 }
 
 /// Spec: m2-125/table-11#1
@@ -223,20 +230,20 @@ fn the_optional_features_target_is_01() {
 fn the_features_data_is_the_bytes_of_table_11() {
     // Byte 1: D0 per-note, D1 key-based; byte 2 D0 is note 27, byte 3 D1 is
     // note 35, byte 10 D5 is note 88 (Table 11).
-    let all = DrumFeatures {
+    let all = Features {
         per_note_controllers: true,
         key_based_controllers: true,
-        sounds: DrumInstrument::all().collect(),
+        sounds: Instrument::all().collect(),
     };
     assert_eq!(
         all.to_data(),
         [0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]
     );
-    let some = DrumFeatures {
+    let some = Features {
         per_note_controllers: false,
         key_based_controllers: true,
         sounds: [27, 35, 88]
-            .map(|n| DrumInstrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Instrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
@@ -244,21 +251,21 @@ fn the_features_data_is_the_bytes_of_table_11() {
         some.to_data(),
         [0x02, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20]
     );
-    assert_eq!(DrumFeatures::default().to_data(), [0; 10]);
+    assert_eq!(Features::default().to_data(), [0; 10]);
 }
 
 /// Spec: m2-125/table-11#1
 #[test]
 fn features_data_reads_back_and_refuses_what_table_11_reserves() {
-    let some = DrumFeatures {
+    let some = Features {
         per_note_controllers: true,
         key_based_controllers: false,
         sounds: [36, 38, 42]
-            .map(|n| DrumInstrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Instrument::of_note(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
-    assert_eq!(DrumFeatures::from_data(&some.to_data()), Ok(some));
+    assert_eq!(Features::from_data(&some.to_data()), Ok(some));
     let base = some.to_data();
     // Byte 1 D2 to D6, byte 10 D6: reserved. The bits are numbered in the features byte, then
     // in the nine sound bytes.
@@ -266,7 +273,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
         let mut data = base;
         data[at] |= 1 << bit;
         assert_eq!(
-            DrumFeatures::from_data(&data),
+            Features::from_data(&data),
             Err(DataError::ReservedBits { bits }),
             "byte {} D{bit}",
             at + 1
@@ -275,7 +282,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
     let mut high = base;
     high[3] |= 0x80;
     assert_eq!(
-        DrumFeatures::from_data(&high),
+        Features::from_data(&high),
         Err(DataError::NotSevenBit { index: 3 })
     );
     for (data, got) in [
@@ -283,9 +290,9 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
         ([base.as_slice(), &[0]].concat(), 11),
     ] {
         assert_eq!(
-            DrumFeatures::from_data(&data),
+            Features::from_data(&data),
             Err(DataError::Length {
-                expected: DrumFeatures::DATA_LEN,
+                expected: Features::DATA_LEN,
                 got
             })
         );
@@ -297,22 +304,15 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-125 §3: the Profile works on a Channel.
     let ch = MidiChannel::new(9).unwrap();
-    for level in [DrumNoteMapLevel::Partial, DrumNoteMapLevel::MeetsMinimum] {
+    for level in [Level::Partial, Level::MeetsMinimum] {
         let on = profile_table(channel(9), level.profile(), true);
-        assert_eq!(DrumNoteMapLevel::enabled_on(&on, ch), Some(level));
-        assert_eq!(
-            DrumNoteMapLevel::enabled_on(&on, MidiChannel::new(8).unwrap()),
-            None
-        );
+        assert_eq!(Level::enabled_on(&on, ch), Some(level));
+        assert_eq!(Level::enabled_on(&on, MidiChannel::new(8).unwrap()), None);
         let off = profile_table(channel(9), level.profile(), false);
-        assert_eq!(DrumNoteMapLevel::enabled_on(&off, ch), None);
+        assert_eq!(Level::enabled_on(&off, ch), None);
     }
-    let group = profile_table(
-        CiDeviceId::Group,
-        DrumNoteMapLevel::MeetsMinimum.profile(),
-        true,
-    );
-    assert_eq!(DrumNoteMapLevel::enabled_on(&group, ch), None);
+    let group = profile_table(DeviceId::Group, Level::MeetsMinimum.profile(), true);
+    assert_eq!(Level::enabled_on(&group, ch), None);
 }
 
 /// Spec: m2-125/table-9#1
@@ -320,37 +320,35 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
     // M2-125 Table 9: the inquiry names the Profile and target 0x01.
-    let inquiry =
-        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
-            profile_configuration::ProfileDetailsInquiry {
-                header: header_on(channel(1)),
-                destination: Muid::new(DST).unwrap(),
-                profile: DrumNoteMapLevel::MeetsMinimum.profile(),
-                target: DrumFeatures::INQUIRY_TARGET,
-            },
-        ));
+    let inquiry = ci_message::Message::ProfileConfiguration(
+        profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
+            header: header_on(channel(1)),
+            destination: Muid::new(DST).unwrap(),
+            profile: Level::MeetsMinimum.profile(),
+            target: Features::INQUIRY_TARGET,
+        }),
+    );
     let mut want = preamble(0x01, 0x28, to_dst());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01]);
     assert_eq!(inquiry.encode().to_vec(), want);
 
     // Table 10, with the data length of ten bytes that Table 11 defines: all
     // 62 sounds, both controller kinds.
-    let features = DrumFeatures {
+    let features = Features {
         per_note_controllers: true,
         key_based_controllers: true,
-        sounds: DrumInstrument::all().collect(),
+        sounds: Instrument::all().collect(),
     };
     let data = SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap();
-    let reply =
-        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
-            profile_configuration::ProfileDetailsReply {
-                header: header_on(channel(1)),
-                destination: Muid::new(DST).unwrap(),
-                profile: DrumNoteMapLevel::MeetsMinimum.profile(),
-                target: DrumFeatures::INQUIRY_TARGET,
-                data,
-            },
-        ));
+    let reply = ci_message::Message::ProfileConfiguration(
+        profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+            header: header_on(channel(1)),
+            destination: Muid::new(DST).unwrap(),
+            profile: Level::MeetsMinimum.profile(),
+            target: Features::INQUIRY_TARGET,
+            data,
+        }),
+    );
     let mut want = preamble(0x01, 0x29, to_dst());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01, 0x0A, 0x00]);
     want.extend([0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]);
@@ -362,20 +360,20 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
 /// Spec: m2-125/6.2#1
 #[test]
 fn a_key_based_controller_number_names_one_of_the_eight_controls() {
-    for control in DrumControl::ALL {
-        assert_eq!(DrumControl::of_key_based(control.number()), Some(control));
+    for control in Control::ALL {
+        assert_eq!(Control::of_key_based(control.number()), Some(control));
     }
     let named: Vec<u8> = (0..=127)
-        .filter(|&nn| DrumControl::of_key_based(U7::new(nn).unwrap()).is_some())
+        .filter(|&nn| Control::of_key_based(U7::new(nn).unwrap()).is_some())
         .collect();
     assert_eq!(named, [7, 10, 71, 72, 73, 74, 75, 91]);
-    assert_eq!(DrumControl::key_based_value(U7::new(0).unwrap()).get(), 0);
+    assert_eq!(Control::key_based_value(U7::new(0).unwrap()).get(), 0);
     assert_eq!(
-        DrumControl::key_based_value(U7::new(127).unwrap()),
+        Control::key_based_value(U7::new(127).unwrap()),
         ControlValue::MAX
     );
     assert_eq!(
-        DrumControl::key_based_value(U7::new(64).unwrap()),
+        Control::key_based_value(U7::new(64).unwrap()),
         ControlValue::CENTER
     );
 }
@@ -386,7 +384,7 @@ fn a_key_based_controller_number_names_one_of_the_eight_controls() {
 #[test]
 fn the_drum_map_answers_all_sound_off_reset_and_all_notes_off_and_leaves_the_rest_to_the_device() {
     use crate::{ModeEffect, ModeMessage, ModeResponse};
-    let respond = DrumNoteMapLevel::mode_response;
+    let respond = Level::mode_response;
     assert_eq!(
         respond(ModeMessage::AllSoundOff),
         ModeResponse::Defined(ModeEffect::MuteNotes)

@@ -1,36 +1,32 @@
 //! [`ResourceInitiator`]: the Initiator of Property Exchange speaking in
-//! Resources (M2-103 §3.2, §8 to §11, §14), over [`PeInitiator`].
+//! Resources (M2-103 §3.2, §8 to §11, §14), over [`exchange::Initiator`].
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use web_time::Instant;
 
-use crate::cache::{Cached, GetCache, PeCacheScope};
-use crate::chunk::PeFlowControl;
-use crate::data::PeData;
-use crate::encoding::PeEncoding;
-use crate::fields::PeDataError;
+use crate::cache::{self, Cached, GetCache};
+use crate::chunk::FlowControl;
+use crate::data;
+use crate::encoding::Mutual;
+use crate::exchange::{self, TransactionError};
+use crate::fields;
 use crate::header::PartialUpdate;
-use crate::header::PeSetScope;
+use crate::header::SetScope;
+use crate::header::{self, JsonError};
 use crate::header::{MediaType, SubscribeId};
-use crate::header::{PeJson, PeJsonError};
-use crate::header::{PePage, PeReply};
-use crate::kind::{PeResource, StandardResource};
+use crate::kind::{self, StandardResource};
 use crate::request::{
     RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody, judging_entry,
 };
-use crate::resource::resource_list::{PeResourceList, ResourceEntry};
+use crate::resource::resource_list::{self, ResourceEntry};
 use crate::resource::state::StateStamp;
-use crate::status::PeStatus;
-use crate::{
-    PeCall, PeChange, PeError, PeEvent, PeGet, PeInitiator, PeNotification, PeResponse, PeSet,
-    PeSettings, PeTransactionError,
-};
+use crate::status;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::{Action, InquiryError};
-use tutti_midi_ci::{CiMessage, Decoded, Muid};
+use tutti_midi_ci::{Decoded, Muid, message as ci_message};
 
 mod calls;
 mod completion;
@@ -64,7 +60,7 @@ pub enum CallError {
     Refused(#[from] RequestRefusedError),
     /// The transaction cannot be started.
     #[error(transparent)]
-    Pe(#[from] PeError),
+    Pe(#[from] exchange::Error),
     /// The Subscription is not held.
     #[error("no subscription {0}")]
     NoSubscription(SubscribeId),
@@ -98,19 +94,19 @@ pub enum ResourceError {
     /// The transaction did not end in a reply of success; the outcome holds the
     /// status and message of a reply that failed.
     #[error("the transaction did not end in a reply of success: {0:?}")]
-    Peer(Box<PeTransactionError>),
+    Peer(Box<TransactionError>),
     /// The Property Data is not JSON.
     #[error(transparent)]
-    Json(#[from] PeJsonError),
+    Json(#[from] JsonError),
     /// The Property Data is not the Resource's.
     #[error(transparent)]
-    Data(#[from] PeDataError),
+    Data(#[from] fields::DataError),
     /// The pages of a list do not make one.
     #[error(transparent)]
     Pagination(#[from] PaginationError),
     /// A request the call needed next could not be started.
     #[error(transparent)]
-    Request(#[from] PeError),
+    Request(#[from] exchange::Error),
 }
 
 /// What an update of a Subscription did to the data held.
@@ -136,7 +132,7 @@ pub enum ResourceEvent {
     /// The Capabilities exchange failed.
     CapabilitiesFailed(InquiryError),
     /// The ResourceList arrived. Calls are checked against it from now on.
-    ResourceList(PeResourceList),
+    ResourceList(resource_list::List),
     /// The ResourceList could not be got.
     ResourceListFailed(ResourceError),
     /// A Get, or a walk of a List Resource, ended.
@@ -146,16 +142,16 @@ pub enum ResourceEvent {
         /// What was got.
         target: ResourceTarget,
         /// The data, or why not.
-        result: Result<PeData, ResourceError>,
+        result: Result<data::Property, ResourceError>,
     },
     /// A Set ended.
     Set {
         /// The call.
         call: CallId,
         /// The Resource set.
-        resource: PeResource,
+        resource: kind::Resource,
         /// The status of the reply, 200 or 201, or why not.
-        result: Result<PeStatus, ResourceError>,
+        result: Result<status::Code, ResourceError>,
         /// What the device made of a State it accepted: its new revision and time
         /// (M2-111 §3.3). `None` for a Resource that is not State, and for a Set
         /// that did not succeed.
@@ -187,7 +183,7 @@ pub enum ResourceEvent {
         subscribe_id: SubscribeId,
         /// The reply of the Responder, or why it did not come. The Subscription is
         /// over either way.
-        result: Result<PeStatus, ResourceError>,
+        result: Result<status::Code, ResourceError>,
     },
     /// The data of a Subscription changed.
     Updated {
@@ -196,7 +192,7 @@ pub enum ResourceEvent {
         /// The Resource.
         target: ResourceTarget,
         /// The data now held.
-        data: PeData,
+        data: data::Property,
         /// What changed it.
         how: UpdateKind,
     },
@@ -222,7 +218,7 @@ pub enum ResourceEvent {
 #[non_exhaustive]
 pub enum ResourceAction {
     /// Send this message to the peer.
-    Send(CiMessage),
+    Send(ci_message::Message),
     /// Something happened.
     Event(Box<ResourceEvent>),
 }
@@ -235,12 +231,12 @@ fn event(event: ResourceEvent) -> ResourceAction {
 struct Walk {
     call: CallId,
     target: ResourceTarget,
-    encoding: PeEncoding,
+    encoding: Mutual,
     size: NonZeroU32,
-    pages: Vec<PeJson>,
+    pages: Vec<header::Json>,
     have: usize,
     /// The page the request in flight asks for.
-    asked: PePage,
+    asked: header::Page,
     /// The cache's drop count when that request started.
     drops: u64,
 }
@@ -250,25 +246,25 @@ enum Stepped {
     /// The walk needs the next page.
     More,
     /// The walk is over, with its list or its failure.
-    Ended(Result<PeData, ResourceError>),
+    Ended(Result<data::Property, ResourceError>),
 }
 
 impl Walk {
     /// The page after the entries held.
-    fn next_page(&self) -> PePage {
-        PePage {
+    fn next_page(&self) -> header::Page {
+        header::Page {
             offset: u32::try_from(self.have).unwrap_or(u32::MAX),
             limit: self.size,
         }
     }
 
     /// Takes a page of the walk, with the `totalCount` of its reply.
-    fn step(&mut self, step: Result<(PeJson, u32), ResourceError>) -> Stepped {
+    fn step(&mut self, step: Result<(header::Json, u32), ResourceError>) -> Stepped {
         let (page, total) = match step {
             Ok(step) => step,
             Err(failure) => return Stepped::Ended(Err(failure)),
         };
-        let items = page.as_array().map_or(0, <[PeJson]>::len);
+        let items = page.as_array().map_or(0, <[header::Json]>::len);
         self.have += items;
         self.pages.push(page);
         let have = u32::try_from(self.have).unwrap_or(u32::MAX);
@@ -276,7 +272,7 @@ impl Walk {
             return Stepped::Ended(Err(PaginationError::TooLong.into()));
         }
         if have >= total {
-            let joined = PeData::decode_pages(self.target.resource(), &self.pages)
+            let joined = data::Property::decode_pages(self.target.resource(), &self.pages)
                 .map_err(ResourceError::from);
             return Stepped::Ended(joined);
         }
@@ -297,7 +293,7 @@ enum Op {
     Get {
         call: CallId,
         target: ResourceTarget,
-        page: Option<PePage>,
+        page: Option<header::Page>,
         /// The cache's drop count when the Get started.
         drops: u64,
     },
@@ -324,12 +320,12 @@ enum Op {
 struct Sub {
     id: SubscribeId,
     target: ResourceTarget,
-    data: Option<PeData>,
+    data: Option<data::Property>,
 }
 
 /// The Initiator of Property Exchange with one peer, speaking in Resources.
 ///
-/// It runs [`PeInitiator`]'s transactions and gives the Property Data typed:
+/// It runs [`exchange::Initiator`]'s transactions and gives the Property Data typed:
 ///
 /// - After the Capabilities Reply it gets the ResourceList on its own
 ///   (M2-103 §3.2), and checks every call against the entry the peer gave the
@@ -344,8 +340,8 @@ struct Sub {
 ///   use (M2-103 §11.2). Each change is a [`ResourceEvent::Updated`].
 #[derive(Debug)]
 pub struct ResourceInitiator {
-    pe: PeInitiator,
-    list: Option<PeResourceList>,
+    pe: exchange::Initiator,
+    list: Option<resource_list::List>,
     ops: Vec<(PeRequestId, Op)>,
     /// The typed target and the data of each Subscription the transaction layer
     /// answers for: opened and ended at the same events as its table of Ids.
@@ -353,7 +349,7 @@ pub struct ResourceInitiator {
     cache: GetCache,
     next_call: u64,
     /// The transaction layer's actions of one call, kept to reuse its room.
-    queue: VecDeque<Action<PeEvent>>,
+    queue: VecDeque<Action<exchange::Event>>,
 }
 
 impl ResourceInitiator {
@@ -362,12 +358,12 @@ impl ResourceInitiator {
     pub fn new(
         own: Muid,
         peer: Muid,
-        settings: PeSettings,
+        settings: exchange::Settings,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) -> Self {
         let mut queue = VecDeque::new();
-        let pe = PeInitiator::new(own, peer, settings, now, &mut queue);
+        let pe = exchange::Initiator::new(own, peer, settings, now, &mut queue);
         let mut this = Self {
             pe,
             queue: VecDeque::new(),
@@ -382,29 +378,29 @@ impl ResourceInitiator {
     }
 
     /// Keeps the `cacheTime`s of a Resource's requests apart, or as one
-    /// (M2-103 §7.4.3); [`PeCacheScope::PerRequest`] without this.
+    /// (M2-103 §7.4.3); [`cache::Scope::PerRequest`] without this.
     #[must_use]
-    pub fn cache_scope(mut self, scope: PeCacheScope) -> Self {
+    pub fn cache_scope(mut self, scope: cache::Scope) -> Self {
         self.cache.set_scope(scope);
         self
     }
 
     /// The ResourceList of the peer, once it has come.
     #[must_use]
-    pub fn resource_list(&self) -> Option<&PeResourceList> {
+    pub fn resource_list(&self) -> Option<&resource_list::List> {
         self.list.as_ref()
     }
 
     /// The transaction layer, to read what it holds.
     #[must_use]
-    pub fn transactions(&self) -> &PeInitiator {
+    pub fn transactions(&self) -> &exchange::Initiator {
         &self.pe
     }
 
     /// The Subscriptions held, with the data each has.
     pub fn subscriptions(
         &self,
-    ) -> impl Iterator<Item = (&SubscribeId, &ResourceTarget, Option<&PeData>)> {
+    ) -> impl Iterator<Item = (&SubscribeId, &ResourceTarget, Option<&data::Property>)> {
         self.subs
             .iter()
             .map(|s| (&s.id, &s.target, s.data.as_ref()))
@@ -413,7 +409,7 @@ impl ResourceInitiator {
     /// Asks for the peer's Capabilities again, which replace what it reported
     /// before and, once they arrive, the ResourceList.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
-        self.through(now, out, PeInitiator::inquire_capabilities);
+        self.through(now, out, exchange::Initiator::inquire_capabilities);
     }
 
     /// Runs `call` on the transaction layer and maps what it made, through the queue kept to
@@ -422,7 +418,11 @@ impl ResourceInitiator {
         &mut self,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
-        call: impl FnOnce(&mut PeInitiator, Instant, &mut VecDeque<Action<PeEvent>>) -> R,
+        call: impl FnOnce(
+            &mut exchange::Initiator,
+            Instant,
+            &mut VecDeque<Action<exchange::Event>>,
+        ) -> R,
     ) -> R {
         let mut queue = std::mem::take(&mut self.queue);
         let result = call(&mut self.pe, now, &mut queue);
@@ -441,7 +441,7 @@ impl ResourceInitiator {
     /// is known, and ResourceList's own always.
     fn entry(
         &self,
-        resource: &PeResource,
+        resource: &kind::Resource,
     ) -> Result<Option<Cow<'_, ResourceEntry>>, RequestRefusedError> {
         match &self.list {
             None if *resource != StandardResource::ResourceList => Ok(None),
@@ -452,8 +452,8 @@ impl ResourceInitiator {
     }
 }
 
-fn pe_get(get: &ResourceGet) -> PeGet {
-    PeGet {
+fn pe_get(get: &ResourceGet) -> exchange::Get {
+    exchange::Get {
         resource: get.target().resource().name(),
         res_id: get.target().res_id().cloned(),
         page: get.page(),
@@ -463,35 +463,42 @@ fn pe_get(get: &ResourceGet) -> PeGet {
     }
 }
 
-fn parse(response: &PeResponse) -> Result<PeJson, ResourceError> {
-    Ok(PeJson::try_from(response.body.as_slice())?)
+fn parse(response: &exchange::Response) -> Result<header::Json, ResourceError> {
+    Ok(header::Json::try_from(response.body.as_slice())?)
 }
 
 /// The data of a reply: JSON, or the bytes of its media type.
-fn decode(resource: impl Into<PeResource>, response: &PeResponse) -> Result<PeData, ResourceError> {
+fn decode(
+    resource: impl Into<kind::Resource>,
+    response: &exchange::Response,
+) -> Result<data::Property, ResourceError> {
     let data = match response.header.media_type.as_ref() {
-        Some(media_type) => PeData::decode_bytes(resource, Some(media_type), &response.body)?,
-        None => PeData::decode(resource, &parse(response)?)?,
+        Some(media_type) => {
+            data::Property::decode_bytes(resource, Some(media_type), &response.body)?
+        }
+        None => data::Property::decode(resource, &parse(response)?)?,
     };
     match data {
-        PeData::State(state) => Ok(PeData::State(state.read_header(&response.header.extra)?)),
+        data::Property::State(state) => Ok(data::Property::State(
+            state.read_header(&response.header.extra)?,
+        )),
         other => Ok(other),
     }
 }
 
 fn read_full(
-    resource: &PeResource,
+    resource: &kind::Resource,
     media_type: Option<&MediaType>,
     bytes: &[u8],
-) -> Option<PeData> {
-    PeData::decode_bytes(resource, media_type, bytes).ok()
+) -> Option<data::Property> {
+    data::Property::decode_bytes(resource, media_type, bytes).ok()
 }
 
 /// The data with the changes of a `partial` update made, when they can be.
-fn apply_partial(held: &PeData, bytes: &[u8]) -> Option<PeData> {
-    let update = PartialUpdate::try_from(&PeJson::try_from(bytes).ok()?).ok()?;
+fn apply_partial(held: &data::Property, bytes: &[u8]) -> Option<data::Property> {
+    let update = PartialUpdate::try_from(&header::Json::try_from(bytes).ok()?).ok()?;
     let changed = update.apply(&held.to_json().ok()?).ok()?;
-    PeData::decode(held.resource(), &changed).ok()
+    data::Property::decode(held.resource(), &changed).ok()
 }
 
 impl ResourceInitiator {
@@ -517,7 +524,7 @@ impl ResourceInitiator {
     /// Time has passed: every wait that has run out ends as an action of its own. Calling it
     /// early is harmless: a wait that has not run out is kept.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
-        self.through(now, out, PeInitiator::on_timeout);
+        self.through(now, out, exchange::Initiator::on_timeout);
     }
 }
 

@@ -1,7 +1,7 @@
 //! [`ProcessInitiator`]: the Initiator's side of Process Inquiry with one
 //! discovered peer (M2-101 §9).
 //!
-//! A pure state machine in the shape of [`ProfileInitiator`](super::ProfileInitiator):
+//! A pure state machine in the shape of [`profile_initiator::Initiator`](crate::profile_initiator::Initiator):
 //! every step returns the [`Action`]s to carry out, time is an [`Instant`]
 //! argument, and nothing here reads a clock or sends a byte. The caller makes one
 //! per peer that declared Process Inquiry in Discovery (Table 7, bit D4), routes
@@ -55,9 +55,15 @@ use super::link::Link;
 use super::{PEER_REPLY_TIMEOUT, TimeoutWait};
 use tutti_midi1::U7;
 
-use super::{
-    CiDeviceId, CiHeader, CiMessage, DataControl, Decoded, Muid, ProcessFeatures, ReportScope,
-    SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, StatusMessage,
+use {
+    super::{
+        DataControl, Decoded, Muid, ProcessFeatures, ReportScope, SUB_ID2_MESSAGE_REPORT_INQUIRY,
+        SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, StatusMessage,
+    },
+    crate::{
+        header::{DeviceId, Header},
+        message,
+    },
 };
 
 /// What a MIDI Message Report asks (§9.5): how much, and of what.
@@ -179,17 +185,15 @@ impl ProcessInitiator {
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
         self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
-        out.extend(
-            [self.send(CiDeviceId::FunctionBlock, |header, destination| {
-                CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
-                    process_inquiry::CapabilitiesInquiry {
-                        source: header.source,
-                        ci_version: header.ci_version,
-                        destination,
-                    },
-                ))
-            })],
-        );
+        out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
+            message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                process_inquiry::CapabilitiesInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                },
+            ))
+        })]);
     }
 
     /// Asks the peer for a MIDI Message Report; its Reply, End or refusal is a
@@ -223,7 +227,7 @@ impl ProcessInitiator {
         });
         let ReportRequest { control, scope } = request;
         out.extend([self.send(scope.address(), |header, destination| {
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry {
                     source: header.source,
                     ci_version: header.ci_version,
@@ -244,9 +248,9 @@ impl ProcessInitiator {
 
     /// A Timeout Wait: the time asked is added to the deadline of the transaction
     /// it names.
-    fn on_wait(&mut self, address: CiDeviceId, original: U7, wait: TimeoutWait) {
+    fn on_wait(&mut self, address: DeviceId, original: U7, wait: TimeoutWait) {
         match original {
-            SUB_ID2_PROCESS_CAPABILITIES_INQUIRY if address == CiDeviceId::FunctionBlock => {
+            SUB_ID2_PROCESS_CAPABILITIES_INQUIRY if address == DeviceId::FunctionBlock => {
                 self.capabilities.extend_wait(wait);
             }
             SUB_ID2_MESSAGE_REPORT_INQUIRY => {
@@ -264,13 +268,13 @@ impl ProcessInitiator {
 
     fn on_nak(
         &mut self,
-        address: CiDeviceId,
+        address: DeviceId,
         nak: &StatusMessage<NakStatus>,
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
         match nak.original_sub_id2 {
             SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
-                if address == CiDeviceId::FunctionBlock && self.capabilities.refuse() =>
+                if address == DeviceId::FunctionBlock && self.capabilities.refuse() =>
             {
                 out.extend([Action::Event(ProcessEvent::Capabilities(Err(
                     InquiryError::Refused(nak.clone()),
@@ -292,8 +296,8 @@ impl ProcessInitiator {
 
     fn send(
         &self,
-        address: CiDeviceId,
-        message: impl FnOnce(CiHeader, Muid) -> CiMessage,
+        address: DeviceId,
+        message: impl FnOnce(Header, Muid) -> message::Message,
     ) -> Action<ProcessEvent> {
         Action::Send(self.link.message(address, message))
     }
@@ -324,13 +328,13 @@ impl ProcessInitiator {
         }
         let address = message.header().device_id;
         match message {
-            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { features, .. },
             )) if self.capabilities.is_asking() => {
                 self.capabilities = Handshake::Answered(*features);
                 out.extend([Action::Event(ProcessEvent::Capabilities(Ok(*features)))]);
             }
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+            message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                 process_inquiry::MessageReportReply { scope, .. },
             )) => {
                 if let Some(report) = self.report.as_mut()
@@ -346,7 +350,7 @@ impl ProcessInitiator {
                     )))]);
                 }
             }
-            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            message::Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
                 process_inquiry::MessageReportEnd { .. },
             )) => {
                 if self.report.is_some_and(|report| {
@@ -357,14 +361,16 @@ impl ProcessInitiator {
                     out.extend([Action::Event(ProcessEvent::Report(Ok(ReportEvent::Ended)))]);
                 }
             }
-            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
+            message::Message::Management(management::Message::Ack(management::Ack {
+                ack, ..
+            })) => {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
                     self.on_wait(address, ack.original_sub_id2, wait);
                 }
             }
-            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
-                self.on_nak(address, nak, out)
-            }
+            message::Message::Management(management::Message::Nak(management::Nak {
+                nak, ..
+            })) => self.on_nak(address, nak, out),
             _ => {}
         }
     }

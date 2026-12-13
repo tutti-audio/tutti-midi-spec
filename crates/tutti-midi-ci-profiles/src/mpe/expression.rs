@@ -1,5 +1,5 @@
 //! The two expression controls MPE can carry as a bipolar Registered
-//! Controller: [`MpeExpression`] (M2-120 sections 4.8 and 4.9, Table 9).
+//! Controller: [`Expression`] (M2-120 sections 4.8 and 4.9, Table 9).
 
 use crate::ControllerSupport;
 use tutti_midi1::U7;
@@ -32,26 +32,26 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
 /// value (Channel Pressure's, or Control Change 74's) unless it says bipolar.
 ///
 /// ```
-/// use tutti_midi_ci_profiles::{ControllerSupport, MpeExpression};
+/// use tutti_midi_ci_profiles::mpe::{ControllerSupport, Expression};
 /// use tutti_ump::channel_voice::ControlValue;
 ///
-/// let full = MpeExpression::Pressure
+/// let full = Expression::Pressure
 ///     .form(ControllerSupport::Bipolar, ControlValue::MAX)
 ///     .unwrap();
 /// assert_eq!(
-///     MpeExpression::control_change_form(full),
+///     Expression::control_change_form(full),
 ///     tutti_ump::midi2::ChannelVoice::ChannelPressure(ControlValue::new(0xFFFF_FFFE))
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MpeExpression {
+pub enum Expression {
     /// Channel Pressure, or the Registered Controller `0x20/0x20`.
     Pressure,
     /// Control Change 74, or the Registered Controller `0x20/0x21`.
     ThirdDimension,
 }
 
-impl MpeExpression {
+impl Expression {
     /// The Registered Controller that carries the control bipolar (Table 9).
     #[must_use]
     const fn bipolar_rpn(self) -> Rpn {

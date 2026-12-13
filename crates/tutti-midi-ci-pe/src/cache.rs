@@ -3,15 +3,15 @@
 
 use web_time::Instant;
 
-use crate::data::PeData;
+use crate::data;
 use crate::deadline::passed;
-use crate::header::{PeCacheTime, PePage};
+use crate::header::{self, CacheTime};
 use crate::request::ResourceTarget;
 
 /// What a reply gave: its Property Data and the `totalCount` of its header.
 #[derive(Debug)]
 pub(super) struct Cached {
-    pub(super) data: PeData,
+    pub(super) data: data::Property,
     pub(super) total_count: Option<u32>,
 }
 
@@ -19,7 +19,7 @@ pub(super) struct Cached {
 #[derive(Debug)]
 struct Held {
     target: ResourceTarget,
-    page: Option<PePage>,
+    page: Option<header::Page>,
     cached: Cached,
     life: Option<Instant>,
 }
@@ -28,7 +28,7 @@ struct Held {
 /// (M2-103 §7.4.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum PeCacheScope {
+pub enum Scope {
     /// Each request, each page of a paginated Get, expires by its own
     /// `cacheTime`: the spec's recommendation.
     #[default]
@@ -43,7 +43,7 @@ pub enum PeCacheScope {
 }
 
 impl Held {
-    fn is(&self, target: &ResourceTarget, page: Option<PePage>) -> bool {
+    fn is(&self, target: &ResourceTarget, page: Option<header::Page>) -> bool {
         self.target == *target && self.page == page
     }
 }
@@ -52,7 +52,7 @@ impl Held {
 #[derive(Debug, Default)]
 pub(super) struct GetCache {
     held: Vec<Held>,
-    scope: PeCacheScope,
+    scope: Scope,
     /// How many times held data was dropped for a change.
     drops: u64,
 }
@@ -65,7 +65,7 @@ impl GetCache {
     }
 
     /// Keeps the replies by `scope` from now on, and drops what is held.
-    pub(super) fn set_scope(&mut self, scope: PeCacheScope) {
+    pub(super) fn set_scope(&mut self, scope: Scope) {
         self.scope = scope;
         self.clear();
     }
@@ -79,7 +79,7 @@ impl GetCache {
     pub(super) fn fresh(
         &self,
         target: &ResourceTarget,
-        page: Option<PePage>,
+        page: Option<header::Page>,
         now: Instant,
     ) -> Option<&Cached> {
         self.held
@@ -94,16 +94,16 @@ impl GetCache {
     pub(super) fn keep(
         &mut self,
         target: &ResourceTarget,
-        page: Option<PePage>,
+        page: Option<header::Page>,
         cached: Cached,
-        time: PeCacheTime,
+        time: CacheTime,
         began_at: u64,
         now: Instant,
     ) {
         let keeping = time.as_secs() > 0 && began_at == self.drops;
         let life = keeping.then(|| {
             let own = now.checked_add(time.into());
-            if self.scope == PeCacheScope::PerResource {
+            if self.scope == Scope::PerResource {
                 // The entry's time held, this request's own reply included, as the
                 // retain below has not yet dropped it: the reply may not outlive it.
                 self.held
@@ -121,7 +121,7 @@ impl GetCache {
                 return false;
             }
             if let Some(life) = life
-                && self.scope == PeCacheScope::PerResource
+                && self.scope == Scope::PerResource
                 && h.target == *target
             {
                 h.life = life;

@@ -8,8 +8,8 @@ use super::*;
 #[test]
 fn the_features_read_as_table_8_lays_them_out() {
     assert_eq!(
-        MpeFeatures::from_data(&[0x01, 0x01, 0x02, 0x01]),
-        Ok(MpeFeatures {
+        Features::from_data(&[0x01, 0x01, 0x02, 0x01]),
+        Ok(Features {
             channel_response_notification: true,
             pitch_bend: PitchBendSupport::Supported,
             channel_pressure: ControllerSupport::Bipolar,
@@ -17,15 +17,15 @@ fn the_features_read_as_table_8_lays_them_out() {
         })
     );
     assert_eq!(
-        MpeFeatures::from_data(&[0x00, 0x00, 0x00, 0x00]),
-        Ok(MpeFeatures {
+        Features::from_data(&[0x00, 0x00, 0x00, 0x00]),
+        Ok(Features {
             channel_response_notification: false,
             pitch_bend: PitchBendSupport::Unsupported,
             channel_pressure: ControllerSupport::Unsupported,
             third_dimension: ControllerSupport::Unsupported,
         })
     );
-    assert_eq!(MpeFeatures::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
+    assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
 }
 
 /// A reserved bit of the bitmap, an undefined enumerator and a wrong length
@@ -36,13 +36,13 @@ fn the_features_read_as_table_8_lays_them_out() {
 fn the_features_refuse_what_table_8_does_not_define() {
     for (data, bit) in [([0x02, 0, 0, 0], 0x02), ([0x40, 0, 0, 0], 0x40)] {
         assert_eq!(
-            MpeFeatures::from_data(&data),
+            Features::from_data(&data),
             Err(DataError::ReservedBits { bits: bit }),
             "reserved bit {bit:#x}"
         );
     }
     assert_eq!(
-        MpeFeatures::from_data(&[0x80, 0, 0, 0]),
+        Features::from_data(&[0x80, 0, 0, 0]),
         Err(DataError::NotSevenBit { index: 0 })
     );
     for (data, index, value) in [
@@ -51,13 +51,13 @@ fn the_features_refuse_what_table_8_does_not_define() {
         ([0, 0, 0, 0x03], 3, 0x03),
     ] {
         assert_eq!(
-            MpeFeatures::from_data(&data),
+            Features::from_data(&data),
             Err(DataError::Undefined { index, value })
         );
     }
     for (data, got) in [(&[0, 0, 0][..], 3), (&[0, 0, 0, 0, 0][..], 5)] {
         assert_eq!(
-            MpeFeatures::from_data(data),
+            Features::from_data(data),
             Err(DataError::Length { expected: 4, got })
         );
     }
@@ -66,7 +66,7 @@ fn the_features_refuse_what_table_8_does_not_define() {
             for pressure in 0..=2u8 {
                 for third in 0..=2u8 {
                     let data = [flags, bend, pressure, third];
-                    let features = MpeFeatures::from_data(&data).expect("defined");
+                    let features = Features::from_data(&data).expect("defined");
                     assert_eq!(features.to_data(), data);
                 }
             }

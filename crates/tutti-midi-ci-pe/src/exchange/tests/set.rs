@@ -4,9 +4,9 @@ fn set_body() -> Vec<u8> {
     (0..=255u8).cycle().take(300).collect()
 }
 
-pub(super) fn set(flow: PeFlowControl) -> PeSet {
-    let mut set = PeSet::new(name("State"), set_body());
-    set.encoding = PeEncoding::Mcoded7;
+pub(super) fn set(flow: FlowControl) -> Set {
+    let mut set = Set::new(name("State"), set_body());
+    set.encoding = Mutual::Mcoded7;
     set.flow_control = flow;
     set
 }
@@ -19,7 +19,7 @@ pub(super) fn set(flow: PeFlowControl) -> PeSet {
 fn a_set_sends_every_chunk_at_once_without_flow_control() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::Off)), now, out)).unwrap();
+        collected(|out| i.start(Call::Set(set(FlowControl::Off)), now, out)).unwrap();
     let sent_chunks = chunks(&actions);
     assert!(sent_chunks.len() > 2);
     for (n, (kind, chunk)) in sent_chunks.iter().enumerate() {
@@ -29,16 +29,16 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
         assert_eq!(chunk.header().is_empty(), n > 0);
     }
     let message = received(sent_chunks);
-    let PeHeader::Request(header) = &message.header else {
+    let header::Data::Request(header) = &message.header else {
         panic!("not a request");
     };
     assert_eq!(header.resource, name("State"));
-    assert_eq!(header.mutual_encoding, Some(PeEncoding::Mcoded7));
-    assert_eq!(header.flow_control, PeFlowControl::Off);
-    assert_eq!(header.set_scope, PeSetScope::Full);
+    assert_eq!(header.mutual_encoding, Some(Mutual::Mcoded7));
+    assert_eq!(header.flow_control, FlowControl::Off);
+    assert_eq!(header.set_scope, SetScope::Full);
     assert_eq!(
         decode_body(
-            PeEncoding::Mcoded7,
+            Mutual::Mcoded7,
             &message.body,
             BodyLimit::new(1 << 12).unwrap()
         )
@@ -46,10 +46,10 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
         set_body()
     );
     // The reply is the whole answer: the status of a Set (§7.4).
-    let reply = reply_chunks(request, ok(PeStatus::Accepted), b"");
+    let reply = reply_chunks(request, ok(status::Code::Accepted), b"");
     let actions = deliver(&mut i, with_kind(reply, PeMessageKind::SET_REPLY), now);
     let (_, outcome) = one_finished(&actions);
-    assert_eq!(success(outcome).status(), PeStatus::Accepted);
+    assert_eq!(success(outcome).status(), status::Code::Accepted);
 }
 
 // M2-103 §10.2: a Partial Set says so in its header.
@@ -57,21 +57,21 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
 #[test]
 fn a_partial_set_says_so() {
     let (mut i, now) = ready(1);
-    let mut call = PeSet::new(name("State"), br#"{"a":1}"#.to_vec());
-    call.scope = PeSetScope::Partial;
-    let (_, actions) = collected(|out| i.start(PeCall::Set(call), now, out)).unwrap();
+    let mut call = Set::new(name("State"), br#"{"a":1}"#.to_vec());
+    call.scope = SetScope::Partial;
+    let (_, actions) = collected(|out| i.start(Call::Set(call), now, out)).unwrap();
     let message = received(chunks(&actions));
-    let PeHeader::Request(header) = message.header else {
+    let header::Data::Request(header) = message.header else {
         panic!("not a request");
     };
-    assert_eq!(header.set_scope, PeSetScope::Partial);
+    assert_eq!(header.set_scope, SetScope::Partial);
     assert_eq!(message.body, br#"{"a":1}"#);
 }
 
 fn ack_next(request: PeRequestId, chunk: u16) -> Decoded {
     signal_message(
         PeTransaction::Set,
-        PeSignal::SendNext {
+        Signal::SendNext {
             request_id: request,
             chunk: ChunkNo::new(chunk).unwrap(),
         },
@@ -81,7 +81,7 @@ fn ack_next(request: PeRequestId, chunk: u16) -> Decoded {
 fn resend_nak(request: PeRequestId, last_good: Option<u16>) -> Decoded {
     signal_message(
         PeTransaction::Set,
-        PeSignal::Resend {
+        Signal::Resend {
             request_id: request,
             last_good: last_good.map(|raw| ChunkNo::new(raw).unwrap()),
         },
@@ -96,7 +96,7 @@ fn resend_nak(request: PeRequestId, last_good: Option<u16>) -> Decoded {
 fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::On)), now, out)).unwrap();
+        collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     let first = chunks(&actions);
     assert_eq!(first.len(), 1, "only chunk 1 until it is acknowledged");
     let total = match first[0].1.total() {
@@ -125,16 +125,16 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
     let message = received(all);
     assert_eq!(
         decode_body(
-            PeEncoding::Mcoded7,
+            Mutual::Mcoded7,
             &message.body,
             BodyLimit::new(1 << 12).unwrap()
         )
         .unwrap(),
         set_body()
     );
-    let reply = reply_chunks(request, ok(PeStatus::Ok), b"");
+    let reply = reply_chunks(request, ok(status::Code::Ok), b"");
     let actions = deliver(&mut i, with_kind(reply, PeMessageKind::SET_REPLY), now);
-    assert_eq!(success(one_finished(&actions).1).status(), PeStatus::Ok);
+    assert_eq!(success(one_finished(&actions).1).status(), status::Code::Ok);
 }
 
 // M2-103 §15.4: a NAK 0x12 asks for the most recent chunk again, and it is the
@@ -143,8 +143,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
 #[test]
 fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let (mut i, now) = ready(1);
-    let (request, _) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::On)), now, out)).unwrap();
+    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     let actions = collected(|out| i.on_message(&ack_next(request, 1), now, out));
     let second = chunks(&actions);
     assert_eq!(
@@ -163,7 +162,7 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     assert_eq!(nak.original_sub_id2.get(), 0x36);
     assert_eq!(
         one_finished(&actions).1,
-        Err(PeTransactionError::Terminated(PeTerminator::Initiator))
+        Err(TransactionError::Terminated(PeTerminator::Initiator))
     );
     assert_eq!(i.in_flight(), 0);
 }
@@ -172,8 +171,7 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
 #[test]
 fn an_ack_resets_the_count_of_resends() {
     let (mut i, now) = ready(1);
-    let (request, _) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::On)), now, out)).unwrap();
+    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     for n in 1..=2 {
         collected(|out| i.on_message(&ack_next(request, n), now, out));
         for _ in 0..3 {
@@ -191,7 +189,7 @@ fn an_ack_resets_the_count_of_resends() {
 fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_three_resends() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::On)), now, out)).unwrap();
+        collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     let first = chunks(&actions);
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
@@ -213,7 +211,7 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
     assert_eq!(nak.status, NakStatus::Terminate(PeTerminator::Initiator));
     assert_eq!(
         one_finished(&actions),
-        (request, Err(PeTransactionError::TimedOut))
+        (request, Err(TransactionError::TimedOut))
     );
 }
 
@@ -222,13 +220,12 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
 #[test]
 fn a_timeout_wait_holds_a_chunk_that_waits_for_its_ack() {
     let (mut i, now) = ready(1);
-    let (request, _) =
-        collected(|out| i.start(PeCall::Set(set(PeFlowControl::On)), now, out)).unwrap();
+    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     collected(|out| {
         i.on_message(
             &signal_message(
                 PeTransaction::Set,
-                PeSignal::TimeoutWait {
+                Signal::TimeoutWait {
                     request_id: request,
                     wait: TimeoutWait::new(0x1E).unwrap(),
                     chunk: Some(ChunkNo::FIRST),

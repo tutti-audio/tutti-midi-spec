@@ -2,12 +2,12 @@ use super::*;
 use tutti_midi1::channel_mode::ChannelMode;
 
 /// A raw number that is not a MIDI mode: outside 1 to 4.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{0} is not a MIDI mode (1 to 4)")]
 #[non_exhaustive]
-pub struct PeMidiModeError(i64);
+pub struct ModeError(i64);
 
-impl PeMidiModeError {
+impl ModeError {
     /// The number that is no MIDI mode.
     #[must_use]
     pub const fn get(self) -> i64 {
@@ -20,12 +20,12 @@ impl PeMidiModeError {
 ///
 /// # Errors
 ///
-/// [`PeMidiModeError`] for a number outside 1 to 4.
-pub fn midi_mode(number: i64) -> Result<ChannelMode, PeMidiModeError> {
+/// [`ModeError`] for a number outside 1 to 4.
+pub fn midi_mode(number: i64) -> Result<ChannelMode, ModeError> {
     u8::try_from(number)
         .ok()
         .and_then(ChannelMode::new)
-        .ok_or(PeMidiModeError(number))
+        .ok_or(ModeError(number))
 }
 
 /// The kind of a Cluster of Channels (M2-105 Table 10).

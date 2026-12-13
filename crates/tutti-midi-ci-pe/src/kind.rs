@@ -308,9 +308,9 @@ impl fmt::Display for UntypedResource {
 /// this crate has no type for.
 ///
 /// A standard Resource converts with `From`, and an API that takes a Resource
-/// by value takes `impl Into<PeResource>`.
+/// by value takes `impl Into<Resource>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum PeResource {
+pub enum Resource {
     /// A Resource a specification defines and this crate types.
     Standard(StandardResource),
     /// A Resource this crate has no type for.
@@ -328,43 +328,43 @@ pub enum ResIdUse {
     Declared,
 }
 
-impl fmt::Display for PeResource {
+impl fmt::Display for Resource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
-impl From<StandardResource> for PeResource {
+impl From<StandardResource> for Resource {
     fn from(resource: StandardResource) -> Self {
         Self::Standard(resource)
     }
 }
 
-impl From<UntypedResource> for PeResource {
+impl From<UntypedResource> for Resource {
     fn from(resource: UntypedResource) -> Self {
         Self::Untyped(resource)
     }
 }
 
-impl From<CustomResource> for PeResource {
+impl From<CustomResource> for Resource {
     fn from(resource: CustomResource) -> Self {
         Self::Untyped(resource.into())
     }
 }
 
-impl From<&Self> for PeResource {
+impl From<&Self> for Resource {
     fn from(resource: &Self) -> Self {
         resource.clone()
     }
 }
 
-impl PartialEq<StandardResource> for PeResource {
+impl PartialEq<StandardResource> for Resource {
     fn eq(&self, other: &StandardResource) -> bool {
         *self == Self::Standard(*other)
     }
 }
 
-impl PeResource {
+impl Resource {
     /// The Resource a name on the wire stands for.
     #[must_use]
     pub fn from_name(name: &ResourceName) -> Self {

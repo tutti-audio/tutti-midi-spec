@@ -2,8 +2,9 @@
 //! [`Message`] that holds them.
 
 use crate::{
-    AckStatus, CiDeviceId, CiHeader, DiscoveryData, EndpointInfo, EndpointStatus, Muid, NakStatus,
-    ReplyData, StatusMessage,
+    AckStatus, DiscoveryData, EndpointInfo, EndpointStatus, Muid, NakStatus, ReplyData,
+    StatusMessage,
+    header::{DeviceId, Header},
 };
 
 /// Discovery, the opening handshake advertising identity and capabilities
@@ -12,7 +13,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Discovery {
     /// The Device ID.
-    pub device_id: CiDeviceId,
+    pub device_id: DeviceId,
     /// MUID of the sender.
     pub source: Muid,
     /// Advertised identity and capabilities, and the initiator's Output Path ID.
@@ -25,7 +26,7 @@ pub struct Discovery {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DiscoveryReply {
     /// The Device ID.
-    pub device_id: CiDeviceId,
+    pub device_id: DeviceId,
     /// MUID of the sender.
     pub source: Muid,
     /// The initiator, whose MUID the Discovery came from.
@@ -40,7 +41,7 @@ pub struct DiscoveryReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InvalidateMuid {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The MUID being invalidated: the colliding one, not the sender's.
     pub target: Muid,
 }
@@ -50,7 +51,7 @@ pub struct InvalidateMuid {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EndpointInquiry {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The device asked.
     pub destination: Muid,
     /// What is asked.
@@ -61,7 +62,7 @@ pub struct EndpointInquiry {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EndpointReply {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The device that asked.
     pub destination: Muid,
     /// The answer.
@@ -72,7 +73,7 @@ pub struct EndpointReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Ack {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The device being answered.
     pub destination: Muid,
     /// What it says.
@@ -83,7 +84,7 @@ pub struct Ack {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Nak {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The device being answered.
     pub destination: Muid,
     /// Which message was rejected, and why.

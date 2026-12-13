@@ -4,18 +4,17 @@
 
 use std::borrow::Cow;
 
-use crate::chunk::PeFlowControl;
-use crate::data::{PeBinary, PeData};
+use crate::chunk::FlowControl;
+use crate::data::{self, Binary};
 use crate::encoding::BodyLimit;
-use crate::encoding::PeEncoding;
-use crate::fields::PeDataError;
+use crate::encoding::Mutual;
+use crate::fields;
+use crate::header;
 use crate::header::PartialUpdate;
-use crate::header::PeObject;
-use crate::header::PePage;
-use crate::header::PeSetScope;
+use crate::header::SetScope;
 use crate::header::{MediaType, ResourceId};
-use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
-use crate::resource::links::{LinkRole, PeLink};
+use crate::kind::{self, CanSet, ResIdUse, StandardResource};
+use crate::resource::links::{self, LinkRole};
 use crate::resource::resource_list::ResourceEntry;
 
 /// An inquiry that the rules of Property Exchange refuse.
@@ -25,67 +24,67 @@ pub enum RequestRefusedError {
     /// The Resource has entries, or its ResourceList entry says `requireResId`,
     /// and an inquiry for it names none with `resId` (M2-103 §8.5).
     #[error("{0} needs a resId")]
-    ResIdRequired(PeResource),
+    ResIdRequired(kind::Resource),
     /// The Resource has no entries, or its ResourceList entry says `requireResId`
     /// is false, so an inquiry for it carries no `resId`.
     #[error("{0} takes no resId")]
-    ResIdUnused(PeResource),
+    ResIdUnused(kind::Resource),
     /// Only a List Resource is paginated (M2-103 §8.6).
     #[error("{0} is not a List Resource, which pagination is for")]
-    NotPaginable(PeResource),
+    NotPaginable(kind::Resource),
     /// The Property Data of a Set belongs to another Resource.
     #[error("the data is of {data} and the Set is for {target}")]
     DataOfAnotherResource {
         /// The Resource of the data.
-        data: PeResource,
+        data: kind::Resource,
         /// The Resource the Set is for.
-        target: PeResource,
+        target: kind::Resource,
     },
     /// The ResourceList has no entry for the Resource.
     #[error("{0} is not in the ResourceList")]
-    NotListed(PeResource),
+    NotListed(kind::Resource),
     /// The entry of the ResourceList does not let the Resource be got.
     #[error("{0} cannot be got")]
-    CannotGet(PeResource),
+    CannotGet(kind::Resource),
     /// The entry does not let the Resource be set, or set in part.
     #[error("{resource} cannot be set {}", in_scope(*.scope))]
     CannotSet {
         /// The Resource.
-        resource: PeResource,
+        resource: kind::Resource,
         /// What was asked: the whole Property Data or a part of it.
-        scope: PeSetScope,
+        scope: SetScope,
     },
     /// The entry does not let the Resource be subscribed to.
     #[error("{0} cannot be subscribed to")]
-    CannotSubscribe(PeResource),
+    CannotSubscribe(kind::Resource),
     /// The entry does not declare pagination.
     #[error("{0} does not paginate")]
-    NotDeclaredPaginable(PeResource),
+    NotDeclaredPaginable(kind::Resource),
     /// The entry does not declare the encoding.
     #[error("{resource} does not take {}", encoding.as_str())]
     EncodingNotDeclared {
         /// The Resource.
-        resource: PeResource,
+        resource: kind::Resource,
         /// The encoding.
-        encoding: PeEncoding,
+        encoding: Mutual,
     },
     /// The entry does not declare Flow Control for Get.
     #[error("{0} does not use Flow Control on Get")]
-    FlowControlNotDeclared(PeResource),
+    FlowControlNotDeclared(kind::Resource),
     /// The entry does not list the media type of the data.
     #[error("{resource} does not take {media_type}")]
     MediaTypeNotDeclared {
         /// The Resource.
-        resource: PeResource,
+        resource: kind::Resource,
         /// The media type.
         media_type: MediaType,
     },
 }
 
-fn in_scope(scope: PeSetScope) -> &'static str {
+fn in_scope(scope: SetScope) -> &'static str {
     match scope {
-        PeSetScope::Full => "in full",
-        PeSetScope::Partial => "in part",
+        SetScope::Full => "in full",
+        SetScope::Partial => "in part",
     }
 }
 
@@ -94,11 +93,11 @@ fn in_scope(scope: PeSetScope) -> &'static str {
 /// one, and one that has none is named without.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ResourceTarget {
-    resource: PeResource,
+    resource: kind::Resource,
     res_id: Option<ResourceId>,
 }
 
-impl TryFrom<PeResource> for ResourceTarget {
+impl TryFrom<kind::Resource> for ResourceTarget {
     type Error = RequestRefusedError;
 
     /// The Resource without an entry.
@@ -106,7 +105,7 @@ impl TryFrom<PeResource> for ResourceTarget {
     /// # Errors
     ///
     /// [`RequestRefusedError::ResIdRequired`] for a Resource that has entries.
-    fn try_from(resource: PeResource) -> Result<Self, RequestRefusedError> {
+    fn try_from(resource: kind::Resource) -> Result<Self, RequestRefusedError> {
         if resource.res_id_use() == ResIdUse::Required {
             return Err(RequestRefusedError::ResIdRequired(resource));
         }
@@ -126,7 +125,7 @@ impl TryFrom<StandardResource> for ResourceTarget {
     ///
     /// [`RequestRefusedError::ResIdRequired`] for a Resource that has entries.
     fn try_from(resource: StandardResource) -> Result<Self, RequestRefusedError> {
-        Self::try_from(PeResource::from(resource))
+        Self::try_from(kind::Resource::from(resource))
     }
 }
 
@@ -145,7 +144,7 @@ impl ResourceTarget {
     ///
     /// [`RequestRefusedError::ResIdUnused`] for a Resource that has no entries.
     pub fn entry(
-        resource: impl Into<PeResource>,
+        resource: impl Into<kind::Resource>,
         res_id: ResourceId,
     ) -> Result<Self, RequestRefusedError> {
         let resource = resource.into();
@@ -160,7 +159,7 @@ impl ResourceTarget {
 
     /// The Resource.
     #[must_use]
-    pub fn resource(&self) -> &PeResource {
+    pub fn resource(&self) -> &kind::Resource {
         &self.resource
     }
 
@@ -185,9 +184,9 @@ impl ResourceTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ResourceGet {
     target: ResourceTarget,
-    page: Option<PePage>,
-    encoding: PeEncoding,
-    flow: PeFlowControl,
+    page: Option<header::Page>,
+    encoding: Mutual,
+    flow: FlowControl,
     limit: Option<BodyLimit>,
 }
 
@@ -198,8 +197,8 @@ impl ResourceGet {
         Self {
             target,
             page: None,
-            encoding: PeEncoding::Ascii,
-            flow: PeFlowControl::Off,
+            encoding: Mutual::Ascii,
+            flow: FlowControl::Off,
             limit: None,
         }
     }
@@ -222,14 +221,14 @@ impl ResourceGet {
     /// (M2-103 §8.6.2). [`check_get`](Self::check_get) refuses a page of a
     /// Resource that is no List Resource.
     #[must_use]
-    pub fn paged(mut self, page: PePage) -> Self {
+    pub fn paged(mut self, page: header::Page) -> Self {
         self.page = Some(page);
         self
     }
 
     /// Asks for the reply in `encoding`.
     #[must_use]
-    pub fn encoded(mut self, encoding: PeEncoding) -> Self {
+    pub fn encoded(mut self, encoding: Mutual) -> Self {
         self.encoding = encoding;
         self
     }
@@ -237,7 +236,7 @@ impl ResourceGet {
     /// Asks for the reply under Flow Control, when the Resource declares it.
     #[must_use]
     pub fn flow_controlled(mut self) -> Self {
-        self.flow = PeFlowControl::On;
+        self.flow = FlowControl::On;
         self
     }
 
@@ -249,19 +248,19 @@ impl ResourceGet {
 
     /// The page asked for.
     #[must_use]
-    pub fn page(&self) -> Option<PePage> {
+    pub fn page(&self) -> Option<header::Page> {
         self.page
     }
 
     /// The encoding asked for.
     #[must_use]
-    pub fn encoding(&self) -> PeEncoding {
+    pub fn encoding(&self) -> Mutual {
         self.encoding
     }
 
     /// Whether the reply is asked for under Flow Control.
     #[must_use]
-    pub fn flow(&self) -> PeFlowControl {
+    pub fn flow(&self) -> FlowControl {
         self.flow
     }
 
@@ -316,7 +315,7 @@ impl ResourceGet {
                 encoding: self.encoding,
             });
         }
-        if self.flow == PeFlowControl::On && !entry.fc_on_get() {
+        if self.flow == FlowControl::On && !entry.fc_on_get() {
             return Err(RequestRefusedError::FlowControlNotDeclared(name()));
         }
         Ok(())
@@ -328,7 +327,7 @@ impl ResourceGet {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetBody {
     /// Method 1: the whole Property Data a Get would return.
-    Full(PeData),
+    Full(data::Property),
     /// Method 2: `setPartial`, each change a JSON Pointer and a scalar.
     Partial(PartialUpdate),
 }
@@ -338,10 +337,10 @@ pub enum SetBody {
 pub struct ResourceSet {
     target: ResourceTarget,
     body: SetBody,
-    encoding: PeEncoding,
+    encoding: Mutual,
 }
 
-impl TryFrom<&PeLink> for ResourceSet {
+impl TryFrom<&links::Link> for ResourceSet {
     type Error = ActionError;
 
     /// The Set a `simpleAction` Link asks for: its Resource and entry, and its
@@ -351,11 +350,11 @@ impl TryFrom<&PeLink> for ResourceSet {
     ///
     /// [`ActionError`] for a Link that is no `simpleAction` and for `propData`
     /// that is not the Resource's.
-    fn try_from(link: &PeLink) -> Result<Self, ActionError> {
+    fn try_from(link: &links::Link) -> Result<Self, ActionError> {
         let Some(LinkRole::Simple(action)) = &link.role else {
             return Err(ActionError::NotThatAction("simpleAction"));
         };
-        let data = PeData::decode(&link.resource, &action.prop_data)?;
+        let data = data::Property::decode(&link.resource, &action.prop_data)?;
         Ok(Self::full(
             link_target(&link.resource, link.res_id.as_ref())?,
             data,
@@ -370,7 +369,7 @@ impl ResourceSet {
     ///
     /// [`RequestRefusedError::DataOfAnotherResource`] when `target` is another
     /// Resource.
-    pub fn full(target: ResourceTarget, data: PeData) -> Result<Self, RequestRefusedError> {
+    pub fn full(target: ResourceTarget, data: data::Property) -> Result<Self, RequestRefusedError> {
         if data.resource() != *target.resource() {
             return Err(RequestRefusedError::DataOfAnotherResource {
                 data: data.resource(),
@@ -380,7 +379,7 @@ impl ResourceSet {
         Ok(Self {
             target,
             body: SetBody::Full(data),
-            encoding: PeEncoding::Ascii,
+            encoding: Mutual::Ascii,
         })
     }
 
@@ -390,13 +389,13 @@ impl ResourceSet {
         Self {
             target,
             body: SetBody::Partial(update),
-            encoding: PeEncoding::Ascii,
+            encoding: Mutual::Ascii,
         }
     }
 
     /// Sends the Property Data in `encoding`.
     #[must_use]
-    pub fn encoded(mut self, encoding: PeEncoding) -> Self {
+    pub fn encoded(mut self, encoding: Mutual) -> Self {
         self.encoding = encoding;
         self
     }
@@ -415,7 +414,7 @@ impl ResourceSet {
 
     /// The encoding of the Property Data.
     #[must_use]
-    pub fn encoding(&self) -> PeEncoding {
+    pub fn encoding(&self) -> Mutual {
         self.encoding
     }
 
@@ -426,11 +425,8 @@ impl ResourceSet {
     /// The [`RequestRefusedError`] that names what the entry does not allow.
     pub fn check(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
         let (scope, media_type) = match &self.body {
-            SetBody::Full(data) => (
-                PeSetScope::Full,
-                data.to_json().err().map(PeBinary::media_type),
-            ),
-            SetBody::Partial(_) => (PeSetScope::Partial, None),
+            SetBody::Full(data) => (SetScope::Full, data.to_json().err().map(Binary::media_type)),
+            SetBody::Partial(_) => (SetScope::Partial, None),
         };
         SetHeader {
             target: &self.target,
@@ -449,14 +445,17 @@ impl ResourceSet {
     ///
     /// [`ActionError`] for a Link that is no `selectorAction`, an entry that lacks
     /// the property, and a value that is not the action Resource's.
-    pub fn from_selection(link: &PeLink, chosen: &PeObject) -> Result<Self, ActionError> {
+    pub fn from_selection(
+        link: &links::Link,
+        chosen: &header::Object,
+    ) -> Result<Self, ActionError> {
         let Some(LinkRole::Selector(action)) = &link.role else {
             return Err(ActionError::NotThatAction("selectorAction"));
         };
         let value = action.selection(chosen).ok_or_else(|| {
             ActionError::NoSelectedProperty(action.selected_property.as_str().to_owned())
         })?;
-        let data = PeData::decode(&action.action_resource, value)?;
+        let data = data::Property::decode(&action.action_resource, value)?;
         let target = link_target(&action.action_resource, action.action_res_id.as_ref())?;
         Ok(Self::full(target, data)?)
     }
@@ -468,8 +467,8 @@ impl ResourceSet {
 /// [`ResourceSet::check`] checks of a Set it holds.
 pub(super) struct SetHeader<'a> {
     pub(super) target: &'a ResourceTarget,
-    pub(super) scope: PeSetScope,
-    pub(super) encoding: PeEncoding,
+    pub(super) scope: SetScope,
+    pub(super) encoding: Mutual,
     pub(super) media_type: Option<&'a MediaType>,
 }
 
@@ -480,7 +479,7 @@ impl SetHeader<'_> {
         // `partial` includes `full` (M2-103 §14.2).
         let allowed = matches!(
             (entry.can_set(), self.scope),
-            (CanSet::Partial, _) | (CanSet::Full, PeSetScope::Full)
+            (CanSet::Partial, _) | (CanSet::Full, SetScope::Full)
         );
         if !allowed {
             return Err(RequestRefusedError::CannotSet {
@@ -514,7 +513,7 @@ impl SetHeader<'_> {
 /// [`RequestRefusedError::NotListed`] when `held` is none for another Resource.
 pub(super) fn judging_entry<'a>(
     held: Option<&'a ResourceEntry>,
-    resource: &PeResource,
+    resource: &kind::Resource,
 ) -> Result<Cow<'a, ResourceEntry>, RequestRefusedError> {
     if *resource == StandardResource::ResourceList {
         return Ok(Cow::Owned(ResourceEntry::resource_list()));
@@ -524,7 +523,7 @@ pub(super) fn judging_entry<'a>(
 }
 
 pub(super) fn link_target(
-    resource: &PeResource,
+    resource: &kind::Resource,
     res_id: Option<&ResourceId>,
 ) -> Result<ResourceTarget, RequestRefusedError> {
     match res_id {
@@ -545,7 +544,7 @@ pub enum ActionError {
     NoSelectedProperty(String),
     /// The data is not the Resource's.
     #[error(transparent)]
-    Data(#[from] PeDataError),
+    Data(#[from] fields::DataError),
     /// The Set breaks a rule of the Resource.
     #[error(transparent)]
     Refused(#[from] RequestRefusedError),

@@ -1,7 +1,8 @@
 //! Tests of the client pagination.
 
-use crate::header::PeJson;
-use crate::status::PeStatus;
+use crate::exchange::TransactionError;
+use crate::header;
+use crate::status;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -21,7 +22,7 @@ fn a_page_without_a_total_count_fails_the_walk() {
     .unwrap();
     script.take(actions);
     let id = script.last_request_id();
-    script.reply(id, PeStatus::Ok, None, &program_page(0, 3));
+    script.reply(id, status::Code::Ok, None, &program_page(0, 3));
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Got { call: c, result: Err(ResourceError::Pagination(PaginationError::NoTotalCount)), .. }]
@@ -43,10 +44,10 @@ fn an_empty_page_before_the_end_fails_the_walk() {
     .unwrap();
     script.take(actions);
     let id = script.last_request_id();
-    script.reply(id, PeStatus::Ok, Some(9), &program_page(0, 3));
+    script.reply(id, status::Code::Ok, Some(9), &program_page(0, 3));
     let next = script.last_request_id();
     script.events.clear();
-    script.reply(next, PeStatus::Ok, Some(9), &program_page(0, 0));
+    script.reply(next, status::Code::Ok, Some(9), &program_page(0, 0));
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Got {
@@ -72,7 +73,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
     .unwrap();
     script.take(actions);
     let id = script.last_request_id();
-    script.reply(id, PeStatus::NotFound, None, &PeJson::Null);
+    script.reply(id, status::Code::NotFound, None, &header::Json::Null);
     let [
         ResourceEvent::Got {
             result: Err(ResourceError::Peer(outcome)),
@@ -83,7 +84,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
         panic!("{:?}", script.events);
     };
     assert!(
-        matches!(**outcome, PeTransactionError::Failed(ref r) if r.status() == PeStatus::NotFound)
+        matches!(**outcome, TransactionError::Failed(ref r) if r.status() == status::Code::NotFound)
     );
 }
 
@@ -99,7 +100,7 @@ fn the_walk_gathers_the_pages_of_a_list() {
             .get_list(&get, NonZeroU32::new(3).unwrap(), link.now, out)
     });
     let call = link.call(made);
-    let Ok(PeData::ProgramList(list)) = link.got(call) else {
+    let Ok(data::Property::ProgramList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     let titles: Vec<&str> = list.as_slice().iter().map(|p| p.title.as_str()).collect();
@@ -142,7 +143,7 @@ fn a_list_that_does_not_paginate_is_got_whole() {
         )
     });
     let call = link.call(made);
-    let Ok(PeData::ChannelList(list)) = link.got(call) else {
+    let Ok(data::Property::ChannelList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 2);

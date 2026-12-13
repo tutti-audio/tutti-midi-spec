@@ -8,7 +8,7 @@ use tutti_units::Unit;
 
 mod device_id;
 
-pub use device_id::{CiDeviceId, CiDeviceIdError};
+pub use device_id::{DeviceId, DeviceIdError};
 
 /// A 28-bit **MIDI Unique Identifier** (M2-101 §3.3): the random address a CI
 /// device gives itself. Four 7-bit bytes, least significant first, on the wire.
@@ -82,33 +82,33 @@ impl Destination {
 
 /// The fixed MIDI-CI preamble shared by every message (M2-101 §3.3 and §5.2.1):
 /// the Device ID, the CI version and the sender's MUID. The sub-ID#2 (message
-/// type) is **not** stored here: the [`CiMessage`](crate::CiMessage) variant determines it, and so
+/// type) is **not** stored here: the [`message::Message`](crate::message::Message) variant determines it, and so
 /// it determines the destination MUID too, which is why neither is a field.
 ///
 /// M2-101 §3.3.3 limits the Broadcast MUID to Discovery, Invalidate MUID,
 /// the Profile Added, Removed, Enabled and Disabled Reports, and Profile
 /// Specific Data. Discovery and Invalidate MUID are defined with the Broadcast
 /// MUID as destination (Tables 6 and 12); Discovery Reply, ACK and NAK are not
-/// on the list, so they go to one device. A [`CiMessage`](crate::CiMessage) holds exactly that
+/// on the list, so they go to one device. A [`message::Message`](crate::message::Message) holds exactly that
 /// and no other: a variant that is broadcast has no destination field, and one
 /// that is not has a [`Muid`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CiHeader {
+pub struct Header {
     /// The Device ID: a Channel, the Group, or the Function Block.
-    pub device_id: CiDeviceId,
+    pub device_id: DeviceId,
     /// CI message version (normally [`CI_VERSION`]).
     pub ci_version: CiVersion,
     /// MUID of the sender.
     pub source: Muid,
 }
 
-impl CiHeader {
+impl Header {
     /// A header from `source`, to the whole Function Block, at [`CI_VERSION`]:
     /// the default of an inquiry and its reply (§5.2.1).
     #[must_use]
     pub const fn new(source: Muid) -> Self {
         Self {
-            device_id: CiDeviceId::FunctionBlock,
+            device_id: DeviceId::FunctionBlock,
             ci_version: CI_VERSION,
             source,
         }

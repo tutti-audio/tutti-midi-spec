@@ -10,14 +10,16 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
     let actions = collected(|out| device.on_message(&reply(PEER, OURS, Some(3)), now, out));
     assert_eq!(
         actions[0],
-        Action::Event(CiEvent::Found(Muid::new(PEER).unwrap()))
+        Action::Event(action::Event::Found(Muid::new(PEER).unwrap()))
     );
     let [
-        CiMessage::Management(management::Message::EndpointInquiry(management::EndpointInquiry {
-            header,
-            destination,
-            status,
-        })),
+        message::Message::Management(management::Message::EndpointInquiry(
+            management::EndpointInquiry {
+                header,
+                destination,
+                status,
+            },
+        )),
     ] = sent(&actions)[..]
     else {
         panic!("an inquiry, got {actions:?}");
@@ -36,13 +38,13 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
 }
 
 fn id_reply(from: u32, destination: u32, text: &str) -> Decoded {
-    Decoded::Message(CiMessage::Management(management::Message::EndpointReply(
-        management::EndpointReply {
-            header: CiHeader::new(Muid::new(from).unwrap()),
+    Decoded::Message(message::Message::Management(
+        management::Message::EndpointReply(management::EndpointReply {
+            header: Header::new(Muid::new(from).unwrap()),
             destination: Muid::new(destination).unwrap(),
             info: EndpointInfo::ProductInstanceId(ProductInstanceId::new(text).unwrap()),
-        },
-    )))
+        }),
+    ))
 }
 
 #[test]
@@ -52,7 +54,9 @@ fn the_endpoint_reply_sets_the_peers_product_instance_id() {
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "SN-0042"), now, out));
     assert_eq!(
         actions,
-        vec![Action::Event(CiEvent::Updated(Muid::new(PEER).unwrap()))]
+        vec![Action::Event(action::Event::Updated(
+            Muid::new(PEER).unwrap()
+        ))]
     );
     assert_eq!(
         device
@@ -85,9 +89,9 @@ fn an_endpoint_reply_nobody_asked_for_is_ignored() {
 fn a_nak_of_the_endpoint_inquiry_leaves_the_id_unknown() {
     let (mut device, _, now) = device([OURS]);
     collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
-    let nak = Decoded::Message(CiMessage::Management(management::Message::Nak(
+    let nak = Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
-            header: CiHeader::new(Muid::new(PEER).unwrap()),
+            header: Header::new(Muid::new(PEER).unwrap()),
             destination: Muid::new(OURS).unwrap(),
             nak: StatusMessage::new(SUB_ID2_ENDPOINT_INQUIRY, NakStatus::Nak),
         },
@@ -115,7 +119,9 @@ fn a_second_endpoint_reply_replaces_the_id_and_updates() {
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "second"), now, out));
     assert_eq!(
         actions,
-        vec![Action::Event(CiEvent::Updated(Muid::new(PEER).unwrap()))]
+        vec![Action::Event(action::Event::Updated(
+            Muid::new(PEER).unwrap()
+        ))]
     );
     let id = device
         .peer(Muid::new(PEER).unwrap())
@@ -129,18 +135,20 @@ fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
     // §5.8: a device that cannot provide the requested information replies with a NAK.
     let (mut device, _, now) = device([OURS]);
     let inquiry = |destination| {
-        Decoded::Message(CiMessage::Management(management::Message::EndpointInquiry(
-            management::EndpointInquiry {
-                header: CiHeader::new(Muid::new(PEER).unwrap()),
+        Decoded::Message(message::Message::Management(
+            management::Message::EndpointInquiry(management::EndpointInquiry {
+                header: Header::new(Muid::new(PEER).unwrap()),
                 destination: Muid::new(destination).unwrap(),
                 status: EndpointStatus::ProductInstanceId,
-            },
-        )))
+            }),
+        ))
     };
     let actions = collected(|out| device.on_message(&inquiry(OURS), now, out));
     let [
-        CiMessage::Management(management::Message::Nak(management::Nak {
-            destination, nak, ..
+        message::Message::Management(management::Message::Nak(management::Nak {
+            destination,
+            nak,
+            ..
         })),
     ] = sent(&actions)[..]
     else {
@@ -159,27 +167,29 @@ fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
         builder.product_instance_id(ProductInstanceId::new("rack-7").unwrap())
     });
     let inquiry = |destination| {
-        Decoded::Message(CiMessage::Management(management::Message::EndpointInquiry(
-            management::EndpointInquiry {
-                header: CiHeader::new(Muid::new(PEER).unwrap()),
+        Decoded::Message(message::Message::Management(
+            management::Message::EndpointInquiry(management::EndpointInquiry {
+                header: Header::new(Muid::new(PEER).unwrap()),
                 destination: Muid::new(destination).unwrap(),
                 status: EndpointStatus::ProductInstanceId,
-            },
-        )))
+            }),
+        ))
     };
     let actions = collected(|out| device.on_message(&inquiry(OURS), now, out));
     let [
-        CiMessage::Management(management::Message::EndpointReply(management::EndpointReply {
-            header,
-            destination,
-            info,
-        })),
+        message::Message::Management(management::Message::EndpointReply(
+            management::EndpointReply {
+                header,
+                destination,
+                info,
+            },
+        )),
     ] = sent(&actions)[..]
     else {
         panic!("a Reply to Endpoint, got {actions:?}");
     };
     assert_eq!(header.source, Muid::new(OURS).unwrap());
-    assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(
         *info,

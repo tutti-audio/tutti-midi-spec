@@ -6,7 +6,7 @@ use tutti_midi_ci::{
     PeChunk, PeChunkError, PeRequestId,
 };
 
-use crate::header::{PeHeader, PeHeaderSizeError};
+use crate::header;
 
 /// A message that cannot be split into chunks.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -14,7 +14,7 @@ use crate::header::{PeHeader, PeHeaderSizeError};
 pub enum SplitError {
     /// The header does not fit the Receivable Maximum SysEx Message Size.
     #[error(transparent)]
-    Header(#[from] PeHeaderSizeError),
+    Header(#[from] header::SizeError),
     /// A chunk cannot be made of the pieces.
     #[error(transparent)]
     Chunk(#[from] PeChunkError),
@@ -32,7 +32,7 @@ pub enum SplitError {
 /// Splits one Property Exchange message into the chunks that carry it.
 ///
 /// `header` goes in chunk 1 only (M2-101 §8.3.1) and `body` is the Property
-/// Data, already in its [`PeEncoding`](crate::encoding::PeEncoding). Every chunk is a SysEx
+/// Data, already in its [`Mutual`](crate::encoding::Mutual). Every chunk is a SysEx
 /// message of at most `max` bytes, and holds at most [`PE_MAX_CHUNK_DATA_LEN`]
 /// bytes of data. A message with no Property Data is one chunk, numbered 1 of 1
 /// (§8.3.2); any other counts its chunks in each, so the Number of Chunks in
@@ -45,7 +45,7 @@ pub enum SplitError {
 /// [`SplitError::TooManyChunks`] for a body past 16383 chunks.
 pub fn split_message(
     request_id: PeRequestId,
-    header: &PeHeader,
+    header: &header::Data,
     body: &[u8],
     max: MaxSysexSize,
 ) -> Result<Vec<PeChunk>, SplitError> {

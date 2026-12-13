@@ -1,11 +1,11 @@
 //! [`ResourceStore`]: the Resources a Responder serves, and their data.
 
-use crate::data::PeData;
+use crate::data;
 use crate::header::ResourceId;
-use crate::kind::PeResource;
+use crate::kind;
 use crate::request::ResourceTarget;
 use crate::resource::links::LinkRole;
-use crate::resource::resource_list::{PeResourceList, ResourceEntry};
+use crate::resource::resource_list::{self, ResourceEntry};
 
 /// A value the store refuses.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -13,29 +13,29 @@ use crate::resource::resource_list::{PeResourceList, ResourceEntry};
 pub enum StoreError {
     /// No entry was declared for the Resource.
     #[error("{0} has no entry declared")]
-    NotDeclared(PeResource),
+    NotDeclared(kind::Resource),
     /// The entry says whether the Resource has a `resId`, and the value differs.
     #[error("the entry of {resource} says requireResId is {required}")]
     ResIdDisagrees {
         /// The Resource.
-        resource: PeResource,
+        resource: kind::Resource,
         /// What the entry says.
         required: bool,
     },
     /// An action Link of the data names a Resource with no entry declared (M2-103
     /// §13.1.1: an action Resource is listed in the ResourceList).
     #[error("an action Link names {0}, which has no entry declared")]
-    ActionNotDeclared(PeResource),
+    ActionNotDeclared(kind::Resource),
     /// A `selectorAction` Link of the data has options that are no List Resource
     /// (M2-103 §13.1.2).
     #[error("the options Resource {0} of a selector is not a List Resource")]
-    OptionsNotAList(PeResource),
+    OptionsNotAList(kind::Resource),
 }
 
 #[derive(Clone, Debug)]
 struct Stored {
     entry: ResourceEntry,
-    values: Vec<(Option<ResourceId>, PeData)>,
+    values: Vec<(Option<ResourceId>, data::Property)>,
 }
 
 /// The Resources of a device, each with its ResourceList entry and its data.
@@ -81,7 +81,11 @@ impl ResourceStore {
     /// Resource of an action Link is declared before data linking to it is put;
     /// [`StoreError::OptionsNotAList`] for a selector Link whose options Resource
     /// is no List Resource.
-    pub fn put(&mut self, res_id: Option<ResourceId>, data: PeData) -> Result<(), StoreError> {
+    pub fn put(
+        &mut self,
+        res_id: Option<ResourceId>,
+        data: data::Property,
+    ) -> Result<(), StoreError> {
         let resource = data.resource();
         let entry = self
             .entry(&resource)
@@ -135,7 +139,7 @@ impl ResourceStore {
     #[must_use]
     pub fn entry<R>(&self, resource: &R) -> Option<&ResourceEntry>
     where
-        PeResource: PartialEq<R>,
+        kind::Resource: PartialEq<R>,
     {
         self.resources
             .iter()
@@ -145,7 +149,7 @@ impl ResourceStore {
 
     /// The data of a Resource, or of an entry of it.
     #[must_use]
-    pub fn get(&self, target: &ResourceTarget) -> Option<&PeData> {
+    pub fn get(&self, target: &ResourceTarget) -> Option<&data::Property> {
         self.resources
             .iter()
             .find(|s| s.entry.resource() == target.resource())?
@@ -157,10 +161,12 @@ impl ResourceStore {
 
     /// The Property Data of ResourceList: the entries, in the order declared.
     #[must_use]
-    pub fn resource_list(&self) -> PeResourceList {
+    pub fn resource_list(&self) -> resource_list::List {
         self.resources
             .iter()
-            .fold(PeResourceList::new(), |list, s| list.with(s.entry.clone()))
+            .fold(resource_list::List::new(), |list, s| {
+                list.with(s.entry.clone())
+            })
     }
 }
 

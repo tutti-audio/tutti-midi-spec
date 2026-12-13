@@ -2,7 +2,7 @@ use super::*;
 use tutti_midi_ci::Action;
 
 fn subscribe_reply(request: PeRequestId, id_text: &str) -> Vec<(PeMessageKind, PeChunk)> {
-    let mut reply = ok(PeStatus::Ok);
+    let mut reply = ok(status::Code::Ok);
     reply.subscribe_id = SubscribeId::new(id_text);
     with_kind(
         reply_chunks(request, reply, b""),
@@ -10,21 +10,21 @@ fn subscribe_reply(request: PeRequestId, id_text: &str) -> Vec<(PeMessageKind, P
     )
 }
 
-pub(super) fn subscribed(i: &mut PeInitiator, now: Instant, resource: &str, sub: &str) {
+pub(super) fn subscribed(i: &mut Initiator, now: Instant, resource: &str, sub: &str) {
     let (request, _) =
-        collected(|out| i.start(PeCall::Subscribe(PeGet::new(name(resource))), now, out)).unwrap();
+        collected(|out| i.start(Call::Subscribe(Get::new(name(resource))), now, out)).unwrap();
     deliver(i, subscribe_reply(request, sub), now);
 }
 
 /// A Subscription message of the Responder, its header as given.
 pub(super) fn update_chunks(
     request: u8,
-    header: PeSubscription,
+    header: header::Subscription,
     wire: &[u8],
 ) -> Vec<(PeMessageKind, PeChunk)> {
     split_message(
         id(request),
-        &PeHeader::Subscription(header),
+        &header::Data::Subscription(header),
         wire,
         MaxSysexSize::new(MAX).unwrap(),
     )
@@ -35,20 +35,20 @@ pub(super) fn update_chunks(
 }
 
 pub(super) fn update(
-    command: PeUpdateCommand,
+    command: UpdateCommand,
     sub: &str,
-    encoding: Option<PeEncoding>,
-) -> PeSubscription {
-    PeSubscription::Update {
+    encoding: Option<Mutual>,
+) -> header::Subscription {
+    header::Subscription::Update {
         command,
         subscribe_id: SubscribeId::new(sub).unwrap(),
         mutual_encoding: encoding,
         media_type: None,
-        extra: PeExtra::default(),
+        extra: Extra::default(),
     }
 }
 
-fn reply_status(actions: &[Action<PeEvent>]) -> (PeRequestId, PeReply) {
+fn reply_status(actions: &[Action<Event>]) -> (PeRequestId, header::Reply) {
     let chunks: Vec<_> = chunks(actions)
         .into_iter()
         .filter(|(kind, _)| *kind == PeMessageKind::SUBSCRIPTION_REPLY)
@@ -56,8 +56,8 @@ fn reply_status(actions: &[Action<PeEvent>]) -> (PeRequestId, PeReply) {
     let [(_, chunk)] = &chunks[..] else {
         panic!("one reply to the subscription message, got {actions:?}");
     };
-    match PeHeader::try_from(chunk.header()).unwrap() {
-        PeHeader::Reply(reply) => (chunk.request_id(), reply),
+    match header::Data::try_from(chunk.header()).unwrap() {
+        header::Data::Reply(reply) => (chunk.request_id(), reply),
         other => panic!("not a reply: {other:?}"),
     }
 }
@@ -70,8 +70,7 @@ fn reply_status(actions: &[Action<PeEvent>]) -> (PeRequestId, PeReply) {
 fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     let (mut i, now) = ready(2);
     let (request, actions) =
-        collected(|out| i.start(PeCall::Subscribe(PeGet::new(name("ChannelList"))), now, out))
-            .unwrap();
+        collected(|out| i.start(Call::Subscribe(Get::new(name("ChannelList"))), now, out)).unwrap();
     let [(kind, chunk)] = &chunks(&actions)[..] else {
         panic!("one chunk");
     };
@@ -100,24 +99,24 @@ fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
 fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
     let (mut i, now) = ready(2);
     let (request, _) =
-        collected(|out| i.start(PeCall::Subscribe(PeGet::new(name("X"))), now, out)).unwrap();
+        collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let no_id = with_kind(
-        reply_chunks(request, ok(PeStatus::Ok), b""),
+        reply_chunks(request, ok(status::Code::Ok), b""),
         PeMessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, no_id, now)).1;
     assert_eq!(
         outcome,
-        Err(PeTransactionError::Unreadable(PeReplyError::NoSubscribeId))
+        Err(TransactionError::Unreadable(ReplyError::NoSubscribeId))
     );
     let (request, _) =
-        collected(|out| i.start(PeCall::Subscribe(PeGet::new(name("X"))), now, out)).unwrap();
+        collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let refused = with_kind(
-        reply_chunks(request, ok(PeStatus::NotFound), b""),
+        reply_chunks(request, ok(status::Code::NotFound), b""),
         PeMessageKind::SUBSCRIPTION_REPLY,
     );
     let outcome = one_finished(&deliver(&mut i, refused, now)).1;
-    assert!(matches!(outcome, Err(PeTransactionError::Failed(_))));
+    assert!(matches!(outcome, Err(TransactionError::Failed(_))));
     assert_eq!(i.subscriptions().count(), 0);
 }
 
@@ -129,36 +128,33 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
 fn a_full_and_a_partial_update_are_answered_and_handed_out() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
-    for (command, request) in [
-        (PeUpdateCommand::Full, 40u8),
-        (PeUpdateCommand::Partial, 41),
-    ] {
-        let wire = encode_body(PeEncoding::Mcoded7, br#"[{"title":"x"}]"#).unwrap();
+    for (command, request) in [(UpdateCommand::Full, 40u8), (UpdateCommand::Partial, 41)] {
+        let wire = encode_body(Mutual::Mcoded7, br#"[{"title":"x"}]"#).unwrap();
         let chunks = update_chunks(
             request,
-            update(command, "sub1", Some(PeEncoding::Mcoded7)),
+            update(command, "sub1", Some(Mutual::Mcoded7)),
             &wire,
         );
         let actions = deliver(&mut i, chunks, now);
         let (answered, reply) = reply_status(&actions);
         assert_eq!(answered, id(request));
-        assert_eq!(reply.status, PeStatus::Ok);
+        assert_eq!(reply.status, status::Code::Ok);
         let notes: Vec<_> = actions
             .iter()
             .filter_map(|a| match a {
-                Action::Event(PeEvent::Notification(n)) => Some(n.clone()),
+                Action::Event(Event::Notification(n)) => Some(n.clone()),
                 _ => None,
             })
             .collect();
         let body = br#"[{"title":"x"}]"#.to_vec();
-        let change = if command == PeUpdateCommand::Full {
-            PeChange::Full(body)
+        let change = if command == UpdateCommand::Full {
+            Change::Full(body)
         } else {
-            PeChange::Partial(body)
+            Change::Partial(body)
         };
         assert_eq!(
             notes,
-            [PeNotification::Changed {
+            [Notification::Changed {
                 subscribe_id: SubscribeId::new("sub1").unwrap(),
                 resource: name("ChannelList"),
                 change,
@@ -173,17 +169,17 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
 fn a_notify_update_has_no_body() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
-    let chunks = update_chunks(5, update(PeUpdateCommand::Notify, "sub1", None), b"");
+    let chunks = update_chunks(5, update(UpdateCommand::Notify, "sub1", None), b"");
     let actions = deliver(&mut i, chunks, now);
-    assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
-    assert!(actions.contains(&Action::Event(PeEvent::Notification(
-        PeNotification::Changed {
+    assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
+    assert!(
+        actions.contains(&Action::Event(Event::Notification(Notification::Changed {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
-            change: PeChange::Notify,
+            change: Change::Notify,
             media_type: None,
-        }
-    ))));
+        })))
+    );
 }
 
 // §11.2: an update the Initiator cannot read is still answered with success, and the
@@ -194,15 +190,15 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
     subscribed(&mut i, now, "ChannelList", "sub1");
     let chunks = update_chunks(
         6,
-        update(PeUpdateCommand::Full, "sub1", Some(PeEncoding::ZlibMcoded7)),
+        update(UpdateCommand::Full, "sub1", Some(Mutual::ZlibMcoded7)),
         b"junk",
     );
     let actions = deliver(&mut i, chunks, now);
-    assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
+    assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
     assert!(actions.iter().any(|a| matches!(
         a,
-        Action::Event(PeEvent::Notification(PeNotification::Changed {
-            change: PeChange::Unreadable(_),
+        Action::Event(Event::Notification(Notification::Changed {
+            change: Change::Unreadable(_),
             ..
         }))
     )));
@@ -213,15 +209,15 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
 #[test]
 fn an_update_for_an_unknown_subscription_is_refused() {
     let (mut i, now) = ready(2);
-    let chunks = update_chunks(9, update(PeUpdateCommand::Full, "ghost", None), b"1");
+    let chunks = update_chunks(9, update(UpdateCommand::Full, "ghost", None), b"1");
     let actions = deliver(&mut i, chunks, now);
     let (answered, reply) = reply_status(&actions);
     assert_eq!(answered, id(9));
-    assert_eq!(reply.status, PeStatus::BadRequest);
+    assert_eq!(reply.status, status::Code::BadRequest);
     assert!(
         !actions
             .iter()
-            .any(|a| matches!(a, Action::Event(PeEvent::Notification(_))))
+            .any(|a| matches!(a, Action::Event(Event::Notification(_))))
     );
 }
 
@@ -232,25 +228,25 @@ fn the_responder_ends_a_subscription() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
     subscribed(&mut i, now, "State", "sub2");
-    let end = PeSubscription::End {
+    let end = header::Subscription::End {
         subscribe_id: SubscribeId::new("sub1").unwrap(),
-        ended_by: Some(PeEndedBy::Responder),
-        extra: PeExtra::default(),
+        ended_by: Some(EndedBy::Responder),
+        extra: Extra::default(),
     };
     let actions = deliver(&mut i, update_chunks(3, end, b""), now);
-    assert_eq!(reply_status(&actions).1.status, PeStatus::Ok);
-    assert!(actions.contains(&Action::Event(PeEvent::Notification(
-        PeNotification::Ended {
+    assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
+    assert!(
+        actions.contains(&Action::Event(Event::Notification(Notification::Ended {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
-        }
-    ))));
+        })))
+    );
     let table: Vec<_> = i.subscriptions().map(|(id, _)| id.as_str()).collect();
     assert_eq!(table, ["sub2"]);
-    let late = update_chunks(4, update(PeUpdateCommand::Full, "sub1", None), b"1");
+    let late = update_chunks(4, update(UpdateCommand::Full, "sub1", None), b"1");
     assert_eq!(
         reply_status(&deliver(&mut i, late, now)).1.status,
-        PeStatus::BadRequest
+        status::Code::BadRequest
     );
 }
 
@@ -263,7 +259,7 @@ fn the_initiator_ends_a_subscription() {
     subscribed(&mut i, now, "ChannelList", "sub1");
     let (request, actions) = collected(|out| {
         i.start(
-            PeCall::Unsubscribe(SubscribeId::new("sub1").unwrap()),
+            Call::Unsubscribe(SubscribeId::new("sub1").unwrap()),
             now,
             out,
         )
@@ -279,10 +275,10 @@ fn the_initiator_ends_a_subscription() {
     );
     assert_eq!(i.subscriptions().count(), 0);
     let reply = with_kind(
-        reply_chunks(request, ok(PeStatus::Ok), b""),
+        reply_chunks(request, ok(status::Code::Ok), b""),
         PeMessageKind::SUBSCRIPTION_REPLY,
     );
     let (finished_id, outcome) = one_finished(&deliver(&mut i, reply, now));
     assert_eq!(finished_id, request);
-    assert_eq!(success(outcome).status(), PeStatus::Ok);
+    assert_eq!(success(outcome).status(), status::Code::Ok);
 }

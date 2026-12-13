@@ -6,7 +6,7 @@
 
 The standard Property Exchange Resources, typed (M2-103 sections 8 to 14, M2-105 to M2-109, M2-111, M2-112, M2-117): ResourceList, DeviceInfo, ChannelList, JSONSchema, the mode, program and controller lists, and State. A `ResourceInitiator` makes checked Get, Set and Subscribe calls, walks paginated lists and keeps the data of a Subscription; a `ResourceResponder` serves a `ResourceStore` and tells subscribers what changes. Like the core they ride on, it does no input or output and reads no clock.
 
-It builds on the Property Exchange core of [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci) (the header, the chunks, the reassembly and the `PeInitiator`).
+It builds on the Property Exchange core of [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci) (the header, the chunks, the reassembly and the `exchange::Initiator`).
 
 ## Features
 

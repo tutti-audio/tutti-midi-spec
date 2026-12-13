@@ -1,18 +1,17 @@
 //! Tests of the client subscription.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
+use crate::header;
+use crate::header::EndedBy;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
-use crate::header::PeEndedBy;
-use crate::header::PeHeader;
-use crate::header::PeJson;
-use crate::header::PeUpdateCommand;
-use crate::status::PeStatus;
+use crate::header::UpdateCommand;
+use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
@@ -23,11 +22,11 @@ use tutti_midi_testing::collected;
 fn a_full_update_of_a_simple_resource_is_its_value() {
     let (mut script, id) = subscribed_script();
     script.events.clear();
-    script.subscription(5, update(PeUpdateCommand::Full, &id), b"true");
+    script.subscription(5, update(UpdateCommand::Full, &id), b"true");
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Updated {
-            data: PeData::LocalOn(true),
+            data: data::Property::LocalOn(true),
             how: UpdateKind::Full,
             ..
         }]
@@ -44,12 +43,12 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     let gets = sent_gets(&script);
     let replied_with = |script: &Script| {
         script.sent.iter().rev().find_map(|m| match m {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) if *kind == PeMessageKind::SUBSCRIPTION_REPLY => {
-                match PeHeader::try_from(chunk.header()) {
-                    Ok(PeHeader::Reply(r)) => Some(r.status),
+                match header::Data::try_from(chunk.header()) {
+                    Ok(header::Data::Reply(r)) => Some(r.status),
                     _ => None,
                 }
             }
@@ -57,19 +56,15 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
         })
     };
     // The pointer names no place in a boolean.
-    script.subscription(
-        6,
-        update(PeUpdateCommand::Partial, &id),
-        br#"{"/nowhere":1}"#,
-    );
-    assert_eq!(replied_with(&script), Some(PeStatus::Ok));
+    script.subscription(6, update(UpdateCommand::Partial, &id), br#"{"/nowhere":1}"#);
+    assert_eq!(replied_with(&script), Some(status::Code::Ok));
     assert_eq!(sent_gets(&script), gets + 1);
     let get_id = script.last_get_id();
-    script.reply(get_id, PeStatus::Ok, None, &PeJson::Bool(true));
+    script.reply(get_id, status::Code::Ok, None, &header::Json::Bool(true));
     assert!(matches!(
         script.events.as_slice(),
         [ResourceEvent::Updated {
-            data: PeData::LocalOn(true),
+            data: data::Property::LocalOn(true),
             how: UpdateKind::Refreshed,
             ..
         }]
@@ -77,10 +72,10 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     // The same for a `full` whose data is not the Resource's, and for `notify`.
     script.events.clear();
     script.sent.clear();
-    script.subscription(7, update(PeUpdateCommand::Full, &id), b"\"yes\"");
-    assert_eq!(replied_with(&script), Some(PeStatus::Ok));
+    script.subscription(7, update(UpdateCommand::Full, &id), b"\"yes\"");
+    assert_eq!(replied_with(&script), Some(status::Code::Ok));
     assert_eq!(sent_gets(&script), 1);
-    script.subscription(8, update(PeUpdateCommand::Notify, &id), b"");
+    script.subscription(8, update(UpdateCommand::Notify, &id), b"");
     assert_eq!(sent_gets(&script), 2);
 }
 
@@ -109,7 +104,7 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
     assert_eq!(updates[0].2, UpdateKind::Seeded);
     assert_eq!(link.resp.subscriptions().count(), 1);
 
-    let channels = PeData::ChannelList(EntryList::new(vec![channel(3, "Strings")]));
+    let channels = data::Property::ChannelList(EntryList::new(vec![channel(3, "Strings")]));
     let actions = collected(|out| {
         link.resp.publish(
             &mut link.store,
@@ -160,7 +155,7 @@ fn a_partial_update_changes_the_data_the_initiator_holds() {
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
     assert_eq!(*how, UpdateKind::Partial);
-    let expected = PeData::decode(
+    let expected = data::Property::decode(
         custom("X-ProgramEdit"),
         &json(
             r#"{"name":"PIANO 4","lfoSpeed":10,"lfoWaveform":"triangle",
@@ -193,14 +188,14 @@ fn the_initiator_ends_a_subscription() {
     let call = link.call(made);
     assert!(link.events.iter().any(|e| matches!(
         e,
-        ResourceEvent::Unsubscribed { call: c, result: Ok(PeStatus::Ok), .. } if *c == call
+        ResourceEvent::Unsubscribed { call: c, result: Ok(status::Code::Ok), .. } if *c == call
     )));
     assert_eq!(link.resp.subscriptions().count(), 0);
     assert_eq!(link.init.subscriptions().count(), 0);
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Unsubscribed {
-            by: PeEndedBy::Initiator,
+            by: EndedBy::Initiator,
             ..
         })
     ));
@@ -210,7 +205,7 @@ fn the_initiator_ends_a_subscription() {
         link.resp.publish(
             &mut link.store,
             &target(StandardResource::ChannelList),
-            PeData::ChannelList(EntryList::default()),
+            data::Property::ChannelList(EntryList::default()),
             link.now,
             out,
         )
@@ -283,11 +278,8 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
     let mut link = Link::new(store(), 128);
     let blob = custom("X-Blob");
     let made = collected(|out| {
-        link.init.subscribe(
-            &get(blob.clone()).encoded(PeEncoding::Mcoded7),
-            link.now,
-            out,
-        )
+        link.init
+            .subscribe(&get(blob.clone()).encoded(Mutual::Mcoded7), link.now, out)
     });
     link.call(made);
     // The new data does not fit one chunk, so the Responder sends `notify`.
@@ -313,5 +305,5 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
     assert_eq!(gets[1], gets[0]);
     // The entry lists Mcoded7 only, so the header says it: the refresh does not
     // fall back to the default encoding.
-    assert_eq!(gets[0].mutual_encoding, Some(PeEncoding::Mcoded7));
+    assert_eq!(gets[0].mutual_encoding, Some(Mutual::Mcoded7));
 }

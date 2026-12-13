@@ -1,29 +1,30 @@
 //! Each way Property Data and an entry are refused names its own fault: the variant of
 //! the error a caller matches, not only that the data failed.
 
-use tutti_midi_ci_pe::header::{MediaType, PeJson, PropertyName};
+use tutti_midi_ci_pe::header::{self, MediaType, PropertyName};
 
-use tutti_midi_ci_pe::encoding::PeEncoding;
+use tutti_midi_ci_pe::encoding::Mutual;
 use tutti_midi_ci_pe::{
-    CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError, PeData,
-    PeDataError, PeDataValueError, PeExtensions, PeResource, RequestRefusedError, ResourceEntry,
-    ResourceGet, ResourceTarget, StandardResource, midi_mode,
+    CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError,
+    RequestRefusedError, ResourceEntry, ResourceGet, ResourceTarget, StandardResource, data,
+    fields::{self, Extensions},
+    kind, midi_mode,
 };
 
-fn json(text: &str) -> PeJson {
-    PeJson::try_from(text.as_bytes()).unwrap()
+fn json(text: &str) -> header::Json {
+    header::Json::try_from(text.as_bytes()).unwrap()
 }
 
-fn fault(resource: StandardResource, text: &str) -> PeDataValueError {
-    match PeData::decode(resource, &json(text)) {
-        Err(PeDataError { fault, .. }) => fault,
+fn fault(resource: StandardResource, text: &str) -> fields::ValueError {
+    match data::Property::decode(resource, &json(text)) {
+        Err(fields::DataError { fault, .. }) => fault,
         Ok(data) => panic!("{text} was read as {data:?}"),
     }
 }
 
 fn invalid(resource: StandardResource, text: &str) -> InvalidValueError {
     match fault(resource, text) {
-        PeDataValueError::NotValid(invalid) => invalid,
+        fields::ValueError::NotValid(invalid) => invalid,
         other => panic!("{text}: {other:?}"),
     }
 }
@@ -33,23 +34,23 @@ fn invalid(resource: StandardResource, text: &str) -> InvalidValueError {
 fn a_scalar_of_another_type_is_wrong_type() {
     assert_eq!(
         fault(StandardResource::LocalOn, "1"),
-        PeDataValueError::WrongType(ExpectedJson::Boolean)
+        fields::ValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
         fault(StandardResource::ExternalSync, r#""on""#),
-        PeDataValueError::WrongType(ExpectedJson::Boolean)
+        fields::ValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
         fault(StandardResource::ChannelMode, "true"),
-        PeDataValueError::WrongType(ExpectedJson::Integer)
+        fields::ValueError::WrongType(ExpectedJson::Integer)
     );
     assert_eq!(
         fault(StandardResource::CurrentMode, "3"),
-        PeDataValueError::WrongType(ExpectedJson::String)
+        fields::ValueError::WrongType(ExpectedJson::String)
     );
     assert_eq!(
         fault(StandardResource::ChannelList, "{}"),
-        PeDataValueError::WrongType(ExpectedJson::Array)
+        fields::ValueError::WrongType(ExpectedJson::Array)
     );
 }
 
@@ -58,7 +59,7 @@ fn a_scalar_of_another_type_is_wrong_type() {
 fn a_json_schema_that_is_no_object_is_refused() {
     assert_eq!(
         fault(StandardResource::JsonSchema, "[]"),
-        PeDataValueError::NotAnObject
+        fields::ValueError::NotAnObject
     );
 }
 
@@ -70,7 +71,7 @@ fn a_resource_list_entry_twice_conflicts() {
             StandardResource::ResourceList,
             r#"[{"resource":"LocalOn"},{"resource":"LocalOn"}]"#
         ),
-        PeDataValueError::Conflicts(Conflict::DuplicateEntry)
+        fields::ValueError::Conflicts(Conflict::DuplicateEntry)
     );
 }
 
@@ -137,31 +138,31 @@ fn a_controller_listed_twice_is_a_list_fault() {
 // M2-103 §6.1: Property Data is JSON unless a media type says otherwise.
 #[test]
 fn bytes_that_are_no_json_are_a_json_fault_and_a_typed_resource_takes_no_binary() {
-    let fault = |media: Option<&MediaType>, bytes: &[u8]| match PeData::decode_bytes(
+    let fault = |media: Option<&MediaType>, bytes: &[u8]| match data::Property::decode_bytes(
         StandardResource::LocalOn,
         media,
         bytes,
     ) {
-        Err(PeDataError { fault, .. }) => fault,
+        Err(fields::DataError { fault, .. }) => fault,
         Ok(data) => panic!("{data:?}"),
     };
     assert!(matches!(
         fault(None, b"{"),
-        PeDataValueError::NotValid(InvalidValueError::Json(_))
+        fields::ValueError::NotValid(InvalidValueError::Json(_))
     ));
     assert_eq!(
         fault(Some(&MediaType::OCTET_STREAM), &[1]),
-        PeDataValueError::NotValid(InvalidValueError::ResourceIsTyped)
+        fields::ValueError::NotValid(InvalidValueError::ResourceIsTyped)
     );
 }
 
 // M2-103 §6.1.4: an extension is a property named `x-`.
 #[test]
 fn a_property_that_is_no_extension_name_is_refused() {
-    let mut extensions = PeExtensions::default();
+    let mut extensions = Extensions::default();
     let name = PropertyName::new("vendor").unwrap();
     assert!(matches!(
-        extensions.insert(name, PeJson::Null),
+        extensions.insert(name, header::Json::Null),
         Err(ExtensionError::NotVendorName(_))
     ));
 }
@@ -200,7 +201,7 @@ fn an_entry_that_breaks_a_rule_of_its_properties_names_it() {
         Err(EntryError::Empty("media types"))
     ));
     assert!(matches!(
-        custom(|e| e.encodings(vec![PeEncoding::Ascii, PeEncoding::Ascii])),
+        custom(|e| e.encodings(vec![Mutual::Ascii, Mutual::Ascii])),
         Err(EntryError::Duplicate(_))
     ));
 }
@@ -209,7 +210,7 @@ fn an_entry_that_breaks_a_rule_of_its_properties_names_it() {
 #[test]
 fn a_get_of_a_resource_that_cannot_be_got_is_refused() {
     let entry = custom(|e| e.can_get(false).can_set(CanSet::Full)).unwrap();
-    let target = ResourceTarget::try_from(PeResource::from(
+    let target = ResourceTarget::try_from(kind::Resource::from(
         tutti_midi_ci_pe::CustomResource::new("X-A").unwrap(),
     ))
     .unwrap();

@@ -1,34 +1,34 @@
 //! The MPE Profile zones of one Group, sharing no channel (M2-120 §3.4).
 
-use super::MpeZoneSpan;
-use crate::ProfileZone;
+use super::ZoneSpan;
+use crate::mpe::Zone;
 use tutti_midi1::MidiChannel;
 
 /// Two zones of a [`ZoneSet`] that share a channel (M2-120 §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the MPE zones of channels {} and {} overlap", .held.manager().get(), .added.manager().get())]
-pub struct MpeOverlapError {
+pub struct OverlapError {
     /// The zone already in the set.
-    pub held: MpeZoneSpan,
+    pub held: ZoneSpan,
     /// The zone that was added.
-    pub added: MpeZoneSpan,
+    pub added: ZoneSpan,
 }
 
 /// A zone of the MPE Profile: it occupies [`span`](Self::span)'s channels.
 pub trait Zoned: Copy {
     /// The channels the zone occupies.
-    fn span(&self) -> MpeZoneSpan;
+    fn span(&self) -> ZoneSpan;
 }
 
-impl Zoned for MpeZoneSpan {
-    fn span(&self) -> MpeZoneSpan {
+impl Zoned for ZoneSpan {
+    fn span(&self) -> ZoneSpan {
         *self
     }
 }
 
-impl Zoned for ProfileZone {
-    fn span(&self) -> MpeZoneSpan {
-        ProfileZone::span(self)
+impl Zoned for Zone {
+    fn span(&self) -> ZoneSpan {
+        Zone::span(self)
     }
 }
 
@@ -41,15 +41,15 @@ pub enum ZoneSetError {
     Empty,
     /// Two zones share a channel.
     #[error(transparent)]
-    Overlap(#[from] MpeOverlapError),
+    Overlap(#[from] OverlapError),
 }
 
 /// The MPE Profile zones of one Group: at least one, in order of Manager
 /// Channel, no two sharing a channel (M2-120 §3.4). Sixteen channels hold at
 /// most [`MAX`](Self::MAX) zones of two.
 ///
-/// One set over every zone type: `ZoneSet<MpeZoneSpan>` is the channels a Group's enabled zones
-/// occupy, and `ZoneSet<ProfileZone>` is the same zones with the range, response and features a
+/// One set over every zone type: `ZoneSet<ZoneSpan>` is the channels a Group's enabled zones
+/// occupy, and `ZoneSet<Zone>` is the same zones with the range, response and features a
 /// MIDI-CI peer set. Both hold the one fact of section 3.4, so one type keeps its order and
 /// overlap rule.
 ///
@@ -108,11 +108,11 @@ impl<Z: Zoned> ZoneSet<Z> {
     ///
     /// # Errors
     ///
-    /// [`MpeOverlapError`] when `zone` shares a channel with a zone held, which
+    /// [`OverlapError`] when `zone` shares a channel with a zone held, which
     /// every ninth zone does.
-    pub fn with(self, zone: Z) -> Result<Self, MpeOverlapError> {
+    pub fn with(self, zone: Z) -> Result<Self, OverlapError> {
         if let Some(held) = self.zones().find(|held| held.span().overlaps(zone.span())) {
-            return Err(MpeOverlapError {
+            return Err(OverlapError {
                 held: held.span(),
                 added: zone.span(),
             });

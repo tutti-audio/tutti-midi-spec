@@ -12,13 +12,13 @@ fn requests_use_distinct_ids_up_to_the_peers_count_and_ids_come_free() {
     let refused = collected(|out| i.start(get("C"), now, out));
     assert_eq!(
         refused,
-        Err(PeError::TooManyRequests {
+        Err(Error::TooManyRequests {
             limit: SimultaneousRequests::new(2).unwrap()
         })
     );
     assert_eq!(i.in_flight(), 2);
     // A reply to `a` ends it: another can be made, under an ID not in use.
-    let actions = deliver(&mut i, reply_chunks(a, ok(PeStatus::Ok), b""), now);
+    let actions = deliver(&mut i, reply_chunks(a, ok(status::Code::Ok), b""), now);
     assert_eq!(finished(&actions).len(), 1);
     let (c, _) = collected(|out| i.start(get("C"), now, out)).unwrap();
     assert_ne!(c, b);
@@ -45,16 +45,16 @@ fn a_timeout_frees_the_id_of_a_full_pool() {
 #[test]
 fn a_request_that_cannot_be_made_takes_no_id() {
     let (mut i, now) = ready(1);
-    let mut call = PeSet::new(name("State"), vec![0xFF]);
-    call.encoding = PeEncoding::Ascii;
+    let mut call = Set::new(name("State"), vec![0xFF]);
+    call.encoding = Mutual::Ascii;
     assert_eq!(
-        collected(|out| i.start(PeCall::Set(call), now, out)),
-        Err(PeError::Body(PeBodyError::NotAscii { at: 0 }))
+        collected(|out| i.start(Call::Set(call), now, out)),
+        Err(Error::Body(BodyError::NotAscii { at: 0 }))
     );
     let unknown = SubscribeId::new("nope").unwrap();
     assert_eq!(
-        collected(|out| i.start(PeCall::Unsubscribe(unknown.clone()), now, out)),
-        Err(PeError::UnknownSubscription(unknown))
+        collected(|out| i.start(Call::Unsubscribe(unknown.clone()), now, out)),
+        Err(Error::UnknownSubscription(unknown))
     );
     assert_eq!(i.in_flight(), 0);
     assert!(collected(|out| i.start(get("State"), now, out)).is_ok());
@@ -64,17 +64,17 @@ fn a_request_that_cannot_be_made_takes_no_id() {
 #[test]
 fn a_header_the_peer_cannot_receive_is_refused() {
     let (mut i, now) = ready(1);
-    let mut call = PeGet::new(name("State"));
+    let mut call = Get::new(name("State"));
     call.res_id = Some(ResourceId::new(&"a".repeat(36)).unwrap());
-    call.encoding = PeEncoding::ZlibMcoded7;
-    call.flow_control = PeFlowControl::On;
-    call.page = Some(PePage {
+    call.encoding = Mutual::ZlibMcoded7;
+    call.flow_control = FlowControl::On;
+    call.page = Some(header::Page {
         offset: u32::MAX,
         limit: std::num::NonZeroU32::new(u32::MAX).unwrap(),
     });
     assert!(matches!(
-        collected(|out| i.start(PeCall::Get(call), now, out)),
-        Err(PeError::Split(SplitError::Header(_)))
+        collected(|out| i.start(Call::Get(call), now, out)),
+        Err(Error::Split(SplitError::Header(_)))
     ));
     assert_eq!(i.in_flight(), 0);
 }

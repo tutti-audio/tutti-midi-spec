@@ -1,6 +1,6 @@
 //! Tests of the resource device_info.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
 use crate::header::MediaType;
 use crate::testing::*;
 use crate::*;
@@ -13,14 +13,14 @@ fn resource_list_reads_table_82() {
         {"resource":"ProgramList"},
         {"resource":"X-Buffer","canSet":"full","mediaTypes":["application/octet-stream"],
          "encodings":["MCoded7"],"schema":{"title":"Buffer"}}]"#;
-    let PeData::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
         panic!("not ResourceList");
     };
     let device = list.entry(&StandardResource::DeviceInfo).unwrap();
     assert!(device.can_get());
     assert_eq!(device.can_set(), CanSet::None);
     assert!(!device.can_subscribe());
-    assert_eq!(device.encodings(), [PeEncoding::Ascii]);
+    assert_eq!(device.encodings(), [Mutual::Ascii]);
     assert!(
         list.entry(&StandardResource::ChannelList)
             .unwrap()
@@ -28,7 +28,7 @@ fn resource_list_reads_table_82() {
     );
     let buffer = list.entry(&custom("X-Buffer")).unwrap();
     assert_eq!(buffer.can_set(), CanSet::Full);
-    assert_eq!(buffer.encodings(), [PeEncoding::Mcoded7]);
+    assert_eq!(buffer.encodings(), [Mutual::Mcoded7]);
     assert_eq!(
         buffer.media_types(),
         [MediaType::new("application/octet-stream").unwrap()]

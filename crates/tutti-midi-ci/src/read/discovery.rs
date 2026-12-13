@@ -14,8 +14,8 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use super::{u7_or_default, u7_or_none, wire4};
 use crate::{
-    CiCategories, DeviceBody, DiscoveryData, MaxSysexSize, MessageText, Muid, ReplyData,
-    ReplyVersion2,
+    DeviceBody, DiscoveryData, MaxSysexSize, MessageText, Muid, ReplyData, ReplyVersion2,
+    discovery::Categories,
 };
 
 /// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: used when the
@@ -63,7 +63,7 @@ fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Id>> {
 fn device_body(input: &mut &[u8]) -> Res<DeviceBody> {
     seq!(DeviceBody {
         identity: identity,
-        categories: u7.map(|c| CiCategories::from_bits_truncate(c.get())),
+        categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
         max_sysex_size: max_sysex_size,
     })
     .parse_next(input)

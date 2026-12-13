@@ -39,7 +39,7 @@ bitflags! {
     /// a device built from this type cannot advertise it, and a peer's D1 is
     /// dropped when its bitmap is read.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-    pub struct CiCategories: u8 {
+    pub struct Categories: u8 {
         /// Supports Profile Configuration.
         const PROFILE_CONFIGURATION = 1 << 2;
         /// Supports Property Exchange.
@@ -106,7 +106,7 @@ pub struct DeviceBody {
     /// revision, the same ones a Device Inquiry reply carries (M2-101 §5.5.1).
     pub identity: DeviceIdentity,
     /// CI categories this device supports.
-    pub categories: CiCategories,
+    pub categories: Categories,
     /// Maximum SysEx message size the device can receive (§5.5.3).
     pub max_sysex_size: MaxSysexSize,
 }
@@ -117,7 +117,7 @@ impl DeviceBody {
     #[must_use]
     pub fn new(
         identity: DeviceIdentity,
-        categories: CiCategories,
+        categories: Categories,
         max_sysex_size: MaxSysexSize,
     ) -> Self {
         Self {

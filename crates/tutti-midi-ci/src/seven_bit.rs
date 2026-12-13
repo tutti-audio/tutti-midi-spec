@@ -9,7 +9,7 @@ use tutti_ump::sysex7::first_non_seven_bit;
 /// Why bytes are not Profile data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum ProfileDataError {
+pub enum DataError {
     /// A byte has its top bit set: System Exclusive carries 7-bit data.
     #[error("a data byte has its top bit set")]
     NotSevenBit,
@@ -61,18 +61,18 @@ impl LengthField for U28 {
 pub struct SevenBitData<L: LengthField>(Vec<u8>, PhantomData<L>);
 
 impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
-    type Error = ProfileDataError;
+    type Error = DataError;
 
     /// The data, or why it cannot be carried.
     ///
     /// # Errors
     ///
-    /// [`ProfileDataError`] for a byte with its top bit set, or more than
+    /// [`DataError`] for a byte with its top bit set, or more than
     /// [`MAX_LEN`](Self::MAX_LEN) bytes.
-    fn try_from(bytes: Vec<u8>) -> Result<Self, ProfileDataError> {
-        L::from_len(bytes.len()).ok_or(ProfileDataError::TooLong)?;
+    fn try_from(bytes: Vec<u8>) -> Result<Self, DataError> {
+        L::from_len(bytes.len()).ok_or(DataError::TooLong)?;
         if first_non_seven_bit(&bytes).is_some() {
-            return Err(ProfileDataError::NotSevenBit);
+            return Err(DataError::NotSevenBit);
         }
         Ok(Self(bytes, PhantomData))
     }

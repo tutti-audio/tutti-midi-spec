@@ -1,6 +1,9 @@
 //! Tests of the field types of the Resources.
 
-use crate::header::PeJson;
+use crate::fields::DataError;
+use crate::fields::Extensions;
+use crate::fields::ValueError;
+use crate::header;
 use crate::header::UnlistedTextError;
 use crate::testing::*;
 use crate::*;
@@ -33,7 +36,8 @@ fn a_text_enum_reads_back_its_values_and_lists_them_for_other_text() {
 #[test]
 fn a_list_object_extension_holds_no_nested_object() {
     let entry = |extra: &str| format!(r#"[{{"title":"T","channel":1,{extra}}}]"#);
-    let decode = |extra: &str| PeData::decode(StandardResource::ChannelList, &json(&entry(extra)));
+    let decode =
+        |extra: &str| data::Property::decode(StandardResource::ChannelList, &json(&entry(extra)));
     for plain in [
         r#""x-s":"a""#,
         r#""x-n":null"#,
@@ -50,8 +54,8 @@ fn a_list_object_extension_holds_no_nested_object() {
         assert!(
             matches!(
                 decode(nested),
-                Err(PeDataError {
-                    fault: PeDataValueError::NotValid(InvalidValueError::Extension(
+                Err(DataError {
+                    fault: ValueError::NotValid(InvalidValueError::Extension(
                         ExtensionError::Nested
                     )),
                     ..
@@ -61,7 +65,7 @@ fn a_list_object_extension_holds_no_nested_object() {
         );
     }
     let name = crate::header::PropertyName::new("x-obj").unwrap();
-    let mut extensions = PeExtensions::default();
+    let mut extensions = Extensions::default();
     assert_eq!(
         extensions.insert(name.clone(), json(r#"{"a":1}"#)),
         Err(ExtensionError::Nested)
@@ -77,9 +81,9 @@ fn a_list_object_extension_holds_no_nested_object() {
 /// Spec: m2-103/6.1.4#2
 #[test]
 fn only_a_vendor_name_is_an_extension() {
-    let mut extensions = PeExtensions::default();
+    let mut extensions = Extensions::default();
     let plain = crate::header::PropertyName::new("title").unwrap();
-    assert!(extensions.insert(plain, PeJson::Null).is_err());
+    assert!(extensions.insert(plain, header::Json::Null).is_err());
     let vendor = crate::header::PropertyName::new("x-key").unwrap();
-    assert!(extensions.insert(vendor, PeJson::Bool(true)).is_ok());
+    assert!(extensions.insert(vendor, header::Json::Bool(true)).is_ok());
 }

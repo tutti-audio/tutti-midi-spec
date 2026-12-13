@@ -11,8 +11,9 @@ use super::field::{Res, u7, u14};
 
 use super::wire4;
 use crate::{
-    CiHeader, InquiryTarget, ProfileChannels, ProfileFormat, ProfileId, ProfileList, ProfileLists,
-    SevenBitData,
+    InquiryTarget, ProfileId, SevenBitData,
+    header::Header,
+    profile::{self, Lists},
 };
 
 /// A Profile Id: five bytes (Table 19), each 7-bit, a one-byte manufacturer id
@@ -24,8 +25,8 @@ fn profile_id(input: &mut &[u8]) -> Res<ProfileId> {
 }
 
 /// A count of Channels, a 14-bit field.
-fn channels(input: &mut &[u8]) -> Res<ProfileChannels> {
-    u14.map(ProfileChannels::from).parse_next(input)
+fn channels(input: &mut &[u8]) -> Res<profile::Channels> {
+    u14.map(profile::Channels::from).parse_next(input)
 }
 
 /// A count of Profile Ids and that many.
@@ -44,12 +45,12 @@ fn profile_list(input: &mut &[u8]) -> Res<Vec<ProfileId>> {
 }
 
 /// The two lists of a Reply to Profile Inquiry, or `None` when malformed.
-pub(crate) fn profile_reply_body(mut body: &[u8]) -> Option<ProfileLists> {
+pub(crate) fn profile_reply_body(mut body: &[u8]) -> Option<Lists> {
     (profile_list, profile_list)
         .verify_map(|(enabled, disabled)| {
-            Some(ProfileLists::new(
-                ProfileList::new(enabled)?,
-                ProfileList::new(disabled)?,
+            Some(Lists::new(
+                profile::List::new(enabled)?,
+                profile::List::new(disabled)?,
             ))
         })
         .parse_next(&mut body)
@@ -65,10 +66,10 @@ pub(crate) fn profile_body(mut body: &[u8]) -> Option<ProfileId> {
 /// A Profile Id and the Channel count after it: 0 where the body ends at the
 /// Profile Id, read in full when there. The caller keeps the count only for a
 /// version that has the field (§5.3).
-pub(crate) fn profile_with_count_body(mut body: &[u8]) -> Option<(ProfileId, ProfileChannels)> {
+pub(crate) fn profile_with_count_body(mut body: &[u8]) -> Option<(ProfileId, profile::Channels)> {
     (
         profile_id,
-        alt((eof.value(ProfileChannels::BY_ADDRESS), channels)),
+        alt((eof.value(profile::Channels::BY_ADDRESS), channels)),
     )
         .parse_next(&mut body)
         .ok()
@@ -78,10 +79,10 @@ pub(crate) fn profile_with_count_body(mut body: &[u8]) -> Option<(ProfileId, Pro
 /// malformed or when a Group or Function Block address carries a count other
 /// than 0 (§7.8, §7.10, §7.11 notes). The body is checked whatever the version
 /// is; a Version 1 message keeps no count.
-pub(crate) fn format_body(header: CiHeader, body: &[u8]) -> Option<(ProfileFormat, ProfileId)> {
+pub(crate) fn format_body(header: Header, body: &[u8]) -> Option<(profile::Format, ProfileId)> {
     let (profile, channels) = profile_with_count_body(body)?;
     Some((
-        ProfileFormat::from_wire(header.ci_version, header.device_id, channels).ok()?,
+        profile::Format::from_wire(header.ci_version, header.device_id, channels).ok()?,
         profile,
     ))
 }

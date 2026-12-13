@@ -1,7 +1,7 @@
 //! The limits of the text types of the standard Resources, in characters or bytes.
 
-use tutti_midi_ci_pe::header::PeTextError;
-use tutti_midi_ci_pe::{ModeId, PeText, RoleName, StateId};
+use tutti_midi_ci_pe::header;
+use tutti_midi_ci_pe::{ModeId, RoleName, StateId, fields};
 use tutti_ump::unicode::BoundedTextError;
 
 /// M2-106 §2.2 and M2-103 Table 64: the limit counts characters, so a
@@ -10,14 +10,14 @@ use tutti_ump::unicode::BoundedTextError;
 fn a_character_bounded_text_counts_characters() {
     fn chars<T>(max: usize)
     where
-        for<'a> T: TryFrom<&'a str, Error = PeTextError> + std::fmt::Debug,
+        for<'a> T: TryFrom<&'a str, Error = header::TextError> + std::fmt::Debug,
     {
         assert!(T::try_from("é".repeat(max).as_str()).is_ok());
         assert_eq!(
             T::try_from("é".repeat(max + 1).as_str()).map(drop),
-            Err(PeTextError::TooManyChars { max })
+            Err(header::TextError::TooManyChars { max })
         );
-        assert_eq!(T::try_from("").map(drop), Err(PeTextError::Empty));
+        assert_eq!(T::try_from("").map(drop), Err(header::TextError::Empty));
     }
     chars::<ModeId>(36);
     chars::<RoleName>(32);
@@ -26,9 +26,15 @@ fn a_character_bounded_text_counts_characters() {
 /// M2-103 §8.3: a required string is not empty, and has no bound.
 #[test]
 fn a_required_text_is_refused_only_when_empty() {
-    assert_eq!(PeText::try_from("").map(drop), Err(PeTextError::Empty));
     assert_eq!(
-        PeText::new(&"é".repeat(10_000)).unwrap().as_str().len(),
+        fields::Text::try_from("").map(drop),
+        Err(header::TextError::Empty)
+    );
+    assert_eq!(
+        fields::Text::new(&"é".repeat(10_000))
+            .unwrap()
+            .as_str()
+            .len(),
         20_000
     );
 }
@@ -40,21 +46,24 @@ fn a_state_id_is_at_most_36_bytes_of_ascii_letters_digits_and_underscore() {
     assert!(StateId::try_from("a".repeat(36).as_str()).is_ok());
     assert_eq!(
         StateId::try_from("a".repeat(37).as_str()).map(drop),
-        Err(PeTextError::Bounded(BoundedTextError::TooLong { max: 36 }))
+        Err(header::TextError::Bounded(BoundedTextError::TooLong {
+            max: 36
+        }))
     );
     assert!(matches!(
         StateId::try_from("").map(drop),
-        Err(PeTextError::Empty | PeTextError::Bounded(BoundedTextError::TooShort { min: 1 }))
+        Err(header::TextError::Empty
+            | header::TextError::Bounded(BoundedTextError::TooShort { min: 1 }))
     ));
     let straddling = format!("{}é", "a".repeat(35));
     assert!(matches!(
         StateId::try_from(straddling.as_str()),
-        Err(PeTextError::Character { .. })
+        Err(header::TextError::Character { .. })
     ));
     for bad in ["prog-1", "prog 1", "prog\u{e9}"] {
         assert!(matches!(
             StateId::try_from(bad),
-            Err(PeTextError::Character { .. })
+            Err(header::TextError::Character { .. })
         ));
     }
 }
@@ -75,5 +84,5 @@ fn the_resource_text_types_round_trip_as_text_and_refuse_a_bad_decode() {
     round_trip::<StateId>("fullState", "full state");
     round_trip::<ModeId>("mode é", "");
     round_trip::<RoleName>("role", "");
-    round_trip::<PeText>("title", "");
+    round_trip::<fields::Text>("title", "");
 }

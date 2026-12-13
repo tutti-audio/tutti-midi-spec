@@ -1,4 +1,4 @@
-//! [`CiPayload`]: the bytes of one encoded CI message, seven-bit by construction.
+//! [`Payload`]: the bytes of one encoded CI message, seven-bit by construction.
 
 use core::ops::Deref;
 use tutti_ump::sysex7;
@@ -6,18 +6,18 @@ use tutti_ump::sysex7;
 use tutti_ump::MidiGroup;
 
 /// The payload of one CI message: the bytes between `F0` and `F7`, starting at `7E`, each below
-/// 128. [`CiMessage::encode`](crate::CiMessage::encode) and
-/// [`ProfileOnRequest::encode`](crate::ProfileOnRequest::encode) make one, from fields that are
+/// 128. [`message::Message::encode`](crate::message::Message::encode) and
+/// [`OnRequest::encode`](crate::profile::OnRequest::encode) make one, from fields that are
 /// seven-bit by type, so it is never short and never refused.
 ///
 /// [`payload`](Self::payload) is the `tutti_ump` type the codec's other edge takes
-/// ([`CiMessage::decode`](crate::CiMessage::decode)), and [`packets`](Self::packets) cuts it
+/// ([`message::Message::decode`](crate::message::Message::decode)), and [`packets`](Self::packets) cuts it
 /// into SysEx7 packets without allocating; a MIDI 1.0 byte stream frames
 /// its bytes (it derefs to `[u8]`) with `tutti_midi1::wire::frame`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct CiPayload(Vec<u8>);
+pub struct Payload(Vec<u8>);
 
-impl CiPayload {
+impl Payload {
     /// The payload of `bytes`, which the encoders write seven-bit.
     ///
     /// # Panics
@@ -46,7 +46,7 @@ impl CiPayload {
     }
 }
 
-impl Deref for CiPayload {
+impl Deref for Payload {
     type Target = [u8];
 
     /// The bytes, each below 128.

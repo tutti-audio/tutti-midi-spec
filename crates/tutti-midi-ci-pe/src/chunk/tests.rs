@@ -6,15 +6,15 @@ use tutti_midi_testing::collected;
 
 use super::*;
 use crate::chunk::split_message;
-use crate::header::{PeRequest, ResourceName};
+use crate::header::{self, ResourceName};
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi1::U14;
 
 const KIND: PeMessageKind = PeMessageKind::SET_INQUIRY;
 
 /// The message of Request ID `n` from Muid 1.
-fn key(n: u8) -> PeStreamKey {
-    PeStreamKey {
+fn key(n: u8) -> Key {
+    Key {
         peer: Muid::new(1).unwrap(),
         kind: KIND,
         request_id: id(n),
@@ -26,19 +26,19 @@ fn id(n: u8) -> PeRequestId {
     PeRequestId::new(n).unwrap()
 }
 
-fn limits(streams: u8, bytes: usize) -> PeReassemblyLimits {
-    PeReassemblyLimits {
-        streams: StreamLimit::new(streams).unwrap(),
+fn limits(streams: u8, bytes: usize) -> ReassemblyLimits {
+    ReassemblyLimits {
+        streams: Simultaneous::new(streams).unwrap(),
         bytes: BufferLimit::new(bytes).unwrap(),
     }
 }
 
-fn reassembler() -> PeReassembler {
-    PeReassembler::new(limits(8, 1 << 20))
+fn reassembler() -> Reassembler {
+    Reassembler::new(limits(8, 1 << 20))
 }
 
-fn request() -> PeHeader {
-    PeHeader::Request(PeRequest::new(ResourceName::new("State").unwrap()))
+fn request() -> header::Data {
+    header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()))
 }
 
 fn request_bytes() -> Vec<u8> {
@@ -67,29 +67,29 @@ fn body(len: usize) -> Vec<u8> {
 
 /// Pushes without Flow Control at `now`.
 fn push(
-    r: &mut PeReassembler,
+    r: &mut Reassembler,
     kind: PeMessageKind,
     c: PeChunk,
     now: Instant,
-) -> Result<PeStep, PeRefusedError> {
-    r.push(Muid::new(1).unwrap(), kind, c, PeFlowControl::Off, now)
+) -> Result<Step, RefusedError> {
+    r.push(Muid::new(1).unwrap(), kind, c, FlowControl::Off, now)
 }
 
-fn complete(step: Result<PeStep, PeRefusedError>) -> PeReceived {
+fn complete(step: Result<Step, RefusedError>) -> Received {
     match step {
-        Ok(PeStep::Complete { message, .. }) => *message,
+        Ok(Step::Complete { message, .. }) => *message,
         other => panic!("not complete: {other:?}"),
     }
 }
 
-fn pending(step: Result<PeStep, PeRefusedError>) -> Option<PeSignal> {
+fn pending(step: Result<Step, RefusedError>) -> Option<Signal> {
     match step {
-        Ok(PeStep::Pending { send }) => send,
+        Ok(Step::Pending { send }) => send,
         other => panic!("not pending: {other:?}"),
     }
 }
 
-fn refused(step: Result<PeStep, PeRefusedError>) -> PeRefusedError {
+fn refused(step: Result<Step, RefusedError>) -> RefusedError {
     step.expect_err("the chunk is refused")
 }
 
@@ -117,7 +117,7 @@ fn the_chunks_of_a_message_reassemble_in_order() {
             assert_eq!(pending(step), None);
         }
     }
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 // M2-101 §8.3.2: a message with no Property Data is one chunk, 1 of 1.
@@ -127,7 +127,7 @@ fn a_header_only_message_is_complete_at_once() {
     let mut r = reassembler();
     let got = complete(push(&mut r, KIND, chunk(1, 1, 1, &[]), Instant::now()));
     assert!(got.body.is_empty());
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 // M2-101 §8.3, Table 29, "Unknown Number": the count is 0 until the final chunk
@@ -172,8 +172,8 @@ fn a_final_chunk_numbered_zero_abandons_the_message() {
         let mut r = reassembler();
         pending(push(&mut r, KIND, chunk(1, total, 1, b"ab"), now));
         let step = push(&mut r, KIND, chunk(1, total, 0, b"cd"), now);
-        assert_eq!(step, Ok(PeStep::Abandoned));
-        assert_eq!(r.buffered(), PeBuffered::default());
+        assert_eq!(step, Ok(Step::Abandoned));
+        assert_eq!(r.buffered(), Buffered::default());
         // The Request ID is free: a new message with it starts.
         pending(push(&mut r, KIND, chunk(1, 2, 1, b"xy"), now));
     }
@@ -184,7 +184,7 @@ fn a_final_chunk_numbered_zero_abandons_the_message() {
 fn an_abandoning_chunk_with_no_message_is_refused() {
     let mut r = reassembler();
     let e = refused(push(&mut r, KIND, chunk(1, 2, 0, b""), Instant::now()));
-    assert_eq!(e.error, PeReassemblyError::NoMessage(id(1)));
+    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
 }
 
 // M2-101 §8.3: the count of Number of This Chunk starts from 1, so a message
@@ -195,8 +195,8 @@ fn an_abandoning_chunk_with_no_message_is_refused() {
 fn a_later_chunk_with_no_first_is_out_of_sequence() {
     let mut r = reassembler();
     let e = refused(push(&mut r, KIND, chunk(1, 3, 2, b"ab"), Instant::now()));
-    assert_eq!(e.error, PeReassemblyError::NoMessage(id(1)));
-    assert_eq!(e.send, Some(PeSignal::OutOfSequence { request_id: id(1) }));
+    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
+    assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
 }
 
 // M2-101 §8.3: the chunks are numbered in sequence; a skipped number ends the
@@ -210,13 +210,13 @@ fn a_skipped_chunk_ends_the_message() {
     let e = refused(push(&mut r, KIND, chunk(1, 4, 3, b"ef"), now));
     assert_eq!(
         e.error,
-        PeReassemblyError::OutOfSequence {
+        ReassemblyError::OutOfSequence {
             expected: ChunkNo::new(2).unwrap(),
             got: ChunkNo::new(3).unwrap()
         }
     );
-    assert_eq!(e.send, Some(PeSignal::OutOfSequence { request_id: id(1) }));
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 // M2-101 §8.3: a number lower than the last is out of sequence as well.
@@ -228,8 +228,8 @@ fn an_earlier_chunk_than_the_last_ends_the_message() {
         pending(push(&mut r, KIND, chunk(1, 5, n, b"ab"), now));
     }
     let e = refused(push(&mut r, KIND, chunk(1, 5, 2, b"ab"), now));
-    assert!(matches!(e.error, PeReassemblyError::OutOfSequence { .. }));
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert!(matches!(e.error, ReassemblyError::OutOfSequence { .. }));
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 // M2-103 §15.5: a Sender repeats a chunk whose ACK it did not get, so a repeat of
@@ -253,13 +253,12 @@ fn a_repeat_of_the_last_chunk_is_taken_once() {
 fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
     let now = Instant::now();
     let mut r = reassembler();
-    let on =
-        |r: &mut PeReassembler, c| r.push(Muid::new(1).unwrap(), KIND, c, PeFlowControl::On, now);
+    let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), KIND, c, FlowControl::On, now);
     pending(on(&mut r, chunk(1, 3, 1, b"ab")));
     let again = pending(on(&mut r, chunk(1, 3, 1, b"ab")));
     assert_eq!(
         again,
-        Some(PeSignal::SendNext {
+        Some(Signal::SendNext {
             request_id: id(1),
             chunk: ChunkNo::FIRST
         })
@@ -280,7 +279,7 @@ fn a_first_chunk_for_an_id_in_use_is_refused() {
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), now));
     let e = refused(push(&mut r, KIND, chunk(1, 2, 1, b"xy"), now));
-    assert_eq!(e.error, PeReassemblyError::RequestIdInUse(id(1)));
+    assert_eq!(e.error, ReassemblyError::RequestIdInUse(id(1)));
     let got = complete(push(&mut r, KIND, chunk(1, 3, 3, b"ef"), now));
     assert_eq!(got.body, b"abcdef");
 }
@@ -303,8 +302,8 @@ fn an_id_is_free_again_when_its_message_is_complete() {
 fn an_id_is_unique_to_a_peer_and_a_direction() {
     let now = Instant::now();
     let mut r = reassembler();
-    let on = |r: &mut PeReassembler, p, kind, c| {
-        r.push(Muid::new(p).unwrap(), kind, c, PeFlowControl::Off, now)
+    let on = |r: &mut Reassembler, p, kind, c| {
+        r.push(Muid::new(p).unwrap(), kind, c, FlowControl::Off, now)
     };
     pending(on(&mut r, 1, KIND, chunk(1, 2, 1, b"aa")));
     pending(on(&mut r, 2, KIND, chunk(1, 2, 1, b"bb")));
@@ -345,18 +344,14 @@ fn a_count_that_disagrees_ends_the_message() {
         let mut r = reassembler();
         pending(push(&mut r, KIND, chunk(1, declared, 1, b"ab"), now));
         let e = refused(push(&mut r, KIND, chunk(1, then, number, b"cd"), now));
-        assert_eq!(
-            e.error,
-            PeReassemblyError::CountMismatch,
-            "{declared} {then}"
-        );
-        assert_eq!(r.buffered(), PeBuffered::default());
+        assert_eq!(e.error, ReassemblyError::CountMismatch, "{declared} {then}");
+        assert_eq!(r.buffered(), Buffered::default());
     }
     // An unknown count mid-way through a message that declared one.
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 6, 1, b"ab"), now));
     let e = refused(push(&mut r, KIND, chunk(1, 0, 2, b"cd"), now));
-    assert_eq!(e.error, PeReassemblyError::CountMismatch);
+    assert_eq!(e.error, ReassemblyError::CountMismatch);
 }
 
 // M2-103 §12.2: the time between consecutive chunks is under 3 seconds, so the
@@ -381,13 +376,13 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
     assert!(collected(|out| r.expire(deadline - Duration::from_nanos(1), out)).is_empty());
     assert_eq!(
         collected(|out| r.expire(deadline, out)),
-        vec![PeExpired {
+        vec![Expired {
             peer: Muid::new(1).unwrap(),
             kind: KIND,
-            send: PeSignal::TimedOut { request_id: id(1) },
+            send: Signal::TimedOut { request_id: id(1) },
         }]
     );
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(r.buffered(), Buffered::default());
     assert_eq!(r.next_deadline(), None);
 }
 
@@ -403,7 +398,7 @@ fn a_chunk_at_the_deadline_is_late() {
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     let e = refused(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), t0 + 3 * SECOND));
-    assert_eq!(e.error, PeReassemblyError::NoMessage(id(1)));
+    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
 }
 
 // M2-103 §5.3: a request that times out frees its ID.
@@ -438,7 +433,7 @@ fn a_terminate_drops_the_message() {
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     assert!(r.terminate(key(1)));
     assert!(!r.terminate(key(1)));
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 // M2-101 §8.3 (and §5.5.3's `Number of Simultaneous` of M2-103 §5.3): the messages
@@ -446,13 +441,13 @@ fn a_terminate_drops_the_message() {
 #[test]
 fn a_message_past_the_stream_limit_is_refused() {
     let now = Instant::now();
-    let mut r = PeReassembler::new(limits(2, 1 << 20));
+    let mut r = Reassembler::new(limits(2, 1 << 20));
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"aa"), now));
     pending(push(&mut r, KIND, chunk(2, 2, 1, b"bb"), now));
     let e = refused(push(&mut r, KIND, chunk(3, 2, 1, b"cc"), now));
     assert_eq!(
         e.error,
-        PeReassemblyError::TooManyStreams(StreamLimit::new(2).unwrap())
+        ReassemblyError::TooManyStreams(Simultaneous::new(2).unwrap())
     );
     assert_eq!(r.buffered().streams, 2);
     complete(push(&mut r, KIND, chunk(1, 2, 2, b"AA"), now));
@@ -461,9 +456,9 @@ fn a_message_past_the_stream_limit_is_refused() {
 
 #[test]
 fn the_limits_are_ranges() {
-    assert_eq!(StreamLimit::new(0), None);
-    assert_eq!(StreamLimit::new(128).map(StreamLimit::get), Some(128));
-    assert_eq!(StreamLimit::new(129), None);
+    assert_eq!(Simultaneous::new(0), None);
+    assert_eq!(Simultaneous::new(128).map(Simultaneous::get), Some(128));
+    assert_eq!(Simultaneous::new(129), None);
     assert_eq!(BufferLimit::new(0), None);
 }
 
@@ -474,11 +469,11 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
     let now = Instant::now();
     let header = request_bytes().len();
     let cap = header + 4;
-    let mut r = PeReassembler::new(limits(8, cap));
+    let mut r = Reassembler::new(limits(8, cap));
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"abcd"), now));
     assert_eq!(
         r.buffered(),
-        PeBuffered {
+        Buffered {
             streams: 1,
             bytes: cap
         }
@@ -486,29 +481,29 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
     let e = refused(push(&mut r, KIND, chunk(1, 3, 2, b"e"), now));
     assert_eq!(
         e.error,
-        PeReassemblyError::Overflow(BufferLimit::new(cap).unwrap())
+        ReassemblyError::Overflow(BufferLimit::new(cap).unwrap())
     );
     assert_eq!(
         e.send,
-        Some(PeSignal::Terminate {
+        Some(Signal::Terminate {
             request_id: id(1),
             by: PeTerminator::Responder
         })
     );
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert_eq!(r.buffered(), Buffered::default());
     // A reply's receiver is the Initiator.
     let reply = PeMessageKind::GET_REPLY;
     pending(push(&mut r, reply, chunk(1, 3, 1, b"abcd"), now));
     let e = refused(push(&mut r, reply, chunk(1, 3, 2, b"e"), now));
     assert_eq!(
         e.send,
-        Some(PeSignal::Terminate {
+        Some(Signal::Terminate {
             request_id: id(1),
             by: PeTerminator::Initiator
         })
     );
     // Exactly at the cap, a message completes.
-    let mut r = PeReassembler::new(limits(8, header + 4));
+    let mut r = Reassembler::new(limits(8, header + 4));
     complete(push(&mut r, KIND, chunk(1, 1, 1, b"abcd"), now));
 }
 
@@ -517,17 +512,17 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
 fn the_buffer_cap_is_shared_by_all_messages() {
     let now = Instant::now();
     let header = request_bytes().len();
-    let mut r = PeReassembler::new(limits(8, 2 * header + 5));
+    let mut r = Reassembler::new(limits(8, 2 * header + 5));
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"abc"), now));
     let e = refused(push(&mut r, KIND, chunk(2, 2, 1, b"abc"), now));
-    assert!(matches!(e.error, PeReassemblyError::Overflow(_)));
+    assert!(matches!(e.error, ReassemblyError::Overflow(_)));
     assert_eq!(r.buffered().streams, 1);
 }
 
-fn flow_request(flow: PeFlowControl) -> Vec<u8> {
-    let mut request = PeRequest::new(ResourceName::new("State").unwrap());
+fn flow_request(flow: FlowControl) -> Vec<u8> {
+    let mut request = header::Request::new(ResourceName::new("State").unwrap());
     request.flow_control = flow;
-    PeHeader::Request(request)
+    header::Data::Request(request)
         .encode(MaxSysexSize::new(512).unwrap())
         .unwrap()
 }
@@ -543,8 +538,8 @@ fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> PeChu
     .unwrap()
 }
 
-fn next(chunk: u16) -> Option<PeSignal> {
-    Some(PeSignal::SendNext {
+fn next(chunk: u16) -> Option<Signal> {
+    Some(Signal::SendNext {
         request_id: id(1),
         chunk: ChunkNo::new(chunk).unwrap(),
     })
@@ -556,7 +551,7 @@ fn next(chunk: u16) -> Option<PeSignal> {
 fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
     let now = Instant::now();
     let mut r = reassembler();
-    let header = flow_request(PeFlowControl::On);
+    let header = flow_request(FlowControl::On);
     let first = with_header(header.clone(), 3, 1, b"ab");
     assert_eq!(pending(push(&mut r, KIND, first, now)), next(1));
     assert_eq!(
@@ -569,7 +564,7 @@ fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
         next(2)
     );
     match push(&mut r, KIND, with_header(header, 3, 3, b"ef"), now) {
-        Ok(PeStep::Complete { send, .. }) => assert_eq!(send, None),
+        Ok(Step::Complete { send, .. }) => assert_eq!(send, None),
         other => panic!("{other:?}"),
     }
 }
@@ -582,17 +577,16 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
     let now = Instant::now();
     let mut r = reassembler();
     let kind = PeMessageKind::GET_REPLY;
-    let reply = PeHeader::Reply(crate::header::PeReply::new(crate::status::PeStatus::Ok))
+    let reply = header::Data::Reply(crate::header::Reply::new(crate::status::Code::Ok))
         .encode(MaxSysexSize::new(512).unwrap())
         .unwrap();
-    let on =
-        |r: &mut PeReassembler, c| r.push(Muid::new(1).unwrap(), kind, c, PeFlowControl::On, now);
+    let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), kind, c, FlowControl::On, now);
     assert_eq!(
         pending(on(&mut r, with_header(reply.clone(), 2, 1, b"ab"))),
         next(1)
     );
     match on(&mut r, with_header(reply, 2, 2, b"cd")) {
-        Ok(PeStep::Complete { send, message }) => {
+        Ok(Step::Complete { send, message }) => {
             assert_eq!(send, next(2));
             assert_eq!(message.body, b"abcd");
         }
@@ -607,7 +601,7 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
 fn no_flow_control_means_no_acknowledgement() {
     let now = Instant::now();
     let mut r = reassembler();
-    let header = flow_request(PeFlowControl::Off);
+    let header = flow_request(FlowControl::Off);
     assert_eq!(
         pending(push(&mut r, KIND, with_header(header, 2, 1, b"ab"), now)),
         None
@@ -626,7 +620,7 @@ fn a_resend_request_names_the_last_good_chunk() {
     pending(push(&mut r, KIND, chunk(1, 4, 2, b"cd"), now));
     assert_eq!(
         r.resend_request(key(1)),
-        Some(PeSignal::Resend {
+        Some(Signal::Resend {
             request_id: id(1),
             last_good: Some(ChunkNo::new(2).unwrap())
         })
@@ -647,17 +641,17 @@ fn a_first_chunk_with_a_bad_header_is_malformed() {
     )
     .unwrap();
     let e = refused(push(&mut r, KIND, bad, Instant::now()));
-    assert!(matches!(e.error, PeReassemblyError::Header(_)));
-    assert_eq!(e.send, Some(PeSignal::Malformed { request_id: id(1) }));
-    assert_eq!(r.buffered(), PeBuffered::default());
+    assert!(matches!(e.error, ReassemblyError::Header(_)));
+    assert_eq!(e.send, Some(Signal::Malformed { request_id: id(1) }));
+    assert_eq!(r.buffered(), Buffered::default());
 }
 
 #[test]
 fn the_stream_and_buffer_limits_are_range_checked_values() {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
     check_range_contract(&RangeContract {
-        new: StreamLimit::new,
-        get: StreamLimit::get,
+        new: Simultaneous::new,
+        get: Simultaneous::get,
         valid: &[1, 128],
         invalid: &[0, 129, 255],
     });

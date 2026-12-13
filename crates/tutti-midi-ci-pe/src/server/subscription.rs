@@ -6,14 +6,14 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         peer: Muid,
-        subscription: &PeSubscription,
+        subscription: &header::Subscription,
         out: &mut impl Extend<ResponderAction>,
     ) -> Result<Answer, Refusal> {
         match subscription {
-            PeSubscription::Start(request) => {
+            header::Subscription::Start(request) => {
                 if request.page.is_some() {
                     return Err(refusal(
-                        PeStatus::BadRequest,
+                        status::Code::BadRequest,
                         "a Subscription takes no page",
                     ));
                 }
@@ -27,7 +27,10 @@ impl ResourceResponder {
                 self.data_of(store, &target)?;
                 if self.subs.len() >= self.max_subscriptions {
                     self.refused += Losses::lost(1);
-                    return Err(refusal(PeStatus::TooManyRequests, "too many Subscriptions"));
+                    return Err(refusal(
+                        status::Code::TooManyRequests,
+                        "too many Subscriptions",
+                    ));
                 }
                 let id = self.new_subscribe_id();
                 self.subs.push(Served {
@@ -41,28 +44,31 @@ impl ResourceResponder {
                     subscribe_id: id.clone(),
                     target,
                 })]);
-                let mut reply = PeReply::new(PeStatus::Ok);
+                let mut reply = header::Reply::new(status::Code::Ok);
                 reply.subscribe_id = Some(id);
                 Ok(Answer::Reply(reply, Vec::new()))
             }
-            PeSubscription::End { subscribe_id, .. } => {
+            header::Subscription::End { subscribe_id, .. } => {
                 let at = self
                     .subs
                     .iter()
                     .position(|s| s.id == *subscribe_id && s.peer == peer)
-                    .ok_or_else(|| refusal(PeStatus::NotFound, "no such subscription"))?;
+                    .ok_or_else(|| refusal(status::Code::NotFound, "no such subscription"))?;
                 self.subs.remove(at);
                 self.queue
                     .retain(|q| !(q.peer == peer && q.sub == *subscribe_id));
                 out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
-                    by: PeEndedBy::Initiator,
+                    by: EndedBy::Initiator,
                 })]);
-                Ok(Answer::Reply(PeReply::new(PeStatus::Ok), Vec::new()))
+                Ok(Answer::Reply(
+                    header::Reply::new(status::Code::Ok),
+                    Vec::new(),
+                ))
             }
-            PeSubscription::Update { .. } => Err(refusal(
-                PeStatus::BadRequest,
+            header::Subscription::Update { .. } => Err(refusal(
+                status::Code::BadRequest,
                 "only a Responder sends an update",
             )),
         }
@@ -86,7 +92,7 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         peer: Muid,
         id: PeRequestId,
-        reply: &PeReply,
+        reply: &header::Reply,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
@@ -103,7 +109,7 @@ impl ResourceResponder {
         // place of a retry (M2-103 §11.2).
         if matches!(
             reply.status.class(),
-            PeStatusClass::ClientError | PeStatusClass::ServerError
+            status::Class::ClientError | status::Class::ServerError
         ) {
             self.end_subscription(store, &sent.sub, now, out);
         }
@@ -127,7 +133,7 @@ impl ResourceResponder {
         out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
-            by: PeEndedBy::Responder,
+            by: EndedBy::Responder,
         })]);
     }
 
@@ -142,7 +148,7 @@ impl ResourceResponder {
         &mut self,
         store: &mut ResourceStore,
         target: &ResourceTarget,
-        data: PeData,
+        data: data::Property,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) -> Result<(), PublishError> {
@@ -266,24 +272,24 @@ impl ResourceResponder {
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
-        let update = |command, encoding: PeEncoding, media_type| {
-            PeHeader::Subscription(PeSubscription::Update {
+        let update = |command, encoding: Mutual, media_type| {
+            header::Data::Subscription(header::Subscription::Update {
                 command,
                 subscribe_id: sub.clone(),
-                mutual_encoding: (encoding != PeEncoding::Ascii).then_some(encoding),
+                mutual_encoding: (encoding != Mutual::Ascii).then_some(encoding),
                 media_type,
                 extra: Default::default(),
             })
         };
-        let notify = || update(PeUpdateCommand::Notify, PeEncoding::Ascii, None);
+        let notify = || update(UpdateCommand::Notify, Mutual::Ascii, None);
         let Some(max) = self.peer(peer).map(|p| p.max_sysex) else {
             return;
         };
-        let split = |header: &PeHeader, body: &[u8]| split_message(id, header, body, max);
+        let split = |header: &header::Data, body: &[u8]| split_message(id, header, body, max);
         if pending == Pending::End {
-            let header = PeHeader::Subscription(PeSubscription::End {
+            let header = header::Data::Subscription(header::Subscription::End {
                 subscribe_id: sub.clone(),
-                ended_by: Some(PeEndedBy::Responder),
+                ended_by: Some(EndedBy::Responder),
                 extra: Default::default(),
             });
             if let Some(chunks) = self.sendable(peer, id, split(&header, &[])) {
@@ -300,14 +306,14 @@ impl ResourceResponder {
             self.release(peer, id);
             return;
         };
-        let one_chunk = |header: &PeHeader, body: &[u8]| {
+        let one_chunk = |header: &header::Data, body: &[u8]| {
             split(header, body).ok().filter(|chunks| chunks.len() == 1)
         };
         // The message, split under its Request ID: a `partial` as it was queued, a
         // `full` of the data as it is, and a `notify` when neither fits a chunk.
         let mut message: Option<Vec<PeChunk>> = None;
         if let Pending::Partial(changes) = &pending {
-            let header = update(PeUpdateCommand::Partial, encoding, None);
+            let header = update(UpdateCommand::Partial, encoding, None);
             if let Ok(body) = encode_body(encoding, &changes.to_json().encode()) {
                 message = one_chunk(&header, &body);
             }
@@ -319,7 +325,7 @@ impl ResourceResponder {
         };
         if let Some(data) = held {
             let (media_type, bytes) = data.to_wire();
-            let header = update(PeUpdateCommand::Full, encoding, media_type);
+            let header = update(UpdateCommand::Full, encoding, media_type);
             if let Ok(body) = encode_body(encoding, &bytes) {
                 message = one_chunk(&header, &body);
             }

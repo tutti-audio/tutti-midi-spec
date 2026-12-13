@@ -6,24 +6,24 @@ impl ResourceInitiator {
     /// Get) from the same queue.
     pub(super) fn map(
         &mut self,
-        actions: &mut VecDeque<Action<PeEvent>>,
+        actions: &mut VecDeque<Action<exchange::Event>>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
         while let Some(action) = actions.pop_front() {
             match action {
                 Action::Send(message) => out.extend([ResourceAction::Send(message)]),
-                Action::Event(PeEvent::Capabilities(Ok(capabilities))) => {
+                Action::Event(exchange::Event::Capabilities(Ok(capabilities))) => {
                     out.extend([event(ResourceEvent::Ready(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
-                Action::Event(PeEvent::Capabilities(Err(failure))) => {
+                Action::Event(exchange::Event::Capabilities(Err(failure))) => {
                     out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
-                Action::Event(PeEvent::Finished { request_id, result }) => {
+                Action::Event(exchange::Event::Finished { request_id, result }) => {
                     self.finished(request_id, result, now, out);
                 }
-                Action::Event(PeEvent::Notification(notification)) => {
+                Action::Event(exchange::Event::Notification(notification)) => {
                     self.notified(notification, now, out)
                 }
             }
@@ -34,11 +34,11 @@ impl ResourceInitiator {
     pub(super) fn fetch_list(
         &mut self,
         now: Instant,
-        actions: &mut VecDeque<Action<PeEvent>>,
+        actions: &mut VecDeque<Action<exchange::Event>>,
         out: &mut impl Extend<ResourceAction>,
     ) {
-        let get = PeGet::new(StandardResource::ResourceList.name());
-        match self.pe.start(PeCall::Get(get), now, actions) {
+        let get = exchange::Get::new(StandardResource::ResourceList.name());
+        match self.pe.start(exchange::Call::Get(get), now, actions) {
             Ok(id) => self.ops.push((id, Op::List)),
             Err(error) => out.extend([event(ResourceEvent::ResourceListFailed(error.into()))]),
         }
@@ -47,7 +47,7 @@ impl ResourceInitiator {
     pub(super) fn finished(
         &mut self,
         id: PeRequestId,
-        result: Result<PeResponse, PeTransactionError>,
+        result: Result<exchange::Response, TransactionError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -58,7 +58,7 @@ impl ResourceInitiator {
         let reply = result.map_err(|error| ResourceError::Peer(Box::new(error)));
         match op {
             Op::List => match reply.and_then(|r| decode(StandardResource::ResourceList, &r)) {
-                Ok(PeData::ResourceList(list)) => {
+                Ok(data::Property::ResourceList(list)) => {
                     self.list = Some(list.clone());
                     self.cache.clear();
                     out.extend([event(ResourceEvent::ResourceList(list))]);
@@ -113,9 +113,9 @@ impl ResourceInitiator {
             Op::Subscribe { call, target } => match reply {
                 // The transaction layer ends a success with no `subscribeId` as
                 // unreadable, so a success here has one.
-                Ok(PeResponse {
+                Ok(exchange::Response {
                     header:
-                        PeReply {
+                        header::Reply {
                             subscribe_id: Some(subscribe_id),
                             ..
                         },
@@ -178,7 +178,7 @@ impl ResourceInitiator {
     pub(super) fn walked(
         &mut self,
         mut walk: Walk,
-        reply: Result<PeResponse, ResourceError>,
+        reply: Result<exchange::Response, ResourceError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -192,7 +192,7 @@ impl ResourceInitiator {
             Ok((page, total))
         });
         if let (Ok((page, total)), Some(time)) = (&step, cache_time)
-            && let Ok(data) = PeData::decode(walk.target.resource(), page)
+            && let Ok(data) = data::Property::decode(walk.target.resource(), page)
         {
             let cached = Cached {
                 data,
@@ -224,7 +224,7 @@ impl ResourceInitiator {
         mut walk: Walk,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
-    ) -> Result<(), PeError> {
+    ) -> Result<(), exchange::Error> {
         loop {
             let page = walk.next_page();
             // The walk rebuilds the page's JSON from its decoded data. That keeps what a
@@ -247,7 +247,7 @@ impl ResourceInitiator {
             let get = ResourceGet::new(walk.target.clone())
                 .encoded(walk.encoding)
                 .paged(page);
-            self.start(PeCall::Get(pe_get(&get)), Op::Walk(walk), now, out)?;
+            self.start(exchange::Call::Get(pe_get(&get)), Op::Walk(walk), now, out)?;
             return Ok(());
         }
     }
@@ -255,7 +255,7 @@ impl ResourceInitiator {
     pub(super) fn walk_ended(
         &mut self,
         walk: &Walk,
-        result: Result<PeData, ResourceError>,
+        result: Result<data::Property, ResourceError>,
         out: &mut impl Extend<ResourceAction>,
     ) {
         out.extend([event(ResourceEvent::Got {
@@ -282,7 +282,7 @@ impl ResourceInitiator {
             subscribe_id: id.clone(),
             how,
         };
-        match self.start(PeCall::Get(pe_get(&get)), op, now, out) {
+        match self.start(exchange::Call::Get(pe_get(&get)), op, now, out) {
             Ok(()) => {}
             Err(error) => out.extend([event(ResourceEvent::SyncFailed {
                 subscribe_id: id.clone(),
@@ -292,28 +292,28 @@ impl ResourceInitiator {
     }
 
     /// ASCII where the entry takes it, and the first encoding it lists otherwise.
-    pub(super) fn preferred_encoding(&self, resource: &PeResource) -> PeEncoding {
+    pub(super) fn preferred_encoding(&self, resource: &kind::Resource) -> Mutual {
         let listed = self
             .list
             .as_ref()
             .and_then(|l| l.entry(resource))
             .map(ResourceEntry::encodings);
         match listed {
-            Some(encodings) if !encodings.contains(&PeEncoding::Ascii) => {
-                encodings.first().copied().unwrap_or(PeEncoding::Ascii)
+            Some(encodings) if !encodings.contains(&Mutual::Ascii) => {
+                encodings.first().copied().unwrap_or(Mutual::Ascii)
             }
-            _ => PeEncoding::Ascii,
+            _ => Mutual::Ascii,
         }
     }
 
     pub(super) fn notified(
         &mut self,
-        notification: PeNotification,
+        notification: exchange::Notification,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
         match notification {
-            PeNotification::Ended {
+            exchange::Notification::Ended {
                 subscribe_id,
                 resource: _,
             } => {
@@ -325,7 +325,7 @@ impl ResourceInitiator {
                     })]);
                 }
             }
-            PeNotification::Changed {
+            exchange::Notification::Changed {
                 subscribe_id,
                 change,
                 resource: _,
@@ -336,16 +336,16 @@ impl ResourceInitiator {
                 };
                 self.cache.forget(&sub.target);
                 let applied = match &change {
-                    PeChange::Full(bytes) => {
+                    exchange::Change::Full(bytes) => {
                         read_full(sub.target.resource(), media_type.as_ref(), bytes)
                             .map(|d| (d, UpdateKind::Full))
                     }
-                    PeChange::Partial(bytes) => sub
+                    exchange::Change::Partial(bytes) => sub
                         .data
                         .as_ref()
                         .and_then(|held| apply_partial(held, bytes))
                         .map(|d| (d, UpdateKind::Partial)),
-                    PeChange::Notify | PeChange::Unreadable(_) => None,
+                    exchange::Change::Notify | exchange::Change::Unreadable(_) => None,
                 };
                 match applied {
                     Some((data, how)) => {

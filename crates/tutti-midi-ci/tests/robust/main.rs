@@ -3,7 +3,7 @@
 //! so the bytes reach the body decoders.
 
 use proptest::prelude::*;
-use tutti_midi_ci::{CiMessage, Decoded, Muid};
+use tutti_midi_ci::{Decoded, Muid, message};
 use tutti_midi_testing::{ci_payload, fixed_seed, payload};
 
 const OWN: u32 = 0x0100_0001;
@@ -20,7 +20,7 @@ proptest! {
     fn decoding_any_bytes_never_panics_and_a_decoded_message_encodes_to_seven_bit_bytes(
         bytes in ci_payload(muid(PEER), muid(OWN)),
     ) {
-        if let Decoded::Message(message) = CiMessage::decode(payload(&bytes)) {
+        if let Decoded::Message(message) = message::Message::decode(payload(&bytes)) {
             prop_assert!(message.encode().iter().all(|&b| b < 0x80));
         }
     }

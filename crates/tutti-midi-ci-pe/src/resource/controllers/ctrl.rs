@@ -9,17 +9,17 @@ use tutti_ump::reserved::Field;
 use crate::Conflict;
 use crate::ExpectedJson;
 use crate::fields::{
-    CtrlKind, CtrlValueKind, Fields, InvalidValueError, ParamPath, PeChannel, PeDataError,
-    PeDataValueError, PeExtensions, PeText, Priority, SignificantBits, StepCount, TypeHint,
-    integer, ints, narrowed, required_text, text, u32_json, unsigned32,
+    self, CtrlKind, CtrlValueKind, Extensions, Fields, InvalidValueError, ParamPath, Priority,
+    SignificantBits, StepCount, TypeHint, integer, ints, narrowed, required_text, text, u32_json,
+    unsigned32,
 };
+use crate::header;
 use crate::header::ResourceId;
-use crate::header::{PeJson, PeObject};
 
 /// Which controller message an entry describes: the kind and the index it needs
 /// (M2-117 Table 5, `ctrlType` and `ctrlIndex`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeController {
+pub enum Controller {
     /// `cc`: Control Change, one index, or the MSB and LSB of a 14-bit one.
     ControlChange(CcIndex),
     /// `chPress`: Channel Pressure.
@@ -55,7 +55,7 @@ pub enum CcIndex {
     },
 }
 
-impl PeController {
+impl Controller {
     /// The `ctrlType` of the message.
     #[must_use]
     pub const fn kind(self) -> CtrlKind {
@@ -138,7 +138,7 @@ impl PeController {
     }
 
     /// The `ctrlIndex`, absent for the kinds that need none.
-    fn index_json(self) -> Option<PeJson> {
+    fn index_json(self) -> Option<header::Json> {
         match self {
             Self::ControlChange(CcIndex::Single(n)) => Some(ints(&[n.get()])),
             Self::ControlChange(CcIndex::Pair { msb, lsb }) => Some(ints(&[msb.get(), lsb.get()])),
@@ -202,7 +202,7 @@ impl PeController {
 }
 
 /// A `ctrlIndex` that does not fit its `ctrlType` (M2-117 Table 5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ControllerIndexError {
     /// The type needs an index and the entry has none.
@@ -264,25 +264,25 @@ pub enum CtrlRange {
 }
 
 /// A 32-bit controller value read from a JSON integer.
-pub(super) fn control_value(json: &PeJson) -> Option<ControlValue> {
+pub(super) fn control_value(json: &header::Json) -> Option<ControlValue> {
     unsigned32(json).map(ControlValue::new)
 }
 
 /// A controller value as a JSON integer.
-pub(super) fn control_value_json(value: ControlValue) -> PeJson {
+pub(super) fn control_value_json(value: ControlValue) -> header::Json {
     u32_json(value.get())
 }
 
 /// A controller message of a device, as AllCtrlList and ChCtrlList describe it
 /// (M2-117 Tables 5 and 11).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeCtrl {
+pub struct Ctrl {
     /// The name of the message.
-    pub title: PeText,
+    pub title: fields::Text,
     /// What it does, in CommonMark.
     pub description: Option<String>,
     /// The controller message.
-    pub controller: PeController,
+    pub controller: Controller,
     /// How prominent to make it.
     pub priority: Option<Priority>,
     /// The value when reset, unsigned 32-bit.
@@ -300,14 +300,14 @@ pub struct PeCtrl {
     /// The values it recognizes.
     pub range: CtrlRange,
     /// The manufacturer-specific properties.
-    pub extensions: PeExtensions,
+    pub extensions: Extensions,
 }
 
-impl PeCtrl {
+impl Ctrl {
     /// A controller with only the properties the spec requires: absolute values
     /// both ways, any control, the whole range.
     #[must_use]
-    pub fn new(title: PeText, controller: PeController) -> Self {
+    pub fn new(title: fields::Text, controller: Controller) -> Self {
         Self {
             title,
             description: None,
@@ -323,11 +323,11 @@ impl PeCtrl {
                 map: None,
             },
             range: CtrlRange::Full,
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
         }
     }
 
-    pub(super) fn write(&self, o: &mut PeObject) {
+    pub(super) fn write(&self, o: &mut header::Object) {
         o.insert("title", self.title.as_str().into());
         if let Some(d) = &self.description {
             o.insert("description", d.as_str().into());
@@ -374,14 +374,14 @@ impl PeCtrl {
             CtrlRange::MinMax { min, max } => {
                 o.insert(
                     "minMax",
-                    PeJson::Array(vec![control_value_json(min), control_value_json(max)]),
+                    header::Json::Array(vec![control_value_json(min), control_value_json(max)]),
                 );
             }
         }
         self.extensions.write(o);
     }
 
-    pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, PeDataError> {
+    pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, fields::DataError> {
         let title = required_text(f, "title")?;
         let description = f.optional("description", ExpectedJson::String, |j| {
             text(j).map(str::to_owned)
@@ -396,7 +396,7 @@ impl PeCtrl {
                 .map(integer)
                 .collect::<Option<Vec<i64>>>()
         })?;
-        let controller = PeController::from_parts(kind, index.as_deref())
+        let controller = Controller::from_parts(kind, index.as_deref())
             .map_err(|e| f.invalid("ctrlIndex", e))?;
         let priority = f
             .optional("priority", ExpectedJson::Integer, integer)?
@@ -422,7 +422,7 @@ impl PeCtrl {
             .transpose()?;
         let control = match hint_text.as_deref() {
             Some("valueSelect") => CtrlControl::ValueSelect {
-                map: map.ok_or_else(|| f.fail("ctrlMapId", PeDataValueError::Missing))?,
+                map: map.ok_or_else(|| f.fail("ctrlMapId", fields::ValueError::Missing))?,
             },
             Some(other) => CtrlControl::Free {
                 hint: Some(TypeHint::try_from(other).map_err(|e| f.invalid("typeHint", e))?),
@@ -446,7 +446,7 @@ impl PeCtrl {
             (None, Some((min, max))) if min <= max => CtrlRange::MinMax { min, max },
             (None, Some(_)) => return Err(f.invalid("minMax", InvalidValueError::MinAboveMax)),
             (Some(_), Some(_)) => {
-                return Err(f.fail("minMax", PeDataValueError::Conflicts(Conflict::StepCount)));
+                return Err(f.fail("minMax", fields::ValueError::Conflicts(Conflict::StepCount)));
             }
         };
         Ok(Self {
@@ -461,7 +461,7 @@ impl PeCtrl {
             param_path,
             control,
             range,
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
         })
     }
 }
@@ -469,7 +469,7 @@ impl PeCtrl {
 pub(super) fn value_kind(
     f: &mut Fields<'_>,
     name: &'static str,
-) -> Result<CtrlValueKind, PeDataError> {
+) -> Result<CtrlValueKind, fields::DataError> {
     Ok(f.optional(name, ExpectedJson::String, text)?
         .map(|t| CtrlValueKind::try_from(t).map_err(|e| f.invalid(name, e)))
         .transpose()?
@@ -480,29 +480,29 @@ pub(super) fn value_kind(
 /// `ctrlType` and `ctrlIndex` (and Channel) is listed again only to describe
 /// what the device sends where the first describes what it recognizes
 /// (M2-117 §2.1.3, §3.1.3).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{controller:?}{} is listed twice, and not once for transmit and once for recognize", channel_text(.channel))]
 #[non_exhaustive]
 pub struct ControllerListError {
     /// The controller listed twice.
-    pub controller: PeController,
+    pub controller: Controller,
     /// The Channel of the entries in an AllCtrlList; `None` in a ChCtrlList,
     /// which is of one Channel.
-    pub channel: Option<PeChannel>,
+    pub channel: Option<fields::Channel>,
 }
 
-pub(super) fn channel_text(channel: &Option<PeChannel>) -> String {
+pub(super) fn channel_text(channel: &Option<fields::Channel>) -> String {
     channel.map_or_else(String::new, |c| format!(" of Channel {}", c.get()))
 }
 
 /// Whether `a` and `b` are the one controller seen as sent and as recognized.
-pub(super) fn complementary(a: &PeCtrl, b: &PeCtrl) -> bool {
+pub(super) fn complementary(a: &Ctrl, b: &Ctrl) -> bool {
     (a.transmit == CtrlValueKind::None && b.recognize == CtrlValueKind::None)
         || (b.transmit == CtrlValueKind::None && a.recognize == CtrlValueKind::None)
 }
 
 pub(super) fn check_unique<'a>(
-    items: impl Iterator<Item = (PeController, Option<PeChannel>, &'a PeCtrl)>,
+    items: impl Iterator<Item = (Controller, Option<fields::Channel>, &'a Ctrl)>,
 ) -> Result<(), ControllerListError> {
     let seen: Vec<_> = items.collect();
     for (at, &(controller, channel, ctrl)) in seen.iter().enumerate() {

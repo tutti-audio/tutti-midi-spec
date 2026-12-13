@@ -1,12 +1,10 @@
 //! Tests of the server pagination.
 
-use crate::PeCall;
-use crate::header::PeHeader;
-use crate::header::PeJson;
-use crate::header::PePage;
+use crate::exchange;
+use crate::header;
 use crate::header::ResourceId;
 use crate::header::ResourceName;
-use crate::status::PeStatus;
+use crate::status;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -20,30 +18,30 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
     let mut raw = Raw::new();
     let mut get = pe_get("ProgramList");
     get.res_id = ResourceId::new("general");
-    get.page = Some(PePage {
+    get.page = Some(header::Page {
         offset: 5,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let Ok(response) = raw.outcome(PeCall::Get(get)) else {
+    let Ok(response) = raw.outcome(exchange::Call::Get(get)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));
-    let page = PeJson::try_from(response.body.as_slice()).unwrap();
+    let page = header::Json::try_from(response.body.as_slice()).unwrap();
     assert_eq!(page.as_array().unwrap().len(), 2);
     // Past the end is an empty page, with the same total.
     let mut past = pe_get("ProgramList");
     past.res_id = ResourceId::new("general");
-    past.page = Some(PePage {
+    past.page = Some(header::Page {
         offset: 50,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let Ok(response) = raw.outcome(PeCall::Get(past)) else {
+    let Ok(response) = raw.outcome(exchange::Call::Get(past)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));
     assert_eq!(
-        PeJson::try_from(response.body.as_slice()).unwrap(),
-        PeJson::Array(vec![])
+        header::Json::try_from(response.body.as_slice()).unwrap(),
+        header::Json::Array(vec![])
     );
 }
 
@@ -57,28 +55,33 @@ fn a_page_is_answered_exactly_where_the_resource_list_says_canpaginate() {
     let mut paginating = Vec::new();
     for entry in list.as_slice() {
         let mut paged = pe_get_of(entry, entry_id_of(entry.resource()));
-        paged.page = Some(PePage {
+        paged.page = Some(header::Page {
             offset: 0,
             limit: NonZeroU32::new(2).unwrap(),
         });
         let want = if entry.can_paginate() {
             paginating.push(entry.resource().as_str());
-            PeStatus::Ok
+            status::Code::Ok
         } else {
-            PeStatus::BadRequest
+            status::Code::BadRequest
         };
-        assert_eq!(raw.status(PeCall::Get(paged)), want, "{}", entry.resource());
+        assert_eq!(
+            raw.status(exchange::Call::Get(paged)),
+            want,
+            "{}",
+            entry.resource()
+        );
     }
     assert_eq!(paginating, ["ProgramList"]);
 }
 
 /// The status of the one reply a Responder gave to an inquiry.
-fn reply_status(actions: &[ResponderAction]) -> PeStatus {
+fn reply_status(actions: &[ResponderAction]) -> status::Code {
     let chunks = chunks_of(actions);
     let [(_, chunk)] = chunks.as_slice() else {
         panic!("not one reply: {actions:?}");
     };
-    let Ok(PeHeader::Reply(reply)) = PeHeader::try_from(chunk.header()) else {
+    let Ok(header::Data::Reply(reply)) = header::Data::try_from(chunk.header()) else {
         panic!("not a reply header");
     };
     reply.status
@@ -90,7 +93,7 @@ fn reply_status(actions: &[ResponderAction]) -> PeStatus {
 #[test]
 fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
     let mut store = store();
-    let held = |name: &str| PeData::decode(custom(name), &json("[1,2]")).unwrap();
+    let held = |name: &str| data::Property::decode(custom(name), &json("[1,2]")).unwrap();
     for (name, paginates) in [("X-PagedList", true), ("X-PlainList", false)] {
         let entry = custom_entry(name, r#"{"title":"List","type":"array"}"#)
             .can_set(CanSet::Full)
@@ -102,8 +105,8 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
     }
     let mut link = Link::new(store, 256);
     for (id, name) in [(1, "X-PagedList"), (2, "X-PlainList")] {
-        let mut request = crate::header::PeRequest::new(ResourceName::new(name).unwrap());
-        request.page = Some(PePage {
+        let mut request = crate::header::Request::new(ResourceName::new(name).unwrap());
+        request.page = Some(header::Page {
             offset: 0,
             limit: NonZeroU32::new(1).unwrap(),
         });
@@ -111,10 +114,10 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
             &mut link,
             PeMessageKind::SET_INQUIRY,
             id,
-            PeHeader::Request(request),
+            header::Data::Request(request),
             b"[3]",
         );
-        assert_eq!(reply_status(&actions), PeStatus::BadRequest, "{name}");
+        assert_eq!(reply_status(&actions), status::Code::BadRequest, "{name}");
         assert_eq!(
             link.store
                 .get(&crate::testing::target(custom(name)))

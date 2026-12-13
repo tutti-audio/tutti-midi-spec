@@ -7,13 +7,13 @@ use super::*;
 /// values (null, a boolean, a number or a string), never an object or a nested array
 /// (§8.6.1); `Default` is that form. DeviceInfo's has any JSON value.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PeExtensions {
-    items: Vec<(PropertyName, PeJson)>,
+pub struct Extensions {
+    items: Vec<(PropertyName, header::Json)>,
     nested: bool,
 }
 
 /// A property of a list object that cannot be an extension.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ExtensionError {
     /// A name that does not start with `x-`, so is not manufacturer-specific.
@@ -26,8 +26,8 @@ pub enum ExtensionError {
 }
 
 impl ExtensionError {
-    fn check(value: &PeJson) -> Result<(), Self> {
-        let plain = |j: &PeJson| j.is_scalar() || matches!(j, PeJson::Null);
+    fn check(value: &header::Json) -> Result<(), Self> {
+        let plain = |j: &header::Json| j.is_scalar() || matches!(j, header::Json::Null);
         let flat = plain(value)
             || value
                 .as_array()
@@ -36,14 +36,18 @@ impl ExtensionError {
     }
 }
 
-impl PeExtensions {
+impl Extensions {
     /// Adds a property, replacing the value of one with the same name.
     ///
     /// # Errors
     ///
     /// [`ExtensionError::NotVendorName`] unless the name starts `x-`, and
     /// [`ExtensionError::Nested`] for a value a list object does not hold.
-    pub fn insert(&mut self, name: PropertyName, value: PeJson) -> Result<(), ExtensionError> {
+    pub fn insert(
+        &mut self,
+        name: PropertyName,
+        value: header::Json,
+    ) -> Result<(), ExtensionError> {
         if !name.as_str().starts_with("x-") {
             return Err(ExtensionError::NotVendorName(name));
         }
@@ -59,7 +63,7 @@ impl PeExtensions {
 
     /// The value of the property `name`.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&PeJson> {
+    pub fn get(&self, name: &str) -> Option<&header::Json> {
         self.items
             .iter()
             .find(|(n, _)| n.as_str() == name)
@@ -69,7 +73,7 @@ impl PeExtensions {
     /// The properties, in order.
     pub fn iter(
         &self,
-    ) -> impl ExactSizeIterator<Item = (&PropertyName, &PeJson)> + DoubleEndedIterator {
+    ) -> impl ExactSizeIterator<Item = (&PropertyName, &header::Json)> + DoubleEndedIterator {
         self.items.iter().map(|(name, value)| (name, value))
     }
 
@@ -79,7 +83,7 @@ impl PeExtensions {
         self.items.is_empty()
     }
 
-    pub(crate) fn write(&self, object: &mut PeObject) {
+    pub(crate) fn write(&self, object: &mut header::Object) {
         for (name, value) in &self.items {
             object.insert(name.as_str(), value.clone());
         }
@@ -90,33 +94,33 @@ impl PeExtensions {
 /// left is the manufacturer-specific ones (or a name that is none).
 pub(crate) struct Fields<'a> {
     what: &'static str,
-    left: Vec<(&'a str, &'a PeJson)>,
+    left: Vec<(&'a str, &'a header::Json)>,
 }
 
 impl<'a> Fields<'a> {
-    pub(crate) fn new(json: &'a PeJson, what: &'static str) -> Result<Self, PeDataError> {
+    pub(crate) fn new(json: &'a header::Json, what: &'static str) -> Result<Self, DataError> {
         match json {
-            PeJson::Object(object) => Ok(Self {
+            header::Json::Object(object) => Ok(Self {
                 what,
                 left: object
                     .iter()
                     .map(|(name, value)| (name.as_str(), value))
                     .collect(),
             }),
-            _ => Err(PeDataError::new(what, PeDataValueError::NotAnObject)),
+            _ => Err(DataError::new(what, ValueError::NotAnObject)),
         }
     }
 
-    pub(crate) fn fail(&self, name: &str, fault: PeDataValueError) -> PeDataError {
-        PeDataError::new(Place::of(self.what).property(name), fault)
+    pub(crate) fn fail(&self, name: &str, fault: ValueError) -> DataError {
+        DataError::new(Place::of(self.what).property(name), fault)
     }
 
     /// The fault of the property `name` whose value is invalid for `why`.
-    pub(crate) fn invalid(&self, name: &str, why: impl Into<InvalidValueError>) -> PeDataError {
-        self.fail(name, PeDataValueError::NotValid(why.into()))
+    pub(crate) fn invalid(&self, name: &str, why: impl Into<InvalidValueError>) -> DataError {
+        self.fail(name, ValueError::NotValid(why.into()))
     }
 
-    fn take(&mut self, name: &str) -> Option<&'a PeJson> {
+    fn take(&mut self, name: &str) -> Option<&'a header::Json> {
         let at = self.left.iter().position(|(n, _)| *n == name)?;
         Some(self.left.remove(at).1)
     }
@@ -130,13 +134,13 @@ impl<'a> Fields<'a> {
         &mut self,
         name: &'static str,
         expected: ExpectedJson,
-        read: impl FnOnce(&'a PeJson) -> Option<T>,
-    ) -> Result<Option<T>, PeDataError> {
+        read: impl FnOnce(&'a header::Json) -> Option<T>,
+    ) -> Result<Option<T>, DataError> {
         match self.take(name) {
             None => Ok(None),
             Some(json) => read(json)
                 .map(Some)
-                .ok_or_else(|| self.fail(name, PeDataValueError::WrongType(expected))),
+                .ok_or_else(|| self.fail(name, ValueError::WrongType(expected))),
         }
     }
 
@@ -145,10 +149,10 @@ impl<'a> Fields<'a> {
         &mut self,
         name: &'static str,
         expected: ExpectedJson,
-        read: impl FnOnce(&'a PeJson) -> Option<T>,
-    ) -> Result<T, PeDataError> {
+        read: impl FnOnce(&'a header::Json) -> Option<T>,
+    ) -> Result<T, DataError> {
         self.optional(name, expected, read)?
-            .ok_or_else(|| self.fail(name, PeDataValueError::Missing))
+            .ok_or_else(|| self.fail(name, ValueError::Missing))
     }
 
     /// The remaining properties: those that start `x-` are the manufacturer's;
@@ -157,35 +161,32 @@ impl<'a> Fields<'a> {
     ///
     /// # Errors
     ///
-    /// [`PeDataValueError::NotValid`] for a name that is no property name.
-    pub(crate) fn finish(self) -> Result<PeExtensions, PeDataError> {
-        self.finish_as(PeExtensions::default())
+    /// [`ValueError::NotValid`] for a name that is no property name.
+    pub(crate) fn finish(self) -> Result<Extensions, DataError> {
+        self.finish_as(Extensions::default())
     }
 
     /// [`finish`](Self::finish) for an object that is no list object: its
     /// extensions hold any JSON value.
-    pub(crate) fn finish_unrestricted(self) -> Result<PeExtensions, PeDataError> {
-        self.finish_as(PeExtensions {
+    pub(crate) fn finish_unrestricted(self) -> Result<Extensions, DataError> {
+        self.finish_as(Extensions {
             items: Vec::new(),
             nested: true,
         })
     }
 
-    fn finish_as(self, mut extensions: PeExtensions) -> Result<PeExtensions, PeDataError> {
+    fn finish_as(self, mut extensions: Extensions) -> Result<Extensions, DataError> {
         for (name, value) in self.left {
             let valid = PropertyName::try_from(name).map_err(|e| {
-                PeDataError::new(
+                DataError::new(
                     Place::of(self.what).property(name),
-                    PeDataValueError::NotValid(e.into()),
+                    ValueError::NotValid(e.into()),
                 )
             })?;
             if valid.as_str().starts_with("x-") {
                 let place = Place::of(self.what).property(name);
                 extensions.insert(valid, value.clone()).map_err(|e| {
-                    PeDataError::new(
-                        place,
-                        PeDataValueError::NotValid(InvalidValueError::Extension(e)),
-                    )
+                    DataError::new(place, ValueError::NotValid(InvalidValueError::Extension(e)))
                 })?;
             }
         }

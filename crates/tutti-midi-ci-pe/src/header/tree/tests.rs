@@ -3,8 +3,8 @@
 
 use super::*;
 
-fn parse(text: &str) -> Result<PeJson, PeJsonError> {
-    PeJson::try_from(text.as_bytes())
+fn parse(text: &str) -> Result<Json, JsonError> {
+    Json::try_from(text.as_bytes())
 }
 
 // §8.2 Table 18 and §10.1 Table 28: Property Data is written with line breaks and
@@ -13,13 +13,13 @@ fn parse(text: &str) -> Result<PeJson, PeJsonError> {
 fn property_data_may_have_whitespace_between_tokens() {
     let got = parse("{\n  \"name\": \"PIANO 4\",\n  \"rates\": [94, 67,\t95]\n}").unwrap();
     let object = got.as_object().unwrap();
-    assert_eq!(object.get("name").and_then(PeJson::as_str), Some("PIANO 4"));
+    assert_eq!(object.get("name").and_then(Json::as_str), Some("PIANO 4"));
     assert_eq!(
         object.get("rates"),
-        Some(&PeJson::Array(vec![
-            PeJson::Integer(94),
-            PeJson::Integer(67),
-            PeJson::Integer(95)
+        Some(&Json::Array(vec![
+            Json::Integer(94),
+            Json::Integer(67),
+            Json::Integer(95)
         ]))
     );
 }
@@ -31,12 +31,12 @@ fn property_data_may_have_whitespace_between_tokens() {
 #[test]
 fn a_non_ascii_character_is_written_as_utf16_escapes() {
     let escape = |hex: &str| format!("\\u{hex}");
-    let text = PeJson::String("Beats\u{266a}".to_owned());
+    let text = Json::String("Beats\u{266a}".to_owned());
     let written = format!("\"Beats{}\"", escape("266a"));
     assert_eq!(text.encode(), written.as_bytes());
     assert_eq!(parse(&written).unwrap(), text);
     // Outside the Basic Multilingual Plane the escapes are a surrogate pair.
-    let clef = PeJson::String("\u{1d11e}".to_owned());
+    let clef = Json::String("\u{1d11e}".to_owned());
     let pair = format!("\"{}{}\"", escape("d834"), escape("dd1e"));
     assert_eq!(clef.encode(), pair.as_bytes());
     assert_eq!(parse(&pair).unwrap(), clef);
@@ -45,7 +45,7 @@ fn a_non_ascii_character_is_written_as_utf16_escapes() {
 // §6.1.1: the text of Property Data is 7-bit, so a byte past 7F is not read.
 #[test]
 fn a_byte_past_7f_is_not_json_of_property_exchange() {
-    assert!(PeJson::try_from(b"\"\xc3\xa9\"".as_slice()).is_err());
+    assert!(Json::try_from(b"\"\xc3\xa9\"".as_slice()).is_err());
 }
 
 // §6.1.1: the forward slash may be escaped or not.
@@ -84,19 +84,16 @@ fn nesting_past_the_limit_is_refused() {
 fn text_after_the_value_is_refused() {
     assert!(parse("{} x").is_err());
     assert!(parse("").is_err());
-    assert_eq!(
-        parse(" \n{} \r\n").unwrap(),
-        PeJson::Object(PeObject::new())
-    );
+    assert_eq!(parse(" \n{} \r\n").unwrap(), Json::Object(Object::new()));
 }
 
 // §6.1.1 and RFC 8259: a number is decimal; one with a point or an exponent is
 // not an integer.
 #[test]
 fn a_number_with_a_point_or_exponent_is_a_decimal() {
-    assert_eq!(parse("120").unwrap(), PeJson::Integer(120));
-    assert!(matches!(parse("1.5").unwrap(), PeJson::Decimal(_)));
-    assert!(matches!(parse("1e3").unwrap(), PeJson::Decimal(_)));
+    assert_eq!(parse("120").unwrap(), Json::Integer(120));
+    assert!(matches!(parse("1.5").unwrap(), Json::Decimal(_)));
+    assert!(matches!(parse("1e3").unwrap(), Json::Decimal(_)));
     assert!(parse("0x42").is_err());
     assert!(parse("01").is_err());
 }

@@ -1,11 +1,11 @@
 //! The General MIDI 2 Profiles as what a host needs to address a peer (M2-118,
 //! M2-119).
 //!
-//! [`Gm2FunctionBlock`] is the Profile on a whole Function Block (M2-118): its
+//! [`FunctionBlock`] is the Profile on a whole Function Block (M2-118): its
 //! Profile Id, the Function Block address every message of it uses (§3.3), the
 //! Channel count a Function Block gives it and the role each Channel starts
-//! in. [`Gm2SingleChannel`] is the Profile on one Channel (M2-119), whose
-//! Channel is a Melody Channel. A host reads from a [`ProfileTable`] whether a
+//! in. [`SingleChannel`] is the Profile on one Channel (M2-119), whose
+//! Channel is a Melody Channel. A host reads from a [`ci_profile_initiator::Table`] whether a
 //! peer has either enabled.
 //!
 //! The sound set, the controllers and the Mode messages are the General MIDI 2
@@ -14,21 +14,23 @@
 //! this crate has none. The original GM System On and Off messages are read by
 //! `tutti_universal_sysex`'s universal messages; a device that turns General MIDI
 //! on or off by them reports the change with Profile Enabled or Disabled
-//! (M2-118 §3.2.1): [`Gm2FunctionBlock::state_after`] is the state it reports.
+//! (M2-118 §3.2.1): [`FunctionBlock::state_after`] is the state it reports.
 
 use tutti_ump::function_block::GroupSpan;
 
-use tutti_midi_ci::{CiDeviceId, ProfileChannels, ProfileId, ProfileState, ProfileTable};
+use tutti_midi_ci::{
+    ProfileId, header::DeviceId, profile as ci_profile, profile_initiator as ci_profile_initiator,
+};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_universal_sysex::gm;
 
-use crate::ProfileSpec;
+use crate::profile::Spec;
 use crate::profile::level_one;
 
 /// What a Channel is when General MIDI 2 turns on (General MIDI 2, adopted by
 /// M2-118 §3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Gm2Role {
+pub enum Role {
     /// A Melody Channel.
     Melody,
     /// A Rhythm Channel.
@@ -37,28 +39,28 @@ pub enum Gm2Role {
 
 /// The General MIDI 2 Function Block Profile (M2-118).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Gm2FunctionBlock {}
+pub enum FunctionBlock {}
 
-impl ProfileSpec for Gm2FunctionBlock {
+impl Spec for FunctionBlock {
     /// The Profile Id (M2-118 §3.4, Table 4): bank `0x00`, number `0x00`, version
     /// `0x01`, level `0x01`.
     const PROFILE: ProfileId = level_one(U7::MIN, U7::MIN);
 }
 
-impl Gm2FunctionBlock {
+impl FunctionBlock {
     /// The Device ID of every Profile Configuration message of the Profile:
     /// `0x7F`, the Function Block (M2-118 §3.3).
-    pub const ADDRESS: CiDeviceId = CiDeviceId::FunctionBlock;
+    pub const ADDRESS: DeviceId = DeviceId::FunctionBlock;
 
     /// The Channels of one Group: 16 (M2-118 §3.3).
-    pub const CHANNELS_PER_GROUP: ProfileChannels = ProfileChannels::new(16).unwrap();
+    pub const CHANNELS_PER_GROUP: ci_profile::Channels = ci_profile::Channels::new(16).unwrap();
 
     /// How many Channels a Function Block that spans `span` Groups gives the Profile:
     /// 16 for each Group, a multiple of 16 from 16 to 256 (M2-118 §3.3).
     #[must_use]
-    pub fn channels(span: GroupSpan) -> ProfileChannels {
+    pub fn channels(span: GroupSpan) -> ci_profile::Channels {
         // At most 16 Groups of 16 Channels: within the 14 bits of the field.
-        ProfileChannels::from(U14::masked(
+        ci_profile::Channels::from(U14::masked(
             u16::from(span.get()) * Self::CHANNELS_PER_GROUP.get(),
         ))
     }
@@ -70,53 +72,53 @@ impl Gm2FunctionBlock {
     /// The role `channel` has in each Group when the Profile turns on: Channel
     /// 10 is a Rhythm Channel and the others Melody Channels (M2-118 §3.3).
     #[must_use]
-    pub const fn default_role(channel: MidiChannel) -> Gm2Role {
+    pub const fn default_role(channel: MidiChannel) -> Role {
         if channel.get() == Self::RHYTHM_CHANNEL.get() {
-            Gm2Role::Rhythm
+            Role::Rhythm
         } else {
-            Gm2Role::Melody
+            Role::Melody
         }
     }
 
     /// The state a device that supports the Profile reports after it acts on a General MIDI
-    /// message of the original mechanism (M2-118 §3.2.1): [`ProfileState::Enabled`] when GM1
-    /// System On or GM2 System On turned General MIDI on, and [`ProfileState::Disabled`] when
+    /// message of the original mechanism (M2-118 §3.2.1): [`ci_profile::State::Enabled`] when GM1
+    /// System On or GM2 System On turned General MIDI on, and [`ci_profile::State::Disabled`] when
     /// GM System Off turned it off. The device sends it as a MIDI-CI Profile Enabled or Disabled
     /// message.
     #[must_use]
-    pub const fn state_after(message: gm::Mode) -> ProfileState {
+    pub const fn state_after(message: gm::Mode) -> ci_profile::State {
         match message {
-            gm::Mode::On | gm::Mode::Level2On => ProfileState::Enabled,
-            gm::Mode::Off => ProfileState::Disabled,
+            gm::Mode::On | gm::Mode::Level2On => ci_profile::State::Enabled,
+            gm::Mode::Off => ci_profile::State::Disabled,
         }
     }
 
     /// Whether the Profile is enabled on the Function Block in `table`.
     #[must_use]
-    pub fn enabled_on(table: &ProfileTable) -> bool {
+    pub fn enabled_on(table: &ci_profile_initiator::Table) -> bool {
         Self::enabled_at(table, Self::ADDRESS)
     }
 }
 
 /// The General MIDI 2 Single Channel Profile (M2-119).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Gm2SingleChannel {}
+pub enum SingleChannel {}
 
 /// The Profile Number Bank of the Single Channel Profile (M2-119 Table 4).
 const SINGLE_CHANNEL_BANK: U7 = U7::new(0x20).unwrap();
 /// Its Profile Number.
 const SINGLE_CHANNEL_NUMBER: U7 = U7::new(0x02).unwrap();
 
-impl ProfileSpec for Gm2SingleChannel {
+impl Spec for SingleChannel {
     /// The Profile Id (M2-119 §3.2, Table 4): bank `0x20`, number `0x02`, version
     /// `0x01`, level `0x01`.
     const PROFILE: ProfileId = level_one(SINGLE_CHANNEL_BANK, SINGLE_CHANNEL_NUMBER);
 }
 
-impl Gm2SingleChannel {
+impl SingleChannel {
     /// The role of the Channel: a Melody Channel. Switching to a Rhythm
     /// Channel is outside the Profile (M2-119 §3.1.1).
-    pub const ROLE: Gm2Role = Gm2Role::Melody;
+    pub const ROLE: Role = Role::Melody;
 }
 
 #[cfg(test)]

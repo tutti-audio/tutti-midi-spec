@@ -6,7 +6,7 @@ impl ResourceEntry {
     /// the schema rules bind the sender, so any schema is taken. A refusal names
     /// the property it is of.
     pub(super) fn received(&self) -> Result<(), (EntryError, &'static str)> {
-        if let PeResource::Standard(standard) = &self.resource {
+        if let kind::Resource::Standard(standard) = &self.resource {
             let d = standard.defaults();
             let declared = [
                 ("canGet", self.can_get != d.can_get),
@@ -33,7 +33,7 @@ impl ResourceEntry {
             return Ok(());
         };
         let member = |name| schema.as_object().and_then(|o| o.get(name));
-        let titled = member("title").and_then(PeJson::as_str).is_some();
+        let titled = member("title").and_then(header::Json::as_str).is_some();
         // A Resource whose media types leave out JSON is not JSON (§14.6): its schema
         // has a title and no type, and `type` as an empty array counts as none.
         let json = self
@@ -55,7 +55,7 @@ impl ResourceEntry {
         }
         match typed {
             None => Ok(()),
-            Some(t) if t.as_array().is_some_and(<[PeJson]>::is_empty) => Ok(()),
+            Some(t) if t.as_array().is_some_and(<[header::Json]>::is_empty) => Ok(()),
             Some(_) => Err(EntryError::SchemaTypedNonJson(name())),
         }
     }
@@ -110,17 +110,13 @@ impl ResourceEntry {
 
 /// The encoding a ResourceList names. The spec spells Mcoded7 with a capital C
 /// once (M2-103 Table 82), so the names are read without regard to case.
-pub(super) fn encoding_of(text: &str) -> Result<PeEncoding, UnlistedTextError> {
-    let unlisted = match PeEncoding::try_from(text) {
+pub(super) fn encoding_of(text: &str) -> Result<Mutual, UnlistedTextError> {
+    let unlisted = match Mutual::try_from(text) {
         Ok(encoding) => return Ok(encoding),
         Err(unlisted) => unlisted,
     };
-    [
-        PeEncoding::Ascii,
-        PeEncoding::Mcoded7,
-        PeEncoding::ZlibMcoded7,
-    ]
-    .into_iter()
-    .find(|e| e.as_str().eq_ignore_ascii_case(text))
-    .ok_or(unlisted)
+    [Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7]
+        .into_iter()
+        .find(|e| e.as_str().eq_ignore_ascii_case(text))
+        .ok_or(unlisted)
 }

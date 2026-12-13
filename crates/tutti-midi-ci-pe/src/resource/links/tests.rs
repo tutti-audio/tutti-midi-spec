@@ -2,14 +2,12 @@
 
 mod data;
 
-use crate::header::PeHeader;
-use crate::header::PeJson;
-use crate::header::PeObject;
+use crate::header;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
@@ -37,13 +35,14 @@ fn a_selector_link_needs_a_list_resource_for_its_options() {
             "actionResource":"X-Set","selectedProperty":"value"}}]}}]"#
         )
     };
-    let decode =
-        |resource: &str| PeData::decode(StandardResource::ChannelList, &json(&entry(resource)));
+    let decode = |resource: &str| {
+        crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(resource)))
+    };
     assert!(decode("X-OptionList").is_ok());
     assert!(matches!(
         decode("X-Options"),
-        Err(PeDataError {
-            fault: PeDataValueError::NotValid(InvalidValueError::NotAListResource),
+        Err(fields::DataError {
+            fault: fields::ValueError::NotValid(InvalidValueError::NotAListResource),
             ..
         })
     ));
@@ -57,15 +56,15 @@ fn a_simple_action_link_reads_table_69() {
         {"resource":"X-Copy","propData":"0_1_1","role":"simpleAction","title":"copy"},
         {"resource":"X-Paste","propData":"0_1_1","role":"simpleAction","title":"paste",
          "confirmMsg":"Paste over Piano?","confirmType":"yesno","confirmIcon":"warning"}]}]"#;
-    let data = PeData::decode(StandardResource::ProgramList, &json(text)).unwrap();
-    let PeData::ProgramList(list) = &data else {
+    let data = crate::data::Property::decode(StandardResource::ProgramList, &json(text)).unwrap();
+    let crate::data::Property::ProgramList(list) = &data else {
         panic!("not ProgramList");
     };
     let links = &list.as_slice()[0].links;
     let Some(LinkRole::Simple(copy)) = &links[0].role else {
         panic!("not simple");
     };
-    assert_eq!(copy.prop_data, PeJson::String("0_1_1".to_owned()));
+    assert_eq!(copy.prop_data, header::Json::String("0_1_1".to_owned()));
     assert!(copy.confirmation.is_none());
     let Some(LinkRole::Simple(paste)) = &links[1].role else {
         panic!("not simple");
@@ -82,7 +81,9 @@ fn a_simple_action_link_reads_table_69() {
 fn a_simple_action_requires_its_properties() {
     let entry = |link: &str| format!(r#"[{{"title":"T","channel":1,"links":[{link}]}}]"#);
     let good = r#"{"resource":"X-A","role":"simpleAction","propData":1}"#;
-    assert!(PeData::decode(StandardResource::ChannelList, &json(&entry(good))).is_ok());
+    assert!(
+        crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(good))).is_ok()
+    );
     for bad in [
         r#"{"resource":"X-A","role":"simpleAction"}"#,
         r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmType":"yesno"}"#,
@@ -90,7 +91,8 @@ fn a_simple_action_requires_its_properties() {
         r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmMsg":"?","confirmIcon":"star"}"#,
     ] {
         assert!(
-            PeData::decode(StandardResource::ChannelList, &json(&entry(bad))).is_err(),
+            crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(bad)))
+                .is_err(),
             "{bad}"
         );
     }
@@ -100,8 +102,10 @@ fn a_simple_action_requires_its_properties() {
 /// Spec: m2-103/13.1.2#2
 #[test]
 fn a_selector_action_link_reads_table_73() {
-    let data = PeData::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap();
-    let PeData::ChannelList(list) = &data else {
+    let data =
+        crate::data::Property::decode(StandardResource::ChannelList, &json(selector_channels()))
+            .unwrap();
+    let crate::data::Property::ChannelList(list) = &data else {
         panic!("not ChannelList");
     };
     let link = &list.as_slice()[0].links[0];
@@ -126,7 +130,8 @@ fn a_selector_action_requires_its_properties() {
         r#"{"resource":"X-L","role":"selectorAction","actionResource":"X-O","selectedProperty":"not a name"}"#,
     ] {
         assert!(
-            PeData::decode(StandardResource::ChannelList, &json(&entry(bad))).is_err(),
+            crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(bad)))
+                .is_err(),
             "{bad}"
         );
     }
@@ -141,8 +146,8 @@ fn another_role_is_kept_by_name() {
         format!(r#"[{{"title":"T","channel":1,"links":[{{"resource":"X-A","role":"{role}"}}]}}]"#)
     };
     let text = entry("x-vendorRole");
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(&text)).unwrap()
+    let crate::data::Property::ChannelList(list) =
+        crate::data::Property::decode(StandardResource::ChannelList, &json(&text)).unwrap()
     else {
         panic!("not ChannelList");
     };
@@ -150,7 +155,7 @@ fn another_role_is_kept_by_name() {
         matches!(&list.as_slice()[0].links[0].role, Some(LinkRole::Other(n)) if n.as_str() == "x-vendorRole")
     );
     assert!(
-        PeData::decode(
+        crate::data::Property::decode(
             StandardResource::ChannelList,
             &json(&entry(&"r".repeat(33)))
         )
@@ -170,7 +175,9 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
             "selectedProperty":"p"}}]}}]"#
         )
     };
-    let reads = |text: String| PeData::decode(StandardResource::ChannelList, &json(&text)).is_ok();
+    let reads = |text: String| {
+        crate::data::Property::decode(StandardResource::ChannelList, &json(&text)).is_ok()
+    };
     assert!(reads(entry("a_1", "b_2")));
     let too_long = "a".repeat(37);
     for bad in ["", "a b", "a-b", "a/b", "a.b", too_long.as_str()] {
@@ -182,12 +189,12 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     let text = r#"[{"title":"T","channel":1,"links":[{"resource":"X-OptionList","resId":"a_1",
         "role":"selectorAction","actionResource":"X-ProgramEdit","actionResId":"abcd",
         "selectedProperty":"p"}]}]"#;
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(text)).unwrap()
+    let crate::data::Property::ChannelList(list) =
+        crate::data::Property::decode(StandardResource::ChannelList, &json(text)).unwrap()
     else {
         panic!("not ChannelList");
     };
-    let mut chosen = PeObject::new();
+    let mut chosen = header::Object::new();
     chosen.insert("p", program_edit().to_json().unwrap());
     let set = ResourceSet::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
     let mut link = Link::new(store(), 256);
@@ -197,12 +204,12 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
         .wire
         .iter()
         .filter_map(|(to_resp, m)| match m {
-            CiMessage::PropertyExchange(property_exchange::Message {
+            ci_message::Message::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
             }) if *to_resp && *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
-                match PeHeader::try_from(chunk.header()) {
-                    Ok(PeHeader::Request(request)) => Some(request),
+                match header::Data::try_from(chunk.header()) {
+                    Ok(header::Data::Request(request)) => Some(request),
                     _ => None,
                 }
             }

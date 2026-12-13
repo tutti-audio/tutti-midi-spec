@@ -1,6 +1,10 @@
 //! Tests of the data.
 
+use crate::data::Binary;
+use crate::data::Opaque;
+use crate::data::Property;
 use crate::header::MediaType;
+use crate::resource::state;
 use crate::testing::*;
 use crate::*;
 
@@ -8,21 +12,21 @@ use crate::*;
 // binary data is not of the JSON media type.
 #[test]
 fn only_an_untyped_resource_holds_binary_data() {
-    assert!(PeBinary::new(MediaType::new("application/json").unwrap(), vec![]).is_none());
+    assert!(Binary::new(MediaType::new("application/json").unwrap(), vec![]).is_none());
     // The refusal is of the media type, not of its spelling.
     let shouted = MediaType::new("Application/JSON").unwrap();
-    assert!(PeBinary::new(shouted.clone(), vec![]).is_none());
-    assert!(PeState::binary(shouted, vec![]).is_none());
-    assert!(PeBinary::new(octets(), vec![1, 255]).is_some());
+    assert!(Binary::new(shouted.clone(), vec![]).is_none());
+    assert!(state::Body::binary(shouted, vec![]).is_none());
+    assert!(Binary::new(octets(), vec![1, 255]).is_some());
     assert_eq!(
-        PeData::decode_bytes(StandardResource::LocalOn, Some(&octets()), b"x"),
-        Err(PeDataError::new(
+        Property::decode_bytes(StandardResource::LocalOn, Some(&octets()), b"x"),
+        Err(fields::DataError::new(
             "LocalOn",
-            PeDataValueError::NotValid(InvalidValueError::ResourceIsTyped)
+            fields::ValueError::NotValid(InvalidValueError::ResourceIsTyped)
         ))
     );
-    let json_bytes = PeData::decode_bytes(StandardResource::LocalOn, None, b"true").unwrap();
-    assert_eq!(json_bytes, PeData::LocalOn(true));
+    let json_bytes = Property::decode_bytes(StandardResource::LocalOn, None, b"true").unwrap();
+    assert_eq!(json_bytes, Property::LocalOn(true));
 }
 
 // M2-103 §6.1.6: Property Data is JSON unless `mediaType` declares another type; a
@@ -32,8 +36,8 @@ fn only_an_untyped_resource_holds_binary_data() {
 fn json_with_parameters_decodes_as_a_typed_value() {
     let media = MediaType::new("application/json; charset=utf-8").unwrap();
     assert_eq!(
-        PeData::decode_bytes(StandardResource::LocalOn, Some(&media), b"true"),
-        Ok(PeData::LocalOn(true))
+        Property::decode_bytes(StandardResource::LocalOn, Some(&media), b"true"),
+        Ok(Property::LocalOn(true))
     );
 }
 
@@ -45,31 +49,31 @@ fn a_resource_without_a_type_is_opaque_json() {
     let program = custom("X-ProgramEdit");
     let data = ok(program.clone(), r#"{"name":"PIANO 4","lfoSpeed":30}"#);
     assert_eq!(data.resource(), program);
-    let PeData::Opaque(opaque) = &data else {
+    let Property::Opaque(opaque) = &data else {
         panic!("not opaque");
     };
     let OpaqueBody::Json(body) = opaque.body() else {
         panic!("not JSON");
     };
     assert!(body.as_object().is_some());
-    let state = PeResource::from_name(&crate::header::ResourceName::new("TuningList").unwrap());
+    let state = kind::Resource::from_name(&crate::header::ResourceName::new("TuningList").unwrap());
     assert!(matches!(
         state,
-        PeResource::Untyped(UntypedResource::Unmodelled(_))
+        kind::Resource::Untyped(UntypedResource::Unmodelled(_))
     ));
-    assert!(matches!(ok(state, "[]"), PeData::Opaque(_)));
+    assert!(matches!(ok(state, "[]"), Property::Opaque(_)));
 }
 
 /// Property Data that is not JSON answers `to_json` with its binary data, whose media type
 /// the header declares (M2-103 §6.1.5), and a typed Resource's data is always JSON.
 #[test]
 fn data_that_is_not_json_is_its_binary_in_place_of_json() {
-    let binary = PeBinary::octet_stream(vec![1, 2, 3]);
-    let data = PeData::Opaque(PeOpaque::binary(custom_name("X-Blob"), binary.clone()));
+    let binary = Binary::octet_stream(vec![1, 2, 3]);
+    let data = Property::Opaque(Opaque::binary(custom_name("X-Blob"), binary.clone()));
     assert_eq!(data.to_json(), Err(&binary));
     assert_eq!(
         data.to_wire(),
         (Some(MediaType::OCTET_STREAM), vec![1, 2, 3])
     );
-    assert!(PeData::LocalOn(true).to_json().is_ok());
+    assert!(Property::LocalOn(true).to_json().is_ok());
 }

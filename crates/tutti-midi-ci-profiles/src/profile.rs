@@ -2,12 +2,15 @@
 //! for a Profile whose Level is part of its Id.
 //!
 //! A Profile Id (M2-102 §2.1) is a bank, a number, a version and a level, and every Profile
-//! here is Version 1. A Profile whose specification defines one Level is a [`ProfileSpec`]: its
+//! here is Version 1. A Profile whose specification defines one Level is a [`Spec`]: its
 //! type holds the Id. One that defines several (Default Control Change Mapping, Drawbar Organ,
-//! Default Drum Note Map) is a [`ProfileLevel`]: the Level enum is the type and each Level
+//! Default Drum Note Map) is a [`Levels`]: the Level enum is the type and each Level
 //! has its own Id.
 
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable, StandardProfile};
+use tutti_midi_ci::{
+    ProfileId, StandardProfile, header::DeviceId, profile as ci_profile,
+    profile_initiator as ci_profile_initiator,
+};
 use tutti_midi1::{MidiChannel, U7};
 
 /// The Profile Version of every Profile Id here (Table 4 of each Profile's specification).
@@ -27,33 +30,33 @@ pub(crate) const fn level_one(bank: U7, number: U7) -> ProfileId {
 }
 
 /// Whether `profile` is enabled at `address` in `table`.
-fn enabled(table: &ProfileTable, address: CiDeviceId, profile: ProfileId) -> bool {
+fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: ProfileId) -> bool {
     table
         .get(address, profile)
-        .is_some_and(|entry| entry.state() == ProfileState::Enabled)
+        .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
 }
 
 /// A Profile whose specification defines one Profile Id.
-pub trait ProfileSpec {
+pub trait Spec {
     /// The Profile Id (Table 4 of the Profile's specification).
     const PROFILE: ProfileId;
 
     /// Whether the Profile is enabled at `address` in `table`.
     #[must_use]
-    fn enabled_at(table: &ProfileTable, address: CiDeviceId) -> bool {
+    fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
         enabled(table, address, Self::PROFILE)
     }
 
     /// Whether the Profile is enabled on `channel` in `table`: a Profile that works on a Channel
     /// counts only a Channel address.
     #[must_use]
-    fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> bool {
-        Self::enabled_at(table, CiDeviceId::Channel(channel))
+    fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> bool {
+        Self::enabled_at(table, DeviceId::Channel(channel))
     }
 }
 
 /// The Levels of a Profile whose Profile Id carries its Level.
-pub trait ProfileLevel: Copy + Sized + 'static {
+pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.
     const LEVELS: &'static [Self];
 
@@ -73,7 +76,7 @@ pub trait ProfileLevel: Copy + Sized + 'static {
     /// The most complete Level of the Profile enabled at `address` in `table`, or `None` when no
     /// Level is.
     #[must_use]
-    fn enabled_at(table: &ProfileTable, address: CiDeviceId) -> Option<Self> {
+    fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
         Self::LEVELS
             .iter()
             .copied()
@@ -83,7 +86,7 @@ pub trait ProfileLevel: Copy + Sized + 'static {
     /// The most complete Level of the Profile enabled on `channel` in `table`, or `None` when no
     /// Level is.
     #[must_use]
-    fn enabled_on(table: &ProfileTable, channel: MidiChannel) -> Option<Self> {
-        Self::enabled_at(table, CiDeviceId::Channel(channel))
+    fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> Option<Self> {
+        Self::enabled_at(table, DeviceId::Channel(channel))
     }
 }

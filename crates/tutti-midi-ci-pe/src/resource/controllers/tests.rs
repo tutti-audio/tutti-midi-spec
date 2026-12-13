@@ -1,5 +1,7 @@
 //! Tests of the resource controllers.
 
+use crate::resource::controllers::AllCtrlEntry;
+use crate::resource::controllers::Controller;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::U7;
@@ -25,7 +27,8 @@ const ALL_CTRL: &str = r#"[
 // M2-117 §2.1.2 Table 6: AllCtrlList.
 #[test]
 fn all_ctrl_list_reads_table_6() {
-    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL) else {
+    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL)
+    else {
         panic!("not AllCtrlList");
     };
     let [volume, cutoff, hold, wave] = list.as_slice() else {
@@ -34,7 +37,7 @@ fn all_ctrl_list_reads_table_6() {
     assert_eq!(volume.ctrl.default, Some(ControlValue::MAX));
     assert_eq!(
         volume.ctrl.controller,
-        PeController::ControlChange(CcIndex::Pair {
+        Controller::ControlChange(CcIndex::Pair {
             msb: ControllerNumber::new(7).unwrap(),
             lsb: ControllerNumber::new(39).unwrap()
         })
@@ -72,7 +75,7 @@ fn value_select_needs_a_map() {
         StandardResource::AllCtrlList,
         &entry(r#""typeHint":"valueSelect""#),
     );
-    assert_eq!(error.fault, PeDataValueError::Missing);
+    assert_eq!(error.fault, fields::ValueError::Missing);
     assert!(
         decode(
             StandardResource::AllCtrlList,
@@ -207,7 +210,8 @@ fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
     let error = fails(StandardResource::AllCtrlList, twice);
     assert_eq!(error.place, Place::of("AllCtrlList"));
     assert_eq!(error.place.at_property(), None);
-    let PeData::AllCtrlList(pair_list) = round_trips(StandardResource::AllCtrlList, pair) else {
+    let data::Property::AllCtrlList(pair_list) = round_trips(StandardResource::AllCtrlList, pair)
+    else {
         panic!("not AllCtrlList");
     };
     let first = pair_list.as_slice()[0].clone();
@@ -265,7 +269,7 @@ fn ch_ctrl_list_reads_table_12() {
         "ctrlIndex":[7,39],"ctrlMapId":"volumeDb","defaultCCMap":true},
         {"title":"Aftertouch","ctrlType":"chPress","default":0,"transmit":"none"},
         {"title":"Vibrato","ctrlType":"pnac","default":2147483648,"ctrlIndex":[74]}]"#;
-    let PeData::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
+    let data::Property::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
         panic!("not ChCtrlList");
     };
     assert!(list.as_slice()[0].default_cc_map());
@@ -281,7 +285,7 @@ fn ch_ctrl_list_reads_table_12() {
 fn ctrl_map_list_reads_table_20() {
     let text = r#"[{"value":0,"title":"-infinity dB"},{"value":167772160,"title":"-100dB"},
         {"value":4294967295,"title":"+10dB"}]"#;
-    let PeData::CtrlMapList(list) = round_trips(StandardResource::CtrlMapList, text) else {
+    let data::Property::CtrlMapList(list) = round_trips(StandardResource::CtrlMapList, text) else {
         panic!("not CtrlMapList");
     };
     assert_eq!(list.as_slice()[2].value, ControlValue::MAX);
@@ -304,12 +308,12 @@ fn a_priority_fault_carries_the_range_error() {
     let error = fails(StandardResource::AllCtrlList, &entry(r#""priority":9"#));
     assert_eq!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Priority(OutOfRange::<Priority>(9)))
+        fields::ValueError::NotValid(InvalidValueError::Priority(OutOfRange::<Priority>(9)))
     );
     let error = fails(StandardResource::AllCtrlList, &entry(r#""priority":300"#));
     assert!(matches!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Width {
+        fields::ValueError::NotValid(InvalidValueError::Width {
             value: 300,
             bits: 8,
             ..
@@ -325,7 +329,7 @@ fn a_priority_fault_carries_the_range_error() {
             &entry(r#""minMax":[200,10]"#)
         )
         .fault,
-        PeDataValueError::NotValid(InvalidValueError::MinAboveMax)
+        fields::ValueError::NotValid(InvalidValueError::MinAboveMax)
     );
 }
 
@@ -340,22 +344,22 @@ fn a_controller_index_is_the_type_the_lower_crate_holds() {
         {"title":"C","ctrlType":"pnrc","channel":1,"ctrlIndex":[7]},
         {"title":"D","ctrlType":"pnrc","channel":1,"ctrlIndex":[200]},
         {"title":"E","ctrlType":"pnac","channel":1,"ctrlIndex":[74]}]"#;
-    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, list) else {
+    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, list) else {
         panic!("not AllCtrlList");
     };
-    let controllers: Vec<PeController> = list.into_iter().map(|e| e.ctrl.controller).collect();
+    let controllers: Vec<Controller> = list.into_iter().map(|e| e.ctrl.controller).collect();
     let u7 = |n| U7::new(n).unwrap();
-    assert_eq!(controllers[0], PeController::Rpn(Rpn::new(u7(0), u7(2))));
-    assert_eq!(controllers[1], PeController::Nrpn(Nrpn::new(u7(3), u7(55))));
+    assert_eq!(controllers[0], Controller::Rpn(Rpn::new(u7(0), u7(2))));
+    assert_eq!(controllers[1], Controller::Nrpn(Nrpn::new(u7(3), u7(55))));
     assert_eq!(
         controllers[2],
-        PeController::PerNoteRegistered(Field::Value(RegisteredPerNoteController::Volume))
+        Controller::PerNoteRegistered(Field::Value(RegisteredPerNoteController::Volume))
     );
     assert!(matches!(
         controllers[3],
-        PeController::PerNoteRegistered(Field::Reserved(raw)) if raw.get() == 200
+        Controller::PerNoteRegistered(Field::Reserved(raw)) if raw.get() == 200
     ));
-    assert_eq!(controllers[4], PeController::PerNoteAssignable(74));
+    assert_eq!(controllers[4], Controller::PerNoteAssignable(74));
 }
 
 /// Spec: m2-117/2.1.1#5
@@ -366,7 +370,7 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     // `rpn` takes a bank and an index: one integer is the wrong shape.
     assert_eq!(
         fault(r#""ctrlType":"rpn","ctrlIndex":[0]"#),
-        PeDataValueError::NotValid(InvalidValueError::ControllerIndex(
+        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Shape {
                 kind: CtrlKind::Rpn,
                 integers: 1
@@ -383,7 +387,7 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     );
     assert_eq!(
         fault(r#""ctrlType":"cc""#),
-        PeDataValueError::NotValid(InvalidValueError::ControllerIndex(
+        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Missing {
                 kind: CtrlKind::ControlChange
             }
@@ -398,24 +402,24 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     );
     assert_eq!(
         fault(r#""ctrlType":"nrpn","ctrlIndex":[128,0]"#),
-        PeDataValueError::NotValid(InvalidValueError::ControllerIndex(
+        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::NotSevenBit(128)
         ))
     );
     assert_eq!(
         fault(r#""ctrlType":"pnrc","ctrlIndex":[256]"#),
-        PeDataValueError::NotValid(InvalidValueError::ControllerIndex(
+        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::NotAByte(256)
         ))
     );
     let path = |text: &str| fault(&format!(r#""ctrlType":"pBend","paramPath":"{text}""#));
     assert_eq!(
         path("no-slash"),
-        PeDataValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::NotJsonPointer))
+        fields::ValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::NotJsonPointer))
     );
     assert_eq!(
         path(&format!("/{}", "a".repeat(256))),
-        PeDataValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::TooLong {
+        fields::ValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::TooLong {
             len: 257
         }))
     );
@@ -439,7 +443,7 @@ fn cc2(number: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::control_change(ControllerNumber::new(number).unwrap(), ControlValue::MAX)
 }
 
-fn titles<'a>(entries: impl Iterator<Item = &'a PeAllCtrlEntry>) -> Vec<&'a str> {
+fn titles<'a>(entries: impl Iterator<Item = &'a AllCtrlEntry>) -> Vec<&'a str> {
     entries.map(|e| e.ctrl.title.as_str()).collect()
 }
 
@@ -449,7 +453,8 @@ fn titles<'a>(entries: impl Iterator<Item = &'a PeAllCtrlEntry>) -> Vec<&'a str>
 /// Spec: m2-117/2.3#1
 #[test]
 fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
-    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL) else {
+    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL)
+    else {
         panic!("not AllCtrlList");
     };
     let first = tutti_ump::MidiGroup::new(0).unwrap();
@@ -496,7 +501,7 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
 #[test]
 fn a_report_message_channel_counts_across_the_groups_of_the_block() {
     let json = r#"[{"title":"Far","ctrlType":"cc","channel":17,"ctrlIndex":[1]}]"#;
-    let PeData::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, json) else {
+    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, json) else {
         panic!("not AllCtrlList");
     };
     let group = |n| tutti_ump::MidiGroup::new(n).unwrap();
@@ -517,14 +522,14 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
             .is_none()
     );
     assert_eq!(
-        PeChannel::of(
+        fields::Channel::of(
             group(2),
             tutti_ump::Address {
                 group: group(3),
                 channel: tutti_midi1::MidiChannel::new(0).unwrap()
             }
         ),
-        PeChannel::new(17)
+        fields::Channel::new(17)
     );
 }
 
@@ -537,7 +542,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         "ctrlIndex":[7,39],"ctrlMapId":"volumeDb","defaultCCMap":true},
         {"title":"Aftertouch","ctrlType":"chPress","default":0,"transmit":"none"},
         {"title":"Vibrato","ctrlType":"pnac","default":2147483648,"ctrlIndex":[74]}]"#;
-    let PeData::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
+    let data::Property::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
         panic!("not ChCtrlList");
     };
     let titles = |message: &tutti_ump::Message| {

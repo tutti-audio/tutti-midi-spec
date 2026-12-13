@@ -1,12 +1,13 @@
 //! Tests of the request.
 
-use crate::encoding::PeEncoding;
+use crate::data::Binary;
+use crate::data::Opaque;
+use crate::encoding::Mutual;
+use crate::header;
 use crate::header::MediaType;
 use crate::header::PartialUpdate;
-use crate::header::PeJson;
-use crate::header::PeObject;
-use crate::header::PePage;
-use crate::header::PeSetScope;
+use crate::header::SetScope;
+use crate::resource::links;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -21,12 +22,12 @@ use web_time::Instant;
 /// Spec: m2-103/13.1.1#2
 #[test]
 fn a_simple_action_is_a_set_of_its_prop_data() {
-    let link = PeLink {
+    let link = links::Link {
         role: Some(LinkRole::Simple(SimpleAction {
-            prop_data: PeJson::String("0_1_1".to_owned()),
+            prop_data: header::Json::String("0_1_1".to_owned()),
             confirmation: None,
         })),
-        ..PeLink::new(custom("X-Copy"))
+        ..links::Link::new(custom("X-Copy"))
     };
     let set = ResourceSet::try_from(&link).unwrap();
     assert_eq!(set.target().resource(), &custom("X-Copy"));
@@ -41,13 +42,15 @@ fn a_simple_action_is_a_set_of_its_prop_data() {
 /// Spec: m2-103/13.1.2#8
 #[test]
 fn a_selection_is_a_set_of_the_selected_property() {
-    let data = PeData::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap();
-    let PeData::ChannelList(list) = data else {
+    let data =
+        data::Property::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap();
+    let data::Property::ChannelList(list) = data else {
         panic!("not ChannelList");
     };
     let link = &list.as_slice()[0].links[0];
-    let chosen: PeObject = match json(r#"{"output":"LA","name":"Left Alt","selected":false}"#) {
-        PeJson::Object(o) => o,
+    let chosen: header::Object = match json(r#"{"output":"LA","name":"Left Alt","selected":false}"#)
+    {
+        header::Json::Object(o) => o,
         _ => panic!("not an object"),
     };
     let set = ResourceSet::from_selection(link, &chosen).unwrap();
@@ -57,8 +60,8 @@ fn a_selection_is_a_set_of_the_selected_property() {
         panic!("not a full set");
     };
     assert_eq!(data.to_wire(), (None, br#""LA""#.to_vec()));
-    let lacking: PeObject = match json(r#"{"name":"Left Alt"}"#) {
-        PeJson::Object(o) => o,
+    let lacking: header::Object = match json(r#"{"name":"Left Alt"}"#) {
+        header::Json::Object(o) => o,
         _ => panic!("not an object"),
     };
     assert!(matches!(
@@ -73,28 +76,28 @@ fn a_selection_is_a_set_of_the_selected_property() {
 /// Spec: m2-103/13.1#5
 #[test]
 fn an_action_is_made_only_of_the_role_the_link_declares() {
-    let simple = PeLink {
+    let simple = links::Link {
         role: Some(LinkRole::Simple(SimpleAction {
-            prop_data: PeJson::Bool(true),
+            prop_data: header::Json::Bool(true),
             confirmation: None,
         })),
-        ..PeLink::new(StandardResource::LocalOn)
+        ..links::Link::new(StandardResource::LocalOn)
     };
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap()
+    let data::Property::ChannelList(list) =
+        data::Property::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap()
     else {
         panic!("not ChannelList");
     };
     let selector = list.as_slice()[0].links[0].clone();
     let chosen = match json(r#"{"output":"LA"}"#) {
-        PeJson::Object(o) => o,
+        header::Json::Object(o) => o,
         _ => panic!("not an object"),
     };
     assert!(ResourceSet::try_from(&simple).is_ok());
     assert!(ResourceSet::from_selection(&selector, &chosen).is_ok());
-    let other = |role| PeLink {
+    let other = |role| links::Link {
         role,
-        ..PeLink::new(custom("X-Copy"))
+        ..links::Link::new(custom("X-Copy"))
     };
     let undeclared = [
         other(None),
@@ -124,13 +127,13 @@ fn an_action_is_made_only_of_the_role_the_link_declares() {
 /// Spec: m2-103/13.1.1#5, m2-103/13.1.2#6
 #[test]
 fn an_action_sets_the_entry_its_link_names() {
-    let action = |res_id: Option<&str>| PeLink {
+    let action = |res_id: Option<&str>| links::Link {
         res_id: res_id.map(id),
         role: Some(LinkRole::Simple(SimpleAction {
             prop_data: json("[]"),
             confirmation: None,
         })),
-        ..PeLink::new(StandardResource::ProgramList)
+        ..links::Link::new(StandardResource::ProgramList)
     };
     // ProgramList has entries, so its Set names one.
     let set = ResourceSet::try_from(&action(Some("general"))).unwrap();
@@ -142,16 +145,16 @@ fn an_action_sets_the_entry_its_link_names() {
         )))
     );
     // The selector's action Resource is filled the same way.
-    let selector = |action_res_id: Option<&str>| PeLink {
+    let selector = |action_res_id: Option<&str>| links::Link {
         role: Some(LinkRole::Selector(SelectorAction {
             action_resource: StandardResource::ProgramList.into(),
             action_res_id: action_res_id.map(id),
             selected_property: crate::header::PropertyName::new("output").unwrap(),
         })),
-        ..PeLink::new(custom("X-AudioOutList"))
+        ..links::Link::new(custom("X-AudioOutList"))
     };
     let chosen = match json(r#"{"output":[]}"#) {
-        PeJson::Object(o) => o,
+        header::Json::Object(o) => o,
         _ => panic!("not an object"),
     };
     let set = ResourceSet::from_selection(&selector(Some("ch1")), &chosen).unwrap();
@@ -163,8 +166,8 @@ fn an_action_sets_the_entry_its_link_names() {
         )))
     );
     // The list Resource's own `resId` is read from the Link as the Link has it.
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap()
+    let data::Property::ChannelList(list) =
+        data::Property::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap()
     else {
         panic!("not ChannelList");
     };
@@ -176,8 +179,8 @@ fn an_action_sets_the_entry_its_link_names() {
 fn a_simple_action_with_data_of_another_type_is_a_data_fault() {
     let text = r#"[{"bankPC":[0,1,1],"title":"Piano","links":[
         {"resource":"LocalOn","propData":7,"role":"simpleAction","title":"on"}]}]"#;
-    let data = PeData::decode(StandardResource::ProgramList, &json(text)).unwrap();
-    let PeData::ProgramList(list) = &data else {
+    let data = data::Property::decode(StandardResource::ProgramList, &json(text)).unwrap();
+    let data::Property::ProgramList(list) = &data else {
         panic!("not ProgramList");
     };
     assert!(matches!(
@@ -193,14 +196,14 @@ fn a_simple_action_with_data_of_another_type_is_a_data_fault() {
 fn a_target_has_a_res_id_when_the_resource_has_entries() {
     assert!(matches!(
         ResourceTarget::try_from(StandardResource::ProgramList),
-        Err(RequestRefusedError::ResIdRequired(PeResource::Standard(
-            StandardResource::ProgramList
-        )))
+        Err(RequestRefusedError::ResIdRequired(
+            kind::Resource::Standard(StandardResource::ProgramList)
+        ))
     ));
     assert!(ResourceTarget::entry(StandardResource::ProgramList, id("general")).is_ok());
     assert!(matches!(
         ResourceTarget::entry(StandardResource::LocalOn, id("x")),
-        Err(RequestRefusedError::ResIdUnused(PeResource::Standard(
+        Err(RequestRefusedError::ResIdUnused(kind::Resource::Standard(
             StandardResource::LocalOn
         )))
     ));
@@ -214,7 +217,7 @@ fn a_target_has_a_res_id_when_the_resource_has_entries() {
 /// Spec: m2-103/8.6.2#2
 #[test]
 fn only_a_list_resource_is_asked_for_a_page() {
-    let page = PePage {
+    let page = header::Page {
         offset: 0,
         limit: NonZeroU32::new(5).unwrap(),
     };
@@ -248,7 +251,7 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
         &mut Vec::new(),
     );
     let paged = ResourceGet::new(ResourceTarget::try_from(StandardResource::LocalOn).unwrap())
-        .paged(PePage {
+        .paged(header::Page {
             offset: 0,
             limit: NonZeroU32::new(5).unwrap(),
         });
@@ -285,9 +288,9 @@ fn a_partial_set_needs_json_among_the_media_types_of_the_entry() {
 #[test]
 fn a_set_carries_data_of_its_resource() {
     let target = ResourceTarget::try_from(StandardResource::LocalOn).unwrap();
-    assert!(ResourceSet::full(target.clone(), PeData::LocalOn(true)).is_ok());
+    assert!(ResourceSet::full(target.clone(), data::Property::LocalOn(true)).is_ok());
     assert_eq!(
-        ResourceSet::full(target, PeData::ExternalSync(true)).unwrap_err(),
+        ResourceSet::full(target, data::Property::ExternalSync(true)).unwrap_err(),
         RequestRefusedError::DataOfAnotherResource {
             data: StandardResource::ExternalSync.into(),
             target: StandardResource::LocalOn.into(),
@@ -300,7 +303,7 @@ fn a_set_carries_data_of_its_resource() {
 // where `fcOnGet` says.
 #[test]
 fn a_get_is_checked_against_its_entry() {
-    let page = PePage {
+    let page = header::Page {
         offset: 0,
         limit: NonZeroU32::new(2).unwrap(),
     };
@@ -313,10 +316,7 @@ fn a_get_is_checked_against_its_entry() {
         Err(RequestRefusedError::NotDeclaredPaginable(_))
     ));
     assert!(matches!(
-        channels
-            .clone()
-            .encoded(PeEncoding::Mcoded7)
-            .check_get(&entry),
+        channels.clone().encoded(Mutual::Mcoded7).check_get(&entry),
         Err(RequestRefusedError::EncodingNotDeclared { .. })
     ));
     assert!(matches!(
@@ -324,15 +324,12 @@ fn a_get_is_checked_against_its_entry() {
         Err(RequestRefusedError::FlowControlNotDeclared(_))
     ));
     let rich = ResourceEntry::standard(StandardResource::ChannelList)
-        .encodings(vec![PeEncoding::Ascii, PeEncoding::Mcoded7])
+        .encodings(vec![Mutual::Ascii, Mutual::Mcoded7])
         .fc_on_get(true)
         .build()
         .unwrap();
     assert_eq!(
-        channels
-            .clone()
-            .encoded(PeEncoding::Mcoded7)
-            .check_get(&rich),
+        channels.clone().encoded(Mutual::Mcoded7).check_get(&rich),
         Ok(())
     );
     assert_eq!(channels.flow_controlled().check_get(&rich), Ok(()));
@@ -370,26 +367,26 @@ fn a_get_is_checked_against_its_entry() {
 #[test]
 fn a_set_is_checked_against_its_entry() {
     let target = ResourceTarget::try_from(StandardResource::LocalOn).unwrap();
-    let full = ResourceSet::full(target.clone(), PeData::LocalOn(true)).unwrap();
+    let full = ResourceSet::full(target.clone(), data::Property::LocalOn(true)).unwrap();
     let partial = ResourceSet::partial(target, PartialUpdate::new());
     let local_on = entry_of(StandardResource::LocalOn);
     assert_eq!(full.check(&local_on), Ok(()));
     assert!(matches!(
         partial.check(&local_on),
         Err(RequestRefusedError::CannotSet {
-            scope: PeSetScope::Partial,
+            scope: SetScope::Partial,
             ..
         })
     ));
     let read_only = ResourceSet::full(
         ResourceTarget::try_from(StandardResource::ChannelMode).unwrap(),
-        PeData::ChannelMode(ChannelMode::OmniOffPoly),
+        data::Property::ChannelMode(ChannelMode::OmniOffPoly),
     )
     .unwrap();
     assert!(matches!(
         read_only.check(&entry_of(StandardResource::ChannelMode)),
         Err(RequestRefusedError::CannotSet {
-            scope: PeSetScope::Full,
+            scope: SetScope::Full,
             ..
         })
     ));
@@ -432,8 +429,8 @@ fn a_media_type_is_matched_by_type_and_subtype() {
         .build()
         .unwrap();
     let set_of = |text: &str| {
-        let binary = PeBinary::new(MediaType::new(text).unwrap(), vec![1]).unwrap();
-        let data = PeData::Opaque(PeOpaque::binary(custom_name("X-Blob"), binary));
+        let binary = Binary::new(MediaType::new(text).unwrap(), vec![1]).unwrap();
+        let data = data::Property::Opaque(Opaque::binary(custom_name("X-Blob"), binary));
         ResourceSet::full(crate::testing::target(custom("X-Blob")), data).unwrap()
     };
     assert_eq!(
@@ -447,5 +444,5 @@ fn a_media_type_is_matched_by_type_and_subtype() {
     // What is written is the type as it was made.
     let (written, _) = blob_data("X-Blob", &[1]).to_wire();
     assert_eq!(written, Some(octets()));
-    assert_eq!(PeData::LocalOn(true).to_wire().0, None);
+    assert_eq!(data::Property::LocalOn(true).to_wire().0, None);
 }

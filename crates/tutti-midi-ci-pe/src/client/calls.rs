@@ -4,11 +4,11 @@ impl ResourceInitiator {
     /// Starts `call` as `op`: the operation is held before the actions that send it are mapped.
     pub(super) fn start(
         &mut self,
-        call: PeCall,
+        call: exchange::Call,
         op: Op,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
-    ) -> Result<(), PeError> {
+    ) -> Result<(), exchange::Error> {
         let mut queue = std::mem::take(&mut self.queue);
         let started = self.pe.start(call, now, &mut queue);
         if let Ok(id) = started {
@@ -60,7 +60,7 @@ impl ResourceInitiator {
             page: get.page(),
             drops: self.cache.drops(),
         };
-        self.start(PeCall::Get(pe_get(get)), op, now, out)?;
+        self.start(exchange::Call::Get(pe_get(get)), op, now, out)?;
         Ok(call)
     }
 
@@ -93,7 +93,7 @@ impl ResourceInitiator {
         if !paginates {
             return self.get(get, now, out);
         }
-        let page = PePage {
+        let page = header::Page {
             offset: 0,
             limit: page_size,
         };
@@ -131,26 +131,26 @@ impl ResourceInitiator {
             Some(entry) => {
                 set.check(&entry)?;
                 if entry.fc_on_set() {
-                    PeFlowControl::On
+                    FlowControl::On
                 } else {
-                    PeFlowControl::Off
+                    FlowControl::Off
                 }
             }
-            None => PeFlowControl::Off,
+            None => FlowControl::Off,
         };
         let (scope, media_type, body) = match set.body() {
             SetBody::Full(data) => {
                 let (media_type, bytes) = data.to_wire();
-                (PeSetScope::Full, media_type, bytes)
+                (SetScope::Full, media_type, bytes)
             }
-            SetBody::Partial(update) => (PeSetScope::Partial, None, update.to_json().encode()),
+            SetBody::Partial(update) => (SetScope::Partial, None, update.to_json().encode()),
         };
         let call = self.call_id();
         let op = Op::Set {
             call,
             target: set.target().clone(),
         };
-        let pe_set = PeSet {
+        let pe_set = exchange::Set {
             resource: set.target().resource().name(),
             res_id: set.target().res_id().cloned(),
             scope,
@@ -159,7 +159,7 @@ impl ResourceInitiator {
             media_type,
             body,
         };
-        self.start(PeCall::Set(pe_set), op, now, out)?;
+        self.start(exchange::Call::Set(pe_set), op, now, out)?;
         Ok(call)
     }
 
@@ -185,7 +185,7 @@ impl ResourceInitiator {
             call,
             target: get.target().clone(),
         };
-        self.start(PeCall::Subscribe(pe_get(get)), op, now, out)?;
+        self.start(exchange::Call::Subscribe(pe_get(get)), op, now, out)?;
         Ok(call)
     }
 
@@ -210,7 +210,7 @@ impl ResourceInitiator {
             call,
             subscribe_id: id.clone(),
         };
-        self.start(PeCall::Unsubscribe(id.clone()), op, now, out)?;
+        self.start(exchange::Call::Unsubscribe(id.clone()), op, now, out)?;
         self.subs.remove(at);
         Ok(call)
     }

@@ -1,5 +1,11 @@
 use crate::Action;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::profile::Lists;
 use crate::profile_configuration;
+use crate::profile_initiator::Entry;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Initiator;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
@@ -20,10 +26,10 @@ fn profile_at(n: u8, level: u8) -> ProfileId {
     ProfileId::from_bytes([0x7E, n, 0, 1, level]).unwrap()
 }
 
-fn start() -> (ProfileInitiator, Vec<Action<ProfileEvent>>, Instant) {
+fn start() -> (Initiator, Vec<Action<Event>>, Instant) {
     let now = Instant::now();
     let mut actions = Vec::new();
-    let initiator = ProfileInitiator::new(
+    let initiator = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         now,
@@ -33,62 +39,62 @@ fn start() -> (ProfileInitiator, Vec<Action<ProfileEvent>>, Instant) {
 }
 
 /// An Initiator whose inquiry is over: nothing waits but what a test asks for.
-fn known() -> (ProfileInitiator, Instant) {
+fn known() -> (Initiator, Instant) {
     let (mut i, _, now) = start();
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     assert_eq!(i.deadline(), None);
     (i, now)
 }
 
-fn from_peer(address: CiDeviceId) -> CiHeader {
+fn from_peer(address: DeviceId) -> Header {
     header_from(PEER, address)
 }
 
 fn reply_from(
     source: u32,
     destination: u32,
-    address: CiDeviceId,
+    address: DeviceId,
     enabled: &[ProfileId],
     disabled: &[ProfileId],
 ) -> Decoded {
-    Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+    Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::Reply(profile_configuration::Reply {
             header: header_from(source, address),
             destination: Muid::new(destination).unwrap(),
-            profiles: ProfileLists::new(
-                ProfileList::try_from(enabled.to_vec()).unwrap(),
-                ProfileList::try_from(disabled.to_vec()).unwrap(),
+            profiles: Lists::new(
+                profile::List::try_from(enabled.to_vec()).unwrap(),
+                profile::List::try_from(disabled.to_vec()).unwrap(),
             ),
         }),
     ))
 }
 
-fn reply(address: CiDeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> Decoded {
+fn reply(address: DeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> Decoded {
     reply_from(PEER, OURS, address, enabled, disabled)
 }
 
-fn enabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
+    Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
             source: Muid::new(PEER).unwrap(),
-            format: ProfileFormat::current(target_at(address, channels)),
+            format: profile::Format::current(target_at(address, channels)),
             profile: p,
         }),
     ))
 }
 
-fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileDisabled(profile_configuration::ProfileDisabled {
+fn disabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
+    Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
             source: Muid::new(PEER).unwrap(),
-            format: ProfileFormat::current(target_at(address, channels)),
+            format: profile::Format::current(target_at(address, channels)),
             profile: p,
         }),
     ))
 }
 
-fn state(i: &ProfileInitiator, address: CiDeviceId, p: ProfileId) -> Option<ProfileState> {
-    i.table().get(address, p).map(ProfileEntry::state)
+fn state(i: &Initiator, address: DeviceId, p: ProfileId) -> Option<profile::State> {
+    i.table().get(address, p).map(Entry::state)
 }
 
 mod details;

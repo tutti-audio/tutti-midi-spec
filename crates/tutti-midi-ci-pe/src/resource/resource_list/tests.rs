@@ -1,9 +1,10 @@
 //! Tests of the resource resource_list.
 
-use crate::encoding::PeEncoding;
+use crate::encoding::Mutual;
+use crate::header;
 use crate::header::MediaType;
-use crate::header::PeTextError;
 use crate::header::UnlistedTextError;
+use crate::resource::links;
 use crate::testing::*;
 use crate::*;
 
@@ -54,7 +55,7 @@ fn a_resource_name_fault_carries_the_text_error() {
     assert_eq!(error.place.to_string(), "resource entry.resource");
     assert!(matches!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Text(PeTextError::Character { .. }))
+        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
     ));
 }
 
@@ -69,7 +70,7 @@ fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
     assert_eq!(error.place.to_string(), "resource entry.mediaTypes");
     assert!(matches!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Text(PeTextError::Character { .. }))
+        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
     ));
     let error = fails(
         StandardResource::ResourceList,
@@ -77,7 +78,7 @@ fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
     );
     assert!(matches!(
         error.fault,
-        PeDataValueError::NotValid(InvalidValueError::Unlisted(UnlistedTextError { allowed }))
+        fields::ValueError::NotValid(InvalidValueError::Unlisted(UnlistedTextError { allowed }))
             if allowed.contains(&"Mcoded7")
     ));
 }
@@ -91,7 +92,7 @@ fn a_non_json_entry_leaves_the_schema_type_empty() {
         ResourceEntry::custom(custom_name("X-Sample"), json(schema))
             .can_set(CanSet::Full)
             .media_types(vec![MediaType::new("audio/wav").unwrap()])
-            .encodings(vec![PeEncoding::Mcoded7])
+            .encodings(vec![Mutual::Mcoded7])
             .build()
     };
     assert!(sample(r#"{"title":"Sample Upload","description":"Upload the sample here"}"#).is_ok());
@@ -169,8 +170,8 @@ fn a_standard_resource_keeps_its_defaults() {
         assert!(
             matches!(
                 &refused,
-                Err(PeDataError {
-                    fault: PeDataValueError::NotValid(InvalidValueError::Entry(
+                Err(fields::DataError {
+                    fault: fields::ValueError::NotValid(InvalidValueError::Entry(
                         EntryError::NotOverridable { .. }
                     )),
                     ..
@@ -217,9 +218,9 @@ fn a_standard_resource_keeps_its_defaults() {
                 )))
             };
             let refused = entry(&flipped);
-            let Err(PeDataError {
+            let Err(fields::DataError {
                 fault:
-                    PeDataValueError::NotValid(InvalidValueError::Entry(EntryError::NotOverridable {
+                    fields::ValueError::NotValid(InvalidValueError::Entry(EntryError::NotOverridable {
                         property: named,
                         ..
                     })),
@@ -242,7 +243,7 @@ fn a_standard_resource_keeps_its_defaults() {
     );
     assert!(
         entry(StandardResource::ChannelList)
-            .encodings(vec![PeEncoding::Ascii, PeEncoding::ZlibMcoded7])
+            .encodings(vec![Mutual::Ascii, Mutual::ZlibMcoded7])
             .build()
             .is_ok()
     );
@@ -262,7 +263,8 @@ fn columns_name_a_property_or_a_link() {
     let text = r#"[{"resource":"ChannelList","canSubscribe":true,"columns":[
         {"property":"channel","title":"MIDI Channel"},{"property":"programTitle","title":"Program Name"},
         {"link":"ProgramList","title":"Program List"}]}]"#;
-    let PeData::ResourceList(list) = round_trips(StandardResource::ResourceList, text) else {
+    let data::Property::ResourceList(list) = round_trips(StandardResource::ResourceList, text)
+    else {
         panic!("not ResourceList");
     };
     let columns = list.as_slice()[0].columns();
@@ -324,14 +326,14 @@ fn resource_list_reads_table_82() {
         {"resource":"ProgramList"},
         {"resource":"X-Buffer","canSet":"full","mediaTypes":["application/octet-stream"],
          "encodings":["MCoded7"],"schema":{"title":"Buffer"}}]"#;
-    let PeData::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
         panic!("not ResourceList");
     };
     let device = list.entry(&StandardResource::DeviceInfo).unwrap();
     assert!(device.can_get());
     assert_eq!(device.can_set(), CanSet::None);
     assert!(!device.can_subscribe());
-    assert_eq!(device.encodings(), [PeEncoding::Ascii]);
+    assert_eq!(device.encodings(), [Mutual::Ascii]);
     assert!(
         list.entry(&StandardResource::ChannelList)
             .unwrap()
@@ -339,7 +341,7 @@ fn resource_list_reads_table_82() {
     );
     let buffer = list.entry(&custom("X-Buffer")).unwrap();
     assert_eq!(buffer.can_set(), CanSet::Full);
-    assert_eq!(buffer.encodings(), [PeEncoding::Mcoded7]);
+    assert_eq!(buffer.encodings(), [Mutual::Mcoded7]);
     assert_eq!(
         buffer.media_types(),
         [MediaType::new("application/octet-stream").unwrap()]
@@ -375,7 +377,7 @@ fn only_a_list_resource_paginates_and_has_columns() {
         entry().can_paginate(true).build(),
         Err(EntryError::NotAList(_))
     ));
-    let columns = vec![PeColumn {
+    let columns = vec![links::Column {
         source: ColumnSource::Property(crate::header::PropertyName::new("title").unwrap()),
         title: Some("Title".to_owned()),
     }];

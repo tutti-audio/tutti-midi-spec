@@ -1,20 +1,25 @@
 use super::*;
 use crate::Action;
+use crate::device::Device;
+use crate::header::DeviceId;
 use crate::management;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Initiator;
+use crate::profile_initiator::Outcome;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
 // the time left (M2-103 §12.2.1).
 #[test]
 fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     let (mut i, now) = known();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     // 50 x 100 ms = 5 s, added to the 3 s the set had.
     assert!(
         collected(|out| i.on_message(
             &wait_with(
-                CiDeviceId::Group,
+                DeviceId::Group,
                 SUB_ID2_SET_PROFILE_ON,
                 50,
                 profile(1).to_bytes()
@@ -32,12 +37,11 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     assert!(collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)).is_empty());
     let at_4s = now + Duration::from_secs(4);
     assert!(collected(|out| i.on_timeout(at_4s, out)).is_empty());
-    let actions =
-        collected(|out| i.on_message(&enabled(CiDeviceId::Group, profile(1), 0), now, out));
+    let actions = collected(|out| i.on_message(&enabled(DeviceId::Group, profile(1), 0), now, out));
     assert!(matches!(
         actions.last(),
-        Some(Action::Event(ProfileEvent::Resolved {
-            result: Ok(ProfileOutcome::Reported { .. }),
+        Some(Action::Event(Event::Resolved {
+            result: Ok(Outcome::Reported { .. }),
             ..
         }))
     ));
@@ -46,14 +50,14 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
 #[test]
 fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
     let (mut i, now) = known();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let before = i.deadline();
     for ack in [
         // Another Profile, another address, another message, another source, another destination.
         wait_with(
-            CiDeviceId::Group,
+            DeviceId::Group,
             SUB_ID2_SET_PROFILE_ON,
             100,
             profile(2).to_bytes(),
@@ -65,14 +69,14 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
             profile(1).to_bytes(),
         ),
         wait_with(
-            CiDeviceId::Group,
+            DeviceId::Group,
             SUB_ID2_SET_PROFILE_OFF,
             100,
             profile(1).to_bytes(),
         ),
-        Decoded::Message(CiMessage::Management(management::Message::Ack(
+        Decoded::Message(message::Message::Management(management::Message::Ack(
             management::Ack {
-                header: header_from(OTHER, CiDeviceId::Group),
+                header: header_from(OTHER, DeviceId::Group),
                 destination: Muid::new(OURS).unwrap(),
                 ack: StatusMessage::new(
                     U7::new(0x22).unwrap(),
@@ -81,9 +85,9 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
                 .details(StatusDetails::profile(profile(1))),
             },
         ))),
-        Decoded::Message(CiMessage::Management(management::Message::Ack(
+        Decoded::Message(message::Message::Management(management::Message::Ack(
             management::Ack {
-                header: header_from(PEER, CiDeviceId::Group),
+                header: header_from(PEER, DeviceId::Group),
                 destination: Muid::new(OTHER).unwrap(),
                 ack: StatusMessage::new(
                     U7::new(0x22).unwrap(),
@@ -103,14 +107,14 @@ fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
     // Table 14: the time to wait is 0 to 12.7 seconds, added to the time left
     // (M2-103 §12.2.1): more time, never less.
     let (mut i, now) = known();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let before = i.deadline().unwrap();
     collected(|out| {
         i.on_message(
             &wait_with(
-                CiDeviceId::Group,
+                DeviceId::Group,
                 SUB_ID2_SET_PROFILE_ON,
                 0,
                 profile(1).to_bytes(),
@@ -124,7 +128,7 @@ fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
         collected(|out| {
             i.on_message(
                 &wait_with(
-                    CiDeviceId::Group,
+                    DeviceId::Group,
                     SUB_ID2_SET_PROFILE_ON,
                     5,
                     profile(1).to_bytes(),
@@ -141,12 +145,12 @@ fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
 fn a_success_ack_does_not_end_a_set() {
     // The answer to a Set is the Report (§7.10, M2-102 §2.6), not an ACK 0x00.
     let (mut i, now) = known();
-    collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
+    collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let ack = Decoded::Message(CiMessage::Management(management::Message::Ack(
+    let ack = Decoded::Message(message::Message::Management(management::Message::Ack(
         management::Ack {
-            header: header_from(PEER, CiDeviceId::Group),
+            header: header_from(PEER, DeviceId::Group),
             destination: Muid::new(OURS).unwrap(),
             ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
                 .details(StatusDetails::profile(profile(1))),
@@ -162,7 +166,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
     assert!(
         collected(|out| i.on_message(
             &wait_with(
-                CiDeviceId::Group,
+                DeviceId::Group,
                 SUB_ID2_SET_PROFILE_ON,
                 50,
                 profile(1).to_bytes()
@@ -174,7 +178,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
     );
     assert!(
         collected(|out| i.on_message(
-            &wait(CiDeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 50),
+            &wait(DeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 50),
             Instant::now(),
             out
         ))
@@ -213,7 +217,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     let (mut i, _, now) = start();
     collected(|out| {
         i.on_message(
-            &wait(CiDeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 100),
+            &wait(DeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 100),
             now,
             out,
         )
@@ -222,12 +226,12 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     assert!(collected(|out| i.on_timeout(now + Duration::from_secs(9), out)).is_empty());
     // The set still completes at the final Reply, and a wait past the end is the timeout.
     let actions =
-        collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    assert_eq!(actions, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
+        collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
+    assert_eq!(actions, [Action::Event(Event::Inquiry(Ok(())))]);
     let (mut i, _, now) = start();
     collected(|out| {
         i.on_message(
-            &wait(CiDeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 100),
+            &wait(DeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 100),
             now,
             out,
         )
@@ -241,19 +245,17 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10), out)),
-        [Action::Event(ProfileEvent::Inquiry(Err(
-            InquiryError::TimedOut
-        )))]
+        [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
     );
 }
 
-// The crate's own Responder (`CiDevice`) has no Profiles: an Initiator's inquiry of it
+// The crate's own Responder (`Device`) has no Profiles: an Initiator's inquiry of it
 // completes at the final Reply on 0x7F with nothing in the table (§7.13, M2-102 §2.4).
 #[test]
 fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
     let now = Instant::now();
     let identity = tutti_midi_testing::device_identity_one_byte_manufacturer();
-    let mut device = CiDevice::builder(identity, MaxSysexSize::new(512).unwrap()).start(
+    let mut device = Device::builder(identity, MaxSysexSize::new(512).unwrap()).start(
         || 0x0200_0002,
         now,
         &mut Vec::new(),
@@ -261,7 +263,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
     assert_eq!(device.muid(), Muid::new(PEER).unwrap());
     let mut to_device = Vec::new();
     let mut initiator =
-        ProfileInitiator::new(Muid::new(OURS).unwrap(), device.muid(), now, &mut to_device);
+        Initiator::new(Muid::new(OURS).unwrap(), device.muid(), now, &mut to_device);
 
     let mut events = Vec::new();
     for _ in 0..4 {
@@ -275,7 +277,11 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
             };
             // Across the wire: encode, decode.
             for reply in collected(|out| {
-                device.on_message(&CiMessage::decode(payload(&message.encode())), now, out)
+                device.on_message(
+                    &message::Message::decode(payload(&message.encode())),
+                    now,
+                    out,
+                )
             }) {
                 if let Action::Send(reply) = reply {
                     to_initiator.push(reply);
@@ -284,11 +290,15 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
         }
         for message in to_initiator {
             events.extend(collected(|out| {
-                initiator.on_message(&CiMessage::decode(payload(&message.encode())), now, out)
+                initiator.on_message(
+                    &message::Message::decode(payload(&message.encode())),
+                    now,
+                    out,
+                )
             }));
         }
     }
-    assert_eq!(events, [Action::Event(ProfileEvent::Inquiry(Ok(())))]);
+    assert_eq!(events, [Action::Event(Event::Inquiry(Ok(())))]);
     assert!(initiator.is_known());
     assert!(initiator.table().is_empty());
     assert_eq!(initiator.deadline(), None);

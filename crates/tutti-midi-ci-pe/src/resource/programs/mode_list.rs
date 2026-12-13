@@ -1,56 +1,56 @@
 use crate::ExpectedJson;
-use crate::data::PeData;
-use crate::fields::{Fields, ModeId, PeDataError, PeExtensions, PeText, required_text, text};
-use crate::header::{PeJson, PeObject};
+use crate::data;
+use crate::fields::{self, Extensions, Fields, ModeId, required_text, text};
+use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 
 /// A Mode of the device, an entry of ModeList (M2-106 §2.2).
 #[derive(Clone, Debug, PartialEq)]
-pub struct PeModeEntry {
+pub struct ModeEntry {
     /// The id `CurrentMode` carries.
     pub mode_id: ModeId,
     /// The name of the Mode.
-    pub title: PeText,
+    pub title: fields::Text,
     /// A description, in CommonMark (M2-103 §6.1.3).
     pub description: Option<String>,
     /// The manufacturer-specific properties.
-    pub extensions: PeExtensions,
+    pub extensions: Extensions,
 }
 
-impl PeModeEntry {
+impl ModeEntry {
     /// A Mode with no description.
     #[must_use]
-    pub fn new(mode_id: ModeId, title: PeText) -> Self {
+    pub fn new(mode_id: ModeId, title: fields::Text) -> Self {
         Self {
             mode_id,
             title,
             description: None,
-            extensions: PeExtensions::default(),
+            extensions: Extensions::default(),
         }
     }
 }
 
-impl ListEntry for PeModeEntry {
+impl ListEntry for ModeEntry {
     const RESOURCE: StandardResource = StandardResource::ModeList;
 
-    fn wrap(list: EntryList<Self>) -> PeData {
-        PeData::ModeList(list)
+    fn wrap(list: EntryList<Self>) -> data::Property {
+        data::Property::ModeList(list)
     }
 
-    fn to_json(&self) -> PeJson {
-        let mut o = PeObject::new();
+    fn to_json(&self) -> header::Json {
+        let mut o = header::Object::new();
         o.insert("modeId", self.mode_id.as_str().into());
         o.insert("title", self.title.as_str().into());
         if let Some(d) = &self.description {
             o.insert("description", d.as_str().into());
         }
         self.extensions.write(&mut o);
-        PeJson::Object(o)
+        header::Json::Object(o)
     }
 
-    fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "ModeList entry")?;
         let id = f.required("modeId", ExpectedJson::String, text)?.to_owned();
         let mode_id = ModeId::try_from(id).map_err(|e| f.invalid("modeId", e))?;

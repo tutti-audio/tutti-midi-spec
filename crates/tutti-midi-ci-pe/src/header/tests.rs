@@ -7,20 +7,20 @@ use super::*;
 use crate::encoding::mcoded7::{self, Mcoded7Error};
 use tutti_midi_ci::MaxSysexSize;
 
-fn parse(text: &str) -> Result<PeHeader, PeHeaderError> {
-    PeHeader::try_from(text.as_bytes())
+fn parse(text: &str) -> Result<Data, Error> {
+    Data::try_from(text.as_bytes())
 }
 
-fn request(text: &str) -> PeRequest {
+fn request(text: &str) -> Request {
     match parse(text) {
-        Ok(PeHeader::Request(request)) => request,
+        Ok(Data::Request(request)) => request,
         other => panic!("not a request: {other:?}"),
     }
 }
 
-fn reply(text: &str) -> PeReply {
+fn reply(text: &str) -> Reply {
     match parse(text) {
-        Ok(PeHeader::Reply(reply)) => reply,
+        Ok(Data::Reply(reply)) => reply,
         other => panic!("not a reply: {other:?}"),
     }
 }
@@ -41,7 +41,7 @@ fn a_pagination_request_reads_offset_and_limit() {
     assert_eq!(got.resource.as_str(), "SongList");
     assert_eq!(
         got.page,
-        Some(PePage {
+        Some(Page {
             offset: 20,
             limit: NonZeroU32::new(3).unwrap()
         })
@@ -73,9 +73,9 @@ fn pagination_limits_are_those_of_table_19() {
 // §7.3 Table 14, §7.4: a reply has status first; an error reply says why.
 #[test]
 fn reply_examples_read() {
-    assert_eq!(reply(r#"{"status":200}"#), PeReply::new(PeStatus::Ok));
+    assert_eq!(reply(r#"{"status":200}"#), Reply::new(status::Code::Ok));
     let got = reply(r#"{"status":404,"message":"No such resource here."}"#);
-    assert_eq!(got.status, PeStatus::NotFound);
+    assert_eq!(got.status, status::Code::NotFound);
     assert_eq!(got.message.unwrap().as_str(), "No such resource here.");
 }
 
@@ -95,11 +95,11 @@ fn total_count_is_an_unsigned_integer() {
 fn cache_time_is_a_non_negative_integer() {
     assert_eq!(
         reply(r#"{"status":200,"cacheTime":30}"#).cache_time,
-        Some(PeCacheTime::from_secs(30))
+        Some(CacheTime::from_secs(30))
     );
     assert_eq!(
         reply(r#"{"status":200,"cacheTime":0}"#).cache_time,
-        Some(PeCacheTime::from_secs(0))
+        Some(CacheTime::from_secs(0))
     );
     assert!(parse(r#"{"status":200,"cacheTime":-5}"#).is_err());
     assert!(parse(r#"{"status":200,"cacheTime":"30"}"#).is_err());
@@ -113,12 +113,12 @@ fn status_is_a_code_of_the_table() {
         200, 201, 341, 342, 343, 400, 403, 404, 405, 406, 407, 413, 415, 445, 500, 100, 144, 408,
     ];
     for code in listed {
-        let status = PeStatus::new(code).unwrap();
+        let status = status::Code::new(code).unwrap();
         assert_eq!(status.get(), code);
         assert_eq!(reply(&format!(r#"{{"status":{code}}}"#)).status, status);
     }
     for code in [0, 199, 202, 300, 344, 401, 499, 501, 999] {
-        assert_eq!(PeStatus::new(code), None, "{code}");
+        assert_eq!(status::Code::new(code), None, "{code}");
         assert!(parse(&format!(r#"{{"status":{code}}}"#)).is_err());
     }
 }
@@ -127,17 +127,17 @@ fn status_is_a_code_of_the_table() {
 #[test]
 fn mutual_encoding_is_one_of_the_three_standard_values() {
     for (text, want) in [
-        ("ASCII", PeEncoding::Ascii),
-        ("Mcoded7", PeEncoding::Mcoded7),
-        ("zlib+Mcoded7", PeEncoding::ZlibMcoded7),
+        ("ASCII", Mutual::Ascii),
+        ("Mcoded7", Mutual::Mcoded7),
+        ("zlib+Mcoded7", Mutual::ZlibMcoded7),
     ] {
         assert_eq!(want.as_str(), text);
-        assert_eq!(PeEncoding::new(text), Some(want));
+        assert_eq!(Mutual::new(text), Some(want));
         let got = request(&format!(r#"{{"resource":"A","mutualEncoding":"{text}"}}"#));
         assert_eq!(got.mutual_encoding, Some(want));
     }
     for bad in ["ascii", "zlib", "Mcoded", "mcoded7", ""] {
-        assert_eq!(PeEncoding::new(bad), None, "{bad}");
+        assert_eq!(Mutual::new(bad), None, "{bad}");
     }
     assert!(parse(r#"{"resource":"A","mutualEncoding":"gzip"}"#).is_err());
 }
@@ -165,7 +165,7 @@ fn resource_id_limits() {
 fn property_name_limits() {
     assert!(matches!(
         parse(r#"{"resource":"A","1":true}"#),
-        Err(PeHeaderError::InvalidName(_))
+        Err(Error::InvalidName(_))
     ));
 }
 
@@ -175,7 +175,7 @@ fn property_name_limits() {
 fn property_names_are_case_sensitive() {
     assert!(matches!(
         parse(r#"{"Resource":"A"}"#),
-        Err(PeHeaderError::FirstProperty)
+        Err(Error::FirstProperty)
     ));
     let got = request(r#"{"resource":"A","Resource":"B"}"#);
     assert_eq!(got.resource.as_str(), "A");
@@ -203,17 +203,14 @@ fn message_is_at_most_512_bytes_escaped() {
 /// Spec: m2-103/7.1.1#4, m2-103/7.1.1#5, m2-103/7.1.1#6
 #[test]
 fn the_first_property_gives_the_shape() {
-    assert!(matches!(
-        parse(r#"{"resource":"A"}"#),
-        Ok(PeHeader::Request(_))
-    ));
-    assert!(matches!(parse(r#"{"status":200}"#), Ok(PeHeader::Reply(_))));
+    assert!(matches!(parse(r#"{"resource":"A"}"#), Ok(Data::Request(_))));
+    assert!(matches!(parse(r#"{"status":200}"#), Ok(Data::Reply(_))));
     assert!(matches!(
         parse(r#"{"command":"end","subscribeId":"s1"}"#),
-        Ok(PeHeader::Subscription(_))
+        Ok(Data::Subscription(_))
     ));
     for bad in [r#"{}"#, r#"{"resId":"a","resource":"A"}"#, r#"{"x-a":1}"#] {
-        assert_eq!(parse(bad), Err(PeHeaderError::FirstProperty), "{bad}");
+        assert_eq!(parse(bad), Err(Error::FirstProperty), "{bad}");
     }
 }
 
@@ -230,10 +227,7 @@ fn whitespace_outside_a_string_is_refused() {
         "{\"resource\":\"A\"\t}",
     ] {
         assert!(
-            matches!(
-                PeHeader::try_from(bad.as_bytes()),
-                Err(PeHeaderError::Malformed { .. })
-            ),
+            matches!(Data::try_from(bad.as_bytes()), Err(Error::Malformed { .. })),
             "{bad:?}"
         );
     }
@@ -260,23 +254,20 @@ fn a_property_value_is_a_number_boolean_or_string() {
         r#"{"resource":"A","x-a":NaN}"#,
         r#"{"resource":"A","x-a":1e999}"#,
     ] {
-        assert!(
-            matches!(parse(bad), Err(PeHeaderError::Malformed { .. })),
-            "{bad}"
-        );
+        assert!(matches!(parse(bad), Err(Error::Malformed { .. })), "{bad}");
     }
     let got = request(r#"{"resource":"A","x-i":-12,"x-d":2.5,"x-e":1e3,"x-b":false,"x-s":"t"}"#);
-    assert_eq!(got.extra.get("x-i"), Some(&PeJson::Integer(-12)));
+    assert_eq!(got.extra.get("x-i"), Some(&Json::Integer(-12)));
     assert_eq!(
         got.extra.get("x-d"),
-        Some(&PeJson::Decimal(PeDecimal::new(2.5).unwrap()))
+        Some(&Json::Decimal(Decimal::new(2.5).unwrap()))
     );
     assert_eq!(
         got.extra.get("x-e"),
-        Some(&PeJson::Decimal(PeDecimal::new(1000.0).unwrap()))
+        Some(&Json::Decimal(Decimal::new(1000.0).unwrap()))
     );
-    assert_eq!(got.extra.get("x-b"), Some(&PeJson::Bool(false)));
-    assert_eq!(got.extra.get("x-s"), Some(&PeJson::String("t".into())));
+    assert_eq!(got.extra.get("x-b"), Some(&Json::Bool(false)));
+    assert_eq!(got.extra.get("x-s"), Some(&Json::String("t".into())));
 }
 
 #[test]
@@ -299,7 +290,7 @@ fn truncated_and_garbled_headers_are_malformed() {
         "",
     ] {
         assert!(
-            matches!(parse(bad), Err(PeHeaderError::Malformed { .. })),
+            matches!(parse(bad), Err(Error::Malformed { .. })),
             "{bad:?}"
         );
     }
@@ -313,12 +304,12 @@ fn a_non_ascii_byte_is_refused() {
     bytes.extend_from_slice("\u{e9}".as_bytes());
     bytes.extend_from_slice(br#""}"#);
     assert_eq!(
-        PeHeader::try_from(bytes.as_slice()),
-        Err(PeHeaderError::NotAscii { at: 28 })
+        Data::try_from(bytes.as_slice()),
+        Err(Error::NotAscii { at: 28 })
     );
     assert!(matches!(
-        PeHeader::try_from(b"{\"resource\":\"A\x80\"}".as_slice()),
-        Err(PeHeaderError::NotAscii { .. })
+        Data::try_from(b"{\"resource\":\"A\x80\"}".as_slice()),
+        Err(Error::NotAscii { .. })
     ));
 }
 
@@ -334,7 +325,7 @@ fn escapes_read_as_json_reads_them() {
     );
     assert_eq!(
         reply(r#"{"status":400,"message":"a/b"}"#).message,
-        PeMessage::new("a/b")
+        Message::new("a/b")
     );
     for lone in [r#"\ud83c"#, r#"\udfb9"#, r#"\ud83c\u0041"#] {
         assert!(
@@ -347,9 +338,9 @@ fn escapes_read_as_json_reads_them() {
 /// Spec: m2-103/6.1.1#2
 #[test]
 fn the_writer_escapes_everything_outside_printable_ascii() {
-    let mut reply = PeReply::new(PeStatus::BadRequest);
-    reply.message = PeMessage::new("Beats\u{266a} \u{1f3b9} \"q\" \\ \n\t a/b");
-    let bytes = PeHeader::Reply(reply).encode(big()).unwrap();
+    let mut reply = Reply::new(status::Code::BadRequest);
+    reply.message = Message::new("Beats\u{266a} \u{1f3b9} \"q\" \\ \n\t a/b");
+    let bytes = Data::Reply(reply).encode(big()).unwrap();
     assert_eq!(
         bytes,
         br#"{"status":400,"message":"Beats\u266a \ud83c\udfb9 \"q\" \\ \n\t a/b"}"#
@@ -363,7 +354,7 @@ fn unknown_properties_are_kept_in_order() {
     let got = request(r#"{"resource":"DeviceInfo","x-uniqueKey":"v","future":7}"#);
     let names: Vec<_> = got.extra.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["x-uniqueKey", "future"]);
-    let bytes = PeHeader::Request(got).encode(big()).unwrap();
+    let bytes = Data::Request(got).encode(big()).unwrap();
     assert_eq!(
         bytes,
         br#"{"resource":"DeviceInfo","x-uniqueKey":"v","future":7}"#
@@ -374,29 +365,29 @@ fn unknown_properties_are_kept_in_order() {
 fn a_property_of_another_shape_is_not_an_extra() {
     assert_eq!(
         parse(r#"{"resource":"A","status":200}"#),
-        Err(PeHeaderError::Misplaced("status".into()))
+        Err(Error::Misplaced("status".into()))
     );
     assert!(matches!(
         parse(r#"{"status":200,"offset":1,"limit":1}"#),
-        Err(PeHeaderError::Misplaced(_))
+        Err(Error::Misplaced(_))
     ));
     assert!(matches!(
         parse(r#"{"command":"end","subscribeId":"a","resource":"A"}"#),
-        Err(PeHeaderError::Misplaced(_))
+        Err(Error::Misplaced(_))
     ));
-    let mut extra = PeExtra::default();
-    assert!(extra.insert(name("status"), PeJson::Bool(true)).is_err());
-    assert!(extra.insert(name("x-a"), PeJson::Bool(true)).is_ok());
-    assert!(extra.insert(name("x-a"), PeJson::Integer(1)).is_ok());
+    let mut extra = Extra::default();
+    assert!(extra.insert(name("status"), Json::Bool(true)).is_err());
+    assert!(extra.insert(name("x-a"), Json::Bool(true)).is_ok());
+    assert!(extra.insert(name("x-a"), Json::Integer(1)).is_ok());
     assert_eq!(extra.iter().count(), 1);
-    assert_eq!(extra.get("x-a"), Some(&PeJson::Integer(1)));
+    assert_eq!(extra.get("x-a"), Some(&Json::Integer(1)));
 }
 
 #[test]
 fn a_property_twice_is_refused() {
     assert_eq!(
         parse(r#"{"resource":"A","resId":"a","resId":"b"}"#),
-        Err(PeHeaderError::Duplicate("resId".into()))
+        Err(Error::Duplicate("resId".into()))
     );
 }
 
@@ -404,7 +395,7 @@ fn a_property_twice_is_refused() {
 // is required in all but start, which the Responder answers with one.
 #[test]
 fn subscription_messages_read() {
-    let PeHeader::Subscription(PeSubscription::Start(start)) =
+    let Data::Subscription(Subscription::Start(start)) =
         parse(r#"{"command":"start","resource":"Mode","resId":"m1"}"#).unwrap()
     else {
         panic!("not a start")
@@ -419,14 +410,14 @@ fn subscription_messages_read() {
         "sub12"
     );
     for (text, want) in [
-        ("partial", PeUpdateCommand::Partial),
-        ("full", PeUpdateCommand::Full),
-        ("notify", PeUpdateCommand::Notify),
+        ("partial", UpdateCommand::Partial),
+        ("full", UpdateCommand::Full),
+        ("notify", UpdateCommand::Notify),
     ] {
         let got = parse(&format!(
             r#"{{"command":"{text}","subscribeId":"sub12","mutualEncoding":"Mcoded7"}}"#
         ));
-        let Ok(PeHeader::Subscription(PeSubscription::Update {
+        let Ok(Data::Subscription(Subscription::Update {
             command,
             subscribe_id,
             mutual_encoding,
@@ -437,16 +428,16 @@ fn subscription_messages_read() {
         };
         assert_eq!(command, want);
         assert_eq!(subscribe_id.as_str(), "sub12");
-        assert_eq!(mutual_encoding, Some(PeEncoding::Mcoded7));
+        assert_eq!(mutual_encoding, Some(Mutual::Mcoded7));
     }
     for (text, want) in [
-        ("initiator", Some(PeEndedBy::Initiator)),
-        ("responder", Some(PeEndedBy::Responder)),
+        ("initiator", Some(EndedBy::Initiator)),
+        ("responder", Some(EndedBy::Responder)),
     ] {
         let got = parse(&format!(
             r#"{{"command":"end","subscribeId":"s1","endedBy":"{text}"}}"#
         ));
-        let Ok(PeHeader::Subscription(PeSubscription::End { ended_by, .. })) = got else {
+        let Ok(Data::Subscription(Subscription::End { ended_by, .. })) = got else {
             panic!("not an end: {got:?}")
         };
         assert_eq!(ended_by, want);
@@ -467,84 +458,79 @@ fn subscription_messages_read() {
 /// Spec: m2-103/7.1.1#4, m2-103/7.1.1#5, m2-103/7.1.1#6, m2-103/7.4#1
 #[test]
 fn the_writer_puts_the_required_property_first() {
-    let mut start = PeRequest::new(ResourceName::new("Mode").unwrap());
+    let mut start = Request::new(ResourceName::new("Mode").unwrap());
     start.res_id = ResourceId::new("m1");
     assert_eq!(
-        PeHeader::Subscription(PeSubscription::Start(start))
+        Data::Subscription(Subscription::Start(start))
             .encode(big())
             .unwrap(),
         br#"{"command":"start","resource":"Mode","resId":"m1"}"#
     );
-    let mut reply = PeReply::new(PeStatus::Ok);
+    let mut reply = Reply::new(status::Code::Ok);
     reply.total_count = Some(128);
     assert_eq!(
-        PeHeader::Reply(reply).encode(big()).unwrap(),
+        Data::Reply(reply).encode(big()).unwrap(),
         br#"{"status":200,"totalCount":128}"#
     );
 }
 
-fn everything() -> Vec<PeHeader> {
-    let mut full = PeRequest::new(ResourceName::new("X-Custom").unwrap());
+fn everything() -> Vec<Data> {
+    let mut full = Request::new(ResourceName::new("X-Custom").unwrap());
     full.res_id = ResourceId::new("a_1");
-    full.mutual_encoding = Some(PeEncoding::ZlibMcoded7);
-    full.flow_control = PeFlowControl::On;
-    full.page = Some(PePage {
+    full.mutual_encoding = Some(Mutual::ZlibMcoded7);
+    full.flow_control = FlowControl::On;
+    full.page = Some(Page {
         offset: 4_000_000_000,
         limit: NonZeroU32::new(u32::MAX).unwrap(),
     });
-    full.set_scope = PeSetScope::Partial;
+    full.set_scope = SetScope::Partial;
     full.media_type = MediaType::new("application/x-thing; v=1");
     full.extra
         .insert(
             name("x-text"),
-            PeJson::String("q\"\\/\u{e9}\u{1f3b9}\u{1}".into()),
+            Json::String("q\"\\/\u{e9}\u{1f3b9}\u{1}".into()),
         )
         .unwrap();
     full.extra
-        .insert(name("x-int"), PeJson::Integer(i64::MIN))
+        .insert(name("x-int"), Json::Integer(i64::MIN))
         .unwrap();
     full.extra
-        .insert(name("x-dec"), PeJson::Decimal(PeDecimal::new(1.0).unwrap()))
+        .insert(name("x-dec"), Json::Decimal(Decimal::new(1.0).unwrap()))
         .unwrap();
     full.extra
-        .insert(
-            name("x-big"),
-            PeJson::Decimal(PeDecimal::new(1.5e300).unwrap()),
-        )
+        .insert(name("x-big"), Json::Decimal(Decimal::new(1.5e300).unwrap()))
         .unwrap();
-    full.extra
-        .insert(name("x-bool"), PeJson::Bool(true))
-        .unwrap();
+    full.extra.insert(name("x-bool"), Json::Bool(true)).unwrap();
 
-    let mut answer = PeReply::new(PeStatus::Terminate);
-    answer.message = PeMessage::new("hint: \u{266a}");
-    answer.mutual_encoding = Some(PeEncoding::Mcoded7);
-    answer.cache_time = Some(PeCacheTime::from_secs(u32::MAX));
+    let mut answer = Reply::new(status::Code::Terminate);
+    answer.message = Message::new("hint: \u{266a}");
+    answer.mutual_encoding = Some(Mutual::Mcoded7);
+    answer.cache_time = Some(CacheTime::from_secs(u32::MAX));
     answer.total_count = Some(0);
     answer.subscribe_id = SubscribeId::new("s_1");
     answer.media_type = MediaType::new("audio/midi");
     answer
         .extra
-        .insert(name("future"), PeJson::Bool(false))
+        .insert(name("future"), Json::Bool(false))
         .unwrap();
 
     vec![
-        PeHeader::Request(PeRequest::new(ResourceName::new("ResourceList").unwrap())),
-        PeHeader::Request(full.clone()),
-        PeHeader::Reply(PeReply::new(PeStatus::Ok)),
-        PeHeader::Reply(answer),
-        PeHeader::Subscription(PeSubscription::Start(full)),
-        PeHeader::Subscription(PeSubscription::Update {
-            command: PeUpdateCommand::Full,
+        Data::Request(Request::new(ResourceName::new("ResourceList").unwrap())),
+        Data::Request(full.clone()),
+        Data::Reply(Reply::new(status::Code::Ok)),
+        Data::Reply(answer),
+        Data::Subscription(Subscription::Start(full)),
+        Data::Subscription(Subscription::Update {
+            command: UpdateCommand::Full,
             subscribe_id: SubscribeId::new("sub1").unwrap(),
-            mutual_encoding: Some(PeEncoding::Ascii),
+            mutual_encoding: Some(Mutual::Ascii),
             media_type: MediaType::new("x/y"),
-            extra: PeExtra::default(),
+            extra: Extra::default(),
         }),
-        PeHeader::Subscription(PeSubscription::End {
+        Data::Subscription(Subscription::End {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
-            ended_by: Some(PeEndedBy::Responder),
-            extra: PeExtra::default(),
+            ended_by: Some(EndedBy::Responder),
+            extra: Extra::default(),
         }),
     ]
 }
@@ -555,7 +541,7 @@ fn what_the_writer_writes_the_reader_reads() {
     for header in everything() {
         let bytes = header.encode(big()).unwrap();
         assert!(bytes.is_ascii());
-        assert_eq!(PeHeader::try_from(bytes.as_slice()), Ok(header));
+        assert_eq!(Data::try_from(bytes.as_slice()), Ok(header));
     }
 }
 
@@ -565,12 +551,12 @@ fn what_the_writer_writes_the_reader_reads() {
 #[test]
 fn a_header_is_held_to_the_receivable_sysex_size() {
     let with = |len: usize| {
-        let mut request = PeRequest::new(ResourceName::new("A").unwrap());
+        let mut request = Request::new(ResourceName::new("A").unwrap());
         request
             .extra
-            .insert(name("x-a"), PeJson::String("a".repeat(len)))
+            .insert(name("x-a"), Json::String("a".repeat(len)))
             .unwrap();
-        PeHeader::Request(request)
+        Data::Request(request)
     };
     let base = with(0).encode(big()).unwrap().len();
     let small = MaxSysexSize::new(128).unwrap();
@@ -578,7 +564,7 @@ fn a_header_is_held_to_the_receivable_sysex_size() {
     assert_eq!(fits.len(), 104);
     assert_eq!(
         with(128 - 24 - base + 1).encode(small),
-        Err(PeHeaderSizeError {
+        Err(SizeError {
             len: 105,
             limit: 104
         })
@@ -588,17 +574,17 @@ fn a_header_is_held_to_the_receivable_sysex_size() {
     assert_eq!(top.len(), PE_MAX_HEADER_LEN);
     assert_eq!(
         with(PE_MAX_HEADER_LEN - base + 1).encode(big()),
-        Err(PeHeaderSizeError {
+        Err(SizeError {
             len: PE_MAX_HEADER_LEN + 1,
             limit: PE_MAX_HEADER_LEN
         })
     );
-    assert!(PeHeader::try_from(top.as_slice()).is_ok());
+    assert!(Data::try_from(top.as_slice()).is_ok());
     let mut over = top;
     over.push(b' ');
     assert_eq!(
-        PeHeader::try_from(over.as_slice()),
-        Err(PeHeaderError::TooLong {
+        Data::try_from(over.as_slice()),
+        Err(Error::TooLong {
             len: PE_MAX_HEADER_LEN + 1
         })
     );
@@ -753,11 +739,11 @@ fn a_reply_property_has_the_type_of_its_table() {
     let got = reply(
         r#"{"status":200,"message":"m","cacheTime":30,"totalCount":5,"mutualEncoding":"Mcoded7","mediaType":"a/b","subscribeId":"s1"}"#,
     );
-    assert_eq!(got.status, PeStatus::Ok);
-    assert_eq!(got.message.as_ref().map(PeMessage::as_str), Some("m"));
-    assert_eq!(got.cache_time, Some(PeCacheTime::from_secs(30)));
+    assert_eq!(got.status, status::Code::Ok);
+    assert_eq!(got.message.as_ref().map(Message::as_str), Some("m"));
+    assert_eq!(got.cache_time, Some(CacheTime::from_secs(30)));
     assert_eq!(got.total_count, Some(5));
-    assert_eq!(got.mutual_encoding, Some(PeEncoding::Mcoded7));
+    assert_eq!(got.mutual_encoding, Some(Mutual::Mcoded7));
     for (key, wrong) in [
         ("status", r#""200""#),
         ("status", "200.5"),
@@ -783,20 +769,20 @@ fn a_reply_property_has_the_type_of_its_table() {
 /// Spec: m2-103/6.1#4
 #[test]
 fn a_header_number_is_written_and_read_in_decimal() {
-    let mut request = PeRequest::new(ResourceName::new("A").unwrap());
+    let mut request = Request::new(ResourceName::new("A").unwrap());
     request
         .extra
-        .insert(name("x-a"), PeJson::Integer(0x7D))
+        .insert(name("x-a"), Json::Integer(0x7D))
         .unwrap();
     request
         .extra
-        .insert(name("x-b"), PeJson::Integer(-0x10))
+        .insert(name("x-b"), Json::Integer(-0x10))
         .unwrap();
-    request.page = Some(PePage {
+    request.page = Some(Page {
         offset: 0xFF,
         limit: NonZeroU32::new(0x10).unwrap(),
     });
-    let bytes = PeHeader::Request(request).encode(big()).unwrap();
+    let bytes = Data::Request(request).encode(big()).unwrap();
     let text = String::from_utf8(bytes).unwrap();
     assert!(text.contains(r#""x-a":125"#), "{text}");
     assert!(text.contains(r#""x-b":-16"#), "{text}");
@@ -805,7 +791,7 @@ fn a_header_number_is_written_and_read_in_decimal() {
     for hex in ["0x7D", "0X7d", "-0x10", "7Dh", "$7D"] {
         let hexed = format!(r#"{{"resource":"A","x-a":{hex}}}"#);
         assert!(
-            matches!(parse(&hexed), Err(PeHeaderError::Malformed { .. })),
+            matches!(parse(&hexed), Err(Error::Malformed { .. })),
             "{hexed}"
         );
     }
@@ -829,22 +815,22 @@ fn header_data_is_property_data_under_the_extra_header_rules() {
     }
     // Property Data rules a header keeps: 7-bit ASCII only.
     assert!(matches!(
-        PeHeader::try_from("{\"resource\":\"A\",\"x-s\":\"\u{e9}\"}".as_bytes()),
-        Err(PeHeaderError::NotAscii { .. })
+        Data::try_from("{\"resource\":\"A\",\"x-s\":\"\u{e9}\"}".as_bytes()),
+        Err(Error::NotAscii { .. })
     ));
     // The extra rules: no whitespace outside a string (Property Data has it), and the
     // required property first.
-    assert!(PeJson::try_from(br#"{"resource": "A"}"#.as_slice()).is_ok());
+    assert!(Json::try_from(br#"{"resource": "A"}"#.as_slice()).is_ok());
     assert!(parse(r#"{"resource": "A"}"#).is_err());
     assert_eq!(
         parse(r#"{"x-s":"1","resource":"A"}"#),
-        Err(PeHeaderError::FirstProperty)
+        Err(Error::FirstProperty)
     );
     // Everything the writer writes meets both.
     for header in everything() {
         let bytes = header.encode(big()).unwrap();
         assert!(bytes.is_ascii() && !bytes.contains(&b'\n'));
-        assert!(PeJson::try_from(bytes.as_slice()).is_ok());
-        assert!(PeHeader::try_from(bytes.as_slice()).is_ok());
+        assert!(Json::try_from(bytes.as_slice()).is_ok());
+        assert!(Data::try_from(bytes.as_slice()).is_ok());
     }
 }

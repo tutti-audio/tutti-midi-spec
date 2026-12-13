@@ -1,9 +1,9 @@
 //! The Rotary Speaker Profile (M2-122) as typed controls.
 //!
 //! While the Profile is enabled on a channel, fourteen Registered Controllers
-//! set the speaker (§3.2, Table 5 and Table 6); [`RotaryControl`] is the
+//! set the speaker (§3.2, Table 5 and Table 6); [`Control`] is the
 //! table: the controller, how its value is read and its default. The data
-//! routes nothing; an application binds it. [`RotarySpeaker::enabled_on`] says
+//! routes nothing; an application binds it. [`Profile::enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
@@ -12,21 +12,21 @@ use tutti_midi1::controller::Rpn;
 use tutti_ump::channel_voice::ControlValue;
 
 use super::SwitchMeaning;
-use crate::ProfileSpec;
+use crate::profile::Spec;
 use crate::profile::level_one;
 use tutti_midi_ci::ProfileId;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
-/// [`ProfileId`], [`RotarySpeaker::PROFILE`].
+/// [`ProfileId`], [`Profile::PROFILE`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RotarySpeaker {}
+pub enum Profile {}
 
 /// The Profile Number Bank (M2-122 Table 4).
 const PROFILE_BANK: U7 = U7::new(0x22).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl ProfileSpec for RotarySpeaker {
+impl Spec for Profile {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
     /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
     const PROFILE: ProfileId = level_one(PROFILE_BANK, PROFILE_NUMBER);
@@ -35,7 +35,7 @@ impl ProfileSpec for RotarySpeaker {
 /// How a controller's value is read (M2-122 Table 5, Table 6, the Value Range
 /// column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RotaryValue {
+pub enum Value {
     /// A two-state switch: [`TwoState`](super::TwoState) of this meaning.
     Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, slowest to fastest.
@@ -46,7 +46,7 @@ pub enum RotaryValue {
 
 /// A Registered Controller of the Profile (M2-122 §3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
-pub enum RotaryControl {
+pub enum Control {
     /// Rotary Speed, RC `0x60 0x20`: slow (chorale) or fast (tremolo). The one
     /// controller a Device shall respond to (§3.2.1); it may also read it as
     /// continuous.
@@ -93,12 +93,12 @@ pub enum RotaryControl {
     Overdrive,
 }
 
-impl RotarySpeaker {
+impl Profile {
     /// What a Reset All Controllers message sets (M2-122 §4.2.3.1, numbered 3.2.3.1 in the
     /// body of the specification): every control the Device supports, to its
-    /// [`default_value`](RotaryControl::default_value). A Device resets the ones it supports.
-    pub fn reset_all_controllers() -> impl Iterator<Item = (RotaryControl, ControlValue)> {
-        RotaryControl::ALL
+    /// [`default_value`](Control::default_value). A Device resets the ones it supports.
+    pub fn reset_all_controllers() -> impl Iterator<Item = (Control, ControlValue)> {
+        Control::ALL
             .into_iter()
             .map(|control| (control, control.default_value()))
     }
@@ -107,7 +107,7 @@ impl RotarySpeaker {
 /// The bank of every Registered Controller of the Profile.
 const BANK: U7 = U7::new(0x60).unwrap();
 
-impl RotaryControl {
+impl Control {
     /// The Registered Controller.
     #[must_use]
     pub const fn controller(self) -> Rpn {
@@ -124,13 +124,13 @@ impl RotaryControl {
 
     /// How its value is read.
     #[must_use]
-    pub const fn value_kind(self) -> RotaryValue {
+    pub const fn value_kind(self) -> Value {
         match self {
-            Self::Speed => RotaryValue::Switch(SwitchMeaning::SlowFast),
-            Self::Effect => RotaryValue::Switch(SwitchMeaning::OffOn),
-            Self::Brake => RotaryValue::Switch(SwitchMeaning::RotateStop),
-            Self::HornLevel | Self::WooferLevel | Self::Overdrive => RotaryValue::Level,
-            _ => RotaryValue::Speed,
+            Self::Speed => Value::Switch(SwitchMeaning::SlowFast),
+            Self::Effect => Value::Switch(SwitchMeaning::OffOn),
+            Self::Brake => Value::Switch(SwitchMeaning::RotateStop),
+            Self::HornLevel | Self::WooferLevel | Self::Overdrive => Value::Level,
+            _ => Value::Speed,
         }
     }
 

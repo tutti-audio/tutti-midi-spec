@@ -15,8 +15,8 @@ use tutti_ump::{Address, MidiGroup};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
-use crate::header::{PeJson, PeJsonError, PeObject};
-use crate::header::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
+use crate::header::{self, JsonError};
+use crate::header::{PropertyName, PropertyNameError, UnlistedTextError};
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;
 

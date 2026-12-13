@@ -5,8 +5,7 @@ use tutti_ump::unicode::BoundedText;
 use tutti_units::Unit;
 
 use crate::fields::integer;
-use crate::header::PeJson;
-use crate::header::{PeTextError, ResourceId};
+use crate::header::{self, ResourceId};
 
 /// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
 /// counted, as the `timestamp` of a state is (M2-111 §2.3). The
@@ -34,7 +33,7 @@ pub struct StateSize(u64);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| ResourceId::try_from(t).map(drop))]
+#[checked_text(error = header::TextError, check = |t| ResourceId::try_from(t).map(drop))]
 pub struct StateId(BoundedText<1, 36>);
 
 /// The device's own mark of the content of a state, the `stateRev` of a
@@ -90,11 +89,11 @@ impl StateId {
     }
 }
 
-pub(super) fn integer_json(value: u64) -> PeJson {
+pub(super) fn integer_json(value: u64) -> header::Json {
     // Both ranged types stop at `i64::MAX`.
-    PeJson::Integer(i64::try_from(value).unwrap_or(i64::MAX))
+    header::Json::Integer(i64::try_from(value).unwrap_or(i64::MAX))
 }
 
-pub(super) fn unix_seconds(json: &PeJson) -> Option<UnixSeconds> {
+pub(super) fn unix_seconds(json: &header::Json) -> Option<UnixSeconds> {
     UnixSeconds::new(u64::try_from(integer(json)?).ok()?)
 }

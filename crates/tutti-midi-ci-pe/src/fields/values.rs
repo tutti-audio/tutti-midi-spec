@@ -8,9 +8,9 @@ use super::*;
     what = "a channel of a function block (1 to 256)",
     valid = |raw| raw >= 1 && raw <= 256
 ))]
-pub struct PeChannel(u16);
+pub struct Channel(u16);
 
-impl PeChannel {
+impl Channel {
     /// The Channel of a Function Block that starts on `first_group` that `address`
     /// is, counted from the first Channel of the first Group and on across the Groups
     /// (M2-105 Table 10), or `None` for an address of a Group before `first_group`.
@@ -50,8 +50,8 @@ pub struct StepCount(u32);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| if t.is_empty() { Err(PeTextError::Empty) } else { Ok(()) })]
-pub struct PeText(String);
+#[checked_text(error = header::TextError, check = |t| if t.is_empty() { Err(header::TextError::Empty) } else { Ok(()) })]
+pub struct Text(String);
 
 /// The identifier of a Mode: 1 to 36 characters (M2-106 §2.2).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
@@ -60,7 +60,7 @@ pub struct PeText(String);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| chars_between(t, 36))]
+#[checked_text(error = header::TextError, check = |t| chars_between(t, 36))]
 pub struct ModeId(String);
 
 /// The name of a Link role this crate has no type for: 1 to 32 characters
@@ -71,14 +71,14 @@ pub struct ModeId(String);
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = PeTextError, check = |t| chars_between(t, 32))]
+#[checked_text(error = header::TextError, check = |t| chars_between(t, 32))]
 pub struct RoleName(String);
 
 /// `text` of 1 to `max` characters.
-fn chars_between(text: &str, max: usize) -> Result<(), PeTextError> {
+fn chars_between(text: &str, max: usize) -> Result<(), header::TextError> {
     match text.chars().count() {
-        0 => Err(PeTextError::Empty),
-        n if n > max => Err(PeTextError::TooManyChars { max }),
+        0 => Err(header::TextError::Empty),
+        n if n > max => Err(header::TextError::TooManyChars { max }),
         _ => Ok(()),
     }
 }
@@ -115,7 +115,7 @@ impl TryFrom<&str> for ParamPath {
 }
 
 /// Text that is no [`ParamPath`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ParamPathError {
     /// More than [`ParamPath::MAX_LEN`] bytes (M2-117 Table 5).
@@ -138,14 +138,14 @@ impl fmt::Display for ParamPath {
 /// A Bank Select and Program Change, as the `bankPC` property carries them: the
 /// three 7-bit values, 0-based (M2-105 Table 10, M2-107 §2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PeBankProgram {
+pub struct BankProgram {
     /// The Bank MSB and LSB.
     pub bank: Bank,
     /// The Program Change number.
     pub program: U7,
 }
 
-impl PeBankProgram {
+impl BankProgram {
     /// The messages that recall the Program on a Channel, in the order to send them:
     /// Bank Select MSB (Control Change 0), Bank Select LSB (Control Change 32), then
     /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry
@@ -165,11 +165,11 @@ impl PeBankProgram {
         ]
     }
 
-    pub(crate) fn to_json(self) -> PeJson {
+    pub(crate) fn to_json(self) -> header::Json {
         ints(&[self.bank.msb.get(), self.bank.lsb.get(), self.program.get()])
     }
 
-    pub(crate) fn from_json(json: &PeJson) -> Option<Self> {
+    pub(crate) fn from_json(json: &header::Json) -> Option<Self> {
         let [msb, lsb, program] = u7_array::<3>(json)?;
         Some(Self {
             bank: Bank { msb, lsb },

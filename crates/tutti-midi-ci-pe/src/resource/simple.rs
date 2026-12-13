@@ -1,26 +1,29 @@
 //! The Simple Property Resources (M2-103 §8.7): `CurrentMode`, `ChannelMode`,
 //! `BasicChannelRx`, `BasicChannelTx`, `LocalOn` and `ExternalSync`. Their Property
-//! Data is one scalar, which `PeData` holds as its own type; each is a
-//! [`Resource`] that reads and writes the JSON of its scalar.
+//! Data is one scalar, which `data::Property` holds as its own type; each is a
+//! `Resource` that reads and writes the JSON of its scalar.
 
-use crate::header::PeJson;
+use crate::header;
 use tutti_midi1::MidiChannel;
 
 use crate::ExpectedJson;
-use crate::data::PeData;
-use crate::fields::{ModeId, PeDataError, PeDataValueError, midi_mode, narrowed};
+use crate::data;
+use crate::fields::{self, ModeId, midi_mode, narrowed};
 use crate::kind::StandardResource;
 use crate::resource::spec::{Encode, Resource};
 
-fn wrong(resource: StandardResource, expected: ExpectedJson) -> PeDataError {
-    PeDataError::new(resource.as_str(), PeDataValueError::WrongType(expected))
+fn wrong(resource: StandardResource, expected: ExpectedJson) -> fields::DataError {
+    fields::DataError::new(resource.as_str(), fields::ValueError::WrongType(expected))
 }
 
 fn not_valid(
     resource: StandardResource,
     error: impl Into<crate::InvalidValueError>,
-) -> PeDataError {
-    PeDataError::new(resource.as_str(), PeDataValueError::NotValid(error.into()))
+) -> fields::DataError {
+    fields::DataError::new(
+        resource.as_str(),
+        fields::ValueError::NotValid(error.into()),
+    )
 }
 
 /// CurrentMode: the id of the Mode in use (M2-106 §3).
@@ -30,20 +33,20 @@ impl Resource for CurrentMode {
     const NAME: StandardResource = StandardResource::CurrentMode;
     type Value = ModeId;
 
-    fn from_json(json: &PeJson) -> Result<ModeId, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<ModeId, fields::DataError> {
         let text = json
             .as_str()
             .ok_or_else(|| wrong(Self::NAME, ExpectedJson::String))?;
         ModeId::try_from(text).map_err(|e| not_valid(Self::NAME, e))
     }
 
-    fn wrap(mode: ModeId) -> PeData {
-        PeData::CurrentMode(mode)
+    fn wrap(mode: ModeId) -> data::Property {
+        data::Property::CurrentMode(mode)
     }
 }
 
 impl Encode for ModeId {
-    fn to_json(&self) -> PeJson {
+    fn to_json(&self) -> header::Json {
         self.as_str().into()
     }
 }
@@ -55,35 +58,40 @@ impl Resource for ChannelMode {
     const NAME: StandardResource = StandardResource::ChannelMode;
     type Value = tutti_midi1::channel_mode::ChannelMode;
 
-    fn from_json(json: &PeJson) -> Result<tutti_midi1::channel_mode::ChannelMode, PeDataError> {
-        let PeJson::Integer(n) = json else {
+    fn from_json(
+        json: &header::Json,
+    ) -> Result<tutti_midi1::channel_mode::ChannelMode, fields::DataError> {
+        let header::Json::Integer(n) = json else {
             return Err(wrong(Self::NAME, ExpectedJson::Integer));
         };
         midi_mode(*n).map_err(|e| not_valid(Self::NAME, e))
     }
 
-    fn wrap(mode: tutti_midi1::channel_mode::ChannelMode) -> PeData {
-        PeData::ChannelMode(mode)
+    fn wrap(mode: tutti_midi1::channel_mode::ChannelMode) -> data::Property {
+        data::Property::ChannelMode(mode)
     }
 }
 
 impl Encode for tutti_midi1::channel_mode::ChannelMode {
-    fn to_json(&self) -> PeJson {
+    fn to_json(&self) -> header::Json {
         i64::from(self.number()).into()
     }
 }
 
 /// The Channel of BasicChannelRx or BasicChannelTx, written 1 to 16
 /// (M2-108 §3, §4).
-fn channel_from(resource: StandardResource, json: &PeJson) -> Result<MidiChannel, PeDataError> {
-    let PeJson::Integer(n) = json else {
+fn channel_from(
+    resource: StandardResource,
+    json: &header::Json,
+) -> Result<MidiChannel, fields::DataError> {
+    let header::Json::Integer(n) = json else {
         return Err(wrong(resource, ExpectedJson::Integer));
     };
     narrowed::<u8, MidiChannel>(*n - 1).map_err(|e| not_valid(resource, e))
 }
 
 impl Encode for MidiChannel {
-    fn to_json(&self) -> PeJson {
+    fn to_json(&self) -> header::Json {
         i64::from(self.get() + 1).into()
     }
 }
@@ -95,12 +103,12 @@ impl Resource for BasicChannelRx {
     const NAME: StandardResource = StandardResource::BasicChannelRx;
     type Value = MidiChannel;
 
-    fn from_json(json: &PeJson) -> Result<MidiChannel, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<MidiChannel, fields::DataError> {
         channel_from(Self::NAME, json)
     }
 
-    fn wrap(channel: MidiChannel) -> PeData {
-        PeData::BasicChannelRx(channel)
+    fn wrap(channel: MidiChannel) -> data::Property {
+        data::Property::BasicChannelRx(channel)
     }
 }
 
@@ -111,26 +119,26 @@ impl Resource for BasicChannelTx {
     const NAME: StandardResource = StandardResource::BasicChannelTx;
     type Value = MidiChannel;
 
-    fn from_json(json: &PeJson) -> Result<MidiChannel, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<MidiChannel, fields::DataError> {
         channel_from(Self::NAME, json)
     }
 
-    fn wrap(channel: MidiChannel) -> PeData {
-        PeData::BasicChannelTx(channel)
+    fn wrap(channel: MidiChannel) -> data::Property {
+        data::Property::BasicChannelTx(channel)
     }
 }
 
 /// The boolean of LocalOn (M2-109 §2.2) or ExternalSync (M2-112 §2).
-fn bool_from(resource: StandardResource, json: &PeJson) -> Result<bool, PeDataError> {
+fn bool_from(resource: StandardResource, json: &header::Json) -> Result<bool, fields::DataError> {
     match json {
-        PeJson::Bool(b) => Ok(*b),
+        header::Json::Bool(b) => Ok(*b),
         _ => Err(wrong(resource, ExpectedJson::Boolean)),
     }
 }
 
 impl Encode for bool {
-    fn to_json(&self) -> PeJson {
-        PeJson::from(*self)
+    fn to_json(&self) -> header::Json {
+        header::Json::from(*self)
     }
 }
 
@@ -141,12 +149,12 @@ impl Resource for LocalOn {
     const NAME: StandardResource = StandardResource::LocalOn;
     type Value = bool;
 
-    fn from_json(json: &PeJson) -> Result<bool, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<bool, fields::DataError> {
         bool_from(Self::NAME, json)
     }
 
-    fn wrap(on: bool) -> PeData {
-        PeData::LocalOn(on)
+    fn wrap(on: bool) -> data::Property {
+        data::Property::LocalOn(on)
     }
 }
 
@@ -157,12 +165,12 @@ impl Resource for ExternalSync {
     const NAME: StandardResource = StandardResource::ExternalSync;
     type Value = bool;
 
-    fn from_json(json: &PeJson) -> Result<bool, PeDataError> {
+    fn from_json(json: &header::Json) -> Result<bool, fields::DataError> {
         bool_from(Self::NAME, json)
     }
 
-    fn wrap(on: bool) -> PeData {
-        PeData::ExternalSync(on)
+    fn wrap(on: bool) -> data::Property {
+        data::Property::ExternalSync(on)
     }
 }
 

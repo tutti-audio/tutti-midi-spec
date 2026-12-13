@@ -3,11 +3,11 @@
 //! While the Profile is enabled on a channel, nine Registered Controllers set
 //! the organ's drawbars (§5.1.2, Table 6 and Table 7) and a few optional ones
 //! its vibrato/chorus, percussion and key click (§6.1.2, Table 10).
-//! [`Drawbar`] is the nine, [`DrawbarSetting`] the nine positions a drawbar
-//! has and the 32-bit range each covers, [`OrganOption`] the optional
-//! controllers, and [`OrganFeatures`] the Reply to a Profile Details Inquiry
+//! [`Drawbar`] is the nine, [`Setting`] the nine positions a drawbar
+//! has and the 32-bit range each covers, [`Optional`] the optional
+//! controllers, and [`Features`] the Reply to a Profile Details Inquiry
 //! (§4.2). The data routes nothing; an application binds it.
-//! [`OrganLevel::enabled_on`] says whether a peer has the Profile enabled on a
+//! [`Level::enabled_on`] says whether a peer has the Profile enabled on a
 //! channel.
 
 use core::ops::RangeInclusive;
@@ -23,13 +23,13 @@ use super::SwitchMeaning;
 use crate::data::Bitmap;
 use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
 use crate::profile::standard;
-use crate::{DataError, ProfileLevel, TwoState, volume_gain};
+use crate::{DataError, TwoState, profile::Levels, volume_gain};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
 /// Profile Level byte).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum OrganLevel {
+pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
@@ -38,7 +38,7 @@ pub enum OrganLevel {
     Extended,
 }
 
-impl ProfileLevel for OrganLevel {
+impl Levels for Level {
     const LEVELS: &'static [Self] = &[Self::Extended, Self::MeetsMinimum, Self::Partial];
 
     /// The Profile Id of the Profile at this level (M2-121 Table 4): Bank
@@ -54,7 +54,7 @@ impl ProfileLevel for OrganLevel {
     }
 }
 
-impl OrganLevel {
+impl Level {
     /// The mode every Channel of the Profile runs in: Mode 3, Omni Off, Poly (M2-121 §5.1.4).
     pub const MODE: ChannelMode = ChannelMode::OmniOffPoly;
 
@@ -93,7 +93,7 @@ impl OrganLevel {
 
     /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
     /// at once, Reset All Controllers resets as
-    /// [`ProfileReset`](crate::ProfileReset) says, All Notes Off, Omni Mode Off,
+    /// [`mode::Reset`](crate::mode::Reset) says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
     #[must_use]
@@ -180,7 +180,7 @@ impl Drawbar {
 /// §5.1.2, Table 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a drawbar setting (0 to 8)", valid = |raw| raw <= 8))]
-pub struct DrawbarSetting(u8);
+pub struct Setting(u8);
 
 /// Table 6: the first value each setting covers and its discrete value.
 const SETTINGS: [(ControlValue, ControlValue); 9] = [
@@ -224,7 +224,7 @@ const SETTINGS: [(ControlValue, ControlValue); 9] = [
 
 /// The setting a received value falls in. A receiver supports the full
 /// range (§5.1.2): every value is in one of the nine.
-impl From<ControlValue> for DrawbarSetting {
+impl From<ControlValue> for Setting {
     fn from(value: ControlValue) -> Self {
         // The first row starts at 0, so at least one row starts at or below
         // any value, and at most nine do: the setting is `0..=8`.
@@ -236,7 +236,7 @@ impl From<ControlValue> for DrawbarSetting {
     }
 }
 
-impl DrawbarSetting {
+impl Setting {
     /// Off or In.
     pub const OFF: Self = Self::new(0).unwrap();
     /// Full or Out.
@@ -311,7 +311,7 @@ impl VibratoChorus {
 
 /// How an optional controller's value is read (M2-121 §6.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum OrganValue {
+pub enum Value {
     /// One of the six [`VibratoChorus`] types.
     VibratoChorus,
     /// A [`TwoState`] of this meaning.
@@ -323,7 +323,7 @@ pub enum OrganValue {
 /// An optional Registered Controller of the Profile (M2-121 §6.1.2, Table 10).
 /// RC `0x40 0x3F` is reserved and has no variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
-pub enum OrganOption {
+pub enum Optional {
     /// Vibrato / Chorus Type, RC `0x40 0x39`.
     #[wire(0x39)]
     VibratoChorusType,
@@ -350,7 +350,7 @@ pub enum OrganOption {
     Crosstalk,
 }
 
-impl OrganOption {
+impl Optional {
     /// The Registered Controller (Table 10).
     #[must_use]
     pub const fn controller(self) -> Rpn {
@@ -367,14 +367,14 @@ impl OrganOption {
 
     /// How its value is read.
     #[must_use]
-    pub const fn value_kind(self) -> OrganValue {
+    pub const fn value_kind(self) -> Value {
         match self {
-            Self::VibratoChorusType => OrganValue::VibratoChorus,
-            Self::KeyClick | Self::Crosstalk => OrganValue::Amount,
-            Self::VibratoChorusOn | Self::PercussionOn => OrganValue::Switch(SwitchMeaning::OffOn),
-            Self::PercussionSoft => OrganValue::Switch(SwitchMeaning::NormalSoft),
-            Self::PercussionFast => OrganValue::Switch(SwitchMeaning::SlowFast),
-            Self::PercussionThird => OrganValue::Switch(SwitchMeaning::SecondThirdHarmonic),
+            Self::VibratoChorusType => Value::VibratoChorus,
+            Self::KeyClick | Self::Crosstalk => Value::Amount,
+            Self::VibratoChorusOn | Self::PercussionOn => Value::Switch(SwitchMeaning::OffOn),
+            Self::PercussionSoft => Value::Switch(SwitchMeaning::NormalSoft),
+            Self::PercussionFast => Value::Switch(SwitchMeaning::SlowFast),
+            Self::PercussionThird => Value::Switch(SwitchMeaning::SecondThirdHarmonic),
         }
     }
 
@@ -394,7 +394,7 @@ impl OrganOption {
 /// Details Inquiry for the Optional Features target (M2-121 §4.2, Table 5): the
 /// one-byte Inquiry Target Data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct OrganFeatures {
+pub struct Features {
     /// Soft Pedal, CC#67, the Volume Normal/Soft tab (`D0`).
     pub soft_pedal: bool,
     /// Both vibrato/chorus controllers (`D1`).
@@ -407,7 +407,7 @@ pub struct OrganFeatures {
     pub crosstalk: bool,
 }
 
-impl OrganFeatures {
+impl Features {
     /// The Inquiry Target of the Optional Features Details message (§4.2.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 

@@ -1,13 +1,19 @@
 use super::*;
 use crate::Action;
+use crate::header::DeviceId;
 use crate::profile_configuration;
+use crate::profile_initiator::Change;
+use crate::profile_initiator::Entry;
+use crate::profile_initiator::Event;
+use crate::profile_initiator::Initiator;
+use crate::profile_initiator::RequestError;
 
 /// An Initiator that lists `profile(1)` disabled on Channel 2 and has asked for its
 /// Number of MIDI Channels; the answer, if any, is the test's.
-fn asked_for_the_maximum() -> (ProfileInitiator, Instant) {
+fn asked_for_the_maximum() -> (Initiator, Instant) {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(2), &[], &[profile(1)]), now, out));
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     collected(|out| {
         i.details(
             channel(2),
@@ -23,20 +29,18 @@ fn asked_for_the_maximum() -> (ProfileInitiator, Instant) {
 }
 
 fn maximum_is(max: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileConfiguration(
-        profile_configuration::Message::ProfileDetailsReply(
-            profile_configuration::ProfileDetailsReply {
-                header: from_peer(channel(2)),
-                destination: Muid::new(OURS).unwrap(),
-                profile: profile(1),
-                target: InquiryTarget::NUMBER_OF_CHANNELS,
-                data: ChannelsDetail {
-                    in_use: ProfileChannels::new(0).unwrap(),
-                    max: ProfileChannels::new(max).unwrap(),
-                }
-                .to_data(),
-            },
-        ),
+    Decoded::Message(message::Message::ProfileConfiguration(
+        profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+            header: from_peer(channel(2)),
+            destination: Muid::new(OURS).unwrap(),
+            profile: profile(1),
+            target: InquiryTarget::NUMBER_OF_CHANNELS,
+            data: ChannelsDetail {
+                in_use: profile::Channels::new(0).unwrap(),
+                max: profile::Channels::new(max).unwrap(),
+            }
+            .to_data(),
+        }),
     ))
 }
 
@@ -54,22 +58,20 @@ fn set_on_asks_for_no_more_channels_than_the_declared_maximum() {
     collected(|out| i.on_message(&disabled(channel(2), profile(1), 0), now, out));
 
     let actions = collected(|out| i.on_message(&maximum_is(6), now, out));
-    assert!(actions.contains(&Action::Event(ProfileEvent::Changed {
+    assert!(actions.contains(&Action::Event(Event::Changed {
         address: channel(2),
         profile: profile(1),
-        change: ProfileChange::MaxDeclared,
+        change: Change::MaxDeclared,
     })));
     assert_eq!(
-        i.table()
-            .get(channel(2), profile(1))
-            .and_then(ProfileEntry::max),
-        Some(ProfileChannels::new(6).unwrap())
+        i.table().get(channel(2), profile(1)).and_then(Entry::max),
+        Some(profile::Channels::new(6).unwrap())
     );
     assert_eq!(
         collected(|out| i.set_on(target_at(channel(2), 7), profile(1), now, out)).map(|((), v)| v),
-        Err(ProfileRequestError::OverMaximum {
-            requested: ProfileChannels::new(7).unwrap(),
-            max: ProfileChannels::new(6).unwrap(),
+        Err(RequestError::OverMaximum {
+            requested: profile::Channels::new(7).unwrap(),
+            max: profile::Channels::new(6).unwrap(),
         })
     );
     assert!(
@@ -85,10 +87,8 @@ fn a_reported_state_keeps_the_declared_maximum() {
     collected(|out| i.on_message(&maximum_is(6), now, out));
     collected(|out| i.on_message(&enabled(channel(2), profile(1), 3), now, out));
     assert_eq!(
-        i.table()
-            .get(channel(2), profile(1))
-            .and_then(ProfileEntry::max),
-        Some(ProfileChannels::new(6).unwrap())
+        i.table().get(channel(2), profile(1)).and_then(Entry::max),
+        Some(profile::Channels::new(6).unwrap())
     );
 }
 
@@ -96,15 +96,15 @@ fn a_reported_state_keeps_the_declared_maximum() {
 fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(1), &[], &[profile(1), profile(2)]), now, out));
-    collected(|out| i.on_message(&reply(CiDeviceId::Group, &[], &[profile(3)]), now, out));
-    collected(|out| i.on_message(&reply(CiDeviceId::FunctionBlock, &[], &[]), now, out));
-    let asked = |actions: &[Action<ProfileEvent>]| -> Vec<(CiDeviceId, ProfileId)> {
+    collected(|out| i.on_message(&reply(DeviceId::Group, &[], &[profile(3)]), now, out));
+    collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
+    let asked = |actions: &[Action<Event>]| -> Vec<(DeviceId, ProfileId)> {
         actions
             .iter()
             .filter_map(|action| match action {
-                Action::Send(CiMessage::ProfileConfiguration(
-                    profile_configuration::Message::ProfileDetailsInquiry(
-                        profile_configuration::ProfileDetailsInquiry {
+                Action::Send(message::Message::ProfileConfiguration(
+                    profile_configuration::Message::DetailsInquiry(
+                        profile_configuration::DetailsInquiry {
                             header,
                             profile,
                             target,

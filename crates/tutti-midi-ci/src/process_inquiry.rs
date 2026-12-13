@@ -3,7 +3,7 @@
 
 use tutti_ump::function_block::CiVersion;
 
-use crate::{CiHeader, DataControl, Muid, ProcessFeatures, ReportScope};
+use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
 
 /// Inquiry: Process Inquiry Capabilities (§9.2): asks which Process Inquiry
 /// features a device supports. To one device, on the Function Block: its Device
@@ -67,7 +67,7 @@ pub struct MessageReportReply {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportEnd {
     /// Addressing preamble.
-    pub header: CiHeader,
+    pub header: Header,
     /// The device that asked.
     pub destination: Muid,
 }

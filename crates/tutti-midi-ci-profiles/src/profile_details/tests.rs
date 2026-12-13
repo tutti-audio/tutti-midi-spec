@@ -1,3 +1,7 @@
+use crate::articulation::DetailsError;
+use crate::profile::Spec as _;
+use crate::profile_details::Error;
+use tutti_midi_ci::profile as ci_profile;
 use tutti_midi1::U7;
 use tutti_midi1::U14;
 
@@ -6,19 +10,11 @@ use tutti_midi_ci::*;
 
 /// The method form of [`ProfileDetails::decode`].
 trait Decode {
-    fn decode(
-        &self,
-        profile: ProfileId,
-        target: InquiryTarget,
-    ) -> Result<ProfileDetails, ProfileDetailsError>;
+    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error>;
 }
 
 impl Decode for SevenBitData<U14> {
-    fn decode(
-        &self,
-        profile: ProfileId,
-        target: InquiryTarget,
-    ) -> Result<ProfileDetails, ProfileDetailsError> {
+    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error> {
         ProfileDetails::decode(self, profile, target)
     }
 }
@@ -52,8 +48,8 @@ fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     // M2-102 §2.5.1 Table 8: in use then maximum, each 14 bits LSB first.
     let reply = data(&[0x01, 0x00, 0x04, 0x00]);
     let want = Ok(ProfileDetails::Channels(ChannelsDetail {
-        in_use: ProfileChannels::new(1).unwrap(),
-        max: ProfileChannels::new(4).unwrap(),
+        in_use: ci_profile::Channels::new(1).unwrap(),
+        max: ci_profile::Channels::new(4).unwrap(),
     }));
     assert_eq!(
         reply.decode(
@@ -70,7 +66,7 @@ fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
 fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     // D0 soft pedal, D2 percussion, D4 crosstalk.
     let reply = data(&[0b1_0101]);
-    let want = ProfileDetails::Organ(OrganFeatures {
+    let want = ProfileDetails::Organ(drawbar::Features {
         soft_pedal: true,
         percussion: true,
         crosstalk: true,
@@ -131,21 +127,18 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     );
 }
 
-fn articulation(error: DataError) -> ProfileDetailsError {
-    ProfileDetailsError::Articulation(ArticulationDetailsError::Data(error))
+fn articulation(error: DataError) -> Error {
+    Error::Articulation(DetailsError::Data(error))
 }
 
-fn articulation_length(expected: usize, got: usize) -> ProfileDetailsError {
+fn articulation_length(expected: usize, got: usize) -> Error {
     articulation(DataError::Length { expected, got })
 }
 
 const CUSTOM: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
 
-fn untyped(
-    profile: ProfileId,
-    target: InquiryTarget,
-) -> Result<ProfileDetails, ProfileDetailsError> {
-    Err(ProfileDetailsError::Untyped { profile, target })
+fn untyped(profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error> {
+    Err(Error::Untyped { profile, target })
 }
 
 #[test]
@@ -257,7 +250,7 @@ fn a_drum_reply_under_an_unknown_target_is_untyped() {
 fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     // M2-120 Table 8: the bitmap's bit 0 is the Channel Response Type Notification.
     let reply = data(&[0x01, 0x01, 0x00, 0x00]);
-    let Ok(ProfileDetails::Mpe(features)) = reply.decode(ProfileZone::PROFILE, FEATURES) else {
+    let Ok(ProfileDetails::Mpe(features)) = reply.decode(mpe::Zone::PROFILE, FEATURES) else {
         panic!("the features of the MPE Profile are typed")
     };
     assert!(features.channel_response_notification);
