@@ -26,27 +26,27 @@
 //! use web_time::Instant;
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_midi_network::{
-//!     AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
+//!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
 //!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, NetworkEndpoint, Nonce,
 //!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, Requests,
-//!     Retransmit, SessionConfig, SessionState, Timer,
+//!     Retransmit, SessionConfig, SessionState,
 //! };
 //!
 //! // An application chooses its session figures: M2-124 gives none of them but a few bounds.
-//! let ms = |n| Timer::new(Duration::from_millis(n)).unwrap();
+//! let ms = Duration::from_millis;
 //! let session_config = || {
 //!     SessionConfig::new(
 //!         Fec::Repeats(NonZeroU8::new(2).unwrap()),
 //!         Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
 //!         Requests::UpTo(NonZeroU8::new(5).unwrap()),
 //!         IdleInterval::new(Duration::from_millis(10)).unwrap(),
-//!         ReorderWait::new(ms(10)),
-//!         PingInterval::new(ms(2_000)),
-//!         LivenessTimeout::new(ms(6_000)),
-//!         RepeatInterval::new(ms(500)),
-//!         CommandTimeout::new(ms(5_000)),
-//!         PendingTimeout::new(ms(60_000)),
-//!         IdleStop::new(ms(2_000)),
+//!         ReorderWait::new(ms(10)).unwrap(),
+//!         PingInterval::new(ms(2_000)).unwrap(),
+//!         LivenessTimeout::new(ms(6_000)).unwrap(),
+//!         RepeatInterval::new(ms(500)).unwrap(),
+//!         CommandTimeout::new(ms(5_000)).unwrap(),
+//!         PendingTimeout::new(ms(60_000)).unwrap(),
+//!         IdleStop::new(ms(2_000)).unwrap(),
 //!         NonZeroU16::new(256).unwrap(),
 //!         NonZeroUsize::new(8).unwrap(),
 //!     )
@@ -71,7 +71,7 @@
 //!         NonZeroUsize::new(16).unwrap(),
 //!         EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
 //!         session_config(),
-//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), ms(100)),
+//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthDelay::new(ms(100)).unwrap()),
 //!     ),
 //!     nonce as fn() -> Result<Nonce, NonceError>,
 //! );
@@ -131,8 +131,8 @@ pub use command::{
     RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
 pub use config::{
-    AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout, PendingTimeout,
-    PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig, Timer,
+    AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
+    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig,
 };
 pub use datagram::{
     Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError,

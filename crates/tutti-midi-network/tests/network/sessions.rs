@@ -10,12 +10,13 @@ use tutti_units::Losses;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye, ByeReason,
-    Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host,
-    HostConfig, IdleInterval, Invitation, NakReason, NetworkEndpoint, Nonce, NonceError, PingId,
-    Requests, Retransmit, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
-    RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState, Timer, UmpData,
-    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
+    ByeReason, Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event,
+    Fec, Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, NetworkEndpoint,
+    Nonce, NonceError, PingId, PingInterval, ReorderWait, Requests, Retransmit, RetransmitCount,
+    RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SendError, SequenceNumber,
+    SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication,
+    Username,
 };
 
 use crate::sim::{
@@ -412,7 +413,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
     let mut config = host_with(Admission::SharedSecret("5483".into()));
     config = config.auth_throttle(AuthThrottle::new(
         NonZeroU8::new(2).unwrap(),
-        Timer::new(ms(30)).unwrap(),
+        AuthDelay::new(ms(30)).unwrap(),
     ));
     let mut sim = Sim::new(config, Credentials::none().secret("5483"), session_config());
     let guesser = "10.0.0.9:7000".parse().unwrap();
@@ -978,10 +979,10 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     let mut host = host_config(identity("Studio", "HOST-1"));
     host = host.session(
         no_fec()
-            .reorder_wait(Timer::new(hour).unwrap())
+            .reorder_wait(ReorderWait::new(hour).unwrap())
             .requests(Requests::UpTo(std::num::NonZeroU8::MAX))
-            .ping_interval(Timer::new(hour).unwrap())
-            .liveness_timeout(Timer::new(hour).unwrap()),
+            .ping_interval(PingInterval::new(hour).unwrap())
+            .liveness_timeout(LivenessTimeout::new(hour).unwrap()),
     );
     // Every retransmission is lost as well, so the gap stays open.
     let mut sim = lossy_sim_with(host, no_fec(), std::iter::once(2).chain(4..60).collect());
