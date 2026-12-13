@@ -14,6 +14,7 @@ use winnow::token::any;
 
 use tutti_ump::{U4, U7};
 
+use crate::bits::{Bits, byte_of_nibbles, nibbles_of};
 use crate::read::Res;
 use crate::universal::write::UniversalPayload;
 
@@ -35,14 +36,7 @@ impl MtcUserBits {
     /// character's low nibble Group 1.
     #[must_use]
     pub fn from_characters(characters: [u8; 4]) -> Self {
-        let nibble = |group: usize| {
-            let character = characters[3 - group / 2];
-            U4::masked(if group.is_multiple_of(2) {
-                character
-            } else {
-                character >> 4
-            })
-        };
+        let nibble = |group: usize| nibbles_of(characters[3 - group / 2])[group % 2];
         Self {
             groups: core::array::from_fn(nibble),
             flag_1: false,
@@ -56,7 +50,7 @@ impl MtcUserBits {
     pub fn characters(&self) -> [u8; 4] {
         core::array::from_fn(|place| {
             let (high, low) = (7 - 2 * place, 6 - 2 * place);
-            self.groups[high].get() << 4 | self.groups[low].get()
+            byte_of_nibbles(self.groups[low], self.groups[high])
         })
     }
 }
@@ -75,12 +69,13 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<MtcUserBits> {
             nibble(),
             nibble(),
         ),
-        any.verify(|&flags: &u8| flags <= 0b11),
+        any.verify_map(U7::new)
+            .verify(|&flags: &U7| flags.get() <= 0b11),
     )
         .map(|((a, b, c, d, e, f, g, h), flags)| MtcUserBits {
             groups: [a, b, c, d, e, f, g, h],
-            flag_1: flags & 0b10 != 0,
-            flag_0: flags & 0b01 != 0,
+            flag_1: Bits::of(flags).flag(1),
+            flag_0: Bits::of(flags).flag(0),
         })
         .parse_next(input)
 }
@@ -90,8 +85,11 @@ impl UniversalPayload {
     pub(crate) fn put_mtc_user_bits(&mut self, bits: &MtcUserBits) {
         self.put_all([0x01, 0x02]);
         self.put_u7s(bits.groups.map(|group| U7::masked(group.get())));
-        self.put_u7(U7::masked(
-            u8::from(bits.flag_1) << 1 | u8::from(bits.flag_0),
-        ));
+        self.put_u7(
+            Bits::zero()
+                .with_flag(1, bits.flag_1)
+                .with_flag(0, bits.flag_0)
+                .byte(),
+        );
     }
 }

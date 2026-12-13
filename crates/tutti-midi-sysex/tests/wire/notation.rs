@@ -49,6 +49,8 @@ fn pair(numerator: u8, denominator: u8) -> MeterPair {
 /// M1 p.54: `F0 7F <device ID> 03 01 aa aa F7`, `aa aa` LSB first: `00 40` is not running,
 /// `01 40` to `00 00` the count-in (`00 00` its last bar), `01 00` to `7E 3F` the bars of the
 /// song and `7F 3F` running with the bar unknown.
+///
+/// Spec: m1/p.54#1
 #[test]
 fn the_bar_number_has_its_four_ranges() {
     let bar = |lsb: u8, msb: u8| {
@@ -99,12 +101,16 @@ fn signature(
     clocks: u8,
     thirty_seconds: u8,
 ) -> NotationTimeSignature {
-    NotationTimeSignature::new(timing, meter, u7(clocks), u7(thirty_seconds))
+    NotationTimeSignature::new(timing, meter)
+        .with_clocks_per_click(u7(clocks))
+        .with_thirty_seconds_per_quarter(u7(thirty_seconds))
 }
 
 /// M1 p.54: `F0 7F <device id> 03 02 ln nn dd cc bb F7` (immediate) and `03 42` (delayed), `ln`
 /// the number of data bytes to follow: 4. 6/8 is `nn = 6`, `dd = 3` (2^-3), a click every dotted
 /// quarter (36 clocks) and 8 32nd notes in a quarter note.
+///
+/// Spec: m1/p.54#2
 #[test]
 fn a_time_signature_is_immediate_or_delayed_by_bit_6_of_the_sub_id() {
     for (sub, timing) in [
@@ -125,6 +131,8 @@ fn a_time_signature_is_immediate_or_delayed_by_bit_6_of_the_sub_id() {
 
 /// M1 p.55: "the additional data must always be in pairs ... ln = 4 if there are no additional
 /// time signatures. It is incremented by multiples of 2": a bar of 3/4 and 2/8 is `ln = 6`.
+///
+/// Spec: m1/p.55#1
 #[test]
 fn a_compound_signature_adds_pairs_and_lengthens_ln_by_two_each() {
     let bytes = [
@@ -153,6 +161,8 @@ fn a_compound_signature_adds_pairs_and_lengthens_ln_by_two_each() {
 
 /// M1 p.55: `ln` is 4 plus pairs and counts the bytes that follow it; any other length is
 /// malformed, and a sub-ID#2 the table does not list is not read.
+///
+/// Spec: m1/p.55#2
 #[test]
 fn a_time_signature_whose_length_disagrees_is_malformed() {
     for bytes in [
@@ -171,11 +181,14 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
         &[0xF0, 0x7F, 0x7F, 0x03, 0x01, 0x00, 0x40, 0x00, 0xF7],
         &[0xF0, 0x7F, 0x7F, 0x03, 0xF7],
     ] {
-        assert_eq!(
-            parse(bytes),
-            UniversalRead::Malformed {
-                destination: Recipient::AllCall
-            },
+        assert!(
+            matches!(
+                parse(bytes),
+                UniversalRead::Malformed {
+                    destination: Recipient::AllCall,
+                    ..
+                }
+            ),
             "{bytes:02X?}"
         );
     }
@@ -191,6 +204,8 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
 
 /// A pair converts to [`TimeSignature`] where it has one: the numerator 1 to 64 over the exponent
 /// 0 to 6 (the wire allows more), and the other way always.
+///
+/// Spec: m1/p.54#3
 #[test]
 fn a_pair_is_a_time_signature_where_the_range_allows() {
     assert_eq!(
@@ -251,6 +266,8 @@ mod properties {
         })]
 
         /// What is written reads back as the same message, to every kind of recipient.
+        ///
+        /// Spec: m1/p.34#4
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));

@@ -1,6 +1,8 @@
 //! Universal System Exclusive: the grammar of M1 pp.40, 52 and 57 and CA-025,
 //! and the instrument's edge that reassembles, filters by device id and reads.
 
+use tutti_midi_sysex::Malformation;
+use tutti_midi_sysex::MtcLabels;
 use tutti_midi_sysex::{
     Addressed, Addressee, GeneralMidiMode, Heard, MtcRate, MtcRateError, MtcTimeCode, QuarterFrame,
     QuarterFrameCycle, QuarterFramePiece, Recipient, SysexDeviceId, Universal, UniversalRead,
@@ -32,6 +34,8 @@ fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 }
 
 /// M1 p.40: `F0 7E <device ID> 06 01 F7` is the Identity Request.
+///
+/// Spec: m1/p.40#5
 #[test]
 fn an_identity_request_is_the_inquiry_of_p40() {
     let a = heard(&[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]);
@@ -47,6 +51,8 @@ fn an_identity_request_is_the_inquiry_of_p40() {
 /// M1 p.40: `06 02 mm ff ff dd dd ss ss ss ss`, the 14-bit family and member
 /// codes LSB first, and a manufacturer id that begins with 00 extended by two
 /// bytes.
+///
+/// Spec: m1/p.40#6
 #[test]
 fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
     let one = heard(&[
@@ -73,6 +79,8 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
 }
 
 /// M1 p.52: `09 01` is General MIDI On and `09 02` Off.
+///
+/// Spec: m1/p.52#1
 #[test]
 fn general_midi_on_and_off() {
     assert_eq!(
@@ -102,6 +110,8 @@ fn value(message: Universal) -> u16 {
 
 /// M1 p.57: Master Volume and Balance carry two data bytes, least significant first; `00 00` is
 /// off or hard left and `7F 7F` hard right.
+///
+/// Spec: m1/p.57#1
 #[test]
 fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
     let volume = |lsb, msb| heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, lsb, msb, 0xF7]).message;
@@ -117,6 +127,8 @@ fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
 
 /// CA-025: Master Fine Tuning is `04 03 lsb msb`, `00 40` the centre; Master
 /// Coarse Tuning is `04 04 00 msb`, `00 40` the centre and `00 7F` +63.
+///
+/// Spec: ca-025#1
 #[test]
 fn master_fine_and_coarse_tuning_follow_ca25() {
     let fine = heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x40, 0xF7]).message;
@@ -130,6 +142,8 @@ fn master_fine_and_coarse_tuning_follow_ca25() {
 
 /// M1 p.53 and T-9: the MTC Full Message is `F0 7F <id> 01 01 hr mn sc fr F7`
 /// with `hr` as `0rrhhhhh`: the two rate bits sit above the five hour bits.
+///
+/// Spec: m1/p.53#2
 #[test]
 fn an_mtc_full_message_reads_its_position_and_rate_code() {
     let full = |hr, mn, sc, fr| heard(&[0xF0, 0x7F, 0x7F, 0x01, 0x01, hr, mn, sc, fr, 0xF7]);
@@ -143,7 +157,18 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
         assert_eq!(a.destination, Recipient::AllCall);
         assert_eq!(
             a.message,
-            Universal::MtcFullMessage(MtcTimeCode::new(rate, 23, 59, 58, 17).unwrap())
+            Universal::MtcFullMessage(
+                MtcTimeCode::new(
+                    rate,
+                    MtcLabels {
+                        hours: 23,
+                        minutes: 59,
+                        seconds: 58,
+                        frames: 17
+                    }
+                )
+                .unwrap()
+            )
         );
     }
 }
@@ -151,15 +176,35 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
 /// M1 p.53 and T-9: the Full Message the generator writes is the bytes the
 /// reader reads, with `hr` as `0rrhhhhh`; the payload of 25 fps `01:02:03:04`
 /// is `7F 7F 01 01 21 02 03 04`.
+///
+/// Spec: m1/p.53#3
 #[test]
 fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
-    let at = MtcTimeCode::new(MtcRate::Fps25, 1, 2, 3, 4).unwrap();
+    let at = MtcTimeCode::new(
+        MtcRate::Fps25,
+        MtcLabels {
+            hours: 1,
+            minutes: 2,
+            seconds: 3,
+            frames: 4,
+        },
+    )
+    .unwrap();
     assert_eq!(
         full_message_payload(at),
         [0x7F, 0x7F, 0x01, 0x01, 0x21, 0x02, 0x03, 0x04]
     );
     for rate in MtcRate::ALL {
-        let time = MtcTimeCode::new(rate, 23, 59, 58, 17).unwrap();
+        let time = MtcTimeCode::new(
+            rate,
+            MtcLabels {
+                hours: 23,
+                minutes: 59,
+                seconds: 58,
+                frames: 17,
+            },
+        )
+        .unwrap();
         let mut framed = vec![0xF0];
         framed.extend(full_message_payload(time));
         framed.push(0xF7);
@@ -172,6 +217,8 @@ fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
 /// MMC time code and the cycle, for every rate and every hour. The expected
 /// bytes are built from the spec's rate codes (0 to 3) and the hour, not from
 /// the encoder.
+///
+/// Spec: m1/p.53#4
 #[test]
 fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
     for (code, rate) in [
@@ -181,7 +228,16 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
         (3, MtcRate::Fps30),
     ] {
         for hours in 0..24u8 {
-            let time = MtcTimeCode::new(rate, hours, 0, 0, 0).unwrap();
+            let time = MtcTimeCode::new(
+                rate,
+                MtcLabels {
+                    hours,
+                    minutes: 0,
+                    seconds: 0,
+                    frames: 0,
+                },
+            )
+            .unwrap();
             let spec = (code << 5) | hours;
             assert_eq!(time.hours_byte().get(), spec, "{rate:?} hour {hours}");
             assert_eq!(full_message_payload(time)[4], spec);
@@ -200,10 +256,21 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
 
 /// A time code holds its rate once: the SMPTE position it reads as is counted
 /// at the rate it was made with, and the position's labels are its own.
+///
+/// Spec: m1/p.53#11
 #[test]
 fn an_mtc_time_code_reads_as_a_smpte_position_at_its_one_rate() {
     for rate in MtcRate::ALL {
-        let time = MtcTimeCode::new(rate, 1, 2, 3, 4).unwrap();
+        let time = MtcTimeCode::new(
+            rate,
+            MtcLabels {
+                hours: 1,
+                minutes: 2,
+                seconds: 3,
+                frames: 4,
+            },
+        )
+        .unwrap();
         assert_eq!(time.timecode().frame_rate(), SmpteFrameRate::from(rate));
         assert_eq!(
             (
@@ -220,16 +287,51 @@ fn an_mtc_time_code_reads_as_a_smpte_position_at_its_one_rate() {
 
 /// M1 p.53: a frame number is below the rate's frame count (24, 25, 30), and
 /// MTC has no code for a rate outside 24, 25, 29.97 drop and 30 fps.
+///
+/// Spec: m1/p.53#5
 #[test]
 fn a_frame_at_or_past_the_rate_count_and_a_non_mtc_rate_are_refused() {
     for rate in MtcRate::ALL {
         let count = u8::try_from(SmpteFrameRate::from(rate).labels_per_second()).unwrap();
         assert!(
-            MtcTimeCode::new(rate, 0, 0, 0, count - 1).is_some(),
+            MtcTimeCode::new(
+                rate,
+                MtcLabels {
+                    hours: 0,
+                    minutes: 0,
+                    seconds: 0,
+                    frames: count - 1
+                }
+            )
+            .is_some(),
             "{rate:?}"
         );
-        assert_eq!(MtcTimeCode::new(rate, 0, 0, 0, count), None, "{rate:?}");
-        assert_eq!(MtcTimeCode::new(rate, 0, 0, 0, 31), None, "{rate:?}");
+        assert_eq!(
+            MtcTimeCode::new(
+                rate,
+                MtcLabels {
+                    hours: 0,
+                    minutes: 0,
+                    seconds: 0,
+                    frames: count
+                }
+            ),
+            None,
+            "{rate:?}"
+        );
+        assert_eq!(
+            MtcTimeCode::new(
+                rate,
+                MtcLabels {
+                    hours: 0,
+                    minutes: 0,
+                    seconds: 0,
+                    frames: 31
+                }
+            ),
+            None,
+            "{rate:?}"
+        );
     }
     let non_drop = SmpteTimecode::new(0, 0, 1, 5, SmpteFrameRate::Fps2997Ndf).unwrap();
     assert_eq!(
@@ -241,9 +343,20 @@ fn a_frame_at_or_past_the_rate_count_and_a_non_mtc_rate_are_refused() {
 /// UMP section 7.7 (System Exclusive 7): the Full Message of 25 fps
 /// `01:02:03:04` is a Start of `7F 7F 01 01 21 02` and an End of `03 04`, in
 /// words `3616_7F7F 0101_2102` and `3632_0304 0`, on Group 6.
+///
+/// Spec: m2-104/7.7#1
 #[test]
 fn an_mtc_full_message_is_a_start_and_an_end_packet() {
-    let at = MtcTimeCode::new(MtcRate::Fps25, 1, 2, 3, 4).unwrap();
+    let at = MtcTimeCode::new(
+        MtcRate::Fps25,
+        MtcLabels {
+            hours: 1,
+            minutes: 2,
+            seconds: 3,
+            frames: 4,
+        },
+    )
+    .unwrap();
     let bytes = full_message_payload(at);
     let payload = Sysex7Payload::try_from(&bytes[..]).unwrap();
     let packets: Vec<Ump> =
@@ -288,9 +401,20 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
 /// low, frames high, seconds low, seconds high, minutes low, minutes high,
 /// hours low, hours high over the rate code (`0rrh`), so `19:20:21:22` at 30 fps
 /// is the nibbles `6 1 5 1 4 1 3 7` and the data bytes `0n` through `7n`.
+///
+/// Spec: m1/p.53#6
 #[test]
 fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
-    let at = MtcTimeCode::new(MtcRate::Fps30, 19, 20, 21, 22).unwrap();
+    let at = MtcTimeCode::new(
+        MtcRate::Fps30,
+        MtcLabels {
+            hours: 19,
+            minutes: 20,
+            seconds: 21,
+            frames: 22,
+        },
+    )
+    .unwrap();
     assert_eq!(nibbles(at), [6, 1, 5, 1, 4, 1, 3, 7]);
     assert_eq!(
         at.cycle().frames().map(|q| q.data().get()),
@@ -307,6 +431,8 @@ fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
 /// **A Quarter Frame's data byte is `0nnn dddd`** (M1 p.53): the piece is the
 /// three bits above the nibble, so every seven-bit value is one Quarter Frame and
 /// reads back as its own byte.
+///
+/// Spec: m1/p.53#7
 #[test]
 fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
     for byte in 0..=0x7F {
@@ -320,6 +446,8 @@ fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
 /// Every position at every rate reads back from its own nibbles; a nibble
 /// set whose fields no clock reads (frame 31) is `None`, and the reserved
 /// bits above a field are not read.
+///
+/// Spec: m1/p.53#12
 #[test]
 fn cycles_invert_for_every_rate_and_refuse_a_position_no_clock_reads() {
     for rate in MtcRate::ALL {
@@ -332,7 +460,16 @@ fn cycles_invert_for_every_rate_and_refuse_a_position_no_clock_reads() {
                 u8::try_from(SmpteFrameRate::from(rate).labels_per_second() - 1).unwrap(),
             ),
         ] {
-            let at = MtcTimeCode::new(rate, h, m, s, f).unwrap();
+            let at = MtcTimeCode::new(
+                rate,
+                MtcLabels {
+                    hours: h,
+                    minutes: m,
+                    seconds: s,
+                    frames: f,
+                },
+            )
+            .unwrap();
             assert_eq!(MtcTimeCode::from_cycle(at.cycle()), Some(at));
         }
     }
@@ -349,6 +486,8 @@ fn cycles_invert_for_every_rate_and_refuse_a_position_no_clock_reads() {
 
 /// A position no clock reads is not a Full Message: the frame field is below
 /// the rate's label count, and the hours below 24.
+///
+/// Spec: m1/p.53#13
 #[test]
 fn an_mtc_full_message_out_of_range_is_unread() {
     let bytes = |hr, mn, sc, fr| [0xF0, 0x7F, 0x7F, 0x01, 0x01, hr, mn, sc, fr, 0xF7];
@@ -363,19 +502,44 @@ fn an_mtc_full_message_out_of_range_is_unread() {
         assert_eq!(
             parse(&bytes(hr, mn, sc, fr)),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "{hr} {mn} {sc} {fr}"
         );
     }
-    assert!(MtcTimeCode::new(MtcRate::Fps25, 0, 0, 0, 24).is_some());
-    assert!(MtcTimeCode::new(MtcRate::Fps25, 0, 0, 0, 25).is_none());
+    assert!(
+        MtcTimeCode::new(
+            MtcRate::Fps25,
+            MtcLabels {
+                hours: 0,
+                minutes: 0,
+                seconds: 0,
+                frames: 24
+            }
+        )
+        .is_some()
+    );
+    assert!(
+        MtcTimeCode::new(
+            MtcRate::Fps25,
+            MtcLabels {
+                hours: 0,
+                minutes: 0,
+                seconds: 0,
+                frames: 25
+            }
+        )
+        .is_none()
+    );
 }
 
 /// A message that is not one this crate reads is a typed outcome, never a
 /// refusal that drops a stream: a manufacturer's SysEx is `Foreign`, a Universal
 /// message with a sub-ID not read (an undefined GM sub-ID, MIDI-CI) is `Unrecognized`, and a cut or
 /// overlong one of a read sub-ID is `Malformed`.
+///
+/// Spec: m1/p.34#7
 #[test]
 fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
     assert_eq!(
@@ -401,16 +565,30 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
     }
     // A header that ends before the Device ID names no one.
     assert_eq!(parse(&[0xF0, 0x7E, 0xF7]), UniversalRead::HeaderTruncated);
-    for malformed in [
-        &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7][..],
-        &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0x01, 0xF7],
-        &[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7],
-        &[0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0x01, 0xF7],
+    // A recognised message whose body ends early, or has bytes over, is malformed by that cause.
+    for (malformed, cause) in [
+        (
+            &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7][..],
+            Malformation::Truncated,
+        ),
+        (
+            &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0x01, 0xF7],
+            Malformation::TrailingBytes,
+        ),
+        (
+            &[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7],
+            Malformation::TrailingBytes,
+        ),
+        (
+            &[0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0x01, 0xF7],
+            Malformation::Truncated,
+        ),
     ] {
         assert_eq!(
             parse(malformed),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause,
             },
             "{malformed:02X?}"
         );
@@ -440,6 +618,8 @@ const REPLY: [u8; 15] = [
 
 /// M1 p.40: device id 7FH makes every device respond whatever id it is set to;
 /// otherwise only the device with that id does.
+///
+/// Spec: m1/p.40#7
 #[test]
 fn the_all_call_and_the_own_id_are_heard_and_no_other() {
     let mut r = reader(5);
@@ -463,6 +643,8 @@ fn the_all_call_and_the_own_id_are_heard_and_no_other() {
 
 /// A message longer than one packet is reassembled (M2-104 section 7.7): it is
 /// heard when its End arrives, once.
+///
+/// Spec: m2-104/7.7#2
 #[test]
 fn a_message_in_several_packets_is_heard_at_its_end() {
     let mut r = reader(0);
@@ -476,6 +658,8 @@ fn a_message_in_several_packets_is_heard_at_its_end() {
 /// M2-104 section 7.7.1: a message of the Group that is not a Continue ends an
 /// open SysEx, so a Note On in the middle drops it; a message of another
 /// Group is interspersed freely.
+///
+/// Spec: m2-104/7.7.1#1
 #[test]
 fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
     let note = Ump::from(Message::midi1(
@@ -508,6 +692,8 @@ fn a_message_of_the_group_ends_an_open_one_and_another_group_does_not() {
 
 /// A message longer than the reader's room is dropped whole and counted, and
 /// the next one is read.
+///
+/// Spec: m2-104/7.7#4
 #[test]
 fn an_overlong_message_is_dropped_counted_and_the_next_is_read() {
     let mut long = vec![0xF0, 0x41];
@@ -537,6 +723,8 @@ fn key_dump() -> Vec<u8> {
 /// A Key-Based Tuning Dump is 409 bytes with its framing: it crosses the SysEx7
 /// packets whole and is read; a copy with a bad checksum is counted and not
 /// passed on, but only when it was for this device or for all.
+///
+/// Spec: m2-104/7.7#5
 #[test]
 fn a_tuning_dump_crosses_the_reader_and_a_corrupt_one_is_counted() {
     let mut framed = key_dump();
@@ -562,6 +750,8 @@ fn a_tuning_dump_crosses_the_reader_and_a_corrupt_one_is_counted() {
 /// The reader allocates nothing after `new` (its documented guarantee): a full-size dump, a
 /// message longer than its room and a dump with a bad checksum all cross `push` under
 /// `assert_no_alloc`, and the two that are not delivered are counted.
+///
+/// Spec: m2-104/7.7#20
 #[test]
 fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_checksum() {
     let good = key_dump();
@@ -595,6 +785,8 @@ fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_ch
 /// recognise (MIDI-CI `0D`, which a receiver ignores, M1; GM System On `09 01` is delivered) and a Machine
 /// Control Response (RP-013 p.2, a device answering its controller, which no `Universal` can
 /// hold) are not losses.
+///
+/// Spec: rp-013/p.40#1, m1/p.57#2
 #[test]
 fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() {
     let own = 5;
@@ -669,6 +861,8 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
 /// **`lost_tail` drops the open message, counted once**, as the assembler's does (M2-104 7.7:
 /// a gap upstream must not splice a later block's packets onto it): the packets after the gap
 /// start nothing and the next whole message is read.
+///
+/// Spec: m2-104/7.7#3
 #[test]
 fn a_lost_tail_drops_the_open_message_and_the_next_one_is_read() {
     let umps = packets(0, &REPLY);
@@ -689,6 +883,8 @@ fn a_lost_tail_drops_the_open_message_and_the_next_one_is_read() {
 /// **`reset` forgets an open message, which is a loss**, and the reader then reads the next
 /// message from its start. A clone is a reader of the same Group and device with nothing open
 /// and no loss counted.
+///
+/// Spec: m2-104/7.7#6
 #[test]
 fn a_reset_mid_message_is_a_loss_and_a_clone_starts_between_messages() {
     let umps = packets(0, &REPLY);
@@ -716,6 +912,8 @@ fn a_reset_mid_message_is_a_loss_and_a_clone_starts_between_messages() {
 /// **A device's own id is `00` to `7E`: `7F` is the all-call** (M1 p.40), which
 /// every device answers and none has as its own, so it is refused as an id and
 /// read as `Recipient::AllCall` in a header.
+///
+/// Spec: m1/p.40#8
 #[test]
 fn the_all_call_is_no_devices_own_id() {
     assert_eq!(SysexDeviceId::new(0x7F), None);
@@ -790,11 +988,24 @@ mod machine_control {
 
     /// The label of `h:m:s:f` at 30 frames.
     fn label(h: u8, m: u8, s: u8, f: u8) -> MmcTimeLabel {
-        MmcTimeLabel::new(MtcTimeCode::new(MtcRate::Fps30, h, m, s, f).unwrap())
+        MmcTimeLabel::new(
+            MtcTimeCode::new(
+                MtcRate::Fps30,
+                MtcLabels {
+                    hours: h,
+                    minutes: m,
+                    seconds: s,
+                    frames: f,
+                },
+            )
+            .unwrap(),
+        )
     }
 
     /// RP-013 p.14 and M1 p.53: the Time Standard field's byte is the rate code
     /// in bits 5 and 6 over zero hours, so each code reads as its rate.
+    ///
+    /// Spec: rp-013/p.14#1, m1/p.53#8
     #[test]
     fn the_time_standard_byte_is_the_rate_code_over_zero_hours() {
         for (code, rate) in [
@@ -813,6 +1024,8 @@ mod machine_control {
 
     /// RP-013 p.15: the commands without data are the codes `01` to `0D`, each
     /// one byte.
+    ///
+    /// Spec: rp-013/p.15#1
     #[test]
     fn the_commands_without_data_are_their_table_codes() {
         let table = [
@@ -842,6 +1055,8 @@ mod machine_control {
 
     /// RP-013 p.5: the device ID is the destination, `7F` is the all-call, and
     /// any other ID names a device or a group.
+    ///
+    /// Spec: rp-013/p.5#1
     #[test]
     fn a_command_is_addressed_to_a_device_a_group_or_all() {
         assert_eq!(to_commands(0x7F, &[0x02]).0, Recipient::AllCall);
@@ -860,6 +1075,8 @@ mod machine_control {
 
     /// RP-013 p.4: more than one command goes in one message: p.76's example
     /// sends RECORD EXIT and DEFERRED PLAY together.
+    ///
+    /// Spec: rp-013/p.4#1
     #[test]
     fn a_message_holds_several_commands_in_order() {
         let (destination, commands) = to_commands(0x01, &[0x07, 0x03]);
@@ -872,6 +1089,8 @@ mod machine_control {
 
     /// RP-013 p.75, "return to zero": `44 06 01 60 00 00 00 00` locates to
     /// `00:00:00:00` at 30 frames; p.76 locates to `01:02:08:20` with `61 02 08 14 00`.
+    ///
+    /// Spec: rp-013/p.75#1
     #[test]
     fn a_locate_target_is_the_time_of_the_examples() {
         let zero = one_command(&[0x44, 0x06, 0x01, 0x60, 0, 0, 0, 0]);
@@ -897,6 +1116,8 @@ mod machine_control {
 
     /// RP-013 p.8: the hours byte is `0 tt hhhhh`, minutes `0 c mmmmmm`, seconds
     /// `0 k ssssss`, frames `0 g i fffff`, then subframes `0 bbbbbbb`.
+    ///
+    /// Spec: rp-013/p.8#1
     #[test]
     fn a_time_code_is_its_flags_and_fields() {
         let target = one_command(&[
@@ -927,6 +1148,8 @@ mod machine_control {
     /// RP-013 p.8: a field out of range, subframes of 100, a blank code with
     /// numbers in it, a frame above the rate's labels and status where subframes
     /// are due do not read.
+    ///
+    /// Spec: rp-013/p.8#2
     #[test]
     fn a_time_code_out_of_range_is_not_read() {
         let locate =
@@ -938,48 +1161,56 @@ mod machine_control {
         assert_eq!(
             locate(0x18, 0, 0, 0, 0),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "hour 24"
         );
         assert_eq!(
             locate(0x00, 60, 0, 0, 0),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "minute 60"
         );
         assert_eq!(
             locate(0x00, 0, 0, 24, 0),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "frame 24 at 24 fps"
         );
         assert_eq!(
             locate(0x00, 0, 0, 0, 100),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "subframes 100"
         );
         assert_eq!(
             locate(0x00, 0, 0x40, 1, 0),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "blank with a frame"
         );
         assert_eq!(
             locate(0x00, 0, 0, 0x20, 0),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "status where subframes are due"
         );
     }
 
     /// RP-013 p.28: LOCATE `00` takes a general purpose register, `08` to `0F`.
+    ///
+    /// Spec: rp-013/p.28#2
     #[test]
     fn a_locate_can_name_a_register() {
         assert_eq!(
@@ -991,6 +1222,8 @@ mod machine_control {
     /// RP-013 p.11: the standard speed is `0 g sss ppp`, `0 qqqqqqq`,
     /// `0 rrrrrrr`; shift 0 puts the binary point after three bits, so
     /// `01 00 00` is play speed and `41 00 00` the same in reverse.
+    ///
+    /// Spec: rp-013/p.11#1
     #[test]
     fn a_speed_is_the_standard_three_bytes() {
         assert_eq!(
@@ -1030,6 +1263,8 @@ mod machine_control {
 
     /// RP-013 p.26 and p.27: READ lists names; UPDATE `00` begins and `01`
     /// ends; a `7F` in the end list stops every update.
+    ///
+    /// Spec: rp-013/p.26#1
     #[test]
     fn read_and_update_carry_names() {
         let MmcCommand::Read(names) = one_command(&[0x42, 0x01, 0x01]) else {
@@ -1049,7 +1284,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "an UPDATE sub-command other than 00 and 01"
         );
@@ -1057,6 +1293,8 @@ mod machine_control {
 
     /// RP-013 p.75: WRITE carries `name data` pairs: `40 06 01 60 00 00 20 00`
     /// loads SELECTED TIME CODE with status in place of subframes.
+    ///
+    /// Spec: rp-013/p.75#2
     #[test]
     fn a_write_loads_fields() {
         let MmcCommand::Write(fields) =
@@ -1083,6 +1321,8 @@ mod machine_control {
 
     /// RP-013 p.39: GROUP assigns devices to a group number, and
     /// `GROUP [DIS-ASSIGN] 7F 7F` takes every device out of every group.
+    ///
+    /// Spec: rp-013/p.39#1
     #[test]
     fn group_assigns_and_dis_assigns() {
         let MmcCommand::Group(MmcGroup::Assign { group, devices }) =
@@ -1108,7 +1348,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 0x7F, 0x01])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "7F is no group's number"
         );
@@ -1117,6 +1358,8 @@ mod machine_control {
     /// RP-013 pp.34 to 38: PROCEDURE and EVENT, their sub-commands and their
     /// reserved `7F` names, with p.37's loop example (an event whose command is
     /// PROCEDURE EXECUTE).
+    ///
+    /// Spec: rp-013/p.34#1
     #[test]
     fn procedures_and_events_have_their_sub_commands() {
         let MmcCommand::Procedure(MmcProcedure::Assemble {
@@ -1139,7 +1382,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x50, 0x02, 0x03, 0x7F])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "7F is reserved, not a name to execute"
         );
@@ -1165,6 +1409,8 @@ mod machine_control {
 
     /// RP-013 p.5: a command string too long for one message goes in segments;
     /// the first is flagged `40` and counts down the rest.
+    ///
+    /// Spec: rp-013/p.5#2
     #[test]
     fn a_segment_is_flagged_first_and_counts_down() {
         let MmcCommand::CommandSegment(segment) =
@@ -1184,6 +1430,8 @@ mod machine_control {
 
     /// RP-013 p.6: a code the specification leaves undefined is skipped by its
     /// length: none under `40`, a count from `40`, and extension sets `00 nn`.
+    ///
+    /// Spec: rp-013/p.6#1
     #[test]
     fn undefined_codes_are_skipped_by_their_length() {
         let (_, commands) = to_commands(0x7F, &[0x0E, 0x56, 0x02, 0x01, 0x02, 0x00, 0x01, 0x02]);
@@ -1198,7 +1446,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x00, 0x00, 0x00])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "a third extension level"
         );
@@ -1206,6 +1455,8 @@ mod machine_control {
 
     /// RP-013 p.2: a message holds at most 48 bytes after the sub-ID, and a
     /// list cannot be built longer.
+    ///
+    /// Spec: rp-013/p.2#3
     #[test]
     fn a_message_is_at_most_48_bytes() {
         assert_eq!(MMC_MAX_DATA, 48);
@@ -1214,13 +1465,15 @@ mod machine_control {
         assert_eq!(
             parse(&long(49)),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             }
         );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "no command"
         );
@@ -1235,6 +1488,8 @@ mod machine_control {
 
     /// RP-013 p.2: the sysex is `F0 7F <device> 06 <commands> F7`, and goes out
     /// as SysEx7 packets of six bytes.
+    ///
+    /// Spec: rp-013/p.2#4
     #[test]
     fn a_message_goes_out_as_sysex7_packets() {
         let mut list = MmcSequence::<MmcCommand>::new();
@@ -1256,6 +1511,8 @@ mod machine_control {
     /// RP-013 p.4: a response's device ID is its source, one device's own; a
     /// response from `7F` is not read, and a command with the sub-ID `07` is a
     /// response.
+    ///
+    /// Spec: rp-013/p.4#2
     #[test]
     fn a_response_has_a_source_device() {
         assert_eq!(fields(5, &[0x7C]), [MmcInfoField::Wait]);
@@ -1264,13 +1521,16 @@ mod machine_control {
         assert_eq!(
             parse(&framed(0x7F, 0x07, &[0x7C])),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             }
         );
     }
 
     /// RP-013 p.78: SELECTED TIME CODE answers `43 02 15 21 00`, which is
     /// `03:02:21:01` at 30 drop frame with status in the last byte.
+    ///
+    /// Spec: rp-013/p.78#1
     #[test]
     fn a_time_code_response_reads_as_the_example_says() {
         let [MmcInfoField::TimeCode(name, code)] =
@@ -1294,6 +1554,8 @@ mod machine_control {
 
     /// RP-013 p.9: a short time code is frames and subframes or status, and its
     /// name is the five-byte name plus `20`.
+    ///
+    /// Spec: rp-013/p.9#1
     #[test]
     fn a_short_time_code_is_two_bytes() {
         let [MmcInfoField::ShortTimeCode(name, short)] = fields(1, &[0x21, 0x05, 0x32])[..] else {
@@ -1309,6 +1571,8 @@ mod machine_control {
 
     /// RP-013 pp.56 and 57, with p.79's tally: `48 03 05 44 01` is REWIND while
     /// LOCATE is active; `48 03 01 44 11` is STOP with the locate complete.
+    ///
+    /// Spec: rp-013/p.56#1
     #[test]
     fn a_motion_control_tally_is_state_process_and_success() {
         let [MmcInfoField::MotionControlTally(rewind)] =
@@ -1334,7 +1598,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(1, 0x07, &[0x48, 0x03, 0x01, 0x44, 0x07])),
             UniversalRead::Malformed {
-                destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+                destination: Recipient::Device(SysexDeviceId::new(1).unwrap()),
+                cause: Malformation::Field,
             },
             "success code 7 is undefined"
         );
@@ -1342,6 +1607,8 @@ mod machine_control {
 
     /// RP-013 p.78: the SIGNATURE `40 2E 01 00 00 00 14 ...` reads its two
     /// bitmaps; `61` in command byte 1 sets commands `07`, `0C` and `0D`.
+    ///
+    /// Spec: rp-013/p.78#2
     #[test]
     fn a_signature_is_two_bitmaps_of_names() {
         let mut data = vec![0x40, 0x2E, 0x01, 0x00, 0x00, 0x00, 0x14];
@@ -1378,6 +1645,8 @@ mod machine_control {
 
     /// RP-013 p.50: RESPONSE ERROR names the fields a READ asked for and the
     /// device lacks.
+    ///
+    /// Spec: rp-013/p.50#1
     #[test]
     fn a_response_error_names_the_unsupported_fields() {
         let [MmcInfoField::ResponseError(names)] = fields(1, &[0x42, 0x02, 0x10, 0x11])[..] else {
@@ -1388,6 +1657,8 @@ mod machine_control {
 
     /// RP-013 pp.51 to 53: COMMAND ERROR carries its flags, level, code and
     /// the command at fault; after power up it is `04 00 00 7F 00`.
+    ///
+    /// Spec: rp-013/p.51#1
     #[test]
     fn a_command_error_reads_its_parts() {
         let [MmcInfoField::CommandError(clear)] =
@@ -1413,6 +1684,8 @@ mod machine_control {
     /// RP-013 pp.52 and 53, COMMAND ERROR CODE LIST: every code of the table reads as its
     /// error, writes its own byte, and a code the table does not list is not read; a code
     /// under the extension byte `00` is an extended code, classed by its final byte.
+    ///
+    /// Spec: rp-013/p.52#1
     #[test]
     fn every_command_error_code_of_the_table_reads_as_its_error() {
         let table = [
@@ -1463,7 +1736,8 @@ mod machine_control {
             assert_eq!(
                 parse(&framed(1, 0x07, &[0x43, 0x04, 0x00, 0x00, code, 0x00])),
                 UniversalRead::Malformed {
-                    destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+                    destination: Recipient::Device(SysexDeviceId::new(1).unwrap()),
+                    cause: Malformation::Field,
                 },
                 "{code:#04x}"
             );
@@ -1479,6 +1753,8 @@ mod machine_control {
 
     /// RP-013 p.8: the status byte is `0 e v d n xxx` and its reserved bits are
     /// zero.
+    ///
+    /// Spec: rp-013/p.8#3
     #[test]
     fn a_status_byte_with_a_reserved_bit_is_not_read() {
         assert!(matches!(
@@ -1488,7 +1764,8 @@ mod machine_control {
         assert_eq!(
             parse(&framed(1, 0x07, &[0x01, 0x60, 0, 0, 0x20, 0b0000_0001])),
             UniversalRead::Malformed {
-                destination: Recipient::Device(SysexDeviceId::new(1).unwrap())
+                destination: Recipient::Device(SysexDeviceId::new(1).unwrap()),
+                cause: Malformation::Field,
             }
         );
     }
@@ -1496,6 +1773,8 @@ mod machine_control {
     /// RP-013 p.11: the standard track bitmap starts with the video, a
     /// reserved bit, time code, aux A, aux B, tracks 1 and 2, then seven
     /// tracks to a byte.
+    ///
+    /// Spec: rp-013/p.11#2
     #[test]
     fn a_track_bitmap_places_each_track() {
         use tutti_midi_sysex::machine_control::{MmcAudioTrack, MmcTrack, MmcTrackBitmap};
@@ -1520,6 +1799,8 @@ mod machine_control {
     }
 
     /// RP-013 p.71: PROCEDURE RESPONSE `7F` alone means no procedure is set.
+    ///
+    /// Spec: rp-013/p.71#1
     #[test]
     fn procedure_and_event_responses_can_be_invalid() {
         assert!(matches!(
@@ -1538,6 +1819,8 @@ mod machine_control {
 
     /// Every command written reads back as itself: the encoder and the grammar
     /// are one table.
+    ///
+    /// Spec: rp-013/p.2#6
     #[test]
     fn what_is_written_is_what_is_read() {
         let commands = [
@@ -1583,6 +1866,8 @@ mod machine_control {
 
     /// RP-013 pp.11 and 30: the direction is bit 6 of the speed's first byte
     /// and of STEP's byte.
+    ///
+    /// Spec: rp-013/p.11#3
     #[test]
     fn a_direction_is_bit_six_of_a_speed_and_a_step() {
         assert_eq!(MmcDirection::Forward.get(), 0);
@@ -1615,6 +1900,8 @@ mod machine_control {
 
     /// RP-013 pp.8 and 9: the sign is bit 6 of the frames byte, in the time
     /// label and in the short time code.
+    ///
+    /// Spec: rp-013/p.8#4
     #[test]
     fn a_sign_is_bit_six_of_the_frames_byte() {
         assert_eq!(MmcSign::Positive.get(), 0);
@@ -1659,6 +1946,8 @@ mod machine_control {
     /// RP-013 p.5: the string `aa .. mm` goes as three segments whose counts
     /// are the segment byte count plus one (`05`, `05`, `04`) and whose
     /// identification bytes are `42`, `01`, `00`.
+    ///
+    /// Spec: rp-013/p.5#3
     #[test]
     fn the_specs_three_segment_example_has_its_counts_and_identifications() {
         use MmcSegmentPlace::{First, Later};
@@ -1686,6 +1975,8 @@ mod machine_control {
     /// RP-013 p.40: the segments are executed as if they had arrived in one
     /// sysex, and a division need not fall on a command boundary: a LOCATE
     /// (`44 06 01 hr mn sc fr ff`) cut after its fourth byte is still one LOCATE.
+    ///
+    /// Spec: rp-013/p.40#2
     #[test]
     fn segments_make_the_commands_of_one_string_across_a_command() {
         use MmcSegmentPlace::{First, Later};
@@ -1716,6 +2007,8 @@ mod machine_control {
 
     /// A one-segment string is first and last, and the reassembler takes the
     /// next string after it.
+    ///
+    /// Spec: rp-013/p.5#5
     #[test]
     fn a_string_of_one_segment_completes_and_the_next_starts_clean() {
         use MmcSegmentPlace::First;
@@ -1732,6 +2025,8 @@ mod machine_control {
 
     /// RP-013 p.40 (d): segments out of order, and a segment missing, are
     /// Segmentation Errors (`09`), and cancel the string.
+    ///
+    /// Spec: rp-013/p.40#3
     #[test]
     fn a_missing_or_out_of_order_segment_is_refused_and_cancels() {
         use MmcSegmentPlace::{First, Later};
@@ -1765,6 +2060,8 @@ mod machine_control {
     /// RP-013 p.40 (c): a later segment with no first one is refused; and a first
     /// inside a string is out of order, which cancels the string and is not taken
     /// in, so pushing it again starts its string.
+    ///
+    /// Spec: rp-013/p.40#4
     #[test]
     fn a_later_segment_needs_a_first_and_a_first_restarts_after_its_refusal() {
         use MmcSegmentPlace::{First, Later};
@@ -1794,6 +2091,8 @@ mod machine_control {
     /// data byte is seven bits): each value that holds wire bytes converts
     /// with `TryFrom<&[u8]>`, and a top-bit byte is `NotSevenBit`, a count
     /// past the value's room `TooLong`, whichever comes first in the bytes.
+    ///
+    /// Spec: rp-013/p.2#5
     #[test]
     fn a_top_bit_byte_is_refused_by_name_where_wire_bytes_come_in() {
         use tutti_midi_sysex::machine_control::{MmcFragment, MmcSupportBitmap};
@@ -1829,6 +2128,8 @@ mod machine_control {
 
     /// **A message with a top-bit data byte never reaches the MMC reader**: the
     /// SysEx7 edge refuses it by name, so the MMC grammar reads seven-bit bytes.
+    ///
+    /// Spec: rp-013/p.2#7
     #[test]
     fn a_top_bit_byte_in_an_mmc_message_is_refused_at_the_sysex_edge() {
         use tutti_ump::sysex::Sysex7Error;
@@ -1844,6 +2145,8 @@ mod machine_control {
 
     /// A segment holds at most 45 string bytes: a message holds 48 and the
     /// segment command takes three, so 46 cannot be written.
+    ///
+    /// Spec: rp-013/p.5#6
     #[test]
     fn a_segment_holds_at_most_forty_five_bytes() {
         assert!(MmcSegmentBytes::new(&[U7::new(2).unwrap(); 45]).is_some());
@@ -1856,6 +2159,8 @@ mod machine_control {
     /// in its message is a segment cut short, read as such (with the commands
     /// before it) and not as an unreadable message. No writer can name it: it is
     /// a `UniversalRead`, not a `Universal`.
+    ///
+    /// Spec: rp-013/p.40#5
     #[test]
     fn a_segment_whose_count_passes_the_message_is_truncated() {
         let truncated = |data: &[u8]| match parse(&framed(0x7F, 0x06, data)) {
@@ -1887,6 +2192,8 @@ mod machine_control {
 
     /// RP-013 p.40: a non-segmented message when a later segment was due
     /// cancels the string.
+    ///
+    /// Spec: rp-013/p.40#6
     #[test]
     fn cancel_drops_the_string_in_progress() {
         use MmcSegmentPlace::{First, Later};
@@ -1901,6 +2208,8 @@ mod machine_control {
 
     /// A string that ends inside a command is not a whole number of commands
     /// (RP-013 p.6): `44 06 01` is a LOCATE without its time.
+    ///
+    /// Spec: rp-013/p.6#2
     #[test]
     fn a_string_that_ends_inside_a_command_is_malformed() {
         use MmcSegmentPlace::{First, Later};
@@ -1917,6 +2226,8 @@ mod machine_control {
 
     /// RESPONSE SEGMENT (RP-013 p.73) strings are fields: a Motion Control
     /// Tally (`48 03 05 44 01`) cut across two segments reads as one field.
+    ///
+    /// Spec: rp-013/p.73#1
     #[test]
     fn response_segments_reassemble_fields() {
         use MmcSegmentPlace::{First, Later};
@@ -1936,6 +2247,8 @@ mod machine_control {
     /// A string splits into 45-byte segments (a message holds 48 bytes, and
     /// COMMAND SEGMENT takes its code, count and identification), counting down
     /// from the first, and the pieces join back to the string.
+    ///
+    /// Spec: rp-013/p.5#7
     #[test]
     fn a_long_string_splits_into_counted_segments_that_join_back() {
         let string = seven(&(0..100u8).map(|i| i & 0x7F).collect::<Vec<u8>>());
@@ -1966,6 +2279,8 @@ mod machine_control {
 
     /// The identification byte counts down from 63, so 64 segments of 45 bytes
     /// are the most; one byte more is refused.
+    ///
+    /// Spec: rp-013/p.5#8
     #[test]
     fn the_longest_segmented_string_is_sixty_four_segments() {
         let longest = vec![U7::new(2).unwrap(); 2880];
@@ -1986,6 +2301,8 @@ mod machine_control {
     /// The reassembler of the longest string (sixty-four segments of 45 bytes) takes in every
     /// segment without allocating (its documented guarantee), and the string it hands back
     /// holds every command.
+    ///
+    /// Spec: rp-013/p.5#9
     #[test]
     fn the_reassembler_takes_the_longest_string_without_allocating() {
         let longest = vec![U7::new(2).unwrap(); 2880];
@@ -2005,9 +2322,22 @@ mod machine_control {
 
     /// RP-013 p.8: a time code whose last byte is status (`0 e v d n xxx`) is no position:
     /// only the `{ff}` form carries subframes, and the refusal gives the time code back.
+    ///
+    /// Spec: rp-013/p.8#5
     #[test]
     fn a_time_code_with_status_is_no_position() {
-        let label = MmcTimeLabel::new(MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap());
+        let label = MmcTimeLabel::new(
+            MtcTimeCode::new(
+                MtcRate::Fps30,
+                MtcLabels {
+                    hours: 1,
+                    minutes: 2,
+                    seconds: 3,
+                    frames: 4,
+                },
+            )
+            .unwrap(),
+        );
         let status = MmcCodeStatus {
             estimated: false,
             invalid: true,
@@ -2031,6 +2361,8 @@ mod machine_control {
     }
 
     /// RP-013 p.5: the first segment of a string carries bit 6.
+    ///
+    /// Spec: rp-013/p.5#4
     #[test]
     fn a_segment_place_is_bit_six_of_its_byte() {
         assert_eq!(MmcSegmentPlace::Later.get(), 0);
@@ -2040,6 +2372,8 @@ mod machine_control {
     /// A position is the label of the frame it falls in and the hundredths of
     /// the way through it: 12.5 frames is frame 12 and 50 subframes, a whole
     /// frame is 0, and 24.999 frames is 99, never 100.
+    ///
+    /// Spec: rp-013/p.8#9
     #[test]
     fn a_position_splits_into_a_label_and_hundredths_of_a_frame() {
         let at = |seconds: f64| {
@@ -2069,6 +2403,8 @@ mod machine_control {
     /// A position is a time of the day (SMPTE ST 12-1): a day or more, a time
     /// before zero and a time no frame count holds (NaN, an infinity) name no
     /// label.
+    ///
+    /// Spec: rp-013/p.8#10
     #[test]
     fn a_position_outside_the_day_is_refused() {
         let at = |seconds: f64| {
@@ -2096,6 +2432,8 @@ mod machine_control {
 }
 
 /// RP-013 p.8: a subframe count is hundredths of a frame, 0 to 99.
+///
+/// Spec: rp-013/p.8#6
 #[test]
 fn a_subframe_count_keeps_the_range_contract() {
     use tutti_midi_sysex::machine_control::MmcSubframes;
@@ -2111,6 +2449,8 @@ fn a_subframe_count_keeps_the_range_contract() {
 
 /// The ranged ids keep the range-checked contract: `00` to `7E`, and serde
 /// refuses `7F` and every byte above.
+///
+/// Spec: rp-013/p.2#8
 #[test]
 fn a_device_id_and_a_slot_keep_the_range_contract() {
     use tutti_midi_sysex::machine_control::MmcSlot;
@@ -2137,6 +2477,8 @@ fn a_device_id_and_a_slot_keep_the_range_contract() {
 
 /// RP-013 pp.11, 30: a speed's shift is three bits, its mantissa 17, a step's
 /// count and a segment count six, and an audio track of the bitmap is 1 to 317.
+///
+/// Spec: rp-013/p.11#4
 #[test]
 fn the_machine_control_fields_keep_the_range_contract() {
     use tutti_midi_sysex::machine_control::{
@@ -2212,6 +2554,8 @@ mod write {
     /// M1 p.57: Master Volume is `04 01` and a 14-bit value, least significant byte
     /// first; M1 p.40: the Identity Request is `06 01`; CA-025: Coarse Tuning is
     /// `04 04 00 mm`.
+    ///
+    /// Spec: m1/p.57#3, m1/p.40#9, ca-025#2
     #[test]
     fn the_short_messages_are_the_spec_bytes() {
         assert_eq!(
@@ -2248,6 +2592,7 @@ mod write {
         );
     }
 
+    /// Spec: m1/p.40#15
     #[test]
     fn identity_replies_read_back_with_one_and_three_byte_manufacturers() {
         for manufacturer in [
@@ -2273,6 +2618,8 @@ mod write {
     /// Change with bank `7F dev 08 07 bb tt ll [kk xx yy zz]`, and the Real-Time Scale/Octave
     /// 1-byte form `7F dev 08 08 ff gg hh [ss]*12`, whose channel bytes carry channels 15 and
     /// 16 in `ff`, 8 to 14 in `gg` and 1 to 7 in `hh`, and in which `40` is 0 cents.
+    ///
+    /// Spec: mts/tuning#5
     #[test]
     fn the_tuning_messages_are_the_spec_bytes() {
         let name = TuningName::new(u7s([0x41; 16]));
@@ -2329,6 +2676,8 @@ mod write {
 
     /// The Key-Based Dump ends in the XOR checksum of MTS, which `read` verifies:
     /// a message that read back as one and not as `BadChecksum` carries a good one.
+    ///
+    /// Spec: mts/tuning#6
     #[test]
     fn tuning_messages_read_back() {
         let name = TuningName::new(u7s([0x41; 16]));
@@ -2404,6 +2753,8 @@ mod write {
 
     /// A Machine Control Response is written by its fields, from its source
     /// device, and read back as one from that device.
+    ///
+    /// Spec: rp-013/p.4#3
     #[test]
     fn a_response_reads_back_from_its_source() {
         use tutti_midi_sysex::machine_control::{MmcInfoField, MmcSequence};
@@ -2480,6 +2831,8 @@ mod properties {
         /// Reading never panics, and what it reads as a Universal message writes bytes that
         /// read as the same message: the reader and the writer agree on every message the
         /// reader takes (a reserved bit the reader ignores is not written back).
+        ///
+        /// Spec: m1/p.34#8
         #[test]
         fn what_the_reader_takes_the_writer_writes_back(bytes in framed_message()) {
             let message = Sysex7Message::try_from(&bytes[..]).unwrap();
@@ -2495,6 +2848,8 @@ mod properties {
         /// Quarter Frames fold into a cycle in any order, and a cycle that reads as a position
         /// reads back from that position's own cycle, as the Full Message of the same
         /// position, with a frame below its rate's labels per second.
+        ///
+        /// Spec: rp-004/mtc#7
         #[test]
         fn the_quarter_frames_of_a_cycle_fold_to_one_position(
             nibbles in prop::array::uniform8(0u8..16),
@@ -2519,4 +2874,40 @@ mod properties {
             }
         }
     }
+}
+
+/// M1 p.34: a Universal message a receiver does not act on is a typed outcome, and
+/// `TryFrom<UniversalRead>` names it: the message of a read that is one, and the
+/// [`UniversalError`] of every read that is not.
+///
+/// Spec: m1/p.34#30
+#[test]
+fn a_read_that_is_no_message_converts_to_its_error() {
+    use tutti_midi_sysex::{Malformation, UniversalError};
+    let converted = |bytes: &[u8]| Addressed::try_from(parse(bytes));
+    assert!(converted(&VOLUME).is_ok());
+    assert_eq!(
+        converted(&[0xF0, 0x7E, 0x7F, 0x09, 0x04, 0xF7]),
+        Err(UniversalError::Unrecognized)
+    );
+    assert_eq!(
+        converted(&[0xF0, 0x41, 0x10, 0xF7]),
+        Err(UniversalError::Foreign)
+    );
+    assert_eq!(
+        converted(&[0xF0, 0x7E, 0xF7]),
+        Err(UniversalError::HeaderTruncated)
+    );
+    assert_eq!(
+        converted(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7]),
+        Err(UniversalError::Malformed {
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
+        })
+    );
+    let error = converted(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0xF7]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "a malformed message for AllCall: bytes remain after the end of the message"
+    );
 }

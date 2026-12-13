@@ -5,6 +5,8 @@ use tutti_ump::U7;
 use tutti_units::Seconds;
 
 /// **The transport commands are their RP-013 codes**: STOP `01`, PLAY `02`.
+///
+/// Spec: rp-013/p.2#1
 #[test]
 fn stop_and_play_are_their_command_codes() {
     assert_eq!(
@@ -21,6 +23,8 @@ fn stop_and_play_are_their_command_codes() {
 /// and 15 frames at 30 fps is `61 01 01 0F 00` (the rate code in the hours
 /// byte, no subframes), and DEFERRED PLAY `03` follows when the device is to
 /// play once it has got there.
+///
+/// Spec: rp-013/p.28#1
 #[test]
 fn locate_is_the_target_time_code_and_then_deferred_play() {
     let rate = MtcRate::Fps30;
@@ -46,6 +50,8 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
 /// **A message holds at most 48 data bytes of seven bits (RP-013 p.2)**: a byte
 /// past the 48th is `TooLong`, a byte above 127 is `NotSevenBit`, and neither
 /// changes the list.
+///
+/// Spec: rp-013/p.2#2
 #[test]
 fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
     let mut list = MmcSequence::<MmcCommand>::new();
@@ -71,6 +77,8 @@ fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
 /// Every frame of a day is its own label at 25, 30 and 30000/1001 fps, and
 /// a count before zero or at a day or more is no position: the day's last
 /// frame is the last label, and one frame past it is refused.
+///
+/// Spec: rp-013/p.8#8
 #[test]
 fn from_frames_labels_every_frame_of_the_day_once_and_refuses_the_rest() {
     use tutti_units::TimecodeFrames;

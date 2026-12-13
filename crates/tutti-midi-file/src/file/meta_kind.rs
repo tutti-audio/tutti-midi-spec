@@ -2,7 +2,7 @@
 //! 24-bit tempo, the SMPTE Offset, the type byte of an untyped meta event, and a
 //! meta event the reader could not type.
 
-use tutti_midi_sysex::{MtcRate, MtcTimeCode};
+use tutti_midi_sysex::{MtcLabels, MtcRate, MtcTimeCode};
 use tutti_music::SmpteTimecode;
 use tutti_ump::U7;
 
@@ -85,7 +85,15 @@ impl SmpteOffset {
     /// 59, a frame past the rate's count, a fraction past 99.
     pub(crate) fn from_wire([hours, minutes, seconds, frames, fraction]: [u8; 5]) -> Option<Self> {
         let (rate, hours) = MtcRate::from_hours_byte(U7::new(hours)?);
-        let time = MtcTimeCode::new(rate, hours, minutes, seconds, frames)?;
+        let time = MtcTimeCode::new(
+            rate,
+            MtcLabels {
+                hours,
+                minutes,
+                seconds,
+                frames,
+            },
+        )?;
         Some(Self {
             time,
             fractional: SmpteFractionalFrames::new(fraction)?,

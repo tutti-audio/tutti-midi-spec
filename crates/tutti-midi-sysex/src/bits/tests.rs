@@ -3,6 +3,8 @@ use tutti_ump::U7;
 use super::Bits;
 
 /// A flag sits in its bit alone, and a field keeps only its width and sits at its offset.
+///
+/// Spec: m1/data-byte#1
 #[test]
 fn flags_and_fields_sit_at_their_bits() {
     let byte = Bits::zero()
@@ -20,6 +22,8 @@ fn flags_and_fields_sit_at_their_bits() {
 }
 
 /// Every data byte is the sum of its seven bits read as flags.
+///
+/// Spec: m1/data-byte#2
 #[test]
 fn a_byte_read_flag_by_flag_builds_itself() {
     for raw in 0..=127 {

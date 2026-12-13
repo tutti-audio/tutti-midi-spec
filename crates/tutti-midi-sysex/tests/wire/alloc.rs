@@ -5,6 +5,8 @@ use assert_no_alloc::assert_no_alloc;
 
 /// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, Notation, MTC cueing, File Dump and MTC User Bits messages allocates
 /// nothing: a payload is inline and a parse builds values on the stack.
+///
+/// Spec: m1/p.35#1, m1/p.40#1
 #[test]
 fn universal_capability_messages_read_and_write_allocating_nothing() {
     use tutti_midi_sysex::{Addressed, Recipient, UniversalRead, read};

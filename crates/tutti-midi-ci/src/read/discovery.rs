@@ -6,7 +6,7 @@ use winnow::token::{any, literal, take};
 
 use tutti_ump::{ManufacturerId, U7, U28};
 
-use tutti_midi_sysex::read::{Res, u7, u14};
+use super::field::{Res, u7, u14};
 use tutti_ump::stream::{DeviceIdentity, FunctionBlockId, SoftwareRevision};
 
 use super::{u7_or_default, u7_or_none, wire4};

@@ -2,6 +2,7 @@
 //! reads back equal, and a document that names no value is refused with its text.
 
 use tutti_midi_set::MidiSet;
+use tutti_midi_sysex::MtcLabels;
 use tutti_midi_sysex::{
     KeyChange, KeyChanges, KeyTable, MtcRate, MtcTimeCode, OctaveOffsets, Timing, TuningFrequency,
     TuningListError, TuningName,
@@ -19,11 +20,22 @@ where
 /// **An MTC time code reads back through the label ranges of its rate**: a
 /// frame label below the rate's count reads back as written, one at the count is
 /// refused.
+///
+/// Spec: rp-004/mtc#6
 #[test]
 fn an_mtc_time_code_reads_back_only_when_its_labels_are_in_range_for_its_rate() {
     for rate in MtcRate::ALL {
         let labels = SmpteFrameRate::from(rate).labels_per_second();
-        let at = MtcTimeCode::new(rate, 1, 2, 3, u8::try_from(labels - 1).unwrap()).unwrap();
+        let at = MtcTimeCode::new(
+            rate,
+            MtcLabels {
+                hours: 1,
+                minutes: 2,
+                seconds: 3,
+                frames: u8::try_from(labels - 1).unwrap(),
+            },
+        )
+        .unwrap();
         assert_eq!(round_trip(&at), at);
         let mut json = serde_json::to_value(at).unwrap();
         json["frames"] = labels.into();
@@ -36,6 +48,8 @@ fn an_mtc_time_code_reads_back_only_when_its_labels_are_in_range_for_its_rate() 
 
 /// **A key table is exactly 128 words and a change list at most 127 (MTS)**: a
 /// document with another count names no message.
+///
+/// Spec: mts/tuning#1
 #[test]
 fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
     let table = KeyTable::equal_temperament();
@@ -74,6 +88,8 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
 }
 
 /// A frequency word is 21 bits, and the small tuning values keep their bits.
+///
+/// Spec: mts/frequency-data#6
 #[test]
 fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
     let word = TuningFrequency::from_parts(U7::new(69).unwrap(), U14::new(1).unwrap());

@@ -531,33 +531,30 @@ impl ShowStatus {
     /// The status of the data bytes `s1 s2`: `(s1 * 4) + (s2 * 512)`.
     #[must_use]
     pub const fn from_bytes(s1: U7, s2: U7) -> Self {
-        Self(s1.get() as u16 * 4 + s2.get() as u16 * 512)
+        Self(U14::from_halves(s2, s1).get() * 4)
     }
 
     /// The data bytes `s1 s2`: `(status / 4) & 7F` and `(status / 512) & 7F`.
     #[must_use]
     pub const fn to_bytes(self) -> [U7; 2] {
-        [
-            U7::masked((self.0 / 4) as u8),
-            U7::masked((self.0 / 512) as u8),
-        ]
+        let number = U14::masked(self.0 / 4);
+        [number.lsb(), number.msb()]
     }
 }
 
-/// A two-phase commit checksum (MSC section 6.5): the sum `7F7F` masks, so a 16-bit value
-/// whose two bytes are 7-bit, sent as them, the low one first. It is no [`U14`]: the bytes are
-/// the sum's own, not a 14-bit number split in halves.
+/// A two-phase commit checksum (MSC section 6.5): the sum `7F7F` masks, which is two 7-bit
+/// bytes, sent low byte first. It is no [`U14`]: the bytes are the sum's own, not a 14-bit
+/// number split in halves.
 ///
 /// ```
 /// use tutti_midi_sysex::show_control::ShowChecksum;
+/// use tutti_ump::U7;
 ///
-/// let checksum = ShowChecksum::new(0x4469).unwrap();
+/// let checksum = ShowChecksum::from_bytes(U7::new(0x69).unwrap(), U7::new(0x44).unwrap());
 /// assert_eq!(checksum.to_bytes().map(|b| b.get()), [0x69, 0x44]);
-/// assert!(ShowChecksum::new(0x4480).is_none());
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
-#[unit(range(what = "a two-phase commit checksum (two 7-bit bytes, at most 7F7F)", valid = |raw| raw & 0x8080 == 0))]
-pub struct ShowChecksum(u16);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ShowChecksum([U7; 2]);
 
 impl ShowChecksum {
     /// Where the checksum's two bytes sit in `<command_format> <command> <data>`: after the
@@ -567,13 +564,13 @@ impl ShowChecksum {
     /// The checksum of the bytes `first` (the low one) and `second`.
     #[must_use]
     pub const fn from_bytes(first: U7, second: U7) -> Self {
-        Self(first.get() as u16 | (second.get() as u16) << 8)
+        Self([first, second])
     }
 
     /// The two bytes as sent: the low one first.
     #[must_use]
     pub const fn to_bytes(self) -> [U7; 2] {
-        [U7::masked(self.0 as u8), U7::masked((self.0 >> 8) as u8)]
+        self.0
     }
 
     /// The checksum of `body`, the bytes `<command_format> <command> <data>` of a message to
@@ -588,7 +585,8 @@ impl ShowChecksum {
             let high = bytes.next().unwrap_or(0);
             sum = sum.wrapping_add(u16::from_le_bytes([low, high]));
         }
-        Self(sum & 0x7F7F)
+        let [low, high] = sum.to_le_bytes();
+        Self([U7::masked(low), U7::masked(high)])
     }
 }
 

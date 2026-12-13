@@ -1,9 +1,8 @@
 //! The Notation Information writer: a [`Notation`] as the bytes after the Real Time header,
 //! the inverse of the reader field for field.
 
-use tutti_ump::U7;
-
 use super::{Notation, NotationTimeSignature, SignatureTiming};
+use crate::bits::count_byte;
 use crate::universal::write::UniversalPayload;
 
 impl UniversalPayload {
@@ -25,8 +24,7 @@ impl UniversalPayload {
             SignatureTiming::Delayed => 0x42,
         }]);
         // `ln`: four bytes and two a further pair, at most 126.
-        let length = 4 + 2 * signature.additional().len();
-        self.put_u7(U7::masked(length as u8));
+        self.put_u7(count_byte(4 + 2 * signature.additional().len()));
         self.put_u7s([signature.meter.numerator, signature.meter.denominator]);
         self.put_u7s([
             signature.clocks_per_click,

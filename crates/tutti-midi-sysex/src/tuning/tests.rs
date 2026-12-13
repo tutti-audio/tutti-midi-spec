@@ -5,6 +5,8 @@ use tutti_units::{Cents, OutOfRange, Semitones};
 
 /// The spec's examples of frequency data: `3C 00 00` is middle C, note 60,
 /// `45 00 00` is A440, `44 7F 7F` is 439.9984 Hz (one step under it).
+///
+/// Spec: mts/frequency-data#1
 #[test]
 fn a_word_is_a_pitch_in_sixteen_thousandths_of_a_semitone() {
     let a = TuningFrequency::from_parts(U7::new(0x45).unwrap(), U14::new(0).unwrap());
@@ -17,6 +19,8 @@ fn a_word_is_a_pitch_in_sixteen_thousandths_of_a_semitone() {
 }
 
 /// `7F 7F 7F` is no change and has no pitch; `7F 7F 7E` is the top.
+///
+/// Spec: mts/frequency-data#2
 #[test]
 fn no_change_has_no_pitch() {
     assert!(TuningFrequency::NO_CHANGE.pitch().is_none());
@@ -29,6 +33,8 @@ fn no_change_has_no_pitch() {
 }
 
 /// A no-change word stored in a table leaves the key as it was.
+///
+/// Spec: mts/frequency-data#3
 #[test]
 fn setting_no_change_keeps_the_stored_word() {
     let mut table = KeyTable::equal_temperament();
@@ -40,6 +46,8 @@ fn setting_no_change_keeps_the_stored_word() {
 }
 
 /// `nearest` never answers no change and a NaN is note 0.
+///
+/// Spec: mts/frequency-data#4
 #[test]
 fn nearest_saturates_and_never_says_no_change() {
     assert_eq!(
@@ -55,6 +63,8 @@ fn nearest_saturates_and_never_says_no_change() {
 }
 
 /// The range contract: 21 bits.
+///
+/// Spec: mts/frequency-data#5
 #[test]
 fn a_raw_above_21_bits_is_refused() {
     assert!(TuningFrequency::new(0x1F_FFFF).is_some());
@@ -68,6 +78,8 @@ fn a_raw_above_21_bits_is_refused() {
 
 /// CA-021: 1 byte `00` is -64 cents, `40` is 0, `7F` is +63; 2 byte `00 00`
 /// is -100, `40 00` is 0, `7F 7F` is about +100 (8191 steps of 0.012207).
+///
+/// Spec: ca-021#1
 #[test]
 fn octave_offsets_follow_the_stated_scales() {
     let one = OctaveOffsets::Cents(
