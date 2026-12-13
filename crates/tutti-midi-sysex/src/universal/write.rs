@@ -9,9 +9,9 @@ use tutti_ump::{U7, U14, U21};
 
 use tutti_ump::stream::DeviceIdentity;
 
-use super::{Addressed, GeneralMidiMode, Universal, class_of};
+use super::{Addressed, GeneralMidiMode, Timing, Universal, class_of};
 use crate::tuning::{
-    KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, Timing, TuningFrequency, TuningMessage, TuningName,
+    KeyChanges, MAX_KEY_CHANGES, OctaveOffsets, TuningFrequency, TuningMessage, TuningName,
 };
 
 /// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
@@ -300,15 +300,12 @@ impl Addressed {
                 header(&mut out, Timing::RealTime);
                 out.put_all([0x01, 0x01]);
                 let timecode = time.timecode();
-                out.put_u7s(
-                    [
-                        time.hours_byte(),
-                        timecode.minutes(),
-                        timecode.seconds(),
-                        timecode.frames(),
-                    ]
-                    .map(U7::masked),
-                );
+                out.put_u7s([
+                    time.hours_byte(),
+                    U7::masked(timecode.minutes()),
+                    U7::masked(timecode.seconds()),
+                    U7::masked(timecode.frames()),
+                ]);
             }
             Universal::ShowControl(message) => {
                 header(&mut out, Timing::RealTime);
@@ -354,125 +351,4 @@ impl Addressed {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::UniversalRead;
-    use crate::file_dump::{FileDump, FileName, FileRequest, FileType};
-    use crate::machine_control::{MmcCommand, MmcSequence, MmcSubframes};
-    use crate::mtc_cueing::{MtcCueTime, MtcCueing, MtcSetUp, MtcSetUpAction};
-    use crate::mtc_user_bits::MtcUserBits;
-    use crate::notation::{BarNumber, Notation};
-    use crate::sample_dump::SampleDump;
-    use crate::show_control::{ShowCommand, ShowCommandFormat, ShowControl, ShowCue};
-    use crate::{MtcRate, MtcTimeCode, Recipient, SysexDeviceId, read};
-    use tutti_ump::ManufacturerId;
-    use tutti_ump::stream::SoftwareRevision;
-    use tutti_ump::sysex::Sysex7Message;
-
-    /// A distinct index for each variant: the match is exhaustive here, so a
-    /// variant added to `Universal` fails to compile until it has a sample.
-    const fn index(message: &Universal) -> usize {
-        match message {
-            Universal::IdentityRequest => 0,
-            Universal::IdentityReply(_) => 1,
-            Universal::GeneralMidi(_) => 2,
-            Universal::MasterVolume(_) => 3,
-            Universal::MasterBalance(_) => 4,
-            Universal::MasterFineTuning(_) => 5,
-            Universal::MasterCoarseTuning(_) => 6,
-            Universal::Tuning(_) => 7,
-            Universal::MtcFullMessage(_) => 8,
-            Universal::MachineControl(_) => 9,
-            Universal::ShowControl(_) => 10,
-            Universal::SampleDump(_) => 11,
-            Universal::Notation(_) => 12,
-            Universal::MtcSetUp(_) => 13,
-            Universal::MtcCueing(_) => 14,
-            Universal::FileDump(_) => 15,
-            Universal::MtcUserBits(_) => 16,
-        }
-    }
-
-    /// Every variant of `Universal` has a payload, and `read` gives back the
-    /// message it was written from, to each kind of recipient. The forms of
-    /// `TuningMessage` are read back one by one in the `write` module of
-    /// `tests/wire/universal.rs`; one sample of each nested kind is enough here.
-    #[test]
-    fn every_universal_message_is_written_and_read_back() {
-        let samples = [
-            Universal::IdentityRequest,
-            Universal::IdentityReply(DeviceIdentity {
-                manufacturer: ManufacturerId::new(0x41).unwrap(),
-                family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-                model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
-                revision: SoftwareRevision::from([
-                    U7::new(5).unwrap(),
-                    U7::new(6).unwrap(),
-                    U7::new(7).unwrap(),
-                    U7::new(8).unwrap(),
-                ]),
-            }),
-            Universal::GeneralMidi(GeneralMidiMode::On),
-            Universal::GeneralMidi(GeneralMidiMode::Level2On),
-            Universal::MasterVolume(U14::new(0x1234).unwrap()),
-            Universal::MasterBalance(U14::new(0x0102).unwrap()),
-            Universal::MasterFineTuning(U14::new(0x2000).unwrap()),
-            Universal::MasterCoarseTuning(U7::new(0x40).unwrap()),
-            Universal::Tuning(TuningMessage::DumpRequest {
-                bank: None,
-                program: U7::new(3).unwrap(),
-            }),
-            Universal::MtcFullMessage(MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap()),
-            Universal::MachineControl(MmcSequence::<MmcCommand>::stop()),
-            Universal::ShowControl(
-                ShowControl::new(
-                    ShowCommandFormat::Lighting,
-                    ShowCommand::Go(Some(ShowCue::new("5").unwrap())),
-                )
-                .unwrap(),
-            ),
-            Universal::SampleDump(SampleDump::Request(U14::new(300).unwrap())),
-            Universal::Notation(Notation::BarNumber(BarNumber::Unknown)),
-            Universal::MtcSetUp(MtcSetUp {
-                time: MtcCueTime {
-                    time_code: MtcTimeCode::new(MtcRate::Fps25, 1, 2, 3, 4).unwrap(),
-                    subframes: MmcSubframes::new(50).unwrap(),
-                },
-                action: MtcSetUpAction::DeleteCuePoint(U14::new(9).unwrap()),
-            }),
-            Universal::MtcCueing(MtcCueing::SystemStop),
-            Universal::FileDump(FileDump::Request(FileRequest {
-                source: SysexDeviceId::new(2).unwrap(),
-                file_type: FileType::MIDI,
-                name: FileName::new("a.mid").unwrap(),
-            })),
-            Universal::MtcUserBits(MtcUserBits::from_characters(*b"TAKE")),
-        ];
-        let mut seen = [false; 17];
-        for message in samples {
-            seen[index(&message)] = true;
-            for destination in [
-                Recipient::AllCall,
-                Recipient::Device(SysexDeviceId::new(5).unwrap()),
-            ] {
-                let payload = Addressed {
-                    destination,
-                    message,
-                }
-                .payload();
-                let mut framed = alloc::vec![0xF0];
-                framed.extend(payload.as_slice().iter().map(|b| b.get()));
-                framed.push(0xF7);
-                let read = read(Sysex7Message::try_from(&framed[..]).unwrap());
-                assert_eq!(
-                    read,
-                    UniversalRead::Universal(Addressed {
-                        destination,
-                        message
-                    })
-                );
-            }
-        }
-        assert!(seen.iter().all(|&s| s), "a variant has no sample");
-    }
-}
+mod tests;

@@ -24,7 +24,7 @@ use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The most further `nn dd` pairs of a Time Signature: `ln` is a data byte, at most 127, and
 /// is `4` plus two a pair (M1 p.55).
@@ -167,7 +167,10 @@ impl NotationTimeSignature {
     /// already has [`MAX_ADDITIONAL_PAIRS`].
     #[must_use]
     pub fn with_pair(mut self, pair: MeterPair) -> Option<Self> {
-        self.additional.push(pair).then_some(self)
+        self.additional
+            .push_within_capacity(pair)
+            .ok()
+            .map(|()| self)
     }
 
     /// The further pairs of a compound signature, in order.

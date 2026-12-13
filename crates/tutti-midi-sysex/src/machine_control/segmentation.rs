@@ -104,6 +104,7 @@ impl core::iter::FusedIterator for MmcSegments<'_> {}
 /// [`MmcErrorKind::Segmentation`](super::MmcErrorKind::Segmentation)), or why a
 /// finished string is not commands. The string in progress is cancelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum MmcSegmentError {
     /// A later segment came with no first one before it.
     #[error("a later segment arrived with no first segment")]

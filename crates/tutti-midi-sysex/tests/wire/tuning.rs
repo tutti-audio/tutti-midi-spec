@@ -3,8 +3,8 @@
 
 use tutti_midi_set::MidiSet;
 use tutti_midi_sysex::{
-    BadChecksum, Checksum, KeyTable, OctaveOffsets, Timing, TuningFrequency, TuningMessage,
-    Universal, UniversalRead, read,
+    BadChecksum, Checksum, KeyTable, OctaveOffsets, Recipient, Timing, TuningFrequency,
+    TuningMessage, Universal, UniversalRead, read,
 };
 use tutti_music::PitchClass;
 use tutti_ump::sysex::Sysex7Message;
@@ -140,7 +140,12 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
     payload.extend_from_slice(NAME);
     payload.extend(&data[..data.len() - 3]);
     payload.push(0);
-    assert_eq!(parse(&payload), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&payload),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// `08 04 bb tt <name> [xx yy zz] x128 chksum`, the same as the Bulk Tuning Dump with a bank select byte added; for this
@@ -263,13 +268,17 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
     // ll = 2 with one change's bytes, and ll = 1 with two.
     assert_eq!(
         parse(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     assert_eq!(
         parse(&[
             0x7F, 0x7F, 0x08, 0x02, 0x04, 0x01, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
         ]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     // No changes at all is a message with none.
     let TuningMessage::RealTimeNoteChange { changes, .. } =
@@ -329,7 +338,7 @@ fn the_channel_bytes_name_channels_by_bit() {
                 }
                 other => panic!("{other:?}"),
             },
-            UniversalRead::Malformed => None,
+            UniversalRead::Malformed { .. } => None,
             other => panic!("{other:?}"),
         }
     };
@@ -387,7 +396,12 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     assert!((offsets.offset(PitchClass::E).get() - 100.0).abs() < 0.02);
     // Twelve offsets and no fewer.
     two.truncate(two.len() - 2);
-    assert_eq!(parse(&two), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&two),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// A key above 127 cannot be on the wire; a note-number byte of 7F is key 127.
@@ -431,4 +445,27 @@ fn frequency_data_keeps_the_range_contract() {
             invalid: &[0x20_0000, u32::MAX],
         },
     );
+}
+
+/// **A full Single Note Tuning Change gives the 128th change back** (the count `ll` is a data
+/// byte: at most 127), and a tuning name reads as the 16 ASCII characters it holds.
+#[test]
+fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
+    let change = tutti_midi_sysex::KeyChange {
+        key: tutti_ump::NoteNumber::new(60).unwrap(),
+        frequency: tutti_midi_sysex::TuningFrequency::equal(
+            tutti_ump::NoteNumber::new(60).unwrap(),
+        ),
+    };
+    let mut changes = tutti_midi_sysex::KeyChanges::new();
+    for _ in 0..tutti_midi_sysex::MAX_KEY_CHANGES {
+        assert_eq!(changes.push_within_capacity(change), Ok(()));
+    }
+    assert_eq!(changes.push_within_capacity(change), Err(change));
+    assert_eq!(changes.as_slice().len(), tutti_midi_sysex::MAX_KEY_CHANGES);
+
+    let name = tutti_midi_sysex::TuningName::new(
+        b"Just Intonation!".map(|b| tutti_ump::U7::new(b).unwrap()),
+    );
+    assert_eq!(name.to_string(), "Just Intonation!");
 }

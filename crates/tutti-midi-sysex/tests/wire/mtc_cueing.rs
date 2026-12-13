@@ -176,16 +176,25 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
     assert!(CueInfo::from_nibbles(&[U4::new(0).unwrap(); MTC_MAX_INFO_NIBBLES + 1]).is_none());
     let mut over = vec![0x00, 0x00];
     over.extend([0x01; MTC_MAX_INFO_NIBBLES + 1]);
-    assert_eq!(parse(&set_up_bytes(0x07, &over)), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&set_up_bytes(0x07, &over)),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     // A byte over 0F is no nibble.
     assert_eq!(
         parse(&set_up_bytes(0x07, &[0, 0, 0x10])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     // Types without information end after the number.
     assert_eq!(
         parse(&set_up_bytes(0x05, &[0, 0, 0x01])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -218,7 +227,12 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
         );
     }
     // A Special cut before its `sl sm` is malformed.
-    assert_eq!(parse(&set_up_bytes(0x00, &[])), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&set_up_bytes(0x00, &[])),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// The time is `hr mn sc fr ff` with `hr` as `0yyzzzzz` (00 24, 01 25, 10 30 drop, 11 30 frames),
@@ -239,13 +253,25 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     }
     let mut bytes = set_up_bytes(0x01, &[0, 0]);
     bytes[9] = 100;
-    assert_eq!(parse(&bytes), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&bytes),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     let mut bytes = set_up_bytes(0x01, &[0, 0]);
     bytes[8] = 25;
-    assert_eq!(parse(&bytes), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&bytes),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x04, 0x01, 0x2A, 0x3B, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     // A set-up type above 0E is not read.
     assert_eq!(
@@ -332,7 +358,9 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
     }
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x05, 0x05, 0x00, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 

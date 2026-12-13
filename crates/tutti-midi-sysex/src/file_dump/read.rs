@@ -11,16 +11,19 @@
 //! ```
 
 use winnow::Parser;
-use winnow::combinator::{alt, fail, preceded};
-use winnow::token::{any, literal, take_while};
+use winnow::combinator::fail;
+use winnow::token::{any, take_while};
 
 use tutti_ump::U7;
 
+use super::group;
 use super::{
     FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES, FileDataPacket, FileDump, FileHeader, FileName,
     FileRequest, FileType,
 };
+use crate::Checksum;
 use crate::SysexDeviceId;
+use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::{Res, u7, u28};
 
@@ -73,9 +76,10 @@ fn decode(encoded: &[u8]) -> Option<InlineList<u8, FILE_PACKET_MAX_BYTES>> {
         if low.is_empty() {
             return None;
         }
+        let signs = U7::new(signs)?;
         for (place, &byte) in low.iter().enumerate() {
-            let sign = (signs >> (6 - place)) & 1;
-            data.push(sign << 7 | byte).then_some(())?;
+            data.push_within_capacity(group::file_byte(signs, place, U7::new(byte)?))
+                .ok()?;
         }
     }
     Some(data)
@@ -93,20 +97,17 @@ fn packet(input: &mut &[u8]) -> Res<(FileDataPacket, U7)> {
 }
 
 /// What a File Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<(FileDump, Option<U7>)> {
-    preceded(
-        literal(0x07_u8),
-        alt((
-            preceded(literal(0x01_u8), header).map(|header| (FileDump::Header(header), None)),
-            preceded(literal(0x02_u8), packet)
-                .map(|(packet, checksum)| (FileDump::Packet(packet), Some(checksum))),
-            preceded(literal(0x03_u8), request).map(|request| (FileDump::Request(request), None)),
-        )),
-    )
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<FileDump>> {
+    family(0x07, |input, sub| {
+        Ok(Some(match sub {
+            0x01 => Parsed::unchecked(FileDump::Header(header.parse_next(input)?)),
+            0x02 => {
+                let (packet, checksum) = packet.parse_next(input)?;
+                Parsed::checked(FileDump::Packet(packet), Checksum::Xor(checksum))
+            }
+            0x03 => Parsed::unchecked(FileDump::Request(request.parse_next(input)?)),
+            _ => return Ok(None),
+        }))
+    })
     .parse_next(input)
-}
-
-/// Whether the sub-ID#2 of a File Dump payload (when one follows) is one [`parse`] reads.
-pub(crate) fn reads(second: Option<u8>) -> bool {
-    second.is_none_or(|sub| (0x01..=0x03).contains(&sub))
 }

@@ -52,7 +52,7 @@ use tutti_units::Unit;
 use crate::inline_list::InlineList;
 use crate::machine_control::{MmcCodeStatus, MmcTimeCode, MmcTimeTail};
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The most bytes between `F0` and `F7` of a Show Control message: 128 less the two
 /// delimiters (MSC section 2.1 note 2).
@@ -248,6 +248,7 @@ pub enum ShowCommandFormat {
 
 /// Why a cue field is not one (MSC section 3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ShowCueError {
     /// A field with no characters: a number, list or path that is sent has some.
     #[error("a cue number, list or path has at least one character")]
@@ -449,11 +450,11 @@ impl ShowTime {
         self.0
     }
 
-    pub(crate) fn from_wire(bytes: &[u8]) -> Option<Self> {
-        Self::new(MmcTimeCode::from_wire(bytes.try_into().ok()?)?)
+    pub(crate) fn from_wire(bytes: [U7; 5]) -> Option<Self> {
+        Self::new(MmcTimeCode::from_wire(bytes)?)
     }
 
-    pub(crate) fn to_wire(self) -> [u8; 5] {
+    pub(crate) fn to_wire(self) -> [U7; 5] {
         self.0.to_wire()
     }
 }
@@ -740,6 +741,7 @@ pub struct ShowControl {
 
 /// Why a [`ShowControl`] is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum ShowControlError {
     /// The message is more than 128 bytes with `F0` and `F7` (section 2.1 note 2).
     #[error("a Show Control message is at most 128 bytes with F0 and F7, this one is {length}")]

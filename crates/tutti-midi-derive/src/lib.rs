@@ -2,8 +2,8 @@
 //!
 //! A proc-macro crate holds only what a `macro_rules!` cannot say: a generator written
 //! over a user's enum or struct. It depends on no other crate and the code it writes
-//! names `::core` and the user's own types only; `CheckedText` also names `::std`'s
-//! `String`.
+//! names `::core` and the user's own types only; `WireEnum` also names `::tutti_units` and
+//! `CheckedText` `::std`'s `String`.
 #![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
@@ -49,18 +49,23 @@ fn fieldless_variants<'a>(
     Ok(data.variants.iter().collect())
 }
 
-/// Writes `from_wire` and `wire` for a fieldless enum whose variants each stand for one byte.
+/// Writes the range-checked shape of a fieldless enum whose variants each stand for one
+/// wire value: `new`, `get`, `From<Self> for u8` and `TryFrom<u8>`, with the
+/// `tutti_units::RangeChecked` impl that names the refusal.
 ///
-/// The byte is a variant attribute, `#[wire(0x01)]`, an integer literal that fits a `u8`.
-/// `const fn from_wire(u8) -> Option<Self>` is `None` for a byte no variant has, and
-/// `const fn wire(self) -> u8` is the variant's byte. The enum writes its own `derive`
-/// list (`Clone, Copy, Debug, PartialEq, Eq, Hash`).
+/// The value is a variant attribute, `#[wire(0x01)]`, an integer literal that fits the repr:
+/// `u8`, or `u16` with `#[wire_enum(repr = u16)]` on the enum. `const fn new(raw) ->
+/// Option<Self>` is `None` for a value no variant has, `const fn get(self)` is the
+/// variant's value, `TryFrom` refuses with `tutti_units::OutOfRange<Self>` (its text lists
+/// the defined values) and `From` goes to the raw. The code names `::tutti_units`, so the
+/// user depends on it. The enum writes its own `derive` list (`Clone, Copy, Debug,
+/// PartialEq, Eq, Hash`).
 ///
 /// A struct, a union, a generic enum, an empty enum, a variant with fields, a variant
-/// without exactly one `#[wire(..)]`, a value that is no byte and a byte two variants share
-/// are compile errors that name the type and the reason. [`TextEnum`] writes the values over
-/// a string: a derive of its own, since the two write different methods.
-#[proc_macro_derive(WireEnum, attributes(wire))]
+/// without exactly one `#[wire(..)]`, a value that does not fit the repr and a value two
+/// variants share are compile errors that name the type and the reason. [`TextEnum`] writes
+/// the values over a string: a derive of its own, since the two write different methods.
+#[proc_macro_derive(WireEnum, attributes(wire, wire_enum))]
 pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
     valued_enum::expand_wire(input.into())
         .unwrap_or_else(syn::Error::into_compile_error)

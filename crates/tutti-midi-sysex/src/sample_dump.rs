@@ -38,7 +38,7 @@ use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The data bytes of a Data Packet: 120 (M1 p.37).
 pub const SAMPLE_PACKET_BYTES: usize = 120;
@@ -243,7 +243,7 @@ impl SampleDataPacket {
     /// Word `index` of a packet of `format`, right-justified (M1 p.39: the word `FFF` of a
     /// 12-bit format is sent as `7F 7C`); `None` past the packet's words.
     #[must_use]
-    pub fn word(&self, format: SampleFormat, index: usize) -> Option<u32> {
+    pub fn word(&self, format: SampleFormat, index: usize) -> Option<U28> {
         let width = format.bytes_per_word();
         if index >= format.words_per_packet() {
             return None;
@@ -252,28 +252,61 @@ impl SampleDataPacket {
         let packed = bytes
             .iter()
             .fold(0u32, |acc, byte| (acc << 7) | u32::from(byte.get()));
-        Some(packed >> Self::padding(format))
+        U28::new(packed >> Self::padding(format))
     }
 
-    /// Sets word `index` to `word`, left-justified in its bytes; whether the word fits the
-    /// format's bits and the index the packet.
-    pub fn set_word(&mut self, format: SampleFormat, index: usize, word: u32) -> bool {
+    /// Sets word `index` to `word`, left-justified in its bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`SampleWordError::PastPacket`] when `index` is not a word of the packet, and
+    /// [`SampleWordError::PastFormat`] when `word` has a bit above the format's.
+    pub fn set_word(
+        &mut self,
+        format: SampleFormat,
+        index: usize,
+        word: U28,
+    ) -> Result<(), SampleWordError> {
         let width = format.bytes_per_word();
-        if index >= format.words_per_packet() || word >> format.get() != 0 {
-            return false;
+        if index >= format.words_per_packet() {
+            return Err(SampleWordError::PastPacket { index });
         }
-        let packed = word << Self::padding(format);
+        if word.get() >> format.get() != 0 {
+            return Err(SampleWordError::PastFormat { word, format });
+        }
+        let packed = word.get() << Self::padding(format);
         for (place, slot) in self.data[index * width..][..width].iter_mut().enumerate() {
             let shift = 7 * (width - 1 - place);
             *slot = U7::masked((packed >> shift) as u8);
         }
-        true
+        Ok(())
     }
 
     /// The unused low bits of the bytes of a word.
     const fn padding(format: SampleFormat) -> u32 {
         (7 * format.bytes_per_word() as u32) - format.get() as u32
     }
+}
+
+/// Why a word cannot be set in a [`SampleDataPacket`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum SampleWordError {
+    /// The index is not a word of the packet: a packet of the format holds
+    /// [`words_per_packet`](SampleFormat::words_per_packet) words.
+    #[error("word {index} is past the words of the packet")]
+    PastPacket {
+        /// The index asked for.
+        index: usize,
+    },
+    /// The word has a bit above the format's significant bits.
+    #[error("{word:?} does not fit {format:?}")]
+    PastFormat {
+        /// The word.
+        word: U28,
+        /// The format whose bits it passes.
+        format: SampleFormat,
+    },
 }
 
 /// A loop point transmission (`05 01`, M1 p.38): defines the loop `target` of a sample.
@@ -365,7 +398,7 @@ impl SampleText {
     pub fn new(bytes: &[u8]) -> Option<Self> {
         let mut list = InlineList::new();
         for byte in bytes {
-            list.push(U7::new(*byte)?).then_some(())?;
+            list.push_within_capacity(U7::new(*byte)?).ok()?;
         }
         Some(Self(list))
     }

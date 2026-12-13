@@ -65,16 +65,13 @@ impl UniversalPayload {
 
     fn put_cue_time(&mut self, time: &MtcCueTime) {
         let timecode = time.time_code.timecode();
-        self.put_u7s(
-            [
-                time.time_code.hours_byte(),
-                timecode.minutes(),
-                timecode.seconds(),
-                timecode.frames(),
-                time.subframes.get(),
-            ]
-            .map(U7::masked),
-        );
+        self.put_u7s([
+            time.time_code.hours_byte(),
+            U7::masked(timecode.minutes()),
+            U7::masked(timecode.seconds()),
+            U7::masked(timecode.frames()),
+            U7::masked(time.subframes.get()),
+        ]);
     }
 
     fn put_delete(&mut self, st: u8, time: &MtcCueTime, number: tutti_ump::U14) {
@@ -85,7 +82,7 @@ impl UniversalPayload {
 
     /// `sl sm` of a Special: the code and zero.
     fn put_special(&mut self, special: MtcSpecial) {
-        self.put_u7s([U7::masked(special.wire()), U7::MIN]);
+        self.put_u7s([U7::masked(special.get()), U7::MIN]);
     }
 
     /// The event number and, for the types that have it, the additional information.

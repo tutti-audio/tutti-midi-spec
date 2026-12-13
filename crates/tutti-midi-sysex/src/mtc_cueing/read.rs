@@ -12,20 +12,21 @@
 
 use winnow::Parser;
 use winnow::combinator::fail;
-use winnow::token::{any, literal};
+use winnow::token::any;
 
 use tutti_ump::{U4, U7};
 
 use super::{CueInfo, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction, MtcSpecial};
+use crate::grammar::{Parsed, family};
 use crate::machine_control::MmcSubframes;
+use crate::mtc::MtcTimeCode;
 use crate::read::{Res, u7, u14};
-use crate::universal::MtcTimeCode;
 
 fn time(input: &mut &[u8]) -> Res<MtcCueTime> {
     (u7, u7, u7, u7, any.verify_map(MmcSubframes::new))
         .verify_map(|(hr, mn, sc, fr, subframes)| {
             Some(MtcCueTime {
-                time_code: MtcTimeCode::from_hours_byte(hr.get(), mn.get(), sc.get(), fr.get())?,
+                time_code: MtcTimeCode::from_hours_byte(hr, mn, sc, fr)?,
                 subframes,
             })
         })
@@ -37,17 +38,18 @@ fn info(input: &mut &[u8]) -> Res<CueInfo> {
     let mut info = CueInfo::empty();
     while !input.is_empty() {
         let nibble = any.verify_map(U4::new).parse_next(input)?;
-        if !info.push(nibble) {
+        if info.push(nibble).is_err() {
             return fail.parse_next(input);
         }
     }
     Ok(info)
 }
 
-/// The event of type `st` (an event type both forms have), its number and information.
-fn event(input: &mut &[u8], st: u8) -> Res<MtcEvent> {
+/// The event of type `st` (an event type both forms have), its number and information; `None`
+/// when `st` is no such type.
+fn event(input: &mut &[u8], st: u8) -> Res<Option<MtcEvent>> {
     let number = u14.parse_next(input)?;
-    Ok(match st {
+    Ok(Some(match st {
         0x01 => MtcEvent::PunchIn(number),
         0x02 => MtcEvent::PunchOut(number),
         0x05 => MtcEvent::EventStart(number),
@@ -57,76 +59,52 @@ fn event(input: &mut &[u8], st: u8) -> Res<MtcEvent> {
         0x0B => MtcEvent::CuePoint(number),
         0x0C => MtcEvent::CuePointWithInfo(number, info.parse_next(input)?),
         0x0E => MtcEvent::EventName(number, info.parse_next(input)?),
-        _ => return fail.parse_next(input),
-    })
+        _ => return Ok(None),
+    }))
 }
 
-/// `sl sm` of a Special event: `sl` the code and `sm` zero.
-fn special(input: &mut &[u8]) -> Res<MtcSpecial> {
+/// `sl sm` of a Special event: `sl` the code and `sm` zero; `None` for a reserved code or an `sm`
+/// that is not zero.
+fn special(input: &mut &[u8]) -> Res<Option<MtcSpecial>> {
     let (code, zero): (U7, U7) = (u7, u7).parse_next(input)?;
-    match (MtcSpecial::from_wire(code.get()), zero.get()) {
-        (Some(special), 0) => Ok(special),
-        _ => fail.parse_next(input),
-    }
+    Ok(MtcSpecial::new(code.get()).filter(|_| zero.get() == 0))
 }
 
-/// `04 st time number info?`.
-pub(crate) fn parse_set_up(input: &mut &[u8]) -> Res<MtcSetUp> {
-    literal(0x04_u8).parse_next(input)?;
-    let st = any.parse_next(input)?;
-    let time = time.parse_next(input)?;
-    let action = match st {
-        0x00 => MtcSetUpAction::Special(special.parse_next(input)?),
-        0x03 => MtcSetUpAction::DeletePunchIn(u14.parse_next(input)?),
-        0x04 => MtcSetUpAction::DeletePunchOut(u14.parse_next(input)?),
-        0x09 => MtcSetUpAction::DeleteEventStart(u14.parse_next(input)?),
-        0x0A => MtcSetUpAction::DeleteEventStop(u14.parse_next(input)?),
-        0x0D => MtcSetUpAction::DeleteCuePoint(u14.parse_next(input)?),
-        _ => MtcSetUpAction::Event(event(input, st)?),
-    };
-    Ok(MtcSetUp { time, action })
-}
-
-/// `05 st number info?`.
-pub(crate) fn parse_cueing(input: &mut &[u8]) -> Res<MtcCueing> {
-    literal(0x05_u8).parse_next(input)?;
-    let st = any.parse_next(input)?;
-    if st == 0x00 {
-        return match special.parse_next(input)? {
-            MtcSpecial::SystemStop => Ok(MtcCueing::SystemStop),
-            _ => fail.parse_next(input),
+/// `04`, and its `st time number info?` (the Non-Real Time set-up).
+pub(crate) fn parse_set_up(input: &mut &[u8]) -> Res<Parsed<MtcSetUp>> {
+    family(0x04, |input, st| {
+        let time = time.parse_next(input)?;
+        let action = match st {
+            0x00 => match special.parse_next(input)? {
+                Some(special) => MtcSetUpAction::Special(special),
+                None => return Ok(None),
+            },
+            0x03 => MtcSetUpAction::DeletePunchIn(u14.parse_next(input)?),
+            0x04 => MtcSetUpAction::DeletePunchOut(u14.parse_next(input)?),
+            0x09 => MtcSetUpAction::DeleteEventStart(u14.parse_next(input)?),
+            0x0A => MtcSetUpAction::DeleteEventStop(u14.parse_next(input)?),
+            0x0D => MtcSetUpAction::DeleteCuePoint(u14.parse_next(input)?),
+            _ => match event(input, st)? {
+                Some(event) => MtcSetUpAction::Event(event),
+                None => return Ok(None),
+            },
         };
-    }
-    Ok(MtcCueing::Event(event(input, st)?))
+        Ok(Some(Parsed::unchecked(MtcSetUp { time, action })))
+    })
+    .parse_next(input)
 }
 
-/// Whether the Special code `code` and `zero` (the bytes `sl sm`, when present) are not
-/// reserved: `sl` is one of `allowed` and `sm` is zero.
-fn special_is_read(code: Option<u8>, zero: Option<u8>, allowed: &[u8]) -> bool {
-    code.is_none_or(|code| allowed.contains(&code)) && zero.is_none_or(|zero| zero == 0)
-}
-
-/// Whether the Non-Real Time payload `7E <device> 04 st time sl sm ...` is a Set-Up this
-/// grammar reads, whatever follows: a type of `00` to `0E` and, for a Special, a code of
-/// `00` to `05`.
-pub(crate) fn reads_set_up(payload: &[u8]) -> bool {
-    match payload.get(3) {
-        None => true,
-        Some(0x00) => special_is_read(
-            payload.get(9).copied(),
-            payload.get(10).copied(),
-            &[0, 1, 2, 3, 4, 5],
-        ),
-        Some(st) => *st <= 0x0E,
-    }
-}
-
-/// Whether the Real Time payload `7F <device> 05 st sl sm ...` is a cueing message this grammar
-/// reads: a type that is not reserved and, for a Special, System Stop.
-pub(crate) fn reads_cueing(payload: &[u8]) -> bool {
-    match payload.get(3) {
-        None => true,
-        Some(0x00) => special_is_read(payload.get(4).copied(), payload.get(5).copied(), &[4]),
-        Some(st) => matches!(st, 0x01 | 0x02 | 0x05..=0x08 | 0x0B | 0x0C | 0x0E),
-    }
+/// `05`, and its `st number info?` (the Real Time cueing): a Special is System Stop only.
+pub(crate) fn parse_cueing(input: &mut &[u8]) -> Res<Parsed<MtcCueing>> {
+    family(0x05, |input, st| {
+        Ok(match st {
+            0x00 => match special.parse_next(input)? {
+                Some(MtcSpecial::SystemStop) => Some(MtcCueing::SystemStop),
+                _ => None,
+            },
+            _ => event(input, st)?.map(MtcCueing::Event),
+        }
+        .map(Parsed::unchecked))
+    })
+    .parse_next(input)
 }

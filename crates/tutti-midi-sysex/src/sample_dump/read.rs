@@ -18,8 +18,8 @@
 //! ```
 
 use winnow::Parser;
-use winnow::combinator::{alt, fail, preceded};
-use winnow::token::{any, literal};
+use winnow::combinator::{alt, fail, peek};
+use winnow::token::any;
 
 use tutti_ump::{U7, U28};
 
@@ -29,6 +29,8 @@ use super::{
     SampleChannels, SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex,
     SampleLoopType, SampleName, SamplePeriod, SampleRate, SampleText,
 };
+use crate::Checksum;
+use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::read::{Res, u7, u14, u21};
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
@@ -54,12 +56,11 @@ fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
 }
 
 fn loop_type(input: &mut &[u8]) -> Res<SampleLoopType> {
-    any.verify_map(SampleLoopType::from_wire).parse_next(input)
+    any.verify_map(SampleLoopType::new).parse_next(input)
 }
 
 fn extended_loop_type(input: &mut &[u8]) -> Res<ExtendedLoopType> {
-    any.verify_map(ExtendedLoopType::from_wire)
-        .parse_next(input)
+    any.verify_map(ExtendedLoopType::new).parse_next(input)
 }
 
 /// `bb bb`: a loop number, or `7F 7F` for every loop.
@@ -106,7 +107,7 @@ fn packet(input: &mut &[u8]) -> Res<(SampleDataPacket, U7)> {
 }
 
 fn handshake(input: &mut &[u8]) -> Res<Handshake> {
-    let kind = any.verify_map(HandshakeKind::from_wire).parse_next(input)?;
+    let kind = any.verify_map(HandshakeKind::new).parse_next(input)?;
     let packet = u7.parse_next(input)?;
     Ok(Handshake { kind, packet })
 }
@@ -116,7 +117,7 @@ fn text(input: &mut &[u8]) -> Res<SampleText> {
     let mut text = SampleText::empty();
     for _ in 0..length {
         let byte = u7.parse_next(input)?;
-        if !text.0.push(byte) {
+        if text.0.push_within_capacity(byte).is_err() {
             return fail.parse_next(input);
         }
     }
@@ -141,11 +142,9 @@ fn extended_header(input: &mut &[u8]) -> Res<ExtendedDumpHeader> {
     })
 }
 
-/// `05` and its sub-ID#2.
-fn extension(input: &mut &[u8]) -> Res<SampleDump> {
-    literal(0x05_u8).parse_next(input)?;
-    let sub = any.parse_next(input)?;
-    Ok(match sub {
+/// The body of an extension, `05` and its sub-ID#2 `sub`; `None` when it is none of the extensions.
+fn extension(input: &mut &[u8], sub: u8) -> Res<Option<SampleDump>> {
+    Ok(Some(match sub {
         0x01 => {
             let (sample, target, loop_type, start, end) =
                 (u14, target, loop_type, index, index).parse_next(input)?;
@@ -183,31 +182,43 @@ fn extension(input: &mut &[u8]) -> Res<SampleDump> {
             let (sample, target) = (u14, target).parse_next(input)?;
             SampleDump::ExtendedLoopRequest(LoopRequest { sample, target })
         }
-        _ => return fail.parse_next(input),
+        _ => return Ok(None),
+    }))
+}
+
+/// The messages of sub-ID#1 `01` to `03` and the handshaking flags `7B` to `7F`.
+fn plain(input: &mut &[u8]) -> Res<Parsed<SampleDump>> {
+    let first = peek(any).parse_next(input)?;
+    if !matches!(first, 0x01..=0x03 | 0x7B..=0x7F) {
+        return unrecognised();
+    }
+    committed(plain_body(input, first))
+}
+
+fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<SampleDump>> {
+    if let 0x01..=0x03 = first {
+        any.parse_next(input)?;
+    }
+    Ok(match first {
+        0x01 => Parsed::unchecked(SampleDump::Header(header.parse_next(input)?)),
+        0x02 => {
+            let (packet, checksum) = packet.parse_next(input)?;
+            Parsed::checked(SampleDump::Packet(packet), Checksum::Xor(checksum))
+        }
+        0x03 => Parsed::unchecked(SampleDump::Request(u14.parse_next(input)?)),
+        _ => Parsed::unchecked(SampleDump::Handshake(handshake.parse_next(input)?)),
     })
 }
 
 /// What a Sample Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<(SampleDump, Option<U7>)> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<SampleDump>> {
     alt((
-        preceded(literal(0x01_u8), header).map(|header| (SampleDump::Header(header), None)),
-        preceded(literal(0x02_u8), packet)
-            .map(|(packet, checksum)| (SampleDump::Packet(packet), Some(checksum))),
-        preceded(literal(0x03_u8), u14).map(|sample| (SampleDump::Request(sample), None)),
-        handshake.map(|handshake| (SampleDump::Handshake(handshake), None)),
-        extension.map(|message| (message, None)),
+        plain,
+        family(0x05, |input, sub| {
+            Ok(extension(input, sub)?.map(Parsed::unchecked))
+        }),
     ))
     .parse_next(input)
-}
-
-/// Whether the sub-IDs of a Non-Real Time payload (the first, and the second when one
-/// follows) are ones [`parse`] reads, whatever follows them.
-pub(crate) fn reads(first: u8, second: Option<u8>) -> bool {
-    match first {
-        0x01..=0x03 | 0x7B..=0x7F => true,
-        0x05 => second.is_none_or(|sub| (0x01..=0x07).contains(&sub)),
-        _ => false,
-    }
 }
 
 const _: () = assert!(SAMPLE_PACKET_BYTES == 120);

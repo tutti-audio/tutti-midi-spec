@@ -34,9 +34,9 @@ use tutti_ump::{U4, U14};
 
 use crate::inline_list::InlineList;
 use crate::machine_control::MmcSubframes;
-use crate::universal::MtcTimeCode;
+use crate::mtc::MtcTimeCode;
 
-pub(crate) use read::{parse_cueing, parse_set_up, reads_cueing, reads_set_up};
+pub(crate) use read::{parse_cueing, parse_set_up};
 
 /// The most nibbles of additional information the crate holds: 128, sixty-four bytes. The MTC
 /// text sets no maximum; a message with more is
@@ -68,8 +68,8 @@ impl CueInfo {
     pub fn from_data(data: &[u8]) -> Option<Self> {
         let mut list = InlineList::new();
         for byte in data {
-            list.push(U4::masked(*byte)).then_some(())?;
-            list.push(U4::masked(*byte >> 4)).then_some(())?;
+            list.push_within_capacity(U4::masked(*byte)).ok()?;
+            list.push_within_capacity(U4::masked(*byte >> 4)).ok()?;
         }
         Some(Self(list))
     }
@@ -89,9 +89,9 @@ impl CueInfo {
             .map(|[low, high]| low.get() | (high.get() << 4))
     }
 
-    /// The nibbles pushed one by one: whether there was room.
-    pub(crate) fn push(&mut self, nibble: U4) -> bool {
-        self.0.push(nibble)
+    /// Adds a nibble, or gives it back when the list is full.
+    pub(crate) fn push(&mut self, nibble: U4) -> Result<(), U4> {
+        self.0.push_within_capacity(nibble)
     }
 }
 

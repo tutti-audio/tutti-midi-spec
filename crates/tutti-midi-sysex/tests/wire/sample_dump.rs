@@ -5,7 +5,7 @@ use tutti_midi_sysex::sample_dump::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
     LongSampleIndex, LoopNumber, LoopRequest, LoopTarget, LoopTransmission, SampleChannels,
     SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex, SampleLoopType,
-    SampleName, SamplePeriod, SampleRate, SampleText,
+    SampleName, SamplePeriod, SampleRate, SampleText, SampleWordError,
 };
 use tutti_midi_sysex::{
     Addressed, BadChecksum, Checksum, Recipient, SysexDeviceId, Universal, UniversalRead, read,
@@ -49,6 +49,10 @@ fn u7(raw: u8) -> U7 {
     U7::new(raw).unwrap()
 }
 
+fn u28(raw: u32) -> U28 {
+    U28::new(raw).unwrap()
+}
+
 fn u14(raw: u16) -> U14 {
     U14::new(raw).unwrap()
 }
@@ -75,11 +79,15 @@ fn the_handshaking_flags_are_sub_ids_7b_to_7f_and_a_packet_number() {
     // The packet number is a data byte; the message has nothing else.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x05, 0x7F, 0x00, 0x00, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
     );
 }
 
@@ -138,12 +146,19 @@ fn a_header_out_of_range_is_malformed() {
             "{format} {loop_type}"
         );
         if !ok {
-            assert_eq!(read, UniversalRead::Malformed);
+            assert_eq!(
+                read,
+                UniversalRead::Malformed {
+                    destination: Recipient::AllCall
+                }
+            );
         }
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x01, 0, 0, 16, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -177,10 +192,20 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     // 119 or 121 data bytes are not a packet.
     let mut short = bytes.clone();
     short.remove(10);
-    assert_eq!(parse(&short), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&short),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     let mut long = bytes;
     long.insert(10, 0x00);
-    assert_eq!(parse(&long), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&long),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// M1 p.39: "the sample word FFFH would be sent as 01111111B 01111100B": a 12-bit word is two
@@ -189,13 +214,22 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
 fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     let twelve = SampleFormat::new(12).unwrap();
     let mut packet = SampleDataPacket::new(u7(0));
-    assert!(packet.set_word(twelve, 0, 0xFFF));
+    assert_eq!(packet.set_word(twelve, 0, u28(0xFFF)), Ok(()));
     assert_eq!(packet.data[0].get(), 0x7F);
     assert_eq!(packet.data[1].get(), 0x7C);
-    assert_eq!(packet.word(twelve, 0), Some(0xFFF));
+    assert_eq!(packet.word(twelve, 0), Some(u28(0xFFF)));
     // A word past the format's bits, and a word past the packet's words, are refused.
-    assert!(!packet.set_word(twelve, 0, 0x1000));
-    assert!(!packet.set_word(twelve, 60, 0));
+    assert_eq!(
+        packet.set_word(twelve, 0, u28(0x1000)),
+        Err(SampleWordError::PastFormat {
+            word: u28(0x1000),
+            format: twelve
+        })
+    );
+    assert_eq!(
+        packet.set_word(twelve, 60, u28(0)),
+        Err(SampleWordError::PastPacket { index: 60 })
+    );
     assert_eq!(packet.word(twelve, 60), None);
     for (bits, bytes, words) in [
         (8, 2, 60),
@@ -215,7 +249,7 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
     // The 28-bit full positive word is `7F 7F 7F 70`, and the last word of a 3-byte format is at
     // bytes 117 to 119.
     let top = SampleFormat::new(28).unwrap();
-    assert!(packet.set_word(top, 29, 0x0FFF_FFFF));
+    assert_eq!(packet.set_word(top, 29, u28(0x0FFF_FFFF)), Ok(()));
     assert_eq!(
         packet.data[116..120]
             .iter()
@@ -224,8 +258,8 @@ fn a_word_is_left_justified_in_two_three_or_four_bytes() {
         [0x7F, 0x7F, 0x7F, 0x7F]
     );
     let twenty_one = SampleFormat::new(21).unwrap();
-    assert!(packet.set_word(twenty_one, 39, 0x1F_FFFF));
-    assert_eq!(packet.word(twenty_one, 39), Some(0x1F_FFFF));
+    assert_eq!(packet.set_word(twenty_one, 39, u28(0x1F_FFFF)), Ok(()));
+    assert_eq!(packet.word(twenty_one, 39), Some(u28(0x1F_FFFF)));
 }
 
 /// M1 p.37: the Loop Point Transmission is 17 bytes, `05 01 ss ss bb bb cc dd dd dd ee ee ee`,
@@ -325,7 +359,9 @@ fn the_sample_name_messages_follow_the_ca19_examples() {
     // The name is as long as its length byte says.
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x01, 0x05, 0x03, 0, 0, 0, 0x02, b'a', 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: to_one
+        }
     );
 }
 
@@ -360,7 +396,12 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
     // "If the number of audio channels is 0 this should be considered an error condition."
     let mut no_channels = bytes.clone();
     no_channels[bytes.len() - 2] = 0;
-    assert_eq!(parse(&no_channels), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&no_channels),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     assert!(LongSampleIndex::new(1 << 35).is_none());
 }
 
@@ -411,7 +452,12 @@ fn the_extended_loop_messages_take_the_ca19_loop_types() {
             target: LoopTarget::All,
         }),
     );
-    assert_eq!(parse(&extended_loop(0x04)), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&extended_loop(0x04)),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 /// What the Sample Dump family does not read: the sub-ID#2 of `05` past `07`, MIDI-CI (`0D`),
@@ -428,11 +474,15 @@ fn what_the_family_does_not_read_is_unrecognized() {
     }
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x05, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x03, 0x01, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 

@@ -137,7 +137,13 @@ fn a_cue_that_breaks_the_field_rules_is_malformed() {
         // LOAD requires its number.
         &[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x05, 0xF7],
     ] {
-        assert_eq!(parse(bytes), UniversalRead::Malformed, "{bytes:02X?}");
+        assert_eq!(
+            parse(bytes),
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
+            "{bytes:02X?}"
+        );
     }
     assert_eq!(ShowCue::new(""), Err(ShowCueError::Empty));
     assert_eq!(ShowCue::new("1a"), Err(ShowCueError::NotNumber));
@@ -217,7 +223,7 @@ fn the_command_formats_are_the_index_list() {
             (format, ShowCommand::AllOff),
             "{code:02X}"
         );
-        assert_eq!(format.wire(), code);
+        assert_eq!(format.get(), code);
     }
 }
 
@@ -240,11 +246,15 @@ fn reserved_and_undefined_codes_are_unrecognized() {
     // A message cut inside its sub-ids is malformed, not of another kind.
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7]),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -367,11 +377,18 @@ fn the_general_and_sound_commands_carry_their_data() {
         assert_eq!(framed(destination, heard), bytes, "{code:02X}");
     }
     // OPEN_CUE_LIST requires its list (section 5).
-    assert_eq!(parse(&framed_message(0x1B, &[])), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&framed_message(0x1B, &[])),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     // SET is 4 or 9 data bytes.
     assert_eq!(
         parse(&framed_message(0x06, &[0, 4, 0x7F, 1, 0x61])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -437,7 +454,13 @@ fn the_standard_time_has_flags_subframes_and_status() {
         // Frame 25 at 25 frames.
         data(25, 0, 0, 0),
     ] {
-        assert_eq!(parse(&bad), UniversalRead::Malformed, "{bad:02X?}");
+        assert_eq!(
+            parse(&bad),
+            UniversalRead::Malformed {
+                destination: Recipient::AllCall
+            },
+            "{bad:02X?}"
+        );
     }
 }
 
@@ -567,11 +590,15 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
     // STANDBY requires a cue number; ABORT has nothing after its sequence number.
     assert_eq!(
         parse(&framed_message(0x20, &[0x00, 0x00, 7, 0, 0, 0, 0, 0])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
     assert_eq!(
         parse(&framed_message(0x26, &[0x00, 0x00, 0x10, 0x40, 7, 0, 0])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
     );
 }
 
@@ -742,7 +769,12 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     assert!(matches!(parse(&go), UniversalRead::Universal(_)));
     go.insert(6, 0x37);
     assert_eq!(go.len(), 129);
-    assert_eq!(parse(&go), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&go),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
     // A STANDBY of 114 bytes of cue is 129 bytes, malformed as read.
     let mut standby = vec![0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x20, 0, 0, 1, 0, 0, 0, 0, 0];
     standby.extend(std::iter::repeat_n(0x37, 113));
@@ -752,7 +784,12 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     standby[6..8].copy_from_slice(&sum);
     assert!(matches!(parse(&standby), UniversalRead::Universal(_)));
     standby.insert(14, 0x37);
-    assert_eq!(parse(&standby), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&standby),
+        UniversalRead::Malformed {
+            destination: Recipient::AllCall
+        }
+    );
 }
 
 /// MSC section 6.5, as the text states it: `<command_format> <command> <data>` is an array of

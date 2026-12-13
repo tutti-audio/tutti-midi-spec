@@ -36,6 +36,7 @@
 //! needs no response. The packet number of an ACK to a Header is undefined, and that of a
 //! Wait, a Cancel and an EOF is ignored.
 
+mod group;
 mod read;
 mod write;
 
@@ -44,7 +45,7 @@ use tutti_ump::{U7, U28};
 use crate::SysexDeviceId;
 use crate::inline_list::InlineList;
 
-pub(crate) use read::{parse, reads};
+pub(crate) use read::parse;
 
 /// The most characters of a file name this crate holds. The specification gives a name "any
 /// length" ("The filename may be any length, and may be omitted entirely"); this is the
@@ -98,6 +99,7 @@ impl FileType {
 
 /// Why a file name is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum FileNameError {
     /// A character outside printable ASCII, `20` to `7E`.
     #[error("a file name holds printable ASCII (20 to 7E) only")]
@@ -177,6 +179,7 @@ pub struct FileRequest {
 
 /// Why the bytes of a file are not a data packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum FileDataPacketError {
     /// No bytes: "one would never need to send zero bytes".
     #[error("a data packet holds at least one byte")]

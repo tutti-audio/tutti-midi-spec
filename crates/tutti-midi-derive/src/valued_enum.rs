@@ -51,49 +51,147 @@ fn values<T>(
     Ok(out)
 }
 
-/// Each variant's name and byte, in declaration order.
-fn byte_rows(input: &DeriveInput, derive: &str) -> syn::Result<Vec<(Ident, LitInt)>> {
-    values(input, derive, "wire", |lit, ty, name| {
+/// The integer a wire enum's values are: `u8` by default, `u16` from `#[wire_enum(repr = u16)]`.
+#[derive(Clone, Copy)]
+enum Repr {
+    U8,
+    U16,
+}
+
+impl Repr {
+    fn of(input: &DeriveInput) -> syn::Result<Self> {
+        let ty = &input.ident;
+        let mut repr = Self::U8;
+        for attr in input
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("wire_enum"))
+        {
+            attr.parse_nested_meta(|meta| {
+                if !meta.path.is_ident("repr") {
+                    return Err(meta.error("its only argument is `repr = u8` or `repr = u16`"));
+                }
+                let name: Ident = meta.value()?.parse()?;
+                repr = if name == "u8" {
+                    Self::U8
+                } else if name == "u16" {
+                    Self::U16
+                } else {
+                    return Err(syn::Error::new(name.span(), "the repr is `u8` or `u16`"));
+                };
+                Ok(())
+            })
+            .map_err(|e| {
+                syn::Error::new(e.span(), format!("`{ty}` cannot derive WireEnum: {e}"))
+            })?;
+        }
+        Ok(repr)
+    }
+
+    fn ident(self) -> Ident {
+        Ident::new(
+            match self {
+                Self::U8 => "u8",
+                Self::U16 => "u16",
+            },
+            proc_macro2::Span::call_site(),
+        )
+    }
+
+    /// `value` as the hex text the range message lists.
+    fn hex(self, value: u16) -> String {
+        match self {
+            Self::U8 => format!("{value:#04x}"),
+            Self::U16 => format!("{value:#06x}"),
+        }
+    }
+}
+
+/// Each variant's name and value, in declaration order.
+fn wire_rows(
+    input: &DeriveInput,
+    derive: &str,
+    repr: Repr,
+) -> syn::Result<Vec<(Ident, LitInt, u16)>> {
+    let noun = match repr {
+        Repr::U8 => "byte",
+        Repr::U16 => "16-bit value",
+    };
+    let rows = values(input, derive, "wire", |lit, ty, name| {
         let refused = |span: proc_macro2::Span| {
             syn::Error::new(
                 span,
                 format!(
-                    "`{ty}` cannot derive {derive}: variant `{name}` has a value that is no byte"
+                    "`{ty}` cannot derive {derive}: variant `{name}` has a value that is no {noun}"
                 ),
             )
         };
         let Lit::Int(int) = lit else {
             return Err(refused(lit.span()));
         };
-        let byte = int.base10_parse::<u8>().map_err(|_| refused(int.span()))?;
-        Ok((int, byte.to_string()))
-    })
+        let value = match repr {
+            Repr::U8 => int.base10_parse::<u8>().map(u16::from),
+            Repr::U16 => int.base10_parse::<u16>(),
+        }
+        .map_err(|_| refused(int.span()))?;
+        Ok(((int, value), value.to_string()))
+    })?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, (lit, value))| (name, lit, value))
+        .collect())
 }
 
 pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
     let input: DeriveInput = syn::parse2(input)?;
     let ty = &input.ident;
-    let rows = byte_rows(&input, "WireEnum")?;
-    let names: Vec<&Ident> = rows.iter().map(|(name, _)| name).collect();
-    let bytes: Vec<&LitInt> = rows.iter().map(|(_, byte)| byte).collect();
+    let repr = Repr::of(&input)?;
+    let raw = repr.ident();
+    let rows = wire_rows(&input, "WireEnum", repr)?;
+    let names: Vec<&Ident> = rows.iter().map(|(name, ..)| name).collect();
+    let values: Vec<&LitInt> = rows.iter().map(|(_, value, _)| value).collect();
+    let mut sorted: Vec<u16> = rows.iter().map(|(.., value)| *value).collect();
+    sorted.sort_unstable();
+    let listed: Vec<String> = sorted.into_iter().map(|v| repr.hex(v)).collect();
+    let range = format!("one of {}", listed.join(", "));
     Ok(quote! {
+        impl ::tutti_units::RangeChecked for #ty {
+            type Raw = #raw;
+            const NAME: &'static str = ::core::stringify!(#ty);
+            const RANGE: &'static str = #range;
+        }
+
         impl #ty {
-            /// The variant a wire byte names, or `None` for a byte the
+            /// The variant a wire value names, or `None` for a value the
             /// specification leaves undefined.
             #[must_use]
-            pub const fn from_wire(byte: u8) -> ::core::option::Option<Self> {
-                match byte {
-                    #(#bytes => ::core::option::Option::Some(Self::#names),)*
+            pub const fn new(raw: #raw) -> ::core::option::Option<Self> {
+                match raw {
+                    #(#values => ::core::option::Option::Some(Self::#names),)*
                     _ => ::core::option::Option::None,
                 }
             }
 
-            /// The wire byte of the variant.
+            /// The wire value of the variant.
             #[must_use]
-            pub const fn wire(self) -> u8 {
+            pub const fn get(self) -> #raw {
                 match self {
-                    #(Self::#names => #bytes,)*
+                    #(Self::#names => #values,)*
                 }
+            }
+        }
+
+        impl ::core::convert::TryFrom<#raw> for #ty {
+            type Error = ::tutti_units::OutOfRange<Self>;
+
+            fn try_from(raw: #raw) -> ::core::result::Result<Self, Self::Error> {
+                Self::new(raw).ok_or(::tutti_units::OutOfRange(raw))
+            }
+        }
+
+        impl ::core::convert::From<#ty> for #raw {
+            fn from(value: #ty) -> #raw {
+                value.get()
             }
         }
     })

@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_ump::U7;
 use tutti_units::Unit;
 
-use crate::smpte::MtcRate;
+use crate::mtc::MtcRate;
 
 use super::values::{
     MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcShortTimeCode, MmcSlot, MmcSpeed,
@@ -66,7 +66,7 @@ pub enum MmcTimeCodeName {
 
 impl From<MmcTimeCodeName> for MmcName {
     fn from(name: MmcTimeCodeName) -> Self {
-        MmcName::of(name.wire())
+        MmcName::of(name.get())
     }
 }
 
@@ -853,7 +853,7 @@ impl MmcSupportBitmap {
         let (run, within) = (code / 32, code % 32);
         self.as_bytes()
             .get(set + run * 5 + within / 7)
-            .is_some_and(|b| b >> (within % 7) & 1 != 0)
+            .is_some_and(|&b| super::values::bit_of(b, (within % 7) as u8))
     }
 }
 

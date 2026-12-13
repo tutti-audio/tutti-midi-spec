@@ -45,6 +45,7 @@
 
 mod command;
 mod field;
+mod flags;
 mod read;
 mod segmentation;
 mod values;
@@ -54,9 +55,20 @@ use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
+use tutti_ump::U7;
 use tutti_ump::sysex::first_non_seven_bit;
 
-use crate::universal::{Recipient, SysexDeviceId};
+use crate::device_id::{Recipient, SysexDeviceId};
+
+/// The data bytes of `bytes`, or `None` when one has its top bit set: the wire's edge, where
+/// bytes become [`U7`].
+fn data_bytes<const N: usize>(bytes: [u8; N]) -> Option<[U7; N]> {
+    let mut out = [U7::MIN; N];
+    for (slot, byte) in out.iter_mut().zip(bytes) {
+        *slot = U7::new(byte)?;
+    }
+    Some(out)
+}
 
 pub use command::{
     MmcArithmetic, MmcCommand, MmcEvent, MmcGroup, MmcLocate, MmcMaskedWrite, MmcMove,
@@ -79,9 +91,9 @@ pub use segmentation::{
 pub use values::{
     MMC_MAX_TRACK_BITMAP_BYTES, MMC_SEGMENT_BYTES, MmcAudioTrack, MmcCodeStatus, MmcDirection,
     MmcExtension, MmcFragment, MmcMantissa, MmcName, MmcPosition, MmcPositionError,
-    MmcSegmentBytes, MmcSelection, MmcShift, MmcShortTimeCode, MmcSign, MmcSlot, MmcSpeed, MmcStep,
-    MmcStepCount, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail, MmcTrack, MmcTrackBitmap,
-    MmcUserBitFlags, MmcUserBits,
+    MmcSegmentBytes, MmcSelection, MmcShift, MmcShortFrames, MmcShortTimeCode, MmcSign, MmcSlot,
+    MmcSpeed, MmcStep, MmcStepCount, MmcSubframes, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
+    MmcTrack, MmcTrackBitmap, MmcUserBitFlags, MmcUserBits,
 };
 
 pub(crate) use read::{commands, fields, truncated_segment};
@@ -91,6 +103,7 @@ pub const MMC_MAX_DATA: usize = 48;
 
 /// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
 pub enum MmcBytesError {
     /// More bytes than the message or string holds: [`MMC_MAX_DATA`] for a message,
     /// [`MMC_MAX_SEGMENTED`] for a segmented string.

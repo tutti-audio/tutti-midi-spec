@@ -12,7 +12,7 @@ impl UniversalPayload {
     pub(crate) fn put_show_control(&mut self, message: &ShowControl) {
         let start = self.as_slice().len();
         self.put_all([0x02]);
-        self.put_u7(U7::masked(message.format.wire()));
+        self.put_u7(U7::masked(message.format.get()));
         match &message.command {
             ShowCommand::Go(cue) => self.put_command(0x01, cue.as_ref()),
             ShowCommand::Stop(cue) => self.put_command(0x02, cue.as_ref()),
@@ -146,8 +146,8 @@ impl UniversalPayload {
         self.put_optional_field(field);
     }
 
-    fn put_time(&mut self, bytes: [u8; 5]) {
-        self.put_u7s(bytes.map(U7::masked));
+    fn put_time(&mut self, bytes: [U7; 5]) {
+        self.put_u7s(bytes);
     }
 
     fn put_optional_cue(&mut self, cue: Option<&ShowCue>) {

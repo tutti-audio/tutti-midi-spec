@@ -2,14 +2,15 @@
 //! of: time code, speeds, track bitmaps, user bits and names (RP-013 pp.8 to 12).
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{U4, U7};
+use tutti_ump::{U4, U7, U14};
 
 use super::MmcBytes;
 use tutti_music::SmpteFrameRate;
 use tutti_units::{Real, TimecodeFrames, Unit};
 
-use crate::smpte::MtcRate;
-use crate::universal::MtcTimeCode;
+use crate::bits::Bits;
+use crate::mtc::MtcRate;
+use crate::mtc::MtcTimeCode;
 
 /// The direction of a speed or a step (RP-013 pp.11 and 30): the `g` bit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -116,40 +117,56 @@ impl MmcTimeLabel {
         self.sign
     }
 
-    /// The four bytes `hr mn sc fr`, the last without its final-byte flag.
-    pub(super) fn head(self) -> [u8; 4] {
+    /// The four bytes `hr mn sc fr`, the last with the final-byte flag `status`: whether the
+    /// time code's last byte is status and not subframes.
+    pub(super) fn head(self, status: bool) -> [U7; 4] {
         let p = self.time_code;
+        let number = |flag: bool, number: u8| {
+            Bits::zero()
+                .with_flag(FLAG_BIT, flag)
+                .with_field(0, 6, number)
+                .byte()
+        };
         [
             p.hours_byte(),
-            u8::from(self.color_frame) << 6 | p.timecode().minutes(),
-            u8::from(self.blank) << 6 | p.timecode().seconds(),
-            self.sign.wire() << 6 | p.timecode().frames(),
+            number(self.color_frame, p.timecode().minutes()),
+            number(self.blank, p.timecode().seconds()),
+            Bits::zero()
+                .with_field(SIGN_BIT, 1, self.sign.get())
+                .with_flag(STATUS_BIT, status)
+                .with_field(0, 5, p.timecode().frames())
+                .byte(),
         ]
     }
 
     /// The label of four data bytes and whether the last said status;
-    /// `None` for a byte over 127, a field out of range, or a blank label with
-    /// numbers in it.
-    pub(super) fn from_head(hr: u8, mn: u8, sc: u8, fr: u8) -> Option<(Self, bool)> {
-        if hr >= 0x80 || mn >= 0x80 || sc >= 0x80 || fr >= 0x80 {
-            return None;
-        }
+    /// `None` for a field out of range, or a blank label with numbers in it.
+    pub(super) fn from_head([hr, mn, sc, fr]: [U7; 4]) -> Option<(Self, bool)> {
         let (rate, h) = MtcRate::from_hours_byte(hr);
-        let (m, s, f) = (mn & 0x3F, sc & 0x3F, fr & 0x1F);
-        let label = if sc & 0x40 != 0 {
+        let [mn, sc, fr] = [mn, sc, fr].map(Bits::of);
+        let (m, s, f) = (mn.field(0, 6), sc.field(0, 6), fr.field(0, 5));
+        let label = if sc.flag(FLAG_BIT) {
             if h | m | s | f != 0 {
                 return None;
             }
             Self::blank(rate)
         } else {
+            let [m, s, f] = [m, s, f].map(U7::masked);
             Self::new(MtcTimeCode::from_hours_byte(hr, m, s, f)?)
         };
         let label = label
-            .with_color_frame(mn & 0x40 != 0)
+            .with_color_frame(mn.flag(FLAG_BIT))
             .with_sign(sign_of(fr));
-        Some((label, fr & 0x20 != 0))
+        Some((label, fr.flag(STATUS_BIT)))
     }
 }
+
+/// The bit of a minutes or seconds byte that flags colour framing or a blank label.
+const FLAG_BIT: u8 = 6;
+/// The bit of a frames byte, a speed or a step that is its sign or direction.
+const SIGN_BIT: u8 = 6;
+/// The bit of a frames byte that says the time code's last byte is status.
+const STATUS_BIT: u8 = 5;
 
 /// The status byte that stands in for subframes: where the code came from and
 /// whether to trust it (RP-013 p.8).
@@ -166,23 +183,26 @@ pub struct MmcCodeStatus {
 }
 
 impl MmcCodeStatus {
-    pub(super) fn wire(self) -> u8 {
-        u8::from(self.estimated) << 6
-            | u8::from(self.invalid) << 5
-            | u8::from(self.field_one) << 4
-            | u8::from(self.no_time_code) << 3
+    pub(super) fn wire(self) -> U7 {
+        Bits::zero()
+            .with_flag(6, self.estimated)
+            .with_flag(5, self.invalid)
+            .with_flag(4, self.field_one)
+            .with_flag(3, self.no_time_code)
+            .byte()
     }
 
-    /// `None` when a reserved bit is set or the byte is not a data byte.
-    pub(super) const fn from_wire(byte: u8) -> Option<Self> {
-        if byte >= 0x80 || byte & 0x07 != 0 {
+    /// `None` when a reserved bit is set.
+    pub(super) const fn from_wire(byte: U7) -> Option<Self> {
+        let bits = Bits::of(byte);
+        if bits.any(0, 3) {
             return None;
         }
         Some(Self {
-            estimated: byte & 0x40 != 0,
-            invalid: byte & 0x20 != 0,
-            field_one: byte & 0x10 != 0,
-            no_time_code: byte & 0x08 != 0,
+            estimated: bits.flag(6),
+            invalid: bits.flag(5),
+            field_one: bits.flag(4),
+            no_time_code: bits.flag(3),
         })
     }
 }
@@ -198,40 +218,39 @@ pub enum MmcTimeTail {
 }
 
 impl MmcTimeTail {
-    pub(super) fn wire(self) -> (bool, u8) {
+    pub(super) fn wire(self) -> (bool, U7) {
         match self {
-            Self::Subframes(count) => (false, count.get()),
+            Self::Subframes(count) => (false, U7::masked(count.get())),
             Self::Status(status) => (true, status.wire()),
         }
     }
 
-    pub(super) const fn from_wire(is_status: bool, byte: u8) -> Option<Self> {
+    pub(super) fn from_wire(is_status: bool, byte: U7) -> Option<Self> {
         if is_status {
-            match MmcCodeStatus::from_wire(byte) {
-                Some(status) => Some(Self::Status(status)),
-                None => None,
-            }
+            MmcCodeStatus::from_wire(byte).map(Self::Status)
         } else {
-            match MmcSubframes::new(byte) {
-                Some(count) => Some(Self::Subframes(count)),
-                None => None,
-            }
+            MmcSubframes::new(byte.get()).map(Self::Subframes)
         }
     }
 }
 
-/// The direction in bit 6 of `byte`.
-pub(super) const fn direction_of(byte: u8) -> MmcDirection {
-    if byte & 0x40 != 0 {
+/// Bit `bit` of the wire byte `byte`; a byte that is not a data byte has none set.
+pub(super) fn bit_of(byte: u8, bit: u8) -> bool {
+    U7::new(byte).is_some_and(|byte| Bits::of(byte).flag(bit))
+}
+
+/// The direction in bit 6 of `bits`.
+pub(super) const fn direction_of(bits: Bits) -> MmcDirection {
+    if bits.flag(SIGN_BIT) {
         MmcDirection::Reverse
     } else {
         MmcDirection::Forward
     }
 }
 
-/// The sign in bit 6 of `byte`.
-pub(super) const fn sign_of(byte: u8) -> MmcSign {
-    if byte & 0x40 != 0 {
+/// The sign in bit 6 of `bits`.
+pub(super) const fn sign_of(bits: Bits) -> MmcSign {
+    if bits.flag(SIGN_BIT) {
         MmcSign::Negative
     } else {
         MmcSign::Positive
@@ -251,18 +270,15 @@ pub struct MmcTimeCode {
 impl MmcTimeCode {
     /// The five data bytes `hr mn sc fr` and the tail, the final-byte flag set in `fr` for
     /// status.
-    pub(crate) fn to_wire(self) -> [u8; 5] {
+    pub(crate) fn to_wire(self) -> [U7; 5] {
         let (status, last) = self.tail.wire();
-        let mut head = self.label.head();
-        head[3] |= u8::from(status) << 5;
-        [head[0], head[1], head[2], head[3], last]
+        let [hr, mn, sc, fr] = self.label.head(status);
+        [hr, mn, sc, fr, last]
     }
 
-    /// The time code of five data bytes; `None` for a byte over 127, a field out of range or
-    /// a reserved bit set.
-    pub(crate) fn from_wire(bytes: [u8; 5]) -> Option<Self> {
-        let [hr, mn, sc, fr, last] = bytes;
-        let (label, status) = MmcTimeLabel::from_head(hr, mn, sc, fr)?;
+    /// The time code of five data bytes; `None` for a field out of range or a reserved bit set.
+    pub(crate) fn from_wire([hr, mn, sc, fr, last]: [U7; 5]) -> Option<Self> {
+        let (label, status) = MmcTimeLabel::from_head([hr, mn, sc, fr])?;
         Some(Self {
             label,
             tail: MmcTimeTail::from_wire(status, last)?,
@@ -331,29 +347,30 @@ impl TryFrom<MmcTimeCode> for MmcPosition {
     }
 }
 
+/// The frames of a short time code, `0` to `29` (RP-013 p.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "a short time code's frames (0 to 29)", valid = |raw| raw < 30))]
+pub struct MmcShortFrames(u8);
+
 /// The two-byte short time code, frames and subframes or status
 /// (RP-013 p.9): hours, minutes and seconds are left out until they change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MmcShortTimeCode {
-    frames: u8,
+    frames: MmcShortFrames,
     sign: MmcSign,
     tail: MmcTimeTail,
 }
 
 impl MmcShortTimeCode {
-    /// The short code of `frames` (0..=29) and `tail`, or `None` for 30 or more.
+    /// The short code of `frames` and `tail`.
     #[must_use]
-    pub const fn new(frames: u8, sign: MmcSign, tail: MmcTimeTail) -> Option<Self> {
-        if frames < 30 {
-            Some(Self { frames, sign, tail })
-        } else {
-            None
-        }
+    pub const fn new(frames: MmcShortFrames, sign: MmcSign, tail: MmcTimeTail) -> Self {
+        Self { frames, sign, tail }
     }
 
     /// Frames, 0..=29.
     #[must_use]
-    pub const fn frames(self) -> u8 {
+    pub const fn frames(self) -> MmcShortFrames {
         self.frames
     }
 
@@ -367,6 +384,28 @@ impl MmcShortTimeCode {
     #[must_use]
     pub const fn tail(self) -> MmcTimeTail {
         self.tail
+    }
+
+    /// The two bytes `fr` and the tail, the final-byte flag set in `fr` for status.
+    pub(super) fn wire(self) -> [U7; 2] {
+        let (status, last) = self.tail.wire();
+        let fr = Bits::zero()
+            .with_field(SIGN_BIT, 1, self.sign.get())
+            .with_flag(STATUS_BIT, status)
+            .with_field(0, 5, self.frames.get())
+            .byte();
+        [fr, last]
+    }
+
+    /// The short time code of two data bytes; `None` for frames out of range or a reserved bit
+    /// set in the tail.
+    pub(super) fn from_wire(fr: U7, last: U7) -> Option<Self> {
+        let bits = Bits::of(fr);
+        Some(Self::new(
+            MmcShortFrames::new(bits.field(0, 5))?,
+            sign_of(bits),
+            MmcTimeTail::from_wire(bits.flag(STATUS_BIT), last)?,
+        ))
     }
 }
 
@@ -432,24 +471,26 @@ impl MmcSpeed {
         14 - self.shift.get()
     }
 
-    pub(super) const fn wire(self) -> [u8; 3] {
+    /// The three bytes `sh sm sl`: the direction, the shift and the top three bits of the
+    /// mantissa, then its low 14 bits as a most significant and a least significant byte.
+    pub(super) fn wire(self) -> [U7; 3] {
         let mantissa = self.mantissa.get();
-        [
-            self.direction.wire() << 6 | self.shift.get() << 3 | (mantissa >> 14) as u8,
-            (mantissa >> 7) as u8 & 0x7F,
-            mantissa as u8 & 0x7F,
-        ]
+        let low = U14::masked((mantissa & 0x3FFF) as u16);
+        let high = Bits::zero()
+            .with_field(SIGN_BIT, 1, self.direction.get())
+            .with_field(3, 3, self.shift.get())
+            .with_field(0, 3, (mantissa >> 14) as u8);
+        [high.byte(), low.msb(), low.lsb()]
     }
 
-    pub(super) const fn from_wire(sh: u8, sm: u8, sl: u8) -> Option<Self> {
-        if sh >= 0x80 || sm >= 0x80 || sl >= 0x80 {
-            return None;
-        }
-        Some(Self::new(
+    pub(super) fn from_wire([sh, sm, sl]: [U7; 3]) -> Self {
+        let sh = Bits::of(sh);
+        let low = U14::from_halves(sm, sl);
+        Self::new(
             direction_of(sh),
-            MmcShift::masked((sh >> 3) & 0x07),
-            MmcMantissa::masked(((sh & 0x07) as u32) << 14 | (sm as u32) << 7 | sl as u32),
-        ))
+            MmcShift::masked(sh.field(3, 3)),
+            MmcMantissa::masked(u32::from(sh.field(0, 3)) << 14 | u32::from(low.get())),
+        )
     }
 }
 
@@ -484,18 +525,19 @@ impl MmcStep {
         self.count
     }
 
-    pub(super) const fn wire(self) -> u8 {
-        self.direction.wire() << 6 | self.count.get()
+    pub(super) fn wire(self) -> U7 {
+        Bits::zero()
+            .with_field(SIGN_BIT, 1, self.direction.get())
+            .with_field(0, 6, self.count.get())
+            .byte()
     }
 
-    pub(super) const fn from_wire(byte: u8) -> Option<Self> {
-        if byte >= 0x80 {
-            return None;
+    pub(super) const fn from_wire(byte: U7) -> Self {
+        let bits = Bits::of(byte);
+        Self {
+            direction: direction_of(bits),
+            count: MmcStepCount::masked(bits.field(0, 6)),
         }
-        Some(Self {
-            direction: direction_of(byte),
-            count: MmcStepCount::masked(byte),
-        })
     }
 }
 
@@ -540,7 +582,7 @@ impl MmcTrackBitmap {
     #[must_use]
     pub fn from_bytes(wire: &[u8]) -> Option<Self> {
         MmcFragment::new(wire)
-            .filter(|bitmap| !bitmap.as_bytes().first().is_some_and(|b| b & 0x02 != 0))
+            .filter(|bitmap| !bitmap.as_bytes().first().is_some_and(|&b| bit_of(b, 1)))
             .map(Self)
     }
 
@@ -573,7 +615,7 @@ impl MmcTrackBitmap {
     #[must_use]
     pub fn contains(&self, track: MmcTrack) -> bool {
         let (byte, bit) = Self::place(track);
-        self.as_bytes().get(byte).is_some_and(|b| b >> bit & 1 != 0)
+        self.as_bytes().get(byte).is_some_and(|&b| bit_of(b, bit))
     }
 
     /// This bitmap with `track` set.
@@ -582,7 +624,11 @@ impl MmcTrackBitmap {
         let (byte, bit) = Self::place(track);
         // A byte index is below 46, so the end always fits a `u8`.
         if let Ok(end) = u8::try_from(byte + 1) {
-            self.0.0.buf[byte] |= 1 << bit;
+            let slot = &mut self.0.0.buf[byte];
+            *slot = Bits::of(U7::masked(*slot))
+                .with_flag(bit, true)
+                .byte()
+                .get();
             self.0.0.len = self.0.len().max(end);
         }
         self

@@ -125,11 +125,21 @@ fn the_source_is_never_the_all_call() {
     let header = [
         0xF0, 0x7E, 0x05, 0x07, 0x01, 0x7F, 0x4D, 0x49, 0x44, 0x49, 0x00, 0x00, 0x00, 0x00, 0xF7,
     ];
-    assert_eq!(parse(&header), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&header),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
     let request = [
         0xF0, 0x7E, 0x05, 0x07, 0x03, 0x7F, 0x4D, 0x49, 0x44, 0x49, 0xF7,
     ];
-    assert_eq!(parse(&request), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&request),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 /// A request is `F0 7E <device ID> 07 03 ss <type> <NAME> F7`; the name may be omitted, which asks
@@ -192,13 +202,24 @@ fn a_name_is_printable_ascii() {
         let request = [
             0xF0, 0x7E, 0x05, 0x07, 0x03, 0x02, 0x54, 0x45, 0x58, 0x54, 0x61, byte, 0xF7,
         ];
-        assert_eq!(parse(&request), UniversalRead::Malformed, "{byte:02X}");
+        assert_eq!(
+            parse(&request),
+            UniversalRead::Malformed {
+                destination: DEVICE
+            },
+            "{byte:02X}"
+        );
     }
     // A name past the crate's bound is malformed as well.
     let mut long = vec![0xF0, 0x7E, 0x05, 0x07, 0x03, 0x02, 0x54, 0x45, 0x58, 0x54];
     long.extend(std::iter::repeat_n(0x61, FILE_NAME_MAX_BYTES + 1));
     long.push(0xF7);
-    assert_eq!(parse(&long), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&long),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 /// The 7-bit-izing of the spec's own example: the three bytes `AAAAaaaa BBBBbbbb CCCCcccc` are
@@ -312,17 +333,26 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
     for count in [2, 4] {
         assert_eq!(
             parse(&cut(count, &[0x50, 0x01, 0x02, 0x7F])),
-            UniversalRead::Malformed,
+            UniversalRead::Malformed {
+                destination: DEVICE
+            },
             "count {count}"
         );
     }
     // Nine encoded bytes: a full group and a sign byte alone, which holds no byte.
     assert_eq!(
         parse(&cut(8, &[0x00, 1, 2, 3, 4, 5, 6, 7, 0x00])),
-        UniversalRead::Malformed
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
     );
     // One encoded byte, a sign byte alone.
-    assert_eq!(parse(&cut(0, &[0x00])), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&cut(0, &[0x00])),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 /// A File Dump transfer is answered with the generic handshaking flags: an ACK to a header, a
@@ -365,13 +395,24 @@ fn what_file_dump_does_not_read() {
         &[0xF0, 0x7E, 0x05, 0x07, 0x03, 0x02, 0x4D, 0xF7],
         &[0xF0, 0x7E, 0x05, 0x07, 0x02, 0x00, 0xF7],
     ] {
-        assert_eq!(parse(cut), UniversalRead::Malformed, "{cut:02X?}");
+        assert_eq!(
+            parse(cut),
+            UniversalRead::Malformed {
+                destination: DEVICE
+            },
+            "{cut:02X?}"
+        );
     }
     // Bytes after a packet's checksum.
     let long = vec![
         0xF0, 0x7E, 0x05, 0x07, 0x02, 0x00, 0x03, 0x50, 0x01, 0x02, 0x7F, 0x51, 0x00, 0xF7,
     ];
-    assert_eq!(parse(&long), UniversalRead::Malformed);
+    assert_eq!(
+        parse(&long),
+        UniversalRead::Malformed {
+            destination: DEVICE
+        }
+    );
 }
 
 mod properties {

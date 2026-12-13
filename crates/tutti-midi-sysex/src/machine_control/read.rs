@@ -29,14 +29,14 @@ use super::command::{
 use super::field::*;
 use super::values::{
     MmcExtension, MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcSelection,
-    MmcShortTimeCode, MmcSlot, MmcSpeed, MmcStep, MmcTimeCode, MmcTimeLabel, MmcTimeTail,
-    MmcTrackBitmap, MmcUserBitFlags, MmcUserBits, sign_of,
+    MmcShortTimeCode, MmcSlot, MmcSpeed, MmcStep, MmcTimeCode, MmcTrackBitmap, MmcUserBitFlags,
+    MmcUserBits,
 };
 use super::{MMC_MAX_DATA, MmcBytes, MmcSequence};
+use crate::device_id::{Recipient, SysexDeviceId};
+use crate::mtc::MtcRate;
 pub(crate) use crate::read::Res;
 use crate::read::u7;
-use crate::smpte::MtcRate;
-use crate::universal::{Recipient, SysexDeviceId};
 
 fn bad<T>() -> Res<T> {
     Err(ErrMode::Backtrack(ContextError::new()))
@@ -115,14 +115,7 @@ fn fragment(bytes: &[u8]) -> Option<MmcFragment> {
 // --- time code, speed, user bits ---
 
 fn time_code_bytes(bytes: &[u8]) -> Option<MmcTimeCode> {
-    let [hr, mn, sc, fr, last] = *bytes else {
-        return None;
-    };
-    let (label, status) = MmcTimeLabel::from_head(hr, mn, sc, fr)?;
-    Some(MmcTimeCode {
-        label,
-        tail: MmcTimeTail::from_wire(status, last)?,
-    })
+    MmcTimeCode::from_wire(super::data_bytes(*<&[u8; 5]>::try_from(bytes).ok()?)?)
 }
 
 fn position(input: &mut &[u8]) -> Res<MmcPosition> {
@@ -133,31 +126,21 @@ fn position(input: &mut &[u8]) -> Res<MmcPosition> {
 }
 
 fn short_time_code(bytes: &[u8]) -> Option<MmcShortTimeCode> {
-    let [fr, last] = *bytes else {
-        return None;
-    };
-    if fr >= 0x80 {
-        return None;
-    }
-    let tail = MmcTimeTail::from_wire(fr & 0x20 != 0, last)?;
-    MmcShortTimeCode::new(fr & 0x1F, sign_of(fr), tail)
+    let [fr, last] = super::data_bytes(*<&[u8; 2]>::try_from(bytes).ok()?)?;
+    MmcShortTimeCode::from_wire(fr, last)
 }
 
 fn speed(bytes: &[u8]) -> Option<MmcSpeed> {
-    let [sh, sm, sl] = *bytes else {
-        return None;
-    };
-    MmcSpeed::from_wire(sh, sm, sl)
+    Some(MmcSpeed::from_wire(super::data_bytes(
+        *<&[u8; 3]>::try_from(bytes).ok()?,
+    )?))
 }
 
 fn user_bits(bytes: &[u8]) -> Option<MmcUserBits> {
     let [a, b, c, d, e, f, g, h, flags] = *bytes else {
         return None;
     };
-    if flags >= 0x08 {
-        return None;
-    }
-    let nibble = |n: u8| (n < 0x10).then(|| U4::masked(n));
+    let nibble = |n: u8| U4::new(n);
     Some(MmcUserBits {
         groups: [
             nibble(a)?,
@@ -169,11 +152,7 @@ fn user_bits(bytes: &[u8]) -> Option<MmcUserBits> {
             nibble(g)?,
             nibble(h)?,
         ],
-        flags: MmcUserBitFlags {
-            secondary_time_code: flags & 4 != 0,
-            group_flag_1: flags & 2 != 0,
-            group_flag_0: flags & 1 != 0,
-        },
+        flags: MmcUserBitFlags::from_wire(U7::new(flags)?)?,
     })
 }
 
@@ -204,14 +183,7 @@ fn selection(byte: u8) -> Option<MmcSelection> {
 }
 
 fn event_flags(byte: u8) -> Option<MmcEventFlags> {
-    if byte & !0b0101_0011 != 0 {
-        return None;
-    }
-    Some(MmcEventFlags {
-        direction: MmcEventDirection::from_wire(byte & 0x03)?,
-        all_speeds: byte & 0x10 != 0,
-        keep: byte & 0x40 != 0,
-    })
+    MmcEventFlags::from_wire(U7::new(byte)?)
 }
 
 // --- information fields ---
@@ -234,14 +206,13 @@ fn signature(d: &[u8]) -> Option<MmcSignature> {
 
 fn command_error(d: &[u8]) -> Option<MmcErrorReport> {
     within(d, |input: &mut &[u8]| {
-        let flags = byte(input)?;
-        if flags & 0b0100_1000 != 0 || flags >= 0x80 {
+        let Some(flags) = MmcErrorFlags::from_wire(u7.parse_next(input)?) else {
             return bad();
-        }
+        };
         let level = u7.parse_next(input)?;
         let error = match name.parse_next(input)? {
             code if code.extension() != MmcExtension::Base => MmcErrorCode::Extended(code),
-            code => match MmcErrorKind::from_wire(code.code().get()) {
+            code => match MmcErrorKind::new(code.code().get()) {
                 Some(kind) => MmcErrorCode::Kind(kind),
                 None => return bad(),
             },
@@ -258,13 +229,7 @@ fn command_error(d: &[u8]) -> Option<MmcErrorReport> {
             })
         };
         Ok(MmcErrorReport {
-            flags: MmcErrorFlags {
-                halted: flags & 1 != 0,
-                procedure_error: flags & 2 != 0,
-                event_error: flags & 4 != 0,
-                unsolicited: flags & 0x10 != 0,
-                sent_before: flags & 0x20 != 0,
-            },
+            flags,
             level,
             error,
             command,
@@ -276,14 +241,12 @@ fn motion_tally(d: &[u8]) -> Option<MotionControlTally> {
     let [state, process, status] = *d else {
         return None;
     };
-    if status & 0b1000_1000 != 0 {
-        return None;
-    }
+    let (state_success, process_success) = MotionControlTally::successes(U7::new(status)?)?;
     Some(MotionControlTally {
-        state: MotionControlState::from_wire(state)?,
-        process: MotionProcess::from_wire(process)?,
-        state_success: McsSuccess::from_wire(status & 7)?,
-        process_success: McpSuccess::from_wire(status >> 4 & 7)?,
+        state: MotionControlState::new(state)?,
+        process: MotionProcess::new(process)?,
+        state_success,
+        process_success,
     })
 }
 
@@ -291,29 +254,19 @@ fn record_status(d: &[u8]) -> Option<MmcRecordStatus> {
     let [byte] = *d else {
         return None;
     };
-    if byte >= 0x80 {
-        return None;
-    }
-    Some(MmcRecordStatus {
-        activity: MmcRecordActivity::from_wire(byte & 0x0F)?,
-        record_inhibited: byte & 0x10 != 0,
-        rehearse_inhibited: byte & 0x20 != 0,
-        no_tracks_active: byte & 0x40 != 0,
-    })
+    MmcRecordStatus::from_wire(U7::new(byte)?)
 }
 
 fn generator_tally(d: &[u8]) -> Option<GeneratorTally> {
     let [command, status] = *d else {
         return None;
     };
-    if status & !0b0011_0111 != 0 {
-        return None;
-    }
+    let (frame_sync_lost, source_lost, success) = GeneratorTally::flags(U7::new(status)?)?;
     Some(GeneratorTally {
-        command: GeneratorAction::from_wire(command)?,
-        frame_sync_lost: status & 0x20 != 0,
-        source_lost: status & 0x10 != 0,
-        success: MmcCommandSuccess::from_wire(status & 7)?,
+        command: GeneratorAction::new(command)?,
+        frame_sync_lost,
+        source_lost,
+        success,
     })
 }
 
@@ -322,20 +275,18 @@ fn mtc_tally(d: &[u8]) -> Option<MtcTally> {
         return None;
     };
     Some(MtcTally {
-        command: MtcAction::from_wire(command)?,
-        success: MmcCommandSuccess::from_wire(status)?,
+        command: MtcAction::new(command)?,
+        success: MmcCommandSuccess::new(status)?,
     })
 }
 
 fn generator_set_up(d: &[u8]) -> Option<GeneratorSetUp> {
     within(d, |input: &mut &[u8]| {
-        let reference = byte(input)?;
+        let reference = u7.parse_next(input)?;
         let source = name.parse_next(input)?;
         let mode = byte(input)?;
-        let run = RunReference::from_wire(reference & 0x07);
-        let jam = JamReference::from_wire(reference >> 4 & 0x07);
-        match (reference & 0b1000_1000, run, jam, JamMode::from_wire(mode)) {
-            (0, Some(run), Some(jam), Some(mode)) => Ok(GeneratorSetUp {
+        match (GeneratorSetUp::references(reference), JamMode::new(mode)) {
+            (Some((run, jam)), Some(mode)) => Ok(GeneratorSetUp {
                 run,
                 jam,
                 source,
@@ -348,19 +299,11 @@ fn generator_set_up(d: &[u8]) -> Option<GeneratorSetUp> {
 
 fn mtc_set_up(d: &[u8]) -> Option<MtcSetUp> {
     within(d, |input: &mut &[u8]| {
-        let flags = byte(input)?;
-        if flags >= 0x40 {
+        let Some(flags) = MtcFlags::from_wire(u7.parse_next(input)?) else {
             return bad();
-        }
+        };
         Ok(MtcSetUp {
-            flags: MtcFlags {
-                send_while_stopped: flags & 1 != 0,
-                full_messages_stopped: flags & 2 != 0,
-                send_while_fast: flags & 4 != 0,
-                full_messages_fast: flags & 8 != 0,
-                send_user_bits: flags & 0x10 != 0,
-                mute_response_cable: flags & 0x20 != 0,
-            },
+            flags,
             source: name.parse_next(input)?,
         })
     })
@@ -379,16 +322,8 @@ fn vitc(d: &[u8]) -> Option<VitcInsert> {
 
 fn segment(d: &[u8]) -> Option<MmcSegment> {
     let (&id, rest) = d.split_first()?;
-    if id >= 0x80 {
-        return None;
-    }
-    Some(MmcSegment::new(
-        if id & 0x40 != 0 {
-            MmcSegmentPlace::First
-        } else {
-            MmcSegmentPlace::Later
-        },
-        MmcSegmentCount::masked(id),
+    Some(MmcSegment::from_id(
+        U7::new(id)?,
         MmcSegmentBytes::new(rest)?,
     ))
 }
@@ -438,33 +373,33 @@ fn field_data(code: u8, d: &[u8]) -> Option<MmcInfoField> {
         0x43 => MmcInfoField::CommandError(command_error(d)?),
         0x44 => MmcInfoField::CommandErrorLevel(one_u7(d)?),
         0x45 => MmcInfoField::TimeStandard(match *d {
-            [byte] if byte < 0x80 => match MtcRate::from_hours_byte(byte) {
+            [byte] => match MtcRate::from_hours_byte(U7::new(byte)?) {
                 (rate, 0) => rate,
                 _ => return None,
             },
             _ => return None,
         }),
-        0x46 => MmcInfoField::TimeCodeSource(one(d, MmcTimeCodeSource::from_wire)?),
+        0x46 => MmcInfoField::TimeCodeSource(one(d, MmcTimeCodeSource::new)?),
         0x47 => MmcInfoField::TimeCodeUserBits(user_bits(d)?),
         0x48 => MmcInfoField::MotionControlTally(motion_tally(d)?),
         0x49 => MmcInfoField::VelocityTally(speed(d)?),
-        0x4A => MmcInfoField::StopMode(one(d, MmcStopMode::from_wire)?),
-        0x4B => MmcInfoField::FastMode(one(d, MmcFastMode::from_wire)?),
-        0x4C => MmcInfoField::RecordMode(one(d, MmcRecordMode::from_wire)?),
+        0x4A => MmcInfoField::StopMode(one(d, MmcStopMode::new)?),
+        0x4B => MmcInfoField::FastMode(one(d, MmcFastMode::new)?),
+        0x4C => MmcInfoField::RecordMode(one(d, MmcRecordMode::new)?),
         0x4D => MmcInfoField::RecordStatus(record_status(d)?),
         0x4E => MmcInfoField::TrackRecordStatus(tracks(d)?),
         0x4F => MmcInfoField::TrackRecordReady(tracks(d)?),
-        0x50 => MmcInfoField::GlobalMonitor(one(d, MmcGlobalMonitor::from_wire)?),
-        0x51 => MmcInfoField::RecordMonitor(one(d, MmcRecordMonitor::from_wire)?),
+        0x50 => MmcInfoField::GlobalMonitor(one(d, MmcGlobalMonitor::new)?),
+        0x51 => MmcInfoField::RecordMonitor(one(d, MmcRecordMonitor::new)?),
         0x52 => MmcInfoField::TrackSyncMonitor(tracks(d)?),
         0x53 => MmcInfoField::TrackInputMonitor(tracks(d)?),
         0x54 => MmcInfoField::StepLength(one_u7(d)?),
-        0x55 => MmcInfoField::PlaySpeedReference(one(d, MmcPlaySpeedReference::from_wire)?),
+        0x55 => MmcInfoField::PlaySpeedReference(one(d, MmcPlaySpeedReference::new)?),
         0x56 => MmcInfoField::FixedSpeed(one_u7(d)?),
-        0x57 => MmcInfoField::LifterDefeat(one(d, MmcLifterDefeat::from_wire)?),
-        0x58 => MmcInfoField::ControlDisable(one(d, MmcControlDisable::from_wire)?),
-        0x59 => MmcInfoField::ResolvedPlayMode(one(d, MmcResolvedPlayMode::from_wire)?),
-        0x5A => MmcInfoField::ChaseMode(one(d, MmcChaseMode::from_wire)?),
+        0x57 => MmcInfoField::LifterDefeat(one(d, MmcLifterDefeat::new)?),
+        0x58 => MmcInfoField::ControlDisable(one(d, MmcControlDisable::new)?),
+        0x59 => MmcInfoField::ResolvedPlayMode(one(d, MmcResolvedPlayMode::new)?),
+        0x5A => MmcInfoField::ChaseMode(one(d, MmcChaseMode::new)?),
         0x5B => MmcInfoField::GeneratorCommandTally(generator_tally(d)?),
         0x5C => MmcInfoField::GeneratorSetUp(generator_set_up(d)?),
         0x5D => MmcInfoField::GeneratorUserBits(user_bits(d)?),
@@ -493,11 +428,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> Res<MmcInfoField> {
     match shape(code) {
         Shape::Time5 => {
             let bytes = take(5usize).parse_next(input)?;
-            match (
-                base,
-                MmcTimeCodeName::from_wire(code),
-                time_code_bytes(bytes),
-            ) {
+            match (base, MmcTimeCodeName::new(code), time_code_bytes(bytes)) {
                 (true, Some(field), Some(time)) => Ok(MmcInfoField::TimeCode(field, time)),
                 (true, None, _) | (false, ..) => other(bytes),
                 _ => bad(),
@@ -507,7 +438,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> Res<MmcInfoField> {
             let bytes = take(2usize).parse_next(input)?;
             match (
                 base,
-                code.checked_sub(0x20).and_then(MmcTimeCodeName::from_wire),
+                code.checked_sub(0x20).and_then(MmcTimeCodeName::new),
                 short_time_code(bytes),
             ) {
                 (true, Some(field), Some(time)) => Ok(MmcInfoField::ShortTimeCode(field, time)),
@@ -629,7 +560,7 @@ fn counted_command(code: u8, d: &[u8]) -> Option<MmcCommand> {
         0x46 => MmcCommand::Search(speed(d)?),
         0x47 => MmcCommand::Shuttle(speed(d)?),
         0x48 => MmcCommand::Step(match *d {
-            [byte] => MmcStep::from_wire(byte)?,
+            [byte] => MmcStep::from_wire(U7::new(byte)?),
             _ => return None,
         }),
         0x49 => MmcCommand::AssignSystemMaster(match *d {
@@ -637,8 +568,8 @@ fn counted_command(code: u8, d: &[u8]) -> Option<MmcCommand> {
             [id] => MmcSystemMaster::Device(SysexDeviceId::new(id)?),
             _ => return None,
         }),
-        0x4A => MmcCommand::GeneratorCommand(one(d, GeneratorAction::from_wire)?),
-        0x4B => MmcCommand::MtcCommand(one(d, MtcAction::from_wire)?),
+        0x4A => MmcCommand::GeneratorCommand(one(d, GeneratorAction::new)?),
+        0x4B => MmcCommand::MtcCommand(one(d, MtcAction::new)?),
         0x4C => {
             let (destination, source) = names_pair(d)?;
             MmcCommand::Move(MmcMove {

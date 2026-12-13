@@ -5,7 +5,7 @@ use tutti_ump::U7;
 use super::field::{GeneratorAction, MmcEventFlags, MmcSegment, MtcAction};
 use super::values::{MmcFragment, MmcName, MmcPosition, MmcSelection, MmcSlot, MmcSpeed, MmcStep};
 use super::{MmcInfoField, MmcSequence};
-use crate::universal::{Recipient, SysexDeviceId};
+use crate::device_id::{Recipient, SysexDeviceId};
 
 /// MASKED WRITE (`41`, RP-013 p.26): changes some bits of one byte of a bitmap
 /// field.
