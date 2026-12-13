@@ -4,10 +4,36 @@ mod types;
 
 pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
 
-use crate::stream::{BlockName, FunctionBlockInfo};
+use crate::stream::BlockName;
 use crate::sysex8;
 
 use crate::{CiVersion, Field, MidiGroup, Reserved};
+
+/// A Function Block Info Notification (§7.1.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Info {
+    /// Whether the block is active.
+    pub active: bool,
+    /// Which block.
+    pub id: Field<Id>,
+    /// Its direction.
+    pub direction: Field<Direction>,
+    /// Its UI hint.
+    pub ui_hint: UiHint,
+    /// MIDI 1.0 port status: `None` is `0`, not a MIDI 1.0 port; `0x03` is reserved, as read.
+    pub midi1: Option<Field<Midi1Bandwidth>>,
+    /// The first Group it spans.
+    pub first_group: Field<MidiGroup>,
+    /// How many Groups it spans.
+    pub groups_spanned: Field<GroupSpan>,
+    /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
+    /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
+    /// back as `None`.
+    pub midi_ci_version: Option<Field<CiVersion>>,
+    /// Simultaneous SysEx 8 streams supported.
+    pub max_sysex8_streams: sysex8::StreamCount,
+}
 
 /// The first Group and the count of Groups a Function Block spans (M2-104 §7.1.8: First
 /// Group `0x0` to `0xF`, Number of Groups Spanned 1 to 16).
@@ -354,8 +380,8 @@ impl Block {
 
     /// The Function Block Info Notification of this block as number `id` (§7.1.8).
     #[must_use]
-    pub fn info(&self, id: Id) -> FunctionBlockInfo {
-        FunctionBlockInfo {
+    pub fn info(&self, id: Id) -> Info {
+        Info {
             active: self.active,
             id: Field::Value(id),
             direction: Field::Value(self.direction),
@@ -376,7 +402,7 @@ impl Block {
     /// A [`Error`] naming the field that holds a reserved value, the Groups that run
     /// past Group 16, a MIDI 1.0 Port that spans more than one Group, or a User Interface
     /// Hint that conflicts with the Direction.
-    pub fn from_info(info: &FunctionBlockInfo) -> Result<(Id, Self), Error> {
+    pub fn from_info(info: &Info) -> Result<(Id, Self), Error> {
         let id = value(info.id, Error::ReservedId)?;
         let direction = value(info.direction, Error::ReservedDirection)?;
         let midi1 = info

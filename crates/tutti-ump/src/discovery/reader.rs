@@ -9,8 +9,8 @@ use tutti_units::Losses;
 use super::{Capabilities, Endpoint, Protocols};
 use crate::{Field, Message, Reserved, Ump};
 use crate::{
-    stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::FunctionBlockInfo,
-    stream::ProductInstanceId, stream::Stream,
+    stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
+    stream::Stream,
 };
 use tutti_midi1::identity::DeviceIdentity;
 
@@ -86,7 +86,7 @@ pub struct Reader {
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     configuration: Option<stream::Configuration>,
-    blocks: [Option<FunctionBlockInfo>; BLOCKS],
+    blocks: [Option<function_block::Info>; BLOCKS],
     names: [Option<BlockName>; BLOCKS],
     refused: Losses,
 }
@@ -181,7 +181,7 @@ impl discovery::Reader {
         }
     }
 
-    fn hear_block(&mut self, info: FunctionBlockInfo) {
+    fn hear_block(&mut self, info: function_block::Info) {
         if let Some(id) = self.declared_block(info.id.value()) {
             set(&mut self.blocks[usize::from(id.get())], info);
         }
@@ -254,7 +254,7 @@ impl discovery::Reader {
 
     /// The Function Block Info of block `id` as read.
     #[must_use]
-    pub fn block_info(&self, id: function_block::Id) -> Option<&FunctionBlockInfo> {
+    pub fn block_info(&self, id: function_block::Id) -> Option<&function_block::Info> {
         self.blocks[usize::from(id.get())].as_ref()
     }
 

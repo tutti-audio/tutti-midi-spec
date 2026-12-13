@@ -22,7 +22,7 @@ use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 use tutti_ump::{
     stream::BlockFilter, stream::BlockSelect, stream::DiscoveryFilter, stream::EndpointInfo,
-    stream::FunctionBlockInfo, stream::Stream, stream::UmpVersion,
+    stream::Stream, stream::UmpVersion,
 };
 
 use tutti_midi1::system::{QuarterFrame, System};
@@ -970,7 +970,7 @@ fn stream_function_blocks() {
     // SysEx 8 streams, a byte each. 0x8000 | 0x0300 | 0x0030 | 0x0008 | 0x0003.
     pin(
         [0xF011_833B, 0x0402_0110, 0, 0],
-        Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
+        Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: true,
             id: function_block::Id::new(3).unwrap().into(),
             direction: function_block::Direction::Bidirectional.into(),
@@ -984,7 +984,7 @@ fn stream_function_blocks() {
     );
     pin(
         [0xF011_0105, 0x0F10_0000, 0, 0],
-        Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
+        Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: false,
             id: function_block::Id::new(1).unwrap().into(),
             direction: function_block::Direction::Input.into(),

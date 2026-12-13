@@ -2,11 +2,10 @@
 //! discovery and configuration messages and the values they carry.
 
 use crate::discovery::Capabilities;
-use crate::function_block::{self, GroupSpan, Midi1Bandwidth, UiHint};
+use crate::function_block;
 use crate::stream;
-use crate::sysex8;
 
-use crate::{CiVersion, Field, Form, MidiGroup, Protocol, Reserved};
+use crate::{Field, Form, Protocol, Reserved};
 use tutti_midi1::identity::DeviceIdentity;
 
 /// A UMP version (Table 5).
@@ -191,32 +190,6 @@ impl BlockFilter {
     };
 }
 
-/// A Function Block Info Notification (§7.1.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct FunctionBlockInfo {
-    /// Whether the block is active.
-    pub active: bool,
-    /// Which block.
-    pub id: Field<function_block::Id>,
-    /// Its direction.
-    pub direction: Field<function_block::Direction>,
-    /// Its UI hint.
-    pub ui_hint: UiHint,
-    /// MIDI 1.0 port status: `None` is `0`, not a MIDI 1.0 port; `0x03` is reserved, as read.
-    pub midi1: Option<Field<Midi1Bandwidth>>,
-    /// The first Group it spans.
-    pub first_group: Field<MidiGroup>,
-    /// How many Groups it spans.
-    pub groups_spanned: Field<GroupSpan>,
-    /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
-    /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
-    /// back as `None`.
-    pub midi_ci_version: Option<Field<CiVersion>>,
-    /// Simultaneous SysEx 8 streams supported.
-    pub max_sysex8_streams: sysex8::StreamCount,
-}
-
 /// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have
 /// no Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -249,7 +222,7 @@ pub enum Stream {
         filter: BlockFilter,
     },
     /// Function Block Info Notification.
-    FunctionBlockInfo(FunctionBlockInfo),
+    FunctionBlockInfo(function_block::Info),
     /// Function Block Name Notification: 13 UTF-8 bytes, zero-padded.
     FunctionBlockName {
         /// Which block.

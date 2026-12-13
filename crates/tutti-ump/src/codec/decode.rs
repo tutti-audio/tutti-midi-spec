@@ -29,8 +29,8 @@ use crate::stream;
 use crate::sysex7;
 use crate::sysex8;
 use crate::{
-    stream::BlockFilter, stream::DiscoveryFilter, stream::EndpointInfo, stream::FunctionBlockInfo,
-    stream::Stream, stream::UmpVersion,
+    stream::BlockFilter, stream::DiscoveryFilter, stream::EndpointInfo, stream::Stream,
+    stream::UmpVersion,
 };
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
@@ -564,8 +564,8 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
 }
 
 /// The Function Block Info Notification words `w0` and `w1` carry.
-pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
-    FunctionBlockInfo {
+pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
+    function_block::Info {
         active: flag(w0, 15),
         id: Field::from_raw(byte(w0, 1) & 0x7f),
         direction: Field::from_raw((w0 & 0x3) as u8),

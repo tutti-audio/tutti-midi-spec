@@ -15,7 +15,7 @@ use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
 use tutti_ump::{CiVersion, Field, Protocol, Reserved, Ump};
 use tutti_ump::{
     stream::BlockFilter, stream::BlockName, stream::BlockSelect, stream::DiscoveryFilter,
-    stream::EndpointName, stream::FunctionBlockInfo, stream::ProductInstanceId, stream::UmpVersion,
+    stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion,
 };
 
 /// The packets the Endpoint answers to the message of `words`.
@@ -686,37 +686,37 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
     assert_eq!(block, named(blocks()[1], BlockName::EMPTY));
 
     let valid = blocks()[1].info(id(1));
-    let bad_id = FunctionBlockInfo {
+    let bad_id = function_block::Info {
         id: Field::from_raw(40),
         ..valid
     };
-    let bad_direction = FunctionBlockInfo {
+    let bad_direction = function_block::Info {
         direction: Field::from_raw(0),
         ..valid
     };
-    let bad_midi1 = FunctionBlockInfo {
+    let bad_midi1 = function_block::Info {
         midi1: Some(Field::from_raw(3)),
         ..valid
     };
-    let bad_first = FunctionBlockInfo {
+    let bad_first = function_block::Info {
         first_group: Field::from_raw(16),
         ..valid
     };
-    let bad_span = FunctionBlockInfo {
+    let bad_span = function_block::Info {
         groups_spanned: Field::from_raw(0),
         ..valid
     };
-    let bad_ci = FunctionBlockInfo {
+    let bad_ci = function_block::Info {
         midi_ci_version: Some(Field::from_raw(0x40)),
         ..valid
     };
-    let past = FunctionBlockInfo {
+    let past = function_block::Info {
         first_group: Field::Value(group(15)),
         groups_spanned: Field::Value(span(2)),
         midi1: None,
         ..valid
     };
-    let wide_port = FunctionBlockInfo {
+    let wide_port = function_block::Info {
         groups_spanned: Field::Value(span(2)),
         ..valid
     };
@@ -748,7 +748,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
     for (info, error) in cases {
         assert_eq!(function_block::Block::from_info(&info).unwrap_err(), error);
     }
-    let conflict = FunctionBlockInfo {
+    let conflict = function_block::Info {
         ui_hint: UiHint::Receiver,
         ..valid
     };

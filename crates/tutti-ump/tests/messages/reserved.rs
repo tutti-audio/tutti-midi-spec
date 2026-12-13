@@ -21,7 +21,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
 use tutti_ump::stream;
-use tutti_ump::stream::{BlockSelect, FunctionBlockInfo, Stream};
+use tutti_ump::stream::{BlockSelect, Stream};
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
@@ -747,7 +747,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
             Some(Midi1Bandwidth::Restricted),
         ] {
             round_trip(Message::Stream(Stream::FunctionBlockInfo(
-                FunctionBlockInfo {
+                function_block::Info {
                     active: true,
                     id: function_block::Id::new(3).unwrap().into(),
                     direction: direction.into(),
@@ -786,8 +786,8 @@ struct RawBlock {
 }
 
 impl RawBlock {
-    fn info(self) -> FunctionBlockInfo {
-        FunctionBlockInfo {
+    fn info(self) -> function_block::Info {
+        function_block::Info {
             active: self.active,
             id: Field::from_raw(self.id),
             direction: Field::from_raw(self.direction),

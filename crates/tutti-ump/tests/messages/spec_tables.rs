@@ -24,7 +24,7 @@ use tutti_ump::flex::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::stream;
-use tutti_ump::stream::{DiscoveryFilter, EndpointInfo, FunctionBlockInfo, Stream, UmpVersion};
+use tutti_ump::stream::{DiscoveryFilter, EndpointInfo, Stream, UmpVersion};
 use tutti_ump::sysex8;
 
 use tutti_ump::midi2::RegisteredPerNoteController;
@@ -158,7 +158,7 @@ fn accidentals_are_tables_13_and_15() {
 #[test]
 fn function_block_fields() {
     let info = |direction: function_block::Direction, ui_hint, midi1: Option<Midi1Bandwidth>| {
-        Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
+        Message::Stream(Stream::FunctionBlockInfo(function_block::Info {
             active: false,
             id: function_block::Id::new(0).unwrap().into(),
             direction: direction.into(),

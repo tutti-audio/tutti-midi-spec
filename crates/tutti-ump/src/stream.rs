@@ -3,7 +3,7 @@
 //! [`Stream`] is one Stream message: an Endpoint or Function Block discovery or
 //! notification, a configuration, a name or a product instance id. [`DiscoveryFilter`]
 //! and [`BlockFilter`] say what a discovery asks for, [`EndpointInfo`],
-//! [`DeviceIdentity`](crate::midi1::identity::DeviceIdentity) and [`FunctionBlockInfo`] are what answers it, and
+//! [`DeviceIdentity`](crate::midi1::identity::DeviceIdentity) and [`function_block::Info`] are what answers it, and
 //! [`Configuration`] sets the protocol.
 //!
 //! An [`Endpoint`](crate::discovery::Endpoint) is the device's side of it: the Capabilities, Function Blocks and names it
@@ -23,6 +23,5 @@ pub use name::{
 };
 pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
-    BlockFilter, BlockSelect, Configuration, DiscoveryFilter, EndpointInfo, FunctionBlockInfo,
-    Stream, UmpVersion,
+    BlockFilter, BlockSelect, Configuration, DiscoveryFilter, EndpointInfo, Stream, UmpVersion,
 };
