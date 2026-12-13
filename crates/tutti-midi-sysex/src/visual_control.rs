@@ -21,7 +21,6 @@ use tutti_ump::{Field, MidiChannel, NoteNumber, U4, U7};
 use tutti_units::Unit;
 
 use crate::Checksum;
-use crate::bits::{byte_of_nibbles, nibbles_of};
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
@@ -223,7 +222,7 @@ impl MvcSetting {
             Self::PlaybackSpeedControl(assignment)
             | Self::DissolveTimeControl(assignment)
             | Self::EffectControl(_, assignment) => {
-                let [low, high] = nibbles_of(assignment.to_raw());
+                let [low, high] = U4::nibbles_of(assignment.to_raw());
                 out.put_u7s([byte(high.get()), byte(low.get())]);
             }
             Self::PlaybackSpeedRange(range) => out.put_u7(byte(range.to_raw())),
@@ -299,7 +298,7 @@ fn switch(c: &mut Cursor<'_>) -> Option<bool> {
 fn assignment(c: &mut Cursor<'_>) -> Option<MvcAssignment> {
     let high = U4::new(c.u7()?.get())?;
     let low = U4::new(c.u7()?.get())?;
-    Some(MvcAssignment::from_raw(byte_of_nibbles(low, high)))
+    Some(MvcAssignment::from_raw(U4::byte_of(low, high)))
 }
 
 /// The setting whose address is `[10 mid low]`, read from the bytes at `c`.

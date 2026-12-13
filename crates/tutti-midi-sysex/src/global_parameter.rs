@@ -18,7 +18,6 @@
 use tutti_ump::{U7, U14, U28};
 use tutti_units::Unit;
 
-use crate::bits::{fits_in_bytes, from_le7_bytes, le7_bytes};
 use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
@@ -152,10 +151,10 @@ impl GlobalParameterControl {
         mut self,
         parameter: GlobalParameter,
     ) -> Result<Self, GlobalParameterError> {
-        if !fits_in_bytes(parameter.id.get(), self.parameter_width.get()) {
+        if !tutti_ump::fits_in_septets(parameter.id.get(), self.parameter_width.get()) {
             return Err(GlobalParameterError::IdTooWide);
         }
-        if !fits_in_bytes(parameter.value.get(), self.value_width.get()) {
+        if !tutti_ump::fits_in_septets(parameter.value.get(), self.value_width.get()) {
             return Err(GlobalParameterError::ValueTooWide);
         }
         self.parameters
@@ -194,8 +193,8 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
                 *byte = c.u7()?;
             }
             let parameter = GlobalParameter {
-                id: U28::new(u32::try_from(from_le7_bytes(id)).ok()?)?,
-                value: U28::new(u32::try_from(from_le7_bytes(value)).ok()?)?,
+                id: U28::new(u32::try_from(tutti_ump::le7_value(id)).ok()?)?,
+                value: U28::new(u32::try_from(tutti_ump::le7_value(value)).ok()?)?,
             };
             message = message.with_parameter(parameter).ok()?;
         }
@@ -229,9 +228,9 @@ impl UniversalPayload {
             usize::from(message.value_width.get()),
         );
         for parameter in message.parameters() {
-            let id = le7_bytes::<4>(u64::from(parameter.id.get()));
+            let id = tutti_ump::le7_bytes::<4>(u64::from(parameter.id.get()));
             self.put_u7s(id.into_iter().take(pw).rev());
-            let value = le7_bytes::<4>(u64::from(parameter.value.get()));
+            let value = tutti_ump::le7_bytes::<4>(u64::from(parameter.value.get()));
             self.put_u7s(value.into_iter().take(vw));
         }
     }

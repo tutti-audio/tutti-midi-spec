@@ -32,7 +32,6 @@ use super::{
 use tutti_ump::Field;
 
 use crate::Checksum;
-use crate::bits::from_le7_bytes;
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::read::{Res, u7, u14, u21};
 
@@ -42,7 +41,7 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
     for byte in &mut bytes {
         *byte = u7.parse_next(input)?;
     }
-    Ok(from_le7_bytes(&bytes))
+    Ok(tutti_ump::le7_value(&bytes))
 }
 
 fn format(input: &mut &[u8]) -> Res<SampleFormat> {

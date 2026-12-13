@@ -5,7 +5,7 @@ use super::group;
 use super::{FileDataPacket, FileDump, FileHeader, FileName, FileRequest, FileType};
 use tutti_ump::U7;
 
-use crate::bits::{count_byte, low_seven};
+use crate::bits::count_byte;
 use crate::universal::write::UniversalPayload;
 
 impl UniversalPayload {
@@ -39,7 +39,7 @@ impl UniversalPayload {
     }
 
     fn put_file_name(&mut self, name: &FileName) {
-        self.put_u7s(name.as_bytes().iter().copied().map(low_seven));
+        self.put_u7s(name.as_bytes().iter().copied().map(U7::masked));
     }
 
     /// `02 kk cc <encoded> chksm`: the stored bytes in groups of seven, each sent as a byte of
@@ -52,7 +52,7 @@ impl UniversalPayload {
         self.put_u7(count_byte(encoded - 1));
         for group in packet.data().chunks(7) {
             self.put_u7(group::signs(group));
-            self.put_u7s(group.iter().map(|byte| low_seven(*byte)));
+            self.put_u7s(group.iter().map(|byte| U7::masked(*byte)));
         }
         self.put_checksum();
     }

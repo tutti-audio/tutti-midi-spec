@@ -36,7 +36,6 @@ use tutti_midi_derive::WireEnum;
 use tutti_ump::{Field, U7, U14, U28};
 use tutti_units::Unit;
 
-use crate::bits::{pack_word, unpack_word};
 use crate::inline_list::InlineList;
 
 pub(crate) use read::parse;
@@ -249,7 +248,7 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return None;
         }
-        U28::new(unpack_word(
+        U28::new(tutti_ump::unpack_word(
             &self.data[index * width..][..width],
             format.get(),
         ))
@@ -271,7 +270,7 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return Err(SampleWordError::PastPacket { index });
         }
-        if pack_word(
+        if tutti_ump::pack_word(
             word.get(),
             format.get(),
             &mut self.data[index * width..][..width],

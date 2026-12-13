@@ -171,6 +171,7 @@ pub use field::{
     ControllerNumber, Field, Form, JrTicks, ManufacturerBytesError, ManufacturerId, MonoChannels,
     NoteNumber, NoteNumberError, NoteVelocity, Nrpn, OtherAttribute, OtherAttributeError, Pitch,
     PitchBendSensitivity, Protocol, RegisteredData, Reserved, Rpn, U4, U7, U14, U21, U28,
+    fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word,
 };
 pub use lanes::{LaneCountError, Step};
 pub use message::{
