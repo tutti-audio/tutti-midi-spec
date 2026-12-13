@@ -162,7 +162,9 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     );
 
     // MIDI 2.0 only, receive JR only, no blocks.
-    let caps = Capabilities::new(Protocols::Midi2).rx_jr(true);
+    let caps = Capabilities::builder(Protocols::Midi2)
+        .receive_jr_timestamps(true)
+        .build();
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi2).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
@@ -170,7 +172,9 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     );
 
     // MIDI 1.0 only, send JR only.
-    let caps = Capabilities::new(Protocols::Midi1).tx_jr(true);
+    let caps = Capabilities::builder(Protocols::Midi1)
+        .transmit_jr_timestamps(true)
+        .build();
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
@@ -392,7 +396,9 @@ fn an_unsupported_protocol_keeps_the_current_one() {
 /// Spec: m2-104/7.1.6.1#6
 #[test]
 fn each_part_of_a_request_is_taken_or_kept() {
-    let caps = Capabilities::new(Protocols::Both).tx_jr(true);
+    let caps = Capabilities::builder(Protocols::Both)
+        .transmit_jr_timestamps(true)
+        .build();
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     // Protocol 2, RXJR and TXJR.
     let (notification, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
@@ -821,11 +827,16 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
         }
     );
     assert_eq!(
-        Endpoint::builder(midi1.rx_jr(true), Protocol::Midi1)
-            .rx_jr(true)
-            .tx_jr(true)
-            .build()
-            .unwrap_err(),
+        Endpoint::builder(
+            Capabilities::builder(Protocols::Midi1)
+                .receive_jr_timestamps(true)
+                .build(),
+            Protocol::Midi1,
+        )
+        .rx_jr(true)
+        .tx_jr(true)
+        .build()
+        .unwrap_err(),
         discovery::Error::JrNotSupported {
             rx: false,
             tx: true
@@ -912,7 +923,9 @@ fn an_active_change_notifies_the_configuration() {
         ),
         [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
-    let midi1 = Capabilities::new(Protocols::Midi1).rx_jr(true);
+    let midi1 = Capabilities::builder(Protocols::Midi1)
+        .receive_jr_timestamps(true)
+        .build();
     let mut endpoint = Endpoint::builder(midi1, Protocol::Midi1).build().unwrap();
     let before = endpoint.clone();
     assert_eq!(

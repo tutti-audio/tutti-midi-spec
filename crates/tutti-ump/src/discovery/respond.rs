@@ -184,8 +184,8 @@ impl Endpoint {
         {
             self.protocol = protocol;
         }
-        self.rx_jr = requested.rx_jr && self.capabilities.receives_jr();
-        self.tx_jr = requested.tx_jr && self.capabilities.sends_jr();
+        self.rx_jr = requested.rx_jr && self.capabilities.receive_jr_timestamps();
+        self.tx_jr = requested.tx_jr && self.capabilities.transmit_jr_timestamps();
         let active = self.configuration();
         if active == requested {
             Notification::Confirmed(requested)

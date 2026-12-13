@@ -68,14 +68,14 @@ impl Protocols {
 /// `TXJR`).
 ///
 /// The JR directions start off: `Capabilities::new(protocols)` supports neither, and
-/// [`rx_jr`](Self::rx_jr) and [`tx_jr`](Self::tx_jr) add them.
+/// [`Capabilities::builder`] adds them.
 ///
 /// ```
 /// use tutti_ump::discovery::{Capabilities, Protocols};
 ///
-/// let capabilities = Capabilities::new(Protocols::Both).rx_jr(true);
-/// assert!(capabilities.receives_jr());
-/// assert!(!capabilities.sends_jr());
+/// let capabilities = Capabilities::builder(Protocols::Both).receive_jr_timestamps(true).build();
+/// assert!(capabilities.receive_jr_timestamps());
+/// assert!(!capabilities.transmit_jr_timestamps());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -96,11 +96,12 @@ impl Capabilities {
         }
     }
 
-    /// The Endpoint supports receiving JR Timestamps (`RXJR`) or not.
-    #[must_use]
-    pub const fn rx_jr(mut self, supported: bool) -> Self {
-        self.rx_jr = supported;
-        self
+    /// A builder of the Capabilities that support `protocols`, the JR Timestamp directions
+    /// off until the builder turns them on.
+    pub const fn builder(protocols: Protocols) -> Builder {
+        Builder {
+            capabilities: Self::new(protocols),
+        }
     }
 
     /// What `info` declares (M2-104 §7.1.2): the Protocols of its `M1` and `M2` bits and its
@@ -122,7 +123,7 @@ impl Capabilities {
     /// };
     /// assert_eq!(
     ///     Capabilities::declared(&info),
-    ///     Some(Capabilities::new(Protocols::Both).rx_jr(true))
+    ///     Some(Capabilities::builder(Protocols::Both).receive_jr_timestamps(true).build())
     /// );
     /// ```
     #[must_use]
@@ -137,28 +138,48 @@ impl Capabilities {
         }
     }
 
-    /// The Endpoint supports sending JR Timestamps (`TXJR`) or not.
-    #[must_use]
-    pub const fn tx_jr(mut self, supported: bool) -> Self {
-        self.tx_jr = supported;
-        self
-    }
-
     /// The Protocols it supports.
     #[must_use]
     pub const fn protocols(self) -> Protocols {
         self.protocols
     }
 
-    /// Whether it supports receiving JR Timestamps.
+    /// Whether it supports Receive JR Timestamps (`RXJR`).
     #[must_use]
-    pub const fn receives_jr(self) -> bool {
+    pub const fn receive_jr_timestamps(self) -> bool {
         self.rx_jr
     }
 
-    /// Whether it supports sending JR Timestamps.
+    /// Whether it supports Transmit JR Timestamps (`TXJR`).
     #[must_use]
-    pub const fn sends_jr(self) -> bool {
+    pub const fn transmit_jr_timestamps(self) -> bool {
         self.tx_jr
+    }
+}
+
+/// A builder of [`Capabilities`], from [`Capabilities::builder`].
+#[derive(Clone, Copy, Debug)]
+#[must_use = "a Builder does nothing until `build`"]
+pub struct Builder {
+    capabilities: Capabilities,
+}
+
+impl Builder {
+    /// Whether the Endpoint supports Receive JR Timestamps (`RXJR`).
+    pub const fn receive_jr_timestamps(mut self, supported: bool) -> Self {
+        self.capabilities.rx_jr = supported;
+        self
+    }
+
+    /// Whether the Endpoint supports Transmit JR Timestamps (`TXJR`).
+    pub const fn transmit_jr_timestamps(mut self, supported: bool) -> Self {
+        self.capabilities.tx_jr = supported;
+        self
+    }
+
+    /// The Capabilities built.
+    #[must_use]
+    pub const fn build(self) -> Capabilities {
+        self.capabilities
     }
 }

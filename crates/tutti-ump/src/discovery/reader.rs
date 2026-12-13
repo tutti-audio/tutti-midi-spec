@@ -288,9 +288,10 @@ impl discovery::Reader {
             Field::Value(protocol) => protocol,
             Field::Reserved(reserved) => return Err(NotComplete::ReservedProtocol(reserved)),
         };
-        let capabilities = Capabilities::new(protocols)
-            .rx_jr(info.rx_jr)
-            .tx_jr(info.tx_jr);
+        let capabilities = Capabilities::builder(protocols)
+            .receive_jr_timestamps(info.rx_jr)
+            .transmit_jr_timestamps(info.tx_jr)
+            .build();
         let mut builder = Endpoint::builder(capabilities, protocol)
             .rx_jr(configuration.rx_jr)
             .tx_jr(configuration.tx_jr);

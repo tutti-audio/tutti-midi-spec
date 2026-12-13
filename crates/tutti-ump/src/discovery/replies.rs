@@ -208,8 +208,8 @@ impl<'a> Replies<'a> {
                 static_function_blocks: endpoint.static_blocks,
                 function_blocks: Field::Value(endpoint.count),
                 protocols: Some(endpoint.capabilities.protocols()),
-                rx_jr: endpoint.capabilities.receives_jr(),
-                tx_jr: endpoint.capabilities.sends_jr(),
+                rx_jr: endpoint.capabilities.receive_jr_timestamps(),
+                tx_jr: endpoint.capabilities.transmit_jr_timestamps(),
             })),
             IDENTITY => endpoint.identity.map(Stream::DeviceIdentity),
             NAME => {

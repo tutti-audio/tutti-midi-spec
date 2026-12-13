@@ -87,7 +87,9 @@ fn the_request_asks_only_for_what_the_peer_supports() {
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = discovery::Endpoint::builder(
-        discovery::Capabilities::new(discovery::Protocols::Both).rx_jr(true),
+        discovery::Capabilities::builder(discovery::Protocols::Both)
+            .receive_jr_timestamps(true)
+            .build(),
         Protocol::Midi1,
     )
     .build()
@@ -99,7 +101,9 @@ fn the_request_asks_only_for_what_the_peer_supports() {
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     let mut peer = discovery::Endpoint::builder(
-        discovery::Capabilities::new(discovery::Protocols::Both).tx_jr(true),
+        discovery::Capabilities::builder(discovery::Protocols::Both)
+            .transmit_jr_timestamps(true)
+            .build(),
         Protocol::Midi1,
     )
     .build()

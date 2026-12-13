@@ -125,7 +125,7 @@ impl stream::Configuration {
     /// use tutti_ump::stream::Protocol;
     ///
     /// let wanted = tutti_ump::stream::Configuration { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
-    /// let midi1_only = Capabilities::new(Protocols::Midi1).tx_jr(true);
+    /// let midi1_only = Capabilities::builder(Protocols::Midi1).transmit_jr_timestamps(true).build();
     /// assert_eq!(
     ///     wanted.within(midi1_only),
     ///     tutti_ump::stream::Configuration { protocol: Field::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
@@ -141,8 +141,8 @@ impl stream::Configuration {
         };
         Self {
             protocol: Field::Value(protocol),
-            rx_jr: self.rx_jr && capabilities.receives_jr(),
-            tx_jr: self.tx_jr && capabilities.sends_jr(),
+            rx_jr: self.rx_jr && capabilities.receive_jr_timestamps(),
+            tx_jr: self.tx_jr && capabilities.transmit_jr_timestamps(),
         }
     }
 }

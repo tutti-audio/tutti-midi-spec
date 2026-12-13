@@ -13,7 +13,7 @@
 //! takes the Protocol the Endpoint starts in; which Capabilities an app declares and how it
 //! repairs what a peer declares are the caller's.
 
-mod capabilities;
+pub mod capabilities;
 mod change;
 mod initiator;
 mod reader;
@@ -313,8 +313,8 @@ impl Builder {
         if !self.capabilities.protocols().contains(self.protocol) {
             return Err(Error::ProtocolNotSupported(self.protocol));
         }
-        let rx = self.rx_jr && !self.capabilities.receives_jr();
-        let tx = self.tx_jr && !self.capabilities.sends_jr();
+        let rx = self.rx_jr && !self.capabilities.receive_jr_timestamps();
+        let tx = self.tx_jr && !self.capabilities.transmit_jr_timestamps();
         if rx || tx {
             return Err(Error::JrNotSupported { rx, tx });
         }
