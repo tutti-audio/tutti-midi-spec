@@ -6,6 +6,8 @@
 
 use tutti_units::Unit;
 
+use crate::Septets;
+
 /// A 7-bit data byte (`0..=127`): a velocity, a pressure, a program, a
 /// controller value, a SysEx byte.
 #[repr(transparent)]
@@ -62,7 +64,7 @@ impl U14 {
     #[inline]
     #[must_use]
     pub const fn to_le7(self) -> [u8; 2] {
-        [self.lsb().get(), self.msb().get()]
+        Septets::masked_le7(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 14 bits.
@@ -81,9 +83,9 @@ impl U14 {
     #[inline]
     #[must_use]
     pub const fn from_le7(bytes: [u8; 2]) -> Option<Self> {
-        match (U7::new(bytes[0]), U7::new(bytes[1])) {
-            (Some(lsb), Some(msb)) => Some(Self::from_halves(msb, lsb)),
-            _ => None,
+        match Septets::from_le7_array(bytes) {
+            Some(septets) => Self::new(septets.get() as u16),
+            None => None,
         }
     }
 }
@@ -94,11 +96,7 @@ impl U21 {
     #[inline]
     #[must_use]
     pub const fn to_le7(self) -> [u8; 3] {
-        [
-            (self.0 & 0x7F) as u8,
-            ((self.0 >> 7) & 0x7F) as u8,
-            (self.0 >> 14) as u8,
-        ]
+        Septets::masked_le7(self.0 as u64)
     }
 
     /// The three 7-bit wire bytes, most significant first (the order of MIDI
@@ -116,12 +114,10 @@ impl U21 {
     #[inline]
     #[must_use]
     pub const fn from_le7(bytes: [u8; 3]) -> Option<Self> {
-        if (bytes[0] | bytes[1] | bytes[2]) & 0x80 != 0 {
-            return None;
+        match Septets::from_le7_array(bytes) {
+            Some(septets) => Self::new(septets.get() as u32),
+            None => None,
         }
-        Some(Self(
-            (bytes[0] as u32) | (bytes[1] as u32) << 7 | (bytes[2] as u32) << 14,
-        ))
     }
 
     /// The value of three 7-bit wire bytes, most significant first, or `None`

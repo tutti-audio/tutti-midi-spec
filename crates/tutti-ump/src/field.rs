@@ -11,15 +11,14 @@ mod form;
 mod protocol;
 mod reserved;
 pub(crate) mod scale;
-mod septets;
 
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use ci_version::CiVersion;
 pub use form::Form;
 pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};
-pub use septets::{fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word};
 
+use tutti_midi1::Septets;
 use tutti_units::Unit;
 
 /// A 4-bit value: an MDS id, a chord degree.
@@ -27,6 +26,21 @@ use tutti_units::Unit;
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
 pub struct U4(u8);
+
+impl U4 {
+    /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
+    /// bits and cueing information (M1, MIDI Time Code).
+    #[must_use]
+    pub const fn nibbles_of(byte: u8) -> [Self; 2] {
+        [Self::masked(byte), Self::masked(byte >> 4)]
+    }
+
+    /// The byte of two nibbles, `low` then `high`: the inverse of [`nibbles_of`](Self::nibbles_of).
+    #[must_use]
+    pub const fn byte_of(low: Self, high: Self) -> u8 {
+        low.get() | high.get() << 4
+    }
+}
 
 /// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
@@ -39,12 +53,7 @@ impl U28 {
     #[inline]
     #[must_use]
     pub const fn to_le7(self) -> [u8; 4] {
-        [
-            (self.0 & 0x7F) as u8,
-            ((self.0 >> 7) & 0x7F) as u8,
-            ((self.0 >> 14) & 0x7F) as u8,
-            (self.0 >> 21) as u8,
-        ]
+        Septets::masked_le7(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 28 bits.
@@ -63,21 +72,16 @@ impl U28 {
     #[inline]
     #[must_use]
     pub const fn from_le7(bytes: [u8; 4]) -> Option<Self> {
-        if (bytes[0] | bytes[1] | bytes[2] | bytes[3]) & 0x80 != 0 {
-            return None;
+        match Septets::from_le7_array(bytes) {
+            Some(septets) => Self::new(septets.get() as u32),
+            None => None,
         }
-        Some(Self(
-            (bytes[0] as u32)
-                | (bytes[1] as u32) << 7
-                | (bytes[2] as u32) << 14
-                | (bytes[3] as u32) << 21,
-        ))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::U28;
+    use super::{U4, U28};
 
     #[test]
     fn a_u28_is_four_seven_bit_bytes_least_significant_first() {
@@ -99,5 +103,14 @@ mod tests {
     fn a_length_is_refused_above_the_28_bit_width() {
         assert_eq!(U28::from_len(0x0FFF_FFFF), Some(U28::MAX));
         assert_eq!(U28::from_len(0x1000_0000), None);
+    }
+
+    /// A nibble pair is low first.
+    /// Spec: m1/mtc/user-bits#1
+    #[test]
+    fn nibbles_are_low_first() {
+        let [low, high] = U4::nibbles_of(0xA5);
+        assert_eq!((low.get(), high.get()), (5, 0xA));
+        assert_eq!(U4::byte_of(low, high), 0xA5);
     }
 }

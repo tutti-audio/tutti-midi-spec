@@ -33,7 +33,7 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
-use tutti_midi1::{U7, U14};
+use tutti_midi1::{Septets, U7, U14};
 use tutti_ump::{Field, U28};
 use tutti_units::Unit;
 
@@ -249,10 +249,8 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return None;
         }
-        U28::new(tutti_ump::unpack_word(
-            &self.data[index * width..][..width],
-            format.get(),
-        ))
+        let septets = Septets::from_be7(&self.data[index * width..][..width])?;
+        U28::new(septets.word(format.get()))
     }
 
     /// Sets word `index` to `word`, left-justified in its bytes.
@@ -271,15 +269,17 @@ impl SampleDataPacket {
         if index >= format.words_per_packet() {
             return Err(SampleWordError::PastPacket { index });
         }
-        if tutti_ump::pack_word(
-            word.get(),
-            format.get(),
-            &mut self.data[index * width..][..width],
-        ) {
-            Ok(())
-        } else {
-            Err(SampleWordError::PastFormat { word, format })
+        let septets = u8::try_from(width)
+            .ok()
+            .and_then(|width| Septets::from_word(word.get(), format.get(), width))
+            .ok_or(SampleWordError::PastFormat { word, format })?;
+        for (slot, byte) in self.data[index * width..][..width]
+            .iter_mut()
+            .zip(septets.to_le7().rev())
+        {
+            *slot = byte;
         }
+        Ok(())
     }
 }
 

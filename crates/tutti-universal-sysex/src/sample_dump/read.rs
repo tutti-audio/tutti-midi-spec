@@ -21,7 +21,7 @@ use winnow::Parser;
 use winnow::combinator::{alt, fail, peek};
 use winnow::token::any;
 
-use tutti_midi1::U7;
+use tutti_midi1::{Septets, U7};
 use tutti_ump::U28;
 
 use super::{
@@ -42,7 +42,8 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
     for byte in &mut bytes {
         *byte = u7.parse_next(input)?;
     }
-    Ok(tutti_ump::le7_value(&bytes))
+    // `N` is 1 to 5 at every call, which `Septets` carries.
+    Ok(Septets::from_le7(&bytes).map_or(0, Septets::get))
 }
 
 fn format(input: &mut &[u8]) -> Res<SampleFormat> {

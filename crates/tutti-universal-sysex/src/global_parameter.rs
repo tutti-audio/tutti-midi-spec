@@ -18,7 +18,7 @@
 //! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
 //! turns it into [`Universal::GlobalParameter`](crate::Universal::GlobalParameter).
 
-use tutti_midi1::{U7, U14};
+use tutti_midi1::{Septets, U7, U14};
 use tutti_ump::U28;
 use tutti_units::Unit;
 
@@ -159,10 +159,10 @@ impl GlobalParameterControl {
         mut self,
         parameter: GlobalParameter,
     ) -> Result<Self, GlobalParameterError> {
-        if !tutti_ump::fits_in_septets(parameter.id.get(), self.parameter_width.get()) {
+        if Septets::new(u64::from(parameter.id.get()), self.parameter_width.get()).is_none() {
             return Err(GlobalParameterError::IdTooWide);
         }
-        if !tutti_ump::fits_in_septets(parameter.value.get(), self.value_width.get()) {
+        if Septets::new(u64::from(parameter.value.get()), self.value_width.get()).is_none() {
             return Err(GlobalParameterError::ValueTooWide);
         }
         let used = ADDRESS
@@ -209,8 +209,8 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
                 *byte = c.u7()?;
             }
             let parameter = GlobalParameter {
-                id: U28::new(u32::try_from(tutti_ump::le7_value(id)).ok()?)?,
-                value: U28::new(u32::try_from(tutti_ump::le7_value(value)).ok()?)?,
+                id: U28::new(u32::try_from(Septets::from_le7(id)?.get()).ok()?)?,
+                value: U28::new(u32::try_from(Septets::from_le7(value)?.get()).ok()?)?,
             };
             message = message.with_parameter(parameter).ok()?;
         }
@@ -239,15 +239,12 @@ impl UniversalPayload {
         for slot in message.slot_path.as_slice() {
             self.put_u7s([slot.0.msb(), slot.0.lsb()]);
         }
-        let (pw, vw) = (
-            usize::from(message.parameter_width.get()),
-            usize::from(message.value_width.get()),
-        );
         for parameter in message.parameters() {
-            let id = tutti_ump::le7_bytes::<4>(u64::from(parameter.id.get()));
-            self.put_u7s(id.into_iter().take(pw).rev());
-            let value = tutti_ump::le7_bytes::<4>(u64::from(parameter.value.get()));
-            self.put_u7s(value.into_iter().take(vw));
+            // `with_parameter` checked that both fit their widths.
+            let id = Septets::new(u64::from(parameter.id.get()), message.parameter_width.get());
+            self.put_u7s(id.into_iter().flat_map(|id| id.to_le7().rev()));
+            let value = Septets::new(u64::from(parameter.value.get()), message.value_width.get());
+            self.put_u7s(value.into_iter().flat_map(Septets::to_le7));
         }
     }
 }

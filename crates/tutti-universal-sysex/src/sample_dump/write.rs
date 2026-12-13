@@ -1,7 +1,7 @@
 //! The Sample Dump writer: a [`SampleDump`] as the bytes after the Non-Real Time header, the
 //! inverse of the reader field for field.
 
-use tutti_midi1::{U7, U14, U21};
+use tutti_midi1::{Septets, U7, U14, U21};
 
 use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,
@@ -39,7 +39,13 @@ impl UniversalPayload {
 
     /// `value` as `count` data bytes, least significant first.
     fn put_le(&mut self, value: u64, count: usize) {
-        for byte in tutti_ump::le7_bytes::<5>(value).into_iter().take(count) {
+        // The bits of `value` past `count` septets are dropped.
+        let width = u8::try_from(count).unwrap_or(Septets::MAX_WIDTH);
+        let kept = value & (u64::MAX >> (64 - 7 * u32::from(width)));
+        for byte in Septets::new(kept, width)
+            .into_iter()
+            .flat_map(Septets::to_le7)
+        {
             self.put_u7(byte);
         }
     }
