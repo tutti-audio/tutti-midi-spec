@@ -6,12 +6,13 @@
 use tutti_midi_ci::PeJson;
 use tutti_ump::MidiChannel;
 
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{ModeId, PeDataError, PeDataValueError, PeMidiMode, narrowed};
 use crate::kind::StandardResource;
 use crate::resource::spec::{Encode, Resource};
 
-fn wrong(resource: StandardResource, expected: &'static str) -> PeDataError {
+fn wrong(resource: StandardResource, expected: ExpectedJson) -> PeDataError {
     PeDataError::new(resource.as_str(), PeDataValueError::WrongType(expected))
 }
 
@@ -30,7 +31,9 @@ impl Resource for CurrentMode {
     type Value = ModeId;
 
     fn from_json(json: &PeJson) -> Result<ModeId, PeDataError> {
-        let text = json.as_str().ok_or_else(|| wrong(Self::NAME, "a string"))?;
+        let text = json
+            .as_str()
+            .ok_or_else(|| wrong(Self::NAME, ExpectedJson::String))?;
         ModeId::try_from(text).map_err(|e| not_valid(Self::NAME, e))
     }
 
@@ -54,7 +57,7 @@ impl Resource for ChannelMode {
 
     fn from_json(json: &PeJson) -> Result<PeMidiMode, PeDataError> {
         let PeJson::Integer(n) = json else {
-            return Err(wrong(Self::NAME, "an integer"));
+            return Err(wrong(Self::NAME, ExpectedJson::Integer));
         };
         PeMidiMode::try_from(*n).map_err(|e| not_valid(Self::NAME, e))
     }
@@ -74,7 +77,7 @@ impl Encode for PeMidiMode {
 /// (M2-108 §3, §4).
 fn channel_from(resource: StandardResource, json: &PeJson) -> Result<MidiChannel, PeDataError> {
     let PeJson::Integer(n) = json else {
-        return Err(wrong(resource, "an integer"));
+        return Err(wrong(resource, ExpectedJson::Integer));
     };
     narrowed::<u8, MidiChannel>(*n - 1).map_err(|e| not_valid(resource, e))
 }
@@ -121,7 +124,7 @@ impl Resource for BasicChannelTx {
 fn bool_from(resource: StandardResource, json: &PeJson) -> Result<bool, PeDataError> {
     match json {
         PeJson::Bool(b) => Ok(*b),
-        _ => Err(wrong(resource, "a boolean")),
+        _ => Err(wrong(resource, ExpectedJson::Boolean)),
     }
 }
 

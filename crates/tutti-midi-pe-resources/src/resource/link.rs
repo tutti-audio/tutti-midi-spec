@@ -1,5 +1,7 @@
 //! The Links and the Columns of a Resource's Property Data (M2-103 §13, §14.5).
 
+use crate::Conflict;
+use crate::ExpectedJson;
 use crate::fields::{
     Fields, InvalidValueError, PeDataError, PeDataValueError, PeExtensions, RoleName, boolean, text,
 };
@@ -178,16 +180,20 @@ impl PeLink {
 
     pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "link")?;
-        let name = f.required("resource", "a string", text)?.to_owned();
+        let name = f
+            .required("resource", ExpectedJson::String, text)?
+            .to_owned();
         let resource = ResourceName::try_from(name)
             .map(|n| PeResource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
         let res_id = f
-            .optional("resId", "a string", text)?
+            .optional("resId", ExpectedJson::String, text)?
             .map(|t| ResourceId::try_from(t).map_err(|e| f.invalid("resId", e)))
             .transpose()?;
-        let title = f.optional("title", "a string", |j| text(j).map(str::to_owned))?;
-        let role_text = f.optional("role", "a string", |j| text(j).map(str::to_owned))?;
+        let title = f.optional("title", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
+        let role_text = f.optional("role", ExpectedJson::String, |j| text(j).map(str::to_owned))?;
         let role = match role_text.as_deref() {
             None => None,
             Some("cluster") => Some(LinkRole::Cluster),
@@ -214,14 +220,16 @@ impl PeLink {
 }
 
 fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, PeDataError> {
-    let prop_data = f.required("propData", "any JSON", |j| Some(j.clone()))?;
-    let message = f.optional("confirmMsg", "a string", |j| text(j).map(str::to_owned))?;
+    let prop_data = f.required("propData", ExpectedJson::Any, |j| Some(j.clone()))?;
+    let message = f.optional("confirmMsg", ExpectedJson::String, |j| {
+        text(j).map(str::to_owned)
+    })?;
     let kind = f
-        .optional("confirmType", "a string", text)?
+        .optional("confirmType", ExpectedJson::String, text)?
         .map(|t| ConfirmType::try_from(t).map_err(|e| f.invalid("confirmType", e)))
         .transpose()?;
     let icon = f
-        .optional("confirmIcon", "a string", text)?
+        .optional("confirmIcon", ExpectedJson::String, text)?
         .map(|t| ConfirmIcon::try_from(t).map_err(|e| f.invalid("confirmIcon", e)))
         .transpose()?;
     let confirmation = match (message, kind, icon) {
@@ -240,15 +248,19 @@ fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, PeDataError> {
 }
 
 fn read_selector(f: &mut Fields<'_>) -> Result<SelectorAction, PeDataError> {
-    let action = f.required("actionResource", "a string", text)?.to_owned();
+    let action = f
+        .required("actionResource", ExpectedJson::String, text)?
+        .to_owned();
     let action_resource = ResourceName::try_from(action)
         .map(|n| PeResource::from_name(&n))
         .map_err(|e| f.invalid("actionResource", e))?;
     let action_res_id = f
-        .optional("actionResId", "a string", text)?
+        .optional("actionResId", ExpectedJson::String, text)?
         .map(|t| ResourceId::try_from(t).map_err(|e| f.invalid("actionResId", e)))
         .transpose()?;
-    let selected = f.required("selectedProperty", "a string", text)?.to_owned();
+    let selected = f
+        .required("selectedProperty", ExpectedJson::String, text)?
+        .to_owned();
     let selected_property =
         PropertyName::try_from(selected).map_err(|e| f.invalid("selectedProperty", e))?;
     Ok(SelectorAction {
@@ -291,9 +303,15 @@ impl PeColumn {
 
     pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "column")?;
-        let property = f.optional("property", "a string", text)?.map(str::to_owned);
-        let link = f.optional("link", "a string", text)?.map(str::to_owned);
-        let title = f.optional("title", "a string", |j| text(j).map(str::to_owned))?;
+        let property = f
+            .optional("property", ExpectedJson::String, text)?
+            .map(str::to_owned);
+        let link = f
+            .optional("link", ExpectedJson::String, text)?
+            .map(str::to_owned);
+        let title = f.optional("title", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
         let source = match (property, link) {
             (Some(p), None) => PropertyName::try_from(p)
                 .map(ColumnSource::Property)
@@ -303,7 +321,7 @@ impl PeColumn {
                 .map_err(|e| f.invalid("link", e))?,
             (None, None) => return Err(f.fail("property", PeDataValueError::Missing)),
             (Some(_), Some(_)) => {
-                return Err(f.fail("link", PeDataValueError::Conflicts("property")));
+                return Err(f.fail("link", PeDataValueError::Conflicts(Conflict::Property)));
             }
         };
         // The properties a later version adds are dropped.
@@ -319,7 +337,7 @@ pub(crate) fn flag(
     default: bool,
 ) -> Result<bool, PeDataError> {
     Ok(fields
-        .optional(name, "a boolean", boolean)?
+        .optional(name, ExpectedJson::Boolean, boolean)?
         .unwrap_or(default))
 }
 

@@ -1,6 +1,7 @@
 //! ChannelList (M2-105 §4): the Channels in use across a device or a Function
 //! Block.
 
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{
     ClusterKind, Fields, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
@@ -267,21 +268,22 @@ impl ListEntry for PeChannelEntry {
         let title = required_text(&mut f, "title")?;
         let channel = channel(&mut f, "channel")?
             .ok_or_else(|| f.fail("channel", PeDataValueError::Missing))?;
-        let program_title =
-            f.optional("programTitle", "a string", |j| text(j).map(str::to_owned))?;
+        let program_title = f.optional("programTitle", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
         let bank_program = f.optional(
             "bankPC",
-            "an array of 3 data bytes",
+            ExpectedJson::DataBytes(3),
             PeBankProgram::from_json,
         )?;
         let start = self::channel(&mut f, "clusterChannelStart")?;
         let length = self::channel(&mut f, "clusterLength")?;
         let mode = f
-            .optional("clusterMidiMode", "an integer", integer)?
+            .optional("clusterMidiMode", ExpectedJson::Integer, integer)?
             .map(|n| PeMidiMode::try_from(n).map_err(|e| f.invalid("clusterMidiMode", e)))
             .transpose()?;
         let kind = f
-            .optional("clusterType", "a string", text)?
+            .optional("clusterType", ExpectedJson::String, text)?
             .map(|t| ClusterKind::try_from(t).map_err(|e| f.invalid("clusterType", e)))
             .transpose()?;
         let cluster = match (start, length) {
@@ -315,7 +317,7 @@ pub(crate) fn channel(
     f: &mut Fields<'_>,
     name: &'static str,
 ) -> Result<Option<PeChannel>, PeDataError> {
-    f.optional(name, "an integer", integer)?
+    f.optional(name, ExpectedJson::Integer, integer)?
         .map(|n| narrowed::<u16, PeChannel>(n).map_err(|e| f.invalid(name, e)))
         .transpose()
 }

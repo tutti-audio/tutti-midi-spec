@@ -11,6 +11,7 @@ use std::marker::PhantomData;
 
 use tutti_midi_ci::PeJson;
 
+use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{PeDataError, PeDataValueError};
 use crate::kind::StandardResource;
@@ -54,7 +55,7 @@ pub(crate) trait Resource {
 /// Resource.
 pub(crate) fn items<'a>(resource: &str, json: &'a PeJson) -> Result<&'a [PeJson], PeDataError> {
     json.as_array()
-        .ok_or_else(|| PeDataError::new(resource, PeDataValueError::WrongType("an array")))
+        .ok_or_else(|| PeDataError::new(resource, PeDataValueError::WrongType(ExpectedJson::Array)))
 }
 
 /// A List Resource of the entries `T` (every list Resource but ResourceList).
