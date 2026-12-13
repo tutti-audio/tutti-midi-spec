@@ -133,6 +133,14 @@ fn a_wire_enum_refuses_a_variant_without_a_byte() {
             quote! { enum E { #[wire(-1)] A } },
             "variant `A` has a value that is no byte",
         ),
+        (
+            quote! { enum E { #[wire] A } },
+            "variant `A` needs a literal in `#[wire(..)]`",
+        ),
+        (
+            quote! { enum E { #[wire(foo)] A } },
+            "variant `A` needs a literal in `#[wire(..)]`",
+        ),
     ] {
         let msg = wire_refusal(input);
         assert!(msg.contains("`E`") && msg.contains(reason), "{msg}");
@@ -209,6 +217,10 @@ fn a_text_enum_refuses_a_missing_or_wrong_value_or_error() {
             quote! { #[text_enum] enum Kind { #[text("a")] A } },
             "expected attribute arguments",
         ),
+        (
+            quote! { #[text_enum(error = E)] enum Kind { #[text] A } },
+            "variant `A` needs a literal in `#[text(..)]`",
+        ),
     ] {
         let msg = text_refusal(input);
         assert!(msg.contains("`Kind`") && msg.contains(reason), "{msg}");
@@ -232,7 +244,7 @@ fn a_checked_text_runs_its_check_before_the_store_holds_the_text() {
         #[checked_text(error = PeTextError, check = |t| alphabet(t, |b| b.is_ascii(), "ASCII"))]
         struct Name(Text<1, 8>);
     });
-    let check = out.find("check (text) ?").expect("calls the check");
+    let check = out.find("CHECK (text) ?").expect("calls the check");
     let hold = out
         .find("FromStr > :: from_str (text)")
         .expect("holds the text");
@@ -260,7 +272,12 @@ fn a_checked_text_check_may_be_a_fn_path() {
         #[checked_text(error = E, check = checks::name)]
         struct Name(String);
     });
-    assert!(out.contains("= checks :: name ;"), "{out}");
+    assert!(
+        out.contains(
+            "CHECK : fn (& str) -> :: core :: result :: Result < () , E > = checks :: name ;"
+        ),
+        "{out}"
+    );
 }
 
 /// Without a tuple struct of one field and the whole attribute there is no text to check.

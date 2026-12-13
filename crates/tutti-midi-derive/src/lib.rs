@@ -7,7 +7,15 @@
 #![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
-use syn::{Data, DeriveInput, Fields, spanned::Spanned};
+use syn::{Data, DeriveInput, Fields};
+
+mod checked_text;
+mod misuse;
+#[cfg(test)]
+mod tests;
+mod valued_enum;
+
+use misuse::{refusal, reject_generics};
 
 /// The variants of a fieldless, non-generic, non-empty enum, in declaration order; else an
 /// error naming the type, `derive` and what `noun` the derive writes for it.
@@ -18,21 +26,20 @@ fn fieldless_variants<'a>(
 ) -> syn::Result<Vec<&'a syn::Variant>> {
     let ty = &input.ident;
     let Data::Enum(data) = &input.data else {
-        return Err(syn::Error::new(
-            ty.span(),
-            format!("`{ty}` cannot derive {derive}: only a fieldless enum has a {noun}"),
+        return Err(refusal(
+            ty,
+            ty,
+            derive,
+            format!("only a fieldless enum has a {noun}"),
         ));
     };
-    if !input.generics.params.is_empty() {
-        return Err(syn::Error::new(
-            input.generics.span(),
-            format!("`{ty}` cannot derive {derive}: a generic enum has no one {noun} encoding"),
-        ));
-    }
+    reject_generics(input, derive, "enum", &format!("{noun} encoding"))?;
     if data.variants.is_empty() {
-        return Err(syn::Error::new(
-            ty.span(),
-            format!("`{ty}` cannot derive {derive}: an enum with no variant has no {noun}"),
+        return Err(refusal(
+            ty,
+            ty,
+            derive,
+            format!("an enum with no variant has no {noun}"),
         ));
     }
     if let Some(variant) = data
@@ -40,10 +47,11 @@ fn fieldless_variants<'a>(
         .iter()
         .find(|v| !matches!(v.fields, Fields::Unit))
     {
-        let name = &variant.ident;
-        return Err(syn::Error::new(
-            variant.span(),
-            format!("`{ty}` cannot derive {derive}: variant `{name}` has fields"),
+        return Err(refusal(
+            variant,
+            ty,
+            derive,
+            format!("variant `{}` has fields", variant.ident),
         ));
     }
     Ok(data.variants.iter().collect())
@@ -65,6 +73,20 @@ fn fieldless_variants<'a>(
 /// without exactly one `#[wire(..)]`, a value that does not fit the repr and a value two
 /// variants share are compile errors that name the type and the reason. [`TextEnum`] writes
 /// the values over a string: a derive of its own, since the two write different methods.
+///
+/// Two variants with one byte do not compile, and the error names the type and the variants:
+///
+/// ```compile_fail
+/// use tutti_midi_derive::WireEnum;
+///
+/// #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+/// enum Sign {
+///     #[wire(1)]
+///     A,
+///     #[wire(0x01)]
+///     B,
+/// }
+/// ```
 #[proc_macro_derive(WireEnum, attributes(wire, wire_enum))]
 pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
     valued_enum::expand_wire(input.into())
@@ -114,9 +136,3 @@ pub fn derive_checked_text(input: TokenStream) -> TokenStream {
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }
-
-mod checked_text;
-mod valued_enum;
-
-#[cfg(test)]
-mod tests;
