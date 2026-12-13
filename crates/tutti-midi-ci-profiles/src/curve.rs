@@ -47,11 +47,11 @@ pub fn volume_gain(value: ControlValue) -> Db {
 /// use tutti_ump::channel_voice::ControlValue;
 /// use tutti_units::Amplitude;
 ///
-/// assert_eq!(send_level(ControlValue::MAX), Amplitude::new(1.0));
+/// assert_eq!(send_level(ControlValue::MAX), Amplitude::new(1.0).unwrap());
 /// ```
 #[must_use]
 pub fn send_level(value: ControlValue) -> Amplitude {
-    Amplitude::new(value.normalized().get())
+    Amplitude::clamped(value.normalized().get())
 }
 
 #[cfg(test)]
