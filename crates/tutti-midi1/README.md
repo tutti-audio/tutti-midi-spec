@@ -6,6 +6,18 @@ the byte-stream parser. It holds no UMP; [tutti-ump](https://crates.io/crates/tu
 
 It is `no_std`, allocates nothing and does no I/O.
 
+Reading a Note On from bytes, and writing it back:
+
+```
+use tutti_midi1::{Message, wire::Parser};
+
+let mut parser = Parser::new();
+let mut messages = parser.push_all(&[0x91, 60, 100]);
+let Some(Message::ChannelVoice(channel, voice)) = messages.next() else { panic!() };
+assert_eq!(channel.get(), 1);
+assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
+```
+
 ## Features
 
 - `serde`: `Serialize` and `Deserialize` on the value types.
