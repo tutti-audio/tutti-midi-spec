@@ -2,6 +2,7 @@ use tutti_ump::ControlValue;
 
 use super::super::*;
 
+/// Spec: m2-121/6.1.1#1
 #[test]
 fn a_value_is_low_up_to_7fffffff_and_high_from_80000000() {
     // M2-121 §6.1.1, §6.1.2.2: 0x00000000-0x7FFFFFFF and 0x80000000-0xFFFFFFFF.
@@ -39,11 +40,16 @@ fn each_meaning_names_its_two_states() {
     }
 }
 
+/// Spec: m2-121/6.1.2.2#1
 #[test]
 fn the_organ_switches_mean_what_section_6_1_2_says() {
     // M2-121 §6.1.2.2 to §6.1.2.6; the type and the amounts are not switches.
     use SwitchMeaning::*;
-    let meanings = OrganOption::ALL.map(OrganOption::switch_meaning);
+    let meaning = |option: OrganOption| match option.value_kind() {
+        OrganValue::Switch(meaning) => Some(meaning),
+        _ => None,
+    };
+    let meanings = OrganOption::ALL.map(meaning);
     assert_eq!(
         meanings,
         [
@@ -57,13 +63,6 @@ fn the_organ_switches_mean_what_section_6_1_2_says() {
             None,
         ]
     );
-    for option in OrganOption::ALL {
-        assert_eq!(
-            option.switch_meaning().is_some(),
-            option.value_kind() == OrganValue::Switch,
-            "{option:?}"
-        );
-    }
 }
 
 #[test]
@@ -77,11 +76,10 @@ fn the_rotary_switches_mean_what_tables_5_and_6_say() {
             RotaryControl::Brake => Some(RotateStop),
             _ => None,
         };
-        assert_eq!(control.switch_meaning(), want, "{control:?}");
-        assert_eq!(
-            control.switch_meaning().is_some(),
-            control.value_kind() == RotaryValue::Switch,
-            "{control:?}"
-        );
+        let got = match control.value_kind() {
+            RotaryValue::Switch(meaning) => Some(meaning),
+            _ => None,
+        };
+        assert_eq!(got, want, "{control:?}");
     }
 }

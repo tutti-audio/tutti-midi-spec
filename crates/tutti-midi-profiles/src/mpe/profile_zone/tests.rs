@@ -1,7 +1,7 @@
 use super::*;
 use crate::ModeMessage;
 use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
-use tutti_ump::{BendValue, U7};
+use tutti_ump::{BendValue, PitchBendSensitivity, U7};
 use tutti_units::Semitones;
 
 fn ch(n: u8) -> MidiChannel {
@@ -18,6 +18,7 @@ fn pzone(manager: u8, channels: u8) -> ProfileZone {
 
 /// M2-120 section 4.8: a receiver that declared nothing is taken to use Pitch
 /// Bend, Channel Pressure and Control Change 74, the three MPE uses by default.
+/// Spec: m2-120/4.8#1
 #[test]
 fn a_zone_starts_with_the_default_features_and_takes_others() {
     let default = pzone(0, 4).features();
@@ -48,6 +49,7 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
 /// sixteen channels.
 /// M2-120 section 2.2: the Manager is the zone's lowest channel, and the
 /// Members are the channels above it, on any Manager.
+/// Spec: m2-120/2.2#1
 #[test]
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     let z = pzone(4, 5);

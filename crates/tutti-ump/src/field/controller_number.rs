@@ -153,59 +153,6 @@ impl ControllerNumber {
         }
     }
 
-    /// The controllers Reset All Controllers (CC 121) sets to a normal position, by
-    /// the order of RP-015 "Response to Reset All Controllers": Modulation (CC 1),
-    /// Expression (CC 11) and the pedals (CC 64 to 67), with Hold 2 (CC 69) as the
-    /// RP's last paragraph has it ("any other controllers that a device can respond
-    /// to should be set to 0"; owner ruling for CC 69, which no "do not reset" line
-    /// names), and the LSB of Modulation (CC 33) and Expression (CC 43), which go
-    /// with their MSBs (a receiver that gets an MSB sets its concept of the LSB to
-    /// zero, MIDI 1.0 Detailed Specification, Control Change messages). The RP also
-    /// resets the channel pressure and the pitch bend, which are no controller, and
-    /// nulls the RPN and NRPN ([`Midi2Translator`](crate::midi1::Midi2Translator) does).
-    /// It keeps Bank Select, Volume, Pan, the effects and sound controllers, the
-    /// program and the parameters.
-    pub const RESET_ALL_TARGETS: [ControllerNumber; 9] = [
-        ControllerNumber::MOD_WHEEL,
-        match ControllerNumber::MOD_WHEEL.lsb() {
-            Some(lsb) => lsb,
-            None => unreachable!(),
-        },
-        ControllerNumber::EXPRESSION,
-        match ControllerNumber::EXPRESSION.lsb() {
-            Some(lsb) => lsb,
-            None => unreachable!(),
-        },
-        ControllerNumber::SUSTAIN,
-        ControllerNumber::PORTAMENTO_SWITCH,
-        ControllerNumber::SOSTENUTO,
-        ControllerNumber::SOFT_PEDAL,
-        ControllerNumber::HOLD_2,
-    ];
-
-    /// The value Reset All Controllers sets this controller to (RP-015), or `None` for a
-    /// controller it keeps (not in [`RESET_ALL_TARGETS`](Self::RESET_ALL_TARGETS)):
-    /// Expression to 127, full scale, and the others to 0.
-    ///
-    /// ```
-    /// use tutti_ump::{ControlValue, ControllerNumber};
-    ///
-    /// assert_eq!(ControllerNumber::EXPRESSION.reset_all_value(), Some(ControlValue::MAX));
-    /// assert_eq!(ControllerNumber::HOLD_2.reset_all_value(), Some(ControlValue::MIN));
-    /// assert_eq!(ControllerNumber::VOLUME.reset_all_value(), None);
-    /// ```
-    #[must_use]
-    pub fn reset_all_value(self) -> Option<crate::ControlValue> {
-        if !Self::RESET_ALL_TARGETS.contains(&self) {
-            return None;
-        }
-        Some(if self == Self::EXPRESSION {
-            crate::ControlValue::MAX
-        } else {
-            crate::ControlValue::MIN
-        })
-    }
-
     /// Whether this is a Channel Mode controller, 120 to 127 (MIDI 1.0 Detailed
     /// Specification, Channel Mode Messages): All Sound Off, Reset All Controllers, Local
     /// Control, All Notes Off and the Omni, Mono and Poly modes.
@@ -269,7 +216,6 @@ impl ControllerNumber {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ControlValue;
 
     /// The named roster against the MIDI 1.0 Control Change table. A wrong
     /// number here is silent at runtime — the synth just responds to the wrong
@@ -364,40 +310,5 @@ mod tests {
             assert_eq!(cc.is_channel_mode(), raw >= 120, "CC {raw}");
             assert_eq!(cc.ends_notes(), matches!(raw, 120 | 123..=127), "CC {raw}");
         }
-    }
-
-    /// Spec: RP-015 Response to Reset All Controllers: Expression to 127, Modulation and the
-    /// pedals 64 to 67 to 0, the LSBs of the first two with their MSBs, Hold 2 by the RP's
-    /// catch-all, and every other controller kept.
-    #[test]
-    fn reset_all_sets_the_rp015_controllers_and_keeps_the_rest() {
-        let reset: alloc::vec::Vec<u8> = (0..=127u8)
-            .filter(|&raw| {
-                ControllerNumber::new(raw)
-                    .unwrap()
-                    .reset_all_value()
-                    .is_some()
-            })
-            .collect();
-        assert_eq!(reset, [1, 11, 33, 43, 64, 65, 66, 67, 69]);
-        for raw in reset {
-            let want = if raw == 11 {
-                ControlValue::MAX
-            } else {
-                ControlValue::MIN
-            };
-            assert_eq!(
-                ControllerNumber::new(raw).unwrap().reset_all_value(),
-                Some(want)
-            );
-        }
-        assert_eq!(
-            ControllerNumber::MOD_WHEEL.lsb(),
-            Some(ControllerNumber::new(33).unwrap())
-        );
-        assert_eq!(
-            ControllerNumber::EXPRESSION.lsb(),
-            Some(ControllerNumber::new(43).unwrap())
-        );
     }
 }

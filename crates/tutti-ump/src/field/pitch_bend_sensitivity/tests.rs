@@ -1,4 +1,5 @@
 use super::*;
+use crate::RegisteredData;
 
 fn cents(raw: u8) -> BendCents {
     BendCents::new(raw).unwrap()
@@ -59,19 +60,6 @@ fn a_whole_semitone_range_is_its_semitones_and_no_cents() {
         assert_eq!(sens.to_channel_data(), data(s, 0), "{s} semitones");
         assert_eq!(sens.semitones().get(), f64::from(s), "{s} semitones");
     }
-}
-
-/// The MPE defaults of M1-100 section 2.2.5: 2 semitones for a Manager, 48 for a Member.
-#[test]
-fn the_mpe_defaults_are_2_and_48_semitones() {
-    assert_eq!(
-        PitchBendSensitivity::MPE_MANAGER_DEFAULT.to_channel_data(),
-        data(2, 0)
-    );
-    assert_eq!(
-        PitchBendSensitivity::MPE_MEMBER_DEFAULT.to_channel_data(),
-        data(48, 0)
-    );
 }
 
 #[cfg(feature = "serde")]

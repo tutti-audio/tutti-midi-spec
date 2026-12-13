@@ -7,7 +7,7 @@ use super::{
     ExtendedDumpHeader, ExtendedLoopTransmission, LoopRequest, LoopTarget, LoopTransmission,
     SampleDataPacket, SampleDump, SampleDumpHeader, SampleName, SampleText,
 };
-use crate::bits::{count_byte, le7_bytes};
+use crate::bits::count_byte;
 use crate::universal::write::UniversalPayload;
 
 impl UniversalPayload {
@@ -39,7 +39,7 @@ impl UniversalPayload {
 
     /// `value` as `count` data bytes, least significant first.
     fn put_le(&mut self, value: u64, count: usize) {
-        for byte in le7_bytes::<5>(value).into_iter().take(count) {
+        for byte in tutti_ump::le7_bytes::<5>(value).into_iter().take(count) {
             self.put_u7(byte);
         }
     }

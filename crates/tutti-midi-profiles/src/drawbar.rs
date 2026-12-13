@@ -90,7 +90,7 @@ impl OrganLevel {
 
     /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
     /// at once, Reset All Controllers resets as
-    /// [`ResetAllControllers`](crate::ResetAllControllers) says, All Notes Off, Omni Mode Off,
+    /// [`ProfileReset`](crate::ProfileReset) says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
     #[must_use]
@@ -180,16 +180,43 @@ impl Drawbar {
 pub struct DrawbarSetting(u8);
 
 /// Table 6: the first value each setting covers and its discrete value.
-const SETTINGS: [(u32, u32); 9] = [
-    (0x0000_0000, 0x0E38_E38E),
-    (0x1C71_C71C, 0x2AAA_AAAB),
-    (0x38E3_8E38, 0x471C_71C7),
-    (0x5555_5555, 0x638E_38E4),
-    (0x71C7_1C71, 0x8000_0000),
-    (0x8E38_E38D, 0x9C71_C71D),
-    (0xAAAA_AAAA, 0xB8E3_8E39),
-    (0xC71C_71C6, 0xD555_5556),
-    (0xE38E_38E2, 0xF1C7_1C72),
+const SETTINGS: [(ControlValue, ControlValue); 9] = [
+    (
+        ControlValue::new(0x0000_0000),
+        ControlValue::new(0x0E38_E38E),
+    ),
+    (
+        ControlValue::new(0x1C71_C71C),
+        ControlValue::new(0x2AAA_AAAB),
+    ),
+    (
+        ControlValue::new(0x38E3_8E38),
+        ControlValue::new(0x471C_71C7),
+    ),
+    (
+        ControlValue::new(0x5555_5555),
+        ControlValue::new(0x638E_38E4),
+    ),
+    (
+        ControlValue::new(0x71C7_1C71),
+        ControlValue::new(0x8000_0000),
+    ),
+    (
+        ControlValue::new(0x8E38_E38D),
+        ControlValue::new(0x9C71_C71D),
+    ),
+    (
+        ControlValue::new(0xAAAA_AAAA),
+        ControlValue::new(0xB8E3_8E39),
+    ),
+    (
+        ControlValue::new(0xC71C_71C6),
+        ControlValue::new(0xD555_5556),
+    ),
+    (
+        ControlValue::new(0xE38E_38E2),
+        ControlValue::new(0xF1C7_1C72),
+    ),
 ];
 
 /// The setting a received value falls in. A receiver supports the full
@@ -198,7 +225,7 @@ impl From<ControlValue> for DrawbarSetting {
     fn from(value: ControlValue) -> Self {
         // The first row starts at 0, so at least one row starts at or below
         // any value, and at most nine do: the setting is `0..=8`.
-        let started = SETTINGS.partition_point(|&(first, _)| first <= value.get());
+        let started = SETTINGS.partition_point(|&(first, _)| first <= value);
         match u8::try_from(started - 1).ok().and_then(Self::new) {
             Some(setting) => setting,
             None => unreachable!("the nine rows of Table 6 cover every value"),
@@ -218,14 +245,14 @@ impl DrawbarSetting {
         let first = SETTINGS[usize::from(self.get())].0;
         let last = SETTINGS
             .get(usize::from(self.get()) + 1)
-            .map_or(u32::MAX, |&(next, _)| next - 1);
-        ControlValue::new(first)..=ControlValue::new(last)
+            .map_or(u32::MAX, |&(next, _)| next.get() - 1);
+        first..=ControlValue::new(last)
     }
 
     /// The value a sender gives the setting when it switches to it.
     #[must_use]
     pub fn discrete_value(self) -> ControlValue {
-        ControlValue::new(SETTINGS[usize::from(self.get())].1)
+        SETTINGS[usize::from(self.get())].1
     }
 }
 
@@ -247,13 +274,13 @@ pub enum VibratoChorus {
 }
 
 /// §6.1.2.1: the first value each type covers.
-const VIBRATO_CHORUS: [(u32, VibratoChorus); 6] = [
-    (0x0000_0000, VibratoChorus::V1),
-    (0x2AAA_AAAA, VibratoChorus::C1),
-    (0x5555_5555, VibratoChorus::V2),
-    (0x8000_0000, VibratoChorus::C2),
-    (0xAAAA_AAAA, VibratoChorus::V3),
-    (0xD555_5555, VibratoChorus::C3),
+const VIBRATO_CHORUS: [(ControlValue, VibratoChorus); 6] = [
+    (ControlValue::new(0x0000_0000), VibratoChorus::V1),
+    (ControlValue::new(0x2AAA_AAAA), VibratoChorus::C1),
+    (ControlValue::new(0x5555_5555), VibratoChorus::V2),
+    (ControlValue::new(0x8000_0000), VibratoChorus::C2),
+    (ControlValue::new(0xAAAA_AAAA), VibratoChorus::V3),
+    (ControlValue::new(0xD555_5555), VibratoChorus::C3),
 ];
 
 /// The type a received value falls in.
@@ -261,7 +288,7 @@ impl From<ControlValue> for VibratoChorus {
     fn from(value: ControlValue) -> Self {
         // The first row starts at 0, so at least one row starts at or below
         // any value and `at` is at least 1.
-        let at = VIBRATO_CHORUS.partition_point(|&(first, _)| first <= value.get());
+        let at = VIBRATO_CHORUS.partition_point(|&(first, _)| first <= value);
         VIBRATO_CHORUS[at - 1].1
     }
 }
@@ -270,14 +297,12 @@ impl VibratoChorus {
     /// The values the type covers.
     #[must_use]
     pub fn range(self) -> RangeInclusive<ControlValue> {
-        let at = VIBRATO_CHORUS
-            .iter()
-            .position(|&(_, t)| t == self)
-            .unwrap_or(0);
+        // The rows are in the order of the variants.
+        let at = self as usize;
         let last = VIBRATO_CHORUS
             .get(at + 1)
-            .map_or(u32::MAX, |&(next, _)| next - 1);
-        ControlValue::new(VIBRATO_CHORUS[at].0)..=ControlValue::new(last)
+            .map_or(u32::MAX, |&(next, _)| next.get() - 1);
+        VIBRATO_CHORUS[at].0..=ControlValue::new(last)
     }
 }
 
@@ -286,8 +311,8 @@ impl VibratoChorus {
 pub enum OrganValue {
     /// One of the six [`VibratoChorus`] types.
     VibratoChorus,
-    /// A [`TwoState`], meaning [`OrganOption::switch_meaning`].
-    Switch,
+    /// A [`TwoState`] of this meaning.
+    Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, none to full.
     Amount,
 }
@@ -343,19 +368,10 @@ impl OrganOption {
         match self {
             Self::VibratoChorusType => OrganValue::VibratoChorus,
             Self::KeyClick | Self::Crosstalk => OrganValue::Amount,
-            _ => OrganValue::Switch,
-        }
-    }
-
-    /// What the two states mean, for the switches (`None` for the others).
-    #[must_use]
-    pub const fn switch_meaning(self) -> Option<SwitchMeaning> {
-        match self {
-            Self::VibratoChorusOn | Self::PercussionOn => Some(SwitchMeaning::OffOn),
-            Self::PercussionSoft => Some(SwitchMeaning::NormalSoft),
-            Self::PercussionFast => Some(SwitchMeaning::SlowFast),
-            Self::PercussionThird => Some(SwitchMeaning::SecondThirdHarmonic),
-            Self::VibratoChorusType | Self::KeyClick | Self::Crosstalk => None,
+            Self::VibratoChorusOn | Self::PercussionOn => OrganValue::Switch(SwitchMeaning::OffOn),
+            Self::PercussionSoft => OrganValue::Switch(SwitchMeaning::NormalSoft),
+            Self::PercussionFast => OrganValue::Switch(SwitchMeaning::SlowFast),
+            Self::PercussionThird => OrganValue::Switch(SwitchMeaning::SecondThirdHarmonic),
         }
     }
 
@@ -395,9 +411,12 @@ impl OrganFeatures {
     /// `D0` to `D4`; `D5` to `D7` are reserved.
     const DEFINED: u64 = 0b1_1111;
 
+    /// The Target Data length: one bitmap byte.
+    pub const DATA_LEN: usize = 1;
+
     /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
     #[must_use]
-    pub fn to_data(self) -> [u8; 1] {
+    pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         Bitmap::of_flags([
             self.soft_pedal,
             self.vibrato_chorus,

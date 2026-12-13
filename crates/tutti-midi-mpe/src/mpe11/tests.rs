@@ -1,7 +1,6 @@
 use super::*;
-use crate::BendCents;
 use crate::testing::*;
-use tutti_ump::{Rpn, U7};
+use tutti_ump::{BendCents, Rpn, U7};
 
 #[test]
 fn the_bend_ranges_are_set_independently() {
@@ -12,11 +11,11 @@ fn the_bend_ranges_are_set_independently() {
         MEMBER,
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.layout().manager_channel()),
+        config.bend_range(config.layout().manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap())
     );
     assert_eq!(
-        config.pitch_bend_range_for(ch(1)),
+        config.bend_range(ch(1)),
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap()),
         "member range untouched"
     );
@@ -29,11 +28,11 @@ fn the_bend_ranges_are_set_independently() {
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap()),
     );
     assert_eq!(
-        config.pitch_bend_range_for(ch(1)),
+        config.bend_range(ch(1)),
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap())
     );
     assert_eq!(
-        config.pitch_bend_range_for(config.layout().manager_channel()),
+        config.bend_range(config.layout().manager_channel()),
         PitchBendSensitivity::from_semitones(U7::new(2).unwrap()),
         "manager range untouched"
     );
@@ -47,13 +46,13 @@ fn zones_default_to_rp053_ranges_per_role() {
     for z in [MpeZone::Lower, MpeZone::Upper] {
         let config = zone(z, 7);
         assert_eq!(
-            config.pitch_bend_range_for(config.layout().manager_channel()),
+            config.bend_range(config.layout().manager_channel()),
             PitchBendSensitivity::from_semitones(U7::new(2).unwrap())
         );
         // Resolving by channel picks the right one for every member.
         for member in config.layout().member_channels() {
             assert_eq!(
-                config.pitch_bend_range_for(member),
+                config.bend_range(member),
                 PitchBendSensitivity::from_semitones(U7::new(48).unwrap()),
                 "member channel {member:?} must use the member range"
             );
@@ -237,19 +236,13 @@ fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let old = ranged(MpeZone::Lower, 7, wide, wide);
     let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(15, 11)).unwrap();
     let lower = zones.on(MpeZone::Lower).unwrap();
-    assert_eq!((lower.manager_range(), lower.member_range()), (wide, wide));
+    assert_eq!((lower.manager(), lower.member()), (wide, wide));
     let upper = zones.on(MpeZone::Upper).unwrap();
-    assert_eq!(
-        (upper.manager_range(), upper.member_range()),
-        (MANAGER, MEMBER)
-    );
+    assert_eq!((upper.manager(), upper.member()), (MANAGER, MEMBER));
 
     let zones = Mpe11Zones::apply(Some(Mpe11Zones::single(old)), mcm(0, 7)).unwrap();
     let lower = zones.on(MpeZone::Lower).unwrap();
-    assert_eq!(
-        (lower.manager_range(), lower.member_range()),
-        (MANAGER, MEMBER)
-    );
+    assert_eq!((lower.manager(), lower.member()), (MANAGER, MEMBER));
 }
 
 /// Spec: m1-100/2.2.1
@@ -365,12 +358,9 @@ mod serde_tests {
         let cfg = ranged(MpeZone::Lower, 4, MANAGER, fractional);
         let back: Mpe11Zone = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
         let (manager, member) = (ch(0), ch(1));
-        assert_eq!(back.pitch_bend_range_for(member), fractional);
+        assert_eq!(back.bend_range(member), fractional);
         assert_eq!(back, cfg);
-        assert_ne!(
-            back.pitch_bend_range_for(manager),
-            back.pitch_bend_range_for(member)
-        );
+        assert_ne!(back.bend_range(manager), back.bend_range(member));
     }
 
     /// A document is read back through the constructor's check: a member count
@@ -422,51 +412,20 @@ fn a_list_of_zones_that_is_no_set_is_refused_by_name() {
     );
 }
 
-/// Messages that turn a zone off come before the ones that configure, so a zone that takes
-/// channels never overlaps one that still holds them, and a receiver whose zones are not known is
-/// told both.
-/// Spec: m1-100/2.2.1
+/// **A zone starts at M1-100's defaults, set by role** (section 2.2.5): 2 semitones for the
+/// Manager Channel and 48 for the Member Channels, and each setter changes its own role only.
+/// Spec: m1-100/2.2.5#1
 #[test]
-fn the_messages_to_a_receiver_turn_zones_off_first() {
-    let group = MidiGroup::MIN;
-    let had = Mpe11Zones::single(zone(MpeZone::Lower, 8));
-    let want = Mpe11Zones::single(zone(MpeZone::Upper, 7));
-    let sent: Vec<Mcm> = Mpe11Zones::configuration(Some(had), Some(want), group)
-        .map(|ump| Mcm::try_from(&ump).unwrap())
-        .collect();
-    assert_eq!(
-        sent,
-        [
-            Mcm::Disable {
-                zone: MpeZone::Lower
-            },
-            Mcm::Configure {
-                zone: MpeZone::Upper,
-                members: MemberCount::new(7).unwrap()
-            }
-        ]
-    );
-    // A receiver already as wanted is sent nothing, whatever the ranges.
-    let same = Mpe11Zones::single(ranged(MpeZone::Lower, 8, MEMBER, MANAGER));
-    assert_eq!(
-        Mpe11Zones::configuration(Some(had), Some(same), group).count(),
-        0
-    );
-    // An unknown receiver is told each zone, the ones that go off first.
-    let sent: Vec<Mcm> = Mpe11Zones::full_configuration(Some(want), group)
-        .map(|ump| Mcm::try_from(&ump).unwrap())
-        .collect();
-    assert_eq!(
-        sent,
-        [
-            Mcm::Disable {
-                zone: MpeZone::Lower
-            },
-            Mcm::Configure {
-                zone: MpeZone::Upper,
-                members: MemberCount::new(7).unwrap()
-            }
-        ]
-    );
-    assert_eq!(Mpe11Zones::full_configuration(None, group).count(), 2);
+fn a_zone_is_built_at_the_defaults_and_set_by_role() {
+    let two = PitchBendSensitivity::from_semitones(U7::new(2).unwrap());
+    let forty_eight = PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+    assert_eq!(Mpe11Zone::MANAGER_DEFAULT, two);
+    assert_eq!(Mpe11Zone::MEMBER_DEFAULT, forty_eight);
+    let base = Mpe11Zone::new(MpeZone::Upper, MemberCount::new(3).unwrap());
+    assert_eq!((base.manager(), base.member()), (two, forty_eight));
+    let wide = PitchBendSensitivity::from_semitones(U7::new(96).unwrap());
+    let manager = base.manager_range(wide);
+    assert_eq!((manager.manager(), manager.member()), (wide, forty_eight));
+    let member = base.member_range(wide);
+    assert_eq!((member.manager(), member.member()), (two, wide));
 }

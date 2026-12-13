@@ -18,7 +18,7 @@
 //! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::{Attribute, NoteNumber, NoteVelocity, OtherAttribute, U4, Voice2};
+use tutti_ump::{Attribute, Field, NoteNumber, NoteVelocity, OtherAttribute, U4, Voice2};
 
 use super::{
     ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
@@ -237,32 +237,29 @@ impl Articulation {
     ///
     /// [`ArticulationError::ReservedSubclass`] when the Classification's table
     /// reserves the Subclass.
-    pub const fn from_parts(
+    pub fn from_parts(
         classification: Classification,
         subclass: U4,
     ) -> Result<Self, ArticulationError> {
-        macro_rules! row {
-            ($variant:ident, $table:ident) => {
-                match $table::new(subclass.get()) {
-                    Some(row) => Ok(Self::$variant(row)),
-                    None => Err(ArticulationError::ReservedSubclass {
-                        classification,
-                        subclass,
-                    }),
-                }
-            };
-        }
+        let reserved = ArticulationError::ReservedSubclass {
+            classification,
+            subclass,
+        };
+        let raw = subclass.get();
         match classification {
-            Classification::Core => row!(Core, CoreSound),
-            Classification::Shorts => row!(Short, ShortSound),
-            Classification::SameNote => row!(SameNote, SameNoteSound),
-            Classification::IntervallicTrills => row!(IntervallicTrill, IntervallicTrill),
-            Classification::SustainedColors => row!(Color, ColorSound),
-            Classification::Gestures => row!(Gesture, GestureSound),
-            Classification::Runs => row!(Run, RunSound),
-            Classification::Effects => row!(Effect, EffectSound),
-            Classification::Custom(custom) => Ok(Self::Custom(custom, subclass)),
+            Classification::Core => CoreSound::new(raw).map(Self::Core),
+            Classification::Shorts => ShortSound::new(raw).map(Self::Short),
+            Classification::SameNote => SameNoteSound::new(raw).map(Self::SameNote),
+            Classification::IntervallicTrills => {
+                IntervallicTrill::new(raw).map(Self::IntervallicTrill)
+            }
+            Classification::SustainedColors => ColorSound::new(raw).map(Self::Color),
+            Classification::Gestures => GestureSound::new(raw).map(Self::Gesture),
+            Classification::Runs => RunSound::new(raw).map(Self::Run),
+            Classification::Effects => EffectSound::new(raw).map(Self::Effect),
+            Classification::Custom(custom) => Some(Self::Custom(custom, subclass)),
         }
+        .ok_or(reserved)
     }
 }
 
@@ -341,9 +338,6 @@ pub enum ArticulationError {
     /// The Note Off Subclass is one Table 17 reserves.
     #[error("Note Off Subclass {} is reserved", .0.get())]
     ReservedEnding(U4),
-    /// The stroke direction `0x3` is reserved (M2-123 Table 5).
-    #[error("stroke direction 3 is reserved")]
-    ReservedStroke,
     /// A reserved bit of the attribute data is set (M2-123 Figures 1 and 2).
     #[error("reserved attribute data bits {0:#06x} are set")]
     ReservedBits(u16),
@@ -356,6 +350,14 @@ pub enum ArticulationError {
 #[derive(Clone, Copy)]
 struct AttributeData(u16);
 
+/// The raw stroke bits of a stroke field.
+const fn stroke_raw(stroke: Field<Stroke>) -> u8 {
+    match stroke {
+        Field::Value(stroke) => stroke.get(),
+        Field::Reserved(raw) => raw.get(),
+    }
+}
+
 impl AttributeData {
     /// The bits a Note On reserves.
     const ON_RESERVED: u16 = 0x0030;
@@ -365,7 +367,7 @@ impl AttributeData {
     const fn of_on(note: NoteArticulation) -> Self {
         Self(
             Self::head(note.articulation.subclass(), note.variation)
-                | (note.stroke.get() as u16) << 6
+                | (stroke_raw(note.stroke) as u16) << 6
                 | (note.reset_round_robin as u16) << 3
                 | note.string.get() as u16,
         )
@@ -388,9 +390,9 @@ impl AttributeData {
         U4::masked((self.0 >> 8) as u8)
     }
 
-    /// The stroke, or `None` for the reserved direction.
-    const fn stroke(self) -> Option<Stroke> {
-        Stroke::new((self.0 >> 6 & 0x3) as u8)
+    /// The stroke direction: `0x3`, which Table 5 reserves, is kept as the raw read.
+    fn stroke(self) -> Field<Stroke> {
+        Field::from_raw((self.0 >> 6 & 0x3) as u8)
     }
 
     const fn reset_round_robin(self) -> bool {
@@ -425,8 +427,9 @@ pub struct NoteArticulation {
     pub articulation: Articulation,
     /// Which of the Subclass's up to 16 Variations.
     pub variation: U4,
-    /// The stroke direction.
-    pub stroke: Stroke,
+    /// The stroke direction. The reserved `0x3` a sender wrote is kept, so a forwarder writes it
+    /// back as it was.
+    pub stroke: Field<Stroke>,
     /// The receiver plays its first round-robin sound and restarts the
     /// sequence.
     pub reset_round_robin: bool,
@@ -442,7 +445,7 @@ impl NoteArticulation {
         Self {
             articulation,
             variation: U4::masked(0),
-            stroke: Stroke::Automatic,
+            stroke: Field::Value(Stroke::Automatic),
             reset_round_robin: false,
             string: StringAssignment::Unassigned,
         }
@@ -522,14 +525,14 @@ impl TryFrom<Attribute> for NoteArticulation {
     /// # Errors
     ///
     /// [`ArticulationError`] when the attribute type is not an articulation's,
-    /// or names a reserved Classification, Subclass or stroke, or sets a
-    /// reserved bit.
+    /// or names a reserved Classification or Subclass, or sets a reserved bit; a
+    /// reserved stroke is kept in [`NoteArticulation::stroke`].
     fn try_from(attribute: Attribute) -> Result<Self, ArticulationError> {
         let (kind, data) = wire_parts(attribute);
         let classification = Classification::try_from(kind)?;
         let data = AttributeData(data);
         let articulation = Articulation::from_parts(classification, data.subclass())?;
-        let stroke = data.stroke().ok_or(ArticulationError::ReservedStroke)?;
+        let stroke = data.stroke();
         match data.on_reserved() {
             0 => Ok(Self {
                 articulation,
@@ -560,44 +563,6 @@ impl TryFrom<&Voice2> for NoteArticulation {
     }
 }
 
-/// A Note Off's release time (M2-123 §7.1), carried as the message's 16-bit
-/// release velocity: [`LONGEST`](Self::LONGEST) is the receiver's longest
-/// release, [`DEFAULT`](Self::DEFAULT) the natural release of the chosen sound
-/// and [`SHORTEST`](Self::SHORTEST) an immediate one. A sender that cannot vary
-/// the release time sends [`DEFAULT`](Self::DEFAULT), which is what
-/// [`Default`] gives. The receiver applies it only when it declared Note Off
-/// velocity support in its Profile Details reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ReleaseTime(u16);
-
-impl ReleaseTime {
-    /// `0x0000`: the longest release time of the receiver.
-    pub const LONGEST: Self = Self(0x0000);
-    /// `0x8000`: the default release time.
-    pub const DEFAULT: Self = Self(0x8000);
-    /// `0xFFFF`: the shortest release time, an immediate release.
-    pub const SHORTEST: Self = Self(0xFFFF);
-
-    /// A release time from its 16-bit value; every value is one. §7.1 states
-    /// only the three anchors, and the receiver orders the values between.
-    #[must_use]
-    pub const fn new(raw: u16) -> Self {
-        Self(raw)
-    }
-
-    /// The 16-bit value.
-    #[must_use]
-    pub const fn get(self) -> u16 {
-        self.0
-    }
-}
-
-impl Default for ReleaseTime {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
 /// A Note Off's articulation under the Profile (M2-123 §7.1, Figure 2). The
 /// release time is the Note Off's velocity, which the message carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -611,6 +576,20 @@ pub struct NoteOffArticulation {
 }
 
 impl NoteOffArticulation {
+    /// The release time of `0x0000`, the receiver's longest release (M2-123 section 7.1): the
+    /// Note Off's 16-bit velocity carries the release time.
+    pub const LONGEST_RELEASE: NoteVelocity = NoteVelocity::MIN;
+
+    /// The release time of `0x8000`, the natural release of the chosen sound, and what a sender
+    /// that cannot vary the release time sends (M2-123 section 7.1). The receiver applies the
+    /// release time only when it declared Note Off velocity support in its Profile Details
+    /// reply.
+    pub const DEFAULT_RELEASE: NoteVelocity = NoteVelocity::CENTER;
+
+    /// The release time of `0xFFFF`, an immediate release (M2-123 section 7.1). Every value
+    /// between the anchors is a release time the receiver orders.
+    pub const SHORTEST_RELEASE: NoteVelocity = NoteVelocity::new(0xFFFF);
+
     /// The attribute type of a Note Off that carries the Profile's fields
     /// (M2-123 Table 16).
     pub const ATTRIBUTE_TYPE: u8 = 0x10;
@@ -621,12 +600,12 @@ impl NoteOffArticulation {
         other_attribute(Self::ATTRIBUTE_TYPE, AttributeData::of_off(self).0)
     }
 
-    /// A Note Off of `note` with `release` carrying this articulation.
+    /// A Note Off of `note` with release time `release` carrying this articulation.
     #[must_use]
-    pub const fn note_off(self, note: NoteNumber, release: ReleaseTime) -> Voice2 {
+    pub const fn note_off(self, note: NoteNumber, release: NoteVelocity) -> Voice2 {
         Voice2::NoteOff {
             note,
-            velocity: NoteVelocity::new(release.get()),
+            velocity: release,
             attribute: self.to_attribute(),
         }
     }
@@ -637,16 +616,13 @@ impl NoteOffArticulation {
     ///
     /// [`ArticulationError::NotANoteOff`] for a message that is not a Note Off,
     /// and the errors of `NoteOffArticulation`'s `TryFrom<Attribute>`.
-    pub fn from_note_off(message: &Voice2) -> Result<(Self, ReleaseTime), ArticulationError> {
+    pub fn from_note_off(message: &Voice2) -> Result<(Self, NoteVelocity), ArticulationError> {
         match message {
             Voice2::NoteOff {
                 velocity,
                 attribute,
                 ..
-            } => Ok((
-                Self::try_from(*attribute)?,
-                ReleaseTime::new(velocity.get()),
-            )),
+            } => Ok((Self::try_from(*attribute)?, *velocity)),
             _ => Err(ArticulationError::NotANoteOff),
         }
     }

@@ -90,10 +90,12 @@ impl ProfileDetails {
             Ok(Self::Drum(DrumFeatures::from_data(bytes)?))
         } else if profile == ProfileZone::PROFILE && target == MpeFeatures::INQUIRY_TARGET {
             Ok(Self::Mpe(MpeFeatures::from_data(bytes)?))
-        } else if profile == NoteArticulation::PROFILE && target == ArticulationDetails::TARGET {
-            Ok(Self::Articulation(ArticulationDetails::try_from(data)?))
-        } else if profile == NoteArticulation::PROFILE && target == CustomSounds::TARGET {
-            Ok(Self::ArticulationCustom(CustomSounds::try_from(data)?))
+        } else if profile == NoteArticulation::PROFILE
+            && target == ArticulationDetails::INQUIRY_TARGET
+        {
+            Ok(Self::Articulation(ArticulationDetails::from_data(bytes)?))
+        } else if profile == NoteArticulation::PROFILE && target == CustomSounds::INQUIRY_TARGET {
+            Ok(Self::ArticulationCustom(CustomSounds::from_data(bytes)?))
         } else {
             Err(ProfileDetailsError::Untyped { profile, target })
         }

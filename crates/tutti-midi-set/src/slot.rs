@@ -27,28 +27,72 @@ pub trait MidiSlot: Copy {
     fn from_slot(slot: u8) -> Option<Self>;
 }
 
-macro_rules! slot_of {
-    ($($ty:ty => $word:ty, $slots:expr, $new:expr;)*) => {$(
-        impl MidiSlot for $ty {
-            type Word = $word;
+impl MidiSlot for MidiChannel {
+    type Word = u16;
 
-            const SLOTS: $word = $slots;
+    const SLOTS: u16 = u16::MAX;
 
-            fn slot(self) -> u8 {
-                self.get()
-            }
+    fn slot(self) -> u8 {
+        self.get()
+    }
 
-            fn from_slot(slot: u8) -> Option<Self> {
-                $new(slot)
-            }
-        }
-    )*};
+    fn from_slot(slot: u8) -> Option<Self> {
+        MidiChannel::new(slot)
+    }
 }
 
-slot_of! {
-    MidiChannel => u16, u16::MAX, MidiChannel::new;
-    MidiGroup => u16, u16::MAX, MidiGroup::new;
-    FunctionBlockId => u32, u32::MAX, FunctionBlockId::new;
-    NoteNumber => u128, u128::MAX, NoteNumber::new;
-    Sysex8StreamId => [u128; 2], [u128::MAX; 2], |slot| Some(Sysex8StreamId::new(slot));
+impl MidiSlot for MidiGroup {
+    type Word = u16;
+
+    const SLOTS: u16 = u16::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        MidiGroup::new(slot)
+    }
+}
+
+impl MidiSlot for FunctionBlockId {
+    type Word = u32;
+
+    const SLOTS: u32 = u32::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        FunctionBlockId::new(slot)
+    }
+}
+
+impl MidiSlot for NoteNumber {
+    type Word = u128;
+
+    const SLOTS: u128 = u128::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        NoteNumber::new(slot)
+    }
+}
+
+impl MidiSlot for Sysex8StreamId {
+    type Word = [u128; 2];
+
+    const SLOTS: [u128; 2] = [u128::MAX; 2];
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        Some(Sysex8StreamId::new(slot))
+    }
 }

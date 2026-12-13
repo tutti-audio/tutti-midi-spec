@@ -57,6 +57,7 @@ const TABLE_19: [(u32, u32, Result<MuteType, ()>); 32] = [
     (0xF800_0000, 0xFFFF_FFFF, Ok(Manufacturer6)),
 ];
 
+/// Spec: m2-123/table-19#1
 #[test]
 fn table_19_mute_type_subranges() {
     for (first, last, expected) in TABLE_19 {
@@ -148,6 +149,7 @@ fn another_registered_controller_is_not_a_mute_message() {
 
 /// M2-123 §8.1.1: selecting a Mute Type sets the Mute Amount to 0xFFFFFFFF;
 /// §8.1.2: the default Amount is 0xFFFFFFFF and a later Amount changes only it.
+/// Spec: m2-123/8.1.1#1
 #[test]
 fn selecting_a_mute_type_closes_the_amount() {
     let start = MuteState::default();
@@ -174,6 +176,7 @@ fn selecting_a_mute_type_closes_the_amount() {
 }
 
 /// M2-123 §8.2, Table 20.
+/// Spec: m2-123/8.2#1
 #[test]
 fn table_20_playing_position_anchors() {
     assert_eq!(PlayingPosition::BRIDGE.get().get(), 0x0000_0000);

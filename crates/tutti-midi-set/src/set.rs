@@ -7,13 +7,11 @@ use core::{
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Sub, SubAssign},
 };
 
-use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId};
-
 use crate::{MidiSetIter, MidiSlot, word::Word};
 
 /// A set of the members of one small range, one bit each: the sixteen
 /// [`MidiChannel`](tutti_ump::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
-/// thirty-two [`FunctionBlockId`]s, the 128 [`NoteNumber`](tutti_ump::NoteNumber)s, the 256
+/// thirty-two [`FunctionBlockId`](tutti_ump::stream::FunctionBlockId)s, the 128 [`NoteNumber`](tutti_ump::NoteNumber)s, the 256
 /// [`Sysex8StreamId`](tutti_ump::sysex::Sysex8StreamId)s, or any [`MidiSlot`].
 ///
 /// It reads as `BTreeSet`: [`insert`](Self::insert) and [`remove`](Self::remove) answer what
@@ -28,10 +26,17 @@ impl<T: MidiSlot> MidiSet<T> {
     /// Every member of the range.
     pub const ALL: Self = Self(T::SLOTS, PhantomData);
 
-    /// The set whose bit `n` is the member of slot `n`. A bit that is no slot of the range
-    /// ([`MidiSlot::SLOTS`]) is dropped; a range that fills its word has none.
+    /// The set whose bit `n` is the member of slot `n`, or `None` when a bit is no slot of the
+    /// range ([`MidiSlot::SLOTS`]); a range that fills its word has none.
     #[must_use]
-    pub fn from_bits(bits: T::Word) -> Self {
+    pub fn new(bits: T::Word) -> Option<Self> {
+        (bits.and(T::SLOTS) == bits).then_some(Self(bits, PhantomData))
+    }
+
+    /// The set of the bits of `bits` that are slots of the range; the others are dropped. For
+    /// the bits a decoder has just framed from a field wider than the range.
+    #[must_use]
+    pub fn masked(bits: T::Word) -> Self {
         Self(bits.and(T::SLOTS), PhantomData)
     }
 
@@ -100,13 +105,14 @@ impl<T: MidiSlot> MidiSet<T> {
 
     /// The members, lowest first.
     #[inline]
+    #[must_use]
     pub fn iter(self) -> MidiSetIter<T> {
         MidiSetIter::new(self.0)
     }
 
-    /// The members at or above `from`, lowest first: a walk that may remove what it has
-    /// passed.
+    /// The members at or above `from`, lowest first.
     #[inline]
+    #[must_use]
     pub fn iter_from(self, from: T) -> MidiSetIter<T> {
         MidiSetIter::new(self.0.at_or_above(from.slot()))
     }
@@ -151,17 +157,6 @@ impl<T: MidiSlot> MidiSet<T> {
     #[must_use]
     pub fn is_disjoint(self, other: Self) -> bool {
         self.intersection(other).is_empty()
-    }
-}
-
-impl MidiSet<FunctionBlockId> {
-    /// Whether every block numbered below `count` is a member. An Endpoint that
-    /// declares `count` blocks numbers them from 0, so this answers whether all of
-    /// them are in the set.
-    #[must_use]
-    pub fn covers(self, count: FunctionBlockCount) -> bool {
-        let below = <u32 as Word>::below(u32::from(count.get()));
-        self.0.and(below) == below
     }
 }
 
@@ -302,14 +297,7 @@ where
     T::Word: serde::Deserialize<'de>,
 {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let bits = T::Word::deserialize(deserializer)?;
-        let set = Self::from_bits(bits);
-        if set.0 == bits {
-            Ok(set)
-        } else {
-            Err(serde::de::Error::custom(
-                "a bit of the set is past its range",
-            ))
-        }
+        Self::new(T::Word::deserialize(deserializer)?)
+            .ok_or_else(|| serde::de::Error::custom("a bit of the set is past its range"))
     }
 }

@@ -1,31 +1,29 @@
 //! Helpers the tests of the zone types share.
 
-use tutti_ump::{Address, ControlValue, Message, MidiChannel, MidiGroup, Rpn, Ump, Voice2};
+use tutti_ump::{
+    Address, ControlValue, Message, MidiChannel, MidiGroup, PitchBendSensitivity, Rpn, Ump, Voice2,
+};
 
-use crate::{MemberCount, Mpe11Zone, Mpe11Zones, MpeZone, PitchBendSensitivity};
+use crate::{Mcm, MemberCount, Mpe11Zone, MpeZone};
 
 /// The MPE Configuration Message of `zone` in the first Group.
 pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
-    let zones = Some(Mpe11Zones::single(zone));
-    Mpe11Zones::configuration(None, zones, MidiGroup::MIN)
-        .next()
-        .unwrap()
+    Mcm::Configure {
+        zone: zone.side(),
+        members: zone.member_count(),
+    }
+    .to_ump(MidiGroup::MIN)
 }
 
-pub(crate) const MANAGER: PitchBendSensitivity = PitchBendSensitivity::MPE_MANAGER_DEFAULT;
-pub(crate) const MEMBER: PitchBendSensitivity = PitchBendSensitivity::MPE_MEMBER_DEFAULT;
+pub(crate) const MANAGER: PitchBendSensitivity = Mpe11Zone::MANAGER_DEFAULT;
+pub(crate) const MEMBER: PitchBendSensitivity = Mpe11Zone::MEMBER_DEFAULT;
 
 pub(crate) fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 pub(crate) fn zone(z: MpeZone, n: u8) -> Mpe11Zone {
-    ranged(
-        z,
-        n,
-        PitchBendSensitivity::MPE_MANAGER_DEFAULT,
-        PitchBendSensitivity::MPE_MEMBER_DEFAULT,
-    )
+    Mpe11Zone::new(z, MemberCount::new(n).unwrap())
 }
 
 pub(crate) fn ranged(
@@ -34,7 +32,9 @@ pub(crate) fn ranged(
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
 ) -> Mpe11Zone {
-    Mpe11Zone::new(z, MemberCount::new(n).unwrap(), manager, member)
+    Mpe11Zone::new(z, MemberCount::new(n).unwrap())
+        .manager_range(manager)
+        .member_range(member)
 }
 
 pub(crate) fn registered(channel: MidiChannel, rpn: Rpn, value: u32) -> Ump {

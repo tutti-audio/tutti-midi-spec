@@ -23,12 +23,14 @@ fn the_single_channel_profile_id_is_7e_20_02_01_01() {
     );
 }
 
+/// Spec: m2-118/3.3#1
 #[test]
 fn the_function_block_profile_is_addressed_to_7f() {
     // M2-118 §3.3: Device ID 0x7F in every Profile Configuration message.
     assert_eq!(Gm2FunctionBlock::ADDRESS.get(), 0x7F);
 }
 
+/// Spec: m2-118/3.3#1
 #[test]
 fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
     // M2-118 §3.3: Channel 10 of every Group is a Rhythm Channel.
@@ -49,12 +51,13 @@ fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
 }
 
 // M2-118 §3.3: 16 Channels for each Group the Function Block spans, up to 256.
+/// Spec: m2-118/3.3#1
 #[test]
 fn a_function_block_gives_16_channels_for_each_group_it_spans() {
     for (groups, channels) in [(1, 16), (3, 48), (7, 112), (16, 256)] {
         assert_eq!(
             Gm2FunctionBlock::channels(GroupSpan::new(groups).unwrap()),
-            channels,
+            ProfileChannels::new(channels).unwrap(),
             "{groups} Groups"
         );
     }

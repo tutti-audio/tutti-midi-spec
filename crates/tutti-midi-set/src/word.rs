@@ -1,11 +1,17 @@
-//! The storage of a set: the word a [`MidiSlot`](crate::MidiSlot) names. The module is private, so
-//! no other crate can implement [`Word`].
+//! The storage of a set: the word a [`MidiSlot`](crate::MidiSlot) names.
 
 use core::fmt::Debug;
 use core::hash::Hash;
 
-/// The storage of a set: a fixed number of bits, addressed by slot.
-pub trait Word: Copy + Eq + Hash + Debug {
+mod sealed {
+    /// Closes [`Word`](super::Word): the crate implements it for the widths a slot range needs.
+    pub trait Sealed {}
+}
+
+/// The storage of a set: a fixed number of bits, addressed by slot. It is implemented for `u16`,
+/// `u32`, `u64`, `u128` and `[u128; 2]`, and no other type implements it: a [`MidiSlot`](crate::MidiSlot)
+/// names the narrowest of them that holds its range.
+pub trait Word: sealed::Sealed + Copy + Eq + Hash + Debug {
     /// No bit set.
     const EMPTY: Self;
     /// How many bits the word holds.
@@ -35,52 +41,119 @@ pub trait Word: Copy + Eq + Hash + Debug {
     fn and_not(self, other: Self) -> Self;
 }
 
-macro_rules! word_of_integer {
-    ($($int:ty),*) => {$(
-        impl Word for $int {
-            const EMPTY: Self = 0;
-            const BITS: u32 = <$int>::BITS;
+/// An unsigned integer storage, worked on as the `u128` it widens to.
+trait Int: Copy + Eq + Hash + Debug {
+    /// No bit set.
+    const ZERO: Self;
+    /// How many bits the integer holds.
+    const BITS: u32;
 
-            fn set(&mut self, slot: u8) {
-                *self |= 1 << slot;
-            }
-            fn clear(&mut self, slot: u8) {
-                *self &= !(1 << slot);
-            }
-            fn has(&self, slot: u8) -> bool {
-                *self >> slot & 1 != 0
-            }
-            fn count(&self) -> u32 {
-                self.count_ones()
-            }
-            fn lowest(&self) -> Option<u8> {
-                (*self != 0).then(|| self.trailing_zeros() as u8)
-            }
-            fn highest(&self) -> Option<u8> {
-                (*self != 0).then(|| (<$int>::BITS - 1 - self.leading_zeros()) as u8)
-            }
-            fn at_or_above(self, slot: u8) -> Self {
-                self & (<$int>::MAX << slot)
-            }
-            fn below(n: u32) -> Self {
-                if n >= <$int>::BITS { <$int>::MAX } else { (1 << n) - 1 }
-            }
-            fn or(self, other: Self) -> Self {
-                self | other
-            }
-            fn and(self, other: Self) -> Self {
-                self & other
-            }
-            fn and_not(self, other: Self) -> Self {
-                self & !other
-            }
-        }
-    )*};
+    /// The integer as a `u128`.
+    fn wide(self) -> u128;
+    /// The low bits of `wide` that the integer holds.
+    fn narrow(wide: u128) -> Self;
 }
 
-word_of_integer!(u16, u32, u64, u128);
+impl Int for u16 {
+    const ZERO: Self = 0;
+    const BITS: u32 = u16::BITS;
+
+    fn wide(self) -> u128 {
+        u128::from(self)
+    }
+    fn narrow(wide: u128) -> Self {
+        Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
+    }
+}
+
+impl Int for u32 {
+    const ZERO: Self = 0;
+    const BITS: u32 = u32::BITS;
+
+    fn wide(self) -> u128 {
+        u128::from(self)
+    }
+    fn narrow(wide: u128) -> Self {
+        Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
+    }
+}
+
+impl Int for u64 {
+    const ZERO: Self = 0;
+    const BITS: u32 = u64::BITS;
+
+    fn wide(self) -> u128 {
+        u128::from(self)
+    }
+    fn narrow(wide: u128) -> Self {
+        Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
+    }
+}
+
+impl Int for u128 {
+    const ZERO: Self = 0;
+    const BITS: u32 = u128::BITS;
+
+    fn wide(self) -> u128 {
+        self
+    }
+    fn narrow(wide: u128) -> Self {
+        wide
+    }
+}
+
+/// The slot of a `u32` bit index, which a word of at most 256 bits keeps within a `u8`.
+fn slot_of(index: u32) -> u8 {
+    u8::try_from(index).unwrap_or(u8::MAX)
+}
+
+impl<I: Int> sealed::Sealed for I {}
+
+impl<I: Int> Word for I {
+    const EMPTY: Self = I::ZERO;
+    const BITS: u32 = <I as Int>::BITS;
+
+    fn set(&mut self, slot: u8) {
+        *self = I::narrow(self.wide() | 1 << slot);
+    }
+    fn clear(&mut self, slot: u8) {
+        *self = I::narrow(self.wide() & !(1 << slot));
+    }
+    fn has(&self, slot: u8) -> bool {
+        self.wide() >> slot & 1 != 0
+    }
+    fn count(&self) -> u32 {
+        self.wide().count_ones()
+    }
+    fn lowest(&self) -> Option<u8> {
+        (self.wide() != 0).then(|| slot_of(self.wide().trailing_zeros()))
+    }
+    fn highest(&self) -> Option<u8> {
+        (self.wide() != 0).then(|| slot_of(127 - self.wide().leading_zeros()))
+    }
+    fn at_or_above(self, slot: u8) -> Self {
+        I::narrow(self.wide() & (u128::MAX << slot))
+    }
+    fn below(n: u32) -> Self {
+        I::narrow(match n {
+            0 => 0,
+            n => u128::MAX >> (128 - n.min(128)),
+        })
+    }
+    fn or(self, other: Self) -> Self {
+        I::narrow(self.wide() | other.wide())
+    }
+    fn and(self, other: Self) -> Self {
+        I::narrow(self.wide() & other.wide())
+    }
+    fn and_not(self, other: Self) -> Self {
+        I::narrow(self.wide() & !other.wide())
+    }
+}
 
 /// 256 bits: two `u128`, the low one first.
+impl sealed::Sealed for [u128; 2] {}
+
 impl Word for [u128; 2] {
     const EMPTY: Self = [0; 2];
     const BITS: u32 = 256;

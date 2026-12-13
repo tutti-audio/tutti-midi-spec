@@ -16,10 +16,13 @@ mod jr_ticks;
 mod manufacturer;
 mod mono_channels;
 mod note_velocity;
+mod pitch_bend_sensitivity;
 mod protocol;
 mod reserved;
+mod reset_all;
 mod rpn;
 pub(crate) mod scale;
+mod septets;
 
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use bend_value::BendValue;
@@ -32,9 +35,12 @@ pub use jr_ticks::JrTicks;
 pub use manufacturer::{ManufacturerBytesError, ManufacturerId};
 pub use mono_channels::MonoChannels;
 pub use note_velocity::NoteVelocity;
+pub use pitch_bend_sensitivity::{BendCents, PitchBendSensitivity};
 pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};
+pub use reset_all::{ControllerReset, ResetAllControllers};
 pub use rpn::{Nrpn, RegisteredData, Rpn};
+pub use septets::{fits_in_septets, le7_bytes, le7_value, pack_word, unpack_word};
 
 use tutti_music::Note;
 use tutti_units::Unit;

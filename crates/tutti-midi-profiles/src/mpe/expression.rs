@@ -14,12 +14,11 @@ const fn in_upper_half(value: ControlValue) -> ControlValue {
 /// The value a bipolar controller's upper half carries: the distance above the centre, doubled,
 /// and `MIN` at or below the centre. It undoes [`in_upper_half`] up to the dropped low bit.
 const fn from_upper_half(data: ControlValue) -> ControlValue {
-    let above = data.get().saturating_sub(ControlValue::CENTER.get()) as u64 * 2;
-    ControlValue::new(if above > u32::MAX as u64 {
-        u32::MAX
-    } else {
-        above as u32
-    })
+    ControlValue::new(
+        data.get()
+            .saturating_sub(ControlValue::CENTER.get())
+            .saturating_mul(2),
+    )
 }
 
 /// One of the two controls an MPE Profile receiver may take as a bipolar

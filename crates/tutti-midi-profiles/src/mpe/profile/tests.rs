@@ -4,6 +4,7 @@ use super::*;
 
 /// M2-120 Table 8: the four bytes are a bitmap, a Pitch Bend enumeration and
 /// the two controller enumerations.
+/// Spec: m2-120/table-8#1
 #[test]
 fn the_features_read_as_table_8_lays_them_out() {
     assert_eq!(
@@ -30,6 +31,7 @@ fn the_features_read_as_table_8_lays_them_out() {
 /// A reserved bit of the bitmap, an undefined enumerator and a wrong length
 /// are refused rather than read as the nearest feature, and what is accepted
 /// writes back as it was read.
+/// Spec: m2-120/table-8#1
 #[test]
 fn the_features_refuse_what_table_8_does_not_define() {
     for (data, bit) in [([0x02, 0, 0, 0], 0x02), ([0x40, 0, 0, 0], 0x40)] {
@@ -65,7 +67,7 @@ fn the_features_refuse_what_table_8_does_not_define() {
                 for third in 0..=2u8 {
                     let data = [flags, bend, pressure, third];
                     let features = MpeFeatures::from_data(&data).expect("defined");
-                    assert_eq!(<[u8; 4]>::from(features), data);
+                    assert_eq!(features.to_data(), data);
                 }
             }
         }

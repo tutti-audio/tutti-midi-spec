@@ -2,15 +2,14 @@
 //! Group.
 
 use alloc::vec::Vec;
-use tutti_ump::{MidiChannel, MidiGroup, Ump};
+use tutti_ump::{MidiChannel, PitchBendSensitivity, U7};
 
-use crate::mcm::Known;
-use crate::{Mcm, MemberCount, MpeLayout, MpeZone, PitchBendSensitivity};
+use crate::{Mcm, MemberCount, MpeLayout, MpeZone};
 
 /// One MPE 1.1 zone (M1-100): a side, which fixes the Manager Channel at Channel 1 or 16 and the
 /// way the Member Channels count, a member count, and a bend range for the Manager Channel and one
 /// for the Member Channels (section 2.2.5). It is what an MPE Configuration Message declares
-/// ([`Mpe11Zones::configuration`], [`Mcm`]); the channels it occupies are its
+/// ([`Mcm`]); the channels it occupies are its
 /// [`layout`](Self::layout).
 ///
 /// There is no zone for a disabled one ([`Mcm::Disable`]).
@@ -24,63 +23,79 @@ pub struct Mpe11Zone {
 }
 
 impl Mpe11Zone {
-    /// A zone on `side` of `member_count` members, its Manager Channel's bend range `manager` and
-    /// its Member Channels' `member`. A receiver of an MPE Configuration Message resets the ranges
-    /// to [`PitchBendSensitivity::MPE_MANAGER_DEFAULT`] and
-    /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`].
+    /// The bend range an MPE 1.1 Manager Channel starts at, and an MPE Configuration Message
+    /// resets it to: 2 semitones (M1-100 section 2.2.5).
+    pub const MANAGER_DEFAULT: PitchBendSensitivity =
+        PitchBendSensitivity::from_semitones(U7::new(2).unwrap());
+
+    /// The bend range an MPE 1.1 Member Channel starts at, and an MPE Configuration Message
+    /// resets it to: the per-note default of 48 semitones (M1-100 section 2.2.5).
+    pub const MEMBER_DEFAULT: PitchBendSensitivity =
+        PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+
+    /// A zone on `side` of `member_count` members at the default bend ranges
+    /// ([`MANAGER_DEFAULT`](Self::MANAGER_DEFAULT) and [`MEMBER_DEFAULT`](Self::MEMBER_DEFAULT)),
+    /// which a receiver of an MPE Configuration Message resets them to (M1-100 section 2.2.5).
+    /// [`manager_range`](Self::manager_range) and [`member_range`](Self::member_range) set the
+    /// ranges by name, so the two cannot be swapped.
     #[must_use]
-    pub const fn new(
-        side: MpeZone,
-        member_count: MemberCount,
-        manager: PitchBendSensitivity,
-        member: PitchBendSensitivity,
-    ) -> Self {
+    pub const fn new(side: MpeZone, member_count: MemberCount) -> Self {
         Self {
             side,
             member_count,
-            manager,
-            member,
+            manager: Self::MANAGER_DEFAULT,
+            member: Self::MEMBER_DEFAULT,
+        }
+    }
+
+    /// The zone with its Manager Channel's bend range `range`, which applies to every note in the
+    /// zone at once.
+    #[must_use]
+    pub const fn manager_range(self, range: PitchBendSensitivity) -> Self {
+        Self {
+            manager: range,
+            ..self
+        }
+    }
+
+    /// The zone with its Member Channels' bend range `range`, which applies to a channel's single
+    /// note.
+    #[must_use]
+    pub const fn member_range(self, range: PitchBendSensitivity) -> Self {
+        Self {
+            member: range,
+            ..self
         }
     }
 
     /// Which of the two zones this is.
-    #[inline]
     #[must_use]
-    pub const fn side(&self) -> MpeZone {
+    pub const fn side(self) -> MpeZone {
         self.side
     }
 
     /// How many Member Channels the zone claims.
-    #[inline]
     #[must_use]
-    pub const fn member_count(&self) -> MemberCount {
+    pub const fn member_count(self) -> MemberCount {
         self.member_count
     }
 
-    /// The Manager Channel's bend range, which applies to every note in the zone at once (default
-    /// 2 semitones).
-    #[inline]
+    /// The Manager Channel's bend range (default 2 semitones).
     #[must_use]
-    pub const fn manager_range(&self) -> PitchBendSensitivity {
+    pub const fn manager(self) -> PitchBendSensitivity {
         self.manager
     }
 
-    /// The Member Channels' bend range, which applies to a channel's single note (default 48; the
-    /// Manager's 2 would bend a per-note gesture a 24th as far).
-    #[inline]
+    /// The Member Channels' bend range (default 48 semitones).
     #[must_use]
-    pub const fn member_range(&self) -> PitchBendSensitivity {
+    pub const fn member(self) -> PitchBendSensitivity {
         self.member
     }
 
     /// The bend range that applies to `channel`: the Manager Channel's on the Manager Channel, the
     /// Member Channels' anywhere else.
-    ///
-    /// Use this rather than assuming a role's range: picking the wrong one is a silent 24x pitch
-    /// error.
-    #[inline]
     #[must_use]
-    pub fn pitch_bend_range_for(&self, channel: MidiChannel) -> PitchBendSensitivity {
+    pub fn bend_range(self, channel: MidiChannel) -> PitchBendSensitivity {
         if self.layout().is_manager_channel(channel) {
             self.manager
         } else {
@@ -89,9 +104,8 @@ impl Mpe11Zone {
     }
 
     /// Where the zone's channels sit.
-    #[inline]
     #[must_use]
-    pub const fn layout(&self) -> MpeLayout {
+    pub const fn layout(self) -> MpeLayout {
         MpeLayout::new(self.side, self.member_count)
     }
 
@@ -215,8 +229,8 @@ impl Mpe11Zones {
     /// it held (M1-100 section 2.2.1): the newer message takes precedence.
     ///
     /// [`Mcm::Configure`] sets the zone of its side to that many Member Channels, with the default
-    /// bend ranges ([`PitchBendSensitivity::MPE_MANAGER_DEFAULT`],
-    /// [`PitchBendSensitivity::MPE_MEMBER_DEFAULT`], section 2.2.5), and the channels it claims come
+    /// bend ranges ([`Mpe11Zone::MANAGER_DEFAULT`],
+    /// [`Mpe11Zone::MEMBER_DEFAULT`], section 2.2.5), and the channels it claims come
     /// off the other zone, from the end that meets it ("the most recent message shall take
     /// precedence (those MIDI Channels are reassigned to the newer Zone)"). A zone left with no
     /// Member Channels is deactivated ("If this results in a Zone having no Member Channels, that
@@ -230,12 +244,7 @@ impl Mpe11Zones {
         match mcm {
             Mcm::Disable { zone } => zones?.without(zone),
             Mcm::Configure { zone, members } => {
-                let newer = Mpe11Zone::new(
-                    zone,
-                    members,
-                    PitchBendSensitivity::MPE_MANAGER_DEFAULT,
-                    PitchBendSensitivity::MPE_MEMBER_DEFAULT,
-                );
+                let newer = Mpe11Zone::new(zone, members);
                 let older = zones
                     .and_then(|zones| zones.on(zone.other()).copied())
                     .and_then(|other| other.without_channels_of(newer.layout()));
@@ -251,67 +260,6 @@ impl Mpe11Zones {
                 })
             }
         }
-    }
-
-    /// The MPE Configuration Messages (M1-100 section 2.2.1) in `group` that take a receiver
-    /// configured with the zones `had` to `want`: one with no Member Channels for each zone `had`
-    /// has and `want` has not, then one for each zone `want` has with Member Channels `had` has
-    /// not, the Lower Zone's first. A zone that goes is turned off before another one is
-    /// configured, so a zone that takes its channels never overlaps it. A zone that stays as it is,
-    /// whatever its ranges, is no message, since the message has neither. Each message is
-    /// [`Mcm::to_ump`].
-    pub fn configuration(
-        had: Option<Self>,
-        want: Option<Self>,
-        group: MidiGroup,
-    ) -> impl Iterator<Item = Ump> {
-        let known = |side| match had.and_then(|zones| zones.on(side).copied()) {
-            Some(zone) => Known::Members(zone.member_count()),
-            None => Known::Off,
-        };
-        Self::messages(
-            group,
-            [
-                (
-                    known(MpeZone::Lower),
-                    Self::members_on(want, MpeZone::Lower),
-                ),
-                (
-                    known(MpeZone::Upper),
-                    Self::members_on(want, MpeZone::Upper),
-                ),
-            ],
-        )
-    }
-
-    /// The MPE Configuration Messages in `group` that take a receiver whose configuration is not
-    /// known to `want`: as [`configuration`](Self::configuration), with a message for each zone,
-    /// one with no Member Channels for a zone `want` has not.
-    pub fn full_configuration(want: Option<Self>, group: MidiGroup) -> impl Iterator<Item = Ump> {
-        Self::messages(
-            group,
-            [
-                (Known::Unknown, Self::members_on(want, MpeZone::Lower)),
-                (Known::Unknown, Self::members_on(want, MpeZone::Upper)),
-            ],
-        )
-    }
-
-    /// The messages that take each side, Lower then Upper, from what the sender knows of it to
-    /// what it wants, the ones that turn a zone off first.
-    fn messages(
-        group: MidiGroup,
-        [lower, upper]: [(Known, Option<MemberCount>); 2],
-    ) -> impl Iterator<Item = Ump> {
-        let mut mcms = [(MpeZone::Lower, lower), (MpeZone::Upper, upper)]
-            .map(|(side, (known, want))| Mcm::between(side, known, want));
-        mcms.sort_unstable_by_key(|mcm| mcm.map(|mcm| (mcm.is_configure(), mcm.zone())));
-        mcms.into_iter().flatten().map(move |mcm| mcm.to_ump(group))
-    }
-
-    /// How many Member Channels the zone of `zones` on `side` has, if it has one.
-    fn members_on(zones: Option<Self>, side: MpeZone) -> Option<MemberCount> {
-        zones?.on(side).map(Mpe11Zone::member_count)
     }
 
     /// The set without its zone on `side`, or `None` when that was the only one. A side with no

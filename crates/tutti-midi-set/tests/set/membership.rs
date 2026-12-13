@@ -54,7 +54,7 @@ fn a_function_block_set_has_the_same_set_operations() {
 /// A channel set is its bits: bit n is channel n.
 #[test]
 fn a_channel_set_names_the_channels_of_its_bits() {
-    let set = MidiSet::<MidiChannel>::from_bits(0b1000_0000_0000_0101);
+    let set = MidiSet::<MidiChannel>::new(0b1000_0000_0000_0101).unwrap();
     let named: Vec<u8> = set.iter().map(MidiChannel::get).collect();
     assert_eq!(named, [0, 2, 15]);
     assert!(set.contains(MidiChannel::new(15).unwrap()));

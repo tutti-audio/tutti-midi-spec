@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Mpe11Zones, testing::*};
+use crate::testing::*;
 use tutti_ump::midi1::{ExtremeValues, Midi2Translator};
 use tutti_ump::{ControllerNumber, NoteNumber, NoteVelocity, Voice1, Voice2};
 
@@ -187,10 +187,12 @@ fn an_mcm_round_trips_and_zero_disables() {
     );
     // The message names its Group, and a zone that goes has a count of 0.
     let group = MidiGroup::new(5).unwrap();
-    let upper = Mpe11Zones::single(zone(MpeZone::Upper, 4));
     assert_eq!(
-        Mpe11Zones::configuration(Some(upper), None, group).collect::<Vec<_>>(),
-        [Ump([0x452F_0006, 0, 0, 0])]
+        Mcm::Disable {
+            zone: MpeZone::Upper
+        }
+        .to_ump(group),
+        Ump([0x452F_0006, 0, 0, 0])
     );
     let off = registered(ch(0), Rpn::MPE_CONFIGURATION, 0);
     assert_eq!(
@@ -208,29 +210,14 @@ fn an_mcm_round_trips_and_zero_disables() {
     );
 }
 
-/// What a sender knows of a receiver decides the message: nothing known is always told, a zone
-/// that is as wanted is no message, and turning a zone off is not repeated.
+/// A packet with no defined message keeps its cause: it is `Undefined`, not "not a Registered
+/// Controller".
+/// Spec: m2-104/7.4.7.1#1
 #[test]
-fn a_message_is_sent_only_when_the_receiver_is_not_as_wanted() {
-    let members = MemberCount::new(5).unwrap();
-    let other = MemberCount::new(6).unwrap();
-    let side = MpeZone::Lower;
-    let on = Mcm::Configure {
-        zone: side,
-        members,
-    };
-    let off = Mcm::Disable { zone: side };
-    assert_eq!(Mcm::between(side, Known::Unknown, Some(members)), Some(on));
-    assert_eq!(Mcm::between(side, Known::Unknown, None), Some(off));
-    assert_eq!(Mcm::between(side, Known::Off, Some(members)), Some(on));
-    assert_eq!(Mcm::between(side, Known::Off, None), None);
+fn an_undefined_packet_names_itself() {
+    let reserved = Ump([0x4070_0000, 0, 0, 0]);
     assert_eq!(
-        Mcm::between(side, Known::Members(members), Some(members)),
-        None
+        Mcm::try_from(&reserved),
+        Err(McmError::Undefined(Unknown(reserved)))
     );
-    assert_eq!(
-        Mcm::between(side, Known::Members(other), Some(members)),
-        Some(on)
-    );
-    assert_eq!(Mcm::between(side, Known::Members(members), None), Some(off));
 }

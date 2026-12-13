@@ -20,6 +20,7 @@ fn table(address: CiDeviceId, enabled: bool) -> ProfileTable {
     testing::profile_table(address, NoteArticulation::PROFILE, enabled)
 }
 
+/// Spec: m2-123/3.2#1
 #[test]
 fn the_profile_id_is_7e_21_01_01_01() {
     // M2-123 §3.2, Table 4.
@@ -29,6 +30,7 @@ fn the_profile_id_is_7e_21_01_01_01() {
     );
 }
 
+/// Spec: m2-123/3.1#1
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-123 §3.1: a Single Channel Profile.
@@ -48,6 +50,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert!(!NoteArticulation::enabled_on(&other, ch));
 }
 
+/// Spec: m2-123/5.1#1
 #[test]
 fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     // M2-123 §5.1: otherwise the receiver decides which articulation to use.
@@ -71,11 +74,12 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     );
 }
 
+/// Spec: m2-123/9.1.1#1
 #[test]
 fn the_inquiry_targets_are_01_and_40() {
     // M2-123 §9.1.1, §9.2.1.
-    assert_eq!(ArticulationDetails::TARGET.get().get(), 0x01);
-    assert_eq!(CustomSounds::TARGET.get().get(), 0x40);
+    assert_eq!(ArticulationDetails::INQUIRY_TARGET.get().get(), 0x01);
+    assert_eq!(CustomSounds::INQUIRY_TARGET.get().get(), 0x40);
 }
 
 /// The 16 count bytes of the eight Classifications `0x10` to `0x17`, typed out.
@@ -102,11 +106,12 @@ fn details(features: ArticulationFeatures) -> ArticulationDetails {
     ArticulationDetails::new(features, STANDARD.map(counts))
 }
 
+/// Spec: m2-123/9.1.2#1
 #[test]
 fn the_details_reply_is_130_bytes_a_bitmap_then_16_counts_per_classification() {
     // M2-123 §9.1.2, Tables 21 and 22; Figure 7: D0 is the least significant bit
     // of byte 1 and D7 of byte 2 is bit 0 of byte 2.
-    assert_eq!(ArticulationDetails::LEN, 130);
+    assert_eq!(ArticulationDetails::DATA_LEN, 130);
     let features = ArticulationFeatures {
         mute_type: true,
         note_off_velocity: true,
@@ -115,8 +120,8 @@ fn the_details_reply_is_130_bytes_a_bitmap_then_16_counts_per_classification() {
     };
     // D0, D3 and D4: 0b001_1001.
     let data = details(features).to_data();
-    assert_eq!(data.as_bytes(), standard_bytes([0x19, 0x00]));
-    assert_eq!(ArticulationDetails::try_from(&data), Ok(details(features)));
+    assert_eq!(data.to_vec(), standard_bytes([0x19, 0x00]));
+    assert_eq!(ArticulationDetails::from_data(&data), Ok(details(features)));
 }
 
 #[test]
@@ -134,7 +139,7 @@ fn each_feature_bit_is_its_own_bit_d0_to_d4() {
         let mut features = ArticulationFeatures::default();
         set(&mut features);
         assert_eq!(
-            details(features).to_data().as_bytes()[..2],
+            details(features).to_data()[..2],
             [bit, 0x00],
             "{features:?}"
         );
@@ -150,9 +155,9 @@ fn a_reserved_feature_bit_is_refused() {
         ([0x00, 0x01], 0x80),
         ([0, 0x40], 0x2000),
     ] {
-        let data = SevenBitData::<U14>::try_from(standard_bytes(bytes)).unwrap();
+        let data = standard_bytes(bytes);
         assert_eq!(
-            ArticulationDetails::try_from(&data),
+            ArticulationDetails::from_data(&data),
             Err(DataError::ReservedBits {
                 bits: u64::from(bits)
             }
@@ -164,8 +169,8 @@ fn a_reserved_feature_bit_is_refused() {
 #[test]
 fn the_counts_are_read_by_classification_and_subclass() {
     // M2-123 Tables 22 and 23.
-    let data = SevenBitData::<U14>::try_from(standard_bytes([0, 0])).unwrap();
-    let read = ArticulationDetails::try_from(&data).unwrap();
+    let data = standard_bytes([0, 0]);
+    let read = ArticulationDetails::from_data(&data).unwrap();
     let at = |class, subclass| read.counts(class).unwrap().get(u4(subclass)).get();
     assert_eq!(at(Classification::Core, 0), 16);
     assert_eq!(at(Classification::Core, 2), 4);
@@ -189,9 +194,9 @@ fn the_counts_are_read_by_classification_and_subclass() {
 
 #[test]
 fn a_details_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
-    let short = SevenBitData::<U14>::try_from(vec![0; 129]).unwrap();
+    let short = vec![0; 129];
     assert_eq!(
-        ArticulationDetails::try_from(&short),
+        ArticulationDetails::from_data(&short),
         Err(DataError::Length {
             expected: 130,
             got: 129
@@ -202,7 +207,7 @@ fn a_details_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     let mut bytes = standard_bytes([0, 0]);
     bytes[2 + 16 + 3] = 17;
     assert_eq!(
-        ArticulationDetails::try_from(&SevenBitData::<U14>::try_from(bytes).unwrap()),
+        ArticulationDetails::from_data(&bytes),
         Err(ArticulationDetailsError::Count {
             index: 21,
             value: 17
@@ -214,7 +219,7 @@ fn a_details_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
 #[test]
 fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
     // M2-123 §9.2.2, Tables 24 and 25.
-    assert_eq!(CustomSounds::LEN, 96);
+    assert_eq!(CustomSounds::DATA_LEN, 96);
     let mut sounds = [SubclassCounts::default(); 6];
     // Classification 0x1C (third) Subclass 5, and 0x1F (sixth) Subclass 0xF.
     sounds[2].set(u4(5), VariationCount::new(9).unwrap());
@@ -224,8 +229,8 @@ fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
     let mut expected = vec![0u8; 96];
     expected[2 * 16 + 5] = 9;
     expected[5 * 16 + 15] = 16;
-    assert_eq!(data.as_bytes(), expected);
-    assert_eq!(CustomSounds::try_from(&data), Ok(custom.clone()));
+    assert_eq!(data.to_vec(), expected);
+    assert_eq!(CustomSounds::from_data(&data), Ok(custom));
     assert_eq!(custom.counts(CustomClassification::C1C).get(u4(5)).get(), 9);
     assert_eq!(
         custom.counts(CustomClassification::C1F).get(u4(0xF)).get(),
@@ -237,7 +242,7 @@ fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
 #[test]
 fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     assert_eq!(
-        CustomSounds::try_from(&SevenBitData::<U14>::try_from(vec![0; 130]).unwrap()),
+        CustomSounds::from_data(&[0; 130]),
         Err(DataError::Length {
             expected: 96,
             got: 130
@@ -247,7 +252,7 @@ fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     let mut bytes = vec![0u8; 96];
     bytes[40] = 100;
     assert_eq!(
-        CustomSounds::try_from(&SevenBitData::<U14>::try_from(bytes).unwrap()),
+        CustomSounds::from_data(&bytes),
         Err(ArticulationDetailsError::Count {
             index: 40,
             value: 100
@@ -255,12 +260,14 @@ fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     );
 }
 
+/// Spec: m2-101/7.7#1
 #[test]
 fn a_variation_count_is_at_most_16() {
     assert_eq!(VariationCount::new(16).map(VariationCount::get), Some(16));
     assert_eq!(VariationCount::new(17), None);
 }
 
+/// Spec: m2-101/7.7#1
 #[test]
 fn the_details_reply_travels_in_the_profile_details_message() {
     // M2-101 §7.7: the reply carries the target and its data.
@@ -268,8 +275,11 @@ fn the_details_reply_travels_in_the_profile_details_message() {
         header: header_on(channel(2)),
         destination: Muid::new(testing::PEER).unwrap(),
         profile: NoteArticulation::PROFILE,
-        target: ArticulationDetails::TARGET,
-        data: details(ArticulationFeatures::default()).to_data(),
+        target: ArticulationDetails::INQUIRY_TARGET,
+        data: SevenBitData::<U14>::try_from(
+            details(ArticulationFeatures::default()).to_data().to_vec(),
+        )
+        .unwrap(),
     };
     let bytes = reply.encode();
     assert_eq!(testing::decoded(bytes.payload()), reply);
@@ -361,6 +371,7 @@ fn a_missing_classification_falls_back_to_the_normal_sustain() {
     );
 }
 
+/// Spec: m2-123/5.2.10#1
 #[test]
 fn a_custom_sound_is_found_through_the_custom_declaration() {
     // M2-123 §5.2.10, §9.2.
@@ -370,6 +381,7 @@ fn a_custom_sound_is_found_through_the_custom_declaration() {
     assert_eq!(have.variations(wanted).get(), 2);
 }
 
+/// Spec: m2-123/5.2.1#1
 #[test]
 fn a_receiver_without_the_normal_sustain_has_nothing_to_fall_back_to() {
     // M2-123 §5.2.1 requires the sound; a receiver without it breaks the Profile.

@@ -46,6 +46,7 @@ const ORGAN: ProfileId = ProfileId::Standard(StandardProfile::new(
 
 const FEATURES: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
+/// Spec: m2-102/2.5.1#1
 #[test]
 fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     // M2-102 §2.5.1 Table 8: in use then maximum, each 14 bits LSB first.
@@ -64,6 +65,7 @@ fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     assert_eq!(reply.decode(ORGAN, InquiryTarget::NUMBER_OF_CHANNELS), want);
 }
 
+/// Spec: m2-121/table-5#1
 #[test]
 fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     // D0 soft pedal, D2 percussion, D4 crosstalk.
@@ -82,6 +84,7 @@ fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     }
 }
 
+/// Spec: m2-125/table-11#1
 #[test]
 fn a_drum_reply_is_the_ten_bytes_of_m2_125_table_11() {
     // Byte 1 D0 and D1 set; byte 2 D0 is Note 27 (High Q, Table 5).
@@ -97,6 +100,7 @@ fn a_drum_reply_is_the_ten_bytes_of_m2_125_table_11() {
     assert_eq!(notes, [27]);
 }
 
+/// Spec: m2-123/9.1.2#1
 #[test]
 fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     // M2-123 §9.1.2: bitmap D0 mute type and D2 playing position, then the
@@ -209,6 +213,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
     );
 }
 
+/// Spec: m2-123/9.1#1
 #[test]
 fn a_reply_of_the_wrong_length_is_refused_whatever_the_profile() {
     // Table 8 is four bytes; M2-123 §9.1 is 130 and §9.2 is 96.

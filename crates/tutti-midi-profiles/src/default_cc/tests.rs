@@ -9,6 +9,7 @@ fn cc(n: u8) -> SuggestedCc {
     SuggestedCc::of(ControllerNumber::new(n).unwrap())
 }
 
+/// Spec: m2-113/2.2#1
 #[test]
 fn the_profile_id_is_7e_21_00_01_and_the_level() {
     // M2-113 §2.2.
