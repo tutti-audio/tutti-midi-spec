@@ -5,7 +5,7 @@ use std::sync::Arc;
 use web_time::Instant;
 
 use super::{Core, Phase, Role, Session};
-use crate::challenge::{Answer, Because, Challenge, Verdict};
+use crate::challenge::{Answer, Challenge, Verdict};
 use crate::{
     Admission, AuthThrottle, ByeReason, Command, Digest, EndpointIdentity, Event, Header,
     Invitation, NakReason, Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
@@ -130,8 +130,7 @@ impl HostRole {
                 return core.refuse(now, ByeReason::Unknown);
             }
         };
-        core.out
-            .push(challenge.command(nonce, Because::Invited, local));
+        core.out.push(challenge.first().command(nonce, local));
         core.phase = Phase::Opening(HostOpening::Challenged(Box::new(Challenged {
             challenge,
             nonce,
@@ -152,28 +151,16 @@ impl HostRole {
         let local = core.local;
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
-                let verdict = c.challenge.judge(&c.nonce, answer);
-                if verdict == Verdict::NotAsked {
-                    return core.nak(NakReason::NotExpected, header);
-                }
-                if verdict == Verdict::Right {
-                    return self.admit(core, now);
-                }
+                let state = match c.challenge.judge(&c.nonce, answer) {
+                    Verdict::NotAsked => return core.nak(NakReason::NotExpected, header),
+                    Verdict::Right => return self.admit(core, now),
+                    Verdict::Wrong(state) => state,
+                };
                 c.failures += 1;
                 if c.failures >= self.throttle.max_failures.get() {
-                    let reason = if verdict == Verdict::UnknownUser {
-                        ByeReason::UsernameNotFound
-                    } else {
-                        ByeReason::AuthenticationFailed
-                    };
-                    return core.refuse(now, reason);
+                    return core.refuse(now, state.bye_reason());
                 }
-                let because = if verdict == Verdict::UnknownUser {
-                    Because::UserNotFound
-                } else {
-                    Because::DigestWrong
-                };
-                let again = c.challenge.command(c.nonce, because, local);
+                let again = state.command(c.nonce, local);
                 let delay = self.throttle.delay(c.failures);
                 c.delayed = Some((now + delay, again));
             }
@@ -247,7 +234,7 @@ impl Role for HostRole {
                 return core.out.push(Command::Pending(local));
             }
             Phase::Opening(HostOpening::Challenged(c)) => {
-                let again = c.challenge.command(c.nonce, Because::Invited, local);
+                let again = c.challenge.first().command(c.nonce, local);
                 return core.out.push(again);
             }
             Phase::Closing { .. } => return,

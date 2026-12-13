@@ -637,6 +637,52 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
     }));
 }
 
+/// The last failure the throttle allows ends the Invitation with the Bye Reason of its cause:
+/// an unknown user is Username Not Found (0x44), a wrong password is Authentication Failed
+/// (0x43). Only user authentication has the first.
+/// Spec: m2-124/6.8#11, m2-124/6.7#13
+#[test]
+fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
+    let cases = [
+        ("Bob", ByeReason::UsernameNotFound),
+        ("Rosa", ByeReason::AuthenticationFailed),
+    ];
+    for (user, reason) in cases {
+        let config = host_with(Admission::Users(
+            vec![(Username::new("Rosa").unwrap(), "RPBqBno".into())].into(),
+        ))
+        .auth_throttle(AuthThrottle::new(
+            NonZeroU8::new(1).unwrap(),
+            AuthDelay::new(ms(30)).unwrap(),
+        ));
+        let mut sim = Sim::new(config, Credentials::default(), session_config());
+        let guesser = "10.0.0.9:7000".parse().unwrap();
+        let start = sim.now;
+        let invitation = datagram(&Command::Invitation(Invitation {
+            methods: AuthMethods::USER,
+            identity: identity("Guess", "G-1"),
+        }));
+        sim.host.on_message(guesser, &invitation, start);
+        let answer = datagram(&Command::InvitationWithUserAuth(Box::new(
+            UserAuthentication {
+                digest: Digest::new([0; 32]),
+                username: Username::new(user).unwrap(),
+            },
+        )));
+        while sim.host.poll_transmit().is_some() {}
+        sim.host.on_message(guesser, &answer, start);
+        let mut sent = Vec::new();
+        while let Some(t) = sim.host.poll_transmit() {
+            sent.extend(
+                crate::Commands::new(&t.datagram)
+                    .unwrap()
+                    .map(Result::unwrap),
+            );
+        }
+        assert_eq!(sent, [Command::Bye(Box::new(Bye::new(reason)))], "{user}");
+    }
+}
+
 /// Spec: m2-124/6.9#4
 #[test]
 fn a_wrong_password_is_told_the_digest_is_wrong() {
