@@ -4,7 +4,8 @@
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan};
-use tutti_ump::{Field, MidiGroup, Protocol};
+use tutti_ump::stream::Protocol;
+use tutti_ump::{Field, MidiGroup};
 
 fn block(direction: function_block::Direction) -> function_block::Block {
     function_block::Block::new(direction, GroupRange::single(MidiGroup::MIN))

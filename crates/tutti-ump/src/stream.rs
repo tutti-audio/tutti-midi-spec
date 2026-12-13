@@ -14,6 +14,7 @@
 //! cut into packets by [`text_packets`] and read back by [`TextAssembler`].
 
 mod name;
+mod protocol;
 mod text;
 mod types;
 
@@ -21,6 +22,7 @@ pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
     InstanceIdError, Name, NameError, ProductInstanceId,
 };
+pub use protocol::Protocol;
 pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
     BlockDiscovery, BlockFilter, BlockNameChunk, BlockSelect, Chunk, Configuration,

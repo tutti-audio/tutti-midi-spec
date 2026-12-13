@@ -6,8 +6,9 @@ use tutti_ump::discovery;
 use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
 use tutti_ump::function_block;
 use tutti_ump::stream;
+use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{BlockDiscovery, DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
-use tutti_ump::{Field, Message, Protocol, Ump};
+use tutti_ump::{Field, Message, Ump};
 use tutti_units::Losses;
 
 fn feed(reader: &mut discovery::Reader, packets: impl IntoIterator<Item = Ump>) {

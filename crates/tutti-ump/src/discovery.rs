@@ -26,7 +26,8 @@ pub use respond::{Outcome, Response};
 
 use crate::function_block::{self, GroupRange, UiHintError};
 use crate::stream;
-use crate::{Field, MidiGroup, Protocol};
+use crate::stream::Protocol;
+use crate::{Field, MidiGroup};
 use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion};
 use core::fmt;
 use tutti_midi1::identity::DeviceIdentity;
@@ -60,7 +61,7 @@ const VACANT_BUILDER: function_block::Builder = function_block::Builder::new(
 /// through the builder, so a stored Endpoint cannot hold what the builder refuses.
 ///
 /// ```
-/// use tutti_ump::Protocol;
+/// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 ///
 /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi1)
@@ -196,7 +197,8 @@ impl Endpoint {
 /// An [`Endpoint`] under construction: see [`Endpoint::builder`].
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Protocol};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 /// use tutti_ump::stream::EndpointName;
 /// use tutti_ump::function_block::GroupRange;

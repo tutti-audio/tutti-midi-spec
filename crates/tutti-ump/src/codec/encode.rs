@@ -16,9 +16,10 @@ use crate::sysex8;
 
 use crate::discovery::Protocols;
 use crate::midi2::{Attribute, RegisteredPerNoteController};
+use crate::stream::Protocol;
 use crate::sysex7::Form;
 use crate::utility::{DeltaClockstamp, Jr, Utility};
-use crate::{Address, Field, Message, MidiGroup, Protocol, Ump};
+use crate::{Address, Field, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
 use tutti_midi1::system::{Common, RealTime, System};

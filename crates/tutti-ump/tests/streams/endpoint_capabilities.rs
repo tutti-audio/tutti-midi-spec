@@ -4,8 +4,9 @@ use tutti_ump::discovery::{Capabilities, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupRange;
 use tutti_ump::stream;
+use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{EndpointInfo, UmpVersion};
-use tutti_ump::{Field, MidiGroup, Protocol};
+use tutti_ump::{Field, MidiGroup};
 
 fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
     EndpointInfo {

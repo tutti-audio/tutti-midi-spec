@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
+use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{BlockName, EndpointName};
-use tutti_ump::{CiVersion, MidiGroup, Protocol};
+use tutti_ump::{CiVersion, MidiGroup};
 
 fn endpoint() -> Endpoint {
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();

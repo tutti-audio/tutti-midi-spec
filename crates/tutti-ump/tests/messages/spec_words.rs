@@ -37,10 +37,11 @@ use tutti_midi1::{
 use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
+use tutti_ump::stream::Protocol;
 use tutti_ump::sysex7::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
-use tutti_ump::{Address, CiVersion, Message, MidiGroup, Protocol, Ump};
+use tutti_ump::{Address, CiVersion, Message, MidiGroup, Ump};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
 fn g(n: u8) -> MidiGroup {

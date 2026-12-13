@@ -7,13 +7,11 @@
 
 mod bounded_text;
 pub(crate) mod ci_version;
-mod protocol;
 mod reserved;
 pub(crate) mod scale;
 
 pub use bounded_text::{BoundedText, BoundedTextError};
 pub use ci_version::CiVersion;
-pub use protocol::Protocol;
 pub use reserved::{Field, Reserved};
 
 use tutti_midi1::Septets;

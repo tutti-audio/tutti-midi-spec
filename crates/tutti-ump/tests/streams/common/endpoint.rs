@@ -11,7 +11,8 @@ use tutti_ump::{
 
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::{CiVersion, Message, MidiGroup, Protocol, Ump};
+use tutti_ump::stream::Protocol;
+use tutti_ump::{CiVersion, Message, MidiGroup, Ump};
 
 pub(crate) fn group(n: u8) -> MidiGroup {
     MidiGroup::new(n).unwrap()

@@ -102,7 +102,8 @@ impl Endpoint {
     /// The Endpoint's own version in an Endpoint Info is always [`Endpoint::VERSION`].
     ///
     /// ```
-    /// use tutti_ump::{Protocol, Ump};
+    /// use tutti_ump::{Ump};
+    /// use tutti_ump::stream::Protocol;
     /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
     /// use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
     ///

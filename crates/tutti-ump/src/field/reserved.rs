@@ -96,7 +96,8 @@ impl<T: Copy + TryFrom<u8>> Field<T> {
     /// [`Reserved`], never refused, so it writes back unchanged.
     ///
     /// ```
-    /// use tutti_ump::{Field, Protocol};
+    /// use tutti_ump::{Field};
+    /// use tutti_ump::stream::Protocol;
     ///
     /// assert_eq!(Field::<Protocol>::from_raw(2), Field::Value(Protocol::Midi2));
     /// assert!(matches!(Field::<Protocol>::from_raw(0), Field::Reserved(r) if r.get() == 0));
@@ -119,7 +120,8 @@ where
     /// unchanged.
     ///
     /// ```
-    /// use tutti_ump::{Field, Protocol};
+    /// use tutti_ump::{Field};
+    /// use tutti_ump::stream::Protocol;
     ///
     /// assert_eq!(Field::Value(Protocol::Midi2).to_raw(), 2);
     /// assert_eq!(Field::<Protocol>::from_raw(0).to_raw(), 0);

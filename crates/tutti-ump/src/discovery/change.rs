@@ -3,11 +3,12 @@
 
 use super::Capabilities;
 use super::replies::{Plan, Replies};
+use crate::Field;
 use crate::discovery;
 use crate::discovery::Endpoint;
 use crate::function_block;
 use crate::stream;
-use crate::{Field, Protocol};
+use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId};
 use tutti_midi1::identity::DeviceIdentity;
 
@@ -76,7 +77,7 @@ impl Endpoint {
     ///   lets an Endpoint "change the number of active Function Blocks".
     ///
     /// ```
-    /// use tutti_ump::Protocol;
+    /// use tutti_ump::stream::Protocol;
     /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
     ///
     /// let mut endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)

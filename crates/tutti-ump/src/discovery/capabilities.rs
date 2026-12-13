@@ -1,8 +1,8 @@
 //! What an Endpoint supports (M2-104 section 7.1.2): the Protocols and the JR
 //! Timestamp directions.
 
-use crate::Protocol;
 use crate::stream::EndpointInfo;
+use crate::stream::Protocol;
 
 /// The MIDI Protocols an Endpoint supports: at least one.
 ///
@@ -12,7 +12,7 @@ use crate::stream::EndpointInfo;
 /// Notification it can truthfully send. This type has no such value.
 ///
 /// ```
-/// use tutti_ump::Protocol;
+/// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::Protocols;
 ///
 /// assert!(Protocols::Both.contains(Protocol::Midi2));
