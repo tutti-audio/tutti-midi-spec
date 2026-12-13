@@ -35,6 +35,15 @@ use crate::{
 };
 use core::num::NonZeroU16;
 
+impl TryFrom<Ump> for Message {
+    type Error = Unknown;
+
+    /// [`Ump::decode`].
+    fn try_from(ump: Ump) -> Result<Self, Unknown> {
+        ump.decode()
+    }
+}
+
 impl Ump {
     /// Decodes this packet into the [`Message`] it holds.
     ///
@@ -46,7 +55,7 @@ impl Ump {
     /// [`Unknown`], holding the words, for a reserved message type, an
     /// undefined status, or a reserved value in a defined field.
     pub fn decode(self) -> Result<Message, Unknown> {
-        let w = self.0;
+        let w = self.raw();
         let message = match w[0] >> 28 {
             0x0 => utility(w[0]).map(Message::Utility),
             0x1 => system(w[0]).map(|s| Message::System(group(w[0]), s)),

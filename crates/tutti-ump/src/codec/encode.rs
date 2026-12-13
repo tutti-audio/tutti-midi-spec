@@ -25,7 +25,7 @@ impl From<Message> for Ump {
             Message::Flex(g, f) => flex(g, f),
             Message::Stream(s) => stream(s),
         };
-        Ump(w)
+        Ump::masked(w)
     }
 }
 

@@ -261,7 +261,7 @@ fn the_timeline_is_the_messages_at_their_beats_and_not_the_meta_events() {
         );
     let f = file(vec![tempo_track, notes]);
     let line: Vec<(Beat, Ump)> = timeline(&f).packets;
-    let words = |ump: &Ump| ump.0[0];
+    let words = |ump: &Ump| ump.words()[0];
     let got: Vec<(f64, u32)> = line.iter().map(|(b, u)| (b.get(), words(u))).collect();
     // M2-104 7.3: type 2, group 0, status, channel, note, velocity.
     assert_eq!(

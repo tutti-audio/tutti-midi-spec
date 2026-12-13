@@ -78,7 +78,11 @@ fn invitation_matches_the_specification_example_byte_for_byte() {
 #[test]
 fn ump_data_matches_the_timing_clock_example() {
     // M2-124 A.1.2: sequence 0x0010, one Timing Clock word on group 0.
-    let data = UmpData::new(SequenceNumber::new(0x10), [Ump([0x10F8_0000, 0, 0, 0])]).unwrap();
+    let data = UmpData::new(
+        SequenceNumber::new(0x10),
+        [Ump::masked([0x10F8_0000, 0, 0, 0])],
+    )
+    .unwrap();
     let expected = [
         0x4D, 0x49, 0x44, 0x49, 0xFF, 0x01, 0x00, 0x10, 0x10, 0xF8, 0x00, 0x00,
     ];
@@ -89,8 +93,8 @@ fn ump_data_matches_the_timing_clock_example() {
 #[test]
 fn one_command_holds_two_umps_in_order() {
     // M2-124 A.1.3: Note On and Note Off on group 6 channel 1 under sequence 0x0011.
-    let on = Ump([0x4590_4000, 0x1234_0000, 0, 0]);
-    let off = Ump([0x4580_4000, 0x0100_0000, 0, 0]);
+    let on = Ump::masked([0x4590_4000, 0x1234_0000, 0, 0]);
+    let off = Ump::masked([0x4580_4000, 0x0100_0000, 0, 0]);
     let data = UmpData::new(SequenceNumber::new(0x11), [on, off]).unwrap();
     let expected = [
         0x4D, 0x49, 0x44, 0x49, 0xFF, 0x04, 0x00, 0x11, 0x45, 0x90, 0x40, 0x00, 0x12, 0x34, 0x00,
@@ -104,8 +108,8 @@ fn one_command_holds_two_umps_in_order() {
 #[test]
 fn a_datagram_carries_several_ump_data_commands() {
     // M2-124 A.1.4: sequences 0x3456 and 0x3457, one UMP each.
-    let on = Ump([0x4590_4000, 0x1234_0000, 0, 0]);
-    let off = Ump([0x4580_4000, 0x0100_0000, 0, 0]);
+    let on = Ump::masked([0x4590_4000, 0x1234_0000, 0, 0]);
+    let off = Ump::masked([0x4580_4000, 0x0100_0000, 0, 0]);
     let a = Command::UmpData(UmpData::new(SequenceNumber::new(0x3456), [on]).unwrap());
     let b = Command::UmpData(UmpData::new(SequenceNumber::new(0x3457), [off]).unwrap());
     let expected = [
@@ -401,8 +405,8 @@ fn every_command_round_trips() {
     let id = identity("Studio", "HOST-1");
     let nonce = Nonce::new(*b"0123456789abcdef").unwrap();
     let packets = [
-        Ump([0x4090_3C00, 0x8000_0000, 0, 0]),
-        Ump([0x10F8_0000, 0, 0, 0]),
+        Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]),
+        Ump::masked([0x10F8_0000, 0, 0, 0]),
     ];
     let commands = vec![
         Command::Invitation(Invitation {
@@ -752,7 +756,7 @@ fn ump_data_that_ends_inside_a_packet_is_refused() {
 /// Spec: m2-124/7.1#3
 #[test]
 fn building_ump_data_over_sixty_four_words_is_refused() {
-    let seventeen = [Ump([0x5000_0000, 0, 0, 0]); 17];
+    let seventeen = [Ump::masked([0x5000_0000, 0, 0, 0]); 17];
     assert_eq!(
         UmpData::new(SequenceNumber::ZERO, seventeen.iter().copied()).unwrap_err(),
         UmpDataError::TooLong { words: 68 }
@@ -763,7 +767,7 @@ fn building_ump_data_over_sixty_four_words_is_refused() {
 #[test]
 fn chunks_split_at_sixty_four_words_without_splitting_a_packet_and_number_on() {
     // 17 four-word packets are 68 words: 16 packets fill a command.
-    let packets = [Ump([0x5000_0000, 0, 0, 0]); 17];
+    let packets = [Ump::masked([0x5000_0000, 0, 0, 0]); 17];
     let chunks = UmpData::chunks(SequenceNumber::new(0xFFFF), packets.iter().copied());
     assert_eq!(chunks.len(), 2);
     assert_eq!(chunks[0].word_count(), 64);
@@ -956,10 +960,14 @@ fn the_invitation_example_is_these_words() {
 /// Spec: m2-124/A.1.2, m2-124/A.1.3
 #[test]
 fn the_ump_data_examples_are_these_words() {
-    let clock = UmpData::new(SequenceNumber::new(0x10), [Ump([0x10F8_0000, 0, 0, 0])]).unwrap();
+    let clock = UmpData::new(
+        SequenceNumber::new(0x10),
+        [Ump::masked([0x10F8_0000, 0, 0, 0])],
+    )
+    .unwrap();
     assert_eq!(words(&Command::UmpData(clock)), [0xFF01_0010, 0x10F8_0000]);
-    let on = Ump([0x4590_4000, 0x1234_0000, 0, 0]);
-    let off = Ump([0x4580_4000, 0x0100_0000, 0, 0]);
+    let on = Ump::masked([0x4590_4000, 0x1234_0000, 0, 0]);
+    let off = Ump::masked([0x4580_4000, 0x0100_0000, 0, 0]);
     let both = UmpData::new(SequenceNumber::new(0x11), [on, off]).unwrap();
     assert_eq!(
         words(&Command::UmpData(both)),

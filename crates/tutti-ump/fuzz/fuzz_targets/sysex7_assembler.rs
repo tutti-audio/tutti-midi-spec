@@ -25,7 +25,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
         if w[3] & 1 == 1 {
             w[0] = 0x3000_0000 | (w[0] & 0x0FFF_FFFF);
         }
-        match assembler.push(Ump(w)) {
+        match assembler.push(Ump::masked(w)) {
             Step::Complete(done) => {
                 let message: &[u8] = done.into();
                 assert!(message.len() >= 2 && message.len() <= max_message);

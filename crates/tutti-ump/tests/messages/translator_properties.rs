@@ -24,12 +24,12 @@ fn packet() -> impl Strategy<Value = Ump> {
         .prop_map(|(mt, group, status, channel, cc, data, word)| {
             let head = mt << 28 | group << 24 | status << 20 | channel << 16;
             if mt == 0x2 {
-                Ump([head | cc << 8 | data, 0, 0, 0])
+                Ump::masked([head | cc << 8 | data, 0, 0, 0])
             } else {
-                Ump([head | cc << 8, word, 0, 0])
+                Ump::masked([head | cc << 8, word, 0, 0])
             }
         });
-    prop_oneof![any::<[u32; 4]>().prop_map(Ump), voice,]
+    prop_oneof![any::<[u32; 4]>().prop_map(Ump::masked), voice,]
 }
 
 proptest! {
@@ -52,7 +52,7 @@ proptest! {
                 // A packet no definition covers is passed on as it came; every other output
                 // decodes.
                 if ump.decode().is_ok() {
-                    prop_assert!(out.decode().is_ok(), "{:08x?} -> {:08x?}", ump.0, out.0);
+                    prop_assert!(out.decode().is_ok(), "{:08x?} -> {:08x?}", <[u32; 4]>::from(ump), <[u32; 4]>::from(out));
                 }
                 match ump.decode() {
                     Ok(Message::Midi1(address, _)) => {

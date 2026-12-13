@@ -73,7 +73,7 @@ pub(crate) fn fixture() -> Endpoint {
 }
 
 pub(crate) fn stream(words: [u32; 4]) -> Stream {
-    match Ump(words).decode() {
+    match Ump::masked(words).decode() {
         Ok(Message::Stream(stream)) => stream,
         other => panic!("{words:08x?} is no Stream message: {other:?}"),
     }

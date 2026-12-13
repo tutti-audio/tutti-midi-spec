@@ -580,7 +580,7 @@ fn a_framed_packet_parses_back_to_itself() {
 // ---- a packet's MIDI 1.0 bytes -------------------------------------------------
 
 fn midi1_bytes(first: u32) -> Option<Vec<u8>> {
-    let message = Ump([first, 0, 0, 0]).decode().ok()?;
+    let message = Ump::masked([first, 0, 0, 0]).decode().ok()?;
     let mut sent = message.to_midi1(ExtremeValues::Scaled).ok()?;
     sent.next().map(|b| b.as_slice().to_vec())
 }

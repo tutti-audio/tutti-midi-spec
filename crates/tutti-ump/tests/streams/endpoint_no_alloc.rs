@@ -21,7 +21,7 @@ fn largest() -> Endpoint {
 
 /// A Function Block Discovery of block `0xFF` with `i` and `n` (word 0 of Figure 20).
 fn discovery() -> Stream {
-    let Ok(Message::Stream(stream)) = Ump([0xF010_FF03, 0, 0, 0]).decode() else {
+    let Ok(Message::Stream(stream)) = Ump::masked([0xF010_FF03, 0, 0, 0]).decode() else {
         unreachable!()
     };
     stream

@@ -29,8 +29,12 @@ use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteCont
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
-    assert_eq!(Ump(words).decode(), Ok(message), "decode {words:08x?}");
-    assert_eq!(Ump::from(message), Ump(words), "encode {message:?}");
+    assert_eq!(
+        Ump::masked(words).decode(),
+        Ok(message),
+        "decode {words:08x?}"
+    );
+    assert_eq!(Ump::from(message), Ump::masked(words), "encode {message:?}");
 }
 
 // Table 16, as (Status Bank, Status, Message). Complete (Format 0), Address 1
@@ -75,12 +79,15 @@ fn flex_text_statuses_are_table_16() {
     }
     // Banks 0x03 to 0xFF are reserved.
     for reserved in [0xD010_0301, 0xD010_FF01] {
-        assert!(Ump([reserved, 0, 0, 0]).decode().is_err(), "{reserved:08x}");
+        assert!(
+            Ump::masked([reserved, 0, 0, 0]).decode().is_err(),
+            "{reserved:08x}"
+        );
     }
     // Statuses past the last defined one in each text bank are reserved.
     for undefined in [0xD010_010D, 0xD010_0205, 0xD010_01FF, 0xD010_02FF] {
         assert!(
-            Ump([undefined, 0, 0, 0]).decode().is_err(),
+            Ump::masked([undefined, 0, 0, 0]).decode().is_err(),
             "{undefined:08x}"
         );
     }
@@ -186,7 +193,7 @@ fn function_block_fields() {
     }
     // The reserved 0b00 is read, and re-encodes to the same bits.
     let Ok(Message::Stream(Stream::FunctionBlockInfo(zero))) =
-        Ump([0xF011_0000, word2, 0, 0]).decode()
+        Ump::masked([0xF011_0000, word2, 0, 0]).decode()
     else {
         panic!()
     };
@@ -204,7 +211,7 @@ fn function_block_fields() {
         );
     }
     let Ok(Message::Stream(Stream::FunctionBlockInfo(three))) =
-        Ump([0xF011_000D, word2, 0, 0]).decode()
+        Ump::masked([0xF011_000D, word2, 0, 0]).decode()
     else {
         panic!()
     };
@@ -225,7 +232,7 @@ fn the_ui_hint_is_bits_5_to_4_of_the_first_word() {
         // The neighbours (bits 7-6 and 3-2) clear, then set.
         for neighbours in [0x00, 0xCC] {
             let Ok(Message::Stream(Stream::FunctionBlockInfo(info))) =
-                Ump([0xF011_0000 | neighbours | bits << 4, 0x0001_0000, 0, 0]).decode()
+                Ump::masked([0xF011_0000 | neighbours | bits << 4, 0x0001_0000, 0, 0]).decode()
             else {
                 panic!()
             };

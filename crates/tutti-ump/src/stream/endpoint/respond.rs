@@ -120,7 +120,7 @@ impl Endpoint {
     /// };
     /// let replies: Vec<Ump> = endpoint.respond(ask).into_iter().collect();
     /// // UMP 1.1, no Function Blocks, MIDI 1.0 only, no JR Timestamps.
-    /// assert_eq!(replies, [Ump([0xF001_0101, 0x0000_0100, 0, 0])]);
+    /// assert_eq!(replies, [Ump::masked([0xF001_0101, 0x0000_0100, 0, 0])]);
     /// ```
     pub fn respond(&mut self, stream: Stream) -> Response<'_> {
         match stream {

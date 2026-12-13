@@ -22,7 +22,7 @@ fuzz_target!(|data: &[u8]| {
     }
     assert_eq!(packets.remainder(), &words[seen..]);
     if let Some(first) = packets.remainder().first() {
-        let size = Ump([*first, 0, 0, 0]).words().len();
+        let size = Ump::masked([*first, 0, 0, 0]).words().len();
         assert!(packets.remainder().len() < size);
     }
 });

@@ -22,20 +22,29 @@ fn setup(flex: Flex) -> Ump {
 #[test]
 fn setup_messages_are_complete_and_group_addressed() {
     let tempo = setup(Flex::SetTempo(FlexTempo::new(0x0262_5A00)));
-    assert_eq!(tempo.0, [head(2, 0x0000), 0x0262_5A00, 0, 0]);
+    assert_eq!(
+        <[u32; 4]>::from(tempo),
+        [head(2, 0x0000), 0x0262_5A00, 0, 0]
+    );
     let signature = setup(Flex::SetTimeSignature(FlexTimeSignature {
         numerator: 7,
         denominator: 3,
         thirty_seconds: 8,
     }));
-    assert_eq!(signature.0, [head(2, 0x0001), 0x0703_0800, 0, 0]);
+    assert_eq!(
+        <[u32; 4]>::from(signature),
+        [head(2, 0x0001), 0x0703_0800, 0, 0]
+    );
     let metronome = setup(Flex::SetMetronome(Metronome {
         clocks_per_click: 24,
         accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
         subdivision_1: 2,
         subdivision_2: 0,
     }));
-    assert_eq!(metronome.0, [head(2, 0x0002), 0x1803_0200, 0x0200_0000, 0]);
+    assert_eq!(
+        <[u32; 4]>::from(metronome),
+        [head(2, 0x0002), 0x1803_0200, 0x0200_0000, 0]
+    );
 }
 
 /// A Start, Continue or End form, or a Channel address, is not a setup
@@ -44,7 +53,7 @@ fn setup_messages_are_complete_and_group_addressed() {
 #[test]
 fn other_formats_and_addresses_are_not_setup_messages() {
     for status in [0x0000, 0x0001, 0x0002] {
-        let valid = Ump([head(0, status), 0x0102_0304, 0, 0]);
+        let valid = Ump::masked([head(0, status), 0x0102_0304, 0, 0]);
         assert!(matches!(
             valid.decode(),
             Ok(Message::Flex(
@@ -53,12 +62,12 @@ fn other_formats_and_addresses_are_not_setup_messages() {
             ))
         ));
         for form in 1..=3u32 {
-            let bad = Ump([head(0, status) | form << 22, 0x0102_0304, 0, 0]);
+            let bad = Ump::masked([head(0, status) | form << 22, 0x0102_0304, 0, 0]);
             assert!(bad.decode().is_err(), "{status:#x} form {form}");
         }
         // Address 0 is a Channel; 2 and 3 are reserved.
         for address in [0u32, 2, 3] {
-            let bad = Ump([
+            let bad = Ump::masked([
                 head(0, status) & !(3 << 20) | address << 20,
                 0x0102_0304,
                 0,
@@ -92,7 +101,7 @@ fn part(n: u8) -> NonZeroU8 {
 #[test]
 fn the_bar_accents_are_the_parts_of_the_bar() {
     let word = |a: u8, b: u8, c: u8| [head(2, 0x0002), u32::from_be_bytes([24, a, b, c]), 0, 0];
-    let accents = |a: u8, b: u8, c: u8| match Ump(word(a, b, c)).decode() {
+    let accents = |a: u8, b: u8, c: u8| match Ump::masked(word(a, b, c)).decode() {
         Ok(Message::Flex(_, Flex::SetMetronome(m))) => {
             assert_eq!(m.clocks_per_click, 24);
             m.accents
@@ -119,7 +128,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
             subdivision_2: 0,
         };
         assert_eq!(
-            setup(Flex::SetMetronome(metronome)).0[1],
+            setup(Flex::SetMetronome(metronome)).words()[1],
             u32::from_be_bytes([24, a, b, c])
         );
     }
@@ -130,7 +139,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         assert_eq!(BarAccents::from_parts([a, b, c]), None);
         // The clocks and the subdivisions are still there, and the packet
         // re-encodes to the words it came from.
-        let packet = Ump([word(a, b, c)[0], word(a, b, c)[1], 0x0200_0000, 0]);
+        let packet = Ump::masked([word(a, b, c)[0], word(a, b, c)[1], 0x0200_0000, 0]);
         let Ok(message @ Message::Flex(_, Flex::SetMetronome(m))) = packet.decode() else {
             panic!("{a} {b} {c}")
         };

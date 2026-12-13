@@ -24,7 +24,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
         if w[3] & 1 == 1 {
             w[0] = 0x5000_0000 | (w[0] & 0x0F0F_FFFF);
         }
-        if let Step::Complete(message) = assembler.push(Ump(w)) {
+        if let Step::Complete(message) = assembler.push(Ump::masked(w)) {
             assert!(message.payload.len() <= max_payload);
         }
         let now = assembler.dropped().total();

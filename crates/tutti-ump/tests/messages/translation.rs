@@ -236,7 +236,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             ];
             for voice in voices {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, Voice2::try_from(voice).unwrap()),
+                    voice1(ExtremeValues::Scaled, Voice2::from(voice)),
                     Ok(voice),
                     "{voice:?}"
                 );
@@ -248,13 +248,13 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             };
             if controller.is_ignored_in_midi2() {
                 assert_eq!(
-                    Voice2::try_from(change),
+                    Message::Midi1(address(0), change).to_midi2(),
                     Err(IgnoredInMidi2Error(controller)),
                     "{change:?}"
                 );
             } else {
                 assert_eq!(
-                    voice1(ExtremeValues::Scaled, Voice2::try_from(change).unwrap()),
+                    voice1(ExtremeValues::Scaled, Voice2::from(change)),
                     Ok(change),
                     "{change:?}"
                 );
@@ -269,7 +269,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 on
             };
             assert_eq!(
-                voice1(ExtremeValues::Scaled, Voice2::try_from(on).unwrap()),
+                voice1(ExtremeValues::Scaled, Voice2::from(on)),
                 Ok(want),
                 "{on:?}"
             );
@@ -466,21 +466,19 @@ fn the_top_bits_are_kept() {
 #[test]
 fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
     for v in 0..=127u8 {
-        let off = Voice2::try_from(Voice1::NoteOff {
+        let off = Voice2::from(Voice1::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(v).unwrap(),
-        })
-        .unwrap();
+        });
         let Voice2::NoteOff { velocity, .. } = off else {
             panic!("{off:?}")
         };
         assert_eq!(velocity.to_u7(), U7::new(v).unwrap(), "velocity {v}");
 
-        let cc = Voice2::try_from(Voice1::ControlChange {
+        let cc = Voice2::from(Voice1::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),
             value: U7::new(v).unwrap(),
-        })
-        .unwrap();
+        });
         let Voice2::ControlChange { value, .. } = cc else {
             panic!("{cc:?}")
         };
@@ -492,7 +490,7 @@ fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
 fn to_midi2_then_to_midi1_returns_every_fourteen_bit_bend() {
     for v in 0..=16383u16 {
         let bend = U14::new(v).unwrap();
-        let Voice2::PitchBend(wide) = Voice2::try_from(Voice1::PitchBend(bend)).unwrap() else {
+        let Voice2::PitchBend(wide) = Voice2::from(Voice1::PitchBend(bend)) else {
             panic!("{v}")
         };
         assert_eq!(wide.to_u14(), bend, "bend {v}");
@@ -699,17 +697,16 @@ fn a_control_change_a_midi2_receiver_ignores_is_refused_not_converted() {
     for number in 0..=127u8 {
         let controller = ControllerNumber::new(number).unwrap();
         let change = Voice1::control_change(controller, U7::new(9).unwrap());
-        match Voice2::try_from(change) {
-            Ok(voice) => assert_eq!(
-                voice,
-                Voice2::control_change(controller, ControlValue::from(U7::new(9).unwrap()))
+        match Message::Midi1(at, change).to_midi2() {
+            Ok(message) => assert_eq!(
+                message,
+                Message::Midi2(
+                    at,
+                    Voice2::control_change(controller, ControlValue::from(U7::new(9).unwrap()))
+                )
             ),
             Err(error) => {
                 assert_eq!(error, IgnoredInMidi2Error(controller));
-                assert_eq!(
-                    Message::Midi1(at, change).to_midi2(),
-                    Err(IgnoredInMidi2Error(controller))
-                );
                 refused.push(number);
             }
         }

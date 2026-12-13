@@ -362,7 +362,10 @@ fn an_mtc_full_message_is_a_start_and_an_end_packet() {
     let packets: Vec<Ump> =
         Sysex7Packets::from_payload(tutti_ump::MidiGroup::new(6).unwrap(), payload).collect();
     assert_eq!(
-        packets.iter().map(|packet| packet.0).collect::<Vec<_>>(),
+        packets
+            .iter()
+            .map(|packet| <[u32; 4]>::from(*packet))
+            .collect::<Vec<_>>(),
         [[0x3616_7F7F, 0x0101_2102, 0, 0], [0x3632_0304, 0, 0, 0]]
     );
 }

@@ -623,7 +623,7 @@ fn midi_2_packets_pass_through_unchanged() {
     )
     .into();
     // A reserved message type (0xE) no definition covers.
-    let reserved = Ump([0xE000_0000, 1, 2, 3]);
+    let reserved = Ump::masked([0xE000_0000, 1, 2, 3]);
     for ump in [on0, reserved] {
         assert_eq!(t.push(ump), Some(ump));
     }

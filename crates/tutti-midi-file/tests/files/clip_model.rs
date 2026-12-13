@@ -44,7 +44,7 @@ fn dcs(ticks: u32) -> Ump {
 /// A Ticks Per Quarter Note packet, a reserved zero included: a sender cannot
 /// name zero, so the packet is built from its words.
 fn dctpq(tpq: u16) -> Ump {
-    Ump([0x0030_0000 | u32::from(tpq), 0, 0, 0])
+    Ump::masked([0x0030_0000 | u32::from(tpq), 0, 0, 0])
 }
 fn start() -> Ump {
     Message::Stream(Stream::StartOfClip).into()
@@ -199,7 +199,7 @@ fn a_gap_past_the_dcs_field_round_trips() {
 #[test]
 fn a_packet_no_definition_covers_survives() {
     // Message type 0x6 is reserved: a 32-bit packet nothing decodes.
-    let reserved = Ump([0x6001_2345, 0, 0, 0]);
+    let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
     let mut parts = valid();
     parts.insert(6, reserved);
     parts.insert(6, dcs(0));

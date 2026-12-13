@@ -29,18 +29,22 @@ use tutti_ump::{
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.
 fn ignores(dirty: [u32; 4], clean: [u32; 4]) {
-    let message = Ump(clean)
+    let message = Ump::masked(clean)
         .decode()
         .unwrap_or_else(|u| panic!("clean {clean:08x?} is {u:?}"));
-    assert_eq!(Ump(dirty).decode(), Ok(message), "dirty {dirty:08x?}");
-    assert_eq!(Ump::from(message), Ump(clean));
+    assert_eq!(
+        Ump::masked(dirty).decode(),
+        Ok(message),
+        "dirty {dirty:08x?}"
+    );
+    assert_eq!(Ump::from(message), Ump::masked(clean));
     assert_ne!(dirty, clean);
 }
 
 fn unknown(words: [u32; 4]) {
     assert_eq!(
-        Ump(words).decode(),
-        Err(Unknown(Ump(words))),
+        Ump::masked(words).decode().map_err(Unknown::ump),
+        Err(Ump::masked(words)),
         "{words:08x?}"
     );
 }
@@ -217,10 +221,14 @@ fn undefined_statuses_are_unknown() {
 
 /// The message `words` decode to, which re-encodes to `words`.
 fn read(words: [u32; 4]) -> Message {
-    let message = Ump(words)
+    let message = Ump::masked(words)
         .decode()
         .unwrap_or_else(|u| panic!("{words:08x?} is {u:?}"));
-    assert_eq!(Ump::from(message), Ump(words), "re-encode {message:?}");
+    assert_eq!(
+        Ump::from(message),
+        Ump::masked(words),
+        "re-encode {message:?}"
+    );
     message
 }
 
@@ -426,7 +434,8 @@ fn reserved_values_are_kept() {
 fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
     // The message a device sends for a block it has switched off: direction
     // 0 is reserved, and the active flag and the id are still there to read.
-    let Ok(Message::Stream(Stream::FunctionBlockInfo(info))) = Ump([0xF011_0500, 0, 0, 0]).decode()
+    let Ok(Message::Stream(Stream::FunctionBlockInfo(info))) =
+        Ump::masked([0xF011_0500, 0, 0, 0]).decode()
     else {
         panic!("a Function Block Info with zeroed fields is a Function Block Info");
     };
@@ -436,7 +445,7 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
     assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0));
     assert_eq!(
         Ump::from(Message::Stream(Stream::FunctionBlockInfo(info))),
-        Ump([0xF011_0500, 0, 0, 0])
+        Ump::masked([0xF011_0500, 0, 0, 0])
     );
 }
 
@@ -453,12 +462,12 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
         ([0xF011_8303, 0x0411_0110], 5),
     ] {
         let Ok(Message::Stream(Stream::FunctionBlockInfo(info))) =
-            Ump([words[0], words[1], 0, 0]).decode()
+            Ump::masked([words[0], words[1], 0, 0]).decode()
         else {
             panic!("{words:08x?} is a Function Block Info");
         };
         assert_eq!(
-            Ump::from(Message::Stream(Stream::FunctionBlockInfo(info))).0[..2],
+            Ump::from(Message::Stream(Stream::FunctionBlockInfo(info))).words()[..2],
             words
         );
         match check {
@@ -506,15 +515,19 @@ fn what_cannot_be_framed_is_unknown() {
 }
 
 #[test]
-fn unknown_keeps_every_word() {
-    let words = [0x6123_4567, 0x89AB_CDEF, 0x0F0F_0F0F, 0xF0F0_F0F0];
-    match Ump(words).decode() {
-        Err(Unknown(ump)) => assert_eq!(ump.0, words),
+fn unknown_keeps_every_word_of_the_packet() {
+    // A reserved type 0xE is four words, so all four are the packet's.
+    let words = [0xE123_4567, 0x89AB_CDEF, 0x0F0F_0F0F, 0xF0F0_F0F0];
+    match Ump::masked(words).decode() {
+        Err(unknown) => assert_eq!(<[u32; 4]>::from(unknown.ump()), words),
         other => panic!("{other:?}"),
     }
-    // A defined type with a reserved value keeps the words past the size too.
-    let words = [0x0050_0000, 1, 2, 3];
-    assert_eq!(Ump(words).decode(), Err(Unknown(Ump(words))));
+    // A defined type with a reserved value keeps the words it has.
+    let words = [0x0050_0000, 0, 0, 0];
+    assert_eq!(
+        Ump::masked(words).decode().map_err(Unknown::ump),
+        Err(Ump::masked(words))
+    );
 }
 
 #[test]
@@ -523,7 +536,7 @@ fn a_defined_message_has_no_unknown_form() {
     // by everything being `Unknown`.
     for words in [[0u32; 4], [0x2090_3C40, 0, 0, 0], [0xF020_0000, 0, 0, 0]] {
         assert!(matches!(
-            Ump(words).decode(),
+            Ump::masked(words).decode(),
             Ok(Message::Utility(_) | Message::Midi1(..) | Message::Stream(_))
         ));
     }
@@ -601,7 +614,12 @@ fn a_constructed_message_encodes_no_reserved_value() {
     };
     let round_trip = |message: Message| {
         let ump = Ump::from(message);
-        assert_eq!(ump.decode(), Ok(message), "{message:?} as {:08x?}", ump.0);
+        assert_eq!(
+            ump.decode(),
+            Ok(message),
+            "{message:?} as {:08x?}",
+            <[u32; 4]>::from(ump)
+        );
     };
     for attribute in [
         Attribute::None,
@@ -801,7 +819,8 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
                     0,
                     0,
                 ];
-                let Ok(Message::Stream(Stream::FunctionBlockInfo(decoded))) = Ump(words).decode()
+                let Ok(Message::Stream(Stream::FunctionBlockInfo(decoded))) =
+                    Ump::masked(words).decode()
                 else {
                     panic!("{words:08x?}");
                 };
@@ -849,11 +868,12 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
     for raw in [0x20u32, 0xFF] {
         let words = [0xF011_8301, 0x0001_0000 | (raw << 8), 0, 0];
-        let Ok(Message::Stream(Stream::FunctionBlockInfo(block))) = Ump(words).decode() else {
+        let Ok(Message::Stream(Stream::FunctionBlockInfo(block))) = Ump::masked(words).decode()
+        else {
             panic!("{words:08x?}")
         };
         assert_eq!(
-            Ump::from(Message::Stream(Stream::FunctionBlockInfo(block))).0,
+            <[u32; 4]>::from(Ump::from(Message::Stream(Stream::FunctionBlockInfo(block)))),
             words
         );
         assert!(
@@ -868,7 +888,7 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
         b.id = 200;
         b.active = false;
     });
-    let word = Ump::from(Message::Stream(Stream::FunctionBlockInfo(wide))).0[0];
+    let word = Ump::from(Message::Stream(Stream::FunctionBlockInfo(wide))).words()[0];
     assert_eq!((word >> 8) & 0xFF, 200 & 0x7F);
     assert_eq!(word & 0x8000, 0);
     assert!(matches!(

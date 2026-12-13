@@ -20,7 +20,7 @@ fn the_bend_centre_is_the_middle_of_the_word() {
             MidiChannel::MIN.into(),
             Voice2::PitchBend(bend),
         ))
-        .0[1]
+        .words()[1]
     };
     assert_eq!(word(BendValue::CENTER), 0x8000_0000);
 }
@@ -37,7 +37,7 @@ fn every_word_is_a_control_value() {
                 value: ControlValue::new(raw),
             },
         ));
-        assert_eq!(packet.0[1], raw);
+        assert_eq!(packet.words()[1], raw);
         let Ok(Message::Midi2(_, Voice2::ControlChange { value, .. })) = packet.decode() else {
             panic!("a Control Change decodes as one");
         };
@@ -81,7 +81,7 @@ fn a_block_request_names_a_number_from_0_to_31() {
                 name: false,
             },
         }));
-        assert_eq!(request.0[0] >> 8 & 0xFF, u32::from(n));
+        assert_eq!(request.words()[0] >> 8 & 0xFF, u32::from(n));
     }
 }
 
@@ -94,7 +94,9 @@ fn a_block_request_names_a_number_from_0_to_31() {
 fn a_received_version_compares_with_the_receivers_own() {
     let own = UmpVersion::V1_1;
     let received =
-        |major: u32, minor: u32| match Ump([0xF000_0000 | major << 8 | minor, 0, 0, 0]).decode() {
+        |major: u32, minor: u32| match Ump::masked([0xF000_0000 | major << 8 | minor, 0, 0, 0])
+            .decode()
+        {
             Ok(Message::Stream(Stream::EndpointDiscovery { version, .. })) => version,
             other => panic!("{other:?}"),
         };
@@ -144,11 +146,11 @@ fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
 #[test]
 fn a_packet_debugs_as_the_words_its_message_type_uses() {
     assert_eq!(
-        format!("{:?}", Ump([0x4090_3C00, 0x8000_0000, 7, 7])),
+        format!("{:?}", Ump::masked([0x4090_3C00, 0x8000_0000, 7, 7])),
         "Ump(40903C00 80000000)"
     );
     assert_eq!(
-        format!("{:?}", Ump([0x2090_3C64, 0, 0, 0])),
+        format!("{:?}", Ump::masked([0x2090_3C64, 0, 0, 0])),
         "Ump(20903C64)"
     );
 }

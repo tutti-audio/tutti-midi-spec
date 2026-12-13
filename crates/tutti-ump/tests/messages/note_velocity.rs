@@ -27,7 +27,7 @@ fn a_velocity_survives_encode_and_decode() {
         let v = NoteVelocity::new(raw);
         for voice in [Voice2::note_on(note, v), Voice2::note_off(note, v)] {
             let ump = Ump::from(Message::Midi2(address, voice));
-            assert_eq!(ump.0[1], u32::from(raw) << 16, "{raw:#06x}");
+            assert_eq!(ump.words()[1], u32::from(raw) << 16, "{raw:#06x}");
             assert_eq!(
                 ump.decode().unwrap(),
                 Message::Midi2(address, voice),

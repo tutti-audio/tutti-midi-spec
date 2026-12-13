@@ -403,7 +403,7 @@ fn a_recording_date_is_common_format_text() {
     let words = |date: &str| -> Vec<[u32; 4]> {
         let date = date.parse::<Iso8601Date>().unwrap();
         flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date)
-            .map(|u| u.0)
+            .map(<[u32; 4]>::from)
             .collect()
     };
     assert_eq!(

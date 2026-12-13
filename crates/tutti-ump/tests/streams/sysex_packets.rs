@@ -248,22 +248,22 @@ fn unused_bytes_of_a_packet_are_zero() {
     for len in 0..=13 {
         let body = vec![0x7F; len];
         for ump in sysex7_packets(MidiGroup::new(0).unwrap(), &body) {
-            let count = ((ump.0[0] >> 16) & 0xF) as usize;
+            let count = ((ump.words()[0] >> 16) & 0xF) as usize;
             assert!(count <= 6);
             let bytes: Vec<u8> = [
-                ump.0[0] >> 8,
-                ump.0[0],
-                ump.0[1] >> 24,
-                ump.0[1] >> 16,
-                ump.0[1] >> 8,
-                ump.0[1],
+                ump.words()[0] >> 8,
+                ump.words()[0],
+                ump.words()[1] >> 24,
+                ump.words()[1] >> 16,
+                ump.words()[1] >> 8,
+                ump.words()[1],
             ]
             .iter()
             .map(|w| *w as u8)
             .collect();
             assert!(bytes[..count].iter().all(|b| *b == 0x7F), "{len}");
             assert!(bytes[count..].iter().all(|b| *b == 0), "{len}");
-            assert_eq!(ump.0[2..], [0, 0], "{len}");
+            assert_eq!(<[u32; 4]>::from(ump)[2..], [0, 0], "{len}");
         }
     }
 }

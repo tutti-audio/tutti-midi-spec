@@ -15,7 +15,7 @@ fuzz_target!(|packets: Vec<[u32; 4]>| {
             let status = [0x03, 0x04, 0x12][(w[3] >> 1) as usize % 3];
             w[0] = 0xF000_0000 | (w[0] & 0x0C00_FFFF) | status << 16;
         }
-        if let Ok(Message::Stream(stream)) = Ump(w).decode() {
+        if let Ok(Message::Stream(stream)) = Ump::masked(w).decode() {
             assembler.push(stream);
         }
         let now = assembler.dropped().total();

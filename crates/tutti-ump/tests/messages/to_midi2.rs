@@ -5,8 +5,8 @@
 
 use tutti_ump::midi1::{IgnoredInMidi2Error, parse_exact};
 use tutti_ump::{
-    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MessageType, MidiGroup,
-    NoteNumber, NoteVelocity, U7, U14, Ump, Voice1, Voice2,
+    Address, Attribute, BendValue, ControlValue, ControllerNumber, Message, MessageType,
+    MidiChannel, MidiGroup, NoteNumber, NoteVelocity, U7, U14, Ump, Voice1, Voice2,
 };
 
 /// M2-115 section 3.3 stated bit by bit: up to the centre a left shift; above
@@ -30,29 +30,25 @@ fn repeat_rule(v: u32, src: u32, dst: u32) -> u32 {
 }
 
 fn velocity(v: u8) -> u16 {
-    match Voice2::try_from(Voice1::NoteOff {
+    match Voice2::from(Voice1::NoteOff {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(v).unwrap(),
-    })
-    .unwrap()
-    {
+    }) {
         Voice2::NoteOff { velocity, .. } => velocity.get(),
         other => panic!("{other:?}"),
     }
 }
 fn value(v: u8) -> u32 {
-    match Voice2::try_from(Voice1::ControlChange {
+    match Voice2::from(Voice1::ControlChange {
         controller: ControllerNumber::new(74).unwrap(),
         value: U7::new(v).unwrap(),
-    })
-    .unwrap()
-    {
+    }) {
         Voice2::ControlChange { value, .. } => value.get(),
         other => panic!("{other:?}"),
     }
 }
 fn bend(v: u16) -> u32 {
-    match Voice2::try_from(Voice1::PitchBend(U14::new(v).unwrap())).unwrap() {
+    match Voice2::from(Voice1::PitchBend(U14::new(v).unwrap())) {
         Voice2::PitchBend(b) => b.get(),
         other => panic!("{other:?}"),
     }
@@ -179,11 +175,10 @@ fn the_core_rules_hold() {
 #[test]
 fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     assert_eq!(
-        Voice2::try_from(Voice1::NoteOn {
+        Voice2::from(Voice1::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap()
-        })
-        .unwrap(),
+        }),
         Voice2::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x8000),
@@ -191,11 +186,10 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
         }
     );
     assert_eq!(
-        Voice2::try_from(Voice1::NoteOn {
+        Voice2::from(Voice1::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(1).unwrap()
-        })
-        .unwrap(),
+        }),
         Voice2::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: NoteVelocity::new(0x0200),
@@ -204,11 +198,10 @@ fn a_note_on_at_velocity_0_is_a_note_off_at_the_centre() {
     );
     for v in 1..=127u8 {
         assert_eq!(
-            Voice2::try_from(Voice1::NoteOn {
+            Voice2::from(Voice1::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
                 velocity: U7::new(v).unwrap()
-            })
-            .unwrap(),
+            }),
             Voice2::NoteOn {
                 note: NoteNumber::new(61).unwrap(),
                 velocity: NoteVelocity::new(velocity(v)),
@@ -232,23 +225,22 @@ fn a_note_off_keeps_its_velocity() {
 fn every_variant_translates_and_keeps_its_fields() {
     let n = NoteNumber::new(72).unwrap();
     assert_eq!(
-        Voice2::try_from(Voice1::PolyPressure {
+        Voice2::from(Voice1::PolyPressure {
             note: n,
             pressure: U7::new(96).unwrap()
-        })
-        .unwrap(),
+        }),
         Voice2::PolyPressure {
             note: n,
             value: ControlValue::new(0xC104_1041)
         }
     );
     assert_eq!(
-        Voice2::try_from(Voice1::ChannelPressure(U7::new(120).unwrap())).unwrap(),
+        Voice2::from(Voice1::ChannelPressure(U7::new(120).unwrap())),
         Voice2::ChannelPressure(ControlValue::new(0xF1C7_1C71))
     );
     // No bank: choosing one needs the latched Bank Select.
     assert_eq!(
-        Voice2::try_from(Voice1::ProgramChange(U7::new(33).unwrap())).unwrap(),
+        Voice2::from(Voice1::ProgramChange(U7::new(33).unwrap())),
         Voice2::ProgramChange {
             program: U7::new(33).unwrap(),
             bank: None
@@ -262,19 +254,26 @@ fn every_variant_translates_and_keeps_its_fields() {
     for c in 0..=127u8 {
         for v in [0u8, 1, 63, 64, 65, 127] {
             let controller = ControllerNumber::new(c).unwrap();
-            let translated = Voice2::try_from(Voice1::ControlChange {
-                controller,
-                value: U7::new(v).unwrap(),
-            });
+            let translated = Message::midi1(
+                MidiChannel::MIN,
+                Voice1::ControlChange {
+                    controller,
+                    value: U7::new(v).unwrap(),
+                },
+            )
+            .to_midi2();
             if ignored.contains(&c) {
                 assert_eq!(translated, Err(IgnoredInMidi2Error(controller)), "CC {c}");
             } else {
                 assert_eq!(
                     translated,
-                    Ok(Voice2::ControlChange {
-                        controller,
-                        value: ControlValue::new(value(v))
-                    }),
+                    Ok(Message::midi2(
+                        MidiChannel::MIN,
+                        Voice2::ControlChange {
+                            controller,
+                            value: ControlValue::new(value(v))
+                        }
+                    )),
                     "CC {c} = {v}"
                 );
             }
@@ -290,14 +289,13 @@ fn the_translated_message_is_a_message() {
         group: tutti_ump::MidiGroup::new(5).unwrap(),
         channel: tutti_ump::MidiChannel::new(9).unwrap(),
     };
-    let voice = Voice2::try_from(Voice1::NoteOn {
+    let voice = Voice2::from(Voice1::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(64).unwrap(),
-    })
-    .unwrap();
+    });
     let ump = Ump::from(Message::Midi2(address, voice));
     // Group 5, channel 9, Note On, note 60, velocity 0x8000, no attribute.
-    assert_eq!(ump, Ump([0x4599_3C00, 0x8000_0000, 0, 0]));
+    assert_eq!(ump, Ump::masked([0x4599_3C00, 0x8000_0000, 0, 0]));
     assert_eq!(ump.decode(), Ok(Message::Midi2(address, voice)));
 }
 
@@ -352,19 +350,18 @@ fn bytes_become_a_midi_2_packet() {
         on,
         Ump::from(Message::Midi2(
             address,
-            Voice2::try_from(Voice1::NoteOn {
+            Voice2::from(Voice1::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(100).unwrap()
             })
-            .unwrap()
         ))
     );
     assert_eq!(on.message_type(), MessageType::Midi2ChannelVoice);
     let off = packet_of(group, &[0x99, 60, 0]).unwrap();
-    assert_eq!(off.0[0], 0x4589_3C00);
-    assert_eq!(off.0[1], 0x8000_0000);
+    assert_eq!(off.words()[0], 0x4589_3C00);
+    assert_eq!(off.words()[1], 0x8000_0000);
     let clock = packet_of(group, &[0xF8, 0, 0]).unwrap();
-    assert_eq!(clock, Ump([0x15F8_0000, 0, 0, 0]));
+    assert_eq!(clock, Ump::masked([0x15F8_0000, 0, 0, 0]));
 }
 
 /// A SysEx, an undefined status, a cut-short message and a data byte with its
@@ -381,4 +378,59 @@ fn bytes_that_are_not_one_message_are_none() {
     ] {
         assert_eq!(packet_of(group, bytes), None, "{bytes:02x?}");
     }
+}
+
+/// **`Message::channel_voice` reads a channel voice message whichever protocol carried it**:
+/// a MIDI 1.0 Note On at velocity 0 is a Note Off at release velocity 0x8000 (M2-104 D.3.1) and
+/// a MIDI 2.0 Note On at velocity 0 stays a Note On (section 7.4.2).
+/// Spec: m2-104/d.3.1#1
+#[test]
+fn channel_voice_is_one_enum_for_both_protocols() {
+    let note = NoteNumber::new(60).unwrap();
+    let at = Address {
+        group: MidiGroup::new(2).unwrap(),
+        channel: MidiChannel::new(5).unwrap(),
+    };
+    assert_eq!(
+        Message::midi1(at, Voice1::note_on(note, U7::new(0).unwrap())).channel_voice(),
+        Some((
+            at,
+            Voice2::NoteOff {
+                note,
+                velocity: NoteVelocity::new(0x8000),
+                attribute: Attribute::None
+            }
+        ))
+    );
+    let on = Voice2::NoteOn {
+        note,
+        velocity: NoteVelocity::new(0),
+        attribute: Attribute::None,
+    };
+    assert_eq!(Message::midi2(at, on).channel_voice(), Some((at, on)));
+}
+
+/// **A MIDI 1.0 Control Change a MIDI 2.0 receiver ignores, and any message that is no channel
+/// voice message, are no `channel_voice`** (M2-104 section 7.4.6).
+#[test]
+fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
+    let at = Address {
+        group: MidiGroup::MIN,
+        channel: MidiChannel::MIN,
+    };
+    let bank = Voice1::control_change(ControllerNumber::BANK_SELECT, U7::new(3).unwrap());
+    assert_eq!(Message::midi1(at, bank).channel_voice(), None);
+    assert_eq!(
+        Message::System(MidiGroup::MIN, tutti_ump::System::Start).channel_voice(),
+        None
+    );
+}
+
+/// **`TryFrom<Ump> for Message` is `Ump::decode`**, with the packet in the error.
+#[test]
+fn a_packet_converts_to_a_message_or_is_unknown() {
+    let on = Ump::masked([0x2090_3C64, 0, 0, 0]);
+    assert_eq!(Message::try_from(on), on.decode());
+    let reserved = Ump::masked([0x6000_0000, 0, 0, 0]);
+    assert_eq!(Message::try_from(reserved).unwrap_err().ump(), reserved);
 }

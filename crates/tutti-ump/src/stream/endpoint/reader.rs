@@ -88,7 +88,7 @@ pub enum NotComplete {
 /// use tutti_ump::stream::{EndpointReader, Heard};
 ///
 /// let mut reader = EndpointReader::new();
-/// let Ok(Message::Stream(info)) = Ump([0xF001_0101, 0x0300_0303, 0, 0]).decode() else {
+/// let Ok(Message::Stream(info)) = Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]).decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(reader.push(info), Some(Heard::Info));

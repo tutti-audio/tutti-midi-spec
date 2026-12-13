@@ -24,7 +24,7 @@ fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
         if w[3] & 1 == 1 {
             w[0] = 0xD000_0000 | (w[0] & 0x0FFF_00FF) | (1 + (w[3] >> 1 & 1)) << 8;
         }
-        if let Step::Complete(text) = assembler.push(Ump(w)) {
+        if let Step::Complete(text) = assembler.push(Ump::masked(w)) {
             assert!(text.text.len() <= N);
         }
         let (now_dropped, now_invalid) = (assembler.dropped().total(), assembler.invalid().total());

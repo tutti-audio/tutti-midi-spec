@@ -56,7 +56,7 @@
 //!   reader.
 //! - [`midi1`]: MIDI 1.0 on the byte wire, the parser, the framing and the translation
 //!   between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless conversions
-//!   (`Voice2::try_from(voice1)`, [`Message::to_midi2`]), the stateful
+//!   (`Voice2::from(voice1)`, [`Message::to_midi2`]), the stateful
 //!   [`midi1::Midi2Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
 //!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2,
 //!   with the run of four Control Changes of a Registered or Assignable Controller).
@@ -65,7 +65,7 @@
 //! use tutti_ump::{Message, Ump, Voice2};
 //!
 //! // MIDI 2.0 Note On: group 0, channel 0, note 60, 16-bit velocity 0x8000.
-//! let packet = Ump([0x4090_3C00, 0x8000_0000, 0, 0]);
+//! let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
 //! let Ok(Message::Midi2(address, Voice2::NoteOn { note, velocity, .. })) = packet.decode() else {
 //!     unreachable!()
 //! };
@@ -87,7 +87,7 @@
 //! data under type 0, bank bytes under a clear Bank Valid bit, and a chord bass
 //! accidental under bass note 0, which is -8). A MIDI 1.0 Note On at velocity
 //! 0 is a Note On here: decoding never translates. Reading it as a Note Off, and
-//! scaling between the two protocols, is `Voice2::try_from(voice1)`,
+//! scaling between the two protocols, is `Voice2::from(voice1)`,
 //! [`Message::to_midi1`] and [`Message::to_midi2`].
 //!
 //! # Messages are values
@@ -180,4 +180,4 @@ pub use message::{
     System, TicksPerQuarterNote, Unknown, Utility, Voice1, Voice2,
 };
 pub use spans::{message_len, messages};
-pub use ump::{MessageType, SplitStream, Ump, split_stream};
+pub use ump::{MessageType, SplitStream, Ump, UmpWordsError, split_stream};

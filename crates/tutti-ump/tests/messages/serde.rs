@@ -156,7 +156,7 @@ proptest! {
     /// equal to itself.
     #[test]
     fn a_decoded_message_survives_serde(w in any::<[u32; 4]>(), sel in any::<u8>()) {
-        let ump = Ump(common::shape(w, sel));
+        let ump = Ump::masked(common::shape(w, sel));
         if let Ok(message) = ump.decode() {
             let text = serde_json::to_string(&message).unwrap();
             let back: Message = serde_json::from_str(&text).unwrap();
@@ -268,7 +268,7 @@ fn the_whole_width_newtypes_are_the_bare_number() {
 /// its bare number and refuses the first number past the table.
 #[test]
 fn a_packet_is_its_four_words_and_a_chunk_count_its_bare_number() {
-    let packet = Ump([0x4090_3C00, 0x8000_0000, 0, 0]);
+    let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
     let text = serde_json::to_string(&packet).unwrap();
     assert_eq!(text, "[1083194368,2147483648,0,0]");
     assert_eq!(serde_json::from_str::<Ump>(&text).unwrap(), packet);

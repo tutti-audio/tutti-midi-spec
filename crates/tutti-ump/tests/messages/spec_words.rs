@@ -47,8 +47,12 @@ fn none() -> Alteration {
 
 /// Decode gives the message, and encode gives the words back.
 fn pin(words: [u32; 4], message: Message) {
-    assert_eq!(Ump(words).decode(), Ok(message), "decode {words:08x?}");
-    assert_eq!(Ump::from(message), Ump(words), "encode {message:?}");
+    assert_eq!(
+        Ump::masked(words).decode(),
+        Ok(message),
+        "decode {words:08x?}"
+    );
+    assert_eq!(Ump::from(message), Ump::masked(words), "encode {message:?}");
 }
 
 // F.1.1, Table 26. Bits 31-28 MT, 27-24 reserved, 23-20 status, then data.
@@ -208,7 +212,8 @@ fn sysex8() {
     // Decode reads the status, stream id and data, and encode gives the words
     // back.
     let p = |words: [u32; 4], status, stream, data: &[u8]| {
-        let Ok(Message::Data128(group, Data128::Sysex8(packet))) = Ump(words).decode() else {
+        let Ok(Message::Data128(group, Data128::Sysex8(packet))) = Ump::masked(words).decode()
+        else {
             panic!("{words:08x?} is not a SysEx8 packet");
         };
         assert_eq!(group, g(4), "{words:08x?}");
@@ -219,7 +224,7 @@ fn sysex8() {
         );
         assert_eq!(
             Ump::from(Message::Data128(group, Data128::Sysex8(packet))),
-            Ump(words)
+            Ump::masked(words)
         );
     };
     // Stream 7, data AA BB: `# of bytes` = 3.
@@ -444,8 +449,8 @@ fn midi2_per_note_and_controllers() {
 // M2-104 section 7.4.5: D=0 and S=0 has no defined function, so it is no message.
 #[test]
 fn a_per_note_management_with_neither_flag_is_not_a_message() {
-    let words = Ump([0x41F2_3C00, 0, 0, 0]);
-    assert_eq!(words.decode(), Err(Unknown(words)));
+    let words = Ump::masked([0x41F2_3C00, 0, 0, 0]);
+    assert_eq!(words.decode().map_err(Unknown::ump), Err(words));
 }
 
 // M2-104 section 7.4.5: the D flag is bit 1 and the S flag bit 0 of the first word's low byte.
@@ -461,7 +466,7 @@ fn a_per_note_management_is_read_from_its_d_and_s_flags() {
             Voice2::PerNoteManagement {
                 management: read, ..
             },
-        )) = Ump([0x41F2_3C00 | flags, 0, 0, 0]).decode()
+        )) = Ump::masked([0x41F2_3C00 | flags, 0, 0, 0]).decode()
         else {
             panic!()
         };
@@ -491,7 +496,7 @@ fn the_note_a_message_addresses() {
     };
     // Status 0x7 is undefined (Table 30).
     for status in (0x0..=0xF).filter(|&status| status != 0x7) {
-        let voice = match Ump(words(status)).decode() {
+        let voice = match Ump::masked(words(status)).decode() {
             Ok(Message::Midi2(_, voice)) => voice,
             other => panic!("status {status:#x}: {other:?}"),
         };
@@ -832,7 +837,7 @@ fn a_revision_is_its_four_bytes_in_the_fourth_word() {
         ([1, 2, 3, 4], 0x0102_0304),
     ] {
         let ump = Ump::from(Message::Stream(Stream::DeviceIdentity(identity(bytes))));
-        assert_eq!(ump.0[3], word, "{bytes:?}");
+        assert_eq!(ump.words()[3], word, "{bytes:?}");
         let Ok(Message::Stream(Stream::DeviceIdentity(read))) = ump.decode() else {
             panic!("{ump} is not a Device Identity");
         };

@@ -102,7 +102,7 @@ pub(crate) fn host_of(config: HostConfig) -> Host {
 }
 
 pub(crate) fn note_on(note: u8) -> Ump {
-    Ump([0x4090_0000 | (u32::from(note) << 8), 0x8000_0000, 0, 0])
+    Ump::masked([0x4090_0000 | (u32::from(note) << 8), 0x8000_0000, 0, 0])
 }
 
 /// What the network does to a datagram.

@@ -25,10 +25,8 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
         {
             Some((address, NoteEdge::Off(note)))
         }
-        Message::Midi1(address, voice @ Voice1::NoteOn { .. }) => match Voice2::try_from(voice) {
-            Ok(Voice2::NoteOn { note, velocity, .. }) => {
-                Some((address, NoteEdge::On(note, velocity)))
-            }
+        Message::Midi1(address, voice @ Voice1::NoteOn { .. }) => match Voice2::from(voice) {
+            Voice2::NoteOn { note, velocity, .. } => Some((address, NoteEdge::On(note, velocity))),
             _ => None,
         },
         Message::Midi2(address, Voice2::NoteOn { note, velocity, .. }) => {

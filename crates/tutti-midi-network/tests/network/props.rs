@@ -41,7 +41,7 @@ fn packets() -> impl Strategy<Value = Vec<Ump>> {
     proptest::collection::vec(any::<u8>(), 0..=32).prop_map(|notes| {
         notes
             .into_iter()
-            .map(|n| Ump([0x4090_0000 | (u32::from(n & 0x7F) << 8), 0x8000_0000, 0, 0]))
+            .map(|n| Ump::masked([0x4090_0000 | (u32::from(n & 0x7F) << 8), 0x8000_0000, 0, 0]))
             .collect()
     })
 }

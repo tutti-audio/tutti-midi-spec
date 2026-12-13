@@ -48,12 +48,12 @@ fn note_constructors_are_the_no_attribute_messages() {
         address,
         Voice2::note_on(note, NoteVelocity::new(0x8000)),
     ));
-    assert_eq!(on, Ump([0x4093_3C00, 0x8000_0000, 0, 0]));
+    assert_eq!(on, Ump::masked([0x4093_3C00, 0x8000_0000, 0, 0]));
     let off = Ump::from(Message::Midi2(
         address,
         Voice2::note_off(note, NoteVelocity::new(0x1234)),
     ));
-    assert_eq!(off, Ump([0x4083_3C00, 0x1234_0000, 0, 0]));
+    assert_eq!(off, Ump::masked([0x4083_3C00, 0x1234_0000, 0, 0]));
     assert!(matches!(
         on.decode(),
         Ok(Message::Midi2(
@@ -94,8 +94,8 @@ fn attribute_data_that_fits_no_defined_type_is_type_one() {
             },
         ));
         let low = 0x8000_0000 | u32::from(data);
-        assert_eq!(on, Ump([0x4093_3C01, low, 0, 0]), "{data:#06x}");
-        assert_eq!(off, Ump([0x4083_3C01, low, 0, 0]), "{data:#06x}");
+        assert_eq!(on, Ump::masked([0x4093_3C01, low, 0, 0]), "{data:#06x}");
+        assert_eq!(off, Ump::masked([0x4083_3C01, low, 0, 0]), "{data:#06x}");
     }
 }
 
@@ -137,7 +137,7 @@ fn the_midi1_constructors_are_the_section_7_3_words() {
     let ch = MidiChannel::new(2).unwrap();
     let (note, v) = (NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     let cc = ControllerNumber::new(7).unwrap();
-    let words = |m: Message| Ump::from(m).0[0];
+    let words = |m: Message| Ump::from(m).words()[0];
     assert_eq!(
         words(Message::midi1(ch, Voice1::note_on(note, v))),
         0x2092_3C64
@@ -187,7 +187,7 @@ fn the_midi2_constructors_are_the_section_7_4_words() {
     let note = NoteNumber::new(60).unwrap();
     let cc = ControllerNumber::new(7).unwrap();
     let words = |m: Message| {
-        let w = Ump::from(m).0;
+        let w = <[u32; 4]>::from(Ump::from(m));
         (w[0], w[1])
     };
     assert_eq!(
@@ -273,9 +273,9 @@ fn a_constructed_message_decodes_back_to_itself() {
 #[test]
 fn an_unknown_packet_says_which_words_it_could_not_read() {
     // Message type 0x6 is reserved.
-    let packet = Ump([0x6000_1234, 0, 0, 0]);
+    let packet = Ump::masked([0x6000_1234, 0, 0, 0]);
     let err: Box<dyn std::error::Error> = Box::new(packet.decode().unwrap_err());
-    assert_eq!(packet.decode(), Err(Unknown(packet)));
+    assert_eq!(packet.decode().map_err(Unknown::ump), Err(packet));
     assert!(err.to_string().contains("60001234"), "{err}");
 }
 
@@ -289,19 +289,18 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
         Ump::from(Message::midi1(MidiChannel::new(channel).unwrap(), voice))
     };
     assert_eq!(
-        words(0, Voice1::note_on(note, U7::new(100).unwrap())).0,
+        <[u32; 4]>::from(words(0, Voice1::note_on(note, U7::new(100).unwrap()))),
         [0x2090_3C64, 0, 0, 0]
     );
     assert_eq!(
-        words(3, Voice1::note_off(note, U7::new(0).unwrap())).0,
+        <[u32; 4]>::from(words(3, Voice1::note_off(note, U7::new(0).unwrap()))),
         [0x2083_3C00, 0, 0, 0]
     );
     assert_eq!(
-        words(
+        <[u32; 4]>::from(words(
             2,
             Voice1::control_change(ControllerNumber::VOLUME, U7::new(100).unwrap())
-        )
-        .0,
+        )),
         [0x20B2_0764, 0, 0, 0]
     );
     assert_eq!(
@@ -318,7 +317,7 @@ fn the_midi1_constructors_agree_with_the_midi1_byte_stream() {
                 pressure: U7::new(9).unwrap()
             }
         )
-        .0[0],
+        .words()[0],
         0x20A1_3C09
     );
 }
@@ -341,8 +340,8 @@ fn the_midi2_note_constructors_have_the_note_layout_in_any_group() {
         address,
         Voice2::note_off(note, NoteVelocity::new(0x1234)),
     ));
-    assert_eq!(on.0, [0x4295_3C00, 0x8000_0000, 0, 0]);
-    assert_eq!(off.0, [0x4285_3C00, 0x1234_0000, 0, 0]);
+    assert_eq!(<[u32; 4]>::from(on), [0x4295_3C00, 0x8000_0000, 0, 0]);
+    assert_eq!(<[u32; 4]>::from(off), [0x4285_3C00, 0x1234_0000, 0, 0]);
     assert_eq!(NoteVelocity::CENTER.get(), 0x8000);
 }
 
@@ -355,7 +354,7 @@ fn the_midi2_voice_messages_are_the_section_7_4_words_for_every_status() {
     let note = NoteNumber::new(60).unwrap();
     let value = ControlValue::new(0x1234_5678);
     let words = |voice: Voice2| {
-        let w = Ump::from(Message::midi2(ch, voice)).0;
+        let w = <[u32; 4]>::from(Ump::from(Message::midi2(ch, voice)));
         (w[0], w[1])
     };
     assert_eq!(

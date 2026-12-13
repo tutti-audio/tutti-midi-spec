@@ -16,7 +16,7 @@ fn words(voice: Voice2) -> [u32; 4] {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
-    Ump::from(Message::Midi2(address, voice)).0
+    <[u32; 4]>::from(Ump::from(Message::Midi2(address, voice)))
 }
 
 /// M2-123 Table 19, one row per subrange: the first and last value and the
@@ -94,7 +94,8 @@ fn the_mute_controls_are_registered_controllers_20_22_and_20_23() {
     assert_eq!(ORCHESTRAL_MUTE_TYPE.index().get(), 0x22);
     assert_eq!(ORCHESTRAL_MUTE_AMOUNT.bank().get(), 0x20);
     assert_eq!(ORCHESTRAL_MUTE_AMOUNT.index().get(), 0x23);
-    let Ok(Message::Midi2(_, voice)) = Ump([0x4020_2022, 0x1800_0000, 0, 0]).decode() else {
+    let Ok(Message::Midi2(_, voice)) = Ump::masked([0x4020_2022, 0x1800_0000, 0, 0]).decode()
+    else {
         panic!("not a Midi2 message")
     };
     assert_eq!(MuteMessage::try_from(&voice), Ok(MuteMessage::Type(Cup)));
@@ -194,7 +195,8 @@ fn playing_position_is_registered_per_note_controller_0c() {
         words(PlayingPosition::NORMAL.to_voice(NoteNumber::new(60).unwrap())),
         [0x4000_3C0C, 0x8000_0000, 0, 0]
     );
-    let Ok(Message::Midi2(_, voice)) = Ump([0x4000_3C0C, 0x0000_0000, 0, 0]).decode() else {
+    let Ok(Message::Midi2(_, voice)) = Ump::masked([0x4000_3C0C, 0x0000_0000, 0, 0]).decode()
+    else {
         panic!("not a Midi2 message")
     };
     assert_eq!(

@@ -226,31 +226,38 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
     }
 }
 
-/// The MIDI 2.0 message that means what the MIDI 1.0 `voice` means (M2-104
+/// The MIDI 2.0 message that means what the MIDI 1.0 `voice` means, one message at a time (M2-104
 /// Appendix D.3, M2-115 section 3). The caller keeps the [`Address`] unchanged.
 ///
-/// A Note On at velocity 0 is the Note Off at release velocity `0x8000` (D.3.1). A Program Change
-/// has no bank. A Control Change that a MIDI 2.0 Protocol receiver ignores
+/// A Note On at velocity 0 is the Note Off at release velocity `0x8000` (D.3.1), a Program
+/// Change has no bank, and a 7-bit value is scaled up by M2-115's min-center-max rule. A Control
+/// Change that a MIDI 2.0 Protocol receiver ignores
 /// ([`ControllerNumber::is_ignored_in_midi2`]: Bank Select, Data Entry, the RPN and NRPN
-/// selects) is refused with [`IgnoredInMidi2Error`], never converted as a plain Control Change:
-/// the run of them is a Program Change bank or a Registered or Assignable Controller, which a
-/// stateful translator builds.
+/// selects) converts as the plain Control Change it is: the run of them is a Program Change bank
+/// or a Registered or Assignable Controller, which only a stateful
+/// [`Midi2Translator`](crate::midi1::Midi2Translator) builds, and [`Message::to_midi2`] refuses
+/// them for that reason.
 ///
 /// ```
-/// use tutti_ump::midi1::IgnoredInMidi2Error;
-/// use tutti_ump::{ControllerNumber, U7, Voice1, Voice2};
+/// use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, NoteVelocity, U7, Voice1, Voice2};
 ///
-/// let volume = Voice1::control_change(ControllerNumber::VOLUME, U7::new(64).unwrap());
-/// assert!(Voice2::try_from(volume).is_ok());
-/// let bank = Voice1::control_change(ControllerNumber::BANK_SELECT, U7::new(3).unwrap());
-/// assert_eq!(Voice2::try_from(bank), Err(IgnoredInMidi2Error(ControllerNumber::BANK_SELECT)));
+/// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
+/// let volume = Voice1::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
+/// assert_eq!(
+///     Voice2::from(volume),
+///     Voice2::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX)),
+/// );
+/// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
+/// let note = NoteNumber::new(60).unwrap();
+/// let Voice2::NoteOff { velocity, .. } = Voice2::from(Voice1::note_on(note, U7::MIN)) else {
+///     unreachable!()
+/// };
+/// assert_eq!(velocity, NoteVelocity::new(0x8000));
 /// ```
-impl TryFrom<Voice1> for Voice2 {
-    type Error = IgnoredInMidi2Error;
-
+impl From<Voice1> for Voice2 {
     #[inline]
-    fn try_from(voice: Voice1) -> Result<Self, IgnoredInMidi2Error> {
-        Ok(match voice {
+    fn from(voice: Voice1) -> Self {
+        match voice {
             Voice1::NoteOn { note, velocity } if velocity.get() == 0 => Self::NoteOff {
                 note,
                 velocity: NOTE_ON_ZERO_RELEASE,
@@ -270,9 +277,6 @@ impl TryFrom<Voice1> for Voice2 {
                 note,
                 value: ControlValue::from(pressure),
             },
-            Voice1::ControlChange { controller, .. } if controller.is_ignored_in_midi2() => {
-                return Err(IgnoredInMidi2Error(controller));
-            }
             Voice1::ControlChange { controller, value } => Self::ControlChange {
                 controller,
                 value: ControlValue::from(value),
@@ -285,13 +289,13 @@ impl TryFrom<Voice1> for Voice2 {
                 Self::ChannelPressure(ControlValue::from(pressure))
             }
             Voice1::PitchBend(bend) => Self::PitchBend(BendValue::from(bend)),
-        })
+        }
     }
 }
 
 impl Message {
     /// This message as MIDI 2.0 when it is a MIDI 1.0 channel voice message
-    /// (`Voice2::try_from`, address kept); every other message as it came.
+    /// (`Voice2::from`, address kept); every other message as it came.
     ///
     /// Stateless: a Control Change that is part of a Bank Select, Data Entry or RPN
     /// or NRPN run is refused, because only a translator that sees the whole run can
@@ -304,9 +308,41 @@ impl Message {
     #[inline]
     pub fn to_midi2(self) -> Result<Self, IgnoredInMidi2Error> {
         Ok(match self {
-            Self::Midi1(address, voice) => Self::Midi2(address, voice.try_into()?),
+            Self::Midi1(_, Voice1::ControlChange { controller, .. })
+                if controller.is_ignored_in_midi2() =>
+            {
+                return Err(IgnoredInMidi2Error(controller));
+            }
+            Self::Midi1(address, voice) => Self::Midi2(address, Voice2::from(voice)),
             other => other,
         })
+    }
+
+    /// The channel voice message this message carries, as the MIDI 2.0 message it means, whichever
+    /// protocol it was sent in: a MIDI 2.0 one as it is, a MIDI 1.0 one by `Voice2::from`
+    /// (so its Note On at velocity 0 is a Note Off, while a MIDI 2.0 Note On at velocity 0 stays a
+    /// Note On, M2-104 Appendix D.3.1). `None` for every other message, and for a MIDI 1.0 Control
+    /// Change that a MIDI 2.0 receiver ignores (Bank Select, Data Entry, the RPN and NRPN selects,
+    /// [`to_midi2`](Self::to_midi2)'s refusal): a [`Midi2Translator`](crate::midi1::Midi2Translator)
+    /// assembles those into the messages they stand for.
+    ///
+    /// What an instrument reads: one match on [`Voice2`] in place of the same arms for
+    /// `Midi1` and `Midi2`.
+    ///
+    /// ```
+    /// use tutti_ump::{Message, MidiChannel, NoteNumber, U7, Ump, Voice1, Voice2};
+    ///
+    /// let on = Message::midi1(MidiChannel::MIN, Voice1::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
+    /// let Some((_, Voice2::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
+    /// assert_eq!(velocity.get(), 0x8000);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn channel_voice(self) -> Option<(Address, Voice2)> {
+        match self.to_midi2().ok()? {
+            Self::Midi2(address, voice) => Some((address, voice)),
+            _ => None,
+        }
     }
 
     /// The MIDI 1.0 messages this message stands for, as the bytes of the wire,

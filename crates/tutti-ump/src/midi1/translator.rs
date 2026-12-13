@@ -132,7 +132,7 @@ impl Channel {
                 self.bank = Some(Bank { msb, lsb: value });
                 None
             }
-            _ => plain(Voice1::ControlChange { controller, value }),
+            _ => Some(Voice2::from(Voice1::ControlChange { controller, value })),
         }
     }
 
@@ -222,18 +222,11 @@ impl Channel {
     }
 }
 
-/// The MIDI 2.0 message a MIDI 1.0 voice message that needs no state means. A Control
-/// Change a MIDI 2.0 receiver ignores is absorbed into a run or a bank before it reaches
-/// here, so the conversion never refuses.
-fn plain(voice: Voice1) -> Option<Voice2> {
-    Voice2::try_from(voice).ok()
-}
-
 /// MIDI 1.0 in, MIDI 2.0 out: the stateful Default Translation of M2-104 Appendix D.3.
 ///
 /// State is kept per Group and Channel, and the Group is kept. A MIDI 1.0 channel
 /// voice message becomes the MIDI 2.0 channel voice message it means, by
-/// `Voice2::try_from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
+/// `Voice2::from` (M2-104 D.3.1, M2-115 section 3) except for what needs the
 /// messages around it:
 ///
 /// - Registered and Assignable Controllers: a select (CC 101 and 100, or 99 and 98)
@@ -369,10 +362,10 @@ impl Midi2Translator {
                 value,
             } => {
                 self.dropped += channel.reset_all();
-                plain(Voice1::ControlChange {
+                Some(Voice2::from(Voice1::ControlChange {
                     controller: ControllerNumber::RESET_ALL,
                     value,
-                })
+                }))
             }
             Voice1::ControlChange { controller, value } => {
                 channel.control_change(controller, value)
@@ -397,7 +390,7 @@ impl Midi2Translator {
                 if matches!(other, Voice1::NoteOn { .. }) {
                     channel.velocity_low = None;
                 }
-                plain(other)
+                Some(Voice2::from(other))
             }
         };
         voice.map(|voice| Message::Midi2(address, voice).into())

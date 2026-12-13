@@ -178,16 +178,19 @@ fn another_message_on_the_group_ends_the_run() {
     let body = payload(20);
     let pkts = packets(MidiGroup::MIN, &body);
     let on_the_group = [
-        ("MIDI 1.0 note", Ump([0x2090_3C40, 0, 0, 0])),
-        ("MIDI 2.0 note", Ump([0x4090_3C00, 0x8000_0000, 0, 0])),
-        ("System Common", Ump([0x10F1_0000, 0, 0, 0])),
+        ("MIDI 1.0 note", Ump::masked([0x2090_3C40, 0, 0, 0])),
+        (
+            "MIDI 2.0 note",
+            Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]),
+        ),
+        ("System Common", Ump::masked([0x10F1_0000, 0, 0, 0])),
         (
             "System Real Time status below 0xF8",
-            Ump([0x10F6_0000, 0, 0, 0]),
+            Ump::masked([0x10F6_0000, 0, 0, 0]),
         ),
-        ("Flex Data", Ump([0xD010_0000, 0, 0, 0])),
-        ("SysEx8", Ump([0x5001_0000, 0, 0, 0])),
-        ("Mixed Data Set", Ump([0x5008_0000, 0, 0, 0])),
+        ("Flex Data", Ump::masked([0xD010_0000, 0, 0, 0])),
+        ("SysEx8", Ump::masked([0x5001_0000, 0, 0, 0])),
+        ("Mixed Data Set", Ump::masked([0x5008_0000, 0, 0, 0])),
     ];
     for (what, other) in on_the_group {
         let mut asm = assembler();
@@ -221,15 +224,21 @@ fn what_may_be_interspersed_does_not_end_the_run() {
     let body = payload(20);
     let pkts = packets(MidiGroup::MIN, &body);
     let interspersed = [
-        ("clock", Ump([0x10F8_0000, 0, 0, 0])),
-        ("active sensing", Ump([0x10FE_0000, 0, 0, 0])),
-        ("reset", Ump([0x10FF_0000, 0, 0, 0])),
-        ("JR Clock", Ump([0x0010_0000, 0, 0, 0])),
-        ("NOOP", Ump([0x0000_0000, 0, 0, 0])),
-        ("Endpoint Discovery", Ump([0xF000_0101, 0, 0, 0])),
-        ("note on Group 2", Ump([0x4290_3C00, 0x8000_0000, 0, 0])),
-        ("System Common on Group 2", Ump([0x11F1_0000, 0, 0, 0])),
-        ("Flex Data on Group 2", Ump([0xD210_0000, 0, 0, 0])),
+        ("clock", Ump::masked([0x10F8_0000, 0, 0, 0])),
+        ("active sensing", Ump::masked([0x10FE_0000, 0, 0, 0])),
+        ("reset", Ump::masked([0x10FF_0000, 0, 0, 0])),
+        ("JR Clock", Ump::masked([0x0010_0000, 0, 0, 0])),
+        ("NOOP", Ump::masked([0x0000_0000, 0, 0, 0])),
+        ("Endpoint Discovery", Ump::masked([0xF000_0101, 0, 0, 0])),
+        (
+            "note on Group 2",
+            Ump::masked([0x4290_3C00, 0x8000_0000, 0, 0]),
+        ),
+        (
+            "System Common on Group 2",
+            Ump::masked([0x11F1_0000, 0, 0, 0]),
+        ),
+        ("Flex Data on Group 2", Ump::masked([0xD210_0000, 0, 0, 0])),
     ];
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
@@ -485,11 +494,14 @@ fn a_malformed_packet_is_held_and_ignored() {
     let mut asm = assembler();
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     // Seven bytes claimed (a packet holds six), then a data byte of 0x80.
-    assert_eq!(asm.push(Ump([0x3017_0000, 0, 0, 0])), Step::Held);
-    assert_eq!(asm.push(Ump([0x3021_8000, 0, 0, 0])), Step::Held);
+    assert_eq!(asm.push(Ump::masked([0x3017_0000, 0, 0, 0])), Step::Held);
+    assert_eq!(asm.push(Ump::masked([0x3021_8000, 0, 0, 0])), Step::Held);
     // A reserved status.
-    assert_eq!(asm.push(Ump([0x3051_0000, 0, 0, 0])), Step::Held);
-    assert_eq!(asm.push(Ump([0x0000_0000, 0, 0, 0])), Step::Unrelated);
+    assert_eq!(asm.push(Ump::masked([0x3051_0000, 0, 0, 0])), Step::Held);
+    assert_eq!(
+        asm.push(Ump::masked([0x0000_0000, 0, 0, 0])),
+        Step::Unrelated
+    );
     assert_eq!(feed(&mut asm, &pkts[2..]), vec![framed(&body)]);
     assert_eq!(asm.dropped(), Losses::ZERO);
 }
@@ -556,7 +568,10 @@ mod counted_once {
         let pkts = packets(MidiGroup::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &pkts[..2]).is_empty());
-        assert_eq!(asm.push(Ump([0x2090_3C40, 0, 0, 0])), Step::Unrelated);
+        assert_eq!(
+            asm.push(Ump::masked([0x2090_3C40, 0, 0, 0])),
+            Step::Unrelated
+        );
         assert!(feed(&mut asm, &pkts[2..]).is_empty());
         assert_eq!(asm.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);

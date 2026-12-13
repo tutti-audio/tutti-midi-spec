@@ -13,7 +13,7 @@
 use crate::common;
 
 use proptest::prelude::*;
-use tutti_ump::{Message, System, Ump, Unknown, Utility, Voice1, Voice2};
+use tutti_ump::{Message, System, Ump, Utility, Voice1, Voice2};
 
 fn any_words() -> impl Strategy<Value = [u32; 4]> {
     any::<[u32; 4]>()
@@ -166,15 +166,15 @@ proptest! {
 
     #[test]
     fn decode_never_panics_and_an_encode_never_panics(w in either()) {
-        if let Ok(m) = Ump(w).decode() {
+        if let Ok(m) = Ump::masked(w).decode() {
             let _ = Ump::from(m);
         }
     }
 
     #[test]
     fn unknown_keeps_the_words(w in either()) {
-        if let Err(Unknown(u)) = Ump(w).decode() {
-            prop_assert_eq!(u, Ump(w));
+        if let Err(unknown) = Ump::masked(w).decode() {
+            prop_assert_eq!(unknown.ump(), Ump::masked(w));
         }
     }
 
@@ -183,16 +183,16 @@ proptest! {
     /// Spec: m2-104/2.1.4#1
     #[test]
     fn decoded_messages_round_trip(w in either()) {
-        if let Ok(m) = Ump(w).decode() {
+        if let Ok(m) = Ump::masked(w).decode() {
             let canonical = Ump::from(m);
             prop_assert_eq!(canonical.decode(), Ok(m));
-            prop_assert!(matches!(canonical.0[0] >> 28, 0..=5 | 0xD | 0xF));
+            prop_assert!(matches!(canonical.words()[0] >> 28, 0..=5 | 0xD | 0xF));
             // Re-encoding a canonical packet changes nothing.
             prop_assert_eq!(Ump::from(canonical.decode().unwrap()), canonical);
             // The packet's size is the message type's.
-            prop_assert_eq!(canonical.0[0] >> 28, w[0] >> 28);
+            prop_assert_eq!(canonical.words()[0] >> 28, w[0] >> 28);
             // Nothing past the message's own words.
-            for (i, word) in canonical.0.iter().enumerate().skip(canonical.words().len()) {
+            for (i, word) in <[u32; 4]>::from(canonical).iter().enumerate().skip(canonical.words().len()) {
                 prop_assert_eq!(*word, 0, "word {}", i);
             }
         }
@@ -203,14 +203,14 @@ proptest! {
     /// already zero is its own canonical form.
     #[test]
     fn ignored_bits_are_ignored(w in either()) {
-        if let Ok(m) = Ump(w).decode() {
+        if let Ok(m) = Ump::masked(w).decode() {
             let canonical = Ump::from(m);
-            for i in 0..4 {
-                let diff = w[i] ^ canonical.0[i];
+            for i in 0..canonical.words().len() {
+                let diff = w[i] ^ canonical.words()[i];
                 for bit in (0..32).filter(|b| diff >> b & 1 == 1) {
                     let mut flipped = w;
                     flipped[i] ^= 1 << bit;
-                    prop_assert_eq!(Ump(flipped).decode(), Ok(m), "word {} bit {}", i, bit);
+                    prop_assert_eq!(Ump::masked(flipped).decode(), Ok(m), "word {} bit {}", i, bit);
                 }
             }
         }
@@ -227,8 +227,8 @@ proptest! {
     /// every undefined bit zero is its own canonical form.
     #[test]
     fn only_undefined_bits_are_cleared(w in either()) {
-        if let Ok(m) = Ump(w).decode() {
-            let canonical = Ump::from(m).0;
+        if let Ok(m) = Ump::masked(w).decode() {
+            let canonical = <[u32; 4]>::from(Ump::from(m));
             let defined = defined(w);
             for i in 0..4 {
                 prop_assert_eq!((w[i] ^ canonical[i]) & defined[i], 0, "word {} of {:08x?} -> {:08x?}", i, w, canonical);
@@ -246,8 +246,8 @@ proptest! {
         let chord_with_bass_tonic = clean[0] >> 28 == 0xD
             && clean[0] & 0xFFFF == 0x0006
             && (clean[3] >> 24) & 0xF == 0;
-        if let (Ok(m), false) = (Ump(clean).decode(), chord_with_bass_tonic) {
-            prop_assert_eq!(Ump::from(m), Ump(clean));
+        if let (Ok(m), false) = (Ump::masked(clean).decode(), chord_with_bass_tonic) {
+            prop_assert_eq!(Ump::from(m), Ump::masked(clean));
         }
     }
 }
@@ -266,13 +266,13 @@ proptest! {
             1 => w[0] = 0x4000_0000 | (w[0] & 0x0FFF_FFFF),
             _ => {}
         }
-        let by_decode = match Ump(w).decode() {
+        let by_decode = match Ump::masked(w).decode() {
             Ok(Message::Midi1(_, Voice1::NoteOff { .. })) => true,
             Ok(Message::Midi1(_, Voice1::NoteOn { velocity, .. })) => velocity.get() == 0,
             Ok(Message::Midi2(_, Voice2::NoteOff { .. })) => true,
             _ => false,
         };
-        prop_assert_eq!(Ump(w).is_note_off(), by_decode, "{:08x?}", w);
+        prop_assert_eq!(Ump::masked(w).is_note_off(), by_decode, "{:08x?}", w);
     }
 }
 
@@ -288,7 +288,7 @@ proptest! {
         if force == 0 {
             w[0] = 0x1000_0000 | (w[0] & 0x0FFF_FFFF);
         }
-        if let Ok(message) = Ump(w).decode() {
+        if let Ok(message) = Ump::masked(w).decode() {
             let by_decode = matches!(
                 message,
                 Message::System(
@@ -301,7 +301,7 @@ proptest! {
                         | System::Reset
                 )
             );
-            prop_assert_eq!(Ump(w).is_system_real_time(), by_decode, "{:08x?}", w);
+            prop_assert_eq!(Ump::masked(w).is_system_real_time(), by_decode, "{:08x?}", w);
         }
     }
 }
@@ -322,7 +322,7 @@ proptest! {
         if forced {
             w[0] = u32::from(force) << 28 | (w[0] & 0x0FFF_FFFF);
         }
-        let ump = Ump(w);
+        let ump = Ump::masked(w);
         let kind = (w[0] >> 28) as usize;
         // Table 4: the words of each message type.
         const WORDS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
@@ -368,7 +368,7 @@ fn the_shaped_generator_reaches_the_messages() {
     let mut ok = 0;
     for _ in 0..20_000 {
         let w = strategy.new_tree(&mut runner).unwrap().current();
-        if Ump(w).decode().is_ok() {
+        if Ump::masked(w).decode().is_ok() {
             ok += 1;
             by_type[(w[0] >> 28) as usize] += 1;
         }
@@ -396,7 +396,7 @@ fn the_shaped_generator_reaches_every_flex_text_kind() {
     let mut kinds = HashSet::new();
     for _ in 0..20_000 {
         let w = strategy.new_tree(&mut runner).unwrap().current();
-        if let Ok(Message::Flex(_, Flex::Text { kind, .. })) = Ump(w).decode() {
+        if let Ok(Message::Flex(_, Flex::Text { kind, .. })) = Ump::masked(w).decode() {
             kinds.insert(format!("{kind:?}"));
         }
     }

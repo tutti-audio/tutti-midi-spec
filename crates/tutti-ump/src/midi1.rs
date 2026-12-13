@@ -4,7 +4,7 @@
 //! Every status byte and bit position of the MIDI 1.0 wire lives here.
 //! [`Voice1::bytes`] and [`System::bytes`] write it; [`Midi1Parser`] reads it
 //! one byte at a time, with bounded state and no allocation. The stateless translation
-//! to and from MIDI 2.0 values is `Voice2::try_from` and [`Message::to_midi1`]; the
+//! to and from MIDI 2.0 values is `Voice2::from` and [`Message::to_midi1`]; the
 //! stateful translation to MIDI 2.0 (Appendix D.3) is [`Midi2Translator`].
 
 mod translation;

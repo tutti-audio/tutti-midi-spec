@@ -1109,7 +1109,7 @@ fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
 fn a_burst_larger_than_one_command_is_split_and_no_datagram_exceeds_1400_bytes() {
     let mut sim = established();
     let packets: Vec<_> = (0..100)
-        .map(|i| tutti_ump::Ump([0x5000_0000 | i, 1, 2, 3]))
+        .map(|i| tutti_ump::Ump::masked([0x5000_0000 | i, 1, 2, 3]))
         .collect();
     sim.client.send(sim.now, &packets).unwrap();
     sim.flush();

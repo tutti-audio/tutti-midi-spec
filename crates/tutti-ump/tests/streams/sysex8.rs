@@ -24,7 +24,7 @@ fn raw(group: u32, status: u32, count: u32, stream: u32, data: &[u8]) -> Ump {
     let mut bytes = [0u8; 13];
     bytes[..data.len()].copy_from_slice(data);
     let w = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
-    Ump([
+    Ump::masked([
         0x5000_0000
             | (group << 24)
             | (status << 20)
@@ -90,7 +90,7 @@ fn packets_follow_table_19_at_boundary_sizes() {
         let words: Vec<(u32, u32, u32)> = umps
             .iter()
             .map(|u| {
-                let w = u.0[0];
+                let w = u.words()[0];
                 ((w >> 20) & 0xF, (w >> 16) & 0xF, (w >> 8) & 0xFF)
             })
             .collect();
@@ -100,7 +100,7 @@ fn packets_follow_table_19_at_boundary_sizes() {
             .map(|(&s, &c)| (s, c, 9))
             .collect();
         assert_eq!(words, want, "{len}");
-        assert!(umps.iter().all(|u| u.0[0] >> 24 == 0x53), "{len}");
+        assert!(umps.iter().all(|u| u.words()[0] >> 24 == 0x53), "{len}");
     }
 }
 
@@ -238,7 +238,7 @@ fn other_messages_inside_a_message_end_nothing() {
         G0,
         Sysex7Packet::new(Form::Complete, &[1]).unwrap(),
     ));
-    let mds = Ump([0x5081_0010, 1, 0x0041_0000, 0]);
+    let mds = Ump::masked([0x5081_0010, 1, 0x0041_0000, 0]);
     let mut done = Vec::new();
     for ump in [pkt(START, 0, &[1]), note, sx7, mds, pkt(END, 0, &[2])] {
         match a.push(ump) {
@@ -373,9 +373,9 @@ fn reset_drops_open_messages() {
 #[test]
 fn only_sysex8_packets_are_taken() {
     let mut a = assembler(1);
-    assert_eq!(a.push(Ump([0x0000_0000; 4])), Step::Unrelated);
+    assert_eq!(a.push(Ump::masked([0x0000_0000; 4])), Step::Unrelated);
     assert_eq!(
-        a.push(Ump([0x5081_0010, 1, 0x0041_0000, 0])),
+        a.push(Ump::masked([0x5081_0010, 1, 0x0041_0000, 0])),
         Step::Unrelated
     );
     assert_eq!(a.push(pkt(START, 0, &[1])), Step::Held);
@@ -398,10 +398,10 @@ fn unused_bytes_of_a_packet_are_zero() {
         let data = vec![0xFF; len];
         let (group, id, data) = (G0, 0x55, &data);
         for ump in written(id, group, data) {
-            let count = ((ump.0[0] >> 16) & 0xF) as usize;
+            let count = ((ump.words()[0] >> 16) & 0xF) as usize;
             let mut bytes = Vec::new();
-            bytes.extend([ump.0[0] >> 8, ump.0[0]].map(|w| w as u8));
-            for w in &ump.0[1..] {
+            bytes.extend([ump.words()[0] >> 8, ump.words()[0]].map(|w| w as u8));
+            for w in &ump.words()[1..] {
                 bytes.extend(w.to_be_bytes());
             }
             // The first byte is the Stream ID, counted by `# of bytes`.
@@ -414,7 +414,7 @@ fn unused_bytes_of_a_packet_are_zero() {
 
 /// The Stream ID in the first word of a packet (Figure 85, byte 3).
 fn wire_id(ump: Ump) -> u8 {
-    ((ump.0[0] >> 8) & 0xFF) as u8
+    ((ump.words()[0] >> 8) & 0xFF) as u8
 }
 
 /// Section 7.8, Stream id: a message is written on the Stream ID the caller gives, in every packet,
@@ -436,10 +436,10 @@ fn every_packet_of_a_message_carries_its_stream_id() {
 fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
     let mut packets = Sysex8Packets::new(G0, Sysex8StreamId::new(1), &[0x80; 40]);
     packets.next().unwrap();
-    assert_eq!(packets.abort(), Ump([0x503F_0100, 0, 0, 0]));
+    assert_eq!(packets.abort(), Ump::masked([0x503F_0100, 0, 0, 0]));
     let g5 = MidiGroup::new(5).unwrap();
     let packets = Sysex8Packets::new(g5, Sysex8StreamId::new(0), &[0x80; 40]);
-    assert_eq!(packets.abort(), Ump([0x553F_0000, 0, 0, 0]));
+    assert_eq!(packets.abort(), Ump::masked([0x553F_0000, 0, 0, 0]));
 }
 
 /// Section 7.8.1: a sender out of data ends the message with an End of zero data and `# of bytes`
@@ -448,8 +448,8 @@ fn an_abort_is_an_end_of_f_bytes_on_the_messages_stream() {
 #[test]
 fn an_early_end_is_an_end_of_one_or_f_bytes() {
     let packets = || Sysex8Packets::new(G0, Sysex8StreamId::new(0), &[0x80; 40]);
-    assert_eq!(packets().end_early(), Ump([0x5031_0000, 0, 0, 0]));
-    assert_eq!(packets().abort(), Ump([0x503F_0000, 0, 0, 0]));
+    assert_eq!(packets().end_early(), Ump::masked([0x5031_0000, 0, 0, 0]));
+    assert_eq!(packets().abort(), Ump::masked([0x503F_0000, 0, 0, 0]));
 }
 
 /// **A message counts once, however it breaks, and the next one assembles

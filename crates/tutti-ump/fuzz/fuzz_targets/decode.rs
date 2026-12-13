@@ -14,13 +14,13 @@ fuzz_target!(|data: &[u8]| {
     for (word, chunk) in words.iter_mut().zip(bytes.chunks_exact(4)) {
         *word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
     }
-    let ump = Ump(words);
+    let ump = Ump::masked(words);
     match ump.decode() {
         Ok(message) => {
             let canonical = Ump::from(message);
             assert_eq!(canonical.decode(), Ok(message));
             assert_eq!(Ump::from(canonical.decode().unwrap()), canonical);
         }
-        Err(Unknown(back)) => assert_eq!(back, ump),
+        Err(unknown) => assert_eq!(unknown.ump(), ump),
     }
 });

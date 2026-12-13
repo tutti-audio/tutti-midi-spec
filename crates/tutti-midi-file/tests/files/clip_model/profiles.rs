@@ -203,7 +203,7 @@ fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
 #[test]
 fn a_packet_no_definition_covers_is_listed_not_played() {
     // Message type 0x6 is reserved: nothing decodes it.
-    let reserved = Ump([0x6001_2345, 0, 0, 0]);
+    let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
     let known: Ump = Message::Midi2(
         MidiChannel::MIN.into(),
         tutti_ump::Voice2::ChannelPressure(ControlValue::MIN),
@@ -223,7 +223,7 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
     assert_eq!(timeline.packets, [(Beat::new(1.0), known)]);
     assert_eq!(
         timeline.unknown,
-        [(Beat::ZERO, tutti_ump::Unknown(reserved))]
+        [(Beat::ZERO, reserved.decode().unwrap_err())]
     );
 }
 

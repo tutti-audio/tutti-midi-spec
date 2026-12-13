@@ -27,7 +27,7 @@ pub fn corpus() -> Vec<Ump> {
                 _ => [0xF003_5475, 0x7474_6900, 0, 0], // Stream endpoint name
             },
         };
-        v.push(Ump(w));
+        v.push(Ump::masked(w));
     }
     v
 }
@@ -75,7 +75,7 @@ pub fn corpus_shuffled() -> Vec<Ump> {
             18 => [0x0010_0000 | (a & 0xFFFF), 0, 0, 0],
             _ => [0x1000_0000 | g << 24 | 0xF8 << 16, 0, 0, 0],
         };
-        v.push(Ump(w));
+        v.push(Ump::masked(w));
     }
     // A seeded Fisher-Yates.
     for i in (1..v.len()).rev() {

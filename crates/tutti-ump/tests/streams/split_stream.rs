@@ -3,7 +3,7 @@
 //! The packets are written as words, from the table, not built through
 //! `Message`: the walker must not depend on the encoder it is read back with.
 
-use tutti_ump::{Ump, split_stream};
+use tutti_ump::{Ump, UmpWordsError, split_stream};
 
 /// A JR Timestamp (type 0, 1 word, Table 4).
 const JR: u32 = 0x0020_1234;
@@ -20,9 +20,9 @@ fn mixed_lengths_are_walked_by_type() {
     assert_eq!(
         split,
         vec![
-            Ump([JR, 0, 0, 0]),
-            Ump([NOTE[0], NOTE[1], 0, 0]),
-            Ump([CLOCK, 0, 0, 0]),
+            Ump::masked([JR, 0, 0, 0]),
+            Ump::masked([NOTE[0], NOTE[1], 0, 0]),
+            Ump::masked([CLOCK, 0, 0, 0]),
         ]
     );
 }
@@ -37,7 +37,7 @@ fn a_truncated_tail_is_reported_as_the_remainder() {
     let words = [CLOCK, NOTE[0]];
     let mut packets = split_stream(&words);
     assert_eq!(packets.remainder(), words);
-    assert_eq!(packets.next(), Some(Ump([CLOCK, 0, 0, 0])));
+    assert_eq!(packets.next(), Some(Ump::masked([CLOCK, 0, 0, 0])));
     assert_eq!(packets.remainder(), [NOTE[0]]);
     assert_eq!(packets.next(), None);
     assert_eq!(packets.next(), None, "fused");
@@ -98,7 +98,7 @@ fn a_reserved_type_does_not_desync_the_stream() {
     let words = [0xB000_0000, 0, 0, NOTE[0], NOTE[1]];
     let split: Vec<Ump> = split_stream(&words).collect();
     assert_eq!(split.len(), 2);
-    assert_eq!(split[1], Ump([NOTE[0], NOTE[1], 0, 0]));
+    assert_eq!(split[1], Ump::masked([NOTE[0], NOTE[1], 0, 0]));
 }
 
 /// M2-104 Table 4: a packet's size is a function of its message type, and
@@ -139,16 +139,23 @@ fn from_words_reads_one_packet_of_the_size_its_type_gives() {
         let packet = Ump::from_words(&stream).unwrap();
         let mut want = [0u32; 4];
         want[..size].copy_from_slice(&stream[..size]);
-        assert_eq!(packet, Ump(want), "type {ty:#x}");
+        assert_eq!(packet, Ump::masked(want), "type {ty:#x}");
         // One word short of the packet is no packet.
-        assert_eq!(Ump::from_words(&stream[..size - 1]), None, "type {ty:#x}");
         assert_eq!(
-            Ump::from_words(&stream[..size]),
-            Some(packet),
+            Ump::from_words(&stream[..size - 1]),
+            if size == 1 {
+                Err(UmpWordsError::Empty)
+            } else {
+                Err(UmpWordsError::Truncated {
+                    needed: size,
+                    have: size - 1,
+                })
+            },
             "type {ty:#x}"
         );
+        assert_eq!(Ump::from_words(&stream[..size]), Ok(packet), "type {ty:#x}");
     }
-    assert_eq!(Ump::from_words(&[]), None);
+    assert_eq!(Ump::from_words(&[]), Err(UmpWordsError::Empty));
 }
 
 /// A stream is its packets read one after another: `split_stream` is
@@ -158,7 +165,7 @@ fn split_stream_is_from_words_walked_along_the_slice() {
     let words = [JR, NOTE[0], NOTE[1], CLOCK];
     let mut rest = &words[..];
     let mut walked = Vec::new();
-    while let Some(packet) = Ump::from_words(rest) {
+    while let Ok(packet) = Ump::from_words(rest) {
         rest = &rest[packet.words().len()..];
         walked.push(packet);
     }
@@ -169,9 +176,9 @@ fn split_stream_is_from_words_walked_along_the_slice() {
 /// digits a word, the meaningful words only, a space between.
 #[test]
 fn a_packet_displays_its_meaningful_words_in_hex() {
-    let one = Ump([JR, 0xFFFF_FFFF, 0, 0]);
+    let one = Ump::masked([JR, 0xFFFF_FFFF, 0, 0]);
     assert_eq!(one.to_string(), "00201234");
-    let two = Ump([NOTE[0], NOTE[1], 0, 0]);
+    let two = Ump::masked([NOTE[0], NOTE[1], 0, 0]);
     assert_eq!(format!("{two}"), "40933C00 80000000");
     assert_eq!(format!("{two:x}"), "40933c00 80000000");
     assert_eq!(format!("{two:#x}"), "0x40933c00 0x80000000");

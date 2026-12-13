@@ -1,6 +1,6 @@
 //! [`Ump`]: one Universal MIDI Packet, as the words it travels in.
 
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{NoUninit, Zeroable};
 
 use crate::{Address, MidiChannel, MidiGroup, Reserved};
 
@@ -65,7 +65,10 @@ impl MessageType {
 
 /// One Universal MIDI Packet: four 32-bit words, of which the message type in
 /// the top nibble of the first word says how many are meaningful
-/// ([`words`](Self::words)). Unused words are zero.
+/// ([`words`](Self::words)). Unused words are zero: every constructor
+/// ([`masked`](Self::masked), [`from_words`](Self::from_words), `TryFrom<[u32; 4]>`, a
+/// [`Message`](crate::Message)) makes them so, and the field is private, so two packets that
+/// carry the same message are equal.
 ///
 /// The type is storage. It names no message and checks no field. Its readers
 /// (the header fields and [`is_note_off`](Self::is_note_off)) are the
@@ -73,16 +76,37 @@ impl MessageType {
 /// each agrees with [`decode`](Self::decode) and `From<Message> for Ump` on
 /// every packet.
 ///
-/// `Pod`, so a block of packets crosses a process boundary as one copy.
+/// `NoUninit`, so a block of packets crosses a process boundary as one copy out; it is no
+/// `Pod`, as a copy in could set a word the type leaves zero.
 ///
 /// [`Debug`](core::fmt::Debug) writes the words its message type uses, in hex,
 /// as [`Display`](core::fmt::Display) does: `Ump(40903C00 80000000)`. With the
-/// `serde` feature it is its four words.
+/// `serde` feature it is its four words, read back through `TryFrom<[u32; 4]>`.
 #[repr(transparent)]
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, NoUninit, Zeroable)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
-pub struct Ump(pub [u32; 4]);
+#[cfg_attr(feature = "serde", serde(try_from = "[u32; 4]", into = "[u32; 4]"))]
+pub struct Ump([u32; 4]);
+
+/// Why words are not a [`Ump`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum UmpWordsError {
+    /// There are no words.
+    #[error("no words")]
+    Empty,
+    /// The words end inside the packet their message type declares.
+    #[error("the message type needs {needed} words and {have} are given")]
+    Truncated {
+        /// The words the message type takes.
+        needed: usize,
+        /// The words given.
+        have: usize,
+    },
+    /// A word past the message type's size is not zero.
+    #[error("a word past the message type's size is not zero")]
+    PaddingNotZero,
+}
 
 impl Ump {
     /// The meaningful words, 1 to 4 of them, by the message type (M2-104 Table
@@ -92,33 +116,81 @@ impl Ump {
     #[inline]
     #[must_use]
     pub const fn words(&self) -> &[u32] {
-        let n = match self.0[0] >> 28 {
-            0x0..=0x2 | 0x6 | 0x7 => 1,
-            0x3 | 0x4 | 0x8..=0xA => 2,
-            0xB | 0xC => 3,
-            _ => 4,
-        };
-        self.0.split_at(n).0
+        self.0.split_at(Self::size_of_type(self.0[0] >> 28)).0
     }
 
     /// The packet at the front of `words`: as many words as its message type
     /// takes ([`words`](Self::words)), the rest zero. Words past the packet are
-    /// not read. `None` when `words` is empty or ends inside the packet.
+    /// not read.
+    ///
+    /// # Errors
+    ///
+    /// [`UmpWordsError::Empty`] when `words` is empty, [`UmpWordsError::Truncated`] when it ends
+    /// inside the packet.
+    ///
+    /// ```
+    /// use tutti_ump::{Ump, UmpWordsError};
+    ///
+    /// assert_eq!(
+    ///     Ump::from_words(&[0x4090_3C00, 0x8000_0000, 7]),
+    ///     Ok(Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]))
+    /// );
+    /// assert_eq!(
+    ///     Ump::from_words(&[0x4090_3C00]),
+    ///     Err(UmpWordsError::Truncated { needed: 2, have: 1 })
+    /// );
+    /// ```
+    pub fn from_words(words: &[u32]) -> Result<Self, UmpWordsError> {
+        let first = *words.first().ok_or(UmpWordsError::Empty)?;
+        let needed = Self::masked([first, 0, 0, 0]).words().len();
+        let packet = words.get(..needed).ok_or(UmpWordsError::Truncated {
+            needed,
+            have: words.len(),
+        })?;
+        let mut out = [0u32; 4];
+        out[..needed].copy_from_slice(packet);
+        Ok(Self(out))
+    }
+
+    /// The packet of `words`, whose words past the message type's size are dropped (set to
+    /// zero): the constructor of a caller that builds a packet word by word and cannot
+    /// leave one set that the type has no room for.
     ///
     /// ```
     /// use tutti_ump::Ump;
     ///
-    /// assert_eq!(Ump::from_words(&[0x4090_3C00, 0x8000_0000, 7]), Some(Ump([0x4090_3C00, 0x8000_0000, 0, 0])));
-    /// assert_eq!(Ump::from_words(&[0x4090_3C00]), None);
+    /// // A Note On is two words; the third is not part of it.
+    /// assert_eq!(Ump::masked([0x4090_3C00, 0x8000_0000, 5, 5]).words().len(), 2);
+    /// assert_eq!(Ump::masked([0x4090_3C00, 0x8000_0000, 5, 5]), Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]));
     /// ```
+    #[inline]
     #[must_use]
-    pub fn from_words(words: &[u32]) -> Option<Self> {
-        let first = *words.first()?;
-        let n = Ump([first, 0, 0, 0]).words().len();
-        let packet = words.get(..n)?;
+    pub const fn masked(words: [u32; 4]) -> Self {
         let mut out = [0u32; 4];
-        out[..n].copy_from_slice(packet);
-        Some(Ump(out))
+        let n = Self::size_of_type(words[0] >> 28);
+        let mut i = 0;
+        while i < n {
+            out[i] = words[i];
+            i += 1;
+        }
+        Self(out)
+    }
+
+    /// The four words, zero past the message type's size.
+    #[inline]
+    #[must_use]
+    pub(crate) const fn raw(self) -> [u32; 4] {
+        self.0
+    }
+
+    /// The words the message type `nibble` takes.
+    const fn size_of_type(nibble: u32) -> usize {
+        match nibble {
+            0x0..=0x2 | 0x6 | 0x7 => 1,
+            0x3 | 0x4 | 0x8..=0xA => 2,
+            0xB | 0xC => 3,
+            _ => 4,
+        }
     }
 
     /// The message type: the top nibble of the first word (M2-104 Table 4).
@@ -223,6 +295,27 @@ impl Ump {
     }
 }
 
+impl From<Ump> for [u32; 4] {
+    /// The four words, zero past the message type's size.
+    fn from(ump: Ump) -> Self {
+        ump.0
+    }
+}
+
+impl TryFrom<[u32; 4]> for Ump {
+    type Error = UmpWordsError;
+
+    /// The packet of four words whose words past the message type's size are zero.
+    fn try_from(words: [u32; 4]) -> Result<Self, UmpWordsError> {
+        let ump = Self::masked(words);
+        if ump.0 == words {
+            Ok(ump)
+        } else {
+            Err(UmpWordsError::PaddingNotZero)
+        }
+    }
+}
+
 /// Splits a packed word stream into its packets.
 ///
 /// A native-UMP transport (CoreMIDI's event packets, a MIDI 2.0 USB transfer)
@@ -272,7 +365,7 @@ impl Iterator for SplitStream<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
-        let ump = Ump::from_words(self.rest)?;
+        let ump = Ump::from_words(self.rest).ok()?;
         self.rest = &self.rest[ump.words().len()..];
         Some(ump)
     }
@@ -346,7 +439,11 @@ mod tests {
     #[test]
     fn only_type_f_is_a_stream_message() {
         for t in 0..=0xFu32 {
-            assert_eq!(Ump([t << 28, 0, 0, 0]).is_stream(), t == 0xF, "type {t:#x}");
+            assert_eq!(
+                Ump::masked([t << 28, 0, 0, 0]).is_stream(),
+                t == 0xF,
+                "type {t:#x}"
+            );
         }
     }
 
@@ -357,11 +454,11 @@ mod tests {
     fn only_the_jr_utility_messages_are_jr() {
         for status in 0..=0xFu32 {
             assert_eq!(
-                Ump([status << 20, 0, 0, 0]).is_jr(),
+                Ump::masked([status << 20, 0, 0, 0]).is_jr(),
                 status == 1 || status == 2,
                 "status {status:#x}"
             );
-            assert!(!Ump([(1 << 28) | (status << 20), 0, 0, 0]).is_jr());
+            assert!(!Ump::masked([(1 << 28) | (status << 20), 0, 0, 0]).is_jr());
         }
     }
 
@@ -370,12 +467,12 @@ mod tests {
     /// the same byte under another type is not Real Time.
     #[test]
     fn system_real_time_is_type_1_status_f8_and_above() {
-        let system = |status: u32| Ump([0x1000_0000 | (status << 16), 0, 0, 0]);
+        let system = |status: u32| Ump::masked([0x1000_0000 | (status << 16), 0, 0, 0]);
         assert!(!system(0xF7).is_system_real_time());
         assert!(system(0xF8).is_system_real_time());
         assert!(system(0xFF).is_system_real_time());
         assert!(!system(0xF1).is_system_real_time());
-        assert!(!Ump([0x2000_0000 | (0xF8 << 16), 0, 0, 0]).is_system_real_time());
+        assert!(!Ump::masked([0x2000_0000 | (0xF8 << 16), 0, 0, 0]).is_system_real_time());
     }
 
     /// The header readers against packets written out from M2-104's
@@ -385,8 +482,8 @@ mod tests {
     fn the_header_readers_follow_the_message_type() {
         // MIDI 2.0 Note On, group 5, channel 9; MIDI 1.0 CC, group 2,
         // channel 14.
-        let m2 = Ump([0x4599_3C00, 0x8000_0000, 0, 0]);
-        let m1 = Ump([0x22BE_0740, 0, 0, 0]);
+        let m2 = Ump::masked([0x4599_3C00, 0x8000_0000, 0, 0]);
+        let m1 = Ump::masked([0x22BE_0740, 0, 0, 0]);
         assert_eq!(m2.message_type(), MessageType::Midi2ChannelVoice);
         assert_eq!(
             m2.address(),
@@ -398,18 +495,21 @@ mod tests {
         assert_eq!(m1.channel(), Some(MidiChannel::new(14).unwrap()));
         assert_eq!(m1.group(), Some(MidiGroup::new(2).unwrap()));
         // A System message has a Group and no Channel.
-        let clock = Ump([0x13F8_0000, 0, 0, 0]);
+        let clock = Ump::masked([0x13F8_0000, 0, 0, 0]);
         assert_eq!(clock.group(), Some(MidiGroup::new(3).unwrap()));
         assert_eq!(clock.address(), None);
         // Utility and UMP Stream are groupless; a reserved type has neither.
-        for groupless in [Ump([0x0000_0000, 0, 0, 0]), Ump([0xF000_0000, 0, 0, 0])] {
+        for groupless in [
+            Ump::masked([0x0000_0000, 0, 0, 0]),
+            Ump::masked([0xF000_0000, 0, 0, 0]),
+        ] {
             assert_eq!(groupless.group(), None);
             assert_eq!(groupless.channel(), None);
         }
-        assert_eq!(Ump([0xE300_0000, 0, 0, 0]).group(), None);
+        assert_eq!(Ump::masked([0xE300_0000, 0, 0, 0]).group(), None);
         // Every type that has a Group reads it from bits 27-24.
         for mt in [0x1u32, 0x2, 0x3, 0x4, 0x5, 0xD] {
-            let u = Ump([(mt << 28) | (0xA << 24), 0, 0, 0]);
+            let u = Ump::masked([(mt << 28) | (0xA << 24), 0, 0, 0]);
             assert_eq!(u.group(), Some(MidiGroup::new(10).unwrap()), "type {mt:#x}");
         }
     }
@@ -418,32 +518,50 @@ mod tests {
     fn the_word_count_follows_the_message_type() {
         let want = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
         for (mt, n) in want.into_iter().enumerate() {
-            let u = Ump([((mt as u32) << 28) | 0x0123_4567, 1, 2, 3]);
+            let u = Ump::masked([((mt as u32) << 28) | 0x0123_4567, 1, 2, 3]);
             assert_eq!(u.words().len(), n, "message type {mt:#x}");
-            assert_eq!(u.words(), &u.0[..n]);
+            assert_eq!(u.words(), &u.raw()[..n]);
         }
     }
 
     #[test]
     fn note_offs_are_recognised() {
-        let m1 =
-            |status: u32, vel: u32| Ump([0x2000_0000 | (status << 16) | (60 << 8) | vel, 0, 0, 0]);
+        let m1 = |status: u32, vel: u32| {
+            Ump::masked([0x2000_0000 | (status << 16) | (60 << 8) | vel, 0, 0, 0])
+        };
         assert!(m1(0x80, 64).is_note_off());
         assert!(m1(0x90, 0).is_note_off());
         assert!(!m1(0x90, 64).is_note_off());
         assert!(!m1(0xa0, 0).is_note_off());
-        assert!(Ump([0x4080_3c00, 0x8000_0000, 0, 0]).is_note_off());
-        assert!(!Ump([0x4090_3c00, 0, 0, 0]).is_note_off());
-        assert!(!Ump([0x4090_3c00, 0x8000_0000, 0, 0]).is_note_off());
-        assert!(!Ump([0x1080_0000, 0, 0, 0]).is_note_off());
-        assert!(!Ump([0; 4]).is_note_off());
+        assert!(Ump::masked([0x4080_3c00, 0x8000_0000, 0, 0]).is_note_off());
+        assert!(!Ump::masked([0x4090_3c00, 0, 0, 0]).is_note_off());
+        assert!(!Ump::masked([0x4090_3c00, 0x8000_0000, 0, 0]).is_note_off());
+        assert!(!Ump::masked([0x1080_0000, 0, 0, 0]).is_note_off());
+        assert!(!Ump::masked([0; 4]).is_note_off());
     }
 
     #[test]
-    fn it_is_four_words_and_castable() {
+    fn it_is_four_words_and_copies_out() {
         assert_eq!(core::mem::size_of::<Ump>(), 16);
-        let u = Ump([1, 2, 3, 4]);
+        let u = Ump::masked([0xF000_0000, 2, 3, 4]);
         assert_eq!(bytemuck::bytes_of(&u).len(), 16);
-        assert_eq!(bytemuck::cast::<Ump, [u32; 4]>(u), [1, 2, 3, 4]);
+        assert_eq!(<[u32; 4]>::from(u), [0xF000_0000, 2, 3, 4]);
+    }
+
+    /// Unused words are zero, whichever constructor made the packet.
+    #[test]
+    fn words_past_the_type_size_are_zero() {
+        let loose = [0x2090_3C40, 1, 2, 3];
+        assert_eq!(Ump::masked(loose).raw(), [0x2090_3C40, 0, 0, 0]);
+        assert_eq!(Ump::try_from(loose), Err(UmpWordsError::PaddingNotZero));
+        assert_eq!(
+            Ump::from_words(&loose).unwrap().raw(),
+            [0x2090_3C40, 0, 0, 0]
+        );
+        assert_eq!(
+            Ump::try_from([0x2090_3C40, 0, 0, 0]),
+            Ok(Ump::masked(loose))
+        );
+        assert_eq!(Ump::from_words(&[]), Err(UmpWordsError::Empty));
     }
 }

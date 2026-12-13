@@ -179,11 +179,11 @@ fn an_mcm_round_trips_and_zero_disables() {
     }
     assert_eq!(
         mcm_of(zone(MpeZone::Lower, 7)),
-        Ump([0x4020_0006, 7 << 25, 0, 0])
+        Ump::masked([0x4020_0006, 7 << 25, 0, 0])
     );
     assert_eq!(
         mcm_of(zone(MpeZone::Upper, 4)),
-        Ump([0x402F_0006, 4 << 25, 0, 0])
+        Ump::masked([0x402F_0006, 4 << 25, 0, 0])
     );
     // The message names its Group, and a zone that goes has a count of 0.
     let group = MidiGroup::new(5).unwrap();
@@ -192,7 +192,7 @@ fn an_mcm_round_trips_and_zero_disables() {
             zone: MpeZone::Upper
         }
         .to_ump(group),
-        Ump([0x452F_0006, 0, 0, 0])
+        Ump::masked([0x452F_0006, 0, 0, 0])
     );
     let off = registered(ch(0), Rpn::MPE_CONFIGURATION, 0);
     assert_eq!(
@@ -215,9 +215,9 @@ fn an_mcm_round_trips_and_zero_disables() {
 /// Spec: m2-104/7.4.7.1#1
 #[test]
 fn an_undefined_packet_names_itself() {
-    let reserved = Ump([0x4070_0000, 0, 0, 0]);
+    let reserved = Ump::masked([0x4070_0000, 0, 0, 0]);
     assert_eq!(
         Mcm::try_from(&reserved),
-        Err(McmError::Undefined(Unknown(reserved)))
+        Err(McmError::Undefined(reserved.decode().unwrap_err()))
     );
 }

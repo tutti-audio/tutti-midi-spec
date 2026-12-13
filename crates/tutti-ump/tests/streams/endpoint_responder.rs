@@ -40,7 +40,7 @@ fn text(packets: &[Ump], offset: usize) -> Vec<u8> {
         .iter()
         .flat_map(|packet| {
             packet
-                .0
+                .words()
                 .iter()
                 .flat_map(|word| word.to_be_bytes())
                 .skip(offset)
@@ -72,7 +72,7 @@ fn padded(bytes: &[u8], len: usize) -> Vec<u8> {
 
 /// The first word of each packet.
 fn heads(packets: &[Ump]) -> Vec<u32> {
-    packets.iter().map(|packet| packet.0[0]).collect()
+    packets.iter().map(|packet| packet.words()[0]).collect()
 }
 
 // ---- Replies to Endpoint Discovery (7.1.1, 7.1.2, 7.1.6.3) ----------------------------------
@@ -86,23 +86,28 @@ fn each_filter_bit_set_has_its_own_reply() {
     let mut endpoint = fixture();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
-        [Ump([0xF001_0101, 0x0300_0303, 0, 0])]
+        [Ump::masked([0xF001_0101, 0x0300_0303, 0, 0])]
     );
     assert_eq!(
         ask(&mut endpoint, discovery(D)),
-        [Ump([0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708])]
+        [Ump::masked([
+            0xF002_0000,
+            0x0000_206B,
+            0x0102_0304,
+            0x0506_0708
+        ])]
     );
     assert_eq!(
         ask(&mut endpoint, discovery(N)),
-        [Ump([0xF003_5069, 0x616E_6F00, 0, 0])]
+        [Ump::masked([0xF003_5069, 0x616E_6F00, 0, 0])]
     );
     assert_eq!(
         ask(&mut endpoint, discovery(I)),
-        [Ump([0xF004_4142, 0x3132_0000, 0, 0])]
+        [Ump::masked([0xF004_4142, 0x3132_0000, 0, 0])]
     );
     assert_eq!(
         ask(&mut endpoint, discovery(S)),
-        [Ump([0xF006_0100, 0, 0, 0])]
+        [Ump::masked([0xF006_0100, 0, 0, 0])]
     );
 }
 
@@ -116,8 +121,8 @@ fn endpoint_info_precedes_stream_configuration() {
     assert_eq!(
         ask(&mut endpoint, discovery(S | E)),
         [
-            Ump([0xF001_0101, 0x0300_0303, 0, 0]),
-            Ump([0xF006_0100, 0, 0, 0])
+            Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]),
+            Ump::masked([0xF006_0100, 0, 0, 0])
         ]
     );
     assert!(matches!(
@@ -140,7 +145,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     let mut endpoint = builder.build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
-        [Ump([0xF001_0101, 0x8300_0303, 0, 0])]
+        [Ump::masked([0xF001_0101, 0x8300_0303, 0, 0])]
     );
 
     // MIDI 2.0 only, receive JR only, no blocks.
@@ -148,7 +153,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi2).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
-        [Ump([0xF001_0101, 0x0000_0202, 0, 0])]
+        [Ump::masked([0xF001_0101, 0x0000_0202, 0, 0])]
     );
 
     // MIDI 1.0 only, send JR only.
@@ -156,7 +161,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     assert_eq!(
         ask(&mut endpoint, discovery(E)),
-        [Ump([0xF001_0101, 0x0000_0101, 0, 0])]
+        [Ump::masked([0xF001_0101, 0x0000_0101, 0, 0])]
     );
 }
 
@@ -197,7 +202,7 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
 
     // An empty name is a name: one Complete of zeros.
     let packets = ask(&mut name_endpoint(""), discovery(N));
-    assert_eq!(packets, [Ump([0xF003_0000, 0, 0, 0])]);
+    assert_eq!(packets, [Ump::masked([0xF003_0000, 0, 0, 0])]);
 }
 
 /// "Product Instance Id shall not be any longer than 42 bytes in size, either in a Complete message
@@ -260,8 +265,8 @@ fn a_part_the_endpoint_does_not_declare_is_not_sent() {
     assert_eq!(
         ask(&mut endpoint, discovery(E | D | N | I | S)),
         [
-            Ump([0xF001_0101, 0x0000_0303, 0, 0]),
-            Ump([0xF006_0100, 0, 0, 0])
+            Ump::masked([0xF001_0101, 0x0000_0303, 0, 0]),
+            Ump::masked([0xF006_0100, 0, 0, 0])
         ]
     );
 }
@@ -299,7 +304,7 @@ fn reserved_filter_bits_of_a_discovery_are_ignored() {
     let words = [0xF000_0201, 0xFFFF_FFE1, 0xFFFF_FFFF, 0xFFFF_FFFF];
     assert_eq!(
         ask(&mut endpoint, words),
-        [Ump([0xF001_0101, 0x0300_0303, 0, 0])]
+        [Ump::masked([0xF001_0101, 0x0300_0303, 0, 0])]
     );
     let words = [0xF000_0101, 0xFFFF_FFE0, 0, 0];
     assert!(matches!(
@@ -339,7 +344,7 @@ fn a_supported_configuration_is_granted() {
     let mut endpoint = fixture();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
     assert!(matches!(outcome, Configuration::Granted(asked) if asked == endpoint.active()));
-    assert_eq!(replies, [Ump([0xF006_0203, 0, 0, 0])]);
+    assert_eq!(replies, [Ump::masked([0xF006_0203, 0, 0, 0])]);
     assert_eq!(endpoint.active().protocol, Field::Value(Protocol::Midi2));
     assert!(endpoint.active().rx_jr && endpoint.active().tx_jr);
 }
@@ -358,7 +363,7 @@ fn an_unsupported_protocol_keeps_the_current_one() {
     };
     assert_eq!(asked.protocol, Field::Value(Protocol::Midi2));
     assert_eq!(active.protocol, Field::Value(Protocol::Midi1));
-    assert_eq!(replies, [Ump([0xF006_0100, 0, 0, 0])]);
+    assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
 /// A part the Endpoint cannot take keeps its value while the parts it can take are applied:
@@ -373,7 +378,7 @@ fn each_part_of_a_request_is_taken_or_kept() {
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0203, 0, 0, 0])));
     assert!(matches!(outcome, Configuration::Reduced { .. }));
     // Protocol 2 granted, RXJR not, TXJR granted.
-    assert_eq!(replies, [Ump([0xF006_0201, 0, 0, 0])]);
+    assert_eq!(replies, [Ump::masked([0xF006_0201, 0, 0, 0])]);
 }
 
 /// Turning a JR direction off needs no capability: a request for JR off is granted from JR on.
@@ -384,7 +389,7 @@ fn turning_jr_off_is_always_granted() {
     let _ = ask(&mut endpoint, [0xF005_0203, 0, 0, 0]);
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0200, 0, 0, 0])));
     assert!(matches!(outcome, Configuration::Granted(_)));
-    assert_eq!(replies, [Ump([0xF006_0200, 0, 0, 0])]);
+    assert_eq!(replies, [Ump::masked([0xF006_0200, 0, 0, 0])]);
 }
 
 /// "A UMP Endpoint shall send a Stream Configuration Notification ... As a reply to a Stream
@@ -397,7 +402,7 @@ fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
     let mut endpoint = fixture();
     let (outcome, replies) = configured(endpoint.respond(stream([0xF005_0300, 0, 0, 0])));
     assert!(matches!(outcome, Configuration::Reduced { .. }));
-    assert_eq!(replies, [Ump([0xF006_0100, 0, 0, 0])]);
+    assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
 /// A later Discovery with the `s` bit reports the configuration the Request left (7.1.6.3: "the
@@ -409,7 +414,7 @@ fn a_later_discovery_reports_the_configuration_a_request_left() {
     let _ = ask(&mut endpoint, [0xF005_0202, 0, 0, 0]);
     assert_eq!(
         ask(&mut endpoint, discovery(S)),
-        [Ump([0xF006_0202, 0, 0, 0])]
+        [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
 }
 
@@ -425,11 +430,11 @@ fn a_block_info_carries_every_field_of_the_block() {
     let mut endpoint = fixture();
     assert_eq!(
         ask(&mut endpoint, block_discovery(1, 1)),
-        [Ump([0xF011_812A, 0x0501_0204, 0, 0])]
+        [Ump::masked([0xF011_812A, 0x0501_0204, 0, 0])]
     );
     assert_eq!(
         ask(&mut endpoint, block_discovery(0, 1)),
-        [Ump([0xF011_8003, 0x0004_0000, 0, 0])]
+        [Ump::masked([0xF011_8003, 0x0004_0000, 0, 0])]
     );
 }
 
@@ -442,9 +447,9 @@ fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
     assert_eq!(
         ask(&mut endpoint, block_discovery(0xFF, 1)),
         [
-            Ump([0xF011_8003, 0x0004_0000, 0, 0]),
-            Ump([0xF011_812A, 0x0501_0204, 0, 0]),
-            Ump([0xF011_8201, 0x0802_0000, 0, 0]),
+            Ump::masked([0xF011_8003, 0x0004_0000, 0, 0]),
+            Ump::masked([0xF011_812A, 0x0501_0204, 0, 0]),
+            Ump::masked([0xF011_8201, 0x0802_0000, 0, 0]),
         ]
     );
 }
@@ -459,9 +464,9 @@ fn a_discovery_of_all_names_answers_one_name_per_block() {
     assert_eq!(
         ask(&mut endpoint, block_discovery(0xFF, 2)),
         [
-            Ump([0xF012_0000, 0, 0, 0]),
-            Ump([0xF012_014F, 0x7574_0000, 0, 0]),
-            Ump([0xF012_0200, 0, 0, 0]),
+            Ump::masked([0xF012_0000, 0, 0, 0]),
+            Ump::masked([0xF012_014F, 0x7574_0000, 0, 0]),
+            Ump::masked([0xF012_0200, 0, 0, 0]),
         ]
     );
     // Both: every Info, then every Name.
@@ -499,7 +504,7 @@ fn the_largest_answer_is_256_packets() {
     assert_eq!(packets.len(), 256);
     // 32 Infos, block numbers 0 to 31.
     for (number, packet) in packets[..32].iter().enumerate() {
-        assert_eq!(packet.0[0], 0xF011_8000 | ((number as u32) << 8) | 1);
+        assert_eq!(packet.words()[0], 0xF011_8000 | ((number as u32) << 8) | 1);
     }
     // Then each block's name: Start, 5 Continue, End.
     for (number, names) in packets[32..].chunks(7).enumerate() {
@@ -729,11 +734,11 @@ fn the_midi_ci_byte_is_zero_only_for_no_midi_ci() {
     let mut endpoint = fixture();
     // Block 0 declares none: byte 1 of word 1 is zero. Block 1 declares 0x02.
     assert_eq!(
-        ask(&mut endpoint, block_discovery(0, 1))[0].0[1] >> 8 & 0xFF,
+        ask(&mut endpoint, block_discovery(0, 1))[0].words()[1] >> 8 & 0xFF,
         0
     );
     assert_eq!(
-        ask(&mut endpoint, block_discovery(1, 1))[0].0[1] >> 8 & 0xFF,
+        ask(&mut endpoint, block_discovery(1, 1))[0].words()[1] >> 8 & 0xFF,
         2
     );
 }
@@ -794,8 +799,8 @@ fn losing_the_active_protocol_notifies_info_then_configuration() {
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Capabilities(midi1)),
         [
-            Ump([0xF001_0101, 0x0300_0100, 0, 0]),
-            Ump([0xF006_0100, 0, 0, 0])
+            Ump::masked([0xF001_0101, 0x0300_0100, 0, 0]),
+            Ump::masked([0xF006_0100, 0, 0, 0])
         ]
     );
     assert_eq!(endpoint.capabilities(), midi1);
@@ -844,7 +849,7 @@ fn an_active_change_notifies_the_configuration() {
             &mut endpoint,
             EndpointChange::Active(Protocol::Midi2, true, false)
         ),
-        [Ump([0xF006_0202, 0, 0, 0])]
+        [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
     let midi1 = Capabilities::new(Protocols::Midi1).receiving_jr(true);
     let mut endpoint = Endpoint::builder(midi1, Protocol::Midi1).build().unwrap();
@@ -876,12 +881,12 @@ fn a_new_identity_name_or_instance_id_is_notified() {
     let name = EndpointName::new("Organ").unwrap();
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Name(name)),
-        [Ump([0xF003_4F72, 0x6761_6E00, 0, 0])]
+        [Ump::masked([0xF003_4F72, 0x6761_6E00, 0, 0])]
     );
     let id = ProductInstanceId::new("Z9").unwrap();
     assert_eq!(
         changed(&mut endpoint, EndpointChange::InstanceId(id)),
-        [Ump([0xF004_5A39, 0, 0, 0])]
+        [Ump::masked([0xF004_5A39, 0, 0, 0])]
     );
     let other = DeviceIdentity {
         family: u7s([0x09, 0x0A]),
@@ -889,7 +894,12 @@ fn a_new_identity_name_or_instance_id_is_notified() {
     };
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Identity(other)),
-        [Ump([0xF002_0000, 0x0000_206B, 0x090A_0304, 0x0506_0708])]
+        [Ump::masked([
+            0xF002_0000,
+            0x0000_206B,
+            0x090A_0304,
+            0x0506_0708
+        ])]
     );
 }
 
@@ -907,13 +917,13 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let both = blocks()[1].ui_hint(UiHint::Both).unwrap();
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Block(id(1), both)),
-        [Ump([0xF011_813A, 0x0501_0204, 0, 0])]
+        [Ump::masked([0xF011_813A, 0x0501_0204, 0, 0])]
     );
     // The name changes: Name only.
     let renamed = both.name(BlockName::new("In").unwrap());
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Block(id(1), renamed)),
-        [Ump([0xF012_0149, 0x6E00_0000, 0, 0])]
+        [Ump::masked([0xF012_0149, 0x6E00_0000, 0, 0])]
     );
     // The block goes inactive: Info with the active bit low.
     assert_eq!(
@@ -921,7 +931,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
             &mut endpoint,
             EndpointChange::Block(id(1), renamed.active(false))
         ),
-        [Ump([0xF011_013A, 0x0501_0204, 0, 0])]
+        [Ump::masked([0xF011_013A, 0x0501_0204, 0, 0])]
     );
     // A block that is not there.
     assert_eq!(
@@ -979,8 +989,8 @@ fn an_announcement_sends_the_asked_parts_without_a_discovery() {
     assert_eq!(
         packets,
         [
-            Ump([0xF003_5069, 0x616E_6F00, 0, 0]),
-            Ump([0xF011_8201, 0x0802_0000, 0, 0])
+            Ump::masked([0xF003_5069, 0x616E_6F00, 0, 0]),
+            Ump::masked([0xF011_8201, 0x0802_0000, 0, 0])
         ]
     );
 }

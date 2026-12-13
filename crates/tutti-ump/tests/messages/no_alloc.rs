@@ -32,7 +32,7 @@ fn corpus() -> Vec<Ump> {
         [0x5400_0700, 0, 0, 0],
         [0xFFFF_FFFF, 0xFFFF_FFFF, 0xFFFF_FFFF, 0xFFFF_FFFF],
     ];
-    words.map(Ump).to_vec()
+    words.map(Ump::masked).to_vec()
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn encoding_allocates_nothing() {
     let mut words = 0u32;
     assert_no_alloc(|| {
         for &m in &messages {
-            words ^= Ump::from(m).0[0];
+            words ^= Ump::from(m).words()[0];
         }
     });
     assert_ne!(words, 0);

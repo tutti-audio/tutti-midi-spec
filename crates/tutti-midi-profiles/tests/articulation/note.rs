@@ -419,7 +419,7 @@ fn word_of(voice: Voice2) -> [u32; 4] {
         group: MidiGroup::new(0).unwrap(),
         channel: MidiChannel::new(0).unwrap(),
     };
-    Ump::from(Message::Midi2(address, voice)).0
+    <[u32; 4]>::from(Ump::from(Message::Midi2(address, voice)))
 }
 
 /// Note On words: bits 31-28 type 4, 27-24 group 0, 23-20 status 9, 19-16
@@ -487,7 +487,7 @@ fn note_on_words_follow_figure_1() {
     for (articulation, velocity, [w0, w1]) in cases {
         let voice = articulation.note_on(note, NoteVelocity::new(velocity));
         assert_eq!(word_of(voice), [w0, w1, 0, 0], "{articulation:?}");
-        let decoded = Ump([w0, w1, 0, 0]).decode().unwrap();
+        let decoded = Ump::masked([w0, w1, 0, 0]).decode().unwrap();
         let Message::Midi2(_, voice) = decoded else {
             panic!("{decoded:?}")
         };
@@ -698,7 +698,7 @@ fn every_value_the_types_hold_round_trips_through_the_attribute() {
 /// An attribute of type `kind` as a receiver reads it from the wire: no sender
 /// can name a reserved type, so the test takes it from a Note On packet.
 fn attr(kind: u8, data: u16) -> Attribute {
-    let packet = Ump([
+    let packet = Ump::masked([
         0x4090_3C00 | u32::from(kind),
         0x8000_0000 | u32::from(data),
         0,

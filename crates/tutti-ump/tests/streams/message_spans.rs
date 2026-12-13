@@ -23,7 +23,7 @@ fn sysex7(status: Form) -> Ump {
 /// A SysEx 8 packet of one data byte (message type 5, `# of bytes` 2: the Stream ID and the byte).
 fn sysex8(status: Form, stream: u8) -> Ump {
     let status = u32::from(status as u8);
-    Ump([
+    Ump::masked([
         0x5000_0000 | status << 20 | 2 << 16 | u32::from(stream) << 8 | 1,
         0,
         0,
@@ -36,7 +36,7 @@ fn name(at: Form) -> Ump {
 }
 
 fn note() -> Ump {
-    Ump([0x4090_3C00, 0x8000_0000, 0, 0])
+    Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0])
 }
 
 fn lens(batch: &[Ump]) -> Vec<usize> {
@@ -125,7 +125,7 @@ fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
 #[test]
 fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
     use Form::{End, Start};
-    let elsewhere = Ump([0x4191_3C00, 0x8000_0000, 0, 0]);
+    let elsewhere = Ump::masked([0x4191_3C00, 0x8000_0000, 0, 0]);
     let batch = [sysex7(Start), elsewhere, sysex7(End)];
     assert_eq!(lens(&batch), [3]);
     let same_group = note();

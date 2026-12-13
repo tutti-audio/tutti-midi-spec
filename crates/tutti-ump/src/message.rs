@@ -58,7 +58,15 @@ pub enum Message {
 /// not a failure of the caller's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no defined message in the packet {}", .0)]
-pub struct Unknown(pub Ump);
+pub struct Unknown(pub(crate) Ump);
+
+impl Unknown {
+    /// The packet that is no message, to forward unchanged.
+    #[must_use]
+    pub const fn ump(self) -> Ump {
+        self.0
+    }
+}
 
 // ---- Constructors ----------------------------------------------------------
 

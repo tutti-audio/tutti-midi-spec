@@ -111,7 +111,7 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
     // manufacturer 0x007D and device 0xFFFF.
     let decode = |counts: u32| {
         let Ok(Message::Data128(_, Data128::MixedDataHeader(h))) =
-            Ump([0x5080_0010, counts, 0x007D_FFFF, 0]).decode()
+            Ump::masked([0x5080_0010, counts, 0x007D_FFFF, 0]).decode()
         else {
             panic!("not a Mixed Data header: {counts:#x}")
         };
@@ -248,7 +248,7 @@ fn other_messages_inside_a_set_end_nothing() {
         .unwrap()
         .collect();
     umps.insert(1, sx8);
-    umps.insert(3, Ump([0x2090_3C40, 0, 0, 0]));
+    umps.insert(3, Ump::masked([0x2090_3C40, 0, 0, 0]));
     assert_eq!(feed(&mut a, umps), [(0, 0, ID, bytes)]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
@@ -509,8 +509,8 @@ fn reset_drops_open_sets() {
 #[test]
 fn only_mixed_data_umps_are_taken() {
     let mut a = assembler(1);
-    assert_eq!(a.push(Ump([0; 4])), Step::Unrelated);
-    assert_eq!(a.push(Ump([0x5003_0100, 0, 0, 0])), Step::Unrelated);
+    assert_eq!(a.push(Ump::masked([0; 4])), Step::Unrelated);
+    assert_eq!(a.push(Ump::masked([0x5003_0100, 0, 0, 0])), Step::Unrelated);
     assert_eq!(a.push(header(G0, 0, 32, 1, 1)), Step::Held);
 }
 
@@ -573,10 +573,13 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         ));
         // Word 2 is the manufacturer then the device, word 3 the two sub ids.
         assert_eq!(
-            ump.0[2],
+            ump.words()[2],
             u32::from(manufacturer.get()) << 16 | u32::from(device)
         );
-        assert_eq!(ump.0[3], u32::from(sub_id_1) << 16 | u32::from(sub_id_2));
+        assert_eq!(
+            ump.words()[3],
+            u32::from(sub_id_1) << 16 | u32::from(sub_id_2)
+        );
         let Ok(Message::Data128(_, Data128::MixedDataHeader(h))) = ump.decode() else {
             panic!("not a header");
         };

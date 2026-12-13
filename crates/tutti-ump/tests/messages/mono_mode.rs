@@ -5,7 +5,7 @@ use tutti_ump::{ControlValue, ControllerNumber, Message, MonoChannels, U7, Ump, 
 
 /// The value of the MIDI 2.0 Control Change 126 packet `words` carry.
 fn cc126_value(value: u32) -> ControlValue {
-    let packet = Ump([0x40B0_7E00, value, 0, 0]);
+    let packet = Ump::masked([0x40B0_7E00, value, 0, 0]);
     match packet.decode() {
         Ok(Message::Midi2(_, Voice2::ControlChange { controller, value }))
             if controller == ControllerNumber::MONO_MODE_ON =>
