@@ -27,5 +27,7 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dev-dependencies]
+proptest = { workspace = true }
 serde_json = { workspace = true }
+tutti-midi-testing = { workspace = true }
 tutti-midi-set = { path = ".", features = ["serde"] }

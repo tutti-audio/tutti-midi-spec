@@ -2,19 +2,9 @@
 //! iteration, over sixteen slots, thirty-two slots and a range of an implementor's own.
 
 use crate::slots::{Slot16, Slot32, Slot62};
+use proptest::prelude::*;
 use tutti_midi_set::{Set, Slot};
-
-/// A fixed-seed generator of bit patterns: SplitMix64.
-fn patterns(count: usize) -> impl Iterator<Item = u64> {
-    let mut state = 0x9E37_79B9_7F4A_7C15u64;
-    (0..count).map(move |_| {
-        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    })
-}
+use tutti_midi_testing::fixed_seed;
 
 fn channels(bits: u64) -> Set<Slot16> {
     Set::masked(bits as u16)
@@ -24,11 +14,13 @@ fn slots<T: Slot>(set: Set<T>) -> Vec<u8> {
     set.iter().map(T::slot).collect()
 }
 
+proptest! {
+#![proptest_config(fixed_seed(0x5E7_0001, 64))]
 /// `insert` answers whether the member was new and `remove` whether it was there, as `BTreeSet`'s
 /// do, and each leaves the set holding or lacking the member.
 #[test]
-fn insert_and_remove_answer_as_btreeset_does() {
-    for bits in patterns(64) {
+fn insert_and_remove_answer_as_btreeset_does(bits in any::<u64>()) {
+    {
         let mut set = channels(bits);
         let mut model: std::collections::BTreeSet<u8> = slots(set).into_iter().collect();
         for raw in 0..16 {
@@ -41,12 +33,15 @@ fn insert_and_remove_answer_as_btreeset_does() {
         }
     }
 }
+}
 
+proptest! {
+#![proptest_config(fixed_seed(0x5E7_0002, 64))]
 /// The members come out in ascending order, once each, as many as `len` says, from either end,
 /// and collecting them gives the set back.
 #[test]
-fn iteration_is_ascending_unique_and_sized() {
-    for bits in patterns(64) {
+fn iteration_is_ascending_unique_and_sized(bits in any::<u64>()) {
+    {
         let set = channels(bits);
         let walked = slots(set);
         assert!(walked.windows(2).all(|pair| pair[0] < pair[1]));
@@ -61,11 +56,14 @@ fn iteration_is_ascending_unique_and_sized() {
         assert_eq!(set.is_empty(), walked.is_empty());
     }
 }
+}
 
+proptest! {
+#![proptest_config(fixed_seed(0x5E7_0003, 32))]
 /// `iter_from` is the members at or above a slot.
 #[test]
-fn iter_from_is_the_members_at_or_above() {
-    for bits in patterns(32) {
+fn iter_from_is_the_members_at_or_above(bits in any::<u64>()) {
+    {
         let set = channels(bits);
         for raw in 0..16 {
             let from = Slot16(raw);
@@ -77,13 +75,16 @@ fn iter_from_is_the_members_at_or_above() {
         }
     }
 }
+}
 
+proptest! {
+#![proptest_config(fixed_seed(0x5E7_0004, 48))]
 /// Union, intersection and difference obey the laws of sets, and their operators agree with the
 /// methods.
 #[test]
-fn the_algebra_obeys_the_laws_of_sets() {
+fn the_algebra_obeys_the_laws_of_sets((a, b) in (any::<u64>(), any::<u64>())) {
     let all = Set::<Slot16>::ALL;
-    for (a, b) in patterns(48).zip(patterns(96).skip(48)) {
+    {
         let (a, b, c) = (channels(a), channels(b), channels(a ^ b));
         assert_eq!(a.union(b), b.union(a));
         assert_eq!(a.intersection(b), b.intersection(a));
@@ -118,6 +119,7 @@ fn the_algebra_obeys_the_laws_of_sets() {
         assert_eq!((u, i, d), (a | b, a & b, a - b));
     }
 }
+}
 
 /// A set from an array, from an iterator and extended member by member is the same set, and
 /// compares and hashes by its members.
@@ -150,14 +152,17 @@ fn a_set_prints_as_its_members() {
     assert_eq!(format!("{:?}", Set::<Slot16>::EMPTY), "{}");
 }
 
+proptest! {
+#![proptest_config(fixed_seed(0x5E7_0005, 32))]
 /// The laws hold on a range that does not fill its word too, and `ALL` is its own complement of
 /// `EMPTY`.
 #[test]
-fn the_laws_hold_on_a_partial_range() {
-    for bits in patterns(32) {
+fn the_laws_hold_on_a_partial_range(bits in any::<u64>()) {
+    {
         let set = Set::<Slot62>::masked(bits);
         assert_eq!(set.union(Set::ALL), Set::ALL);
         assert_eq!(Set::<Slot62>::ALL.difference(set).union(set), Set::ALL);
         assert_eq!(set.iter().count(), set.len());
     }
+}
 }
