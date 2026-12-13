@@ -3,10 +3,12 @@ use super::{Event, FirstTrack, Pattern, Smf, SysEx, Track};
 use super::{SmpteOffset, Tick};
 use crate::smf::MetaType;
 
-/// One of the four meta events that open an SMF track (SMF 1.0 section 3.3),
-/// each a field of its file or track and so never an event placed late: a Sequence
-/// Number, a Track Name, an SMPTE Offset and a copyright notice. A
-/// [`ReadRepair`] names the one it changed.
+/// One of the four meta events that must open an SMF track: Sequence Number,
+/// Track Name, SMPTE Offset or copyright notice (SMF 1.0 section 3.3).
+///
+/// This crate stores them as fields of the track or file rather than as
+/// events, so they cannot end up later in the track. A [`ReadRepair`] names the
+/// one it changed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Lead {
@@ -38,33 +40,31 @@ impl Lead {
     }
 }
 
-/// What a read did to a [`Lead`] event that was not as SMF 1.0 section 3.3 has
-/// it ([`ReadRepair::Lead`]).
+/// What a read did to a [`Lead`] event that was not placed as SMF 1.0 section
+/// 3.3 requires ([`ReadRepair::Lead`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LeadRepair {
-    /// The event was at tick 0 but not at the start of its track (a Track
-    /// Name after a channel message, a copyright notice after a SysEx): it
-    /// became the track's field and is written first.
+    /// The event was at tick 0 but not first in its track (for example a Track
+    /// Name after a note). It is now the track's field and is written first.
     Moved,
-    /// The event was after tick 0, or a Sequence Number or SMPTE Offset after
-    /// a nonzero delta-time or a transmittable event: it is dropped.
+    /// The event came after tick 0, or a Sequence Number or SMPTE Offset came
+    /// after a nonzero delta time or a sounding event. It is dropped.
     Late,
-    /// The track already had one of its kind: the later is dropped.
+    /// The track already had an event of this kind; the later one is dropped.
     Duplicate,
-    /// A Sequence Number outside the first track of a format 0 or 1 file, an
-    /// SMPTE Offset outside the first track of a format 1 file, or a copyright
-    /// notice outside the first track: it is dropped.
+    /// The event is only valid in the first track (a Sequence Number in a
+    /// format 0 or 1 file, an SMPTE Offset in a format 1 file, a copyright
+    /// notice in any file) but was in another. It is dropped.
     NotInFirstTrack,
-    /// A Sequence Number or SMPTE Offset longer than the bytes it defines (SMF
-    /// 1.0 section 3.3: a program ignores everything past what it knows): the
-    /// event is kept as the track's field, these bytes past its own are
-    /// dropped. Listed beside the event's own entry when it is also misplaced.
+    /// The event was longer than the format defines. SMF 1.0 section 3.3 says a
+    /// reader ignores the extra bytes: the event is kept without them and they
+    /// are returned here. Reported in addition to any other change to the same
+    /// event.
     Truncated(Box<[u8]>),
 }
 
-/// One change a read made to the file so that it can be written
-/// ([`Smf::repairs`]).
+/// A correction the reader made to a file it read; see [`Smf::repairs`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadRepair {
@@ -80,34 +80,34 @@ pub enum ReadRepair {
         /// What was done.
         placement: LeadRepair,
     },
-    /// The track held the tempo map or a timeline of its own and had no Set
-    /// Tempo at tick 0 (SMF 1.0 section 2.2: a file specifies its tempo): the
-    /// reader's 120 beats a minute was inserted as the track's tempo.
+    /// The track needed a Set Tempo at tick 0 and had none, so one of 120
+    /// beats per minute was added (SMF 1.0 section 2.2).
     DefaultTempo {
         /// The track.
         track: usize,
     },
-    /// The track had no Time Signature at tick 0: 4/4 was inserted, with the
-    /// 24 clocks a click and 8 32nd notes to the quarter of section 3.3's example.
+    /// The track needed a Time Signature at tick 0 and had none, so 4/4 was
+    /// added, with 24 MIDI clocks per metronome click and eight 32nd notes per
+    /// quarter note (the example in SMF 1.0 section 3.3).
     DefaultTimeSignature {
         /// The track.
         track: usize,
     },
-    /// An `F0` event with a byte of 128 or more, which no [`SysEx`] holds: it
-    /// became the [`Escape`](SysEx::Escape) of the bytes it transmits, the
-    /// `F0`, its data and the `F7` it ends with if it has one. A write keeps
-    /// the bytes transmitted but not the file's own: the event is written as
-    /// an `F7` escape whose data starts with the `F0`.
+    /// An `F0` event contained a byte of 128 or more, which a System Exclusive
+    /// message cannot hold. It became an `F7` escape event ([`SysEx::Escape`])
+    /// holding exactly the bytes that are transmitted (the `F0`, its data and
+    /// the final `F7` if there was one). The bytes written back therefore
+    /// differ from the file read.
     SysExEscaped {
         /// The track.
         track: usize,
         /// The tick of the event.
         at: Tick,
     },
-    /// A divided System Exclusive message that was interrupted by a channel
-    /// message or another `F0` event, or never ended in `F7`: its first packet
-    /// became a [`SysEx::Complete`] message, the `F7` the writer adds ending
-    /// it. The `F7` events that followed are [`Escape`](SysEx::Escape)s.
+    /// A split System Exclusive message was interrupted by a channel message
+    /// or another `F0`, or never ended with `F7`. Its first packet became a
+    /// complete message ([`SysEx::Complete`]; the writer adds the `F7`) and the
+    /// `F7` events that followed became escape events ([`SysEx::Escape`]).
     SysExClosed {
         /// The track.
         track: usize,

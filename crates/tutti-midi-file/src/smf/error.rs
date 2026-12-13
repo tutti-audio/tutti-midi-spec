@@ -6,48 +6,47 @@ use thiserror::Error;
 use crate::smf::ParseError;
 use crate::{Tick, TooLargeError};
 
-/// Why a Standard MIDI File could not be read
-/// ([`Smf::from_bytes`](crate::smf::Smf::from_bytes)).
+/// The ways reading a Standard MIDI File
+/// ([`Smf::from_bytes`](crate::smf::Smf::from_bytes)) can fail.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
-    /// The bytes are not a well-formed SMF, or are cut off.
+    /// The bytes are not a valid SMF or end too soon. `error` says which rule
+    /// was broken; `track` and `offset` say where.
     #[error("SMF{} at byte {offset}: {error}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
     Parse {
-        /// The track chunk (counted from 0, alien chunks not counted) the
-        /// event is in; `None` for the header and the chunk framing.
+        /// The track number (from 0) the problem is in, or `None` for the file
+        /// header or chunk structure. Chunks of an unknown type are not
+        /// counted.
         track: Option<usize>,
-        /// The byte offset in the file where the header, chunk or event that
-        /// was refused starts; for a file with fewer tracks than its header
+        /// The position in the file, in bytes, where the refused header, chunk
+        /// or event begins; for a file with fewer tracks than its header
         /// declares, the length of the file.
         offset: usize,
         /// What was wrong.
         error: ParseError,
     },
 
-    /// The decoded tracks are refused as the constructor refuses them: tempo
-    /// events that do not make a tempo map, or a file past the format's
-    /// length fields.
+    /// The tracks were read but cannot form a valid file, for the reasons in
+    /// [`BuildError`].
     #[error(transparent)]
     Tracks(#[from] BuildError),
 }
 
-/// Why the tracks cannot make a Standard MIDI File
-/// ([`Smf::new`](crate::smf::Smf::new), and a read): each
-/// variant is one rule of SMF 1.0, with where it was broken. A `track` is an
-/// index into the list given.
+/// Why a set of tracks cannot be made into a Standard MIDI File. Returned by
+/// [`Smf::new`](crate::smf::Smf::new) and by a read.
 ///
-/// [`SysExNotEnded`](Self::SysExNotEnded) and
-/// [`SysExInterrupted`](Self::SysExInterrupted) are the rules of SMF 1.0 a
-/// writer keeps that no type makes unwritable:
-/// [`Smf::new`](crate::smf::Smf::new) refuses what breaks them. The rest
-/// of section 3.3's placement is a [`Format`](crate::smf::Format)'s: the Sequence
-/// Number, SMPTE Offset and copyright notice are fields of its lead track or
-/// patterns, written first at tick 0, and a read makes a file keep it
-/// ([`Smf::repairs`](crate::smf::Smf::repairs)). this crate's writer also
-/// refuses what the specification only recommends: the format 1 tempo map
-/// outside the first track
-/// ([`TempoMapNotInFirstTrack`](Self::TempoMapNotInFirstTrack)).
+/// A `track` field is the index (from 0) in the list you gave. Most variants
+/// are SMF 1.0 rules.
+/// [`TempoMapNotInFirstTrack`](Self::TempoMapNotInFirstTrack) is stricter than
+/// the specification, which only recommends keeping a format 1 file's tempo
+/// changes in its first track.
+///
+/// The placement of the Sequence Number, SMPTE Offset and copyright notice
+/// (section 3.3) cannot be broken when building, because they are fields of
+/// [`FirstTrack`](crate::smf::FirstTrack) and
+/// [`Pattern`](crate::smf::Pattern). A read of a file that breaks it corrects it
+/// and lists the correction in [`Smf::repairs`](crate::smf::Smf::repairs).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {
@@ -110,9 +109,9 @@ pub enum BuildError {
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).
     #[error(transparent)]
     TooLarge(#[from] TooLargeError),
-    /// The tempo events do not make a tempo map: two changes on ticks past 2^53
-    /// that share one `f64` beat. A file reaches such a tick only with over 2^25
-    /// events, as no gap is wider than 2^28 ticks.
+    /// The Set Tempo events cannot form a tempo map: two tempo changes fall on
+    /// ticks so large (past 2^53) that they become the same position. This
+    /// needs a file with over 33 million events.
     #[error("the file's tempo events do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
 }
