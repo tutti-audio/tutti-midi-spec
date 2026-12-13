@@ -15,13 +15,6 @@ use crate::{
     SequenceNumber, SessionConfig, UmpData,
 };
 
-/// How far ahead of the expected number a command may be and still wait for
-/// the commands between. Past it the gap is given up at once.
-const REORDER_WINDOW: i16 = 256;
-
-/// The interval at which Zero Length UMP Data Commands stop.
-const IDLE_INTERVAL_STOP: Duration = Duration::from_secs(2);
-
 /// A run of UMP Data Commands that never arrived and will not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Loss {
@@ -195,7 +188,7 @@ impl Link {
                 interval,
                 fec_left: fec_left - 1,
             }
-        } else if interval * 2 > IDLE_INTERVAL_STOP {
+        } else if interval * 2 > cfg.idle_stop.get() {
             Idle::Silent
         } else {
             Idle::Quiet {
@@ -254,7 +247,7 @@ impl Link {
             if self.held.iter().any(|h| h.sequence() == data.sequence()) {
                 return received;
             }
-            if ahead > REORDER_WINDOW {
+            if u16::try_from(ahead).is_ok_and(|ahead| ahead > cfg.reorder_window.get()) {
                 self.skip_to(data.sequence(), &mut received);
             } else {
                 self.held.push(data);

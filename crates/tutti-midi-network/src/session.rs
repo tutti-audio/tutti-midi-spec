@@ -76,6 +76,12 @@ enum Phase<Opening> {
 
 /// What one of the two roles has that the other has not.
 ///
+/// The roles are a generic over this trait (style guide T19: kinds that share
+/// code), not an enum: each owns its data and its opening states, the caller
+/// always knows the role, and an endpoint holds only one kind. A method a role
+/// does not handle answers the NAK the spec defines, which is behaviour and
+/// not an ignored call.
+///
 /// A command the role is not the addressee of is answered with a NAK, Command
 /// Not Expected (M2-124 sections 6.4 to 6.10).
 pub(crate) trait Role: Sized {
@@ -179,9 +185,6 @@ pub(crate) struct Session<R: Role> {
     core: Core<R>,
     role: R,
 }
-
-/// The most Pings that may be unanswered at once before the oldest is dropped.
-const OUTSTANDING_PINGS: usize = 8;
 
 impl<R: Role> Session<R> {
     fn new(
@@ -571,7 +574,7 @@ impl<R: Role> Core<R> {
             let id = self.ping_id;
             self.ping_id = id.next();
             self.outstanding_pings.push_back(id);
-            if self.outstanding_pings.len() > OUTSTANDING_PINGS {
+            if self.outstanding_pings.len() > self.cfg.outstanding_pings.get() {
                 self.outstanding_pings.pop_front();
             }
             self.last_ping = Some(now);

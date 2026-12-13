@@ -92,6 +92,14 @@ fn a_txt_record_with_an_empty_name_or_instance_id_is_not_a_host() {
         Err(DiscoveryError::Empty(KEY_ENDPOINT_NAME))
     ));
     assert!(matches!(
+        identity_from_txt(&"n".repeat(99), "173ACE"),
+        Err(DiscoveryError::EndpointName(_))
+    ));
+    assert!(matches!(
+        identity_from_txt("MIDI Workbench", "\u{7}"),
+        Err(DiscoveryError::InstanceId(_))
+    ));
+    assert!(matches!(
         identity_from_txt("MIDI Workbench", ""),
         Err(DiscoveryError::Empty(KEY_PRODUCT_INSTANCE_ID))
     ));

@@ -2,13 +2,13 @@
 //! the test lets them, and the test owns the clock.
 
 use std::net::SocketAddr;
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use web_time::Instant;
 
 use tutti_midi_network::{
     AuthThrottle, Client, Command, Commands, Credentials, EndpointIdentity, Event, Fec, Host,
-    HostConfig, IdleInterval, NetworkEndpoint, Nonce, NonceUnavailable, Requests, Retransmit,
+    HostConfig, IdleInterval, NetworkEndpoint, Nonce, NonceError, Requests, Retransmit,
     SessionConfig, Timer, Transmit,
 };
 use tutti_ump::Ump;
@@ -18,6 +18,16 @@ use tutti_ump::stream::{EndpointName, ProductInstanceId};
 /// repeats, a 256-command retransmit buffer, five Retransmit Requests per gap,
 /// a Ping after two silent seconds and a Session lost after six.
 pub(crate) fn session_config() -> SessionConfig {
+    session_config_with(2_000, 256, 8)
+}
+
+/// The figures of [`session_config`], with the idle stop (ms), the reorder
+/// window and the outstanding Pings chosen.
+pub(crate) fn session_config_with(
+    idle_stop_ms: u64,
+    reorder_window: u16,
+    outstanding_pings: usize,
+) -> SessionConfig {
     let ms = |n| Timer::new(Duration::from_millis(n)).unwrap();
     SessionConfig::new(
         Fec::Repeats(NonZeroU8::new(2).unwrap()),
@@ -30,6 +40,9 @@ pub(crate) fn session_config() -> SessionConfig {
         ms(500),
         ms(5_000),
         ms(60_000),
+        ms(idle_stop_ms),
+        NonZeroU16::new(reorder_window).unwrap(),
+        NonZeroUsize::new(outstanding_pings).unwrap(),
     )
 }
 
@@ -75,12 +88,12 @@ pub(crate) fn fixed_nonce() -> Nonce {
 }
 
 /// The nonce source of a Host that issues [`fixed_nonce`] every time.
-pub(crate) fn fixed_nonce_source() -> Result<Nonce, NonceUnavailable> {
+pub(crate) fn fixed_nonce_source() -> Result<Nonce, NonceError> {
     Ok(fixed_nonce())
 }
 
 /// The type of a Host's nonce source in these tests.
-pub(crate) type NonceFn = fn() -> Result<Nonce, NonceUnavailable>;
+pub(crate) type NonceFn = fn() -> Result<Nonce, NonceError>;
 
 /// A Host that issues [`fixed_nonce`] every time.
 pub(crate) fn host_of(config: HostConfig) -> Host {

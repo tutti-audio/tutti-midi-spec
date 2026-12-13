@@ -55,7 +55,7 @@ fn field<T: Copy + TryFrom<u8> + std::fmt::Debug>() -> impl Strategy<Value = Fie
 fn command() -> impl Strategy<Value = Command> {
     let invitation = (identity_strategy(), 0u8..4).prop_map(|(identity, methods)| {
         Command::Invitation(Invitation {
-            methods: AuthMethods::from_bits(methods),
+            methods: AuthMethods::from_bits_truncate(methods),
             identity,
         })
     });

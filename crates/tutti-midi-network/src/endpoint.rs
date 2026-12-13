@@ -63,7 +63,7 @@ pub trait NetworkEndpoint {
 ///
 /// A data event (`Ump`, `DataLost`, `Reset`, `Nak`) that finds the queue full
 /// is dropped. The events of a session's life (`Established`, `Confirm`,
-/// `Closed`, `AuthenticationFailed` and `NonceUnavailable`) take priority:
+/// `Closed`, `AuthenticationFailed` and `NonceError`) take priority:
 /// one that finds the queue full evicts the oldest data event, and when no
 /// data event is queued, the oldest session-life event. Session-life events
 /// are lost only when the queue holds nothing else.
@@ -142,7 +142,7 @@ const fn is_lifecycle(event: &Event) -> bool {
             | Event::Confirm { .. }
             | Event::Closed { .. }
             | Event::AuthenticationFailed { .. }
-            | Event::NonceUnavailable { .. }
+            | Event::NonceError { .. }
     )
 }
 

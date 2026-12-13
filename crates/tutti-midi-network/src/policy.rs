@@ -43,14 +43,14 @@ impl Credentials {
         let secret = if self.secret.is_some() {
             AuthMethods::SHARED_SECRET
         } else {
-            AuthMethods::NONE
+            AuthMethods::empty()
         };
         let user = if self.user.is_some() {
             AuthMethods::USER
         } else {
-            AuthMethods::NONE
+            AuthMethods::empty()
         };
-        secret.union(user)
+        secret | user
     }
 }
 

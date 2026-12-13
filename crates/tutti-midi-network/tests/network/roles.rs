@@ -164,7 +164,7 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
 
     // The same Client's Invitation is refused: the Ping got no Session.
     let invitation = Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("Late", "LATE-1"),
     });
     host.on_message(stranger, &datagram(&invitation), now);
@@ -224,7 +224,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
         let mut config = host_config(device);
         config.admission = admission;
         let mut host = host_of(config);
-        let secret_methods = AuthMethods::SHARED_SECRET.union(AuthMethods::USER);
+        let secret_methods = AuthMethods::SHARED_SECRET | AuthMethods::USER;
         let invite = Command::Invitation(Invitation {
             methods: secret_methods,
             identity: identity("Other", "OTHER-1"),
@@ -254,7 +254,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     let now = Instant::now();
     let device = identity("Workbench", "DEV-1");
     let invite = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
     let answer = |host: &mut Host, bytes: &[u8]| {

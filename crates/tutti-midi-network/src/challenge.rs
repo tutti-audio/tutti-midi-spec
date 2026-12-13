@@ -44,6 +44,8 @@ pub(crate) enum Verdict {
     Wrong,
     /// The user name is not known.
     UnknownUser,
+    /// The answer is of a method the challenge did not ask for.
+    NotAsked,
 }
 
 impl Challenge {
@@ -83,30 +85,32 @@ impl Challenge {
         }
     }
 
-    /// The verdict on an Invitation with Authentication, or `None` when the
-    /// challenge is not a shared secret's.
-    pub(crate) fn judge_secret(&self, nonce: &Nonce, answer: &Digest) -> Option<Verdict> {
-        match self {
-            Self::SharedSecret(secret) => Some(verdict(&Digest::of_secret(nonce, secret), answer)),
-            Self::Users(_) => None,
+    /// The verdict on a Client's `answer` to this challenge.
+    pub(crate) fn judge(&self, nonce: &Nonce, answer: Answer<'_>) -> Verdict {
+        match (self, answer) {
+            (Self::SharedSecret(secret), Answer::Secret(digest)) => {
+                verdict(&Digest::of_secret(nonce, secret), digest)
+            }
+            (Self::Users(users), Answer::User(answer)) => users
+                .iter()
+                .find(|(name, _)| name == &answer.username)
+                .map_or(Verdict::UnknownUser, |(name, password)| {
+                    verdict(&Digest::of_user(nonce, name, password), &answer.digest)
+                }),
+            (Self::SharedSecret(_), Answer::User(_)) | (Self::Users(_), Answer::Secret(_)) => {
+                Verdict::NotAsked
+            }
         }
     }
+}
 
-    /// The verdict on an Invitation with User Authentication, or `None` when
-    /// the challenge is not a user's.
-    pub(crate) fn judge_user(&self, nonce: &Nonce, answer: &UserAuthentication) -> Option<Verdict> {
-        match self {
-            Self::Users(users) => Some(
-                users
-                    .iter()
-                    .find(|(name, _)| name == &answer.username)
-                    .map_or(Verdict::UnknownUser, |(name, password)| {
-                        verdict(&Digest::of_user(nonce, name, password), &answer.digest)
-                    }),
-            ),
-            Self::SharedSecret(_) => None,
-        }
-    }
+/// What a Client answered a challenge with.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Answer<'a> {
+    /// An Invitation with Authentication.
+    Secret(&'a Digest),
+    /// An Invitation with User Authentication.
+    User(&'a UserAuthentication),
 }
 
 /// Right when the digest is the one the Host computes.

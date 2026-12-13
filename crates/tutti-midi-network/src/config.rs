@@ -1,6 +1,6 @@
 //! [`SessionConfig`]: the timing and data-integrity choices of a Session.
 
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use tutti_units::Unit;
 
@@ -110,14 +110,17 @@ pub struct SessionConfig {
     pub(crate) repeat_interval: Timer,
     pub(crate) command_timeout: Timer,
     pub(crate) pending_timeout: Timer,
+    pub(crate) idle_stop: Timer,
+    pub(crate) reorder_window: NonZeroU16,
+    pub(crate) outstanding_pings: NonZeroUsize,
 }
 
 /// What a Host does with a Client that keeps answering its challenge wrongly:
 /// each failure delays the next challenge, and the last one ends the Invitation.
 ///
-/// M2-124 section 6.7 asks for a delay that starts short (it gives 100 ms) and
-/// doubles for every failure; the count that ends the Invitation is the
-/// application's.
+/// M2-124 section 6.7 suggests a delay that starts short (for example 100 ms)
+/// and doubles for every failure; the first delay and the count that ends the
+/// Invitation are the application's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AuthThrottle {
     pub(crate) max_failures: NonZeroU8,
@@ -155,7 +158,15 @@ impl SessionConfig {
     /// endpoint gives up and ends the Session with a Bye, and `pending_timeout`
     /// how long a Client waits for an Invitation Reply: Accepted after the Host
     /// said it was Pending and how long a Host holds a challenge or a
-    /// confirmation open. The rest are described by their setters.
+    /// confirmation open. `idle_stop` is the interval past which the Zero
+    /// Length UMP Data Commands of an idle period stop, which each doubles
+    /// from `idle_interval` (M2-124 section 7.2.1 leaves the intervals and
+    /// the stop to the Sender). `reorder_window` is how many sequence numbers
+    /// ahead of the expected one a command may be and still wait for the
+    /// commands between; past it the gap is given up at once. `outstanding_pings`
+    /// is how many Pings may be unanswered before the oldest is forgotten, so a
+    /// late Ping Reply to a forgotten one is not matched. The rest are
+    /// described by their setters.
     #[must_use]
     pub const fn new(
         fec: Fec,
@@ -168,6 +179,9 @@ impl SessionConfig {
         repeat_interval: Timer,
         command_timeout: Timer,
         pending_timeout: Timer,
+        idle_stop: Timer,
+        reorder_window: NonZeroU16,
+        outstanding_pings: NonZeroUsize,
     ) -> Self {
         Self {
             fec,
@@ -180,6 +194,9 @@ impl SessionConfig {
             repeat_interval,
             command_timeout,
             pending_timeout,
+            idle_stop,
+            reorder_window,
+            outstanding_pings,
         }
     }
 
@@ -287,6 +304,9 @@ mod tests {
             Timer::new(MS(500)).unwrap(),
             Timer::new(MS(5000)).unwrap(),
             Timer::new(MS(60_000)).unwrap(),
+            Timer::new(MS(2000)).unwrap(),
+            NonZeroU16::new(256).unwrap(),
+            NonZeroUsize::new(8).unwrap(),
         )
     }
 

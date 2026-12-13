@@ -5,7 +5,7 @@ use std::sync::Arc;
 use web_time::Instant;
 
 use super::{Core, Phase, Role, Session};
-use crate::challenge::{Because, Challenge, Verdict};
+use crate::challenge::{Answer, Because, Challenge, Verdict};
 use crate::{
     Admission, AuthThrottle, ByeReason, Command, Digest, EndpointIdentity, Event, Header,
     Invitation, NakReason, Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
@@ -123,7 +123,7 @@ impl HostRole {
         let nonce = match self.nonce_source.nonce() {
             Ok(nonce) => nonce,
             Err(error) => {
-                core.events.push(Event::NonceUnavailable {
+                core.events.push(Event::NonceError {
                     peer: core.peer,
                     error,
                 });
@@ -142,20 +142,20 @@ impl HostRole {
     }
 
     /// Checks an authenticated Invitation against the challenge in hand.
-    /// `judge` answers `None` for a method the challenge is not of.
     fn authenticate(
         &self,
         core: &mut Core<Self>,
         now: Instant,
         header: Header,
-        judge: impl FnOnce(&Challenge, &Nonce) -> Option<Verdict>,
+        answer: Answer<'_>,
     ) {
         let local = core.local;
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
-                let Some(verdict) = judge(&c.challenge, &c.nonce) else {
+                let verdict = c.challenge.judge(&c.nonce, answer);
+                if verdict == Verdict::NotAsked {
                     return core.nak(NakReason::NotExpected, header);
-                };
+                }
                 if verdict == Verdict::Right {
                     return self.admit(core, now);
                 }
@@ -279,9 +279,7 @@ impl Role for HostRole {
     }
 
     fn on_auth(&mut self, core: &mut Core<Self>, now: Instant, header: Header, digest: &Digest) {
-        self.authenticate(core, now, header, |challenge, nonce| {
-            challenge.judge_secret(nonce, digest)
-        });
+        self.authenticate(core, now, header, Answer::Secret(digest));
     }
 
     fn on_user_auth(
@@ -291,8 +289,6 @@ impl Role for HostRole {
         header: Header,
         auth: &UserAuthentication,
     ) {
-        self.authenticate(core, now, header, |challenge, nonce| {
-            challenge.judge_user(nonce, auth)
-        });
+        self.authenticate(core, now, header, Answer::User(auth));
     }
 }

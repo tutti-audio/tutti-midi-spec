@@ -76,7 +76,7 @@ impl Nonce {
 /// A source of no nonce: it has no random bytes to give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no random bytes are available for a nonce")]
-pub struct NonceUnavailable;
+pub struct NonceError;
 
 /// What supplies the nonces a Host issues, drawn with [`Nonce::draw`] from random bytes.
 ///
@@ -87,12 +87,12 @@ pub trait NonceSource: std::fmt::Debug + Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`NonceUnavailable`] when there are no random bytes to give.
-    fn nonce(&self) -> Result<Nonce, NonceUnavailable>;
+    /// [`NonceError`] when there are no random bytes to give.
+    fn nonce(&self) -> Result<Nonce, NonceError>;
 }
 
-impl NonceSource for fn() -> Result<Nonce, NonceUnavailable> {
-    fn nonce(&self) -> Result<Nonce, NonceUnavailable> {
+impl NonceSource for fn() -> Result<Nonce, NonceError> {
+    fn nonce(&self) -> Result<Nonce, NonceError> {
         self()
     }
 }

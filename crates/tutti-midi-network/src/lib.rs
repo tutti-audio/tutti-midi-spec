@@ -21,13 +21,13 @@
 //!
 //! ```
 //! use std::net::SocketAddr;
-//! use std::num::{NonZeroU8, NonZeroUsize};
+//! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
 //! use web_time::Instant;
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_midi_network::{
 //!     AuthThrottle, Client, Credentials, EndpointIdentity, Event, Fec, Host, HostConfig,
-//!     IdleInterval, NetworkEndpoint, Nonce, NonceUnavailable, Requests, Retransmit, SessionConfig,
+//!     IdleInterval, NetworkEndpoint, Nonce, NonceError, Requests, Retransmit, SessionConfig,
 //!     SessionState, Timer,
 //! };
 //!
@@ -45,11 +45,14 @@
 //!         ms(500),
 //!         ms(5_000),
 //!         ms(60_000),
+//!         ms(2_000),
+//!         NonZeroU16::new(256).unwrap(),
+//!         NonZeroUsize::new(8).unwrap(),
 //!     )
 //! };
 //!
 //! // An application passes a source of random bytes; this one issues a fixed nonce.
-//! fn nonce() -> Result<Nonce, NonceUnavailable> {
+//! fn nonce() -> Result<Nonce, NonceError> {
 //!     Ok(Nonce::new(*b"0123456789abcdef").unwrap())
 //! }
 //!
@@ -69,7 +72,7 @@
 //!         session_config(),
 //!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), ms(100)),
 //!     ),
-//!     nonce as fn() -> Result<Nonce, NonceUnavailable>,
+//!     nonce as fn() -> Result<Nonce, NonceError>,
 //! );
 //! let mut client = Client::new(
 //!     identity("Laptop", "CLIENT-1"),
@@ -116,7 +119,7 @@ mod session;
 mod text;
 mod ump_data;
 
-pub use auth::{Digest, Nonce, NonceSource, NonceUnavailable};
+pub use auth::{Digest, Nonce, NonceError, NonceSource};
 pub use command::{
     AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitCount,
     RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,

@@ -60,7 +60,7 @@ fn signature_is_midi_in_ascii() {
 fn invitation_matches_the_specification_example_byte_for_byte() {
     // M2-124 A.1.1: capabilities 0, name "MyDev" (padded with zero), id "8shYe3h5".
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("MyDev", "8shYe3h5"),
     });
     let expected: Vec<u8> = [
@@ -358,7 +358,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
 #[test]
 fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     let both = Command::Invitation(Invitation {
-        methods: AuthMethods::SHARED_SECRET.union(AuthMethods::USER),
+        methods: AuthMethods::SHARED_SECRET | AuthMethods::USER,
         identity: identity("MyDev", "8shYe3h5"),
     });
     assert_eq!(cmd_bytes(&both)[3], 0b11);
@@ -375,7 +375,7 @@ fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
     let name = "n".repeat(98);
     let id = "i".repeat(42);
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity(&name, &id),
     });
     let bytes = cmd_bytes(&inv);
@@ -568,6 +568,34 @@ fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
 fn an_invitation_name_that_is_not_utf8_is_refused() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, 0xFF, 0xFE, 0, 0, b'i', 0, 0, 0]).unwrap_err();
     assert!(matches!(e.error, ParseError::Utf8(_)));
+}
+
+/// The Endpoint Name field is 98 bytes at most (M2-104): 25 words hold 100.
+#[test]
+fn an_invitation_name_over_98_bytes_in_its_25_words_is_refused_as_a_name() {
+    let mut bytes = vec![0x01, 26, 25, 0x00];
+    bytes.extend(std::iter::repeat_n(b'n', 100));
+    bytes.extend_from_slice(b"id\0\0");
+    assert!(matches!(
+        one(&bytes).unwrap_err().error,
+        ParseError::Name(_)
+    ));
+}
+
+/// A user name that is empty is no user name.
+#[test]
+fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
+    let auth = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+        username: Username::new("Rosa").unwrap(),
+        digest: Digest::new([7; 32]),
+    }));
+    let mut bytes = cmd_bytes(&auth);
+    let at = bytes.windows(4).position(|w| w == b"Rosa").unwrap();
+    bytes[at..at + 4].fill(0);
+    assert!(matches!(
+        one(&bytes).unwrap_err().error,
+        ParseError::Text(_)
+    ));
 }
 
 /// Spec: m2-124/4.4#8
@@ -883,7 +911,7 @@ fn a_header_is_the_code_the_payload_length_and_the_16_bit_data() {
 #[test]
 fn the_invitation_example_is_these_words() {
     let invitation = Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("MyDev", "8shYe3h5"),
     });
     assert_eq!(

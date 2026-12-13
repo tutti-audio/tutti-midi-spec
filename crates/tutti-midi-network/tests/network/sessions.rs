@@ -12,15 +12,15 @@ use web_time::Instant;
 use tutti_midi_network::{
     Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye, ByeReason,
     Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host,
-    HostConfig, IdleInterval, Invitation, NakReason, NetworkEndpoint, Nonce, NonceUnavailable,
-    PingId, Requests, Retransmit, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
+    HostConfig, IdleInterval, Invitation, NakReason, NetworkEndpoint, Nonce, NonceError, PingId,
+    Requests, Retransmit, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
     RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState, Timer, UmpData,
     UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
 use crate::sim::{
     Direction, Fate, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
-    max_queued_events, note_on, session_config,
+    max_queued_events, note_on, session_config, session_config_with,
 };
 
 fn datagram(command: &Command) -> Vec<u8> {
@@ -183,7 +183,7 @@ fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
 fn a_repeated_invitation_in_an_established_session_is_accepted_again() {
     let mut sim = established();
     let again = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("Laptop", "CLIENT-1"),
     }));
     sim.host.on_message(client_addr(), &again, sim.now);
@@ -218,7 +218,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
     let inv = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
     sim.host.on_message(other, &inv, sim.now);
@@ -255,7 +255,7 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
 fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let mut sim = Sim::open();
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::NONE,
+        methods: AuthMethods::empty(),
         identity: identity("X", "Y"),
     });
     sim.client.on_message(host_addr(), &datagram(&inv), sim.now);
@@ -485,13 +485,13 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
 
 static NONCE_CALLS: AtomicU8 = AtomicU8::new(0);
 
-fn counting_nonce() -> Result<Nonce, NonceUnavailable> {
+fn counting_nonce() -> Result<Nonce, NonceError> {
     let n = NONCE_CALLS.fetch_add(1, Ordering::SeqCst);
     Ok(Nonce::new([b'a' + n; 16]).unwrap())
 }
 
-fn no_nonce() -> Result<Nonce, NonceUnavailable> {
-    Err(NonceUnavailable)
+fn no_nonce() -> Result<Nonce, NonceError> {
+    Err(NonceError)
 }
 
 // A Host that cannot get random bytes for a challenge refuses the Invitation
@@ -505,9 +505,9 @@ fn a_host_without_a_nonce_refuses_the_invitation_that_needs_one() {
         no_nonce,
     );
     sim.connect();
-    assert!(sim.host_events.contains(&Event::NonceUnavailable {
+    assert!(sim.host_events.contains(&Event::NonceError {
         peer: client_addr(),
-        error: NonceUnavailable,
+        error: NonceError,
     }));
     assert_ne!(sim.client.state(), SessionState::Established);
 }
@@ -2128,4 +2128,100 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
         assert_eq!(sent.last(), Some(&answer), "{challenge:?}");
         assert!(naks_from_client(&sim).is_empty());
     }
+}
+
+/// How far ahead a command may be and still wait is the application's figure.
+#[test]
+fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
+    let ahead = |window: u16| {
+        let mut host = host_config(identity("Studio", "HOST-1"));
+        host.session = session_config_with(2_000, window, 8);
+        let mut sim = Sim::new(host, Credentials::none(), no_fec());
+        sim.connect();
+        sim.host_events.clear();
+        let mut datagrams = Vec::new();
+        for n in 60..65 {
+            sim.client.send(sim.now, &[note_on(n)]).unwrap();
+            datagrams.push(sim.client.poll_transmit().unwrap());
+        }
+        sim.host
+            .on_message(client_addr(), &datagrams[4].datagram, sim.now);
+        sim.flush();
+        sim.host_events
+    };
+    assert!(
+        ahead(2).contains(&Event::DataLost {
+            peer: client_addr(),
+            first: SequenceNumber::new(0),
+            count: Losses::lost(4)
+        }),
+        "four ahead is past a window of two"
+    );
+    assert!(
+        !ahead(4).iter().any(|e| matches!(e, Event::DataLost { .. })),
+        "four ahead is within a window of four"
+    );
+}
+
+/// The interval at which the idle Zero Length commands stop is the
+/// application's figure: each doubles from the first until the next would pass it.
+/// Spec: m2-124/7.2.1#6
+#[test]
+fn the_zero_length_commands_stop_at_the_idle_stop_the_application_chose() {
+    let mut sim = Sim::new(
+        host_config(identity("Studio", "HOST-1")),
+        Credentials::none(),
+        session_config_with(40, 256, 8),
+    );
+    sim.connect();
+    sim.log.clear();
+    sim.client.send(sim.now, &[note_on(60)]).unwrap();
+    sim.flush();
+    sim.advance(Duration::from_secs(10));
+    // At 10, 20 and 30 ms (the first and its two repeats), then at 50 and 90.
+    assert_eq!(zero_length(&sim), 5);
+}
+
+/// How many Pings stay matchable is the application's figure.
+/// Spec: m2-124/6.14#3
+#[test]
+fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected() {
+    let mut sim = Sim::new(
+        host_config(identity("Studio", "HOST-1")),
+        Credentials::none(),
+        session_config_with(2_000, 256, 1),
+    );
+    sim.connect();
+    sim.set_fate(|dir, _| {
+        if dir == Direction::HostToClient {
+            Fate::Drop
+        } else {
+            Fate::Deliver
+        }
+    });
+    sim.log.clear();
+    sim.advance(Duration::from_secs(5));
+    let pings: Vec<PingId> = sim
+        .commands(Direction::ClientToHost)
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Ping(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert!(pings.len() >= 2, "{pings:?}");
+    sim.log.clear();
+    for id in [pings[0], pings[pings.len() - 1]] {
+        sim.client
+            .on_message(host_addr(), &datagram(&Command::PingReply(id)), sim.now);
+    }
+    sim.flush();
+    let naks = sim
+        .commands(Direction::ClientToHost)
+        .into_iter()
+        .filter(
+            |c| matches!(c, Command::Nak(n) if n.reason == Field::Value(NakReason::BadPingReply)),
+        )
+        .count();
+    assert_eq!(naks, 1, "only the forgotten Ping's reply is unexpected");
 }

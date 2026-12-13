@@ -1105,6 +1105,7 @@ dependencies = [
 name = "tutti-midi-network"
 version = "0.1.0"
 dependencies = [
+ "bitflags",
  "proptest",
  "sha2",
  "thiserror",

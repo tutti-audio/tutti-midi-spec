@@ -1,6 +1,7 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
+use bitflags::bitflags;
 use std::num::NonZeroU16;
 
 use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
@@ -19,41 +20,16 @@ use crate::{
     UserAuthState, Username,
 };
 
-/// The authentication methods a Client can answer (M2-124 Table 11): a set of
-/// [`SHARED_SECRET`](Self::SHARED_SECRET) and [`USER`](Self::USER).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct AuthMethods(u8);
-
-impl AuthMethods {
-    /// None: the Client can answer no challenge.
-    pub const NONE: Self = Self(0);
-    /// An Invitation with Authentication: a shared secret.
-    pub const SHARED_SECRET: Self = Self(0b01);
-    /// An Invitation with User Authentication: a user name and password.
-    pub const USER: Self = Self(0b10);
-
-    /// The set both sets hold.
-    #[must_use]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// Whether every method of `other` is in this set.
-    #[must_use]
-    pub const fn contains(self, other: Self) -> bool {
-        self.0 & other.0 == other.0
-    }
-
-    /// The Capabilities byte. The reserved bits are zero.
-    #[must_use]
-    pub const fn bits(self) -> u8 {
-        self.0
-    }
-
-    /// The set a Capabilities byte names: the reserved bits are ignored.
-    #[must_use]
-    pub const fn from_bits(bits: u8) -> Self {
-        Self(bits & 0b11)
+bitflags! {
+    /// The authentication methods a Client can answer (M2-124 Table 11): the
+    /// Capabilities byte of an Invitation. The reserved bits are zero when
+    /// written and dropped when read.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct AuthMethods: u8 {
+        /// An Invitation with Authentication: a shared secret.
+        const SHARED_SECRET = 0b01;
+        /// An Invitation with User Authentication: a user name and password.
+        const USER = 0b10;
     }
 }
 
@@ -527,7 +503,7 @@ impl Command {
         let name_words = usize::from(header.data1());
         match code {
             CommandCode::Invitation => Ok(Self::Invitation(Invitation {
-                methods: AuthMethods::from_bits(header.data2()),
+                methods: AuthMethods::from_bits_truncate(header.data2()),
                 identity: read_identity(name_words, payload, bad_length)?,
             })),
             CommandCode::InvitationWithAuth => {
