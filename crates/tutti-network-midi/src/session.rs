@@ -519,7 +519,7 @@ impl<R: Role> Core<R> {
             && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
-            self.link.on_retransmit_refused(now);
+            self.link.on_retransmit_not_supported(now);
         }
         self.events.push(Event::Nak {
             peer: self.peer,

@@ -58,11 +58,12 @@ struct Gap {
     next_request: Instant,
 }
 
-/// What is known of the peer's retransmit support.
+/// Whether the peer supports the Retransmit Request: supported until it answers one with a
+/// NAK, Command Not Supported (M2-124 Table 25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PeerRetransmit {
-    Presumed,
-    Refused,
+    Supported,
+    NotSupported,
 }
 
 #[derive(Debug)]
@@ -87,7 +88,7 @@ impl Link {
             expected: SequenceNumber::ZERO,
             held: Vec::new(),
             gap: None,
-            peer_retransmit: PeerRetransmit::Presumed,
+            peer_retransmit: PeerRetransmit::Supported,
         }
     }
 
@@ -327,7 +328,7 @@ impl Link {
             self.gap = None;
             return received;
         };
-        if self.peer_retransmit == PeerRetransmit::Presumed && gap.requests < cfg.request_limit() {
+        if self.peer_retransmit == PeerRetransmit::Supported && gap.requests < cfg.request_limit() {
             let missing = u16::try_from(nearest.distance_from(self.expected)).unwrap_or(u16::MAX);
             out.extend([Command::RetransmitRequest(RetransmitRequest {
                 first: self.expected,
@@ -367,11 +368,10 @@ impl Link {
         received
     }
 
-    /// The peer answered a Retransmit Request with a NAK for an unsupported
-    /// command: no more are sent, and the gap in hand is given up at the next
+    /// The peer answered a Retransmit Request with a NAK, Command Not Supported: no more are sent, and the gap in hand is given up at the next
     /// timeout.
-    pub(crate) fn on_retransmit_refused(&mut self, now: Instant) {
-        self.peer_retransmit = PeerRetransmit::Refused;
+    pub(crate) fn on_retransmit_not_supported(&mut self, now: Instant) {
+        self.peer_retransmit = PeerRetransmit::NotSupported;
         if let Some(gap) = &mut self.gap {
             gap.next_request = now;
         }
