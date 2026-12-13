@@ -193,6 +193,7 @@ tutti-network-midi NetworkEndpoint pending
 tutti-network-midi UmpData pending
 tutti-network-midi UmpDataError pending
 tutti-ump CiVersion "MIDI-CI Version", M2-104 section 7.1.8 (Function Block Info Notification)
+tutti-ump MidiCi "MIDI-CI", the MIDI-CI Message Format Version a Function Block declares, M2-104 section 7.1.8
 tutti-ump MidiGroup "Group", M2-104 section 2.1.2 and the MIDI Group of the UMP Format
 tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9
 tutti-ump StreamId "Stream ID", M2-104 section 7.8 (System Exclusive 8)
