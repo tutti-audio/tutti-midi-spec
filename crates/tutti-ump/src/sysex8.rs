@@ -4,6 +4,11 @@
 
 use core::iter::FusedIterator;
 
+mod stream_ids;
+
+use stream_ids::Lease;
+pub use stream_ids::{Stream, StreamIds};
+
 use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::sysex7::Form;
 use crate::{MessageType, MidiGroup, Ump};
@@ -238,8 +243,10 @@ impl AsRef<[u8]> for Packet {
 /// chose.
 ///
 /// Which Stream ID a message takes, and that two open messages never share one
-/// (section 7.8, "Stream id"), is the caller's: this writes the packets of the
-/// one it is given.
+/// (section 7.8, "Stream id"), is the caller's when it names the ID with
+/// [`new`](Self::new); [`StreamIds`] hands out IDs no two messages share, and
+/// the packets of [`Stream::packets`] keep theirs in use while the message is
+/// open.
 ///
 /// A payload of up to 13 bytes is one `Complete` packet (an empty one is a
 /// `Complete` that holds the Stream ID alone, `# of bytes` 1). A longer one is
@@ -249,7 +256,8 @@ impl AsRef<[u8]> for Packet {
 ///
 /// A message dropped part-way is open on the receiver until an
 /// [`abort`](Self::abort) or [`end_early`](Self::end_early) ends it (section
-/// 7.8.1).
+/// 7.8.1); the packets of a [`StreamIds`] stream owe that abort to
+/// [`StreamIds::take_abort`].
 ///
 /// ```
 /// use tutti_ump::{Message, MidiGroup};
@@ -264,7 +272,7 @@ impl AsRef<[u8]> for Packet {
 /// };
 /// assert_eq!(first.form(), Form::Start);
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 #[must_use = "packets are written by iterating"]
 pub struct Packets<'a> {
     stream_id: StreamId,
@@ -272,6 +280,8 @@ pub struct Packets<'a> {
     rest: &'a [u8],
     /// Whether a packet has been yielded, so an empty payload is one packet.
     started: bool,
+    /// The Stream ID in use of a [`StreamIds`], when it gave this message its ID.
+    lease: Option<Lease<'a>>,
 }
 
 impl<'a> Packets<'a> {
@@ -283,6 +293,31 @@ impl<'a> Packets<'a> {
             group,
             rest: payload,
             started: false,
+            lease: None,
+        }
+    }
+
+    /// The packets of `payload` on the Stream ID `lease` holds.
+    fn leased(group: MidiGroup, lease: Lease<'a>, payload: &'a [u8]) -> Self {
+        Self {
+            stream_id: lease.id(),
+            group,
+            rest: payload,
+            started: false,
+            lease: Some(lease),
+        }
+    }
+}
+
+impl Drop for Packets<'_> {
+    /// A leased message dropped part-way is open on the receiver: its ID is
+    /// owed an abort. Any other leased message frees its ID.
+    fn drop(&mut self) {
+        if self.started
+            && !self.rest.is_empty()
+            && let Some(lease) = self.lease.take()
+        {
+            lease.keep(self.group);
         }
     }
 }
@@ -313,8 +348,9 @@ impl Packets<'_> {
     /// End the message with the abort of section 7.8.1: an End with all data
     /// bytes zero and `# of bytes` `0xF`, for "the previous data is an
     /// incomplete message, or the resulting quality of previous data is
-    /// unknown". Written after the packets yielded so far.
-    pub fn abort(self) -> Ump {
+    /// unknown". Written after the packets yielded so far. A leased Stream ID is free again.
+    pub fn abort(mut self) -> Ump {
+        self.lease = None;
         Ump::from(crate::Message::SysEx8(
             self.group,
             Packet::abort(self.stream_id),
@@ -324,8 +360,9 @@ impl Packets<'_> {
     /// End the message early (section 7.8.1): an End with all data bytes zero
     /// and `# of bytes` `0x1`, for "the Sender knows that the previous data in
     /// the SysEx8 message is valid"; the Stream ID alone is valid and no
-    /// further data is included. Written after the packets yielded so far.
-    pub fn end_early(self) -> Ump {
+    /// further data is included. Written after the packets yielded so far. A leased Stream ID is free again.
+    pub fn end_early(mut self) -> Ump {
+        self.lease = None;
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
         let (packet, _) = Packet::take(true, self.stream_id, &[]);
         Ump::from(crate::Message::SysEx8(self.group, packet))

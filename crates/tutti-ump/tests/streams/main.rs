@@ -11,6 +11,7 @@ mod common;
 // System Exclusive 7 and 8.
 mod sysex;
 mod sysex8;
+mod sysex8_stream_ids;
 mod sysex_assembler;
 mod sysex_packets;
 
