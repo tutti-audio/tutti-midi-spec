@@ -21,8 +21,12 @@ default = []
 # exceptions hold no stored value: the CI messages and their numbers (`Muid`, `CiDeviceId`,
 # the limits), the Property Exchange Resource values, and the wire packets.
 serde = ["dep:serde", "tutti-ump/serde"]
+# The fixtures `tutti_midi_ci::testing` holds, for the tests of the crates over this one: a dev-dependency
+# turns it on, a normal dependency never does.
+testing = ["dep:tutti-midi-test-support"]
 
 [dependencies]
+tutti-midi-test-support = { workspace = true, optional = true }
 web-time = { workspace = true }
 bitflags = "2.9"
 thiserror = { workspace = true, features = ["std"] }

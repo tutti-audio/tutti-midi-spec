@@ -1,8 +1,8 @@
 use tutti_ump::{ControllerNumber, MidiChannel, U7};
 
 use super::super::*;
-use crate::testing::{channel, profile_table};
 use CcFunction as F;
+use tutti_midi_ci::testing::{channel, profile_table};
 use tutti_midi_ci::*;
 
 fn cc(n: u8) -> SuggestedCc {

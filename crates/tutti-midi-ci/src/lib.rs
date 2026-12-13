@@ -123,7 +123,7 @@ pub use message::CiMessage;
 pub use preamble::{CI_SUB_ID_1, CI_VERSION, is_property_exchange, is_set_profile_on};
 pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time, sysex7_packets};
 
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;

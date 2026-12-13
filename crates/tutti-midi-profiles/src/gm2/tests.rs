@@ -2,7 +2,7 @@ use tutti_ump::MidiChannel;
 use tutti_ump::stream::GroupSpan;
 
 use super::super::*;
-use crate::testing::{channel, profile_table};
+use tutti_midi_ci::testing::{channel, profile_table};
 use tutti_midi_ci::*;
 
 #[test]

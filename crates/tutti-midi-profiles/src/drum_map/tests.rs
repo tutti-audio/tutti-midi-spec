@@ -3,7 +3,7 @@ use tutti_ump::{ControllerNumber, MidiChannel, NoteNumber, RegisteredPerNoteCont
 use tutti_units::Pan;
 
 use super::super::*;
-use crate::testing::{channel, profile_table};
+use tutti_midi_ci::testing::{channel, profile_table};
 use tutti_midi_ci::*;
 
 /// M2-125 Table 5, one row per Note Number: the note, the name, the Mutually
@@ -307,7 +307,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 
 #[test]
 fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
-    use crate::testing::{DST, header_on, preamble, to_dst};
+    use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
     // M2-125 Table 9: the inquiry names the Profile and target 0x01.
     let inquiry = CiMessage::ProfileDetailsInquiry {
         header: header_on(channel(1)),

@@ -7,10 +7,10 @@ use std::time::Duration;
 use tutti_midi_test_support::collected;
 
 use crate::exchange::*;
-use crate::testing::{OURS, PEER};
 use crate::*;
 use tutti_midi_ci::PeFlowControl;
 use tutti_midi_ci::PeTerminator;
+use tutti_midi_ci::testing::{OURS, PEER};
 use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Initiator, MaxSysexSize, Muid, TimeoutWait};
 use tutti_midi_ci::{JsonPointer, PartialError, PartialUpdate, PartialValue};
 use tutti_midi_ci::{MediaType, ResourceName};

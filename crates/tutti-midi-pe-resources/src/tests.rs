@@ -13,10 +13,10 @@ use tutti_ump::{
 };
 
 use crate::exchange::{custom, custom_entry, custom_name, initiator_settings};
-use crate::testing::{OURS, PEER};
 use crate::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::PartialUpdate;
+use tutti_midi_ci::testing::{OURS, PEER};
 use tutti_midi_ci::{MediaType, PeTextError, PropertyNameError, ResourceId};
 use tutti_midi_ci::{PeEncoding, PePage, PeSetScope};
 use tutti_midi_ci::{PeJson, UnlistedTextError};

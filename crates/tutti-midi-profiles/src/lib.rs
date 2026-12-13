@@ -37,9 +37,6 @@ const VERSION_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
 /// The Profile Level of every Profile Id here.
 const LEVEL_ONE: tutti_ump::U7 = tutti_ump::U7::new(0x01).unwrap();
 
-#[cfg(test)]
-mod testing;
-
 pub use articulation::{
     Articulation, ArticulationDetails, ArticulationDetailsError, ArticulationError,
     ArticulationFeatures, Classification, ColorSound, CoreSound, CustomClassification,

@@ -1,7 +1,7 @@
 use tutti_ump::{MidiChannel, Rpn, U7};
 
 use super::super::*;
-use crate::testing::{channel, profile_table};
+use tutti_midi_ci::testing::{channel, profile_table};
 use tutti_midi_ci::*;
 
 #[test]

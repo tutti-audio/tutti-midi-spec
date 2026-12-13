@@ -1,28 +1,34 @@
-//! Fixtures the unit tests of the CI modules share.
+//! Fixtures the tests of the CI modules and of the crates over them share; built for ci's own
+//! tests and by the `testing` feature, which no normal dependency turns on.
 
-use tutti_midi_test_support::payload;
+#![allow(
+    clippy::missing_panics_doc,
+    reason = "a fixture panics on a value its test got wrong"
+)]
+
+use tutti_midi_test_support::{collected, payload};
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
-    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
-    ProfileAction, ProfileChannels, ProfileId, ProfileTarget, StatusDetails, StatusMessage,
-    TimeoutWait, Unread,
+    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Initiator, Muid, NakStatus,
+    ProcessAction, ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator,
+    ProfileTable, ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
-pub(super) const SRC: u32 = 0x0123_4567;
+pub const SRC: u32 = 0x0123_4567;
 /// The destination of the messages a test decodes.
-pub(super) const DST: u32 = 0x0007_7777;
+pub const DST: u32 = 0x0007_7777;
 /// The device under test, in a test with a peer.
-pub(super) const OURS: u32 = 0x0100_0001;
+pub const OURS: u32 = 0x0100_0001;
 /// The peer of the device under test.
-pub(super) const PEER: u32 = 0x0200_0002;
+pub const PEER: u32 = 0x0200_0002;
 /// A third device, neither of the two.
-pub(super) const OTHER: u32 = 0x0300_0003;
+pub const OTHER: u32 = 0x0300_0003;
 
 /// The target at `address` that names `channels`; a Group or Function Block
 /// names none (§7.8 note).
-pub(super) fn target_at(address: CiDeviceId, channels: u16) -> ProfileTarget {
+pub fn target_at(address: CiDeviceId, channels: u16) -> ProfileTarget {
     match address {
         CiDeviceId::Channel(channel) => ProfileTarget::Channel {
             channel,
@@ -34,7 +40,7 @@ pub(super) fn target_at(address: CiDeviceId, channels: u16) -> ProfileTarget {
 }
 
 /// A header from `source`, on `address`.
-pub(super) fn header_from(source: u32, address: CiDeviceId) -> CiHeader {
+pub fn header_from(source: u32, address: CiDeviceId) -> CiHeader {
     CiHeader {
         device_id: address,
         ..CiHeader::new(Muid::new(source).unwrap())
@@ -42,23 +48,23 @@ pub(super) fn header_from(source: u32, address: CiDeviceId) -> CiHeader {
 }
 
 /// A header from [`SRC`], on `address`.
-pub(super) fn header_on(address: CiDeviceId) -> CiHeader {
+pub fn header_on(address: CiDeviceId) -> CiHeader {
     header_from(SRC, address)
 }
 
 /// A header from [`SRC`] to the Function Block.
-pub(super) fn header() -> CiHeader {
+pub fn header() -> CiHeader {
     CiHeader::new(Muid::new(SRC).unwrap())
 }
 
 /// The Destination bytes of [`DST`].
-pub(super) fn to_dst() -> [u8; 4] {
+pub fn to_dst() -> [u8; 4] {
     Muid::new(DST).unwrap().to_le7()
 }
 
 /// `7E <id> 0D <sub> 02 src dst`, the preamble of a Version 2 message from
 /// [`SRC`].
-pub(super) fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
+pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, device_id, 0x0D, sub, 0x02];
     bytes.extend(Muid::new(SRC).unwrap().to_le7());
     bytes.extend(destination);
@@ -66,12 +72,12 @@ pub(super) fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> 
 }
 
 /// The Channel `n`.
-pub(super) fn channel(n: u8) -> CiDeviceId {
+pub fn channel(n: u8) -> CiDeviceId {
     CiDeviceId::Channel(MidiChannel::new(n).unwrap())
 }
 
 /// The message `bytes` decode to.
-pub(super) fn decoded(bytes: &[u8]) -> CiMessage {
+pub fn decoded(bytes: &[u8]) -> CiMessage {
     match CiMessage::decode(payload(bytes)) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
@@ -79,7 +85,7 @@ pub(super) fn decoded(bytes: &[u8]) -> CiMessage {
 }
 
 /// The [`Unread`] `bytes` decode to.
-pub(super) fn unread(bytes: &[u8]) -> Unread {
+pub fn unread(bytes: &[u8]) -> Unread {
     match CiMessage::decode(payload(bytes)) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
@@ -88,12 +94,7 @@ pub(super) fn unread(bytes: &[u8]) -> Unread {
 
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`, with
 /// `details`.
-pub(super) fn nak_with(
-    address: CiDeviceId,
-    original: U7,
-    status: NakStatus,
-    details: [u8; 5],
-) -> Decoded {
+pub fn nak_with(address: CiDeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
     Decoded::Message(CiMessage::Nak {
         header: header_from(PEER, address),
         destination: Muid::new(OURS).unwrap(),
@@ -104,18 +105,13 @@ pub(super) fn nak_with(
 }
 
 /// A NAK from [`PEER`] to [`OURS`] of `original`, on `address`.
-pub(super) fn nak(address: CiDeviceId, original: U7, status: NakStatus) -> Decoded {
+pub fn nak(address: CiDeviceId, original: U7, status: NakStatus) -> Decoded {
     nak_with(address, original, status, [0; 5])
 }
 
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
 /// asking `tenths` of a second more, with `details`.
-pub(super) fn wait_with(
-    address: CiDeviceId,
-    original: U7,
-    tenths: u8,
-    details: [u8; 5],
-) -> Decoded {
+pub fn wait_with(address: CiDeviceId, original: U7, tenths: u8, details: [u8; 5]) -> Decoded {
     Decoded::Message(CiMessage::Ack {
         header: header_from(PEER, address),
         destination: Muid::new(OURS).unwrap(),
@@ -131,12 +127,13 @@ pub(super) fn wait_with(
 
 /// A Timeout Wait ACK from [`PEER`] to [`OURS`] of `original`, on `address`,
 /// asking `tenths` of a second more.
-pub(super) fn wait(address: CiDeviceId, original: U7, tenths: u8) -> Decoded {
+pub fn wait(address: CiDeviceId, original: U7, tenths: u8) -> Decoded {
     wait_with(address, original, tenths, [0; 5])
 }
 
 /// An action that may carry a message to send.
-pub(super) trait Action {
+pub trait Action {
+    /// The message the action sends, if it sends one.
     fn message(&self) -> Option<&CiMessage>;
 }
 
@@ -168,11 +165,44 @@ impl Action for ProfileAction {
 }
 
 /// The messages among `actions`, in order.
-pub(super) fn sent<A: Action>(actions: &[A]) -> Vec<&CiMessage> {
+pub fn sent<A: Action>(actions: &[A]) -> Vec<&CiMessage> {
     actions.iter().filter_map(Action::message).collect()
 }
 
 /// A Standard Defined Profile Id: bank `0x31`, number `0x00`, version `0x01`, level `0x01`.
-pub(super) fn standard_profile() -> ProfileId {
+pub fn standard_profile() -> ProfileId {
     ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap()
+}
+
+/// The table of a fresh Initiator after `profile` is reported enabled or
+/// disabled at `address` by the peer, on one channel.
+pub fn profile_table(address: CiDeviceId, profile: ProfileId, enabled: bool) -> ProfileTable {
+    let mut peer = ProfileInitiator::new(
+        Muid::new(OURS).unwrap(),
+        Muid::new(PEER).unwrap(),
+        web_time::Instant::now(),
+        &mut Vec::new(),
+    );
+    let header = header_from(PEER, address);
+    let target = target_at(address, 1);
+    collected(|out| {
+        peer.on_message(
+            &Decoded::Message(if enabled {
+                CiMessage::ProfileEnabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                }
+            } else {
+                CiMessage::ProfileDisabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                }
+            }),
+            web_time::Instant::now(),
+            out,
+        )
+    });
+    peer.table().clone()
 }

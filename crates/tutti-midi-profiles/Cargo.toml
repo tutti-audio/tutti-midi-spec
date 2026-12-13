@@ -30,6 +30,7 @@ tutti-ump = { workspace = true, default-features = false }
 serde = { version = "1.0.200", optional = true, features = ["derive"] }
 
 [dev-dependencies]
+tutti-midi-ci = { workspace = true, features = ["testing"] }
 serde_json = "1.0.100"
 tutti-midi-profiles = { path = ".", features = ["serde"] }
 tutti-test-support = { workspace = true }

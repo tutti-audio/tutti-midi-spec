@@ -2,7 +2,7 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::{ControlValue, MidiChannel, Rpn, U7, U14};
 
 use super::super::*;
-use crate::testing::{channel, profile_table};
+use tutti_midi_ci::testing::{channel, profile_table};
 use tutti_midi_ci::*;
 
 fn rc(index: u8) -> Rpn {
@@ -260,7 +260,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 
 #[test]
 fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
-    use crate::testing::{DST, header_on, preamble, to_dst};
+    use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
     // M2-121 §4.2.2: target 0x01, a one-byte Inquiry Target Data.
     let features = OrganFeatures {
         soft_pedal: true,

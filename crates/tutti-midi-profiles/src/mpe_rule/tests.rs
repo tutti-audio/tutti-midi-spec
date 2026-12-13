@@ -11,7 +11,7 @@ use tutti_ump::{ManufacturerId, MidiChannel, U7};
 use web_time::Instant;
 
 use super::*;
-use crate::testing::{OURS, PEER, channel, header_from, sent, target_at};
+use tutti_midi_ci::testing::{OURS, PEER, channel, header_from, sent, target_at};
 
 /// M2-120 Table 4: the MPE Profile's five bytes.
 #[test]

@@ -12,11 +12,11 @@ use tutti_units::Losses;
 
 use crate::cache::PeCacheScope;
 use crate::state::StateDevice;
-use crate::testing::{OURS, PEER};
 use crate::*;
 use tutti_midi_ci::Initiator;
 use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::testing::{OURS, PEER};
 use tutti_midi_ci::{BodyLimit, CiHeader, CiMessage, Decoded, MaxSysexSize, Muid};
 use tutti_midi_ci::{BufferLimit, PeFlowControl, PeReassemblyLimits, StreamLimit};
 use tutti_midi_ci::{JsonPointer, PartialUpdate, PartialValue};

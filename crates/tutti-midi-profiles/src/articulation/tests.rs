@@ -4,7 +4,7 @@ use crate::{
 use tutti_ump::{MidiChannel, NoteNumber, NoteVelocity, U4, U14, Voice2};
 
 use super::super::*;
-use crate::testing::{self, channel, header_on};
+use tutti_midi_ci::testing::{self, channel, header_on};
 use tutti_midi_ci::*;
 
 fn u4(raw: u8) -> U4 {

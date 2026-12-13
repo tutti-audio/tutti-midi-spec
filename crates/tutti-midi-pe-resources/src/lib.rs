@@ -83,6 +83,4 @@ mod behaviour;
 #[cfg(test)]
 mod exchange;
 #[cfg(test)]
-mod testing;
-#[cfg(test)]
 mod tests;
