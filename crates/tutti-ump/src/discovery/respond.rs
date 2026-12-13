@@ -3,12 +3,13 @@
 
 use super::replies::{Plan, Replies};
 use crate::discovery::Endpoint;
+use crate::reserved::Field;
 use crate::stream;
 use crate::stream::{
     BlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
     UmpVersion,
 };
-use crate::{Field, Message, Ump};
+use crate::{Message, Ump};
 
 /// What a Stream Configuration Request changed (M2-104 §7.1.6.1 step 3): "the Receiver
 /// replies with a Stream Configuration Notification message to confirm the requested

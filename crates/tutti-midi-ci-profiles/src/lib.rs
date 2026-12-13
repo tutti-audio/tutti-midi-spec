@@ -41,7 +41,7 @@
 //!   enables the Profile; only the MPE Profile ([`MpeProfileRule`]) has one.
 //!
 //! A reader here refuses a reserved Classification, Subclass, bit or controller number instead of
-//! keeping it (a reserved stroke is kept, as a [`Field`](tutti_ump::Field)): a forwarder holds the
+//! keeping it (a reserved stroke is kept, as a [`Field`](tutti_ump::reserved::Field)): a forwarder holds the
 //! original `Attribute` or `tutti_ump::midi2::ChannelVoice` it read from.
 //!
 //! Where a Profile differs, and why:

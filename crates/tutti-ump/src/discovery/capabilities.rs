@@ -110,7 +110,7 @@ impl Capabilities {
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
     /// use tutti_ump::stream::{EndpointInfo, UmpVersion};
-    /// use tutti_ump::Field;
+    /// use tutti_ump::reserved::Field;
     ///
     /// let info = EndpointInfo {
     ///     version: UmpVersion::V1_1,

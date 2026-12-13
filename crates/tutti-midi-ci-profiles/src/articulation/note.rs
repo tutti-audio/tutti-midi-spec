@@ -20,10 +20,10 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_ump::Field;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, OtherAttribute};
+use tutti_ump::reserved::Field;
 
 use super::{
     ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,

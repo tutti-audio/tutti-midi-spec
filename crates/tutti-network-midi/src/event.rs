@@ -2,7 +2,8 @@
 
 use std::net::SocketAddr;
 
-use tutti_ump::{Field, Ump};
+use tutti_ump::Ump;
+use tutti_ump::reserved::Field;
 use tutti_units::Losses;
 
 use crate::{ByeReason, EndpointIdentity, Header, NakReason, NonceError, SequenceNumber};

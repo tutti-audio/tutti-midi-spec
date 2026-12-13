@@ -82,7 +82,7 @@ fn fieldless_variants<'a>(
 /// variants share are compile errors that name the type and the reason. [`TextEnum`] writes
 /// the values over a string: a derive of its own, since the two write different methods.
 ///
-/// Where the table reserves the rest of the range, wrap the enum in `tutti_ump::Field`
+/// Where the table reserves the rest of the range, wrap the enum in `tutti_ump::reserved::Field`
 /// (`Field::<Sign>::from_raw(byte)` keeps a reserved byte): the derive answers
 /// `OutOfRange<Self>`, and `Field` needs only `TryFrom<u8>` and `u8: From<Self>`, which
 /// this writes. An explicit discriminant (`A = 7`) is refused: the value is the attribute.

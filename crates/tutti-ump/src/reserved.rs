@@ -16,7 +16,7 @@
 /// data the decoder keeps and a receiver forwards, not a failure.
 ///
 /// ```compile_fail,E0423
-/// use tutti_ump::Reserved;
+/// use tutti_ump::reserved::Reserved;
 /// let _ = Reserved(2);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -43,7 +43,8 @@ impl Reserved {
 /// receiver read re-encodes exactly.
 ///
 /// ```compile_fail,E0423
-/// use tutti_ump::{Field, Reserved};
+/// use tutti_ump::reserved::Field;
+/// use tutti_ump::reserved::Reserved;
 /// let _: Field<tutti_ump::function_block::Id> = Field::Reserved(Reserved(40));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -96,7 +97,7 @@ impl<T: Copy + TryFrom<u8>> Field<T> {
     /// [`Reserved`], never refused, so it writes back unchanged.
     ///
     /// ```
-    /// use tutti_ump::{Field};
+    /// use tutti_ump::reserved::Field;
     /// use tutti_ump::stream::Protocol;
     ///
     /// assert_eq!(Field::<Protocol>::from_raw(2), Field::Value(Protocol::Midi2));
@@ -120,7 +121,7 @@ where
     /// unchanged.
     ///
     /// ```
-    /// use tutti_ump::{Field};
+    /// use tutti_ump::reserved::Field;
     /// use tutti_ump::stream::Protocol;
     ///
     /// assert_eq!(Field::Value(Protocol::Midi2).to_raw(), 2);

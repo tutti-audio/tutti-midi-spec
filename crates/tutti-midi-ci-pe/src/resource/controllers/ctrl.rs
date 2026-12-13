@@ -1,9 +1,10 @@
 use tutti_midi1::U7;
 use tutti_midi1::{controller::ControllerNumber, controller::Nrpn, controller::Rpn};
+use tutti_ump::Message;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::{Field, Message};
+use tutti_ump::reserved::Field;
 
 use crate::Conflict;
 use crate::ExpectedJson;

@@ -30,7 +30,7 @@ use super::{
     SampleChannels, SampleDataPacket, SampleDump, SampleDumpHeader, SampleFormat, SampleIndex,
     SampleLoopType, SampleName, SamplePeriod, SampleRate, SampleText,
 };
-use tutti_ump::Field;
+use tutti_ump::reserved::Field;
 
 use crate::Checksum;
 use crate::grammar::{Parsed, committed, family, unrecognised};

@@ -4,7 +4,7 @@ use tutti_units::Unit;
 
 mod timestamp;
 
-use crate::Reserved;
+use crate::reserved::Reserved;
 pub use timestamp::Timestamp;
 
 /// Utility messages (M2-104 §7.2).

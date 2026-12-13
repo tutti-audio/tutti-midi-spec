@@ -8,7 +8,9 @@ use crate::stream::BlockNameChunk;
 use tutti_units::Losses;
 
 use super::{Capabilities, Endpoint};
-use crate::{Field, Message, Reserved, Ump};
+use crate::reserved::Field;
+use crate::reserved::Reserved;
+use crate::{Message, Ump};
 use crate::{
     stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
     stream::Stream,

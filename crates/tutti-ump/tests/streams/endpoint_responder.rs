@@ -6,6 +6,7 @@ use crate::common::endpoint::{
     blocks, caps, fixture, group, id, identity, named, range, span, stream, u7s,
 };
 use tutti_midi1::identity::DeviceIdentity;
+use tutti_ump::Ump;
 use tutti_ump::discovery;
 use tutti_ump::discovery::{
     Capabilities, ChangeError, Endpoint, Outcome, Protocols, Replies, Response,
@@ -13,8 +14,9 @@ use tutti_ump::discovery::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
+use tutti_ump::reserved::Field;
+use tutti_ump::reserved::Reserved;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Field, Reserved, Ump};
 use tutti_ump::{
     stream::BlockFilter, stream::BlockName, stream::BlockSelect, stream::DiscoveryFilter,
     stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion,

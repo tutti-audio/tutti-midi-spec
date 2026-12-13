@@ -24,7 +24,7 @@ use crate::{
     Header, Invitation, Nak, NakReason, PingId, Retransmit, RetransmitRefusal, RetransmitRequest,
     SendError, SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthentication,
 };
-use tutti_ump::Field;
+use tutti_ump::reserved::Field;
 
 pub(crate) use client::ClientRole;
 pub(crate) use host::{Capacity, HostRole};

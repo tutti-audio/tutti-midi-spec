@@ -143,7 +143,7 @@ fn every_universal_message_is_written_and_read_back() {
         )),
         Universal::ScalablePolyphony(crate::scalable_polyphony::MipTable::new()),
         Universal::MobilePhone(crate::mobile_phone::MobilePhoneControl {
-            class: crate::mobile_phone::PhoneClass::Standard(tutti_ump::Field::Value(
+            class: crate::mobile_phone::PhoneClass::Standard(tutti_ump::reserved::Field::Value(
                 crate::mobile_phone::DeviceClass::Vibrator,
             )),
             index: crate::mobile_phone::ALL_INSTANCES,

@@ -1,11 +1,12 @@
 //! What an Endpoint builder offers that cannot refuse: blocks declared by count, the
 //! widened build, and the Protocol an Endpoint is in (M2-104 section 7.1.2).
 
+use tutti_ump::MidiGroup;
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan};
+use tutti_ump::reserved::Field;
 use tutti_ump::stream::Protocol;
-use tutti_ump::{Field, MidiGroup};
 
 fn block(direction: function_block::Direction) -> function_block::Block {
     function_block::Block::new(direction, GroupRange::single(MidiGroup::MIN))

@@ -1,7 +1,8 @@
 //! The numbers and tags of a Function Block (M2-104 sections 6 and 7.1.8).
 
 use crate::function_block;
-use crate::{Field, Reserved};
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 use tutti_units::Unit;
 
 /// A Function Block number (`0..=31`). A reserved number read from the

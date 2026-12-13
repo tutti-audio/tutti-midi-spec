@@ -37,9 +37,11 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::discovery::Protocols;
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 use crate::sysex7::Form;
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
-use crate::{Address, Field, Message, MidiGroup, Reserved, Ump, Unknown};
+use crate::{Address, Message, MidiGroup, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
     channel_voice::NoteVelocity,

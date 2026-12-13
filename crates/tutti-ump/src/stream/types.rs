@@ -5,9 +5,10 @@ use crate::discovery::{Capabilities, Protocols};
 use crate::function_block;
 use crate::stream;
 
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 use crate::stream::Protocol;
 use crate::sysex7::Form;
-use crate::{Field, Reserved};
 use tutti_midi1::identity::DeviceIdentity;
 
 /// A UMP version (Table 5).
@@ -113,7 +114,7 @@ impl stream::Configuration {
     ///
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
-    /// use tutti_ump::{Field};
+    /// use tutti_ump::reserved::Field;
     /// use tutti_ump::stream::Protocol;
     ///
     /// let wanted = tutti_ump::stream::Configuration { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };

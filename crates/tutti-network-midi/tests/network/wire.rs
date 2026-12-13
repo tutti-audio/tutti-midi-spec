@@ -11,7 +11,9 @@ use tutti_network_midi::{
 };
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
-use tutti_ump::{Field, Reserved, Ump};
+use tutti_ump::Ump;
+use tutti_ump::reserved::Field;
+use tutti_ump::reserved::Reserved;
 
 use crate::sim::identity;
 

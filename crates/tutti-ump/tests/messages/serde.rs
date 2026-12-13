@@ -15,8 +15,10 @@ use tutti_ump::sysex8;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2::{OtherAttribute, Pitch};
+use tutti_ump::reserved::Field;
+use tutti_ump::reserved::Reserved;
 use tutti_ump::utility::{TicksPerQuarterNote, Timestamp};
-use tutti_ump::{Field, Message, MidiGroup, Reserved, Ump};
+use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_ump::{
     channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
 };

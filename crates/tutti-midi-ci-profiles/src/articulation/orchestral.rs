@@ -11,10 +11,10 @@
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
-use tutti_ump::Field;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
+use tutti_ump::reserved::Field;
 
 /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123 §8.1.1):
 /// the subrange of the value selects the mute.

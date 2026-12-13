@@ -9,7 +9,7 @@ use core::iter::FusedIterator;
 
 use tutti_units::Losses;
 
-use crate::Field;
+use crate::reserved::Field;
 use crate::stream::{
     BLOCK_NAME_BYTES, BlockName, BlockNameChunk, Chunk, ENDPOINT_NAME_BYTES, EndpointName,
     INSTANCE_ID_BYTES, ProductInstanceId, Stream,

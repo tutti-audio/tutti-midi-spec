@@ -24,10 +24,11 @@ pub use reader::{NotComplete, Reader};
 pub use replies::Replies;
 pub use respond::{Outcome, Response};
 
+use crate::MidiGroup;
 use crate::function_block::{self, GroupRange, UiHintError};
+use crate::reserved::Field;
 use crate::stream;
 use crate::stream::Protocol;
-use crate::{Field, MidiGroup};
 use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion};
 use core::fmt;
 use tutti_midi1::identity::DeviceIdentity;

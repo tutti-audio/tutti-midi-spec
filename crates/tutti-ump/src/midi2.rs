@@ -7,7 +7,8 @@ mod pitch;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use pitch::Pitch;
 
-use crate::{Field, Reserved};
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
     channel_voice::NoteVelocity,

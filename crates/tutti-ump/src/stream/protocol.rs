@@ -1,9 +1,9 @@
 //! The MIDI Protocol of a stream (M2-104 section 7.1.6.2).
 
-use crate::Reserved;
+use crate::reserved::Reserved;
 
 /// The MIDI Protocol of a stream (§7.1.6.2). A Protocol number the table
-/// reserves is a [`Field::Reserved`](crate::Field::Reserved) of one.
+/// reserves is a [`Field::Reserved`](crate::reserved::Field::Reserved) of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]

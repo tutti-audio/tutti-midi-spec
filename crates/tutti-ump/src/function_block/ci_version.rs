@@ -18,7 +18,7 @@
 ))]
 pub struct CiVersion(u8);
 
-use crate::Field;
+use crate::reserved::Field;
 use tutti_units::Unit;
 
 /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),

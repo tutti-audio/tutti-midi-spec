@@ -28,8 +28,9 @@ use crate::mixed_data_set::{Packet, Payload};
 use crate::stream::{BlockNameChunk, Chunk, Stream};
 use crate::sysex8;
 
+use crate::reserved::Field;
 use crate::sysex7::Form;
-use crate::{Field, Message, MessageType, MidiGroup, Ump};
+use crate::{Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

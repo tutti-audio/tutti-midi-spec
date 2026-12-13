@@ -12,7 +12,8 @@ use tutti_ump::channel_voice;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::{Address, Field, Message, MidiGroup, Ump};
+use tutti_ump::reserved::Field;
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
     let address = Address {

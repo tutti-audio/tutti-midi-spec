@@ -13,7 +13,8 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};
-use tutti_ump::{Address, Field, Message, MidiGroup, Ump};
+use tutti_ump::reserved::Field;
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()

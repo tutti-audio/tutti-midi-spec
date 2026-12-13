@@ -11,8 +11,9 @@ use tutti_units::Unit;
 use tutti_music::TimeSignature;
 
 use crate::flex::{BarAccents, SetTempo};
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 use crate::sysex7::Form;
-use crate::{Field, Reserved};
 use tutti_midi1::MidiChannel;
 use tutti_midi1::U4;
 use tutti_midi1::system::System;

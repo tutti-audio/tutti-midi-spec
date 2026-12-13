@@ -20,7 +20,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::Field;
+use tutti_ump::reserved::Field;
 use tutti_units::Unit;
 
 use crate::Checksum;

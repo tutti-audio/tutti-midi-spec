@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use web_time::Instant;
 
-use tutti_ump::Field;
+use tutti_ump::reserved::Field;
 
 use super::{Core, Phase, Repeat, Role, Session};
 use crate::{

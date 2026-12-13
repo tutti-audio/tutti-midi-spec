@@ -2,7 +2,7 @@
 //! carries.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::Field;
+use tutti_ump::reserved::Field;
 
 /// A Command Code (M2-124 Table 8): which Command Packet follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]

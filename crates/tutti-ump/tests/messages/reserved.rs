@@ -30,9 +30,10 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
+use tutti_ump::reserved::Field;
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{Address, Field, Message, MidiGroup, Ump, Unknown};
+use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 
 /// `dirty` decodes to the message `clean` encodes, and re-encoding gives
 /// `clean`: the reserved bits are read as zero and written as zero.
@@ -602,7 +603,7 @@ fn a_registered_per_note_controller_number_round_trips() {
 fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
     fn pin<T>(defined: usize)
     where
-        T: TryFrom<u8, Error = tutti_ump::Reserved> + Copy,
+        T: TryFrom<u8, Error = tutti_ump::reserved::Reserved> + Copy,
         u8: From<T>,
     {
         let mut named = 0;

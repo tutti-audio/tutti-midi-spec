@@ -9,7 +9,9 @@ pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
 use crate::stream::BlockName;
 use crate::sysex8;
 
-use crate::{Field, MidiGroup, Reserved};
+use crate::MidiGroup;
+use crate::reserved::Field;
+use crate::reserved::Reserved;
 
 /// A Function Block Info Notification (§7.1.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

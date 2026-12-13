@@ -3,10 +3,10 @@
 
 use super::Capabilities;
 use super::replies::{Plan, Replies};
-use crate::Field;
 use crate::discovery;
 use crate::discovery::Endpoint;
 use crate::function_block;
+use crate::reserved::Field;
 use crate::stream;
 use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId};

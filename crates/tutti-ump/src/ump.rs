@@ -2,7 +2,8 @@
 
 use bytemuck::{NoUninit, Zeroable};
 
-use crate::{Address, MidiGroup, Reserved};
+use crate::reserved::Reserved;
+use crate::{Address, MidiGroup};
 use tutti_midi1::MidiChannel;
 
 /// A UMP message type, the top nibble of a packet's first word (M2-104 Table

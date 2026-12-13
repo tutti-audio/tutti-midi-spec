@@ -78,11 +78,11 @@
 //! ```
 //!
 //! Decoding reads no reserved bit. A reserved value in an enumerated field is
-//! kept as a [`Reserved`] in a [`Field`] of the enumeration, which only the decoder builds: a later revision's
+//! kept as a [`Reserved`](reserved::Reserved) in a [`Field`](reserved::Field) of the enumeration, which only the decoder builds: a later revision's
 //! message stays readable and re-encodes exactly, and no sender can name a
 //! reserved value (M2-104 section 2.1.3). The same holds for a reserved Ticks
 //! Per Quarter Note ([`utility::DeltaClockstamp::ReservedTicksPerQuarterNote`]), a reserved
-//! Function Block count ([`Field::Reserved`]), accents of a shape
+//! Function Block count ([`Field::Reserved`](reserved::Field::Reserved)), accents of a shape
 //! Set Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type
 //! past M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as
 //! [`Unknown`] with its words, and a consumer forwards it unchanged, never
@@ -166,6 +166,7 @@ mod lanes;
 mod message;
 pub mod midi2;
 pub mod mixed_data_set;
+pub mod reserved;
 mod spans;
 pub mod stream;
 pub mod sysex7;
@@ -178,7 +179,7 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
-pub use field::{BoundedText, BoundedTextError, Field, Reserved, U28};
+pub use field::{BoundedText, BoundedTextError, U28};
 pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};

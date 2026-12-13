@@ -16,7 +16,8 @@ use tutti_network_midi::{
     RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber, UmpData, UserAuthChallenge,
     UserAuthState, UserAuthentication, Username,
 };
-use tutti_ump::{Field, Ump};
+use tutti_ump::Ump;
+use tutti_ump::reserved::Field;
 
 use crate::sim::{host_config, host_of, identity, max_queued_events, session_config};
 

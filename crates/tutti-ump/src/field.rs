@@ -6,11 +6,9 @@
 //! through `masked`; a bounded value out of range it reads as a `Field::Reserved`.
 
 mod bounded_text;
-mod reserved;
 pub(crate) mod scale;
 
 pub use bounded_text::{BoundedText, BoundedTextError};
-pub use reserved::{Field, Reserved};
 
 use tutti_midi1::Septets;
 use tutti_units::Unit;

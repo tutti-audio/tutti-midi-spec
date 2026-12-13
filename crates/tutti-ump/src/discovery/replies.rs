@@ -4,11 +4,12 @@ use crate::function_block;
 use core::iter::FusedIterator;
 
 use crate::discovery::Endpoint;
+use crate::reserved::Field;
 use crate::stream::{
     BlockFilter, BlockNameChunk, BlockSelect, Chunk, DiscoveryFilter, EndpointInfo, Stream,
     text_packets,
 };
-use crate::{Field, Message, Ump};
+use crate::{Message, Ump};
 
 /// The notifications an answer holds: which kinds, and which Function Blocks the block
 /// kinds cover. Everything an Endpoint sends is a plan: a Discovery's filter, the
