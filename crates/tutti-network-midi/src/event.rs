@@ -38,10 +38,10 @@ pub enum EndedBy {
 /// Why a Host did not admit a Client that answered its challenge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AuthFailure {
-    /// The Host did not accept the digest.
-    DigestWrong,
-    /// The Host does not know the user name.
-    UserNotFound,
+    /// The Host did not accept the digest (Table 15 and Table 17, "Previously provided Authentication Digest is not correct").
+    DigestNotCorrect,
+    /// The Host does not know the user name (Table 17, "Previously provided username is not found").
+    UsernameNotFound,
 }
 
 /// Something that happened to a Session, returned by [`Client::next_event`](crate::Client::next_event)

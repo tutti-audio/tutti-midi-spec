@@ -17,9 +17,9 @@
 //! use tutti_ump::{Instant, Ump};
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_network_midi::{
-//!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
-//!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, Nonce,
-//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, RetransmitRequestLimit,
+//!     AuthFailureDelay, AuthThrottle, Client, RepeatTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
+//!     Fec, Host, HostConfig, IdleInterval, IdleIntervalLimit, PingTimeout, Nonce,
+//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, RetransmitRequestDelay, RetransmitRequestLimit,
 //!     RetransmitBuffer, SessionConfig, SessionState,
 //! };
 //!
@@ -29,10 +29,10 @@
 //! let session_config = || {
 //!     SessionConfig::new(
 //!         PingInterval::new(ms(2_000)).unwrap(),
-//!         LivenessTimeout::new(ms(6_000)).unwrap(),
-//!         CommandTimeout::new(ms(5_000)).unwrap(),
+//!         PingTimeout::new(ms(6_000)).unwrap(),
+//!         RepeatTimeout::new(ms(5_000)).unwrap(),
 //!         PendingTimeout::new(ms(60_000)).unwrap(),
-//!         IdleStop::new(ms(2_000)).unwrap(),
+//!         IdleIntervalLimit::new(ms(2_000)).unwrap(),
 //!         NonZeroU16::new(256).unwrap(),
 //!         NonZeroUsize::new(8).unwrap(),
 //!     )
@@ -40,7 +40,7 @@
 //!     .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
 //!     .requests(Some(RetransmitRequestLimit::new(NonZeroU8::new(5).unwrap())))
 //!     .idle_interval(IdleInterval::new(ms(10)).unwrap())
-//!     .reorder_wait(ReorderWait::new(ms(10)).unwrap())
+//!     .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
 //!     .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
 //! };
 //!
@@ -65,7 +65,7 @@
 //!         NonZeroUsize::new(16).unwrap(),
 //!         EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
 //!         session_config(),
-//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthDelay::new(ms(100)).unwrap()),
+//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::new(ms(100)).unwrap()),
 //!     ),
 //!     nonce as fn() -> Result<Nonce, NonceError>,
 //! );
@@ -156,9 +156,9 @@ pub use tutti_units;
 pub use auth::{Nonce, NonceError, NonceSource};
 pub use command::AuthMethods;
 pub use config::{
-    AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
-    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, RetransmitBuffer,
-    RetransmitRequestLimit, SessionConfig,
+    AuthFailureDelay, AuthThrottle, Fec, IdleInterval, IdleIntervalLimit, PendingTimeout,
+    PingInterval, PingTimeout, RepeatInterval, RepeatTimeout, RetransmitBuffer,
+    RetransmitRequestDelay, RetransmitRequestLimit, SessionConfig,
 };
 pub use datagram::MAX_UDP_PACKET_SIZE;
 pub use discovery::{
@@ -185,6 +185,6 @@ pub(crate) use datagram::Commands;
 #[cfg(test)]
 pub(crate) use datagram::{DatagramBuilder, Refused, SIGNATURE, SignatureError};
 pub(crate) use header::Header;
-pub(crate) use reason::{AuthState, RetransmitErrorReason, UserAuthState};
+pub(crate) use reason::{AuthenticationState, RetransmitErrorReason, UserAuthenticationState};
 pub(crate) use text::{AdvisoryText, ByeText, NakText};
 pub(crate) use ump_data::{UmpData, UmpDataError};

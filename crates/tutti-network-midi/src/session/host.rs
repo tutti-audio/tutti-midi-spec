@@ -96,7 +96,7 @@ impl Session<HostRole> {
             self.core.phase,
             Phase::Opening(HostOpening::Confirming { .. })
         ) {
-            self.core.refuse(now, ByeReason::UserDeclined);
+            self.core.refuse(now, ByeReason::UserDidNotAccept);
         }
     }
 }
@@ -118,7 +118,7 @@ impl HostRole {
     ) {
         let local = core.local;
         if !invitation.methods.contains(challenge.required()) {
-            return core.refuse(now, ByeReason::NoMatchingAuthentication);
+            return core.refuse(now, ByeReason::NoMatchingAuthenticationMethod);
         }
         let nonce = match self.nonce_source.nonce() {
             Ok(nonce) => nonce,
@@ -127,7 +127,7 @@ impl HostRole {
                     peer: core.peer,
                     error,
                 });
-                return core.refuse(now, ByeReason::Unknown);
+                return core.refuse(now, ByeReason::UnknownOrUndefined);
             }
         };
         core.out.push(challenge.first().command(nonce, local));
@@ -152,7 +152,9 @@ impl HostRole {
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
                 let state = match c.challenge.authenticate(&c.nonce, invitation) {
-                    Authentication::NotExpected => return core.nak(NakReason::NotExpected, header),
+                    Authentication::NotExpected => {
+                        return core.nak(NakReason::CommandNotExpected, header);
+                    }
                     Authentication::Authenticated => return self.admit(core, now),
                     Authentication::Failed(state) => state,
                 };
@@ -166,7 +168,7 @@ impl HostRole {
             }
             Phase::Established | Phase::Resetting(_) => core.out.push(Command::Accepted(local)),
             Phase::Closing { .. } | Phase::Opening(HostOpening::Confirming { .. }) => {}
-            Phase::Idle => core.refuse(now, ByeReason::NoPriorInvitation),
+            Phase::Idle => core.refuse(now, ByeReason::MissingPriorInvitation),
         }
     }
 }
@@ -198,7 +200,7 @@ impl Role for HostRole {
         match &mut core.phase {
             Phase::Opening(HostOpening::Confirming { since }) => {
                 if now >= *since + cfg.pending_timeout.get() {
-                    core.refuse(now, ByeReason::UserDeclined);
+                    core.refuse(now, ByeReason::UserDidNotAccept);
                 }
             }
             Phase::Opening(HostOpening::Challenged(c)) => {
@@ -241,7 +243,7 @@ impl Role for HostRole {
             Phase::Idle => {}
         }
         if self.capacity == Capacity::Full {
-            return core.refuse(now, ByeReason::TooManySessions);
+            return core.refuse(now, ByeReason::TooManyOpenedSessions);
         }
         core.remote = Some(invitation.identity);
         match &*self.admission {

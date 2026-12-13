@@ -5,8 +5,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::{
-    AuthChallenge, AuthMethods, AuthState, ByeReason, Command, Digest, EndpointIdentity, Nonce,
-    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    AuthChallenge, AuthMethods, AuthenticationState, ByeReason, Command, Digest, EndpointIdentity,
+    Nonce, UserAuthChallenge, UserAuthentication, UserAuthenticationState, Username,
 };
 
 /// The secrets an [`Admission`](crate::Admission) that challenges holds: a
@@ -31,8 +31,8 @@ impl fmt::Debug for Challenge {
 /// Table 17 has User Not Found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum State {
-    SharedSecret(AuthState),
-    User(UserAuthState),
+    SharedSecret(AuthenticationState),
+    User(UserAuthenticationState),
 }
 
 impl State {
@@ -56,7 +56,7 @@ impl State {
     /// allowed (M2-124 Table 30).
     pub(crate) fn bye_reason(self) -> ByeReason {
         match self {
-            Self::User(UserAuthState::UserNotFound) => ByeReason::UsernameNotFound,
+            Self::User(UserAuthenticationState::UsernameNotFound) => ByeReason::UsernameNotFound,
             Self::SharedSecret(_) | Self::User(_) => ByeReason::AuthenticationFailed,
         }
     }
@@ -86,8 +86,10 @@ impl Challenge {
     /// The state of the first challenge, in answer to an Invitation.
     pub(crate) fn first(&self) -> State {
         match self {
-            Self::SharedSecret(_) => State::SharedSecret(AuthState::First),
-            Self::Users(_) => State::User(UserAuthState::First),
+            Self::SharedSecret(_) => {
+                State::SharedSecret(AuthenticationState::FirstAuthenticationRequest)
+            }
+            Self::Users(_) => State::User(UserAuthenticationState::FirstAuthenticationRequest),
         }
     }
 
@@ -101,18 +103,18 @@ impl Challenge {
             (Self::SharedSecret(secret), AuthInvitation::WithAuth(digest)) => compare(
                 &nonce.secret_digest(secret),
                 digest,
-                State::SharedSecret(AuthState::DigestWrong),
+                State::SharedSecret(AuthenticationState::DigestNotCorrect),
             ),
             (Self::Users(users), AuthInvitation::WithUserAuth(invitation)) => users
                 .iter()
                 .find(|(name, _)| name == &invitation.username)
                 .map_or(
-                    Authentication::Failed(State::User(UserAuthState::UserNotFound)),
+                    Authentication::Failed(State::User(UserAuthenticationState::UsernameNotFound)),
                     |(name, password)| {
                         compare(
                             &nonce.user_digest(name, password),
                             &invitation.digest,
-                            State::User(UserAuthState::DigestWrong),
+                            State::User(UserAuthenticationState::DigestNotCorrect),
                         )
                     },
                 ),

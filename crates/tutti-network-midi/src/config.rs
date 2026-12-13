@@ -34,13 +34,14 @@ const fn timer_in_range(raw: Duration) -> bool {
 pub struct IdleInterval(Duration);
 
 /// How long a missing sequence number is waited for before a Retransmit Request asks for
-/// it (M2-124 section 7.2.3 suggests about 10 ms).
+/// it. M2-124 section 7.2.3 (Retransmit Request Command) suggests about 10 ms, which lets an
+/// out-of-order command arrive first.
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
-pub struct ReorderWait(Duration);
+pub struct RetransmitRequestDelay(Duration);
 
 /// How long a peer is silent before a Ping is sent.
 ///
@@ -50,13 +51,17 @@ pub struct ReorderWait(Duration);
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct PingInterval(Duration);
 
-/// How long a peer is silent before the Session is ended with a Bye for timeout.
+/// How long a peer is silent, its Pings unanswered, before the Session is considered
+/// terminated and ended with a Bye whose reason is Timeout (0x04).
+///
+/// M2-124 section 6.13 (Ping) says that when multiple Pings are not replied to "for an extended
+/// amount of time" the Session should be considered terminated, and gives no figure.
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
-pub struct LivenessTimeout(Duration);
+pub struct PingTimeout(Duration);
 
 /// The delay between the repeats of an Invitation, Session Reset or Bye (M2-124 section
 /// 6.2 recommends 300 ms to 2 s).
@@ -67,14 +72,17 @@ pub struct LivenessTimeout(Duration);
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct RepeatInterval(Duration);
 
-/// How long a repeated command is repeated before the endpoint gives up and ends the
-/// Session with a Bye.
+/// How long an Invitation, Session Reset or Bye is repeated before the endpoint gives up and
+/// ends the Session with a Bye (a repeated Bye is simply no longer repeated).
+///
+/// M2-124 section 6.2 (Repeated Commands) calls this the Device's "preferred timeout" and gives
+/// no figure.
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
-pub struct CommandTimeout(Duration);
+pub struct RepeatTimeout(Duration);
 
 /// How long a Client waits for an Invitation Reply: Accepted after the Host said it was
 /// Pending, and how long a Host holds a challenge or a confirmation open.
@@ -85,24 +93,28 @@ pub struct CommandTimeout(Duration);
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct PendingTimeout(Duration);
 
-/// The interval past which the Zero Length UMP Data Commands of an idle period stop,
-/// each doubling from the [`IdleInterval`] (M2-124 section 7.2.1 leaves the stop to the
-/// Sender).
+/// The interval past which the Zero Length UMP Data Commands of an idle period stop, each
+/// doubling from the [`IdleInterval`].
+///
+/// M2-124 section 7.2.1 (Declaring Idle Period) leaves how long the Sender keeps declaring the
+/// idle period to the Sender, and gives no figure.
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
-pub struct IdleStop(Duration);
+pub struct IdleIntervalLimit(Duration);
 
 /// How long a Host waits before answering the first failed authentication; each later failure
-/// waits twice as long as the one before (M2-124 section 6.7 suggests starting at 100 ms).
+/// waits twice as long as the one before.
+///
+/// M2-124 section 6.7 (Invitation Reply: Authentication Required) suggests starting at 100 ms.
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
-pub struct AuthDelay(Duration);
+pub struct AuthFailureDelay(Duration);
 
 /// The number of earlier UMP Data Commands that each new one repeats, for forward error
 /// correction (M2-124 section 7.2.2). A lost datagram can then be rebuilt from the next one.
@@ -179,15 +191,15 @@ pub struct SessionConfig {
     pub(crate) fec: Option<Fec>,
     pub(crate) retransmit: Option<RetransmitBuffer>,
     pub(crate) idle_interval: IdleInterval,
-    pub(crate) reorder_wait: ReorderWait,
+    pub(crate) retransmit_request_delay: RetransmitRequestDelay,
     pub(crate) requests: Option<RetransmitRequestLimit>,
     pub(crate) ping_interval: PingInterval,
-    pub(crate) liveness_timeout: LivenessTimeout,
+    pub(crate) ping_timeout: PingTimeout,
     pub(crate) repeat_interval: RepeatInterval,
-    pub(crate) command_timeout: CommandTimeout,
+    pub(crate) repeat_timeout: RepeatTimeout,
     pub(crate) pending_timeout: PendingTimeout,
-    pub(crate) idle_stop: IdleStop,
-    pub(crate) reorder_window: NonZeroU16,
+    pub(crate) idle_interval_limit: IdleIntervalLimit,
+    pub(crate) out_of_order_window: NonZeroU16,
     pub(crate) outstanding_pings: NonZeroUsize,
 }
 
@@ -200,7 +212,7 @@ pub struct SessionConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AuthThrottle {
     pub(crate) max_failures: NonZeroU8,
-    pub(crate) first_delay: AuthDelay,
+    pub(crate) first_delay: AuthFailureDelay,
 }
 
 impl AuthThrottle {
@@ -208,7 +220,7 @@ impl AuthThrottle {
     /// twice that for the second, and so on, and refuses the Invitation after `max_failures`
     /// failed attempts.
     #[must_use]
-    pub const fn new(max_failures: NonZeroU8, first_delay: AuthDelay) -> Self {
+    pub const fn new(max_failures: NonZeroU8, first_delay: AuthFailureDelay) -> Self {
         Self {
             max_failures,
             first_delay,
@@ -244,16 +256,16 @@ impl SessionConfig {
 
     /// Creates a configuration from the settings M2-124 gives no figure for, which each
     /// application chooses for its network. Each timer is its own type ([`PingInterval`],
-    /// [`LivenessTimeout`] and the rest), so two cannot be swapped.
+    /// [`PingTimeout`] and the rest), so two cannot be swapped.
     ///
-    /// `ping_interval` is how long a peer is silent before a Ping is sent and `liveness_timeout`
-    /// how long before the Session ends with a Bye. `command_timeout` is how long a repeated
+    /// `ping_interval` is how long a peer is silent before a Ping is sent and `ping_timeout`
+    /// how long before the Session ends with a Bye. `repeat_timeout` is how long a repeated
     /// command is repeated before the endpoint gives up and ends the Session with a Bye, and
     /// `pending_timeout` how long a Client waits for an Invitation Reply: Accepted after the Host
     /// said it was Pending and how long a Host holds a challenge or a confirmation open.
-    /// `idle_stop` is the interval past which the Zero Length UMP Data Commands of an idle
+    /// `idle_interval_limit` is the interval past which the Zero Length UMP Data Commands of an idle
     /// period stop, which each doubles from the idle interval (M2-124 section 7.2.1 leaves the
-    /// stop to the Sender). `reorder_window` is how many sequence numbers ahead of the expected
+    /// stop to the Sender). `out_of_order_window` is how many sequence numbers ahead of the expected
     /// one a command may be and still wait for the commands between; past it the gap is given
     /// up at once. `outstanding_pings` is how many Pings may be unanswered before the oldest is
     /// forgotten, so a late Ping Reply to a forgotten one is not matched.
@@ -263,32 +275,32 @@ impl SessionConfig {
     /// ([`retransmit`](Self::retransmit)) and no Retransmit Requests
     /// ([`requests`](Self::requests)); the first Zero Length UMP Data Command 300 ms after data,
     /// the most the specification allows ([`idle_interval`](Self::idle_interval)); a missing
-    /// sequence number waited for 10 ms ([`reorder_wait`](Self::reorder_wait)); and 300 ms
+    /// sequence number waited for 10 ms ([`retransmit_request_delay`](Self::retransmit_request_delay)); and 300 ms
     /// between the repeats of an Invitation, Session Reset or Bye
     /// ([`repeat_interval`](Self::repeat_interval)).
     #[must_use]
     pub const fn new(
         ping_interval: PingInterval,
-        liveness_timeout: LivenessTimeout,
-        command_timeout: CommandTimeout,
+        ping_timeout: PingTimeout,
+        repeat_timeout: RepeatTimeout,
         pending_timeout: PendingTimeout,
-        idle_stop: IdleStop,
-        reorder_window: NonZeroU16,
+        idle_interval_limit: IdleIntervalLimit,
+        out_of_order_window: NonZeroU16,
         outstanding_pings: NonZeroUsize,
     ) -> Self {
         Self {
             fec: None,
             retransmit: None,
             idle_interval: IdleInterval(IDLE_INTERVAL_MAX),
-            reorder_wait: ReorderWait(Duration::from_millis(10)),
+            retransmit_request_delay: RetransmitRequestDelay(Duration::from_millis(10)),
             requests: None,
             ping_interval,
-            liveness_timeout,
+            ping_timeout,
             repeat_interval: RepeatInterval(Duration::from_millis(300)),
-            command_timeout,
+            repeat_timeout,
             pending_timeout,
-            idle_stop,
-            reorder_window,
+            idle_interval_limit,
+            out_of_order_window,
             outstanding_pings,
         }
     }
@@ -322,8 +334,8 @@ impl SessionConfig {
     /// Request asks for it (the specification suggests 10 ms), which lets
     /// an out-of-order command arrive first.
     #[must_use]
-    pub const fn reorder_wait(mut self, wait: ReorderWait) -> Self {
-        self.reorder_wait = wait;
+    pub const fn retransmit_request_delay(mut self, wait: RetransmitRequestDelay) -> Self {
+        self.retransmit_request_delay = wait;
         self
     }
 
@@ -346,8 +358,8 @@ impl SessionConfig {
     /// How long a peer is silent before the Session is ended with a Bye for
     /// timeout.
     #[must_use]
-    pub const fn liveness_timeout(mut self, timeout: LivenessTimeout) -> Self {
-        self.liveness_timeout = timeout;
+    pub const fn ping_timeout(mut self, timeout: PingTimeout) -> Self {
+        self.ping_timeout = timeout;
         self
     }
 
@@ -363,8 +375,8 @@ impl SessionConfig {
     /// How long a repeated command is repeated before the endpoint gives up
     /// and ends the Session with a Bye.
     #[must_use]
-    pub const fn command_timeout(mut self, timeout: CommandTimeout) -> Self {
-        self.command_timeout = timeout;
+    pub const fn repeat_timeout(mut self, timeout: RepeatTimeout) -> Self {
+        self.repeat_timeout = timeout;
         self
     }
 
@@ -378,18 +390,18 @@ impl SessionConfig {
     }
 
     /// The interval past which the Zero Length UMP Data Commands of an idle
-    /// period stop ([`IdleStop`]).
+    /// period stop ([`IdleIntervalLimit`]).
     #[must_use]
-    pub const fn idle_stop(mut self, interval: IdleStop) -> Self {
-        self.idle_stop = interval;
+    pub const fn idle_interval_limit(mut self, interval: IdleIntervalLimit) -> Self {
+        self.idle_interval_limit = interval;
         self
     }
 
     /// How many sequence numbers ahead of the expected one a command may be and
     /// still wait for the commands between; past it the gap is given up at once.
     #[must_use]
-    pub const fn reorder_window(mut self, window: NonZeroU16) -> Self {
-        self.reorder_window = window;
+    pub const fn out_of_order_window(mut self, window: NonZeroU16) -> Self {
+        self.out_of_order_window = window;
         self
     }
 
@@ -413,10 +425,10 @@ mod tests {
         let ms = |n| MS(n);
         SessionConfig::new(
             PingInterval::new(ms(2000)).unwrap(),
-            LivenessTimeout::new(ms(6000)).unwrap(),
-            CommandTimeout::new(ms(5000)).unwrap(),
+            PingTimeout::new(ms(6000)).unwrap(),
+            RepeatTimeout::new(ms(5000)).unwrap(),
             PendingTimeout::new(ms(60_000)).unwrap(),
-            IdleStop::new(ms(2000)).unwrap(),
+            IdleIntervalLimit::new(ms(2000)).unwrap(),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         )
@@ -433,15 +445,15 @@ mod tests {
     fn a_new_configuration_starts_at_the_specification_s_figures() {
         let config = SessionConfig::new(
             PingInterval::new(MS(2000)).unwrap(),
-            LivenessTimeout::new(MS(6000)).unwrap(),
-            CommandTimeout::new(MS(5000)).unwrap(),
+            PingTimeout::new(MS(6000)).unwrap(),
+            RepeatTimeout::new(MS(5000)).unwrap(),
             PendingTimeout::new(MS(60_000)).unwrap(),
-            IdleStop::new(MS(2000)).unwrap(),
+            IdleIntervalLimit::new(MS(2000)).unwrap(),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         );
         assert_eq!(config.idle_interval.get(), MS(300));
-        assert_eq!(config.reorder_wait.get(), MS(10));
+        assert_eq!(config.retransmit_request_delay.get(), MS(10));
         assert_eq!(config.repeat_interval.get(), MS(300));
         assert_eq!(
             (
@@ -473,14 +485,14 @@ mod tests {
 
     #[test]
     fn every_timer_role_takes_one_millisecond_to_one_hour_and_refuses_the_rest() {
-        timer_contract(ReorderWait::new, ReorderWait::get);
+        timer_contract(RetransmitRequestDelay::new, RetransmitRequestDelay::get);
         timer_contract(PingInterval::new, PingInterval::get);
-        timer_contract(LivenessTimeout::new, LivenessTimeout::get);
+        timer_contract(PingTimeout::new, PingTimeout::get);
         timer_contract(RepeatInterval::new, RepeatInterval::get);
-        timer_contract(CommandTimeout::new, CommandTimeout::get);
+        timer_contract(RepeatTimeout::new, RepeatTimeout::get);
         timer_contract(PendingTimeout::new, PendingTimeout::get);
-        timer_contract(IdleStop::new, IdleStop::get);
-        timer_contract(AuthDelay::new, AuthDelay::get);
+        timer_contract(IdleIntervalLimit::new, IdleIntervalLimit::get);
+        timer_contract(AuthFailureDelay::new, AuthFailureDelay::get);
     }
 
     /// Spec: m2-124/7.2.1#2
@@ -509,8 +521,8 @@ mod tests {
         let ms = |n| MS(n);
         let cases: [(SessionConfig, fn(&SessionConfig) -> Duration, Duration); 7] = [
             (
-                before.reorder_wait(ReorderWait::new(ms(1)).unwrap()),
-                |c| c.reorder_wait.get(),
+                before.retransmit_request_delay(RetransmitRequestDelay::new(ms(1)).unwrap()),
+                |c| c.retransmit_request_delay.get(),
                 MS(1),
             ),
             (
@@ -519,8 +531,8 @@ mod tests {
                 MS(250),
             ),
             (
-                before.liveness_timeout(LivenessTimeout::new(TIMER_MAX).unwrap()),
-                |c| c.liveness_timeout.get(),
+                before.ping_timeout(PingTimeout::new(TIMER_MAX).unwrap()),
+                |c| c.ping_timeout.get(),
                 TIMER_MAX,
             ),
             (
@@ -529,8 +541,8 @@ mod tests {
                 MS(300),
             ),
             (
-                before.command_timeout(CommandTimeout::new(ms(7)).unwrap()),
-                |c| c.command_timeout.get(),
+                before.repeat_timeout(RepeatTimeout::new(ms(7)).unwrap()),
+                |c| c.repeat_timeout.get(),
                 MS(7),
             ),
             (
@@ -539,8 +551,8 @@ mod tests {
                 MS(9),
             ),
             (
-                before.idle_stop(IdleStop::new(ms(11)).unwrap()),
-                |c| c.idle_stop.get(),
+                before.idle_interval_limit(IdleIntervalLimit::new(ms(11)).unwrap()),
+                |c| c.idle_interval_limit.get(),
                 MS(11),
             ),
         ];
@@ -563,17 +575,17 @@ mod tests {
         }
         let config = before
             .idle_interval(IdleInterval::new(MS(300)).unwrap())
-            .reorder_window(NonZeroU16::new(3).unwrap())
+            .out_of_order_window(NonZeroU16::new(3).unwrap())
             .outstanding_pings(NonZeroUsize::new(2).unwrap());
         assert_eq!(config.idle_interval.get(), MS(300));
-        assert_eq!(config.reorder_window.get(), 3);
+        assert_eq!(config.out_of_order_window.get(), 3);
         assert_eq!(config.outstanding_pings.get(), 2);
     }
 
     /// Spec: m2-124/6.7#13
     #[test]
     fn an_auth_throttle_doubles_its_first_delay_for_every_failure_and_never_overflows() {
-        let throttle = AuthThrottle::new(NonZeroU8::MAX, AuthDelay::new(MS(100)).unwrap());
+        let throttle = AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MS(100)).unwrap());
         assert_eq!(throttle.delay(1), MS(100));
         assert_eq!(throttle.delay(2), MS(200));
         assert_eq!(throttle.delay(5), MS(1600));

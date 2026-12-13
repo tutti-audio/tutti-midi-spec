@@ -2,11 +2,11 @@
 //! examples, the refusals, and sequence numbers.
 
 use crate::{
-    AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
-    DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak, NakReason,
-    NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason, RetransmitRequest,
-    SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError, UserAuthChallenge,
-    UserAuthState, UserAuthentication, Username,
+    AuthChallenge, AuthMethods, AuthenticationState, Bye, ByeReason, ByeText, Command, CommandCode,
+    Commands, DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak,
+    NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
+    RetransmitRequest, SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError,
+    UserAuthChallenge, UserAuthentication, UserAuthenticationState, Username,
 };
 use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -171,7 +171,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
 #[test]
 fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payload() {
     let err = Command::RetransmitError(RetransmitError {
-        reason: MaybeReserved::Value(RetransmitErrorReason::BufferMiss),
+        reason: MaybeReserved::Value(RetransmitErrorReason::TransmitBufferDoesNotContainCommand),
         first: SequenceNumber::new(0x1234),
     });
     assert_eq!(cmd_bytes(&err), [0x81, 0x01, 0x01, 0x00, 0x12, 0x34, 0, 0]);
@@ -182,7 +182,7 @@ fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payloa
 #[test]
 fn nak_carries_the_refused_header_then_padded_text() {
     let nak = Command::Nak(Box::new(Nak {
-        reason: MaybeReserved::Value(NakReason::NotSupported),
+        reason: MaybeReserved::Value(NakReason::CommandNotSupported),
         refused: Header::from_word(0xAB00_0000),
         text: NakText::new("hello").unwrap(),
     }));
@@ -194,7 +194,7 @@ fn nak_carries_the_refused_header_then_padded_text() {
     );
     assert_eq!(one(&cmd_bytes(&nak)).unwrap(), nak);
     let bare = Command::Nak(Box::new(Nak {
-        reason: MaybeReserved::Value(NakReason::Malformed),
+        reason: MaybeReserved::Value(NakReason::CommandMalformed),
         refused: Header::from_word(0x2001_0000),
         text: NakText::default(),
     }));
@@ -211,7 +211,7 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
     let plain = Command::Bye(Box::new(Bye::new(ByeReason::Timeout)));
     assert_eq!(cmd_bytes(&plain), [0xF0, 0x00, 0x04, 0x00]);
     let worded = Command::Bye(Box::new(Bye {
-        reason: MaybeReserved::Value(ByeReason::UserTerminated),
+        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession),
         text: ByeText::new("bye").unwrap(),
     }));
     assert_eq!(
@@ -244,50 +244,56 @@ fn bye_reasons_round_trip_every_code_including_reserved() {
 /// The values of Tables 15, 17, 25, 27 and 32.
 #[test]
 fn the_reason_and_state_values_are_those_of_the_tables() {
-    let auth = [(AuthState::First, 0), (AuthState::DigestWrong, 1)];
+    let auth = [
+        (AuthenticationState::FirstAuthenticationRequest, 0),
+        (AuthenticationState::DigestNotCorrect, 1),
+    ];
     for (state, raw) in auth {
         assert_eq!(state.get(), raw);
     }
     let user = [
-        (UserAuthState::First, 0),
-        (UserAuthState::DigestWrong, 1),
-        (UserAuthState::UserNotFound, 2),
+        (UserAuthenticationState::FirstAuthenticationRequest, 0),
+        (UserAuthenticationState::DigestNotCorrect, 1),
+        (UserAuthenticationState::UsernameNotFound, 2),
     ];
     for (state, raw) in user {
         assert_eq!(state.get(), raw);
     }
     let retransmit = [
         (RetransmitErrorReason::Unknown, 0),
-        (RetransmitErrorReason::BufferMiss, 1),
+        (
+            RetransmitErrorReason::TransmitBufferDoesNotContainCommand,
+            1,
+        ),
     ];
     for (reason, raw) in retransmit {
         assert_eq!(reason.get(), raw);
     }
     let nak = [
         (NakReason::Other, 0x00),
-        (NakReason::NotSupported, 0x01),
-        (NakReason::NotExpected, 0x02),
-        (NakReason::Malformed, 0x03),
+        (NakReason::CommandNotSupported, 0x01),
+        (NakReason::CommandNotExpected, 0x02),
+        (NakReason::CommandMalformed, 0x03),
         (NakReason::BadPingReply, 0x20),
     ];
     for (reason, raw) in nak {
         assert_eq!(reason.get(), raw);
     }
     let bye = [
-        (ByeReason::Unknown, 0x00),
-        (ByeReason::UserTerminated, 0x01),
+        (ByeReason::UnknownOrUndefined, 0x00),
+        (ByeReason::UserTerminatedSession, 0x01),
         (ByeReason::PowerDown, 0x02),
-        (ByeReason::TooManyMissingPackets, 0x03),
+        (ByeReason::TooManyMissingUmpPackets, 0x03),
         (ByeReason::Timeout, 0x04),
         (ByeReason::SessionNotEstablished, 0x05),
-        (ByeReason::NoPendingInvitation, 0x06),
+        (ByeReason::NoPendingSession, 0x06),
         (ByeReason::ProtocolError, 0x07),
-        (ByeReason::TooManySessions, 0x40),
-        (ByeReason::NoPriorInvitation, 0x41),
-        (ByeReason::UserDeclined, 0x42),
+        (ByeReason::TooManyOpenedSessions, 0x40),
+        (ByeReason::MissingPriorInvitation, 0x41),
+        (ByeReason::UserDidNotAccept, 0x42),
         (ByeReason::AuthenticationFailed, 0x43),
         (ByeReason::UsernameNotFound, 0x44),
-        (ByeReason::NoMatchingAuthentication, 0x45),
+        (ByeReason::NoMatchingAuthenticationMethod, 0x45),
         (ByeReason::InvitationCanceled, 0x80),
     ];
     assert_eq!(bye.len(), ByeReason::ALL.len());
@@ -318,7 +324,7 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
 fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_name() {
     let nonce = Nonce::new(*b"nUWrn*@#$hjfwnkL").unwrap();
     let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthState::DigestWrong),
+        state: MaybeReserved::Value(AuthenticationState::DigestNotCorrect),
         nonce,
         identity: identity("Studio", "HOST-1"),
     }));
@@ -334,9 +340,9 @@ fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_n
 #[test]
 fn user_authentication_required_has_three_states() {
     for (state, byte) in [
-        (UserAuthState::First, 0),
-        (UserAuthState::DigestWrong, 1),
-        (UserAuthState::UserNotFound, 2),
+        (UserAuthenticationState::FirstAuthenticationRequest, 0),
+        (UserAuthenticationState::DigestNotCorrect, 1),
+        (UserAuthenticationState::UsernameNotFound, 2),
     ] {
         let c = Command::UserAuthRequired(Box::new(UserAuthChallenge {
             state: MaybeReserved::Value(state),
@@ -423,12 +429,12 @@ fn every_command_round_trips() {
         Command::Accepted(id),
         Command::Pending(id),
         Command::AuthRequired(Box::new(AuthChallenge {
-            state: MaybeReserved::Value(AuthState::First),
+            state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
             nonce,
             identity: id,
         })),
         Command::UserAuthRequired(Box::new(UserAuthChallenge {
-            state: MaybeReserved::Value(UserAuthState::UserNotFound),
+            state: MaybeReserved::Value(UserAuthenticationState::UsernameNotFound),
             nonce,
             identity: id,
         })),
@@ -656,7 +662,7 @@ fn an_invitation_name_over_twenty_five_words_is_refused() {
 fn a_reserved_authentication_state_is_kept_as_read() {
     let nonce = Nonce::new(*b"0123456789abcdef").unwrap();
     let auth = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
         nonce,
         identity: identity("A", "B"),
     }));
@@ -670,7 +676,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
     assert_eq!(cmd_bytes(&read), bytes);
 
     let user = Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: MaybeReserved::Value(UserAuthState::First),
+        state: MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest),
         nonce,
         identity: identity("A", "B"),
     }));
@@ -689,7 +695,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
 #[test]
 fn a_non_ascii_nonce_is_refused() {
     let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
         nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     }));
@@ -703,7 +709,7 @@ fn a_non_ascii_nonce_is_refused() {
 #[test]
 fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
     let mut bytes = cmd_bytes(&Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
         nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     })));
@@ -801,7 +807,10 @@ fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
     ]) else {
         panic!("a Bye")
     };
-    assert_eq!(bye.reason, MaybeReserved::Value(ByeReason::UserTerminated));
+    assert_eq!(
+        bye.reason,
+        MaybeReserved::Value(ByeReason::UserTerminatedSession)
+    );
     assert_eq!(
         (bye.text.as_str(), bye.text.cut()),
         ("ok", NonZeroUsize::new(6))
@@ -992,7 +1001,7 @@ fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
         text: NakText::new(&"n".repeat(1016)).unwrap(),
     }));
     let bye = Command::Bye(Box::new(Bye {
-        reason: MaybeReserved::Value(ByeReason::Unknown),
+        reason: MaybeReserved::Value(ByeReason::UnknownOrUndefined),
         text: ByeText::new(&"b".repeat(1020)).unwrap(),
     }));
     let user = Command::InvitationWithUserAuth(Box::new(UserAuthentication {

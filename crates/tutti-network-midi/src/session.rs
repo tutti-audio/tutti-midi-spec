@@ -1,7 +1,7 @@
 //! One endpoint's relationship with one peer: the session state machine of
 //! M2-124 section 6, over no socket and no clock of its own.
 //!
-//! [`Session<R>`] holds what both roles share: the link, ping and liveness, the
+//! [`Session<R>`] holds what both roles share: the link, ping and ping timeout, the
 //! established, resetting and closing life, the queued commands and events. A
 //! [`Role`] holds what only one role has: its data, the states before a Session
 //! is established and the commands addressed to it.
@@ -37,7 +37,7 @@ pub(crate) struct Output {
     pub(crate) losses: Losses,
 }
 
-/// A command sent again until it is answered or `command_timeout` passes.
+/// A command sent again until it is answered or `repeat_timeout` passes.
 #[derive(Clone, Debug)]
 pub(crate) struct Repeat {
     command: Command,
@@ -47,7 +47,7 @@ pub(crate) struct Repeat {
 
 impl Repeat {
     fn deadline(&self, cfg: &SessionConfig) -> Instant {
-        self.next.min(self.started + cfg.command_timeout.get())
+        self.next.min(self.started + cfg.repeat_timeout.get())
     }
 
     /// Sends the command again when its repeat is due.
@@ -102,11 +102,11 @@ pub(crate) trait Role: Sized {
         header: Header,
         _invitation: Invitation,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_auth(&mut self, core: &mut Core<Self>, _now: Instant, header: Header, _digest: &Digest) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_user_auth(
@@ -116,7 +116,7 @@ pub(crate) trait Role: Sized {
         header: Header,
         _auth: &UserAuthentication,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_accepted(
@@ -126,7 +126,7 @@ pub(crate) trait Role: Sized {
         header: Header,
         _identity: EndpointIdentity,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_pending(
@@ -136,7 +136,7 @@ pub(crate) trait Role: Sized {
         header: Header,
         _identity: EndpointIdentity,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_challenge(
@@ -146,7 +146,7 @@ pub(crate) trait Role: Sized {
         header: Header,
         _challenge: &AuthChallenge,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 
     fn on_user_challenge(
@@ -156,7 +156,7 @@ pub(crate) trait Role: Sized {
         header: Header,
         _challenge: &UserAuthChallenge,
     ) {
-        core.nak(NakReason::NotExpected, header);
+        core.nak(NakReason::CommandNotExpected, header);
     }
 }
 
@@ -299,14 +299,14 @@ impl<R: Role> Session<R> {
         let core = &mut self.core;
         core.last_heard = now;
         match error {
-            crate::ParseError::UnknownCode(_) => core.nak(NakReason::NotSupported, header),
+            crate::ParseError::UnknownCode(_) => core.nak(NakReason::CommandNotSupported, header),
             crate::ParseError::Truncated => {}
             _ if header.code() == MaybeReserved::Value(CommandCode::Invitation) => {
                 if matches!(core.phase, Phase::Idle) {
                     core.refuse(now, ByeReason::ProtocolError);
                 }
             }
-            _ => core.nak(NakReason::Malformed, header),
+            _ => core.nak(NakReason::CommandMalformed, header),
         }
     }
 
@@ -320,7 +320,7 @@ impl<R: Role> Session<R> {
             Phase::Opening(opening) => Some(R::opening_deadline(opening, cfg)),
             Phase::Resetting(r) | Phase::Closing { repeat: r, .. } => Some(r.deadline(cfg)),
             Phase::Established => earliest(&[
-                Some(core.last_heard + cfg.liveness_timeout.get()),
+                Some(core.last_heard + cfg.ping_timeout.get()),
                 Some(core.next_ping()),
                 core.link.idle_deadline(),
                 core.link.rx_deadline(),
@@ -335,14 +335,14 @@ impl<R: Role> Session<R> {
             Phase::Idle => {}
             Phase::Opening(_) => role.tick_opening(core, now),
             Phase::Resetting(r) => {
-                if now >= r.started + cfg.command_timeout.get() {
+                if now >= r.started + cfg.repeat_timeout.get() {
                     return core.close(now, ByeReason::Timeout);
                 }
                 r.repeat_due(now, &cfg, &mut core.out);
             }
             Phase::Closing { repeat, reason } => {
                 let reason = *reason;
-                if now >= repeat.started + cfg.command_timeout.get() {
+                if now >= repeat.started + cfg.repeat_timeout.get() {
                     return core.finish(EndedBy::Local, reason.into());
                 }
                 repeat.repeat_due(now, &cfg, &mut core.out);
@@ -471,7 +471,7 @@ impl<R: Role> Core<R> {
     fn on_retransmit_request(&mut self, now: Instant, header: Header, request: RetransmitRequest) {
         match self.phase {
             Phase::Established | Phase::Resetting(_) if self.cfg.retransmit.is_none() => {
-                self.nak(NakReason::NotSupported, header);
+                self.nak(NakReason::CommandNotSupported, header);
             }
             Phase::Established => self.link.retransmit(request, &mut self.out),
             Phase::Resetting(_) => {}
@@ -515,7 +515,7 @@ impl<R: Role> Core<R> {
 
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
         self.count_cut_text(nak.text.cut());
-        if nak.reason == MaybeReserved::Value(NakReason::NotSupported)
+        if nak.reason == MaybeReserved::Value(NakReason::CommandNotSupported)
             && nak.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
@@ -565,7 +565,7 @@ impl<R: Role> Core<R> {
 
     fn tick_established(&mut self, now: Instant) {
         let cfg = self.cfg;
-        if now >= self.last_heard + cfg.liveness_timeout.get() {
+        if now >= self.last_heard + cfg.ping_timeout.get() {
             return self.close(now, ByeReason::Timeout);
         }
         if now >= self.next_ping() {

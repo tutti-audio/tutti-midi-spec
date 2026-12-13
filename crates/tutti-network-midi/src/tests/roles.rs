@@ -165,7 +165,7 @@ fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends()
     );
     assert_eq!(host.session_count(), 2);
     // The limit is on concurrent Sessions: one that ends makes room.
-    peers[0].client.close(now, ByeReason::UserTerminated);
+    peers[0].client.close(now, ByeReason::UserTerminatedSession);
     pump(&mut host, &mut peers, now);
     assert_eq!(host.session_count(), 1);
     peers[2].client.connect(now);
@@ -204,7 +204,9 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     let refusal = host.next_transmit().unwrap();
     assert_eq!(
         commands(&refusal.datagram),
-        [Command::Bye(Box::new(Bye::new(ByeReason::TooManySessions)))]
+        [Command::Bye(Box::new(Bye::new(
+            ByeReason::TooManyOpenedSessions
+        )))]
     );
     host.on_message(stranger, &datagram(&Command::Ping(PingId::new(8))), now);
     let again = host.next_transmit().unwrap();

@@ -7,10 +7,10 @@ use std::time::Duration;
 use tutti_ump::Instant;
 
 use crate::{
-    AuthDelay, AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials,
-    EndpointIdentity, Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleStop,
-    LivenessTimeout, Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait, RepeatInterval,
-    RetransmitBuffer, RetransmitRequestLimit, SessionConfig, Transmit,
+    AuthFailureDelay, AuthThrottle, Client, Command, Commands, Credentials, EndpointIdentity,
+    Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleIntervalLimit, Nonce,
+    NonceError, PendingTimeout, PingInterval, PingTimeout, RepeatInterval, RepeatTimeout,
+    RetransmitBuffer, RetransmitRequestDelay, RetransmitRequestLimit, SessionConfig, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -22,21 +22,21 @@ pub(crate) fn session_config() -> SessionConfig {
     session_config_with(2_000, 256, 8)
 }
 
-/// The figures of [`session_config`], with the idle stop (ms), the reorder
+/// The figures of [`session_config`], with the idle interval limit (ms), the out-of-order
 /// window and the outstanding Pings chosen.
 pub(crate) fn session_config_with(
-    idle_stop_ms: u64,
-    reorder_window: u16,
+    idle_interval_limit_ms: u64,
+    out_of_order_window: u16,
     outstanding_pings: usize,
 ) -> SessionConfig {
     let ms = Duration::from_millis;
     SessionConfig::new(
         PingInterval::new(ms(2_000)).unwrap(),
-        LivenessTimeout::new(ms(6_000)).unwrap(),
-        CommandTimeout::new(ms(5_000)).unwrap(),
+        PingTimeout::new(ms(6_000)).unwrap(),
+        RepeatTimeout::new(ms(5_000)).unwrap(),
         PendingTimeout::new(ms(60_000)).unwrap(),
-        IdleStop::new(ms(idle_stop_ms)).unwrap(),
-        NonZeroU16::new(reorder_window).unwrap(),
+        IdleIntervalLimit::new(ms(idle_interval_limit_ms)).unwrap(),
+        NonZeroU16::new(out_of_order_window).unwrap(),
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
     .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
@@ -45,7 +45,7 @@ pub(crate) fn session_config_with(
         NonZeroU8::new(5).unwrap(),
     )))
     .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
-    .reorder_wait(ReorderWait::new(ms(10)).unwrap())
+    .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
     .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn host_config(identity: EndpointIdentity) -> HostConfig {
         session_config(),
         AuthThrottle::new(
             NonZeroU8::new(5).unwrap(),
-            AuthDelay::new(Duration::from_millis(100)).unwrap(),
+            AuthFailureDelay::new(Duration::from_millis(100)).unwrap(),
         ),
     )
 }

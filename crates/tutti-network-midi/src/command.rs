@@ -18,9 +18,9 @@ const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
 use crate::header::{data_of, high_half_of, word_of_high_half};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
-    AdvisoryText, AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header,
-    IdentityError, NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber, UmpData,
-    UmpDataError, UserAuthState, Username,
+    AdvisoryText, AuthenticationState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity,
+    Header, IdentityError, NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber,
+    UmpData, UmpDataError, UserAuthenticationState, Username,
 };
 
 bitflags! {
@@ -49,7 +49,7 @@ pub(crate) struct Invitation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AuthChallenge {
     /// Why the Host asks.
-    pub state: MaybeReserved<AuthState>,
+    pub state: MaybeReserved<AuthenticationState>,
     /// The nonce the Client hashes with the shared secret.
     pub nonce: Nonce,
     /// Who the Host is.
@@ -60,7 +60,7 @@ pub(crate) struct AuthChallenge {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct UserAuthChallenge {
     /// Why the Host asks.
-    pub state: MaybeReserved<UserAuthState>,
+    pub state: MaybeReserved<UserAuthenticationState>,
     /// The nonce the Client hashes with the user name and password.
     pub nonce: Nonce,
     /// Who the Host is.

@@ -10,11 +10,11 @@ use proptest::prelude::*;
 use std::num::NonZeroU16;
 
 use crate::{
-    Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
-    Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak,
-    NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
+    Admission, AuthChallenge, AuthMethods, AuthenticationState, Bye, ByeReason, ByeText, Client,
+    Command, Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, Invitation,
+    Nak, NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
     RetransmitRequest, SIGNATURE, SequenceNumber, Transmit, UmpData, UserAuthChallenge,
-    UserAuthState, UserAuthentication, Username,
+    UserAuthentication, UserAuthenticationState, Username,
 };
 use tutti_ump::Ump;
 use tutti_ump::reserved::MaybeReserved;
@@ -60,17 +60,20 @@ fn command() -> impl Strategy<Value = Command> {
             identity,
         })
     });
-    let auth_required = (field::<AuthState>(), nonce_strategy(), identity_strategy()).prop_map(
-        |(state, nonce, identity)| {
+    let auth_required = (
+        field::<AuthenticationState>(),
+        nonce_strategy(),
+        identity_strategy(),
+    )
+        .prop_map(|(state, nonce, identity)| {
             Command::AuthRequired(Box::new(AuthChallenge {
                 state,
                 nonce,
                 identity,
             }))
-        },
-    );
+        });
     let user_auth_required = (
-        field::<UserAuthState>(),
+        field::<UserAuthenticationState>(),
         nonce_strategy(),
         identity_strategy(),
     )

@@ -169,7 +169,7 @@ impl Client {
     }
 
     /// Queues an Invitation for the Host, to be returned by [`next_transmit`](Self::next_transmit).
-    /// The Invitation is repeated until the Host answers or the [`CommandTimeout`](crate::CommandTimeout) passes.
+    /// The Invitation is repeated until the Host answers or the [`RepeatTimeout`](crate::RepeatTimeout) passes.
     ///
     /// # Panics
     ///

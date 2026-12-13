@@ -10,12 +10,13 @@ use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 
 use crate::{
-    Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
-    ByeReason, Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event,
-    Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, Nonce, NonceError,
-    PingId, PingInterval, ReorderWait, RetransmitBuffer, RetransmitError, RetransmitErrorReason,
-    RetransmitRequest, RetransmitRequestLimit, SendError, SequenceNumber, SessionConfig,
-    SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    Admission, AuthChallenge, AuthFailure, AuthFailureDelay, AuthMethods, AuthThrottle,
+    AuthenticationState, Bye, ByeReason, Client, Command, CommandCode, Credentials,
+    DatagramBuilder, Digest, EndedBy, Event, Host, HostConfig, IdleInterval, Invitation, NakReason,
+    Nonce, NonceError, PingId, PingInterval, PingTimeout, RetransmitBuffer, RetransmitError,
+    RetransmitErrorReason, RetransmitRequest, RetransmitRequestDelay, RetransmitRequestLimit,
+    SendError, SequenceNumber, SessionConfig, SessionState, UmpData, UserAuthChallenge,
+    UserAuthentication, UserAuthenticationState, Username,
 };
 
 use crate::tests::sim::{
@@ -121,7 +122,7 @@ fn a_declined_invitation_ends_with_the_user_declined_reason() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserDeclined)
+        reason: MaybeReserved::Value(ByeReason::UserDidNotAccept)
     }));
     assert_eq!(sim.client.state(), SessionState::Idle);
     assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
@@ -231,7 +232,9 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
         .collect();
     assert_eq!(
         commands,
-        vec![Command::Bye(Box::new(Bye::new(ByeReason::TooManySessions)))]
+        vec![Command::Bye(Box::new(Bye::new(
+            ByeReason::TooManyOpenedSessions
+        )))]
     );
     assert_eq!(sim.host.state(client_addr()), SessionState::Established);
 }
@@ -246,7 +249,7 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
     assert_eq!(
         sim.commands(Direction::ClientToHost),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::NoPendingInvitation
+            ByeReason::NoPendingSession
         )))]
     );
 }
@@ -264,7 +267,10 @@ fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let [Command::Nak(nak)] = &sim.commands(Direction::ClientToHost)[..] else {
         panic!("expected a NAK")
     };
-    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
+    assert_eq!(
+        nak.reason,
+        MaybeReserved::Value(NakReason::CommandNotExpected)
+    );
     assert_eq!(nak.refused, inv.header());
 }
 
@@ -287,7 +293,7 @@ fn the_right_shared_secret_establishes_the_session() {
     let to_client = sim.commands(Direction::HostToClient);
     assert!(matches!(
         to_client[0],
-        Command::AuthRequired(ref c) if c.state == MaybeReserved::Value(AuthState::First) && c.nonce == fixed_nonce()
+        Command::AuthRequired(ref c) if c.state == MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest) && c.nonce == fixed_nonce()
     ));
     let to_host = sim.commands(Direction::ClientToHost);
     assert!(to_host.contains(&Command::InvitationWithAuth(
@@ -320,12 +326,12 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::AuthRequired(c) if c.state == MaybeReserved::Value(AuthState::DigestWrong)
+                Command::AuthRequired(c) if c.state == MaybeReserved::Value(AuthenticationState::DigestNotCorrect)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestNotCorrect
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -410,7 +416,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
     let mut config = host_with(Admission::SharedSecret("5483".into()));
     config = config.auth_throttle(AuthThrottle::new(
         NonZeroU8::new(2).unwrap(),
-        AuthDelay::new(ms(30)).unwrap(),
+        AuthFailureDelay::new(ms(30)).unwrap(),
     ));
     let mut sim = Sim::new(
         config,
@@ -477,13 +483,13 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
         assert!(sim.client_events.contains(&Event::Closed {
             peer: host_addr(),
             ended_by: EndedBy::Remote,
-            reason: MaybeReserved::Value(ByeReason::NoMatchingAuthentication)
+            reason: MaybeReserved::Value(ByeReason::NoMatchingAuthenticationMethod)
         }));
         assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
         assert_eq!(
             sim.commands(Direction::HostToClient),
             vec![Command::Bye(Box::new(Bye::new(
-                ByeReason::NoMatchingAuthentication
+                ByeReason::NoMatchingAuthenticationMethod
             )))],
             "no challenge before the Bye"
         );
@@ -555,7 +561,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     assert_eq!(nonces[0], nonces[1]);
     assert_eq!(NONCE_CALLS.load(Ordering::SeqCst), 1);
     // A fresh invitation from the same peer after the session ends is new.
-    sim.client.close(sim.now, ByeReason::UserTerminated);
+    sim.client.close(sim.now, ByeReason::UserTerminatedSession);
     sim.flush();
     sim.log.clear();
     let mut again = crate::Client::new(
@@ -587,7 +593,7 @@ fn an_authenticated_invitation_without_an_invitation_is_rejected_for_no_prior_in
     assert_eq!(
         sim.commands(Direction::HostToClient),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::NoPriorInvitation
+            ByeReason::MissingPriorInvitation
         )))]
     );
 }
@@ -610,7 +616,7 @@ fn a_known_user_with_the_right_password_establishes_the_session() {
     assert_eq!(sim.client.state(), SessionState::Established);
     assert!(matches!(
         sim.commands(Direction::HostToClient)[0],
-        Command::UserAuthRequired(ref c) if c.state == MaybeReserved::Value(UserAuthState::First)
+        Command::UserAuthRequired(ref c) if c.state == MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest)
     ));
 }
 
@@ -625,12 +631,12 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::UserAuthRequired(c) if c.state == MaybeReserved::Value(UserAuthState::UserNotFound)
+                Command::UserAuthRequired(c) if c.state == MaybeReserved::Value(UserAuthenticationState::UsernameNotFound)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::UserNotFound
+        failure: AuthFailure::UsernameNotFound
     }));
 }
 
@@ -650,7 +656,7 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
         ))
         .auth_throttle(AuthThrottle::new(
             NonZeroU8::new(1).unwrap(),
-            AuthDelay::new(ms(30)).unwrap(),
+            AuthFailureDelay::new(ms(30)).unwrap(),
         ));
         let mut sim = Sim::new(config, Credentials::default(), session_config());
         let guesser = "10.0.0.9:7000".parse().unwrap();
@@ -688,7 +694,7 @@ fn a_wrong_password_is_told_the_digest_is_wrong() {
     sim.advance(ms(150));
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::DigestWrong
+        failure: AuthFailure::DigestNotCorrect
     }));
 }
 
@@ -706,7 +712,7 @@ fn naks_from_client(sim: &Sim) -> Vec<(MaybeReserved<NakReason>, u32)> {
 
 fn auth_required() -> Command {
     Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
@@ -714,7 +720,7 @@ fn auth_required() -> Command {
 
 fn user_auth_required() -> Command {
     Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: MaybeReserved::Value(UserAuthState::First),
+        state: MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
@@ -735,7 +741,7 @@ fn a_client_that_sent_no_invitation_naks_a_challenge_as_not_expected() {
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::CommandNotExpected),
                 challenge.header().word()
             )]
         );
@@ -770,7 +776,7 @@ fn a_client_naks_a_challenge_for_a_method_its_invitation_did_not_advertise() {
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::CommandNotExpected),
                 challenge.header().word()
             )]
         );
@@ -1006,7 +1012,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::NotSupported) && n.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
+                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::CommandNotSupported) && n.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
             ))
     );
     assert!(sim.host_events.contains(&Event::DataLost {
@@ -1024,7 +1030,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
     assert_eq!(requests, 1);
 }
 
-/// The wait between requests doubles from `reorder_wait`, and an hour is the
+/// The wait between requests doubles from `retransmit_request_delay`, and an hour is the
 /// most any wait is, so the doubling never overflows an `Instant`.
 ///
 /// Spec: m2-124/7.2.3#3
@@ -1034,10 +1040,10 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     let mut host = host_config(identity("Studio", "HOST-1"));
     host = host.session(
         no_fec()
-            .reorder_wait(ReorderWait::new(hour).unwrap())
+            .retransmit_request_delay(RetransmitRequestDelay::new(hour).unwrap())
             .requests(Some(RetransmitRequestLimit::new(std::num::NonZeroU8::MAX)))
             .ping_interval(PingInterval::new(hour).unwrap())
-            .liveness_timeout(LivenessTimeout::new(hour).unwrap()),
+            .ping_timeout(PingTimeout::new(hour).unwrap()),
     );
     // Every retransmission is lost as well, so the gap stays open.
     let mut sim = lossy_sim_with(host, no_fec(), std::iter::once(2).chain(4..60).collect());
@@ -1314,7 +1320,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     for _ in 0..max_queued_events().get().get() / 2 {
         client.connect(now);
         deliver(&mut host, &mut client);
-        host.close(now, client_addr(), ByeReason::UserTerminated);
+        host.close(now, client_addr(), ByeReason::UserTerminatedSession);
         deliver(&mut host, &mut client);
     }
     assert_eq!(client.state(), SessionState::Idle);
@@ -1520,19 +1526,19 @@ fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
 #[test]
 fn a_bye_is_answered_once_and_both_ends_return_to_idle() {
     let mut sim = established();
-    sim.client.close(sim.now, ByeReason::UserTerminated);
+    sim.client.close(sim.now, ByeReason::UserTerminatedSession);
     sim.flush();
     assert_eq!(sim.client.state(), SessionState::Idle);
     assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
     }));
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: MaybeReserved::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
     }));
     let replies = sim
         .commands(Direction::HostToClient)
@@ -1575,7 +1581,7 @@ fn a_bye_with_the_longest_message_the_wire_allows_ends_the_session() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1596,7 +1602,7 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1632,7 +1638,9 @@ fn a_bye_from_a_peer_in_no_session_is_still_answered() {
     let mut sim = Sim::open();
     sim.host.on_message(
         client_addr(),
-        &datagram(&Command::Bye(Box::new(Bye::new(ByeReason::UserTerminated)))),
+        &datagram(&Command::Bye(Box::new(Bye::new(
+            ByeReason::UserTerminatedSession,
+        )))),
         sim.now,
     );
     sim.flush();
@@ -1824,7 +1832,10 @@ fn an_unknown_command_gets_a_nak_for_command_not_supported() {
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!()
     };
-    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotSupported));
+    assert_eq!(
+        nak.reason,
+        MaybeReserved::Value(NakReason::CommandNotSupported)
+    );
     assert_eq!(nak.refused.word(), 0x5500_0000);
     assert_eq!(
         sim.host.state(client_addr()),
@@ -1842,7 +1853,7 @@ fn a_malformed_command_gets_a_nak_for_command_malformed() {
     sim.flush();
     assert!(matches!(
         &sim.commands(Direction::HostToClient)[..],
-        [Command::Nak(n)] if n.reason == MaybeReserved::Value(NakReason::Malformed)
+        [Command::Nak(n)] if n.reason == MaybeReserved::Value(NakReason::CommandMalformed)
     ));
 }
 
@@ -1863,7 +1874,9 @@ fn a_client_ignores_datagrams_from_any_address_but_its_host() {
     let stranger = "10.0.0.77:1".parse().unwrap();
     sim.client.on_message(
         stranger,
-        &datagram(&Command::Bye(Box::new(Bye::new(ByeReason::UserTerminated)))),
+        &datagram(&Command::Bye(Box::new(Bye::new(
+            ByeReason::UserTerminatedSession,
+        )))),
         sim.now,
     );
     sim.flush();
@@ -1980,7 +1993,7 @@ fn a_pending_reply_to_a_client_with_no_invitation_gets_a_bye_for_no_pending_invi
     assert_eq!(
         sim.commands(Direction::ClientToHost),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::NoPendingInvitation
+            ByeReason::NoPendingSession
         )))]
     );
 }
@@ -2004,7 +2017,10 @@ fn a_host_naks_a_pending_or_a_challenge_as_not_expected() {
         let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
             panic!("expected one NAK for {command:?}")
         };
-        assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
+        assert_eq!(
+            nak.reason,
+            MaybeReserved::Value(NakReason::CommandNotExpected)
+        );
         assert_eq!(nak.refused, command.header());
         assert_eq!(sim.host.state(client_addr()), SessionState::Established);
     }
@@ -2071,7 +2087,10 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         let [Command::Nak(nak)] = &naks[..] else {
             panic!("expected one NAK, got {naks:?}")
         };
-        assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
+        assert_eq!(
+            nak.reason,
+            MaybeReserved::Value(NakReason::CommandNotExpected)
+        );
         assert_eq!(nak.refused, other.header());
         assert_eq!(sim.host.state(peer), SessionState::AuthenticationRequired);
 
@@ -2099,7 +2118,10 @@ fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!("expected one NAK for the Accepted")
     };
-    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
+    assert_eq!(
+        nak.reason,
+        MaybeReserved::Value(NakReason::CommandNotExpected)
+    );
     assert_eq!(nak.refused, accepted.header());
     assert_eq!(sim.host.state(client_addr()), SessionState::Established);
 
@@ -2117,7 +2139,7 @@ fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::CommandNotExpected),
                 command.header().word()
             )]
         );
@@ -2150,7 +2172,9 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
             count: Some(NonZeroU16::MIN),
         }),
         Command::RetransmitError(RetransmitError {
-            reason: MaybeReserved::Value(RetransmitErrorReason::BufferMiss),
+            reason: MaybeReserved::Value(
+                RetransmitErrorReason::TransmitBufferDoesNotContainCommand,
+            ),
             first: SequenceNumber::new(4),
         }),
     ];
@@ -2219,7 +2243,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
 ///
 /// Spec: m2-124/7.1#5
 #[test]
-fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
+fn a_command_past_the_out_of_order_window_gives_the_gap_up_at_once() {
     let ahead = |window: u16| {
         let mut host = host_config(identity("Studio", "HOST-1"));
         host = host.session(session_config_with(2_000, window, 8));
@@ -2254,7 +2278,7 @@ fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
 /// application's figure: each doubles from the first until the next would pass it.
 /// Spec: m2-124/7.2.1#6
 #[test]
-fn the_zero_length_commands_stop_at_the_idle_stop_the_application_chose() {
+fn the_zero_length_commands_stop_at_the_idle_interval_limit_the_application_chose() {
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
         Credentials::default(),

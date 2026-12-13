@@ -188,7 +188,7 @@ impl Link {
                 interval,
                 fec_left: fec_left - 1,
             }
-        } else if interval * 2 > cfg.idle_stop.get() {
+        } else if interval * 2 > cfg.idle_interval_limit.get() {
             Idle::Silent
         } else {
             Idle::Quiet {
@@ -204,7 +204,7 @@ impl Link {
     pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut impl Extend<Command>) {
         let Some(oldest) = self.history.front().map(UmpData::sequence) else {
             out.extend([Command::RetransmitError(RetransmitError {
-                reason: RetransmitErrorReason::BufferMiss.into(),
+                reason: RetransmitErrorReason::TransmitBufferDoesNotContainCommand.into(),
                 first: self.next_sequence,
             })]);
             return;
@@ -215,7 +215,7 @@ impl Link {
             .filter(|&n| n < self.history.len())
         else {
             out.extend([Command::RetransmitError(RetransmitError {
-                reason: RetransmitErrorReason::BufferMiss.into(),
+                reason: RetransmitErrorReason::TransmitBufferDoesNotContainCommand.into(),
                 first: oldest,
             })]);
             return;
@@ -247,13 +247,13 @@ impl Link {
             if self.held.iter().any(|h| h.sequence() == data.sequence()) {
                 return received;
             }
-            if u16::try_from(ahead).is_ok_and(|ahead| ahead > cfg.reorder_window.get()) {
+            if u16::try_from(ahead).is_ok_and(|ahead| ahead > cfg.out_of_order_window.get()) {
                 self.skip_to(data.sequence(), &mut received);
             } else {
                 self.held.push(data);
                 self.gap.get_or_insert(Gap {
                     requests: 0,
-                    next_request: now + cfg.reorder_wait.get(),
+                    next_request: now + cfg.retransmit_request_delay.get(),
                 });
                 return received;
             }
@@ -336,7 +336,7 @@ impl Link {
             })]);
             let requests = gap.requests + 1;
             let wait = cfg
-                .reorder_wait
+                .retransmit_request_delay
                 .get()
                 .saturating_mul(2u32.saturating_pow(u32::from(requests)))
                 .min(TIMER_MAX);
