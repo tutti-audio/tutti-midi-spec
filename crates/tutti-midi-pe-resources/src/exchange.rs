@@ -88,21 +88,19 @@ pub(super) fn channel(n: u16, title: &str) -> PeChannelEntry {
 }
 
 pub(super) fn device_info() -> PeDeviceInfo {
-    PeDeviceInfo::from_json_for_tests()
+    device_info_table_6()
 }
 
-impl PeDeviceInfo {
-    /// M2-105 Table 6's data.
-    pub(super) fn from_json_for_tests() -> Self {
-        let table_6 = json(
-            r#"{"version":"1.0","manufacturerId":[125,0,0],"manufacturer":"Educational Use",
-            "familyId":[0,0],"family":"Test Range","modelId":[48,0],"model":"MIDI-CI Test Workbench",
-            "versionId":[0,0,1,0],"links":[{"resource":"X-SystemSettings"}]}"#,
-        );
-        match PeData::decode(StandardResource::DeviceInfo, &table_6) {
-            Ok(PeData::DeviceInfo(info)) => info,
-            other => panic!("{other:?}"),
-        }
+/// M2-105 Table 6's data.
+pub(super) fn device_info_table_6() -> PeDeviceInfo {
+    let table_6 = json(
+        r#"{"version":"1.0","manufacturerId":[125,0,0],"manufacturer":"Educational Use",
+        "familyId":[0,0],"family":"Test Range","modelId":[48,0],"model":"MIDI-CI Test Workbench",
+        "versionId":[0,0,1,0],"links":[{"resource":"X-SystemSettings"}]}"#,
+    );
+    match PeData::decode(StandardResource::DeviceInfo, &table_6) {
+        Ok(PeData::DeviceInfo(info)) => info,
+        other => panic!("{other:?}"),
     }
 }
 
