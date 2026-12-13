@@ -66,13 +66,13 @@ fn a_gap_too_long_to_write_is_too_large() {
             ConfigurationHeader::new(),
             clip::Sequence::new().with_end_of_clip(Tick::new(u64::MAX))
         ),
-        Err(clip::BuildError::TooLarge(TooLargeError))
+        Err(clip::BuildError::TooLarge)
     );
 }
 
 // ---- notes ----------------------------------------------------------------
 
-fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::PairedNote> {
+fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::events::Note> {
     Clip::new(DIVISION, ConfigurationHeader::new(), sequence(events))
         .unwrap()
         .sequence()

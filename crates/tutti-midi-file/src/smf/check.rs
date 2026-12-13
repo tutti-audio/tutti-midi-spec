@@ -1,7 +1,9 @@
-use super::{Event, Kind, Meta, Tick, Track};
+use super::{Kind, Tick};
 use super::{RunPart, SysexRun};
 use crate::smf;
-use crate::smf::BuildError;
+use crate::smf::meta;
+use crate::smf::read::BuildError;
+use crate::smf::track::{Event, Track};
 
 /// The rules of one track `track` and where it `end`s: no gap past the
 /// delta's 28 bits, only events an SMF holds, and not ending too long after its
@@ -49,8 +51,8 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
                 && matches!(
                     event,
                     Event::Meta(
-                        Meta::SetTempo(crate::smf::SetTempo { .. })
-                            | Meta::TimeSignature(crate::smf::TimeSignature { .. })
+                        meta::Event::SetTempo(crate::smf::meta::SetTempo { .. })
+                            | meta::Event::TimeSignature(crate::smf::meta::TimeSignature { .. })
                     )
                 )
             {

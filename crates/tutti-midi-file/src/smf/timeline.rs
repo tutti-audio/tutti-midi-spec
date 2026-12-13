@@ -1,3 +1,6 @@
+//! The events of a sequence as UMP packets with their positions in beats: a
+//! [`Timeline`] and the [`Dropped`] reasons for the events that have no packet.
+
 use tutti_midi1::U7;
 use tutti_ump::Form;
 use tutti_ump::sysex7;
@@ -6,7 +9,9 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{Event, RunPart, SysEx, SysexRun, Then, channel_packet};
+use super::{RunPart, SysexRun, Then, channel_packet};
+use crate::smf::sysex;
+use crate::smf::track::Event;
 
 /// A sequence's events as UMP packets with their positions in beats, ready to
 /// play, plus the events that could not be converted. Returned by
@@ -17,17 +22,17 @@ use super::{Event, RunPart, SysEx, SysexRun, Then, channel_packet};
 pub struct Timeline {
     /// The UMP packets in time order, each with its beat.
     pub packets: Vec<(Beat, Ump)>,
-    /// The [`SysEx`](Event::SysEx) and [`Escape`](SysEx::Escape) events that
+    /// The [`SysEx`](Event::SysEx) and [`Escape`](super::sysex::Event::Escape) events that
     /// have no UMP packet, each with its beat and the reason, in order. If one
     /// split message cannot be converted, every part of it is listed.
-    pub dropped: Vec<(Beat, Event, TimelineDrop)>,
+    pub dropped: Vec<(Beat, Event, Dropped)>,
 }
 
 /// The reason a System Exclusive event is not in [`Timeline::packets`]; see
 /// [`Timeline::dropped`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum TimelineDrop {
+pub enum Dropped {
     /// An `F7` event that does not continue a split message. It holds
     /// arbitrary bytes (SMF 1.0 section 3.2), which a UMP System Exclusive
     /// packet cannot carry.
@@ -49,9 +54,9 @@ impl Timeline {
             let fed = run.feed(RunPart::from(event), (beat, event));
             timeline.abandon(fed.interrupted);
             match (event, fed.then) {
-                (Event::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),
+                (Event::SysEx(sysex::Event::Complete(_)), _) => timeline.complete(&[(beat, event)]),
                 (_, Then::Closed(parts)) => timeline.complete(&parts),
-                (_, Then::Bare) => timeline.discard(beat, event, TimelineDrop::BareEscape),
+                (_, Then::Bare) => timeline.discard(beat, event, Dropped::BareEscape),
                 (Event::Midi { channel, message }, _) => timeline
                     .packets
                     .push((beat, channel_packet(*channel, *message))),
@@ -62,7 +67,7 @@ impl Timeline {
         timeline
     }
 
-    fn discard(&mut self, beat: Beat, event: &Event, why: TimelineDrop) {
+    fn discard(&mut self, beat: Beat, event: &Event, why: Dropped) {
         self.dropped.push((beat, event.clone(), why));
     }
 
@@ -70,7 +75,7 @@ impl Timeline {
     fn abandon(&mut self, open: Vec<(Beat, &Event)>) {
         for (beat, event) in open {
             self.dropped
-                .push((beat, event.clone(), TimelineDrop::Unfinished));
+                .push((beat, event.clone(), Dropped::Unfinished));
         }
     }
 
@@ -86,10 +91,12 @@ impl Timeline {
             .enumerate()
             .map(|(i, &(beat, event))| {
                 let bytes: Option<Vec<U7>> = match event {
-                    Event::SysEx(SysEx::Complete(data) | SysEx::Start(data)) => Some(data.to_vec()),
+                    Event::SysEx(sysex::Event::Complete(data) | sysex::Event::Start(data)) => {
+                        Some(data.to_vec())
+                    }
                     // The last packet of a divided message ends in `F7`, which
                     // no SysEx7 packet holds.
-                    Event::SysEx(SysEx::Escape(data)) => {
+                    Event::SysEx(sysex::Event::Escape(data)) => {
                         let data = if i + 1 == parts.len() {
                             &data[..data.len() - 1]
                         } else {
@@ -104,7 +111,7 @@ impl Timeline {
             .collect();
         let Some(payloads) = payloads else {
             for &(beat, event) in parts {
-                self.discard(beat, event, TimelineDrop::NotSevenBit);
+                self.discard(beat, event, Dropped::NotSevenBit);
             }
             return;
         };

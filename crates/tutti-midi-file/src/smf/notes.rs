@@ -6,7 +6,7 @@ use tutti_ump::{Address, Group, Message, Ump};
 
 use super::Tick;
 #[cfg(doc)]
-use super::Track;
+use crate::smf::track::Track;
 
 /// What a channel voice packet does to a key.
 pub(crate) enum NoteEdge {
@@ -52,12 +52,12 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
 /// and [`crate::clip::Sequence::notes`].
 pub(crate) fn pair_notes(
     packets: impl Iterator<Item = (Tick, Ump)>,
-) -> impl ExactSizeIterator<Item = PairedNote> {
+) -> impl ExactSizeIterator<Item = Note> {
     use std::collections::BTreeMap;
 
     let mut held: BTreeMap<(Group, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
         BTreeMap::new();
-    let mut out: Vec<PairedNote> = Vec::new();
+    let mut out: Vec<Note> = Vec::new();
 
     for (tick, ump) in packets {
         let Some((address, edge)) = note_edge(ump) else {
@@ -69,7 +69,7 @@ pub(crate) fn pair_notes(
                 if let Some((start, velocity)) =
                     held.get_mut(&(group, channel, note)).and_then(Vec::pop)
                 {
-                    out.push(PairedNote {
+                    out.push(Note {
                         group,
                         channel,
                         note,
@@ -99,7 +99,7 @@ pub(crate) fn pair_notes(
 /// [`Track::notes`] and
 /// [`clip::Sequence::notes`](crate::clip::Sequence::notes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PairedNote {
+pub struct Note {
     /// The UMP Group; always the first Group for an SMF. Notes on different
     /// Groups are different notes, because each Group has its own 16 channels.
     pub group: Group,

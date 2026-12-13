@@ -46,8 +46,8 @@ fn a_track_chunk_always_has_an_event() {
 /// Spec: smf/track-chunks#12, smf/track-chunks#18, smf/track-chunks#19, smf/track-chunks#20
 #[test]
 fn a_sysex_message_ends_in_f7() {
-    let escape = |d: &[u8]| Event::SysEx(SysEx::Escape(d.into()));
-    let marker = ev(Meta::text(TextKind::Marker, "m"));
+    let escape = |d: &[u8]| Event::SysEx(sysex::Event::Escape(d.into()));
+    let marker = ev(meta::Event::text(TextType::Marker, "m"));
     let check = |events| one(events).map(drop);
     let file = one(vec![(0, complete(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
     assert_eq!(
@@ -55,13 +55,13 @@ fn a_sysex_message_ends_in_f7() {
         [0x00, 0xF0, 0x05, 0x43, 0x12, 0x00, 0x07, 0xF7]
     );
     let ended = |t| {
-        Err(smf::BuildError::SysExNotEnded {
+        Err(smf::read::BuildError::SysExNotEnded {
             track: 0,
             at: Tick::new(t),
         })
     };
     let interrupted = |t| {
-        Err(smf::BuildError::SysExInterrupted {
+        Err(smf::read::BuildError::SysExInterrupted {
             track: 0,
             at: Tick::new(t),
         })
@@ -126,19 +126,24 @@ fn a_late_opening_meta_is_dropped_and_listed() {
     assert_eq!(
         placed(&file),
         [
-            changed(0, 0, OpeningMeta::SequenceNumber(4), LeadChange::Late),
-            changed(0, 0, OpeningMeta::SmpteOffset(at), LeadChange::Late),
+            changed(
+                0,
+                0,
+                meta::Opening::SequenceNumber(4),
+                read::Placement::Late
+            ),
+            changed(0, 0, meta::Opening::SmpteOffset(at), read::Placement::Late),
             changed(
                 0,
                 5,
-                OpeningMeta::TrackName(b"late".as_slice().into()),
-                LeadChange::Late
+                meta::Opening::TrackName(b"late".as_slice().into()),
+                read::Placement::Late
             ),
             changed(
                 0,
                 480,
-                OpeningMeta::Copyright(b"(C)".as_slice().into()),
-                LeadChange::Late
+                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                read::Placement::Late
             ),
         ]
     );
@@ -172,14 +177,14 @@ fn an_opening_meta_at_time_0_after_an_event_is_moved() {
             changed(
                 0,
                 0,
-                OpeningMeta::TrackName(b"n".as_slice().into()),
-                LeadChange::Moved
+                meta::Opening::TrackName(b"n".as_slice().into()),
+                read::Placement::Moved
             ),
             changed(
                 0,
                 0,
-                OpeningMeta::Copyright(b"(C)".as_slice().into()),
-                LeadChange::Moved
+                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                read::Placement::Moved
             ),
         ]
     );
@@ -218,18 +223,23 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
     assert_eq!(
         placed(&file),
         [
-            changed(0, 0, OpeningMeta::SequenceNumber(2), LeadChange::Duplicate),
             changed(
                 0,
                 0,
-                OpeningMeta::TrackName(b"b".as_slice().into()),
-                LeadChange::Duplicate
+                meta::Opening::SequenceNumber(2),
+                read::Placement::Duplicate
             ),
             changed(
                 0,
                 0,
-                OpeningMeta::Copyright(b"(C) 2".as_slice().into()),
-                LeadChange::Duplicate
+                meta::Opening::TrackName(b"b".as_slice().into()),
+                read::Placement::Duplicate
+            ),
+            changed(
+                0,
+                0,
+                meta::Opening::Copyright(b"(C) 2".as_slice().into()),
+                read::Placement::Duplicate
             ),
         ]
     );
@@ -251,12 +261,13 @@ fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
     );
     assert_eq!(file.sequence_number(0), Some(7));
     assert_eq!(file.smpte_offset(0), Some(at));
-    let truncated = |lead, extra: &[u8]| changed(0, 0, lead, LeadChange::Truncated(extra.into()));
+    let truncated =
+        |lead, extra: &[u8]| changed(0, 0, lead, read::Placement::Truncated(extra.into()));
     assert_eq!(
         placed(&file),
         [
-            truncated(OpeningMeta::SequenceNumber(7), &[0xAA, 0xBB]),
-            truncated(OpeningMeta::SmpteOffset(at), &[0xCC]),
+            truncated(meta::Opening::SequenceNumber(7), &[0xAA, 0xBB]),
+            truncated(meta::Opening::SmpteOffset(at), &[0xCC]),
         ]
     );
     assert_eq!(body(&file)[..6], [0, 0xFF, 0x00, 2, 0, 7]);
@@ -273,8 +284,13 @@ fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
     assert_eq!(
         placed(&late),
         [
-            truncated(OpeningMeta::SequenceNumber(7), &[0xAA]),
-            changed(0, 0, OpeningMeta::SequenceNumber(7), LeadChange::Late),
+            truncated(meta::Opening::SequenceNumber(7), &[0xAA]),
+            changed(
+                0,
+                0,
+                meta::Opening::SequenceNumber(7),
+                read::Placement::Late
+            ),
         ]
     );
 }
@@ -304,8 +320,8 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
         [changed(
             0,
             100,
-            OpeningMeta::TrackName(b"late".as_slice().into()),
-            LeadChange::Late
+            meta::Opening::TrackName(b"late".as_slice().into()),
+            read::Placement::Late
         )]
     );
 }
@@ -315,11 +331,11 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
 #[test]
 fn a_sysex_payload_refuses_a_byte_of_128_or_more() {
     for byte in [0x80, 0xF0, 0xF7, 0xFF] {
-        assert_eq!(SysEx::complete(&[1, byte]), None, "{byte:#x}");
-        assert_eq!(SysEx::start(&[byte]), None, "{byte:#x}");
+        assert_eq!(sysex::Event::complete(&[1, byte]), None, "{byte:#x}");
+        assert_eq!(sysex::Event::start(&[byte]), None, "{byte:#x}");
     }
-    assert!(SysEx::complete(&[0, 0x7F]).is_some());
-    assert!(SysEx::start(&[]).is_some());
+    assert!(sysex::Event::complete(&[0, 0x7F]).is_some());
+    assert!(sysex::Event::start(&[]).is_some());
 }
 
 /// An `F0` event with a byte of 128 or more is no SysEx message: it is read as
@@ -338,16 +354,16 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
     assert_eq!(events[0], complete(&[1, 2]));
     assert_eq!(
         events[1],
-        Event::SysEx(SysEx::Escape(vec![0xF0, 0x90, 5, 0xF7].into()))
+        Event::SysEx(sysex::Event::Escape(vec![0xF0, 0x90, 5, 0xF7].into()))
     );
     assert_eq!(
         placed(&file),
         [
-            ReadChange::SysExEscaped {
+            read::Change::SysExEscaped {
                 track: 0,
                 at: Tick::new(1)
             },
-            ReadChange::SysExClosed {
+            read::Change::SysExClosed {
                 track: 0,
                 at: Tick::new(0)
             },
@@ -370,8 +386,8 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
             [changed(
                 1,
                 0,
-                OpeningMeta::Copyright(b"(C)".as_slice().into()),
-                LeadChange::NotInFirstTrack
+                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                read::Placement::NotInFirstTrack
             )]
         );
     }
@@ -383,7 +399,7 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
 /// that is ended is read as it is.
 #[test]
 fn an_unended_divided_sysex_is_closed_and_listed() {
-    let closed = |at| ReadChange::SysExClosed {
+    let closed = |at| read::Change::SysExClosed {
         track: 0,
         at: Tick::new(at),
     };

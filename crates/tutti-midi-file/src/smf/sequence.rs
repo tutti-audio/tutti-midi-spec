@@ -4,10 +4,13 @@ use tutti_music::{MeterMap, SmpteFrameRate};
 use tutti_tempo::{TempoError, TempoMap};
 use tutti_units::{Beat, Seconds};
 
+use super::{Tick, meter_of, stated_of, tempo_map};
 #[cfg(doc)]
-use super::Smf;
-use super::{Event, InvalidTimeSignature, Tick, Timeline, Track, meter_of, stated_of, tempo_map};
-use crate::smf::{Division, FrameRate, TicksPerFrame, TicksPerQuarter};
+use crate::Smf;
+use crate::smf::header::{Division, FrameRate, TicksPerFrame, TicksPerQuarterNote};
+use crate::smf::meta::InvalidTimeSignature;
+use crate::smf::timeline::Timeline;
+use crate::smf::track::{Event, Track};
 #[cfg(doc)]
 use tutti_music::TimeSignature;
 
@@ -92,7 +95,7 @@ impl Clock {
 /// tempo map and meter found in its events (SMF 1.0 section 2.1).
 #[derive(Clone, Debug)]
 pub struct Metrical {
-    ticks: TicksPerQuarter,
+    ticks: TicksPerQuarterNote,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
     refused: Vec<InvalidTimeSignature>,
@@ -101,7 +104,7 @@ pub struct Metrical {
 impl Metrical {
     /// Returns the number of ticks per quarter note.
     #[must_use]
-    pub fn ticks_per_quarter(&self) -> TicksPerQuarter {
+    pub fn ticks_per_quarter(&self) -> TicksPerQuarterNote {
         self.ticks
     }
 
@@ -111,7 +114,10 @@ impl Metrical {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::Clock;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Beat;
     ///
     /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
@@ -134,7 +140,10 @@ impl Metrical {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::Clock;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Seconds;
     ///
     /// // With no Set Tempo the default is 120 BPM: a quarter note is half a second.
@@ -312,29 +321,32 @@ impl<'a> Sequence<'a> {
     ///
     /// - A [`Midi`](Event::Midi) message passes as its MIDI 1.0
     ///   packet on the first Group.
-    /// - A [`SysEx`](Event::SysEx) ending in `F7` goes out as its SysEx7
+    /// - A [`sysex::Event`](Event::SysEx) ending in `F7` goes out as its SysEx7
     ///   packets (M2-104 section 7.7), all at the event's beat.
     /// - A divided message (SMF 1.0 section 3.2: an `F0` event not ending in
-    ///   `F7` starts it, the [`Escape`](crate::smf::SysEx::Escape) events after it
+    ///   `F7` starts it, the [`Escape`](crate::smf::sysex::Event::Escape) events after it
     ///   continue it, and the one ending in `F7` ends it) goes out as a SysEx7
     ///   Start, Continues and an End, each packet at the beat of the event its
     ///   bytes are in, six bytes to a packet at most: the pauses between its
     ///   parts stay. No transmittable event goes between its parts (SMF 1.0
     ///   section 3.2), so one that does ends it unfinished, as does the next
     ///   `F0` event or the end of the file.
-    /// - [`Meta`](Event::Meta) events are not messages: the tempo is a
+    /// - [`meta::Event`](Event::Meta) events are not messages: the tempo is a
     ///   metrical clock's [`tempo_map`](Metrical::tempo_map), and the rest
     ///   (text, time and key signature, ...) are not on the timeline.
     ///
     /// What has no packet is listed in [`Timeline::dropped`] with its
-    /// [`TimelineDrop`](crate::smf::TimelineDrop), not lost silently: a bare `F7`
+    /// [`timeline::Dropped`](crate::smf::timeline::Dropped), not lost silently: a bare `F7`
     /// escape (the arbitrary bytes SMF 1.0 section 3.2 allows, which no packet
     /// holds), a divided message left unfinished, and one with a byte of 128
     /// or more.
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::Clock;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Beat;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;

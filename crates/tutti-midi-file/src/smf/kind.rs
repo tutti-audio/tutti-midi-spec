@@ -5,10 +5,10 @@ use tutti_units::Unit;
 /// Section 2.1 lets a reader treat an unknown format as 1 or 2. This crate
 /// reads it as format 2, each track an independent pattern, and keeps the
 /// number so the file writes back unchanged. See
-/// [`Format::Format2`](super::Format::Format2).
+/// [`Format::Format2`](super::header::Format::Format2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 3..=65535", valid = |raw| raw >= 3))]
-pub struct UndefinedFormat(u16);
+pub struct UnknownFormat(u16);
 
 /// The format of a file as the codec decides on it: which header word it
 /// writes and whether its tracks share one timeline.
@@ -19,7 +19,7 @@ pub(crate) enum Kind {
     /// Format 1.
     Format1,
     /// Format 2, or an undefined word read as it.
-    Format2(Option<UndefinedFormat>),
+    Format2(Option<UnknownFormat>),
 }
 
 impl Kind {
@@ -35,7 +35,7 @@ impl Kind {
 
     /// The format a header's `word` names.
     pub(crate) fn from_word(word: u16) -> Self {
-        UndefinedFormat::new(word).map_or_else(
+        UnknownFormat::new(word).map_or_else(
             || match word {
                 0 => Self::Format0,
                 1 => Self::Format1,

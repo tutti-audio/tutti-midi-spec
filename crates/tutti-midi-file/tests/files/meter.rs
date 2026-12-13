@@ -5,7 +5,7 @@
 use crate::common::read_bytes;
 use crate::common::{metrical, metrical_of, sequences};
 use crate::support::{Division, frame_smf};
-use tutti_midi_file::smf::Smf;
+use tutti_midi_file::Smf;
 use tutti_music::{BarNumber, BeatsPerBar, TimeSignature};
 use tutti_units::Beat;
 

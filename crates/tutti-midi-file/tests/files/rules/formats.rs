@@ -10,7 +10,7 @@ use tutti_midi_file::smf;
 /// Spec: smf/formats#7, smf/formats#9, smf/formats#14
 #[test]
 fn a_format_1_tempo_map_is_the_first_track() {
-    let time = ev(Meta::TimeSignature(smf::TimeSignature {
+    let time = ev(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 3,
         denominator_power: 2,
         clocks_per_click: 24,
@@ -21,7 +21,7 @@ fn a_format_1_tempo_map_is_the_first_track() {
     for event in [tempo(90.0), time] {
         assert_eq!(
             smf(Which::One, tracks(event.clone())).map(drop),
-            Err(smf::BuildError::TempoMapNotInFirstTrack {
+            Err(smf::read::BuildError::TempoMapNotInFirstTrack {
                 track: 1,
                 at: Tick::new(480)
             })
@@ -116,7 +116,10 @@ fn a_format_2_file_is_written_with_tempo_and_time_signature_in_each_pattern() {
 /// Spec: smf/formats#11
 #[test]
 fn a_given_tempo_stays_and_the_missing_time_signature_joins_it() {
-    let given = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
+    let given = Track::new().meta(
+        Tick::new(0),
+        meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap(),
+    );
     let bodies = chunk_bodies(&encoded(&lead(
         FirstTrack::new(given).copyright_notice("c"),
     )));
@@ -139,7 +142,7 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
         let events = file.tracks()[track].events();
         events.iter().take(2).map(|(_, e)| e.clone()).collect()
     };
-    let signature = Event::Meta(Meta::TimeSignature(smf::TimeSignature {
+    let signature = Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
@@ -149,8 +152,8 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
     let defaults = vec![tempo(120.0), signature];
     let both = |track: usize| {
         [
-            ReadChange::DefaultTempo { track },
-            ReadChange::DefaultTimeSignature { track },
+            read::Change::DefaultTempo { track },
+            read::Change::DefaultTimeSignature { track },
         ]
     };
 
@@ -174,7 +177,7 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
     let tempo_only = read(0, &[vec![RawEvent::tempo(0, 1_000_000)]]);
     assert_eq!(
         tempo_only.read_changes(),
-        [ReadChange::DefaultTimeSignature { track: 0 }]
+        [read::Change::DefaultTimeSignature { track: 0 }]
     );
     let given = read(
         0,
@@ -198,18 +201,21 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
     let tempo_in_second = read(1, &[note(), tempo_here()]);
     assert_eq!(
         tempo_in_second.read_changes(),
-        [ReadChange::DefaultTimeSignature { track: 0 }]
+        [read::Change::DefaultTimeSignature { track: 0 }]
     );
     assert!(
         !tempo_in_second.tracks()[0]
             .events()
             .iter()
-            .any(|(_, e)| matches!(e, Event::Meta(Meta::SetTempo(smf::SetTempo { .. }))))
+            .any(|(_, e)| matches!(
+                e,
+                Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo { .. }))
+            ))
     );
     let meter_in_third = read(1, &[note(), note(), meter_here()]);
     assert_eq!(
         meter_in_third.read_changes(),
-        [ReadChange::DefaultTempo { track: 0 }]
+        [read::Change::DefaultTempo { track: 0 }]
     );
     assert!(
         !meter_in_third.tracks()[0]
@@ -217,7 +223,7 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
             .iter()
             .any(|(_, e)| matches!(
                 e,
-                Event::Meta(Meta::TimeSignature(smf::TimeSignature { .. }))
+                Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature { .. }))
             ))
     );
     let both = read(0, &[tempo_here().into_iter().chain(meter_here()).collect()]);
@@ -226,9 +232,9 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
     assert_eq!(
         pattern.read_changes(),
         [
-            ReadChange::DefaultTempo { track: 0 },
-            ReadChange::DefaultTimeSignature { track: 0 },
-            ReadChange::DefaultTimeSignature { track: 1 },
+            read::Change::DefaultTempo { track: 0 },
+            read::Change::DefaultTimeSignature { track: 0 },
+            read::Change::DefaultTimeSignature { track: 1 },
         ]
     );
 }

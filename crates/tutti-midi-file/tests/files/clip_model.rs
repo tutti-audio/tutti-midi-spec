@@ -12,9 +12,12 @@ use tutti_midi_ci::{
     ProfileId, SetProfileOnError,
     profile::{self as ci_profile, SetProfileOn},
 };
-use tutti_midi_file::clip::{Clip, ConfigurationHeader, RefusalError};
-use tutti_midi_file::smf::{Division, Event, Smf};
-use tutti_midi_file::{MidiFile, MidiFileKind, ReadError, Tick, TooLargeError};
+use tutti_midi_file::Clip;
+use tutti_midi_file::Smf;
+use tutti_midi_file::clip::{ConfigurationHeader, RefusalError};
+use tutti_midi_file::smf::header::Division;
+use tutti_midi_file::smf::track::Event;
+use tutti_midi_file::{MidiFile, Tick, midi_file};
 use tutti_midi_testing::{note_off, note_on};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -131,8 +134,8 @@ fn sequence(events: Vec<(u64, Ump)>) -> clip::Sequence {
 fn a_clip_reads_at_absolute_ticks() {
     let file = read_clip(clip(&valid())).unwrap();
     assert_eq!(
-        MidiFileKind::from_bytes(&encoded_clip(&file)),
-        Some(MidiFileKind::Clip)
+        midi_file::Kind::from_bytes(&encoded_clip(&file)),
+        Some(midi_file::Kind::Clip)
     );
     assert_eq!(file.dctpq(), DIVISION);
     let events = &file.sequence().events();

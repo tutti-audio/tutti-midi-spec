@@ -10,12 +10,13 @@ use crate::common::{
 };
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
+use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
-use tutti_midi_file::smf::{
-    Event, FirstTrack, Format, LeadChange, Meta, OpeningMeta, Pattern, ReadChange, Smf,
-    SmpteFractionalFrames, SmpteOffset, SysEx, TextKind, Track,
-};
+use tutti_midi_file::smf::header::{FirstTrack, Format, Pattern};
+use tutti_midi_file::smf::meta::{SmpteFractionalFrames, SmpteOffset, TextType};
+use tutti_midi_file::smf::track::{Event, Track};
+use tutti_midi_file::smf::{meta, read, sysex};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
@@ -24,12 +25,12 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::{Beat, Bpm};
 
 mod formats;
-mod meta;
+mod meta_events;
 mod read_changes;
 
 const TPQ: u16 = 480;
 const BEAT: u32 = TPQ as u32;
-const DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
+const DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
 
 fn meta(delta: u32, kind: u8, data: &[u8]) -> RawEvent {
     let mut bytes = vec![0xFF, kind, data.len() as u8];
@@ -49,7 +50,7 @@ enum Which {
     Two,
 }
 
-fn smf(format: Which, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
+fn smf(format: Which, mut tracks: Vec<Track>) -> Result<Smf, smf::read::BuildError> {
     match format {
         Which::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
         Which::One => crate::common::format1(DIVISION, tracks),
@@ -62,11 +63,11 @@ fn lead(lead: FirstTrack) -> Smf {
     Smf::new(DIVISION, Format::Format0(lead)).unwrap()
 }
 
-fn one(events: Vec<(u64, Event)>) -> Result<Smf, smf::BuildError> {
+fn one(events: Vec<(u64, Event)>) -> Result<Smf, smf::read::BuildError> {
     smf(Which::Zero, vec![track(events)])
 }
 
-fn ev(meta: Meta) -> Event {
+fn ev(meta: meta::Event) -> Event {
     Event::Meta(meta)
 }
 
@@ -79,9 +80,9 @@ fn start(data: &[u8]) -> Event {
     Event::SysEx(common::start(data))
 }
 
-/// What a read changed: a `OpeningMeta` event of `track` at `at`, and what was done.
-fn changed(track: usize, at: u64, lead: OpeningMeta, placement: LeadChange) -> ReadChange {
-    ReadChange::Lead {
+/// What a read changed: a `meta::Opening` event of `track` at `at`, and what was done.
+fn changed(track: usize, at: u64, lead: meta::Opening, placement: read::Placement) -> read::Change {
+    read::Change::Lead {
         track,
         at: Tick::new(at),
         lead,
@@ -95,14 +96,14 @@ fn malformed(kind: u8, data: &[u8]) -> (u8, Vec<u8>) {
 }
 
 fn held(event: &Event) -> (u8, Vec<u8>) {
-    let Event::Meta(Meta::Malformed(m)) = event else {
+    let Event::Meta(meta::Event::Malformed(m)) = event else {
         panic!("a malformed meta event, not {event:?}");
     };
     (m.kind(), m.data().to_vec())
 }
 
 fn tempo(bpm: f64) -> Event {
-    ev(Meta::tempo(Bpm::new(bpm).unwrap()).unwrap())
+    ev(meta::Event::tempo(Bpm::new(bpm).unwrap()).unwrap())
 }
 
 fn played() -> Track {

@@ -1,10 +1,10 @@
 # A public Eq type of another crate that has no Hash yet: fixed in that crate's API round, then its row goes.
 # Row: Type reason
 Admission pending the API round of its crate
-Altered pending the API round of its crate
+Changed pending the API round of its crate
 CallError pending the API round of its crate
 ClusterRuleError pending the API round of its crate
-Converted pending the API round of its crate
+Output pending the API round of its crate
 Credentials pending the API round of its crate
 Dropped pending the API round of its crate
 EnabledMpeZones pending the API round of its crate
@@ -14,7 +14,7 @@ InvalidValueError pending the API round of its crate
 Moved pending the API round of its crate
 OfferError pending the API round of its crate
 PaginationError pending the API round of its crate
-PairedNote pending the API round of its crate
+Note pending the API round of its crate
 PartialError pending the API round of its crate
 RequestRefusedError pending the API round of its crate
 RestoreError pending the API round of its crate

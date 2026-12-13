@@ -4,7 +4,8 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Metrical;
-use super::{Event, Meta};
+use crate::smf::meta;
+use crate::smf::track::Event;
 
 /// A Time Signature event that cannot be used for the meter: its numerator is
 /// 0, its denominator is 2^32 or more, or it is a Clip File Set Time Signature
@@ -12,7 +13,7 @@ use super::{Event, Meta};
 /// (an SMF's power 0 is a whole note and is accepted).
 ///
 /// Listed by [`Metrical::invalid_time_signatures`] and
-/// [`Clip::invalid_time_signatures`](crate::clip::Clip::invalid_time_signatures).
+/// [`Clip::invalid_time_signatures`](crate::Clip::invalid_time_signatures).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InvalidTimeSignature {
@@ -63,7 +64,7 @@ pub(crate) fn stated_of<'a>(
     events: impl Iterator<Item = (Beat, &'a Event)>,
 ) -> impl Iterator<Item = (Beat, Stated)> {
     events.filter_map(|(beat, event)| match event {
-        Event::Meta(Meta::TimeSignature(crate::smf::TimeSignature {
+        Event::Meta(meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
             numerator,
             denominator_power,
             ..

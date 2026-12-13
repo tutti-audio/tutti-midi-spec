@@ -1,5 +1,6 @@
 use super::default_tempo;
-use crate::smf::{Meta, MicrosPerQuarter};
+use crate::smf::meta;
+use crate::smf::meta::MicrosecondsPerQuarterNote;
 
 /// SMF 1.0 section 2.2's default of 120 BPM is 500 000 us per quarter
 /// (section 3.3: `FF 51 03 07 A1 20`).
@@ -7,8 +8,8 @@ use crate::smf::{Meta, MicrosPerQuarter};
 fn the_default_set_tempo_is_500_000_micros_per_quarter() {
     assert_eq!(
         default_tempo(),
-        Meta::SetTempo(crate::smf::SetTempo {
-            micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
+        meta::Event::SetTempo(crate::smf::meta::SetTempo {
+            micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
             extra: Box::default(),
         })
     );

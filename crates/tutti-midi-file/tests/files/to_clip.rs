@@ -12,13 +12,17 @@ use crate::common::{self, note, track};
 use crate::common::{encoded_clip, read_bytes, read_clip};
 use crate::support::{Division, RawEvent, build_smf};
 use core::num::NonZeroU8;
+use tutti_midi_file::Clip;
+use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
-use tutti_midi_file::clip::Clip;
 use tutti_midi_file::smf;
-use tutti_midi_file::smf::{
-    DropReason, Event, FirstTrack, Format, LyricChange, Meta, MicrosPerQuarter, OpeningMeta,
-    OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset, TextKind, Track,
+use tutti_midi_file::smf::header::{FirstTrack, Format};
+use tutti_midi_file::smf::meta::{
+    MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, TextType,
 };
+use tutti_midi_file::smf::to_clip::LyricChange;
+use tutti_midi_file::smf::track::{Event, Track};
+use tutti_midi_file::smf::{meta, to_clip};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
 use tutti_ump::flex::{
@@ -41,14 +45,14 @@ mod mapping;
 mod reported;
 
 const TPQ: u16 = 480;
-const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
+const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
 
-fn meta(m: Meta) -> Event {
+fn meta(m: meta::Event) -> Event {
     Event::Meta(m)
 }
 
-fn text(kind: TextKind, s: &str) -> Event {
-    meta(Meta::text(kind, s))
+fn text(kind: TextType, s: &str) -> Event {
+    meta(meta::Event::text(kind, s))
 }
 
 fn flex(f: Data) -> Ump {

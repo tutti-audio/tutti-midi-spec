@@ -2,7 +2,8 @@
 //! and a reader are the app's own.
 
 use tutti_midi_file::MidiFile;
-use tutti_midi_file::smf::{Division, Smf};
+use tutti_midi_file::Smf;
+use tutti_midi_file::smf::header::Division;
 
 use crate::common::{encoded, read_bytes, track};
 

@@ -1,9 +1,14 @@
+use super::{Kind, OpeningFields};
 #[cfg(doc)]
-use super::Smf;
-use super::{Kind, Opening, OpeningMeta, SmpteOffset, Track, UndefinedFormat};
+use crate::Smf;
+use crate::smf::header::Division;
+use crate::smf::header::UnknownFormat;
+use crate::smf::meta;
+use crate::smf::meta::SmpteOffset;
 #[cfg(doc)]
-use crate::smf::BuildError;
-use crate::smf::{Division, SmfParts, Source};
+use crate::smf::read::BuildError;
+use crate::smf::track::Track;
+use crate::smf::{SmfParts, Source};
 
 /// The first track of a format 0 or 1 file together with the file-wide
 /// information SMF 1.0 stores in it: copyright notice, Sequence Number and SMPTE
@@ -15,7 +20,7 @@ use crate::smf::{Division, SmfParts, Source};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FirstTrack {
     track: Track,
-    opening: Opening,
+    opening: OpeningFields,
     copyright: Option<Box<[u8]>>,
 }
 
@@ -29,7 +34,7 @@ impl FirstTrack {
     pub fn new(track: Track) -> Self {
         Self {
             track,
-            opening: Opening::default(),
+            opening: OpeningFields::default(),
             copyright: None,
         }
     }
@@ -69,7 +74,7 @@ impl FirstTrack {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     track: Track,
-    opening: Opening,
+    opening: OpeningFields,
 }
 
 impl Pattern {
@@ -79,7 +84,7 @@ impl Pattern {
     pub fn new(track: Track) -> Self {
         Self {
             track,
-            opening: Opening::default(),
+            opening: OpeningFields::default(),
         }
     }
 
@@ -113,7 +118,9 @@ impl Pattern {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_file::smf::{Division, FirstTrack, Format, Pattern, Smf, Track};
+/// use tutti_midi_file::Smf;
+/// use tutti_midi_file::smf::header::{Division, FirstTrack, Format, Pattern};
+/// use tutti_midi_file::smf::track::Track;
 ///
 /// let first = FirstTrack::new(Track::new().named("Conductor")).copyright_notice("(c) 2026");
 /// let one_timeline = Smf::new(
@@ -158,7 +165,7 @@ pub enum Format {
         patterns: Vec<Pattern>,
         /// The format word when it is above 2, which the file is written back
         /// with; `None` for the defined format 2.
-        undefined: Option<UndefinedFormat>,
+        undefined: Option<UnknownFormat>,
     },
 }
 
@@ -175,7 +182,7 @@ impl Format {
                 first.copyright,
             ),
             Self::Format1 { first, tracks } => {
-                let openings = vec![Opening::default(); tracks.len()];
+                let openings = vec![OpeningFields::default(); tracks.len()];
                 (
                     Kind::Format1,
                     std::iter::once(first.track).chain(tracks).collect(),
@@ -207,7 +214,7 @@ impl Format {
     pub(super) fn new(
         kind: Kind,
         tracks: &[Track],
-        openings: &[Opening],
+        openings: &[OpeningFields],
         copyright: Option<&[u8]>,
     ) -> Self {
         let first = || FirstTrack {
@@ -245,14 +252,14 @@ pub(crate) fn append_notice(held: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> 
     }
 }
 
-/// The [`OpeningMeta`]s of each track in the order the writer puts them first at tick
+/// The [`meta::Opening`]s of each track in the order the writer puts them first at tick
 /// 0: the copyright notice (the first track's), the Sequence Number, the Track
 /// Name, the SMPTE Offset (this crate's order, see [`Track`]).
 pub(crate) fn leads(
     tracks: &[Track],
-    openings: &[Opening],
+    openings: &[OpeningFields],
     copyright: Option<&[u8]>,
-) -> Vec<Vec<OpeningMeta>> {
+) -> Vec<Vec<meta::Opening>> {
     tracks
         .iter()
         .zip(openings)
@@ -261,10 +268,10 @@ pub(crate) fn leads(
             [
                 copyright
                     .filter(|_| index == 0)
-                    .map(|notice| OpeningMeta::Copyright(notice.into())),
-                opening.number.map(OpeningMeta::SequenceNumber),
-                track.name.clone().map(OpeningMeta::TrackName),
-                opening.smpte_start.map(OpeningMeta::SmpteOffset),
+                    .map(|notice| meta::Opening::Copyright(notice.into())),
+                opening.number.map(meta::Opening::SequenceNumber),
+                track.name.clone().map(meta::Opening::TrackName),
+                opening.smpte_start.map(meta::Opening::SmpteOffset),
             ]
             .into_iter()
             .flatten()

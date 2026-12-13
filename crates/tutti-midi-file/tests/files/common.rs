@@ -1,12 +1,12 @@
 //! What the file tests share: a track of events and a note.
 
 use crate::support::event_spans;
+use tutti_midi_file::Clip;
+use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
-use tutti_midi_file::clip::Clip;
-use tutti_midi_file::smf::{
-    Clock, Division, Event, FirstTrack, Format, Meta, Metrical, Pattern, ReadChange, Smf, SysEx,
-    Track,
-};
+use tutti_midi_file::smf::header::{Division, FirstTrack, Format, Pattern};
+use tutti_midi_file::smf::track::{Event, Track};
+use tutti_midi_file::smf::{Clock, Metrical, meta, read, sysex};
 use tutti_midi_file::{clip, smf};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -60,7 +60,7 @@ pub(crate) fn beat_events(file: &Smf) -> Vec<(Beat, &Event)> {
 }
 
 /// `file`'s one timeline as the packets a clip plays, a metrical file.
-pub(crate) fn timeline(file: &Smf) -> smf::Timeline {
+pub(crate) fn timeline(file: &Smf) -> smf::timeline::Timeline {
     sequence(file).timeline(metrical(file).tempo_map())
 }
 
@@ -74,17 +74,17 @@ pub(crate) fn sequences(file: &Smf) -> Vec<smf::Sequence<'_>> {
 }
 
 /// A whole SysEx message of the 7-bit `bytes`.
-pub(crate) fn complete(bytes: &[u8]) -> SysEx {
-    SysEx::complete(bytes).expect("7-bit data")
+pub(crate) fn complete(bytes: &[u8]) -> sysex::Event {
+    sysex::Event::complete(bytes).expect("7-bit data")
 }
 
 /// The first packet of a divided SysEx message, of the 7-bit `bytes`.
-pub(crate) fn start(bytes: &[u8]) -> SysEx {
-    SysEx::start(bytes).expect("7-bit data")
+pub(crate) fn start(bytes: &[u8]) -> sysex::Event {
+    sysex::Event::start(bytes).expect("7-bit data")
 }
 
 /// A format 0 file of `track`.
-pub(crate) fn format0(division: Division, track: Track) -> Result<Smf, smf::BuildError> {
+pub(crate) fn format0(division: Division, track: Track) -> Result<Smf, smf::read::BuildError> {
     Smf::new(division, Format::Format0(FirstTrack::new(track)))
 }
 
@@ -93,13 +93,19 @@ pub(crate) fn format0(division: Division, track: Track) -> Result<Smf, smf::Buil
 /// # Panics
 ///
 /// If `tracks` is empty.
-pub(crate) fn format1(division: Division, mut tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
+pub(crate) fn format1(
+    division: Division,
+    mut tracks: Vec<Track>,
+) -> Result<Smf, smf::read::BuildError> {
     let first = FirstTrack::new(tracks.remove(0));
     Smf::new(division, Format::Format1 { first, tracks })
 }
 
 /// A format 2 file of `tracks`, each a pattern numbered by its place.
-pub(crate) fn format2(division: Division, tracks: Vec<Track>) -> Result<Smf, smf::BuildError> {
+pub(crate) fn format2(
+    division: Division,
+    tracks: Vec<Track>,
+) -> Result<Smf, smf::read::BuildError> {
     Smf::new(
         division,
         Format::Format2 {
@@ -151,13 +157,13 @@ pub(crate) fn without_defaults(bytes: &[u8]) -> Vec<u8> {
 
 /// `file`'s changes a read made other than giving it the default tempo and
 /// time signature.
-pub(crate) fn placed(file: &Smf) -> Vec<ReadChange> {
+pub(crate) fn placed(file: &Smf) -> Vec<read::Change> {
     file.read_changes()
         .iter()
         .filter(|n| {
             !matches!(
                 n,
-                ReadChange::DefaultTempo { .. } | ReadChange::DefaultTimeSignature { .. }
+                read::Change::DefaultTempo { .. } | read::Change::DefaultTimeSignature { .. }
             )
         })
         .cloned()
@@ -165,12 +171,12 @@ pub(crate) fn placed(file: &Smf) -> Vec<ReadChange> {
 }
 
 /// The events of track `track` of `file`, a read file, without the Set Tempo and
-/// Time Signature the read inserted there ([`ReadChange::DefaultTempo`],
-/// [`ReadChange::DefaultTimeSignature`]): the first of each kind at tick 0.
+/// Time Signature the read inserted there ([`read::Change::DefaultTempo`],
+/// [`read::Change::DefaultTimeSignature`]): the first of each kind at tick 0.
 pub(crate) fn unspecified(file: &Smf, track: usize) -> Vec<(Tick, Event)> {
-    let inserted = |wanted: ReadChange| file.read_changes().contains(&wanted);
-    let mut tempo = inserted(ReadChange::DefaultTempo { track });
-    let mut meter = inserted(ReadChange::DefaultTimeSignature { track });
+    let inserted = |wanted: read::Change| file.read_changes().contains(&wanted);
+    let mut tempo = inserted(read::Change::DefaultTempo { track });
+    let mut meter = inserted(read::Change::DefaultTimeSignature { track });
     let events = file.tracks()[track].events();
     let opening = events
         .iter()
@@ -182,10 +188,12 @@ pub(crate) fn unspecified(file: &Smf, track: usize) -> Vec<(Tick, Event)> {
         .filter(|&(at, (_, event))| {
             let drop = at < opening
                 && match event {
-                    Event::Meta(Meta::SetTempo(smf::SetTempo { .. })) => std::mem::take(&mut tempo),
-                    Event::Meta(Meta::TimeSignature(smf::TimeSignature { .. })) => {
-                        std::mem::take(&mut meter)
+                    Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo { .. })) => {
+                        std::mem::take(&mut tempo)
                     }
+                    Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
+                        ..
+                    })) => std::mem::take(&mut meter),
                     _ => false,
                 };
             !drop
@@ -195,7 +203,7 @@ pub(crate) fn unspecified(file: &Smf, track: usize) -> Vec<(Tick, Event)> {
 }
 
 /// Reads `bytes` as a Standard MIDI File.
-pub(crate) fn read_bytes(bytes: impl AsRef<[u8]>) -> Result<Smf, smf::ReadError> {
+pub(crate) fn read_bytes(bytes: impl AsRef<[u8]>) -> Result<Smf, smf::read::ReadError> {
     Smf::from_bytes(bytes.as_ref())
 }
 

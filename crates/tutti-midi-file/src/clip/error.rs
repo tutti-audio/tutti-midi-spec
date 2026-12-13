@@ -3,11 +3,12 @@
 
 use thiserror::Error;
 
+use crate::Tick;
 use crate::clip::ParseError;
-use crate::{Tick, TooLargeError};
+use crate::limit::TooLarge;
 
 /// Why a Clip File could not be read
-/// ([`Clip::from_bytes`](crate::clip::Clip::from_bytes)).
+/// ([`Clip::from_bytes`](crate::Clip::from_bytes)).
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
@@ -41,7 +42,7 @@ pub enum Part {
 }
 
 /// Why a header and sequence cannot be made into a Clip File. Returned by
-/// [`Clip::new`](crate::clip::Clip::new) and by a read.
+/// [`Clip::new`](crate::Clip::new) and by a read.
 ///
 /// Each variant is one rule of M2-116, with where it was broken.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -79,8 +80,8 @@ pub enum BuildError {
     /// messages than this crate will write (over 4 GiB of them). M2-116
     /// section 3.2.2 sets no such limit; this one protects against huge
     /// allocations.
-    #[error(transparent)]
-    TooLarge(#[from] TooLargeError),
+    #[error("a value is too large to write")]
+    TooLarge,
     /// The Set Tempo messages cannot form a tempo map: two changes fall on ticks
     /// so large (past 2^53) that they become the same position. A clip the
     /// writer accepts cannot reach this.
@@ -100,6 +101,12 @@ pub enum RefusalError {
     /// Start and End of Clip are the Clip File's own structure.
     #[error("Start of Clip and End of Clip are the Clip File's own structure")]
     Structure,
+}
+
+impl From<TooLarge> for BuildError {
+    fn from(_: TooLarge) -> Self {
+        Self::TooLarge
+    }
 }
 
 #[cfg(test)]

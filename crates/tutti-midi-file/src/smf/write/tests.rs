@@ -4,8 +4,10 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::{measure, write};
-use crate::smf::Division;
-use crate::smf::{Event, Kind, Meta, OpeningMeta, SysEx, TextKind, Tick, Track};
+use crate::smf::header::Division;
+use crate::smf::meta::TextType;
+use crate::smf::track::{Event, Track};
+use crate::smf::{Kind, Tick, meta, sysex};
 
 fn note_on(key: u8) -> Event {
     Event::Midi {
@@ -18,7 +20,7 @@ fn note_on(key: u8) -> Event {
 }
 
 /// `measure` of one track, and the length `write` gives the same file.
-fn lengths(track: Track, leads: Vec<OpeningMeta>) -> (u64, usize) {
+fn lengths(track: Track, leads: Vec<meta::Opening>) -> (u64, usize) {
     let tracks = [track];
     let leads = [leads];
     let division = Division::per_quarter(480);
@@ -51,8 +53,8 @@ fn running_status_is_measured_as_written() {
 /// 14 + 8 + 31 = 53 in all.
 #[test]
 fn running_status_resets_after_sysex_and_meta() {
-    let sysex = Event::SysEx(SysEx::complete(&[1, 2]).unwrap());
-    let text = Event::Meta(Meta::text(TextKind::Text, "hi"));
+    let sysex = Event::SysEx(sysex::Event::complete(&[1, 2]).unwrap());
+    let text = Event::Meta(meta::Event::text(TextType::Text, "hi"));
     let track = Track::new()
         .push(Tick::new(0), note_on(60))
         .unwrap()
@@ -77,8 +79,8 @@ fn running_status_resets_after_sysex_and_meta() {
 /// (5); End of Track at delta 0 (4). 34 body bytes, 56 in all.
 #[test]
 fn escape_start_lead_and_wide_delta_are_measured_as_written() {
-    let escape = Event::SysEx(SysEx::Escape([1, 2, 3].into()));
-    let start = Event::SysEx(SysEx::start(&[5, 6]).unwrap());
+    let escape = Event::SysEx(sysex::Event::Escape([1, 2, 3].into()));
+    let start = Event::SysEx(sysex::Event::start(&[5, 6]).unwrap());
     let track = Track::new()
         .push(Tick::new(0), note_on(60))
         .unwrap()
@@ -90,6 +92,6 @@ fn escape_start_lead_and_wide_delta_are_measured_as_written() {
         .unwrap()
         .push(Tick::new(200), note_on(60))
         .unwrap();
-    let lead = OpeningMeta::TrackName((*b"ab").into());
+    let lead = meta::Opening::TrackName((*b"ab").into());
     assert_eq!(lengths(track, vec![lead]), (56, 56));
 }

@@ -115,7 +115,7 @@ impl<E> Ordered<E> {
 
 /// Returned when an event is added at a tick earlier than the last event
 /// already in a track, header or sequence
-/// ([`Track::push`](crate::smf::Track::push),
+/// ([`Track::push`](crate::smf::track::Track::push),
 /// [`clip::Sequence::push`](crate::clip::Sequence::push)).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("an event at tick {} follows one at tick {}", at.get(), last.get())]

@@ -1,4 +1,4 @@
-use crate::smf::{ParseError, ReadError};
+use crate::smf::read::{ParseError, ReadError};
 
 /// A parse error names its track when it has one, and the byte offset.
 #[test]

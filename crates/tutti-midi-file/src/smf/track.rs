@@ -1,16 +1,72 @@
+//! A track chunk of a Standard MIDI File (SMF 1.0 section 2.2, "Track Chunks"):
+//! a [`Track`] of timed [`Event`]s.
+
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::utility::TicksPerQuarterNote;
+use tutti_ump::{Message, Ump};
 use tutti_units::Beat;
 
-use super::{Event, Meta, PairedNote, Tick, Timeline, channel_packet, pair_notes};
 #[cfg(doc)]
-use super::{FirstTrack, Metrical, Pattern, Sequence, Smf};
-use crate::OutOfOrderError;
+use crate::Smf;
+use crate::events::{self, OutOfOrderError};
 use crate::ordered::Ordered;
+#[cfg(doc)]
+use crate::smf::header::{FirstTrack, Pattern};
+use crate::smf::timeline::Timeline;
+#[cfg(doc)]
+use crate::smf::{Metrical, Sequence};
+use crate::smf::{Tick, pair_notes};
+use crate::smf::{meta, sysex};
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
 pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
+
+/// One event in an SMF track: a MIDI 1.0 channel message, a System Exclusive
+/// message or a meta event.
+///
+/// An SMF event has no Group, unlike a UMP packet.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Event {
+    /// A MIDI 1.0 channel voice message on `channel`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::track::Event;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::{self, NoteNumber};
+    ///
+    /// let message = channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// let event = Event::Midi { channel: MidiChannel::MIN, message };
+    /// assert!(matches!(event, Event::Midi { channel, .. } if channel == MidiChannel::MIN));
+    /// ```
+    Midi {
+        /// The channel the status byte names.
+        channel: MidiChannel,
+        /// The message.
+        message: tutti_midi1::channel_voice::Message,
+    },
+    /// A System Exclusive event of any length.
+    SysEx(sysex::Event),
+    /// An SMF meta event.
+    Meta(meta::Event),
+}
+
+impl From<meta::Event> for Event {
+    fn from(meta: meta::Event) -> Self {
+        Self::Meta(meta)
+    }
+}
+
+/// The MIDI 1.0 packet of `message` on `channel` of the first Group.
+pub(crate) fn channel_packet(
+    channel: MidiChannel,
+    message: tutti_midi1::channel_voice::Message,
+) -> Ump {
+    Message::midi1(channel, message).into()
+}
 
 /// A sequence of timed events: one `MTrk` chunk of an [`Smf`].
 ///
@@ -40,13 +96,14 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Meta, Track};
+    /// use tutti_midi_file::smf::meta;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Bpm;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
-    ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+    ///     .meta(Tick::new(0), meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap())
     ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
     ///     .note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
     /// assert_eq!(track.end(), Tick::new(960));
@@ -92,7 +149,7 @@ impl Track {
     ///
     /// ```compile_fail
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_ump::{Address, Group};
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
@@ -126,7 +183,7 @@ impl Track {
         self
     }
 
-    /// Adds a meta event, for example a tempo built with [`Meta::tempo`], at
+    /// Adds a meta event, for example a tempo built with [`meta::Event::tempo`], at
     /// `tick`, in tick order as [`note`](Self::note) does.
     ///
     /// Several Set Tempo events at one tick are all kept, in the order added;
@@ -137,19 +194,20 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Meta, Track};
+    /// use tutti_midi_file::smf::meta;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Bpm;
     ///
-    /// let track = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
+    /// let track = Track::new().meta(Tick::new(0), meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap());
     /// assert_eq!(track.events().len(), 1);
     /// ```
     #[must_use]
-    pub fn meta(mut self, tick: Tick, meta: Meta) -> Self {
+    pub fn meta(mut self, tick: Tick, meta: meta::Event) -> Self {
         self.run.place(tick, meta.into());
         self
     }
 
-    /// Adds `event` (an [`Event`] or a [`Meta`]) at `tick`, which must not be
+    /// Adds `event` (an [`Event`] or a [`meta::Event`]) at `tick`, which must not be
     /// before the last event.
     ///
     /// Unlike [`note`](Self::note) it does not reorder, so it is the cheap way
@@ -165,10 +223,11 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Meta, Track};
+    /// use tutti_midi_file::smf::meta;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Bpm;
     ///
-    /// let tempo = Meta::tempo(Bpm::new(120.0).unwrap()).unwrap();
+    /// let tempo = meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap();
     /// let track = Track::new().push(Tick::new(10), tempo.clone())?;
     /// assert!(track.push(Tick::new(5), tempo).is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -187,7 +246,7 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::track::Track;
     ///
     /// let track = Track::new().with_end(Tick::new(1_920));
     /// assert_eq!(track.end(), Tick::new(1_920));
@@ -206,7 +265,7 @@ impl Track {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::track::Track;
     ///
     /// let track = Track::new().named("Lead");
     /// assert_eq!(track.name(), Some("Lead"));
@@ -234,13 +293,15 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::{Meta, TextKind, Track};
+    /// use tutti_midi_file::smf::meta;
+    /// use tutti_midi_file::smf::meta::TextType;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_midi1::MidiChannel;
     ///
     /// let track = Track::new()
-    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "before"))
-    ///     .meta(Tick::new(0), Meta::channel_prefix(MidiChannel::MIN))
-    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "after"));
+    ///     .meta(Tick::new(0), meta::Event::text(TextType::Text, "before"))
+    ///     .meta(Tick::new(0), meta::Event::channel_prefix(MidiChannel::MIN))
+    ///     .meta(Tick::new(0), meta::Event::text(TextType::Text, "after"));
     /// let channels: Vec<_> = track.events_with_channel().map(|(_, _, channel)| channel).collect();
     /// // No prefix yet, the prefix itself, then the channel it names.
     /// assert_eq!(channels, [None, None, Some(MidiChannel::MIN)]);
@@ -253,7 +314,9 @@ impl Track {
                     prefix = None;
                     Some(*channel)
                 }
-                Event::Meta(Meta::ChannelPrefix(crate::smf::ChannelPrefix { channel, .. })) => {
+                Event::Meta(meta::Event::MidiChannelPrefix(
+                    crate::smf::meta::MidiChannelPrefix { channel, .. },
+                )) => {
                     prefix = Some(*channel);
                     None
                 }
@@ -271,7 +334,7 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
     /// use tutti_ump::utility::TicksPerQuarterNote;
@@ -324,7 +387,7 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::track::Track;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
@@ -339,7 +402,7 @@ impl Track {
     /// assert_eq!(notes.len(), 1);
     /// assert_eq!((notes[0].start, notes[0].end), (Tick::new(0), Tick::new(480)));
     /// ```
-    pub fn notes(&self) -> impl ExactSizeIterator<Item = PairedNote> {
+    pub fn notes(&self) -> impl ExactSizeIterator<Item = events::Note> {
         pair_notes(
             self.events()
                 .iter()

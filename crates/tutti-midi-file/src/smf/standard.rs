@@ -1,12 +1,16 @@
-#[cfg(doc)]
-use super::Event;
 use super::{
-    Clock, Format, Kind, Opening, OpeningMeta, ReadChange, Sequence, SmpteOffset, Track, check_run,
-    check_smf, leads, specify_tempo_and_meter,
+    Clock, Kind, OpeningFields, Sequence, check_run, check_smf, leads, specify_tempo_and_meter,
 };
 use crate::smf;
-use crate::smf::{BuildError, ReadError};
-use crate::smf::{Division, Measured, SmfParts, Source};
+use crate::smf::header::Division;
+use crate::smf::header::Format;
+use crate::smf::meta::SmpteOffset;
+use crate::smf::read::{BuildError, ReadError};
+#[cfg(doc)]
+use crate::smf::track::Event;
+use crate::smf::track::Track;
+use crate::smf::{Measured, SmfParts, Source};
+use crate::smf::{meta, read};
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
@@ -29,13 +33,16 @@ use tutti_tempo::TempoMap;
 ///
 /// ```
 /// use tutti_midi_file::Tick;
-/// use tutti_midi_file::smf::{FirstTrack, Format, Meta, Division, Smf, Track};
+/// use tutti_midi_file::Smf;
+/// use tutti_midi_file::smf::meta;
+/// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+/// use tutti_midi_file::smf::track::Track;
 /// use tutti_units::{Bpm, Seconds};
 /// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_midi1::channel_voice::NoteNumber;
 ///
 /// let track = Track::new()
-///     .meta(Tick::new(0), Meta::tempo(Bpm::new(120.0).unwrap()).unwrap())
+///     .meta(Tick::new(0), meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap())
 ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
 ///
@@ -51,7 +58,7 @@ pub struct Smf {
     pub(super) division: Division,
     pub(super) tracks: Vec<Track>,
     /// The Sequence Number and SMPTE Offset of each track, in track order.
-    pub(super) openings: Vec<Opening>,
+    pub(super) openings: Vec<OpeningFields>,
     /// The copyright notice, written as the first event of the first track.
     pub(super) copyright: Option<Box<[u8]>>,
     /// What the writer holds of the tracks: the lengths of its fields.
@@ -60,7 +67,7 @@ pub struct Smf {
     /// which share one, and one per track otherwise.
     clocks: Vec<Clock>,
     /// What a read changed to make the tracks writable.
-    pub(super) read_changes: Vec<ReadChange>,
+    pub(super) read_changes: Vec<read::Change>,
 }
 
 /// Two files are equal when their format, division and tracks are; the tempo
@@ -84,7 +91,7 @@ impl Smf {
     /// The variant of `format` chooses the file format (0, 1 or 2). Each
     /// format also decides where the Sequence Number, SMPTE Offset and
     /// copyright notice go: they belong to the file or the pattern, not to a
-    /// track (see [`FirstTrack`](super::FirstTrack) and [`Pattern`](super::Pattern)).
+    /// track (see [`FirstTrack`](super::header::FirstTrack) and [`Pattern`](super::header::Pattern)).
     ///
     /// A file should state its tempo and time signature (SMF 1.0 section
     /// 2.2). If the first track of a format 0 or 1 file, or a pattern of a
@@ -110,7 +117,9 @@ impl Smf {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     ///
     /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// // The default tempo and time signature were added at tick 0.
@@ -172,7 +181,7 @@ impl Smf {
                 Source::Authored => Vec::new(),
                 Source::Read(mut read_changes) => {
                     read_changes.extend(defaulted);
-                    read_changes.sort_by_key(ReadChange::track);
+                    read_changes.sort_by_key(read::Change::track);
                     read_changes
                 }
             },
@@ -197,7 +206,9 @@ impl Smf {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     ///
     /// let file = Smf::new(Division::per_quarter(96), Format::Format0(FirstTrack::new(Track::new())))?;
     /// let read = Smf::from_bytes(&file.to_bytes())?;
@@ -218,7 +229,9 @@ impl Smf {
     /// Storing the bytes is up to the caller.
     ///
     /// ```
-    /// # use tutti_midi_file::smf::{FirstTrack, Format, Division, Smf, Track};
+    /// # use tutti_midi_file::Smf;
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
     /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// assert_eq!(Smf::from_bytes(&file.to_bytes())?, file);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -282,8 +295,8 @@ impl Smf {
         &self.tracks
     }
 
-    /// The [`OpeningMeta`]s of each track, as the writer puts them first.
-    pub(crate) fn leads(&self) -> Vec<Vec<OpeningMeta>> {
+    /// The [`meta::Opening`]s of each track, as the writer puts them first.
+    pub(crate) fn leads(&self) -> Vec<Vec<meta::Opening>> {
         leads(&self.tracks, &self.openings, self.copyright.as_deref())
     }
 
@@ -301,7 +314,7 @@ impl Smf {
     /// what a reader does with a file that breaks this. This crate accepts
     /// such a file, fixes the problem and records it here. A misplaced event
     /// is moved into its field or dropped, and an unfinished System Exclusive
-    /// message is closed ([`ReadChange`] lists every case).
+    /// message is closed ([`read::Change`] lists every case).
     ///
     /// # Default tempo and time signature
     ///
@@ -310,7 +323,7 @@ impl Smf {
     /// When a track of a format 0 or 1 file, or a pattern of a format 2 file
     /// (or a track of a file with a format above 2), has none at tick 0, the
     /// reader adds the default there and lists it
-    /// ([`ReadChange::DefaultTempo`], [`ReadChange::DefaultTimeSignature`]).
+    /// ([`read::Change::DefaultTempo`], [`read::Change::DefaultTimeSignature`]).
     /// This happens for an SMPTE division too, where they have no effect.
     ///
     /// # Examples
@@ -318,17 +331,20 @@ impl Smf {
     /// A file with no tempo gets the default one, and the read says so:
     ///
     /// ```
-    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, ReadChange, Smf, Track};
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::read;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
     ///
     /// // A header and one empty track, written by hand, with no Set Tempo.
     /// let mut bytes = Vec::from(*b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0");
     /// bytes.extend_from_slice(b"MTrk\0\0\0\x04\0\xFF\x2F\0");
     /// let file = Smf::from_bytes(&bytes)?;
-    /// assert!(file.read_changes().iter().any(|r| matches!(r, ReadChange::DefaultTempo { .. })));
+    /// assert!(file.read_changes().iter().any(|r| matches!(r, read::Change::DefaultTempo { .. })));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn read_changes(&self) -> &[ReadChange] {
+    pub fn read_changes(&self) -> &[read::Change] {
         &self.read_changes
     }
 

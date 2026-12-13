@@ -2,8 +2,8 @@
 # a name that is the spec's own term; `pending` waits on its crate's round and only leaves this list.
 tutti-midi-ci ProfileId M2-101 "Profile ID" (§7.1)
 tutti-midi-ci-profiles ProfileDetails M2-101 "Profile Details" (Profile Details Inquiry, §7.12)
+tutti-midi-file MidiChannelPrefix "MIDI Channel Prefix", SMF 1.0 section 3.3 (`FF 20 01 cc`)
 tutti-midi-file MidiFile SMF 1.0 title "Standard MIDI Files": the MIDI File is the container both specs name (M2-116 "MIDI Clip File")
-tutti-midi-file MidiFileKind the kind of a MidiFile: its own name with the spec word "kind" of file (M2-116 section 4)
 tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages
 tutti-ump FunctionBlockDiscovery "Function Block Discovery", M2-104 section 7.1.7
 tutti-ump FunctionBlockName "Function Block Name Notification", M2-104 section 7.1.9

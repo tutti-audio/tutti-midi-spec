@@ -1,11 +1,18 @@
+//! The meta events of a Standard MIDI File (SMF 1.0 section 3.3, "Meta-Events"):
+//! the [`Event`] enum and the types of its variants and fields.
+
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Bpm;
 
-use super::{MalformedMeta, MicrosPerQuarter, OtherMetaKind};
+pub use super::lead::Opening;
+pub use super::meta_kind::{
+    Malformed, MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, Type,
+};
+pub use super::meter::InvalidTimeSignature;
 #[cfg(doc)]
-use super::{OpeningMeta, Track};
+use super::track::Track;
 
 /// The kind of a text meta event: general text, instrument name, lyric,
 /// marker, cue point, program name or device name (SMF 1.0 section 3.3, types 1
@@ -18,7 +25,7 @@ use super::{OpeningMeta, Track};
 /// [`new`](Self::new).
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum TextKind {
+pub enum TextType {
     /// `01`: any text.
     #[wire(0x01)]
     Text,
@@ -45,9 +52,9 @@ pub enum TextKind {
 /// A text meta event (SMF 1.0 section 3.3, types `01` to `09`): its kind and
 /// its bytes as the file stores them.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Text {
+pub struct TextEvent {
     /// The kind of text.
-    pub kind: TextKind,
+    pub kind: TextType,
     /// The text, as the file stores it.
     pub bytes: Box<[u8]>,
 }
@@ -55,12 +62,12 @@ pub struct Text {
 /// Set Tempo (type `51`): the length of a quarter note in microseconds.
 ///
 /// Zero is not a usable tempo but is kept so a file writes back unchanged.
-/// Convert to and from beats per minute with [`Meta::tempo`] and
-/// [`MicrosPerQuarter::bpm`].
+/// Convert to and from beats per minute with [`Event::tempo`] and
+/// [`MicrosecondsPerQuarterNote::bpm`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetTempo {
     /// Microseconds per quarter note.
-    pub micros_per_quarter: MicrosPerQuarter,
+    pub micros_per_quarter: MicrosecondsPerQuarterNote,
     /// Bytes after the three this crate interprets. SMF 1.0 section 3.3 says
     /// programs ignore them; they are kept so the file writes back unchanged.
     pub extra: Box<[u8]>,
@@ -102,7 +109,7 @@ pub struct KeySignature {
 /// Exclusive and meta events that follow it, until the next channel message or
 /// prefix ([`Track::events_with_channel`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ChannelPrefix {
+pub struct MidiChannelPrefix {
     /// The channel.
     pub channel: MidiChannel,
     /// Bytes after the one this crate interprets, as `extra` of [`SetTempo`].
@@ -123,10 +130,10 @@ pub struct SequencerSpecific {
 /// A meta event of a type this crate has no named variant for (for example
 /// MIDI Port `21`, or an unregistered type): its type byte and its data.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Other {
+pub struct Unknown {
     /// The type byte. It is never one that has a named variant, so a write
     /// and a read give the same event.
-    pub kind: OtherMetaKind,
+    pub kind: Type,
     /// The data, without its length.
     pub data: Box<[u8]>,
 }
@@ -136,13 +143,13 @@ pub struct Other {
 ///
 /// The End of Track event is the track's [`end`](Track::end), and the events
 /// that must open a track (Sequence Number, copyright notice, Track Name, SMPTE
-/// Offset) are fields of the track and file ([`OpeningMeta`]), so they are not `Meta`
+/// Offset) are fields of the track and file ([`Opening`]), so they are not `Event`
 /// values. Text is kept as bytes because the specification names no encoding.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum Meta {
+pub enum Event {
     /// A text event.
-    Text(Text),
+    Text(TextEvent),
     /// Set Tempo (`51`).
     SetTempo(SetTempo),
     /// Time Signature (`58`).
@@ -150,20 +157,20 @@ pub enum Meta {
     /// Key Signature (`59`).
     KeySignature(KeySignature),
     /// MIDI Channel Prefix (`20`).
-    ChannelPrefix(ChannelPrefix),
+    MidiChannelPrefix(MidiChannelPrefix),
     /// Sequencer-Specific (`7F`).
     SequencerSpecific(SequencerSpecific),
     /// A meta event of any other type.
-    Other(Other),
+    Other(Unknown),
     /// A meta event of a typed kind whose data the kind does not define, kept
-    /// as the file has it ([`MalformedMeta`]).
-    Malformed(MalformedMeta),
+    /// as the file has it ([`Malformed`]).
+    Malformed(Malformed),
 }
 
 /// Microseconds in a second: a Set Tempo is microseconds per quarter note.
 pub(crate) const MICROS_PER_SECOND: f64 = 1_000_000.0;
 
-impl Meta {
+impl Event {
     /// Returns a Set Tempo event for `bpm`, rounded to a whole number of
     /// microseconds per quarter note, or `None` if the result does not fit the
     /// 24-bit field (1 to 16,777,215): below about 3.6 BPM or above about 120
@@ -172,17 +179,17 @@ impl Meta {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::Meta;
+    /// use tutti_midi_file::smf::meta;
     /// use tutti_units::Bpm;
     ///
-    /// assert!(Meta::tempo(Bpm::new(120.0).unwrap()).is_some());
-    /// assert!(Meta::tempo(Bpm::new(1.0).unwrap()).is_none());
+    /// assert!(meta::Event::tempo(Bpm::new(120.0).unwrap()).is_some());
+    /// assert!(meta::Event::tempo(Bpm::new(1.0).unwrap()).is_none());
     /// ```
     #[must_use]
     pub fn tempo(bpm: Bpm) -> Option<Self> {
         let micros = (bpm.to_beat_period().get() * MICROS_PER_SECOND).round();
         // `as` saturates, and a value past the field fails `new` below.
-        let micros = MicrosPerQuarter::new(micros as u32).filter(|m| m.get() != 0)?;
+        let micros = MicrosecondsPerQuarterNote::new(micros as u32).filter(|m| m.get() != 0)?;
         Some(Self::SetTempo(SetTempo {
             micros_per_quarter: micros,
             extra: Box::default(),
@@ -194,13 +201,14 @@ impl Meta {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::{Meta, TextKind};
+    /// use tutti_midi_file::smf::meta;
+    /// use tutti_midi_file::smf::meta::TextType;
     ///
-    /// let _marker = Meta::text(TextKind::Marker, "Chorus");
+    /// let _marker = meta::Event::text(TextType::Marker, "Chorus");
     /// ```
     #[must_use]
-    pub fn text(kind: TextKind, text: &str) -> Self {
-        Self::Text(Text {
+    pub fn text(kind: TextType, text: &str) -> Self {
+        Self::Text(TextEvent {
             kind,
             bytes: text.as_bytes().into(),
         })
@@ -215,9 +223,9 @@ impl Meta {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::Meta;
+    /// use tutti_midi_file::smf::meta;
     ///
-    /// assert_eq!(Meta::ascii_text(b"Caf\xE9"), "Caf");
+    /// assert_eq!(meta::Event::ascii_text(b"Caf\xE9"), "Caf");
     /// ```
     #[must_use]
     pub fn ascii_text(bytes: &[u8]) -> String {
@@ -233,14 +241,14 @@ impl Meta {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::Meta;
+    /// use tutti_midi_file::smf::meta;
     /// use tutti_midi1::MidiChannel;
     ///
-    /// let _prefix = Meta::channel_prefix(MidiChannel::MIN);
+    /// let _prefix = meta::Event::channel_prefix(MidiChannel::MIN);
     /// ```
     #[must_use]
     pub fn channel_prefix(channel: MidiChannel) -> Self {
-        Self::ChannelPrefix(ChannelPrefix {
+        Self::MidiChannelPrefix(MidiChannelPrefix {
             channel,
             extra: Box::default(),
         })

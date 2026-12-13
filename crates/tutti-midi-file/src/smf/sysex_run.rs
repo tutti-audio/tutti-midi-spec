@@ -5,9 +5,9 @@
 //! writer's check, the reader's repair and the clip timeline each walk a track's
 //! events by that rule, each with its own record of a part ([`SysexRun`]'s `P`).
 
-use super::Event;
-use super::SysEx;
 use crate::smf::ESCAPE_STATUS;
+use crate::smf::sysex;
+use crate::smf::track::Event;
 
 /// What an event is to a divided message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,9 +32,9 @@ pub(crate) enum RunPart {
 impl From<&Event> for RunPart {
     fn from(event: &Event) -> Self {
         match event {
-            Event::SysEx(SysEx::Complete(_)) => Self::Whole,
-            Event::SysEx(SysEx::Start(_)) => Self::Start,
-            Event::SysEx(SysEx::Escape(data)) => Self::Escape {
+            Event::SysEx(sysex::Event::Complete(_)) => Self::Whole,
+            Event::SysEx(sysex::Event::Start(_)) => Self::Start,
+            Event::SysEx(sysex::Event::Escape(data)) => Self::Escape {
                 ends: data.last() == Some(&ESCAPE_STATUS),
             },
             Event::Midi { .. } => Self::Channel,

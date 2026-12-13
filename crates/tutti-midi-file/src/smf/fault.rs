@@ -1,7 +1,7 @@
 //! [`ParseError`]: the rule a Standard MIDI File broke when it could not be read.
 
 /// The rule that a Standard MIDI File broke when it could not be read; found
-/// in [`ReadError::Parse`](crate::smf::ReadError::Parse).
+/// in [`ReadError::Parse`](crate::smf::read::ReadError::Parse).
 ///
 /// A file that ends too soon gives one of the `...CutOff` variants and is never
 /// read as a shorter file.

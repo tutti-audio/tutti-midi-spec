@@ -10,10 +10,15 @@ use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
 use tutti_midi_file::smf;
-use tutti_midi_file::smf::SysEx;
+use tutti_midi_file::smf::sysex;
 
-use tutti_midi_file::smf::{Event, Format, Meta, Smf, TextKind, TimelineDrop, Track};
-use tutti_midi_file::{MidiFile, OutOfOrderError, ReadError, Tick};
+use tutti_midi_file::Smf;
+use tutti_midi_file::events::OutOfOrderError;
+use tutti_midi_file::smf::header::Format;
+use tutti_midi_file::smf::meta::TextType;
+use tutti_midi_file::smf::track::{Event, Track};
+use tutti_midi_file::smf::{meta, timeline};
+use tutti_midi_file::{MidiFile, Tick, midi_file};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Form;
@@ -23,7 +28,7 @@ use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
-const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
+const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
 
 fn on(tick: u64, key: u8) -> (Tick, Event) {
     (
@@ -170,23 +175,26 @@ fn notes_in_any_order_leave_the_events_in_tick_order() {
     crate::common::format0(SMF_DIVISION, track).unwrap();
 }
 
-/// `meta(tick, Meta::tempo(bpm))` is the one way to place a Set Tempo, and
+/// `meta(tick, meta::Event::tempo(bpm))` is the one way to place a Set Tempo, and
 /// like any meta event it is placed by tick.
 #[test]
 fn a_tempo_is_a_meta_event_at_its_tick() {
     let track = Track::new()
-        .meta(Tick::new(960), Meta::text(TextKind::Marker, "B"))
-        .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
+        .meta(Tick::new(960), meta::Event::text(TextType::Marker, "B"))
+        .meta(
+            Tick::new(0),
+            meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap(),
+        );
     assert_eq!(
         track.events(),
         [
             (
                 Tick::new(0),
-                Event::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+                Event::Meta(meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap())
             ),
             (
                 Tick::new(960),
-                Event::Meta(Meta::text(TextKind::Marker, "B"))
+                Event::Meta(meta::Event::text(TextType::Marker, "B"))
             ),
         ]
     );
@@ -211,14 +219,17 @@ fn push_refuses_an_event_before_the_last() {
         .unwrap()
         .push(
             Tick::new(10),
-            Meta::tempo(Bpm::new(100.0).unwrap()).unwrap(),
+            meta::Event::tempo(Bpm::new(100.0).unwrap()).unwrap(),
         )
         .unwrap();
     assert_eq!(track.events().len(), 2);
     assert_eq!(track.end(), Tick::new(10));
     let err = track
         .clone()
-        .push(Tick::new(9), Meta::tempo(Bpm::new(100.0).unwrap()).unwrap())
+        .push(
+            Tick::new(9),
+            meta::Event::tempo(Bpm::new(100.0).unwrap()).unwrap(),
+        )
         .unwrap_err();
     assert_eq!(
         err,
@@ -253,7 +264,10 @@ fn collecting_events_sorts_them_by_tick_keeping_ties_in_order() {
 #[test]
 fn the_timeline_is_the_messages_at_their_beats_and_not_the_meta_events() {
     let tempo_track = Track::new()
-        .meta(Tick::new(0), Meta::tempo(Bpm::new(60.0).unwrap()).unwrap())
+        .meta(
+            Tick::new(0),
+            meta::Event::tempo(Bpm::new(60.0).unwrap()).unwrap(),
+        )
         .named("tempo");
     let notes = Track::new()
         .note(
@@ -321,8 +335,8 @@ fn a_sysex_event_is_its_sysex7_packets_at_its_beat() {
         timeline.dropped,
         [(
             Beat::new(2.0),
-            Event::SysEx(SysEx::Escape(vec![0xF0, 0x90, 0xF7].into())),
-            TimelineDrop::BareEscape
+            Event::SysEx(sysex::Event::Escape(vec![0xF0, 0x90, 0xF7].into())),
+            timeline::Dropped::BareEscape
         ),]
     );
 }
@@ -357,14 +371,14 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
         .unwrap()
         .push(
             Tick::new(200),
-            Event::SysEx(SysEx::Escape(
+            Event::SysEx(sysex::Event::Escape(
                 vec![0x43, 0x12, 0x00, 0x43, 0x12, 0x00].into(),
             )),
         )
         .unwrap()
         .push(
             Tick::new(300),
-            Event::SysEx(SysEx::Escape(vec![0x43, 0x12, 0x00, 0xF7].into())),
+            Event::SysEx(sysex::Event::Escape(vec![0x43, 0x12, 0x00, 0xF7].into())),
         )
         .unwrap();
     let f = file(vec![track]);
@@ -393,11 +407,11 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
     let track = Track::new()
         .push(Tick::new(0), Event::SysEx(common::start(&part.clone())))
         .unwrap()
-        .push(Tick::new(10), Meta::text(TextKind::Marker, "m"))
+        .push(Tick::new(10), meta::Event::text(TextType::Marker, "m"))
         .unwrap()
         .push(
             Tick::new(20),
-            Event::SysEx(SysEx::Escape(vec![9, 0xF7].into())),
+            Event::SysEx(sysex::Event::Escape(vec![9, 0xF7].into())),
         )
         .unwrap();
     let timeline = timeline(&file(vec![track]));
@@ -419,9 +433,9 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
 /// Spec: smf/track-chunks#20, smf/track-chunks#21
 #[test]
 fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
-    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 0x01].into()));
+    let escape = Event::SysEx(sysex::Event::Escape(vec![0xF3, 0x01].into()));
     let first = Event::SysEx(common::start(&[1, 2]));
-    let second = Event::SysEx(SysEx::Escape(vec![3, 0xF7].into()));
+    let second = Event::SysEx(sysex::Event::Escape(vec![3, 0xF7].into()));
     let f = read_bytes(build_smf(
         1,
         Division::Metrical(TPQ),
@@ -442,9 +456,9 @@ fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
     assert_eq!(
         timeline.dropped,
         [
-            (beat(0.0), escape, TimelineDrop::BareEscape),
-            (beat(10.0), first, TimelineDrop::Unfinished),
-            (beat(30.0), second, TimelineDrop::BareEscape),
+            (beat(0.0), escape, timeline::Dropped::BareEscape),
+            (beat(10.0), first, timeline::Dropped::Unfinished),
+            (beat(30.0), second, timeline::Dropped::BareEscape),
         ]
     );
 }
@@ -462,7 +476,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
     assert!(matches!(f.to_format(), Format::Format2 { .. }));
-    let smf::Division::Metrical(ticks) = sequences(&f)[0].division() else {
+    let smf::header::Division::Metrical(ticks) = sequences(&f)[0].division() else {
         panic!("a metrical file");
     };
     let beats: Vec<Beat> = f.tracks()[0]
@@ -479,7 +493,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
 #[test]
 fn an_eight_bit_divided_message_is_listed() {
     let part = Event::SysEx(common::start(&[1]));
-    let end = Event::SysEx(SysEx::Escape(vec![0x90, 0xF7].into()));
+    let end = Event::SysEx(sysex::Event::Escape(vec![0x90, 0xF7].into()));
     let track = Track::new()
         .push(Tick::new(0), part.clone())
         .unwrap()
@@ -491,8 +505,8 @@ fn an_eight_bit_divided_message_is_listed() {
     assert_eq!(
         timeline.dropped,
         [
-            (beat(0.0), part, TimelineDrop::NotSevenBit),
-            (beat(10.0), end, TimelineDrop::NotSevenBit),
+            (beat(0.0), part, timeline::Dropped::NotSevenBit),
+            (beat(10.0), end, timeline::Dropped::NotSevenBit),
         ]
     );
 }
@@ -503,11 +517,10 @@ fn an_eight_bit_divided_message_is_listed() {
 /// one map.
 #[test]
 fn the_tempo_map_is_one_shared_value() {
-    let f =
-        file(vec![Track::new().meta(
-            Tick::new(0),
-            Meta::tempo(Bpm::new(75.0).unwrap()).unwrap(),
-        )]);
+    let f = file(vec![Track::new().meta(
+        Tick::new(0),
+        meta::Event::tempo(Bpm::new(75.0).unwrap()).unwrap(),
+    )]);
     let again = f.clone();
     assert!(Arc::ptr_eq(
         metrical(&f).tempo_map(),
@@ -525,10 +538,10 @@ fn the_tempo_map_is_one_shared_value() {
 /// tick that broke it.
 #[test]
 fn a_refused_track_list_names_the_rule_and_where() {
-    let config = |r: Result<Smf, smf::BuildError>| r.expect_err("the list is refused");
+    let config = |r: Result<Smf, smf::read::BuildError>| r.expect_err("the list is refused");
     assert_eq!(
         config(crate::common::format2(SMF_DIVISION, vec![])),
-        smf::BuildError::NoTracks
+        smf::read::BuildError::NoTracks
     );
 }
 
@@ -539,7 +552,10 @@ fn a_refused_track_list_names_the_rule_and_where() {
 fn a_file_round_trips_through_a_slice() {
     let f = file(vec![
         Track::new()
-            .meta(Tick::new(0), Meta::tempo(Bpm::new(100.0).unwrap()).unwrap())
+            .meta(
+                Tick::new(0),
+                meta::Event::tempo(Bpm::new(100.0).unwrap()).unwrap(),
+            )
             .note(
                 Tick::new(0),
                 Tick::new(480),
@@ -553,7 +569,7 @@ fn a_file_round_trips_through_a_slice() {
     // Bytes of neither container are refused.
     assert!(matches!(
         MidiFile::from_bytes(b"RIFF...."),
-        Err(ReadError::UnknownFormat)
+        Err(midi_file::ReadError::Unrecognized)
     ));
 }
 
@@ -563,22 +579,28 @@ fn a_file_round_trips_through_a_slice() {
 #[test]
 fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
     let track = Track::new()
-        .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
-        .meta(Tick::new(0), Meta::tempo(Bpm::new(60.0).unwrap()).unwrap());
+        .meta(
+            Tick::new(0),
+            meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap(),
+        )
+        .meta(
+            Tick::new(0),
+            meta::Event::tempo(Bpm::new(60.0).unwrap()).unwrap(),
+        );
     assert_eq!(
         track.events(),
         [
             (
                 Tick::new(0),
-                Event::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+                Event::Meta(meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap())
             ),
             (
                 Tick::new(0),
-                Event::Meta(Meta::tempo(Bpm::new(60.0).unwrap()).unwrap())
+                Event::Meta(meta::Event::tempo(Bpm::new(60.0).unwrap()).unwrap())
             ),
         ]
     );
-    let file = crate::common::format0(smf::Division::per_quarter(480), track).unwrap();
+    let file = crate::common::format0(smf::header::Division::per_quarter(480), track).unwrap();
     assert_eq!(
         metrical(&file).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(60.0).unwrap()
@@ -591,14 +613,14 @@ fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
 #[test]
 fn a_files_format_rebuilds_the_file() {
     let built = [
-        common::format0(smf::Division::per_quarter(96), Track::new()).unwrap(),
+        common::format0(smf::header::Division::per_quarter(96), Track::new()).unwrap(),
         common::format1(
-            smf::Division::per_quarter(96),
+            smf::header::Division::per_quarter(96),
             vec![Track::new(), Track::new()],
         )
         .unwrap(),
         common::format2(
-            smf::Division::per_quarter(96),
+            smf::header::Division::per_quarter(96),
             vec![Track::new(), Track::new()],
         )
         .unwrap(),

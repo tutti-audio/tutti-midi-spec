@@ -4,12 +4,15 @@
 use crate::common::{encoded, read_bytes};
 use crate::common::{sequence, sequences};
 use crate::support::{Division, RawEvent, build_smf};
+use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
-use tutti_midi_file::smf::{
-    Clock, Event, Format, FrameRate, Meta, MicrosPerQuarter, Smf, TicksPerFrame, TicksPerQuarter,
-    ToClipError, UndefinedFormat,
+use tutti_midi_file::smf::header::{
+    Format, FrameRate, TicksPerFrame, TicksPerQuarterNote, UnknownFormat,
 };
+use tutti_midi_file::smf::meta::MicrosecondsPerQuarterNote;
+use tutti_midi_file::smf::track::Event;
+use tutti_midi_file::smf::{Clock, meta, to_clip};
 use tutti_music::SmpteFrameRate;
 use tutti_tempo::TempoMap;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
@@ -57,7 +60,7 @@ fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
         });
         assert_eq!(division_bytes(&bytes), word);
         let file = read(&bytes);
-        let division = smf::Division::Smpte {
+        let division = smf::header::Division::Smpte {
             fps,
             ticks_per_frame: TicksPerFrame::new(ticks_per_frame).unwrap(),
         };
@@ -75,7 +78,7 @@ fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
 fn a_division_word_with_its_top_bit_clear_is_ticks_per_quarter() {
     for tpq in [1u16, 96, 480, 0x7FFF] {
         let file = read(&one_note(Division::Metrical(tpq)));
-        assert_eq!(file.division(), smf::Division::per_quarter(tpq));
+        assert_eq!(file.division(), smf::header::Division::per_quarter(tpq));
         assert_eq!(division_bytes(&encoded(&file)), tpq.to_be_bytes());
     }
 }
@@ -86,12 +89,12 @@ fn a_division_word_with_its_top_bit_clear_is_ticks_per_quarter() {
 #[test]
 fn a_division_with_a_foreign_frame_rate_or_no_resolution_is_refused() {
     for (fps, ticks_per_frame, error) in [
-        (-23, 40, smf::ParseError::InvalidFrameRate),
-        (-26, 40, smf::ParseError::InvalidFrameRate),
-        (-28, 40, smf::ParseError::InvalidFrameRate),
-        (-31, 40, smf::ParseError::InvalidFrameRate),
-        (-128, 40, smf::ParseError::InvalidFrameRate),
-        (-25, 0, smf::ParseError::ZeroTicksPerFrame),
+        (-23, 40, smf::read::ParseError::InvalidFrameRate),
+        (-26, 40, smf::read::ParseError::InvalidFrameRate),
+        (-28, 40, smf::read::ParseError::InvalidFrameRate),
+        (-31, 40, smf::read::ParseError::InvalidFrameRate),
+        (-128, 40, smf::read::ParseError::InvalidFrameRate),
+        (-25, 0, smf::read::ParseError::ZeroTicksPerFrame),
     ] {
         let bytes = one_note(Division::Smpte {
             fps,
@@ -100,7 +103,7 @@ fn a_division_with_a_foreign_frame_rate_or_no_resolution_is_refused() {
         assert!(
             matches!(
                 read_bytes(&bytes),
-                Err(smf::ReadError::Parse { track: None, offset: 0, error: c }) if c == error
+                Err(smf::read::ReadError::Parse { track: None, offset: 0, error: c }) if c == error
             ),
             "{fps} x {ticks_per_frame}"
         );
@@ -202,7 +205,7 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
     );
     assert_eq!(
         smpte.division(),
-        smf::Division::Smpte {
+        smf::header::Division::Smpte {
             fps: FrameRate::Fps25,
             ticks_per_frame: TicksPerFrame::new(40).unwrap()
         }
@@ -215,14 +218,14 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
     };
     assert_eq!(clock.fps(), SmpteFrameRate::Fps25);
     assert_eq!(clock.ticks_per_frame(), TicksPerFrame::new(40).unwrap());
-    assert_eq!(file.to_clip().map(drop), Err(ToClipError::Smpte));
+    assert_eq!(file.to_clip().map(drop), Err(to_clip::Error::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(
         file.tracks()[0].events()[0].1,
-        Event::Meta(Meta::SetTempo(smf::SetTempo {
+        Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo {
             micros_per_quarter,
             ..
-        })) if micros_per_quarter == MicrosPerQuarter::new(1_000_000).unwrap()
+        })) if micros_per_quarter == MicrosecondsPerQuarterNote::new(1_000_000).unwrap()
     ));
     assert_eq!(encoded(&file), bytes);
 }
@@ -247,7 +250,7 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
     let file = read(&bytes);
     let smpte = sequences(&file);
     assert!(smpte.iter().all(|s| s.division()
-        == smf::Division::Smpte {
+        == smf::header::Division::Smpte {
             fps: FrameRate::Fps25,
             ticks_per_frame: TicksPerFrame::new(40).unwrap()
         }));
@@ -291,7 +294,7 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
     let file = read(&bytes);
     assert!(matches!(
         file.to_format(),
-        Format::Format2 { undefined, .. } if undefined == UndefinedFormat::new(3)
+        Format::Format2 { undefined, .. } if undefined == UnknownFormat::new(3)
     ));
     assert_eq!(file.tracks().len(), 2);
     assert_eq!(file.tracks()[1].events()[2].0, Tick::new(48));
@@ -331,7 +334,7 @@ fn a_file_in_smpte_time_has_no_clip() {
         fps: -25,
         ticks_per_frame: 40,
     }));
-    assert_eq!(smpte.to_clip().map(drop), Err(ToClipError::Smpte));
+    assert_eq!(smpte.to_clip().map(drop), Err(to_clip::Error::Smpte));
     let file = read(&one_note(Division::Metrical(96)));
     assert!(file.to_clip().is_ok());
 }
@@ -353,7 +356,7 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
         ]
     };
     let at = |tempo: f64| TempoMap::constant(Bpm::new(tempo).unwrap());
-    let note_beats = |timelines: Vec<tutti_midi_file::smf::Timeline>| -> Vec<Beat> {
+    let note_beats = |timelines: Vec<tutti_midi_file::smf::timeline::Timeline>| -> Vec<Beat> {
         timelines
             .iter()
             .map(|timeline| timeline.packets.last().expect("the note").0)
@@ -384,8 +387,8 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
 #[test]
 fn an_smf_ticks_per_quarter_is_1_to_32767() {
     check_range_contract(&RangeContract {
-        new: TicksPerQuarter::new,
-        get: TicksPerQuarter::get,
+        new: TicksPerQuarterNote::new,
+        get: TicksPerQuarterNote::get,
         valid: &[1, 96, 480, 0x7FFF],
         invalid: &[0, 0x8000, 0xFFFF],
     });
@@ -406,8 +409,8 @@ fn an_smf_ticks_per_frame_is_1_to_255() {
 #[test]
 fn an_other_smf_format_is_3_and_up() {
     check_range_contract(&RangeContract {
-        new: UndefinedFormat::new,
-        get: UndefinedFormat::get,
+        new: UnknownFormat::new,
+        get: UnknownFormat::get,
         valid: &[3, 4, 0x1234, u16::MAX],
         invalid: &[0, 1, 2],
     });

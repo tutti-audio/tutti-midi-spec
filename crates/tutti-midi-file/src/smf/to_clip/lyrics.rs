@@ -27,7 +27,7 @@ use tutti_ump::{Group, Ump};
 
 use tutti_ump::flex::{Lyric, PerformanceText, Syllable, SyllableBody, SyllableEnd};
 
-use super::{DropReason, LyricChange};
+use super::{LyricChange, Reason};
 
 /// One syllable and how it ends.
 #[derive(Debug)]
@@ -43,7 +43,7 @@ struct Piece {
 pub(super) struct Lyrics {
     /// The syllables of each lyric event, by the event's index, and what
     /// reading them changed of its text.
-    events: Vec<(usize, Result<Vec<Piece>, DropReason>, Vec<LyricChange>)>,
+    events: Vec<(usize, Result<Vec<Piece>, Reason>, Vec<LyricChange>)>,
 }
 
 impl Lyrics {
@@ -53,7 +53,7 @@ impl Lyrics {
         let raised = before.is_some_and(|end| self.raise_last(end));
         let placed = syllables.and_then(|syllables| {
             if syllables.is_empty() && !raised {
-                Err(DropReason::LyricWithoutSyllable)
+                Err(Reason::LyricWithoutSyllable)
             } else {
                 Ok(syllables)
             }
@@ -62,7 +62,7 @@ impl Lyrics {
     }
 
     /// Takes the event at `index`, which has no lyric text to read.
-    pub(super) fn refuse(&mut self, index: usize, reason: DropReason) {
+    pub(super) fn refuse(&mut self, index: usize, reason: Reason) {
         self.events.push((index, Err(reason), Vec::new()));
     }
 
@@ -81,7 +81,7 @@ impl Lyrics {
     /// reading its text changed.
     pub(super) fn into_events(
         self,
-    ) -> impl Iterator<Item = (usize, Result<Vec<Ump>, DropReason>, Vec<LyricChange>)> {
+    ) -> impl Iterator<Item = (usize, Result<Vec<Ump>, Reason>, Vec<LyricChange>)> {
         self.events.into_iter().map(|(index, syllables, changes)| {
             let events = syllables.map(|syllables| {
                 syllables
@@ -106,7 +106,7 @@ fn split(
     text: &str,
 ) -> (
     Option<SyllableEnd>,
-    Result<Vec<Piece>, DropReason>,
+    Result<Vec<Piece>, Reason>,
     Vec<LyricChange>,
 ) {
     let mut chars = text.chars().peekable();
@@ -171,14 +171,14 @@ fn split(
 
 /// `body` as a syllable without the hyphens that marked its word going on, and
 /// whether there were any; a body of only hyphens is no syllable.
-fn syllable(body: &str, end: SyllableEnd) -> (Result<Option<Piece>, DropReason>, bool) {
+fn syllable(body: &str, end: SyllableEnd) -> (Result<Option<Piece>, Reason>, bool) {
     let trimmed = body.trim_end_matches('-');
     let piece = if trimmed.is_empty() {
         Ok(None)
     } else {
         match trimmed.parse::<SyllableBody>() {
             Ok(body) => Ok(Some(Piece { body, end })),
-            Err(e) => Err(DropReason::Text(e)),
+            Err(e) => Err(Reason::Text(e)),
         }
     };
     (piece, trimmed.len() != body.len())

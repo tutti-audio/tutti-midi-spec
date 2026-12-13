@@ -1,7 +1,8 @@
 use super::*;
+use crate::Clip;
 use crate::MidiFile;
-use crate::clip::{Clip, ConfigurationHeader};
-use crate::smf::Smf;
+use crate::Smf;
+use crate::clip::ConfigurationHeader;
 use tutti_ump::utility;
 
 fn empty_clip() -> Clip {
@@ -16,20 +17,22 @@ fn empty_clip() -> Clip {
 #[test]
 fn detect_tells_the_two_midi_formats_apart() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::Clip));
+    assert_eq!(Kind::from_bytes(&clip), Some(Kind::Clip));
 
     let smf = Smf::new(
-        crate::smf::Division::per_quarter(480),
-        crate::smf::Format::Format0(crate::smf::FirstTrack::new(crate::smf::Track::default())),
+        crate::smf::header::Division::per_quarter(480),
+        crate::smf::header::Format::Format0(crate::smf::header::FirstTrack::new(
+            crate::smf::track::Track::default(),
+        )),
     )
     .unwrap()
     .to_bytes();
-    assert_eq!(MidiFileKind::from_bytes(&smf), Some(MidiFileKind::Smf));
+    assert_eq!(Kind::from_bytes(&smf), Some(Kind::Smf));
 
-    assert_eq!(MidiFileKind::from_bytes(b"not midi at all"), None);
+    assert_eq!(Kind::from_bytes(b"not midi at all"), None);
     // Too short to carry either magic — not a format, not a panic.
-    assert_eq!(MidiFileKind::from_bytes(b"SMF2"), None);
-    assert_eq!(MidiFileKind::from_bytes(b""), None);
+    assert_eq!(Kind::from_bytes(b"SMF2"), None);
+    assert_eq!(Kind::from_bytes(b""), None);
 }
 
 /// `from_bytes` answers from the file's magic, never from a name: a clip
@@ -38,16 +41,13 @@ fn detect_tells_the_two_midi_formats_apart() {
 #[test]
 fn from_bytes_reads_the_magic_not_the_extension() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::Clip));
+    assert_eq!(Kind::from_bytes(&clip), Some(Kind::Clip));
     assert_eq!(
         MidiFile::from_bytes(&clip).unwrap(),
         MidiFile::Clip(empty_clip())
     );
-    assert_eq!(MidiFileKind::from_bytes(b"just some bytes"), None);
-    assert_eq!(
-        MidiFile::from_bytes(&clip).unwrap().kind(),
-        MidiFileKind::Clip
-    );
+    assert_eq!(Kind::from_bytes(b"just some bytes"), None);
+    assert_eq!(MidiFile::from_bytes(&clip).unwrap().kind(), Kind::Clip);
 }
 
 /// M2-116 section 4.1: Clip Files use the file extension `.midi2`; the

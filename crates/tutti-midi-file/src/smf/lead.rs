@@ -1,31 +1,32 @@
+use super::Tick;
 #[cfg(doc)]
-use super::{Event, FirstTrack, Pattern, Smf, SysEx, Track};
-use super::{SmpteOffset, Tick};
+use crate::Smf;
 use crate::smf::MetaType;
+use crate::smf::meta::SmpteOffset;
 
 /// One of the four meta events that must open an SMF track: Sequence Number,
 /// Track Name, SMPTE Offset or copyright notice (SMF 1.0 section 3.3).
 ///
 /// This crate stores them as fields of the track or file rather than as
-/// events, so they cannot end up later in the track. A [`ReadChange`] names the
+/// events, so they cannot end up later in the track. A [`Change`] names the
 /// one it changed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum OpeningMeta {
+pub enum Opening {
     /// `FF 00 02 ssss`: the number of the track's sequence
-    /// ([`FirstTrack::sequence_number`], [`Pattern::sequence_number`]).
+    /// ([`FirstTrack::sequence_number`](crate::smf::header::FirstTrack::sequence_number), [`Pattern::sequence_number`](crate::smf::header::Pattern::sequence_number)).
     SequenceNumber(u16),
-    /// `FF 03`: the track's name, as the file stores it ([`Track::named`]).
+    /// `FF 03`: the track's name, as the file stores it ([`Track::named`](crate::smf::track::Track::named)).
     TrackName(Box<[u8]>),
     /// `FF 54 05 hr mn se fr ff`: the SMPTE time the track starts at
-    /// ([`FirstTrack::smpte_offset`], [`Pattern::smpte_offset`]).
+    /// ([`FirstTrack::smpte_offset`](crate::smf::header::FirstTrack::smpte_offset), [`Pattern::smpte_offset`](crate::smf::header::Pattern::smpte_offset)).
     SmpteOffset(SmpteOffset),
     /// `FF 02`: the copyright notice, as the file stores it
-    /// ([`FirstTrack::copyright_notice`]).
+    /// ([`FirstTrack::copyright_notice`](crate::smf::header::FirstTrack::copyright_notice)).
     Copyright(Box<[u8]>),
 }
 
-impl OpeningMeta {
+impl Opening {
     /// The meta event's type byte and data.
     pub(crate) fn wire(&self) -> (u8, Vec<u8>) {
         match self {
@@ -40,11 +41,11 @@ impl OpeningMeta {
     }
 }
 
-/// What a read did to a [`OpeningMeta`] event that was not placed as SMF 1.0 section
-/// 3.3 requires ([`ReadChange::Lead`]).
+/// What a read did to a [`Opening`] event that was not placed as SMF 1.0 section
+/// 3.3 requires ([`Change::Lead`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum LeadChange {
+pub enum Placement {
     /// The event was at tick 0 but not first in its track (for example a Track
     /// Name after a note). It is now the track's field and is written first.
     Moved,
@@ -67,18 +68,18 @@ pub enum LeadChange {
 /// A correction the reader made to a file it read; see [`Smf::read_changes`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ReadChange {
-    /// A [`OpeningMeta`] event the file had out of place, with the tick it was at.
+pub enum Change {
+    /// A [`Opening`] event the file had out of place, with the tick it was at.
     Lead {
         /// The track.
         track: usize,
         /// The tick the event was at.
         at: Tick,
         /// The event: kept as the track's field when `placement` is
-        /// [`Moved`](LeadChange::Moved), dropped otherwise.
-        lead: OpeningMeta,
+        /// [`Moved`](Placement::Moved), dropped otherwise.
+        lead: Opening,
         /// What was done.
-        placement: LeadChange,
+        placement: Placement,
     },
     /// The track needed a Set Tempo at tick 0 and had none, so one of 120
     /// beats per minute was added (SMF 1.0 section 2.2).
@@ -94,7 +95,7 @@ pub enum ReadChange {
         track: usize,
     },
     /// An `F0` event contained a byte of 128 or more, which a System Exclusive
-    /// message cannot hold. It became an `F7` escape event ([`SysEx::Escape`])
+    /// message cannot hold. It became an `F7` escape event ([`sysex::Event::Escape`](crate::smf::sysex::Event::Escape))
     /// holding exactly the bytes that are transmitted (the `F0`, its data and
     /// the final `F7` if there was one). The bytes written back therefore
     /// differ from the file read.
@@ -106,8 +107,8 @@ pub enum ReadChange {
     },
     /// A split System Exclusive message was interrupted by a channel message
     /// or another `F0`, or never ended with `F7`. Its first packet became a
-    /// complete message ([`SysEx::Complete`]; the writer adds the `F7`) and the
-    /// `F7` events that followed became escape events ([`SysEx::Escape`]).
+    /// complete message ([`sysex::Event::Complete`](crate::smf::sysex::Event::Complete); the writer adds the `F7`) and the
+    /// `F7` events that followed became escape events ([`sysex::Event::Escape`](crate::smf::sysex::Event::Escape)).
     SysExClosed {
         /// The track.
         track: usize,
@@ -116,7 +117,7 @@ pub enum ReadChange {
     },
 }
 
-impl ReadChange {
+impl Change {
     /// The track the change was made in.
     pub(super) fn track(&self) -> usize {
         match self {
@@ -129,17 +130,17 @@ impl ReadChange {
     }
 }
 
-/// The opening metas of a track other than its name: what a [`Pattern`] or the
-/// [`FirstTrack`] holds beside its [`Track`].
+/// The opening metas of a track other than its name: what a [`Pattern`](crate::smf::header::Pattern) or the
+/// [`FirstTrack`](crate::smf::header::FirstTrack) holds beside its [`Track`](crate::smf::track::Track).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub(crate) struct Opening {
+pub(crate) struct OpeningFields {
     /// The Sequence Number.
     pub(crate) number: Option<u16>,
     /// The SMPTE Offset.
     pub(crate) smpte_start: Option<SmpteOffset>,
 }
 
-impl Opening {
+impl OpeningFields {
     /// The sequence number of the track at `index` in its file: its own, or
     /// the place it has in the file.
     pub(super) fn number_at(self, index: usize) -> u16 {

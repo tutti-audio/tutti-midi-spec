@@ -1,24 +1,24 @@
 use super::*;
 use tutti_midi_file::smf;
-use tutti_midi_file::smf::SysEx;
+use tutti_midi_file::smf::sysex;
 use tutti_ump::flex;
 
 /// Each event with no UMP form, with its tick and reason, in clip order.
 #[test]
 fn what_has_no_successor_is_reported_with_its_tick() {
     let other = |kind: u8| {
-        meta(Meta::Other(smf::Other {
-            kind: OtherMetaKind::new(kind).unwrap(),
+        meta(meta::Event::Other(smf::meta::Unknown {
+            kind: meta::Type::new(kind).unwrap(),
             data: vec![1, 2].into(),
         }))
     };
-    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 1].into()));
+    let escape = Event::SysEx(sysex::Event::Escape(vec![0xF3, 1].into()));
     let offset = SmpteOffset::new(
         SmpteTimecode::zero(SmpteFrameRate::Fps25),
         SmpteFractionalFrames::new(0).unwrap(),
     )
     .unwrap();
-    let whole_note = meta(Meta::TimeSignature(smf::TimeSignature {
+    let whole_note = meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 0,
         clocks_per_click: 24,
@@ -26,26 +26,31 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         extra: Box::default(),
     }));
     let events = vec![
-        (0, meta(Meta::channel_prefix(MidiChannel::new(3).unwrap()))),
+        (
+            0,
+            meta(meta::Event::channel_prefix(MidiChannel::new(3).unwrap())),
+        ),
         (5, other(0x21)), // port prefix
-        (7, text(TextKind::Marker, "A")),
-        (7, text(TextKind::CuePoint, "door")),
-        (8, text(TextKind::InstrumentName, "piano")),
-        (8, text(TextKind::ProgramName, "p")),
-        (9, text(TextKind::DeviceName, "d")),
-        (10, text(TextKind::Marker, "late")),
+        (7, text(TextType::Marker, "A")),
+        (7, text(TextType::CuePoint, "door")),
+        (8, text(TextType::InstrumentName, "piano")),
+        (8, text(TextType::ProgramName, "p")),
+        (9, text(TextType::DeviceName, "d")),
+        (10, text(TextType::Marker, "late")),
         (
             11,
-            meta(Meta::SequencerSpecific(smf::SequencerSpecific {
-                manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
-                data: vec![1, 2].into(),
-            })),
+            meta(meta::Event::SequencerSpecific(
+                smf::meta::SequencerSpecific {
+                    manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
+                    data: vec![1, 2].into(),
+                },
+            )),
         ),
         (12, escape.clone()),
         (13, whole_note.clone()),
         (
             13,
-            meta(Meta::TimeSignature(smf::TimeSignature {
+            meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
                 numerator: 0,
                 denominator_power: 2,
                 clocks_per_click: 24,
@@ -55,7 +60,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         ),
         (
             14,
-            meta(Meta::KeySignature(smf::KeySignature {
+            meta(meta::Event::KeySignature(smf::meta::KeySignature {
                 sharps: 8,
                 minor: false,
                 extra: Box::default(),
@@ -71,12 +76,12 @@ fn what_has_no_successor_is_reported_with_its_tick() {
             .smpte_offset(offset),
     );
     let converted = smf.to_clip().unwrap();
-    let reasons: Vec<(u64, DropReason)> = converted
+    let reasons: Vec<(u64, to_clip::Reason)> = converted
         .dropped
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    use DropReason::*;
+    use to_clip::Reason::*;
     assert_eq!(
         reasons,
         [
@@ -101,14 +106,20 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // The report holds the event itself.
     assert_eq!(
         converted.dropped[0].part,
-        smf::Part::Lead(OpeningMeta::SequenceNumber(1))
+        smf::to_clip::Part::Lead(meta::Opening::SequenceNumber(1))
     );
     assert_eq!(
         converted.dropped[1].part,
-        smf::Part::Lead(OpeningMeta::SmpteOffset(offset))
+        smf::to_clip::Part::Lead(meta::Opening::SmpteOffset(offset))
     );
-    assert_eq!(converted.dropped[11].part, smf::Part::Event(escape));
-    assert_eq!(converted.dropped[12].part, smf::Part::Event(whole_note));
+    assert_eq!(
+        converted.dropped[11].part,
+        smf::to_clip::Part::Event(escape)
+    );
+    assert_eq!(
+        converted.dropped[12].part,
+        smf::to_clip::Part::Event(whole_note)
+    );
     // The dropped signature was at tick 13, so the clip's only one is the
     // default 4/4 at tick 0 (the file declared none at its start).
     let signatures: Vec<_> = events_of(&converted.clip)
@@ -148,7 +159,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     );
     assert_eq!(converted.dropped.len(), 1);
     assert_eq!(converted.dropped[0].track, 1);
-    assert_eq!(converted.dropped[0].reason, DropReason::TrackName);
+    assert_eq!(converted.dropped[0].reason, to_clip::Reason::TrackName);
     // Format 0: its one track's name is the sequence's.
     let zero = format0_track(Track::new().named("Solo"));
     assert_eq!(
@@ -157,12 +168,12 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     );
 }
 
-/// `Converted::dropped` is by tick, then track, then the track's own order: a
+/// `to_clip::Output::dropped` is by tick, then track, then the track's own order: a
 /// track's dropped field (at tick 0) comes after the events of the tracks
 /// before it at tick 0 and before its own.
 #[test]
 fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
-    let marker = || text(TextKind::Marker, "m");
+    let marker = || text(TextType::Marker, "m");
     let smf = crate::common::format1(
         SMF_DIVISION,
         vec![
@@ -180,9 +191,9 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
     assert_eq!(
         order,
         [
-            (0, DropReason::NoSuccessor),
-            (1, DropReason::TrackName),
-            (1, DropReason::NoSuccessor),
+            (0, to_clip::Reason::NoSuccessor),
+            (1, to_clip::Reason::TrackName),
+            (1, to_clip::Reason::NoSuccessor),
         ]
     );
 }
@@ -191,14 +202,14 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 /// event is Unknown Metadata Text.
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
-    let latin1 = Event::Meta(Meta::Text(smf::Text {
-        kind: TextKind::Lyric,
+    let latin1 = Event::Meta(meta::Event::Text(smf::meta::TextEvent {
+        kind: TextType::Lyric,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
     }));
     let smf = format0_lead(
         FirstTrack::new(track(vec![
             (0, latin1),
-            (0, text(TextKind::Text, "remark")),
+            (0, text(TextType::Text, "remark")),
         ]))
         .copyright_notice("a\0b"),
     );
@@ -207,8 +218,8 @@ fn text_that_flex_cannot_carry_is_reported() {
     assert_eq!(
         reasons,
         [
-            DropReason::Text(BoundedTextError::Nul.into()),
-            DropReason::TextNotUtf8,
+            to_clip::Reason::Text(BoundedTextError::Nul.into()),
+            to_clip::Reason::TextNotUtf8,
         ]
     );
     assert_eq!(
@@ -227,7 +238,7 @@ fn text_that_flex_cannot_carry_is_reported() {
 #[test]
 fn text_is_composed_to_nfc_without_a_byte_order_mark() {
     let smf = format0_lead(
-        FirstTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
+        FirstTrack::new(track(vec![(0, text(TextType::Lyric, "cafe\u{301}"))]))
             .copyright_notice("\u{FEFF}me"),
     );
     let converted = smf.to_clip().unwrap();
@@ -262,10 +273,10 @@ fn property_exchange_and_empty_text_are_reported() {
         (0, ci(0x34)), // Inquiry: Get Property Data
         (1, ci(0x3F)), // Notify
         (2, ci(0x70)), // Discovery: not PE
-        (3, text(TextKind::Lyric, "")),
+        (3, text(TextType::Lyric, "")),
     ]);
     let converted = smf.to_clip().unwrap();
-    let reasons: Vec<(u64, DropReason)> = converted
+    let reasons: Vec<(u64, to_clip::Reason)> = converted
         .dropped
         .iter()
         .map(|d| (d.tick.get(), d.reason))
@@ -273,9 +284,9 @@ fn property_exchange_and_empty_text_are_reported() {
     assert_eq!(
         reasons,
         [
-            (0, DropReason::PropertyExchange),
-            (1, DropReason::PropertyExchange),
-            (3, DropReason::EmptyText),
+            (0, to_clip::Reason::PropertyExchange),
+            (1, to_clip::Reason::PropertyExchange),
+            (3, to_clip::Reason::EmptyText),
         ]
     );
     let sysex_ticks: Vec<u64> = events_of(&converted.clip)
@@ -295,8 +306,8 @@ fn the_clip_round_trips_through_its_bytes() {
             first: FirstTrack::new(track(vec![
                 (
                     0,
-                    meta(Meta::SetTempo(smf::SetTempo {
-                        micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
+                    meta(meta::Event::SetTempo(smf::meta::SetTempo {
+                        micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                         extra: Box::default(),
                     })),
                 ),
@@ -311,7 +322,7 @@ fn the_clip_round_trips_through_its_bytes() {
             tracks: vec![track(vec![
                 (
                     0,
-                    meta(Meta::KeySignature(smf::KeySignature {
+                    meta(meta::Event::KeySignature(smf::meta::KeySignature {
                         sharps: -3,
                         minor: true,
                         extra: Box::default(),

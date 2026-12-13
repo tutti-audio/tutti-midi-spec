@@ -3,14 +3,14 @@ use tutti_midi_file::smf;
 use tutti_ump::flex;
 
 fn tempo_event(micros: u32) -> Event {
-    meta(Meta::SetTempo(smf::SetTempo {
-        micros_per_quarter: MicrosPerQuarter::new(micros).unwrap(),
+    meta(meta::Event::SetTempo(smf::meta::SetTempo {
+        micros_per_quarter: MicrosecondsPerQuarterNote::new(micros).unwrap(),
         extra: Box::default(),
     }))
 }
 
 fn signature_meta(numerator: u8, power: u8) -> Event {
-    meta(Meta::TimeSignature(smf::TimeSignature {
+    meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator,
         denominator_power: power,
         clocks_per_click: 24,
@@ -72,7 +72,7 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
 #[test]
 fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
     let smf = crate::common::format0(
-        smf::Division::per_quarter(100),
+        smf::header::Division::per_quarter(100),
         track(vec![(30, tempo_event(400_000)), (60, note(0, 60))]),
     )
     .unwrap();
@@ -87,7 +87,7 @@ fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
 #[test]
 fn a_tempo_does_not_move_past_the_end_of_the_clip() {
     let smf = crate::common::format0(
-        smf::Division::per_quarter(96),
+        smf::header::Division::per_quarter(96),
         Track::new()
             .push(Tick::new(90), tempo_event(400_000))
             .unwrap(),
@@ -147,7 +147,7 @@ fn events_on_their_grids_are_not_moved() {
 }
 
 fn smf_at(tpq: u16, events: Vec<(u64, Event)>) -> Smf {
-    crate::common::format0(smf::Division::per_quarter(tpq), track(events)).unwrap()
+    crate::common::format0(smf::header::Division::per_quarter(tpq), track(events)).unwrap()
 }
 
 fn flex_events(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
@@ -199,7 +199,10 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(dropped, [(Tick::new(200).get(), DropReason::Superseded)]);
+    assert_eq!(
+        dropped,
+        [(Tick::new(200).get(), to_clip::Reason::Superseded)]
+    );
     let moves: Vec<_> = done
         .moved
         .iter()
@@ -236,7 +239,7 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(dropped, [(22, DropReason::Superseded)]);
+    assert_eq!(dropped, [(22, to_clip::Reason::Superseded)]);
 }
 
 /// A Set Tempo of 0 us has no Flex form (the field 0 is none, M2-104 section
@@ -270,7 +273,10 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
         .collect();
     assert_eq!(
         dropped,
-        [(0, DropReason::ZeroTempo), (480, DropReason::ZeroTempo)]
+        [
+            (0, to_clip::Reason::ZeroTempo),
+            (480, to_clip::Reason::ZeroTempo)
+        ]
     );
 }
 
@@ -354,7 +360,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(dropped, [(200, DropReason::Superseded)]);
+    assert_eq!(dropped, [(200, to_clip::Reason::Superseded)]);
     let moves: Vec<_> = done
         .moved
         .iter()
@@ -393,7 +399,7 @@ fn lyrics_of_smf(lyrics: &[&str]) -> Vec<(u64, String)> {
     let events = lyrics
         .iter()
         .zip(0u64..)
-        .map(|(l, i)| (i * 10, text(TextKind::Lyric, l)))
+        .map(|(l, i)| (i * 10, text(TextType::Lyric, l)))
         .collect();
     lyrics_of(&format0(events).to_clip().unwrap().clip)
 }
@@ -425,14 +431,14 @@ fn a_karaoke_hyphen_ends_no_syllable_in_the_clip() {
 fn a_lyric_that_cannot_be_a_message_is_reported() {
     let smf = format0_lead(
         FirstTrack::new(track(vec![
-            (1, text(TextKind::Lyric, "-")),
-            (2, text(TextKind::Lyric, "--")),
-            (3, text(TextKind::Lyric, &"x".repeat(383))),
-            (4, text(TextKind::Lyric, "a\0b")),
+            (1, text(TextType::Lyric, "-")),
+            (2, text(TextType::Lyric, "--")),
+            (3, text(TextType::Lyric, &"x".repeat(383))),
+            (4, text(TextType::Lyric, "a\0b")),
         ]))
         .copyright_notice(&"x".repeat(385)),
     );
-    let reasons: Vec<DropReason> = smf
+    let reasons: Vec<to_clip::Reason> = smf
         .to_clip()
         .unwrap()
         .dropped
@@ -442,22 +448,22 @@ fn a_lyric_that_cannot_be_a_message_is_reported() {
     assert_eq!(
         reasons,
         [
-            DropReason::Text(
+            to_clip::Reason::Text(
                 BoundedTextError::TooLong {
                     max: flex::TEXT_MAX_LEN
                 }
                 .into()
             ),
-            DropReason::LyricWithoutSyllable,
-            DropReason::LyricWithoutSyllable,
-            DropReason::Text(
+            to_clip::Reason::LyricWithoutSyllable,
+            to_clip::Reason::LyricWithoutSyllable,
+            to_clip::Reason::Text(
                 BoundedTextError::TooLong {
                     // A syllable keeps room for the longest end, CR LF.
                     max: flex::TEXT_MAX_LEN - 2
                 }
                 .into()
             ),
-            DropReason::Text(BoundedTextError::Nul.into()),
+            to_clip::Reason::Text(BoundedTextError::Nul.into()),
         ]
     );
 }
@@ -487,11 +493,11 @@ fn karaoke_breaks_end_the_syllable_before_them() {
 #[test]
 fn a_lyric_whose_text_changes_is_listed_as_altered() {
     let smf = format0(vec![
-        (0, text(TextKind::Lyric, "Hel-")),
-        (10, text(TextKind::Lyric, "lo")),
-        (20, text(TextKind::Lyric, "/\\world-")),
-        (30, text(TextKind::Lyric, "plain ")),
-        (40, text(TextKind::Lyric, "-")),
+        (0, text(TextType::Lyric, "Hel-")),
+        (10, text(TextType::Lyric, "lo")),
+        (20, text(TextType::Lyric, "/\\world-")),
+        (30, text(TextType::Lyric, "plain ")),
+        (40, text(TextType::Lyric, "-")),
     ]);
     let done = smf.to_clip().unwrap();
     let altered: Vec<(u64, LyricChange)> = done
@@ -507,7 +513,7 @@ fn a_lyric_whose_text_changes_is_listed_as_altered() {
             (20, LyricChange::HyphenStripped),
         ]
     );
-    assert_eq!(done.altered[1].event, text(TextKind::Lyric, "/\\world-"));
+    assert_eq!(done.altered[1].event, text(TextType::Lyric, "/\\world-"));
     // The lyric of only a hyphen is dropped, not altered.
     assert_eq!(done.dropped.len(), 1);
 }
@@ -530,16 +536,16 @@ fn a_lyric_of_several_words_is_a_message_each_at_its_tick() {
 #[test]
 fn a_lyric_of_only_a_break_with_no_syllable_before_is_reported() {
     let smf = format0(vec![
-        (0, text(TextKind::Lyric, "/")),
-        (5, text(TextKind::Lyric, "-")),
+        (0, text(TextType::Lyric, "/")),
+        (5, text(TextType::Lyric, "-")),
     ]);
     let converted = smf.to_clip().unwrap();
-    let reasons: Vec<DropReason> = converted.dropped.iter().map(|d| d.reason).collect();
+    let reasons: Vec<to_clip::Reason> = converted.dropped.iter().map(|d| d.reason).collect();
     assert_eq!(
         reasons,
         [
-            DropReason::LyricWithoutSyllable,
-            DropReason::LyricWithoutSyllable
+            to_clip::Reason::LyricWithoutSyllable,
+            to_clip::Reason::LyricWithoutSyllable
         ]
     );
 }
@@ -551,10 +557,10 @@ fn a_lyric_of_only_a_break_with_no_syllable_before_is_reported() {
 #[test]
 fn a_lyric_keeps_the_tick_of_its_event() {
     let smf = format0(vec![
-        (7, text(TextKind::Lyric, "Hel-")),
-        (130, text(TextKind::Lyric, "lo ")),
-        (480, text(TextKind::Lyric, "big wide")),
-        (481, text(TextKind::Lyric, "/world")),
+        (7, text(TextType::Lyric, "Hel-")),
+        (130, text(TextType::Lyric, "lo ")),
+        (480, text(TextType::Lyric, "big wide")),
+        (481, text(TextType::Lyric, "/world")),
     ]);
     assert_eq!(
         lyrics_of(&smf.to_clip().unwrap().clip),

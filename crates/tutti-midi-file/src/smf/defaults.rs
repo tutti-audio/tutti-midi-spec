@@ -4,7 +4,9 @@ use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Bpm;
 
-use super::{Event, Kind, Meta, ReadChange, Tick, Track};
+use super::{Kind, Tick};
+use crate::smf::track::{Event, Track};
+use crate::smf::{meta, read};
 
 /// Gives each timeline the Set Tempo and Time Signature SMF 1.0 section 2.2 asks
 /// every file to specify, at tick 0 of the timeline's first track after the
@@ -16,7 +18,7 @@ use super::{Event, Kind, Meta, ReadChange, Tick, Track};
 /// Time Signature example's 24 clocks a click and 8 32nd notes to the
 /// quarter), so the file plays as it did. In an SMPTE division they are as
 /// inert as any other tempo. Returns what it added.
-pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<ReadChange> {
+pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<read::Change> {
     let timelines: Vec<std::ops::Range<usize>> = if kind.shares_timeline() {
         std::iter::once(0..tracks.len()).collect()
     } else {
@@ -25,15 +27,20 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<R
     let mut added = Vec::new();
     for timeline in timelines {
         let first = timeline.start;
-        let has = |wanted: fn(&Meta) -> bool| {
+        let has = |wanted: fn(&meta::Event) -> bool| {
             tracks[timeline.clone()].iter().any(|track| {
                 track.events().iter().any(|(tick, event)| {
                     *tick == Tick::new(0) && matches!(event, Event::Meta(meta) if wanted(meta))
                 })
             })
         };
-        let tempo = !has(|m| matches!(m, Meta::SetTempo(crate::smf::SetTempo { .. })));
-        let meter = !has(|m| matches!(m, Meta::TimeSignature(crate::smf::TimeSignature { .. })));
+        let tempo = !has(|m| matches!(m, meta::Event::SetTempo(crate::smf::meta::SetTempo { .. })));
+        let meter = !has(|m| {
+            matches!(
+                m,
+                meta::Event::TimeSignature(crate::smf::meta::TimeSignature { .. })
+            )
+        });
         // After the meta events that open the track, so a Sequence Number
         // or a track-opening text stays first.
         let track = &mut tracks[first];
@@ -52,10 +59,10 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<R
                 .insert_at(lead + offset, Tick::new(0), meta.into());
         }
         if tempo {
-            added.push(ReadChange::DefaultTempo { track: first });
+            added.push(read::Change::DefaultTempo { track: first });
         }
         if meter {
-            added.push(ReadChange::DefaultTimeSignature { track: first });
+            added.push(read::Change::DefaultTimeSignature { track: first });
         }
     }
     added
@@ -65,14 +72,14 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<R
 pub(crate) const DEFAULT_TEMPO: Bpm = Bpm::new(120.0).unwrap();
 
 /// The Set Tempo for [`DEFAULT_TEMPO`]: 500 000 us per quarter.
-fn default_tempo() -> Meta {
-    Meta::tempo(DEFAULT_TEMPO).expect("120 BPM is 500 000 us, inside the 24-bit field")
+fn default_tempo() -> meta::Event {
+    meta::Event::tempo(DEFAULT_TEMPO).expect("120 BPM is 500 000 us, inside the 24-bit field")
 }
 
 /// The time signature SMF 1.0 section 2.2 assumes when a file gives none, 4/4,
 /// with the clocks and 32nd notes of section 3.3's example (`FF 58 04 04 02 18 08`).
-fn default_time_signature() -> Meta {
-    Meta::TimeSignature(crate::smf::TimeSignature {
+fn default_time_signature() -> meta::Event {
+    meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
@@ -90,8 +97,9 @@ pub(crate) fn tempo_map(
         .iter()
         .flat_map(Track::events)
         .filter_map(|(tick, event)| match event {
-            Event::Meta(Meta::SetTempo(crate::smf::SetTempo {
-                micros_per_quarter, ..
+            Event::Meta(meta::Event::SetTempo(crate::smf::meta::SetTempo {
+                micros_per_quarter,
+                ..
             })) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
             _ => None,
         })

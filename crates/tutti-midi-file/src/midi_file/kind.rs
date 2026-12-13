@@ -1,8 +1,8 @@
-//! [`MidiFileKind`]: the kind of a MIDI file, judged from its first bytes.
+//! [`Kind`]: the kind of a MIDI file, judged from its first bytes.
 //!
 //! The file extension is not reliable: `.mid` and `.midi` are used for both
 //! formats, and M2-116 section 5 registers `.midi2` without retiring them. Both
-//! formats begin with a fixed signature, so [`MidiFileKind::from_bytes`]
+//! formats begin with a fixed signature, so [`Kind::from_bytes`]
 //! answers from the content.
 
 use crate::clip::wire::CLIP_FILE_MAGIC;
@@ -14,14 +14,14 @@ const SMF_MAGIC: [u8; 4] = *b"MThd";
 /// The kind of a MIDI file: a Standard MIDI File or a MIDI 2.0 Clip File.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum MidiFileKind {
-    /// A Standard MIDI File, which begins with `MThd`. Read with [`crate::smf::Smf::from_bytes`].
+pub enum Kind {
+    /// A Standard MIDI File, which begins with `MThd`. Read with [`crate::Smf::from_bytes`].
     Smf,
-    /// A MIDI 2.0 Clip File, which begins with `SMF2CLIP`. Read with [`crate::clip::Clip::from_bytes`].
+    /// A MIDI 2.0 Clip File, which begins with `SMF2CLIP`. Read with [`crate::Clip::from_bytes`].
     Clip,
 }
 
-impl MidiFileKind {
+impl Kind {
     /// Returns the kind of file `bytes` hold, judged by the first eight bytes
     /// (a Standard MIDI File begins with `MThd`, a Clip File with `SMF2CLIP`),
     /// or `None` if they are neither or are too few to tell.
@@ -32,11 +32,11 @@ impl MidiFileKind {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::MidiFileKind;
+    /// use tutti_midi_file::midi_file;
     ///
-    /// assert_eq!(MidiFileKind::from_bytes(b"MThd\0\0\0\x06"), Some(MidiFileKind::Smf));
-    /// assert_eq!(MidiFileKind::from_bytes(b"SMF2CLIP"), Some(MidiFileKind::Clip));
-    /// assert_eq!(MidiFileKind::from_bytes(b"RIFF"), None);
+    /// assert_eq!(midi_file::Kind::from_bytes(b"MThd\0\0\0\x06"), Some(midi_file::Kind::Smf));
+    /// assert_eq!(midi_file::Kind::from_bytes(b"SMF2CLIP"), Some(midi_file::Kind::Clip));
+    /// assert_eq!(midi_file::Kind::from_bytes(b"RIFF"), None);
     /// ```
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {

@@ -3,11 +3,12 @@
 
 use thiserror::Error;
 
-use crate::smf::ParseError;
-use crate::{Tick, TooLargeError};
+use crate::Tick;
+use crate::limit::TooLarge;
+use crate::smf::read::ParseError;
 
 /// The ways reading a Standard MIDI File
-/// ([`Smf::from_bytes`](crate::smf::Smf::from_bytes)) can fail.
+/// ([`Smf::from_bytes`](crate::Smf::from_bytes)) can fail.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
@@ -34,7 +35,7 @@ pub enum ReadError {
 }
 
 /// Why a set of tracks cannot be made into a Standard MIDI File. Returned by
-/// [`Smf::new`](crate::smf::Smf::new) and by a read.
+/// [`Smf::new`](crate::Smf::new) and by a read.
 ///
 /// A `track` field is the index (from 0) in the list you gave. Most variants
 /// are SMF 1.0 rules.
@@ -44,9 +45,9 @@ pub enum ReadError {
 ///
 /// The placement of the Sequence Number, SMPTE Offset and copyright notice
 /// (section 3.3) cannot be broken when building, because they are fields of
-/// [`FirstTrack`](crate::smf::FirstTrack) and
-/// [`Pattern`](crate::smf::Pattern). A read of a file that breaks it corrects it
-/// and lists the correction in [`Smf::read_changes`](crate::smf::Smf::read_changes).
+/// [`FirstTrack`](crate::smf::header::FirstTrack) and
+/// [`Pattern`](crate::smf::header::Pattern). A read of a file that breaks it corrects it
+/// and lists the correction in [`Smf::read_changes`](crate::Smf::read_changes).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {
@@ -107,13 +108,19 @@ pub enum BuildError {
     },
     /// A count or length the writer cannot hold: an event past 2^28 bytes or
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).
-    #[error(transparent)]
-    TooLarge(#[from] TooLargeError),
+    #[error("a value is too large to write")]
+    TooLarge,
     /// The Set Tempo events cannot form a tempo map: two tempo changes fall on
     /// ticks so large (past 2^53) that they become the same position. This
     /// needs a file with over 33 million events.
     #[error("the file's tempo events do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
+}
+
+impl From<TooLarge> for BuildError {
+    fn from(_: TooLarge) -> Self {
+        Self::TooLarge
+    }
 }
 
 #[cfg(test)]

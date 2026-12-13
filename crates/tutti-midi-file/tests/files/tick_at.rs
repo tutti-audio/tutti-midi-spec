@@ -2,8 +2,9 @@
 //! the tick grid of the division (a tick is `1/ticks_per_quarter` of a quarter note).
 
 use crate::common::{metrical, track};
+use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
-use tutti_midi_file::smf::{Division, Smf};
+use tutti_midi_file::smf::header::Division;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Beat;
 

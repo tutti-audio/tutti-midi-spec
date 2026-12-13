@@ -131,7 +131,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
     let good = clip(&valid());
     assert!(matches!(
         MidiFile::from_bytes(b"SMF2CLI"),
-        Err(ReadError::UnknownFormat)
+        Err(midi_file::ReadError::Unrecognized)
     ));
     // A Clip File's own reader names the magic it did not find.
     assert_eq!(
@@ -145,10 +145,10 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
     // chunk.
     assert_eq!(
         Smf::from_bytes(&good),
-        Err(smf::ReadError::Parse {
+        Err(smf::read::ReadError::Parse {
             track: None,
             offset: 0,
-            error: smf::ParseError::MissingHeader,
+            error: smf::read::ParseError::MissingHeader,
         })
     );
     assert_eq!(

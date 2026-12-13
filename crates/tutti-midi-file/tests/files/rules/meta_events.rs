@@ -93,8 +93,8 @@ fn a_format_1_file_has_one_sequence_number_in_its_first_track() {
         [changed(
             1,
             0,
-            OpeningMeta::SequenceNumber(3),
-            LeadChange::NotInFirstTrack
+            meta::Opening::SequenceNumber(3),
+            read::Placement::NotInFirstTrack
         )]
     );
     let kept = read(2, &tracks);
@@ -112,7 +112,7 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(Meta::channel_prefix(MidiChannel::new(15).unwrap()))
+        ev(meta::Event::channel_prefix(MidiChannel::new(15).unwrap()))
     );
     assert_eq!(held(&events[1].1), malformed(0x20, &[16]));
     assert_eq!(
@@ -127,16 +127,16 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
 /// Spec: smf/channel-prefix#2, smf/instrument-name#1
 #[test]
 fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
-    let text = |kind, s| ev(Meta::text(kind, s));
-    let prefix = |c| ev(Meta::channel_prefix(MidiChannel::new(c).unwrap()));
+    let text = |kind, s| ev(meta::Event::text(kind, s));
+    let prefix = |c| ev(meta::Event::channel_prefix(MidiChannel::new(c).unwrap()));
     let t = track(vec![
         (0, prefix(3)),
-        (0, text(TextKind::InstrumentName, "flute")),
-        (1, text(TextKind::Marker, "m")),
+        (0, text(TextType::InstrumentName, "flute")),
+        (1, text(TextType::Marker, "m")),
         (2, note(5, 60)),
-        (3, text(TextKind::Marker, "after")),
+        (3, text(TextType::Marker, "after")),
         (4, prefix(9)),
-        (4, text(TextKind::Text, "t")),
+        (4, text(TextType::Text, "t")),
     ]);
     let channels: Vec<_> = t
         .events_with_channel()
@@ -153,8 +153,8 @@ fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
 /// Spec: smf/channel-prefix#3
 #[test]
 fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
-    let prefix = |c| ev(Meta::channel_prefix(MidiChannel::new(c).unwrap()));
-    let name = |s| ev(Meta::text(TextKind::InstrumentName, s));
+    let prefix = |c| ev(meta::Event::channel_prefix(MidiChannel::new(c).unwrap()));
+    let name = |s| ev(meta::Event::text(TextType::InstrumentName, s));
     let file = one(vec![
         (0, prefix(0)),
         (0, name("bass")),
@@ -168,7 +168,9 @@ fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
     let names: Vec<_> = back.tracks()[0]
         .events_with_channel()
         .filter_map(|(_, e, c)| match e {
-            Event::Meta(Meta::Text(smf::Text { bytes, .. })) => Some((c?.get(), bytes.to_vec())),
+            Event::Meta(meta::Event::Text(smf::meta::TextEvent { bytes, .. })) => {
+                Some((c?.get(), bytes.to_vec()))
+            }
             _ => None,
         })
         .collect();
@@ -277,8 +279,8 @@ fn an_smpte_offset_is_at_the_start_of_the_track() {
         [changed(
             0,
             0,
-            OpeningMeta::SmpteOffset(at),
-            LeadChange::Late
+            meta::Opening::SmpteOffset(at),
+            read::Placement::Late
         )]
     );
     let after_a_delta = read(0, &[vec![meta(5, 0x54, &wire)]]);
@@ -288,8 +290,8 @@ fn an_smpte_offset_is_at_the_start_of_the_track() {
         [changed(
             0,
             5,
-            OpeningMeta::SmpteOffset(at),
-            LeadChange::Late
+            meta::Opening::SmpteOffset(at),
+            read::Placement::Late
         )]
     );
 }
@@ -329,8 +331,8 @@ fn a_format_1_smpte_offset_is_the_first_tracks() {
         [changed(
             1,
             0,
-            OpeningMeta::SmpteOffset(at),
-            LeadChange::NotInFirstTrack
+            meta::Opening::SmpteOffset(at),
+            read::Placement::NotInFirstTrack
         )]
     );
     let second = read(2, &tracks);
@@ -354,17 +356,21 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
-            manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
-            data: Box::new([1, 2])
-        }))
+        ev(meta::Event::SequencerSpecific(
+            smf::meta::SequencerSpecific {
+                manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
+                data: Box::new([1, 2])
+            }
+        ))
     );
     assert_eq!(
         events[1].1,
-        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
-            manufacturer: ManufacturerId::new([0, 0x00, 0x41]).unwrap(),
-            data: Box::new([9, 8])
-        }))
+        ev(meta::Event::SequencerSpecific(
+            smf::meta::SequencerSpecific {
+                manufacturer: ManufacturerId::new([0, 0x00, 0x41]).unwrap(),
+                data: Box::new([9, 8])
+            }
+        ))
     );
     let want: Vec<u8> = [
         &[0, 0xFF, 0x7F, 3][..],
@@ -389,12 +395,13 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
 /// Spec: smf/text-event#5
 #[test]
 fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
-    let Meta::Text(smf::Text { bytes: utf8, .. }) = Meta::text(TextKind::Lyric, "caf\u{e9}!")
+    let meta::Event::Text(smf::meta::TextEvent { bytes: utf8, .. }) =
+        meta::Event::text(TextType::Lyric, "caf\u{e9}!")
     else {
         unreachable!()
     };
-    assert_eq!(Meta::ascii_text(&utf8), "caf!");
-    assert_eq!(Meta::ascii_text(b"caf\xE9!"), "caf!");
+    assert_eq!(meta::Event::ascii_text(&utf8), "caf!");
+    assert_eq!(meta::Event::ascii_text(b"caf\xE9!"), "caf!");
     assert_eq!(utf8.len(), 6);
 }
 

@@ -5,7 +5,7 @@ use tutti_music::SmpteTimecode;
 use tutti_universal_sysex::mtc;
 
 use crate::smf::MetaType;
-use crate::smf::TextKind;
+use crate::smf::meta::TextType;
 use tutti_units::{Bpm, Seconds, Unit};
 
 /// The length of a quarter note in microseconds, as a Set Tempo event stores
@@ -18,19 +18,19 @@ use tutti_units::{Bpm, Seconds, Unit};
     what = "within 0..=16777215",
     valid = |raw| raw <= 0xFF_FFFF
 ))]
-pub struct MicrosPerQuarter(u32);
+pub struct MicrosecondsPerQuarterNote(u32);
 
-impl MicrosPerQuarter {
+impl MicrosecondsPerQuarterNote {
     /// Returns the tempo in beats per minute, or `None` for zero.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::MicrosPerQuarter;
+    /// use tutti_midi_file::smf::meta::MicrosecondsPerQuarterNote;
     ///
-    /// let half_second = MicrosPerQuarter::new(500_000).unwrap();
+    /// let half_second = MicrosecondsPerQuarterNote::new(500_000).unwrap();
     /// assert_eq!(half_second.bpm().unwrap().get(), 120.0);
-    /// assert!(MicrosPerQuarter::new(0).unwrap().bpm().is_none());
+    /// assert!(MicrosecondsPerQuarterNote::new(0).unwrap().bpm().is_none());
     /// ```
     #[must_use]
     pub fn bpm(self) -> Option<Bpm> {
@@ -77,7 +77,7 @@ impl SmpteOffset {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::{SmpteFractionalFrames, SmpteOffset};
+    /// use tutti_midi_file::smf::meta::{SmpteFractionalFrames, SmpteOffset};
     /// use tutti_music::{SmpteFrameRate, SmpteTimecode};
     ///
     /// let time = SmpteTimecode::new(1, 2, 3, 4, SmpteFrameRate::Fps25).unwrap();
@@ -139,11 +139,11 @@ impl SmpteOffset {
 /// (a track's `end`), Set Tempo `51`, SMPTE Offset `54`, Time Signature `58`,
 /// Key Signature `59` and Sequencer-Specific `7F`.
 const fn is_typed(kind: u8) -> bool {
-    TextKind::new(kind).is_some() || MetaType::new(kind).is_some()
+    TextType::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
 /// The type byte (0 to 127) of a meta event this crate has no named variant for
-/// ([`Meta::Other`](crate::smf::Meta::Other)).
+/// ([`Event::Other`](crate::smf::meta::Event::Other)).
 ///
 /// Type bytes that have a variant are refused, so the same event never has two
 /// representations.
@@ -152,7 +152,7 @@ const fn is_typed(kind: u8) -> bool {
     what = "a meta type byte below 128 that has no Meta variant",
     valid = |raw| raw < 0x80 && !is_typed(raw)
 ))]
-pub struct OtherMetaKind(u8);
+pub struct Type(u8);
 
 /// A meta event of a known type whose data is invalid for that type, for
 /// example a Set Tempo with fewer than three data bytes, a Key Signature whose
@@ -162,12 +162,12 @@ pub struct OtherMetaKind(u8);
 /// A read keeps it unchanged, so the rest of the file is still read and the
 /// file writes back exactly. Building a file never produces one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct MalformedMeta {
+pub struct Malformed {
     kind: u8,
     data: Box<[u8]>,
 }
 
-impl MalformedMeta {
+impl Malformed {
     /// The event the reader found: its type byte and data.
     pub(crate) fn new(kind: u8, data: &[u8]) -> Self {
         Self {
