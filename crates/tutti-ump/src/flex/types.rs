@@ -426,49 +426,115 @@ pub struct ChordName {
 /// The Status of a Metadata Text message (Status Bank 1, Table 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum MetadataStatus {
     /// Status 0.
-    Unknown,
+    Unknown = 0x00,
     /// Status 1.
-    ProjectName,
+    ProjectName = 0x01,
     /// Status 2.
-    CompositionName,
+    CompositionName = 0x02,
     /// Status 3.
-    ClipName,
+    ClipName = 0x03,
     /// Status 4.
-    Copyright,
+    Copyright = 0x04,
     /// Status 5.
-    Composer,
+    Composer = 0x05,
     /// Status 6.
-    Lyricist,
+    Lyricist = 0x06,
     /// Status 7.
-    Arranger,
+    Arranger = 0x07,
     /// Status 8.
-    Publisher,
+    Publisher = 0x08,
     /// Status 9.
-    PrimaryPerformer,
+    PrimaryPerformer = 0x09,
     /// Status 0xA.
-    AccompanyingPerformer,
+    AccompanyingPerformer = 0x0a,
     /// Status 0xB (ISO 8601).
-    RecordingDate,
+    RecordingDate = 0x0b,
     /// Status 0xC.
-    RecordingLocation,
+    RecordingLocation = 0x0c,
+}
+
+impl MetadataStatus {
+    /// Every Status of the bank, in Table 16 order: the Status field of its message is
+    /// the position.
+    pub const ALL: [Self; 13] = [
+        Self::Unknown,
+        Self::ProjectName,
+        Self::CompositionName,
+        Self::ClipName,
+        Self::Copyright,
+        Self::Composer,
+        Self::Lyricist,
+        Self::Arranger,
+        Self::Publisher,
+        Self::PrimaryPerformer,
+        Self::AccompanyingPerformer,
+        Self::RecordingDate,
+        Self::RecordingLocation,
+    ];
+
+    /// The Status field of the message.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// The Status whose field is `code`; `None` for a value Table 16 does not list.
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        if (code as usize) < Self::ALL.len() {
+            Some(Self::ALL[code as usize])
+        } else {
+            None
+        }
+    }
 }
 
 /// The Status of a Performance Text message (Status Bank 2, Table 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[repr(u8)]
 pub enum PerformanceStatus {
     /// Status 0.
-    Unknown,
+    Unknown = 0x00,
     /// Status 1.
-    Lyrics,
+    Lyrics = 0x01,
     /// Status 2.
-    LyricsLanguage,
+    LyricsLanguage = 0x02,
     /// Status 3.
-    Ruby,
+    Ruby = 0x03,
     /// Status 4.
-    RubyLanguage,
+    RubyLanguage = 0x04,
+}
+
+impl PerformanceStatus {
+    /// Every Status of the bank, in Table 16 order: the Status field of its message is
+    /// the position.
+    pub const ALL: [Self; 5] = [
+        Self::Unknown,
+        Self::Lyrics,
+        Self::LyricsLanguage,
+        Self::Ruby,
+        Self::RubyLanguage,
+    ];
+
+    /// The Status field of the message.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// The Status whose field is `code`; `None` for a value Table 16 does not list.
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        if (code as usize) < Self::ALL.len() {
+            Some(Self::ALL[code as usize])
+        } else {
+            None
+        }
+    }
 }
 
 /// The Status Bank and Status of a text message (Table 16).

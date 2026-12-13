@@ -410,38 +410,6 @@ fn alteration(nibbles: u32) -> Alteration {
     }
 }
 
-fn metadata_status(status: u8) -> Option<flex::MetadataStatus> {
-    use crate::flex::MetadataStatus as S;
-    Some(match status {
-        0x00 => S::Unknown,
-        0x01 => S::ProjectName,
-        0x02 => S::CompositionName,
-        0x03 => S::ClipName,
-        0x04 => S::Copyright,
-        0x05 => S::Composer,
-        0x06 => S::Lyricist,
-        0x07 => S::Arranger,
-        0x08 => S::Publisher,
-        0x09 => S::PrimaryPerformer,
-        0x0A => S::AccompanyingPerformer,
-        0x0B => S::RecordingDate,
-        0x0C => S::RecordingLocation,
-        _ => return None,
-    })
-}
-
-fn performance_status(status: u8) -> Option<flex::PerformanceStatus> {
-    use crate::flex::PerformanceStatus as S;
-    Some(match status {
-        0x00 => S::Unknown,
-        0x01 => S::Lyrics,
-        0x02 => S::LyricsLanguage,
-        0x03 => S::Ruby,
-        0x04 => S::RubyLanguage,
-        _ => return None,
-    })
-}
-
 fn flex(w: [u32; 4]) -> Option<Data> {
     let w0 = w[0];
     let (bank, status) = (byte(w0, 1), byte(w0, 0));
@@ -486,13 +454,13 @@ fn flex(w: [u32; 4]) -> Option<Data> {
         (0x00, 0x06) if complete => Some(Data::Setup(Setup::SetChordName(address, chord_name(w)))),
         (0x01, _) => Some(Data::MetadataText(flex::Packet {
             address,
-            status: metadata_status(status)?,
+            status: flex::MetadataStatus::from_code(status)?,
             form: form(w0, 22),
             bytes: bytes_at(w, 4),
         })),
         (0x02, _) => Some(Data::PerformanceText(flex::Packet {
             address,
-            status: performance_status(status)?,
+            status: flex::PerformanceStatus::from_code(status)?,
             form: form(w0, 22),
             bytes: bytes_at(w, 4),
         })),

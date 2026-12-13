@@ -340,36 +340,6 @@ fn chord_name(c: ChordName) -> [u32; 4] {
     ]
 }
 
-const fn metadata_status(status: flex::MetadataStatus) -> u32 {
-    use crate::flex::MetadataStatus as S;
-    match status {
-        S::Unknown => 0x00,
-        S::ProjectName => 0x01,
-        S::CompositionName => 0x02,
-        S::ClipName => 0x03,
-        S::Copyright => 0x04,
-        S::Composer => 0x05,
-        S::Lyricist => 0x06,
-        S::Arranger => 0x07,
-        S::Publisher => 0x08,
-        S::PrimaryPerformer => 0x09,
-        S::AccompanyingPerformer => 0x0A,
-        S::RecordingDate => 0x0B,
-        S::RecordingLocation => 0x0C,
-    }
-}
-
-const fn performance_status(status: flex::PerformanceStatus) -> u32 {
-    use crate::flex::PerformanceStatus as S;
-    match status {
-        S::Unknown => 0x00,
-        S::Lyrics => 0x01,
-        S::LyricsLanguage => 0x02,
-        S::Ruby => 0x03,
-        S::RubyLanguage => 0x04,
-    }
-}
-
 fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
     let complete = |address, bank, status| flex_head(g, Form::Complete, address, bank, status);
     match f {
@@ -401,12 +371,12 @@ fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
             w
         }
         Data::MetadataText(p) => pack(
-            flex_head(g, p.form, p.address, 1, metadata_status(p.status)),
+            flex_head(g, p.form, p.address, 1, u32::from(p.status.code())),
             4,
             p.bytes,
         ),
         Data::PerformanceText(p) => pack(
-            flex_head(g, p.form, p.address, 2, performance_status(p.status)),
+            flex_head(g, p.form, p.address, 2, u32::from(p.status.code())),
             4,
             p.bytes,
         ),
