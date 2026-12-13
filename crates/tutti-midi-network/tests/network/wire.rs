@@ -4,8 +4,8 @@
 use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_midi_network::{
     AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
-    DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak, NakReason, NakText, Nonce,
-    ParseError, PingId, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
+    DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak, NakReason,
+    NakText, Nonce, ParseError, PingId, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
     RetransmitRequest, SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError,
     UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
@@ -538,7 +538,7 @@ fn an_invitation_with_no_product_instance_id_is_refused() {
 #[test]
 fn an_invitation_with_an_all_zero_name_is_refused_as_empty() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, 0, 0, 0, 0, b'i', 0, 0, 0]).unwrap_err();
-    assert_eq!(e.error, ParseError::EmptyText);
+    assert_eq!(e.error, ParseError::Identity(IdentityError::EmptyName));
 }
 
 /// An Invitation's Product Instance Id is never empty, and no Client builds one
@@ -547,20 +547,23 @@ fn an_invitation_with_an_all_zero_name_is_refused_as_empty() {
 #[test]
 fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0, 0, 0, 0]).unwrap_err();
-    assert_eq!(e.error, ParseError::EmptyText);
+    assert_eq!(
+        e.error,
+        ParseError::Identity(IdentityError::EmptyInstanceId)
+    );
     assert_eq!(
         EndpointIdentity::new(
             EndpointName::new("Laptop").unwrap(),
             ProductInstanceId::new("").unwrap()
         ),
-        None
+        Err(IdentityError::EmptyInstanceId)
     );
     assert_eq!(
         EndpointIdentity::new(
             EndpointName::new("").unwrap(),
             ProductInstanceId::new("CLIENT-1").unwrap()
         ),
-        None
+        Err(IdentityError::EmptyName)
     );
 }
 
@@ -665,7 +668,7 @@ fn a_non_ascii_nonce_is_refused() {
     }));
     let mut bytes = cmd_bytes(&c);
     bytes[4] = 0xC3;
-    assert_eq!(one(&bytes).unwrap_err().error, ParseError::Nonce);
+    assert_eq!(one(&bytes).unwrap_err().error, ParseError::NonceNotAscii);
 }
 
 /// The sender's nonce is ASCII 32-126; a received one is only hashed, so any ASCII is read.

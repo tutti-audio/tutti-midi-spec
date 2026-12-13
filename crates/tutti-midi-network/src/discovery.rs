@@ -6,7 +6,7 @@ use std::time::Duration;
 use tutti_ump::stream::{InstanceIdError, NameError};
 use tutti_ump::{BoundedText, BoundedTextError};
 
-use crate::EndpointIdentity;
+use crate::{EndpointIdentity, IdentityError};
 
 /// The service type a Host is published under.
 pub const SERVICE_TYPE: &str = "_midi2._udp.local.";
@@ -152,11 +152,10 @@ pub fn instance_name(identity: &EndpointIdentity) -> Result<InstanceName, Bounde
 pub fn identity_from_txt(name: &str, id: &str) -> Result<EndpointIdentity, DiscoveryError> {
     let name = name.parse().map_err(DiscoveryError::EndpointName)?;
     let id = id.parse().map_err(DiscoveryError::InstanceId)?;
-    EndpointIdentity::new(name, id).ok_or_else(|| {
-        DiscoveryError::Empty(if name.is_empty() {
-            KEY_ENDPOINT_NAME
-        } else {
-            KEY_PRODUCT_INSTANCE_ID
+    EndpointIdentity::new(name, id).map_err(|empty| {
+        DiscoveryError::Empty(match empty {
+            IdentityError::EmptyName => KEY_ENDPOINT_NAME,
+            IdentityError::EmptyInstanceId => KEY_PRODUCT_INSTANCE_ID,
         })
     })
 }
