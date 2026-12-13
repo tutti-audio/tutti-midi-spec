@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{management, property_exchange};
 
-use crate::deadline::passed;
+use tutti_midi_ci::wait::passed;
 use web_time::Instant;
 
 use tutti_units::Losses;
@@ -27,7 +27,7 @@ use crate::request::{
 use crate::resource::resource_list::ResourceEntry;
 use crate::resource::state::{self, Arrival, RefusedAt, StateDevice, StateId, StateVerdict};
 use crate::status;
-use crate::status::{PE_TIMEOUT, Signal};
+use crate::status::{Signal, TIMEOUT};
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::RequestIds;
 use tutti_midi_ci::property_exchange::MessageKind;
@@ -49,10 +49,6 @@ const MAX_RESENDS: u8 = 3;
 /// of the data as it is.
 const MAX_QUEUED_CHANGES: usize = 64;
 
-/// How many Subscriptions a Responder holds unless
-/// [`max_subscriptions`](ResourceResponder::max_subscriptions) says otherwise.
-pub const DEFAULT_MAX_SUBSCRIPTIONS: usize = 256;
-
 /// What a Responder holds, fixed for the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ResponderSettings {
@@ -63,6 +59,10 @@ pub struct ResponderSettings {
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be.
     pub body_limit: BodyLimit,
+    /// The most Subscriptions it holds (a peer sets none of this: each Start adds one). A
+    /// Start past it is answered `343` and counted ([`dropped`](ResourceResponder::dropped)).
+    /// The spec gives no limit.
+    pub max_subscriptions: usize,
 }
 
 /// What the Responder tells its caller happened.
@@ -288,7 +288,6 @@ pub struct ResourceResponder {
     busy: Vec<(ResourceTarget, TimeoutWait)>,
     deferred: Vec<Deferred>,
     next_sub: u32,
-    max_subscriptions: usize,
     refused: Losses,
 }
 
@@ -399,22 +398,12 @@ impl ResourceResponder {
             busy: Vec::new(),
             deferred: Vec::new(),
             next_sub: 1,
-            max_subscriptions: DEFAULT_MAX_SUBSCRIPTIONS,
             refused: Losses::ZERO,
         }
     }
 
-    /// Holds at most `max` Subscriptions (a peer sets none of this: each Start
-    /// adds one). A Start past it is answered `343` and counted
-    /// ([`dropped`](Self::dropped)).
-    #[must_use]
-    pub fn max_subscriptions(mut self, max: usize) -> Self {
-        self.max_subscriptions = max;
-        self
-    }
-
     /// The Subscription Starts refused because the Responder held
-    /// [`max_subscriptions`](Self::max_subscriptions) already, each
+    /// [`max_subscriptions`](ResponderSettings::max_subscriptions) already, each
     /// [lost](Losses::lost) once.
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -594,7 +583,7 @@ impl ResourceResponder {
     fn resend(&mut self, at: usize, now: Instant, out: &mut impl Extend<ResponderAction>) {
         let s = &mut self.streams[at];
         s.resends += 1;
-        s.wait = now.checked_add(PE_TIMEOUT);
+        s.wait = now.checked_add(TIMEOUT);
         let (peer, chunk) = (s.peer, s.chunks[s.sent - 1].clone());
         self.send_chunks(peer, MessageKind::GET_REPLY, vec![chunk], out);
     }

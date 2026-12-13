@@ -6,6 +6,7 @@ use crate::management;
 use crate::profile_initiator::Event;
 use crate::profile_initiator::Initiator;
 use crate::profile_initiator::Outcome;
+use crate::testing::MAX_PEERS;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
 // the time left (M2-103 §12.2.1).
@@ -31,10 +32,10 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     );
     assert_eq!(
         i.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(5))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(5))
     );
     // Not timed out at 3 s, nor at 4 s, and the Report still resolves it.
-    assert!(collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)).is_empty());
+    assert!(collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out)).is_empty());
     let at_4s = now + Duration::from_secs(4);
     assert!(collected(|out| i.on_timeout(at_4s, out)).is_empty());
     let actions = collected(|out| i.on_message(&enabled(DeviceId::Group, profile(1), 0), now, out));
@@ -157,7 +158,7 @@ fn a_success_ack_does_not_end_a_set() {
         },
     )));
     assert!(collected(|out| i.on_message(&ack, now, out)).is_empty());
-    assert_eq!(i.deadline(), Some(now + PEER_REPLY_TIMEOUT));
+    assert_eq!(i.deadline(), Some(now + REPLY_TIMEOUT));
 }
 
 #[test]
@@ -208,7 +209,7 @@ fn a_timeout_wait_extends_a_details_request() {
     });
     assert_eq!(
         i.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(10))
     );
 }
 
@@ -222,7 +223,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
             out,
         )
     });
-    assert!(collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)).is_empty());
+    assert!(collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out)).is_empty());
     assert!(collected(|out| i.on_timeout(now + Duration::from_secs(9), out)).is_empty());
     // The set still completes at the final Reply, and a wait past the end is the timeout.
     let actions =
@@ -238,13 +239,13 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     });
     assert!(
         collected(|out| i.on_timeout(
-            now + PEER_REPLY_TIMEOUT + Duration::from_secs(10) - Duration::from_nanos(1),
+            now + REPLY_TIMEOUT + Duration::from_secs(10) - Duration::from_nanos(1),
             out
         ))
         .is_empty()
     );
     assert_eq!(
-        collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10), out)),
+        collected(|out| i.on_timeout(now + REPLY_TIMEOUT + Duration::from_secs(10), out)),
         [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
     );
 }
@@ -255,15 +256,20 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
 fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
     let now = Instant::now();
     let identity = tutti_midi_testing::device_identity_one_byte_manufacturer();
-    let mut device = Device::builder(identity, MaxSysexSize::new(512).unwrap()).start(
+    let mut device = Device::builder(identity, MaxSysexSize::new(512).unwrap(), MAX_PEERS).start(
         || 0x0200_0002,
         now,
         &mut Vec::new(),
     );
     assert_eq!(device.muid(), Muid::new(PEER).unwrap());
     let mut to_device = Vec::new();
-    let mut initiator =
-        Initiator::new(Muid::new(OURS).unwrap(), device.muid(), now, &mut to_device);
+    let mut initiator = Initiator::new(
+        Muid::new(OURS).unwrap(),
+        device.muid(),
+        REPLY_TIMEOUT,
+        now,
+        &mut to_device,
+    );
 
     let mut events = Vec::new();
     for _ in 0..4 {

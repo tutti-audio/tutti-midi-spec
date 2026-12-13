@@ -149,9 +149,10 @@ pub fn notified(chunk: &Chunk) -> Option<Code> {
     }
 }
 
-/// The time that may pass between the chunks of a message, and before a reply to
-/// an inquiry: under 3 seconds (M2-103 §12.2).
-pub const PE_TIMEOUT: Duration = Duration::from_secs(3);
+/// The timeout period (M2-103 §12.2): a Responder replies to an inquiry within 3 seconds, and the
+/// time between consecutive chunks of a message is under 3 seconds. A wait that ends only on
+/// this time, and a Timeout Wait adds to it (§12.2.1).
+pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What a device says about a chunked transaction in an ACK or a NAK.
 ///

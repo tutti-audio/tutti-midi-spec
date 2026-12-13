@@ -4,9 +4,9 @@
 use web_time::Instant;
 
 use crate::data;
-use crate::deadline::passed;
 use crate::header::{self, CacheTime};
 use crate::request::ResourceTarget;
+use tutti_midi_ci::wait::passed;
 
 /// What a reply gave: its Property Data and the `totalCount` of its header.
 #[derive(Debug)]

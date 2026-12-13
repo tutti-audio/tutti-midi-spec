@@ -341,10 +341,10 @@ fn a_request_with_no_answer_times_out() {
     collected(|out| i.set_on(profile::Target::Group, profile(1), later, out))
         .map(|((), v)| v)
         .unwrap();
-    assert_eq!(i.deadline(), Some(later + PEER_REPLY_TIMEOUT));
+    assert_eq!(i.deadline(), Some(later + REPLY_TIMEOUT));
     assert!(collected(|out| i.on_timeout(later, out)).is_empty());
     assert_eq!(
-        collected(|out| i.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
+        collected(|out| i.on_timeout(later + REPLY_TIMEOUT, out)),
         [Action::Event(Event::Resolved {
             request: Request::SetOn {
                 target: profile::Target::Group,

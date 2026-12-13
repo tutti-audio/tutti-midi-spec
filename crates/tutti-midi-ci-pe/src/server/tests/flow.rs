@@ -10,8 +10,8 @@ use crate::header;
 use crate::header::ResourceName;
 use crate::resource::channels;
 use crate::status;
-use crate::status::PE_TIMEOUT;
 use crate::status::Signal;
+use crate::status::TIMEOUT;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
@@ -168,13 +168,13 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     let (mut link, first) = started_stream();
     let mut now = link.now;
     for _ in 0..3 {
-        now += PE_TIMEOUT + Duration::from_millis(1);
+        now += TIMEOUT + Duration::from_millis(1);
         let again = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
         let chunks = chunks_of(&again);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].1, first);
     }
-    now += PE_TIMEOUT + Duration::from_millis(1);
+    now += TIMEOUT + Duration::from_millis(1);
     let end = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
@@ -317,7 +317,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     // The Initiator's wait is the 3 seconds and the 2 the ACK asked for.
     assert_eq!(
         link.init.deadline(),
-        Some(start + PE_TIMEOUT + Duration::from_secs(2))
+        Some(start + TIMEOUT + Duration::from_secs(2))
     );
     let sent = collected(|out| link.resp.ready(&mut link.store, &device, link.now, out));
     link.publish(sent);

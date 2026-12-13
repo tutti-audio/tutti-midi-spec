@@ -9,7 +9,7 @@ use web_time::Instant;
 
 use tutti_midi1::MidiChannel;
 
-use super::super::testing::{OTHER, OURS, PEER, header_from, nak, sent, wait};
+use super::super::testing::{OTHER, OURS, PEER, REPLY_TIMEOUT, header_from, nak, sent, wait};
 use super::super::*;
 
 fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
@@ -18,6 +18,7 @@ fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
     let initiator = ProcessInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
+        REPLY_TIMEOUT,
         now,
         &mut actions,
     );
@@ -103,7 +104,7 @@ fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(initiator.peer(), Muid::new(PEER).unwrap());
     assert_eq!(initiator.features(), None);
-    assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
 }
 
 #[test]
@@ -141,12 +142,11 @@ fn the_reply_gives_the_features_and_ends_the_wait() {
 #[test]
 fn a_silent_peer_times_out_the_capabilities_after_the_process_timeout() {
     let (mut initiator, _, now) = start();
-    assert_eq!(PEER_REPLY_TIMEOUT, Duration::from_secs(3));
-    let early = now + PEER_REPLY_TIMEOUT - Duration::from_millis(1);
+    let early = now + REPLY_TIMEOUT - Duration::from_millis(1);
     assert!(collected(|out| initiator.on_timeout(early, out)).is_empty());
-    assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
     assert_eq!(
-        collected(|out| initiator.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
+        collected(|out| initiator.on_timeout(now + REPLY_TIMEOUT, out)),
         [Action::Event(ProcessEvent::Capabilities(Err(
             InquiryError::TimedOut
         )))]
@@ -348,13 +348,13 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
     collected(|out| initiator.report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
-    assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
     // The Reply arrives late in its wait; the End gets a wait of its own.
-    let later = now + PEER_REPLY_TIMEOUT - Duration::from_millis(1);
+    let later = now + REPLY_TIMEOUT - Duration::from_millis(1);
     collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), later, out));
-    assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(later + REPLY_TIMEOUT));
     assert_eq!(
-        collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
+        collected(|out| initiator.on_timeout(later + REPLY_TIMEOUT, out)),
         [Action::Event(ProcessEvent::Report(Err(
             InquiryError::TimedOut
         )))]
@@ -365,7 +365,7 @@ fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
         .map(|((), v)| v)
         .unwrap();
     assert_eq!(
-        collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
+        collected(|out| initiator.on_timeout(later + REPLY_TIMEOUT, out)),
         [Action::Event(ProcessEvent::Report(Err(
             InquiryError::TimedOut
         )))]
@@ -390,7 +390,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     });
     assert_eq!(
         initiator.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(10))
     );
     collected(|out| {
         initiator.on_message(
@@ -405,7 +405,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     });
     assert_eq!(
         initiator.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(10))
     );
 
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
@@ -421,7 +421,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     });
     assert_eq!(
         initiator.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(5))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(5))
     );
     // On another Device ID, or naming another message, it is not this report's.
     collected(|out| {
@@ -444,7 +444,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     });
     assert_eq!(
         initiator.deadline(),
-        Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(5))
+        Some(now + REPLY_TIMEOUT + Duration::from_secs(5))
     );
 }
 
@@ -525,12 +525,12 @@ fn asking_again_for_the_capabilities_starts_the_wait_over_and_keeps_the_features
     let later = now + Duration::from_secs(60);
     let actions = collected(|out| initiator.inquire_capabilities(later, out));
     assert_eq!(sent(&actions).len(), 1);
-    assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(later + REPLY_TIMEOUT));
     assert_eq!(
         initiator.features(),
         Some(ProcessFeatures::MIDI_MESSAGE_REPORT)
     );
     // The new inquiry timing out drops what the old one said.
-    collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out));
+    collected(|out| initiator.on_timeout(later + REPLY_TIMEOUT, out));
     assert_eq!(initiator.features(), None);
 }

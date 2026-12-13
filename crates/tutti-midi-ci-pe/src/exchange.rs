@@ -18,7 +18,7 @@
 //!   the Reply, which gives the number of requests the peer takes at once and the
 //!   Property Exchange version it follows ([`Event::Capabilities`]). A request
 //!   before it is refused ([`Error::CapabilitiesPending`]); a peer that does not
-//!   answer within [`PE_TIMEOUT`] or refuses with a NAK is
+//!   answer within [`TIMEOUT`] or refuses with a NAK is
 //!   [`Event::Capabilities`], and [`inquire_capabilities`](Initiator::inquire_capabilities)
 //!   asks again.
 //! - Request IDs (M2-103 §5.3): [`start`](Initiator::start) gives each request one of
@@ -33,7 +33,7 @@
 //! - Set (§10, §15.3): the Property Data is encoded, split to the peer's receivable
 //!   size and sent. Under Flow Control each chunk waits for the ACK that asks for
 //!   the next, and the last needs none, since the reply acknowledges it. A NAK that
-//!   asks for the most recent chunk again (§15.4), or no ACK within [`PE_TIMEOUT`],
+//!   asks for the most recent chunk again (§15.4), or no ACK within [`TIMEOUT`],
 //!   sends that chunk again; the third repeat that fails ends the transaction with
 //!   a Terminate NAK (§15.5).
 //! - Subscribe (§11): Start is a Get-shaped inquiry; the reply names the Subscription
@@ -41,7 +41,7 @@
 //!   Resource. The Responder's Subscription messages are reassembled, answered with
 //!   a Reply to Subscription (§11.2) and given out as a [`Notification`]; End by
 //!   either device removes the entry.
-//! - Time (§12.2): a reply, or the chunk after one, comes within [`PE_TIMEOUT`]
+//! - Time (§12.2): a reply, or the chunk after one, comes within [`TIMEOUT`]
 //!   (3 seconds); an ACK with Timeout Wait adds its wait to the time that is left
 //!   (§12.2.1). A request that is not answered in time ends [`TransactionError::TimedOut`]
 //!   and the Initiator sends the NAK that says so (§12.2.3). A time is over at its
@@ -52,7 +52,7 @@
 //!   with it, and nothing is sent back. Status 144 ends the request
 //!   ([`TransactionError::Terminated`], by the Responder) and drops the message; 408 ends it
 //!   as the NAK of a timeout ([`TransactionError::Refused`]) and drops it; 100 holds it one more
-//!   [`PE_TIMEOUT`], as a Timeout Wait whose period the message does not name. A
+//!   [`TIMEOUT`], as a Timeout Wait whose period the message does not name. A
 //!   Notify with another status, or for no request in flight, changes nothing.
 //! - Status (§7.4.1, Table 15): a reply ends the request with its status, as
 //!   `Ok` for 200 and 201, [`TransactionError::Retry`] for 341 to 343, which
@@ -84,19 +84,19 @@ use crate::chunk::{
     self, FlowControl, Key, Reassembler, ReassemblyError, ReassemblyLimits, SplitError,
     split_message,
 };
-use crate::deadline::{passed as deadline_passed, sooner};
 use crate::encoding::{BodyError, BodyLimit, Mutual, decode_body, encode_body};
 use crate::header::{self, Change, MediaType, ResourceId, ResourceName, SubscribeId};
-use crate::status::{self, PE_TIMEOUT, Signal};
+use crate::status::{self, Signal, TIMEOUT};
 use tutti_midi_ci::handshake::Handshake;
 use tutti_midi_ci::link::Link;
+use tutti_midi_ci::wait::{passed as deadline_passed, sooner};
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
 const MAX_RESENDS: u8 = 3;
 
 /// The extra time a Notify with the Timeout Wait status adds: the message names
-/// no period, and one more [`PE_TIMEOUT`] keeps the transaction open as long as
+/// no period, and one more [`TIMEOUT`] keeps the transaction open as long as
 /// a request that was waiting for the first (3 seconds, 30 tenths).
 const NOTIFY_WAIT: TimeoutWait = TimeoutWait::new(30).unwrap();
 
@@ -377,7 +377,7 @@ pub enum Notification {
 #[non_exhaustive]
 pub enum Event {
     /// The Capabilities exchange ended: the peer's Capabilities arrived and requests may be
-    /// made, the peer NAKed the Inquiry, or no Reply came within [`PE_TIMEOUT`].
+    /// made, the peer NAKed the Inquiry, or no Reply came within [`TIMEOUT`].
     Capabilities(Result<Capabilities, InquiryError>),
     /// A request ended.
     Finished {
@@ -513,7 +513,7 @@ impl Initiator {
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        self.phase.ask(now, PE_TIMEOUT, ());
+        self.phase.ask(now, TIMEOUT, ());
         out.extend([Action::Send(ci_message::Message::PropertyExchange(
             property_exchange::Message::CapabilitiesInquiry(
                 property_exchange::CapabilitiesInquiry {
@@ -584,7 +584,7 @@ impl Initiator {
         self.pending.push(InFlight {
             id,
             work,
-            wait: now.checked_add(PE_TIMEOUT),
+            wait: now.checked_add(TIMEOUT),
         });
         Ok(id)
     }
@@ -705,7 +705,7 @@ impl Initiator {
             if *resends < MAX_RESENDS {
                 *resends += 1;
                 let chunk = chunks[*sent - 1].clone();
-                self.pending[at].wait = now.checked_add(PE_TIMEOUT);
+                self.pending[at].wait = now.checked_add(TIMEOUT);
                 let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
                 out.extend([action]);
             } else {
@@ -859,7 +859,7 @@ impl Initiator {
                 }
                 out.extend(send.map(|s| self.signal_action(kind.transaction, s)));
                 if let Some(at) = self.find(id, kind) {
-                    self.pending[at].wait = now.checked_add(PE_TIMEOUT);
+                    self.pending[at].wait = now.checked_add(TIMEOUT);
                 }
             }
             Ok(chunk::Step::Complete { message, send }) => {
@@ -1157,7 +1157,7 @@ impl Initiator {
         let chunk = chunks[*sent].clone();
         *sent += 1;
         *resends = 0;
-        self.pending[at].wait = now.checked_add(PE_TIMEOUT);
+        self.pending[at].wait = now.checked_add(TIMEOUT);
         let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
         out.extend([action]);
     }
@@ -1185,7 +1185,7 @@ impl Initiator {
         }
         *resends += 1;
         let chunk = chunks[*sent - 1].clone();
-        self.pending[at].wait = now.checked_add(PE_TIMEOUT);
+        self.pending[at].wait = now.checked_add(TIMEOUT);
         let action = self.send_chunk(MessageKind::SET_INQUIRY, chunk);
         out.extend([action]);
     }

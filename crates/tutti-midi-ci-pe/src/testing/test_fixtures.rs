@@ -215,5 +215,6 @@ pub(crate) fn responder_settings() -> ResponderSettings {
             bytes: BufferLimit::new(1 << 20).unwrap(),
         },
         body_limit: BodyLimit::new(1 << 16).unwrap(),
+        max_subscriptions: 256,
     }
 }

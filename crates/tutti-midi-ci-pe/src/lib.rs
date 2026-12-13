@@ -64,7 +64,6 @@ pub mod cache;
 pub mod chunk;
 mod client;
 pub mod data;
-mod deadline;
 pub mod encoding;
 pub mod exchange;
 pub mod fields;
@@ -112,8 +111,7 @@ pub use resource::state::{
     StateDeviceError, StateId, StateRev, StateSize, StateStamp, StateVerdict, UnixSeconds,
 };
 pub use server::{
-    DEFAULT_MAX_SUBSCRIPTIONS, PublishError, ResourceResponder, ResponderAction, ResponderEvent,
-    ResponderSettings,
+    PublishError, ResourceResponder, ResponderAction, ResponderEvent, ResponderSettings,
 };
 pub use store::{ResourceStore, StoreError};
 

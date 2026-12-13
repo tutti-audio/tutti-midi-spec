@@ -23,7 +23,7 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
-    assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
+    assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
     assert!(!initiator.is_known());
 }
 
@@ -168,11 +168,11 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[]), now, out));
     assert!(
-        collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT - Duration::from_millis(1), out))
+        collected(|out| i.on_timeout(now + REPLY_TIMEOUT - Duration::from_millis(1), out))
             .is_empty()
     );
     assert_eq!(
-        collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
+        collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out)),
         [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
     );
     assert!(!i.is_known());

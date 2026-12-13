@@ -13,7 +13,7 @@ use tutti_midi1::{MidiChannel, U7};
 use web_time::Instant;
 
 use super::super::testing::{
-    OTHER, OURS, PEER, channel, header_from, nak_with, target_at, wait, wait_with,
+    OTHER, OURS, PEER, REPLY_TIMEOUT, channel, header_from, nak_with, target_at, wait, wait_with,
 };
 use super::super::*;
 
@@ -32,6 +32,7 @@ fn start() -> (Initiator, Vec<Action<Event>>, Instant) {
     let initiator = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
+        REPLY_TIMEOUT,
         now,
         &mut actions,
     );

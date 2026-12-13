@@ -45,6 +45,7 @@ fn known() -> ci_profile_initiator::Initiator {
     let mut i = ci_profile_initiator::Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
+        tutti_midi_ci::testing::REPLY_TIMEOUT,
         Instant::now(),
         &mut Vec::new(),
     );
@@ -276,9 +277,13 @@ fn identity() -> DeviceIdentity {
 
 /// A device that asks the MPE rule and offers `offer`.
 fn device(offer: &ci_profile_responder::Offer) -> (Device<impl FnMut() -> u32>, Muid) {
-    let mut device = Device::builder(identity(), MaxSysexSize::new(512).unwrap())
-        .profile_rule(Rule)
-        .start(|| OURS, Instant::now(), &mut Vec::new());
+    let mut device = Device::builder(
+        identity(),
+        MaxSysexSize::new(512).unwrap(),
+        tutti_midi_ci::testing::MAX_PEERS,
+    )
+    .profile_rule(Rule)
+    .start(|| OURS, Instant::now(), &mut Vec::new());
     let _ = collected(|out| device.offer_profiles(offer, out));
     let own = device.muid();
     (device, own)

@@ -6,8 +6,8 @@ use crate::header::Change;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::status;
-use crate::status::PE_TIMEOUT;
 use crate::status::Signal;
+use crate::status::TIMEOUT;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
@@ -37,7 +37,7 @@ fn a_timeout_frees_the_request_id_for_the_queue() {
     .map(|((), v)| v)
     .unwrap();
     assert!(link.resp.deadline().is_some());
-    let later = link.now + PE_TIMEOUT + Duration::from_millis(1);
+    let later = link.now + TIMEOUT + Duration::from_millis(1);
     let sent = collected(|out| link.resp.on_timeout(&mut link.store, later, out));
     assert_eq!(updates_of(&sent).len(), 1);
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);

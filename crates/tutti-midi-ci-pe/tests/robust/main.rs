@@ -42,12 +42,19 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let mut device = Device::builder(
         device_identity_one_byte_manufacturer(),
         MaxSysexSize::new(512).unwrap(),
+        tutti_midi_ci::testing::MAX_PEERS,
     )
     .categories(Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE)
     .start(|| 0x0200_0001, t0, &mut Vec::new());
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();
-    let mut profiles = ci_profile_initiator::Initiator::new(own, peer, t0, &mut Vec::new());
+    let mut profiles = ci_profile_initiator::Initiator::new(
+        own,
+        peer,
+        tutti_midi_ci::testing::REPLY_TIMEOUT,
+        t0,
+        &mut Vec::new(),
+    );
     let settings = exchange::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
         peer_max_sysex: MaxSysexSize::new(512).unwrap(),
@@ -61,6 +68,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
             capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
             reassembly: reassembly(),
             body_limit: BodyLimit::new(1 << 12).unwrap(),
+            max_subscriptions: 256,
         },
     );
     let mut store = ResourceStore::new();

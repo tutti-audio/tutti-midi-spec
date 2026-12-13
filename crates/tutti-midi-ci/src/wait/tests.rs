@@ -19,10 +19,10 @@ fn the_wait_is_a_range_checked_value() {
 fn a_deadline_is_up_at_itself_and_a_never_deadline_is_not_up() {
     let now = Instant::now();
     let at = now.checked_add(Duration::from_secs(3));
-    assert!(!deadline_passed(at, now));
-    assert!(deadline_passed(at, now + Duration::from_secs(3)));
-    assert!(deadline_passed(at, now + Duration::from_secs(4)));
-    assert!(!deadline_passed(None, now + Duration::from_secs(4)));
+    assert!(!passed(at, now));
+    assert!(passed(at, now + Duration::from_secs(3)));
+    assert!(passed(at, now + Duration::from_secs(4)));
+    assert!(!passed(None, now + Duration::from_secs(4)));
 }
 
 #[test]

@@ -20,7 +20,7 @@
 //!   when it has none. That last Reply is the rule for the set being complete
 //!   ([`Event::Inquiry`]); an address that replied is replaced by its Reply, and
 //!   an address that did not is dropped from the table then. Neither spec gives a time limit,
-//!   so a peer that never sends the final Reply is given up on after [`PEER_REPLY_TIMEOUT`]
+//!   so a peer that never sends the final Reply is given up on after the reply timeout
 //!   ([`Event::Inquiry`]): the table keeps what it heard, and nothing is
 //!   pruned, since the set is not known to be complete. A NAK of the Inquiry
 //!   ([`Event::Inquiry`]) ends it too: the peer has no Profile Configuration.
@@ -37,7 +37,7 @@
 //!   cannot comply reports the state it kept), on a NAK of that message for that Profile
 //!   (Status `0x04`, Profile not supported on the requested Channel, Group, or Function Block,
 //!   or any other; the NAK's five detail bytes are the Profile Id, §5.11.3), or on
-//!   [`PEER_REPLY_TIMEOUT`]. A Report of another Profile (M2-102 §2.8: a Profile Disabled
+//!   the reply timeout. A Report of another Profile (M2-102 §2.8: a Profile Disabled
 //!   Report for the Profile it replaced) is a change and resolves nothing.
 //! - Details ([`details`](Initiator::details)): the Reply that echoes the Profile
 //!   and Inquiry Target at that address resolves it; so does a NAK or the timeout.
@@ -62,14 +62,15 @@
 //!
 //! # The timeout
 //!
-//! An inquiry waits [`PEER_REPLY_TIMEOUT`] for its reply.
+//! An inquiry waits the reply timeout for its reply.
 
 use crate::Action;
+use crate::wait::{passed as deadline_passed, sooner};
 use crate::{AckStatus, NakStatus};
-use crate::{deadline_passed, sooner};
 use crate::{management, profile_configuration};
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
+use std::time::Duration;
 use web_time::Instant;
 
 use super::TimeoutWait;
@@ -82,9 +83,9 @@ use tutti_midi1::{U7, U14};
 
 use {
     super::{
-        Decoded, Destination, InquiryTarget, Muid, PEER_REPLY_TIMEOUT, ProfileId,
-        SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_SET_PROFILE_OFF,
-        SUB_ID2_SET_PROFILE_ON, SevenBitData, StatusMessage,
+        Decoded, Destination, InquiryTarget, Muid, ProfileId, SUB_ID2_PROFILE_DETAILS_INQUIRY,
+        SUB_ID2_PROFILE_INQUIRY, SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, SevenBitData,
+        StatusMessage,
     },
     crate::{
         header::{DeviceId, Header},
@@ -192,7 +193,7 @@ pub enum Change {
 pub enum Event {
     /// The Profile Inquiry ended: `Ok` when the final Reply (address `0x7F`) arrived and the
     /// table holds every Profile the peer declared; [`InquiryError::TimedOut`] when
-    /// [`PEER_REPLY_TIMEOUT`] passed before it and the table holds what was heard;
+    /// the reply timeout passed before it and the table holds what was heard;
     /// [`InquiryError::Refused`] when the peer NAKed it.
     Inquiry(Result<(), InquiryError>),
     /// A Report changed the table.
@@ -404,6 +405,7 @@ struct InFlight {
 #[derive(Clone, Debug)]
 pub struct Initiator {
     link: Link,
+    reply_timeout: Duration,
     table: Table,
     /// The Profile Inquiry: waiting with the addresses that replied, or answered
     /// by the final Reply.
@@ -414,9 +416,19 @@ pub struct Initiator {
 impl Initiator {
     /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: a Profile Inquiry to the Function Block.
-    pub fn new(own: Muid, peer: Muid, now: Instant, out: &mut impl Extend<Action<Event>>) -> Self {
+    ///
+    /// `reply_timeout` is how long it waits on the peer's answer: M2-101 gives none for Profile
+    /// Configuration, so the caller chooses it.
+    pub fn new(
+        own: Muid,
+        peer: Muid,
+        reply_timeout: Duration,
+        now: Instant,
+        out: &mut impl Extend<Action<Event>>,
+    ) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
+            reply_timeout,
             table: Table::default(),
             inquiry: Handshake::Unanswered,
             pending: Vec::new(),
@@ -449,7 +461,7 @@ impl Initiator {
     /// Asks again, to the Function Block: a new inquiry starts (one already waiting
     /// is replaced). The table is kept until the final Reply replaces it.
     pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        self.inquiry.ask(now, PEER_REPLY_TIMEOUT, BTreeSet::new());
+        self.inquiry.ask(now, self.reply_timeout, BTreeSet::new());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry {
@@ -706,7 +718,7 @@ impl Initiator {
         }
         self.pending.push(InFlight {
             request,
-            wait: now.checked_add(PEER_REPLY_TIMEOUT),
+            wait: now.checked_add(self.reply_timeout),
         });
         Ok(())
     }

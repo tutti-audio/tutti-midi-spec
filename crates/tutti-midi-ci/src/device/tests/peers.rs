@@ -25,7 +25,7 @@ fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() 
 
 #[test]
 fn replies_past_the_peer_limit_are_refused_and_counted() {
-    let (mut device, _, now) = device_with([OURS], |builder| builder.max_peers(2));
+    let (mut device, _, now) = device_with([OURS], 2, |builder| builder);
     for from in [0x100, 0x101] {
         let actions = collected(|out| device.on_message(&reply(from, OURS, None), now, out));
         assert_eq!(
@@ -46,7 +46,6 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     assert!(actions.contains(&Action::Event(action::Event::Lost(
         Muid::new(0x100).unwrap()
     ))));
-    assert_eq!(DEFAULT_MAX_PEERS, 256);
 }
 
 #[test]

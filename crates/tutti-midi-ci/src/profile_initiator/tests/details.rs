@@ -106,7 +106,7 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
         .map(|((), v)| v)
         .unwrap();
     assert!(matches!(
-        &collected(|out| i.on_timeout(now + PEER_REPLY_TIMEOUT, out))[..],
+        &collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out))[..],
         [Action::Event(Event::Resolved {
             result: Err(InquiryError::TimedOut),
             request: Request::Details { .. }

@@ -6,8 +6,8 @@
 //! a chunk arrived, [`Reassembler::expire`] the time now, and what the spec
 //! says to send comes back as a [`Signal`].
 
-use crate::deadline::{passed as deadline_passed, sooner};
 use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::wait::{passed as deadline_passed, sooner};
 use tutti_midi_ci::{
     ChunkNo, ChunkPosition, Muid, TimeoutWait,
     property_exchange::{Chunk, MessageKind, RequestId},
@@ -16,7 +16,7 @@ use tutti_units::Unit;
 use web_time::Instant;
 
 use crate::header;
-use crate::status::{PE_TIMEOUT, Signal};
+use crate::status::{Signal, TIMEOUT};
 
 mod split;
 
@@ -241,7 +241,7 @@ impl Stream {
 ///
 /// A message ends when its last chunk comes, when a chunk numbered 0 abandons it,
 /// when a chunk is out of sequence, past a limit or malformed, and when no chunk
-/// follows within [`PE_TIMEOUT`]. The reassembler holds no clock: the caller
+/// follows within [`TIMEOUT`]. The reassembler holds no clock: the caller
 /// drives it with [`push`](Self::push) at the time a chunk arrived and with
 /// [`expire`](Self::expire) at [`next_deadline`](Self::next_deadline). Only the
 /// messages that have a first chunk are held; the wait for a first chunk is the
@@ -409,7 +409,7 @@ impl Reassembler {
             header_len: 0,
             declared: chunk.total(),
             last: ChunkNo::FIRST,
-            wait: now.checked_add(PE_TIMEOUT),
+            wait: now.checked_add(TIMEOUT),
             flow: if reply_flow == FlowControl::On {
                 FlowControl::On
             } else {
@@ -483,7 +483,7 @@ impl Reassembler {
         stream.header_len += chunk.header().len();
         stream.data.extend_from_slice(chunk.data());
         stream.last = number;
-        stream.wait = now.checked_add(PE_TIMEOUT);
+        stream.wait = now.checked_add(TIMEOUT);
         let acknowledge =
             stream.flow == FlowControl::On && (!last || stream.key.kind == MessageKind::GET_REPLY);
         let send = acknowledge.then_some(Signal::SendNext {
@@ -509,7 +509,7 @@ impl Reassembler {
     /// Drops the messages whose next chunk is due by `now` and returns what to
     /// send for each.
     ///
-    /// A chunk is due [`PE_TIMEOUT`] after the one before it; the time between
+    /// A chunk is due [`TIMEOUT`] after the one before it; the time between
     /// chunks is under that, so a chunk that arrives at the deadline is late
     /// (M2-103 §12.2).
     pub fn expire(&mut self, now: Instant, out: &mut impl Extend<Expired>) {

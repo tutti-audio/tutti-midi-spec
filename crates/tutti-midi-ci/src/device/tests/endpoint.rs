@@ -163,7 +163,7 @@ fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
 /// Spec: m2-101/5.8#1, m2-101/5.8.3.1#1
 #[test]
 fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
-    let (mut device, _, now) = device_with([OURS], |builder| {
+    let (mut device, _, now) = device_with([OURS], MAX_PEERS, |builder| {
         builder.product_instance_id(ProductInstanceId::new("rack-7").unwrap())
     });
     let inquiry = |destination| {

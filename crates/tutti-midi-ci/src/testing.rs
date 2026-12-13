@@ -21,6 +21,12 @@ use {
     },
 };
 
+/// How long an Initiator of a test waits on its peer: the figure is the test's, as M2-101 gives none.
+pub const REPLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// How many peers the Device of a test holds: the figure is the test's, as M2-101 gives none.
+pub const MAX_PEERS: usize = 256;
+
 /// The source of the messages a test decodes.
 pub const SRC: u32 = 0x0123_4567;
 /// The destination of the messages a test decodes.
@@ -161,6 +167,7 @@ pub fn profile_table(
     let mut peer = profile_initiator::Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
+        REPLY_TIMEOUT,
         web_time::Instant::now(),
         &mut Vec::new(),
     );

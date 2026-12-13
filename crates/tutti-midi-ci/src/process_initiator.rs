@@ -39,20 +39,21 @@
 //!
 //! # The timeout
 //!
-//! The capabilities inquiry waits [`PEER_REPLY_TIMEOUT`] for its reply. A report waits that long for the Reply, and the Reply
+//! The capabilities inquiry waits the reply timeout for its reply. A report waits that long for the Reply, and the Reply
 //! starts the wait again, for the End; so the time a report takes is bounded by
 //! the peer's silence, not by how much it has to say.
 
+use crate::wait::{passed as deadline_passed, sooner};
 use crate::{AckStatus, NakStatus};
 use crate::{Action, InquiryError};
-use crate::{deadline_passed, sooner};
 use crate::{management, process_inquiry};
 use std::iter;
+use std::time::Duration;
 use web_time::Instant;
 
+use super::TimeoutWait;
 use super::handshake::Handshake;
 use super::link::Link;
-use super::{PEER_REPLY_TIMEOUT, TimeoutWait};
 use tutti_midi1::U7;
 
 use {
@@ -89,10 +90,10 @@ impl ReportRequest {
 pub enum ProcessEvent {
     /// The capabilities inquiry ended: the peer's Reply to Process Inquiry Capabilities
     /// arrived; the peer NAKed it, having no Process Inquiry to ask about; or
-    /// [`PEER_REPLY_TIMEOUT`] passed with no reply.
+    /// the reply timeout passed with no reply.
     Capabilities(Result<ProcessFeatures, InquiryError>),
     /// The report moved on: it began, or it ended with an [`InquiryError`]: the peer NAKed it,
-    /// which ends it with whatever it had sent, or [`PEER_REPLY_TIMEOUT`] passed with no Reply,
+    /// which ends it with whatever it had sent, or the reply timeout passed with no Reply,
     /// or after the Reply with no End, and the report is over, complete or not.
     Report(Result<ReportEvent, InquiryError>),
 }
@@ -143,6 +144,7 @@ struct Report {
 #[derive(Clone, Debug)]
 pub struct ProcessInitiator {
     link: Link,
+    reply_timeout: Duration,
     capabilities: Handshake<ProcessFeatures>,
     report: Option<Report>,
 }
@@ -150,14 +152,19 @@ pub struct ProcessInitiator {
 impl ProcessInitiator {
     /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: an Inquiry: Process Inquiry Capabilities.
+    ///
+    /// `reply_timeout` is how long it waits on the peer's answer: M2-101 gives none for Process
+    /// Inquiry, so the caller chooses it.
     pub fn new(
         own: Muid,
         peer: Muid,
+        reply_timeout: Duration,
         now: Instant,
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
+            reply_timeout,
             capabilities: Handshake::Unanswered,
             report: None,
         };
@@ -184,7 +191,7 @@ impl ProcessInitiator {
         now: Instant,
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
-        self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
+        self.capabilities.ask(now, self.reply_timeout, ());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
@@ -222,7 +229,7 @@ impl ProcessInitiator {
         self.report = Some(Report {
             request,
             stage: Stage::AwaitingReply,
-            wait: now.checked_add(PEER_REPLY_TIMEOUT),
+            wait: now.checked_add(self.reply_timeout),
         });
         let ReportRequest { control, scope } = request;
         out.extend([self.send(scope.address(), |header, destination| {
@@ -340,7 +347,7 @@ impl ProcessInitiator {
                     && scope.address() == report.request.scope.address()
                 {
                     report.stage = Stage::Reporting;
-                    report.wait = now.checked_add(PEER_REPLY_TIMEOUT);
+                    report.wait = now.checked_add(self.reply_timeout);
                     out.extend([Action::Event(ProcessEvent::Report(Ok(
                         ReportEvent::Began {
                             declared: scope.within(&report.request.scope),

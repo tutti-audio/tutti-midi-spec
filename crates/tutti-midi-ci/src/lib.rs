@@ -63,12 +63,12 @@ mod read;
 pub mod seven_bit;
 mod status;
 mod text;
-mod wait;
+pub mod wait;
 
 pub use web_time;
 
 pub use action::Action;
-pub use device::{DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
+pub use device::DISCOVERY_WINDOW;
 pub use discovery::{
     DeviceBody, DiscoveryData, MaxSysexSize, ReplyData, ReplyVersion2, SUB_ID2_ACK,
     SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY,
@@ -102,8 +102,7 @@ pub use profile_rule::AdmitAll;
 pub use seven_bit::{LengthField, SevenBitData};
 pub use status::{AckStatus, NakStatus, StatusCode, StatusDetails, StatusMessage};
 pub use text::MessageText;
-pub use wait::{PEER_REPLY_TIMEOUT, TimeoutWait};
-pub(crate) use wait::{deadline_passed, sooner};
+pub use wait::TimeoutWait;
 
 pub(crate) use decoded::nak_message;
 pub use decoded::{Decoded, Unread, UnreadReason};

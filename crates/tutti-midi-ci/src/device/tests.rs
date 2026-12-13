@@ -1,5 +1,5 @@
 use super::super::StatusMessage;
-use super::super::testing::{OTHER, OURS, PEER, header_from, sent, target_at};
+use super::super::testing::{MAX_PEERS, OTHER, OURS, PEER, header_from, sent, target_at};
 use super::super::{Unread, UnreadReason};
 use super::*;
 use crate::Action;
@@ -55,12 +55,13 @@ fn device(
     Vec<Action<action::Event>>,
     Instant,
 ) {
-    device_with(draws, |builder| builder)
+    device_with(draws, MAX_PEERS, |builder| builder)
 }
 
 /// A device built with the options `tweak` sets.
 fn device_with(
     draws: impl IntoIterator<Item = u32>,
+    max_peers: usize,
     tweak: impl FnOnce(Builder) -> Builder,
 ) -> (
     Device<impl FnMut() -> u32>,
@@ -77,11 +78,12 @@ fn device_with(
         })
     };
     let mut actions = Vec::new();
-    let device = tweak(Device::builder(identity(), MaxSysexSize::new(512).unwrap())).start(
-        entropy,
-        now,
-        &mut actions,
-    );
+    let device = tweak(Device::builder(
+        identity(),
+        MaxSysexSize::new(512).unwrap(),
+        max_peers,
+    ))
+    .start(entropy, now, &mut actions);
     (device, actions, now)
 }
 

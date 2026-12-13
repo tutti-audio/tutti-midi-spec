@@ -84,11 +84,13 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
 #[test]
 fn a_start_past_the_subscription_limit_is_refused_and_counted() {
     let mut link = Link::new(store(), 256);
-    let taken = std::mem::replace(
-        &mut link.resp,
-        ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings()),
+    link.resp = ResourceResponder::new(
+        Muid::new(PEER).unwrap(),
+        ResponderSettings {
+            max_subscriptions: 1,
+            ..responder_settings()
+        },
     );
-    link.resp = taken.max_subscriptions(1);
     link.resp
         .accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(256).unwrap());
     let first = collected(|out| {
@@ -113,7 +115,6 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
         "{:?}",
         link.events
     );
-    assert_eq!(DEFAULT_MAX_SUBSCRIPTIONS, 256);
 }
 
 // M2-103 §11, §11.1.1: when an Initiator's Set changes the data of a Resource it

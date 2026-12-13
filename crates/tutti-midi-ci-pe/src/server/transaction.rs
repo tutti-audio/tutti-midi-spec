@@ -42,7 +42,7 @@ impl ResourceResponder {
                         let next = s.chunks[s.sent].clone();
                         s.sent += 1;
                         s.resends = 0;
-                        s.wait = now.checked_add(PE_TIMEOUT);
+                        s.wait = now.checked_add(TIMEOUT);
                         self.send_chunks(peer, MessageKind::GET_REPLY, vec![next], out);
                     }
                     Signal::Resend { .. } => {
@@ -294,7 +294,7 @@ impl ResourceResponder {
                 chunks,
                 sent: 1,
                 resends: 0,
-                wait: now.checked_add(PE_TIMEOUT),
+                wait: now.checked_add(TIMEOUT),
             });
             self.send_chunks(peer, kind, vec![first], out);
         } else {

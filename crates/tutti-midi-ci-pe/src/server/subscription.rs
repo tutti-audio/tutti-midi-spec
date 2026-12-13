@@ -25,7 +25,7 @@ impl ResourceResponder {
                     return Ok(Answer::Defer(target, wait));
                 }
                 self.data_of(store, &target)?;
-                if self.subs.len() >= self.max_subscriptions {
+                if self.subs.len() >= self.settings.max_subscriptions {
                     self.refused += Losses::lost(1);
                     return Err(refusal(
                         status::Code::TooManyRequests,
@@ -377,7 +377,7 @@ impl ResourceResponder {
             peer,
             id,
             sub: sub.clone(),
-            wait: now.checked_add(PE_TIMEOUT),
+            wait: now.checked_add(TIMEOUT),
         });
         self.send_chunks(peer, MessageKind::SUBSCRIPTION_INQUIRY, chunks, out);
     }

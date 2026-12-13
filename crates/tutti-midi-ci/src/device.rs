@@ -22,7 +22,7 @@
 //!   [`action::Event::WindowClosed`] is signalled once when it ends.
 //! - Replies (§5.6): a Reply to Discovery addressed to the device records its peer
 //!   ([`action::Event::Found`]). Replies for another MUID are not the device's. The table
-//!   holds at most [`Builder::max_peers`] peers: a Reply past it is refused and
+//!   holds at most [`Device::builder`]'s `max_peers` peers: a Reply past it is refused and
 //!   counted ([`Device::dropped`]).
 //! - Collision among replies (§5.9.2): a second reply with the same source MUID in a
 //!   round means two Responders share a MUID; the device sends an Invalidate MUID for it
@@ -97,8 +97,8 @@ use tutti_midi1::identity::DeviceIdentity;
 use tutti_units::Losses;
 
 use crate::action::{self, Action};
-use crate::deadline_passed;
 use crate::profile_responder::ProfileResponder;
+use crate::wait::passed as deadline_passed;
 use {
     super::{
         CI_VERSION, Decoded, Destination, DeviceBody, DiscoveryData, EndpointInfo, EndpointStatus,
@@ -114,12 +114,9 @@ use {
 
 use tutti_ump::stream::ProductInstanceId;
 
-/// How long a Discovery waits for its replies: at least 3 seconds (§5.5.5).
+/// How long a Discovery waits for its replies: M2-101 §5.5.5, Timeout for Discovery, has the
+/// Initiator wait at least 3 seconds for all Replies to Discovery.
 pub const DISCOVERY_WINDOW: Duration = Duration::from_secs(3);
-
-/// How many peers a [`Device`] holds unless [`max_peers`](Builder::max_peers)
-/// says otherwise.
-pub const DEFAULT_MAX_PEERS: usize = 256;
 
 /// What Discovery told about a peer, and what was learned since.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -201,16 +198,22 @@ impl std::fmt::Debug for Builder {
 }
 
 impl Device<()> {
-    /// The builder of a device that answers as `identity` and receives SysEx messages of up
+    /// The builder of a device that answers as `identity`, receives SysEx messages of up
     /// to `max_sysex_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
-    /// no default).
+    /// no default) and holds at most `max_peers` peers, taking at most that many Replies a
+    /// round: a Reply past it is refused and counted ([`dropped`](Device::dropped)). The spec
+    /// gives no limit.
     #[must_use]
-    pub fn builder(identity: DeviceIdentity, max_sysex_size: MaxSysexSize) -> Builder {
+    pub fn builder(
+        identity: DeviceIdentity,
+        max_sysex_size: MaxSysexSize,
+        max_peers: usize,
+    ) -> Builder {
         Builder {
             identity,
             categories: Categories::empty(),
             max_sysex_size,
-            max_peers: DEFAULT_MAX_PEERS,
+            max_peers,
             instance_id: None,
             rule: None,
         }
@@ -222,15 +225,6 @@ impl Builder {
     #[must_use]
     pub fn categories(mut self, categories: Categories) -> Self {
         self.categories = categories;
-        self
-    }
-
-    /// Holds at most `max` peers (and takes at most `max` Replies a round): a
-    /// Reply past it is refused and counted ([`dropped`](Device::dropped)).
-    /// [`DEFAULT_MAX_PEERS`] unless set.
-    #[must_use]
-    pub fn max_peers(mut self, max: usize) -> Self {
-        self.max_peers = max;
         self
     }
 
@@ -288,7 +282,7 @@ impl Builder {
 
 impl<R: FnMut() -> u32> Device<R> {
     /// The Replies to Discovery refused because the device held
-    /// [`max_peers`](Builder::max_peers) already, each [lost](Losses::lost) once.
+    /// `max_peers` (of [`Device::builder`]) already, each [lost](Losses::lost) once.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.refused
