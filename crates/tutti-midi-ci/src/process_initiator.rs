@@ -43,10 +43,9 @@
 //! starts the wait again, for the End; so the time a report takes is bounded by
 //! the peer's silence, not by how much it has to say.
 
-use crate::{AckStatus, NakStatus};
+use crate::{AckStatus, Emit, NakStatus};
 use crate::{deadline_passed, sooner};
 use std::iter;
-use std::vec::Vec;
 use web_time::Instant;
 
 use super::Initiator;
@@ -142,17 +141,16 @@ pub struct ProcessInitiator {
 }
 
 impl ProcessInitiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and the actions that
+    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: an Inquiry: Process Inquiry Capabilities.
-    #[must_use]
-    pub fn new(own: Muid, peer: Muid, now: Instant) -> (Self, Vec<ProcessAction>) {
+    pub fn new(own: Muid, peer: Muid, now: Instant, out: &mut impl Extend<ProcessAction>) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
             capabilities: Handshake::Unanswered,
             report: None,
         };
-        let actions = initiator.inquire_capabilities(now);
-        (initiator, actions)
+        initiator.inquire_capabilities(now, out);
+        initiator
     }
 
     /// The peer's MUID.
@@ -169,15 +167,15 @@ impl ProcessInitiator {
     }
 
     /// Asks for the capabilities again: a wait already running starts over.
-    pub fn inquire_capabilities(&mut self, now: Instant) -> Vec<ProcessAction> {
+    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
         self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
-        vec![self.send(CiDeviceId::FunctionBlock, |header, destination| {
+        out.emit(self.send(CiDeviceId::FunctionBlock, |header, destination| {
             CiMessage::ProcessCapabilitiesInquiry {
                 source: header.source,
                 ci_version: header.ci_version,
                 destination,
             }
-        })]
+        }));
     }
 
     /// Asks the peer for a MIDI Message Report; its Reply, End or refusal is a
@@ -193,7 +191,8 @@ impl ProcessInitiator {
         &mut self,
         request: ReportRequest,
         now: Instant,
-    ) -> Result<Vec<ProcessAction>, ProcessError> {
+        out: &mut impl Extend<ProcessAction>,
+    ) -> Result<(), ProcessError> {
         if self.report.is_some() {
             return Err(ProcessError::AlreadyAsking);
         }
@@ -209,7 +208,7 @@ impl ProcessInitiator {
             wait: now.checked_add(PEER_REPLY_TIMEOUT),
         });
         let ReportRequest { control, scope } = request;
-        Ok(vec![self.send(scope.address(), |header, destination| {
+        out.emit(self.send(scope.address(), |header, destination| {
             CiMessage::MessageReportInquiry {
                 source: header.source,
                 ci_version: header.ci_version,
@@ -217,7 +216,8 @@ impl ProcessInitiator {
                 control,
                 scope,
             }
-        })])
+        }));
+        Ok(())
     }
 
     /// Whether a report is waiting for its Reply or its End.
@@ -250,13 +250,13 @@ impl ProcessInitiator {
         &mut self,
         address: CiDeviceId,
         nak: &StatusMessage<NakStatus>,
-        actions: &mut Vec<ProcessAction>,
+        out: &mut impl Extend<ProcessAction>,
     ) {
         match nak.original_sub_id2 {
             SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
                 if address == CiDeviceId::FunctionBlock && self.capabilities.refuse() =>
             {
-                actions.push(ProcessAction::CapabilitiesRefused(nak.clone()));
+                out.emit(ProcessAction::CapabilitiesRefused(nak.clone()));
             }
             SUB_ID2_MESSAGE_REPORT_INQUIRY
                 if self
@@ -264,7 +264,7 @@ impl ProcessInitiator {
                     .is_some_and(|report| report.request.scope.address() == address) =>
             {
                 self.report = None;
-                actions.push(ProcessAction::ReportRefused(nak.clone()));
+                out.emit(ProcessAction::ReportRefused(nak.clone()));
             }
             _ => {}
         }
@@ -288,13 +288,17 @@ impl Initiator for ProcessInitiator {
             .fold(None, sooner)
     }
 
-    fn on_message(&mut self, decoded: &Decoded, now: Instant) -> Vec<ProcessAction> {
-        let mut actions = Vec::new();
+    fn on_message(
+        &mut self,
+        decoded: &Decoded,
+        now: Instant,
+        out: &mut impl Extend<ProcessAction>,
+    ) {
         let Decoded::Message(message) = decoded else {
-            return actions;
+            return;
         };
         if !self.link.is_from_peer(message) || !self.link.is_to_us(message) {
-            return actions;
+            return;
         }
         let address = message.header().device_id;
         match message {
@@ -302,7 +306,7 @@ impl Initiator for ProcessInitiator {
                 if self.capabilities.is_asking() =>
             {
                 self.capabilities = Handshake::Answered(*features);
-                actions.push(ProcessAction::Capabilities(*features));
+                out.emit(ProcessAction::Capabilities(*features));
             }
             CiMessage::MessageReportReply { scope, .. } => {
                 if let Some(report) = self.report.as_mut()
@@ -311,7 +315,7 @@ impl Initiator for ProcessInitiator {
                 {
                     report.stage = Stage::Reporting;
                     report.wait = now.checked_add(PEER_REPLY_TIMEOUT);
-                    actions.push(ProcessAction::ReportBegan {
+                    out.emit(ProcessAction::ReportBegan {
                         declared: scope.within(&report.request.scope),
                     });
                 }
@@ -322,7 +326,7 @@ impl Initiator for ProcessInitiator {
                         && report.request.scope.address() == address
                 }) {
                     self.report = None;
-                    actions.push(ProcessAction::ReportEnded);
+                    out.emit(ProcessAction::ReportEnded);
                 }
             }
             CiMessage::Ack { ack, .. } => {
@@ -330,25 +334,22 @@ impl Initiator for ProcessInitiator {
                     self.on_wait(address, ack.original_sub_id2, wait);
                 }
             }
-            CiMessage::Nak { nak, .. } => self.on_nak(address, nak, &mut actions),
+            CiMessage::Nak { nak, .. } => self.on_nak(address, nak, out),
             _ => {}
         }
-        actions
     }
 
-    fn on_timeout(&mut self, now: Instant) -> Vec<ProcessAction> {
-        let mut actions = Vec::new();
+    fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
         if self.capabilities.expire(now) {
-            actions.push(ProcessAction::CapabilitiesTimedOut);
+            out.emit(ProcessAction::CapabilitiesTimedOut);
         }
         if self
             .report
             .is_some_and(|report| deadline_passed(report.wait, now))
         {
             self.report = None;
-            actions.push(ProcessAction::ReportTimedOut);
+            out.emit(ProcessAction::ReportTimedOut);
         }
-        actions
     }
 }
 

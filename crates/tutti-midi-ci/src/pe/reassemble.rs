@@ -476,22 +476,20 @@ impl PeReassembler {
     /// A chunk is due [`PE_TIMEOUT`] after the one before it; the time between
     /// chunks is under that, so a chunk that arrives at the deadline is late
     /// (M2-103 §12.2).
-    pub fn expire(&mut self, now: Instant) -> Vec<PeExpired> {
-        let mut expired = Vec::new();
+    pub fn expire(&mut self, now: Instant, out: &mut impl Extend<PeExpired>) {
         self.streams.retain(|s| {
             let due = deadline_passed(s.wait, now);
             if due {
-                expired.push(PeExpired {
+                out.extend([PeExpired {
                     peer: s.peer,
                     kind: s.kind,
                     send: PeSignal::TimedOut {
                         request_id: s.request_id,
                     },
-                });
+                }]);
             }
             !due
         });
-        expired
     }
 
     /// Extends the timeout of a message by the wait its sender asked for in a

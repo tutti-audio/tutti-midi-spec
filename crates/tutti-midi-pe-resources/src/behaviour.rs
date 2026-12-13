@@ -4,6 +4,7 @@
 
 use std::num::NonZeroU32;
 use std::time::Duration;
+use tutti_midi_test_support::collected;
 
 use crate::exchange::*;
 use crate::testing::{OURS, PEER};
@@ -72,11 +73,14 @@ fn inquire(
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        out.extend(link.resp.on_message(
-            &mut link.store,
-            &pe_message(PeCiMessage::Chunk { kind, chunk }),
-            link.now,
-        ));
+        out.extend(collected(|out| {
+            link.resp.on_message(
+                &mut link.store,
+                &pe_message(PeCiMessage::Chunk { kind, chunk }),
+                link.now,
+                out,
+            )
+        }));
     }
     out
 }
@@ -92,14 +96,17 @@ fn reply_to_update(link: &mut Link, id: PeRequestId, status: PeStatus) -> Vec<Re
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        out.extend(link.resp.on_message(
-            &mut link.store,
-            &pe_message(PeCiMessage::Chunk {
-                kind: PeMessageKind::SUBSCRIPTION_REPLY,
-                chunk,
-            }),
-            link.now,
-        ));
+        out.extend(collected(|out| {
+            link.resp.on_message(
+                &mut link.store,
+                &pe_message(PeCiMessage::Chunk {
+                    kind: PeMessageKind::SUBSCRIPTION_REPLY,
+                    chunk,
+                }),
+                link.now,
+                out,
+            )
+        }));
     }
     out
 }
@@ -168,10 +175,13 @@ fn subscribed_link(
         Some(i) => entry_target(resource, i),
         None => crate::exchange::target(resource),
     };
-    let made = link.init.subscribe(
-        &ResourceGet::new(target.clone()).encoded(encoding),
-        link.now,
-    );
+    let made = collected(|out| {
+        link.init.subscribe(
+            &ResourceGet::new(target.clone()).encoded(encoding),
+            link.now,
+            out,
+        )
+    });
     link.call(made);
     assert_eq!(link.resp.subscriptions().count(), 1);
     (link, target)
@@ -188,19 +198,25 @@ fn request_id(actions: &[ResponderAction]) -> PeRequestId {
 #[test]
 fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    let first = link
-        .resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
+    let first = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     assert_eq!(chunks_of(&first).len(), 1);
-    let second = link
-        .resp
-        .publish(&mut link.store, &target, channels(2), link.now)
-        .unwrap();
-    let third = link
-        .resp
-        .publish(&mut link.store, &target, channels(3), link.now)
-        .unwrap();
+    let second = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(2), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    let third = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(3), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     assert!(second.is_empty() && third.is_empty());
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
@@ -224,9 +240,12 @@ fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
 fn the_queue_holds_one_item_for_each_subscription() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
     for n in 1..=20 {
-        link.resp
-            .publish(&mut link.store, &target, channels(n), link.now)
-            .unwrap();
+        collected(|out| {
+            link.resp
+                .publish(&mut link.store, &target, channels(n), link.now, out)
+        })
+        .map(|((), v)| v)
+        .unwrap();
     }
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
 }
@@ -241,34 +260,50 @@ fn pointer(text: &str) -> JsonPointer {
 fn queued_partial_updates_fold_into_one() {
     let (mut link, target) = subscribed_link(1, custom("X-ProgramEdit"), Some("abcd"));
     let change = |p: &str, n: i64| PartialUpdate::new().with(pointer(p), PartialValue::Integer(n));
-    let first = link
-        .resp
-        .change(&mut link.store, &target, change("/lfoSpeed", 10), link.now)
-        .unwrap();
-    link.resp
-        .change(
+    let first = collected(|out| {
+        link.resp.change(
+            &mut link.store,
+            &target,
+            change("/lfoSpeed", 10),
+            link.now,
+            out,
+        )
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp.change(
             &mut link.store,
             &target,
             change("/pitchEnvelope/rates/0", 80),
             link.now,
+            out,
         )
-        .unwrap();
-    link.resp
-        .change(
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp.change(
             &mut link.store,
             &target,
             change("/pitchEnvelope/levels/0", 60),
             link.now,
+            out,
         )
-        .unwrap();
-    link.resp
-        .change(
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp.change(
             &mut link.store,
             &target,
             change("/pitchEnvelope/rates/0", 81),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
     let updates = updates_of(&sent);
@@ -295,14 +330,24 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
     assert!(crate::server::merged(&one(""), &one("/a")).is_none());
     assert!(crate::server::merged(&one("/a/b"), &one("/a")).is_none());
     let (mut link, target) = subscribed_link(1, custom("X-ProgramEdit"), Some("abcd"));
-    let first = link
-        .resp
-        .change(&mut link.store, &target, one("/lfoSpeed"), link.now)
-        .unwrap();
-    for n in 0..70 {
+    let first = collected(|out| {
         link.resp
-            .change(&mut link.store, &target, one(&format!("/p{n}")), link.now)
-            .unwrap();
+            .change(&mut link.store, &target, one("/lfoSpeed"), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    for n in 0..70 {
+        collected(|out| {
+            link.resp.change(
+                &mut link.store,
+                &target,
+                one(&format!("/p{n}")),
+                link.now,
+                out,
+            )
+        })
+        .map(|((), v)| v)
+        .unwrap();
     }
     let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
     let updates = updates_of(&sent);
@@ -325,15 +370,23 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
 #[test]
 fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    let first = link
-        .resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
-    link.resp
-        .publish(&mut link.store, &target, channels(2), link.now)
-        .unwrap();
+    let first = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(2), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let id = link.resp.subscriptions().next().unwrap().0.clone();
-    let ended = link.resp.end_subscription(&mut link.store, &id, link.now);
+    let ended = collected(|out| {
+        link.resp
+            .end_subscription(&mut link.store, &id, link.now, out)
+    });
     assert!(chunks_of(&ended).is_empty(), "no Request ID is free");
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), PeStatus::Ok);
@@ -355,15 +408,21 @@ fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
 #[test]
 fn a_timeout_frees_the_request_id_for_the_queue() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    link.resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
-    link.resp
-        .publish(&mut link.store, &target, channels(2), link.now)
-        .unwrap();
+    collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(2), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     assert!(link.resp.deadline().is_some());
     let later = link.now + PE_TIMEOUT + Duration::from_millis(1);
-    let sent = link.resp.on_timeout(&mut link.store, later);
+    let sent = collected(|out| link.resp.on_timeout(&mut link.store, later, out));
     assert_eq!(updates_of(&sent).len(), 1);
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
 }
@@ -373,21 +432,26 @@ fn a_timeout_frees_the_request_id_for_the_queue() {
 #[test]
 fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    let sent = link
-        .resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
+    let sent = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let before = link.resp.deadline().unwrap();
     let signal = PeSignal::TimeoutWait {
         request_id: request_id(&sent),
         wait: TimeoutWait::new(30).unwrap(),
         chunk: None,
     };
-    link.resp.on_message(
-        &mut link.store,
-        &signal_message(PeTransaction::Subscription, signal),
-        link.now,
-    );
+    collected(|out| {
+        link.resp.on_message(
+            &mut link.store,
+            &signal_message(PeTransaction::Subscription, signal),
+            link.now,
+            out,
+        )
+    });
     assert_eq!(
         link.resp.deadline().unwrap(),
         before + Duration::from_secs(3)
@@ -398,22 +462,30 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
 #[test]
 fn a_terminate_of_an_update_frees_its_request_id() {
     let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    let sent = link
-        .resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
-    link.resp
-        .publish(&mut link.store, &target, channels(2), link.now)
-        .unwrap();
+    let sent = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(2), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let signal = PeSignal::Terminate {
         request_id: request_id(&sent),
         by: PeTerminator::Initiator,
     };
-    let after = link.resp.on_message(
-        &mut link.store,
-        &signal_message(PeTransaction::Subscription, signal),
-        link.now,
-    );
+    let after = collected(|out| {
+        link.resp.on_message(
+            &mut link.store,
+            &signal_message(PeTransaction::Subscription, signal),
+            link.now,
+            out,
+        )
+    });
     assert_eq!(updates_of(&after).len(), 1);
 }
 
@@ -425,17 +497,22 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
     let most = SimultaneousRequests::MAX;
     let (mut link, target) = subscribed_link(most, StandardResource::ChannelList, None);
     for _ in 1..=most {
-        let made = link.init.subscribe(
-            &ResourceGet::new(target.clone()).encoded(PeEncoding::Ascii),
-            link.now,
-        );
+        let made = collected(|out| {
+            link.init.subscribe(
+                &ResourceGet::new(target.clone()).encoded(PeEncoding::Ascii),
+                link.now,
+                out,
+            )
+        });
         link.call(made);
     }
     assert_eq!(link.resp.subscriptions().count(), usize::from(most) + 1);
-    let sent = link
-        .resp
-        .publish(&mut link.store, &target, channels(1), link.now)
-        .unwrap();
+    let sent = collected(|out| {
+        link.resp
+            .publish(&mut link.store, &target, channels(1), link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let mut ids: Vec<u8> = chunks_of(&sent)
         .iter()
         .map(|(_, c)| c.request_id().get())
@@ -465,14 +542,17 @@ fn long_channel_link() -> Link {
     let many: Vec<PeChannelEntry> = (1..=12)
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
-    link.resp
-        .publish(
+    collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &crate::exchange::target(StandardResource::ChannelList),
             PeData::ChannelList(EntryList::new(many)),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     link
 }
 
@@ -483,10 +563,13 @@ fn long_channel_link() -> Link {
 fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
     let mut link = long_channel_link();
     let mark = link.wire.len();
-    let made = link.init.get(
-        &get(StandardResource::ChannelList).flow_controlled(),
-        link.now,
-    );
+    let made = collected(|out| {
+        link.init.get(
+            &get(StandardResource::ChannelList).flow_controlled(),
+            link.now,
+            out,
+        )
+    });
     let call = link.call(made);
     let Ok(PeData::ChannelList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
@@ -535,12 +618,18 @@ fn a_resend_nak_gets_the_last_chunk_again() {
         )
     };
     for _ in 0..3 {
-        let again = link.resp.on_message(&mut link.store, &resend(), link.now);
+        let again = collected(|out| {
+            link.resp
+                .on_message(&mut link.store, &resend(), link.now, out)
+        });
         let chunks = chunks_of(&again);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].1, first);
     }
-    let end = link.resp.on_message(&mut link.store, &resend(), link.now);
+    let end = collected(|out| {
+        link.resp
+            .on_message(&mut link.store, &resend(), link.now, out)
+    });
     assert!(chunks_of(&end).is_empty());
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
@@ -561,13 +650,13 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     let mut now = link.now;
     for _ in 0..3 {
         now += PE_TIMEOUT + Duration::from_millis(1);
-        let again = link.resp.on_timeout(&mut link.store, now);
+        let again = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
         let chunks = chunks_of(&again);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].1, first);
     }
     now += PE_TIMEOUT + Duration::from_millis(1);
-    let end = link.resp.on_timeout(&mut link.store, now);
+    let end = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [PeSignal::Terminate {
@@ -592,14 +681,25 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
             },
         )
     };
-    let second = link.resp.on_message(&mut link.store, &ack(1), link.now);
+    let second = collected(|out| {
+        link.resp
+            .on_message(&mut link.store, &ack(1), link.now, out)
+    });
     let chunks = chunks_of(&second);
     assert_eq!(chunks.len(), 1);
     assert_eq!(
         chunks[0].1.position(),
         tutti_midi_ci::ChunkPosition::Number(tutti_midi_ci::ChunkNo::new(2).unwrap())
     );
-    assert!(chunks_of(&link.resp.on_message(&mut link.store, &ack(1), link.now)).is_empty());
+    assert!(
+        chunks_of(&collected(|out| link.resp.on_message(
+            &mut link.store,
+            &ack(1),
+            link.now,
+            out
+        )))
+        .is_empty()
+    );
 }
 
 // M2-103 §15.3: a Set under Flow Control is ACKed a chunk at a time except the
@@ -613,7 +713,7 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
         .unwrap()
         .encoded(PeEncoding::Mcoded7);
     let mark = link.wire.len();
-    let made = link.init.set(&set, link.now);
+    let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     assert_eq!(
@@ -675,7 +775,10 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     link.resp
         .mark_busy(device.clone(), TimeoutWait::new(20).unwrap());
     let start = link.now;
-    let made = link.init.get(&get(StandardResource::DeviceInfo), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::DeviceInfo), link.now, out)
+    });
     let call = link.call(made);
     assert!(
         !link
@@ -694,7 +797,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
         link.init.deadline(),
         Some(start + PE_TIMEOUT + Duration::from_secs(2))
     );
-    let sent = link.resp.ready(&mut link.store, &device, link.now);
+    let sent = collected(|out| link.resp.ready(&mut link.store, &device, link.now, out));
     link.publish(sent);
     assert_eq!(link.got(call), Ok(PeData::DeviceInfo(device_info())));
 }
@@ -706,17 +809,24 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
     let mut link = Link::new(store(), 256);
     let device = crate::exchange::target(StandardResource::DeviceInfo);
     link.resp.mark_busy(device, TimeoutWait::new(20).unwrap());
-    let made = link.init.get(&get(StandardResource::DeviceInfo), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::DeviceInfo), link.now, out)
+    });
     link.call(made);
-    let again = link
-        .resp
-        .on_timeout(&mut link.store, link.now + Duration::from_secs(2));
+    let again = collected(|out| {
+        link.resp
+            .on_timeout(&mut link.store, link.now + Duration::from_secs(2), out)
+    });
     assert!(matches!(
         acks_and_naks(&again).as_slice(),
         [PeSignal::TimeoutWait { wait, .. }] if wait.get() == 20
     ));
     // A Resource that is not busy is answered at once.
-    let other = link.init.get(&get(StandardResource::LocalOn), link.now);
+    let other = collected(|out| {
+        link.init
+            .get(&get(StandardResource::LocalOn), link.now, out)
+    });
     let call = link.call(other);
     assert!(link.got(call).is_ok());
 }
@@ -729,10 +839,10 @@ fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
     link.resp
         .mark_busy(local_on.clone(), TimeoutWait::new(10).unwrap());
     let set = ResourceSet::full(local_on.clone(), PeData::LocalOn(true)).unwrap();
-    let made = link.init.set(&set, link.now);
+    let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
     assert_eq!(link.store.get(&local_on), Some(&PeData::LocalOn(false)));
-    let sent = link.resp.ready(&mut link.store, &local_on, link.now);
+    let sent = collected(|out| link.resp.ready(&mut link.store, &local_on, link.now, out));
     link.publish(sent);
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     assert_eq!(link.store.get(&local_on), Some(&PeData::LocalOn(true)));
@@ -762,10 +872,13 @@ fn reply_header(link: &Link, to_initiator: bool) -> Vec<tutti_midi_ci::PeReply> 
 fn binary_property_data_reaches_the_caller_with_its_media_type() {
     let mut link = Link::new(store(), 256);
     let blob = crate::exchange::target(custom("X-Blob"));
-    let made = link.init.get(
-        &ResourceGet::new(blob).encoded(PeEncoding::Mcoded7),
-        link.now,
-    );
+    let made = collected(|out| {
+        link.init.get(
+            &ResourceGet::new(blob).encoded(PeEncoding::Mcoded7),
+            link.now,
+            out,
+        )
+    });
     let call = link.call(made);
     let Ok(PeData::Opaque(opaque)) = link.got(call) else {
         panic!("{:?}", link.events);
@@ -788,7 +901,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
     let set = ResourceSet::full(blob.clone(), blob_data("X-Blob", &new))
         .unwrap()
         .encoded(PeEncoding::Mcoded7);
-    let made = link.init.set(&set, link.now);
+    let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     assert_eq!(link.store.get(&blob), Some(&blob_data("X-Blob", &new)));
@@ -825,7 +938,7 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
         .unwrap()
         .encoded(PeEncoding::Mcoded7);
     assert!(matches!(
-        link.init.set(&set, link.now),
+        collected(|out| link.init.set(&set, link.now, out)),
         Err(CallError::Refused(
             RequestRefusedError::MediaTypeNotDeclared { .. }
         ))
@@ -847,15 +960,17 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
 fn a_full_update_of_binary_data_carries_its_media_type() {
     let (mut link, target) = subscribed_link(4, custom("X-Blob"), None);
     let new = blob_bytes(40);
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target,
             blob_data("X-Blob", &new),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let updates = updates_of(&actions);
     let [(PeSubscription::Update { media_type, .. }, _)] = updates.as_slice() else {
         panic!("{updates:?}");
@@ -936,7 +1051,10 @@ fn a_partial_change_does_not_apply_to_binary_data() {
     let blob = crate::exchange::target(custom("X-Blob"));
     let update = PartialUpdate::new().with(pointer("/a"), PartialValue::Integer(1));
     assert!(matches!(
-        link.resp.change(&mut link.store, &blob, update, link.now),
+        collected(|out| link
+            .resp
+            .change(&mut link.store, &blob, update, link.now, out))
+        .map(|((), v)| v),
         Err(PublishError::Data(_))
     ));
 }
@@ -950,17 +1068,22 @@ fn a_publish_that_cannot_be_made_names_the_resource() {
     let empty = ResourceTarget::try_from(StandardResource::ProgramList)
         .unwrap_or_else(|_| crate::exchange::entry_target(StandardResource::ProgramList, "none"));
     assert_eq!(
-        link.resp.change(&mut link.store, &empty, update, link.now),
+        collected(|out| link
+            .resp
+            .change(&mut link.store, &empty, update, link.now, out))
+        .map(|((), v)| v),
         Err(PublishError::NoData(StandardResource::ProgramList.into()))
     );
     let local_on = crate::exchange::target(StandardResource::LocalOn);
     assert_eq!(
-        link.resp.publish(
+        collected(|out| link.resp.publish(
             &mut link.store,
             &local_on,
             PeData::ExternalSync(true),
-            link.now
-        ),
+            link.now,
+            out
+        ))
+        .map(|((), v)| v),
         Err(PublishError::DataOfAnotherResource {
             data: StandardResource::ExternalSync.into(),
             target: StandardResource::LocalOn.into(),
@@ -1188,14 +1311,17 @@ fn blob_set_chunks() -> Vec<PeChunk> {
 fn send_set_chunks(link: &mut Link, chunks: &[PeChunk]) -> Vec<ResponderAction> {
     let mut out = Vec::new();
     for chunk in chunks {
-        out.extend(link.resp.on_message(
-            &mut link.store,
-            &pe_message(PeCiMessage::Chunk {
-                kind: PeMessageKind::SET_INQUIRY,
-                chunk: chunk.clone(),
-            }),
-            link.now,
-        ));
+        out.extend(collected(|out| {
+            link.resp.on_message(
+                &mut link.store,
+                &pe_message(PeCiMessage::Chunk {
+                    kind: PeMessageKind::SET_INQUIRY,
+                    chunk: chunk.clone(),
+                }),
+                link.now,
+                out,
+            )
+        }));
     }
     out
 }
@@ -1216,11 +1342,14 @@ fn a_terminate_nak_of_a_set_stops_the_responder_expecting_chunks() {
     // The NAK after the first one leaves the data as it was, and nothing is sent.
     let mut link = Link::new(store(), 192);
     send_set_chunks(&mut link, &chunks[..1]);
-    let answer = link.resp.on_message(
-        &mut link.store,
-        &terminate_message(PeTransaction::Set, 5),
-        link.now,
-    );
+    let answer = collected(|out| {
+        link.resp.on_message(
+            &mut link.store,
+            &terminate_message(PeTransaction::Set, 5),
+            link.now,
+            out,
+        )
+    });
     assert!(answer.is_empty(), "a reply to the NAK: {answer:?}");
     let rest = send_set_chunks(&mut link, &chunks[1..]);
     assert!(
@@ -1248,7 +1377,13 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     // Without a NAK the ACK of chunk 1 draws chunk 2.
     let (mut link, _) = started_stream();
     assert_eq!(
-        chunks_of(&link.resp.on_message(&mut link.store, &next(1), link.now)).len(),
+        chunks_of(&collected(|out| link.resp.on_message(
+            &mut link.store,
+            &next(1),
+            link.now,
+            out
+        )))
+        .len(),
         1
     );
     for signal in [
@@ -1261,14 +1396,20 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
         },
     ] {
         let (mut link, _) = started_stream();
-        let answer = link.resp.on_message(
-            &mut link.store,
-            &signal_message(PeTransaction::Get, signal),
-            link.now,
-        );
+        let answer = collected(|out| {
+            link.resp.on_message(
+                &mut link.store,
+                &signal_message(PeTransaction::Get, signal),
+                link.now,
+                out,
+            )
+        });
         assert!(answer.is_empty(), "{signal:?} was answered: {answer:?}");
         assert!(link.resp.deadline().is_none(), "{signal:?}: still timed");
-        let after = link.resp.on_message(&mut link.store, &next(1), link.now);
+        let after = collected(|out| {
+            link.resp
+                .on_message(&mut link.store, &next(1), link.now, out)
+        });
         assert!(chunks_of(&after).is_empty(), "{signal:?}");
     }
 }
@@ -1410,7 +1551,7 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     chosen.insert("p", program_edit().to_json().unwrap());
     let set = ResourceSet::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
     let mut link = Link::new(store(), 256);
-    let made = link.init.set(&set, link.now);
+    let made = collected(|out| link.init.set(&set, link.now, out));
     link.call(made);
     let sent: Vec<_> = link
         .wire

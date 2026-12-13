@@ -2,7 +2,7 @@
 //! Management messages it runs (M2-101 §3.3, §4, §5.5 to §5.9, Appendix E).
 //!
 //! It is a pure state machine:
-//! every step returns the [`CiAction`]s to carry out, time comes in as an
+//! every step puts the [`CiAction`]s to carry out in the sink it is given, time comes in as an
 //! [`Instant`] argument, and nothing here reads a clock, sends a byte, draws from
 //! an OS random source or runs a thread. The caller routes to it the CI messages
 //! of one Group of the connection (a [`Decoded`] from
@@ -89,7 +89,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
-use std::vec::Vec;
 use web_time::Instant;
 
 use tutti_ump::U7;
@@ -102,6 +101,7 @@ use super::{
     PeMessageKind, ProcessFeatures, ProfileOffer, ProfileRule, ProfileTable, ReplyData,
     ReportScope, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
 };
+use crate::Emit;
 use crate::action::CiAction;
 use crate::deadline_passed;
 use crate::profile_responder::ProfileResponder;
@@ -172,7 +172,7 @@ impl<R> std::fmt::Debug for CiDevice<R> {
 }
 
 impl<R: FnMut() -> u32> CiDevice<R> {
-    /// A device with a MUID drawn from `entropy`, and the actions that start its
+    /// A device with a MUID drawn from `entropy`, and, in `out`, the actions that start its
     /// first round at `now`: the Discovery to send.
     ///
     /// `max_sysex_size` is what it can receive (§5.5.3: 128 or more, which the type
@@ -185,7 +185,8 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         max_sysex_size: MaxSysexSize,
         mut entropy: R,
         now: Instant,
-    ) -> (Self, Vec<CiAction>) {
+        out: &mut impl Extend<CiAction>,
+    ) -> Self {
         let muid = draw(&mut entropy, |_| false);
         let mut device = Self {
             muid,
@@ -202,9 +203,8 @@ impl<R: FnMut() -> u32> CiDevice<R> {
             },
             profiles: ProfileResponder::default(),
         };
-        let mut actions = Vec::new();
-        device.start_round(now, &mut actions);
-        (device, actions)
+        device.start_round(now, out);
+        device
     }
 
     /// Holds at most `max` peers (and takes at most `max` Replies a round): a
@@ -258,8 +258,8 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     /// entry that differs from the one offered before is Reported (Added, then
     /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
     /// peer switched. An offer equal to the last one does nothing.
-    pub fn offer_profiles(&mut self, offer: &ProfileOffer) -> Vec<CiAction> {
-        self.profiles.offer(self.muid, offer)
+    pub fn offer_profiles(&mut self, offer: &ProfileOffer, out: &mut impl Extend<CiAction>) {
+        self.profiles.offer(self.muid, offer, out);
     }
 
     /// The Profiles enabled and offered on the device, whether the app or a peer's Set Profile On
@@ -301,32 +301,29 @@ impl<R: FnMut() -> u32> CiDevice<R> {
 
     /// Time has passed: closes the window once [`DISCOVERY_WINDOW`] is over.
     /// Calling it early is harmless.
-    pub fn on_timeout(&mut self, now: Instant) -> Vec<CiAction> {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
         if !self.round.closed && deadline_passed(self.round.window_end, now) {
             self.round.closed = true;
-            return vec![CiAction::WindowClosed];
+            out.emit(CiAction::WindowClosed);
         }
-        Vec::new()
     }
 
     /// A CI message of this device's Group arrived.
-    pub fn on_message(&mut self, decoded: &Decoded, now: Instant) -> Vec<CiAction> {
-        let mut actions = Vec::new();
+    pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<CiAction>) {
         match decoded {
             Decoded::NotCi => {}
             Decoded::Unread(unread) => {
                 if unread.destination == Some(Destination::Muid(self.muid))
                     && let Some(nak) = unread.nak(self.muid)
                 {
-                    actions.push(CiAction::Send(nak));
+                    out.emit(CiAction::Send(nak));
                 }
             }
-            Decoded::Message(message) => self.on_decoded(message, now, &mut actions),
+            Decoded::Message(message) => self.on_decoded(message, now, out),
         }
-        actions
     }
 
-    fn on_decoded(&mut self, message: &CiMessage, now: Instant, actions: &mut Vec<CiAction>) {
+    fn on_decoded(&mut self, message: &CiMessage, now: Instant, out: &mut impl Extend<CiAction>) {
         match message {
             CiMessage::Discovery { source, data, .. } => {
                 if *source == self.muid {
@@ -334,10 +331,10 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                     // merge, is the message we sent; anything else under our MUID is
                     // another device that drew it.
                     if *data != self.sent_discovery() {
-                        self.collide(now, actions);
+                        self.collide(now, out);
                     }
                 } else {
-                    actions.push(CiAction::Send(CiMessage::DiscoveryReply {
+                    out.emit(CiAction::Send(CiMessage::DiscoveryReply {
                         device_id: CiDeviceId::FunctionBlock,
                         source: self.muid,
                         destination: *source,
@@ -356,17 +353,17 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                     // device that drew our MUID (we never answer ourselves); one to
                     // another MUID is our own Reply looped back.
                     if *destination == self.muid {
-                        self.collide(now, actions);
+                        self.collide(now, out);
                     }
                 } else if *destination == self.muid {
-                    self.on_reply(*source, *data, actions);
+                    self.on_reply(*source, *data, out);
                 }
             }
             CiMessage::InvalidateMuid { target, .. } => {
                 if *target == self.muid {
-                    self.renew(None, now, actions);
+                    self.renew(None, now, out);
                 } else if self.peers.remove(target).is_some() {
-                    actions.push(CiAction::Lost(*target));
+                    out.emit(CiAction::Lost(*target));
                 }
             }
             CiMessage::EndpointInquiry {
@@ -375,7 +372,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 status,
             } => {
                 if *destination == self.muid {
-                    actions.push(match (status, self.instance_id) {
+                    out.emit(match (status, self.instance_id) {
                         (EndpointStatus::ProductInstanceId, Some(id)) => {
                             CiAction::Send(CiMessage::EndpointReply {
                                 header: self.header(),
@@ -403,7 +400,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 {
                     let EndpointInfo::ProductInstanceId(id) = info;
                     peer.instance_id = Some(*id);
-                    actions.push(CiAction::Updated(header.source));
+                    out.emit(CiAction::Updated(header.source));
                 }
             }
             // A NAK of the Endpoint Inquiry ends it: the peer has no id to give.
@@ -423,7 +420,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
             | CiMessage::SetProfileOn { .. }
             | CiMessage::SetProfileOff { .. }
             | CiMessage::ProfileDetailsInquiry { .. } => {
-                actions.extend(self.profiles.on_message(self.muid, message));
+                self.profiles.on_message(self.muid, message, out);
             }
             CiMessage::ProcessCapabilitiesInquiry {
                 source,
@@ -431,7 +428,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 ..
             } => {
                 if *destination == self.muid {
-                    actions.push(match self.process_refusal(message) {
+                    out.emit(match self.process_refusal(message) {
                         Some(refusal) => refusal,
                         None => CiAction::Send(CiMessage::ProcessCapabilitiesReply {
                             source: self.muid,
@@ -450,7 +447,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 ..
             } => {
                 if *destination == self.muid {
-                    actions.push(
+                    out.emit(
                         self.process_refusal(message)
                             .unwrap_or(CiAction::ReportAsked {
                                 peer: *source,
@@ -476,7 +473,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                         .contains(CiCategories::PROPERTY_EXCHANGE)
                     && is_property_inquiry(message)
                 {
-                    actions.push(self.nak(
+                    out.emit(self.nak(
                         CiDeviceId::FunctionBlock,
                         header.source,
                         message.sub_id2(),
@@ -516,7 +513,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         ))
     }
 
-    fn on_reply(&mut self, source: Muid, data: ReplyData, actions: &mut Vec<CiAction>) {
+    fn on_reply(&mut self, source: Muid, data: ReplyData, out: &mut impl Extend<CiAction>) {
         // `replied` holds every source of the round, found or in collision, so
         // bounding it bounds the peers too.
         if self.round.replied.len() >= self.max_peers && !self.round.replied.contains(&source) {
@@ -525,12 +522,12 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         }
         if !self.round.replied.insert(source) {
             // §5.9.2: a second reply with the same MUID.
-            actions.push(CiAction::Send(CiMessage::InvalidateMuid {
+            out.emit(CiAction::Send(CiMessage::InvalidateMuid {
                 header: self.header(),
                 target: source,
             }));
             if self.peers.remove(&source).is_some() {
-                actions.push(CiAction::Lost(source));
+                out.emit(CiAction::Lost(source));
             }
             return;
         }
@@ -543,9 +540,9 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 asked: asks,
             },
         );
-        actions.push(CiAction::Found(source));
+        out.emit(CiAction::Found(source));
         if asks {
-            actions.push(CiAction::Send(CiMessage::EndpointInquiry {
+            out.emit(CiAction::Send(CiMessage::EndpointInquiry {
                 header: self.header(),
                 destination: source,
                 status: EndpointStatus::ProductInstanceId,
@@ -554,40 +551,40 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     }
 
     /// §5.9.1 Option B: a Discovery or Reply carried our own MUID.
-    fn collide(&mut self, now: Instant, actions: &mut Vec<CiAction>) {
+    fn collide(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
         let duplicated = self.muid;
-        self.renew(Some(duplicated), now, actions);
+        self.renew(Some(duplicated), now, out);
     }
 
     /// Changes the MUID, drops every peer, announces the Invalidate (when one is
     /// owed) and starts a new round.
-    fn renew(&mut self, invalidate: Option<Muid>, now: Instant, actions: &mut Vec<CiAction>) {
+    fn renew(&mut self, invalidate: Option<Muid>, now: Instant, out: &mut impl Extend<CiAction>) {
         let old = self.muid;
         let peers = &self.peers;
         self.muid = draw(&mut self.entropy, |m| m == old || peers.contains_key(&m));
-        actions.push(CiAction::MuidChanged {
+        out.emit(CiAction::MuidChanged {
             old,
             new: self.muid,
         });
         for (peer, _) in std::mem::take(&mut self.peers) {
-            actions.push(CiAction::Lost(peer));
+            out.emit(CiAction::Lost(peer));
         }
         if let Some(target) = invalidate {
-            actions.push(CiAction::Send(CiMessage::InvalidateMuid {
+            out.emit(CiAction::Send(CiMessage::InvalidateMuid {
                 header: self.header(),
                 target,
             }));
         }
-        self.start_round(now, actions);
+        self.start_round(now, out);
     }
 
-    fn start_round(&mut self, now: Instant, actions: &mut Vec<CiAction>) {
+    fn start_round(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
         self.round = Round {
             window_end: now.checked_add(DISCOVERY_WINDOW),
             closed: false,
             replied: BTreeSet::new(),
         };
-        actions.push(CiAction::Send(CiMessage::Discovery {
+        out.emit(CiAction::Send(CiMessage::Discovery {
             device_id: CiDeviceId::FunctionBlock,
             source: self.muid,
             data: self.sent_discovery(),

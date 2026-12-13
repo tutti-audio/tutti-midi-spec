@@ -2,6 +2,7 @@
 //! Resources (M2-103 §3.2, §8 to §11, §14), over [`PeInitiator`].
 
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use web_time::Instant;
 
@@ -14,6 +15,7 @@ use crate::request::{
     RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody, judging_entry,
 };
 use crate::state::StateStamp;
+use tutti_midi_ci::Emit;
 use tutti_midi_ci::PartialUpdate;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeFlowControl;
@@ -340,29 +342,33 @@ pub struct ResourceInitiator {
     subs: Vec<Sub>,
     cache: GetCache,
     next_call: u32,
+    /// The transaction layer's actions of one call, kept to reuse its room.
+    queue: VecDeque<PeAction>,
 }
 
 impl ResourceInitiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and the actions that
+    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: the Capabilities Inquiry.
-    #[must_use]
     pub fn new(
         own: Muid,
         peer: Muid,
         settings: PeSettings,
         now: Instant,
-    ) -> (Self, Vec<ResourceAction>) {
-        let (pe, actions) = PeInitiator::new(own, peer, settings, now);
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Self {
+        let mut queue = VecDeque::new();
+        let pe = PeInitiator::new(own, peer, settings, now, &mut queue);
         let mut this = Self {
             pe,
+            queue: VecDeque::new(),
             list: None,
             ops: Vec::new(),
             subs: Vec::new(),
             cache: GetCache::default(),
             next_call: 0,
         };
-        let out = this.map(actions, now);
-        (this, out)
+        this.map(&mut queue, now, out);
+        this
     }
 
     /// Keeps the `cacheTime`s of a Resource's requests apart, or as one
@@ -396,9 +402,23 @@ impl ResourceInitiator {
 
     /// Asks for the peer's Capabilities again, which replace what it reported
     /// before and, once they arrive, the ResourceList.
-    pub fn inquire_capabilities(&mut self, now: Instant) -> Vec<ResourceAction> {
-        let actions = self.pe.inquire_capabilities(now);
-        self.map(actions, now)
+    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
+        self.through(now, out, PeInitiator::inquire_capabilities);
+    }
+
+    /// Runs `call` on the transaction layer and maps what it made, through the queue kept to
+    /// reuse its room.
+    fn through<R>(
+        &mut self,
+        now: Instant,
+        out: &mut impl Extend<ResourceAction>,
+        call: impl FnOnce(&mut PeInitiator, Instant, &mut VecDeque<PeAction>) -> R,
+    ) -> R {
+        let mut queue = std::mem::take(&mut self.queue);
+        let result = call(&mut self.pe, now, &mut queue);
+        self.map(&mut queue, now, out);
+        self.queue = queue;
+        result
     }
 
     fn call_id(&mut self) -> CallId {
@@ -421,20 +441,27 @@ impl ResourceInitiator {
         }
     }
 
+    /// Starts `call` as `op`: the operation is held before the actions that send it are mapped.
     fn start(
         &mut self,
         call: PeCall,
         op: Op,
         now: Instant,
-    ) -> Result<Vec<ResourceAction>, PeError> {
-        let (id, actions) = self.pe.start(call, now)?;
-        self.ops.push((id, op));
-        Ok(self.map(actions, now))
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<(), PeError> {
+        let mut queue = std::mem::take(&mut self.queue);
+        let started = self.pe.start(call, now, &mut queue);
+        if let Ok(id) = started {
+            self.ops.push((id, op));
+        }
+        self.map(&mut queue, now, out);
+        self.queue = queue;
+        started.map(drop)
     }
 
     /// Get Property Data. While the `cacheTime` of an earlier reply to the same
     /// request (Resource, entry and page) has not elapsed at `now`, the data is
-    /// that reply's: the returned actions hold its [`ResourceEvent::Got`] and
+    /// that reply's: the actions put in `out` hold its [`ResourceEvent::Got`] and
     /// nothing is sent (M2-103 §7.4.3). A Subscription update of the Resource
     /// drops what is held for it, every page (§7.4.3). A successful Set of it does
     /// too, which the spec does not ask for: the data held is the data the Set
@@ -450,7 +477,8 @@ impl ResourceInitiator {
         &mut self,
         get: &ResourceGet,
         now: Instant,
-    ) -> Result<(CallId, Vec<ResourceAction>), CallError> {
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<CallId, CallError> {
         get.check_page_target()?;
         if let Some(entry) = self.entry(get.target().resource())? {
             get.check_get(&entry)?;
@@ -463,7 +491,8 @@ impl ResourceInitiator {
                 target: get.target().clone(),
                 result: Ok(cached.data.clone()),
             });
-            return Ok((call, vec![got]));
+            out.emit(got);
+            return Ok(call);
         }
         let op = Op::Get {
             call,
@@ -471,8 +500,8 @@ impl ResourceInitiator {
             page: get.page(),
             drops: self.cache.drops(),
         };
-        let actions = self.start(PeCall::Get(pe_get(get)), op, now)?;
-        Ok((call, actions))
+        self.start(PeCall::Get(pe_get(get)), op, now, out)?;
+        Ok(call)
     }
 
     /// Gets the whole of a List Resource: page by page, of `page_size` entries,
@@ -493,7 +522,8 @@ impl ResourceInitiator {
         get: &ResourceGet,
         page_size: NonZeroU32,
         now: Instant,
-    ) -> Result<(CallId, Vec<ResourceAction>), CallError> {
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<CallId, CallError> {
         if !get.target().resource().is_list() {
             return Err(RequestRefusedError::NotPaginable(get.target().resource().clone()).into());
         }
@@ -501,7 +531,7 @@ impl ResourceInitiator {
             .entry(get.target().resource())?
             .is_some_and(|entry| entry.can_paginate());
         if !paginates {
-            return self.get(get, now);
+            return self.get(get, now, out);
         }
         let page = PePage {
             offset: 0,
@@ -521,10 +551,9 @@ impl ResourceInitiator {
             asked: page,
             drops: 0,
         };
-        let mut out = Vec::new();
         self.cache.prune(now);
-        self.walk_on(walk, now, &mut out)?;
-        Ok((call, out))
+        self.walk_on(walk, now, out)?;
+        Ok(call)
     }
 
     /// Set Property Data.
@@ -536,7 +565,8 @@ impl ResourceInitiator {
         &mut self,
         set: &ResourceSet,
         now: Instant,
-    ) -> Result<(CallId, Vec<ResourceAction>), CallError> {
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<CallId, CallError> {
         let flow = match self.entry(set.target().resource())? {
             Some(entry) => {
                 set.check(&entry)?;
@@ -569,8 +599,8 @@ impl ResourceInitiator {
             media_type,
             body,
         };
-        let actions = self.start(PeCall::Set(pe_set), op, now)?;
-        Ok((call, actions))
+        self.start(PeCall::Set(pe_set), op, now, out)?;
+        Ok(call)
     }
 
     /// Starts a Subscription to a Resource. When it has started the data is got
@@ -584,7 +614,8 @@ impl ResourceInitiator {
         &mut self,
         get: &ResourceGet,
         now: Instant,
-    ) -> Result<(CallId, Vec<ResourceAction>), CallError> {
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<CallId, CallError> {
         get.check_page_target()?;
         if let Some(entry) = self.entry(get.target().resource())? {
             get.check_subscribe(&entry)?;
@@ -594,8 +625,8 @@ impl ResourceInitiator {
             call,
             target: get.target().clone(),
         };
-        let actions = self.start(PeCall::Subscribe(pe_get(get)), op, now)?;
-        Ok((call, actions))
+        self.start(PeCall::Subscribe(pe_get(get)), op, now, out)?;
+        Ok(call)
     }
 
     /// Ends a Subscription. It no longer holds data from this moment.
@@ -607,7 +638,8 @@ impl ResourceInitiator {
         &mut self,
         id: &SubscribeId,
         now: Instant,
-    ) -> Result<(CallId, Vec<ResourceAction>), CallError> {
+        out: &mut impl Extend<ResourceAction>,
+    ) -> Result<CallId, CallError> {
         let at = self
             .subs
             .iter()
@@ -618,44 +650,51 @@ impl ResourceInitiator {
             call,
             subscribe_id: id.clone(),
         };
-        let actions = self.start(PeCall::Unsubscribe(id.clone()), op, now)?;
+        self.start(PeCall::Unsubscribe(id.clone()), op, now, out)?;
         self.subs.remove(at);
-        Ok((call, actions))
+        Ok(call)
     }
 
-    fn map(&mut self, actions: Vec<PeAction>, now: Instant) -> Vec<ResourceAction> {
-        let mut out = Vec::new();
-        for action in actions {
+    /// Maps the actions of the transaction layer, taking what is made of them (a ResourceList
+    /// Get) from the same queue.
+    fn map(
+        &mut self,
+        actions: &mut VecDeque<PeAction>,
+        now: Instant,
+        out: &mut impl Extend<ResourceAction>,
+    ) {
+        while let Some(action) = actions.pop_front() {
             match action {
-                PeAction::Send(message) => out.push(ResourceAction::Send(message)),
+                PeAction::Send(message) => out.emit(ResourceAction::Send(message)),
                 PeAction::Capabilities(capabilities) => {
-                    out.push(event(ResourceEvent::Ready(capabilities)));
-                    self.fetch_list(now, &mut out);
+                    out.emit(event(ResourceEvent::Ready(capabilities)));
+                    self.fetch_list(now, actions, out);
                 }
                 PeAction::CapabilitiesFailed(failure) => {
-                    out.push(event(ResourceEvent::CapabilitiesFailed(failure)));
+                    out.emit(event(ResourceEvent::CapabilitiesFailed(failure)));
                 }
                 PeAction::Finished {
                     request_id,
                     outcome,
-                } => self.finished(request_id, outcome, now, &mut out),
-                PeAction::Notification(notification) => self.notified(notification, now, &mut out),
+                } => self.finished(request_id, outcome, now, out),
+                PeAction::Notification(notification) => self.notified(notification, now, out),
                 // An action of a later ci has no event here.
                 _ => {}
             }
         }
-        out
     }
 
-    fn fetch_list(&mut self, now: Instant, out: &mut Vec<ResourceAction>) {
+    /// Asks for the ResourceList: its request goes to `actions`, which `map` is taking from.
+    fn fetch_list(
+        &mut self,
+        now: Instant,
+        actions: &mut VecDeque<PeAction>,
+        out: &mut impl Extend<ResourceAction>,
+    ) {
         let get = PeGet::new(StandardResource::ResourceList.name());
-        match self.pe.start(PeCall::Get(get), now) {
-            Ok((id, actions)) => {
-                self.ops.push((id, Op::List));
-                let more = self.map(actions, now);
-                out.extend(more);
-            }
-            Err(error) => out.push(event(ResourceEvent::ResourceListFailed(error.into()))),
+        match self.pe.start(PeCall::Get(get), now, actions) {
+            Ok(id) => self.ops.push((id, Op::List)),
+            Err(error) => out.emit(event(ResourceEvent::ResourceListFailed(error.into()))),
         }
     }
 
@@ -664,7 +703,7 @@ impl ResourceInitiator {
         id: PeRequestId,
         outcome: PeOutcome,
         now: Instant,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) {
         let Some(at) = self.ops.iter().position(|(held, _)| *held == id) else {
             return;
@@ -679,10 +718,10 @@ impl ResourceInitiator {
                 Ok(PeData::ResourceList(list)) => {
                     self.list = Some(list.clone());
                     self.cache.clear();
-                    out.push(event(ResourceEvent::ResourceList(list)));
+                    out.emit(event(ResourceEvent::ResourceList(list)));
                 }
                 Ok(_) => {}
-                Err(failure) => out.push(event(ResourceEvent::ResourceListFailed(failure))),
+                Err(failure) => out.emit(event(ResourceEvent::ResourceListFailed(failure))),
             },
             Op::Get {
                 call,
@@ -700,7 +739,7 @@ impl ResourceInitiator {
                     };
                     self.cache.keep(&target, page, cached, time, drops, now);
                 }
-                out.push(event(ResourceEvent::Got {
+                out.emit(event(ResourceEvent::Got {
                     call,
                     target,
                     result,
@@ -721,7 +760,7 @@ impl ResourceInitiator {
                 if result.is_ok() {
                     self.cache.forget(&target);
                 }
-                out.push(event(ResourceEvent::Set {
+                out.emit(event(ResourceEvent::Set {
                     call,
                     resource,
                     result,
@@ -744,7 +783,7 @@ impl ResourceInitiator {
                         target: target.clone(),
                         data: None,
                     });
-                    out.push(event(ResourceEvent::Subscribed {
+                    out.emit(event(ResourceEvent::Subscribed {
                         call,
                         subscribe_id: subscribe_id.clone(),
                         target,
@@ -752,14 +791,14 @@ impl ResourceInitiator {
                     self.sync(&subscribe_id, UpdateKind::Seeded, now, out);
                 }
                 Ok(_) => {}
-                Err(failure) => out.push(event(ResourceEvent::SubscribeFailed {
+                Err(failure) => out.emit(event(ResourceEvent::SubscribeFailed {
                     call,
                     target,
                     failure,
                 })),
             },
             Op::Unsubscribe { call, subscribe_id } => {
-                out.push(event(ResourceEvent::Unsubscribed {
+                out.emit(event(ResourceEvent::Unsubscribed {
                     call,
                     subscribe_id,
                     result: reply.map(|r| r.status()),
@@ -772,7 +811,7 @@ impl ResourceInitiator {
                 match reply.and_then(|r| decode(sub.target.resource(), &r)) {
                     Ok(data) => {
                         sub.data = Some(data.clone());
-                        out.push(event(ResourceEvent::Updated {
+                        out.emit(event(ResourceEvent::Updated {
                             subscribe_id,
                             target: sub.target.clone(),
                             data,
@@ -781,7 +820,7 @@ impl ResourceInitiator {
                     }
                     Err(failure) => {
                         sub.data = None;
-                        out.push(event(ResourceEvent::SyncFailed {
+                        out.emit(event(ResourceEvent::SyncFailed {
                             subscribe_id,
                             failure,
                         }));
@@ -798,7 +837,7 @@ impl ResourceInitiator {
         mut walk: Walk,
         reply: Result<PeResponse, ResourceError>,
         now: Instant,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) {
         let cache_time = reply.as_ref().ok().and_then(|r| r.header.cache_time);
         let step = reply.and_then(|response| {
@@ -824,7 +863,7 @@ impl ResourceInitiator {
             Stepped::More => {
                 let (call, target) = (walk.call, walk.target.clone());
                 if let Err(error) = self.walk_on(walk, now, out) {
-                    out.push(event(ResourceEvent::Got {
+                    out.emit(event(ResourceEvent::Got {
                         call,
                         target,
                         result: Err(error.into()),
@@ -841,7 +880,7 @@ impl ResourceInitiator {
         &mut self,
         mut walk: Walk,
         now: Instant,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) -> Result<(), PeError> {
         loop {
             let page = walk.next_page();
@@ -865,10 +904,7 @@ impl ResourceInitiator {
             let get = ResourceGet::new(walk.target.clone())
                 .encoded(walk.encoding)
                 .paged(page);
-            let (id, actions) = self.pe.start(PeCall::Get(pe_get(&get)), now)?;
-            self.ops.push((id, Op::Walk(walk)));
-            let more = self.map(actions, now);
-            out.extend(more);
+            self.start(PeCall::Get(pe_get(&get)), Op::Walk(walk), now, out)?;
             return Ok(());
         }
     }
@@ -877,9 +913,9 @@ impl ResourceInitiator {
         &mut self,
         walk: &Walk,
         result: Result<PeData, ResourceError>,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) {
-        out.push(event(ResourceEvent::Got {
+        out.emit(event(ResourceEvent::Got {
             call: walk.call,
             target: walk.target.clone(),
             result,
@@ -892,26 +928,20 @@ impl ResourceInitiator {
         id: &SubscribeId,
         how: UpdateKind,
         now: Instant,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) {
         let Some(sub) = self.subs.iter().find(|s| s.id == *id) else {
             return;
         };
         let encoding = self.preferred_encoding(sub.target.resource());
         let get = ResourceGet::new(sub.target.clone()).encoded(encoding);
-        match self.pe.start(PeCall::Get(pe_get(&get)), now) {
-            Ok((request, actions)) => {
-                self.ops.push((
-                    request,
-                    Op::Sync {
-                        subscribe_id: id.clone(),
-                        how,
-                    },
-                ));
-                let more = self.map(actions, now);
-                out.extend(more);
-            }
-            Err(error) => out.push(event(ResourceEvent::SyncFailed {
+        let op = Op::Sync {
+            subscribe_id: id.clone(),
+            how,
+        };
+        match self.start(PeCall::Get(pe_get(&get)), op, now, out) {
+            Ok(()) => {}
+            Err(error) => out.emit(event(ResourceEvent::SyncFailed {
                 subscribe_id: id.clone(),
                 failure: error.into(),
             })),
@@ -937,7 +967,7 @@ impl ResourceInitiator {
         &mut self,
         notification: PeNotification,
         now: Instant,
-        out: &mut Vec<ResourceAction>,
+        out: &mut impl Extend<ResourceAction>,
     ) {
         match notification {
             PeNotification::Ended {
@@ -946,7 +976,7 @@ impl ResourceInitiator {
             } => {
                 if let Some(at) = self.subs.iter().position(|s| s.id == subscribe_id) {
                     let sub = self.subs.remove(at);
-                    out.push(event(ResourceEvent::SubscriptionEnded {
+                    out.emit(event(ResourceEvent::SubscriptionEnded {
                         subscribe_id,
                         target: sub.target,
                     }));
@@ -977,7 +1007,7 @@ impl ResourceInitiator {
                 match applied {
                     Some((data, how)) => {
                         sub.data = Some(data.clone());
-                        out.push(event(ResourceEvent::Updated {
+                        out.emit(event(ResourceEvent::Updated {
                             subscribe_id,
                             target: sub.target.clone(),
                             data,
@@ -1037,13 +1067,18 @@ impl Initiator for ResourceInitiator {
         self.pe.deadline()
     }
 
-    fn on_message(&mut self, decoded: &Decoded, now: Instant) -> Vec<ResourceAction> {
-        let actions = self.pe.on_message(decoded, now);
-        self.map(actions, now)
+    fn on_message(
+        &mut self,
+        decoded: &Decoded,
+        now: Instant,
+        out: &mut impl Extend<ResourceAction>,
+    ) {
+        self.through(now, out, |pe, now, queue| {
+            pe.on_message(decoded, now, queue)
+        });
     }
 
-    fn on_timeout(&mut self, now: Instant) -> Vec<ResourceAction> {
-        let actions = self.pe.on_timeout(now);
-        self.map(actions, now)
+    fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
+        self.through(now, out, PeInitiator::on_timeout);
     }
 }

@@ -1,4 +1,5 @@
 use std::time::Duration;
+use tutti_midi_test_support::collected;
 use web_time::Instant;
 
 use tutti_ump::MidiChannel;
@@ -8,8 +9,13 @@ use super::super::*;
 
 fn start() -> (ProcessInitiator, Vec<ProcessAction>, Instant) {
     let now = Instant::now();
-    let (initiator, actions) =
-        ProcessInitiator::new(Muid::new(OURS).unwrap(), Muid::new(PEER).unwrap(), now);
+    let mut actions = Vec::new();
+    let initiator = ProcessInitiator::new(
+        Muid::new(OURS).unwrap(),
+        Muid::new(PEER).unwrap(),
+        now,
+        &mut actions,
+    );
     (initiator, actions, now)
 }
 
@@ -61,7 +67,7 @@ fn function_block() -> ReportRequest {
 /// An Initiator whose capabilities are known, and so nothing waits.
 fn known(features: ProcessFeatures) -> (ProcessInitiator, Instant) {
     let (mut initiator, _, now) = start();
-    initiator.on_message(&features_reply(features), now);
+    collected(|out| initiator.on_message(&features_reply(features), now, out));
     assert_eq!(initiator.deadline(), None);
     (initiator, now)
 }
@@ -87,7 +93,13 @@ fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
 #[test]
 fn the_reply_gives_the_features_and_ends_the_wait() {
     let (mut initiator, _, now) = start();
-    let actions = initiator.on_message(&features_reply(ProcessFeatures::MIDI_MESSAGE_REPORT), now);
+    let actions = collected(|out| {
+        initiator.on_message(
+            &features_reply(ProcessFeatures::MIDI_MESSAGE_REPORT),
+            now,
+            out,
+        )
+    });
     assert_eq!(
         actions,
         [ProcessAction::Capabilities(
@@ -101,8 +113,7 @@ fn the_reply_gives_the_features_and_ends_the_wait() {
     assert_eq!(initiator.deadline(), None);
     // A second reply, for no inquiry, changes nothing.
     assert!(
-        initiator
-            .on_message(&features_reply(ProcessFeatures::empty()), now)
+        collected(|out| initiator.on_message(&features_reply(ProcessFeatures::empty()), now, out))
             .is_empty()
     );
     assert_eq!(
@@ -116,10 +127,10 @@ fn a_silent_peer_times_out_the_capabilities_after_the_process_timeout() {
     let (mut initiator, _, now) = start();
     assert_eq!(PEER_REPLY_TIMEOUT, Duration::from_secs(3));
     let early = now + PEER_REPLY_TIMEOUT - Duration::from_millis(1);
-    assert!(initiator.on_timeout(early).is_empty());
+    assert!(collected(|out| initiator.on_timeout(early, out)).is_empty());
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
     assert_eq!(
-        initiator.on_timeout(now + PEER_REPLY_TIMEOUT),
+        collected(|out| initiator.on_timeout(now + PEER_REPLY_TIMEOUT, out)),
         [ProcessAction::CapabilitiesTimedOut]
     );
     assert_eq!(initiator.deadline(), None);
@@ -133,7 +144,7 @@ fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
         SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
         NakStatus::MessageNotSupported,
     );
-    let actions = initiator.on_message(&refusal, now);
+    let actions = collected(|out| initiator.on_message(&refusal, now, out));
     let [ProcessAction::CapabilitiesRefused(nak)] = &actions[..] else {
         panic!("a refusal, got {actions:?}");
     };
@@ -151,7 +162,9 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
     ] {
         let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
         let request = ReportRequest::new(DataControl::NonDefault, everything(address));
-        let actions = initiator.report(request, now).unwrap();
+        let actions = collected(|out| initiator.report(request, now, out))
+            .map(|((), v)| v)
+            .unwrap();
         let [
             inquiry @ CiMessage::MessageReportInquiry {
                 destination,
@@ -171,12 +184,12 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
 
         let declared = ReportScope::none(address);
         assert_eq!(
-            initiator.on_message(&begin(declared), now),
+            collected(|out| initiator.on_message(&begin(declared), now, out)),
             [ProcessAction::ReportBegan { declared }]
         );
         assert!(initiator.is_reporting());
         assert_eq!(
-            initiator.on_message(&end(address), now),
+            collected(|out| initiator.on_message(&end(address), now, out)),
             [ProcessAction::ReportEnded]
         );
         assert!(!initiator.is_reporting());
@@ -193,15 +206,15 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
         controllers: ChannelControllers::PITCH_BEND,
         notes: NoteData::empty(),
     };
-    initiator
-        .report(ReportRequest::new(DataControl::Full, asked), now)
+    collected(|out| initiator.report(ReportRequest::new(DataControl::Full, asked), now, out))
+        .map(|((), v)| v)
         .unwrap();
     let overreach = ReportScope::Group {
         controllers: ChannelControllers::all(),
         notes: NoteData::NOTES,
     };
     assert_eq!(
-        initiator.on_message(&begin(overreach), now),
+        collected(|out| initiator.on_message(&begin(overreach), now, out)),
         [ProcessAction::ReportBegan { declared: asked }]
     );
 }
@@ -209,25 +222,23 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
 #[test]
 fn a_reply_or_end_on_another_device_id_is_not_the_reports() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     let other = CiDeviceId::Group;
-    assert!(
-        initiator
-            .on_message(&begin(everything(other)), now)
-            .is_empty()
-    );
-    assert!(initiator.on_message(&end(other), now).is_empty());
+    assert!(collected(|out| initiator.on_message(&begin(everything(other)), now, out)).is_empty());
+    assert!(collected(|out| initiator.on_message(&end(other), now, out)).is_empty());
     assert!(initiator.is_reporting());
 }
 
 #[test]
 fn an_end_before_the_reply_does_not_end_the_report() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     assert!(
-        initiator
-            .on_message(&end(CiDeviceId::FunctionBlock), now)
-            .is_empty()
+        collected(|out| initiator.on_message(&end(CiDeviceId::FunctionBlock), now, out)).is_empty()
     );
     assert!(initiator.is_reporting());
 }
@@ -241,16 +252,23 @@ fn a_nak_ends_the_report_without_an_end() {
         NakStatus::Retry,
     ] {
         let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-        initiator.report(function_block(), now).unwrap();
-        initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now);
-        let actions = initiator.on_message(
-            &nak(
-                CiDeviceId::FunctionBlock,
-                SUB_ID2_MESSAGE_REPORT_INQUIRY,
-                status,
-            ),
-            now,
-        );
+        collected(|out| initiator.report(function_block(), now, out))
+            .map(|((), v)| v)
+            .unwrap();
+        collected(|out| {
+            initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now, out)
+        });
+        let actions = collected(|out| {
+            initiator.on_message(
+                &nak(
+                    CiDeviceId::FunctionBlock,
+                    SUB_ID2_MESSAGE_REPORT_INQUIRY,
+                    status,
+                ),
+                now,
+                out,
+            )
+        });
         let [ProcessAction::ReportRefused(nak)] = &actions[..] else {
             panic!("a refusal, got {actions:?}");
         };
@@ -265,11 +283,16 @@ fn a_nak_of_the_report_before_the_reply_ends_it_too() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
     let channel = CiDeviceId::Channel(MidiChannel::new(2).unwrap());
     let request = ReportRequest::new(DataControl::Full, everything(channel));
-    initiator.report(request, now).unwrap();
-    let actions = initiator.on_message(
-        &nak(channel, SUB_ID2_MESSAGE_REPORT_INQUIRY, NakStatus::NotInUse),
-        now,
-    );
+    collected(|out| initiator.report(request, now, out))
+        .map(|((), v)| v)
+        .unwrap();
+    let actions = collected(|out| {
+        initiator.on_message(
+            &nak(channel, SUB_ID2_MESSAGE_REPORT_INQUIRY, NakStatus::NotInUse),
+            now,
+            out,
+        )
+    });
     assert!(matches!(&actions[..], [ProcessAction::ReportRefused(_)]));
     assert!(!initiator.is_reporting());
 }
@@ -277,34 +300,42 @@ fn a_nak_of_the_report_before_the_reply_ends_it_too() {
 #[test]
 fn a_nak_of_the_capabilities_does_not_end_a_report() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     let refusal = nak(
         CiDeviceId::FunctionBlock,
         SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
         NakStatus::Nak,
     );
-    assert!(initiator.on_message(&refusal, now).is_empty());
+    assert!(collected(|out| initiator.on_message(&refusal, now, out)).is_empty());
     assert!(initiator.is_reporting());
 }
 
 #[test]
 fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     assert_eq!(initiator.deadline(), Some(now + PEER_REPLY_TIMEOUT));
     // The Reply arrives late in its wait; the End gets a wait of its own.
     let later = now + PEER_REPLY_TIMEOUT - Duration::from_millis(1);
-    initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), later);
+    collected(|out| {
+        initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), later, out)
+    });
     assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert_eq!(
-        initiator.on_timeout(later + PEER_REPLY_TIMEOUT),
+        collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
         [ProcessAction::ReportTimedOut]
     );
     assert!(!initiator.is_reporting());
     // A report with no Reply times out in the first wait.
-    initiator.report(function_block(), later).unwrap();
+    collected(|out| initiator.report(function_block(), later, out))
+        .map(|((), v)| v)
+        .unwrap();
     assert_eq!(
-        initiator.on_timeout(later + PEER_REPLY_TIMEOUT),
+        collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
         [ProcessAction::ReportTimedOut]
     );
 }
@@ -314,58 +345,75 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
     // §5.10, Table 14: Status Data is the time to wait in 100 ms, added to the
     // time left (M2-103 §12.2.1); a wait of 0 adds nothing.
     let (mut initiator, _, now) = start();
-    initiator.on_message(
-        &wait(
-            CiDeviceId::FunctionBlock,
-            SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
-            100,
-        ),
-        now,
-    );
+    collected(|out| {
+        initiator.on_message(
+            &wait(
+                CiDeviceId::FunctionBlock,
+                SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
+                100,
+            ),
+            now,
+            out,
+        )
+    });
     assert_eq!(
         initiator.deadline(),
         Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10))
     );
-    initiator.on_message(
-        &wait(
-            CiDeviceId::FunctionBlock,
-            SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
-            0,
-        ),
-        now,
-    );
+    collected(|out| {
+        initiator.on_message(
+            &wait(
+                CiDeviceId::FunctionBlock,
+                SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
+                0,
+            ),
+            now,
+            out,
+        )
+    });
     assert_eq!(
         initiator.deadline(),
         Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(10))
     );
 
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
-    initiator.on_message(
-        &wait(
-            CiDeviceId::FunctionBlock,
-            SUB_ID2_MESSAGE_REPORT_INQUIRY,
-            50,
-        ),
-        now,
-    );
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
+    collected(|out| {
+        initiator.on_message(
+            &wait(
+                CiDeviceId::FunctionBlock,
+                SUB_ID2_MESSAGE_REPORT_INQUIRY,
+                50,
+            ),
+            now,
+            out,
+        )
+    });
     assert_eq!(
         initiator.deadline(),
         Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(5))
     );
     // On another Device ID, or naming another message, it is not this report's.
-    initiator.on_message(
-        &wait(CiDeviceId::Group, SUB_ID2_MESSAGE_REPORT_INQUIRY, 120),
-        now,
-    );
-    initiator.on_message(
-        &wait(
-            CiDeviceId::FunctionBlock,
-            SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
-            120,
-        ),
-        now,
-    );
+    collected(|out| {
+        initiator.on_message(
+            &wait(CiDeviceId::Group, SUB_ID2_MESSAGE_REPORT_INQUIRY, 120),
+            now,
+            out,
+        )
+    });
+    collected(|out| {
+        initiator.on_message(
+            &wait(
+                CiDeviceId::FunctionBlock,
+                SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
+                120,
+            ),
+            now,
+            out,
+        )
+    });
     assert_eq!(
         initiator.deadline(),
         Some(now + PEER_REPLY_TIMEOUT + Duration::from_secs(5))
@@ -376,7 +424,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
 fn a_peer_without_midi_message_report_cannot_be_asked_for_one() {
     let (mut initiator, now) = known(ProcessFeatures::empty());
     assert_eq!(
-        initiator.report(function_block(), now),
+        collected(|out| initiator.report(function_block(), now, out)).map(|((), v)| v),
         Err(ProcessError::NotSupported)
     );
     assert!(!initiator.is_reporting());
@@ -386,27 +434,37 @@ fn a_peer_without_midi_message_report_cannot_be_asked_for_one() {
 fn a_report_is_sent_before_the_capabilities_are_known() {
     // §9 does not make the capabilities inquiry a precondition.
     let (mut initiator, _, now) = start();
-    let actions = initiator.report(function_block(), now).unwrap();
+    let actions = collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     assert_eq!(sent(&actions).len(), 1);
 }
 
 #[test]
 fn a_second_report_is_refused_while_one_is_in_flight() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     assert_eq!(
-        initiator.report(function_block(), now),
+        collected(|out| initiator.report(function_block(), now, out)).map(|((), v)| v),
         Err(ProcessError::AlreadyAsking)
     );
-    initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now);
-    initiator.on_message(&end(CiDeviceId::FunctionBlock), now);
-    assert!(initiator.report(function_block(), now).is_ok());
+    collected(|out| initiator.on_message(&begin(everything(CiDeviceId::FunctionBlock)), now, out));
+    collected(|out| initiator.on_message(&end(CiDeviceId::FunctionBlock), now, out));
+    assert!(
+        collected(|out| initiator.report(function_block(), now, out))
+            .map(|((), v)| v)
+            .is_ok()
+    );
 }
 
 #[test]
 fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    initiator.report(function_block(), now).unwrap();
+    collected(|out| initiator.report(function_block(), now, out))
+        .map(|((), v)| v)
+        .unwrap();
     let scope = everything(CiDeviceId::FunctionBlock);
     let from_other = Decoded::Message(CiMessage::MessageReportReply {
         source: Muid::new(OTHER).unwrap(),
@@ -420,16 +478,16 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
         destination: Muid::new(OTHER).unwrap(),
         scope,
     });
-    assert!(initiator.on_message(&from_other, now).is_empty());
-    assert!(initiator.on_message(&to_other, now).is_empty());
-    assert!(initiator.on_message(&Decoded::NotCi, now).is_empty());
+    assert!(collected(|out| initiator.on_message(&from_other, now, out)).is_empty());
+    assert!(collected(|out| initiator.on_message(&to_other, now, out)).is_empty());
+    assert!(collected(|out| initiator.on_message(&Decoded::NotCi, now, out)).is_empty());
 }
 
 #[test]
 fn asking_again_for_the_capabilities_starts_the_wait_over_and_keeps_the_features_until_the_reply() {
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
     let later = now + Duration::from_secs(60);
-    let actions = initiator.inquire_capabilities(later);
+    let actions = collected(|out| initiator.inquire_capabilities(later, out));
     assert_eq!(sent(&actions).len(), 1);
     assert_eq!(initiator.deadline(), Some(later + PEER_REPLY_TIMEOUT));
     assert_eq!(
@@ -437,6 +495,6 @@ fn asking_again_for_the_capabilities_starts_the_wait_over_and_keeps_the_features
         Some(ProcessFeatures::MIDI_MESSAGE_REPORT)
     );
     // The new inquiry timing out drops what the old one said.
-    initiator.on_timeout(later + PEER_REPLY_TIMEOUT);
+    collected(|out| initiator.on_timeout(later + PEER_REPLY_TIMEOUT, out));
     assert_eq!(initiator.features(), None);
 }

@@ -3,6 +3,7 @@
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
 use std::time::{Duration, Instant};
+use tutti_midi_test_support::collected;
 
 use tutti_midi_ci::{
     BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, Initiator, MaxSysexSize, Muid,
@@ -35,23 +36,24 @@ fn reassembly() -> PeReassemblyLimits {
 #[test]
 fn the_state_machines_never_panic_on_any_message() {
     let t0 = Instant::now();
-    let (mut device, _) = CiDevice::new(
+    let mut device = CiDevice::new(
         device_identity_one_byte_manufacturer(),
         CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE,
         MaxSysexSize::new(512).unwrap(),
         || 0x0200_0001,
         t0,
+        &mut Vec::new(),
     );
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();
-    let (mut profiles, _) = ProfileInitiator::new(own, peer, t0);
+    let mut profiles = ProfileInitiator::new(own, peer, t0, &mut Vec::new());
     let settings = PeSettings {
         capabilities: PeCapabilities::new(SimultaneousRequests::new(2).unwrap()),
         peer_max_sysex: MaxSysexSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
     };
-    let (mut exchange, _) = PeInitiator::new(own, peer, settings, t0);
+    let mut exchange = PeInitiator::new(own, peer, settings, t0, &mut Vec::new());
     let mut responder = ResourceResponder::new(
         own,
         ResponderSettings {
@@ -66,15 +68,15 @@ fn the_state_machines_never_panic_on_any_message() {
     for _ in 0..ROUNDS {
         now += Duration::from_millis(rng.below(400));
         let decoded = CiMessage::decode(payload(&drawn(&mut rng)));
-        let _ = device.on_message(&decoded, now);
-        let _ = profiles.on_message(&decoded, now);
-        let _ = exchange.on_message(&decoded, now);
-        let _ = responder.on_message(&mut store, &decoded, now);
+        let _ = collected(|out| device.on_message(&decoded, now, out));
+        let _ = collected(|out| profiles.on_message(&decoded, now, out));
+        let _ = collected(|out| exchange.on_message(&decoded, now, out));
+        let _ = collected(|out| responder.on_message(&mut store, &decoded, now, out));
         if rng.below(4) == 0 {
-            let _ = device.on_timeout(now);
-            let _ = profiles.on_timeout(now);
-            let _ = exchange.on_timeout(now);
-            let _ = responder.on_timeout(&mut store, now);
+            let _ = collected(|out| device.on_timeout(now, out));
+            let _ = collected(|out| profiles.on_timeout(now, out));
+            let _ = collected(|out| exchange.on_timeout(now, out));
+            let _ = collected(|out| responder.on_timeout(&mut store, now, out));
         }
     }
 }

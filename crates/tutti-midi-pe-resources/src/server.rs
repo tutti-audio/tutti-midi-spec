@@ -22,6 +22,7 @@ use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
 use tutti_midi_ci::{BodyLimit, decode_body, encode_body};
 use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Destination, MaxSysexSize, Muid, TimeoutWait};
+use tutti_midi_ci::{Emit, PeExpired};
 use tutti_midi_ci::{JsonPointer, PartialError, PartialUpdate};
 use tutti_midi_ci::{PE_TIMEOUT, PeAnswer, PeMessageKind, PeSignal, PeTransaction};
 use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
@@ -271,6 +272,8 @@ pub struct ResourceResponder {
     device: Option<Box<dyn StateDevice>>,
     peers: Vec<Peer>,
     reassembler: PeReassembler,
+    /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
+    expired: Vec<PeExpired>,
     subs: Vec<Served>,
     outgoing: Vec<Outgoing>,
     queue: Vec<Queued>,
@@ -373,6 +376,7 @@ impl ResourceResponder {
             device: None,
             peers: Vec::new(),
             reassembler: PeReassembler::new(settings.reassembly),
+            expired: Vec::new(),
             subs: Vec::new(),
             outgoing: Vec::new(),
             queue: Vec::new(),
@@ -482,17 +486,16 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         target: &ResourceTarget,
         now: Instant,
-    ) -> Vec<ResponderAction> {
+        out: &mut impl Extend<ResponderAction>,
+    ) {
         self.busy.retain(|(t, _)| t != target);
-        let mut out = Vec::new();
         let (held, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.deferred)
             .into_iter()
             .partition(|d| d.target == *target);
         self.deferred = rest;
         for deferred in held {
-            self.complete(store, deferred.received, now, &mut out);
+            self.complete(store, deferred.received, now, out);
         }
-        out
     }
 
     /// When [`on_timeout`](Self::on_timeout) is next needed.
@@ -512,27 +515,34 @@ impl ResourceResponder {
     /// Subscription message nobody replied to is forgotten and the queue goes on, a
     /// Flow Control chunk with no ACK is sent again or the transaction ends, and
     /// an inquiry held for a busy Resource is given more time.
-    pub fn on_timeout(&mut self, store: &mut ResourceStore, now: Instant) -> Vec<ResponderAction> {
-        let mut out = Vec::new();
-        for expired in self.reassembler.expire(now) {
-            out.push(self.signal(expired.peer, expired.kind, expired.send));
+    pub fn on_timeout(
+        &mut self,
+        store: &mut ResourceStore,
+        now: Instant,
+        out: &mut impl Extend<ResponderAction>,
+    ) {
+        let mut expired = std::mem::take(&mut self.expired);
+        self.reassembler.expire(now, &mut expired);
+        for expired in expired.drain(..) {
+            out.emit(self.signal(expired.peer, expired.kind, expired.send));
         }
+        self.expired = expired;
         let (live, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outgoing)
             .into_iter()
             .partition(|o| !passed(o.wait, now));
         self.outgoing = live;
         for o in expired {
             self.release(o.peer, o.id);
-            self.drain(store, o.peer, now, &mut out);
+            self.drain(store, o.peer, now, out);
         }
-        self.streams_timed_out(now, &mut out);
+        self.streams_timed_out(now, out);
         for at in 0..self.deferred.len() {
             if passed(self.deferred[at].renew, now) {
                 let d = &mut self.deferred[at];
                 d.renew = now.checked_add(d.wait.duration());
                 let (peer, id, wait) = (d.received.peer, d.received.request_id, d.wait);
                 let kind = d.received.kind;
-                out.push(self.signal(
+                out.emit(self.signal(
                     peer,
                     kind,
                     PeSignal::TimeoutWait {
@@ -543,10 +553,9 @@ impl ResourceResponder {
                 ));
             }
         }
-        out
     }
 
-    fn streams_timed_out(&mut self, now: Instant, out: &mut Vec<ResponderAction>) {
+    fn streams_timed_out(&mut self, now: Instant, out: &mut impl Extend<ResponderAction>) {
         let mut at = 0;
         while at < self.streams.len() {
             if !passed(self.streams[at].wait, now) {
@@ -562,12 +571,12 @@ impl ResourceResponder {
                     request_id: s.id,
                     by: PeTerminator::Responder,
                 };
-                out.push(self.signal(s.peer, PeMessageKind::GET_INQUIRY, signal));
+                out.emit(self.signal(s.peer, PeMessageKind::GET_INQUIRY, signal));
             }
         }
     }
 
-    fn resend(&mut self, at: usize, now: Instant, out: &mut Vec<ResponderAction>) {
+    fn resend(&mut self, at: usize, now: Instant, out: &mut impl Extend<ResponderAction>) {
         let s = &mut self.streams[at];
         s.resends += 1;
         s.wait = now.checked_add(PE_TIMEOUT);
@@ -581,14 +590,14 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         decoded: &Decoded,
         now: Instant,
-    ) -> Vec<ResponderAction> {
-        let mut out = Vec::new();
+        out: &mut impl Extend<ResponderAction>,
+    ) {
         let Decoded::Message(message) = decoded else {
-            return out;
+            return;
         };
         let source = message.header().source;
         if message.destination() != Destination::Muid(self.own) || self.peer(source).is_none() {
-            return out;
+            return;
         }
         match message {
             CiMessage::PropertyExchange { message, .. } => match message {
@@ -596,31 +605,30 @@ impl ResourceResponder {
                     if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
                         peer.takes = capabilities.requests;
                     }
-                    out.push(ResponderAction::Send(CiMessage::PropertyExchange {
+                    out.emit(ResponderAction::Send(CiMessage::PropertyExchange {
                         header: self.header(),
                         destination: source,
                         message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
                     }));
-                    self.drain(store, source, now, &mut out);
+                    self.drain(store, source, now, out);
                 }
                 PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(store, source, *kind, chunk.clone(), now, &mut out);
+                    self.on_chunk(store, source, *kind, chunk.clone(), now, out);
                 }
                 PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
             },
             CiMessage::Ack { ack, .. } => {
                 if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
-                    self.on_signal(store, source, transaction, signal, now, &mut out);
+                    self.on_signal(store, source, transaction, signal, now, out);
                 }
             }
             CiMessage::Nak { nak, .. } => {
                 if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
-                    self.on_signal(store, source, transaction, signal, now, &mut out);
+                    self.on_signal(store, source, transaction, signal, now, out);
                 }
             }
             _ => {}
         }
-        out
     }
 
     /// What an Initiator says about a transaction of ours: a reply under Flow Control
@@ -632,7 +640,7 @@ impl ResourceResponder {
         transaction: PeTransaction,
         signal: PeSignal,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let id = signal.request_id();
         match transaction {
@@ -673,7 +681,7 @@ impl ResourceResponder {
                                 request_id: id,
                                 by: PeTerminator::Responder,
                             };
-                            out.push(self.signal(peer, PeMessageKind::GET_INQUIRY, terminate));
+                            out.emit(self.signal(peer, PeMessageKind::GET_INQUIRY, terminate));
                         }
                     }
                     PeSignal::Terminate { .. }
@@ -725,7 +733,7 @@ impl ResourceResponder {
         kind: PeMessageKind,
         chunk: PeChunk,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let inquiry = [
             PeMessageKind::GET_INQUIRY,
@@ -765,7 +773,7 @@ impl ResourceResponder {
         &mut self,
         peer: Muid,
         request_id: PeRequestId,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) -> bool {
         let Some(device) = self.device.as_mut() else {
             return false;
@@ -809,8 +817,8 @@ impl ResourceResponder {
             request_id,
             by: PeTerminator::Responder,
         };
-        out.push(self.signal(peer, PeMessageKind::SET_INQUIRY, terminate));
-        out.push(ResponderAction::Event(ResponderEvent::StateRefused {
+        out.emit(self.signal(peer, PeMessageKind::SET_INQUIRY, terminate));
+        out.emit(ResponderAction::Event(ResponderEvent::StateRefused {
             peer,
             state_id: id,
             at: RefusedAt::Midway,
@@ -838,7 +846,7 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         received: PeReceived,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let (peer, kind, request_id) = (received.peer, received.kind, received.request_id);
         let answer = match (&received.header, kind) {
@@ -872,7 +880,7 @@ impl ResourceResponder {
                 self.reply(peer, reply_kind, request_id, reply, &body, true, now, out);
             }
             Ok(Answer::Defer(target, wait)) => {
-                out.push(ResponderAction::Event(ResponderEvent::Deferred {
+                out.emit(ResponderAction::Event(ResponderEvent::Deferred {
                     peer,
                     target: target.clone(),
                 }));
@@ -881,7 +889,7 @@ impl ResourceResponder {
                     wait,
                     chunk: None,
                 };
-                out.push(self.signal(peer, kind, signal));
+                out.emit(self.signal(peer, kind, signal));
                 self.deferred.push(Deferred {
                     received,
                     target,
@@ -907,7 +915,7 @@ impl ResourceResponder {
         body: &[u8],
         flow: bool,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let Some(max) = self.peer(peer).map(|p| p.max_sysex) else {
             return;
@@ -942,10 +950,10 @@ impl ResourceResponder {
         peer: Muid,
         kind: PeMessageKind,
         chunks: Vec<PeChunk>,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
-            out.push(ResponderAction::Send(CiMessage::PropertyExchange {
+            out.emit(ResponderAction::Send(CiMessage::PropertyExchange {
                 header: self.header(),
                 destination: peer,
                 message: PeCiMessage::Chunk { kind, chunk },
@@ -1015,7 +1023,7 @@ impl ResourceResponder {
         request: &PeRequest,
         wire: &[u8],
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) -> Result<Answer, Refusal> {
         let (target, entry) = judged(store, request)?;
         if request.page.is_some() {
@@ -1081,7 +1089,7 @@ impl ResourceResponder {
         store
             .put(target.res_id().cloned(), data)
             .map_err(|e| refusal(PeStatus::InternalError, e.to_string()))?;
-        out.push(ResponderAction::Event(ResponderEvent::Changed {
+        out.emit(ResponderAction::Event(ResponderEvent::Changed {
             peer,
             target: target.clone(),
             how: request.set_scope,
@@ -1098,7 +1106,7 @@ impl ResourceResponder {
         peer: Muid,
         target: &ResourceTarget,
         state: PeState,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) -> Result<PeState, Refusal> {
         let id = target
             .res_id()
@@ -1107,7 +1115,7 @@ impl ResourceResponder {
         let mut state = state;
         if let Some(device) = self.device.as_mut() {
             if device.judge(&id, Arrival::Whole(&state)) == StateVerdict::Refuse {
-                out.push(ResponderAction::Event(ResponderEvent::StateRefused {
+                out.emit(ResponderAction::Event(ResponderEvent::StateRefused {
                     peer,
                     state_id: id,
                     at: RefusedAt::End,
@@ -1154,7 +1162,7 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         peer: Muid,
         subscription: &PeSubscription,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) -> Result<Answer, Refusal> {
         match subscription {
             PeSubscription::Start(request) => {
@@ -1183,7 +1191,7 @@ impl ResourceResponder {
                     target: target.clone(),
                     encoding,
                 });
-                out.push(ResponderAction::Event(ResponderEvent::Subscribed {
+                out.emit(ResponderAction::Event(ResponderEvent::Subscribed {
                     peer,
                     subscribe_id: id.clone(),
                     target,
@@ -1201,7 +1209,7 @@ impl ResourceResponder {
                 self.subs.remove(at);
                 self.queue
                     .retain(|q| !(q.peer == peer && q.sub == *subscribe_id));
-                out.push(ResponderAction::Event(ResponderEvent::Unsubscribed {
+                out.emit(ResponderAction::Event(ResponderEvent::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
                     by: PeEndedBy::Initiator,
@@ -1235,7 +1243,7 @@ impl ResourceResponder {
         id: PeRequestId,
         reply: &PeReply,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let Some(at) = self
             .outgoing
@@ -1252,7 +1260,7 @@ impl ResourceResponder {
             reply.status.class(),
             PeStatusClass::ClientError | PeStatusClass::ServerError
         ) {
-            out.extend(self.end_subscription(store, &sent.sub, now));
+            self.end_subscription(store, &sent.sub, now, out);
         }
         self.drain(store, peer, now, out);
     }
@@ -1263,20 +1271,19 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         id: &SubscribeId,
         now: Instant,
-    ) -> Vec<ResponderAction> {
-        let mut out = Vec::new();
+        out: &mut impl Extend<ResponderAction>,
+    ) {
         let Some(at) = self.subs.iter().position(|s| s.id == *id) else {
-            return out;
+            return;
         };
         let sub = self.subs.remove(at);
         self.enqueue(sub.peer, &sub.id, Pending::End);
-        self.drain(store, sub.peer, now, &mut out);
-        out.push(ResponderAction::Event(ResponderEvent::Unsubscribed {
+        self.drain(store, sub.peer, now, out);
+        out.emit(ResponderAction::Event(ResponderEvent::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
             by: PeEndedBy::Responder,
         }));
-        out
     }
 
     /// Replaces the data of a Resource and tells its subscribers, with `full`
@@ -1292,7 +1299,8 @@ impl ResourceResponder {
         target: &ResourceTarget,
         data: PeData,
         now: Instant,
-    ) -> Result<Vec<ResponderAction>, PublishError> {
+        out: &mut impl Extend<ResponderAction>,
+    ) -> Result<(), PublishError> {
         if data.resource() != *target.resource() {
             return Err(PublishError::DataOfAnotherResource {
                 data: data.resource(),
@@ -1300,9 +1308,8 @@ impl ResourceResponder {
             });
         }
         store.put(target.res_id().cloned(), data.clone())?;
-        let mut out = Vec::new();
-        self.announce(store, target, Pending::Resync, now, &mut out);
-        Ok(out)
+        self.announce(store, target, Pending::Resync, now, out);
+        Ok(())
     }
 
     /// Changes a part of the data of a Resource and tells its subscribers, with
@@ -1318,12 +1325,12 @@ impl ResourceResponder {
         target: &ResourceTarget,
         update: PartialUpdate,
         now: Instant,
-    ) -> Result<Vec<ResponderAction>, PublishError> {
+        out: &mut impl Extend<ResponderAction>,
+    ) -> Result<(), PublishError> {
         let data = self.changed(store, target, &update)?;
         store.put(target.res_id().cloned(), data)?;
-        let mut out = Vec::new();
-        self.announce(store, target, Pending::Partial(update), now, &mut out);
-        Ok(out)
+        self.announce(store, target, Pending::Partial(update), now, out);
+        Ok(())
     }
 
     /// Queues what the subscribers of `target` are to be told, and sends what the
@@ -1334,7 +1341,7 @@ impl ResourceResponder {
         target: &ResourceTarget,
         what: Pending,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let subs: Vec<(SubscribeId, Muid)> = self
             .subs
@@ -1381,7 +1388,7 @@ impl ResourceResponder {
         store: &mut ResourceStore,
         peer: Muid,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         while let Some(at) = self.queue.iter().position(|q| q.peer == peer) {
             let Some(id) = self
@@ -1412,7 +1419,7 @@ impl ResourceResponder {
         sub: &SubscribeId,
         pending: Pending,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         let update = |command, encoding: PeEncoding, media_type| {
             PeHeader::Subscription(PeSubscription::Update {
@@ -1509,7 +1516,7 @@ impl ResourceResponder {
         sub: &SubscribeId,
         chunks: Vec<PeChunk>,
         now: Instant,
-        out: &mut Vec<ResponderAction>,
+        out: &mut impl Extend<ResponderAction>,
     ) {
         self.outgoing.push(Outgoing {
             peer,

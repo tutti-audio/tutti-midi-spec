@@ -1,6 +1,7 @@
 use super::super::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use super::super::*;
 use super::{OfferError, ProfileResponder};
+use tutti_midi_test_support::collected;
 use tutti_ump::MidiChannel;
 
 fn own() -> Muid {
@@ -45,7 +46,7 @@ fn set_off(address: CiDeviceId, profile: ProfileId) -> CiMessage {
 
 fn responder(offer: &ProfileOffer) -> ProfileResponder {
     let mut responder = ProfileResponder::default();
-    let _ = responder.offer(own(), offer);
+    let _ = collected(|out| responder.offer(own(), offer, out));
     responder
 }
 
@@ -110,7 +111,8 @@ fn an_inquiry_on_the_function_block_is_answered_with_channels_then_the_group_the
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &inquiry(CiDeviceId::FunctionBlock));
+    let actions =
+        collected(|out| responder.on_message(own(), &inquiry(CiDeviceId::FunctionBlock), out));
     let replies: Vec<_> = sent(&actions).into_iter().map(lists_of).collect();
     assert_eq!(
         replies,
@@ -134,7 +136,8 @@ fn an_inquiry_on_the_function_block_is_answered_with_channels_then_the_group_the
 fn an_inquiry_ends_with_an_empty_function_block_reply_when_it_has_no_profiles_there() {
     let offer = ProfileOffer::try_from(vec![(channel(0), piano(), one())]).unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &inquiry(CiDeviceId::FunctionBlock));
+    let actions =
+        collected(|out| responder.on_message(own(), &inquiry(CiDeviceId::FunctionBlock), out));
     let replies: Vec<_> = sent(&actions).into_iter().map(lists_of).collect();
     assert_eq!(
         replies,
@@ -153,7 +156,7 @@ fn an_inquiry_on_one_channel_is_answered_with_that_channel_only() {
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &inquiry(channel(1)));
+    let actions = collected(|out| responder.on_message(own(), &inquiry(channel(1)), out));
     let replies: Vec<_> = sent(&actions).into_iter().map(lists_of).collect();
     assert_eq!(replies, [(channel(1), vec![], vec![strings()])]);
 }
@@ -171,7 +174,8 @@ fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one()
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &set_on(channel(3), 1, level(0x7F)));
+    let actions =
+        collected(|out| responder.on_message(own(), &set_on(channel(3), 1, level(0x7F)), out));
     assert_eq!(
         reports(&actions),
         [(
@@ -191,7 +195,8 @@ fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one()
     );
     // A Profile with no Level offered is refused with the asked Id in the NAK.
     let missing = ProfileId::from_bytes([0x7E, 5, 2, 3, 0x7F]).unwrap();
-    let actions = responder.on_message(own(), &set_on(channel(3), 1, missing));
+    let actions =
+        collected(|out| responder.on_message(own(), &set_on(channel(3), 1, missing), out));
     let [CiMessage::Nak { nak, .. }] = sent(&actions)[..] else {
         panic!("a NAK");
     };
@@ -210,7 +215,7 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
     .unwrap();
     let mut responder = responder(&offer);
 
-    let on = responder.on_message(own(), &set_on(channel(3), 4, piano()));
+    let on = collected(|out| responder.on_message(own(), &set_on(channel(3), 4, piano()), out));
     assert_eq!(
         reports(&on),
         [(
@@ -242,7 +247,7 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
         Some(ProfileState::Enabled)
     );
 
-    let off = responder.on_message(own(), &set_off(channel(3), piano()));
+    let off = collected(|out| responder.on_message(own(), &set_off(channel(3), piano()), out));
     assert_eq!(
         reports(&off),
         [(
@@ -276,7 +281,7 @@ fn a_fixed_profile_answers_with_the_state_it_keeps_and_tells_no_one() {
     .unwrap();
     let mut responder = responder(&offer);
 
-    let on = responder.on_message(own(), &set_on(channel(0), 1, piano()));
+    let on = collected(|out| responder.on_message(own(), &set_on(channel(0), 1, piano()), out));
     assert_eq!(
         reports(&on),
         [(
@@ -287,7 +292,7 @@ fn a_fixed_profile_answers_with_the_state_it_keeps_and_tells_no_one() {
         )]
     );
     assert_eq!(on.len(), 1, "no switch to tell");
-    let off = responder.on_message(own(), &set_off(channel(1), strings()));
+    let off = collected(|out| responder.on_message(own(), &set_off(channel(1), strings()), out));
     assert_eq!(
         reports(&off),
         [(
@@ -317,7 +322,7 @@ fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
         (0x22, set_on(channel(0), 1, strings())),
         (0x23, set_off(channel(1), piano())),
     ] {
-        let actions = responder.on_message(own(), &message);
+        let actions = collected(|out| responder.on_message(own(), &message, out));
         let [
             CiMessage::Nak {
                 header,
@@ -352,7 +357,8 @@ fn a_set_on_for_more_channels_than_the_maximum_is_refused_with_the_state_kept() 
     )])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &set_on(channel(0), 5, piano()));
+    let actions =
+        collected(|out| responder.on_message(own(), &set_on(channel(0), 5, piano()), out));
     assert_eq!(
         reports(&actions),
         [(
@@ -363,7 +369,7 @@ fn a_set_on_for_more_channels_than_the_maximum_is_refused_with_the_state_kept() 
         )]
     );
     assert_eq!(actions.len(), 1);
-    let at_max = responder.on_message(own(), &set_on(channel(0), 4, piano()));
+    let at_max = collected(|out| responder.on_message(own(), &set_on(channel(0), 4, piano()), out));
     assert_eq!(
         reports(&at_max),
         [(
@@ -398,10 +404,10 @@ fn details_name_the_channels_in_use_and_the_maximum() {
         assert_eq!(*target, InquiryTarget::NUMBER_OF_CHANNELS);
         data.as_channels().unwrap()
     };
-    let before = detail(&responder.on_message(own(), &ask()));
+    let before = detail(&collected(|out| responder.on_message(own(), &ask(), out)));
     assert_eq!((before.in_use.get(), before.max.get()), (0, 6));
-    let _ = responder.on_message(own(), &set_on(channel(0), 3, piano()));
-    let after = detail(&responder.on_message(own(), &ask()));
+    let _ = collected(|out| responder.on_message(own(), &set_on(channel(0), 3, piano()), out));
+    let after = detail(&collected(|out| responder.on_message(own(), &ask(), out)));
     assert_eq!((after.in_use.get(), after.max.get()), (3, 6));
 }
 
@@ -415,7 +421,7 @@ fn a_message_for_another_device_is_not_answered() {
         destination: Muid::new(OTHER).unwrap(),
         profile: piano(),
     };
-    assert!(responder.on_message(own(), &to_other).is_empty());
+    assert!(collected(|out| responder.on_message(own(), &to_other, out)).is_empty());
 }
 
 /// Spec: m2-101/7.4#3, m2-102/2.4#16
@@ -431,7 +437,7 @@ fn an_added_profile_that_is_enabled_is_followed_at_once_by_its_enabled_report() 
         (channel(2), strings(), one()),
     ])
     .unwrap();
-    let actions = responder.offer(own(), &offer);
+    let actions = collected(|out| responder.offer(own(), &offer, out));
     let kinds: Vec<_> = sent(&actions)
         .into_iter()
         .map(|m| (m.sub_id2(), m.header().device_id))
@@ -464,7 +470,7 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.offer(own(), &ProfileOffer::default());
+    let actions = collected(|out| responder.offer(own(), &ProfileOffer::default(), out));
     let kinds: Vec<_> = sent(&actions)
         .into_iter()
         .map(|m| (m.sub_id2(), m.header().device_id))
@@ -485,15 +491,18 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
 fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
     let offer = ProfileOffer::try_from(vec![(channel(1), piano(), one())]).unwrap();
     let mut responder = responder(&offer);
-    let on = responder.offer(
-        own(),
-        &ProfileOffer::try_from(vec![(
-            channel(1),
-            piano(),
-            one().enabled(ProfileChannels::new(1).unwrap()),
-        )])
-        .unwrap(),
-    );
+    let on = collected(|out| {
+        responder.offer(
+            own(),
+            &ProfileOffer::try_from(vec![(
+                channel(1),
+                piano(),
+                one().enabled(ProfileChannels::new(1).unwrap()),
+            )])
+            .unwrap(),
+            out,
+        )
+    });
     assert_eq!(
         reports(&on),
         [(
@@ -503,7 +512,7 @@ fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
             ProfileChannels::new(1).unwrap()
         )]
     );
-    let off = responder.offer(own(), &offer);
+    let off = collected(|out| responder.offer(own(), &offer, out));
     assert_eq!(
         reports(&off),
         [(
@@ -524,7 +533,7 @@ fn an_equal_offer_sends_nothing() {
     )])
     .unwrap();
     let mut responder = responder(&offer);
-    assert!(responder.offer(own(), &offer.clone()).is_empty());
+    assert!(collected(|out| responder.offer(own(), &offer.clone(), out)).is_empty());
 }
 
 #[test]
@@ -535,8 +544,8 @@ fn an_entry_left_equal_keeps_the_peers_switch_and_a_changed_one_drops_it() {
     ])
     .unwrap();
     let mut responder = responder(&offer);
-    let _ = responder.on_message(own(), &set_on(channel(1), 1, piano()));
-    let _ = responder.on_message(own(), &set_on(channel(2), 1, strings()));
+    let _ = collected(|out| responder.on_message(own(), &set_on(channel(1), 1, piano()), out));
+    let _ = collected(|out| responder.on_message(own(), &set_on(channel(2), 1, strings()), out));
 
     // Strings changes its cap; piano is left as it was.
     let changed = ProfileOffer::try_from(vec![
@@ -548,7 +557,7 @@ fn an_entry_left_equal_keeps_the_peers_switch_and_a_changed_one_drops_it() {
         ),
     ])
     .unwrap();
-    let actions = responder.offer(own(), &changed);
+    let actions = collected(|out| responder.offer(own(), &changed, out));
     assert_eq!(
         reports(&actions),
         [(
@@ -573,7 +582,8 @@ fn a_peer_switch_tells_the_app_with_the_channel_it_switched() {
     )])
     .unwrap();
     let mut responder = responder(&offer);
-    let actions = responder.on_message(own(), &set_on(channel(0), 2, piano()));
+    let actions =
+        collected(|out| responder.on_message(own(), &set_on(channel(0), 2, piano()), out));
     assert!(actions.contains(&CiAction::ProfileSwitched {
         peer: Muid::new(PEER).unwrap(),
         profile: piano(),
@@ -626,7 +636,7 @@ fn a_group_or_function_block_entry_has_no_count_so_counts_never_tell_entries_apa
         .unwrap();
         assert_eq!(a, b, "{address:?}");
         let mut responder = responder(&a);
-        assert!(responder.offer(own(), &b).is_empty());
+        assert!(collected(|out| responder.offer(own(), &b, out)).is_empty());
     }
 }
 
@@ -636,10 +646,13 @@ fn a_disabled_entry_keeps_the_channels_it_last_used() {
         .enabled(ProfileChannels::new(3).unwrap());
     let offer = |entry| ProfileOffer::try_from(vec![(channel(0), piano(), entry)]).unwrap();
     let mut responder = responder(&offer(on));
-    let off = responder.offer(
-        own(),
-        &offer(ProfileOfferEntry::new(ProfileChannels::new(8).unwrap())),
-    );
+    let off = collected(|out| {
+        responder.offer(
+            own(),
+            &offer(ProfileOfferEntry::new(ProfileChannels::new(8).unwrap())),
+            out,
+        )
+    });
     assert_eq!(
         reports(&off),
         [(
@@ -650,7 +663,7 @@ fn a_disabled_entry_keeps_the_channels_it_last_used() {
         )]
     );
     // A Set On naming no Channels takes the last count, not the maximum.
-    let again = responder.on_message(own(), &set_on(channel(0), 0, piano()));
+    let again = collected(|out| responder.on_message(own(), &set_on(channel(0), 0, piano()), out));
     assert_eq!(
         reports(&again),
         [(
@@ -673,15 +686,18 @@ fn an_inquiry_target_that_is_not_the_number_of_channels_is_nakked() {
         InquiryTarget::new(tutti_ump::U7::new(0x01).unwrap()),
         InquiryTarget::new(tutti_ump::U7::new(0x40).unwrap()),
     ] {
-        let actions = responder.on_message(
-            own(),
-            &CiMessage::ProfileDetailsInquiry {
-                header: header_from(PEER, channel(0)),
-                destination: own(),
-                profile: piano(),
-                target,
-            },
-        );
+        let actions = collected(|out| {
+            responder.on_message(
+                own(),
+                &CiMessage::ProfileDetailsInquiry {
+                    header: header_from(PEER, channel(0)),
+                    destination: own(),
+                    profile: piano(),
+                    target,
+                },
+                out,
+            )
+        });
         let [CiMessage::Nak { nak, .. }] = sent(&actions)[..] else {
             panic!("a NAK, got {actions:?}");
         };

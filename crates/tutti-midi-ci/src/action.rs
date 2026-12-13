@@ -51,3 +51,15 @@ pub enum CiAction {
         scope: ReportScope,
     },
 }
+
+/// Where a machine puts the [`CiAction`]s (or the actions of its own kind) it makes: anything
+/// that extends with them, such as a `Vec`. The machines take `&mut impl Extend<Action>`, so a
+/// call allocates nothing of its own.
+pub trait Emit<A>: Extend<A> {
+    /// Puts one action.
+    fn emit(&mut self, action: A) {
+        self.extend(Some(action));
+    }
+}
+
+impl<A, T: Extend<A> + ?Sized> Emit<A> for T {}

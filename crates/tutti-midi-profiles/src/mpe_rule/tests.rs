@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use tutti_midi_test_support::collected;
 
 use tutti_midi_ci::{
     CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, Initiator, MaxSysexSize,
@@ -35,19 +36,23 @@ fn zone(manager: u8, channels: u8) -> MpeZoneSpan {
 
 /// An Initiator whose inquiry is over.
 fn known() -> ProfileInitiator {
-    let (mut i, _) = ProfileInitiator::new(
+    let mut i = ProfileInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         Instant::now(),
+        &mut Vec::new(),
     );
-    i.on_message(
-        &Decoded::Message(CiMessage::ProfileReply {
-            header: header_from(PEER, CiDeviceId::FunctionBlock),
-            destination: Muid::new(OURS).unwrap(),
-            profiles: ProfileLists::default(),
-        }),
-        Instant::now(),
-    );
+    collected(|out| {
+        i.on_message(
+            &Decoded::Message(CiMessage::ProfileReply {
+                header: header_from(PEER, CiDeviceId::FunctionBlock),
+                destination: Muid::new(OURS).unwrap(),
+                profiles: ProfileLists::default(),
+            }),
+            Instant::now(),
+            out,
+        )
+    });
     i
 }
 
@@ -83,14 +88,20 @@ fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
 #[test]
 fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     let mut i = known();
-    i.on_message(
-        &enabled(channel(8), ProfileZone::PROFILE, 3),
-        Instant::now(),
-    );
-    i.on_message(
-        &enabled(channel(0), ProfileZone::PROFILE, 4),
-        Instant::now(),
-    );
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(8), ProfileZone::PROFILE, 3),
+            Instant::now(),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(0), ProfileZone::PROFILE, 4),
+            Instant::now(),
+            out,
+        )
+    });
     let found = mpe_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4), zone(8, 3)]);
@@ -102,14 +113,20 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
 #[test]
 fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     let mut i = known();
-    i.on_message(
-        &enabled(channel(0), ProfileZone::PROFILE, 4),
-        Instant::now(),
-    );
-    i.on_message(
-        &enabled(channel(2), ProfileZone::PROFILE, 3),
-        Instant::now(),
-    );
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(0), ProfileZone::PROFILE, 4),
+            Instant::now(),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(2), ProfileZone::PROFILE, 3),
+            Instant::now(),
+            out,
+        )
+    });
     let found = mpe_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4)]);
@@ -128,22 +145,34 @@ fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
 #[test]
 fn an_mpe_profile_that_makes_no_zone_is_not_one() {
     let mut i = known();
-    i.on_message(
-        &enabled(channel(0), ProfileZone::PROFILE, 1),
-        Instant::now(),
-    );
-    i.on_message(
-        &disabled(channel(4), ProfileZone::PROFILE, 4),
-        Instant::now(),
-    );
-    i.on_message(
-        &enabled(CiDeviceId::Group, ProfileZone::PROFILE, 4),
-        Instant::now(),
-    );
-    i.on_message(
-        &reply(channel(8), &[ProfileZone::PROFILE], &[]),
-        Instant::now(),
-    );
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(0), ProfileZone::PROFILE, 1),
+            Instant::now(),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &disabled(channel(4), ProfileZone::PROFILE, 4),
+            Instant::now(),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &enabled(CiDeviceId::Group, ProfileZone::PROFILE, 4),
+            Instant::now(),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &reply(channel(8), &[ProfileZone::PROFILE], &[]),
+            Instant::now(),
+            out,
+        )
+    });
     assert_eq!(mpe_zones(i.table()), EnabledMpeZones::default());
 }
 
@@ -168,15 +197,16 @@ fn identity() -> DeviceIdentity {
 
 /// A device that asks the MPE rule and offers `offer`.
 fn device(offer: &ProfileOffer) -> (CiDevice<impl FnMut() -> u32>, Muid) {
-    let (device, _) = CiDevice::new(
+    let device = CiDevice::new(
         identity(),
         CiCategories::empty(),
         MaxSysexSize::new(512).unwrap(),
         || OURS,
         Instant::now(),
+        &mut Vec::new(),
     );
     let mut device = device.profile_rule(Arc::new(MpeProfileRule));
-    let _ = device.offer_profiles(offer);
+    let _ = collected(|out| device.offer_profiles(offer, out));
     let own = device.muid();
     (device, own)
 }
@@ -231,10 +261,14 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     .unwrap();
     let (mut device, own) = device(&offer);
     let now = Instant::now();
-    let first = device.on_message(&set_on(own, channel(0), 8, ProfileZone::PROFILE), now);
+    let first = collected(|out| {
+        device.on_message(&set_on(own, channel(0), 8, ProfileZone::PROFILE), now, out)
+    });
     assert_eq!(reports(&first)[0].0, ProfileState::Enabled);
     // Channels 8..=15 follow Manager 0's zone of 8 Channels: a zone from Channel 7 is shared.
-    let second = device.on_message(&set_on(own, channel(7), 4, ProfileZone::PROFILE), now);
+    let second = collected(|out| {
+        device.on_message(&set_on(own, channel(7), 4, ProfileZone::PROFILE), now, out)
+    });
     assert_eq!(
         reports(&second),
         [(
@@ -246,7 +280,9 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     );
     assert_eq!(second.len(), 1);
     // A zone clear of the first is accepted, and the two are held together.
-    let clear = device.on_message(&set_on(own, channel(8), 8, ProfileZone::PROFILE), now);
+    let clear = collected(|out| {
+        device.on_message(&set_on(own, channel(8), 8, ProfileZone::PROFILE), now, out)
+    });
     assert_eq!(
         reports(&clear)[0].0,
         ProfileState::Enabled,
@@ -261,10 +297,13 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
 fn an_mpe_count_that_is_no_zone_is_refused() {
     let offer = ProfileOffer::try_from(vec![(channel(0), ProfileZone::PROFILE, mpe())]).unwrap();
     let (mut device, own) = device(&offer);
-    let actions = device.on_message(
-        &set_on(own, channel(0), 1, ProfileZone::PROFILE),
-        Instant::now(),
-    );
+    let actions = collected(|out| {
+        device.on_message(
+            &set_on(own, channel(0), 1, ProfileZone::PROFILE),
+            Instant::now(),
+            out,
+        )
+    });
     assert_eq!(reports(&actions)[0].0, ProfileState::Disabled);
 }
 
@@ -319,9 +358,12 @@ fn a_refusal_the_table_already_holds_never_blocks_a_zone_that_is_clear() {
     .unwrap();
     let (mut device, own) = device(&offer);
     assert!(!mpe_zones(device.profiles()).refused.is_empty());
-    let actions = device.on_message(
-        &set_on(own, channel(12), 2, ProfileZone::PROFILE),
-        Instant::now(),
-    );
+    let actions = collected(|out| {
+        device.on_message(
+            &set_on(own, channel(12), 2, ProfileZone::PROFILE),
+            Instant::now(),
+            out,
+        )
+    });
     assert_eq!(reports(&actions)[0].0, ProfileState::Enabled);
 }

@@ -4,7 +4,7 @@ use tutti_midi_ci::{
     CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Initiator, Muid, ProfileAction,
     ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable, ProfileTarget,
 };
-use tutti_midi_test_support::payload;
+use tutti_midi_test_support::{collected, payload};
 use tutti_ump::MidiChannel;
 
 /// The source of the messages a test decodes.
@@ -96,29 +96,33 @@ pub(super) fn profile_table(
     profile: ProfileId,
     enabled: bool,
 ) -> ProfileTable {
-    let (mut peer, _) = ProfileInitiator::new(
+    let mut peer = ProfileInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         web_time::Instant::now(),
+        &mut Vec::new(),
     );
     let header = header_from(PEER, address);
     let target = target_at(address, 1);
-    peer.on_message(
-        &Decoded::Message(if enabled {
-            CiMessage::ProfileEnabled {
-                source: header.source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
-        } else {
-            CiMessage::ProfileDisabled {
-                source: header.source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
-        }),
-        web_time::Instant::now(),
-    );
+    collected(|out| {
+        peer.on_message(
+            &Decoded::Message(if enabled {
+                CiMessage::ProfileEnabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                }
+            } else {
+                CiMessage::ProfileDisabled {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                }
+            }),
+            web_time::Instant::now(),
+            out,
+        )
+    });
     peer.table().clone()
 }
 

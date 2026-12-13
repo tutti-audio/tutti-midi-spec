@@ -1,6 +1,7 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
 use std::num::NonZeroU32;
+use tutti_midi_test_support::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -91,10 +92,11 @@ fn store_with(states: &[(&str, PeState)]) -> ResourceStore {
 /// Gets the state `id` the way an Initiator with no size in hand does.
 fn fetch(link: &mut Link, id: &str, limit: usize) -> CallId {
     let entry = PeStateEntry::new(state_id(id), text(id));
-    let (call, actions) = link
-        .init
-        .get_state(&entry, BodyLimit::new(limit).unwrap(), link.now)
-        .unwrap();
+    let (call, actions) = collected(|out| {
+        link.init
+            .get_state(&entry, BodyLimit::new(limit).unwrap(), link.now, out)
+    })
+    .unwrap();
     link.run(actions, Vec::new());
     call
 }
@@ -241,7 +243,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     );
     let mut link = Link::new(store, 256);
 
-    let made = link.init.list_states(page(), link.now);
+    let made = collected(|out| link.init.list_states(page(), link.now, out));
     let call = link.call(made);
     let Ok(PeData::StateList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
@@ -262,19 +264,20 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     // The responder's copy is changed, then the Initiator restores what it saved.
     let saved = SavedState::new(device(), state_id("buffer"), got);
     let changed = PeState::octet_stream(bytes(50));
-    link.resp
-        .publish(
+    collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id())
                 .unwrap(),
             PeData::State(changed.clone()),
             link.now,
+            out,
         )
-        .unwrap();
-    let (call, actions) = link
-        .init
-        .restore_state(&saved, &device(), link.now)
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    let (call, actions) =
+        collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     let chunks_to_responder = chunks(&link, true, PeMessageKind::SET_INQUIRY);
@@ -399,10 +402,8 @@ fn a_state_of_an_unlisted_media_type_is_refused_before_it_is_sent() {
     let state = PeState::binary(wav, bytes(4)).unwrap();
     let saved = SavedState::new(device(), state_id("buffer"), state);
     let sent = link.wire.len();
-    let error = link
-        .init
-        .restore_state(&saved, &device(), link.now)
-        .unwrap_err();
+    let error =
+        collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap_err();
     assert!(
         matches!(
             error,
@@ -424,7 +425,7 @@ fn a_set_of_the_state_list_is_refused() {
         PeData::StateList(EntryList::default()),
     )
     .unwrap();
-    let error = link.init.set(&set, link.now).unwrap_err();
+    let error = collected(|out| link.init.set(&set, link.now, out)).unwrap_err();
     assert!(matches!(
         error,
         CallError::Refused(RequestRefusedError::CannotSet { .. })
@@ -437,10 +438,8 @@ fn a_set_of_the_state_list_is_refused() {
 fn a_restore_to_a_device_without_state_is_refused_as_not_listed() {
     let mut link = Link::new(ResourceStore::new(), 256);
     let saved = SavedState::new(device(), state_id("buffer"), stored(10));
-    let error = link
-        .init
-        .restore_state(&saved, &device(), link.now)
-        .unwrap_err();
+    let error =
+        collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap_err();
     assert!(matches!(
         error,
         RestoreError::Call(CallError::Refused(RequestRefusedError::NotListed(_)))
@@ -454,10 +453,11 @@ fn a_restore_to_another_device_is_refused_and_sends_nothing() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
     let saved = SavedState::new(device(), state_id("buffer"), stored(10));
     let sent = link.wire.len();
-    let error = link
-        .init
-        .restore_state(&saved, &other_version(), link.now)
-        .unwrap_err();
+    let error = collected(|out| {
+        link.init
+            .restore_state(&saved, &other_version(), link.now, out)
+    })
+    .unwrap_err();
     assert_eq!(
         error,
         RestoreError::StateDeviceError(StateDeviceError {
@@ -631,10 +631,8 @@ fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
 
 fn restore(link: &mut Link, state: PeState) -> CallId {
     let saved = SavedState::new(device(), state_id("buffer"), state);
-    let (call, actions) = link
-        .init
-        .restore_state(&saved, &device(), link.now)
-        .unwrap();
+    let (call, actions) =
+        collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
     call
 }
@@ -721,10 +719,8 @@ fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
     let entry = listed(&link, "buffer");
     assert_eq!((entry.size.unwrap().get(), entry.rev), (70, None));
     let saved = SavedState::new(device(), state_id("fresh"), PeState::octet_stream(bytes(9)));
-    let (_, actions) = link
-        .init
-        .restore_state(&saved, &device(), link.now)
-        .unwrap();
+    let (_, actions) =
+        collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
     link.run(actions, Vec::new());
     assert_eq!(listed(&link, "fresh").size.unwrap().get(), 9);
 }
@@ -845,10 +841,11 @@ fn a_listed_size_past_the_limit_refuses_the_get_before_it_is_sent() {
     let mut entry = PeStateEntry::new(state_id("buffer"), text("Buffer"));
     entry.size = StateSize::new(5000);
     let sent = link.wire.len();
-    let error = link
-        .init
-        .get_state(&entry, BodyLimit::new(1000).unwrap(), link.now)
-        .unwrap_err();
+    let error = collected(|out| {
+        link.init
+            .get_state(&entry, BodyLimit::new(1000).unwrap(), link.now, out)
+    })
+    .unwrap_err();
     assert_eq!(
         error,
         GetStateError::TooLarge {
@@ -859,9 +856,10 @@ fn a_listed_size_past_the_limit_refuses_the_get_before_it_is_sent() {
     assert_eq!(link.wire.len(), sent);
     entry.size = StateSize::new(1000);
     assert!(
-        link.init
-            .get_state(&entry, BodyLimit::new(1000).unwrap(), link.now)
-            .is_ok()
+        collected(|out| link
+            .init
+            .get_state(&entry, BodyLimit::new(1000).unwrap(), link.now, out))
+        .is_ok()
     );
 }
 

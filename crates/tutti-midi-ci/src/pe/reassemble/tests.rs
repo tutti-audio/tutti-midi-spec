@@ -2,6 +2,7 @@
 //! property of the spec it holds.
 
 use std::time::Duration;
+use tutti_midi_test_support::collected;
 
 use super::*;
 use crate::MaxSysexSize;
@@ -364,12 +365,12 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
         chunk(1, 3, 2, b"cd"),
         t0 + 2900 * Duration::from_millis(1),
     ));
-    assert!(r.expire(t0 + 3 * SECOND).is_empty());
+    assert!(collected(|out| r.expire(t0 + 3 * SECOND, out)).is_empty());
     let deadline = t0 + Duration::from_millis(5900);
     assert_eq!(r.next_deadline(), Some(deadline));
-    assert!(r.expire(deadline - Duration::from_nanos(1)).is_empty());
+    assert!(collected(|out| r.expire(deadline - Duration::from_nanos(1), out)).is_empty());
     assert_eq!(
-        r.expire(deadline),
+        collected(|out| r.expire(deadline, out)),
         vec![PeExpired {
             peer: Muid::new(1).unwrap(),
             kind: KIND,
@@ -401,7 +402,7 @@ fn an_id_is_free_again_after_a_timeout() {
     let t0 = Instant::now();
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert_eq!(r.expire(t0 + 3 * SECOND).len(), 1);
+    assert_eq!(collected(|out| r.expire(t0 + 3 * SECOND, out)).len(), 1);
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"xy"), t0 + 3 * SECOND));
 }
 
@@ -419,11 +420,8 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
         id(1),
         TimeoutWait::new(0x3C).unwrap()
     ));
-    assert!(
-        r.expire(t0 + 9 * SECOND - Duration::from_nanos(1))
-            .is_empty()
-    );
-    assert_eq!(r.expire(t0 + 9 * SECOND).len(), 1);
+    assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_nanos(1), out)).is_empty());
+    assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
     assert!(!r.extend(
         Muid::new(1).unwrap(),
         KIND,

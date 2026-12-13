@@ -3,6 +3,7 @@
 //! Property Data of a figure is the figure's.
 
 use std::num::NonZeroU32;
+use tutti_midi_test_support::collected;
 use tutti_units::OutOfRange;
 use web_time::Instant;
 
@@ -1121,11 +1122,12 @@ fn only_a_list_resource_is_asked_for_a_page() {
 #[test]
 fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() {
     let now = Instant::now();
-    let (mut init, _) = ResourceInitiator::new(
+    let mut init = ResourceInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         initiator_settings(512),
         now,
+        &mut Vec::new(),
     );
     let paged = ResourceGet::new(ResourceTarget::try_from(StandardResource::LocalOn).unwrap())
         .paged(PePage {
@@ -1133,11 +1135,11 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
             limit: NonZeroU32::new(5).unwrap(),
         });
     assert!(matches!(
-        init.get(&paged, now),
+        collected(|out| init.get(&paged, now, out)),
         Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
     assert!(matches!(
-        init.subscribe(&paged, now),
+        collected(|out| init.subscribe(&paged, now, out)),
         Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
 }
@@ -1148,11 +1150,12 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
 #[test]
 fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
     let now = Instant::now();
-    let (mut init, _) = ResourceInitiator::new(
+    let mut init = ResourceInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         initiator_settings(512),
         now,
+        &mut Vec::new(),
     );
     let target = || ResourceTarget::try_from(StandardResource::ResourceList).unwrap();
     let page = PePage {
@@ -1160,24 +1163,24 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
         limit: NonZeroU32::new(5).unwrap(),
     };
     assert!(matches!(
-        init.get(&ResourceGet::new(target()).paged(page), now),
+        collected(|out| init.get(&ResourceGet::new(target()).paged(page), now, out)),
         Err(CallError::Refused(
             RequestRefusedError::NotDeclaredPaginable(_)
         ))
     ));
     assert!(matches!(
-        init.get(&ResourceGet::new(target()).flow_controlled(), now),
+        collected(|out| init.get(&ResourceGet::new(target()).flow_controlled(), now, out)),
         Err(CallError::Refused(
             RequestRefusedError::FlowControlNotDeclared(_)
         ))
     ));
     assert!(matches!(
-        init.subscribe(&ResourceGet::new(target()), now),
+        collected(|out| init.subscribe(&ResourceGet::new(target()), now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
     ));
     let set = ResourceSet::full(target(), PeData::ResourceList(PeResourceList::new())).unwrap();
     assert!(matches!(
-        init.set(&set, now),
+        collected(|out| init.set(&set, now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
     ));
 }

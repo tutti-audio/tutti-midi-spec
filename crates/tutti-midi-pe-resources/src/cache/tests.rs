@@ -4,6 +4,7 @@
 
 use std::num::NonZeroU32;
 use std::time::Duration;
+use tutti_midi_test_support::collected;
 
 use crate::exchange::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,
@@ -42,7 +43,7 @@ fn get_at(
 ) -> bool {
     let sent = sent_gets(script);
     script.now = script.start() + at;
-    let (_, actions) = script.init.get(request, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(request, script.now, out)).unwrap();
     script.take(actions);
     let went = sent_gets(script) > sent;
     if went {
@@ -121,19 +122,19 @@ fn a_subscription_update_overrides_the_cache_time() {
     let (mut script, id) = subscribed_script();
     let read = get(StandardResource::LocalOn);
     let sent = sent_gets(&script);
-    let (_, actions) = script.init.get(&read, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     let request = script.last_get_id();
     let mut header = PeReply::new(PeStatus::Ok);
     header.cache_time = Some(PeCacheTime::from_secs(100));
     script.reply_with(request, PeMessageKind::GET_REPLY, header, b"false".to_vec());
     assert_eq!(sent_gets(&script), sent + 1);
-    let (_, actions) = script.init.get(&read, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 1, "held while nothing changed");
 
     script.subscription(5, update(PeUpdateCommand::Full, &id), b"true");
-    let (_, actions) = script.init.get(&read, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 2, "the update dropped the cache");
 }
@@ -151,7 +152,7 @@ fn a_set_drops_what_a_get_held() {
     let read = get(StandardResource::LocalOn);
     let ask = |script: &mut Script| {
         let sent = sent_gets(script);
-        let (_, actions) = script.init.get(&read, script.now).unwrap();
+        let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
         script.take(actions);
         let went = sent_gets(script) > sent;
         if went {
@@ -165,7 +166,7 @@ fn a_set_drops_what_a_get_held() {
     let set = |script: &mut Script, status: PeStatus| {
         let new =
             ResourceSet::full(target(StandardResource::LocalOn), PeData::LocalOn(true)).unwrap();
-        let (_, actions) = script.init.set(&new, script.now).unwrap();
+        let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
         script.take(actions);
         let id = script.last_request_id();
         script.reply_with(
@@ -190,14 +191,14 @@ fn a_reply_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_script();
     let read = get(StandardResource::LocalOn);
     let sent = sent_gets(&script);
-    let (_, actions) = script.init.get(&read, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     let request = script.last_get_id();
     script.subscription(5, update(PeUpdateCommand::Full, &id), b"true");
     let mut header = PeReply::new(PeStatus::Ok);
     header.cache_time = Some(PeCacheTime::from_secs(100));
     script.reply_with(request, PeMessageKind::GET_REPLY, header, b"false".to_vec());
-    let (_, actions) = script.init.get(&read, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), sent + 2);
 }
@@ -221,10 +222,12 @@ fn walk_at(script: &mut Script, at: Duration, asked: &[(u8, Option<u32>)]) -> bo
     script.events.clear();
     script.now = script.start() + at;
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (_, actions) = script
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     for (offset, time) in asked {
         assert!(
@@ -300,10 +303,12 @@ fn subscribed_list() -> (Script, tutti_midi_ci::SubscribeId) {
     );
     let mut script = Script::new(&list);
     let target = entry_target(StandardResource::ProgramList, "g");
-    let (_, actions) = script
-        .init
-        .subscribe(&ResourceGet::new(target), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .subscribe(&ResourceGet::new(target), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     let start = script.last_request_id();
     let mut reply = PeReply::new(PeStatus::Ok);
@@ -358,7 +363,7 @@ fn a_set_drops_every_page_a_get_held() {
             offset,
             limit: NonZeroU32::new(3).unwrap(),
         });
-        let (_, actions) = script.init.get(&get, script.now).unwrap();
+        let (_, actions) = collected(|out| script.init.get(&get, script.now, out)).unwrap();
         script.take(actions);
         let went = sent_gets(script) > sent;
         if went {
@@ -380,7 +385,7 @@ fn a_set_drops_every_page_a_get_held() {
         )),
     )
     .unwrap();
-    let (_, actions) = script.init.set(&new, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
     script.take(actions);
     let id = script.last_request_id();
     script.reply_with(
@@ -476,7 +481,7 @@ fn per_resource_a_walk_expires_all_its_pages_together() {
 fn per_resource_a_second_reply_to_the_same_request_does_not_renew_the_first() {
     let mut script = Script::new(&paginating_list()).cache_scope(PeCacheScope::PerResource);
     let ask = |script: &mut Script| {
-        let (_, actions) = script.init.get(&page(0), script.now).unwrap();
+        let (_, actions) = collected(|out| script.init.get(&page(0), script.now, out)).unwrap();
         script.take(actions);
         script.last_get_id()
     };
@@ -510,13 +515,15 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
     };
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
     let size = NonZeroU32::new(3).unwrap();
-    let (call, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (call, actions) =
+        collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     pages(&mut script);
     answer_page(&mut script, 3, Some(100));
     let fresh = got(&script, call);
     script.events.clear();
-    let (call, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (call, actions) =
+        collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), 2, "the second walk asked for nothing");
     assert_eq!(got(&script, call), fresh);
@@ -535,10 +542,12 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
 fn a_walk_page_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_list();
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (_, actions) = script
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     script.subscription(
         5,
@@ -567,7 +576,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     let mut script = Script::new(&list);
     let get = ResourceGet::new(target(resource.clone()));
     let size = NonZeroU32::new(3).unwrap();
-    let (_, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     let walk_id = script.last_get_id();
     let new = ResourceSet::full(
@@ -578,7 +587,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
         )),
     )
     .unwrap();
-    let (_, actions) = script.init.set(&new, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
     script.take(actions);
     let set_id = script.last_request_id();
     script.reply_with(
@@ -598,7 +607,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     reply(&mut script, second);
     // Page 3 asked after the Set is held; page 0 is asked for again.
     let sent = sent_gets(&script);
-    let (_, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (_, actions) = collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script) - sent, 1);
 }
@@ -619,7 +628,8 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
     let get = ResourceGet::new(target(resource.clone()));
     let size = NonZeroU32::new(2).unwrap();
     let pages = [r#"[{"n":1,"x":[1.5]},"a"]"#, r#"[{"n":2},null]"#];
-    let (call, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (call, actions) =
+        collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     for body in pages {
         let id = script.last_get_id();
@@ -638,7 +648,8 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
     let want = PeData::Opaque(PeOpaque::new(custom_name("X-ScoreList"), sent_json));
     assert_eq!(got(&script, call), want);
     script.events.clear();
-    let (call, actions) = script.init.get_list(&get, size, script.now).unwrap();
+    let (call, actions) =
+        collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), 2, "the second walk asked for nothing");
     assert_eq!(got(&script, call), want);

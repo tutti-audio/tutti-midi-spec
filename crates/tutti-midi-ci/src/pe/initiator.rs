@@ -64,7 +64,7 @@
 //! A chunk that could not be read never reaches the machine, and its request times
 //! out.
 
-use crate::{deadline_passed, sooner};
+use crate::{Emit, PeExpired, deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
 
@@ -470,13 +470,20 @@ pub struct PeInitiator {
     /// Subscription message is answered; the typed target and the data of each are in
     /// the resource initiator's table.
     subscriptions: Vec<(SubscribeId, PeSubscribed)>,
+    /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
+    expired: Vec<PeExpired>,
 }
 
 impl PeInitiator {
-    /// An Initiator for `peer`, from this device's MUID `own`, and the actions that
+    /// An Initiator for `peer`, from this device's MUID `own`, and, in `out`, the actions that
     /// start it at `now`: the Capabilities Inquiry.
-    #[must_use]
-    pub fn new(own: Muid, peer: Muid, settings: PeSettings, now: Instant) -> (Self, Vec<PeAction>) {
+    pub fn new(
+        own: Muid,
+        peer: Muid,
+        settings: PeSettings,
+        now: Instant,
+        out: &mut impl Extend<PeAction>,
+    ) -> Self {
         let mut initiator = Self {
             link: Link { own, peer },
             settings,
@@ -485,9 +492,10 @@ impl PeInitiator {
             pending: Vec::new(),
             reassembler: PeReassembler::new(settings.reassembly),
             subscriptions: Vec::new(),
+            expired: Vec::new(),
         };
-        let actions = initiator.inquire_capabilities(now);
-        (initiator, actions)
+        initiator.inquire_capabilities(now, out);
+        initiator
     }
 
     /// The peer's MUID.
@@ -515,17 +523,17 @@ impl PeInitiator {
 
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
-    pub fn inquire_capabilities(&mut self, now: Instant) -> Vec<PeAction> {
+    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
         self.phase.ask(now, PE_TIMEOUT, ());
-        vec![PeAction::Send(CiMessage::PropertyExchange {
+        out.emit(PeAction::Send(CiMessage::PropertyExchange {
             header: self.header(),
             destination: self.link.peer,
             message: PeCiMessage::CapabilitiesInquiry(self.settings.capabilities),
-        })]
+        }));
     }
 
     /// Makes a request. Returns its Request ID, which names it in
-    /// [`PeAction::Finished`], and the actions that send it.
+    /// [`PeAction::Finished`]; the actions that send it go to `out`.
     ///
     /// # Errors
     ///
@@ -539,7 +547,8 @@ impl PeInitiator {
         &mut self,
         call: PeCall,
         now: Instant,
-    ) -> Result<(PeRequestId, Vec<PeAction>), PeError> {
+        out: &mut impl Extend<PeAction>,
+    ) -> Result<PeRequestId, PeError> {
         let capabilities = match self.phase {
             Handshake::Answered(capabilities) => capabilities,
             Handshake::Asking { .. } => return Err(PeError::CapabilitiesPending),
@@ -574,16 +583,17 @@ impl PeInitiator {
             transaction: work.transaction(),
             reply: false,
         };
-        let actions = to_send
-            .into_iter()
-            .map(|chunk| self.send_chunk(kind, chunk))
-            .collect();
+        out.extend(
+            to_send
+                .into_iter()
+                .map(|chunk| self.send_chunk(kind, chunk)),
+        );
         self.pending.push(InFlight {
             id,
             work,
             wait: now.checked_add(PE_TIMEOUT),
         });
-        Ok((id, actions))
+        Ok(id)
     }
 
     /// The work of a call and the chunks of its inquiry to send now: all of them,
@@ -653,20 +663,21 @@ impl PeInitiator {
 
     /// Time has passed: everything whose wait is over ends. Calling it early is
     /// harmless.
-    pub fn on_timeout(&mut self, now: Instant) -> Vec<PeAction> {
-        let mut actions = Vec::new();
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
         if self.phase.expire(now) {
-            actions.push(PeAction::CapabilitiesFailed(
+            out.emit(PeAction::CapabilitiesFailed(
                 PeCapabilitiesOutcome::TimedOut,
             ));
         }
         // A message whose next chunk is late: the reassembler dropped it.
-        for expired in self.reassembler.expire(now) {
-            actions.push(self.signal_action(expired.kind.transaction, expired.send));
+        let mut expired = std::mem::take(&mut self.expired);
+        self.reassembler.expire(now, &mut expired);
+        for expired in expired.drain(..) {
+            out.emit(self.signal_action(expired.kind.transaction, expired.send));
             if expired.kind.reply
                 && let Some(at) = self.find(expired.send.request_id(), expired.kind)
             {
-                self.conclude(at, PeOutcome::TimedOut, &mut actions);
+                self.conclude(at, PeOutcome::TimedOut, out);
             }
         }
         while let Some(at) = self
@@ -674,12 +685,11 @@ impl PeInitiator {
             .iter()
             .position(|p| deadline_passed(p.wait, now))
         {
-            self.on_pending_timeout(at, now, &mut actions);
+            self.on_pending_timeout(at, now, out);
         }
-        actions
     }
 
-    fn on_pending_timeout(&mut self, at: usize, now: Instant, actions: &mut Vec<PeAction>) {
+    fn on_pending_timeout(&mut self, at: usize, now: Instant, out: &mut impl Extend<PeAction>) {
         let id = self.pending[at].id;
         let transaction = self.pending[at].work.transaction();
         // Under Flow Control a chunk with no ACK is sent again (§15.5).
@@ -696,69 +706,67 @@ impl PeInitiator {
                 let chunk = chunks[*sent - 1].clone();
                 self.pending[at].wait = now.checked_add(PE_TIMEOUT);
                 let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-                actions.push(action);
+                out.emit(action);
             } else {
                 let signal = PeSignal::Terminate {
                     request_id: id,
                     by: PeTerminator::Initiator,
                 };
-                actions.push(self.signal_action(transaction, signal));
-                self.conclude(at, PeOutcome::TimedOut, actions);
+                out.emit(self.signal_action(transaction, signal));
+                self.conclude(at, PeOutcome::TimedOut, out);
             }
             return;
         }
         let signal = PeSignal::TimedOut { request_id: id };
-        actions.push(self.signal_action(transaction, signal));
-        self.conclude(at, PeOutcome::TimedOut, actions);
+        out.emit(self.signal_action(transaction, signal));
+        self.conclude(at, PeOutcome::TimedOut, out);
     }
 
     /// A CI message of the connection's Group arrived.
-    pub fn on_message(&mut self, decoded: &Decoded, now: Instant) -> Vec<PeAction> {
-        let mut actions = Vec::new();
+    pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<PeAction>) {
         let Decoded::Message(message) = decoded else {
-            return actions;
+            return;
         };
         if !self.link.is_from_peer(message) || !self.link.is_to_us(message) {
-            return actions;
+            return;
         }
         match message {
             CiMessage::PropertyExchange { message, .. } => match message {
                 PeCiMessage::CapabilitiesReply(capabilities) => {
                     self.phase = Handshake::Answered(*capabilities);
-                    actions.push(PeAction::Capabilities(*capabilities));
+                    out.emit(PeAction::Capabilities(*capabilities));
                 }
                 PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(*kind, chunk.clone(), now, &mut actions);
+                    self.on_chunk(*kind, chunk.clone(), now, out);
                 }
-                PeCiMessage::Notify(chunk) => self.on_notify(chunk, &mut actions),
+                PeCiMessage::Notify(chunk) => self.on_notify(chunk, out),
                 PeCiMessage::CapabilitiesInquiry(_) => {}
             },
             CiMessage::Ack { ack, .. } => {
                 if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
-                    self.on_signal(transaction, signal, now, &mut actions);
+                    self.on_signal(transaction, signal, now, out);
                 }
             }
             CiMessage::Nak { nak, .. } => {
                 if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
                     if self.phase.refuse() {
-                        actions.push(PeAction::CapabilitiesFailed(
+                        out.emit(PeAction::CapabilitiesFailed(
                             PeCapabilitiesOutcome::Refused(nak.clone()),
                         ));
                     }
                 } else if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
-                    self.on_signal(transaction, signal, now, &mut actions);
+                    self.on_signal(transaction, signal, now, out);
                 }
             }
             _ => {}
         }
-        actions
     }
 
     /// The superseded Notify message (M2-101 §8.13, M2-103 §12): it names a
     /// transaction by Request ID alone, so it is read as it would be for any
     /// transaction of that ID, this Initiator's request or a Subscription message
     /// the peer is sending, and no NAK answers it.
-    fn on_notify(&mut self, chunk: &PeChunk, actions: &mut Vec<PeAction>) {
+    fn on_notify(&mut self, chunk: &PeChunk, out: &mut impl Extend<PeAction>) {
         let id = chunk.request_id();
         let Some(status) = chunk.notified() else {
             return;
@@ -778,7 +786,7 @@ impl PeInitiator {
                 self.reassembler
                     .terminate(self.link.peer, PeMessageKind::SUBSCRIPTION_INQUIRY, id);
                 if let Some(at) = at {
-                    self.conclude(at, PeOutcome::Terminated(PeTerminator::Responder), actions);
+                    self.conclude(at, PeOutcome::Terminated(PeTerminator::Responder), out);
                 }
             }
             // As a NAK that says a timeout occurred.
@@ -787,7 +795,7 @@ impl PeInitiator {
                     .terminate(self.link.peer, PeMessageKind::SUBSCRIPTION_INQUIRY, id);
                 if let Some(at) = at {
                     let signal = PeSignal::TimedOut { request_id: id };
-                    self.conclude(at, PeOutcome::Refused(signal), actions);
+                    self.conclude(at, PeOutcome::Refused(signal), out);
                 }
             }
             // No other status is one a Notify carries (§12).
@@ -814,7 +822,7 @@ impl PeInitiator {
         kind: PeMessageKind,
         chunk: PeChunk,
         now: Instant,
-        actions: &mut Vec<PeAction>,
+        out: &mut impl Extend<PeAction>,
     ) {
         let id = chunk.request_id();
         let flow = if kind.reply {
@@ -834,32 +842,32 @@ impl PeInitiator {
             .push(self.link.peer, kind, chunk, flow, now)
         {
             Ok(PeStep::Pending { send }) => {
-                if kind.reply && self.stop_if_too_large(id, kind, None, actions) {
+                if kind.reply && self.stop_if_too_large(id, kind, None, out) {
                     return;
                 }
-                actions.extend(send.map(|s| self.signal_action(kind.transaction, s)));
+                out.extend(send.map(|s| self.signal_action(kind.transaction, s)));
                 if let Some(at) = self.find(id, kind) {
                     self.pending[at].wait = now.checked_add(PE_TIMEOUT);
                 }
             }
             Ok(PeStep::Complete { message, send }) => {
-                if kind.reply && self.stop_if_too_large(id, kind, Some(&message), actions) {
+                if kind.reply && self.stop_if_too_large(id, kind, Some(&message), out) {
                     return;
                 }
-                actions.extend(send.map(|s| self.signal_action(kind.transaction, s)));
+                out.extend(send.map(|s| self.signal_action(kind.transaction, s)));
                 if kind.reply {
-                    self.on_reply(*message, actions);
+                    self.on_reply(*message, out);
                 } else {
-                    self.on_subscription(*message, actions);
+                    self.on_subscription(*message, out);
                 }
             }
             Ok(PeStep::Abandoned) => {
                 if let Some(at) = self.find(id, kind) {
-                    self.conclude(at, PeOutcome::Unreadable(PeReplyError::Abandoned), actions);
+                    self.conclude(at, PeOutcome::Unreadable(PeReplyError::Abandoned), out);
                 }
             }
             Err(refused) => {
-                actions.extend(
+                out.extend(
                     refused
                         .send
                         .map(|s| self.signal_action(kind.transaction, s)),
@@ -868,7 +876,7 @@ impl PeInitiator {
                     self.conclude(
                         at,
                         PeOutcome::Unreadable(PeReplyError::Chunks(refused.error)),
-                        actions,
+                        out,
                     );
                 }
             }
@@ -885,7 +893,7 @@ impl PeInitiator {
         id: PeRequestId,
         kind: PeMessageKind,
         whole: Option<&PeReceived>,
-        actions: &mut Vec<PeAction>,
+        out: &mut impl Extend<PeAction>,
     ) -> bool {
         let Some(at) = self.find(id, kind) else {
             return false;
@@ -920,14 +928,14 @@ impl PeInitiator {
             by: PeTerminator::Initiator,
         };
         if whole.is_none() {
-            actions.push(self.signal_action(PeTransaction::Get, signal));
+            out.emit(self.signal_action(PeTransaction::Get, signal));
         }
-        self.conclude(at, PeOutcome::TooLarge(limit), actions);
+        self.conclude(at, PeOutcome::TooLarge(limit), out);
         true
     }
 
     /// A reply whole: the request it answers ends.
-    fn on_reply(&mut self, received: PeReceived, actions: &mut Vec<PeAction>) {
+    fn on_reply(&mut self, received: PeReceived, out: &mut impl Extend<PeAction>) {
         let Some(at) = self.find(received.request_id, received.kind) else {
             return;
         };
@@ -948,16 +956,12 @@ impl PeInitiator {
                     },
                 )),
                 None => {
-                    self.conclude(
-                        at,
-                        PeOutcome::Unreadable(PeReplyError::NoSubscribeId),
-                        actions,
-                    );
+                    self.conclude(at, PeOutcome::Unreadable(PeReplyError::NoSubscribeId), out);
                     return;
                 }
             }
         }
-        self.conclude(at, outcome, actions);
+        self.conclude(at, outcome, out);
     }
 
     fn reply_outcome(&self, received: PeReceived) -> PeOutcome {
@@ -992,7 +996,7 @@ impl PeInitiator {
 
     /// A Subscription message of the Responder, whole: it is answered and given
     /// out (§11.2).
-    fn on_subscription(&mut self, received: PeReceived, actions: &mut Vec<PeAction>) {
+    fn on_subscription(&mut self, received: PeReceived, out: &mut impl Extend<PeAction>) {
         let known = |this: &Self, id: &SubscribeId| {
             this.subscriptions.iter().position(|(held, _)| held == id)
         };
@@ -1018,7 +1022,7 @@ impl PeInitiator {
                         }
                     };
                     let resource = self.subscriptions[at].1.resource.clone();
-                    actions.push(PeAction::Notification(PeNotification::Changed {
+                    out.emit(PeAction::Notification(PeNotification::Changed {
                         subscribe_id: subscribe_id.clone(),
                         resource,
                         change,
@@ -1032,7 +1036,7 @@ impl PeInitiator {
                 match known(self, subscribe_id) {
                     Some(at) => {
                         let (subscribe_id, sub) = self.subscriptions.remove(at);
-                        actions.push(PeAction::Notification(PeNotification::Ended {
+                        out.emit(PeAction::Notification(PeNotification::Ended {
                             subscribe_id,
                             resource: sub.resource,
                         }));
@@ -1058,7 +1062,7 @@ impl PeInitiator {
             self.settings.peer_max_sysex,
         ) {
             for chunk in chunks {
-                actions.push(self.send_chunk(PeMessageKind::SUBSCRIPTION_REPLY, chunk));
+                out.emit(self.send_chunk(PeMessageKind::SUBSCRIPTION_REPLY, chunk));
             }
         }
     }
@@ -1068,7 +1072,7 @@ impl PeInitiator {
         transaction: PeTransaction,
         signal: PeSignal,
         now: Instant,
-        actions: &mut Vec<PeAction>,
+        out: &mut impl Extend<PeAction>,
     ) {
         let id = signal.request_id();
         let Some(at) = self
@@ -1084,14 +1088,14 @@ impl PeInitiator {
                 let kind = self.pending[at].work.reply_kind();
                 self.reassembler.extend(self.link.peer, kind, id, wait);
             }
-            PeSignal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, actions),
-            PeSignal::Resend { .. } => self.on_resend(at, now, actions),
+            PeSignal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, out),
+            PeSignal::Resend { .. } => self.on_resend(at, now, out),
             PeSignal::Terminate { by, .. } => {
-                self.conclude(at, PeOutcome::Terminated(by), actions);
+                self.conclude(at, PeOutcome::Terminated(by), out);
             }
             PeSignal::OutOfSequence { .. }
             | PeSignal::Malformed { .. }
-            | PeSignal::TimedOut { .. } => self.conclude(at, PeOutcome::Refused(signal), actions),
+            | PeSignal::TimedOut { .. } => self.conclude(at, PeOutcome::Refused(signal), out),
         }
     }
 
@@ -1101,7 +1105,7 @@ impl PeInitiator {
         at: usize,
         acked: ChunkNo,
         now: Instant,
-        actions: &mut Vec<PeAction>,
+        out: &mut impl Extend<PeAction>,
     ) {
         let Work::Set {
             chunks,
@@ -1121,11 +1125,11 @@ impl PeInitiator {
         *resends = 0;
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
         let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-        actions.push(action);
+        out.emit(action);
     }
 
     /// The NAK that asks for the most recent chunk again (§15.4).
-    fn on_resend(&mut self, at: usize, now: Instant, actions: &mut Vec<PeAction>) {
+    fn on_resend(&mut self, at: usize, now: Instant, out: &mut impl Extend<PeAction>) {
         let id = self.pending[at].id;
         let Work::Set {
             chunks,
@@ -1141,25 +1145,25 @@ impl PeInitiator {
                 request_id: id,
                 by: PeTerminator::Initiator,
             };
-            actions.push(self.signal_action(PeTransaction::Set, signal));
-            self.conclude(at, PeOutcome::Terminated(PeTerminator::Initiator), actions);
+            out.emit(self.signal_action(PeTransaction::Set, signal));
+            self.conclude(at, PeOutcome::Terminated(PeTerminator::Initiator), out);
             return;
         }
         *resends += 1;
         let chunk = chunks[*sent - 1].clone();
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
         let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-        actions.push(action);
+        out.emit(action);
     }
 
     /// Ends the request at `at`: its ID is free and its reply, if half received,
     /// is dropped.
-    fn conclude(&mut self, at: usize, outcome: PeOutcome, actions: &mut Vec<PeAction>) {
+    fn conclude(&mut self, at: usize, outcome: PeOutcome, out: &mut impl Extend<PeAction>) {
         let pending = self.pending.remove(at);
         self.ids.release(pending.id);
         self.reassembler
             .terminate(self.link.peer, pending.work.reply_kind(), pending.id);
-        actions.push(PeAction::Finished {
+        out.emit(PeAction::Finished {
             request_id: pending.id,
             outcome,
         });

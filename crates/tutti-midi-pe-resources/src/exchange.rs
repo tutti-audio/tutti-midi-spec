@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
+use tutti_midi_test_support::collected;
 use web_time::Instant;
 
 use tutti_ump::{Bank, U7};
@@ -282,11 +283,13 @@ impl Link {
         device: Option<Box<dyn StateDevice>>,
     ) -> Self {
         let now = Instant::now();
-        let (init, actions) = ResourceInitiator::new(
+        let mut actions = Vec::new();
+        let init = ResourceInitiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings_taking(max, requests),
             now,
+            &mut actions,
         );
         let mut resp = ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings());
         if let Some(device) = device {
@@ -315,13 +318,17 @@ impl Link {
         loop {
             if let Some(message) = to_resp.pop_front() {
                 self.wire.push((true, message.clone()));
-                let actions =
+                let actions = collected(|out| {
                     self.resp
-                        .on_message(&mut self.store, &Decoded::Message(message), self.now);
+                        .on_message(&mut self.store, &Decoded::Message(message), self.now, out)
+                });
                 self.absorb_resp(actions, &mut to_init);
             } else if let Some(message) = to_init.pop_front() {
                 self.wire.push((false, message.clone()));
-                let actions = self.init.on_message(&Decoded::Message(message), self.now);
+                let actions = collected(|out| {
+                    self.init
+                        .on_message(&Decoded::Message(message), self.now, out)
+                });
                 self.absorb_init(actions, &mut to_resp);
             } else {
                 break;
@@ -457,7 +464,10 @@ fn the_resource_list_is_got_after_the_capabilities() {
 #[test]
 fn get_returns_the_data_of_the_resource() {
     let mut link = Link::new(store(), 256);
-    let made = link.init.get(&get(StandardResource::DeviceInfo), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::DeviceInfo), link.now, out)
+    });
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::DeviceInfo(device_info())));
 }
@@ -472,10 +482,13 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
         PeEncoding::Mcoded7,
         PeEncoding::ZlibMcoded7,
     ] {
-        let made = link.init.get(
-            &get(StandardResource::ChannelList).encoded(encoding),
-            link.now,
-        );
+        let made = collected(|out| {
+            link.init.get(
+                &get(StandardResource::ChannelList).encoded(encoding),
+                link.now,
+                out,
+            )
+        });
         let call = link.call(made);
         let Ok(PeData::ChannelList(list)) = link.got(call) else {
             panic!("{encoding:?}: {:?}", link.events);
@@ -522,7 +535,10 @@ fn the_encodings_of_a_resource_are_those_the_resource_list_gave() {
         ),
         (custom("X-Blob"), PeEncoding::Ascii, false),
     ] {
-        let made = link.init.get(&get(resource).encoded(encoding), link.now);
+        let made = collected(|out| {
+            link.init
+                .get(&get(resource).encoded(encoding), link.now, out)
+        });
         assert_eq!(
             !matches!(
                 made,
@@ -544,10 +560,13 @@ fn custom_or_standard(name: &str) -> PeResource {
 fn an_unlisted_encoding_is_refused_by_the_initiator() {
     let mut link = Link::new(store(), 256);
     let sent = link.wire.len();
-    let made = link.init.get(
-        &get(StandardResource::DeviceInfo).encoded(PeEncoding::Mcoded7),
-        link.now,
-    );
+    let made = collected(|out| {
+        link.init.get(
+            &get(StandardResource::DeviceInfo).encoded(PeEncoding::Mcoded7),
+            link.now,
+            out,
+        )
+    });
     assert!(matches!(
         made,
         Err(CallError::Refused(
@@ -561,7 +580,10 @@ fn an_unlisted_encoding_is_refused_by_the_initiator() {
 #[test]
 fn a_resource_not_in_the_list_is_refused_by_the_initiator() {
     let mut link = Link::new(store(), 256);
-    let made = link.init.get(&get(StandardResource::ModeList), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::ModeList), link.now, out)
+    });
     assert!(matches!(
         made,
         Err(CallError::Refused(RequestRefusedError::NotListed(_)))
@@ -581,11 +603,13 @@ pub(super) struct Raw {
 impl Raw {
     pub(super) fn new() -> Self {
         let now = Instant::now();
-        let (init, actions) = PeInitiator::new(
+        let mut actions = Vec::new();
+        let init = PeInitiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings(256),
             now,
+            &mut actions,
         );
         let mut resp = ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings());
         resp.accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(256).unwrap());
@@ -605,12 +629,18 @@ impl Raw {
         while let Some(action) = queue.pop_front() {
             match action {
                 PeAction::Send(message) => {
-                    for reply in
-                        self.resp
-                            .on_message(&mut self.store, &Decoded::Message(message), self.now)
-                    {
+                    for reply in collected(|out| {
+                        self.resp.on_message(
+                            &mut self.store,
+                            &Decoded::Message(message),
+                            self.now,
+                            out,
+                        )
+                    }) {
                         if let ResponderAction::Send(m) = reply {
-                            queue.extend(self.init.on_message(&Decoded::Message(m), self.now));
+                            queue.extend(collected(|out| {
+                                self.init.on_message(&Decoded::Message(m), self.now, out)
+                            }));
                         }
                     }
                 }
@@ -621,7 +651,7 @@ impl Raw {
     }
 
     pub(super) fn outcome(&mut self, call: PeCall) -> PeOutcome {
-        let (_, actions) = self.init.start(call, self.now).unwrap();
+        let (_, actions) = collected(|out| self.init.start(call, self.now, out)).unwrap();
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
@@ -790,9 +820,10 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
 fn the_walk_gathers_the_pages_of_a_list() {
     let mut link = Link::new(store(), 256);
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "general"));
-    let made = link
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), link.now);
+    let made = collected(|out| {
+        link.init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), link.now, out)
+    });
     let call = link.call(made);
     let Ok(PeData::ProgramList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
@@ -828,11 +859,14 @@ fn the_walk_gathers_the_pages_of_a_list() {
 #[test]
 fn a_list_that_does_not_paginate_is_got_whole() {
     let mut link = Link::new(store(), 256);
-    let made = link.init.get_list(
-        &get(StandardResource::ChannelList),
-        NonZeroU32::new(1).unwrap(),
-        link.now,
-    );
+    let made = collected(|out| {
+        link.init.get_list(
+            &get(StandardResource::ChannelList),
+            NonZeroU32::new(1).unwrap(),
+            link.now,
+            out,
+        )
+    });
     let call = link.call(made);
     let Ok(PeData::ChannelList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
@@ -847,11 +881,12 @@ fn a_list_that_does_not_paginate_is_got_whole() {
     assert!(requests.iter().all(|r| r.page.is_none()));
     // A Resource that is no list is not walked.
     assert!(matches!(
-        link.init.get_list(
+        collected(|out| link.init.get_list(
             &get(StandardResource::LocalOn),
             NonZeroU32::new(1).unwrap(),
-            link.now
-        ),
+            link.now,
+            out
+        )),
         Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
 }
@@ -869,11 +904,13 @@ impl Script {
     /// An Initiator that has the peer's capabilities and a ResourceList of `list`.
     pub(super) fn new(list: &PeResourceList) -> Self {
         let now = Instant::now();
-        let (init, actions) = ResourceInitiator::new(
+        let mut actions = Vec::new();
+        let init = ResourceInitiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings(512),
             now,
+            &mut actions,
         );
         let mut script = Self {
             init,
@@ -927,7 +964,7 @@ impl Script {
             destination: Muid::new(OURS).unwrap(),
             message,
         });
-        let actions = self.init.on_message(&decoded, self.now);
+        let actions = collected(|out| self.init.on_message(&decoded, self.now, out));
         self.take(actions);
     }
 
@@ -1030,10 +1067,12 @@ pub(super) fn program_page(from: u8, destination: u8) -> PeJson {
 fn a_page_without_a_total_count_fails_the_walk() {
     let mut script = Script::new(&paginating_list());
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (call, actions) = script
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), script.now)
-        .unwrap();
+    let (call, actions) = collected(|out| {
+        script
+            .init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     let id = script.last_request_id();
     script.reply(id, PeStatus::Ok, None, &program_page(0, 3));
@@ -1050,10 +1089,12 @@ fn a_page_without_a_total_count_fails_the_walk() {
 fn an_empty_page_before_the_end_fails_the_walk() {
     let mut script = Script::new(&paginating_list());
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (_, actions) = script
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     let id = script.last_request_id();
     script.reply(id, PeStatus::Ok, Some(9), &program_page(0, 3));
@@ -1077,10 +1118,12 @@ fn an_empty_page_before_the_end_fails_the_walk() {
 fn a_failed_page_fails_the_walk_with_its_status() {
     let mut script = Script::new(&paginating_list());
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (_, actions) = script
-        .init
-        .get_list(&get, NonZeroU32::new(3).unwrap(), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     let id = script.last_request_id();
     script.reply(id, PeStatus::NotFound, None, &PeJson::Null);
@@ -1102,7 +1145,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
 fn set_replaces_the_data_and_get_reads_it_back() {
     let mut link = Link::new(store(), 256);
     let set = ResourceSet::full(target(StandardResource::LocalOn), PeData::LocalOn(true)).unwrap();
-    let made = link.init.set(&set, link.now);
+    let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     assert!(matches!(
@@ -1112,7 +1155,10 @@ fn set_replaces_the_data_and_get_reads_it_back() {
             ..
         })
     ));
-    let made = link.init.get(&get(StandardResource::LocalOn), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::LocalOn), link.now, out)
+    });
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::LocalOn(true)));
 }
@@ -1122,14 +1168,20 @@ fn set_replaces_the_data_and_get_reads_it_back() {
 #[test]
 fn a_get_is_answered_from_the_store_the_responder_is_handed() {
     let mut link = Link::new(store(), 256);
-    let made = link.init.get(&get(StandardResource::LocalOn), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::LocalOn), link.now, out)
+    });
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::LocalOn(false)));
 
     let mut other = store();
     other.put(None, PeData::LocalOn(true)).expect("declared");
     link.store = other;
-    let made = link.init.get(&get(StandardResource::LocalOn), link.now);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::LocalOn), link.now, out)
+    });
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::LocalOn(true)));
 }
@@ -1147,9 +1199,13 @@ fn a_partial_set_changes_what_a_later_get_returns() {
             pointer("/pitchEnvelope/levels/0"),
             PartialValue::Integer(60),
         );
-    let made = link
-        .init
-        .set(&ResourceSet::partial(program.clone(), update), link.now);
+    let made = collected(|out| {
+        link.init.set(
+            &ResourceSet::partial(program.clone(), update),
+            link.now,
+            out,
+        )
+    });
     let call = link.call(made);
     assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
     assert!(matches!(
@@ -1159,7 +1215,7 @@ fn a_partial_set_changes_what_a_later_get_returns() {
             ..
         })
     ));
-    let made = link.init.get(&ResourceGet::new(program), link.now);
+    let made = collected(|out| link.init.get(&ResourceGet::new(program), link.now, out));
     let call = link.call(made);
     let expected = PeData::decode(
         custom("X-ProgramEdit"),
@@ -1184,7 +1240,7 @@ fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
     )
     .unwrap();
     assert!(matches!(
-        link.init.set(&set, link.now),
+        collected(|out| link.init.set(&set, link.now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
     ));
     assert_eq!(link.wire.len(), sent);
@@ -1196,9 +1252,10 @@ fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
 #[test]
 fn serving_a_peer_again_keeps_its_subscriptions() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     let _ = link.call(made);
     let peer = Muid::new(OURS).unwrap();
     assert_eq!(link.resp.subscriptions().count(), 1);
@@ -1222,15 +1279,17 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
     link.resp = taken.max_subscriptions(1);
     link.resp
         .accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(256).unwrap());
-    let first = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let first = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     let _ = link.call(first);
     assert_eq!(link.resp.subscriptions().count(), 1);
     assert_eq!(link.resp.dropped(), Losses::ZERO);
-    let second = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let second = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     let call = link.call(second);
     assert_eq!(link.resp.subscriptions().count(), 1);
     assert_eq!(link.resp.dropped(), Losses::lost(1));
@@ -1251,9 +1310,10 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
 #[test]
 fn a_full_update_replaces_the_data_of_a_subscription() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     let call = link.call(made);
     let Some(ResourceEvent::Subscribed { subscribe_id, .. }) = link
         .events
@@ -1270,15 +1330,17 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
     assert_eq!(link.resp.subscriptions().count(), 1);
 
     let channels = PeData::ChannelList(EntryList::new(vec![channel(3, "Strings")]));
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target(StandardResource::ChannelList),
             channels.clone(),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     link.publish(actions);
     let updates = link.updates();
     assert_eq!(updates.len(), 2);
@@ -1302,15 +1364,18 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
 fn a_partial_update_changes_the_data_the_initiator_holds() {
     let mut link = Link::new(store(), 256);
     let program = entry_target(custom("X-ProgramEdit"), "abcd");
-    let made = link
-        .init
-        .subscribe(&ResourceGet::new(program.clone()), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&ResourceGet::new(program.clone()), link.now, out)
+    });
     link.call(made);
     let update = PartialUpdate::new().with(pointer("/lfoSpeed"), PartialValue::Integer(10));
-    let actions = link
-        .resp
-        .change(&mut link.store, &program, update, link.now)
-        .unwrap();
+    let actions = collected(|out| {
+        link.resp
+            .change(&mut link.store, &program, update, link.now, out)
+    })
+    .map(|((), v)| v)
+    .unwrap();
     link.publish(actions);
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
@@ -1335,17 +1400,19 @@ fn a_partial_update_changes_the_data_the_initiator_holds() {
 fn a_set_is_announced_to_the_subscribers() {
     let mut link = Link::new(store(), 256);
     let program = entry_target(custom("X-ProgramEdit"), "abcd");
-    let made = link
-        .init
-        .subscribe(&ResourceGet::new(program.clone()), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&ResourceGet::new(program.clone()), link.now, out)
+    });
     link.call(made);
     let update = PartialUpdate::new().with(
         pointer("/pitchEnvelope/levels/3"),
         PartialValue::Integer(99),
     );
-    let made = link
-        .init
-        .set(&ResourceSet::partial(program, update), link.now);
+    let made = collected(|out| {
+        link.init
+            .set(&ResourceSet::partial(program, update), link.now, out)
+    });
     link.call(made);
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
@@ -1371,23 +1438,26 @@ fn a_set_is_announced_to_the_subscribers() {
 #[test]
 fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     let mut link = Link::new(store(), 128);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     let big: Vec<PeChannelEntry> = (1..=12)
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
     let data = PeData::ChannelList(EntryList::new(big));
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target(StandardResource::ChannelList),
             data.clone(),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     // The Subscription message the Responder sent is a `notify`, with no data.
     let notify = actions.iter().find_map(|a| match a {
         ResponderAction::Send(CiMessage::PropertyExchange {
@@ -1415,9 +1485,10 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
 #[test]
 fn the_initiator_ends_a_subscription() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     let (subscribe_id, _, _) = link
         .init
@@ -1425,7 +1496,7 @@ fn the_initiator_ends_a_subscription() {
         .next()
         .map(|(i, t, d)| (i.clone(), t.clone(), d.cloned()))
         .unwrap();
-    let made = link.init.unsubscribe(&subscribe_id, link.now);
+    let made = collected(|out| link.init.unsubscribe(&subscribe_id, link.now, out));
     let call = link.call(made);
     assert!(link.events.iter().any(|e| matches!(
         e,
@@ -1442,19 +1513,21 @@ fn the_initiator_ends_a_subscription() {
     ));
     // Nothing is sent to an Initiator that no longer subscribes.
     let before = link.wire.len();
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target(StandardResource::ChannelList),
             PeData::ChannelList(EntryList::default()),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     assert!(actions.is_empty());
     assert_eq!(link.wire.len(), before);
     assert!(matches!(
-        link.init.unsubscribe(&subscribe_id, link.now),
+        collected(|out| link.init.unsubscribe(&subscribe_id, link.now, out)),
         Err(CallError::NoSubscription(_))
     ));
 }
@@ -1479,38 +1552,45 @@ fn assert_one_table(link: &Link) {
 #[test]
 fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     assert_eq!(link.init.subscriptions().count(), 1);
     assert_one_table(&link);
     // The peer ends it while a Get is in flight.
-    let (_, pending) = link
-        .init
-        .get(&get(StandardResource::ChannelList), link.now)
-        .unwrap();
+    let (_, pending) = collected(|out| {
+        link.init
+            .get(&get(StandardResource::ChannelList), link.now, out)
+    })
+    .unwrap();
     let id = link.init.subscriptions().next().unwrap().0.clone();
-    let ended = link.resp.end_subscription(&mut link.store, &id, link.now);
+    let ended = collected(|out| {
+        link.resp
+            .end_subscription(&mut link.store, &id, link.now, out)
+    });
     link.publish(ended);
     assert_one_table(&link);
     link.run(pending, Vec::new());
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_one_table(&link);
     // The Initiator ends one, and asks for the Capabilities again with another held.
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     let id = link.init.subscriptions().next().unwrap().0.clone();
-    let made = link.init.unsubscribe(&id, link.now);
+    let made = collected(|out| link.init.unsubscribe(&id, link.now, out));
     link.call(made);
     assert_one_table(&link);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
-    let actions = link.init.inquire_capabilities(link.now);
+    let actions = collected(|out| link.init.inquire_capabilities(link.now, out));
     link.run(actions, Vec::new());
     assert_eq!(link.init.subscriptions().count(), 1);
     assert_one_table(&link);
@@ -1521,14 +1601,16 @@ fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
 #[test]
 fn the_responder_ends_a_subscription() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     let subscribe_id = link.init.subscriptions().next().unwrap().0.clone();
-    let actions = link
-        .resp
-        .end_subscription(&mut link.store, &subscribe_id, link.now);
+    let actions = collected(|out| {
+        link.resp
+            .end_subscription(&mut link.store, &subscribe_id, link.now, out)
+    });
     link.publish(actions);
     assert!(link.events.iter().any(|e| matches!(
         e,
@@ -1554,8 +1636,9 @@ fn the_responder_ends_a_subscription() {
 fn a_subscription_the_entry_does_not_allow_is_refused() {
     let mut link = Link::new(store(), 256);
     assert!(matches!(
-        link.init
-            .subscribe(&get(StandardResource::DeviceInfo), link.now),
+        collected(|out| link
+            .init
+            .subscribe(&get(StandardResource::DeviceInfo), link.now, out)),
         Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
     ));
 }
@@ -1568,10 +1651,12 @@ pub(super) fn subscribed_script() -> (Script, SubscribeId) {
             .unwrap(),
     );
     let mut script = Script::new(&list);
-    let (_, actions) = script
-        .init
-        .subscribe(&get(StandardResource::LocalOn), script.now)
-        .unwrap();
+    let (_, actions) = collected(|out| {
+        script
+            .init
+            .subscribe(&get(StandardResource::LocalOn), script.now, out)
+    })
+    .unwrap();
     script.take(actions);
     let start = script.last_request_id();
     let mut reply = PeReply::new(PeStatus::Ok);
@@ -1684,20 +1769,26 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
 fn a_refresh_gets_with_the_header_the_first_get_used() {
     let mut link = Link::new(store(), 128);
     let blob = custom("X-Blob");
-    let made = link
-        .init
-        .subscribe(&get(blob.clone()).encoded(PeEncoding::Mcoded7), link.now);
+    let made = collected(|out| {
+        link.init.subscribe(
+            &get(blob.clone()).encoded(PeEncoding::Mcoded7),
+            link.now,
+            out,
+        )
+    });
     link.call(made);
     // The new data does not fit one chunk, so the Responder sends `notify`.
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target(blob.clone()),
             blob_data("X-Blob", &blob_bytes(200)),
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     link.publish(actions);
     assert_eq!(link.updates().last().unwrap().2, UpdateKind::Refreshed);
     let gets: Vec<_> = link
@@ -1742,20 +1833,23 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
 #[test]
 fn a_failed_reply_to_an_update_ends_the_subscription() {
     let mut link = Link::new(store(), 256);
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     let data = PeData::ChannelList(EntryList::new(vec![channel(2, "Next")]));
-    let actions = link
-        .resp
-        .publish(
+    let actions = collected(|out| {
+        link.resp.publish(
             &mut link.store,
             &target(StandardResource::ChannelList),
             data,
             link.now,
+            out,
         )
-        .unwrap();
+    })
+    .map(|((), v)| v)
+    .unwrap();
     let request_id = actions
         .iter()
         .find_map(|a| match a {
@@ -1785,10 +1879,10 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
                 chunk,
             },
         };
-        out.extend(
+        out.extend(collected(|out| {
             link.resp
-                .on_message(&mut link.store, &Decoded::Message(message), link.now),
-        );
+                .on_message(&mut link.store, &Decoded::Message(message), link.now, out)
+        }));
     }
     assert_eq!(link.resp.subscriptions().count(), 0);
     assert!(out.iter().any(|a| matches!(
@@ -1813,13 +1907,18 @@ fn a_responder_serves_only_the_peers_it_accepted() {
         )),
     };
     assert!(
-        link.resp
-            .on_message(&mut link.store, &Decoded::Message(stranger), link.now)
-            .is_empty()
+        collected(|out| link.resp.on_message(
+            &mut link.store,
+            &Decoded::Message(stranger),
+            link.now,
+            out
+        ))
+        .is_empty()
     );
-    let made = link
-        .init
-        .subscribe(&get(StandardResource::ChannelList), link.now);
+    let made = collected(|out| {
+        link.init
+            .subscribe(&get(StandardResource::ChannelList), link.now, out)
+    });
     link.call(made);
     assert_eq!(link.resp.subscriptions().count(), 1);
     link.resp.forget(Muid::new(OURS).unwrap());
@@ -2004,10 +2103,13 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         PeEncoding::Ascii,
     ] {
         let mark = link.wire.len();
-        let made = link.init.get(
-            &get(StandardResource::ChannelList).encoded(encoding),
-            link.now,
-        );
+        let made = collected(|out| {
+            link.init.get(
+                &get(StandardResource::ChannelList).encoded(encoding),
+                link.now,
+                out,
+            )
+        });
         let call = link.call(made);
         assert!(link.got(call).is_ok(), "{encoding:?}");
         // What the Responder put on the wire: the header's reply and the data of its

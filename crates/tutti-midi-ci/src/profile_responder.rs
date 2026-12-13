@@ -47,6 +47,7 @@ use super::{
     NakStatus, ProfileChannels, ProfileEntry, ProfileFormat, ProfileId, ProfileList, ProfileLists,
     ProfileRule, ProfileState, ProfileTable, ProfileTarget, nak_message,
 };
+use crate::Emit;
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -332,12 +333,16 @@ impl ProfileResponder {
     }
 
     /// Takes `offer` as what the device offers, Reporting what changed.
-    pub(crate) fn offer(&mut self, own: Muid, offer: &ProfileOffer) -> Vec<CiAction> {
+    pub(crate) fn offer(
+        &mut self,
+        own: Muid,
+        offer: &ProfileOffer,
+        out: &mut impl Extend<CiAction>,
+    ) {
         if *offer == self.offer {
-            return Vec::new();
+            return;
         }
         let before = std::mem::replace(&mut self.offer, offer.clone());
-        let mut actions = Vec::new();
         for (&(address, profile), _) in before
             .entries
             .iter()
@@ -348,10 +353,10 @@ impl ProfileResponder {
             {
                 let disabled =
                     ProfileEntry::new(ProfileState::Disabled, entry.channels(), entry.max());
-                actions.push(report(own, address, profile, &disabled));
+                out.emit(report(own, address, profile, &disabled));
             }
             self.table.remove(address, profile);
-            actions.push(CiAction::Send(CiMessage::ProfileRemoved {
+            out.emit(CiAction::Send(CiMessage::ProfileRemoved {
                 header: header(own, address),
                 profile,
             }));
@@ -365,7 +370,7 @@ impl ProfileResponder {
             let applied = entry.applied(kept.and_then(|k| k.channels()));
             self.table.set(address, profile, applied);
             if was.is_none() {
-                actions.push(CiAction::Send(CiMessage::ProfileAdded {
+                out.emit(CiAction::Send(CiMessage::ProfileAdded {
                     header: header(own, address),
                     profile,
                 }));
@@ -376,32 +381,36 @@ impl ProfileResponder {
                         && kept.channels() != applied.channels())
             });
             if reported && (was.is_some() || applied.state() == ProfileState::Enabled) {
-                actions.push(report(own, address, profile, &applied));
+                out.emit(report(own, address, profile, &applied));
             }
         }
-        actions
     }
 
     /// The answer to `message` if it is a Profile Configuration inquiry or request
     /// to the device of `own`.
-    pub(crate) fn on_message(&mut self, own: Muid, message: &CiMessage) -> Vec<CiAction> {
+    pub(crate) fn on_message(
+        &mut self,
+        own: Muid,
+        message: &CiMessage,
+        out: &mut impl Extend<CiAction>,
+    ) {
         match message {
             CiMessage::ProfileInquiry {
                 header,
                 destination,
-            } if *destination == own => self.inquiry(own, header.device_id, header.source),
+            } if *destination == own => self.inquiry(own, header.device_id, header.source, out),
             CiMessage::SetProfileOn {
                 source,
                 format,
                 destination,
                 profile,
-            } if *destination == own => self.set_on(own, *source, *format, *profile),
+            } if *destination == own => self.set_on(own, *source, *format, *profile, out),
             CiMessage::SetProfileOff {
                 header,
                 destination,
                 profile,
             } if *destination == own => {
-                self.set_off(own, header.source, header.device_id, *profile)
+                self.set_off(own, header.source, header.device_id, *profile, out)
             }
             CiMessage::ProfileDetailsInquiry {
                 header,
@@ -409,13 +418,19 @@ impl ProfileResponder {
                 profile,
                 target,
             } if *destination == own => {
-                self.details(own, header.source, header.device_id, *profile, *target)
+                self.details(own, header.source, header.device_id, *profile, *target, out)
             }
-            _ => Vec::new(),
+            _ => {}
         }
     }
 
-    fn inquiry(&self, own: Muid, address: CiDeviceId, destination: Muid) -> Vec<CiAction> {
+    fn inquiry(
+        &self,
+        own: Muid,
+        address: CiDeviceId,
+        destination: Muid,
+        out: &mut impl Extend<CiAction>,
+    ) {
         let reply = |at: CiDeviceId| {
             CiAction::Send(CiMessage::ProfileReply {
                 header: header(own, at),
@@ -424,14 +439,14 @@ impl ProfileResponder {
             })
         };
         match address {
-            CiDeviceId::FunctionBlock => self
-                .table
-                .addresses()
-                .filter(|at| *at != CiDeviceId::FunctionBlock)
-                .chain([CiDeviceId::FunctionBlock])
-                .map(reply)
-                .collect(),
-            _ => vec![reply(address)],
+            CiDeviceId::FunctionBlock => out.extend(
+                self.table
+                    .addresses()
+                    .filter(|at| *at != CiDeviceId::FunctionBlock)
+                    .chain([CiDeviceId::FunctionBlock])
+                    .map(reply),
+            ),
+            _ => out.emit(reply(address)),
         }
     }
 
@@ -458,14 +473,15 @@ impl ProfileResponder {
         address: CiDeviceId,
         original: U7,
         profile: ProfileId,
-    ) -> Vec<CiAction> {
-        vec![CiAction::Send(nak_message(
+        out: &mut impl Extend<CiAction>,
+    ) {
+        out.emit(CiAction::Send(nak_message(
             header(own, address),
             destination,
             original,
             NakStatus::ProfileNotSupported,
             Some(profile),
-        ))]
+        )));
     }
 
     fn set_on(
@@ -474,7 +490,8 @@ impl ProfileResponder {
         peer: Muid,
         format: ProfileFormat,
         profile: ProfileId,
-    ) -> Vec<CiAction> {
+        out: &mut impl Extend<CiAction>,
+    ) {
         let address = format.address();
         let asked = profile;
         let profile = self.offer.resolve(address, asked);
@@ -482,7 +499,14 @@ impl ProfileResponder {
             self.offer.get(address, profile).copied(),
             self.table.get(address, profile).copied(),
         ) else {
-            return Self::not_offered(own, peer, address, super::SUB_ID2_SET_PROFILE_ON, asked);
+            return Self::not_offered(
+                own,
+                peer,
+                address,
+                super::SUB_ID2_SET_PROFILE_ON,
+                asked,
+                out,
+            );
         };
         // A count of 0, or none from a Version 1 sender, takes the Channels the Profile last used.
         let count = counted(
@@ -497,10 +521,11 @@ impl ProfileResponder {
             || !kept.allows(count)
             || !self.rule.admit(&self.table, address, profile, count)
         {
-            return vec![report(own, address, profile, &kept)];
+            out.emit(report(own, address, profile, &kept));
+            return;
         }
         let now = ProfileEntry::new(ProfileState::Enabled, Some(count), kept.max());
-        self.switched(own, peer, address, profile, kept, now)
+        self.switched(own, peer, address, profile, kept, now, out);
     }
 
     fn set_off(
@@ -509,18 +534,27 @@ impl ProfileResponder {
         peer: Muid,
         address: CiDeviceId,
         profile: ProfileId,
-    ) -> Vec<CiAction> {
+        out: &mut impl Extend<CiAction>,
+    ) {
         let (Some(offered), Some(kept)) = (
             self.offer.get(address, profile).copied(),
             self.table.get(address, profile).copied(),
         ) else {
-            return Self::not_offered(own, peer, address, super::SUB_ID2_SET_PROFILE_OFF, profile);
+            return Self::not_offered(
+                own,
+                peer,
+                address,
+                super::SUB_ID2_SET_PROFILE_OFF,
+                profile,
+                out,
+            );
         };
         if offered.switching == PeerSwitching::Fixed {
-            return vec![report(own, address, profile, &kept)];
+            out.emit(report(own, address, profile, &kept));
+            return;
         }
         let now = ProfileEntry::new(ProfileState::Disabled, kept.channels(), kept.max());
-        self.switched(own, peer, address, profile, kept, now)
+        self.switched(own, peer, address, profile, kept, now, out);
     }
 
     /// Takes `now` for the Profile, Reports it, and says so if it changed.
@@ -532,11 +566,12 @@ impl ProfileResponder {
         profile: ProfileId,
         kept: ProfileEntry,
         now: ProfileEntry,
-    ) -> Vec<CiAction> {
-        let mut actions = vec![report(own, address, profile, &now)];
+        out: &mut impl Extend<CiAction>,
+    ) {
+        out.emit(report(own, address, profile, &now));
         if kept.state() != now.state() || kept.channels() != now.channels() {
             self.table.set(address, profile, now);
-            actions.push(CiAction::ProfileSwitched {
+            out.emit(CiAction::ProfileSwitched {
                 peer,
                 profile,
                 target: ProfileTarget::at(
@@ -546,7 +581,6 @@ impl ProfileResponder {
                 state: now.state(),
             });
         }
-        actions
     }
 
     fn details(
@@ -556,7 +590,8 @@ impl ProfileResponder {
         address: CiDeviceId,
         profile: ProfileId,
         target: InquiryTarget,
-    ) -> Vec<CiAction> {
+        out: &mut impl Extend<CiAction>,
+    ) {
         let Some(entry) = self.table.get(address, profile) else {
             return Self::not_offered(
                 own,
@@ -564,16 +599,18 @@ impl ProfileResponder {
                 address,
                 super::SUB_ID2_PROFILE_DETAILS_INQUIRY,
                 profile,
+                out,
             );
         };
         if target != InquiryTarget::NUMBER_OF_CHANNELS {
-            return vec![CiAction::Send(nak_message(
+            out.emit(CiAction::Send(nak_message(
                 header(own, address),
                 destination,
                 super::SUB_ID2_PROFILE_DETAILS_INQUIRY,
                 NakStatus::Nak,
                 Some(profile),
-            ))];
+            )));
+            return;
         }
         let in_use = match entry.state() {
             ProfileState::Enabled => entry.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
@@ -583,13 +620,13 @@ impl ProfileResponder {
             in_use,
             max: entry.max().unwrap_or(ProfileChannels::BY_ADDRESS),
         };
-        vec![CiAction::Send(CiMessage::ProfileDetailsReply {
+        out.emit(CiAction::Send(CiMessage::ProfileDetailsReply {
             header: header(own, address),
             destination,
             profile,
             target,
             data: detail.to_data(),
-        })]
+        }));
     }
 }
 

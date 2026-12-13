@@ -775,10 +775,11 @@ impl ResourceInitiator {
         &mut self,
         page_size: NonZeroU32,
         now: Instant,
-    ) -> Result<(CallId, Vec<crate::ResourceAction>), CallError> {
+        out: &mut impl Extend<crate::ResourceAction>,
+    ) -> Result<CallId, CallError> {
         let target = ResourceTarget::state_list();
         let get = self.state_get(target);
-        self.get_list(&get, page_size, now)
+        self.get_list(&get, page_size, now, out)
     }
 
     /// Gets the state `entry` lists, under Flow Control when the entry of State
@@ -797,7 +798,8 @@ impl ResourceInitiator {
         entry: &PeStateEntry,
         limit: BodyLimit,
         now: Instant,
-    ) -> Result<(CallId, Vec<crate::ResourceAction>), GetStateError> {
+        out: &mut impl Extend<crate::ResourceAction>,
+    ) -> Result<CallId, GetStateError> {
         if let Some(size) = entry.size
             && size.get() > limit.get() as u64
         {
@@ -806,7 +808,7 @@ impl ResourceInitiator {
         let target = ResourceTarget::entry(StandardResource::State, entry.state_id.resource_id())
             .map_err(CallError::from)?;
         let get = self.state_get(target).limited(limit);
-        Ok(self.get(&get, now)?)
+        Ok(self.get(&get, now, out)?)
     }
 
     /// Restores a saved state to the device `peer`, the identity of which the
@@ -822,11 +824,12 @@ impl ResourceInitiator {
         saved: &SavedState,
         peer: &DeviceIdentity,
         now: Instant,
-    ) -> Result<(CallId, Vec<crate::ResourceAction>), RestoreError> {
+        out: &mut impl Extend<crate::ResourceAction>,
+    ) -> Result<CallId, RestoreError> {
         let set = saved
             .restore(peer)?
             .encoded(self.state_encoding(&StandardResource::State));
-        Ok(self.set(&set, now)?)
+        Ok(self.set(&set, now, out)?)
     }
 }
 
