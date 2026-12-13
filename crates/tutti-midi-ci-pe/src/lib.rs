@@ -27,7 +27,7 @@
 //! A message sent in chunks, and received:
 //!
 //! ```
-//! use std::time::Instant;
+//! use tutti_ump::Instant;
 //! use tutti_midi_ci::{MaxSysexSize, Muid, property_exchange::{MessageKind, RequestId}};
 //! use tutti_midi_ci_pe::chunk::{self, BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, split_message};
 //! use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
@@ -44,7 +44,7 @@
 //!     streams: Simultaneous::new(4).unwrap(),
 //!     bytes: BufferLimit::new(1 << 16).unwrap(),
 //! });
-//! let (peer, now) = (Muid::new(7).unwrap(), Instant::now());
+//! let (peer, now) = (Muid::new(7).unwrap(), Instant::from_micros(0));
 //! let mut done = None;
 //! for chunk in chunks {
 //!     let step = inbox.push(peer, MessageKind::SET_INQUIRY, chunk, FlowControl::Off, now);

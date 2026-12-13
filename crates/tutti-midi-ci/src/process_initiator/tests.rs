@@ -5,7 +5,7 @@ use crate::process_inquiry;
 use crate::property_exchange::Party;
 use std::time::Duration;
 use tutti_midi_testing::collected;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_midi1::MidiChannel;
 
@@ -13,7 +13,7 @@ use super::super::testing::{OTHER, OURS, PEER, REPLY_TIMEOUT, header_from, nak, 
 use super::super::*;
 
 fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut actions = Vec::new();
     let initiator = ProcessInitiator::new(
         Muid::new(OURS).unwrap(),

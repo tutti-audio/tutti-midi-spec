@@ -1,6 +1,6 @@
 use super::{Entry, SavedState, StateDeviceError, StateSize};
 use std::num::NonZeroU32;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_midi1::identity::DeviceIdentity;
 

@@ -32,13 +32,17 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
     // M2-102 §2.4: Channels first, then Groups, then a final reply on address 0x7F.
     let (mut i, _, _) = start();
     assert!(
-        collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[]), Instant::now(), out))
-            .is_empty()
+        collected(|out| i.on_message(
+            &reply(channel(0), &[profile(1)], &[]),
+            Instant::from_micros(0),
+            out
+        ))
+        .is_empty()
     );
     assert!(
         collected(|out| i.on_message(
             &reply(DeviceId::Group, &[], &[profile(2)]),
-            Instant::now(),
+            Instant::from_micros(0),
             out
         ))
         .is_empty()
@@ -47,7 +51,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
     let actions = collected(|out| {
         i.on_message(
             &reply(DeviceId::FunctionBlock, &[profile(3)], &[]),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -66,7 +70,7 @@ fn the_enabled_list_is_enabled_and_the_disabled_list_disabled() {
     collected(|out| {
         i.on_message(
             &reply(channel(4), &[profile(1)], &[profile(2)]),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -130,7 +134,7 @@ fn a_reply_from_another_muid_or_to_another_muid_is_not_ours() {
     assert!(
         collected(|out| i.on_message(
             &reply_from(OTHER, OURS, DeviceId::FunctionBlock, &[profile(1)], &[]),
-            Instant::now(),
+            Instant::from_micros(0),
             out
         ))
         .is_empty()
@@ -138,7 +142,7 @@ fn a_reply_from_another_muid_or_to_another_muid_is_not_ours() {
     assert!(
         collected(|out| i.on_message(
             &reply_from(PEER, OTHER, DeviceId::FunctionBlock, &[profile(1)], &[]),
-            Instant::now(),
+            Instant::from_micros(0),
             out
         ))
         .is_empty()
@@ -153,12 +157,17 @@ fn a_reply_when_no_inquiry_is_waiting_changes_nothing() {
     collected(|out| {
         i.on_message(
             &reply(DeviceId::FunctionBlock, &[], &[]),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
-    let actions =
-        collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[]), Instant::now(), out));
+    let actions = collected(|out| {
+        i.on_message(
+            &reply(channel(0), &[profile(1)], &[]),
+            Instant::from_micros(0),
+            out,
+        )
+    });
     assert!(actions.is_empty());
     assert!(i.table().is_empty());
 }
@@ -193,7 +202,7 @@ fn a_nak_of_the_inquiry_ends_it() {
             nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
         },
     )));
-    let actions = collected(|out| i.on_message(&refusal, Instant::now(), out));
+    let actions = collected(|out| i.on_message(&refusal, Instant::from_micros(0), out));
     assert!(
         matches!(&actions[..], [Action::Event(Event::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == NakStatus::MessageNotSupported)
     );

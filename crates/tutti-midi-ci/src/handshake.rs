@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::TimeoutWait;
 use crate::wait::passed as deadline_passed;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 /// The opening inquiry of an Initiator with one peer (Profile Inquiry, Process
 /// Inquiry Capabilities, Property Exchange Capabilities): not answered, waiting

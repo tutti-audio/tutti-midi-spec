@@ -6,7 +6,7 @@ use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{management, property_exchange};
 
 use tutti_midi_ci::wait::passed;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_units::Losses;
 

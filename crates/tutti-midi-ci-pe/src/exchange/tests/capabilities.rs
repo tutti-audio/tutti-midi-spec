@@ -8,7 +8,7 @@ use tutti_midi_ci::message as ci_message;
 /// Spec: m2-101/8.5#1
 #[test]
 fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the_reply() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut actions = Vec::new();
     let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
@@ -48,7 +48,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
 // Version 1 peer has no version fields, and the exchange still succeeds.
 #[test]
 fn a_version_1_capabilities_reply_is_enough() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
@@ -68,7 +68,7 @@ fn a_version_1_capabilities_reply_is_enough() {
 // that is not answered is over at that instant, and a NAK of it ends it too.
 #[test]
 fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut i = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
@@ -78,7 +78,7 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     );
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + 3 * SECOND, out)),

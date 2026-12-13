@@ -201,7 +201,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
     let actions = collected(|out| i.on_timeout(now + 3 * SECOND, out));
     let [nak] = naks(&actions)[..] else {

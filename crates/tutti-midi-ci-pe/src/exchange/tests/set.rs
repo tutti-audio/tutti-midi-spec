@@ -194,7 +194,7 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
     let first = chunks(&actions);
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
     let mut at = now;
     for _ in 0..3 {

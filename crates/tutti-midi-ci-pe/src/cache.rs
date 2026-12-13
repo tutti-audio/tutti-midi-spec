@@ -1,7 +1,7 @@
 //! The Property Data a Get got, kept for the `cacheTime` of its reply
 //! (M2-103 §7.4.3). Every method takes the `now` it is asked at.
 
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use crate::data;
 use crate::header::{self, CacheTime};

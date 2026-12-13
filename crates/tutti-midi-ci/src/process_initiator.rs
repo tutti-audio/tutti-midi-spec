@@ -49,7 +49,7 @@ use crate::{Action, InquiryError};
 use crate::{management, process_inquiry};
 use std::iter;
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::TimeoutWait;
 use super::handshake::Handshake;

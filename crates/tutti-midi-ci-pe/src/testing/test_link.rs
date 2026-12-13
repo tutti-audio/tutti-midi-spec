@@ -39,7 +39,7 @@ impl Link {
         requests: u8,
         device: Option<Box<dyn StateDevice>>,
     ) -> Self {
-        let now = Instant::now();
+        let now = Instant::from_micros(0);
         let mut actions = Vec::new();
         let init = ResourceInitiator::new(
             Muid::new(OURS).unwrap(),

@@ -134,7 +134,7 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
             ),
         ));
         assert_eq!(
-            collected(|out| i.on_message(&message, Instant::now(), out)),
+            collected(|out| i.on_message(&message, Instant::from_micros(0), out)),
             [Action::Event(Event::SpecificData {
                 address: channel(9),
                 profile: profile(1),
@@ -159,7 +159,7 @@ fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
                 .unwrap(),
             ),
         ));
-        assert!(collected(|out| i.on_message(&message, Instant::now(), out)).is_empty());
+        assert!(collected(|out| i.on_message(&message, Instant::from_micros(0), out)).is_empty());
     }
 }
 

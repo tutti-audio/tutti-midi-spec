@@ -192,7 +192,7 @@ pub(crate) struct Raw {
 
 impl Raw {
     pub(crate) fn new() -> Self {
-        let now = Instant::now();
+        let now = Instant::from_micros(0);
         let mut actions = Vec::new();
         let init = exchange::Initiator::new(
             Muid::new(OURS).unwrap(),

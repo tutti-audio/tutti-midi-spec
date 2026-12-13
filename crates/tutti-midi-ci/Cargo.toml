@@ -26,7 +26,6 @@ serde = ["dep:serde", "tutti-ump/serde"]
 testing = []
 
 [dependencies]
-web-time = { workspace = true }
 bitflags = "2.9"
 thiserror = { workspace = true, features = ["std"] }
 tutti-midi-derive = { workspace = true }

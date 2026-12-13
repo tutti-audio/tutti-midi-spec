@@ -119,7 +119,7 @@ fn a_notify_timeout_wait_holds_the_request_and_a_reply_that_has_begun() {
     );
     assert_eq!(i.deadline(), Some(now + 6 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 6 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 6 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
 
     let mut reply = ok(status::Code::Ok);

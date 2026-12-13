@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use crate::cache::{self, Cached, GetCache};
 use crate::chunk::FlowControl;

@@ -26,8 +26,8 @@
 //! The codec holds no state and no transport; the state machine over it is
 //! [`device::Device`], and nothing reads a clock: time is an argument.
 //!
-//! The crate needs `std`: the machines name `Instant` (re-exported as [`web_time`], which is
-//! `std::time` off the web) and the Property Exchange state shares `Arc`.
+//! The crate needs `std`: the machines name `tutti_ump::Instant` and the Property Exchange
+//! state shares `Arc`.
 //!
 //! The Profile Configuration mechanism is here; what each Profile defines (the Default
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral
@@ -64,8 +64,6 @@ pub mod seven_bit;
 mod status;
 mod text;
 pub mod wait;
-
-pub use web_time;
 
 pub use action::Action;
 pub use device::DISCOVERY_WINDOW;

@@ -4,7 +4,7 @@ use crate::{management, process_inquiry};
 
 /// A device that declares Process Inquiry.
 fn process_device() -> (Device<impl FnMut() -> u32>, Instant) {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let device = Device::builder(identity(), MaxSysexSize::new(512).unwrap(), MAX_PEERS)
         .categories(Categories::PROCESS_INQUIRY)
         .start(|| OURS, now, &mut Vec::new());

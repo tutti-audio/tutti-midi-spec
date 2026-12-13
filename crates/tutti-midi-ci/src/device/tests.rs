@@ -68,7 +68,7 @@ fn device_with(
     Vec<Action<action::Event>>,
     Instant,
 ) {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut queue = draws.into_iter();
     let mut counter = 0x0400_0000u32;
     let entropy = move || {

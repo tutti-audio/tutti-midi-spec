@@ -16,7 +16,7 @@ use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
 use tutti_midi1::channel_mode::ChannelMode;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 // M2-103 §13.1.1 Table 70: the button Sets the Resource of the Link with the `propData`.
 /// Spec: m2-103/13.1.1#2
@@ -242,7 +242,7 @@ fn only_a_list_resource_is_asked_for_a_page() {
 /// Spec: m2-103/8.6.2#2
 #[test]
 fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut init = ResourceInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),

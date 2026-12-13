@@ -172,7 +172,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
                 50,
                 profile(1).to_bytes()
             ),
-            Instant::now(),
+            Instant::from_micros(0),
             out
         ))
         .is_empty()
@@ -180,7 +180,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
     assert!(
         collected(|out| i.on_message(
             &wait(DeviceId::FunctionBlock, SUB_ID2_PROFILE_INQUIRY, 50),
-            Instant::now(),
+            Instant::from_micros(0),
             out
         ))
         .is_empty()
@@ -239,7 +239,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     });
     assert!(
         collected(|out| i.on_timeout(
-            now + REPLY_TIMEOUT + Duration::from_secs(10) - Duration::from_nanos(1),
+            now + REPLY_TIMEOUT + Duration::from_secs(10) - Duration::from_micros(1),
             out
         ))
         .is_empty()
@@ -254,7 +254,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
 // completes at the final Reply on 0x7F with nothing in the table (§7.13, M2-102 §2.4).
 #[test]
 fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let identity = tutti_midi_testing::device_identity_one_byte_manufacturer();
     let mut device = Device::builder(identity, MaxSysexSize::new(512).unwrap(), MAX_PEERS).start(
         || 0x0200_0002,

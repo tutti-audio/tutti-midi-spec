@@ -68,7 +68,7 @@ use std::iter;
 use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{Action, InquiryError};
 use tutti_midi_ci::{management, property_exchange};
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_midi_ci::{
     ChunkNo, Decoded, MaxSysexSize, Muid, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,

@@ -15,7 +15,7 @@ pub(crate) struct Script {
 impl Script {
     /// An Initiator that has the peer's capabilities and a ResourceList of `list`.
     pub(crate) fn new(list: &resource_list::List) -> Self {
-        let now = Instant::now();
+        let now = Instant::from_micros(0);
         let mut actions = Vec::new();
         let init = ResourceInitiator::new(
             Muid::new(OURS).unwrap(),

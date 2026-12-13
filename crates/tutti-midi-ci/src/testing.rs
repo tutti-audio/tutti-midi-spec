@@ -8,7 +8,7 @@
 
 use crate::{management, profile_configuration};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::sysex7;
+use tutti_ump::{Instant, sysex7};
 
 use {
     super::{
@@ -168,7 +168,7 @@ pub fn profile_table(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         REPLY_TIMEOUT,
-        web_time::Instant::now(),
+        Instant::from_micros(0),
         &mut Vec::new(),
     );
     let header = header_from(PEER, address);
@@ -191,7 +191,7 @@ pub fn profile_table(
                 },
             ))
         }),
-        web_time::Instant::now(),
+        Instant::from_micros(0),
         &mut Vec::new(),
     );
     peer.table().clone()

@@ -12,8 +12,8 @@ use tutti_midi_ci::{
     ChunkNo, ChunkPosition, Muid, TimeoutWait,
     property_exchange::{Chunk, MessageKind, RequestId},
 };
+use tutti_ump::Instant;
 use tutti_units::Unit;
-use web_time::Instant;
 
 use crate::header;
 use crate::status::{Signal, TIMEOUT};

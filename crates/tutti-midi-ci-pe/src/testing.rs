@@ -34,8 +34,8 @@ use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
 use tutti_midi1::U7;
+use tutti_ump::Instant;
 use tutti_ump::channel_voice::Bank;
-use web_time::Instant;
 
 mod test_fixtures;
 mod test_link;

@@ -1,4 +1,4 @@
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::*;
 
@@ -17,7 +17,7 @@ fn the_wait_is_a_range_checked_value() {
 // that does pass is up at the deadline itself and after (wait.rs).
 #[test]
 fn a_deadline_is_up_at_itself_and_a_never_deadline_is_not_up() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let at = now.checked_add(Duration::from_secs(3));
     assert!(!passed(at, now));
     assert!(passed(at, now + Duration::from_secs(3)));
@@ -27,7 +27,7 @@ fn a_deadline_is_up_at_itself_and_a_never_deadline_is_not_up() {
 
 #[test]
 fn the_sooner_deadline_wins_and_never_bounds_nothing() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let (early, late) = (
         now.checked_add(Duration::from_secs(1)),
         now.checked_add(Duration::from_secs(2)),

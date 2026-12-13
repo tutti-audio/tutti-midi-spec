@@ -1056,7 +1056,6 @@ dependencies = [
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
- "web-time",
  "winnow",
 ]
 
@@ -1077,7 +1076,6 @@ dependencies = [
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
- "web-time",
  "winnow",
 ]
 
@@ -1099,7 +1097,6 @@ dependencies = [
  "tutti-ump",
  "tutti-units",
  "tutti-universal-sysex",
- "web-time",
 ]
 
 [[package]]

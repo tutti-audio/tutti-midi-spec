@@ -14,7 +14,7 @@ use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
 use tutti_midi1::channel_mode::ChannelMode;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 fn one_get(script: &mut Script, resource: StandardResource) -> RequestId {
     let actions = collected(|out| script.init.get(&get(resource), script.now, out)).unwrap();
@@ -113,7 +113,7 @@ fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
 // peer's ResourceList yet refuses what the Responder refuses with 400, 406 and 405.
 #[test]
 fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut init = ResourceInitiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),

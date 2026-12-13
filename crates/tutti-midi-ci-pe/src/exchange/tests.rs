@@ -10,7 +10,7 @@ use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
 
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_midi_ci::StatusCode;
 use tutti_midi_ci::StatusDetails;
@@ -93,7 +93,7 @@ fn notify_from_peer(chunk: Chunk) -> Decoded {
 
 /// A peer that takes `requests` at once, ready for requests at the returned time.
 fn ready(requests: u8) -> (Initiator, Instant) {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut initiator = Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
@@ -233,7 +233,7 @@ fn success(result: Result<Response, TransactionError>) -> Response {
 /// The peer's side of a message the Initiator sent: its chunks reassembled.
 fn received(sent_chunks: Vec<(MessageKind, Chunk)>) -> chunk::Received {
     let mut inbox = Reassembler::new(settings().reassembly);
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut done = None;
     for (kind, chunk) in sent_chunks {
         if let Ok(chunk::Step::Complete { message, .. }) =

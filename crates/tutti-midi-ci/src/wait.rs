@@ -2,8 +2,8 @@
 //! transaction's deadline takes it.
 
 use std::time::Duration;
+use tutti_ump::Instant;
 use tutti_units::Unit;
-use web_time::Instant;
 
 /// How long a Timeout Wait asks to keep a transaction open: 0 to 127 tenths of
 /// a second, 0 to 12.7 s (M2-101 Table 14, M2-103 §12.2.1).

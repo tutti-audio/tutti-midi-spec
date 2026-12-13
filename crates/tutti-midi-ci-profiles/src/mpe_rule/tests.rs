@@ -14,7 +14,7 @@ use tutti_midi_ci::{
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::*;
 use tutti_midi_ci::testing::{OURS, PEER, channel, header_from, sent, target_at};
@@ -47,7 +47,7 @@ fn known() -> ci_profile_initiator::Initiator {
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         tutti_midi_ci::testing::REPLY_TIMEOUT,
-        Instant::now(),
+        Instant::from_micros(0),
         &mut Vec::new(),
     );
     collected(|out| {
@@ -59,7 +59,7 @@ fn known() -> ci_profile_initiator::Initiator {
                     profiles: Lists::default(),
                 }),
             )),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -108,14 +108,14 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     collected(|out| {
         i.on_message(
             &enabled(channel(8), mpe::Zone::PROFILE, 3),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &enabled(channel(0), mpe::Zone::PROFILE, 4),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -134,14 +134,14 @@ fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     collected(|out| {
         i.on_message(
             &enabled(channel(0), mpe::Zone::PROFILE, 4),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &enabled(channel(2), mpe::Zone::PROFILE, 3),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -166,28 +166,28 @@ fn an_mpe_profile_that_makes_no_zone_is_not_one() {
     collected(|out| {
         i.on_message(
             &enabled(channel(0), mpe::Zone::PROFILE, 1),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &disabled(channel(4), mpe::Zone::PROFILE, 4),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &enabled(DeviceId::Group, mpe::Zone::PROFILE, 4),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &reply(channel(8), &[mpe::Zone::PROFILE], &[]),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -203,7 +203,7 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     let table_with = |messages: &[Decoded]| {
         let mut i = known();
         for message in messages {
-            collected(|out| i.on_message(message, Instant::now(), out));
+            collected(|out| i.on_message(message, Instant::from_micros(0), out));
         }
         i
     };
@@ -284,7 +284,7 @@ fn device(offer: &ci_profile_responder::Offer) -> (Device<impl FnMut() -> u32>, 
         tutti_midi_ci::testing::MAX_PEERS,
     )
     .profile_rule(Rule)
-    .start(|| OURS, Instant::now(), &mut Vec::new());
+    .start(|| OURS, Instant::from_micros(0), &mut Vec::new());
     let _ = collected(|out| device.offer_profiles(offer, out));
     let own = device.muid();
     (device, own)
@@ -355,7 +355,7 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     ])
     .unwrap();
     let (mut device, own) = device(&offer);
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let first = collected(|out| {
         device.on_message(&set_on(own, channel(0), 8, mpe::Zone::PROFILE), now, out)
     });
@@ -397,7 +397,7 @@ fn an_mpe_count_that_is_no_zone_is_refused() {
     let actions = collected(|out| {
         device.on_message(
             &set_on(own, channel(0), 1, mpe::Zone::PROFILE),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -458,7 +458,7 @@ fn a_refusal_the_table_already_holds_never_blocks_a_zone_that_is_clear() {
     let actions = collected(|out| {
         device.on_message(
             &set_on(own, channel(12), 2, mpe::Zone::PROFILE),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });

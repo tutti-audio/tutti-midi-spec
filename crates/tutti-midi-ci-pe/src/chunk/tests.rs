@@ -98,7 +98,7 @@ fn refused(step: Result<Step, RefusedError>) -> RefusedError {
 /// Spec: m2-101/8.3#4
 #[test]
 fn the_chunks_of_a_message_reassemble_in_order() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let data = body(1000);
     let chunks = split_message(id(3), &request(), &data, MaxSysexSize::new(128).unwrap()).unwrap();
     let mut r = reassembler();
@@ -125,7 +125,12 @@ fn the_chunks_of_a_message_reassemble_in_order() {
 #[test]
 fn a_header_only_message_is_complete_at_once() {
     let mut r = reassembler();
-    let got = complete(push(&mut r, KIND, chunk(1, 1, 1, &[]), Instant::now()));
+    let got = complete(push(
+        &mut r,
+        KIND,
+        chunk(1, 1, 1, &[]),
+        Instant::from_micros(0),
+    ));
     assert!(got.body.is_empty());
     assert_eq!(r.buffered(), Buffered::default());
 }
@@ -135,7 +140,7 @@ fn a_header_only_message_is_complete_at_once() {
 /// Spec: m2-101/8.3#7, m2-101/8.3#9, m2-101/8.3#8
 #[test]
 fn an_unknown_count_ends_at_the_chunk_that_names_it() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     assert_eq!(
         pending(push(&mut r, KIND, chunk(1, 0, 1, b"ab"), now)),
@@ -154,7 +159,7 @@ fn an_unknown_count_ends_at_the_chunk_that_names_it() {
 /// Spec: m2-101/8.3#11, m2-101/8.3#10
 #[test]
 fn a_known_count_may_end_early_by_naming_a_smaller_one() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 6, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 6, 2, b"cd"), now));
@@ -168,7 +173,7 @@ fn a_known_count_may_end_early_by_naming_a_smaller_one() {
 #[test]
 fn a_final_chunk_numbered_zero_abandons_the_message() {
     for total in [6, 0] {
-        let now = Instant::now();
+        let now = Instant::from_micros(0);
         let mut r = reassembler();
         pending(push(&mut r, KIND, chunk(1, total, 1, b"ab"), now));
         let step = push(&mut r, KIND, chunk(1, total, 0, b"cd"), now);
@@ -183,7 +188,12 @@ fn a_final_chunk_numbered_zero_abandons_the_message() {
 #[test]
 fn an_abandoning_chunk_with_no_message_is_refused() {
     let mut r = reassembler();
-    let e = refused(push(&mut r, KIND, chunk(1, 2, 0, b""), Instant::now()));
+    let e = refused(push(
+        &mut r,
+        KIND,
+        chunk(1, 2, 0, b""),
+        Instant::from_micros(0),
+    ));
     assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
 }
 
@@ -194,7 +204,12 @@ fn an_abandoning_chunk_with_no_message_is_refused() {
 #[test]
 fn a_later_chunk_with_no_first_is_out_of_sequence() {
     let mut r = reassembler();
-    let e = refused(push(&mut r, KIND, chunk(1, 3, 2, b"ab"), Instant::now()));
+    let e = refused(push(
+        &mut r,
+        KIND,
+        chunk(1, 3, 2, b"ab"),
+        Instant::from_micros(0),
+    ));
     assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
     assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
 }
@@ -204,7 +219,7 @@ fn a_later_chunk_with_no_first_is_out_of_sequence() {
 /// Spec: m2-101/8.3#4
 #[test]
 fn a_skipped_chunk_ends_the_message() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 4, 1, b"ab"), now));
     let e = refused(push(&mut r, KIND, chunk(1, 4, 3, b"ef"), now));
@@ -222,7 +237,7 @@ fn a_skipped_chunk_ends_the_message() {
 // M2-101 §8.3: a number lower than the last is out of sequence as well.
 #[test]
 fn an_earlier_chunk_than_the_last_ends_the_message() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     for n in 1..=3 {
         pending(push(&mut r, KIND, chunk(1, 5, n, b"ab"), now));
@@ -236,7 +251,7 @@ fn an_earlier_chunk_than_the_last_ends_the_message() {
 // the last chunk is taken once and, under Flow Control, acknowledged again.
 #[test]
 fn a_repeat_of_the_last_chunk_is_taken_once() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), now));
@@ -251,7 +266,7 @@ fn a_repeat_of_the_last_chunk_is_taken_once() {
 // M2-103 §15.5: the same, with the ACK sent again.
 #[test]
 fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), KIND, c, FlowControl::On, now);
     pending(on(&mut r, chunk(1, 3, 1, b"ab")));
@@ -274,7 +289,7 @@ fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
 // first chunk for an ID in use is refused, and the message in progress goes on.
 #[test]
 fn a_first_chunk_for_an_id_in_use_is_refused() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), now));
@@ -288,7 +303,7 @@ fn a_first_chunk_for_an_id_in_use_is_refused() {
 /// Spec: m2-103/5.3#9
 #[test]
 fn an_id_is_free_again_when_its_message_is_complete() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     complete(push(&mut r, KIND, chunk(1, 1, 1, b"ab"), now));
     let got = complete(push(&mut r, KIND, chunk(1, 1, 1, b"cd"), now));
@@ -300,7 +315,7 @@ fn an_id_is_free_again_when_its_message_is_complete() {
 /// Spec: m2-103/5.3#10, m2-101/8.4#5
 #[test]
 fn an_id_is_unique_to_a_peer_and_a_direction() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     let on = |r: &mut Reassembler, p, kind, c| {
         r.push(Muid::new(p).unwrap(), kind, c, FlowControl::Off, now)
@@ -327,7 +342,7 @@ fn an_id_is_unique_to_a_peer_and_a_direction() {
 // number, or a known count on a message that began unknown, is not a message.
 #[test]
 fn a_count_that_disagrees_ends_the_message() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let cases: [(u16, u16, u16); 3] = [(6, 5, 2), (6, 1, 2), (0, 4, 2)];
     for (declared, then, number) in cases {
         let mut r = reassembler();
@@ -348,7 +363,7 @@ fn a_count_that_disagrees_ends_the_message() {
 /// Spec: m2-103/12.2#2
 #[test]
 fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
-    let t0 = Instant::now();
+    let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     assert_eq!(r.next_deadline(), Some(t0 + 3 * SECOND));
@@ -362,7 +377,7 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
     assert!(collected(|out| r.expire(t0 + 3 * SECOND, out)).is_empty());
     let deadline = t0 + Duration::from_millis(5900);
     assert_eq!(r.next_deadline(), Some(deadline));
-    assert!(collected(|out| r.expire(deadline - Duration::from_nanos(1), out)).is_empty());
+    assert!(collected(|out| r.expire(deadline - Duration::from_micros(1), out)).is_empty());
     assert_eq!(
         collected(|out| r.expire(deadline, out)),
         vec![Expired {
@@ -379,10 +394,10 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
 // ended and its ID starts a new one.
 #[test]
 fn a_chunk_at_the_deadline_is_late() {
-    let t0 = Instant::now();
+    let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    let at = t0 + 3 * SECOND - Duration::from_nanos(1);
+    let at = t0 + 3 * SECOND - Duration::from_micros(1);
     pending(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), at));
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
@@ -393,7 +408,7 @@ fn a_chunk_at_the_deadline_is_late() {
 // M2-103 §5.3: a request that times out frees its ID.
 #[test]
 fn an_id_is_free_again_after_a_timeout() {
-    let t0 = Instant::now();
+    let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     assert_eq!(collected(|out| r.expire(t0 + 3 * SECOND, out)).len(), 1);
@@ -405,11 +420,11 @@ fn an_id_is_free_again_after_a_timeout() {
 /// Spec: m2-103/12.2.1#2
 #[test]
 fn a_timeout_wait_extends_the_deadline_by_the_wait() {
-    let t0 = Instant::now();
+    let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     assert!(r.extend_timeout(key(1), TimeoutWait::new(0x3C).unwrap()));
-    assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_nanos(1), out)).is_empty());
+    assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_micros(1), out)).is_empty());
     assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
     assert!(!r.extend_timeout(key(1), TimeoutWait::new(1).unwrap()));
 }
@@ -417,7 +432,7 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
 // M2-103 §12.1: a Terminate NAK concludes the transaction at once.
 #[test]
 fn a_terminate_drops_the_message() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     assert!(r.terminate(key(1)));
@@ -429,7 +444,7 @@ fn a_terminate_drops_the_message() {
 // held at once are capped, and the one past the cap is refused with the others kept.
 #[test]
 fn a_message_past_the_stream_limit_is_refused() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = Reassembler::new(limits(2, 1 << 20));
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"aa"), now));
     pending(push(&mut r, KIND, chunk(2, 2, 1, b"bb"), now));
@@ -455,7 +470,7 @@ fn the_limits_are_ranges() {
 // one byte over drops the message and tells the sender to stop (NAK 0x20).
 #[test]
 fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let header = request_bytes().len();
     let cap = header + 4;
     let mut r = Reassembler::new(limits(8, cap));
@@ -499,7 +514,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
 // The cap is across messages: the bytes of one count against the room of another.
 #[test]
 fn the_buffer_cap_is_shared_by_all_messages() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let header = request_bytes().len();
     let mut r = Reassembler::new(limits(8, 2 * header + 5));
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"abc"), now));
@@ -538,7 +553,7 @@ fn next(chunk: u16) -> Option<Signal> {
 // acknowledged with ACK 0x11, and the last is not: the Reply to Set is its ACK.
 #[test]
 fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     let header = flow_request(FlowControl::On);
     let first = with_header(header.clone(), 3, 1, b"ab");
@@ -563,7 +578,7 @@ fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
 // header does not say, so the caller does.
 #[test]
 fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     let kind = MessageKind::GET_REPLY;
     let reply = header::Data::Reply(crate::header::Reply::new(crate::status::Code::Ok))
@@ -588,7 +603,7 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
 /// Spec: m2-103/15.2#2
 #[test]
 fn no_flow_control_means_no_acknowledgement() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     let header = flow_request(FlowControl::Off);
     assert_eq!(
@@ -602,7 +617,7 @@ fn no_flow_control_means_no_acknowledgement() {
 /// Spec: m2-103/15.4#1
 #[test]
 fn a_resend_request_names_the_last_good_chunk() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut r = reassembler();
     assert_eq!(r.resend_request(key(1)), None);
     pending(push(&mut r, KIND, chunk(1, 4, 1, b"ab"), now));
@@ -629,7 +644,7 @@ fn a_first_chunk_with_a_bad_header_is_malformed() {
         b"ab".to_vec(),
     )
     .unwrap();
-    let e = refused(push(&mut r, KIND, bad, Instant::now()));
+    let e = refused(push(&mut r, KIND, bad, Instant::from_micros(0)));
     assert!(matches!(e.error, ReassemblyError::Header(_)));
     assert_eq!(e.send, Some(Signal::Malformed { request_id: id(1) }));
     assert_eq!(r.buffered(), Buffered::default());

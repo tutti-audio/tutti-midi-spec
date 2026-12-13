@@ -71,7 +71,7 @@ use crate::{management, profile_configuration};
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::TimeoutWait;
 use super::handshake::Handshake;

@@ -72,7 +72,7 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
 // the Management core sends no NAK for them (M2-101 Table 7, bit D3).
 #[test]
 fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut device = Device::builder(identity(), MaxSysexSize::new(512).unwrap(), MAX_PEERS)
         .categories(Categories::PROPERTY_EXCHANGE)
         .start(

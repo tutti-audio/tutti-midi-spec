@@ -28,16 +28,16 @@ fn the_reports_update_the_table_and_say_what_changed() {
         }),
     ));
     assert_eq!(
-        collected(|out| i.on_message(&added, Instant::now(), out)),
+        collected(|out| i.on_message(&added, Instant::from_micros(0), out)),
         [changed(channel(1), Change::Added)]
     );
     assert_eq!(state(&i, channel(1), p), Some(profile::State::Disabled));
     // The same Report again changes nothing.
-    assert!(collected(|out| i.on_message(&added, Instant::now(), out)).is_empty());
+    assert!(collected(|out| i.on_message(&added, Instant::from_micros(0), out)).is_empty());
 
     // Enabled (§7.10), with its Channel count.
     assert_eq!(
-        collected(|out| i.on_message(&enabled(channel(1), p, 3), Instant::now(), out)),
+        collected(|out| i.on_message(&enabled(channel(1), p, 3), Instant::from_micros(0), out)),
         [changed(channel(1), Change::Enabled)]
     );
     let entry = *i.table().get(channel(1), p).unwrap();
@@ -49,15 +49,16 @@ fn the_reports_update_the_table_and_say_what_changed() {
         )
     );
     assert!(
-        collected(|out| i.on_message(&enabled(channel(1), p, 3), Instant::now(), out)).is_empty()
+        collected(|out| i.on_message(&enabled(channel(1), p, 3), Instant::from_micros(0), out))
+            .is_empty()
     );
     // An Added Report of an enabled Profile does not disable it.
-    assert!(collected(|out| i.on_message(&added, Instant::now(), out)).is_empty());
+    assert!(collected(|out| i.on_message(&added, Instant::from_micros(0), out)).is_empty());
     assert_eq!(state(&i, channel(1), p), Some(profile::State::Enabled));
 
     // Disabled (§7.11).
     assert_eq!(
-        collected(|out| i.on_message(&disabled(channel(1), p, 3), Instant::now(), out)),
+        collected(|out| i.on_message(&disabled(channel(1), p, 3), Instant::from_micros(0), out)),
         [changed(channel(1), Change::Disabled)]
     );
     assert_eq!(state(&i, channel(1), p), Some(profile::State::Disabled));
@@ -70,13 +71,13 @@ fn the_reports_update_the_table_and_say_what_changed() {
         }),
     ));
     assert_eq!(
-        collected(|out| i.on_message(&removed, Instant::now(), out)),
+        collected(|out| i.on_message(&removed, Instant::from_micros(0), out)),
         [changed(channel(1), Change::Removed)]
     );
     assert_eq!(state(&i, channel(1), p), None);
     assert!(i.table().is_empty());
     // A Profile that is not there cannot be removed again.
-    assert!(collected(|out| i.on_message(&removed, Instant::now(), out)).is_empty());
+    assert!(collected(|out| i.on_message(&removed, Instant::from_micros(0), out)).is_empty());
 }
 
 #[test]
@@ -85,14 +86,14 @@ fn a_report_of_a_profile_the_table_lacks_adds_it() {
     collected(|out| {
         i.on_message(
             &enabled(DeviceId::Group, profile(1), 0),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
             &disabled(DeviceId::Group, profile(2), 0),
-            Instant::now(),
+            Instant::from_micros(0),
             out,
         )
     });
@@ -116,16 +117,34 @@ fn a_report_from_another_source_is_not_this_peers() {
             profile: profile(1),
         }),
     ));
-    assert!(collected(|out| i.on_message(&other, Instant::now(), out)).is_empty());
+    assert!(collected(|out| i.on_message(&other, Instant::from_micros(0), out)).is_empty());
     assert!(i.table().is_empty());
 }
 
 #[test]
 fn a_report_at_one_address_leaves_the_same_profile_at_another_alone() {
     let (mut i, _, _) = start();
-    collected(|out| i.on_message(&reply(channel(0), &[], &[profile(1)]), Instant::now(), out));
-    collected(|out| i.on_message(&reply(channel(1), &[], &[profile(1)]), Instant::now(), out));
-    collected(|out| i.on_message(&enabled(channel(0), profile(1), 1), Instant::now(), out));
+    collected(|out| {
+        i.on_message(
+            &reply(channel(0), &[], &[profile(1)]),
+            Instant::from_micros(0),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &reply(channel(1), &[], &[profile(1)]),
+            Instant::from_micros(0),
+            out,
+        )
+    });
+    collected(|out| {
+        i.on_message(
+            &enabled(channel(0), profile(1), 1),
+            Instant::from_micros(0),
+            out,
+        )
+    });
     assert_eq!(
         state(&i, channel(0), profile(1)),
         Some(profile::State::Enabled)

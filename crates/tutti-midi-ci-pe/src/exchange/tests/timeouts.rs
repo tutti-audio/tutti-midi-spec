@@ -18,7 +18,7 @@ fn the_time_between_chunks_counts_from_each_chunk() {
     collected(|out| i.on_message(&chunk_from_peer(kind, first), now + 2 * SECOND, out));
     assert_eq!(i.deadline(), Some(now + 5 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 5 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 5 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
     let actions = collected(|out| i.on_timeout(now + 5 * SECOND, out));
     assert_eq!(one_finished(&actions).1, Err(TransactionError::TimedOut));
@@ -55,7 +55,7 @@ fn a_timeout_wait_adds_its_period_to_the_deadline() {
     );
     assert_eq!(i.deadline(), Some(now + 9 * SECOND));
     assert!(
-        collected(|out| i.on_timeout(now + 9 * SECOND - Duration::from_nanos(1), out)).is_empty()
+        collected(|out| i.on_timeout(now + 9 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
     // A second wait adds to it again; 0 adds nothing.
     collected(|out| i.on_message(&timeout_wait(request, 0x1E), now + 8 * SECOND, out));

@@ -10,7 +10,7 @@ use std::time::Duration;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
 use tutti_midi1::{MidiChannel, U7};
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use super::super::testing::{
     OTHER, OURS, PEER, REPLY_TIMEOUT, channel, header_from, nak_with, target_at, wait, wait_with,
@@ -27,7 +27,7 @@ fn profile_at(n: u8, level: u8) -> ProfileId {
 }
 
 fn start() -> (Initiator, Vec<Action<Event>>, Instant) {
-    let now = Instant::now();
+    let now = Instant::from_micros(0);
     let mut actions = Vec::new();
     let initiator = Initiator::new(
         Muid::new(OURS).unwrap(),

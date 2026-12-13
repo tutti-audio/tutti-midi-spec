@@ -90,7 +90,7 @@ use crate::{management, process_inquiry, profile_configuration, property_exchang
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
-use web_time::Instant;
+use tutti_ump::Instant;
 
 use tutti_midi1::U7;
 use tutti_midi1::identity::DeviceIdentity;

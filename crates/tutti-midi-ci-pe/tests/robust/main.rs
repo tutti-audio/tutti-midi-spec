@@ -2,8 +2,9 @@
 //! payloads: some are arbitrary bytes, and most carry a valid preamble addressed from the
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tutti_midi_testing::collected;
+use tutti_ump::Instant;
 
 use tutti_midi_ci::{
     MaxSysexSize, Muid, SimultaneousRequests, device::Device, discovery::Categories,
@@ -38,7 +39,7 @@ fn reassembly() -> ReassemblyLimits {
 }
 
 fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
-    let t0 = Instant::now();
+    let t0 = Instant::from_micros(0);
     let mut device = Device::builder(
         device_identity_one_byte_manufacturer(),
         MaxSysexSize::new(512).unwrap(),
