@@ -3,40 +3,14 @@
 
 use core::cell::Cell;
 
+use tutti_midi_set::Set;
+
 use super::{MaxStreams, Packet, Packets, StreamId};
 use crate::{Message, MidiGroup, Ump};
 
 /// The most streams a receiver declares: a Function Block's SysEx 8 stream count is a byte
 /// ([`MaxStreams`]), and its Stream IDs are the numbers below it.
 const STREAM_COUNT_MAX: usize = u8::MAX as usize;
-
-/// A set of Stream IDs as a 256-bit map: one bit per `u8`.
-#[derive(Clone, Copy, Debug)]
-struct InUse([u64; 4]);
-
-impl InUse {
-    const EMPTY: Self = Self([0; 4]);
-
-    /// The word and the bit of `id` in it.
-    fn slot(id: StreamId) -> (usize, u64) {
-        let raw = id.get();
-        (usize::from(raw / 64), 1 << (raw % 64))
-    }
-
-    fn contains(self, id: StreamId) -> bool {
-        let (word, bit) = Self::slot(id);
-        self.0[word] & bit != 0
-    }
-
-    fn set(&mut self, id: StreamId, on: bool) {
-        let (word, bit) = Self::slot(id);
-        if on {
-            self.0[word] |= bit;
-        } else {
-            self.0[word] &= !bit;
-        }
-    }
-}
 
 /// The Stream IDs of a SysEx 8 receiver (M2-104 section 7.8, "Stream id") and
 /// which of them are in use: the only source of a [`Stream`], so the only
@@ -96,7 +70,7 @@ pub struct StreamIds {
     /// The streams the receiver takes.
     count: MaxStreams,
     /// The Stream IDs in use.
-    used: Cell<InUse>,
+    used: Cell<Set<StreamId>>,
     /// The Group of the unfinished message of each Stream ID that is owed an
     /// abort; the ID stays in use until [`take_abort`](Self::take_abort).
     owed: Cell<[Option<MidiGroup>; STREAM_COUNT_MAX]>,
@@ -118,7 +92,7 @@ impl StreamIds {
     pub const fn new(max_streams: MaxStreams) -> Self {
         Self {
             count: max_streams,
-            used: Cell::new(InUse::EMPTY),
+            used: Cell::new(Set::EMPTY),
             owed: Cell::new([None; STREAM_COUNT_MAX]),
         }
     }
@@ -161,7 +135,11 @@ impl StreamIds {
 
     fn mark(&self, id: StreamId, on: bool) {
         let mut used = self.used.get();
-        used.set(id, on);
+        if on {
+            used.insert(id);
+        } else {
+            used.remove(id);
+        }
         self.used.set(used);
     }
 }
