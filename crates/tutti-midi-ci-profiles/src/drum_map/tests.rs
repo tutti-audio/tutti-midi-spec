@@ -410,3 +410,22 @@ fn the_drum_map_answers_all_sound_off_reset_and_all_notes_off_and_leaves_the_res
         );
     }
 }
+
+/// Spec: m2-125/3.1#1
+#[test]
+fn the_level_byte_7f_is_the_minimum_level() {
+    // M2-125 §3.1: 0x7F, highest level of Profile support, is the same as 0x01 in this Profile.
+    let ch = MidiChannel::new(9).unwrap();
+    let highest = |level: Level| {
+        let ProfileId::Standard(id) = level.profile() else {
+            panic!("a Standard Defined Profile");
+        };
+        ProfileId::Standard(id.at_highest_level())
+    };
+    let top = highest(Level::MeetsMinimum);
+    assert_eq!(Level::of_profile(top), Some(Level::MeetsMinimum));
+    let on = profile_table(channel(9), top, true);
+    assert_eq!(Level::enabled_on(&on, ch), Some(Level::MeetsMinimum));
+    let off = profile_table(channel(9), top, false);
+    assert_eq!(Level::enabled_on(&off, ch), None);
+}

@@ -60,27 +60,48 @@ pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.
     const LEVELS: &'static [Self];
 
+    /// The Level the Level byte `0x7F`, "Highest level of Profile support", is the same as in
+    /// this Profile (M2-121 §4.1: `0x02`; M2-125 §3.1: `0x01`), or `None` where the specification
+    /// gives the byte no meaning (M2-113 §2.2).
+    const HIGHEST: Option<Self> = None;
+
     /// The Profile Id of the Profile at this Level.
     #[must_use]
     fn profile(self) -> ProfileId;
 
-    /// The Level `profile` is the Id of, or `None` for any other Profile.
+    /// The other Id a Profile at this Level has: the one with the Level byte `0x7F`, when
+    /// [`HIGHEST`](Self::HIGHEST) is this Level.
+    #[must_use]
+    fn highest_profile(self) -> Option<ProfileId> {
+        let highest = Self::HIGHEST?;
+        match (self.profile(), highest.profile()) {
+            (ProfileId::Standard(this), ProfileId::Standard(top)) if this == top => {
+                Some(ProfileId::Standard(this.at_highest_level()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The Level `profile` is an Id of, or `None` for any other Profile. The Id with the Level byte
+    /// `0x7F` is that of [`HIGHEST`](Self::HIGHEST).
     #[must_use]
     fn of_profile(profile: ProfileId) -> Option<Self> {
         Self::LEVELS
             .iter()
             .copied()
-            .find(|level| level.profile() == profile)
+            .find(|level| level.profile() == profile || level.highest_profile() == Some(profile))
     }
 
     /// The most complete Level of the Profile enabled at `address` in `table`, or `None` when no
     /// Level is.
     #[must_use]
     fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
-        Self::LEVELS
-            .iter()
-            .copied()
-            .find(|level| enabled(table, address, level.profile()))
+        Self::LEVELS.iter().copied().find(|level| {
+            enabled(table, address, level.profile())
+                || level
+                    .highest_profile()
+                    .is_some_and(|id| enabled(table, address, id))
+        })
     }
 
     /// The most complete Level of the Profile enabled on `channel` in `table`, or `None` when no

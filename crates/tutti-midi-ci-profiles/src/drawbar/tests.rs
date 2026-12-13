@@ -396,3 +396,22 @@ fn hold_1_is_cc_64_and_on_from_the_centre() {
     assert!(Level::holds(ControlValue::new(0x8000_0000)));
     assert!(Level::holds(ControlValue::MAX));
 }
+
+/// Spec: m2-121/4.1#1
+#[test]
+fn the_level_byte_7f_is_the_extended_level() {
+    // M2-121 §4.1: 0x7F, highest level of Profile support, is the same as 0x02 in this Profile.
+    let ch = MidiChannel::new(0).unwrap();
+    let highest = |level: Level| {
+        let ProfileId::Standard(id) = level.profile() else {
+            panic!("a Standard Defined Profile");
+        };
+        ProfileId::Standard(id.at_highest_level())
+    };
+    let top = highest(Level::Extended);
+    assert_eq!(Level::of_profile(top), Some(Level::Extended));
+    let on = profile_table(channel(0), top, true);
+    assert_eq!(Level::enabled_on(&on, ch), Some(Level::Extended));
+    let off = profile_table(channel(0), top, false);
+    assert_eq!(Level::enabled_on(&off, ch), None);
+}

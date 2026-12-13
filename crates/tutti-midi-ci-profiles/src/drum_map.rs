@@ -36,6 +36,7 @@ pub enum Level {
 
 impl Levels for Level {
     const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
+    const HIGHEST: Option<Self> = Some(Self::MeetsMinimum);
 
     /// The Profile Id of the Profile at this level (M2-125 Table 4): Bank
     /// `0x20`, Number `0x03`, Version `0x01`. The Profile works on a Channel (M2-125 §3), so
