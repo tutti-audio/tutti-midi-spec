@@ -58,7 +58,7 @@
 //!   between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless conversions
 //!   (`Voice2::try_from(voice1)`, [`Message::to_midi2`]), the stateful
 //!   [`midi1::Midi2Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
-//!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1_bytes`] (D.2,
+//!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2,
 //!   with the run of four Control Changes of a Registered or Assignable Controller).
 //!
 //! ```
@@ -88,7 +88,7 @@
 //! accidental under bass note 0, which is -8). A MIDI 1.0 Note On at velocity
 //! 0 is a Note On here: decoding never translates. Reading it as a Note Off, and
 //! scaling between the two protocols, is `Voice2::try_from(voice1)`,
-//! [`Message::to_midi1_bytes`] and [`Message::to_midi2`].
+//! [`Message::to_midi1`] and [`Message::to_midi2`].
 //!
 //! # Messages are values
 //!

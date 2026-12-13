@@ -13,7 +13,7 @@ use crate::{
 /// Appendix D.3.1).
 const NOTE_ON_ZERO_RELEASE: NoteVelocity = NoteVelocity::new(0x8000);
 
-/// Why a message has no MIDI 1.0 message (the refusal of [`Message::to_midi1_bytes`]): the kind of message, as M2-104 Appendix D.2 groups the
+/// Why a message has no MIDI 1.0 message (the refusal of [`Message::to_midi1`]): the kind of message, as M2-104 Appendix D.2 groups the
 /// MIDI 2.0 channel voice messages, then the other message types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -335,7 +335,7 @@ impl Message {
     ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
     ///   [`frame`](crate::midi1::frame).
     ///
-    /// At most [`Self::MIDI1_MESSAGES`] messages, [`Self::MIDI1_BYTES`] bytes.
+    /// At most four messages of three bytes each.
     ///
     /// # Errors
     ///
@@ -349,7 +349,7 @@ impl Message {
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
     /// let program = Voice2::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, program)
-    ///     .to_midi1_bytes(ExtremeValues::Scaled)
+    ///     .to_midi1(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -369,7 +369,7 @@ impl Message {
     ///     value: ControlValue::new(12 << 25),
     /// };
     /// let sent: Vec<Vec<u8>> = Message::Midi2(to, bend_range)
-    ///     .to_midi1_bytes(ExtremeValues::Scaled)
+    ///     .to_midi1(ExtremeValues::Scaled)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -377,13 +377,14 @@ impl Message {
     /// assert_eq!(sent, [[0xB0, 101, 0], [0xB0, 100, 0], [0xB0, 6, 12], [0xB0, 38, 0]]);
     /// ```
     #[must_use = "the translation is the returned messages"]
-    pub fn to_midi1_bytes(
+    pub fn to_midi1(
         self,
         extremes: ExtremeValues,
     ) -> Result<impl Iterator<Item = Midi1Bytes>, NoMidi1FormError> {
         let none = None;
         let slots = match self {
-            Self::Midi1(..) | Self::System(..) => [self.midi1_bytes(), none, none, none],
+            Self::Midi1(address, voice) => [Some(voice.bytes(address.channel)), none, none, none],
+            Self::System(_, system) => [Some(system.bytes()), none, none, none],
             Self::Midi2(address, voice) => extremes.voice(address, voice)?,
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
             Self::Sysex7(..) => return Err(NoMidi1FormError::Sysex7),
@@ -393,14 +394,6 @@ impl Message {
         };
         Ok(slots.into_iter().flatten())
     }
-
-    /// The most MIDI 1.0 messages one [`to_midi1_bytes`](Self::to_midi1_bytes) yields: a
-    /// Registered or Assignable Controller's run of Control Changes (D.2.3).
-    pub const MIDI1_MESSAGES: usize = 4;
-
-    /// The most bytes one [`to_midi1_bytes`](Self::to_midi1_bytes) yields: four 3-byte
-    /// messages.
-    pub const MIDI1_BYTES: usize = 12;
 }
 
 /// One controller as D.2.3's four Control Changes: the two selects, then the

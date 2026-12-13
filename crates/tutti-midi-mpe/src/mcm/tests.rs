@@ -39,7 +39,7 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
     mcm.to_ump(MidiGroup::MIN)
         .decode()
         .unwrap()
-        .to_midi1_bytes(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::Scaled)
         .unwrap()
         .map(|bytes| bytes.as_slice().try_into().unwrap())
         .collect()

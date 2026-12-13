@@ -73,7 +73,7 @@ fn the_midi_2_translator_allocates_nothing() {
 /// three messages (D.2.4), a note one, and a per-note message or a System Exclusive none (D.2.8).
 /// Spec: m2-104/d.2.3#1, m2-104/d.2.4#1, m2-104/d.2.8#1
 #[test]
-fn to_midi1_bytes_allocates_nothing() {
+fn to_midi1_allocates_nothing() {
     let sysex = Sysex7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]).unwrap();
     let input: [Message; 6] = [
         Message::midi2(
@@ -114,7 +114,7 @@ fn to_midi1_bytes_allocates_nothing() {
     let mut bytes = 0;
     assert_no_alloc(|| {
         for message in input {
-            if let Ok(sent) = message.to_midi1_bytes(ExtremeValues::Scaled) {
+            if let Ok(sent) = message.to_midi1(ExtremeValues::Scaled) {
                 for sent in sent {
                     messages += 1;
                     bytes += sent.as_slice().len();

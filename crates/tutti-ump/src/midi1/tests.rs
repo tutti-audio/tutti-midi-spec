@@ -1,4 +1,5 @@
 use super::*;
+use crate::{ControlValue, Rpn, Ump, Voice2};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
     Midi1Parser::new(MidiGroup::MIN).feed_all(bytes).collect()
@@ -576,12 +577,12 @@ fn a_framed_packet_parses_back_to_itself() {
     }
 }
 
-// ---- Ump::midi1_bytes ----------------------------------------------------------
+// ---- a packet's MIDI 1.0 bytes -------------------------------------------------
 
 fn midi1_bytes(first: u32) -> Option<Vec<u8>> {
-    Ump([first, 0, 0, 0])
-        .midi1_bytes()
-        .map(|b| b.as_slice().to_vec())
+    let message = Ump([first, 0, 0, 0]).decode().ok()?;
+    let mut sent = message.to_midi1(ExtremeValues::Scaled).ok()?;
+    sent.next().map(|b| b.as_slice().to_vec())
 }
 
 /// M2-104 section 7.3 and 7.6: a type 2 word is a channel voice message and a
@@ -609,17 +610,39 @@ fn a_status_that_does_not_belong_to_the_type_has_no_bytes() {
     }
 }
 
-#[test]
-fn a_data_byte_of_128_or_more_has_no_bytes() {
-    assert_eq!(midi1_bytes(0x2090_3C80), None);
-    assert_eq!(midi1_bytes(0x2090_8064), None);
-}
-
-/// Utility (0), Data 64 (3), MIDI 2.0 channel voice (4) and Flex Data (D) are
-/// not MIDI 1.0 byte-stream messages.
+/// Utility (0), Data 64 (3) and Flex Data (D) have no MIDI 1.0 form.
 #[test]
 fn another_message_type_has_no_bytes() {
-    for first in [0x0000_0000, 0x3004_7E7F, 0x4090_3C00, 0xD010_0000] {
+    for first in [0x0000_0000, 0x3004_7E7F, 0xD010_0000] {
         assert_eq!(midi1_bytes(first), None, "{first:#010x}");
     }
+}
+
+/// The decoder reads a data byte's low 7 bits (M2-104 section 7.3): bit 7 of a byte a MIDI 1.0
+/// message uses is not part of its value.
+#[test]
+fn a_data_byte_with_bit_7_set_is_read_by_its_low_seven_bits() {
+    assert_eq!(midi1_bytes(0x2090_3C80), Some(vec![0x90, 0x3C, 0x00]));
+    assert_eq!(midi1_bytes(0x2090_80E4), Some(vec![0x90, 0x00, 0x64]));
+}
+
+/// A controller's four Control Changes are the longest run one message makes (D.2.3).
+#[test]
+fn a_registered_controller_is_four_control_changes_of_three_bytes() {
+    let rpn = Message::Midi2(
+        Address {
+            group: MidiGroup::MIN,
+            channel: MidiChannel::MIN,
+        },
+        Voice2::Registered {
+            controller: Rpn::PITCH_BEND_SENSITIVITY,
+            value: ControlValue::new(12 << 25),
+        },
+    );
+    let sent: Vec<usize> = rpn
+        .to_midi1(ExtremeValues::Scaled)
+        .unwrap()
+        .map(|b| b.as_slice().len())
+        .collect();
+    assert_eq!(sent, [3, 3, 3, 3]);
 }

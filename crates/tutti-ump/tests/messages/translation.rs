@@ -1,4 +1,4 @@
-//! `Message::to_midi1_bytes`: a message at MIDI 1.0.
+//! `Message::to_midi1`: a message at MIDI 1.0.
 //!
 //! The expected bytes are written out from M2-104 Appendix D and M2-115, or
 //! follow from `Voice2::try_from` and the figures pinned below.
@@ -26,7 +26,7 @@ fn address(channel: u8) -> Address {
 
 fn bytes(message: Message) -> Vec<Vec<u8>> {
     message
-        .to_midi1_bytes(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::Scaled)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect()
@@ -34,12 +34,12 @@ fn bytes(message: Message) -> Vec<Vec<u8>> {
 
 /// Why `message` has no MIDI 1.0 bytes.
 fn refusal(message: Message) -> Option<NoMidi1FormError> {
-    message.to_midi1_bytes(ExtremeValues::Scaled).err()
+    message.to_midi1(ExtremeValues::Scaled).err()
 }
 
 /// The one MIDI 1.0 voice message `voice` is under `mode`, read back from its bytes.
 fn voice1(mode: ExtremeValues, voice: Voice2) -> Result<Voice1, NoMidi1FormError> {
-    let mut sent = Message::Midi2(address(0), voice).to_midi1_bytes(mode)?;
+    let mut sent = Message::Midi2(address(0), voice).to_midi1(mode)?;
     let bytes = sent.next().expect("one MIDI 1.0 message");
     assert!(sent.next().is_none(), "{voice:?}");
     let mut parser = Midi1Parser::new(MidiGroup::MIN);
@@ -517,13 +517,13 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
     }
 }
 
-/// **`Message::to_midi1_bytes` applies D.1.5 to every value it translates**: with the extremes
+/// **`Message::to_midi1` applies D.1.5 to every value it translates**: with the extremes
 /// avoided a value above 0 never downscales to 0, and one below its maximum never to
 /// the maximum, at each width; the minimum and maximum downscale to themselves.
 /// Scaled is the plain shift.
 /// Spec: m2-104/d.1.5#1
 #[test]
-fn to_midi1_bytes_keeps_values_off_the_extremes_only_when_avoided() {
+fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_ump::Voice2;
     use tutti_ump::midi1::ExtremeValues;
     use tutti_ump::{

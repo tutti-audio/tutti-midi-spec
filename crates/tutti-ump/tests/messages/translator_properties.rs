@@ -73,14 +73,14 @@ proptest! {
         prop_assert!(flushed <= 256);
     }
 
-    /// **The MIDI 2.0 to MIDI 1.0 translation sends at most `MIDI1_MESSAGES` messages and
-    /// `MIDI1_BYTES` bytes per message** (D.2.3 gives four Control Changes), and each is one the
+    /// **The MIDI 2.0 to MIDI 1.0 translation sends at most four messages of
+    /// twelve bytes in all** (D.2.3 gives four Control Changes), and each is one the
     /// MIDI 1.0 byte stream parses whole.
     /// Spec: m2-104/d.2.3#1
     #[test]
-    fn to_midi1_bytes_sends_at_most_four_messages_of_twelve_bytes(ump in packet()) {
+    fn to_midi1_sends_at_most_four_messages_of_twelve_bytes(ump in packet()) {
         let Ok(message) = ump.decode() else { return Ok(()); };
-        let Ok(sent) = message.to_midi1_bytes(ExtremeValues::Scaled) else { return Ok(()); };
+        let Ok(sent) = message.to_midi1(ExtremeValues::Scaled) else { return Ok(()); };
         let (mut messages, mut bytes) = (0, 0);
         for sent in sent {
             messages += 1;
@@ -90,7 +90,7 @@ proptest! {
                 "{:02x?}", sent.as_slice()
             );
         }
-        prop_assert!(messages <= Message::MIDI1_MESSAGES);
-        prop_assert!(bytes <= Message::MIDI1_BYTES);
+        prop_assert!(messages <= 4);
+        prop_assert!(bytes <= 12);
     }
 }

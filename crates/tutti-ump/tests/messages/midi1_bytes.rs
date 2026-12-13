@@ -1,4 +1,4 @@
-//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1_bytes`) against M2-104 Appendix D.2 and M2-115, with figures written
+//! The MIDI 2.0 to MIDI 1.0 translation (`Message::to_midi1`) against M2-104 Appendix D.2 and M2-115, with figures written
 //! here from the spec, never read from the code under test.
 
 use crate::common::{A, cc};
@@ -11,7 +11,7 @@ use tutti_ump::{
 /// The MIDI 1.0 messages `message` is under `mode`.
 fn bytes_of(mode: ExtremeValues, message: Message) -> Vec<Vec<u8>> {
     message
-        .to_midi1_bytes(mode)
+        .to_midi1(mode)
         .expect("a message with a MIDI 1.0 form")
         .map(|b| b.as_slice().to_vec())
         .collect()
@@ -292,11 +292,11 @@ fn relative_controllers_have_no_midi_1_form() {
     );
     for message in [registered, assignable] {
         assert!(matches!(
-            message.to_midi1_bytes(ExtremeValues::Scaled),
+            message.to_midi1(ExtremeValues::Scaled),
             Err(NoMidi1FormError::Relative)
         ));
         assert!(matches!(
-            message.to_midi1_bytes(ExtremeValues::Avoided),
+            message.to_midi1(ExtremeValues::Avoided),
             Err(NoMidi1FormError::Relative)
         ));
     }
@@ -314,7 +314,7 @@ fn a_controller_is_never_refused() {
     }
 }
 
-/// **Midi2Translator then to_midi1_bytes returns the CC sequence a MIDI 1.0 sender
+/// **Midi2Translator then to_midi1 returns the CC sequence a MIDI 1.0 sender
 /// wrote** (D.3.3 then D.2.3), for the zero-extended RPNs (every 14-bit value
 /// of RPN 0/0, which the rounding must not disturb) and for the scaled ones
 /// (every 14-bit value of an NRPN and of RPN 0/40).
@@ -477,22 +477,22 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
 }
 
 /// The longest sequence one message makes, a controller's four Control
-/// Changes of three bytes, is `MIDI1_MESSAGES` and `MIDI1_BYTES`.
+/// Changes of three bytes, is four messages of twelve bytes in all.
 #[test]
 fn a_controllers_sequence_is_the_longest() {
     let sent = bytes_of(ExtremeValues::Scaled, rpn(A, 0, 0, 12 << 25));
-    assert_eq!(sent.len(), Message::MIDI1_MESSAGES);
+    assert_eq!(sent.len(), 4);
     let bytes: usize = sent.iter().map(Vec::len).sum();
-    assert_eq!(bytes, Message::MIDI1_BYTES);
+    assert_eq!(bytes, 12);
 }
 
-/// **`Message::to_midi1_bytes` is the Default Translation**: the pitch bend
+/// **`Message::to_midi1` is the Default Translation**: the pitch bend
 /// sensitivity of 12 semitones (RPN 0/0, zero-extended) is D.2.3's four messages.
 /// Spec: m2-104/d.2.3#1
 #[test]
-fn message_to_midi1_bytes_is_the_default_translation() {
+fn message_to_midi1_is_the_default_translation() {
     let sent: Vec<Vec<u8>> = rpn(A, 0, 0, 12 << 25)
-        .to_midi1_bytes(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::Scaled)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect();

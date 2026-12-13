@@ -4,7 +4,7 @@
 //! Every status byte and bit position of the MIDI 1.0 wire lives here.
 //! [`Voice1::bytes`] and [`System::bytes`] write it; [`Midi1Parser`] reads it
 //! one byte at a time, with bounded state and no allocation. The stateless translation
-//! to and from MIDI 2.0 values is `Voice2::try_from` and [`Message::to_midi1_bytes`]; the
+//! to and from MIDI 2.0 values is `Voice2::try_from` and [`Message::to_midi1`]; the
 //! stateful translation to MIDI 2.0 (Appendix D.3) is [`Midi2Translator`].
 
 mod translation;
@@ -19,7 +19,7 @@ use core::slice;
 use crate::sysex::Sysex7Packet;
 use crate::{
     Address, Bank, ControllerNumber, Form, Message, MidiChannel, MidiGroup, NoteNumber, System, U7,
-    U14, Ump, Voice1,
+    U14, Voice1,
 };
 
 // ---- bytes out ---------------------------------------------------------------
@@ -136,47 +136,6 @@ impl Bank {
             Midi1Bytes::three(c, 0, self.msb.get()),
             Midi1Bytes::three(c, 32, self.lsb.get()),
         ]
-    }
-}
-
-impl Message {
-    /// The MIDI 1.0 bytes of a MIDI 1.0 channel voice or a system common or
-    /// real time message, as [`Voice1::bytes`] and [`System::bytes`] write them.
-    /// `None` for any other message: a MIDI 2.0 message has no byte-stream form
-    /// of its own.
-    #[must_use]
-    pub fn midi1_bytes(self) -> Option<Midi1Bytes> {
-        match self {
-            Self::Midi1(address, voice) => Some(voice.bytes(address.channel)),
-            Self::System(_, system) => Some(system.bytes()),
-            _ => None,
-        }
-    }
-}
-
-impl Ump {
-    /// The MIDI 1.0 bytes of a MIDI 1.0 channel voice (type 2) or system common
-    /// or real time (type 1) message, as [`Voice1::bytes`] and [`System::bytes`]
-    /// write them: the message's own bytes, so a byte it does not use in the
-    /// packet is not read. `None` for any other message type (a MIDI 2.0 message
-    /// has no byte-stream form of its own), a status that does not belong to the
-    /// type, an undefined status, and a data byte of 128 or more.
-    ///
-    /// ```
-    /// use tutti_ump::Ump;
-    ///
-    /// let program_change = Ump([0x20C3_0A7F, 0, 0, 0]);
-    /// assert_eq!(program_change.midi1_bytes().unwrap().as_slice(), [0xC3, 0x0A]);
-    /// assert_eq!(Ump([0x4090_3C00, 0xC000_0000, 0, 0]).midi1_bytes(), None);
-    /// ```
-    #[must_use]
-    pub fn midi1_bytes(&self) -> Option<Midi1Bytes> {
-        let bytes = self.decode().ok()?.midi1_bytes()?;
-        // The decoder reads a data byte's low 7 bits: bit 7 of a byte the
-        // message uses is a byte that is not a MIDI 1.0 data byte.
-        let [_, _, d1, d2] = self.0[0].to_be_bytes();
-        let used = &[d1, d2][..bytes.as_slice().len() - 1];
-        used.iter().all(|&byte| byte < 0x80).then_some(bytes)
     }
 }
 
