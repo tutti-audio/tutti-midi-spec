@@ -25,6 +25,7 @@ serde = ["dep:serde", "tutti-music/serde", "tutti-midi1/serde"]
 bytemuck = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-units = { workspace = true }
+tutti-midi-set = { workspace = true }
 libm = { workspace = true }
 tutti-music = { workspace = true }
 thiserror = { workspace = true }

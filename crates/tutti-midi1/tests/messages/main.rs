@@ -3,4 +3,5 @@
 mod channel_effect;
 mod channel_mode;
 mod note_number_pitch;
+mod slot;
 mod song_position;

@@ -1,25 +1,9 @@
 //! A range that fills only part of its word: the set holds the slots of the range and no
 //! other bit.
 
-use tutti_midi_set::{Set, Slot};
+use tutti_midi_set::Set;
 
-/// Sixty-two slots in a `u64`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Slot62(pub(crate) u8);
-
-impl Slot for Slot62 {
-    type Bits = u64;
-
-    const SLOTS: u64 = (1 << 62) - 1;
-
-    fn slot(self) -> u8 {
-        self.0
-    }
-
-    fn from_slot(slot: u8) -> Option<Self> {
-        (slot < 62).then_some(Self(slot))
-    }
-}
+use crate::slots::Slot62;
 
 /// `ALL` is exactly the slots of the range: it counts and iterates all 62 and no more.
 #[test]

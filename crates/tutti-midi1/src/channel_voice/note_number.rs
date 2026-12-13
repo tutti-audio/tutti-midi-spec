@@ -9,6 +9,20 @@ use tutti_units::Unit;
 #[unit(range(bits = 7))]
 pub struct NoteNumber(u8);
 
+impl tutti_midi_set::Slot for NoteNumber {
+    type Bits = u128;
+
+    const SLOTS: u128 = u128::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        NoteNumber::new(slot)
+    }
+}
+
 /// The error converting a [`Note`] outside MIDI's `0..=127` note numbers to a
 /// [`NoteNumber`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

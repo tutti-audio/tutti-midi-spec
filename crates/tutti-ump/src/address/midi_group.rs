@@ -29,6 +29,20 @@ use tutti_units::Unit;
 #[unit(range(bits = 4))]
 pub struct MidiGroup(u8);
 
+impl tutti_midi_set::Slot for MidiGroup {
+    type Bits = u16;
+
+    const SLOTS: u16 = u16::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        MidiGroup::new(slot)
+    }
+}
+
 impl MidiGroup {
     /// The channel or group as an array index, `0..16`: the lane of a table
     /// with one slot for each of the groups.

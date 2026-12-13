@@ -10,9 +10,8 @@ use core::{
 use crate::{Iter, Slot, bits::Ops};
 
 /// A set of the members of one small range, one bit each: the sixteen
-/// [`MidiChannel`](tutti_midi1::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
-/// thirty-two [`function_block::Id`](tutti_ump::function_block::Id)s, the 128 [`NoteNumber`](tutti_midi1::channel_voice::NoteNumber)s, the 256
-/// [`sysex8::StreamId`](tutti_ump::sysex8::StreamId)s, or any [`Slot`].
+/// channels or groups, the thirty-two Function Block numbers, the 128 note numbers, the 256
+/// SysEx 8 Stream IDs (each a [`Slot`] its own crate implements), or any other [`Slot`].
 ///
 /// It reads as `BTreeSet`: [`insert`](Self::insert) and [`remove`](Self::remove) answer what
 /// std's do, [`iter`](Self::iter) walks the members lowest first, and the set collects, extends,

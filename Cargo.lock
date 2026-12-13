@@ -1139,8 +1139,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tutti-midi-set",
- "tutti-midi1",
- "tutti-ump",
 ]
 
 [[package]]
@@ -1161,6 +1159,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-midi-set",
  "tutti-music",
  "tutti-test-support",
  "tutti-units",
@@ -1258,6 +1257,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",
  "tutti-music",

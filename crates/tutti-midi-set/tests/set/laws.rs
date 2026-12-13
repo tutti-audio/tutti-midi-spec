@@ -1,11 +1,8 @@
 //! A set answers as std's sets do: the algebra, the membership answers and the order of
-//! iteration, over channels, Function Blocks and a range of an implementor's own.
+//! iteration, over sixteen slots, thirty-two slots and a range of an implementor's own.
 
+use crate::slots::{Slot16, Slot32, Slot62};
 use tutti_midi_set::{Set, Slot};
-use tutti_midi1::MidiChannel;
-use tutti_ump::function_block;
-
-use crate::partial_range::Slot62;
 
 /// A fixed-seed generator of bit patterns: SplitMix64.
 fn patterns(count: usize) -> impl Iterator<Item = u64> {
@@ -19,7 +16,7 @@ fn patterns(count: usize) -> impl Iterator<Item = u64> {
     })
 }
 
-fn channels(bits: u64) -> Set<MidiChannel> {
+fn channels(bits: u64) -> Set<Slot16> {
     Set::masked(bits as u16)
 }
 
@@ -35,7 +32,7 @@ fn insert_and_remove_answer_as_btreeset_does() {
         let mut set = channels(bits);
         let mut model: std::collections::BTreeSet<u8> = slots(set).into_iter().collect();
         for raw in 0..16 {
-            let channel = MidiChannel::new(raw).unwrap();
+            let channel = Slot16(raw);
             assert_eq!(set.insert(channel), model.insert(raw));
             assert!(set.contains(channel));
             assert_eq!(set.remove(channel), model.remove(&raw));
@@ -55,12 +52,12 @@ fn iteration_is_ascending_unique_and_sized() {
         assert!(walked.windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!(walked.len(), set.len());
         assert_eq!(set.iter().len(), set.len());
-        let mut backward = set.iter().rev().map(MidiChannel::get).collect::<Vec<_>>();
+        let mut backward = set.iter().rev().map(|c| c.0).collect::<Vec<_>>();
         backward.reverse();
         assert_eq!(backward, walked);
         assert_eq!(set.into_iter().collect::<Set<_>>(), set);
-        assert_eq!(set.first().map(MidiChannel::get), walked.first().copied());
-        assert_eq!(set.last().map(MidiChannel::get), walked.last().copied());
+        assert_eq!(set.first().map(|c| c.0), walked.first().copied());
+        assert_eq!(set.last().map(|c| c.0), walked.last().copied());
         assert_eq!(set.is_empty(), walked.is_empty());
     }
 }
@@ -71,12 +68,10 @@ fn iter_from_is_the_members_at_or_above() {
     for bits in patterns(32) {
         let set = channels(bits);
         for raw in 0..16 {
-            let from = MidiChannel::new(raw).unwrap();
+            let from = Slot16(raw);
             let expected: Vec<u8> = slots(set).into_iter().filter(|&s| s >= raw).collect();
             assert_eq!(
-                set.iter_from(from)
-                    .map(MidiChannel::get)
-                    .collect::<Vec<_>>(),
+                set.iter_from(from).map(|c| c.0).collect::<Vec<_>>(),
                 expected
             );
         }
@@ -87,7 +82,7 @@ fn iter_from_is_the_members_at_or_above() {
 /// methods.
 #[test]
 fn the_algebra_obeys_the_laws_of_sets() {
-    let all = Set::<MidiChannel>::ALL;
+    let all = Set::<Slot16>::ALL;
     for (a, b) in patterns(48).zip(patterns(96).skip(48)) {
         let (a, b, c) = (channels(a), channels(b), channels(a ^ b));
         assert_eq!(a.union(b), b.union(a));
@@ -128,7 +123,7 @@ fn the_algebra_obeys_the_laws_of_sets() {
 /// compares and hashes by its members.
 #[test]
 fn every_way_to_build_a_set_gives_the_same_set() {
-    let id = |raw| function_block::Id::new(raw).unwrap();
+    let id = |raw| Slot32(raw);
     let from_array = Set::from([id(31), id(0), id(7), id(7)]);
     let collected: Set<_> = [id(7), id(0), id(31)].into_iter().collect();
     let mut extended = Set::default();
@@ -147,16 +142,12 @@ fn every_way_to_build_a_set_gives_the_same_set() {
 /// A set prints as its members, as a std set does.
 #[test]
 fn a_set_prints_as_its_members() {
-    let set = Set::from([MidiChannel::new(2).unwrap(), MidiChannel::MAX]);
+    let set = Set::from([Slot16(2), Slot16(15)]);
     assert_eq!(
         format!("{set:?}"),
-        format!(
-            "{{{:?}, {:?}}}",
-            MidiChannel::new(2).unwrap(),
-            MidiChannel::MAX
-        )
+        format!("{{{:?}, {:?}}}", Slot16(2), Slot16(15))
     );
-    assert_eq!(format!("{:?}", Set::<MidiChannel>::EMPTY), "{}");
+    assert_eq!(format!("{:?}", Set::<Slot16>::EMPTY), "{}");
 }
 
 /// The laws hold on a range that does not fill its word too, and `ALL` is its own complement of

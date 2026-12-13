@@ -33,6 +33,7 @@ mod fields;
 mod normalized;
 mod note_velocity;
 mod serde;
+mod slot;
 mod value_types;
 
 // The Flex setup messages.

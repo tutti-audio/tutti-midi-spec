@@ -249,3 +249,29 @@ fn the_allocator_and_its_packets_allocate_nothing() {
     });
     assert_eq!(written, 4);
 }
+
+/// A set over the 256 Stream IDs holds each across its word boundaries, counts, and finds the
+/// first member at or above a slot.
+#[test]
+fn a_stream_id_set_holds_every_id_across_the_word_boundaries() {
+    use tutti_midi_set::Set;
+    use tutti_ump::sysex8::StreamId;
+
+    let mut ids = Set::<StreamId>::EMPTY;
+    for id in [0u8, 127, 128, 255] {
+        assert!(ids.insert(StreamId::new(id)));
+    }
+    assert_eq!(
+        ids.iter().map(StreamId::get).collect::<Vec<_>>(),
+        [0, 127, 128, 255]
+    );
+    assert_eq!(
+        ids.iter().rev().map(StreamId::get).collect::<Vec<_>>(),
+        [255, 128, 127, 0]
+    );
+    assert_eq!(
+        ids.iter_from(StreamId::new(128)).next(),
+        Some(StreamId::new(128))
+    );
+    assert_eq!(Set::<StreamId>::ALL.len(), 256);
+}

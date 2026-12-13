@@ -13,6 +13,20 @@ use tutti_units::Unit;
 #[unit(range(min = 0, max = 31))]
 pub struct Id(u8);
 
+impl tutti_midi_set::Slot for Id {
+    type Bits = u32;
+
+    const SLOTS: u32 = u32::MAX;
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        Id::new(slot)
+    }
+}
+
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
 /// from the wire is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]

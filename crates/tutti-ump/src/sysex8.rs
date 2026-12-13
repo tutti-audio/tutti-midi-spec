@@ -159,6 +159,20 @@ impl Packet {
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct StreamId(u8);
 
+impl tutti_midi_set::Slot for StreamId {
+    type Bits = [u128; 2];
+
+    const SLOTS: [u128; 2] = [u128::MAX; 2];
+
+    fn slot(self) -> u8 {
+        self.get()
+    }
+
+    fn from_slot(slot: u8) -> Option<Self> {
+        Some(StreamId::new(slot))
+    }
+}
+
 impl StreamId {
     /// The Stream ID `raw`.
     #[inline]

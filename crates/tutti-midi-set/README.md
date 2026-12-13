@@ -6,7 +6,7 @@
 
 `Set`, a `Copy` bit set over the members of one small, numbered MIDI range (the sixteen channels or groups, the thirty-two Function Blocks, the 128 notes, the 256 SysEx8 Stream IDs), and `Slot`, the trait a member implements to name its slot. No MIDI specification defines it: it is the container the MIDI crates share.
 
-It builds on [`tutti-ump`](https://docs.rs/tutti-ump), whose slot types it implements `Slot` for. `no_std`, no allocation.
+It depends on no MIDI crate: [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-ump`](https://docs.rs/tutti-ump) depend on it and implement `Slot` beside the slot types they own. `no_std`, no allocation.
 
 ## Features
 
