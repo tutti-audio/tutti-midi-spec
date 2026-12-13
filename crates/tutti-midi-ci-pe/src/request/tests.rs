@@ -389,7 +389,7 @@ fn a_set_is_checked_against_its_entry() {
     assert!(matches!(
         read_only.check(&entry_of(StandardResource::ChannelMode)),
         Err(RequestRefusedError::CannotSet {
-            scope: PeSetScope::Whole,
+            scope: PeSetScope::Full,
             ..
         })
     ));

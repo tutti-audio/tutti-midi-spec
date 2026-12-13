@@ -84,7 +84,7 @@ pub enum RequestRefusedError {
 
 fn in_scope(scope: PeSetScope) -> &'static str {
     match scope {
-        PeSetScope::Whole => "in whole",
+        PeSetScope::Full => "in full",
         PeSetScope::Partial => "in part",
     }
 }
@@ -427,7 +427,7 @@ impl ResourceSet {
     pub fn check(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
         let (scope, media_type) = match &self.body {
             SetBody::Full(data) => (
-                PeSetScope::Whole,
+                PeSetScope::Full,
                 data.to_json().err().map(PeBinary::media_type),
             ),
             SetBody::Partial(_) => (PeSetScope::Partial, None),
@@ -480,7 +480,7 @@ impl SetHeader<'_> {
         // `partial` includes `full` (M2-103 §14.2).
         let allowed = matches!(
             (entry.can_set(), self.scope),
-            (CanSet::Partial, _) | (CanSet::Full, PeSetScope::Whole)
+            (CanSet::Partial, _) | (CanSet::Full, PeSetScope::Full)
         );
         if !allowed {
             return Err(RequestRefusedError::CannotSet {

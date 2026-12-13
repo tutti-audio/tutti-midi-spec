@@ -141,7 +141,7 @@ impl ResourceInitiator {
         let (scope, media_type, body) = match set.body() {
             SetBody::Full(data) => {
                 let (media_type, bytes) = data.to_wire();
-                (PeSetScope::Whole, media_type, bytes)
+                (PeSetScope::Full, media_type, bytes)
             }
             SetBody::Partial(update) => (PeSetScope::Partial, None, update.to_json().encode()),
         };

@@ -363,7 +363,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: PeSetScope::Whole,
+            how: PeSetScope::Full,
             ..
         })
     ));

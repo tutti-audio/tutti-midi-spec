@@ -44,24 +44,6 @@ impl CiDeviceId {
     }
 }
 
-/// A Device ID that is no Channel: the whole Group or the whole Function Block.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Whole {
-    /// The Group, not channelized (`0x7E`).
-    Group,
-    /// The Function Block, not channelized (`0x7F`).
-    FunctionBlock,
-}
-
-impl From<Whole> for CiDeviceId {
-    fn from(whole: Whole) -> Self {
-        match whole {
-            Whole::Group => Self::Group,
-            Whole::FunctionBlock => Self::FunctionBlock,
-        }
-    }
-}
-
 /// A raw value that is not a Device ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0} ({0:#04x}) is not a MIDI-CI Device ID (reserved)")]

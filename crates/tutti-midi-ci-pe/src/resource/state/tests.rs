@@ -317,7 +317,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Changed {
-            how: PeSetScope::Whole,
+            how: PeSetScope::Full,
             ..
         })
     ));

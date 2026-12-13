@@ -35,7 +35,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
     assert_eq!(header.resource, name("State"));
     assert_eq!(header.mutual_encoding, Some(PeEncoding::Mcoded7));
     assert_eq!(header.flow_control, PeFlowControl::Off);
-    assert_eq!(header.set_scope, PeSetScope::Whole);
+    assert_eq!(header.set_scope, PeSetScope::Full);
     assert_eq!(
         decode_body(
             PeEncoding::Mcoded7,

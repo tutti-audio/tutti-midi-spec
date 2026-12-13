@@ -77,7 +77,7 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
         .map(|((), v)| v)
         .unwrap();
     let request = ProfileRequest::SetOn {
-        address: channel(0),
+        target,
         profile: profile(1),
     };
     // Another Profile, and the same Profile at another address, are not the answer.
@@ -166,7 +166,7 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
         collected(|out| i.on_message(&disabled(CiDeviceId::Group, profile(1), 0), now, out));
     assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
         request: ProfileRequest::SetOn {
-            address: CiDeviceId::Group,
+            target: ProfileTarget::Group,
             profile: profile(1)
         },
         result: Ok(ProfileOutcome::Reported {
@@ -264,7 +264,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         assert_eq!(
             *request,
             ProfileRequest::SetOn {
-                address: CiDeviceId::FunctionBlock,
+                target: ProfileTarget::FunctionBlock,
                 profile: profile(1)
             }
         );
@@ -336,7 +336,7 @@ fn a_request_with_no_answer_times_out() {
         collected(|out| i.on_timeout(later + PEER_REPLY_TIMEOUT, out)),
         [Action::Event(ProfileEvent::Resolved {
             request: ProfileRequest::SetOn {
-                address: CiDeviceId::Group,
+                target: ProfileTarget::Group,
                 profile: profile(1)
             },
             result: Err(InquiryError::TimedOut),

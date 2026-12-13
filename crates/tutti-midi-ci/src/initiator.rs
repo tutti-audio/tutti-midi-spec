@@ -92,8 +92,8 @@ use super::{
 pub enum ProfileRequest {
     /// A Set Profile On.
     SetOn {
-        /// Where.
-        address: CiDeviceId,
+        /// Where, and with how many Channels.
+        target: ProfileTarget,
         /// What.
         profile: ProfileId,
     },
@@ -118,9 +118,8 @@ pub enum ProfileRequest {
 impl ProfileRequest {
     fn address(&self) -> CiDeviceId {
         match self {
-            Self::SetOn { address, .. }
-            | Self::SetOff { address, .. }
-            | Self::Details { address, .. } => *address,
+            Self::SetOn { target, .. } => target.address(),
+            Self::SetOff { address, .. } | Self::Details { address, .. } => *address,
         }
     }
 
@@ -497,7 +496,7 @@ impl ProfileInitiator {
                 max,
             });
         }
-        self.begin(ProfileRequest::SetOn { address, profile }, now)?;
+        self.begin(ProfileRequest::SetOn { target, profile }, now)?;
         out.extend([self.send(address, |header, destination| {
             CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {

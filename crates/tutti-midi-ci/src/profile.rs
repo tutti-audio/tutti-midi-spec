@@ -32,8 +32,7 @@ use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::function_block::CiVersion;
 
 use super::{
-    CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, Whole, encode_preamble,
-    read,
+    CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, encode_preamble, read,
 };
 
 /// Profile Inquiry, Sub-ID#2 `0x20` (§7.2).
@@ -241,7 +240,7 @@ impl ProfileChannels {
 
     /// Whether the field is 0, the Group or Function Block's own width.
     #[must_use]
-    pub const fn is_by_address(self) -> bool {
+    pub(crate) const fn is_by_address(self) -> bool {
         self.get() == 0
     }
 }
@@ -533,15 +532,6 @@ pub enum ProfileTarget {
     Group,
     /// The whole Function Block (`0x7F`).
     FunctionBlock,
-}
-
-impl From<Whole> for ProfileTarget {
-    fn from(whole: Whole) -> Self {
-        match whole {
-            Whole::Group => Self::Group,
-            Whole::FunctionBlock => Self::FunctionBlock,
-        }
-    }
 }
 
 impl ProfileTarget {

@@ -421,17 +421,19 @@ fn an_unreadable_ack_or_nak_is_not_nakked() {
     }
 }
 
-/// M2-101 Table 5: `7E` is the whole Group and `7F` the whole Function Block;
-/// each whole is the Device ID and the Profile target of its own byte.
+/// M2-101 Table 5: `7E` is the Group and `7F` the Function Block; each is the Device ID
+/// and the Profile target of its own byte.
 #[test]
-fn a_whole_is_the_device_id_and_profile_target_of_its_byte() {
-    for (whole, byte, target) in [
-        (Whole::Group, 0x7E, ProfileTarget::Group),
-        (Whole::FunctionBlock, 0x7F, ProfileTarget::FunctionBlock),
+fn a_group_and_a_function_block_are_the_device_id_and_profile_target_of_their_byte() {
+    for (id, byte, target) in [
+        (CiDeviceId::Group, 0x7E, ProfileTarget::Group),
+        (
+            CiDeviceId::FunctionBlock,
+            0x7F,
+            ProfileTarget::FunctionBlock,
+        ),
     ] {
-        let id = CiDeviceId::from(whole);
         assert_eq!(id.get(), byte);
-        assert_eq!(ProfileTarget::from(whole), target);
         assert_eq!(target.address(), id);
     }
 }

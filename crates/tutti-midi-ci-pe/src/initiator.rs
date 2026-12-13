@@ -186,7 +186,7 @@ impl PeSet {
         Self {
             resource,
             res_id: None,
-            scope: PeSetScope::Whole,
+            scope: PeSetScope::Full,
             encoding: PeEncoding::Ascii,
             flow_control: PeFlowControl::Off,
             media_type: None,

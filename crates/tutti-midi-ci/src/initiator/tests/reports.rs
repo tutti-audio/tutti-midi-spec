@@ -166,7 +166,7 @@ fn a_version_1_peers_report_has_no_channel_count() {
     // The answer to the request carries none either.
     assert!(actions.contains(&Action::Event(ProfileEvent::Resolved {
         request: ProfileRequest::SetOn {
-            address: channel(0),
+            target,
             profile: profile(1)
         },
         result: Ok(ProfileOutcome::Reported {

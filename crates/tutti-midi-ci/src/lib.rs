@@ -114,7 +114,7 @@ pub(crate) use wait::{deadline_passed, sooner};
 
 pub(crate) use decoded::nak_message;
 pub use decoded::{Decoded, Unread, UnreadReason};
-pub use device_id::{CiDeviceId, CiDeviceIdError, Whole};
+pub use device_id::{CiDeviceId, CiDeviceIdError};
 pub use header::{CiHeader, Destination, Muid};
 pub use message::CiMessage;
 pub use payload::CiPayload;

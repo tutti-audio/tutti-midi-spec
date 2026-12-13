@@ -45,7 +45,7 @@ pub struct PePage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PeSetScope {
     /// The whole Property Data.
-    Whole,
+    Full,
     /// The properties a Partial Set names (`setPartial`).
     Partial,
 }
@@ -83,7 +83,7 @@ impl PeRequest {
             mutual_encoding: None,
             flow_control: PeFlowControl::Off,
             page: None,
-            set_scope: PeSetScope::Whole,
+            set_scope: PeSetScope::Full,
             media_type: None,
             extra: PeExtra::default(),
         }
@@ -115,7 +115,7 @@ impl PeRequest {
             page,
             set_scope: match props.boolean("setPartial")? {
                 Some(true) => PeSetScope::Partial,
-                Some(false) | None => PeSetScope::Whole,
+                Some(false) | None => PeSetScope::Full,
             },
             media_type: props.string("mediaType", MediaType::new)?,
             extra: PeExtra::default(),

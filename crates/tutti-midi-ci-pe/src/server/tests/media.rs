@@ -200,7 +200,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
         panic!("{sets:?}");
     };
     assert_eq!(request.media_type, Some(octets()));
-    assert_eq!(request.set_scope, PeSetScope::Whole);
+    assert_eq!(request.set_scope, PeSetScope::Full);
 }
 
 // M2-103 §14.2: a media type the entry does not list is refused, by the Initiator
