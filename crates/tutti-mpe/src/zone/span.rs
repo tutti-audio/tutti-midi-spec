@@ -1,4 +1,5 @@
-//! The channels of an MPE Profile zone (M2-120 §2.1, §3.1).
+//! The channels of an MPE Profile zone (M2-120 §2.1, §3.1). The Profile's own zone types are in
+//! the `tutti-midi-ci-profiles` crate, which uses this one.
 
 use core::ops::Range;
 

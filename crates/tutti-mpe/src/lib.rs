@@ -11,15 +11,18 @@
 //! configures or deactivates a zone. A zone has 1 to 15 Member Channels ([`MemberCount`]); the types
 //! admit nothing else, and a persisted zone is read back through the same check.
 //!
-//! The crate depends on `tutti-midi1` only: [`Mcm`] is built from and written to the RPN triple
-//! `(MidiChannel, Rpn, RegisteredData)`, which a MIDI 1.0 stream reaches through midi1's RPN
-//! reader and a UMP stream through its Registered Controller.
+//! An [`Mcm`] converts to and from the three values an MPE Configuration Message is made of: the
+//! channel it is sent on, the parameter number (RPN 0/6) and its data (`(MidiChannel, Rpn,
+//! RegisteredData)`). This crate does not read them from a stream. From MIDI 1.0 bytes, collect
+//! the Control Change messages 101 and 100 (the parameter number) and 6 (the data MSB) that
+//! `tutti-midi1` parses; from a UMP stream, take them from a Registered Controller message of
+//! `tutti-ump`.
 //!
-//! The MIDI-CI MPE Profile (M2-120) has its own zones, channel counts and Channel Response: they
-//! are `tutti-midi-ci-profiles`'.
+//! The MIDI-CI MPE Profile (M2-120) has its own zones, channel counts and Channel Response, in the
+//! `tutti-midi-ci-profiles` crate. What this crate shares with it is [`zone::Span`], the channels
+//! of one such zone.
 //!
-//! These are values: the state that drives a zone from incoming MIDI (which member channel holds
-//! which note) belongs to the receiver.
+//! This crate only describes zones; assigning notes to Member Channels is left to the receiver.
 //!
 //! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
 //! [`Mpe11Zone::MANAGER_DEFAULT`] and [`Mpe11Zone::MEMBER_DEFAULT`].

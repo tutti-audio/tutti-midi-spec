@@ -9,8 +9,8 @@ use crate::zone::{Layout, Side};
 /// An MPE Configuration Message (M1-100 section 2.2.1): the Registered Parameter Number 0/6 sent
 /// on a zone's Manager Channel, whose data MSB is the zone's Number of Member MIDI Channels. It is
 /// built from and written to that RPN as the triple `(MidiChannel, Rpn, RegisteredData)`: the
-/// channel it is sent on, the parameter and its data. A MIDI 1.0 stream reaches the triple through
-/// `tutti_midi1`'s RPN reader, a MIDI 2.0 one through a UMP Registered Controller.
+/// channel it is sent on, the parameter and its data. Collect the triple from the Control Change
+/// messages 101, 100 and 6 of a MIDI 1.0 stream, or from a UMP Registered Controller message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mcm {
     /// Activate the zone `layout` describes, or reconfigure it.
