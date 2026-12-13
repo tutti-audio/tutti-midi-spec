@@ -84,7 +84,7 @@ fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
     let mark = link.wire.len();
     let made = collected(|out| {
         link.init.get(
-            &get(StandardResource::ChannelList).flow_controlled(),
+            &get(StandardResource::ChannelList).with_flow_control(FlowControl::On),
             link.now,
             out,
         )
@@ -230,7 +230,7 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
     let target = crate::testing::target(custom("X-BigBlob"));
     let set = ResourceSet::full(target.clone(), blob_data("X-BigBlob", &bytes))
         .unwrap()
-        .encoded(Mutual::Mcoded7);
+        .with_mutual_encoding(Mutual::Mcoded7);
     let mark = link.wire.len();
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);

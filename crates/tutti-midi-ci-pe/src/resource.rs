@@ -8,6 +8,6 @@ pub mod links;
 pub mod list;
 pub mod programs;
 pub mod resource_list;
-pub mod simple;
-pub mod spec;
+pub(crate) mod simple;
+pub(crate) mod spec;
 pub mod state;

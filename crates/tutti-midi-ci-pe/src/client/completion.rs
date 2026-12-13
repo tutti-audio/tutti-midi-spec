@@ -245,8 +245,8 @@ impl ResourceInitiator {
             walk.requested = page;
             walk.drops = self.cache.drops();
             let get = ResourceGet::new(walk.target.clone())
-                .encoded(walk.encoding)
-                .paged(page);
+                .with_mutual_encoding(walk.encoding)
+                .with_page(page);
             self.start(exchange::Call::Get(pe_get(&get)), Op::Walk(walk), now, out)?;
             return Ok(());
         }
@@ -277,7 +277,7 @@ impl ResourceInitiator {
             return;
         };
         let encoding = self.preferred_encoding(sub.target.resource());
-        let get = ResourceGet::new(sub.target.clone()).encoded(encoding);
+        let get = ResourceGet::new(sub.target.clone()).with_mutual_encoding(encoding);
         let op = Op::Sync {
             subscribe_id: id.clone(),
             how,

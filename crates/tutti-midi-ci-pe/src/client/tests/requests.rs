@@ -1,5 +1,6 @@
 //! Tests of the client requests.
 
+use crate::chunk::FlowControl;
 use crate::header;
 use crate::resource::resource_list;
 use crate::resource::state;
@@ -83,7 +84,10 @@ fn a_get_past_the_requests_the_peer_takes_is_a_transaction_fault() {
             })
         })
         .find_map(Result::err);
-    assert!(matches!(refused, Some(CallError::Pe(_))), "{refused:?}");
+    assert!(
+        matches!(refused, Some(CallError::Exchange(_))),
+        "{refused:?}"
+    );
 }
 
 // M2-111 §3.2: a state the device does not list in its ResourceList cannot be got.
@@ -127,13 +131,15 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
         limit: NonZeroU32::new(5).unwrap(),
     };
     assert!(matches!(
-        collected(|out| init.get(&ResourceGet::new(target()).paged(page), now, out)),
-        Err(CallError::Refused(
-            RequestRefusedError::NotDeclaredPaginable(_)
-        ))
+        collected(|out| init.get(&ResourceGet::new(target()).with_page(page), now, out)),
+        Err(CallError::Refused(RequestRefusedError::CannotPaginate(_)))
     ));
     assert!(matches!(
-        collected(|out| init.get(&ResourceGet::new(target()).flow_controlled(), now, out)),
+        collected(|out| init.get(
+            &ResourceGet::new(target()).with_flow_control(FlowControl::On),
+            now,
+            out
+        )),
         Err(CallError::Refused(
             RequestRefusedError::FlowControlNotDeclared(_)
         ))

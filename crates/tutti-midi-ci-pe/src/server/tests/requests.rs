@@ -309,7 +309,7 @@ fn a_publish_that_cannot_be_made_names_the_resource() {
             out
         ))
         .map(|((), v)| v),
-        Err(PublishError::DataOfAnotherResource {
+        Err(PublishError::WrongResource {
             data: StandardResource::ExternalSync.into(),
             target: StandardResource::LocalOn.into(),
         })

@@ -40,7 +40,7 @@ fn the_encodings_of_a_resource_are_those_the_resource_list_gave() {
     ] {
         let made = collected(|out| {
             link.init
-                .get(&get(resource).encoded(encoding), link.now, out)
+                .get(&get(resource).with_mutual_encoding(encoding), link.now, out)
         });
         assert_eq!(
             !matches!(
@@ -61,7 +61,7 @@ fn an_unlisted_encoding_is_refused_by_the_initiator() {
     let sent = link.wire.len();
     let made = collected(|out| {
         link.init.get(
-            &get(StandardResource::DeviceInfo).encoded(Mutual::Mcoded7),
+            &get(StandardResource::DeviceInfo).with_mutual_encoding(Mutual::Mcoded7),
             link.now,
             out,
         )

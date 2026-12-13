@@ -33,7 +33,7 @@ impl ResourceInitiator {
     ///
     /// [`CallError::Refused`] when the entry of the ResourceList does not allow
     /// the inquiry, and [`RequestRefusedError::NotPaginable`] for a page of a Resource
-    /// that is no List Resource, entry or not; [`CallError::Pe`] when it cannot be
+    /// that is no List Resource, entry or not; [`CallError::Exchange`] when it cannot be
     /// started.
     pub fn get(
         &mut self,
@@ -100,7 +100,7 @@ impl ResourceInitiator {
             limit: page_size,
         };
         if let Some(entry) = self.entry(get.target().resource())? {
-            get.clone().paged(page).check_get(&entry)?;
+            get.clone().with_page(page).check_get(&entry)?;
         }
         let call = self.call_id();
         let walk = Walk {

@@ -28,7 +28,7 @@ impl ResourceResponder {
         let (mut get, entry) = resolve(store, request)?;
         let streamed = request.flow_control == FlowControl::On;
         if streamed {
-            get = get.flow_controlled();
+            get = get.with_flow_control(FlowControl::On);
         }
         get.check_get(&entry).map_err(refused)?;
         let target = get.target().clone();
@@ -167,7 +167,7 @@ impl ResourceResponder {
             .ok_or_else(|| refusal(status::Code::BadRequest, "State needs a resId"))?;
         let mut state = state;
         if let Some(device) = self.device.as_mut() {
-            if device.check(&id, Arrival::Whole(&state)) == StateCheck::Refuse {
+            if device.check(&id, Arrival::Whole(&state)) == StateCheck::Invalid {
                 out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
                     peer,
                     state_id: id,

@@ -54,14 +54,14 @@ impl Body {
 
     /// Sets the revision the device gave.
     #[must_use]
-    pub fn revised(mut self, rev: StateRev) -> Self {
+    pub fn with_state_rev(mut self, rev: StateRev) -> Self {
         self.rev = Some(rev);
         self
     }
 
     /// Sets the time the state was last changed.
     #[must_use]
-    pub fn stamped(mut self, timestamp: UnixSeconds) -> Self {
+    pub fn with_timestamp(mut self, timestamp: UnixSeconds) -> Self {
         self.timestamp = Some(timestamp);
         self
     }

@@ -22,7 +22,7 @@ use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_ci::property_exchange::RequestId;
 
 fn page(offset: u32) -> ResourceGet {
-    ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).paged(header::Page {
+    ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).with_page(header::Page {
         offset,
         limit: NonZeroU32::new(3).unwrap(),
     })
@@ -290,11 +290,12 @@ fn a_page_a_walk_held_answers_a_get_of_the_same_page() {
     ));
     assert!(!get_at(&mut script, &page(3), secs(10), Some(30)));
     // Another limit is another request.
-    let other =
-        ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).paged(header::Page {
+    let other = ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).with_page(
+        header::Page {
             offset: 3,
             limit: NonZeroU32::new(2).unwrap(),
-        });
+        },
+    );
     assert!(get_at(&mut script, &other, secs(10), Some(30)));
 }
 
@@ -365,7 +366,7 @@ fn a_set_drops_every_page_a_get_held() {
     let mut script = Script::new(&list);
     let read = |script: &mut Script, offset: u32| {
         let sent = sent_gets(script);
-        let get = ResourceGet::new(target(resource.clone())).paged(header::Page {
+        let get = ResourceGet::new(target(resource.clone())).with_page(header::Page {
             offset,
             limit: NonZeroU32::new(3).unwrap(),
         });

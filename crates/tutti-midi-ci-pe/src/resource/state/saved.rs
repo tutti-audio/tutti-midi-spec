@@ -40,7 +40,7 @@ impl SavedState {
     /// The saved state with `now` as its time when the device gave none, which the
     /// spec leaves the Initiator to tag (M2-111 §3.1.1).
     #[must_use]
-    pub fn stamped(mut self, now: UnixSeconds) -> Self {
+    pub fn with_timestamp_if_none(mut self, now: UnixSeconds) -> Self {
         self.state.timestamp.get_or_insert(now);
         self
     }

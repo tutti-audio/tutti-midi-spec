@@ -34,7 +34,7 @@ pub enum RequestRefusedError {
     NotPaginable(kind::Resource),
     /// The Property Data of a Set belongs to another Resource.
     #[error("the data is of {data} and the Set is for {target}")]
-    DataOfAnotherResource {
+    WrongResource {
         /// The Resource of the data.
         data: kind::Resource,
         /// The Resource the Set is for.
@@ -59,7 +59,7 @@ pub enum RequestRefusedError {
     CannotSubscribe(kind::Resource),
     /// The entry does not declare pagination.
     #[error("{0} does not paginate")]
-    NotDeclaredPaginable(kind::Resource),
+    CannotPaginate(kind::Resource),
     /// The entry does not declare the encoding.
     #[error("{resource} does not take {}", encoding.as_str())]
     EncodingNotDeclared {
@@ -206,7 +206,7 @@ impl ResourceGet {
     /// Ends the Get, telling the Responder to stop, if the reply's Property Data
     /// grows past `limit`.
     #[must_use]
-    pub fn limited(mut self, limit: BodyLimit) -> Self {
+    pub fn with_body_limit(mut self, limit: BodyLimit) -> Self {
         self.limit = Some(limit);
         self
     }
@@ -221,22 +221,23 @@ impl ResourceGet {
     /// (M2-103 §8.6.2). [`check_get`](Self::check_get) refuses a page of a
     /// Resource that is no List Resource.
     #[must_use]
-    pub fn paged(mut self, page: header::Page) -> Self {
+    pub fn with_page(mut self, page: header::Page) -> Self {
         self.page = Some(page);
         self
     }
 
     /// Asks for the reply in `encoding`.
     #[must_use]
-    pub fn encoded(mut self, encoding: Mutual) -> Self {
+    pub fn with_mutual_encoding(mut self, encoding: Mutual) -> Self {
         self.encoding = encoding;
         self
     }
 
-    /// Asks for the reply under Flow Control, when the Resource declares it.
+    /// Asks for the reply under `flow`: [`On`](FlowControl::On) needs the Resource to declare
+    /// Flow Control ([`check_get`](Self::check_get) refuses it otherwise).
     #[must_use]
-    pub fn flow_controlled(mut self) -> Self {
-        self.flow = FlowControl::On;
+    pub fn with_flow_control(mut self, flow: FlowControl) -> Self {
+        self.flow = flow;
         self
     }
 
@@ -307,7 +308,7 @@ impl ResourceGet {
         self.target.agrees_with(entry)?;
         self.check_page_target()?;
         if self.page.is_some() && !entry.can_paginate() {
-            return Err(RequestRefusedError::NotDeclaredPaginable(name()));
+            return Err(RequestRefusedError::CannotPaginate(name()));
         }
         if !entry.encodings().contains(&self.encoding) {
             return Err(RequestRefusedError::EncodingNotDeclared {
@@ -367,11 +368,11 @@ impl ResourceSet {
     ///
     /// # Errors
     ///
-    /// [`RequestRefusedError::DataOfAnotherResource`] when `target` is another
+    /// [`RequestRefusedError::WrongResource`] when `target` is another
     /// Resource.
     pub fn full(target: ResourceTarget, data: data::Property) -> Result<Self, RequestRefusedError> {
         if data.resource() != *target.resource() {
-            return Err(RequestRefusedError::DataOfAnotherResource {
+            return Err(RequestRefusedError::WrongResource {
                 data: data.resource(),
                 target: target.resource().clone(),
             });
@@ -395,7 +396,7 @@ impl ResourceSet {
 
     /// Sends the Property Data in `encoding`.
     #[must_use]
-    pub fn encoded(mut self, encoding: Mutual) -> Self {
+    pub fn with_mutual_encoding(mut self, encoding: Mutual) -> Self {
         self.encoding = encoding;
         self
     }

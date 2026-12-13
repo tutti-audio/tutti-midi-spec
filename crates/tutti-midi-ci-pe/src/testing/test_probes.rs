@@ -340,7 +340,7 @@ pub(crate) fn subscribed_link(
     };
     let made = collected(|out| {
         link.init.subscribe(
-            &ResourceGet::new(target.clone()).encoded(encoding),
+            &ResourceGet::new(target.clone()).with_mutual_encoding(encoding),
             link.now,
             out,
         )

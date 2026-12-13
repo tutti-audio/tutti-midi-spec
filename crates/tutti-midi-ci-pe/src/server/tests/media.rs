@@ -22,7 +22,7 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
     for encoding in [Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7] {
         let made = collected(|out| {
             link.init.get(
-                &get(StandardResource::ChannelList).encoded(encoding),
+                &get(StandardResource::ChannelList).with_mutual_encoding(encoding),
                 link.now,
                 out,
             )
@@ -68,7 +68,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         let mark = link.wire.len();
         let made = collected(|out| {
             link.init.get(
-                &get(StandardResource::ChannelList).encoded(encoding),
+                &get(StandardResource::ChannelList).with_mutual_encoding(encoding),
                 link.now,
                 out,
             )
@@ -135,7 +135,7 @@ fn binary_property_data_reaches_the_caller_with_its_media_type() {
     let blob = crate::testing::target(custom("X-Blob"));
     let made = collected(|out| {
         link.init.get(
-            &ResourceGet::new(blob).encoded(Mutual::Mcoded7),
+            &ResourceGet::new(blob).with_mutual_encoding(Mutual::Mcoded7),
             link.now,
             out,
         )
@@ -161,7 +161,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
     let new = blob_bytes(90);
     let set = ResourceSet::full(blob.clone(), blob_data("X-Blob", &new))
         .unwrap()
-        .encoded(Mutual::Mcoded7);
+        .with_mutual_encoding(Mutual::Mcoded7);
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
@@ -196,7 +196,7 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
     let json_data = data::Property::decode(custom("X-Blob"), &json(r#"{"a":1}"#)).unwrap();
     let set = ResourceSet::full(blob, json_data)
         .unwrap()
-        .encoded(Mutual::Mcoded7);
+        .with_mutual_encoding(Mutual::Mcoded7);
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
         Err(CallError::Refused(

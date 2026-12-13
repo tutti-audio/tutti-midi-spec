@@ -131,7 +131,7 @@ fn a_controller_listed_twice_is_a_list_fault() {
     let one = r#"{"title":"A","ctrlType":"cc","channel":1,"ctrlIndex":[1]}"#;
     assert!(matches!(
         invalid(StandardResource::AllCtrlList, &format!("[{one},{one}]")),
-        InvalidValueError::ControllerListError(_)
+        InvalidValueError::ControllerList(_)
     ));
 }
 

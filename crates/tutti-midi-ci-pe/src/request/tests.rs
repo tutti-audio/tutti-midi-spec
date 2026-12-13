@@ -1,5 +1,6 @@
 //! Tests of the request.
 
+use crate::chunk::FlowControl;
 use crate::data::Binary;
 use crate::data::UntypedData;
 use crate::encoding::Mutual;
@@ -224,14 +225,14 @@ fn only_a_list_resource_is_asked_for_a_page() {
     let target = ResourceTarget::try_from(StandardResource::LocalOn).unwrap();
     assert!(matches!(
         ResourceGet::new(target)
-            .paged(page)
+            .with_page(page)
             .check_get(&entry_of(StandardResource::LocalOn)),
         Err(RequestRefusedError::NotPaginable(_))
     ));
     let list = ResourceTarget::entry(StandardResource::ProgramList, id("g")).unwrap();
     assert_eq!(
         ResourceGet::new(list)
-            .paged(page)
+            .with_page(page)
             .check_get(&entry_of(StandardResource::ProgramList)),
         Ok(())
     );
@@ -251,7 +252,7 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
         &mut Vec::new(),
     );
     let paged = ResourceGet::new(ResourceTarget::try_from(StandardResource::LocalOn).unwrap())
-        .paged(header::Page {
+        .with_page(header::Page {
             offset: 0,
             limit: NonZeroU32::new(5).unwrap(),
         });
@@ -291,7 +292,7 @@ fn a_set_carries_data_of_its_resource() {
     assert!(ResourceSet::full(target.clone(), data::Property::LocalOn(true)).is_ok());
     assert_eq!(
         ResourceSet::full(target, data::Property::ExternalSync(true)).unwrap_err(),
-        RequestRefusedError::DataOfAnotherResource {
+        RequestRefusedError::WrongResource {
             data: StandardResource::ExternalSync.into(),
             target: StandardResource::LocalOn.into(),
         }
@@ -312,15 +313,21 @@ fn a_get_is_checked_against_its_entry() {
     let entry = entry_of(StandardResource::ChannelList);
     assert_eq!(channels.check_get(&entry), Ok(()));
     assert!(matches!(
-        channels.clone().paged(page).check_get(&entry),
-        Err(RequestRefusedError::NotDeclaredPaginable(_))
+        channels.clone().with_page(page).check_get(&entry),
+        Err(RequestRefusedError::CannotPaginate(_))
     ));
     assert!(matches!(
-        channels.clone().encoded(Mutual::Mcoded7).check_get(&entry),
+        channels
+            .clone()
+            .with_mutual_encoding(Mutual::Mcoded7)
+            .check_get(&entry),
         Err(RequestRefusedError::EncodingNotDeclared { .. })
     ));
     assert!(matches!(
-        channels.clone().flow_controlled().check_get(&entry),
+        channels
+            .clone()
+            .with_flow_control(FlowControl::On)
+            .check_get(&entry),
         Err(RequestRefusedError::FlowControlNotDeclared(_))
     ));
     let rich = ResourceEntry::standard(StandardResource::ChannelList)
@@ -329,14 +336,20 @@ fn a_get_is_checked_against_its_entry() {
         .build()
         .unwrap();
     assert_eq!(
-        channels.clone().encoded(Mutual::Mcoded7).check_get(&rich),
+        channels
+            .clone()
+            .with_mutual_encoding(Mutual::Mcoded7)
+            .check_get(&rich),
         Ok(())
     );
-    assert_eq!(channels.flow_controlled().check_get(&rich), Ok(()));
+    assert_eq!(
+        channels.with_flow_control(FlowControl::On).check_get(&rich),
+        Ok(())
+    );
     // ProgramList paginates by default, and wants its resId.
     let programs =
         ResourceGet::new(ResourceTarget::entry(StandardResource::ProgramList, id("g")).unwrap())
-            .paged(page);
+            .with_page(page);
     assert_eq!(
         programs.check_get(&entry_of(StandardResource::ProgramList)),
         Ok(())

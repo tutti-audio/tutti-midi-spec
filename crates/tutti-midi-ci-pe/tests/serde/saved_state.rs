@@ -26,8 +26,8 @@ fn round_trip(saved: &SavedState) -> SavedState {
 #[test]
 fn a_binary_state_reads_back_with_its_device_revision_and_time() {
     let state = state::Body::octet_stream(vec![0, 127, 128, 255])
-        .revised(StateRev::from("buui890adj"))
-        .stamped(UnixSeconds::new(1_586_786_400).unwrap());
+        .with_state_rev(StateRev::from("buui890adj"))
+        .with_timestamp(UnixSeconds::new(1_586_786_400).unwrap());
     let saved = saved(state);
     assert_eq!(round_trip(&saved), saved);
 }
@@ -45,7 +45,7 @@ fn a_json_state_reads_back_as_json() {
 fn the_document_names_each_part() {
     let state = state::Body::binary(MediaType::new("audio/wav").unwrap(), vec![9])
         .unwrap()
-        .stamped(UnixSeconds::new(5).unwrap());
+        .with_timestamp(UnixSeconds::new(5).unwrap());
     assert_eq!(
         serde_json::to_string(&saved(state)).unwrap(),
         r#"{"device":{"manufacturer":[66,0,0],"family":[1,0],"model":[7,0],"revision":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#

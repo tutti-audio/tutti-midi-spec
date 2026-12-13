@@ -272,8 +272,11 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
     let mut link = Link::new(store(), 128);
     let blob = custom("X-Blob");
     let made = collected(|out| {
-        link.init
-            .subscribe(&get(blob.clone()).encoded(Mutual::Mcoded7), link.now, out)
+        link.init.subscribe(
+            &get(blob.clone()).with_mutual_encoding(Mutual::Mcoded7),
+            link.now,
+            out,
+        )
     });
     link.call(made);
     // The new data does not fit one chunk, so the Responder sends `notify`.

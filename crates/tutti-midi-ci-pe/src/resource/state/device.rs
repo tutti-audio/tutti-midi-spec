@@ -26,10 +26,10 @@ pub enum StateCheck {
     /// Not enough to tell yet.
     Undecided,
     /// The body is correct.
-    Sound,
+    Valid,
     /// The body is not correct. Mid-transfer the Responder sends a Terminate Transaction
     /// NAK (M2-103 §12.1.1) and drops the rest; at the end it answers 400.
-    Refuse,
+    Invalid,
 }
 
 /// Implement this to check the states an Initiator sends to your device before they are
@@ -39,7 +39,7 @@ pub enum StateCheck {
 pub trait StateDevice: std::fmt::Debug + Send {
     /// Checks the body of the state `id` that an Initiator is setting. It is called
     /// after each chunk with the prefix that has come, until it answers
-    /// [`Sound`](StateCheck::Sound) or [`Refuse`](StateCheck::Refuse), and once more
+    /// [`Sound`](StateCheck::Valid) or [`Refuse`](StateCheck::Invalid), and once more
     /// with the whole body. [`Undecided`](StateCheck::Undecided) at the end accepts.
     fn check(&mut self, id: &StateId, arrival: Arrival<'_>) -> StateCheck;
 

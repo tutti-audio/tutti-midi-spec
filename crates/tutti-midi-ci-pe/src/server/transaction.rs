@@ -177,7 +177,7 @@ impl ResourceResponder {
         let Some(prefix) = prefix else {
             return false;
         };
-        if device.check(&id, Arrival::Prefix(&prefix)) != StateCheck::Refuse {
+        if device.check(&id, Arrival::Prefix(&prefix)) != StateCheck::Invalid {
             return false;
         }
         self.reassembler.terminate(set_stream(peer, request_id));

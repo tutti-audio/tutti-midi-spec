@@ -57,7 +57,7 @@ pub enum CallError {
     Refused(#[from] RequestRefusedError),
     /// The transaction cannot be started.
     #[error(transparent)]
-    Pe(#[from] exchange::Error),
+    Exchange(#[from] exchange::Error),
     /// The Subscription is not held.
     #[error("no subscription {0}")]
     NoSubscription(SubscribeId),
@@ -103,7 +103,7 @@ pub enum ResourceError {
     Pagination(#[from] PaginationError),
     /// A request the call needed next could not be started.
     #[error(transparent)]
-    Request(#[from] exchange::Error),
+    Exchange(#[from] exchange::Error),
 }
 
 /// What an update of a Subscription did to the data held.

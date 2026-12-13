@@ -148,7 +148,7 @@ pub enum PublishError {
     Store(#[from] StoreError),
     /// The data belongs to another Resource than the target.
     #[error("the data is of {data} and the target is {target}")]
-    DataOfAnotherResource {
+    WrongResource {
         /// The Resource of the data.
         data: kind::Resource,
         /// The target.
@@ -333,13 +333,13 @@ fn refused(error: RequestRefusedError) -> Refusal {
         RequestRefusedError::FlowControlNotDeclared(_) => status::Code::FlowControlUnsupported,
         RequestRefusedError::EncodingNotDeclared { .. }
         | RequestRefusedError::MediaTypeNotDeclared { .. } => status::Code::UnsupportedMedia,
-        // The Initiator's `ResourceSet::full` raises DataOfAnotherResource; a Set
+        // The Initiator's `ResourceSet::full` raises WrongResource; a Set
         // the Responder reads is built from its own header and data.
         RequestRefusedError::ResIdRequired(_)
         | RequestRefusedError::ResIdUnused(_)
         | RequestRefusedError::NotPaginable(_)
-        | RequestRefusedError::NotDeclaredPaginable(_)
-        | RequestRefusedError::DataOfAnotherResource { .. } => status::Code::BadRequest,
+        | RequestRefusedError::CannotPaginate(_)
+        | RequestRefusedError::WrongResource { .. } => status::Code::BadRequest,
     };
     refusal(status, error.to_string())
 }
@@ -362,10 +362,10 @@ fn resolve<'s>(
     request: &header::Request,
 ) -> Result<(ResourceGet, Cow<'s, ResourceEntry>), Refusal> {
     let (target, entry) = target_of(store, request)?;
-    let mut get =
-        ResourceGet::new(target).encoded(request.mutual_encoding.unwrap_or(Mutual::Ascii));
+    let mut get = ResourceGet::new(target)
+        .with_mutual_encoding(request.mutual_encoding.unwrap_or(Mutual::Ascii));
     if let Some(page) = request.page {
-        get = get.paged(page);
+        get = get.with_page(page);
     }
     Ok((get, entry))
 }

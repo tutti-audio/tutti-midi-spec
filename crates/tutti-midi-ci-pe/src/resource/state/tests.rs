@@ -81,8 +81,8 @@ fn bytes(len: usize) -> Vec<u8> {
 
 fn stored(len: usize) -> Body {
     Body::octet_stream(bytes(len))
-        .revised(StateRev::from("buui890adj"))
-        .stamped(UnixSeconds::new(1_586_786_400).unwrap())
+        .with_state_rev(StateRev::from("buui890adj"))
+        .with_timestamp(UnixSeconds::new(1_586_786_400).unwrap())
 }
 
 fn store_with(states: &[(&str, Body)]) -> ResourceStore {
@@ -479,7 +479,7 @@ fn a_restore_to_another_device_is_refused_and_sends_nothing() {
     .unwrap_err();
     assert_eq!(
         error,
-        RestoreError::StateDeviceError(StateDeviceError {
+        RestoreError::WrongDevice(StateDeviceError {
             saved: device(),
             peer: other_version(),
         })
@@ -494,13 +494,17 @@ fn a_restore_to_another_device_is_refused_and_sends_nothing() {
 #[test]
 fn the_initiator_tags_a_state_without_a_time_and_keeps_the_devices() {
     let bare = SavedState::new(device(), state_id("buffer"), Body::octet_stream(vec![1]));
-    let tagged = bare.clone().stamped(UnixSeconds::new(5).unwrap());
+    let tagged = bare
+        .clone()
+        .with_timestamp_if_none(UnixSeconds::new(5).unwrap());
     assert_eq!(
         tagged.state().timestamp(),
         Some(UnixSeconds::new(5).unwrap())
     );
     let given = SavedState::new(device(), state_id("buffer"), stored(1));
-    let kept = given.clone().stamped(UnixSeconds::new(5).unwrap());
+    let kept = given
+        .clone()
+        .with_timestamp_if_none(UnixSeconds::new(5).unwrap());
     assert_eq!(
         kept.state().timestamp(),
         Some(UnixSeconds::new(1_586_786_400).unwrap())
@@ -611,16 +615,16 @@ impl StateDevice for Device {
                 locked(&self.checks).push((prefix.len(), false));
                 *locked(&self.seen) = prefix.to_vec();
                 match self.refuse_prefix_from {
-                    Some(at) if prefix.len() >= at => StateCheck::Refuse,
+                    Some(at) if prefix.len() >= at => StateCheck::Invalid,
                     _ => StateCheck::Undecided,
                 }
             }
             Arrival::Whole(state) => {
                 locked(&self.checks).push((state.to_wire().1.len(), true));
                 if self.refuse_whole {
-                    StateCheck::Refuse
+                    StateCheck::Invalid
                 } else {
-                    StateCheck::Sound
+                    StateCheck::Valid
                 }
             }
         }

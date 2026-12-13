@@ -158,7 +158,7 @@ pub enum InvalidValueError {
     Entry(#[from] EntryError),
     /// A controller list that lists a controller twice.
     #[error(transparent)]
-    ControllerListError(#[from] ControllerListError),
+    ControllerList(#[from] ControllerListError),
     /// Three bytes that are no Manufacturer id (M2-104 §7.1.3).
     #[error(transparent)]
     ManufacturerId(#[from] ManufacturerBytesError),

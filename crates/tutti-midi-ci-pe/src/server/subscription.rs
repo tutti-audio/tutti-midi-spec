@@ -152,7 +152,7 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) -> Result<(), PublishError> {
         if data.resource() != *target.resource() {
-            return Err(PublishError::DataOfAnotherResource {
+            return Err(PublishError::WrongResource {
                 data: data.resource(),
                 target: target.resource().clone(),
             });

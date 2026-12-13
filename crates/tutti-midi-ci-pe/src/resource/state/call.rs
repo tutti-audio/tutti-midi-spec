@@ -4,6 +4,7 @@ use tutti_ump::Instant;
 
 use tutti_midi1::identity::DeviceIdentity;
 
+use crate::chunk::FlowControl;
 use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;
 
@@ -35,7 +36,7 @@ pub enum GetStateError {
 pub enum RestoreError {
     /// The state belongs to another device.
     #[error(transparent)]
-    StateDeviceError(#[from] StateDeviceError),
+    WrongDevice(#[from] StateDeviceError),
     /// The Set cannot be made.
     #[error(transparent)]
     Call(#[from] CallError),
@@ -58,12 +59,16 @@ impl ResourceInitiator {
 
     fn state_get(&self, target: ResourceTarget) -> ResourceGet {
         let encoding = self.state_encoding(target.resource());
-        let get = ResourceGet::new(target).encoded(encoding);
+        let get = ResourceGet::new(target).with_mutual_encoding(encoding);
         let flows = self
             .resource_list()
             .and_then(|l| l.entry(get.target().resource()))
             .is_some_and(ResourceEntry::fc_on_get);
-        if flows { get.flow_controlled() } else { get }
+        if flows {
+            get.with_flow_control(FlowControl::On)
+        } else {
+            get
+        }
     }
 
     /// Gets the list of the device's states. The result is a
@@ -109,7 +114,7 @@ impl ResourceInitiator {
         }
         let target = ResourceTarget::entry(StandardResource::State, entry.state_id.resource_id())
             .map_err(CallError::from)?;
-        let get = self.state_get(target).limited(limit);
+        let get = self.state_get(target).with_body_limit(limit);
         Ok(self.get(&get, now, out)?)
     }
 
@@ -118,7 +123,7 @@ impl ResourceInitiator {
     ///
     /// # Errors
     ///
-    /// [`RestoreError::StateDeviceError`] before anything is sent when `peer` is not the
+    /// [`RestoreError::WrongDevice`] before anything is sent when `peer` is not the
     /// device the state came from, and [`RestoreError::Call`] as for
     /// [`set`](Self::set).
     pub fn restore_state(
@@ -130,7 +135,7 @@ impl ResourceInitiator {
     ) -> Result<CallId, RestoreError> {
         let set = saved
             .restore(peer)?
-            .encoded(self.state_encoding(&StandardResource::State));
+            .with_mutual_encoding(self.state_encoding(&StandardResource::State));
         Ok(self.set(&set, now, out)?)
     }
 }

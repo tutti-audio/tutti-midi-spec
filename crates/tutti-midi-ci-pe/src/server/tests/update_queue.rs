@@ -321,7 +321,7 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
     for _ in 1..=most {
         let made = collected(|out| {
             link.init.subscribe(
-                &ResourceGet::new(target.clone()).encoded(Mutual::Ascii),
+                &ResourceGet::new(target.clone()).with_mutual_encoding(Mutual::Ascii),
                 link.now,
                 out,
             )
