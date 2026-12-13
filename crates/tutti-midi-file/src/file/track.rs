@@ -3,7 +3,7 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::{LeadTrack, MetricalView, Pattern, StandardMidiFile};
-use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, pair_notes};
+use super::{Meta, PairedNote, SmfEvent, SmfTimeline, Tick, channel_packet, pair_notes};
 use crate::OutOfOrder;
 use crate::ordered::Ordered;
 
@@ -270,7 +270,12 @@ impl Track {
         pair_notes(
             self.events()
                 .iter()
-                .filter_map(|(tick, event)| Some((*tick, event.packet()?))),
+                .filter_map(|(tick, event)| match event {
+                    SmfEvent::Channel { channel, message } => {
+                        Some((*tick, channel_packet(*channel, *message)))
+                    }
+                    _ => None,
+                }),
         )
     }
 }

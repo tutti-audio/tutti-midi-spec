@@ -602,7 +602,12 @@ fn a_tempo_is_microseconds_per_quarter() {
             extra: Box::default(),
         }
     );
-    assert_eq!(at_120.bpm(), Some(Bpm::new(120.0).unwrap()));
+    assert_eq!(
+        MicrosPerQuarter::new(500_000).unwrap().bpm(),
+        Some(Bpm::new(120.0).unwrap())
+    );
+    // Zero microseconds a quarter is no tempo.
+    assert_eq!(MicrosPerQuarter::new(0).unwrap().bpm(), None);
     // 174 BPM is not a whole microsecond: the wire quantises it.
     let Meta::Tempo {
         micros_per_quarter, ..
@@ -612,8 +617,7 @@ fn a_tempo_is_microseconds_per_quarter() {
     };
     assert_eq!(micros_per_quarter, MicrosPerQuarter::new(344_828).unwrap());
     assert!(
-        !Meta::tempo(Bpm::new(174.0).unwrap())
-            .unwrap()
+        !micros_per_quarter
             .bpm()
             .unwrap()
             .is_apart_by_more_than(Bpm::new(174.0).unwrap(), Bpm::new(0.001).unwrap())

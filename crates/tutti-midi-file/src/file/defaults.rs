@@ -88,7 +88,9 @@ pub(crate) fn tempo_map(
         .iter()
         .flat_map(Track::events)
         .filter_map(|(tick, event)| match event {
-            SmfEvent::Meta(meta) => meta.bpm().map(|bpm| (*tick, bpm)),
+            SmfEvent::Meta(Meta::Tempo {
+                micros_per_quarter, ..
+            }) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
             _ => None,
         })
         .collect();

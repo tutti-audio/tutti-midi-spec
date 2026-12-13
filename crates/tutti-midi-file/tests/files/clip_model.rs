@@ -656,9 +656,12 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let b = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(a.tracks()[0].notes(), b.sequence().notes());
     // The file's Set Tempo and Time Signature come first.
+    let SmfEvent::Channel { channel, message } = a.tracks()[0].events()[2].1 else {
+        panic!("a channel message");
+    };
     assert_eq!(
-        a.tracks()[0].events()[2].1.packet(),
-        Some(b.sequence().events()[0].1)
+        Ump::from(Message::midi1(channel, message)),
+        b.sequence().events()[0].1
     );
 }
 

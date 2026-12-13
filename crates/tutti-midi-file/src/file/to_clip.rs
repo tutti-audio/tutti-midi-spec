@@ -232,7 +232,7 @@ fn snap(tick: u64, origin: u64, step: u64, end: u64) -> u64 {
 /// Whether `event` is a Set Tempo with a tempo: not a zero, which has no Flex
 /// form.
 fn has_tempo(event: &SmfEvent) -> bool {
-    matches!(event, SmfEvent::Meta(meta @ Meta::Tempo { .. }) if meta.bpm().is_some())
+    matches!(event, SmfEvent::Meta(Meta::Tempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some())
 }
 
 /// Whether a Time Signature converts: a whole-note denominator or a numerator
@@ -633,7 +633,9 @@ impl MetricalView<'_> {
             })
         };
         let mut placed: Vec<(Tick, Rank, Ump)> = Vec::new();
-        if !live_at_start(|m| m.bpm().is_some()) {
+        if !live_at_start(
+            |m| matches!(m, Meta::Tempo { micros_per_quarter, .. } if micros_per_quarter.bpm().is_some()),
+        ) {
             placed.push((Tick(0), Rank::Tempo, flex(Flex::SetTempo(DEFAULT_TEMPO))));
         }
         if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {

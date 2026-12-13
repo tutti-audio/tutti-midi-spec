@@ -1,6 +1,6 @@
 use tutti_midi_derive::WireEnum;
 use tutti_ump::{ManufacturerId, MidiChannel};
-use tutti_units::{Bpm, Seconds};
+use tutti_units::Bpm;
 
 #[cfg(doc)]
 use super::{Lead, Track};
@@ -57,7 +57,7 @@ pub enum Meta {
     },
     /// `51`: Set Tempo, microseconds per quarter note. The 24-bit wire value
     /// (a zero, no valid tempo, is kept to be written back). [`Meta::tempo`]
-    /// and [`Meta::bpm`] cross to a [`Bpm`].
+    /// and [`MicrosPerQuarter::bpm`] cross to a [`Bpm`].
     Tempo {
         /// Microseconds per quarter note.
         micros_per_quarter: MicrosPerQuarter,
@@ -145,19 +145,6 @@ impl Meta {
         })
     }
 
-    /// The tempo of a Set Tempo, `None` for any other event and for a zero
-    /// (no valid tempo).
-    pub fn bpm(&self) -> Option<Bpm> {
-        match self {
-            Self::Tempo {
-                micros_per_quarter, ..
-            } if micros_per_quarter.get() != 0 => Bpm::from_beat_period(Seconds::new(
-                f64::from(micros_per_quarter.get()) / MICROS_PER_SECOND,
-            )),
-            _ => None,
-        }
-    }
-
     /// A text event of `kind`.
     pub fn text(kind: TextKind, text: &str) -> Self {
         Self::Text {
@@ -166,23 +153,18 @@ impl Meta {
         }
     }
 
-    /// The ASCII characters of a text event: the bytes with the top bit clear.
-    /// SMF 1.0 section 3.3: text is printable ASCII for interchange, other
-    /// codes using the high bit are for programs on one computer, and a
+    /// The ASCII characters of the bytes of a text event: those with the top bit
+    /// clear. SMF 1.0 section 3.3: text is printable ASCII for interchange,
+    /// other codes using the high bit are for programs on one computer, and a
     /// program on a computer without non-ASCII characters ignores them. The
-    /// event keeps its bytes whatever this view leaves out. `None` for an event
-    /// that is not text.
-    pub fn ascii_text(&self) -> Option<String> {
-        match self {
-            Self::Text { bytes, .. } => Some(
-                bytes
-                    .iter()
-                    .filter(|b| b.is_ascii())
-                    .map(|&b| char::from(b))
-                    .collect(),
-            ),
-            _ => None,
-        }
+    /// event keeps its bytes whatever this view leaves out.
+    #[must_use]
+    pub fn ascii_text(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .filter(|b| b.is_ascii())
+            .map(|&b| char::from(b))
+            .collect()
     }
 
     /// A MIDI Channel Prefix event for `channel`.

@@ -89,17 +89,7 @@ impl From<Meta> for SmfEvent {
     }
 }
 
-impl SmfEvent {
-    /// The packet a channel message plays as (MIDI 1.0 on the first Group),
-    /// for an event that is one.
-    #[must_use]
-    pub fn packet(&self) -> Option<Ump> {
-        match self {
-            Self::Channel { channel, message } => Some(channel_packet(*channel, *message)),
-            _ => None,
-        }
-    }
-}
+impl SmfEvent {}
 
 /// The MIDI 1.0 packet of `message` on `channel` of the first Group.
 pub(crate) fn channel_packet(channel: MidiChannel, message: Voice1) -> Ump {

@@ -495,21 +495,12 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
 /// Spec: smf/text-event#5
 #[test]
 fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
-    let utf8 = Meta::text(TextKind::Lyric, "caf\u{e9}!");
-    let latin1 = Meta::Text {
-        kind: TextKind::Text,
-        bytes: Box::new(*b"caf\xE9!"),
-    };
-    assert_eq!(utf8.ascii_text().as_deref(), Some("caf!"));
-    assert_eq!(latin1.ascii_text().as_deref(), Some("caf!"));
-    let Meta::Text { bytes, .. } = &utf8 else {
+    let Meta::Text { bytes: utf8, .. } = Meta::text(TextKind::Lyric, "caf\u{e9}!") else {
         unreachable!()
     };
-    assert_eq!(bytes.len(), 6);
-    assert_eq!(
-        Meta::tempo(Bpm::new(120.0).unwrap()).unwrap().ascii_text(),
-        None
-    );
+    assert_eq!(Meta::ascii_text(&utf8), "caf!");
+    assert_eq!(Meta::ascii_text(b"caf\xE9!"), "caf!");
+    assert_eq!(utf8.len(), 6);
 }
 
 /// A track opens with its copyright notice, Sequence Number, Track Name and
