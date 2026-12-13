@@ -747,6 +747,11 @@ mod machine_control {
     };
     use tutti_midi_sysex::{MtcRate, MtcTimeCode};
 
+    /// The data bytes `wire`, each of which is below 128.
+    fn seven(wire: &[u8]) -> Vec<U7> {
+        wire.iter().map(|&b| U7::new(b).unwrap()).collect()
+    }
+
     fn framed(device: u8, sub_id: u8, data: &[u8]) -> Vec<u8> {
         let mut bytes = vec![0xF0, 0x7F, device, sub_id];
         bytes.extend_from_slice(data);
@@ -831,7 +836,7 @@ mod machine_control {
             assert_eq!(one_command(&[code]), command, "{code:02X}");
             let mut list = MmcSequence::<MmcCommand>::new();
             list.push(&command).unwrap();
-            assert_eq!(list.as_bytes(), [code], "{command:?} encodes");
+            assert_eq!(list.as_slice(), seven(&[code]), "{command:?} encodes");
         }
     }
 
@@ -885,8 +890,8 @@ mod machine_control {
         let mut list = MmcSequence::<MmcCommand>::new();
         list.push(&review).unwrap();
         assert_eq!(
-            list.as_bytes(),
-            [0x44, 0x06, 0x01, 0x61, 0x02, 0x08, 0x14, 0x00]
+            list.as_slice(),
+            seven(&[0x44, 0x06, 0x01, 0x61, 0x02, 0x08, 0x14, 0x00])
         );
     }
 
@@ -1018,8 +1023,8 @@ mod machine_control {
         list.push(&MmcCommand::RecordStrobeVariable(reverse))
             .unwrap();
         assert_eq!(
-            list.as_bytes(),
-            [0x54, 0x03, 0x01, 0, 0, 0x55, 0x03, 0x41, 0, 0]
+            list.as_slice(),
+            seven(&[0x54, 0x03, 0x01, 0, 0, 0x55, 0x03, 0x41, 0, 0])
         );
     }
 
@@ -1169,7 +1174,7 @@ mod machine_control {
         };
         assert_eq!(segment.place(), MmcSegmentPlace::First);
         assert_eq!(segment.remaining().get(), 2);
-        assert_eq!(segment.bytes().as_bytes(), [1, 2, 3, 4]);
+        assert_eq!(segment.bytes().as_slice(), seven(&[1, 2, 3, 4]));
         let MmcCommand::CommandSegment(last) = one_command(&[0x53, 0x04, 0x00, 0x0A, 0x0B, 0x0C])
         else {
             panic!()
@@ -1184,7 +1189,9 @@ mod machine_control {
         let (_, commands) = to_commands(0x7F, &[0x0E, 0x56, 0x02, 0x01, 0x02, 0x00, 0x01, 0x02]);
         assert_eq!(commands.len(), 4, "{commands:?}");
         assert!(matches!(commands[0], MmcCommand::Reserved(r) if r.name == MmcName::of(0x0E)));
-        assert!(matches!(commands[1], MmcCommand::Reserved(r) if r.data.as_bytes() == [1, 2]));
+        assert!(
+            matches!(commands[1], MmcCommand::Reserved(r) if r.data.as_slice() == seven(&[1, 2]))
+        );
         assert!(matches!(commands[2], MmcCommand::Reserved(r)
             if r.name.extension() == tutti_midi_sysex::machine_control::MmcExtension::First));
         assert_eq!(commands[3], MmcCommand::Play);
@@ -1366,7 +1373,7 @@ mod machine_control {
         // Written back, the same bytes.
         let mut list = MmcSequence::<MmcInfoField>::new();
         list.push(&MmcInfoField::Signature(s)).unwrap();
-        assert_eq!(list.as_bytes(), &data[..]);
+        assert_eq!(list.as_slice(), seven(&data));
     }
 
     /// RP-013 p.50: RESPONSE ERROR names the fields a READ asked for and the
@@ -1503,11 +1510,11 @@ mod machine_control {
         assert!(!bitmap.contains(audio(2)) && !bitmap.contains(MmcTrack::Video));
         assert!(!bitmap.contains(audio(300)), "past the bytes sent");
         let built = MmcTrackBitmap::NONE.with(audio(1)).with(audio(10));
-        assert_eq!(built.as_bytes(), [0b0100000, 0, 1]);
+        assert_eq!(built.as_slice(), seven(&[0b0100000, 0, 1]));
         // The last audio track fills the last byte.
-        assert_eq!(MmcTrackBitmap::NONE.with(audio(317)).as_bytes().len(), 46);
+        assert_eq!(MmcTrackBitmap::NONE.with(audio(317)).as_slice().len(), 46);
         assert!(
-            MmcTrackBitmap::from_bytes(&[0b10]).is_none(),
+            MmcTrackBitmap::new(&seven(&[0b10])).is_none(),
             "the reserved bit"
         );
     }
@@ -1568,7 +1575,8 @@ mod machine_control {
         for command in commands {
             let mut list = MmcSequence::<MmcCommand>::new();
             list.push(&command).unwrap();
-            let again = one_command(list.as_bytes());
+            let wire: Vec<u8> = list.as_slice().iter().map(|byte| byte.get()).collect();
+            let again = one_command(&wire);
             assert_eq!(again, command);
         }
     }
@@ -1598,10 +1606,10 @@ mod machine_control {
         };
         assert_eq!(speed.direction(), MmcDirection::Reverse);
         assert_eq!(
-            list.as_bytes(),
-            [
+            list.as_slice(),
+            seven(&[
                 0x47, 0x03, 0x01, 0, 0, 0x48, 0x01, 0x03, 0x47, 0x03, 0x41, 0, 0, 0x48, 0x01, 0x43
-            ]
+            ])
         );
     }
 
@@ -1619,7 +1627,7 @@ mod machine_control {
             subframes: MmcSubframes::new(0).unwrap(),
         })))
         .unwrap();
-        assert_eq!(list.as_bytes()[6], 0x44);
+        assert_eq!(list.as_slice()[6].get(), 0x44);
         let [MmcInfoField::ShortTimeCode(_, short)] = fields(1, &[0x21, 0x45, 0x32])[..] else {
             panic!()
         };
@@ -1637,7 +1645,7 @@ mod machine_control {
         MmcSegment::new(
             place,
             MmcSegmentCount::new(remaining).unwrap(),
-            MmcSegmentBytes::new(bytes).unwrap(),
+            MmcSegmentBytes::new(&seven(bytes)).unwrap(),
         )
     }
 
@@ -1782,13 +1790,64 @@ mod machine_control {
         );
     }
 
+    /// **A byte above 127 is refused at the wire edge by name** (RP-013 p.2: a
+    /// data byte is seven bits): each value that holds wire bytes converts
+    /// with `TryFrom<&[u8]>`, and a top-bit byte is `NotSevenBit`, a count
+    /// past the value's room `TooLong`, whichever comes first in the bytes.
+    #[test]
+    fn a_top_bit_byte_is_refused_by_name_where_wire_bytes_come_in() {
+        use tutti_midi_sysex::machine_control::{MmcFragment, MmcSupportBitmap};
+        let top = [0x01, 0x80, 0x02];
+        assert_eq!(
+            MmcFragment::try_from(&top[..]),
+            Err(MmcBytesError::NotSevenBit)
+        );
+        assert_eq!(
+            MmcSegmentBytes::try_from(&top[..]),
+            Err(MmcBytesError::NotSevenBit)
+        );
+        assert_eq!(
+            MmcSupportBitmap::try_from(&top[..]),
+            Err(MmcBytesError::NotSevenBit)
+        );
+        assert_eq!(
+            MmcFragment::try_from(&[0x02; MmcFragment::MAX + 1][..]),
+            Err(MmcBytesError::TooLong {
+                max: MmcFragment::MAX
+            })
+        );
+        assert_eq!(
+            MmcSegmentBytes::try_from(&[0x02; 46][..]),
+            Err(MmcBytesError::TooLong { max: 45 })
+        );
+        let fragment = MmcFragment::try_from(&[0x01, 0x7F][..]).unwrap();
+        assert_eq!(fragment.as_slice(), seven(&[0x01, 0x7F]));
+        let segment = MmcSegmentBytes::try_from(&[0x02; 45][..]).unwrap();
+        assert_eq!(segment.as_slice(), [U7::new(2).unwrap(); 45]);
+        assert!(MmcSupportBitmap::try_from(&[0x7F; 3][..]).is_ok());
+    }
+
+    /// **A message with a top-bit data byte never reaches the MMC reader**: the
+    /// SysEx7 edge refuses it by name, so the MMC grammar reads seven-bit bytes.
+    #[test]
+    fn a_top_bit_byte_in_an_mmc_message_is_refused_at_the_sysex_edge() {
+        use tutti_ump::sysex::Sysex7Error;
+        assert_eq!(
+            Sysex7Message::try_from(&framed(0x7F, 0x06, &[0x02, 0x80])[..]),
+            Err(Sysex7Error::NotSevenBit { index: 5 })
+        );
+        assert_eq!(
+            Sysex7Message::try_from(&framed(1, 0x07, &[0x4F, 0x01, 0x80])[..]),
+            Err(Sysex7Error::NotSevenBit { index: 6 })
+        );
+    }
+
     /// A segment holds at most 45 string bytes: a message holds 48 and the
     /// segment command takes three, so 46 cannot be written.
     #[test]
     fn a_segment_holds_at_most_forty_five_bytes() {
-        assert!(MmcSegmentBytes::new(&[0x02; 45]).is_some());
-        assert!(MmcSegmentBytes::new(&[0x02; 46]).is_none());
-        assert!(MmcSegmentBytes::new(&[0x80]).is_none());
+        assert!(MmcSegmentBytes::new(&[U7::new(2).unwrap(); 45]).is_some());
+        assert!(MmcSegmentBytes::new(&[U7::new(2).unwrap(); 46]).is_none());
         let full = segment(MmcSegmentPlace::First, 0, &[0x02; 45]);
         assert_eq!(segment_message(full).len(), 3 + MMC_MAX_DATA);
     }
@@ -1879,11 +1938,11 @@ mod machine_control {
     /// from the first, and the pieces join back to the string.
     #[test]
     fn a_long_string_splits_into_counted_segments_that_join_back() {
-        let string: Vec<u8> = (0..100u8).map(|i| i & 0x7F).collect();
+        let string = seven(&(0..100u8).map(|i| i & 0x7F).collect::<Vec<u8>>());
         let segments: Vec<MmcSegment> = MmcSegments::new(&string).unwrap().collect();
         let shape: Vec<_> = segments
             .iter()
-            .map(|s| (s.place(), s.remaining().get(), s.bytes().as_bytes().len()))
+            .map(|s| (s.place(), s.remaining().get(), s.bytes().as_slice().len()))
             .collect();
         assert_eq!(
             shape,
@@ -1893,9 +1952,9 @@ mod machine_control {
                 (MmcSegmentPlace::Later, 0, 10)
             ]
         );
-        let joined: Vec<u8> = segments
+        let joined: Vec<U7> = segments
             .iter()
-            .flat_map(|s| s.bytes().as_bytes().to_vec())
+            .flat_map(|s| s.bytes().as_slice().to_vec())
             .collect();
         assert_eq!(joined, string);
         // Each is a message of at most 48 data bytes.
@@ -1906,10 +1965,10 @@ mod machine_control {
     }
 
     /// The identification byte counts down from 63, so 64 segments of 45 bytes
-    /// are the most; one byte more, or a byte above 127, is refused.
+    /// are the most; one byte more is refused.
     #[test]
     fn the_longest_segmented_string_is_sixty_four_segments() {
-        let longest = vec![0x02; 2880];
+        let longest = vec![U7::new(2).unwrap(); 2880];
         let segments: Vec<MmcSegment> = MmcSegments::new(&longest).unwrap().collect();
         assert_eq!(segments.len(), 64);
         assert_eq!(segments[0].remaining().get(), 63);
@@ -1918,12 +1977,8 @@ mod machine_control {
         let done = reassemble(&mut r, &segments).unwrap().unwrap();
         assert_eq!(done.len(), 2880);
         assert_eq!(
-            MmcSegments::new(&[0x02; 2881]).unwrap_err(),
+            MmcSegments::new(&[U7::new(2).unwrap(); 2881]).unwrap_err(),
             MmcBytesError::TooLong { max: 2880 }
-        );
-        assert_eq!(
-            MmcSegments::new(&[0x80]).unwrap_err(),
-            MmcBytesError::NotSevenBit
         );
         assert_eq!(MmcSegments::new(&[]).unwrap().count(), 0);
     }
@@ -1933,7 +1988,7 @@ mod machine_control {
     /// holds every command.
     #[test]
     fn the_reassembler_takes_the_longest_string_without_allocating() {
-        let longest = vec![0x02; 2880];
+        let longest = vec![U7::new(2).unwrap(); 2880];
         let segments: Vec<MmcSegment> = MmcSegments::new(&longest).unwrap().collect();
         let mut r = MmcReassembler::<MmcCommand>::new();
         let mut commands = 0;

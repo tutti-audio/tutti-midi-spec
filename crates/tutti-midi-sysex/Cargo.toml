@@ -28,6 +28,7 @@ tutti-units = { workspace = true }
 tutti-music = { workspace = true }
 tutti-ump = { workspace = true }
 serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive", "alloc"] }
+bytemuck = { workspace = true }
 winnow = { workspace = true }
 thiserror = { workspace = true }
 

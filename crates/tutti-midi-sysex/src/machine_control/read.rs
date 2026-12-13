@@ -105,11 +105,11 @@ pub(crate) fn sequence<T: super::sealed::Sealed>(bytes: &[u8]) -> Option<MmcSequ
     while !rest.is_empty() {
         T::parse(&mut rest).ok()?;
     }
-    Some(MmcSequence::from_bytes(MmcBytes::from_slice(bytes)?))
+    Some(MmcSequence::from_bytes(MmcBytes::from_wire(bytes).ok()?))
 }
 
 fn fragment(bytes: &[u8]) -> Option<MmcFragment> {
-    MmcFragment::new(bytes)
+    MmcFragment::try_from(bytes).ok()
 }
 
 // --- time code, speed, user bits ---
@@ -199,8 +199,8 @@ fn signature(d: &[u8]) -> Option<MmcSignature> {
     Some(MmcSignature {
         major: U7::new(*major)?,
         minor: U7::new(*minor)?,
-        commands: MmcSupportBitmap::from_bytes(commands)?,
-        fields: MmcSupportBitmap::from_bytes(rest)?,
+        commands: MmcSupportBitmap::try_from(commands).ok()?,
+        fields: MmcSupportBitmap::try_from(rest).ok()?,
     })
 }
 
@@ -324,7 +324,7 @@ fn segment(d: &[u8]) -> Option<MmcSegment> {
     let (&id, rest) = d.split_first()?;
     Some(MmcSegment::from_id(
         U7::new(id)?,
-        MmcSegmentBytes::new(rest)?,
+        MmcSegmentBytes::try_from(rest).ok()?,
     ))
 }
 
@@ -365,7 +365,7 @@ fn event_response(d: &[u8]) -> Option<MmcEventResponse> {
 
 /// The data of the counted field `code`, typed.
 fn field_data(code: u8, d: &[u8]) -> Option<MmcInfoField> {
-    let tracks = |d: &[u8]| MmcTrackBitmap::from_bytes(d);
+    let tracks = |d: &[u8]| MmcTrackBitmap::from_wire(d);
     Some(match code {
         0x40 => MmcInfoField::Signature(signature(d)?),
         0x41 => MmcInfoField::UpdateRate(one_u7(d)?),

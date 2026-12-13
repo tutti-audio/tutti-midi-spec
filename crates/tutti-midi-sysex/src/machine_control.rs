@@ -117,27 +117,40 @@ pub enum MmcBytesError {
     NotSevenBit,
 }
 
-/// Up to [`MMC_MAX_DATA`] data bytes, each below 128.
+/// Up to [`MMC_MAX_DATA`] data bytes, each a [`U7`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MmcBytes {
-    buf: [u8; MMC_MAX_DATA],
+    buf: [U7; MMC_MAX_DATA],
     len: u8,
 }
 
 impl MmcBytes {
     pub(crate) const EMPTY: Self = Self {
-        buf: [0; MMC_MAX_DATA],
+        buf: [U7::MIN; MMC_MAX_DATA],
         len: 0,
     };
 
-    pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
+    /// The bytes of the wire, checked once: each below 128 and at most
+    /// [`MMC_MAX_DATA`].
+    pub(crate) fn from_wire(bytes: &[u8]) -> Result<Self, MmcBytesError> {
         let mut out = Self::EMPTY;
-        out.extend(bytes).ok()?;
-        Some(out)
+        out.extend(bytes)?;
+        Ok(out)
     }
 
-    pub(crate) fn as_slice(&self) -> &[u8] {
+    pub(crate) fn from_seven(bytes: &[U7]) -> Result<Self, MmcBytesError> {
+        let mut out = Self::EMPTY;
+        out.extend_seven(bytes)?;
+        Ok(out)
+    }
+
+    pub(crate) fn as_slice(&self) -> &[U7] {
         &self.buf[..usize::from(self.len)]
+    }
+
+    /// The bytes as they are on the wire.
+    pub(crate) fn wire(&self) -> &[u8] {
+        bytemuck::cast_slice(self.as_slice())
     }
 
     pub(crate) const fn len(&self) -> u8 {
@@ -148,19 +161,34 @@ impl MmcBytes {
         self.extend(&[byte])
     }
 
+    /// Appends wire bytes, none of them changed when one is refused.
     pub(crate) fn extend(&mut self, bytes: &[u8]) -> Result<(), MmcBytesError> {
-        let at = usize::from(self.len);
-        let end = at + bytes.len();
-        let len = u8::try_from(end)
-            .ok()
-            .filter(|&len| usize::from(len) <= MMC_MAX_DATA)
-            .ok_or(MmcBytesError::TooLong { max: MMC_MAX_DATA })?;
+        let end = self.end_after(bytes.len())?;
         if first_non_seven_bit(bytes).is_some() {
             return Err(MmcBytesError::NotSevenBit);
         }
-        self.buf[at..end].copy_from_slice(bytes);
-        self.len = len;
+        for (slot, &byte) in self.buf[usize::from(self.len)..end.0].iter_mut().zip(bytes) {
+            *slot = U7::masked(byte);
+        }
+        self.len = end.1;
         Ok(())
+    }
+
+    pub(crate) fn extend_seven(&mut self, bytes: &[U7]) -> Result<(), MmcBytesError> {
+        let end = self.end_after(bytes.len())?;
+        self.buf[usize::from(self.len)..end.0].copy_from_slice(bytes);
+        self.len = end.1;
+        Ok(())
+    }
+
+    /// The length after `more` bytes, as an index and as the stored count.
+    fn end_after(&self, more: usize) -> Result<(usize, u8), MmcBytesError> {
+        let end = usize::from(self.len) + more;
+        u8::try_from(end)
+            .ok()
+            .filter(|&len| usize::from(len) <= MMC_MAX_DATA)
+            .map(|len| (end, len))
+            .ok_or(MmcBytesError::TooLong { max: MMC_MAX_DATA })
     }
 }
 
@@ -290,14 +318,14 @@ impl<T: MmcItem> MmcSequence<T> {
     #[must_use]
     pub fn iter(&self) -> MmcItems<'_, T> {
         MmcItems {
-            rest: self.bytes.as_slice(),
+            rest: self.bytes.wire(),
             item: PhantomData,
         }
     }
 
-    /// The list's wire bytes.
+    /// The list as data bytes.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
+    pub fn as_slice(&self) -> &[U7] {
         self.bytes.as_slice()
     }
 
@@ -429,7 +457,7 @@ impl MmcPayload {
     fn framed(device: u8, sub_id: u8, data: &MmcBytes) -> Self {
         let mut buf = [0; 3 + MMC_MAX_DATA];
         buf[..3].copy_from_slice(&[0x7F, device, sub_id]);
-        buf[3..3 + usize::from(data.len())].copy_from_slice(data.as_slice());
+        buf[3..3 + usize::from(data.len())].copy_from_slice(data.wire());
         Self {
             buf,
             // `MmcBytes` holds at most `MMC_MAX_DATA` bytes.

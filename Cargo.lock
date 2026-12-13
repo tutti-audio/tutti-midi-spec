@@ -1170,6 +1170,7 @@ name = "tutti-midi-sysex"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+ "bytemuck",
  "proptest",
  "serde",
  "serde_json",

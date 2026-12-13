@@ -39,7 +39,7 @@ fn counted(code: u8, out: Out<'_>, body: impl FnOnce(Out<'_>) -> Done) -> Done {
     body(&mut inner)?;
     out.push(code)?;
     out.push(inner.len())?;
-    out.extend(inner.as_slice())
+    out.extend_seven(inner.as_slice())
 }
 
 fn time_code(code: MmcTimeCode, out: Out<'_>) -> Done {
@@ -77,7 +77,7 @@ fn event_flags(flags: MmcEventFlags) -> u8 {
 }
 
 fn names(names: &super::MmcSequence<MmcName>, out: Out<'_>) -> Done {
-    out.extend(names.as_bytes())
+    out.extend_seven(names.as_slice())
 }
 
 fn motion_tally(t: MotionControlTally, out: Out<'_>) -> Done {
@@ -99,7 +99,7 @@ fn command_error(e: MmcErrorReport, out: Out<'_>) -> Done {
         Some(c) => {
             out.push(c.command.len() + 1)?;
             out.push(c.offset.get())?;
-            out.extend(c.command.as_bytes())
+            out.extend_seven(c.command.as_slice())
         }
     }
 }
@@ -108,7 +108,7 @@ fn command_error(e: MmcErrorReport, out: Out<'_>) -> Done {
 pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
     let one = |code: u8, out: Out<'_>, byte: u8| counted(code, out, |b| b.push(byte));
     let tracks = |code: u8, out: Out<'_>, t: &super::values::MmcTrackBitmap| {
-        counted(code, out, |b| b.extend(t.as_bytes()))
+        counted(code, out, |b| b.extend_seven(t.as_slice()))
     };
     match *field {
         MmcInfoField::TimeCode(which, code) => {
@@ -122,9 +122,9 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
         MmcInfoField::Signature(s) => counted(0x40, out, |b| {
             b.extend(&[s.major.get(), s.minor.get(), 0, 0])?;
             b.push(s.commands.len())?;
-            b.extend(s.commands.as_bytes())?;
+            b.extend_seven(s.commands.as_slice())?;
             b.push(s.fields.len())?;
-            b.extend(s.fields.as_bytes())
+            b.extend_seven(s.fields.as_slice())
         }),
         MmcInfoField::UpdateRate(v) => one(0x41, out, v.get()),
         MmcInfoField::ResponseError(n) => counted(0x42, out, |b| names(&n, b)),
@@ -178,7 +178,7 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
                 commands,
             } => {
                 b.push(slot(procedure))?;
-                b.extend(commands.as_bytes())
+                b.extend_seven(commands.as_slice())
             }
         }),
         MmcInfoField::EventResponse(e) => counted(0x61, out, |b| match e {
@@ -194,7 +194,7 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
                 b.push(event_flags(flags))?;
                 name(trigger_source, b)?;
                 position(time, b)?;
-                b.extend(command.as_bytes())
+                b.extend_seven(command.as_slice())
             }
         }),
         MmcInfoField::TrackMute(t) => tracks(0x62, out, &t),
@@ -202,7 +202,7 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
             b.extend(&[v.control.get(), v.first_line.get(), v.second_line.get()])
         }),
         MmcInfoField::ResponseSegment(s) => counted(0x64, out, |b| segment(s, b)),
-        MmcInfoField::Failure(text) => counted(0x65, out, |b| b.extend(text.as_bytes())),
+        MmcInfoField::Failure(text) => counted(0x65, out, |b| b.extend_seven(text.as_slice())),
         MmcInfoField::Wait => out.push(0x7C),
         MmcInfoField::Resume => out.push(0x7F),
         MmcInfoField::Other(other) => {
@@ -210,14 +210,14 @@ pub(crate) fn info_field(field: &MmcInfoField, out: Out<'_>) -> Done {
             if (0x40..=0x77).contains(&other.name.code().get()) {
                 out.push(other.data.len())?;
             }
-            out.extend(other.data.as_bytes())
+            out.extend_seven(other.data.as_slice())
         }
     }
 }
 
 fn segment(s: MmcSegment, out: Out<'_>) -> Done {
     out.push(s.id().get())?;
-    out.extend(s.bytes().as_bytes())
+    out.extend_seven(s.bytes().as_slice())
 }
 
 fn speed(code: u8, s: super::values::MmcSpeed, out: Out<'_>) -> Done {
@@ -241,7 +241,7 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
         MmcCommand::Chase => unit(0x0B, out),
         MmcCommand::CommandErrorReset => unit(0x0C, out),
         MmcCommand::MmcReset => unit(0x0D, out),
-        MmcCommand::Write(fields) => counted(0x40, out, |b| b.extend(fields.as_bytes())),
+        MmcCommand::Write(fields) => counted(0x40, out, |b| b.extend_seven(fields.as_slice())),
         MmcCommand::MaskedWrite(MmcMaskedWrite {
             field,
             byte,
@@ -296,7 +296,7 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
                 commands,
             } => {
                 b.extend(&[0, slot(procedure)])?;
-                b.extend(commands.as_bytes())
+                b.extend_seven(commands.as_slice())
             }
             MmcProcedure::Delete(s) => b.extend(&[1, selection(s)]),
             MmcProcedure::Set(s) => b.extend(&[2, selection(s)]),
@@ -313,7 +313,7 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
                 b.extend(&[0, slot(event), event_flags(flags)])?;
                 name(trigger_source, b)?;
                 name(time, b)?;
-                b.extend(command.as_bytes())
+                b.extend_seven(command.as_slice())
             }
             MmcEvent::Delete(s) => b.extend(&[1, selection(s)]),
             MmcEvent::Set(s) => b.extend(&[2, selection(s)]),
@@ -322,12 +322,12 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
         MmcCommand::Group(g) => counted(0x52, out, |b| match g {
             MmcGroup::Assign { group, devices } => {
                 b.extend(&[0, group.get()])?;
-                b.extend(devices.as_bytes())
+                b.extend_seven(devices.as_slice())
             }
             MmcGroup::DisAssign { group, devices } => {
                 b.push(1)?;
                 recipient(group, b)?;
-                b.extend(devices.as_bytes())
+                b.extend_seven(devices.as_slice())
             }
         }),
         MmcCommand::CommandSegment(s) => counted(0x53, out, |b| segment(s, b)),
@@ -340,7 +340,7 @@ pub(crate) fn command(command: &MmcCommand, out: Out<'_>) -> Done {
             if let 0x40..=0x77 = r.name.code().get() {
                 out.push(r.data.len())?;
             }
-            out.extend(r.data.as_bytes())
+            out.extend_seven(r.data.as_slice())
         }
     }
 }

@@ -4,7 +4,7 @@
 use tutti_midi_derive::WireEnum;
 use tutti_ump::{U4, U7, U14};
 
-use super::MmcBytes;
+use super::{MmcBytes, MmcBytesError};
 use tutti_music::SmpteFrameRate;
 use tutti_units::{Real, TimecodeFrames, Unit};
 
@@ -232,11 +232,6 @@ impl MmcTimeTail {
             MmcSubframes::new(byte.get()).map(Self::Subframes)
         }
     }
-}
-
-/// Bit `bit` of the wire byte `byte`; a byte that is not a data byte has none set.
-pub(super) fn bit_of(byte: u8, bit: u8) -> bool {
-    U7::new(byte).is_some_and(|byte| Bits::of(byte).flag(bit))
 }
 
 /// The direction in bit 6 of `bits`.
@@ -577,19 +572,32 @@ impl MmcTrackBitmap {
     /// No track active.
     pub const NONE: Self = Self(MmcFragment(MmcBytes::EMPTY));
 
-    /// The bitmap of wire bytes, or `None` for a byte over 127, a reserved bit
-    /// set, or more than [`MMC_MAX_TRACK_BITMAP_BYTES`].
+    /// The bitmap of `bits`, or `None` for a reserved bit set or more than
+    /// [`MMC_MAX_TRACK_BITMAP_BYTES`].
     #[must_use]
-    pub fn from_bytes(wire: &[u8]) -> Option<Self> {
-        MmcFragment::new(wire)
-            .filter(|bitmap| !bitmap.as_bytes().first().is_some_and(|&b| bit_of(b, 1)))
-            .map(Self)
+    pub fn new(bits: &[U7]) -> Option<Self> {
+        MmcFragment::new(bits).and_then(Self::checked)
     }
 
-    /// The wire bytes.
+    /// The bitmap of wire bytes, `None` for a byte over 127, a reserved bit set
+    /// or too many bytes.
+    pub(super) fn from_wire(wire: &[u8]) -> Option<Self> {
+        MmcFragment::try_from(wire).ok().and_then(Self::checked)
+    }
+
+    /// `bitmap` unless its first byte sets the reserved bit.
+    fn checked(bitmap: MmcFragment) -> Option<Self> {
+        let reserved = bitmap
+            .as_slice()
+            .first()
+            .is_some_and(|&b| Bits::of(b).flag(1));
+        (!reserved).then_some(Self(bitmap))
+    }
+
+    /// The bitmap's data bytes.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        self.0.as_bytes()
+    pub fn as_slice(&self) -> &[U7] {
+        self.0.as_slice()
     }
 
     /// The byte and bit of `track`.
@@ -615,7 +623,9 @@ impl MmcTrackBitmap {
     #[must_use]
     pub fn contains(&self, track: MmcTrack) -> bool {
         let (byte, bit) = Self::place(track);
-        self.as_bytes().get(byte).is_some_and(|&b| bit_of(b, bit))
+        self.as_slice()
+            .get(byte)
+            .is_some_and(|&b| Bits::of(b).flag(bit))
     }
 
     /// This bitmap with `track` set.
@@ -625,10 +635,7 @@ impl MmcTrackBitmap {
         // A byte index is below 46, so the end always fits a `u8`.
         if let Ok(end) = u8::try_from(byte + 1) {
             let slot = &mut self.0.0.buf[byte];
-            *slot = Bits::of(U7::masked(*slot))
-                .with_flag(bit, true)
-                .byte()
-                .get();
+            *slot = Bits::of(*slot).with_flag(bit, true).byte();
             self.0.0.len = self.0.len().max(end);
         }
         self
@@ -739,7 +746,7 @@ pub enum MmcSelection {
     All,
 }
 
-/// Up to 46 raw bytes of a message that is not parsed further: a segment of
+/// Up to 46 data bytes of a message that is not parsed further: a segment of
 /// a longer message, an error's offending command (possibly cut short) or a
 /// failure's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -749,25 +756,41 @@ impl MmcFragment {
     /// The most bytes a fragment holds.
     pub const MAX: usize = MMC_MAX_TRACK_BITMAP_BYTES;
 
-    /// The fragment of `bytes`, or `None` for a byte over 127 or more than
-    /// [`MAX`](Self::MAX).
+    /// The fragment of `bytes`, or `None` for more than [`MAX`](Self::MAX).
     #[must_use]
-    pub fn new(bytes: &[u8]) -> Option<Self> {
+    pub fn new(bytes: &[U7]) -> Option<Self> {
         if bytes.len() > Self::MAX {
             return None;
         }
-        MmcBytes::from_slice(bytes).map(Self)
+        MmcBytes::from_seven(bytes).ok().map(Self)
     }
 
-    /// The bytes.
+    /// The data bytes.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
+    pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
     }
 
     /// The number of bytes, at most [`MAX`](Self::MAX).
     pub(super) const fn len(&self) -> u8 {
         self.0.len()
+    }
+}
+
+impl TryFrom<&[u8]> for MmcFragment {
+    type Error = MmcBytesError;
+
+    /// The fragment of the wire `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
+    /// [`MmcBytesError::TooLong`] for more than [`MAX`](Self::MAX).
+    fn try_from(bytes: &[u8]) -> Result<Self, MmcBytesError> {
+        if bytes.len() > Self::MAX {
+            return Err(MmcBytesError::TooLong { max: Self::MAX });
+        }
+        MmcBytes::from_wire(bytes).map(Self)
     }
 }
 
@@ -782,19 +805,37 @@ pub const MMC_SEGMENT_BYTES: usize = 45;
 pub struct MmcSegmentBytes(MmcBytes);
 
 impl MmcSegmentBytes {
-    /// The bytes, or `None` for a byte over 127 or more than
-    /// [`MMC_SEGMENT_BYTES`].
+    /// The bytes, or `None` for more than [`MMC_SEGMENT_BYTES`].
     #[must_use]
-    pub fn new(bytes: &[u8]) -> Option<Self> {
+    pub fn new(bytes: &[U7]) -> Option<Self> {
         if bytes.len() > MMC_SEGMENT_BYTES {
             return None;
         }
-        MmcBytes::from_slice(bytes).map(Self)
+        MmcBytes::from_seven(bytes).ok().map(Self)
     }
 
-    /// The bytes.
+    /// The data bytes.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
+    pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
+    }
+}
+
+impl TryFrom<&[u8]> for MmcSegmentBytes {
+    type Error = MmcBytesError;
+
+    /// The segment's bytes from the wire.
+    ///
+    /// # Errors
+    ///
+    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
+    /// [`MmcBytesError::TooLong`] for more than [`MMC_SEGMENT_BYTES`].
+    fn try_from(bytes: &[u8]) -> Result<Self, MmcBytesError> {
+        if bytes.len() > MMC_SEGMENT_BYTES {
+            return Err(MmcBytesError::TooLong {
+                max: MMC_SEGMENT_BYTES,
+            });
+        }
+        MmcBytes::from_wire(bytes).map(Self)
     }
 }

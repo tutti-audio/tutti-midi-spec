@@ -5,13 +5,14 @@ use tutti_midi_derive::WireEnum;
 use tutti_ump::U7;
 use tutti_units::Unit;
 
+use crate::bits::Bits;
 use crate::mtc::MtcRate;
 
 use super::values::{
     MmcFragment, MmcName, MmcPosition, MmcSegmentBytes, MmcShortTimeCode, MmcSlot, MmcSpeed,
     MmcTimeCode, MmcTrackBitmap, MmcUserBits,
 };
-use super::{MmcCommand, MmcSequence};
+use super::{MmcBytesError, MmcCommand, MmcSequence};
 
 /// The time code fields of five bytes (names `01` to `0F`, RP-013 pp.44 to 47);
 /// the short form of each is its name plus `20`.
@@ -821,20 +822,19 @@ pub struct MmcErrorReport {
 pub struct MmcSupportBitmap(MmcFragment);
 
 impl MmcSupportBitmap {
-    /// The bitmap of wire bytes, or `None` for a byte over 127 or more than
-    /// [`MmcFragment::MAX`] bytes.
+    /// The bitmap of `bits`, or `None` for more than [`MmcFragment::MAX`] bytes.
     #[must_use]
-    pub fn from_bytes(wire: &[u8]) -> Option<Self> {
-        MmcFragment::new(wire).map(Self)
+    pub fn new(bits: &[U7]) -> Option<Self> {
+        MmcFragment::new(bits).map(Self)
     }
 
-    /// The wire bytes.
+    /// The bitmap's data bytes.
     #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        self.0.as_bytes()
+    pub fn as_slice(&self) -> &[U7] {
+        self.0.as_slice()
     }
 
-    /// The number of wire bytes.
+    /// The number of data bytes.
     pub(super) const fn len(&self) -> u8 {
         self.0.len()
     }
@@ -851,9 +851,23 @@ impl MmcSupportBitmap {
         // Each run of 32 codes is five bytes: four of seven bits and one of four.
         let code = usize::from(name.code().get());
         let (run, within) = (code / 32, code % 32);
-        self.as_bytes()
+        self.as_slice()
             .get(set + run * 5 + within / 7)
-            .is_some_and(|&b| super::values::bit_of(b, (within % 7) as u8))
+            .is_some_and(|&b| Bits::of(b).flag((within % 7) as u8))
+    }
+}
+
+impl TryFrom<&[u8]> for MmcSupportBitmap {
+    type Error = MmcBytesError;
+
+    /// The bitmap of the wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`MmcBytesError::NotSevenBit`] for a byte over 127 and
+    /// [`MmcBytesError::TooLong`] for more than [`MmcFragment::MAX`] bytes.
+    fn try_from(wire: &[u8]) -> Result<Self, MmcBytesError> {
+        MmcFragment::try_from(wire).map(Self)
     }
 }
 

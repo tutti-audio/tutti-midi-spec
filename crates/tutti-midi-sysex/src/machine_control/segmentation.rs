@@ -5,7 +5,7 @@
 use core::fmt;
 use core::marker::PhantomData;
 
-use tutti_ump::sysex::first_non_seven_bit;
+use tutti_ump::U7;
 
 use super::field::{MmcSegment, MmcSegmentCount, MmcSegmentPlace};
 use super::values::{MMC_SEGMENT_BYTES, MmcSegmentBytes};
@@ -22,10 +22,11 @@ pub const MMC_MAX_SEGMENTED: usize = MMC_MAX_SEGMENTS * MMC_SEGMENT_BYTES;
 ///
 /// ```
 /// use tutti_midi_sysex::Recipient;
+/// use tutti_ump::U7;
 /// use tutti_midi_sysex::machine_control::{MmcCommand, MmcSegments, MmcSequence};
 ///
 /// // 100 bytes of PLAY: 45, 45 and 10 of them, counting down from 2.
-/// let string = [0x02; 100];
+/// let string = [U7::new(0x02).unwrap(); 100];
 /// let mut ids = Vec::new();
 /// for segment in MmcSegments::new(&string).unwrap() {
 ///     let mut commands = MmcSequence::<MmcCommand>::new();
@@ -36,7 +37,7 @@ pub const MMC_MAX_SEGMENTED: usize = MMC_MAX_SEGMENTS * MMC_SEGMENT_BYTES;
 /// ```
 #[derive(Clone, Debug)]
 pub struct MmcSegments<'a> {
-    rest: &'a [u8],
+    rest: &'a [U7],
     /// The segments still to yield, this one included.
     left: usize,
     first: bool,
@@ -48,16 +49,12 @@ impl<'a> MmcSegments<'a> {
     ///
     /// # Errors
     ///
-    /// [`MmcBytesError`] for a string over [`MMC_MAX_SEGMENTED`] bytes or
-    /// holding a byte above 127.
-    pub fn new(string: &'a [u8]) -> Result<Self, MmcBytesError> {
+    /// [`MmcBytesError::TooLong`] for a string over [`MMC_MAX_SEGMENTED`] bytes.
+    pub fn new(string: &'a [U7]) -> Result<Self, MmcBytesError> {
         if string.len() > MMC_MAX_SEGMENTED {
             return Err(MmcBytesError::TooLong {
                 max: MMC_MAX_SEGMENTED,
             });
-        }
-        if first_non_seven_bit(string).is_some() {
-            return Err(MmcBytesError::NotSevenBit);
         }
         Ok(Self {
             rest: string,
@@ -83,7 +80,7 @@ impl Iterator for MmcSegments<'_> {
             MmcSegmentPlace::Later
         };
         // `new` checked the string: at most 63 segments follow and every
-        // segment's bytes are seven-bit and short, so each step is `Some`; a
+        // segment's bytes are short, so each step is `Some`; a
         // string that were not would end the iterator here.
         let remaining = MmcSegmentCount::new(u8::try_from(self.left).ok()?)?;
         let bytes = MmcSegmentBytes::new(now)?;
@@ -130,7 +127,7 @@ pub enum MmcSegmentError {
 /// A string of `T` held as its bytes: the whole of a reassembled message,
 /// validated, longer than one message holds. [`iter`](Self::iter) cannot fail.
 pub struct MmcString<'a, T> {
-    bytes: &'a [u8],
+    bytes: &'a [U7],
     item: PhantomData<fn() -> T>,
 }
 
@@ -153,8 +150,8 @@ impl<'a, T: MmcItem> MmcString<'a, T> {
     /// `bytes` as a string of `T`, or `None` when it is not a whole number of
     /// well-formed items.
     #[must_use]
-    pub fn new(bytes: &'a [u8]) -> Option<Self> {
-        let mut rest = bytes;
+    pub fn new(bytes: &'a [U7]) -> Option<Self> {
+        let mut rest = bytemuck::cast_slice(bytes);
         while !rest.is_empty() {
             T::parse(&mut rest).ok()?;
         }
@@ -167,12 +164,12 @@ impl<'a, T: MmcItem> MmcString<'a, T> {
     /// The items, in order.
     #[must_use]
     pub fn iter(&self) -> super::MmcItems<'a, T> {
-        super::MmcItems::over(self.bytes)
+        super::MmcItems::over(bytemuck::cast_slice(self.bytes))
     }
 
-    /// The wire bytes.
+    /// The data bytes.
     #[must_use]
-    pub const fn as_bytes(&self) -> &'a [u8] {
+    pub const fn as_slice(&self) -> &'a [U7] {
         self.bytes
     }
 }
@@ -198,8 +195,9 @@ impl<'a, T: MmcItem> IntoIterator for MmcString<'a, T> {
 ///
 /// ```
 /// use tutti_midi_sysex::machine_control::{MmcCommand, MmcReassembler, MmcSegments};
+/// use tutti_ump::U7;
 ///
-/// let string = [0x02; 100]; // a hundred PLAYs
+/// let string = [U7::new(0x02).unwrap(); 100]; // a hundred PLAYs
 /// let mut reassembler = MmcReassembler::<MmcCommand>::new();
 /// let mut done = None;
 /// for segment in MmcSegments::new(&string).unwrap() {
@@ -212,7 +210,7 @@ pub struct MmcReassembler<T> {
     /// The string so far: `len` bytes of room for [`MMC_MAX_SEGMENTED`], which a string of
     /// at most [`MMC_MAX_SEGMENTS`] segments of at most [`MMC_SEGMENT_BYTES`] bytes fills at
     /// most.
-    bytes: [u8; MMC_MAX_SEGMENTED],
+    bytes: [U7; MMC_MAX_SEGMENTED],
     len: usize,
     /// The count the next later segment must carry, while a string is in progress.
     due: Option<MmcSegmentCount>,
@@ -230,7 +228,7 @@ impl<T: MmcItem> MmcReassembler<T> {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            bytes: [0; MMC_MAX_SEGMENTED],
+            bytes: [U7::MIN; MMC_MAX_SEGMENTED],
             len: 0,
             due: None,
             item: PhantomData,
@@ -281,7 +279,7 @@ impl<T: MmcItem> MmcReassembler<T> {
         }
         // At most `MMC_MAX_SEGMENTS` segments are taken in: the first leaves due a count of
         // at most 63, each later one the count below it.
-        let segment_bytes = segment.bytes().as_bytes();
+        let segment_bytes = segment.bytes().as_slice();
         let end = self.len + segment_bytes.len();
         self.bytes[self.len..end].copy_from_slice(segment_bytes);
         self.len = end;

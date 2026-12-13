@@ -1,13 +1,20 @@
 use super::*;
 use crate::MtcRate;
 use tutti_music::SmpteFrameRate;
+use tutti_ump::U7;
 use tutti_units::Seconds;
 
 /// **The transport commands are their RP-013 codes**: STOP `01`, PLAY `02`.
 #[test]
 fn stop_and_play_are_their_command_codes() {
-    assert_eq!(MmcSequence::<MmcCommand>::stop().as_bytes(), [0x01]);
-    assert_eq!(MmcSequence::<MmcCommand>::play().as_bytes(), [0x02]);
+    assert_eq!(
+        MmcSequence::<MmcCommand>::stop().as_slice(),
+        [U7::new(0x01).unwrap()]
+    );
+    assert_eq!(
+        MmcSequence::<MmcCommand>::play().as_slice(),
+        [U7::new(0x02).unwrap()]
+    );
 }
 
 /// **LOCATE (target) is `44 06 01` and a time code** (RP-013 p.28): 1:01:01
@@ -23,15 +30,16 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
         .expect("a time of day");
     let target = MmcPosition::from_frames(whole, fraction, rate).expect("a frame of the day");
     let locate = [0x44, 0x06, 0x01, 0x61, 0x01, 0x01, 0x0F, 0x00];
+    let seven = |wire: &[u8]| wire.iter().map(|&b| U7::masked(b)).collect::<Vec<_>>();
     assert_eq!(
-        MmcSequence::<MmcCommand>::locate(target, false).as_bytes(),
-        locate
+        MmcSequence::<MmcCommand>::locate(target, false).as_slice(),
+        seven(&locate)
     );
     let mut played = locate.to_vec();
     played.push(0x03);
     assert_eq!(
-        MmcSequence::<MmcCommand>::locate(target, true).as_bytes(),
-        played
+        MmcSequence::<MmcCommand>::locate(target, true).as_slice(),
+        seven(&played)
     );
 }
 
@@ -48,7 +56,7 @@ fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
         list.push(&MmcCommand::Play),
         Err(MmcBytesError::TooLong { max: MMC_MAX_DATA })
     );
-    assert_eq!(list.as_bytes().len(), MMC_MAX_DATA);
+    assert_eq!(list.as_slice().len(), MMC_MAX_DATA);
 
     let mut bytes = MmcBytes::EMPTY;
     assert_eq!(bytes.extend(&[0x01, 0x80]), Err(MmcBytesError::NotSevenBit));
