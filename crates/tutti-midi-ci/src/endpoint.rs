@@ -7,40 +7,19 @@
 //! Status it echoes (§5.8.1), so the two are one value, [`EndpointInfo`]: a reply
 //! cannot carry data that disagrees with its status.
 
-use tutti_ump::{U7, U14};
+use tutti_midi_derive::WireEnum;
+use tutti_ump::U14;
 
 use tutti_ump::stream::ProductInstanceId;
 
 /// What an Inquiry: Endpoint asks for (§5.7.1, Table 10).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 #[non_exhaustive]
 pub enum EndpointStatus {
     /// `0x00`: the Product Instance ID of the UMP Endpoint the Responder
     /// belongs to.
+    #[wire(0x00)]
     ProductInstanceId,
-}
-
-impl EndpointStatus {
-    /// The wire value of [`ProductInstanceId`](Self::ProductInstanceId).
-    pub(crate) const PRODUCT_INSTANCE_ID: u8 = 0x00;
-
-    /// The status, or `None` for a reserved value (`0x01..=0x7F`) or one with the
-    /// top bit set.
-    #[must_use]
-    pub const fn new(raw: u8) -> Option<Self> {
-        match raw {
-            Self::PRODUCT_INSTANCE_ID => Some(Self::ProductInstanceId),
-            _ => None,
-        }
-    }
-
-    /// The Status byte.
-    #[must_use]
-    pub const fn get(self) -> U7 {
-        match self {
-            Self::ProductInstanceId => U7::masked(Self::PRODUCT_INSTANCE_ID),
-        }
-    }
 }
 
 /// The Status and Information Data of a Reply to Endpoint (§5.8): the data is
@@ -65,7 +44,7 @@ impl EndpointInfo {
     /// Appends Status, Length of Following Information Data (14 bits, LSB
     /// first) and the data.
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
-        out.extend([self.status().get().get()]);
+        out.extend([self.status().get()]);
         match self {
             Self::ProductInstanceId(id) => {
                 let text = id.as_str().as_bytes();

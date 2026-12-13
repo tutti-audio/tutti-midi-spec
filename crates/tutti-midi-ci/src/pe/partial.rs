@@ -2,7 +2,9 @@
 //! change to a subset of a Resource's Property Data, as JSON Pointers (RFC 6901)
 //! each with a new scalar value.
 
-use std::fmt;
+use std::convert::Infallible;
+
+use tutti_midi_derive::CheckedText;
 
 use super::pairs::Pairs;
 use super::tree::{PeDecimal, PeJson, PeObject};
@@ -10,25 +12,41 @@ use super::tree::{PeDecimal, PeJson, PeObject};
 /// A JSON Pointer (RFC 6901): the empty text, or `/` and a reference token, any
 /// number of times. In a token `~0` stands for `~` and `~1` for `/`, and a `~`
 /// is followed by one of those two.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
+#[checked_text(error = JsonPointerError, check = |t| JsonPointer::check(t))]
 pub struct JsonPointer(String);
 
-impl JsonPointer {
-    /// The pointer `text` spells, or `None` for text that is not one.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        let valid = text.is_empty()
-            || (text.starts_with('/')
-                && text.char_indices().all(|(at, c)| {
-                    c != '~' || matches!(text.as_bytes().get(at + 1), Some(b'0' | b'1'))
-                }));
-        valid.then(|| Self(text.to_owned()))
-    }
+/// Text that is no [`JsonPointer`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum JsonPointerError {
+    /// A pointer that is not empty starts with `/`.
+    #[error("a JSON Pointer is empty or starts with `/`")]
+    NotRooted,
+    /// A `~` is followed by `0` or `1` and nothing else.
+    #[error("a `~` in a JSON Pointer is followed by `0` or `1`")]
+    BadEscape,
+}
 
-    /// The text.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+impl From<Infallible> for JsonPointerError {
+    fn from(never: Infallible) -> Self {
+        match never {}
+    }
+}
+
+impl JsonPointer {
+    fn check(text: &str) -> Result<(), JsonPointerError> {
+        if !text.is_empty() && !text.starts_with('/') {
+            return Err(JsonPointerError::NotRooted);
+        }
+        let escaped = text
+            .char_indices()
+            .all(|(at, c)| c != '~' || matches!(text.as_bytes().get(at + 1), Some(b'0' | b'1')));
+        if escaped {
+            Ok(())
+        } else {
+            Err(JsonPointerError::BadEscape)
+        }
     }
 
     /// The reference tokens, unescaped, in order.
@@ -37,12 +55,6 @@ impl JsonPointer {
             .split('/')
             .skip(1)
             .map(|token| token.replace("~1", "/").replace("~0", "~"))
-    }
-}
-
-impl fmt::Display for JsonPointer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
     }
 }
 

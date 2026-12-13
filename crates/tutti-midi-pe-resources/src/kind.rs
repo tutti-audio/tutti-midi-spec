@@ -3,8 +3,9 @@
 
 use std::fmt;
 
-use crate::fields::UnlistedTextError;
 use tutti_midi_ci::ResourceName;
+use tutti_midi_ci::UnlistedTextError;
+use tutti_midi_derive::TextEnum;
 
 /// What a ResourceList entry declares for a Resource when it names nothing
 /// (M2-103 §14.3).
@@ -23,45 +24,18 @@ pub struct ResourceDefaults {
 }
 
 /// What Set Property Data may do to a Resource (M2-103 §14.2, Table 79).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum CanSet {
     /// `none`: the Resource is read only.
+    #[text("none")]
     None,
     /// `full`: the whole Property Data can be set.
+    #[text("full")]
     Full,
     /// `partial`: the whole Property Data or a part of it can be set.
+    #[text("partial")]
     Partial,
-}
-
-impl CanSet {
-    /// The property value.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Full => "full",
-            Self::Partial => "partial",
-        }
-    }
-
-    /// The setting a property value names, or `None` for other text.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        Self::try_from(text).ok()
-    }
-}
-
-impl TryFrom<&str> for CanSet {
-    type Error = UnlistedTextError;
-
-    fn try_from(text: &str) -> Result<Self, UnlistedTextError> {
-        [Self::None, Self::Full, Self::Partial]
-            .into_iter()
-            .find(|c| c.as_str() == text)
-            .ok_or(UnlistedTextError {
-                allowed: &["none", "full", "partial"],
-            })
-    }
 }
 
 /// The name of a manufacturer-specific Resource: `X-` and alphanumeric

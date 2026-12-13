@@ -7,6 +7,7 @@
 //! here sends.
 
 use std::time::Duration;
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{U7, U14};
 
 use super::chunk::{ChunkNo, PeRequestId};
@@ -20,41 +21,17 @@ pub const PE_TIMEOUT: Duration = Duration::from_secs(3);
 ///
 /// An ACK or a NAK names its transaction by that sub-ID#2, whichever side of the
 /// transaction sends it (M2-103 §12.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum PeTransaction {
     /// Get Property Data, `0x34`.
+    #[wire(0x34)]
     Get,
     /// Set Property Data, `0x36`.
+    #[wire(0x36)]
     Set,
     /// Subscription, `0x38`.
+    #[wire(0x38)]
     Subscription,
-}
-
-const GET_INQUIRY: U7 = U7::new(0x34).unwrap();
-const SET_INQUIRY: U7 = U7::new(0x36).unwrap();
-const SUBSCRIPTION_INQUIRY: U7 = U7::new(0x38).unwrap();
-
-impl PeTransaction {
-    /// The sub-ID#2 of the transaction's inquiry.
-    #[must_use]
-    pub const fn inquiry_sub_id2(self) -> U7 {
-        match self {
-            Self::Get => GET_INQUIRY,
-            Self::Set => SET_INQUIRY,
-            Self::Subscription => SUBSCRIPTION_INQUIRY,
-        }
-    }
-
-    /// The transaction an inquiry's sub-ID#2 names.
-    #[must_use]
-    pub const fn from_inquiry_sub_id2(sub_id2: U7) -> Option<Self> {
-        match sub_id2.get() {
-            0x34 => Some(Self::Get),
-            0x36 => Some(Self::Set),
-            0x38 => Some(Self::Subscription),
-            _ => None,
-        }
-    }
 }
 
 /// A message that carries Header Data and Property Data in chunks: an inquiry
@@ -106,7 +83,7 @@ impl PeMessageKind {
     #[must_use]
     pub const fn sub_id2(self) -> U7 {
         // A reply is the inquiry's number plus one (Appendix E).
-        U7::masked(self.transaction.inquiry_sub_id2().get() + self.reply as u8)
+        U7::masked(self.transaction.get() + self.reply as u8)
     }
 }
 
@@ -197,7 +174,7 @@ impl PeSignal {
     /// The ACK or NAK that says it, for a message of `transaction`.
     #[must_use]
     pub fn answer(self, transaction: PeTransaction) -> PeAnswer {
-        let sub_id2 = transaction.inquiry_sub_id2();
+        let sub_id2 = U7::masked(transaction.get());
         let detail = |chunk: Option<ChunkNo>| {
             let chunk = chunk.map_or(U14::MIN, U14::from);
             [
@@ -229,7 +206,7 @@ impl PeSignal {
     /// ACK that is not one of Property Exchange's.
     #[must_use]
     pub fn from_ack(ack: &StatusMessage<AckStatus>) -> Option<(PeTransaction, Self)> {
-        let transaction = PeTransaction::from_inquiry_sub_id2(ack.original_sub_id2)?;
+        let transaction = PeTransaction::new(ack.original_sub_id2.get())?;
         let (request_id, chunk) = pe_request(&ack.details)?;
         let signal = match ack.status {
             AckStatus::TimeoutWait(wait) => Self::TimeoutWait {
@@ -250,7 +227,7 @@ impl PeSignal {
     /// NAK that is not one of Property Exchange's.
     #[must_use]
     pub fn from_nak(nak: &StatusMessage<NakStatus>) -> Option<(PeTransaction, Self)> {
-        let transaction = PeTransaction::from_inquiry_sub_id2(nak.original_sub_id2)?;
+        let transaction = PeTransaction::new(nak.original_sub_id2.get())?;
         let (request_id, chunk) = pe_request(&nak.details)?;
         let signal = match nak.status {
             NakStatus::ResendLastChunk => Self::Resend {

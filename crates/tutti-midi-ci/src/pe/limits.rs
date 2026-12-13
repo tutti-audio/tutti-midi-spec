@@ -2,7 +2,6 @@
 //! on it (§6.1, §7.1.1 to §7.5, §8.4, §8.5, §11.1).
 
 use std::convert::Infallible;
-use std::fmt;
 
 use tutti_midi_derive::CheckedText;
 
@@ -38,6 +37,14 @@ pub enum PeTextError {
     /// The bounded text type the Property Exchange text is held in refuses it.
     #[error(transparent)]
     Bounded(#[from] BoundedTextError),
+}
+
+/// Text that is none of the values a closed set of property values names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("not one of {}", .allowed.join(", "))]
+pub struct UnlistedTextError {
+    /// The values the property has.
+    pub allowed: &'static [&'static str],
 }
 
 /// Why a text is not a [`PropertyName`].
@@ -229,54 +236,23 @@ impl MediaType {
 /// at most 512 bytes once escaped, which is how it travels.
 ///
 /// Owned: the bound is on the escaped length, which is not the bytes held.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
+#[checked_text(error = PeTextError, check = |t| if escaped_len(t) > PeMessage::MAX_ESCAPED_LEN {
+    Err(PeTextError::TooLong { max: PeMessage::MAX_ESCAPED_LEN })
+} else {
+    Ok(())
+})]
 pub struct PeMessage(String);
 
 impl PeMessage {
     /// The most escaped bytes a message may take, 512.
     pub const MAX_ESCAPED_LEN: usize = 512;
-
-    /// The message, or `None` when its escaped form is longer than
-    /// [`MAX_ESCAPED_LEN`](Self::MAX_ESCAPED_LEN) bytes.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        Self::try_from(text).ok()
-    }
-
-    /// The text, unescaped.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<&str> for PeMessage {
-    type Error = PeTextError;
-
-    fn try_from(text: &str) -> Result<Self, PeTextError> {
-        if escaped_len(text) > Self::MAX_ESCAPED_LEN {
-            return Err(PeTextError::TooLong {
-                max: Self::MAX_ESCAPED_LEN,
-            });
-        }
-        Ok(Self(text.to_owned()))
-    }
-}
-
-impl From<PeMessage> for String {
-    fn from(message: PeMessage) -> String {
-        message.0
-    }
-}
-
-impl fmt::Display for PeMessage {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fmt;
+
     use super::*;
 
     // `tutti_test_support::range_contract::check_range_contract` does not fit these types: it takes a

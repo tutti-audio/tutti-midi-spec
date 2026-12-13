@@ -1,12 +1,12 @@
 //! The Links and the Columns of a Resource's Property Data (M2-103 §13, §14.5).
 
 use crate::fields::{
-    Fields, InvalidValueError, PeDataError, PeDataValueError, PeExtensions, RoleName,
-    UnlistedTextError, boolean, text,
+    Fields, InvalidValueError, PeDataError, PeDataValueError, PeExtensions, RoleName, boolean, text,
 };
 use crate::kind::PeResource;
-use tutti_midi_ci::{PeJson, PeObject};
+use tutti_midi_ci::{PeJson, PeObject, UnlistedTextError};
 use tutti_midi_ci::{PropertyName, ResourceId, ResourceName};
+use tutti_midi_derive::TextEnum;
 
 /// How a Link is used (`role`, M2-103 §13.1, M2-117 §3.4.1).
 #[derive(Clone, Debug, PartialEq)]
@@ -25,76 +25,33 @@ pub enum LinkRole {
 }
 
 /// The kind of confirmation box of an Action (`confirmType`, M2-103 Table 68).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum ConfirmType {
     /// `okcancel`: OK and Cancel.
+    #[text("okcancel")]
     OkCancel,
     /// `yesno`: Yes and No.
+    #[text("yesno")]
     YesNo,
 }
 
-impl ConfirmType {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::OkCancel => "okcancel",
-            Self::YesNo => "yesno",
-        }
-    }
-}
-
-impl TryFrom<&str> for ConfirmType {
-    type Error = UnlistedTextError;
-
-    fn try_from(text: &str) -> Result<Self, UnlistedTextError> {
-        [Self::OkCancel, Self::YesNo]
-            .into_iter()
-            .find(|c| c.as_str() == text)
-            .ok_or(UnlistedTextError {
-                allowed: &["okcancel", "yesno"],
-            })
-    }
-}
-
 /// The icon of a confirmation box (`confirmIcon`, M2-103 Table 68).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum ConfirmIcon {
     /// `exclamation`.
+    #[text("exclamation")]
     Exclamation,
     /// `warning`.
+    #[text("warning")]
     Warning,
     /// `information`.
+    #[text("information")]
     Information,
     /// `question`.
+    #[text("question")]
     Question,
-}
-
-impl ConfirmIcon {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Exclamation => "exclamation",
-            Self::Warning => "warning",
-            Self::Information => "information",
-            Self::Question => "question",
-        }
-    }
-}
-
-impl TryFrom<&str> for ConfirmIcon {
-    type Error = UnlistedTextError;
-
-    fn try_from(text: &str) -> Result<Self, UnlistedTextError> {
-        [
-            Self::Exclamation,
-            Self::Warning,
-            Self::Information,
-            Self::Question,
-        ]
-        .into_iter()
-        .find(|c| c.as_str() == text)
-        .ok_or(UnlistedTextError {
-            allowed: &["exclamation", "warning", "information", "question"],
-        })
-    }
 }
 
 /// A question put to the user before an Action is done (M2-103 Table 68).

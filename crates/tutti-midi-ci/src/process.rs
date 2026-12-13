@@ -15,6 +15,7 @@
 //! the one the message or its scope fixes, never the header's.
 
 use bitflags::bitflags;
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{MidiChannel, U7};
 
 use super::CiDeviceId;
@@ -105,59 +106,19 @@ bitflags! {
 /// an Inquiry: MIDI Message Report.
 ///
 /// `0x02` to `0x7E` are reserved and a message carrying one is not read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
 pub enum DataControl {
     /// `0x00`: no data, the Reply and the End alone, which shows which messages
     /// the Responder can report.
+    #[wire(0x00)]
     Capabilities,
     /// `0x01`: only the controllers with non-default values, the notes that are
     /// active and the per-note controllers with non-default values.
+    #[wire(0x01)]
     NonDefault,
     /// `0x7F`: everything requested and supported.
+    #[wire(0x7F)]
     Full,
-}
-
-impl DataControl {
-    /// The control, or `None` for a reserved value (`0x02..=0x7E`) or one with the
-    /// top bit set.
-    #[must_use]
-    pub const fn new(raw: u8) -> Option<Self> {
-        match raw {
-            0x00 => Some(Self::Capabilities),
-            0x01 => Some(Self::NonDefault),
-            0x7F => Some(Self::Full),
-            _ => None,
-        }
-    }
-
-    /// The Message Data Control byte.
-    #[must_use]
-    pub const fn get(self) -> u8 {
-        match self {
-            Self::Capabilities => 0x00,
-            Self::NonDefault => 0x01,
-            Self::Full => 0x7F,
-        }
-    }
-}
-
-/// A raw value that is not a Message Data Control.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{0} ({0:#04x}) is not a MIDI Message Report data control (reserved)")]
-pub struct DataControlError(pub u8);
-
-impl TryFrom<u8> for DataControl {
-    type Error = DataControlError;
-
-    fn try_from(raw: u8) -> Result<Self, DataControlError> {
-        Self::new(raw).ok_or(DataControlError(raw))
-    }
-}
-
-impl From<DataControl> for u8 {
-    fn from(control: DataControl) -> u8 {
-        control.get()
-    }
 }
 
 /// Where a MIDI Message Report is, and which kinds of message it covers: the

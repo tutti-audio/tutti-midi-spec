@@ -49,7 +49,7 @@ pub use fields::{
     ClusterKind, CtrlKind, CtrlValueKind, ExtensionError, InvalidValueError, ModeId, ParamPath,
     ParamPathError, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
     PeMidiMode, PeMidiModeError, PeText, Place, Priority, RoleName, SignificantBits, StepCount,
-    TypeHint, UnlistedTextError,
+    TypeHint,
 };
 pub use info::{PeDeviceInfo, PeJsonSchema};
 pub use kind::{

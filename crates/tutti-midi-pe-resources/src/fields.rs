@@ -16,7 +16,7 @@ use crate::entry::EntryError;
 use crate::kind::PeResource;
 use crate::state::UnixSeconds;
 use tutti_midi_ci::{PeJson, PeJsonError, PeObject};
-use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError};
+use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
 
 /// A MIDI Channel of a Function Block: 1 to 256, counted from the first
 /// Channel of the first Group of the block and on across its Groups
@@ -218,14 +218,6 @@ impl TryFrom<i64> for PeMidiMode {
             .and_then(Self::new)
             .ok_or(PeMidiModeError(number))
     }
-}
-
-/// Text that is none of the values a closed set of property values names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("not one of {}", .allowed.join(", "))]
-pub struct UnlistedTextError {
-    /// The values the property has.
-    pub allowed: &'static [&'static str],
 }
 
 /// The kind of a Cluster of Channels (M2-105 Table 10).
@@ -790,7 +782,8 @@ pub(super) fn u32_json(value: u32) -> PeJson {
 
 #[cfg(test)]
 mod tests {
-    use crate::{CtrlKind, CtrlValueKind, UnlistedTextError};
+    use crate::{CtrlKind, CtrlValueKind};
+    use tutti_midi_ci::UnlistedTextError;
 
     /// **A property value reads back the variant that writes it, and other text lists every
     /// value in declaration order** (M2-117 Table 5): `chPress` is spelled with a capital P

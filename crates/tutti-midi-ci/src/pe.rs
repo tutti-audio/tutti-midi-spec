@@ -118,10 +118,10 @@ pub use initiator::{
 };
 pub use limits::{
     MediaType, PeMessage, PeTextError, PropertyName, PropertyNameError, ResourceId, ResourceName,
-    SubscribeId,
+    SubscribeId, UnlistedTextError,
 };
 pub use pairs::Pairs;
-pub use partial::{JsonPointer, PartialError, PartialUpdate, PartialValue};
+pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, PartialValue};
 pub use reassemble::{
     BufferLimit, PeBuffered, PeExpired, PeFlowControl, PeHeld, PeReassembler, PeReassemblyError,
     PeReassemblyLimits, PeReceived, PeRefusedError, PeStep, StreamLimit,

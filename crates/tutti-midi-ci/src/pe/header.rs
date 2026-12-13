@@ -5,9 +5,13 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use tutti_midi_derive::{TextEnum, WireEnum};
+
 use super::PeFlowControl;
 use super::json;
-use super::limits::{MediaType, PeMessage, PropertyName, ResourceId, ResourceName, SubscribeId};
+use super::limits::{
+    MediaType, PeMessage, PropertyName, ResourceId, ResourceName, SubscribeId, UnlistedTextError,
+};
 use super::tree::PeJson;
 use super::value::PeExtra;
 use super::write::Object;
@@ -26,131 +30,82 @@ pub const PE_MAX_HEADER_LEN: usize = 0x3FFF;
 pub(super) const MESSAGE_OVERHEAD: usize = 1 + 13 + 1 + 2 + 6 + 1;
 
 /// The encoding of Property Data (M2-103 §6.1.6, Table 12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum PeEncoding {
     /// Uncompressed and unencoded; 7-bit data.
+    #[text("ASCII")]
     Ascii,
     /// Encoded with [`mcoded7`](super::mcoded7).
+    #[text("Mcoded7")]
     Mcoded7,
     /// Compressed with zlib (RFC 1950), then encoded with Mcoded7.
+    #[text("zlib+Mcoded7")]
     ZlibMcoded7,
-}
-
-impl PeEncoding {
-    /// The property value, as Table 12 spells it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ascii => "ASCII",
-            Self::Mcoded7 => "Mcoded7",
-            Self::ZlibMcoded7 => "zlib+Mcoded7",
-        }
-    }
-
-    /// The encoding a property value names, or `None` for any other text.
-    #[must_use]
-    pub fn new(text: &str) -> Option<Self> {
-        [Self::Ascii, Self::Mcoded7, Self::ZlibMcoded7]
-            .into_iter()
-            .find(|e| e.as_str() == text)
-    }
 }
 
 /// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
 /// message uses (§12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+#[wire_enum(repr = u16)]
 pub enum PeStatus {
     /// 200: success.
+    #[wire(200)]
     Ok,
     /// 201: a Set Property Data is accepted, with no guarantee of the result.
+    #[wire(201)]
     Accepted,
     /// 341: the Resource is unavailable or an error occurred; retry.
+    #[wire(341)]
     Unavailable,
     /// 342: bad data or an unexpected end of the data set; retry.
+    #[wire(342)]
     BadData,
     /// 343: too many requests; retry.
+    #[wire(343)]
     TooManyRequests,
     /// 400: the request data is not correct.
+    #[wire(400)]
     BadRequest,
     /// 403: the reply is not available under the Authorization.
+    #[wire(403)]
     Forbidden,
     /// 404: the Resource is not supported or found.
+    #[wire(404)]
     NotFound,
     /// 405: the Resource is not applicable at this time.
+    #[wire(405)]
     NotAllowed,
     /// 406: Flow Control is not supported.
+    #[wire(406)]
     FlowControlUnsupported,
     /// 407: Flow Control is required.
+    #[wire(407)]
     FlowControlRequired,
     /// 413: the payload is too large.
+    #[wire(413)]
     PayloadTooLarge,
     /// 415: an unsupported media type or encoding.
+    #[wire(415)]
     UnsupportedMedia,
     /// 445: the data format is a version the receiver cannot support.
+    #[wire(445)]
     InvalidVersion,
     /// 500: an internal device error.
+    #[wire(500)]
     InternalError,
     /// 100: Notify, a timeout wait (§12.2.2).
+    #[wire(100)]
     TimeoutWait,
     /// 144: Notify, terminate the inquiry (§12.1.3).
+    #[wire(144)]
     Terminate,
     /// 408: Notify, a timeout has occurred (§12.2.4).
+    #[wire(408)]
     TimedOut,
 }
 
 impl PeStatus {
-    const ALL: [Self; 18] = [
-        Self::Ok,
-        Self::Accepted,
-        Self::Unavailable,
-        Self::BadData,
-        Self::TooManyRequests,
-        Self::BadRequest,
-        Self::Forbidden,
-        Self::NotFound,
-        Self::NotAllowed,
-        Self::FlowControlUnsupported,
-        Self::FlowControlRequired,
-        Self::PayloadTooLarge,
-        Self::UnsupportedMedia,
-        Self::InvalidVersion,
-        Self::InternalError,
-        Self::TimeoutWait,
-        Self::Terminate,
-        Self::TimedOut,
-    ];
-
-    /// The number the property carries.
-    #[must_use]
-    pub const fn code(self) -> u16 {
-        match self {
-            Self::Ok => 200,
-            Self::Accepted => 201,
-            Self::Unavailable => 341,
-            Self::BadData => 342,
-            Self::TooManyRequests => 343,
-            Self::BadRequest => 400,
-            Self::Forbidden => 403,
-            Self::NotFound => 404,
-            Self::NotAllowed => 405,
-            Self::FlowControlUnsupported => 406,
-            Self::FlowControlRequired => 407,
-            Self::PayloadTooLarge => 413,
-            Self::UnsupportedMedia => 415,
-            Self::InvalidVersion => 445,
-            Self::InternalError => 500,
-            Self::TimeoutWait => 100,
-            Self::Terminate => 144,
-            Self::TimedOut => 408,
-        }
-    }
-
-    /// The status a number names, or `None` for a code the spec does not list.
-    #[must_use]
-    pub fn new(code: u16) -> Option<Self> {
-        Self::ALL.into_iter().find(|s| s.code() == code)
-    }
-
     /// What the spec says to do about the status (Table 15).
     #[must_use]
     pub const fn class(self) -> PeStatusClass {
@@ -382,7 +337,7 @@ impl PeReply {
     }
 
     fn write(&self, out: &mut Object) {
-        out.integer("status", self.status.code().into());
+        out.integer("status", self.status.get().into());
         if let Some(message) = &self.message {
             out.text("message", message.as_str());
         }
@@ -402,43 +357,31 @@ impl PeReply {
 }
 
 /// The commands a Responder sends to update a Subscription (§11.1, Table 39).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum PeUpdateCommand {
     /// `partial`: a change to a subset of the Property Data.
+    #[text("partial")]
     Partial,
     /// `full`: the whole Property Data.
+    #[text("full")]
     Full,
     /// `notify`: a request that the Initiator get the Property Data again; no
     /// Property Data follows.
+    #[text("notify")]
     Notify,
 }
 
-impl PeUpdateCommand {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Partial => "partial",
-            Self::Full => "full",
-            Self::Notify => "notify",
-        }
-    }
-}
-
 /// Who ends a Subscription (§11.1, Table 39, `endedBy`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum PeEndedBy {
     /// The Initiator.
+    #[text("initiator")]
     Initiator,
     /// The Responder.
+    #[text("responder")]
     Responder,
-}
-
-impl PeEndedBy {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Initiator => "initiator",
-            Self::Responder => "responder",
-        }
-    }
 }
 
 /// A Subscription message header (§11.1, Table 39): the `command` property comes
@@ -746,11 +689,8 @@ impl PeSubscription {
                 Ok(Self::Start(request))
             }
             "partial" | "full" | "notify" => Ok(Self::Update {
-                command: match command.as_str() {
-                    "partial" => PeUpdateCommand::Partial,
-                    "full" => PeUpdateCommand::Full,
-                    _ => PeUpdateCommand::Notify,
-                },
+                command: PeUpdateCommand::new(&command)
+                    .ok_or(PeHeaderError::InvalidValueError("command"))?,
                 subscribe_id: subscribe_id(&mut props)?,
                 mutual_encoding: props.string("mutualEncoding", PeEncoding::new)?,
                 media_type: props.string("mediaType", MediaType::new)?,
@@ -758,11 +698,7 @@ impl PeSubscription {
             }),
             "end" => Ok(Self::End {
                 subscribe_id: subscribe_id(&mut props)?,
-                ended_by: props.string("endedBy", |s| match s {
-                    "initiator" => Some(PeEndedBy::Initiator),
-                    "responder" => Some(PeEndedBy::Responder),
-                    _ => None,
-                })?,
+                ended_by: props.string("endedBy", PeEndedBy::new)?,
                 extra: props.extra()?,
             }),
             _ => Err(PeHeaderError::InvalidValueError("command")),

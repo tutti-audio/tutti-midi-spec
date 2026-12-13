@@ -1,4 +1,5 @@
 use tutti_ump::MidiChannel;
+use tutti_units::OutOfRange;
 
 use super::super::testing::{DST, SRC, channel, decoded, header_on, preamble, to_dst, unread};
 use super::super::*;
@@ -72,7 +73,10 @@ fn the_message_data_control_is_closed_over_table_44() {
     assert_eq!(DataControl::new(0x7F), Some(DataControl::Full));
     for raw in (0x02..=0x7E).chain(0x80..=0xFF) {
         assert_eq!(DataControl::new(raw), None, "{raw:#x}");
-        assert_eq!(DataControl::try_from(raw), Err(DataControlError(raw)));
+        assert_eq!(
+            DataControl::try_from(raw),
+            Err(OutOfRange::<DataControl>(raw))
+        );
     }
     assert_eq!(u8::from(DataControl::Full), 0x7F);
 }

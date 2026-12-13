@@ -4,7 +4,7 @@
 use crate::list::{EntryList, ListEntry};
 use std::fmt;
 use std::num::NonZeroU32;
-use tutti_midi_derive::CheckedText;
+use tutti_midi_derive::{CheckedText, TextEnum};
 use web_time::Instant;
 
 use tutti_ump::stream::DeviceIdentity;
@@ -24,8 +24,8 @@ use crate::fields::{
 use crate::kind::{PeResource, StandardResource};
 use crate::request::{RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget};
 use crate::store::{ResourceStore, StoreError};
-use tutti_midi_ci::PeExtra;
 use tutti_midi_ci::{MediaType, PeTextError, PropertyName, ResourceId};
+use tutti_midi_ci::{PeExtra, UnlistedTextError};
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
@@ -115,62 +115,36 @@ impl StateId {
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
 /// limited to them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 pub enum CommonState {
     /// `fullState`: everything, including every other state.
+    #[text("fullState")]
     Full,
     /// `allNonSystem`: everything but the system settings.
+    #[text("allNonSystem")]
     AllNonSystem,
     /// `buffer`: the working settings, the edit buffer.
+    #[text("buffer")]
     Buffer,
     /// `system`: the system, global and utility settings.
+    #[text("system")]
     System,
     /// `programs`: every Program.
+    #[text("programs")]
     Programs,
     /// `sequences`: the sequences, loops and MIDI files.
+    #[text("sequences")]
     Sequences,
     /// `arpeggios`: the arpeggiator algorithms.
+    #[text("arpeggios")]
     Arpeggios,
     /// `samples`: the audio samples.
+    #[text("samples")]
     Samples,
     /// `effects`: every effect Program.
+    #[text("effects")]
     Effects,
-}
-
-impl CommonState {
-    /// The state id.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Full => "fullState",
-            Self::AllNonSystem => "allNonSystem",
-            Self::Buffer => "buffer",
-            Self::System => "system",
-            Self::Programs => "programs",
-            Self::Sequences => "sequences",
-            Self::Arpeggios => "arpeggios",
-            Self::Samples => "samples",
-            Self::Effects => "effects",
-        }
-    }
-
-    /// The state a state id names, or `None` for any other.
-    #[must_use]
-    pub fn new(id: &str) -> Option<Self> {
-        [
-            Self::Full,
-            Self::AllNonSystem,
-            Self::Buffer,
-            Self::System,
-            Self::Programs,
-            Self::Sequences,
-            Self::Arpeggios,
-            Self::Samples,
-            Self::Effects,
-        ]
-        .into_iter()
-        .find(|s| s.as_str() == id)
-    }
 }
 
 /// One state a device lists (M2-111 §2.3).

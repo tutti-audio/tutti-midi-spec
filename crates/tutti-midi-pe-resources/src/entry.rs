@@ -3,15 +3,13 @@
 
 use core::marker::PhantomData;
 
-use crate::fields::{
-    Fields, PeDataError, PeDataValueError, PeExtensions, UnlistedTextError, list, text,
-};
+use crate::fields::{Fields, PeDataError, PeDataValueError, PeExtensions, list, text};
 use crate::kind::{
     CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
 };
 use crate::link::{PeColumn, flag};
-use tutti_midi_ci::PeEncoding;
 use tutti_midi_ci::{MediaType, ResourceName};
+use tutti_midi_ci::{PeEncoding, UnlistedTextError};
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A ResourceList entry that the rules of Property Exchange refuse.
@@ -603,6 +601,10 @@ impl ResourceEntry {
 /// The encoding a ResourceList names. The spec spells Mcoded7 with a capital C
 /// once (M2-103 Table 82), so the names are read without regard to case.
 fn encoding_of(text: &str) -> Result<PeEncoding, UnlistedTextError> {
+    let unlisted = match PeEncoding::try_from(text) {
+        Ok(encoding) => return Ok(encoding),
+        Err(unlisted) => unlisted,
+    };
     [
         PeEncoding::Ascii,
         PeEncoding::Mcoded7,
@@ -610,9 +612,7 @@ fn encoding_of(text: &str) -> Result<PeEncoding, UnlistedTextError> {
     ]
     .into_iter()
     .find(|e| e.as_str().eq_ignore_ascii_case(text))
-    .ok_or(UnlistedTextError {
-        allowed: &["ASCII", "Mcoded7", "zlib+Mcoded7"],
-    })
+    .ok_or(unlisted)
 }
 
 /// The Property Data of ResourceList: an entry for each Resource of the device,

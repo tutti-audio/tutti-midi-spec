@@ -264,7 +264,7 @@ impl PeChunk {
     /// Never: the header is a few bytes, which the 14-bit length holds.
     #[must_use]
     pub fn notify(request_id: PeRequestId, status: PeStatus) -> Self {
-        let header = format!("{{\"status\":{}}}", status.code()).into_bytes();
+        let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
         Self {
             header_len: U14::from_len(header.len()).expect("a status header is a few bytes"),
             request_id,

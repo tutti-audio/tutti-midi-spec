@@ -114,7 +114,7 @@ fn status_is_a_code_of_the_table() {
     ];
     for code in listed {
         let status = PeStatus::new(code).unwrap();
-        assert_eq!(status.code(), code);
+        assert_eq!(status.get(), code);
         assert_eq!(reply(&format!(r#"{{"status":{code}}}"#)).status, status);
     }
     for code in [0, 199, 202, 300, 344, 401, 499, 501, 999] {

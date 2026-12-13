@@ -16,9 +16,9 @@ use crate::testing::{OURS, PEER};
 use crate::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::{MediaType, PeTextError, PropertyNameError, ResourceId};
 use tutti_midi_ci::{PeEncoding, PePage, PeSetScope};
+use tutti_midi_ci::{PeJson, UnlistedTextError};
 
 fn json(text: &str) -> PeJson {
     PeJson::try_from(text.as_bytes()).unwrap()

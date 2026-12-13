@@ -78,9 +78,16 @@ fn a_pointer_follows_rfc_6901() {
     assert!(JsonPointer::new("").is_some());
     assert!(JsonPointer::new("/a/b/0").is_some());
     assert!(JsonPointer::new("/").is_some());
+    assert_eq!(JsonPointer::try_from("a"), Err(JsonPointerError::NotRooted));
+    assert_eq!(
+        JsonPointer::try_from("/a~"),
+        Err(JsonPointerError::BadEscape)
+    );
+    assert_eq!(
+        JsonPointer::try_from("/a~2"),
+        Err(JsonPointerError::BadEscape)
+    );
     assert!(JsonPointer::new("a").is_none());
-    assert!(JsonPointer::new("/a~").is_none());
-    assert!(JsonPointer::new("/a~2").is_none());
     let tokens: Vec<String> = pointer("/a~1b/m~0n/~01").tokens().collect();
     assert_eq!(tokens, ["a/b", "m~n", "~1"]);
 }
