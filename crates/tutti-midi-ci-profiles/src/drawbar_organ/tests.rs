@@ -287,13 +287,16 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     let ch = MidiChannel::new(0).unwrap();
     for level in [Level::Partial, Level::MeetsMinimum, Level::Extended] {
         let on = profile_table(channel(0), level.profile(), true);
-        assert_eq!(Level::enabled_on(&on, ch), Some(level));
-        assert_eq!(Level::enabled_on(&on, MidiChannel::new(1).unwrap()), None);
+        assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
+        assert_eq!(
+            Level::enabled_level_on(&on, MidiChannel::new(1).unwrap()),
+            None
+        );
         let off = profile_table(channel(0), level.profile(), false);
-        assert_eq!(Level::enabled_on(&off, ch), None);
+        assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
     let group = profile_table(DeviceId::Group, Level::Extended.profile(), true);
-    assert_eq!(Level::enabled_on(&group, ch), None);
+    assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
 /// Spec: m2-121/4.2.2#1
@@ -411,7 +414,7 @@ fn the_level_byte_7f_is_the_extended_level() {
     let top = highest(Level::Extended);
     assert_eq!(Level::from_profile(top), Some(Level::Extended));
     let on = profile_table(channel(0), top, true);
-    assert_eq!(Level::enabled_on(&on, ch), Some(Level::Extended));
+    assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::Extended));
     let off = profile_table(channel(0), top, false);
-    assert_eq!(Level::enabled_on(&off, ch), None);
+    assert_eq!(Level::enabled_level_on(&off, ch), None);
 }

@@ -47,19 +47,25 @@ fn the_profile_id_is_7e_21_01_01_01() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-123 §3.1: a Single Channel Profile.
     let ch = MidiChannel::new(5).unwrap();
-    assert!(NoteArticulation::enabled_on(&table(channel(5), true), ch));
-    assert!(!NoteArticulation::enabled_on(&table(channel(5), false), ch));
-    assert!(!NoteArticulation::enabled_on(
+    assert!(NoteArticulation::is_enabled_on(
+        &table(channel(5), true),
+        ch
+    ));
+    assert!(!NoteArticulation::is_enabled_on(
+        &table(channel(5), false),
+        ch
+    ));
+    assert!(!NoteArticulation::is_enabled_on(
         &table(channel(5), true),
         MidiChannel::new(6).unwrap()
     ));
-    assert!(!NoteArticulation::enabled_on(
+    assert!(!NoteArticulation::is_enabled_on(
         &table(DeviceId::Group, true),
         ch
     ));
     // Another Profile enabled on the channel is not this one.
     let other = testing::profile_table(channel(5), mpe::Zone::PROFILE, true);
-    assert!(!NoteArticulation::enabled_on(&other, ch));
+    assert!(!NoteArticulation::is_enabled_on(&other, ch));
 }
 
 /// Spec: m2-123/5.1#1
@@ -202,7 +208,7 @@ fn the_counts_are_read_by_classification_and_subclass() {
     );
     // Custom Classifications are not in this reply.
     assert_eq!(
-        read.counts(Classification::Custom(CustomClassification::C1A)),
+        read.counts(Classification::Custom(CustomClassification::Custom11)),
         None
     );
 }
@@ -246,12 +252,27 @@ fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
     expected[5 * 16 + 15] = 16;
     assert_eq!(data.to_vec(), expected);
     assert_eq!(CustomSounds::from_data(&data), Ok(custom));
-    assert_eq!(custom.counts(CustomClassification::C1C).get(u4(5)).get(), 9);
     assert_eq!(
-        custom.counts(CustomClassification::C1F).get(u4(0xF)).get(),
+        custom
+            .counts(CustomClassification::Custom13)
+            .get(u4(5))
+            .get(),
+        9
+    );
+    assert_eq!(
+        custom
+            .counts(CustomClassification::Custom16)
+            .get(u4(0xF))
+            .get(),
         16
     );
-    assert_eq!(custom.counts(CustomClassification::C1A).get(u4(5)).get(), 0);
+    assert_eq!(
+        custom
+            .counts(CustomClassification::Custom11)
+            .get(u4(5))
+            .get(),
+        0
+    );
 }
 
 #[test]
@@ -379,7 +400,7 @@ fn a_missing_classification_falls_back_to_the_normal_sustain() {
     );
     assert_eq!(
         have.resolve(sound(
-            Articulation::Custom(CustomClassification::C1B, u4(7)),
+            Articulation::Custom(CustomClassification::Custom12, u4(7)),
             0
         )),
         Some(sound(Articulation::NORMAL, 0))
@@ -391,7 +412,7 @@ fn a_missing_classification_falls_back_to_the_normal_sustain() {
 fn a_custom_sound_is_found_through_the_custom_declaration() {
     // M2-123 §5.2.10, §9.2.
     let have = set(&[(0, 1)], &[], &[(7, 2)]);
-    let wanted = Articulation::Custom(CustomClassification::C1B, u4(7));
+    let wanted = Articulation::Custom(CustomClassification::Custom12, u4(7));
     assert_eq!(have.resolve(sound(wanted, 1)), Some(sound(wanted, 1)));
     assert_eq!(have.variations(wanted).get(), 2);
 }

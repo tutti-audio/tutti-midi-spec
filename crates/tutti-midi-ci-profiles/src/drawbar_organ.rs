@@ -8,7 +8,7 @@
 //! controllers, and [`Features`] the Reply to a Profile Details Inquiry
 //! (§4.2). This crate only describes the controls; it does not change a sound. Your program
 //! binds them to its own parameters.
-//! [`Level::enabled_on`] says whether a peer has the Profile enabled on a
+//! [`Level::enabled_level_on`] says whether a peer has the Profile enabled on a
 //! channel.
 
 use core::ops::RangeInclusive;
@@ -59,7 +59,7 @@ use tutti_midi_ci::{InquiryTarget, ProfileId};
 ///
 /// let channel = MidiChannel::new(0).unwrap();
 /// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile(), true);
-/// assert_eq!(Level::enabled_on(&table, channel), Some(Level::Extended));
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::Extended));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {

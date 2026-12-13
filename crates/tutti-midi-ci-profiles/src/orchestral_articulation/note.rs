@@ -52,27 +52,27 @@ const fn wire_parts(attribute: Attribute) -> (u8, u16) {
 }
 
 /// One of the six Classifications `0x1A` to `0x1F` for custom, library or device
-/// specific sounds (M2-123 §5.2.10), whose Subclass the manufacturer indexes.
+/// specific sounds (M2-123 §4.1, Attribute Classifications 11 to 16), whose Subclass the manufacturer indexes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CustomClassification {
     /// Custom Classification 11 (attribute type `0x1A`).
     #[wire(0x1A)]
-    C1A,
+    Custom11,
     /// Custom Classification 12 (attribute type `0x1B`).
     #[wire(0x1B)]
-    C1B,
+    Custom12,
     /// Custom Classification 13 (attribute type `0x1C`).
     #[wire(0x1C)]
-    C1C,
+    Custom13,
     /// Custom Classification 14 (attribute type `0x1D`).
     #[wire(0x1D)]
-    C1D,
+    Custom14,
     /// Custom Classification 15 (attribute type `0x1E`).
     #[wire(0x1E)]
-    C1E,
+    Custom15,
     /// Custom Classification 16 (attribute type `0x1F`).
     #[wire(0x1F)]
-    C1F,
+    Custom16,
 }
 
 /// A Classification of articulation, set by the attribute type (M2-123 §5.1,

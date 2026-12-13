@@ -29,13 +29,13 @@ fn timbre(value: u32) -> midi2::ChannelVoice {
 #[test]
 fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
     let mut t = tracker();
-    assert!(t.record(
+    assert!(t.update(
         ch(0),
         midi2::ChannelVoice::PitchBend(BendValue::new(0x9000_0000))
     ));
-    assert!(t.record(ch(2), pressure(5)));
-    assert!(t.record(ch(2), timbre(7)));
-    assert!(t.record(ch(2), midi2::ChannelVoice::PitchBend(BendValue::MAX)));
+    assert!(t.update(ch(2), pressure(5)));
+    assert!(t.update(ch(2), timbre(7)));
+    assert!(t.update(ch(2), midi2::ChannelVoice::PitchBend(BendValue::MAX)));
     let note = t.note_controls(ch(2)).unwrap();
     assert_eq!(note.manager.pitch_bend, Some(BendValue::new(0x9000_0000)));
     assert_eq!(note.manager.pressure, None);
@@ -60,7 +60,7 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
             ControlValue::new(0x1234_5678),
         )
         .unwrap();
-    assert!(t.record(ch(1), bipolar));
+    assert!(t.update(ch(1), bipolar));
     assert_eq!(
         t.values(ch(1)).unwrap().third_dimension,
         Some(ControlValue::new(0x1234_5678))
@@ -78,17 +78,17 @@ fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() 
         Zone::DEFAULT_RANGE,
     );
     assert_eq!(t.pitch_bend_total(ch(1)).unwrap().get(), 0.0);
-    t.record(
+    t.update(
         ch(0),
         midi2::ChannelVoice::PitchBend(zone.bend_value(Semitones::new(2.0))),
     );
-    t.record(
+    t.update(
         ch(1),
         midi2::ChannelVoice::PitchBend(zone.bend_value(Semitones::new(7.0))),
     );
     assert!((t.pitch_bend_total(ch(1)).unwrap().get() - 9.0).abs() < 1e-6);
     // A later Manager bend replaces the earlier one: the variables are state, not a running sum.
-    t.record(
+    t.update(
         ch(0),
         midi2::ChannelVoice::PitchBend(zone.bend_value(Semitones::new(-1.0))),
     );
@@ -98,8 +98,8 @@ fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() 
 #[test]
 fn a_channel_outside_the_zone_or_a_message_that_is_no_expression_is_not_recorded() {
     let mut t = tracker();
-    assert!(!t.record(ch(5), pressure(1)));
-    assert!(!t.record(
+    assert!(!t.update(ch(5), pressure(1)));
+    assert!(!t.update(
         ch(1),
         midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::MAX)
     ));

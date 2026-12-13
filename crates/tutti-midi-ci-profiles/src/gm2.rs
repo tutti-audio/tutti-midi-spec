@@ -37,7 +37,7 @@ pub enum Role {
 
 /// The General MIDI 2 Function Block Profile (M2-118).
 ///
-/// This type has no values; it only carries the Profile Id and the `enabled_on` check.
+/// This type has no values; it only carries the Profile Id and the `is_enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FunctionBlock {}
 
@@ -105,14 +105,14 @@ impl FunctionBlock {
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function Block.
     #[must_use]
-    pub fn enabled_on(table: &ci_profile_initiator::Table) -> bool {
-        Self::enabled_at(table, Self::ADDRESS)
+    pub fn is_enabled_on(table: &ci_profile_initiator::Table) -> bool {
+        Self::is_enabled_at(table, Self::ADDRESS)
     }
 }
 
 /// The General MIDI 2 Single Channel Profile (M2-119).
 ///
-/// This type has no values; it only carries the Profile Id and the `enabled_on` check.
+/// This type has no values; it only carries the Profile Id and the `is_enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SingleChannel {}
 

@@ -212,7 +212,7 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 /// Spec: m2-120/3.3#1
 #[test]
 fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
-    let reset: Vec<(u8, ModeMessage)> = crate::mpe::entry_reset(pzone(2, 3).span())
+    let reset: Vec<(u8, ModeMessage)> = crate::mpe::reset_on_enter_or_leave(pzone(2, 3).span())
         .map(|(channel, effect)| (channel.get(), effect))
         .collect();
     assert_eq!(

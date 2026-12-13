@@ -1,7 +1,7 @@
 //! The Note On Orchestral Articulation Profile (M2-123) in MIDI-CI.
 //!
 //! The Profile is a Single Channel Profile (M2-123 §3.1) with one Level
-//! (§3.2.2), [`NoteArticulation::PROFILE`]; [`NoteArticulation::enabled_on`] says
+//! (§3.2.2), [`NoteArticulation::PROFILE`]; [`NoteArticulation::is_enabled_on`] says
 //! whether a peer has it enabled on a channel. While it is enabled a Note On's
 //! attribute is an articulation, which [`NoteArticulation`] types;
 //! [`NoteArticulation::read`] reads it only then, because the Profile defines
@@ -77,7 +77,7 @@ impl NoteArticulation {
         channel: MidiChannel,
         note_on: &midi2::ChannelVoice,
     ) -> Option<Result<Self, Error>> {
-        Self::enabled_on(table, channel).then(|| Self::try_from(note_on))
+        Self::is_enabled_on(table, channel).then(|| Self::try_from(note_on))
     }
 }
 

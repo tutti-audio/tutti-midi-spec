@@ -41,18 +41,18 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     let ch = MidiChannel::new(3).unwrap();
     for level in [DefaultCcLevel::Partial, DefaultCcLevel::MeetsMinimum] {
         assert_eq!(
-            DefaultCcLevel::enabled_on(&table_with(channel(3), level, true), ch),
+            DefaultCcLevel::enabled_level_on(&table_with(channel(3), level, true), ch),
             Some(level)
         );
         assert_eq!(
-            DefaultCcLevel::enabled_on(
+            DefaultCcLevel::enabled_level_on(
                 &table_with(channel(3), level, true),
                 MidiChannel::new(4).unwrap()
             ),
             None
         );
         assert_eq!(
-            DefaultCcLevel::enabled_on(&table_with(channel(3), level, false), ch),
+            DefaultCcLevel::enabled_level_on(&table_with(channel(3), level, false), ch),
             None
         );
     }
@@ -63,7 +63,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 fn a_group_wide_enable_is_not_a_channel_enable() {
     let table = table_with(DeviceId::Group, DefaultCcLevel::MeetsMinimum, true);
     assert_eq!(
-        DefaultCcLevel::enabled_on(&table, MidiChannel::new(0).unwrap()),
+        DefaultCcLevel::enabled_level_on(&table, MidiChannel::new(0).unwrap()),
         None
     );
 }

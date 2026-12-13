@@ -8,7 +8,7 @@
 //! Numbers with a sound available. [`Control`] names the controllers the
 //! Profile responds to per note (§6.1) and per channel (§5). This crate only describes the
 //! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Level::enabled_on`] says
+//! [`Level::enabled_level_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_set::{Set, Slot};
@@ -57,7 +57,7 @@ use tutti_midi_ci::{InquiryTarget, ProfileId};
 ///
 /// let channel = MidiChannel::new(9).unwrap();
 /// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimum.profile(), true);
-/// assert_eq!(Level::enabled_on(&table, channel), Some(Level::MeetsMinimum));
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::MeetsMinimum));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {

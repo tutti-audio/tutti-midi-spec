@@ -292,12 +292,12 @@ fn table_7_classifications_by_attribute_type() {
         (0x15, Gestures),
         (0x16, Runs),
         (0x17, Effects),
-        (0x1A, Custom(Cc::C1A)),
-        (0x1B, Custom(Cc::C1B)),
-        (0x1C, Custom(Cc::C1C)),
-        (0x1D, Custom(Cc::C1D)),
-        (0x1E, Custom(Cc::C1E)),
-        (0x1F, Custom(Cc::C1F)),
+        (0x1A, Custom(Cc::Custom11)),
+        (0x1B, Custom(Cc::Custom12)),
+        (0x1C, Custom(Cc::Custom13)),
+        (0x1D, Custom(Cc::Custom14)),
+        (0x1E, Custom(Cc::Custom15)),
+        (0x1F, Custom(Cc::Custom16)),
     ];
     for kind in 0..=255u8 {
         let expected = rows.iter().find(|(k, _)| *k == kind).map(|(_, c)| *c);
@@ -478,7 +478,7 @@ fn note_on_words_follow_figure_1() {
         // 1111_1111_1000_0111.
         (
             NoteArticulation {
-                articulation: Articulation::Custom(Cc::C1F, u4(0xF)),
+                articulation: Articulation::Custom(Cc::Custom16, u4(0xF)),
                 variation: u4(0xF),
                 stroke: Stroke::Up.into(),
                 reset_round_robin: false,

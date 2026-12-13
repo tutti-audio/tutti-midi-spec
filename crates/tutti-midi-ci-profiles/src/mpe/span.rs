@@ -41,7 +41,7 @@ pub fn assign_member(span: Span, active: impl Fn(MidiChannel) -> usize) -> MidiC
 /// disabled: the notes stop (as All Sound Off does) and the controls return to reasonable
 /// defaults (as Reset All Controllers does) (M2-120 §3.3). The Mode messages name the two
 /// effects; a receiver applies them itself and no message is sent.
-pub fn entry_reset(span: Span) -> impl Iterator<Item = (MidiChannel, ModeMessage)> {
+pub fn reset_on_enter_or_leave(span: Span) -> impl Iterator<Item = (MidiChannel, ModeMessage)> {
     core::iter::once(span.manager())
         .chain(span.member_channels())
         .flat_map(|channel| {

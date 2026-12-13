@@ -4,7 +4,7 @@
 //! set the speaker (§3.2, Table 5 and Table 6); [`Control`] is the
 //! table: the controller, how its value is read and its default. This crate only describes the
 //! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Profile::enabled_on`] says
+//! [`Profile::is_enabled_on`] says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
@@ -21,7 +21,7 @@ use tutti_midi_ci::ProfileId;
 /// [`ProfileId`], [`Profile::PROFILE`].
 ///
 /// The Rotary Speaker Profile has no values of this type; it only carries the Profile Id
-/// and the `enabled_on` check.
+/// and the `is_enabled_on` check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Profile {}
 

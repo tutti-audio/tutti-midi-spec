@@ -38,8 +38,8 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: Prof
 
 /// A Profile that has a single Profile Id.
 ///
-/// `PROFILE` is that Id, and [`enabled_at`](Self::enabled_at) and
-/// [`enabled_on`](Self::enabled_on) tell whether a peer has the Profile enabled, from the
+/// `PROFILE` is that Id, and [`is_enabled_at`](Self::is_enabled_at) and
+/// [`is_enabled_on`](Self::is_enabled_on) tell whether a peer has the Profile enabled, from the
 /// [`tutti_midi_ci::profile_initiator::Table`] of an Initiator.
 ///
 /// # Examples
@@ -71,8 +71,8 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: Prof
 ///
 /// let channel = MidiChannel::new(2).unwrap();
 /// let table = profile_table(DeviceId::Channel(channel), Profile::PROFILE, true);
-/// assert!(Profile::enabled_on(&table, channel));
-/// assert!(!Profile::enabled_on(&table, MidiChannel::new(3).unwrap()));
+/// assert!(Profile::is_enabled_on(&table, channel));
+/// assert!(!Profile::is_enabled_on(&table, MidiChannel::new(3).unwrap()));
 /// ```
 pub trait Spec {
     /// The Profile Id (Table 4 of the Profile's specification).
@@ -80,15 +80,15 @@ pub trait Spec {
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled at `address`.
     #[must_use]
-    fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
+    fn is_enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
         enabled(table, address, Self::PROFILE)
     }
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled on `channel`.
     /// Only an entry at that Channel's address counts, not one at a Group or Function Block.
     #[must_use]
-    fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> bool {
-        Self::enabled_at(table, DeviceId::Channel(channel))
+    fn is_enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> bool {
+        Self::is_enabled_at(table, DeviceId::Channel(channel))
     }
 }
 
@@ -127,7 +127,7 @@ pub trait Spec {
 /// let channel = MidiChannel::new(0).unwrap();
 /// let level = DefaultCcLevel::MeetsMinimum;
 /// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
-/// assert_eq!(DefaultCcLevel::enabled_on(&table, channel), Some(level));
+/// assert_eq!(DefaultCcLevel::enabled_level_on(&table, channel), Some(level));
 /// ```
 pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.
@@ -168,7 +168,7 @@ pub trait Levels: Copy + Sized + 'static {
     /// Returns the most complete Level of the Profile that the peer described by `table` has
     /// enabled at `address`, or `None` if no Level is enabled there.
     #[must_use]
-    fn enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
+    fn enabled_level_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
         Self::LEVELS.iter().copied().find(|level| {
             enabled(table, address, level.profile())
                 || level
@@ -180,7 +180,7 @@ pub trait Levels: Copy + Sized + 'static {
     /// Returns the most complete Level of the Profile that the peer described by `table` has
     /// enabled on `channel`, or `None` if no Level is enabled there.
     #[must_use]
-    fn enabled_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> Option<Self> {
-        Self::enabled_at(table, DeviceId::Channel(channel))
+    fn enabled_level_on(table: &ci_profile_initiator::Table, channel: MidiChannel) -> Option<Self> {
+        Self::enabled_level_at(table, DeviceId::Channel(channel))
     }
 }

@@ -99,13 +99,16 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
     ] {
         let poly = routing(ChannelResponse::Polyphonic);
         let mono = routing(ChannelResponse::Monophonic);
-        assert_eq!(poly.sending(ch(0), voice), Some(O));
-        assert_eq!(poly.sending(ch(1), voice), Some(P));
-        assert_eq!(poly.receive(ch(0), voice), Some(Reach::AllNotes));
-        assert_eq!(poly.receive(ch(1), voice), None);
-        assert_eq!(mono.sending(ch(1), voice), Some(O));
-        assert_eq!(mono.receive(ch(0), voice), Some(Reach::AllNotes));
-        assert_eq!(mono.receive(ch(1), voice), Some(Reach::MemberNotes(ch(1))));
+        assert_eq!(poly.sender_requirement(ch(0), voice), Some(O));
+        assert_eq!(poly.sender_requirement(ch(1), voice), Some(P));
+        assert_eq!(poly.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(poly.receiver_reach(ch(1), voice), None);
+        assert_eq!(mono.sender_requirement(ch(1), voice), Some(O));
+        assert_eq!(mono.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(
+            mono.receiver_reach(ch(1), voice),
+            Some(Reach::MemberNotes(ch(1)))
+        );
         let manager = poly.requirement(Role::Manager, Direction::Receive, Message::from(voice));
         assert_eq!(manager, M);
     }
@@ -119,15 +122,15 @@ fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
     let routing = routing(ChannelResponse::Polyphonic);
     for voice in [cc(ControllerNumber::SUSTAIN), rpn(0, 1), rpn(0, 2)] {
         assert_eq!(
-            routing.sending(ch(0), voice),
+            routing.sender_requirement(ch(0), voice),
             Some(Requirement::Recommended)
         );
         assert_eq!(
-            routing.sending(ch(2), voice),
+            routing.sender_requirement(ch(2), voice),
             Some(Requirement::Discouraged)
         );
-        assert_eq!(routing.receive(ch(0), voice), Some(Reach::AllNotes));
-        assert_eq!(routing.receive(ch(2), voice), None, "{voice:?}");
+        assert_eq!(routing.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(routing.receiver_reach(ch(2), voice), None, "{voice:?}");
     }
     assert_eq!(
         Message::from(cc(ControllerNumber::SUSTAIN)),
@@ -151,9 +154,9 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
         rpn(0x20, 0x20),
         rpn(0x20, 0x21),
     ] {
-        assert_eq!(routing.receive(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(routing.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(
-            routing.receive(ch(3), voice),
+            routing.receiver_reach(ch(3), voice),
             Some(Reach::MemberNotes(ch(3)))
         );
     }
@@ -168,20 +171,28 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
 fn mode_messages_are_answered_where_section_4_7_says() {
     let routing = routing(ChannelResponse::Polyphonic);
     let sounds_off = cc(ControllerNumber::ALL_SOUND_OFF);
-    assert!(routing.receive(ch(0), sounds_off).is_some());
-    assert!(routing.receive(ch(1), sounds_off).is_some());
+    assert!(routing.receiver_reach(ch(0), sounds_off).is_some());
+    assert!(routing.receiver_reach(ch(1), sounds_off).is_some());
     for voice in [
         cc(ControllerNumber::RESET_ALL),
         cc(ControllerNumber::ALL_NOTES_OFF),
     ] {
-        assert!(routing.receive(ch(0), voice).is_some());
-        assert_eq!(routing.receive(ch(1), voice), None);
+        assert!(routing.receiver_reach(ch(0), voice).is_some());
+        assert_eq!(routing.receiver_reach(ch(1), voice), None);
     }
     for mode in [124, 125, 126, 127] {
         let voice = cc(ControllerNumber::new(mode).unwrap());
         for channel in 0..4 {
-            assert_eq!(routing.receive(ch(channel), voice), None, "CC#{mode}");
-            assert_eq!(routing.sending(ch(channel), voice), Some(P), "CC#{mode}");
+            assert_eq!(
+                routing.receiver_reach(ch(channel), voice),
+                None,
+                "CC#{mode}"
+            );
+            assert_eq!(
+                routing.sender_requirement(ch(channel), voice),
+                Some(P),
+                "CC#{mode}"
+            );
         }
     }
 }
@@ -204,8 +215,16 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
     assert_eq!(Message::from(per_note), Message::PerNote);
     for voice in [key_pressure, per_note, cc(ControllerNumber::MOD_WHEEL)] {
         for channel in [0, 1] {
-            assert_eq!(routing.sending(ch(channel), voice), Some(U), "{voice:?}");
-            assert_eq!(routing.receive(ch(channel), voice), None, "{voice:?}");
+            assert_eq!(
+                routing.sender_requirement(ch(channel), voice),
+                Some(U),
+                "{voice:?}"
+            );
+            assert_eq!(
+                routing.receiver_reach(ch(channel), voice),
+                None,
+                "{voice:?}"
+            );
         }
     }
 }
@@ -217,13 +236,16 @@ fn a_channel_outside_the_zone_has_no_role() {
     assert_eq!(routing.role(ch(3)), Some(Role::Member));
     assert_eq!(routing.role(ch(4)), None);
     let voice = midi2::ChannelVoice::PitchBend(BendValue::CENTER);
-    assert_eq!(routing.sending(ch(4), voice), None);
-    assert_eq!(routing.receive(ch(4), voice), None);
+    assert_eq!(routing.sender_requirement(ch(4), voice), None);
+    assert_eq!(routing.receiver_reach(ch(4), voice), None);
     let on = midi2::ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: NoteVelocity::new(1),
         attribute: Attribute::None,
     };
-    assert_eq!(routing.receive(ch(1), on), Some(Reach::MemberNotes(ch(1))));
-    assert_eq!(routing.receive(ch(0), on), None);
+    assert_eq!(
+        routing.receiver_reach(ch(1), on),
+        Some(Reach::MemberNotes(ch(1)))
+    );
+    assert_eq!(routing.receiver_reach(ch(0), on), None);
 }

@@ -255,7 +255,11 @@ impl Routing {
     /// Returns what the Profile asks of a sender that transmits `voice` on `channel`, or `None`
     /// for a Channel outside the zone.
     #[must_use]
-    pub fn sending(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Requirement> {
+    pub fn sender_requirement(
+        &self,
+        channel: MidiChannel,
+        voice: midi2::ChannelVoice,
+    ) -> Option<Requirement> {
         self.role(channel)
             .map(|role| self.requirement(role, Direction::Send, Message::from(voice)))
     }
@@ -264,7 +268,11 @@ impl Routing {
     /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
     /// message one a receiver should not, shall not or need not answer ([`Requirement::responds`]).
     #[must_use]
-    pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Reach> {
+    pub fn receiver_reach(
+        &self,
+        channel: MidiChannel,
+        voice: midi2::ChannelVoice,
+    ) -> Option<Reach> {
         let role = self.role(channel)?;
         self.requirement(role, Direction::Receive, Message::from(voice))
             .responds()

@@ -17,7 +17,7 @@
 //! | Note On Orchestral Articulation | M2-123 | [`NoteArticulation`], [`Articulation`] | [`orchestral_articulation::Details`], [`CustomSounds`] | none |
 //! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Instrument`] | [`drum_note_map::Features`] | none |
 //!
-//! Each Profile type gives its Profile Id, and `enabled_on` tells whether a peer has it enabled
+//! Each Profile type gives its Profile Id, and `is_enabled_on` tells whether a peer has it enabled
 //! (see [`common::Spec`] and [`common::Levels`]). [`ProfileDetails::decode`] reads a Profile
 //! Details Reply of any of them, from its Profile Id and Inquiry Target.
 //!
@@ -107,8 +107,8 @@
 //! }
 //!
 //! let table = initiator.table();
-//! assert!(rotary_speaker::Profile::enabled_on(table, channel));
-//! assert!(!rotary_speaker::Profile::enabled_on(table, MidiChannel::new(1).unwrap()));
+//! assert!(rotary_speaker::Profile::is_enabled_on(table, channel));
+//! assert!(!rotary_speaker::Profile::is_enabled_on(table, MidiChannel::new(1).unwrap()));
 //! ```
 //!
 //! Decoders reject reserved values rather than passing them on. The one exception is the

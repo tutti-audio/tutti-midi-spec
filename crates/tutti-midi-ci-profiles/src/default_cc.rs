@@ -6,7 +6,7 @@
 //! read, whether the number is the MSB or the LSB of a 14-bit pair, and the
 //! value Reset All Controllers sets (§2.4). This crate only describes the mapping; your
 //! program decides what a controller controls.
-//! [`DefaultCcLevel::enabled_on`] says whether a peer has the Profile enabled
+//! [`DefaultCcLevel::enabled_level_on`] says whether a peer has the Profile enabled
 //! on a channel.
 
 use tutti_midi1::U7;
@@ -49,7 +49,7 @@ use tutti_midi_ci::ProfileId;
 /// let channel = MidiChannel::new(0).unwrap();
 /// let level = DefaultCcLevel::Partial;
 /// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
-/// assert_eq!(DefaultCcLevel::enabled_on(&table, channel), Some(level));
+/// assert_eq!(DefaultCcLevel::enabled_level_on(&table, channel), Some(level));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DefaultCcLevel {

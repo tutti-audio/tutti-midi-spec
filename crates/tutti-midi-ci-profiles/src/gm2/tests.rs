@@ -66,30 +66,33 @@ fn a_function_block_gives_16_channels_for_each_group_it_spans() {
 #[test]
 fn the_function_block_profile_counts_only_when_enabled_on_the_block() {
     let on = profile_table(DeviceId::FunctionBlock, FunctionBlock::PROFILE, true);
-    assert!(FunctionBlock::enabled_on(&on));
+    assert!(FunctionBlock::is_enabled_on(&on));
     let off = profile_table(DeviceId::FunctionBlock, FunctionBlock::PROFILE, false);
-    assert!(!FunctionBlock::enabled_on(&off));
+    assert!(!FunctionBlock::is_enabled_on(&off));
     let on_channel = profile_table(channel(0), FunctionBlock::PROFILE, true);
-    assert!(!FunctionBlock::enabled_on(&on_channel));
+    assert!(!FunctionBlock::is_enabled_on(&on_channel));
     let single = profile_table(DeviceId::FunctionBlock, SingleChannel::PROFILE, true);
-    assert!(!FunctionBlock::enabled_on(&single));
+    assert!(!FunctionBlock::is_enabled_on(&single));
 }
 
 #[test]
 fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
     let on = profile_table(channel(4), SingleChannel::PROFILE, true);
-    assert!(SingleChannel::enabled_on(&on, MidiChannel::new(4).unwrap()));
-    assert!(!SingleChannel::enabled_on(
+    assert!(SingleChannel::is_enabled_on(
+        &on,
+        MidiChannel::new(4).unwrap()
+    ));
+    assert!(!SingleChannel::is_enabled_on(
         &on,
         MidiChannel::new(5).unwrap()
     ));
     let off = profile_table(channel(4), SingleChannel::PROFILE, false);
-    assert!(!SingleChannel::enabled_on(
+    assert!(!SingleChannel::is_enabled_on(
         &off,
         MidiChannel::new(4).unwrap()
     ));
     let block = profile_table(DeviceId::FunctionBlock, SingleChannel::PROFILE, true);
-    assert!(!SingleChannel::enabled_on(
+    assert!(!SingleChannel::is_enabled_on(
         &block,
         MidiChannel::new(4).unwrap()
     ));

@@ -53,7 +53,7 @@ pub struct NoteControls {
 ///
 /// // A Pitch Bend received before any note is kept.
 /// let bend = BendValue::new(0xC000_0000);
-/// assert!(tracker.record(member, ChannelVoice::PitchBend(bend)));
+/// assert!(tracker.update(member, ChannelVoice::PitchBend(bend)));
 /// let controls = tracker.note_controls(member).unwrap();
 /// assert_eq!(controls.member.pitch_bend, Some(bend));
 /// assert_eq!(controls.manager.pitch_bend, None);
@@ -89,7 +89,7 @@ impl ControlTracker {
     /// (or a bipolar Registered Controller of either) replaces the Channel's value, on the Manager
     /// Channel and on a Member Channel alike. Returns `true` if `voice` was one of them on a
     /// Channel of the zone, and `false` otherwise (nothing is stored).
-    pub fn record(&mut self, channel: MidiChannel, voice: midi2::ChannelVoice) -> bool {
+    pub fn update(&mut self, channel: MidiChannel, voice: midi2::ChannelVoice) -> bool {
         let Some(values) = self.slot(channel) else {
             return false;
         };

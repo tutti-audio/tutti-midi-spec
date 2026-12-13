@@ -83,12 +83,15 @@ fn only_speed_is_required_and_the_value_kinds_follow_the_tables() {
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     let on = profile_table(channel(2), Profile::PROFILE, true);
-    assert!(Profile::enabled_on(&on, MidiChannel::new(2).unwrap()));
-    assert!(!Profile::enabled_on(&on, MidiChannel::new(3).unwrap()));
+    assert!(Profile::is_enabled_on(&on, MidiChannel::new(2).unwrap()));
+    assert!(!Profile::is_enabled_on(&on, MidiChannel::new(3).unwrap()));
     let off = profile_table(channel(2), Profile::PROFILE, false);
-    assert!(!Profile::enabled_on(&off, MidiChannel::new(2).unwrap()));
+    assert!(!Profile::is_enabled_on(&off, MidiChannel::new(2).unwrap()));
     let group = profile_table(DeviceId::Group, Profile::PROFILE, true);
-    assert!(!Profile::enabled_on(&group, MidiChannel::new(2).unwrap()));
+    assert!(!Profile::is_enabled_on(
+        &group,
+        MidiChannel::new(2).unwrap()
+    ));
 }
 
 /// M2-122 §4.2.3.1 (§3.2.3.1 of the body): Reset All Controllers sets every control to its
