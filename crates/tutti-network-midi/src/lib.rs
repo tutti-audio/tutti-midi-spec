@@ -117,6 +117,8 @@ mod policy;
 mod reason;
 mod sequence;
 mod session;
+#[cfg(test)]
+mod tests;
 mod text;
 mod ump_data;
 

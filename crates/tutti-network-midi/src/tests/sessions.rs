@@ -9,7 +9,7 @@ use tutti_ump::reserved::Field;
 use tutti_units::Losses;
 use web_time::Instant;
 
-use tutti_network_midi::{
+use crate::{
     Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
     ByeReason, Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event,
     Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, Nonce, NonceError,
@@ -18,7 +18,7 @@ use tutti_network_midi::{
     SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
-use crate::sim::{
+use crate::tests::sim::{
     Direction, Fate, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
     max_queued_events, note_on, session_config, session_config_with,
 };
@@ -225,7 +225,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     sim.host.on_message(other, &inv, sim.now);
     let reply = sim.host.poll_transmit().unwrap();
     assert_eq!(reply.to, other);
-    let commands: Vec<_> = tutti_network_midi::Commands::new(&reply.datagram)
+    let commands: Vec<_> = crate::Commands::new(&reply.datagram)
         .unwrap()
         .map(Result::unwrap)
         .collect();
@@ -395,7 +395,7 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     }
     let mut saw_bye = false;
     while let Some(t) = sim.host.poll_transmit() {
-        for c in tutti_network_midi::Commands::new(&t.datagram)
+        for c in crate::Commands::new(&t.datagram)
             .unwrap()
             .map(Result::unwrap)
         {
@@ -430,7 +430,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         let mut commands = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             commands.extend(
-                tutti_network_midi::Commands::new(&t.datagram)
+                crate::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );
@@ -561,7 +561,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     sim.client.close(sim.now, ByeReason::UserTerminated);
     sim.flush();
     sim.log.clear();
-    let mut again = tutti_network_midi::Client::new(
+    let mut again = crate::Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::default().secret("5483"),
         session_config(),
@@ -784,7 +784,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
     while let Some(t) = sim.client.poll_transmit() {
         last = Some(t);
     }
-    let commands: Vec<_> = tutti_network_midi::Commands::new(&last.unwrap().datagram)
+    let commands: Vec<_> = crate::Commands::new(&last.unwrap().datagram)
         .unwrap()
         .map(|c| match c.unwrap() {
             Command::UmpData(d) => d.sequence().get(),
@@ -1099,7 +1099,7 @@ fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
             .all(|(i, u)| *u == note_on(u8::try_from(i % 128).unwrap()))
     );
     let (_, last) = sim.log.last().unwrap();
-    let last_seq = tutti_network_midi::Commands::new(last)
+    let last_seq = crate::Commands::new(last)
         .unwrap()
         .filter_map(|c| match c.unwrap() {
             Command::UmpData(d) => Some(d.sequence()),
@@ -1825,7 +1825,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
         while let Some(t) = sim.host.poll_transmit() {
             assert_eq!(t.to, stranger);
             out.extend(
-                tutti_network_midi::Commands::new(&t.datagram)
+                crate::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );
@@ -2007,7 +2007,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         let mut naks = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             naks.extend(
-                tutti_network_midi::Commands::new(&t.datagram)
+                crate::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );

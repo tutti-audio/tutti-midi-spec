@@ -1,6 +1,6 @@
 //! Discovery: the TXT keys and the service instance name.
 
-use tutti_network_midi::{
+use crate::{
     DiscoveryError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID, SERVICE_TTL,
     SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt, txt_properties,
 };
@@ -8,7 +8,7 @@ use tutti_network_midi::{
 use std::time::Duration;
 use tutti_ump::unicode::BoundedTextError;
 
-use crate::sim::identity;
+use crate::tests::sim::identity;
 
 #[test]
 fn the_service_type_and_txt_keys_are_the_registered_ones() {

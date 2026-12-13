@@ -1,21 +1,21 @@
 //! The wire format: byte layouts from the specification's tables and
 //! examples, the refusals, and sequence numbers.
 
-use std::num::{NonZeroU16, NonZeroUsize};
-use tutti_network_midi::{
+use crate::{
     AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
     DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak, NakReason,
     NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason, RetransmitRequest,
     SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError, UserAuthChallenge,
     UserAuthState, UserAuthentication, Username,
 };
+use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
 use tutti_ump::Ump;
 use tutti_ump::reserved::Field;
 use tutti_ump::reserved::Reserved;
 
-use crate::sim::identity;
+use crate::tests::sim::identity;
 
 const SIG: [u8; 4] = *b"MIDI";
 
@@ -35,7 +35,7 @@ fn datagram(commands: &[Command]) -> Vec<u8> {
     b.finish()
 }
 
-fn one(bytes: &[u8]) -> Result<Command, tutti_network_midi::Refused> {
+fn one(bytes: &[u8]) -> Result<Command, crate::Refused> {
     let mut all: Vec<u8> = SIG.to_vec();
     all.extend_from_slice(bytes);
     let mut it = Commands::new(&all).unwrap();
@@ -839,8 +839,8 @@ fn distance_reads_a_number_just_past_the_wrap_as_ahead() {
 }
 
 mod props {
+    use crate::SequenceNumber;
     use proptest::prelude::*;
-    use tutti_network_midi::SequenceNumber;
 
     proptest! {
         #[test]

@@ -1,6 +1,6 @@
 //! The authentication digests (M2-124 sections 6.9 and 6.10).
 
-use tutti_network_midi::{Digest, Nonce, Username};
+use crate::{Digest, Nonce, Username};
 
 /// Spec: m2-124/6.9#8
 #[test]

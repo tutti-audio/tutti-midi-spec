@@ -9,7 +9,7 @@ use web_time::Instant;
 use proptest::prelude::*;
 use std::num::NonZeroU16;
 
-use tutti_network_midi::{
+use crate::{
     Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
     Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak,
     NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
@@ -19,7 +19,7 @@ use tutti_network_midi::{
 use tutti_ump::Ump;
 use tutti_ump::reserved::Field;
 
-use crate::sim::{host_config, host_of, identity, max_queued_events, session_config};
+use crate::tests::sim::{host_config, host_of, identity, max_queued_events, session_config};
 
 fn identity_strategy() -> impl Strategy<Value = EndpointIdentity> {
     ("[A-Za-z0-9 ]{1,40}", "[A-Za-z0-9-]{1,40}").prop_map(|(name, id)| identity(&name, &id))

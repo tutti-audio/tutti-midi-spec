@@ -5,13 +5,15 @@ use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use web_time::Instant;
 
-use tutti_network_midi::{
+use crate::{
     Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
     DatagramBuilder, Digest, Event, Host, Invitation, PingId, SessionState, Username,
     identity_from_txt, txt_properties,
 };
 
-use crate::sim::{host_addr, host_config, host_of, identity, max_queued_events, session_config};
+use crate::tests::sim::{
+    host_addr, host_config, host_of, identity, max_queued_events, session_config,
+};
 
 /// A Client and the address it sends from.
 struct Peer {
@@ -93,7 +95,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     );
     assert_eq!(host.session_count(), 3);
     // Data to one Client reaches that Client alone.
-    let note = crate::sim::note_on(60);
+    let note = crate::tests::sim::note_on(60);
     host.send(now, peers[1].addr, &[note]).unwrap();
     pump(&mut host, &mut peers, now);
     let mut heard = Vec::new();

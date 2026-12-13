@@ -6,7 +6,7 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use web_time::Instant;
 
-use tutti_network_midi::{
+use crate::{
     AuthDelay, AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials,
     EndpointIdentity, Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleStop,
     LivenessTimeout, Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait, RepeatInterval,
