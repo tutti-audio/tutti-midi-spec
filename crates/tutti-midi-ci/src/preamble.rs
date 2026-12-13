@@ -1,7 +1,7 @@
 //! The preamble every MIDI-CI message starts with (M2-101 §5.2.1): its sub-ID#1, its Message Format Version and the reading of its first bytes.
 
-use tutti_ump::sysex::{Sysex7Error, Sysex7Packets, Sysex7Payload};
-use tutti_ump::{CiVersion, ManufacturerId, MidiGroup, U7, Ump};
+use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::{CiVersion, ManufacturerId, U7};
 
 use crate::{
     CiDeviceId, Destination, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_NOTIFY,
@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
-pub const CI_SUB_ID_1: u8 = 0x0D;
+pub const CI_SUB_ID_1: U7 = U7::new(0x0D).unwrap();
 
 /// Whether the SysEx7 `payload` (the bytes after `F0`, or the data of the
 /// first packet of a message) begins a Property Exchange message: Universal
@@ -21,8 +21,8 @@ pub const CI_SUB_ID_1: u8 = 0x0D;
 pub fn is_property_exchange(payload: Sysex7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
-        [class, _, CI_SUB_ID_1, sub_id2, ..]
-            if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id2)
+        [class, _, sub_id1, sub_id2, ..]
+            if class_of(*class).is_some_and(is_universal_non_real_time) && U7::new(*sub_id1) == Some(CI_SUB_ID_1) && U7::new(*sub_id2)
                 .is_some_and(|id| (SUB_ID2_PE_CAPABILITIES_INQUIRY..=SUB_ID2_PE_NOTIFY).contains(&id))
     )
 }
@@ -45,8 +45,9 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
 pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
     matches!(
         payload.bytes(),
-        [class, _, CI_SUB_ID_1, sub_id2, ..]
+        [class, _, sub_id1, sub_id2, ..]
             if class_of(*class).is_some_and(is_universal_non_real_time)
+                && U7::new(*sub_id1) == Some(CI_SUB_ID_1)
                 && U7::new(*sub_id2) == Some(SUB_ID2_SET_PROFILE_ON)
     )
 }
@@ -68,21 +69,6 @@ pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
 /// must invalidate its MUID and start a new Discovery Transaction.
 pub const CI_VERSION: CiVersion = CiVersion::new(0x02).unwrap();
 
-/// `payload` as SysEx7 packets on `group`, or the first byte that is not 7-bit.
-/// Every byte a CI message encodes is 7-bit (the fields are `U7`, the MUIDs
-/// and sizes are cut to 7-bit bytes and a text is ASCII), so a refusal is a
-/// codec fault, and it is returned rather than sent short.
-pub(crate) fn sysex7_packets(
-    group: MidiGroup,
-    payload: &[u8],
-) -> Result<std::vec::IntoIter<Ump>, Sysex7Error> {
-    Ok(
-        Sysex7Packets::from_payload(group, Sysex7Payload::try_from(payload)?)
-            .collect::<Vec<_>>()
-            .into_iter(),
-    )
-}
-
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source
 /// MUID's four bytes and the Destination MUID.
 pub(crate) fn encode_preamble(
@@ -96,7 +82,7 @@ pub(crate) fn encode_preamble(
     out.extend([
         ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
         device_id.get(),
-        CI_SUB_ID_1,
+        CI_SUB_ID_1.get(),
         sub_id2.get(),
         version.get(),
     ]);

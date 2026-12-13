@@ -22,8 +22,8 @@ use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};
 use crate::midi_file::write_bytes;
 use crate::ordered::Ordered;
 use crate::{
-    ClipBuildError, ClipFileError, ClipPart, ClipReadError, ClipRefusal, OutOfOrder, PairedNote,
-    RefusedTimeSignature, Tick, TooLarge, WriteError, clip_file,
+    ClipBuildError, ClipFileError, ClipPart, ClipReadError, ClipRefusalError, OutOfOrderError,
+    PairedNote, RefusedTimeSignature, Tick, TooLargeError, WriteError, clip_file,
 };
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
@@ -65,9 +65,9 @@ impl ClipHeader {
     ///
     /// # Errors
     ///
-    /// [`OutOfOrder`] if `tick` is before the last message's, naming both; the
+    /// [`OutOfOrderError`] if `tick` is before the last message's, naming both; the
     /// message is not added.
-    pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrder> {
+    pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrderError> {
         self.run.push(tick, message.into())?;
         Ok(self)
     }
@@ -97,7 +97,8 @@ impl ClipHeader {
     #[must_use]
     pub fn profile_on(mut self, request: ProfileOnRequest) -> Self {
         let leading = clip_file::leading_profile_len(self.run.events());
-        for (offset, packet) in clip_file::profile_packets(request).enumerate() {
+        let payload = request.encode();
+        for (offset, packet) in payload.packets(MidiGroup::MIN).enumerate() {
             self.run.insert_at(leading + offset, Tick(0), packet);
         }
         self
@@ -234,9 +235,9 @@ impl ClipSequence {
     ///
     /// # Errors
     ///
-    /// [`OutOfOrder`] if `tick` is before the last event's, naming both; the
+    /// [`OutOfOrderError`] if `tick` is before the last event's, naming both; the
     /// event is not added.
-    pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrder> {
+    pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrderError> {
         self.run.push(tick, message.into())?;
         Ok(self)
     }
@@ -389,7 +390,7 @@ impl ClipFile {
         clip_file::check_header(header.messages())?;
         check_part(ClipPart::Sequence, sequence.events())?;
         if clip_file::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
-            return Err(ClipBuildError::TooLarge(TooLarge));
+            return Err(ClipBuildError::TooLarge(TooLargeError));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
         Ok(Self {
@@ -475,9 +476,8 @@ impl ClipFile {
     /// from the sequence's first tick, and a Set Tempo at tick 0 of the
     /// sequence overrides it.
     ///
-    /// The map is the file's data. Reading or loading the file leaves a
-    /// session's tempo as it was: a project adopts the map only through an
-    /// explicit call of its own. It is shared: `clip.tempo_map().clone()` is a
+    /// The map is the file's data. It is applied to nothing by
+    /// reading or loading the file. It is shared: `clip.tempo_map().clone()` is a
     /// reference count.
     #[must_use]
     pub fn tempo_map(&self) -> &Arc<TempoMap> {
@@ -495,8 +495,7 @@ impl ClipFile {
     /// not a change: [`refused_time_signatures`](Self::refused_time_signatures)
     /// lists it.
     ///
-    /// Like the tempo map, the meter is the file's data and a project adopts
-    /// it only through an explicit call of its own.
+    /// Like the tempo map, the meter is the file's data and is applied to nothing.
     #[must_use]
     pub fn meter_map(&self) -> MeterMap {
         meter_of(self.stated()).0
@@ -612,8 +611,10 @@ impl Statement {
 fn check_part(part: ClipPart, messages: &[(Tick, Ump)]) -> Result<(), ClipBuildError> {
     for (_, ump) in messages {
         let refusal = match ump.decode() {
-            Ok(Message::Utility(_)) => ClipRefusal::Utility,
-            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => ClipRefusal::Structure,
+            Ok(Message::Utility(_)) => ClipRefusalError::Utility,
+            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => {
+                ClipRefusalError::Structure
+            }
             Ok(message) if clip_file::property_exchange(&message) => {
                 return Err(ClipFileError::PropertyExchange.into());
             }

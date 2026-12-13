@@ -7,8 +7,9 @@ use crate::pe::{
     ChunkNo, ChunkPosition, ChunkTotal, PeHeader, PeRequest, PeRequestId, PeStatus, ResourceName,
 };
 use crate::testing::decoded;
-use crate::{CiHeader, CiMessage, CiVersion, Decoded, Muid, Unread, UnreadReason};
+use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
 use tutti_midi_test_support::payload;
+use tutti_ump::CiVersion;
 
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
     CiMessage::PropertyExchange {
@@ -31,13 +32,13 @@ fn the_capabilities_inquiry_lays_out_table_30() {
         }),
     );
     assert_eq!(
-        message.encode(),
+        *message.encode(),
         [
             0x7E, 0x7F, 0x0D, 0x30, 0x02, 1, 0, 0, 0, 2, 0, 0, 0, // preamble and MUIDs
             4, 0, 0, // count, major, minor
         ]
     );
-    assert_eq!(decoded(&message.encode()), message);
+    assert_eq!(decoded(payload(&message.encode())), message);
 }
 
 // M2-101 Table 32: the reply has the same fields, under sub-ID#2 0x31.
@@ -52,7 +53,7 @@ fn the_capabilities_reply_lays_out_table_32() {
     let bytes = message.encode();
     assert_eq!(bytes[3], 0x31);
     assert_eq!(bytes[13..], [127, 0, 0]);
-    assert_eq!(decoded(&bytes), message);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 // M2-101 Tables 30 and 32: the version fields were added in Message Format
@@ -74,7 +75,7 @@ fn a_version_1_capabilities_message_has_no_version() {
     let bytes = message.encode();
     assert_eq!(bytes.len(), 14);
     assert_eq!(bytes[13], 2);
-    assert_eq!(decoded(&bytes), message);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 // §5.3: fields appended by a later version are ignored.
@@ -84,12 +85,13 @@ fn fields_a_later_version_appends_are_ignored() {
         CiHeader::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesReply(PeCapabilities::new(SimultaneousRequests::new(2).unwrap())),
     )
-    .encode();
+    .encode()
+    .to_vec();
     bytes.extend([5, 6]);
     let CiMessage::PropertyExchange {
         message: PeCiMessage::CapabilitiesReply(caps),
         ..
-    } = decoded(&bytes)
+    } = decoded(payload(&bytes))
     else {
         panic!("not a reply");
     };
@@ -167,8 +169,8 @@ fn a_get_inquiry_lays_out_table_33() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode(), expected);
-    assert_eq!(decoded(&expected), message);
+    assert_eq!(message.encode().to_vec(), expected);
+    assert_eq!(decoded(payload(&expected)), message);
 }
 
 // Each of the six chunked messages is the sub-ID#2 of its kind (§8.1).
@@ -202,7 +204,8 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
         CiHeader::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(SimultaneousRequests::ONE)),
     )
-    .encode();
+    .encode()
+    .to_vec();
     bytes[3] = 0x3E;
     assert!(matches!(
         CiMessage::decode(payload(&bytes)),
@@ -265,8 +268,8 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode(), expected);
-    assert_eq!(decoded(&expected), message);
+    assert_eq!(message.encode().to_vec(), expected);
+    assert_eq!(decoded(payload(&expected)), message);
     assert_eq!(chunk.notified(), Some(PeStatus::Terminate));
 
     // Sent to everyone, it is misaddressed, not a Notify.

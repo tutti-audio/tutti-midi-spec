@@ -18,15 +18,23 @@ use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
+use crate::universal::write::{UniversalPayload, items_fitting};
 use winnow::Parser;
 
-/// The most `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command: this
-/// crate's cap, as the specification states none.
-pub const MAX_FOLLOW_RANGES: usize = 16;
+/// The bytes before a command's data in the longest header: `0C 00`, a manufacturer class
+/// (`01`, a three-byte manufacturer, the class), the index, and a manufacturer command (`01` and
+/// a three-byte manufacturer).
+const PHONE_HEADER: usize = 12;
 
-/// The most data bytes a manufacturer-specific or reserved command keeps: this crate's cap.
-pub const MAX_PHONE_DATA: usize = 32;
+/// The most `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command: the
+/// specification states none, so the triples that fit
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after the longest header.
+pub const MAX_FOLLOW_RANGES: usize = items_fitting(PHONE_HEADER, 3);
+
+/// The most data bytes a manufacturer-specific or reserved command keeps: the specification
+/// states none, so the bytes that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD)
+/// after the longest header.
+pub const MAX_PHONE_DATA: usize = items_fitting(PHONE_HEADER, 1);
 
 /// A standard device class (RP-046 section 2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]

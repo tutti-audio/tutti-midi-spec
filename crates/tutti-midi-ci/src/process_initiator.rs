@@ -48,7 +48,6 @@ use crate::{deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
 
-use super::Initiator;
 use super::handshake::Handshake;
 use super::link::Link;
 use super::{PEER_REPLY_TIMEOUT, TimeoutWait};
@@ -281,16 +280,18 @@ impl ProcessInitiator {
     }
 }
 
-impl Initiator for ProcessInitiator {
-    type Action = ProcessAction;
-
-    fn deadline(&self) -> Option<Instant> {
+impl ProcessInitiator {
+    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.capabilities.deadline())
             .chain(self.report.map(|report| report.wait))
             .fold(None, sooner)
     }
 
-    fn on_message(
+    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
+    /// peer's.
+    pub fn on_message(
         &mut self,
         decoded: &Decoded,
         now: Instant,
@@ -341,7 +342,9 @@ impl Initiator for ProcessInitiator {
         }
     }
 
-    fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
+    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
+    /// early is harmless: a wait that has not run out is kept.
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
         if self.capabilities.expire(now) {
             out.extend([ProcessAction::CapabilitiesTimedOut]);
         }

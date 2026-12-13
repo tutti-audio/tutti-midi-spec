@@ -2,8 +2,8 @@ use std::sync::Arc;
 use tutti_midi_test_support::collected;
 
 use tutti_midi_ci::{
-    CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, Initiator, MaxSysexSize,
-    Muid, OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
+    CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,
+    OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
     ProfileLists, ProfileOffer, ProfileOfferEntry, ProfileState,
 };
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};

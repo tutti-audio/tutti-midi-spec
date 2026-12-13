@@ -15,12 +15,12 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
+use crate::universal::write::{UniversalPayload, items_fitting};
 use winnow::Parser;
 
-/// The most controller and value pairs one message carries: this crate's cap, as the
-/// specification states none.
-pub const MAX_KEY_CONTROLS: usize = 32;
+/// The most controller and value pairs one message carries: the specification states none, so
+/// the pairs that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
+pub const MAX_KEY_CONTROLS: usize = items_fitting(4, 2);
 
 /// A controller number a Key-Based Instrument Control message may use (CA-023): any but Bank
 /// Select MSB and LSB (`00`, `20`), Data Entry MSB and LSB (`06`, `26`), RPN and NRPN (`60` to

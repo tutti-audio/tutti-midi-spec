@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use tutti_midi_test_support::collected;
 
 use tutti_midi_ci::{
-    BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, Initiator, MaxSysexSize, Muid,
-    PeCapabilities, PeInitiator, PeReassemblyLimits, PeSettings, ProfileInitiator,
-    SimultaneousRequests, StreamLimit,
+    BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities,
+    PeInitiator, PeReassemblyLimits, PeSettings, ProfileInitiator, SimultaneousRequests,
+    StreamLimit,
 };
 use tutti_midi_pe_resources::{ResourceResponder, ResourceStore, ResponderSettings};
 use tutti_midi_test_support::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};

@@ -1,7 +1,7 @@
 //! Derive macros for the MIDI crates' wire and text types.
 //!
 //! A proc-macro crate holds only what a `macro_rules!` cannot say: a generator written
-//! over a user's enum or struct. It depends on no other crate and the code it writes
+//! over a user's enum or struct. It depends on no tutti crate and the code it writes
 //! names `::core` and the user's own types only; `WireEnum` also names `::tutti_units` and
 //! `CheckedText` `::std`'s `String`.
 #![forbid(unsafe_code)]
@@ -42,6 +42,14 @@ fn fieldless_variants<'a>(
             format!("an enum with no variant has no {noun}"),
         ));
     }
+    if let Some((_, discriminant)) = data.variants.iter().find_map(|v| v.discriminant.as_ref()) {
+        return Err(refusal(
+            discriminant,
+            ty,
+            derive,
+            format!("a discriminant is not the {noun}: write it as an attribute"),
+        ));
+    }
     if let Some(variant) = data
         .variants
         .iter()
@@ -73,6 +81,11 @@ fn fieldless_variants<'a>(
 /// without exactly one `#[wire(..)]`, a value that does not fit the repr and a value two
 /// variants share are compile errors that name the type and the reason. [`TextEnum`] writes
 /// the values over a string: a derive of its own, since the two write different methods.
+///
+/// Where the table reserves the rest of the range, wrap the enum in `tutti_ump::Field`
+/// (`Field::<Sign>::from_raw(byte)` keeps a reserved byte): the derive answers
+/// `OutOfRange<Self>`, and `Field` needs only `TryFrom<u8>` and `u8: From<Self>`, which
+/// this writes. An explicit discriminant (`A = 7`) is refused: the value is the attribute.
 ///
 /// Two variants with one byte do not compile, and the error names the type and the variants:
 ///
@@ -122,8 +135,8 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 /// is stored, `cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(try_from =
 /// "String", into = "String"))`: a derive cannot add derives.
 /// `#[checked_text(error = Err, check = ..)]` names the error type and the check: a closure
-/// or fn path that is a `fn(&str) -> Result<(), Err>`. The store is made by its `FromStr`, and
-/// `Err` implements `From` of that impl's error (`Infallible` for a `String`). The check runs
+/// or fn path that is a `fn(&str) -> Result<(), Err>`. The store is made by its `FromStr` and read back through `AsRef<str>`, so it is
+/// `FromStr + AsRef<str>`, and `Err` implements `From` of that impl's error (`Infallible` for a `String`). The check runs
 /// first, so a character the type does not allow is named before a length, then the store
 /// parses the text and refuses a length.
 ///

@@ -1,8 +1,6 @@
 //! 7-bit data behind a length field: the data of the Profile Details and Profile
 //! Specific Data messages.
 
-use std::vec::Vec;
-
 use tutti_ump::{U7, U14, U28};
 
 use tutti_ump::sysex::first_non_seven_bit;

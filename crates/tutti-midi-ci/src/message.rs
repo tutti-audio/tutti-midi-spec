@@ -1,7 +1,7 @@
 //! The MIDI-CI message and its codec (M2-101 §5).
 
+use crate::CiPayload;
 use crate::read;
-use crate::sysex7_packets;
 use crate::{
     AckStatus, CiDeviceId, CiHeader, DataControl, Decoded, Destination, DiscoveryData,
     EndpointInfo, EndpointStatus, InquiryTarget, Muid, NakStatus, PeCiMessage, ProcessFeatures,
@@ -15,10 +15,9 @@ use crate::{
     SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, SevenBitData,
     StatusMessage, Unread, UnreadReason,
 };
-use std::vec::Vec;
 use tutti_ump::stream::ProductInstanceId;
-use tutti_ump::sysex::{Sysex7Error, Sysex7Payload};
-use tutti_ump::{CiVersion, MidiGroup, U7, U14, Ump};
+use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::{CiVersion, U7, U14};
 
 /// A decoded MIDI-CI message: its [`CiHeader`] plus a typed body. Non-exhaustive:
 /// a message kind this codec does not model decodes to an [`Unread`] with
@@ -412,20 +411,21 @@ impl CiMessage {
         }
     }
 
-    /// The CI byte payload: the bytes carried *inside* a SysEx, starting at
-    /// `0x7E`, without the `0xF0` and `0xF7` delimiters.
+    /// The CI payload: the bytes carried *inside* a SysEx, starting at
+    /// `0x7E`, without the `0xF0` and `0xF7` delimiters, seven-bit by type.
     ///
+    /// [`CiPayload::packets`] cuts them into UMP packets without allocating, and
     /// [`encode_into`](Self::encode_into) writes them into a buffer of the
-    /// caller's, and [`packets`](Self::packets) cuts them into UMP packets.
+    /// caller's.
     #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> CiPayload {
         let mut out = Vec::new();
         self.encode_into(&mut out);
-        out
+        CiPayload::new(out)
     }
 
-    /// Appends the CI byte payload (what [`encode`](Self::encode) returns) to
-    /// `out`: a `Vec<u8>`, a `VecDeque`, any collection of bytes. It allocates
+    /// Appends the bytes of the CI payload (what [`encode`](Self::encode) holds, each below 128)
+    /// to `out`: a `Vec<u8>`, a `VecDeque`, any collection of bytes. It allocates
     /// nothing itself: into a collection with the room, no allocation is made.
     pub fn encode_into(&self, out: &mut impl Extend<u8>) {
         self.header()
@@ -492,21 +492,6 @@ impl CiMessage {
                 out.extend(data.as_bytes().iter().copied());
             }
         }
-    }
-
-    /// The message as SysEx7 packets on `group` (M2-104 section 7.7), ready to
-    /// send on a UMP stream: the payload of [`encode`](Self::encode) cut into a
-    /// `Complete`, or a `Start`, `Continue`s and an `End`. It allocates the payload
-    /// and the packets, so a thread that must not allocate calls
-    /// [`encode_into`](Self::encode_into) on a buffer it reserved; a MIDI 1.0 byte stream frames
-    /// [`encode`](Self::encode)'s bytes with `tutti_ump::midi1::frame` instead.
-    ///
-    /// # Errors
-    ///
-    /// [`Sysex7Error::NotSevenBit`] when a byte of the encoding is 128 or more,
-    /// which no message of this type encodes: a message is never sent short.
-    pub fn packets(&self, group: MidiGroup) -> Result<std::vec::IntoIter<Ump>, Sysex7Error> {
-        sysex7_packets(group, &self.encode())
     }
 
     /// Decodes a CI byte payload (as [`encode`](Self::encode) produces, or a

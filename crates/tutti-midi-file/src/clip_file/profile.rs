@@ -4,12 +4,7 @@
 
 use tutti_midi_ci::{ProfileOnRequest, SetProfileOnError};
 use tutti_ump::sysex::Sysex7Payload;
-use tutti_ump::{Form, Message, MidiGroup, Ump};
-
-/// `request` as the packets a header holds it in, on the first Group.
-pub(crate) fn profile_packets(request: ProfileOnRequest) -> impl Iterator<Item = Ump> {
-    request.packets(MidiGroup::MIN)
-}
+use tutti_ump::{Form, Message, Ump};
 
 /// The Set Profile On messages in `packets`, the leading packets of a header
 /// (as [`leading_profile_len`](super::leading_profile_len) counts them), each

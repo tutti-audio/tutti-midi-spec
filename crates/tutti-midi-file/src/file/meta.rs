@@ -146,6 +146,7 @@ impl Meta {
     }
 
     /// A text event of `kind`.
+    #[must_use]
     pub fn text(kind: TextKind, text: &str) -> Self {
         Self::Text {
             kind,
@@ -168,6 +169,7 @@ impl Meta {
     }
 
     /// A MIDI Channel Prefix event for `channel`.
+    #[must_use]
     pub fn channel_prefix(channel: MidiChannel) -> Self {
         Self::ChannelPrefix {
             channel,

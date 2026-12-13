@@ -37,7 +37,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::vec::Vec;
 
 use tutti_ump::U7;
 

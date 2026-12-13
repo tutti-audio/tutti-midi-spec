@@ -9,9 +9,12 @@
 //! of one entry whose MSB is `1` is reserved for General MIDI Level 2:
 //! [`SlotPath::gm2_reverb`] and [`SlotPath::gm2_chorus`] are its two effects.
 //!
-//! The specification bounds no width or length; this crate reads widths of `1` to `4` bytes
-//! ([`ParameterWidth`], [`ValueWidth`]), at most [`MAX_SLOT_PATH`] path entries and
-//! [`MAX_GLOBAL_PARAMETERS`] pairs, and a message past one is
+//! The specification bounds no width or length. A parameter id and a value are held as
+//! [`U28`], so a width is `1` to `4` bytes ([`ParameterWidth`], [`ValueWidth`]: the septets of
+//! a `U28`, not a limit the specification states). The path is at most [`MAX_SLOT_PATH`]
+//! entries, which `sw`, a seven-bit count, bounds. The pairs are as many as fit
+//! [`UNIVERSAL_MAX_PAYLOAD`] with the path
+//! ([`MAX_GLOBAL_PARAMETERS`] at most); a message past one is
 //! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
 //! turns it into [`Universal::GlobalParameter`](crate::Universal::GlobalParameter).
 
@@ -22,14 +25,18 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
+use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, UniversalPayload, items_fitting};
 use winnow::Parser;
 
-/// The most slot path entries of one message: this crate's cap.
-pub const MAX_SLOT_PATH: usize = 8;
+/// The most slot path entries of one message: `sw` is a seven-bit count.
+pub const MAX_SLOT_PATH: usize = 127;
 
-/// The most parameter and value pairs of one message: this crate's cap.
-pub const MAX_GLOBAL_PARAMETERS: usize = 32;
+/// The bytes before the path: `04 05 sw pw vw`.
+const HEADER: usize = 5;
+
+/// The most parameter and value pairs of one message, at one byte each: the pairs that fit
+/// [`UNIVERSAL_MAX_PAYLOAD`] after the header, with no path.
+pub const MAX_GLOBAL_PARAMETERS: usize = items_fitting(HEADER, 2);
 
 /// The byte width of a parameter id, `pw`: `1` to `4`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -105,8 +112,8 @@ pub enum GlobalParameterError {
     /// The value does not fit the value width.
     #[error("the value does not fit the value width")]
     ValueTooWide,
-    /// The message already has [`MAX_GLOBAL_PARAMETERS`] pairs.
-    #[error("a message has at most {MAX_GLOBAL_PARAMETERS} parameters")]
+    /// The pair would pass the longest payload ([`UNIVERSAL_MAX_PAYLOAD`]).
+    #[error("the parameters do not fit the longest payload")]
     Full,
 }
 
@@ -156,6 +163,14 @@ impl GlobalParameterControl {
         }
         if !tutti_ump::fits_in_septets(parameter.value.get(), self.value_width.get()) {
             return Err(GlobalParameterError::ValueTooWide);
+        }
+        let used = ADDRESS
+            + HEADER
+            + 2 * self.slot_path.as_slice().len()
+            + usize::from(self.parameter_width.get() + self.value_width.get())
+                * (self.parameters.as_slice().len() + 1);
+        if used > UNIVERSAL_MAX_PAYLOAD {
+            return Err(GlobalParameterError::Full);
         }
         self.parameters
             .push_within_capacity(parameter)

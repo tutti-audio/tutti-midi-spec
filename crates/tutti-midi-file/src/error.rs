@@ -88,7 +88,7 @@ pub enum ClipReadError {
 /// M2-116 section 3.2.2 itself does not bound).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("larger than the writer holds")]
-pub struct TooLarge;
+pub struct TooLargeError;
 
 /// Which part of a Clip File an error is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -136,14 +136,14 @@ pub enum ClipBuildError {
         /// The part it is in.
         part: ClipPart,
         /// Which rule it broke.
-        refusal: ClipRefusal,
+        refusal: ClipRefusalError,
     },
     /// A gap needs more NOOP restarts than the writer holds. The writer's
     /// bound on what it allocates is not M2-116's: the format holds any gap
     /// with NOOP restarts (section 3.2.2), and the writer refuses a gap whose
     /// restarts alone would be over 4 GB.
     #[error(transparent)]
-    TooLarge(#[from] TooLarge),
+    TooLarge(#[from] TooLargeError),
     /// The Set Tempo messages do not make a tempo map.
     #[error("the clip's tempo messages do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
@@ -152,7 +152,7 @@ pub enum ClipBuildError {
 /// Why a Clip File cannot hold a message ([`ClipBuildError::Refused`]).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ClipRefusal {
+pub enum ClipRefusalError {
     /// A Utility message is the Clip File's own structure.
     #[error("a Utility message is the Clip File's own structure")]
     Utility,

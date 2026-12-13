@@ -145,7 +145,7 @@ pub use discovery::{
 pub use endpoint::{Client, EventCapacity, Host, HostConfig, NetworkEndpoint};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
 pub use header::{CommandCode, Header};
-pub use identity::EndpointIdentity;
+pub use identity::{EndpointIdentity, IdentityError};
 pub use policy::{Admission, Credentials};
 pub use reason::{AuthState, ByeReason, NakReason, RetransmitErrorReason, UserAuthState};
 pub use sequence::SequenceNumber;

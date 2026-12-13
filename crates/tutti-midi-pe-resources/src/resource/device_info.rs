@@ -4,6 +4,7 @@ use tutti_ump::{ManufacturerId, U7};
 
 use tutti_ump::stream::{DeviceIdentity, SoftwareRevision};
 
+use crate::ExpectedJson;
 use crate::fields::{
     Fields, PeDataError, PeDataValueError, PeExtensions, PeText, ints, list, required_text, text,
     u7_array,
@@ -66,18 +67,19 @@ impl PeDeviceInfo {
     pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "DeviceInfo")?;
         let manufacturer_id =
-            f.required("manufacturerId", "an array of 3 data bytes", u7_array::<3>)?;
+            f.required("manufacturerId", ExpectedJson::DataBytes(3), u7_array::<3>)?;
         let manufacturer = ManufacturerId::try_from(manufacturer_id)
             .map_err(|e| f.invalid("manufacturerId", e))?;
-        let family = f.required("familyId", "an array of 2 data bytes", u7_array::<2>)?;
-        let model = f.required("modelId", "an array of 2 data bytes", u7_array::<2>)?;
-        let revision = f.required("versionId", "an array of 4 data bytes", u7_array::<4>)?;
+        let family = f.required("familyId", ExpectedJson::DataBytes(2), u7_array::<2>)?;
+        let model = f.required("modelId", ExpectedJson::DataBytes(2), u7_array::<2>)?;
+        let revision = f.required("versionId", ExpectedJson::DataBytes(4), u7_array::<4>)?;
         let manufacturer_name = required_text(&mut f, "manufacturer")?;
         let family_name = required_text(&mut f, "family")?;
         let model_name = required_text(&mut f, "model")?;
         let version = required_text(&mut f, "version")?;
-        let serial_number =
-            f.optional("serialNumber", "a string", |j| text(j).map(str::to_owned))?;
+        let serial_number = f.optional("serialNumber", ExpectedJson::String, |j| {
+            text(j).map(str::to_owned)
+        })?;
         let links = list(&mut f, "links", |j| {
             PeLink::from_json(j).map_err(|e| e.fault)
         })?;

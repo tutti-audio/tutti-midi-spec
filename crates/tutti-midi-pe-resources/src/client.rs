@@ -20,7 +20,7 @@ use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeFlowControl;
 use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::PeSetScope;
-use tutti_midi_ci::{CiMessage, Decoded, Initiator, Muid};
+use tutti_midi_ci::{CiMessage, Decoded, Muid};
 use tutti_midi_ci::{MediaType, SubscribeId};
 use tutti_midi_ci::{
     PeAction, PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeGet, PeInitiator, PeNotification,
@@ -85,8 +85,9 @@ pub enum PaginationError {
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResourceError {
-    /// The transaction did not end in a reply of success.
-    #[error("the transaction did not end in a reply of success")]
+    /// The transaction did not end in a reply of success; the outcome holds the
+    /// status and message of a reply that failed.
+    #[error("the transaction did not end in a reply of success: {0:?}")]
     Peer(Box<PeOutcome>),
     /// The Property Data is not JSON.
     #[error(transparent)]
@@ -1062,14 +1063,16 @@ fn apply_partial(held: &PeData, bytes: &[u8]) -> Option<PeData> {
     PeData::decode(held.resource(), &changed).ok()
 }
 
-impl Initiator for ResourceInitiator {
-    type Action = ResourceAction;
-
-    fn deadline(&self) -> Option<Instant> {
+impl ResourceInitiator {
+    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
         self.pe.deadline()
     }
 
-    fn on_message(
+    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
+    /// peer's.
+    pub fn on_message(
         &mut self,
         decoded: &Decoded,
         now: Instant,
@@ -1080,7 +1083,9 @@ impl Initiator for ResourceInitiator {
         });
     }
 
-    fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
+    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
+    /// early is harmless: a wait that has not run out is kept.
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
         self.through(now, out, PeInitiator::on_timeout);
     }
 }

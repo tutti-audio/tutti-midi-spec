@@ -11,8 +11,8 @@ use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
 
 use tutti_midi_file::{
-    Meta, MidiFile, OutOfOrder, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind, Tick,
-    Timebase, TimelineDrop, Track, TracksError,
+    Meta, MidiFile, OutOfOrderError, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind,
+    Tick, Timebase, TimelineDrop, Track, TracksError,
 };
 use tutti_ump::{
     Form, Message, MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7, Ump, Voice1,
@@ -181,7 +181,7 @@ fn push_refuses_an_event_before_the_last() {
         .unwrap_err();
     assert_eq!(
         err,
-        OutOfOrder {
+        OutOfOrderError {
             last: Tick(10),
             at: Tick(9)
         }

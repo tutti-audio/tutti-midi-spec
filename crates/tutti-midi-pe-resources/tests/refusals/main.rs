@@ -3,9 +3,9 @@
 
 use tutti_midi_ci::{MediaType, PeEncoding, PeJson, PropertyName};
 use tutti_midi_pe_resources::{
-    CanSet, EntryError, ExtensionError, InvalidValueError, PeData, PeDataError, PeDataValueError,
-    PeExtensions, PeMidiMode, PeResource, RequestRefusedError, ResourceEntry, ResourceGet,
-    ResourceTarget, StandardResource,
+    CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError, PeData,
+    PeDataError, PeDataValueError, PeExtensions, PeMidiMode, PeResource, RequestRefusedError,
+    ResourceEntry, ResourceGet, ResourceTarget, StandardResource,
 };
 
 fn json(text: &str) -> PeJson {
@@ -31,23 +31,23 @@ fn invalid(resource: StandardResource, text: &str) -> InvalidValueError {
 fn a_scalar_of_another_type_is_wrong_type() {
     assert_eq!(
         fault(StandardResource::LocalOn, "1"),
-        PeDataValueError::WrongType("a boolean")
+        PeDataValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
         fault(StandardResource::ExternalSync, r#""on""#),
-        PeDataValueError::WrongType("a boolean")
+        PeDataValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
         fault(StandardResource::ChannelMode, "true"),
-        PeDataValueError::WrongType("an integer")
+        PeDataValueError::WrongType(ExpectedJson::Integer)
     );
     assert_eq!(
         fault(StandardResource::CurrentMode, "3"),
-        PeDataValueError::WrongType("a string")
+        PeDataValueError::WrongType(ExpectedJson::String)
     );
     assert_eq!(
         fault(StandardResource::ChannelList, "{}"),
-        PeDataValueError::WrongType("an array")
+        PeDataValueError::WrongType(ExpectedJson::Array)
     );
 }
 
@@ -68,7 +68,7 @@ fn a_resource_list_entry_twice_conflicts() {
             StandardResource::ResourceList,
             r#"[{"resource":"LocalOn"},{"resource":"LocalOn"}]"#
         ),
-        PeDataValueError::Conflicts("another entry of the same Resource")
+        PeDataValueError::Conflicts(Conflict::DuplicateEntry)
     );
 }
 

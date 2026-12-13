@@ -17,7 +17,7 @@ use tutti_ump::midi1::frame;
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
-use crate::{TooLarge, TracksError};
+use crate::{TooLargeError, TracksError};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are
@@ -49,11 +49,11 @@ impl Encoded {
         }
     }
 
-    /// `TooLarge` if the length of the data does not fit the vlq that counts
+    /// `TooLargeError` if the length of the data does not fit the vlq that counts
     /// it.
     fn check(&self) -> Result<(), TracksError> {
         match self {
-            Self::Other { data_len, .. } if *data_len as u64 > VLQ_MAX => Err(TooLarge.into()),
+            Self::Other { data_len, .. } if *data_len as u64 > VLQ_MAX => Err(TooLargeError.into()),
             _ => Ok(()),
         }
     }
@@ -264,7 +264,7 @@ pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured,
             running = after;
         }
         total += (vlq_len(track.run.end_delta(), index, track.end())? + END_OF_TRACK.len()) as u64;
-        bodies.push(u32::try_from(total).map_err(|_| TooLarge)?);
+        bodies.push(u32::try_from(total).map_err(|_| TooLargeError)?);
         file += CHUNK_FRAME_LEN as u64 + total;
     }
     Ok(Measured {

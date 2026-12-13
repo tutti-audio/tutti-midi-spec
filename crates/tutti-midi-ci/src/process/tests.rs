@@ -1,3 +1,4 @@
+use tutti_midi_test_support::payload;
 use tutti_ump::MidiChannel;
 use tutti_units::OutOfRange;
 
@@ -150,15 +151,15 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
         destination: Muid::new(DST).unwrap(),
     };
     let mut want = preamble(0x7F, 0x40, to_dst());
-    assert_eq!(message.encode(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(decoded(payload(&want)), message);
     // Per-channel requests are not allowed: the Device ID is 0x7F, and a message
     // on another Device ID is not read.
     assert_eq!(message.header().device_id, CiDeviceId::FunctionBlock);
     want[1] = 0x04;
-    assert_eq!(unread(&want).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
     want[1] = 0x7E;
-    assert_eq!(unread(&want).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
 }
 
 #[test]
@@ -171,22 +172,22 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     };
     let mut want = preamble(0x7F, 0x41, to_dst());
     want.push(0x01);
-    assert_eq!(message.encode(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(decoded(payload(&want)), message);
     // A reserved feature bit of a later revision is dropped; none is not
     // supported.
     *want.last_mut().unwrap() = 0x7F;
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
     *want.last_mut().unwrap() = 0x00;
-    let CiMessage::ProcessCapabilitiesReply { features, .. } = decoded(&want) else {
+    let CiMessage::ProcessCapabilitiesReply { features, .. } = decoded(payload(&want)) else {
         panic!()
     };
     assert!(features.is_empty());
     // A missing byte and another Device ID are malformed.
-    assert_eq!(unread(&want[..13]).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want[..13])).reason, UnreadReason::Malformed);
     want[1] = 0x00;
     *want.last_mut().unwrap() = 0x01;
-    assert_eq!(unread(&want).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
 }
 
 fn inquiry(control: DataControl, scope: ReportScope) -> CiMessage {
@@ -210,8 +211,8 @@ fn the_message_report_inquiry_is_table_43_byte_for_byte() {
     let mut want = preamble(0x7F, 0x42, to_dst());
     // Control, system bitmap, the reserved byte, controllers, notes.
     want.extend([0x7F, 0b101, 0x00, 0b10_0001, 0b1_0001]);
-    assert_eq!(message.encode(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(decoded(payload(&want)), message);
 }
 
 #[test]
@@ -225,8 +226,8 @@ fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
         let message = inquiry(DataControl::Capabilities, scope);
         let mut want = preamble(id, 0x42, to_dst());
         want.extend([0x00, 0, 0, 0, 0]);
-        assert_eq!(message.encode(), want, "{id:#x}");
-        assert_eq!(decoded(&want).header().device_id, scope.address());
+        assert_eq!(message.encode().to_vec(), want, "{id:#x}");
+        assert_eq!(decoded(payload(&want)).header().device_id, scope.address());
     }
 }
 
@@ -240,8 +241,8 @@ fn a_message_report_inquiry_of_a_channel_carries_its_channelized_bitmaps() {
     let message = inquiry(DataControl::NonDefault, scope);
     let mut want = preamble(0x05, 0x42, to_dst());
     want.extend([0x01, 0x00, 0x00, 0b1_0000, 0b10]);
-    assert_eq!(message.encode(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(decoded(payload(&want)), message);
 }
 
 #[test]
@@ -251,7 +252,7 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     // A reserved Message Data Control.
     for control in [0x02, 0x40, 0x7E] {
         want[13] = control;
-        let got = unread(&want);
+        let got = unread(payload(&want));
         assert_eq!(got.reason, UnreadReason::Malformed, "{control:#x}");
         let Some(CiMessage::Nak { nak, .. }) = got.nak(Muid::new(9).unwrap()) else {
             panic!("a NAK");
@@ -264,15 +265,19 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
         let mut asked = want.clone();
         asked[1] = id;
         asked[14] = 0x01;
-        assert_eq!(unread(&asked).reason, UnreadReason::Malformed, "{id:#x}");
+        assert_eq!(
+            unread(payload(&asked)).reason,
+            UnreadReason::Malformed,
+            "{id:#x}"
+        );
     }
     // A body too short.
-    assert_eq!(unread(&want[..17]).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want[..17])).reason, UnreadReason::Malformed);
     // The reserved byte is not read, and a reserved bit is dropped.
     let mut asked = want.clone();
     asked[15] = 0x7F;
     asked[16] = 0x7F;
-    let CiMessage::MessageReportInquiry { scope, .. } = decoded(&asked) else {
+    let CiMessage::MessageReportInquiry { scope, .. } = decoded(payload(&asked)) else {
         panic!()
     };
     assert_eq!(scope.controllers(), ChannelControllers::all());
@@ -293,11 +298,11 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
     };
     let mut want = preamble(0x7E, 0x43, to_dst());
     want.extend([0x00, 0x00, 0b110, 0x00]);
-    assert_eq!(message.encode(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(decoded(payload(&want)), message);
     // System bits on a Group.
     want[13] = 0x01;
-    assert_eq!(unread(&want).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&want)).reason, UnreadReason::Malformed);
 }
 
 #[test]
@@ -312,8 +317,8 @@ fn the_end_of_message_report_is_table_46_with_no_body() {
             destination: Muid::new(DST).unwrap(),
         };
         let want = preamble(id, 0x44, to_dst());
-        assert_eq!(message.encode(), want);
-        assert_eq!(decoded(&want), message);
+        assert_eq!(message.encode().to_vec(), want);
+        assert_eq!(decoded(payload(&want)), message);
     }
 }
 
@@ -323,7 +328,7 @@ fn a_process_inquiry_message_to_the_broadcast_muid_is_not_read() {
     for sub in 0x40..=0x44 {
         let bytes = preamble(0x7F, sub, [0x7F; 4]);
         assert_eq!(
-            unread(&bytes).reason,
+            unread(payload(&bytes)).reason,
             UnreadReason::WrongDestination,
             "{sub:#x}"
         );
@@ -339,7 +344,7 @@ fn the_sub_id2s_are_those_of_appendix_d_category_4() {
     assert_eq!(SUB_ID2_MESSAGE_REPORT_END.get(), 0x44);
     // Sub-ID#2 0x45 is reserved.
     assert_eq!(
-        unread(&preamble(0x7F, 0x45, to_dst())).reason,
+        unread(payload(&preamble(0x7F, 0x45, to_dst()))).reason,
         UnreadReason::UnsupportedMessage
     );
 }
