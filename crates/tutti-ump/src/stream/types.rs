@@ -29,6 +29,11 @@ pub struct GroupSpan(u8);
 #[unit(range(min = 0, max = 32))]
 pub struct FunctionBlockCount(u8);
 
+impl FunctionBlockCount {
+    /// One Function Block.
+    pub const ONE: Self = Self(1);
+}
+
 /// A UMP version (Table 5).
 ///
 /// Versions are ordered by major, then minor: a device that receives an

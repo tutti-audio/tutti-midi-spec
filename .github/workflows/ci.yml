@@ -34,6 +34,14 @@ jobs:
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-ump
       - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-ump
 
+  # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump; elsewhere a file needs a row
+  # in .github/bitwork-allow.txt, and the counts only go down.
+  bitwork:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/check-bitwork.sh
+
   # `cfg(docsrs)` is how docs.rs builds the docs: it needs nightly (`feature(doc_cfg)`).
   docsrs:
     runs-on: ubuntu-latest

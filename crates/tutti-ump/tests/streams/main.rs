@@ -28,6 +28,7 @@ mod text_no_alloc;
 mod text_packets;
 
 // The UMP Endpoint: its replies, its changes and its reader.
+mod endpoint_build;
 mod endpoint_no_alloc;
 mod endpoint_reader;
 mod endpoint_responder;

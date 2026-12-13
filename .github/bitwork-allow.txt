@@ -1,0 +1,39 @@
+# Files outside tutti-ump allowed MIDI bit work: `path count reason`.
+# The count only goes down (check-bitwork.sh); a file that reaches 0 loses its row.
+crates/tutti-midi-ci/src/discovery.rs 3 bitflags positions of the MIDI-CI Discovery category bits (MIDI-CI table)
+crates/tutti-midi-ci/src/pe/flow.rs 1 a bool-as-u8 transaction id step
+crates/tutti-midi-ci/src/process.rs 15 bitflags positions of the Process Inquiry feature and report bits (MIDI-CI tables)
+crates/tutti-midi-ci/src/profile.rs 1 the validity predicate of a profile byte range
+crates/tutti-midi-file/src/file/meta.rs 1 a tempo in microseconds narrowed to the SMF meta field width
+crates/tutti-midi-file/src/file/to_clip.rs 1 the time-signature denominator exponent of an SMF meta event
+crates/tutti-midi-file/src/smf.rs 1 the 0x8000 division bit of the SMF header (SMF 1.0 spec)
+crates/tutti-midi-file/src/smf/read.rs 3 the SMF variable-length quantity (SMF 1.0 spec): a codec
+crates/tutti-midi-file/src/smf/running.rs 1 the SMF status-byte test for running status
+crates/tutti-midi-file/src/smf/write.rs 3 the SMF variable-length quantity and chunk length (SMF 1.0 spec): a codec
+crates/tutti-midi-network/src/command.rs 4 the Network MIDI 2.0 command words (UDP spec): a wire codec
+crates/tutti-midi-network/src/header.rs 6 the Network MIDI 2.0 command header word (UDP spec): a wire codec
+crates/tutti-midi-pe-resources/src/client.rs 1 a power-of-two size limit
+crates/tutti-midi-pe-resources/src/testing.rs 5 the testing fixtures: byte patterns and power-of-two buffer limits
+crates/tutti-midi-profiles/src/articulation/note.rs 10 the Note On/Off articulation word (MIDI-CI Profile spec): a codec
+crates/tutti-midi-profiles/src/articulation/orchestral.rs 2 the orchestral articulation value shift (profile spec): a codec
+crates/tutti-midi-profiles/src/data.rs 4 the profile data bit set and 7-bit packing
+crates/tutti-midi-profiles/src/drum_map.rs 3 the drum-map instrument bit mask and enum discriminant
+crates/tutti-midi-profiles/src/mpe/expression.rs 2 the MPE expression halving and widening
+crates/tutti-midi-set/src/word.rs 4 the bit-set word operations over integer widths (the crate is bit sets)
+crates/tutti-midi-sysex/src/bits.rs 1 the shared width mask of the SysEx bit helpers
+crates/tutti-midi-sysex/src/file_dump/group.rs 2 the File Dump group byte layout (MIDI File Dump spec)
+crates/tutti-midi-sysex/src/file_dump/write.rs 1 a File Dump length byte
+crates/tutti-midi-sysex/src/machine_control/field.rs 1 an MMC bit index within a byte
+crates/tutti-midi-sysex/src/machine_control/values.rs 5 the MMC value codecs (MIDI Machine Control spec)
+crates/tutti-midi-sysex/src/mtc/quarter_frame.rs 1 the MTC quarter-frame piece index
+crates/tutti-midi-sysex/src/mtc_cueing.rs 2 the MTC cueing nibbles (MIDI Time Code spec)
+crates/tutti-midi-sysex/src/mtc_user_bits.rs 5 the MTC user-bits nibbles and flags (MIDI Time Code spec)
+crates/tutti-midi-sysex/src/notation.rs 2 the Notation Information bytes (General MIDI spec)
+crates/tutti-midi-sysex/src/notation/write.rs 1 a Notation Information length byte
+crates/tutti-midi-sysex/src/sample_dump.rs 6 the Sample Dump word packing (MIDI Sample Dump Standard)
+crates/tutti-midi-sysex/src/sample_dump/read.rs 1 the Sample Dump 7-bit place reading
+crates/tutti-midi-sysex/src/sample_dump/write.rs 2 the Sample Dump 7-bit place writing
+crates/tutti-midi-sysex/src/show_control.rs 7 the MIDI Show Control codecs (MSC spec)
+crates/tutti-midi-sysex/src/tuning/frequency.rs 6 the MIDI Tuning frequency word (MIDI Tuning spec)
+crates/tutti-midi-sysex/src/tuning/key_table.rs 1 a key index narrowed to a note number
+crates/tutti-midi-sysex/src/universal/write.rs 1 a Universal SysEx length byte
