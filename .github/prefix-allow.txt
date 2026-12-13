@@ -9,4 +9,5 @@ tutti-ump CiVersion "MIDI-CI Version", M2-104 section 7.1.8 (Function Block Info
 tutti-ump MidiGroup "Group", M2-104 section 2.1.2 and the MIDI Group of the UMP Format
 tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9
 tutti-ump StreamId "Stream ID", M2-104 section 7.8 (System Exclusive 8)
+tutti-ump StreamIds "Stream ID", M2-104 section 7.8 (System Exclusive 8): the Stream IDs of a receiver, the plural of StreamId
 tutti-ump UmpVersion "UMP Version", M2-104 section 7.1.1 and Table 5
