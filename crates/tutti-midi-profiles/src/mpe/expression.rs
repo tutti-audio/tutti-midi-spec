@@ -81,7 +81,7 @@ impl MpeExpression {
     fn bipolar(self, value: ControlValue) -> Voice2 {
         let data = match self {
             // A property that is not bipolar is sent as the upper half only.
-            Self::Pressure => ControlValue::CENTER.get() + (value.get() >> 1),
+            Self::Pressure => value.in_upper_half().get(),
             // Control Change 74 is centred at `0x8000_0000` already.
             Self::ThirdDimension => value.get(),
         };
@@ -106,10 +106,7 @@ impl MpeExpression {
                 let control = Self::of_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
-                    Self::Pressure => {
-                        let upper = u64::from(data.saturating_sub(ControlValue::CENTER.get()));
-                        u32::try_from(upper * 2).unwrap_or(u32::MAX)
-                    }
+                    Self::Pressure => value.from_upper_half().get(),
                     Self::ThirdDimension => data,
                 };
                 Some((control, ControlValue::new(value)))

@@ -76,6 +76,49 @@ impl ControlValue {
 }
 
 impl ControlValue {
+    /// This unsigned value as the data of a bipolar controller that has only its upper half: the
+    /// word halved and placed above the centre `0x8000_0000` (M2-120 section 4.9: "a property which
+    /// is not bipolar" is sent as "only the upper half of the total range"): `MIN` is the centre and
+    /// `MAX` is `0xFFFF_FFFF`. The low bit is dropped.
+    ///
+    /// ```
+    /// use tutti_ump::ControlValue;
+    ///
+    /// assert_eq!(ControlValue::MIN.in_upper_half(), ControlValue::CENTER);
+    /// assert_eq!(ControlValue::new(0x4000_0000).in_upper_half().get(), 0xA000_0000);
+    /// assert_eq!(ControlValue::MAX.in_upper_half().get(), 0xFFFF_FFFF);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn in_upper_half(self) -> Self {
+        Self(Self::CENTER.0 + (self.0 >> 1))
+    }
+
+    /// The unsigned value a bipolar controller's data carries in its upper half: the distance
+    /// above the centre, doubled, and `MIN` at or below the centre. It undoes
+    /// [`in_upper_half`](Self::in_upper_half) up to the dropped low bit.
+    ///
+    /// ```
+    /// use tutti_ump::ControlValue;
+    ///
+    /// assert_eq!(ControlValue::new(0xA000_0000).from_upper_half().get(), 0x4000_0000);
+    /// assert_eq!(ControlValue::CENTER.from_upper_half(), ControlValue::MIN);
+    /// assert_eq!(ControlValue::new(0x1000_0000).from_upper_half(), ControlValue::MIN);
+    /// assert_eq!(ControlValue::MAX.from_upper_half().get(), 0xFFFF_FFFE);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn from_upper_half(self) -> Self {
+        let above = self.0.saturating_sub(Self::CENTER.0) as u64 * 2;
+        Self(if above > u32::MAX as u64 {
+            u32::MAX
+        } else {
+            above as u32
+        })
+    }
+}
+
+impl ControlValue {
     /// The data of Registered Controller `index` from its 14-bit MIDI 1.0 form
     /// (M2-115 section 4.1): zero-extended for an index of 0 to 31 in every
     /// bank, scaled Min-Center-Max otherwise.
