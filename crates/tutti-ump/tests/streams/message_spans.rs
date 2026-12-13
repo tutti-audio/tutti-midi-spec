@@ -1,5 +1,5 @@
 //! `messages` and `message_len`, which cut a batch of packets into the messages that must stay
-//! together (M2-104 §7.7.1 and the assemblers' framing).
+//! together (M2-104 §7.7.1 and the assemblers' framing), and that cutting allocates nothing.
 
 use core::num::NonZeroU16;
 use tutti_midi1::system;
@@ -275,4 +275,24 @@ fn message_len_is_zero_for_no_items_and_the_first_message_otherwise() {
     let batch = [sysex7(Start), sysex7(End), note()];
     assert_eq!(message_len(&batch, |ump| *ump), 2);
     assert_eq!(message_len(&batch[2..], |ump| *ump), 1);
+}
+
+/// A framed message of several packets and two lone packets are cut as three messages
+/// (M2-104 section 7.7.1 framing), walked to the end and again from a clone of the iterator,
+/// and neither walk allocates or frees.
+/// Spec: m2-104/7.7.1#1
+#[test]
+fn cutting_a_batch_into_messages_allocates_nothing() {
+    let note = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+    let batch = [sysex7(Form::Start), sysex7(Form::End), note, note];
+    let (mut lens, mut again) = ([0; 3], 0);
+    assert_no_alloc::assert_no_alloc(|| {
+        let cuts = messages(&batch, |p| *p);
+        again = cuts.clone().count();
+        for (slot, message) in lens.iter_mut().zip(cuts) {
+            *slot = message.len();
+        }
+    });
+    assert_eq!(lens, [2, 1, 1]);
+    assert_eq!(again, 3);
 }
