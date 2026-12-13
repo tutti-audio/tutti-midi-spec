@@ -66,19 +66,26 @@ fn a_channel_count_writes_as_the_top_seven_bits_and_the_data_byte() {
     assert_eq!(MonoChannels::new(17), None);
 }
 
-/// Mono Mode On carries a channel count of 0 to 16 (M2-104 §7.4.6.1).
-/// Spec: m2-104/7.4.6.1#1
-#[test]
-fn a_mono_channel_count_keeps_the_range_contract() {
-    use tutti_test_support::range_contract::{
-        RangeContract, check_range_contract, check_range_serde,
-    };
-    let counts = RangeContract {
+fn mono_channel_counts()
+-> tutti_test_support::range_contract::RangeContract<'static, MonoChannels, u8> {
+    tutti_test_support::range_contract::RangeContract {
         new: MonoChannels::new,
         get: MonoChannels::get,
         valid: &[0, 1, 15, 16],
         invalid: &[17, 18, 255],
-    };
-    check_range_contract(&counts);
-    check_range_serde(&counts);
+    }
+}
+
+/// Mono Mode On carries a channel count of 0 to 16 (M2-104 §7.4.6.1).
+/// Spec: m2-104/7.4.6.1#1
+#[test]
+fn a_mono_channel_count_keeps_the_range_contract() {
+    tutti_test_support::range_contract::check_range_contract(&mono_channel_counts());
+}
+
+/// A channel count reads back through its own range check.
+#[cfg(feature = "serde")]
+#[test]
+fn a_mono_channel_count_keeps_the_range_through_serde() {
+    tutti_test_support::range_contract::check_range_serde(&mono_channel_counts());
 }
