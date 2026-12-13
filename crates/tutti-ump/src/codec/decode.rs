@@ -21,17 +21,17 @@ use crate::flex::{
     FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome,
     SharpsFlats,
 };
-use crate::mds::{ChunkSize, Header, Identity};
+use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use crate::stream::{
     BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
     FunctionBlockInfo, Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use crate::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use crate::{
-    Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, Data128, DeltaClockstamp,
-    Field, Form, JrTicks, ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice,
-    MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement,
-    Pitch, Reserved, Rpn, System, TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility,
+    Address, Attribute, Bank, BendValue, ControlValue, ControllerNumber, DeltaClockstamp, Field,
+    Form, JrTicks, ManufacturerId, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel,
+    MidiGroup, NoteNumber, NoteVelocity, Nrpn, OtherAttribute, PerNoteManagement, Pitch, Reserved,
+    Rpn, System, TicksPerQuarterNote, U4, U7, U14, Ump, Unknown, Utility,
 };
 use core::num::NonZeroU16;
 
@@ -62,7 +62,7 @@ impl Ump {
             0x2 => voice1(w[0]).map(|v| Message::Midi1ChannelVoice(address(w[0]), v)),
             0x3 => sysex7(w).map(|p| Message::SysEx7(group(w[0]), p)),
             0x4 => voice2(w).map(|v| Message::Midi2ChannelVoice(address(w[0]), v)),
-            0x5 => data128(w).map(|d| Message::Data128(group(w[0]), d)),
+            0x5 => data128(w).map(|d| d.into_message(group(w[0]))),
             0xD => flex(w).map(|f| Message::FlexData(group(w[0]), f)),
             0xF => stream(w).map(Message::Stream),
             _ => None,
@@ -213,6 +213,22 @@ fn sysex7(w: [u32; 4]) -> Option<SysEx7Packet> {
 
 // ---- Data 128 --------------------------------------------------------------
 
+// Message type 0x5 holds two messages, System Exclusive 8 and Mixed Data Set;
+// this is the decoder's pick between them, not a public layer.
+enum Data128 {
+    SysEx8(SysEx8Packet),
+    Mds(Packet),
+}
+
+impl Data128 {
+    fn into_message(self, group: MidiGroup) -> Message {
+        match self {
+            Self::SysEx8(p) => Message::SysEx8(group, p),
+            Self::Mds(p) => Message::MixedData(group, p),
+        }
+    }
+}
+
 fn data128(w: [u32; 4]) -> Option<Data128> {
     let low = ((w[0] >> 16) & 0xf) as u8;
     match (w[0] >> 20) & 0xf {
@@ -222,7 +238,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             // bytes zero, and is silent on the stream id. Keeping the id (byte 3)
             // is an inference: a sender that zeroes it aborts stream 0.
             if status == 0x3 && low == 0xF {
-                return Some(Data128::SysEx8Abort { stream_id });
+                return Some(Data128::SysEx8(SysEx8Packet::abort(stream_id)));
             }
             // `# of bytes` counts the stream id: 1 to 14.
             if !(1..=14).contains(&low) {
@@ -237,7 +253,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             .ok()?;
             Some(Data128::SysEx8(p))
         }
-        0x8 => Some(Data128::Header(Header {
+        0x8 => Some(Data128::Mds(Packet::Header(Header {
             mds_id: U4::masked(low),
             chunk_size: ChunkSize::new(w[0] as u16)?,
             chunks: NonZeroU16::new((w[1] >> 16) as u16),
@@ -248,11 +264,11 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
                 sub_id_1: (w[3] >> 16) as u16,
                 sub_id_2: w[3] as u16,
             },
-        })),
-        0x9 => Some(Data128::MixedDataPayload {
+        }))),
+        0x9 => Some(Data128::Mds(Packet::Payload(Payload {
             mds_id: U4::masked(low),
             bytes: bytes_at(w, 2),
-        }),
+        }))),
         _ => None,
     }
 }

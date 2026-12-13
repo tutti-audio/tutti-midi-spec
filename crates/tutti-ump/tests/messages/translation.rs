@@ -345,7 +345,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
     };
     assert_eq!(
         refusal(Message::FlexData(MidiGroup::MIN, text)),
-        Some(NoMidi1FormError::Flex)
+        Some(NoMidi1FormError::FlexData)
     );
 }
 
@@ -382,13 +382,14 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         Utility::DeltaClockstamp(DeltaClockstamp::masked(5)),
     ]
     .map(|u| tutti_ump::Ump::from(Message::Utility(u)));
-    for packet in sysex8.into_iter().chain(mixed) {
-        let message = packet.decode().unwrap();
-        assert_eq!(
-            refusal(message),
-            Some(NoMidi1FormError::Data128),
-            "{packet:?}"
-        );
+    for (packets, expected) in [
+        (sysex8, NoMidi1FormError::SysEx8),
+        (mixed, NoMidi1FormError::MixedData),
+    ] {
+        for packet in packets {
+            let message = packet.decode().unwrap();
+            assert_eq!(refusal(message), Some(expected), "{packet:?}");
+        }
     }
     for packet in utility {
         let message = packet.decode().unwrap();

@@ -11,18 +11,18 @@ use tutti_ump::flex::{
     ChordType, Flex, FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter,
     Metronome, SharpsFlats,
 };
-use tutti_ump::mds::{ChunkSize, Header, Identity};
+use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use tutti_ump::stream::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
     Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
-use tutti_ump::sysex::{SysEx7Packet, SysEx8StreamCount, SysEx8StreamId};
+use tutti_ump::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use tutti_ump::{
-    Address, Attribute, Bank, CiVersion, ControllerNumber, Data128, DeltaClockstamp, Form, JrTicks,
-    Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber,
-    NoteVelocity, Nrpn, PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController, Rpn,
-    System, U4, U7, U14, Ump, Utility,
+    Address, Attribute, Bank, CiVersion, ControllerNumber, DeltaClockstamp, Form, JrTicks, Message,
+    Midi1ChannelVoice, Midi2ChannelVoice, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, Nrpn,
+    PerNoteManagement, Pitch, Protocol, RegisteredPerNoteController, Rpn, System, U4, U7, U14, Ump,
+    Utility,
 };
 use tutti_ump::{BendValue, ControlValue, TicksPerQuarterNote};
 use tutti_ump::{ManufacturerId, Unknown};
@@ -213,8 +213,7 @@ fn sysex8() {
     // Decode reads the status, stream id and data, and encode gives the words
     // back.
     let p = |words: [u32; 4], status, stream, data: &[u8]| {
-        let Ok(Message::Data128(group, Data128::SysEx8(packet))) = Ump::masked(words).decode()
-        else {
+        let Ok(Message::SysEx8(group, packet)) = Ump::masked(words).decode() else {
             panic!("{words:08x?} is not a SysEx8 packet");
         };
         assert_eq!(group, g(4), "{words:08x?}");
@@ -224,7 +223,7 @@ fn sysex8() {
             "{words:08x?}"
         );
         assert_eq!(
-            Ump::from(Message::Data128(group, Data128::SysEx8(packet))),
+            Ump::from(Message::SysEx8(group, packet)),
             Ump::masked(words)
         );
     };
@@ -254,12 +253,7 @@ fn sysex8() {
     // §7.8.1: an End with `# of bytes` 0xF aborts the stream.
     pin(
         [0x543F_0700, 0, 0, 0],
-        Message::Data128(
-            g(4),
-            Data128::SysEx8Abort {
-                stream_id: SysEx8StreamId::new(7),
-            },
-        ),
+        Message::SysEx8(g(4), SysEx8Packet::abort(SysEx8StreamId::new(7))),
     );
 }
 
@@ -271,9 +265,9 @@ fn mixed_data_set() {
         // word 1: id 5, 0x0020 valid bytes; word 2: 2 chunks, chunk 1;
         // word 3: manufacturer 0x8213, device 0xFFFF; word 4: sub ids.
         [0x5485_0020, 0x0002_0001, 0x8213_FFFF, 0x0102_0304],
-        Message::Data128(
+        Message::MixedData(
             g(4),
-            Data128::Header(Header {
+            Packet::Header(Header {
                 mds_id: U4::new(5).unwrap(),
                 chunk_size: ChunkSize::new(0x20).unwrap(),
                 chunks: NonZeroU16::new(2),
@@ -290,12 +284,12 @@ fn mixed_data_set() {
     pin(
         // id 5, fourteen payload bytes: two in word 1, then three words.
         [0x5495_0102, 0x0304_0506, 0x0708_090A, 0x0B0C_0D0E],
-        Message::Data128(
+        Message::MixedData(
             g(4),
-            Data128::MixedDataPayload {
+            Packet::Payload(Payload {
                 mds_id: U4::new(5).unwrap(),
                 bytes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
-            },
+            }),
         ),
     );
 }

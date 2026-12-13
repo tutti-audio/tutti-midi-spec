@@ -4,12 +4,10 @@
 use core::num::NonZeroU16;
 
 use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
-use tutti_ump::mds::{ChunkSize, Header, Identity};
+use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex::SysEx7Packet;
-use tutti_ump::{
-    Data128, Form, ManufacturerId, Message, MidiGroup, U4, Ump, message_len, messages,
-};
+use tutti_ump::{Form, ManufacturerId, Message, MidiGroup, U4, Ump, message_len, messages};
 
 const G: MidiGroup = MidiGroup::MIN;
 
@@ -225,9 +223,9 @@ fn a_flex_text_is_one_message_from_start_to_end() {
 
 #[test]
 fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
-    let header = Ump::from(Message::Data128(
+    let header = Ump::from(Message::MixedData(
         G,
-        Data128::Header(Header {
+        Packet::Header(Header {
             mds_id: U4::new(3).unwrap(),
             chunk_size: ChunkSize::from_data_len(30).unwrap(),
             chunks: NonZeroU16::new(1),
@@ -240,12 +238,12 @@ fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
             },
         }),
     ));
-    let payload = Ump::from(Message::Data128(
+    let payload = Ump::from(Message::MixedData(
         G,
-        Data128::MixedDataPayload {
+        Packet::Payload(Payload {
             mds_id: U4::new(3).unwrap(),
             bytes: [0; 14],
-        },
+        }),
     ));
     // 30 data bytes are 3 payload packets.
     let batch = [header, payload, payload, payload, payload, note()];

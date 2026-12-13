@@ -82,6 +82,9 @@ impl TryFrom<(Form, SysEx8StreamId, u8, [u8; 13])> for SysEx8Packet {
     fn try_from(
         (status, stream_id, len, bytes): (Form, SysEx8StreamId, u8, [u8; 13]),
     ) -> Result<Self, Self::Error> {
+        if len == ABORT_LEN && status == Form::End && bytes.iter().all(|&b| b == 0) {
+            return Ok(Self::abort(stream_id));
+        }
         if len > 13 {
             return Err(SysExPacketError::TooLong { max: 13 });
         }
@@ -92,6 +95,7 @@ impl TryFrom<(Form, SysEx8StreamId, u8, [u8; 13])> for SysEx8Packet {
             status,
             stream_id,
             len,
+            abort: false,
             bytes,
         })
     }
@@ -100,7 +104,8 @@ impl TryFrom<(Form, SysEx8StreamId, u8, [u8; 13])> for SysEx8Packet {
 #[cfg(feature = "serde")]
 impl From<SysEx8Packet> for (Form, SysEx8StreamId, u8, [u8; 13]) {
     fn from(packet: SysEx8Packet) -> Self {
-        (packet.status, packet.stream_id, packet.len, packet.bytes)
+        let len = if packet.abort { ABORT_LEN } else { packet.len };
+        (packet.status, packet.stream_id, len, packet.bytes)
     }
 }
 
@@ -183,8 +188,14 @@ pub struct SysEx8Packet {
     status: Form,
     stream_id: SysEx8StreamId,
     len: u8,
+    abort: bool,
     bytes: [u8; 13],
 }
+
+/// The `# of bytes` of an abort `End` (§7.8.1), which the serialized form
+/// keeps as the length.
+#[cfg(feature = "serde")]
+const ABORT_LEN: u8 = 0xF;
 
 impl SysEx8Packet {
     /// The packet of the first 13 (or fewer) of `payload`, and the bytes after
@@ -197,6 +208,7 @@ impl SysEx8Packet {
             status: Form::of_run(started, !rest.is_empty()),
             stream_id,
             len: chunk.len() as u8,
+            abort: false,
             bytes,
         };
         (packet, rest)
@@ -221,8 +233,28 @@ impl SysEx8Packet {
             status,
             stream_id,
             len: data.len() as u8,
+            abort: false,
             bytes,
         })
+    }
+
+    /// The abort of `stream_id`'s message (§7.8.1): an `End` with `# of
+    /// bytes` `0xF` and all data bytes zero.
+    #[must_use]
+    pub const fn abort(stream_id: SysEx8StreamId) -> Self {
+        Self {
+            status: Form::End,
+            stream_id,
+            len: 0,
+            abort: true,
+            bytes: [0; 13],
+        }
+    }
+
+    /// Whether this is the abort of its stream's message (§7.8.1).
+    #[must_use]
+    pub const fn is_abort(&self) -> bool {
+        self.abort
     }
 
     /// The packet's role.

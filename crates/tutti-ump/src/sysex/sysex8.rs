@@ -6,7 +6,7 @@ use core::iter::FusedIterator;
 
 use super::{SysEx8Packet, SysEx8StreamId};
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{Data128, Form, Message, MessageType, MidiGroup, Ump};
+use crate::{Form, Message, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// The data bytes one packet carries after the Stream ID: 13 of the 14 bytes
@@ -49,12 +49,12 @@ pub struct SysEx8Message<'a> {
 /// 7.8.1).
 ///
 /// ```
-/// use tutti_ump::{Data128, Message, MidiGroup, Form};
+/// use tutti_ump::{Message, MidiGroup, Form};
 /// use tutti_ump::sysex::{SysEx8Packets, SysEx8StreamId};
 ///
 /// let mut packets = SysEx8Packets::new(MidiGroup::MIN, SysEx8StreamId::new(0), &[0xFF; 14]);
 /// assert_eq!(packets.len(), 2);
-/// let Ok(Message::Data128(_, Data128::SysEx8(first))) = packets.next().unwrap().decode() else {
+/// let Ok(Message::SysEx8(_, first)) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
 /// assert_eq!(first.status(), Form::Start);
@@ -92,10 +92,7 @@ impl Iterator for SysEx8Packets<'_> {
         let (packet, rest) = SysEx8Packet::take(self.started, self.stream_id, self.rest);
         self.rest = rest;
         self.started = true;
-        Some(Ump::from(Message::Data128(
-            self.group,
-            Data128::SysEx8(packet),
-        )))
+        Some(Ump::from(Message::SysEx8(self.group, packet)))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -113,11 +110,9 @@ impl SysEx8Packets<'_> {
     /// incomplete message, or the resulting quality of previous data is
     /// unknown". Written after the packets yielded so far.
     pub fn abort(self) -> Ump {
-        Ump::from(Message::Data128(
+        Ump::from(Message::SysEx8(
             self.group,
-            Data128::SysEx8Abort {
-                stream_id: self.stream_id,
-            },
+            SysEx8Packet::abort(self.stream_id),
         ))
     }
 
@@ -128,7 +123,7 @@ impl SysEx8Packets<'_> {
     pub fn end_early(self) -> Ump {
         // An End with no data bytes: `# of bytes` 1, the Stream ID alone.
         let (packet, _) = SysEx8Packet::take(true, self.stream_id, &[]);
-        Ump::from(Message::Data128(self.group, Data128::SysEx8(packet)))
+        Ump::from(Message::SysEx8(self.group, packet))
     }
 }
 
@@ -246,11 +241,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> SysEx8Assembler<B> {
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     pub fn push(&mut self, ump: Ump) -> Step<SysEx8Message<'_>> {
         match ump.decode() {
-            Ok(Message::Data128(group, Data128::SysEx8(p))) => self.packet(group, &p),
-            Ok(Message::Data128(group, Data128::SysEx8Abort { stream_id })) => {
-                self.abort(group, stream_id);
+            Ok(Message::SysEx8(group, p)) if p.is_abort() => {
+                self.abort(group, p.stream_id());
                 Step::Held
             }
+            Ok(Message::SysEx8(group, p)) => self.packet(group, &p),
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
             Err(_) if ump.message_type() == MessageType::Data128 && ump.status_nibble() <= 0x3 => {
                 Step::Held

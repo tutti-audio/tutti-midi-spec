@@ -6,9 +6,9 @@ use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
 use super::chunk::PAYLOAD_BYTES;
-use super::chunk::{ChunkUmps, Header, Identity};
+use super::chunk::{ChunkUmps, Header, Identity, Packet, Payload};
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::{Data128, Message, MidiGroup, U4, Ump};
+use crate::{Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
 
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
@@ -103,9 +103,9 @@ impl Iterator for Packets<'_> {
             self.pending = this;
             self.rest = rest;
             self.header_due = this.is_empty();
-            return Some(Ump::from(Message::Data128(
+            return Some(Ump::from(Message::MixedData(
                 self.set.group,
-                Data128::Header(Header {
+                Packet::Header(Header {
                     mds_id: self.set.mds_id,
                     chunk_size,
                     chunks: NonZeroU16::new(self.total),
@@ -119,12 +119,12 @@ impl Iterator for Packets<'_> {
         self.header_due = rest.is_empty();
         let mut padded = [0u8; PAYLOAD_BYTES];
         padded[..bytes.len()].copy_from_slice(bytes);
-        Some(Ump::from(Message::Data128(
+        Some(Ump::from(Message::MixedData(
             self.set.group,
-            Data128::MixedDataPayload {
+            Packet::Payload(Payload {
                 mds_id: self.set.mds_id,
                 bytes: padded,
-            },
+            }),
         )))
     }
 
@@ -284,8 +284,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     pub fn push(&mut self, ump: Ump) -> Step<MixedDataSet<'_>> {
         match ump.decode() {
-            Ok(Message::Data128(group, Data128::Header(h))) => self.header(group, h),
-            Ok(Message::Data128(group, Data128::MixedDataPayload { mds_id, bytes })) => {
+            Ok(Message::MixedData(group, Packet::Header(h))) => self.header(group, h),
+            Ok(Message::MixedData(group, Packet::Payload(Payload { mds_id, bytes }))) => {
                 self.payload(group, mds_id, &bytes)
             }
             _ => Step::Unrelated,

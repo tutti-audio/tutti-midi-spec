@@ -5,5 +5,5 @@
 mod chunk;
 mod mixed_data;
 
-pub use chunk::{ChunkSize, ChunkUmps, Header, Identity};
+pub use chunk::{ChunkSize, ChunkUmps, Header, Identity, Packet, Payload};
 pub use mixed_data::{Assembler, MixedDataSet, Packets};

@@ -1,12 +1,10 @@
 //! The message catalogue: one value per defined M2-104 message, `Copy`, with
 //! no lifetime.
 
-mod data128;
 mod system;
 mod utility;
 mod voice;
 
-pub use data128::Data128;
 pub use system::System;
 pub use utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
 pub use voice::{
@@ -14,8 +12,9 @@ pub use voice::{
 };
 
 use crate::flex::Flex;
+use crate::mds;
 use crate::stream::Stream;
-use crate::sysex::SysEx7Packet;
+use crate::sysex::{SysEx7Packet, SysEx8Packet};
 use crate::{Address, MidiGroup, Ump};
 
 /// One UMP, decoded.
@@ -42,8 +41,10 @@ pub enum Message {
     SysEx7(MidiGroup, SysEx7Packet),
     /// Message type `0x4`.
     Midi2ChannelVoice(Address, Midi2ChannelVoice),
-    /// Message type `0x5`: System Exclusive 8 and Mixed Data Set.
-    Data128(MidiGroup, Data128),
+    /// Message type `0x5`: a System Exclusive 8 packet (section 7.8).
+    SysEx8(MidiGroup, SysEx8Packet),
+    /// Message type `0x5`: a Mixed Data Set packet (section 7.9).
+    MixedData(MidiGroup, mds::Packet),
     /// Message type `0xD`.
     FlexData(MidiGroup, Flex),
     /// Message type `0xF`.

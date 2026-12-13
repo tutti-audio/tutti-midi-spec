@@ -176,8 +176,8 @@ pub use field::{
 };
 pub use lanes::{LaneCountError, Step};
 pub use message::{
-    Bank, Data128, DeltaClockstamp, Message, Midi1ChannelVoice, Midi2ChannelVoice,
-    PerNoteManagement, RegisteredPerNoteController, System, TicksPerQuarterNote, Unknown, Utility,
+    Bank, DeltaClockstamp, Message, Midi1ChannelVoice, Midi2ChannelVoice, PerNoteManagement,
+    RegisteredPerNoteController, System, TicksPerQuarterNote, Unknown, Utility,
 };
 pub use spans::{message_len, messages};
 pub use ump::{MessageType, SplitStream, Ump, UmpWordsError, split_stream};

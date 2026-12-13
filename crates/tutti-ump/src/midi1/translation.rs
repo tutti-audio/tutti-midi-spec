@@ -37,12 +37,15 @@ pub enum NoMidi1FormError {
     /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::frame) writes.
     #[error("a System Exclusive 7 packet is part of a message that frame writes")]
     SysEx7,
-    /// A System Exclusive 8 or Mixed Data Set packet (D.2.9).
-    #[error("a System Exclusive 8 or Mixed Data Set packet has no MIDI 1.0 message")]
-    Data128,
+    /// A System Exclusive 8 packet (D.2.9).
+    #[error("a System Exclusive 8 packet has no MIDI 1.0 message")]
+    SysEx8,
+    /// A Mixed Data Set packet (D.2.9).
+    #[error("a Mixed Data Set packet has no MIDI 1.0 message")]
+    MixedData,
     /// A Flex Data message: MIDI 1.0 has no equivalent.
     #[error("a Flex Data message has no MIDI 1.0 message")]
-    Flex,
+    FlexData,
     /// A UMP Stream message: the endpoint's own conversation, not a MIDI 1.0
     /// message.
     #[error("a UMP Stream message has no MIDI 1.0 message")]
@@ -433,8 +436,9 @@ impl Message {
             Self::Midi2ChannelVoice(address, voice) => extremes.voice(address, voice)?,
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
             Self::SysEx7(..) => return Err(NoMidi1FormError::SysEx7),
-            Self::Data128(..) => return Err(NoMidi1FormError::Data128),
-            Self::FlexData(..) => return Err(NoMidi1FormError::Flex),
+            Self::SysEx8(..) => return Err(NoMidi1FormError::SysEx8),
+            Self::MixedData(..) => return Err(NoMidi1FormError::MixedData),
+            Self::FlexData(..) => return Err(NoMidi1FormError::FlexData),
             Self::Stream(_) => return Err(NoMidi1FormError::Stream),
         };
         Ok(slots.into_iter().flatten())

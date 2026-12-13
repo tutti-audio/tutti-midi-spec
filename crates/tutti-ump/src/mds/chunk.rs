@@ -142,3 +142,35 @@ pub struct Header {
     /// Whose data this is: the manufacturer, device and sub ids.
     pub identity: Identity,
 }
+
+/// A Mixed Data Set payload packet (§7.9): 14 bytes, zero-padded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Payload {
+    /// The set this belongs to.
+    pub mds_id: U4,
+    /// The payload.
+    pub bytes: [u8; 14],
+}
+
+/// A Mixed Data Set packet: message type `0x5` status `0x8` or `0x9` (§7.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Packet {
+    /// A chunk header.
+    Header(Header),
+    /// A payload packet.
+    Payload(Payload),
+}
+
+impl From<Header> for Packet {
+    fn from(header: Header) -> Self {
+        Self::Header(header)
+    }
+}
+
+impl From<Payload> for Packet {
+    fn from(payload: Payload) -> Self {
+        Self::Payload(payload)
+    }
+}

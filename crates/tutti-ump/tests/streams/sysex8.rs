@@ -4,7 +4,7 @@
 //! spec's fields as well as against the writer.
 
 use tutti_ump::sysex::{SysEx7Packet, SysEx8Assembler, SysEx8Packets, SysEx8StreamId};
-use tutti_ump::{Data128, Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, Step, Ump};
+use tutti_ump::{Form, Message, Midi1ChannelVoice, MidiChannel, MidiGroup, Step, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
@@ -380,7 +380,7 @@ fn only_sysex8_packets_are_taken() {
     );
     assert_eq!(a.push(pkt(START, 0, &[1])), Step::Held);
     // Round trips through `Message` agree with the raw builder.
-    let Ok(Message::Data128(_, Data128::SysEx8(p))) = pkt(START, 0, &[1]).decode() else {
+    let Ok(Message::SysEx8(_, p)) = pkt(START, 0, &[1]).decode() else {
         unreachable!()
     };
     assert_eq!(

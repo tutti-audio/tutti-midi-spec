@@ -5,13 +5,14 @@ use crate::flex::{
     Accidental, Alteration, ChordName, ChordPitch, ChordType, Flex, FlexAddress, FlexTextKind,
     KeySignature, Letter,
 };
+use crate::mds::{Packet, Payload};
 use crate::stream::{
     FunctionBlockCount, FunctionBlockId, GroupSpan, Midi1Bandwidth, Stream, StreamConfig,
 };
-use crate::sysex::SysEx7Packet;
+use crate::sysex::{SysEx7Packet, SysEx8Packet};
 use crate::{
-    Address, Attribute, Data128, Field, Form, Message, Midi1ChannelVoice, Midi2ChannelVoice,
-    MidiGroup, RegisteredPerNoteController, System, U7, Ump, Utility,
+    Address, Attribute, Field, Form, Message, Midi1ChannelVoice, Midi2ChannelVoice, MidiGroup,
+    RegisteredPerNoteController, System, U7, Ump, Utility,
 };
 use core::num::NonZeroU16;
 
@@ -29,7 +30,8 @@ impl From<Message> for Ump {
             Message::Midi1ChannelVoice(a, v) => [voice1(a, v), 0, 0, 0],
             Message::SysEx7(g, p) => sysex7(g, p),
             Message::Midi2ChannelVoice(a, v) => voice2(a, v),
-            Message::Data128(g, d) => data128(g, d),
+            Message::SysEx8(g, p) => sysex8(g, p),
+            Message::MixedData(g, p) => mixed_data(g, p),
             Message::FlexData(g, f) => flex(g, f),
             Message::Stream(s) => stream(s),
         };
@@ -121,34 +123,38 @@ fn sysex7(g: MidiGroup, p: SysEx7Packet) -> [u32; 4] {
     pack(head(0x3, g) | (p.status().bits() << 20) | (n << 16), 2, b)
 }
 
-fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
+fn sysex8(g: MidiGroup, p: SysEx8Packet) -> [u32; 4] {
     let h = head(0x5, g);
-    match d {
-        Data128::SysEx8(p) => {
-            let mut b = [0u8; 13];
-            b[..p.bytes().len()].copy_from_slice(p.bytes());
-            // `# of bytes` counts the stream id.
-            let n = p.bytes().len() as u32 + 1;
-            pack(
-                h | (p.status().bits() << 20) | (n << 16) | (u32::from(p.stream_id().get()) << 8),
-                3,
-                b,
-            )
-        }
-        Data128::SysEx8Abort { stream_id } => [
-            h | (0x3 << 20) | (0xF << 16) | (u32::from(stream_id.get()) << 8),
+    if p.is_abort() {
+        return [
+            h | (0x3 << 20) | (0xF << 16) | (u32::from(p.stream_id().get()) << 8),
             0,
             0,
             0,
-        ],
-        Data128::Header(m) => [
+        ];
+    }
+    let mut b = [0u8; 13];
+    b[..p.bytes().len()].copy_from_slice(p.bytes());
+    // `# of bytes` counts the stream id.
+    let n = p.bytes().len() as u32 + 1;
+    pack(
+        h | (p.status().bits() << 20) | (n << 16) | (u32::from(p.stream_id().get()) << 8),
+        3,
+        b,
+    )
+}
+
+fn mixed_data(g: MidiGroup, p: Packet) -> [u32; 4] {
+    let h = head(0x5, g);
+    match p {
+        Packet::Header(m) => [
             h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.chunk_size.get()),
             (u32::from(m.chunks.map_or(0, NonZeroU16::get)) << 16)
                 | u32::from(m.chunk.map_or(0, NonZeroU16::get)),
             (u32::from(m.identity.manufacturer.get()) << 16) | u32::from(m.identity.device),
             (u32::from(m.identity.sub_id_1) << 16) | u32::from(m.identity.sub_id_2),
         ],
-        Data128::MixedDataPayload { mds_id, bytes } => {
+        Packet::Payload(Payload { mds_id, bytes }) => {
             pack(h | (0x9 << 20) | (u32::from(mds_id.get()) << 16), 2, bytes)
         }
     }

@@ -23,9 +23,10 @@
 //! Exclusive Message").
 
 use crate::flex::{Flex, FlexAddress, FlexTextKind};
+use crate::mds::{Packet, Payload};
 use crate::stream::{FunctionBlockId, Stream};
 use crate::sysex::SysEx8StreamId;
-use crate::{Data128, Field, Form, Message, MessageType, MidiGroup, Ump};
+use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -65,13 +66,10 @@ const fn form(form: Form, run: Run) -> Part {
 fn part(ump: Ump) -> Part {
     match ump.decode() {
         Ok(Message::SysEx7(group, packet)) => form(packet.status(), Run::SysEx7(group)),
-        Ok(Message::Data128(group, Data128::SysEx8(packet))) => {
+        Ok(Message::SysEx8(group, packet)) => {
             form(packet.status(), Run::SysEx8(group, packet.stream_id()))
         }
-        Ok(Message::Data128(group, Data128::SysEx8Abort { stream_id })) => {
-            Part::Closes(Run::SysEx8(group, stream_id))
-        }
-        Ok(Message::Data128(_, Data128::Header(header))) => {
+        Ok(Message::MixedData(_, Packet::Header(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))
         }
         Ok(Message::FlexData(
@@ -124,7 +122,7 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
                 .take_while(|item| {
                     matches!(
                         ump(item).decode(),
-                        Ok(Message::Data128(_, Data128::MixedDataPayload { .. }))
+                        Ok(Message::MixedData(_, Packet::Payload(Payload { .. })))
                     )
                 })
                 .count()

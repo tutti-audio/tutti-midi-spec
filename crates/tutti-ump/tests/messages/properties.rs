@@ -341,7 +341,7 @@ proptest! {
         if let Ok(message) = ump.decode() {
             let (group, address, jr) = match message {
                 Message::Utility(u) => (None, None, matches!(u, Utility::JrClock(_) | Utility::JrTimestamp(_))),
-                Message::System(g, _) | Message::SysEx7(g, _) | Message::Data128(g, _) | Message::FlexData(g, _) => {
+                Message::System(g, _) | Message::SysEx7(g, _) | Message::SysEx8(g, _) | Message::MixedData(g, _) | Message::FlexData(g, _) => {
                     (Some(g), None, false)
                 }
                 Message::Midi1ChannelVoice(a, _) | Message::Midi2ChannelVoice(a, _) => (Some(a.group), Some(a), false),
