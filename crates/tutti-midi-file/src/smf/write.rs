@@ -15,9 +15,9 @@ use tutti_ump::midi1::Midi1Bytes;
 use tutti_ump::midi1::frame;
 
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
-use crate::TracksError;
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
+use crate::{TooLarge, TracksError};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are
@@ -53,9 +53,7 @@ impl Encoded {
     /// it.
     fn check(&self) -> Result<(), TracksError> {
         match self {
-            Self::Other { data_len, .. } if *data_len as u64 > VLQ_MAX => {
-                Err(TracksError::TooLarge)
-            }
+            Self::Other { data_len, .. } if *data_len as u64 > VLQ_MAX => Err(TooLarge.into()),
             _ => Ok(()),
         }
     }
@@ -256,7 +254,7 @@ pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<u64, Trac
         }
         total += (delta(at, track.end()).count() + END_OF_TRACK.len()) as u64;
         if total > u64::from(u32::MAX) {
-            return Err(TracksError::TooLarge);
+            return Err(TooLarge.into());
         }
         file += CHUNK_FRAME_LEN as u64 + total;
     }

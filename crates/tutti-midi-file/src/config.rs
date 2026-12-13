@@ -3,7 +3,7 @@
 
 use thiserror::Error;
 
-use crate::Tick;
+use crate::{Tick, TooLarge};
 
 /// Why the tracks cannot make a Standard MIDI File
 /// ([`StandardMidiFile::new`](crate::StandardMidiFile::new), and a read): each
@@ -81,8 +81,8 @@ pub enum TracksError {
     },
     /// A count or length the writer cannot hold: an event past 2^28 bytes or
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).
-    #[error("the file is larger than the writer holds")]
-    TooLarge,
+    #[error(transparent)]
+    TooLarge(#[from] TooLarge),
     /// The tempo events do not make a tempo map.
     #[error("the file's tempo events do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),

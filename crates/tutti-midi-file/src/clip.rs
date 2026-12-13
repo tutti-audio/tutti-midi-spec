@@ -23,7 +23,7 @@ use crate::midi_file::write_bytes;
 use crate::ordered::Ordered;
 use crate::{
     ClipBuildError, ClipFileError, ClipPart, ClipReadError, ClipRefusal, OutOfOrder, PairedNote,
-    RefusedTimeSignature, Tick, WriteError, clip_file,
+    RefusedTimeSignature, Tick, TooLarge, WriteError, clip_file,
 };
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
@@ -389,7 +389,7 @@ impl ClipFile {
         clip_file::check_header(header.messages())?;
         check_part(ClipPart::Sequence, sequence.events())?;
         if clip_file::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
-            return Err(ClipBuildError::TooLarge);
+            return Err(ClipBuildError::TooLarge(TooLarge));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
         Ok(Self {

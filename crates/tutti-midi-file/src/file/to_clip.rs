@@ -22,8 +22,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::{Lead, SysEx};
 use crate::{
-    ClipFile, ClipHeader, ClipSequence, Meta, MetricalView, MicrosPerQuarter, SmfEvent, TextKind,
-    Tick,
+    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MetricalView, MicrosPerQuarter,
+    SmfEvent, TextKind, Tick,
 };
 
 use lyrics::Lyrics;
@@ -34,10 +34,10 @@ mod lyrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToClipError {
-    /// A gap in the file needs more NOOP restarts than the writer holds
-    /// ([`ClipBuildError::TooLarge`](crate::ClipBuildError::TooLarge)).
-    #[error("the clip is larger than the writer holds")]
-    TooLarge,
+    /// The clip the conversion made is refused: a gap in the file needs more
+    /// NOOP restarts than the writer holds ([`ClipBuildError::TooLarge`]).
+    #[error(transparent)]
+    Clip(#[from] ClipBuildError),
 }
 
 /// Why an SMF event has no place in the clip.
@@ -539,7 +539,7 @@ impl MetricalView<'_> {
     ///
     /// # Errors
     ///
-    /// [`ToClipError::TooLarge`] if the writer cannot hold the clip.
+    /// [`ToClipError::Clip`] if the writer cannot hold the clip.
     #[must_use = "the Converted's `dropped` lists the events the clip lacks"]
     pub fn to_clip(self) -> Result<Converted, ToClipError> {
         let Self {
@@ -742,8 +742,7 @@ impl MetricalView<'_> {
         );
         // The sequence is ordered, holds packets only and the header is empty,
         // so the one rule it can break is the writer's size.
-        let clip =
-            ClipFile::new(tpq, ClipHeader::new(), sequence).map_err(|_| ToClipError::TooLarge)?;
+        let clip = ClipFile::new(tpq, ClipHeader::new(), sequence).map_err(ToClipError::Clip)?;
         Ok(Converted {
             clip,
             dropped,

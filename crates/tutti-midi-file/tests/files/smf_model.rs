@@ -15,7 +15,7 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_midi_file::{
     Meta, MicrosPerQuarter, MidiFile, MidiFileKind, OtherMetaKind, PairedNote, ReadError,
     SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TracksError,
+    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLarge, TracksError,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7, U14, Voice1};
@@ -979,7 +979,7 @@ fn an_event_longer_than_28_bits_is_too_large() {
         )
         .map(drop)
     };
-    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge));
+    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge(TooLarge)));
     assert_eq!(sysex((1 << 28) - 1), Ok(()));
 }
 

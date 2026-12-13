@@ -261,7 +261,8 @@ pub use clip::{ClipFile, ClipHeader, ClipSequence, ClipTimeline};
 pub use clip_file::ClipFileError;
 pub use config::{OutOfOrder, TracksError};
 pub use error::{
-    ClipBuildError, ClipPart, ClipReadError, ClipRefusal, ReadError, SmfReadError, WriteError,
+    ClipBuildError, ClipPart, ClipReadError, ClipRefusal, ReadError, SmfReadError, TooLarge,
+    WriteError,
 };
 pub use fault::SmfParseError;
 pub use file::{

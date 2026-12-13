@@ -11,7 +11,7 @@ use tutti_midi_ci::{
 use tutti_midi_file::{
     ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipSequence,
     MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError, SmfReadError,
-    StandardMidiFile, Tick,
+    StandardMidiFile, Tick, TooLarge,
 };
 use tutti_midi_test_support::{note_off, note_on};
 use tutti_music::{BarNumber, TimeSignature};
@@ -580,7 +580,7 @@ fn a_gap_too_long_to_write_is_too_large() {
             ClipHeader::new(),
             ClipSequence::new().ending_at(Tick(u64::MAX))
         ),
-        Err(ClipBuildError::TooLarge)
+        Err(ClipBuildError::TooLarge(TooLarge))
     );
 }
 
