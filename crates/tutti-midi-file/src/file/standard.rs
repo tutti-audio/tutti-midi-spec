@@ -8,7 +8,7 @@ use super::{
     specify_tempo_and_meter, tempo_map,
 };
 use crate::midi_file::write_bytes;
-use crate::smf::{SmfDivision, SmfParts, Source};
+use crate::smf::{Measured, SmfDivision, SmfParts, Source};
 use crate::{SmfReadError, TracksError, WriteError, smf};
 
 /// A Standard MIDI File (SMF 1.0, RP-001), with every event it holds.
@@ -61,6 +61,8 @@ pub struct StandardMidiFile {
     pub(super) copyright: Option<Box<[u8]>>,
     /// One map for a file of one timeline, one per track for a format 2 file;
     /// none for SMPTE time.
+    /// What the writer holds of the tracks: the lengths of its fields.
+    measured: Measured,
     pub(super) tempo_maps: Vec<Arc<TempoMap>>,
     /// What a read changed to make the tracks writable.
     pub(super) repairs: Vec<ReadRepair>,
@@ -140,7 +142,7 @@ impl StandardMidiFile {
             check_smf(format, &tracks)?;
         }
         let defaulted = specify_tempo_and_meter(format, &mut tracks);
-        smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
+        let measured = smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
         // A tempo map is a grid of quarter notes: SMPTE time has none.
         let tempo_maps = match division {
             SmfDivision::Smpte { .. } => Vec::new(),
@@ -158,6 +160,7 @@ impl StandardMidiFile {
             tracks,
             openings,
             copyright,
+            measured,
             tempo_maps,
             repairs: match source {
                 Source::Authored => Vec::new(),
@@ -191,6 +194,7 @@ impl StandardMidiFile {
             self.division,
             &self.tracks,
             &leads(&self.tracks, &self.openings, self.copyright.as_deref()),
+            &self.measured,
         )
     }
 

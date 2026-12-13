@@ -45,7 +45,7 @@ pub(crate) const META_STATUS: u8 = 0xFF;
 pub(crate) const VLQ_MAX: u64 = 0x0FFF_FFFF;
 
 pub(crate) use read::read;
-pub(crate) use write::{measure, write};
+pub(crate) use write::{Measured, measure, write};
 
 use tutti_midi_derive::WireEnum;
 use tutti_music::SmpteFrameRate;

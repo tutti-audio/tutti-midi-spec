@@ -159,14 +159,8 @@ fn encode(event: &SmfEvent) -> Encoded {
     }
 }
 
-/// A track body's fold state: the bytes so far, the running status, and the
-/// tick of the last event.
-type Fold = (Vec<u8>, Running, Tick);
-
-/// The delta from `from` to `to` as vlq bytes.
-fn delta(from: Tick, to: Tick) -> impl Iterator<Item = u8> {
-    vlq(to.0.saturating_sub(from.0))
-}
+/// A track body's fold state: the bytes so far and the running status.
+type Fold = (Vec<u8>, Running);
 
 /// A lead as the meta event at delta 0 that it is.
 fn lead_event(lead: &Lead) -> Encoded {
@@ -174,14 +168,15 @@ fn lead_event(lead: &Lead) -> Encoded {
     counted(&[META_STATUS, kind], &data)
 }
 
-/// Folds one event onto the body: its delta, then its bytes without a status
-/// byte the running status already holds.
-fn append((mut out, running, at): Fold, (tick, event): &(Tick, SmfEvent)) -> Fold {
+/// Folds one event onto the body: its `delta` in ticks, then its bytes without a
+/// status byte the running status already holds. The delta fits a vlq: the
+/// constructor's checks and [`measure`] have refused one that does not.
+fn append((mut out, running): Fold, delta: u64, event: &SmfEvent) -> Fold {
     let encoded = encode(event);
-    out.extend(delta(at, *tick));
+    out.extend(vlq(delta));
     let (bytes, running) = encoded.emit(running);
     out.extend(bytes);
-    (out, running, *tick)
+    (out, running)
 }
 
 /// A track body's opening: each lead after a delta of 0. Each is a meta event,
@@ -195,12 +190,12 @@ fn opening(leads: &[Lead]) -> Vec<u8> {
 
 /// A track's body: its events, then End of Track at its `end`.
 fn body(track: &Track, leads: &[Lead]) -> Vec<u8> {
-    let (out, _, at) = track
-        .events()
-        .iter()
-        .fold((opening(leads), Running::default(), Tick(0)), append);
+    let (out, _) = track.run.deltas().fold(
+        (opening(leads), Running::default()),
+        |fold, (delta, _, event)| append(fold, delta, event),
+    );
     out.into_iter()
-        .chain(delta(at, track.end()))
+        .chain(vlq(track.run.end_delta()))
         .chain(END_OF_TRACK)
         .collect()
 }
@@ -208,10 +203,8 @@ fn body(track: &Track, leads: &[Lead]) -> Vec<u8> {
 /// `FF 2F 00`, after its delta.
 const END_OF_TRACK: [u8; 3] = [META_STATUS, MetaType::EndOfTrack.get(), 0x00];
 
-/// A chunk: its type, the length of `body`, the body. [`measure`] has checked
-/// that the length fits.
-fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
-    let len = u32::try_from(body.len()).unwrap_or(u32::MAX);
+/// A chunk: its type, the length of `body` as [`measure`] counted it, the body.
+fn chunk(kind: &[u8; 4], len: u32, body: &[u8]) -> Vec<u8> {
     kind.iter()
         .copied()
         .chain(len.to_be_bytes())
@@ -219,8 +212,21 @@ fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-/// The length of the SMF [`write()`] makes of `tracks`, checked against the
-/// format's length fields: every event's data is at most 28 bits long, and
+/// What [`measure`] found out about the SMF [`write()`] makes of some tracks: the
+/// length every field of it holds. [`write()`] takes one, so a count or a
+/// length is never one it had to cut to fit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Measured {
+    /// The header's track count.
+    tracks: u16,
+    /// Each track chunk's body length.
+    bodies: Vec<u32>,
+    /// The whole file's length.
+    len: u64,
+}
+
+/// The lengths of the SMF [`write()`] makes of `tracks`, checked against the
+/// format's length fields: at most 65535 tracks, every event's data is at most 28 bits long, and
 /// every track chunk is at most 32 bits long.
 ///
 /// It runs [`write()`]'s encoding and running-status fold event by event and
@@ -230,14 +236,19 @@ fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
 ///
 /// # Errors
 ///
+/// [`TracksError::TooManyTracks`] for more tracks than the header counts,
+/// [`TracksError::Gap`] for a delta past a vlq and
 /// [`TracksError::TooLarge`] for an event or a chunk past its length field. A
 /// caller has checked the rest ([`StandardMidiFile`](crate::StandardMidiFile)'s constructor):
-/// events in order, a delta that fits the wire's 28 bits, only group-0 MIDI
-/// 1.0 messages, at most 65535 tracks.
-pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<u64, TracksError> {
+/// events in order and only group-0 MIDI 1.0 messages.
+pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured, TracksError> {
+    let count = u16::try_from(tracks.len()).map_err(|_| TracksError::TooManyTracks {
+        tracks: tracks.len(),
+    })?;
     let mut file = (HEADER_CHUNK_LEN + CHUNK_FRAME_LEN) as u64;
-    for (track, track_leads) in tracks.iter().zip(leads) {
-        let (mut at, mut running) = (Tick(0), Running::default());
+    let mut bodies = Vec::with_capacity(tracks.len());
+    for (index, (track, track_leads)) in tracks.iter().zip(leads).enumerate() {
+        let mut running = Running::default();
         let mut total = 0u64;
         for lead in track_leads {
             let encoded = lead_event(lead);
@@ -245,20 +256,30 @@ pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<u64, Trac
             // The delta of 0, then the event.
             total += 1 + encoded.bytes().len() as u64;
         }
-        for (tick, event) in track.events() {
+        for (delta, tick, event) in track.run.deltas() {
             let encoded = encode(event);
             encoded.check()?;
             let (bytes, after) = encoded.emit(running);
-            total += (delta(at, *tick).count() + bytes.len()) as u64;
-            (at, running) = (*tick, after);
+            total += (vlq_len(delta, index, tick)? + bytes.len()) as u64;
+            running = after;
         }
-        total += (delta(at, track.end()).count() + END_OF_TRACK.len()) as u64;
-        if total > u64::from(u32::MAX) {
-            return Err(TooLarge.into());
-        }
+        total += (vlq_len(track.run.end_delta(), index, track.end())? + END_OF_TRACK.len()) as u64;
+        bodies.push(u32::try_from(total).map_err(|_| TooLarge)?);
         file += CHUNK_FRAME_LEN as u64 + total;
     }
-    Ok(file)
+    Ok(Measured {
+        tracks: count,
+        bodies,
+        len: file,
+    })
+}
+
+/// The bytes of the vlq of `delta`, the gap before `at` in track `track`.
+fn vlq_len(delta: u64, track: usize, at: Tick) -> Result<usize, TracksError> {
+    if delta > VLQ_MAX {
+        return Err(TracksError::Gap { track, at });
+    }
+    Ok(vlq(delta).count())
 }
 
 /// The bytes of a chunk's type and length.
@@ -269,28 +290,26 @@ const HEADER_CHUNK_LEN: usize = 6;
 
 /// Writes `tracks` as an SMF of `format` and `division`.
 ///
-/// Each track ends with an End of Track at its `end`. A caller has checked the
-/// tracks with [`measure`] and the constructor's rules.
+/// Each track ends with an End of Track at its `end`. `measured` is what
+/// [`measure`] said of these same tracks and leads.
 pub(crate) fn write(
     format: SmfFormat,
     division: SmfDivision,
     tracks: &[Track],
     leads: &[Vec<Lead>],
+    measured: &Measured,
 ) -> Vec<u8> {
-    let count = u16::try_from(tracks.len()).unwrap_or(u16::MAX);
-    let header: Vec<u8> = [format.word(), count, division.word()]
+    let header: Vec<u8> = [format.word(), measured.tracks, division.word()]
         .into_iter()
         .flat_map(u16::to_be_bytes)
         .collect();
-    std::iter::once(chunk(b"MThd", &header))
-        .chain(
-            tracks
-                .iter()
-                .zip(leads)
-                .map(|(t, l)| chunk(b"MTrk", &body(t, l))),
-        )
-        .collect::<Vec<_>>()
-        .concat()
+    // The length is a capacity hint only.
+    let mut out = Vec::with_capacity(usize::try_from(measured.len).unwrap_or_default());
+    out.extend(chunk(b"MThd", HEADER_CHUNK_LEN as u32, &header));
+    for ((track, track_leads), &len) in tracks.iter().zip(leads).zip(&measured.bodies) {
+        out.extend(chunk(b"MTrk", len, &body(track, track_leads)));
+    }
+    out
 }
 
 #[cfg(test)]
