@@ -326,6 +326,10 @@ pub struct PeSubscribed {
 }
 
 /// What a Subscription update says.
+///
+/// The set is closed by M2-103 §11.1 (Table 39): an update is `full`, `partial` or
+/// `notify`, and an update whose Property Data does not decode is the one reading of
+/// those, so a `match` names every variant and a new one is a new spec.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeChange {
     /// `full`: the whole Property Data, decoded.
@@ -341,6 +345,9 @@ pub enum PeChange {
 }
 
 /// A message the Responder sent about a Subscription.
+///
+/// The set is closed by M2-103 §11.1 and §11.2: a Responder updates a Subscription
+/// (`full`, `partial`, `notify`) or ends it (`end`), and sends nothing else about one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeNotification {
     /// An update (§11.1).
@@ -373,7 +380,11 @@ pub enum PeCapabilitiesOutcome {
 }
 
 /// What the driver does next.
+///
+/// The actions of a machine are open as [`CiAction`](crate::CiAction) and
+/// [`ProfileAction`](crate::ProfileAction) are: a driver forwards the ones it knows.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PeAction {
     /// Send this message to the peer, on the Group of the connection.
     Send(CiMessage),

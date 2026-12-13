@@ -640,6 +640,8 @@ impl ResourceInitiator {
                     outcome,
                 } => self.finished(request_id, outcome, now, &mut out),
                 PeAction::Notification(notification) => self.notified(notification, now, &mut out),
+                // An action of a later ci has no event here.
+                _ => {}
             }
         }
         out
