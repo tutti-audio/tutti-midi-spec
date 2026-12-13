@@ -23,17 +23,18 @@ fn merged(tracks: &[Track]) -> Vec<(Tick, &Event)> {
     all
 }
 
-/// What a timeline's ticks count (SMF 1.0 section 2.1, the division) and what
-/// follows from it ([`Sequence::clock`]). A tick is either a fraction of a
-/// quarter note or a fraction of a second, so what a timeline derives from its
-/// events differs by kind: a metrical one has a tempo map and a meter, an SMPTE
-/// one has neither.
+/// How a sequence's ticks convert to time: as beats ([`Metrical`], with a tempo
+/// map and a meter) or as seconds ([`Smpte`], with a frame rate).
+///
+/// Which one depends on the file's [`Division`] (SMF 1.0 section 2.1);
+/// [`Sequence::clock`] returns it.
 #[derive(Clone, Debug)]
 pub enum Clock {
-    /// Ticks are fractions of a quarter note: a beat grid, a tempo map and a
-    /// meter.
+    /// Ticks are fractions of a quarter note: the sequence has a beat grid, a
+    /// tempo map and a meter.
     Metrical(Metrical),
-    /// Ticks are fractions of a second: no beat grid of its own.
+    /// Ticks are fractions of a second: the sequence has no beat grid of its
+    /// own.
     Smpte(Smpte),
 }
 
@@ -64,7 +65,7 @@ impl Clock {
         })
     }
 
-    /// The division word's content.
+    /// Returns the [`Division`] this clock was made from.
     #[must_use]
     pub fn division(&self) -> Division {
         match self {
@@ -76,8 +77,8 @@ impl Clock {
         }
     }
 
-    /// Seconds from the start to `tick`: [`Metrical::seconds_at`] or
-    /// [`Smpte::seconds_at`].
+    /// Returns the time in seconds from the start to `tick`; see
+    /// [`Metrical::seconds_at`] and [`Smpte::seconds_at`].
     #[must_use]
     pub fn seconds_at(&self, tick: Tick) -> Seconds {
         match self {
@@ -87,9 +88,8 @@ impl Clock {
     }
 }
 
-/// The clock of a metrical timeline (SMF 1.0 section 2.1: ticks per quarter
-/// note), with the tempo map and meter its events declare, derived once when
-/// the file is built.
+/// The timing of a sequence whose ticks are fractions of a quarter note: the
+/// tempo map and meter found in its events (SMF 1.0 section 2.1).
 #[derive(Clone, Debug)]
 pub struct Metrical {
     ticks: TicksPerQuarter,
@@ -99,67 +99,81 @@ pub struct Metrical {
 }
 
 impl Metrical {
-    /// The division as ticks per quarter note.
+    /// Returns the number of ticks per quarter note.
     #[must_use]
     pub fn ticks_per_quarter(&self) -> TicksPerQuarter {
         self.ticks
     }
 
-    /// `tick` in quarter notes: the tick over the division.
+    /// Returns the position of `tick` in quarter notes (beats).
     #[must_use]
     pub fn beat_at(&self, tick: Tick) -> Beat {
         tick.beats(self.ticks.into())
     }
 
-    /// Seconds from the start to `tick`, over the [`tempo_map`](Self::tempo_map):
-    /// each stretch between two changes at its own tempo (a file's changes are
-    /// all steps). What an offline render of the file lasts is `seconds_at`
-    /// of its end.
+    /// Returns the time in seconds from the start to `tick`, following the
+    /// [`tempo_map`](Self::tempo_map), with each stretch between two tempo
+    /// changes at its own tempo. The length of the whole file is
+    /// `seconds_at` of its end.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_units::Seconds;
+    ///
+    /// // With no Set Tempo the default is 120 BPM: a quarter note is half a second.
+    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
+    /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
+    /// assert_eq!(metrical.seconds_at(Tick::new(960)), Seconds::new(1.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn seconds_at(&self, tick: Tick) -> Seconds {
         self.tempo_map.seconds_at(self.beat_at(tick))
     }
 
-    /// The tempo map, built from the Set Tempo meta events across the
-    /// timeline's tracks, steps at the tick each lands on. A timeline that sets
-    /// none at the start plays at 120 BPM until the first, the MIDI default.
-    /// Two at one tick: the later governs, as a sequencer applying them in
-    /// order would. The map is derived from the events and never set apart
-    /// from them: a Set Tempo stays an event of its track, so a write gives
-    /// back the exact event, and a zero (no valid tempo) is kept but makes no
-    /// step.
+    /// Returns the tempo map made from the Set Tempo events of the sequence's
+    /// tracks.
     ///
-    /// The map is the file's data. It is applied to nothing by
-    /// reading or loading the file. It is shared: `metrical.tempo_map().clone()`
-    /// is a reference count.
+    /// It has 120 BPM until the first Set Tempo if the file does not set one at
+    /// the start. If several Set Tempo events fall on one tick the last one
+    /// counts, and a Set Tempo with value 0 stays in the file but does not
+    /// change the map. The map describes the file: reading it changes nothing
+    /// in your program, so apply it yourself where you need it. Cloning the
+    /// returned `Arc` is cheap.
     #[must_use]
     pub fn tempo_map(&self) -> &Arc<TempoMap> {
         &self.tempo_map
     }
 
-    /// The meter: a change at the beat each Time Signature meta event lands on
-    /// (a change that falls mid-bar makes the bar before it short), 4/4 from
-    /// beat 0 where the timeline declares none there. A Time Signature no
-    /// [`TimeSignature`] holds is not a change:
-    /// [`refused_time_signatures`](Self::refused_time_signatures) lists it.
+    /// Returns the meter, the bar lengths implied by the Time Signature events:
+    /// 4/4 from the start unless the file sets another.
     ///
-    /// Like the tempo map, the meter is the file's data and is applied to nothing.
+    /// A change in the middle of a bar shortens that bar. Time Signature events
+    /// that cannot be represented as a [`TimeSignature`] are not included; see
+    /// [`refused_time_signatures`](Self::refused_time_signatures).
     #[must_use]
     pub fn meter_map(&self) -> &MeterMap {
         &self.meter
     }
 
-    /// The Time Signature events that [`meter_map`](Self::meter_map) leaves
-    /// out, in order.
+    /// Returns the Time Signature events that are not part of the
+    /// [`meter_map`](Self::meter_map) because they cannot be represented, for
+    /// example a numerator of 0.
     #[must_use]
     pub fn refused_time_signatures(&self) -> &[RefusedTimeSignature] {
         &self.refused
     }
 }
 
-/// The clock of an SMPTE timeline (SMF 1.0 section 2.1: a frame rate and ticks
-/// per frame): a tick is a fixed fraction of a second. Its Set Tempo and Time
-/// Signature events place nothing, so it has no tempo map or meter.
+/// The timing of a sequence whose ticks are fixed fractions of a second: a frame
+/// rate and a number of ticks per frame (SMF 1.0 section 2.1).
+///
+/// Its Set Tempo and Time Signature events place nothing, so it has no tempo
+/// map or meter.
 #[derive(Clone, Copy, Debug)]
 pub struct Smpte {
     fps: FrameRate,
@@ -167,21 +181,23 @@ pub struct Smpte {
 }
 
 impl Smpte {
-    /// Frames per second.
+    /// Returns the frame rate.
     #[must_use]
     pub fn fps(self) -> SmpteFrameRate {
         self.fps.into()
     }
 
-    /// The resolution within a frame.
+    /// Returns the number of ticks in a frame.
     #[must_use]
     pub fn ticks_per_frame(self) -> TicksPerFrame {
         self.ticks_per_frame
     }
 
-    /// Seconds from the start to `tick`: the tick over the ticks in a second,
-    /// `fps * ticks per frame`, with 29.97 as 30000/1001 (the specification
-    /// says "-29 corresponds to 30 drop frame").
+    /// Returns the time in seconds from the start to `tick`.
+    ///
+    /// A second holds `fps * ticks per frame` ticks, with 29.97 frames per
+    /// second being 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30
+    /// drop frame").
     #[must_use]
     pub fn seconds_at(self, tick: Tick) -> Seconds {
         let (frames, per) = self.fps().ratio();
@@ -190,9 +206,11 @@ impl Smpte {
     }
 }
 
-/// One timeline of a [`Smf`]: a [`Clock`] (what its ticks count)
-/// and the tracks that play on it. A format 0 or 1 file is one sequence over
-/// all its tracks; a format 2 file has one per track ([`Smf::sequences`]).
+/// A group of tracks that share one timeline, borrowed from an [`Smf`].
+///
+/// A format 0 or 1 file has one sequence holding all its tracks; a format 2 file
+/// has one per track ([`Smf::sequences`]). A sequence says what its ticks mean
+/// ([`clock`](Self::clock)) and gives its events in time order.
 #[derive(Clone, Copy, Debug)]
 pub struct Sequence<'a> {
     pub(super) clock: &'a Clock,
@@ -201,58 +219,60 @@ pub struct Sequence<'a> {
 }
 
 impl<'a> Sequence<'a> {
-    /// What the sequence's ticks count. A metrical clock has the beat grid,
-    /// the tempo map and the meter; an SMPTE clock has the rate.
+    /// Returns what the sequence's ticks mean: a metrical clock has the beat
+    /// grid, the tempo map and the meter; an SMPTE clock has the frame rate.
     #[must_use]
     pub fn clock(self) -> &'a Clock {
         self.clock
     }
 
-    /// The division: ticks per quarter note, or an SMPTE frame rate and ticks
-    /// per frame ([`Clock::division`]).
+    /// Returns the [`Division`]: ticks per quarter note, or an SMPTE frame rate
+    /// and ticks per frame.
     #[must_use]
     pub fn division(self) -> Division {
         self.clock.division()
     }
 
-    /// The sequence's number: its Sequence Number event's, or its place in
-    /// the file when it has none. The specification says the sequences'
-    /// locations in order are the default and names no base; tutti counts
-    /// from 0. An explicit number equal to another sequence's number or place
-    /// is not refused: the specification does not call numbers unique, and
-    /// each sequence reports its own. Of a file of one timeline it is the
-    /// first track's.
+    /// Returns the sequence's number: the one its Sequence Number event gives,
+    /// otherwise its position in the file counting from 0.
+    ///
+    /// Duplicate numbers are not rejected: the specification does not call
+    /// numbers unique, and each sequence reports its own. For a file with one
+    /// timeline it is the first track's.
     #[must_use]
     pub fn number(self) -> u16 {
         self.number
     }
 
-    /// The tracks of the sequence: all of a file of one timeline, the one
-    /// track of an independent sequence.
+    /// Returns the tracks of the sequence: all of them for a file with one
+    /// timeline, the one track of an independent sequence.
     #[must_use]
     pub fn tracks(self) -> &'a [Track] {
         self.tracks
     }
 
-    /// Where the sequence ends: its longest track's end (an SMF's End of
-    /// Track), at least where the last event lands.
+    /// Returns the tick at which the sequence ends: the latest end of its
+    /// tracks, or the last event if that is later.
     #[must_use]
     pub fn end(self) -> Tick {
         self.tracks.iter().map(Track::end).max().unwrap_or_default()
     }
 
-    /// Every event of the sequence as `(seconds, event)`, in order: the tracks
-    /// merged by tick, ties in track order and then in the track's own order.
+    /// Returns every event with its time in seconds, in time order.
+    ///
+    /// Events at the same tick come out in track order, then in order within
+    /// their track.
     pub fn events_in_seconds(self) -> impl Iterator<Item = (Seconds, &'a Event)> {
         merged(self.tracks)
             .into_iter()
             .map(move |(tick, event)| (self.clock.seconds_at(tick), event))
     }
 
-    /// Every event of the sequence as `(beat, event)`, in
-    /// [`events_in_seconds`](Self::events_in_seconds)' order. A metrical tick is
-    /// its fraction of a quarter note and `tempo` is not read; an SMPTE tick is
-    /// at its seconds, which `tempo` places on a beat.
+    /// Returns every event with its position in beats, in the order of
+    /// [`events_in_seconds`](Self::events_in_seconds).
+    ///
+    /// For a metrical sequence `tempo` is not used. For an SMPTE sequence
+    /// `tempo` converts the seconds to beats.
     pub fn events<'t>(
         self,
         tempo: &'t TempoMap,
@@ -270,9 +290,9 @@ impl<'a> Sequence<'a> {
         }
     }
 
-    /// The sequence as the packets a clip plays, `(Beat, Ump)` in
-    /// [`events`](Self::events)' order, placed over `tempo` as it does. Every
-    /// beat is finite.
+    /// Returns the sequence as UMP packets with their positions in beats, in
+    /// the order of [`events`](Self::events) and placed over `tempo` as it
+    /// does. Every beat is a finite number.
     ///
     /// The rule, one event at a time:
     ///
@@ -292,7 +312,7 @@ impl<'a> Sequence<'a> {
     ///   metrical clock's [`tempo_map`](Metrical::tempo_map), and the rest
     ///   (text, time and key signature, ...) are not on the timeline.
     ///
-    /// What has no packet is in [`Timeline::dropped`] with its
+    /// What has no packet is listed in [`Timeline::dropped`] with its
     /// [`TimelineDrop`](crate::smf::TimelineDrop), not lost silently: a bare `F7`
     /// escape (the arbitrary bytes SMF 1.0 section 3.2 allows, which no packet
     /// holds), a divided message left unfinished, and one with a byte of 128
@@ -303,7 +323,7 @@ impl<'a> Sequence<'a> {
     /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
     /// use tutti_units::Beat;
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
     /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
@@ -320,9 +340,9 @@ impl<'a> Sequence<'a> {
         Timeline::new(self.events(tempo))
     }
 
-    /// Each track as the packets a clip plays, in track order, placed over
-    /// `tempo` as [`events`](Self::events) does. The rule is
-    /// [`timeline`](Self::timeline)'s.
+    /// Returns the playable packets of each track separately, in track order,
+    /// with beats computed over `tempo`. See [`timeline`](Self::timeline) for
+    /// the rules.
     pub fn timelines<'t>(
         self,
         tempo: &'t TempoMap,
