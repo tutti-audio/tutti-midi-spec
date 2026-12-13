@@ -7,9 +7,10 @@
 //! `mode_response`.
 
 use tutti_midi1::channel_mode::ChannelMode;
+use tutti_midi1::channel_mode::ResetAllControllers;
 use tutti_midi1::channel_voice::ControllerNumber;
+use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
-use tutti_ump::{channel_voice::ControlValue, channel_voice::ResetAllControllers};
 
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.
@@ -103,8 +104,8 @@ pub enum ModeResponse {
 /// ([`ResetAllControllers`]) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
-/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_ump::channel_voice::ResetAllControllers::CHANNEL_PRESSURE) and
-/// [`PITCH_BEND`](tutti_ump::channel_voice::ResetAllControllers::PITCH_BEND).
+/// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_midi1::channel_mode::ResetAllControllers::CHANNEL_PRESSURE) and
+/// [`PITCH_BEND`](tutti_midi1::channel_mode::ResetAllControllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ProfileReset;
 
@@ -120,7 +121,7 @@ impl ProfileReset {
 
     /// Whether a reset leaves the state `voice` sets as it is: a Program Change, and a Control
     /// Change of Expression (CC 11) or of a controller RP-015 and the Profile name as kept
-    /// ([`KEPT_BY_NAME`](tutti_ump::channel_voice::ResetAllControllers::KEPT_BY_NAME)).
+    /// ([`KEPT_BY_NAME`](tutti_midi1::channel_mode::ResetAllControllers::KEPT_BY_NAME)).
     #[must_use]
     pub fn keeps(voice: midi2::ChannelVoice) -> bool {
         match voice {

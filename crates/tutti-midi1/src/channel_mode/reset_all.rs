@@ -1,13 +1,13 @@
 //! [`ResetAllControllers`]: everything Reset All Controllers (CC 121) resets, and what it keeps.
 
-use crate::{channel_voice::BendValue, channel_voice::ControlValue};
-use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Nrpn, channel_voice::Rpn};
+use crate::channel_voice::{ControllerNumber, Nrpn, Rpn};
+use crate::{U7, U14};
 
 /// What a channel does with one controller on Reset All Controllers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ControllerReset {
     /// The controller is set to this value.
-    Sets(ControlValue),
+    Sets(U7),
     /// The controller is not reset (a "Do NOT reset" line of RP-015).
     Keeps,
     /// RP-015 names the controller in no line: "any other controllers that a device can respond
@@ -34,12 +34,13 @@ pub enum ControllerReset {
 /// not reset either (M2-104 Appendix B.2).
 ///
 /// ```
-/// use tutti_ump::{channel_voice::ControlValue, channel_voice::ControllerReset, channel_voice::ResetAllControllers};
+/// use tutti_midi1::U7;
+/// use tutti_midi1::channel_mode::{ControllerReset, ResetAllControllers};
 /// use tutti_midi1::channel_voice::ControllerNumber;
 ///
 /// assert_eq!(
 ///     ResetAllControllers::controller(ControllerNumber::EXPRESSION),
-///     ControllerReset::Sets(ControlValue::MAX)
+///     ControllerReset::Sets(U7::MAX)
 /// );
 /// assert_eq!(
 ///     ResetAllControllers::controller(ControllerNumber::VOLUME),
@@ -85,13 +86,13 @@ impl ResetAllControllers {
     ];
 
     /// What the channel pressure is reset to: 0.
-    pub const CHANNEL_PRESSURE: ControlValue = ControlValue::MIN;
+    pub const CHANNEL_PRESSURE: U7 = U7::MIN;
 
     /// What the polyphonic pressure of every note is reset to: 0.
-    pub const POLY_PRESSURE: ControlValue = ControlValue::MIN;
+    pub const POLY_PRESSURE: U7 = U7::MIN;
 
-    /// What the pitch bend is reset to: the centre (64/0 on MIDI 1.0).
-    pub const PITCH_BEND: BendValue = BendValue::CENTER;
+    /// What the pitch bend is reset to: the centre, `0x2000` (64/0).
+    pub const PITCH_BEND: U14 = U14::new(0x2000).unwrap();
 
     /// The selected Registered Parameter Number after the reset: the null function (RP-015 sets
     /// CC 100 and 101 to 127). The value of a registered parameter is kept.
@@ -106,9 +107,9 @@ impl ResetAllControllers {
     pub fn controller(controller: ControllerNumber) -> ControllerReset {
         if Self::CONTROLLERS.contains(&controller) {
             return ControllerReset::Sets(if controller == ControllerNumber::EXPRESSION {
-                ControlValue::MAX
+                U7::MAX
             } else {
-                ControlValue::MIN
+                U7::MIN
             });
         }
         if Self::KEPT_BY_NAME.contains(&controller)
@@ -123,7 +124,7 @@ impl ResetAllControllers {
     /// The value the reset sets `controller` to, or `None` for one it keeps or leaves to the
     /// device.
     #[must_use]
-    pub fn controller_value(controller: ControllerNumber) -> Option<ControlValue> {
+    pub fn controller_value(controller: ControllerNumber) -> Option<U7> {
         match Self::controller(controller) {
             ControllerReset::Sets(value) => Some(value),
             ControllerReset::Keeps | ControllerReset::DeviceDefined => None,
@@ -143,16 +144,12 @@ mod tests {
     /// LSBs of the first two with their MSBs; Hold 2 by the catch-all; no other controller set.
     #[test]
     fn the_controllers_it_sets_are_rp015_s() {
-        let sets: alloc::vec::Vec<u8> = (0..=127u8)
+        let sets: Vec<u8> = (0..=127u8)
             .filter(|&raw| ResetAllControllers::controller_value(cc(raw)).is_some())
             .collect();
         assert_eq!(sets, [1, 11, 33, 43, 64, 65, 66, 67, 69]);
         for raw in sets {
-            let want = if raw == 11 {
-                ControlValue::MAX
-            } else {
-                ControlValue::MIN
-            };
+            let want = if raw == 11 { U7::MAX } else { U7::MIN };
             assert_eq!(ResetAllControllers::controller_value(cc(raw)), Some(want));
         }
     }
@@ -161,10 +158,10 @@ mod tests {
     /// Controllers (91-95), Sound Controllers (70-79), other channel mode messages (120-127).
     #[test]
     fn the_controllers_it_keeps_are_rp015_s() {
-        let keeps: alloc::vec::Vec<u8> = (0..=127u8)
+        let keeps: Vec<u8> = (0..=127u8)
             .filter(|&raw| ResetAllControllers::controller(cc(raw)) == ControllerReset::Keeps)
             .collect();
-        let mut want = alloc::vec![0, 7, 10, 32];
+        let mut want = vec![0, 7, 10, 32];
         want.extend(70..=79);
         want.extend(91..=95);
         want.extend(120..=127);
@@ -177,7 +174,7 @@ mod tests {
     fn pressure_bend_and_the_parameter_selection_are_reset() {
         assert_eq!(ResetAllControllers::CHANNEL_PRESSURE.get(), 0);
         assert_eq!(ResetAllControllers::POLY_PRESSURE.get(), 0);
-        assert_eq!(ResetAllControllers::PITCH_BEND.get(), 0x8000_0000);
+        assert_eq!(ResetAllControllers::PITCH_BEND.get(), 0x2000);
         assert!(ResetAllControllers::SELECTED_RPN.is_null());
         assert!(ResetAllControllers::SELECTED_NRPN.is_null());
     }

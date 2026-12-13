@@ -10,10 +10,8 @@ mod bend_value;
 mod control_value;
 mod data_words;
 mod note_velocity;
-mod reset_all;
 
 pub use bank::Bank;
 pub use bend_value::BendValue;
 pub use control_value::ControlValue;
 pub use note_velocity::NoteVelocity;
-pub use reset_all::{ControllerReset, ResetAllControllers};
