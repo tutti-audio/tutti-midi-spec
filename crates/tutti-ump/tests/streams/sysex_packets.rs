@@ -29,7 +29,7 @@ fn decoded(group: MidiGroup, p: &[u8]) -> Vec<(Form, Vec<u8>)> {
                 panic!("not a SysEx7 packet");
             };
             assert_eq!(g, group);
-            (packet.status(), packet.bytes().to_vec())
+            (packet.form(), packet.bytes().to_vec())
         })
         .collect()
 }
@@ -276,7 +276,7 @@ fn part_packets(data: &[u8], part: SysEx7Part) -> Vec<(Form, Vec<u8>)> {
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
                 panic!("not a SysEx7 packet");
             };
-            (packet.status(), packet.bytes().to_vec())
+            (packet.form(), packet.bytes().to_vec())
         })
         .collect()
 }

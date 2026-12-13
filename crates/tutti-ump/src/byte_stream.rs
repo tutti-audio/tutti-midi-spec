@@ -43,7 +43,7 @@ impl sysex7::Packet {
     /// (`Complete`); `None` for a packet that is a part of a longer one.
     #[must_use]
     pub fn framed(&self) -> Option<Framed<'_, u8>> {
-        (self.status() == Form::Complete).then(|| frame(self.bytes()))
+        (self.form() == Form::Complete).then(|| frame(self.bytes()))
     }
 }
 

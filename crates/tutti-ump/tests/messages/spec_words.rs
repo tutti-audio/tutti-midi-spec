@@ -239,7 +239,7 @@ fn sysex8() {
         };
         assert_eq!(group, g(4), "{words:08x?}");
         assert_eq!(
-            (packet.status(), packet.stream_id().get(), packet.bytes()),
+            (packet.form(), packet.stream_id().get(), packet.bytes()),
             (status, stream, data),
             "{words:08x?}"
         );

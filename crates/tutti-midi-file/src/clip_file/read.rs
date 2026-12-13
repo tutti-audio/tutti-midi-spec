@@ -202,14 +202,14 @@ fn profile_on_status(message: &Message) -> Option<Form> {
     let Message::SysEx7(_, packet) = message else {
         return None;
     };
-    let first = matches!(packet.status(), Form::Complete | Form::Start);
-    (first && is_set_profile_on(packet.payload())).then(|| packet.status())
+    let first = matches!(packet.form(), Form::Complete | Form::Start);
+    (first && is_set_profile_on(packet.payload())).then(|| packet.form())
 }
 
 fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {
     move |input| {
         any.verify_map(|p: Packet| match p.kind {
-            Kind::Message(Message::SysEx7(_, packet)) if packet.status() == status => Some(p.ump),
+            Kind::Message(Message::SysEx7(_, packet)) if packet.form() == status => Some(p.ump),
             _ => None,
         })
         .parse_next(input)

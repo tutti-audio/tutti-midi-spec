@@ -113,7 +113,7 @@ impl Packet {
 
     /// The packet's role.
     #[must_use]
-    pub const fn status(&self) -> Form {
+    pub const fn form(&self) -> Form {
         self.status
     }
 
@@ -305,7 +305,7 @@ impl<'a> Message<'a> {
 /// let mut packets = Packets::from_payload(MidiGroup::new(0).unwrap(), Payload::of(&[1; 7]));
 /// assert_eq!(packets.len(), 2);
 /// let Ok(tutti_ump::Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
-/// assert_eq!(first.status(), Form::Start);
+/// assert_eq!(first.form(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Packets<'a> {
@@ -651,7 +651,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         };
         let payload = packet.bytes();
         let g = group.index();
-        match packet.status() {
+        match packet.form() {
             Form::Complete => {
                 self.pool.lose(g);
                 self.single(payload)

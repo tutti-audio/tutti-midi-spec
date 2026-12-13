@@ -488,7 +488,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
             (i, n) if i + 1 == n => Form::End,
             _ => Form::Continue,
         };
-        assert_eq!(packet.status(), want);
+        assert_eq!(packet.form(), want);
         bytes.extend_from_slice(packet.bytes());
     }
     assert_eq!(bytes, *payload);

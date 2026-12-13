@@ -121,7 +121,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
         assert_eq!(parser.push(0xF0), None);
         for i in 0..(1 << 20) {
             if let Some(Message::SysEx7(_, packet)) = parser.push((i % 128) as u8) {
-                assert_ne!(packet.status(), Form::End);
+                assert_ne!(packet.form(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
                 packets += 1;
             }
@@ -134,7 +134,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
         }
         assert!(matches!(
             after,
-            Some(Message::SysEx7(_, p)) if p.status() == Form::Complete
+            Some(Message::SysEx7(_, p)) if p.form() == Form::Complete
         ));
     });
     assert_eq!(packets, ((1 << 20) - 1) / 6);

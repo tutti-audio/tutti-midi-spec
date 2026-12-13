@@ -68,9 +68,9 @@ const fn form(form: Form, run: Run) -> Part {
 
 fn part(ump: Ump) -> Part {
     match ump.decode() {
-        Ok(Message::SysEx7(group, packet)) => form(packet.status(), Run::SysEx7(group)),
+        Ok(Message::SysEx7(group, packet)) => form(packet.form(), Run::SysEx7(group)),
         Ok(Message::SysEx8(group, packet)) => {
-            form(packet.status(), Run::SysEx8(group, packet.stream_id()))
+            form(packet.form(), Run::SysEx8(group, packet.stream_id()))
         }
         Ok(Message::MixedData(_, Packet::Header(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))

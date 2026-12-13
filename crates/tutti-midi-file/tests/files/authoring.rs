@@ -330,7 +330,7 @@ fn sysex7(packets: &[(Beat, Ump)]) -> Vec<(Beat, Form, Vec<u8>)> {
         .map(|(beat, u)| match u.decode() {
             Ok(Message::SysEx7(group, p)) => {
                 assert_eq!(group, MidiGroup::MIN);
-                (*beat, p.status(), p.bytes().to_vec())
+                (*beat, p.form(), p.bytes().to_vec())
             }
             other => panic!("not SysEx7: {other:?}"),
         })

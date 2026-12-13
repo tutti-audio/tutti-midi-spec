@@ -389,7 +389,7 @@ fn only_sysex8_packets_are_taken() {
         unreachable!()
     };
     assert_eq!(
-        (p.status(), p.stream_id().get(), p.bytes()),
+        (p.form(), p.stream_id().get(), p.bytes()),
         (Form::Start, 0, &[1][..])
     );
 }

@@ -128,7 +128,7 @@ impl Packet {
 
     /// The packet's role.
     #[must_use]
-    pub const fn status(&self) -> Form {
+    pub const fn form(&self) -> Form {
         self.status
     }
 
@@ -254,7 +254,7 @@ pub struct Message<'a> {
 /// let Ok(tutti_ump::Message::SysEx8(_, first)) = packets.next().unwrap().decode() else {
 ///     unreachable!()
 /// };
-/// assert_eq!(first.status(), Form::Start);
+/// assert_eq!(first.form(), Form::Start);
 /// ```
 #[derive(Clone, Debug)]
 #[must_use = "packets are written by iterating"]
@@ -472,7 +472,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     fn packet(&mut self, group: MidiGroup, p: &Packet) -> Step<Message<'_>> {
         let stream_id = p.stream_id();
         let bytes = p.bytes();
-        match p.status() {
+        match p.form() {
             Form::Complete => {
                 if let Some(i) = self.find(group, stream_id) {
                     self.pool.lose(i);

@@ -19,11 +19,11 @@ pub(crate) fn profiles(
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
                 return Some(None);
             };
-            if matches!(packet.status(), Form::Complete | Form::Start) {
+            if matches!(packet.form(), Form::Complete | Form::Start) {
                 payload.clear();
             }
             payload.extend_from_slice(packet.bytes());
-            let done = matches!(packet.status(), Form::Complete | Form::End);
+            let done = matches!(packet.form(), Form::Complete | Form::End);
             Some(done.then(|| {
                 ProfileOnRequest::try_from(
                     sysex7::Payload::try_from(payload.as_slice())

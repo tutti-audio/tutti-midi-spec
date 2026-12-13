@@ -200,8 +200,7 @@ pub(crate) fn property_exchange(message: &Message) -> bool {
     let Message::SysEx7(_, packet) = message else {
         return false;
     };
-    matches!(packet.status(), Form::Complete | Form::Start)
-        && is_property_exchange(packet.payload())
+    matches!(packet.form(), Form::Complete | Form::Start) && is_property_exchange(packet.payload())
 }
 
 /// Writes a clip: the leading Set Profile On packets (no DCS), the DCTPQ,

@@ -129,7 +129,7 @@ fn sysex7(g: MidiGroup, p: sysex7::Packet) -> [u32; 4] {
     let mut b = [0u8; 6];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
-    pack(head(0x3, g) | (p.status().bits() << 20) | (n << 16), 2, b)
+    pack(head(0x3, g) | (p.form().bits() << 20) | (n << 16), 2, b)
 }
 
 fn sysex8(g: MidiGroup, p: sysex8::Packet) -> [u32; 4] {
@@ -147,7 +147,7 @@ fn sysex8(g: MidiGroup, p: sysex8::Packet) -> [u32; 4] {
     // `# of bytes` counts the stream id.
     let n = p.bytes().len() as u32 + 1;
     pack(
-        h | (p.status().bits() << 20) | (n << 16) | (u32::from(p.stream_id().get()) << 8),
+        h | (p.form().bits() << 20) | (n << 16) | (u32::from(p.stream_id().get()) << 8),
         3,
         b,
     )
