@@ -15,7 +15,6 @@ use crate::udp_payload::Commands;
 use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
 use crate::{Client, Command, EndpointIdentity, Event, Host, HostConfig, SessionConfig, Transmit};
 use tutti_ump::Ump;
-use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
 /// The session figures the tests run under: two forward error correction
 /// repeats, a 256-command retransmit buffer, five Retransmit Requests per gap,
@@ -41,11 +40,9 @@ pub(crate) fn session_config_with(
         NonZeroU16::new(out_of_order_window).unwrap(),
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
-    .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
-    .retransmit_buffer(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
-    .retransmit_request_limit(Some(RetransmitRequestLimit::new(
-        NonZeroU8::new(5).unwrap(),
-    )))
+    .fec(Some(Fec::new(2).unwrap()))
+    .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
+    .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
     .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
     .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
     .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
@@ -53,7 +50,7 @@ pub(crate) fn session_config_with(
 
 /// The events a test endpoint holds for its application.
 pub(crate) fn max_queued_events() -> EventCapacity {
-    EventCapacity::new(NonZeroUsize::new(4096).unwrap())
+    EventCapacity::new(4096).unwrap()
 }
 
 /// A Host that accepts every Invitation, serves 16 Clients and slows a Client
@@ -81,11 +78,7 @@ pub(crate) fn host_config_admitting(
 }
 
 pub(crate) fn identity(name: &str, id: &str) -> EndpointIdentity {
-    EndpointIdentity::new(
-        EndpointName::new(name).unwrap(),
-        ProductInstanceId::new(id).unwrap(),
-    )
-    .unwrap()
+    EndpointIdentity::new(name, id).unwrap()
 }
 
 pub(crate) fn host_addr() -> SocketAddr {

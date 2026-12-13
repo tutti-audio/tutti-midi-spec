@@ -126,15 +126,10 @@ pub fn read_txt<'a>(
 /// # Examples
 ///
 /// ```
-/// use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
 /// use tutti_network_midi::EndpointIdentity;
 /// use tutti_network_midi::discovery::{TXT_KEY_UMP_ENDPOINT_NAME, txt_properties};
 ///
-/// let identity = EndpointIdentity::new(
-///     EndpointName::new("Workbench").unwrap(),
-///     ProductInstanceId::new("173ACE").unwrap(),
-/// )
-/// .unwrap();
+/// let identity = EndpointIdentity::new("Workbench", "173ACE").unwrap();
 /// let [(key, value), _] = txt_properties(&identity);
 /// assert_eq!((key, value.as_str()), (TXT_KEY_UMP_ENDPOINT_NAME, "Workbench"));
 /// ```
@@ -164,15 +159,10 @@ pub type ServiceInstanceName = BoundedText<1, LABEL_MAX>;
 /// # Examples
 ///
 /// ```
-/// use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
 /// use tutti_network_midi::EndpointIdentity;
 /// use tutti_network_midi::discovery::service_instance_name;
 ///
-/// let identity = EndpointIdentity::new(
-///     EndpointName::new("Workbench").unwrap(),
-///     ProductInstanceId::new("173ACE").unwrap(),
-/// )
-/// .unwrap();
+/// let identity = EndpointIdentity::new("Workbench", "173ACE").unwrap();
 /// assert_eq!(service_instance_name(&identity).unwrap().as_str(), "173ACE-Workbench");
 /// ```
 ///
@@ -207,10 +197,10 @@ pub fn identity_from_txt(
     let product_instance_id = product_instance_id
         .parse()
         .map_err(Error::ProductInstanceId)?;
-    EndpointIdentity::new(endpoint_name, product_instance_id).map_err(|empty| {
+    EndpointIdentity::from_parts(endpoint_name, product_instance_id).map_err(|empty| {
         Error::Empty(match empty {
             IdentityError::EmptyEndpointName => TXT_KEY_UMP_ENDPOINT_NAME,
-            IdentityError::EmptyProductInstanceId => TXT_KEY_PRODUCT_INSTANCE_ID,
+            _ => TXT_KEY_PRODUCT_INSTANCE_ID,
         })
     })
 }

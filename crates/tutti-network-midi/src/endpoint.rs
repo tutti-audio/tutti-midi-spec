@@ -33,11 +33,11 @@ use crate::{EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 #[derive(Debug)]
 struct EventQueue {
     events: VecDeque<Event>,
-    cap: NonZeroUsize,
+    cap: usize,
 }
 
 impl EventQueue {
-    fn new(cap: NonZeroUsize) -> Self {
+    fn new(cap: usize) -> Self {
         Self {
             events: VecDeque::new(),
             cap,
@@ -47,7 +47,7 @@ impl EventQueue {
     /// Queues `event`, and returns what the queue lost to make room for it or
     /// for want of room.
     fn push(&mut self, event: Event) -> Losses {
-        if self.events.len() < self.cap.get() {
+        if self.events.len() < self.cap {
             self.events.push_back(event);
             Losses::ZERO
         } else if is_lifecycle(&event) {

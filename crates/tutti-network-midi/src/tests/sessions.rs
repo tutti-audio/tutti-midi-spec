@@ -958,7 +958,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
     // Only the last command is kept; commands 1 and 2 are gone.
     let mut sim = lossy_sim(
         no_fec()
-            .retransmit_buffer(Some(RetransmitBuffer::new(std::num::NonZeroUsize::MIN)))
+            .retransmit_buffer(Some(RetransmitBuffer::new(1).unwrap()))
             .idle_interval(IdleInterval::new(ms(300)).unwrap()),
         vec![2, 3],
     );
@@ -1057,7 +1057,7 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     host = host.session(
         no_fec()
             .retransmit_request_delay(RetransmitRequestDelay::new(hour).unwrap())
-            .retransmit_request_limit(Some(RetransmitRequestLimit::new(std::num::NonZeroU8::MAX)))
+            .retransmit_request_limit(Some(RetransmitRequestLimit::new(u8::MAX).unwrap()))
             .ping_interval(PingInterval::new(hour).unwrap())
             .ping_timeout(PingTimeout::new(hour).unwrap()),
     );
@@ -1268,8 +1268,8 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     // One Established event, then one per UMP delivered; the queue holds the
     // first events the cap holds.
     let total = 1 + batches * per_batch;
-    assert!(total > max_queued_events().get().get());
-    let lost = Losses::lost((total - max_queued_events().get().get()) as u64);
+    assert!(total > max_queued_events().get());
+    let lost = Losses::lost((total - max_queued_events().get()) as u64);
     assert_eq!(client.losses(), lost);
     // A Closed at a full queue is delivered and evicts the oldest data event.
     host.close(now, client_addr(), bye::Reason::PowerDown);
@@ -1294,7 +1294,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     }
     assert_eq!(
         held,
-        max_queued_events().get().get(),
+        max_queued_events().get(),
         "the queue never exceeds the cap"
     );
     assert_eq!(oldest_notes, per_batch - 1, "the oldest data event is gone");
@@ -1336,7 +1336,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
         }
     };
     // Each cycle is an Established and a Closed.
-    for _ in 0..max_queued_events().get().get() / 2 {
+    for _ in 0..max_queued_events().get() / 2 {
         client.connect(now);
         deliver(&mut host, &mut client);
         host.close(now, client_addr(), bye::Reason::UserTerminatedSession);
@@ -1352,10 +1352,10 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     while let Some(event) = client.next_event() {
         events.push(event);
     }
-    assert_eq!(events.len(), max_queued_events().get().get());
+    assert_eq!(events.len(), max_queued_events().get());
     assert!(matches!(events[0], Event::Closed { .. }));
     assert!(matches!(
-        events[max_queued_events().get().get() - 1],
+        events[max_queued_events().get() - 1],
         Event::Established { .. }
     ));
 }
