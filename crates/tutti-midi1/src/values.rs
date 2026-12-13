@@ -65,7 +65,7 @@ impl U28 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 4] {
-        Septets::from_le_bytes_masked(self.0 as u64)
+        Septets::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 28 bits.
@@ -131,7 +131,7 @@ impl U14 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 2] {
-        Septets::from_le_bytes_masked(self.0 as u64)
+        Septets::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The value of a length, or `None` above 14 bits.
@@ -163,7 +163,7 @@ impl U21 {
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 3] {
-        Septets::from_le_bytes_masked(self.0 as u64)
+        Septets::to_le_bytes_masked(self.0 as u64)
     }
 
     /// The three 7-bit data bytes, most significant first (the order of MIDI

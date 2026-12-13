@@ -89,7 +89,7 @@ impl Septets {
     /// The low `N` 7-bit data bytes of `value`, least significant first, the bits past `7 * N`
     /// dropped: for a value a type of that width already holds.
     #[must_use]
-    pub const fn from_le_bytes_masked<const N: usize>(value: u64) -> [u8; N] {
+    pub const fn to_le_bytes_masked<const N: usize>(value: u64) -> [u8; N] {
         let mut bytes = [0u8; N];
         let mut place = 0;
         while place < N {
@@ -183,10 +183,10 @@ mod tests {
         assert_eq!(bytes, seven(&[0x34, 0x24, 0x00]));
         assert_eq!(Septets::from_le_bytes(&bytes), Some(septets));
         assert_eq!(
-            Septets::from_le_bytes_masked::<3>(0x1234),
+            Septets::to_le_bytes_masked::<3>(0x1234),
             [0x34, 0x24, 0x00]
         );
-        assert_eq!(Septets::from_le_bytes_masked::<2>(0x1234), [0x34, 0x24]);
+        assert_eq!(Septets::to_le_bytes_masked::<2>(0x1234), [0x34, 0x24]);
         assert_eq!(
             Septets::from_le_byte_array([0x34, 0x24, 0x00]),
             Some(septets)
