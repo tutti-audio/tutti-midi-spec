@@ -1,7 +1,7 @@
 //! The UMP Stream messages (M2-104 section 7.1): the Endpoint and Function Block
 //! discovery and configuration messages and the values they carry.
 
-use crate::discovery::Capabilities;
+use crate::discovery::{Capabilities, Protocols};
 use crate::function_block;
 use crate::stream;
 
@@ -73,10 +73,8 @@ pub struct EndpointInfo {
     /// How many Function Blocks: `0..=32` is defined, a `33..=127` read from
     /// the wire is a [`Field::Reserved`].
     pub function_blocks: Field<function_block::Count>,
-    /// Supports the MIDI 2.0 Protocol.
-    pub midi2: bool,
-    /// Supports the MIDI 1.0 Protocol.
-    pub midi1: bool,
+    /// The Protocols it supports (the `M2` and `M1` bits); `None` when neither bit is set.
+    pub protocols: Option<Protocols>,
     /// Receives JR Timestamps.
     pub rx_jr: bool,
     /// Transmits JR Timestamps.

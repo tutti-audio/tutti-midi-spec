@@ -12,8 +12,7 @@ fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
         version: UmpVersion::V1_1,
         static_function_blocks: true,
         function_blocks: Field::Value(function_block::Count::ONE),
-        midi2,
-        midi1,
+        protocols: Protocols::from_bits(midi1, midi2),
         rx_jr,
         tx_jr,
     }

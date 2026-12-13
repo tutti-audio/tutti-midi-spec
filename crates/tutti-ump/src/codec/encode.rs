@@ -14,9 +14,10 @@ use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery, St
 use crate::sysex7;
 use crate::sysex8;
 
+use crate::discovery::Protocols;
 use crate::midi2::{Attribute, RegisteredPerNoteController};
 use crate::utility::{DeltaClockstamp, Jr, Utility};
-use crate::{Address, Field, Form, Message, MidiGroup, Ump};
+use crate::{Address, Field, Form, Message, MidiGroup, Protocol, Ump};
 use core::num::NonZeroU16;
 use tutti_midi1::U7;
 use tutti_midi1::system::{Common, RealTime, System};
@@ -432,8 +433,8 @@ fn stream(s: Stream) -> [u32; 4] {
                 | u32::from(e.version.minor),
             (u32::from(e.static_function_blocks) << 31)
                 | (u32::from(e.function_blocks.raw(function_block::Count::get)) << 24)
-                | (u32::from(e.midi2) << 9)
-                | (u32::from(e.midi1) << 8)
+                | (u32::from(supports(e.protocols, Protocol::Midi2)) << 9)
+                | (u32::from(supports(e.protocols, Protocol::Midi1)) << 8)
                 | (u32::from(e.rx_jr) << 1)
                 | u32::from(e.tx_jr),
             0,
@@ -501,4 +502,9 @@ fn stream(s: Stream) -> [u32; 4] {
         Stream::StartOfClip => [stream_head(done, 0x20), 0, 0, 0],
         Stream::EndOfClip => [stream_head(done, 0x21), 0, 0, 0],
     }
+}
+
+/// Whether `protocols` (the `M1` and `M2` bits of an Endpoint Info) holds `protocol`.
+fn supports(protocols: Option<Protocols>, protocol: Protocol) -> bool {
+    protocols.is_some_and(|protocols| protocols.contains(protocol))
 }

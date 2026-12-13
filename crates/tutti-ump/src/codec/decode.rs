@@ -35,6 +35,7 @@ use crate::{
 };
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
+use crate::discovery::Protocols;
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Field, Form, Message, MidiGroup, Reserved, Ump, Unknown};
@@ -535,8 +536,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             version,
             static_function_blocks: flag(w[1], 31),
             function_blocks: Field::from_raw(byte(w[1], 3) & 0x7f),
-            midi2: flag(w[1], 9),
-            midi1: flag(w[1], 8),
+            protocols: Protocols::from_bits(flag(w[1], 8), flag(w[1], 9)),
             rx_jr: flag(w[1], 1),
             tx_jr: flag(w[1], 0),
         })),

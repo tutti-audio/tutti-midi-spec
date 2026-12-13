@@ -116,8 +116,7 @@ impl Capabilities {
     ///     version: UmpVersion::V1_1,
     ///     static_function_blocks: true,
     ///     function_blocks: Field::Value(tutti_ump::function_block::Count::ONE),
-    ///     midi2: true,
-    ///     midi1: true,
+    ///     protocols: Some(Protocols::Both),
     ///     rx_jr: true,
     ///     tx_jr: false,
     /// };
@@ -128,7 +127,7 @@ impl Capabilities {
     /// ```
     #[must_use]
     pub const fn declared(info: &EndpointInfo) -> Option<Self> {
-        match Protocols::from_bits(info.midi1, info.midi2) {
+        match info.protocols {
             Some(protocols) => Some(Self {
                 protocols,
                 rx_jr: info.rx_jr,

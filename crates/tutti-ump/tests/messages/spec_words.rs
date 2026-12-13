@@ -8,6 +8,7 @@ use core::num::NonZeroU8;
 use core::num::NonZeroU16;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
+use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
@@ -843,8 +844,7 @@ fn stream_endpoint_info() {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: true,
             function_blocks: function_block::Count::new(3).unwrap().into(),
-            midi2: true,
-            midi1: true,
+            protocols: Some(Protocols::Both),
             rx_jr: true,
             tx_jr: true,
         })),
@@ -856,8 +856,7 @@ fn stream_endpoint_info() {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: false,
             function_blocks: function_block::Count::new(32).unwrap().into(),
-            midi2: true,
-            midi1: false,
+            protocols: Some(Protocols::Midi2),
             rx_jr: false,
             tx_jr: false,
         })),

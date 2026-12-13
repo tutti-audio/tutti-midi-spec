@@ -7,7 +7,7 @@ use crate::stream;
 use crate::stream::BlockNameChunk;
 use tutti_units::Losses;
 
-use super::{Capabilities, Endpoint, Protocols};
+use super::{Capabilities, Endpoint};
 use crate::{Field, Message, Reserved, Ump};
 use crate::{
     stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
@@ -283,8 +283,7 @@ impl discovery::Reader {
         let configuration = self
             .configuration
             .ok_or(NotComplete::MissingConfiguration)?;
-        let protocols =
-            Protocols::from_bits(info.midi1, info.midi2).ok_or(NotComplete::NoProtocol)?;
+        let protocols = info.protocols.ok_or(NotComplete::NoProtocol)?;
         let protocol = match configuration.protocol {
             Field::Value(protocol) => protocol,
             Field::Reserved(reserved) => return Err(NotComplete::ReservedProtocol(reserved)),

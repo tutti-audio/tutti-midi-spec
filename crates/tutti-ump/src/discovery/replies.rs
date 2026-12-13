@@ -206,14 +206,7 @@ impl<'a> Replies<'a> {
                 version: Endpoint::VERSION,
                 static_function_blocks: endpoint.static_blocks,
                 function_blocks: Field::Value(endpoint.count),
-                midi2: endpoint
-                    .capabilities
-                    .protocols()
-                    .contains(crate::Protocol::Midi2),
-                midi1: endpoint
-                    .capabilities
-                    .protocols()
-                    .contains(crate::Protocol::Midi1),
+                protocols: Some(endpoint.capabilities.protocols()),
                 rx_jr: endpoint.capabilities.receives_jr(),
                 tx_jr: endpoint.capabilities.sends_jr(),
             })),
