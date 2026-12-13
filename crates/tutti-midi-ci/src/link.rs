@@ -1,4 +1,4 @@
-//! The two ends of an Initiator's connection.
+//! [`Link`]: the MUIDs of the two ends of an initiator's conversation.
 
 use {
     super::{Destination, Muid},
@@ -8,7 +8,7 @@ use {
     },
 };
 
-/// This device and the peer an Initiator talks to.
+/// The MUIDs of this device and of the peer it talks to.
 #[derive(Clone, Copy, Debug)]
 pub struct Link {
     /// This device's MUID.
@@ -18,18 +18,18 @@ pub struct Link {
 }
 
 impl Link {
-    /// Whether `message` is from the peer.
+    /// Returns `true` if `message` is from the peer.
     pub fn is_from_peer(&self, message: &message::Message) -> bool {
         message.header().source == self.peer
     }
 
-    /// Whether `message` is addressed to this device alone.
+    /// Returns `true` if `message` is addressed to this device alone.
     pub fn is_to_us(&self, message: &message::Message) -> bool {
         message.destination() == Destination::Muid(self.own)
     }
 
-    /// The message `build` makes from a header of this device on `address` and
-    /// the peer's MUID.
+    /// Builds a message addressed to the peer: calls `build` with a header from this
+    /// device on `address` and the peer's MUID.
     pub fn message(
         &self,
         address: DeviceId,

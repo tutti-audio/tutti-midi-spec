@@ -15,17 +15,19 @@ mod sealed {
 
 /// The status of a [`StatusMessage`]: [`AckStatus`] for an ACK (Table 14), or
 /// [`NakStatus`] for a NAK (Table 16).
+///
+/// This trait is sealed: only those two types implement it.
 pub trait StatusCode: sealed::Sealed + Copy + Default {
-    /// What the message is called: `"Ack"` or `"Nak"`.
+    /// The name of the message, `"Ack"` or `"Nak"`, used in error text.
     const NAME: &'static str;
 
-    /// The status a status code and data on the wire say.
+    /// Returns the status that a status code and status data from the wire stand for.
     fn from_wire(code: U7, data: U7) -> Self;
 
-    /// The status code.
+    /// Returns the status code byte.
     fn code(self) -> U7;
 
-    /// The status data.
+    /// Returns the status data byte.
     fn data(self) -> U7;
 }
 
@@ -57,8 +59,8 @@ pub struct StatusMessage<S: StatusCode> {
 /// The five Details bytes of an ACK or a NAK (M2-101 §5.10.3, §5.11.3): their
 /// meaning depends on the original sub-ID#2. A Profile message has the Profile Id;
 /// a Property Exchange message has its Request ID and Chunk number (M2-103 §12);
-/// Process Inquiry's are reserved. Any five 7-bit bytes are held as they came, so
-/// every status read writes back as it was.
+/// Process Inquiry's are reserved. The five bytes are kept exactly as received, so a
+/// decoded message encodes back to the same bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StatusDetails([U7; 5]);
 
@@ -70,7 +72,7 @@ impl Default for StatusDetails {
 }
 
 impl StatusDetails {
-    /// The Details naming `profile`.
+    /// Creates Details that name `profile`.
     #[must_use]
     pub fn profile(profile: ProfileId) -> Self {
         Self(profile.to_bytes().map(U7::masked))
@@ -90,14 +92,15 @@ impl StatusDetails {
         ])
     }
 
-    /// The five bytes as they go on the wire.
+    /// Returns the five bytes as they go on the wire.
     #[must_use]
     pub const fn get(self) -> [U7; 5] {
         self.0
     }
 
-    /// The Request ID and Chunk number of a Property Exchange transaction, or `None`
-    /// when the first byte is no Request ID or the Chunk number is no 14-bit value.
+    /// Returns the Request ID and Chunk number of a Property Exchange transaction, or
+    /// `None` if the first byte is not a Request ID or the Chunk number is not a 14-bit
+    /// value.
     #[must_use]
     pub fn as_property_exchange(self) -> Option<(RequestId, Option<ChunkNo>)> {
         let [request_id, lsb, msb, ..] = self.0;

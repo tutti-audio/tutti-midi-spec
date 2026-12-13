@@ -13,7 +13,7 @@ use crate::{
 /// Sub-ID#1 identifying a MIDI-CI message (M2-101 §5.2.1).
 pub const CI_SUB_ID_1: U7 = U7::new(0x0D).unwrap();
 
-/// Whether the SysEx7 `payload` (the bytes after `F0`, or the data of the
+/// Returns `true` if the SysEx7 `payload` (the bytes after `F0`, or the data of the
 /// first packet of a message) begins a Property Exchange message: Universal
 /// Non-Real Time, any Device ID, Sub-ID#1 `0D`, and a Sub-ID#2 in the Property
 /// Exchange range `30` to `3F` (M2-101 Appendix E). It reads only that
@@ -40,7 +40,7 @@ pub(crate) fn is_universal_non_real_time(class: ManufacturerId) -> bool {
     class == ManufacturerId::UNIVERSAL_NON_REAL_TIME
 }
 
-/// Whether the SysEx7 `payload` begins a Set Profile On message: Universal
+/// Returns `true` if the SysEx7 `payload` begins a Set Profile On message: Universal
 /// Non-Real Time, any Device ID, Sub-ID#1 `0D`, Sub-ID#2 `22` (M2-101 Appendix E).
 /// Like [`is_property_exchange`] it reads only the preamble.
 #[must_use]
@@ -54,21 +54,22 @@ pub fn is_set_profile_on(payload: sysex7::Payload<'_>) -> bool {
     )
 }
 
-/// The MIDI-CI Message Format Version this codec speaks: **0x02** (MIDI-CI v1.2).
+/// The MIDI-CI Message Format Version this crate sends, `0x02` (MIDI-CI 1.2).
 ///
-/// M2-101 §5.3 gives version 1.2 the number 0x02, and requires a device to
-/// always use its own Message Format Version, so this may only be raised alongside the message
-/// bodies, which carry every Version-2 field of the messages here: Discovery's
-/// Output Path ID (Table 6), the reply's Output Path Instance ID and Function
-/// Block (Table 8) and NAK's details, message length and text (Table 15).
+/// Messages from devices that use version 1 are still read: their version 2 fields are
+/// `None` or take a default.
 ///
-/// Older peers still interoperate: §5.3 requires a receiver to process only the
-/// fields, values and bits of the received version when it is lower
-/// than its own, and the decoders default each absent Version-2 field rather
-/// than rejecting the message.
+/// # Compatibility
 ///
-/// Changing the version a device sends is not a free edit (§5.3): the device
-/// must invalidate its MUID and start a new Discovery Transaction.
+/// M2-101 §5.3 gives version 1.2 the number `0x02` and requires a device to always use its
+/// own Message Format Version. The messages here carry every version 2 field: Discovery's
+/// Output Path ID (Table 6), the reply's Output Path Instance ID and Function Block
+/// (Table 8), and a NAK's details, message length and text (Table 15). A receiver
+/// processes only the fields, values and bits of the version it received when that is
+/// lower than its own, so older peers still work.
+///
+/// A device that changes the version it sends must invalidate its MUID and start a new
+/// Discovery transaction (§5.3).
 pub const CI_VERSION: CiVersion = CiVersion::new(0x02).unwrap();
 
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source

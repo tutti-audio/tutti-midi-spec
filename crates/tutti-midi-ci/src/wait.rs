@@ -1,5 +1,5 @@
-//! The Timeout Wait ACK (M2-101 §5.10, Table 14): how long it asks, and how a
-//! transaction's deadline takes it.
+//! The Timeout Wait ACK (M2-101 §5.10, Table 14): how long it asks to wait, and helpers
+//! that compare and extend deadlines.
 
 use std::time::Duration;
 use tutti_ump::Instant;
@@ -15,31 +15,30 @@ use tutti_units::Unit;
 pub struct TimeoutWait(u8);
 
 impl TimeoutWait {
-    /// The wait.
+    /// Returns the wait as a [`Duration`].
     #[must_use]
     pub const fn duration(self) -> Duration {
         Duration::from_millis(self.get() as u64 * 100)
     }
 
-    /// `deadline` with this wait added (M2-103 §12.2.1: the wait is added to the
-    /// current timeout period).
+    /// Returns `deadline` moved later by this wait (M2-103 §12.2.1: the wait is added
+    /// to the current timeout period).
     ///
-    /// A deadline that never passes (`None`) stays so, and so does one pushed past
-    /// what the clock represents.
+    /// A deadline of `None` (never) stays `None`, and so does one that the wait would
+    /// push past the largest [`Instant`].
     #[must_use]
     pub fn extended(self, deadline: Option<Instant>) -> Option<Instant> {
         deadline.and_then(|at| at.checked_add(self.duration()))
     }
 }
 
-/// Whether a deadline's time is up at `now`: at the deadline itself, and after. A
-/// deadline that never passes (`None`) is never up.
+/// Returns whether `deadline` has been reached at `now`: at the deadline itself and
+/// after. A deadline of `None` (never) is never reached.
 pub fn passed(deadline: Option<Instant>, now: Instant) -> bool {
     deadline.is_some_and(|at| now >= at)
 }
 
-/// The earlier of two deadlines, a wait bounded by both; `None` never passes, so it
-/// bounds nothing.
+/// Returns the sooner of two deadlines, treating `None` as never.
 pub fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),

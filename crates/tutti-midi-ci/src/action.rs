@@ -1,13 +1,14 @@
-//! [`Action`]: what a MIDI-CI machine asks its driver to do, and [`Event`], what the Management core
-//! tells it.
+//! [`Action`]: what a MIDI-CI device or initiator asks your code to do, and [`Event`],
+//! what happened to a [`Device`](crate::device::Device).
 
 use {
     super::{DataControl, Muid, ProfileId, ReportScope},
     crate::{message, profile},
 };
 
-/// What a machine asks its driver to do next: send a message, or take note of an
-/// event `E` of the machine (a [`Event`], a [`profile_initiator::Event`](crate::profile_initiator::Event), a
+/// An effect a [`Device`](crate::device::Device) or an initiator asks your code to carry
+/// out: send a message, or note an event `E` (an [`Event`], a
+/// [`profile_initiator::Event`](crate::profile_initiator::Event), a
 /// [`ProcessEvent`](crate::ProcessEvent) or a Property Exchange event).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Action<E> {
@@ -28,7 +29,8 @@ impl<E> Action<E> {
     }
 }
 
-/// What the Management core ([`Device`](crate::device::Device)) reports to its driver.
+/// Something that happened to a [`Device`](crate::device::Device), such as a peer being
+/// found or lost.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
@@ -36,11 +38,11 @@ pub enum Event {
     Found(Muid),
     /// What a peer's entry holds changed (its Product Instance Id arrived).
     Updated(Muid),
-    /// A peer is gone: invalidated, in collision, or dropped with the device's
-    /// own MUID. Whatever the caller keyed to it ends.
+    /// A peer is no longer usable: it invalidated its MUID, it collided with another
+    /// device, or the device changed its own MUID. Discard anything you stored for it.
     Lost(Muid),
-    /// The device's MUID changed (§5.9, §3.3.1): every Transaction under the old
-    /// one has ended and a new round is on its way.
+    /// The device changed its MUID after a collision (M2-101 §5.9, §3.3.1). Pending
+    /// requests under the old MUID are cancelled and a new Discovery round has started.
     MuidChanged {
         /// The MUID that is no longer the device's.
         old: Muid,
@@ -61,11 +63,10 @@ pub enum Event {
         /// What the Profile is now.
         state: profile::State,
     },
-    /// A peer asked for a MIDI Message Report (M2-101 §9.5) of a device that
-    /// declares Process Inquiry. The device answers none of it: the caller owns the
-    /// state to report, and sends the Reply to MIDI Message Report, the messages
-    /// and the End of MIDI Message Report, in that order (§9.6 to §9.8), on the
-    /// scope's Device ID.
+    /// A peer asked for a MIDI Message Report of a device that declares Process Inquiry
+    /// (M2-101 §9.5). This crate holds no MIDI state to report, so you must send the
+    /// Reply to MIDI Message Report, the messages and the End of MIDI Message Report
+    /// yourself, in that order, on the scope's Device ID (§9.6 to §9.8).
     ReportAsked {
         /// The peer that asked, the one the report goes to.
         peer: Muid,

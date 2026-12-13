@@ -1,90 +1,96 @@
-//! [`Device`]: one MIDI-CI Device on one Group of one connection, and the
-//! Management messages it runs (M2-101 §3.3, §4, §5.5 to §5.9, Appendix E).
+//! [`Device`]: a MIDI-CI device that finds other devices with Discovery, answers their
+//! Discovery, and handles collisions of its MUID (M2-101 §3.3, §4, §5.5 to §5.9, Appendix E).
 //!
-//! It is a pure state machine:
-//! every step puts the [`Action`]s to carry out in the sink it is given, time comes in as an
-//! [`Instant`] argument, and nothing here reads a clock, sends a byte, draws from
-//! an OS random source or runs a thread. The caller routes to it the CI messages
-//! of one Group of the connection (a [`Decoded`] from
-//! [`message::Message::decode`]), and sends every [`Action::Send`].
+//! A [`Device`] sends nothing and reads no clock. Give it every MIDI-CI message that
+//! arrives on one Group of one connection (a [`Decoded`] from [`message::Message::decode`])
+//! with [`on_message`](Device::on_message), and the current time when
+//! [`deadline`](Device::deadline) comes with [`on_timeout`](Device::on_timeout). Each call
+//! pushes [`Action`]s into the collection you pass: send every [`Action::Send`], and take
+//! note of every [`Action::Event`].
 //!
-//! The device is not associated with a Function Block (§5.6.2): it speaks with
-//! Device ID `0x7F` and answers Discovery with Function Block `0x7F`. A device with
-//! Function Blocks owes a Function Block Info Notification (M2-104 §7.1.8) whenever
-//! its MUID changes (§3.3.1); this one has none to notify, and [`action::Event::MuidChanged`]
-//! is how the caller learns of the change.
+//! The device is not associated with a Function Block (§5.6.2): it speaks with Device ID
+//! `0x7F` and answers Discovery with Function Block `0x7F`. A device with Function Blocks
+//! must send a Function Block Info Notification (M2-104 §7.1.8) whenever its MUID changes
+//! (§3.3.1). This one has none to notify, and [`action::Event::MuidChanged`] is how you
+//! learn of the change.
 //!
-//! # The rules
+//! Every new MUID is drawn from the `entropy` closure you gave, and drawn again while the
+//! MUID is reserved, the device's own or a found peer's. See [`Builder::start`] for what
+//! happens if the closure keeps returning unusable numbers.
 //!
-//! - Discovery as Initiator (§4.1, §5.5): [`Builder::start`] and every new MUID start a
-//!   round: a Discovery from the device's MUID to the Broadcast MUID, Output Path ID 0
-//!   (§5.5.4: one MIDI Out). The round's window is [`DISCOVERY_WINDOW`] (§5.5.5);
-//!   [`action::Event::WindowClosed`] is signalled once when it ends.
-//! - Replies (§5.6): a Reply to Discovery addressed to the device records its peer
-//!   ([`action::Event::Found`]). Replies for another MUID are not the device's. The table
-//!   holds at most [`Device::builder`]'s `max_peers` peers: a Reply past it is refused and
-//!   counted ([`Device::dropped`]).
-//! - Collision among replies (§5.9.2): a second reply with the same source MUID in a
-//!   round means two Responders share a MUID; the device sends an Invalidate MUID for it
-//!   and forgets it ([`action::Event::Lost`] if it had been found). Replies are counted for
-//!   the whole round, not only inside the window.
-//! - Discovery as Responder (§4.1, §5.6): a Discovery from another MUID is answered
-//!   to it, echoing its Output Path ID (§5.6.1), with Function Block `0x7F`.
-//! - Collision on the device's MUID (§5.9.1): a Discovery whose Source MUID is the
-//!   device's own and whose body is not the one it sent, or a Reply from the device's
-//!   MUID addressed to it (an answer to its Discovery from a device that drew the same
-//!   MUID). Option A needs a MUID not yet used in any Transaction, and the
-//!   device's is (its own Discovery), so it always takes Option B: change the MUID, send
-//!   an Invalidate MUID targeting the duplicated one, and start a new round. The Invalidate
-//!   goes *from the new MUID*, because a source equal to the target would not tell the
-//!   other device from this one.
-//! - Echo (Appendix A.1.1): a MIDI Thru or merge loops the device's own messages back.
-//!   Its Discovery returns with its MUID and its own body, and is ignored; its Reply to
-//!   another device returns addressed to that device, and is ignored. A device of the
-//!   same model that drew the same MUID sends the same Discovery body and is not seen
-//!   there, but it answers this device's Discovery from that MUID to it, which is.
-//!   Treating an echo as a collision would change the MUID on every round, for ever.
-//! - Invalidate MUID (§5.9): its target the device's MUID ends every Transaction and
-//!   starts over under a new MUID; its target a peer's discards that peer
-//!   ([`action::Event::Lost`]). It is never answered.
-//! - NAK (§5.3, §5.11, Appendix E): a message addressed to the device's MUID that it
-//!   cannot handle (one the codec could not read, or a Property Exchange inquiry when
-//!   the device does not declare [`Categories::PROPERTY_EXCHANGE`]) is answered with a
-//!   NAK carrying Table 16's status. A device that declares it leaves those inquiries to
-//!   its Property Exchange Responder ([`Device::refuse_property_exchange`] is the NAK for
-//!   the ones the Responder did not accept). A message for another MUID, one to the Broadcast MUID, an ACK and a NAK are never NAK'd.
-//! - Profile Configuration as Responder (§7, M2-102 §2.4 to §2.7): the device's
-//!   Profile Responder answers a Profile Inquiry, Set Profile On, Set Profile Off and Profile
-//!   Details Inquiry from the Profiles the app offered ([`Device::offer_profiles`]); with none
-//!   offered it answers an Inquiry on the address it used with both lists empty (§7.13) and NAKs
-//!   the rest with Status `0x04`, whose details are the Profile Id (M2-101 §5.11.3). The
-//!   category is the caller's to declare. A Reply, Report, Details Reply or Profile Specific Data is the
-//!   Initiator's to read ([`profile_initiator::Initiator`]) and is ignored here;
-//!   Profile Specific Data to a device with no Profiles is not answered, as nothing requires it
-//!   and a NAK of data would invite one back.
-//! - Process Inquiry as Responder (§9): a device that declares
+//! # Behavior
+//!
+//! Each rule starts with the situation, and the specification section follows it.
+//!
+//! - **Starting.** [`Builder::start`], and every new MUID, begin a Discovery round: the
+//!   device sends a Discovery from its MUID to the Broadcast MUID with Output Path ID 0,
+//!   because it has one MIDI Out (§4.1, §5.5, §5.5.4). The round lasts [`DISCOVERY_WINDOW`]
+//!   (§5.5.5), and [`action::Event::WindowClosed`] is reported once when it ends.
+//! - **A Reply to its Discovery arrives.** A Reply addressed to the device records the
+//!   peer and reports [`action::Event::Found`] (§5.6). Replies for another MUID are
+//!   ignored. The device holds at most the `max_peers` of [`Device::builder`]: a Reply past
+//!   that is refused and counted in [`Device::dropped`].
+//! - **Two Replies share a source MUID.** Two responders in one round have the same MUID
+//!   (§5.9.2). The device sends an Invalidate MUID for it and forgets it, reporting
+//!   [`action::Event::Lost`] if it had been found. Replies are counted for the whole
+//!   round, not only inside the window.
+//! - **Another device sends Discovery.** The device answers it, echoing its Output Path ID
+//!   (§5.6.1), with Function Block `0x7F` (§4.1, §5.6).
+//! - **Another device uses the device's own MUID** (§5.9.1). This is a Discovery whose
+//!   source MUID is the device's own and whose body is not the one it sent, or a Reply from
+//!   the device's MUID addressed to it (an answer from a device that drew the same MUID).
+//!   The spec offers two ways out: Option A needs a MUID not yet used in any transaction,
+//!   and the device's MUID always is one (its own Discovery), so the device takes Option B.
+//!   It changes its MUID, sends an Invalidate MUID targeting the duplicated one, and starts
+//!   a new round. The Invalidate MUID goes from the new MUID, because a source equal to the
+//!   target would not tell the other device from this one.
+//! - **A MIDI Thru or merge echoes the device's own messages** (Appendix A.1.1). Its
+//!   Discovery returns with its MUID and its own body and is ignored. Its Reply to another
+//!   device returns addressed to that device and is ignored. A device of the same model
+//!   that drew the same MUID sends the same Discovery body and is not seen there, but it
+//!   answers this device's Discovery from that MUID to it, which is seen. Treating an echo
+//!   as a collision would change the MUID on every round, for ever.
+//! - **An Invalidate MUID arrives** (§5.9). If it targets the device's MUID, every
+//!   transaction ends and the device starts over under a new MUID. If it targets a peer's
+//!   MUID, the peer is discarded and [`action::Event::Lost`] is reported. It is never
+//!   answered.
+//! - **A message the device cannot handle is addressed to it** (§5.3, §5.11, Appendix E).
+//!   This is a message the codec could not read, or a Property Exchange inquiry when the
+//!   device does not declare [`Categories::PROPERTY_EXCHANGE`]. The device answers with a
+//!   NAK carrying the status of Table 16. A device that declares Property Exchange leaves
+//!   those inquiries to its Property Exchange Responder, and
+//!   [`Device::refuse_property_exchange`] is the NAK for the ones the Responder did not
+//!   accept. A message for another MUID, one to the Broadcast MUID, an ACK and a NAK are
+//!   never NAK'd.
+//! - **A peer asks about Profiles** (§7, M2-102 §2.4 to §2.7). The device answers a Profile
+//!   Inquiry, Set Profile On, Set Profile Off and Profile Details Inquiry from the Profiles
+//!   you offered with [`Device::offer_profiles`]. With none offered it answers an Inquiry on
+//!   the address it used with both lists empty (§7.13), and NAKs the rest with Status
+//!   `0x04`, whose details are the Profile Id (M2-101 §5.11.3). Declaring the category is up
+//!   to you. A Reply, Report, Details Reply or Profile Specific Data is for the initiator to
+//!   read ([`profile_initiator::Initiator`]) and is ignored here. Profile Specific Data sent
+//!   to a device with no Profiles is not answered, because nothing requires it and a NAK of
+//!   data would invite one back.
+//! - **A peer asks about Process Inquiry** (§9). A device that declares
 //!   [`Categories::PROCESS_INQUIRY`] answers an Inquiry: Process Inquiry Capabilities with
-//!   MIDI Message Report supported (§9.3, Table 42). An Inquiry: MIDI Message Report is not
-//!   answered here: the device holds no MIDI state, so it is the caller's to report, and
-//!   [`action::Event::ReportAsked`] hands it the asker, the Message Data Control and the scope.
-//!   The device holds no map of the Channels in use on its Function Block, so whether a Channel
-//!   Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is the caller's to
-//!   say: [`Device::refuse_report`] is the NAK, Status `0x03`. A device that does not declare the category NAKs
-//!   both inquiries with Status `0x01`, message not supported. A Reply or an End is the
-//!   Initiator's to read ([`ProcessInitiator`](super::ProcessInitiator)) and is ignored here.
-//! - Endpoint Inquiry as Initiator (§5.7): once, for each found peer that declared
-//!   a Function Block, status `0x00`. The reply sets the peer's Product Instance Id
-//!   ([`action::Event::Updated`]); a NAK from it leaves it `None`. No retry and no timeout:
-//!   §5.7 and §5.8 give none, the id is a convenience (Appendix A.1.1), and a peer
-//!   that never answers is just one with no id.
-//! - Endpoint Inquiry as Responder (§5.8): a device given the Product Instance Id
-//!   of its UMP Endpoint ([`Builder::product_instance_id`]) replies with it
-//!   (§5.8.3.1); one given none NAKs (§5.8: a device that cannot provide the
-//!   requested information replies with a NAK), status `0x00`.
-//!
-//! Every new MUID is drawn from the `entropy` the caller gave, redrawn while it is
-//! reserved, the device's own or a found peer's. The closure must not return one
-//! value for ever, or the redraw does not end.
+//!   MIDI Message Report supported (§9.3, Table 42). It does not answer an Inquiry: MIDI
+//!   Message Report, because it holds no MIDI state: [`action::Event::ReportAsked`] hands you
+//!   the asker, the Message Data Control and the scope, and you send the report. The device
+//!   also does not know which Channels are in use on its Function Block, so whether a
+//!   Channel Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is for
+//!   you to say, and [`Device::refuse_report`] is that NAK, with Status `0x03`. A device that
+//!   does not declare the category NAKs both inquiries with Status `0x01`, message not
+//!   supported. A Reply or an End is for the initiator to read
+//!   ([`ProcessInitiator`](super::ProcessInitiator)) and is ignored here.
+//! - **The device asks a found peer about its Endpoint** (§5.7). It does this once for each
+//!   found peer that declared a Function Block, with status `0x00`. The reply sets the
+//!   peer's Product Instance Id and reports [`action::Event::Updated`]; a NAK leaves it
+//!   `None`. There is no retry and no timeout, because §5.7 and §5.8 give none, the id is a
+//!   convenience (Appendix A.1.1), and a peer that never answers is just one with no id.
+//! - **A peer asks about the device's Endpoint** (§5.8). A device given the Product Instance
+//!   Id of its UMP Endpoint ([`Builder::product_instance_id`]) replies with it (§5.8.3.1). One
+//!   given none replies with a NAK of status `0x00`, as §5.8 has a device that cannot provide
+//!   the requested information do.
 
 use crate::{management, process_inquiry, profile_configuration, property_exchange};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,7 +157,60 @@ struct Round {
     replied: BTreeSet<Muid>,
 }
 
-/// One MIDI-CI Device on one Group of one connection.
+/// A MIDI-CI device: it finds other devices with Discovery, answers their Discovery,
+/// and handles collisions of its MUID. It serves one Group of one connection.
+///
+/// Create it with [`Device::builder`] and [`Builder::start`]. Feed it every MIDI-CI message
+/// you receive with [`on_message`](Self::on_message), and send every [`Action::Send`] it
+/// returns. The [module documentation](self) lists what it does in each situation.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::action::{Action, Event};
+/// use tutti_midi_ci::device::Device;
+/// use tutti_midi_ci::message::Message;
+/// use tutti_midi_ci::MaxSysexSize;
+/// use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
+/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_midi1::U7;
+/// use tutti_ump::Instant;
+///
+/// fn u7(n: u8) -> U7 {
+///     U7::new(n).unwrap()
+/// }
+/// let identity = DeviceIdentity {
+///     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
+///     family: [u7(1), u7(2)],
+///     model: [u7(3), u7(4)],
+///     revision: SoftwareRevision::from([u7(5), u7(6), u7(7), u7(8)]),
+/// };
+/// let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8);
+///
+/// // Each device draws its MUID from the numbers its closure returns.
+/// let random = |mut seed: u32| {
+///     move || {
+///         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+///         seed
+///     }
+/// };
+/// let now = Instant::from_micros(0);
+/// let mut sent = Vec::new();
+/// let mut first = builder.clone().start(random(1), now, &mut sent);
+/// let mut second = builder.start(random(2), now, &mut Vec::new());
+///
+/// // Starting sends a Discovery. The second device answers it...
+/// let discovery = sent.iter().find_map(Action::message).unwrap();
+/// let mut replies = Vec::new();
+/// second.on_message(&Message::decode(discovery.encode().payload()), now, &mut replies);
+///
+/// // ...and the Reply tells the first device that the second exists.
+/// let reply = replies.iter().find_map(Action::message).unwrap();
+/// let mut events = Vec::new();
+/// first.on_message(&Message::decode(reply.encode().payload()), now, &mut events);
+/// assert_eq!(events, [Action::Event(Event::Found(second.muid()))]);
+/// assert!(first.peer(second.muid()).is_some());
+/// ```
 pub struct Device<R> {
     muid: Muid,
     own: DeviceBody,
@@ -174,8 +233,8 @@ impl<R> std::fmt::Debug for Device<R> {
     }
 }
 
-/// The options of a [`Device`] and what it starts from: [`Device::builder`], then
-/// [`start`](Self::start).
+/// The options of a [`Device`]. Create one with [`Device::builder`], set the options you
+/// want, then call [`start`](Self::start) to create the device.
 #[derive(Clone)]
 pub struct Builder {
     identity: DeviceIdentity,
@@ -349,8 +408,8 @@ impl<R: FnMut() -> u32> Device<R> {
         self.peers.get(&muid)
     }
 
-    /// When the device next needs [`on_timeout`](Self::on_timeout): the end of the
-    /// round's window, or `None` once it has closed.
+    /// Returns the time at which to call [`on_timeout`](Self::on_timeout): the end of the
+    /// Discovery round's window, or `None` once the window has closed and nothing is waiting.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         if self.round.closed {
@@ -360,8 +419,9 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
-    /// Time has passed: closes the window once [`DISCOVERY_WINDOW`] is over.
-    /// Calling it early is harmless.
+    /// Call this when the time returned by [`deadline`](Self::deadline) is reached. It
+    /// ends the Discovery round, and reports [`action::Event::WindowClosed`], once
+    /// [`DISCOVERY_WINDOW`] has passed. Calling it earlier does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<action::Event>>) {
         if !self.round.closed && deadline_passed(self.round.window_end, now) {
             self.round.closed = true;
@@ -369,7 +429,11 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
-    /// A CI message of this device's Group arrived.
+    /// Handles a decoded MIDI-CI message received on this device's Group, and pushes the
+    /// actions it causes into `out`.
+    ///
+    /// Messages for another MUID are ignored, except where the module documentation says
+    /// otherwise (for example a collision on the device's own MUID).
     pub fn on_message(
         &mut self,
         decoded: &Decoded,

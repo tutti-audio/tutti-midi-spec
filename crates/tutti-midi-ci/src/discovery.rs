@@ -14,19 +14,20 @@ use tutti_units::Unit;
 
 use super::read::NO_FUNCTION_BLOCK_WIRE;
 
-/// Sub-ID#2: Discovery message (M2-101 §5.5).
+/// The sub-ID#2 byte of a Discovery message, `0x70` (M2-101 §5.5). It identifies the
+/// message type inside a MIDI-CI payload.
 pub const SUB_ID2_DISCOVERY: U7 = U7::new(0x70).unwrap();
-/// Sub-ID#2: Discovery Reply message.
+/// The sub-ID#2 byte of a Reply to Discovery message, `0x71` (M2-101 §5.6).
 pub const SUB_ID2_DISCOVERY_REPLY: U7 = U7::new(0x71).unwrap();
-/// Sub-ID#2: Invalidate MUID message (M2-101 §5.9).
+/// The sub-ID#2 byte of an Invalidate MUID message, `0x7E` (M2-101 §5.9).
 pub const SUB_ID2_INVALIDATE_MUID: U7 = U7::new(0x7E).unwrap();
-/// Sub-ID#2: Inquiry: Endpoint message (M2-101 §5.7).
+/// The sub-ID#2 byte of an Inquiry: Endpoint message, `0x72` (M2-101 §5.7).
 pub const SUB_ID2_ENDPOINT_INQUIRY: U7 = U7::new(0x72).unwrap();
-/// Sub-ID#2: Reply to Endpoint message (M2-101 §5.8).
+/// The sub-ID#2 byte of a Reply to Endpoint message, `0x73` (M2-101 §5.8).
 pub const SUB_ID2_ENDPOINT_REPLY: U7 = U7::new(0x73).unwrap();
-/// Sub-ID#2: ACK message (M2-101 §5.10).
+/// The sub-ID#2 byte of an ACK message, `0x7D` (M2-101 §5.10).
 pub const SUB_ID2_ACK: U7 = U7::new(0x7D).unwrap();
-/// Sub-ID#2: NAK message (M2-101 §5.11).
+/// The sub-ID#2 byte of a NAK message, `0x7F` (M2-101 §5.11).
 pub const SUB_ID2_NAK: U7 = U7::new(0x7F).unwrap();
 
 bitflags! {
@@ -52,9 +53,9 @@ bitflags! {
 ///
 /// Every device must support System Exclusive messages of at least 128 bytes,
 /// so 128 is the smallest value. A device that can initiate Profile Configuration
-/// or Property Exchange must support at least 512 bytes:
-/// whether a device is one is the caller's to say, so that floor is
-/// [`INITIATOR_MIN`](Self::INITIATOR_MIN) and not checked here.
+/// or Property Exchange must support at least [`INITIATOR_MIN`](Self::INITIATOR_MIN)
+/// (512) bytes. This type does not check that, because it cannot tell whether a device
+/// starts those transactions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
     what = "a receivable SysEx size (128 to 2^28 - 1)",
@@ -93,15 +94,15 @@ pub struct DeviceBody {
     /// model (each a little-endian pair of 7-bit bytes) and the 4-byte software
     /// revision, the same ones a Device Inquiry reply carries (M2-101 §5.5.1).
     pub identity: DeviceIdentity,
-    /// CI categories this device supports.
+    /// The CI categories this device supports.
     pub categories: Categories,
     /// Maximum SysEx message size the device can receive (§5.5.3).
     pub max_sysex_size: MaxSysexSize,
 }
 
 impl DeviceBody {
-    /// A body of the device `identity`, supporting `categories`, able to receive
-    /// `max_sysex_size`.
+    /// Creates the body of a device with `identity`, supporting `categories`, that can
+    /// receive SysEx messages of up to `max_sysex_size` bytes.
     #[must_use]
     pub fn new(
         identity: DeviceIdentity,
@@ -146,8 +147,8 @@ pub struct DiscoveryData {
 }
 
 impl DiscoveryData {
-    /// A Message Format Version 2 body for an initiator with a single output:
-    /// path id 0 (§5.5.4).
+    /// Creates a Message Format Version 2 body for an initiator with a single output,
+    /// which uses Output Path ID 0 (§5.5.4).
     #[must_use]
     pub fn new(body: DeviceBody) -> Self {
         Self {

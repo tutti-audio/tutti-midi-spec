@@ -10,12 +10,12 @@ use tutti_units::Unit;
 
 use tutti_midi1::U7;
 
-/// Sub-ID#2: Inquiry: Property Exchange Capabilities (M2-101 §8.5).
+/// The sub-ID#2 byte of the Inquiry: Property Exchange Capabilities message, `0x30` (M2-101 §8.5). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PE_CAPABILITIES_INQUIRY: U7 = U7::new(0x30).unwrap();
-/// Sub-ID#2: Reply to Property Exchange Capabilities (M2-101 §8.6).
+/// The sub-ID#2 byte of the Reply to Property Exchange Capabilities message, `0x31` (M2-101 §8.6). It names the message type inside a MIDI-CI payload.
 pub const SUB_ID2_PE_CAPABILITIES_REPLY: U7 = U7::new(0x31).unwrap();
-/// Sub-ID#2: Notify (M2-101 §8.13, Table 39): superseded by ACK and NAK, and
-/// still read (M2-103 §12).
+/// The sub-ID#2 byte of the Notify message, `0x3F` (M2-101 §8.13, Table 39). It names the message type inside a MIDI-CI payload.
+/// Notify is superseded by ACK and NAK but is still read (M2-103 §12).
 pub const SUB_ID2_PE_NOTIFY: U7 = U7::new(0x3F).unwrap();
 
 /// The Number of Simultaneous Property Exchange Requests Supported: 1 to 127.

@@ -268,12 +268,35 @@ impl Message {
         }
     }
 
-    /// The CI payload: the bytes carried *inside* a SysEx, starting at
-    /// `0x7E`, without the `0xF0` and `0xF7` delimiters, seven-bit by type.
+    /// Encodes the message as the bytes carried inside a System Exclusive message:
+    /// they start at `0x7E` and leave out the `0xF0` and `0xF7` delimiters.
     ///
-    /// [`Payload::packets`] cuts them into UMP packets without allocating, and
-    /// [`encode_into`](Self::encode_into) writes them into a buffer of the
-    /// caller's.
+    /// [`Payload::packets`] cuts the bytes into UMP packets without allocating, and
+    /// [`encode_into`](Self::encode_into) writes them into a buffer of your own.
+    /// [`decode`](Self::decode) reads them back.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::Header;
+    /// use tutti_midi_ci::management::{Message as Management, Nak};
+    /// use tutti_midi_ci::message::Message;
+    /// use tutti_midi_ci::{Decoded, MessageText, Muid, NakStatus, StatusMessage};
+    /// use tutti_midi1::U7;
+    ///
+    /// let message = Message::Management(Management::Nak(Nak {
+    ///     header: Header::new(Muid::new(0x0100_0001).unwrap()),
+    ///     destination: Muid::new(0x0200_0002).unwrap(),
+    ///     nak: StatusMessage::new(U7::new(0x34).unwrap(), NakStatus::MessageNotSupported),
+    /// }));
+    ///
+    /// let bytes = message.encode();
+    /// // A MIDI-CI payload starts with Universal Non-Real Time (`7E`), a Device ID and
+    /// // sub-ID#1 `0D`, then the sub-ID#2 of a NAK, `7F`.
+    /// assert_eq!(bytes[..4], [0x7E, 0x7F, 0x0D, 0x7F]);
+    /// // Decoding the payload gives the message back.
+    /// assert_eq!(Message::decode(bytes.payload()), Decoded::Message(message));
+    /// ```
     #[must_use]
     pub fn encode(&self) -> Payload {
         let mut out = Vec::new();
@@ -418,9 +441,25 @@ impl Message {
         }
     }
 
-    /// Decodes a CI byte payload (as [`encode`](Self::encode) produces, or a
-    /// `tutti_ump::sysex7::Assembler` completed) into a typed message, or into
-    /// what could be read of one that is not ([`Decoded`]).
+    /// Decodes the payload of a System Exclusive message into a MIDI-CI message.
+    ///
+    /// `payload` is what [`encode`](Self::encode) produces, or what a
+    /// `tutti_ump::sysex7::Assembler` completed. Returns [`Decoded::NotCi`] if the
+    /// payload is not a MIDI-CI message, and [`Decoded::Unread`] if it is one this crate
+    /// cannot read; the [`Unread`] keeps the sender and the reason, so you can
+    /// reply with a NAK ([`Unread::nak`](crate::Unread::nak)). It never panics.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::Decoded;
+    /// use tutti_midi_ci::message::Message;
+    /// use tutti_ump::sysex7::Payload;
+    ///
+    /// // Bytes that do not start with `7E <id> 0D` are not MIDI-CI.
+    /// let payload = Payload::try_from(&[0x7E, 0x7F, 0x06, 0x01][..]).unwrap();
+    /// assert_eq!(Message::decode(payload), Decoded::NotCi);
+    /// ```
     pub fn decode(payload: sysex7::Payload<'_>) -> Decoded {
         // Not a CI message at all, or too short to hold the preamble: there is
         // no header to keep, and no sender a NAK could be addressed to.

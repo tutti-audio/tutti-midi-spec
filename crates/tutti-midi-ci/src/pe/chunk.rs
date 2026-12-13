@@ -9,12 +9,12 @@ use tutti_units::Unit;
 /// (M2-101 §8.7, Table 33).
 pub const PE_MAX_HEADER_LEN: usize = 0x3FFF;
 
-/// The bytes of a Property Exchange message besides its Header Data, when it
-/// has no Property Data: `F0`, the 13-byte preamble, the Request ID, the 2-byte
-/// header length, the three 2-byte chunk and data counts, and `F7` (M2-101
-/// Tables 33 and 34). A message with no Property Data is not chunked
-/// (M2-101 §8.3.2), so a header fits the Receivable Maximum SysEx Message Size
-/// less these.
+/// The size in bytes of a Property Exchange message without its Header Data or Property
+/// Data: `F0` (1), the preamble (13), the Request ID (1), the Header Data length (2), the
+/// three 2-byte counts, namely the number of chunks, the number of this chunk and the
+/// Property Data length (6), and `F7` (1) (M2-101 Tables 33 and 34). A message with no
+/// Property Data is not chunked (M2-101 §8.3.2), so its Header Data fits when it is at most
+/// the Receivable Maximum SysEx Message Size less this constant.
 pub const MESSAGE_OVERHEAD: usize = 1 + 13 + 1 + 2 + 6 + 1;
 
 /// The most bytes the Property Data of one chunk holds, 16383: its length is a
@@ -28,8 +28,9 @@ pub const PE_MAX_CHUNK_DATA_LEN: usize = 0x3FFF;
 #[unit(range(what = "a request id (0 to 127)", valid = |raw| raw <= 127))]
 pub struct RequestId(u8);
 
-/// The number of a chunk, or a count of chunks: 1 to 16383, since the
-/// count starts from 1 and is a 14-bit value (M2-101 §8.3, Table 33).
+/// The position of a chunk in a Property Exchange message, counting from 1, or the total
+/// number of chunks: 1 to 16383, since it is a 14-bit value that starts from 1 (M2-101 §8.3,
+/// Table 33).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a chunk number (1 to 16383)",

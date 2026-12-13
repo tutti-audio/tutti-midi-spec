@@ -1,33 +1,27 @@
 #![doc = include_str!("../README.md")]
-//! The MIDI-CI message codec (M2-101): the header, the MUID, and Discovery,
-//! Invalidate MUID, Inquiry: Endpoint, ACK and NAK, the Profile Configuration
-//! messages, the Process Inquiry messages and the Property Exchange messages;
-//! [`device::Device`], the Management core over it; [`profile_initiator::Initiator`], the
-//! Initiator's side of Profile Configuration; and [`ProcessInitiator`], that of
-//! Process Inquiry.
-//!
 //! MIDI-CI lets two MIDI devices discover each other before either knows what the
 //! other speaks. It is **not** a UMP message type: a CI message is a byte payload
-//! carried inside a SysEx (sub-ID#1 `0x0D`), so it travels over MIDI 1.0 bytes
-//! and over SysEx7 packets alike. The codec is over the payload bytes of a SysEx
-//! message:
+//! carried inside a System Exclusive message (sub-ID#1 `0x0D`), so it travels over MIDI 1.0
+//! bytes and over SysEx7 packets alike. The payload has this layout:
 //!
 //! ```text
 //!   7E <device_id> 0D <sub_id2> <ci_ver> <src_muid:4> <dst_muid:4> <body...>
 //! ```
 //!
-//! [`message::Message::encode`] returns those bytes (without `F0` and `F7`) as a [`payload::Payload`]; frame
-//! them with `tutti_midi1::wire::frame` for a byte stream, or into SysEx7 packets
-//! ([`payload::Payload::packets`]), and hand
-//! the payload a `tutti_ump::sysex7::Assembler` completes to [`message::Message::decode`], which takes a `tutti_ump::sysex7::Payload`: a byte
-//! with its top bit set cannot be written.
-//! A message the codec cannot read comes back as an [`Unread`] that keeps what
-//! its header said, so the NAK that §5.3 and §5.11 require can be addressed.
-//! The codec holds no state and no transport; the state machine over it is
-//! [`device::Device`], and nothing reads a clock: time is an argument.
+//! [`message::Message::encode`] returns those bytes (without `F0` and `F7`) as a
+//! [`payload::Payload`]. To send them, frame them with `wire::frame` from the
+//! `tutti-midi1` crate for a MIDI 1.0 byte stream, or cut them into SysEx7 packets with
+//! [`payload::Payload::packets`]. To read a message, pass the payload that a
+//! `tutti_ump::sysex7::Assembler` completes to [`message::Message::decode`]; it takes a
+//! `tutti_ump::sysex7::Payload`, which cannot hold a byte with its top bit set. A message
+//! the codec cannot read comes back as an [`Unread`] that keeps what its header said, so
+//! you can address the NAK that M2-101 §5.3 and §5.11 require.
 //!
-//! The crate needs `std`: the machines name `tutti_ump::Instant` and the Property Exchange
-//! state shares `Arc`.
+//! [`Message`](message::Message) only converts between bytes and values; it keeps no state
+//! and sends nothing. [`Device`](device::Device) tracks one conversation. The types here
+//! that wait for a reply take the current time as an argument, a [`tutti_ump::Instant`],
+//! and report when they next need to be called with `deadline`. Create instants from
+//! whatever clock your program uses. The crate requires `std`.
 //!
 //! The Profile Configuration mechanism is here; what each Profile defines (the Default
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral

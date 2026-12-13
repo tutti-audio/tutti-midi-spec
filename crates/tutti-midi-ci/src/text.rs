@@ -7,8 +7,12 @@ use std::str::FromStr;
 use super::escape::{hex4, is_plain, push_utf16_escapes, simple_escape};
 use tutti_ump::unicode::BoundedTextError;
 
-/// The human-readable text of an ACK or NAK, held as the text it says and
-/// written as the pure ASCII the wire carries.
+/// The human-readable text of an ACK or NAK, at most 103 bytes once escaped.
+///
+/// Characters outside ASCII are sent as `\uXXXX` escapes and read back
+/// (M2-101 §5.10.4). The value holds the text itself; it is escaped only when written.
+///
+/// # Encoding
 ///
 /// M2-101 §5.10.4 (7-Bit Encoding of Message Text) has three rules:
 ///
@@ -22,22 +26,22 @@ use tutti_ump::unicode::BoundedTextError;
 /// So the writer escapes `\` as `\\`, every character outside `0x20..=0x7F`
 /// other than a line feed as one `\uXXXX` per UTF-16 unit (a character past the
 /// Basic Multilingual Plane is a surrogate pair, as in JSON), and the reader
-/// undoes both, and drops a raw control character the rule says to ignore.
+/// undoes both and drops a raw control character that rule 3 says to ignore.
 ///
-/// This dialect differs from the Property Exchange JSON writer in two things
-/// the rules above set: the text is not a JSON document, so a quote is an
-/// ordinary character and stays as it is; and rule 3 allows a line feed raw
-/// where JSON escapes it. The reader is as lenient as the rules: a lone
-/// surrogate or a malformed escape is kept or replaced, never refused.
+/// This differs from the Property Exchange JSON writer in two ways: the text is
+/// not a JSON document, so a quote stays as it is; and a line feed is written raw
+/// where JSON escapes it. The reader is lenient: a lone surrogate or a malformed
+/// escape is kept or replaced, never refused.
 ///
-/// The bound: a NAK may not exceed the responder's Maximum Receivable SysEx
-/// Size from Discovery, so the spec calls up to 103 bytes of Message text safe
-/// to send (§5.10.4). 103 is what the
-/// smallest receivable size, 128 bytes, leaves after the 25 bytes the rest of
-/// the message takes (`F0`, the 13-byte preamble, 10 bytes of status fields,
-/// `F7`): `MAX_ENCODED` counts the *escaped* bytes, the
-/// ones on the wire. [`new`](Self::new) holds a text to it; a text a peer sent
-/// longer (it declared a larger receive size) is read whole.
+/// # Length
+///
+/// A NAK may not exceed the responder's Receivable Maximum SysEx Message Size from
+/// Discovery, so the spec calls up to 103 bytes of Message Text safe to send
+/// (§5.10.4). 103 is what the smallest receivable size, 128 bytes, leaves after the
+/// 25 bytes the rest of the message takes (`F0`, the 13-byte preamble, 10 bytes of
+/// status fields, `F7`). The 103 counts the escaped bytes, the ones on the wire.
+/// [`new`](Self::new) holds a text to that limit; a text a peer sent longer (because
+/// it declared a larger receive size) is read whole.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MessageText(String);
 
@@ -45,20 +49,31 @@ impl MessageText {
     /// The most escaped bytes the spec calls safe to send, 103.
     pub(crate) const MAX_ENCODED: usize = 103;
 
-    /// The text, or `None` when its escaped form is longer than
-    /// `MAX_ENCODED` bytes.
+    /// Creates the text, or returns `None` if its escaped form is longer than 103 bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::MessageText;
+    ///
+    /// let text = MessageText::new("caf\u{e9}").unwrap();
+    /// assert_eq!(text.as_str(), "caf\u{e9}");
+    /// // Each non-ASCII character takes six bytes once escaped (`\u00e9`).
+    /// assert!(MessageText::new(&"\u{e9}".repeat(18)).is_none());
+    /// assert!(MessageText::new(&"\u{e9}".repeat(17)).is_some());
+    /// ```
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         Self::try_from(text).ok()
     }
 
-    /// The text, unescaped.
+    /// Returns the text, unescaped.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// Whether there is no text.
+    /// Returns `true` if there is no text.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
