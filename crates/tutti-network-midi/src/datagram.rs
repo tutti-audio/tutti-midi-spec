@@ -8,9 +8,10 @@ pub(crate) const SIGNATURE: u32 = 0x4D49_4449;
 /// The most payload words a Command Packet holds: its length is one byte.
 const MAX_PAYLOAD_WORDS: usize = 255;
 
-/// The size past which a UDP payload risks fragmentation (M2-124 section
-/// 5.1.1).
-pub(crate) const MAX_DATAGRAM_BYTES: usize = 1400;
+/// The Maximum UDP Packet Size, in bytes (M2-124 section 5.1.1): "In order to avoid packet
+/// fragmentation on the underlying transports, UDP packets should not exceed 1400 bytes."
+/// Every datagram this crate builds is at most this long.
+pub const MAX_UDP_PACKET_SIZE: usize = 1400;
 
 /// Why a UDP payload is not read at all.
 #[non_exhaustive]
@@ -158,7 +159,7 @@ impl DatagramBuilder {
     }
 }
 
-/// Packs `commands` into UDP payloads of at most [`MAX_DATAGRAM_BYTES`], in
+/// Packs `commands` into UDP payloads of at most [`MAX_UDP_PACKET_SIZE`], in
 /// order: a command goes in the payload being filled, or in a new one when it
 /// does not fit. A command larger than the limit has a payload to itself.
 pub(crate) fn pack(commands: &[Command]) -> Vec<Vec<u8>> {
@@ -168,7 +169,7 @@ pub(crate) fn pack(commands: &[Command]) -> Vec<Vec<u8>> {
     for command in commands {
         scratch.clear();
         command.encode(&mut scratch);
-        if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_DATAGRAM_BYTES {
+        if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_UDP_PACKET_SIZE {
             out.push(std::mem::take(&mut current).finish());
         }
         current.words.extend_from_slice(&scratch);

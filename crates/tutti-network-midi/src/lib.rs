@@ -128,6 +128,7 @@ pub use config::{
     AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
     PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig,
 };
+pub use datagram::MAX_UDP_PACKET_SIZE;
 pub use discovery::{
     DiscoveryError, HostnameError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
     SERVICE_TTL, SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt,
