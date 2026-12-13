@@ -9,7 +9,7 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::byte_stream::{Reader, parse_exact};
 use tutti_ump::sysex7;
 
-use tutti_midi1::system::{QuarterFrame, System};
+use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::{Address, Form, Message, MidiGroup};
@@ -208,9 +208,11 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
 
 fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
     let system = match rng.below(3) {
-        0 => System::QuarterFrame(QuarterFrame::from_data(u7(rng))),
-        1 => System::SongPosition(U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap()),
-        _ => System::SongSelect(u7(rng)),
+        0 => System::Common(Common::QuarterFrame(QuarterFrame::from_data(u7(rng)))),
+        1 => System::Common(Common::SongPosition(
+            U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
+        )),
+        _ => System::Common(Common::SongSelect(u7(rng))),
     };
     push_tagged(
         out,
@@ -257,12 +259,12 @@ fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
 /// stands.
 fn with_real_time(rng: &mut Rng, stream: Vec<Tagged>) -> Vec<Tagged> {
     const REAL_TIME: [(u8, System); 6] = [
-        (0xF8, System::TimingClock),
-        (0xFA, System::Start),
-        (0xFB, System::Continue),
-        (0xFC, System::Stop),
-        (0xFE, System::ActiveSensing),
-        (0xFF, System::Reset),
+        (0xF8, System::RealTime(RealTime::TimingClock)),
+        (0xFA, System::RealTime(RealTime::Start)),
+        (0xFB, System::RealTime(RealTime::Continue)),
+        (0xFC, System::RealTime(RealTime::Stop)),
+        (0xFE, System::RealTime(RealTime::ActiveSensing)),
+        (0xFF, System::RealTime(RealTime::Reset)),
     ];
     let mut out = Vec::new();
     for tagged in stream {

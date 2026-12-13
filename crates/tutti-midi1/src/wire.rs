@@ -8,7 +8,7 @@ use core::iter::FusedIterator;
 use core::slice;
 
 use crate::sysex::Byte;
-use crate::system::{QuarterFrame, System};
+use crate::system::{Common, QuarterFrame, RealTime, System};
 use crate::{Message, MidiChannel, U7, U14};
 use crate::{
     channel_voice::{ChannelVoice, NoteNumber},
@@ -97,16 +97,18 @@ impl System {
     #[must_use]
     pub fn to_bytes(self) -> Bytes {
         match self {
-            Self::QuarterFrame(frame) => Bytes::two(0xF1, frame.data().get()),
-            Self::SongPosition(p) => Bytes::three(0xF2, p.lsb().get(), p.msb().get()),
-            Self::SongSelect(song) => Bytes::two(0xF3, song.get()),
-            Self::TuneRequest => Bytes::one(0xF6),
-            Self::TimingClock => Bytes::one(0xF8),
-            Self::Start => Bytes::one(0xFA),
-            Self::Continue => Bytes::one(0xFB),
-            Self::Stop => Bytes::one(0xFC),
-            Self::ActiveSensing => Bytes::one(0xFE),
-            Self::Reset => Bytes::one(0xFF),
+            Self::Common(Common::QuarterFrame(frame)) => Bytes::two(0xF1, frame.data().get()),
+            Self::Common(Common::SongPosition(p)) => {
+                Bytes::three(0xF2, p.lsb().get(), p.msb().get())
+            }
+            Self::Common(Common::SongSelect(song)) => Bytes::two(0xF3, song.get()),
+            Self::Common(Common::TuneRequest) => Bytes::one(0xF6),
+            Self::RealTime(RealTime::TimingClock) => Bytes::one(0xF8),
+            Self::RealTime(RealTime::Start) => Bytes::one(0xFA),
+            Self::RealTime(RealTime::Continue) => Bytes::one(0xFB),
+            Self::RealTime(RealTime::Stop) => Bytes::one(0xFC),
+            Self::RealTime(RealTime::ActiveSensing) => Bytes::one(0xFE),
+            Self::RealTime(RealTime::Reset) => Bytes::one(0xFF),
         }
     }
 }
@@ -241,7 +243,7 @@ pub fn parse_exact(bytes: &[u8]) -> Option<Message> {
             };
             short(status, d1, d2)
         }
-        0xF6 => Some(Message::System(System::TuneRequest)),
+        0xF6 => Some(Message::System(System::Common(Common::TuneRequest))),
         0xF8..=0xFF => Parser::new().real_time(status),
         _ => None,
     }
@@ -290,12 +292,12 @@ impl Parser {
 
     fn real_time(&self, byte: u8) -> Option<Message> {
         let system = match byte {
-            0xF8 => System::TimingClock,
-            0xFA => System::Start,
-            0xFB => System::Continue,
-            0xFC => System::Stop,
-            0xFE => System::ActiveSensing,
-            0xFF => System::Reset,
+            0xF8 => System::RealTime(RealTime::TimingClock),
+            0xFA => System::RealTime(RealTime::Start),
+            0xFB => System::RealTime(RealTime::Continue),
+            0xFC => System::RealTime(RealTime::Stop),
+            0xFE => System::RealTime(RealTime::ActiveSensing),
+            0xFF => System::RealTime(RealTime::Reset),
             _ => return None,
         };
         Some(Message::System(system))
@@ -314,7 +316,7 @@ impl Parser {
         };
         match byte {
             0xF0 => Some(Message::SysEx(Byte::Start)),
-            0xF6 => Some(Message::System(System::TuneRequest)),
+            0xF6 => Some(Message::System(System::Common(Common::TuneRequest))),
             _ => None,
         }
     }
@@ -356,11 +358,11 @@ fn short(status: u8, d1: u8, d2: u8) -> Option<Message> {
     let u14 = || Some(U14::from_halves(u7(d2)?, u7(d1)?));
     if status >= 0xF0 {
         let system = match status {
-            0xF1 => System::QuarterFrame(QuarterFrame::from_data(u7(d1)?)),
-            0xF2 => System::SongPosition(u14()?),
-            _ => System::SongSelect(u7(d1)?),
+            0xF1 => Common::QuarterFrame(QuarterFrame::from_data(u7(d1)?)),
+            0xF2 => Common::SongPosition(u14()?),
+            _ => Common::SongSelect(u7(d1)?),
         };
-        return Some(Message::System(system));
+        return Some(Message::System(System::Common(system)));
     }
     let channel = MidiChannel::masked(status);
     let note = || NoteNumber::new(d1);

@@ -13,7 +13,7 @@ use tutti_tempo::TempoMap;
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::system::System;
+use tutti_midi1::system::{RealTime, System};
 use tutti_ump::flex::Data;
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::TicksPerQuarterNote;
@@ -704,12 +704,12 @@ fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
             }
             Ok(Message::System(
                 _,
-                System::TimingClock
-                | System::Start
-                | System::Continue
-                | System::Stop
-                | System::ActiveSensing
-                | System::Reset,
+                System::RealTime(RealTime::TimingClock)
+                | System::RealTime(RealTime::Start)
+                | System::RealTime(RealTime::Continue)
+                | System::RealTime(RealTime::Stop)
+                | System::RealTime(RealTime::ActiveSensing)
+                | System::RealTime(RealTime::Reset),
             )) => {}
             _ if open.contains_key(&group) => return Some(tick),
             _ => {}

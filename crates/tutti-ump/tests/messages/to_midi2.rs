@@ -440,7 +440,11 @@ fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
     );
     assert_eq!(Message::midi1(at, bank).channel_voice(), None);
     assert_eq!(
-        Message::System(MidiGroup::MIN, system::System::Start).channel_voice(),
+        Message::System(
+            MidiGroup::MIN,
+            system::System::RealTime(system::RealTime::Start)
+        )
+        .channel_voice(),
         None
     );
 }

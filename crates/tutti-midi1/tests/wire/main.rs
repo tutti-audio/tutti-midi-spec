@@ -2,7 +2,7 @@
 //! of a byte stream with its running status, and the bytes of a System Exclusive message.
 
 use tutti_midi1::sysex::Byte;
-use tutti_midi1::system::{QuarterFrame, System};
+use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::wire::{Bytes, Parser, parse_exact};
 use tutti_midi1::{Message, MidiChannel, U7, U14};
 use tutti_midi1::{
@@ -104,21 +104,26 @@ fn the_wire_bytes_are_the_spec_tables() {
     let systems: [(&[u8], System); 10] = [
         (
             &[0xF1, 0x35],
-            System::QuarterFrame(QuarterFrame::from_data(U7::new(0x35).unwrap())),
+            System::Common(Common::QuarterFrame(QuarterFrame::from_data(
+                U7::new(0x35).unwrap(),
+            ))),
         ),
         // Song position 0x0101 = 257: low 7 bits 0x01, high 7 bits 0x02.
         (
             &[0xF2, 0x01, 0x02],
-            System::SongPosition(U14::new(0x101).unwrap()),
+            System::Common(Common::SongPosition(U14::new(0x101).unwrap())),
         ),
-        (&[0xF3, 0x03], System::SongSelect(U7::new(3).unwrap())),
-        (&[0xF6], System::TuneRequest),
-        (&[0xF8], System::TimingClock),
-        (&[0xFA], System::Start),
-        (&[0xFB], System::Continue),
-        (&[0xFC], System::Stop),
-        (&[0xFE], System::ActiveSensing),
-        (&[0xFF], System::Reset),
+        (
+            &[0xF3, 0x03],
+            System::Common(Common::SongSelect(U7::new(3).unwrap())),
+        ),
+        (&[0xF6], System::Common(Common::TuneRequest)),
+        (&[0xF8], System::RealTime(RealTime::TimingClock)),
+        (&[0xFA], System::RealTime(RealTime::Start)),
+        (&[0xFB], System::RealTime(RealTime::Continue)),
+        (&[0xFC], System::RealTime(RealTime::Stop)),
+        (&[0xFE], System::RealTime(RealTime::ActiveSensing)),
+        (&[0xFF], System::RealTime(RealTime::Reset)),
     ];
     for (wire, s) in systems {
         assert_eq!(s.to_bytes().as_slice(), wire, "{s:?}");
@@ -134,7 +139,7 @@ fn padded_bytes_are_zero_after_the_message() {
         (program.padded(), program.as_slice().len()),
         ([0xC2, 9, 0], 2)
     );
-    let clock = System::TimingClock.to_bytes();
+    let clock = System::RealTime(RealTime::TimingClock).to_bytes();
     assert_eq!((clock.padded(), clock.as_slice().len()), ([0xF8, 0, 0], 1));
 }
 
@@ -168,7 +173,7 @@ fn running_status_repeats_the_status() {
 
 #[test]
 fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
-    let clock = system(System::TimingClock);
+    let clock = system(System::RealTime(RealTime::TimingClock));
     assert_eq!(
         parse(&[0x90, 60, 0xF8, 100, 61, 0xF8, 90]),
         [clock, on(0, 60, 100), clock, on(0, 61, 90)]
@@ -179,14 +184,14 @@ fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
 fn system_common_cancels_running_status() {
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF6, 61, 90]),
-        [on(0, 60, 100), system(System::TuneRequest)]
+        [on(0, 60, 100), system(System::Common(Common::TuneRequest))]
     );
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF1, 5, 61, 90]),
         [
             on(0, 60, 100),
-            system(System::QuarterFrame(QuarterFrame::from_data(
-                U7::new(5).unwrap()
+            system(System::Common(Common::QuarterFrame(
+                QuarterFrame::from_data(U7::new(5).unwrap())
             )))
         ]
     );
@@ -197,7 +202,9 @@ fn system_common_cancels_running_status() {
 fn a_system_common_message_is_not_running_status() {
     assert_eq!(
         parse(&[0xF3, 1, 2, 3]),
-        [system(System::SongSelect(U7::new(1).unwrap()))]
+        [system(System::Common(Common::SongSelect(
+            U7::new(1).unwrap()
+        )))]
     );
 }
 
@@ -250,7 +257,7 @@ fn real_time_inside_sysex_does_not_cut_it() {
     let mut want = vec![
         Message::SysEx(Byte::Start),
         data(1),
-        system(System::TimingClock),
+        system(System::RealTime(RealTime::TimingClock)),
     ];
     want.extend([data(2), Message::SysEx(Byte::End)]);
     assert_eq!(parse(&[0xF0, 1, 0xF8, 2, 0xF7]), want);
@@ -278,7 +285,7 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
         [
             Message::SysEx(Byte::Start),
             data(1),
-            system(System::Start),
+            system(System::RealTime(RealTime::Start)),
             data(2),
             Message::SysEx(Byte::End)
         ]
@@ -341,8 +348,8 @@ fn a_status_byte_ends_a_sysex_without_an_end_byte() {
         [
             Message::SysEx(Byte::Start),
             data(1),
-            system(System::QuarterFrame(QuarterFrame::from_data(
-                U7::new(0x20).unwrap()
+            system(System::Common(Common::QuarterFrame(
+                QuarterFrame::from_data(U7::new(0x20).unwrap())
             )))
         ]
     );
@@ -362,8 +369,14 @@ fn message_reads_one_message_and_ignores_the_padding() {
     assert_eq!(read(&[0xC0, 5, 9]), Some(program(5)));
     assert_eq!(read(&[0xC0, 5]), Some(program(5)));
     assert_eq!(read(&[0x90, 60, 100, 7]), Some(on(0, 60, 100)));
-    assert_eq!(read(&[0xF8, 1, 2]), Some(system(System::TimingClock)));
-    assert_eq!(read(&[0xF6, 0x90, 0]), Some(system(System::TuneRequest)));
+    assert_eq!(
+        read(&[0xF8, 1, 2]),
+        Some(system(System::RealTime(RealTime::TimingClock)))
+    );
+    assert_eq!(
+        read(&[0xF6, 0x90, 0]),
+        Some(system(System::Common(Common::TuneRequest)))
+    );
 }
 
 /// A system common message is as long as its status says: `0xF1` and `0xF3`
@@ -373,21 +386,27 @@ fn message_takes_the_length_the_status_gives() {
     let read = |bytes: &[u8]| parse_exact(bytes);
     assert_eq!(
         read(&[0xF3, 4]),
-        Some(system(System::SongSelect(U7::new(4).unwrap())))
+        Some(system(System::Common(Common::SongSelect(
+            U7::new(4).unwrap()
+        ))))
     );
     assert_eq!(
         read(&[0xF3, 4, 9]),
-        Some(system(System::SongSelect(U7::new(4).unwrap())))
+        Some(system(System::Common(Common::SongSelect(
+            U7::new(4).unwrap()
+        ))))
     );
     assert_eq!(
         read(&[0xF1, 0x35]),
-        Some(system(System::QuarterFrame(QuarterFrame::from_data(
-            U7::new(0x35).unwrap()
+        Some(system(System::Common(Common::QuarterFrame(
+            QuarterFrame::from_data(U7::new(0x35).unwrap())
         ))))
     );
     assert_eq!(
         read(&[0xF2, 1, 2]),
-        Some(system(System::SongPosition(U14::new(0x101).unwrap())))
+        Some(system(System::Common(Common::SongPosition(
+            U14::new(0x101).unwrap()
+        ))))
     );
     assert_eq!(read(&[0xF2, 1]), None);
     assert_eq!(read(&[0xF3]), None);
@@ -458,24 +477,26 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
     assert_eq!(checked, 16 * 128 * (2 + 128 * 5));
     for d1 in 0..128u8 {
         for s in [
-            System::QuarterFrame(QuarterFrame::from_data(U7::new(d1).unwrap())),
-            System::SongSelect(U7::new(d1).unwrap()),
+            System::Common(Common::QuarterFrame(QuarterFrame::from_data(
+                U7::new(d1).unwrap(),
+            ))),
+            System::Common(Common::SongSelect(U7::new(d1).unwrap())),
         ] {
             check(&mut parser, system(s), s.to_bytes());
         }
     }
     for v in 0..=U14::MAX.get() {
-        let s = System::SongPosition(U14::new(v).unwrap());
+        let s = System::Common(Common::SongPosition(U14::new(v).unwrap()));
         check(&mut parser, system(s), s.to_bytes());
     }
     for s in [
-        System::TuneRequest,
-        System::TimingClock,
-        System::Start,
-        System::Continue,
-        System::Stop,
-        System::ActiveSensing,
-        System::Reset,
+        System::Common(Common::TuneRequest),
+        System::RealTime(RealTime::TimingClock),
+        System::RealTime(RealTime::Start),
+        System::RealTime(RealTime::Continue),
+        System::RealTime(RealTime::Stop),
+        System::RealTime(RealTime::ActiveSensing),
+        System::RealTime(RealTime::Reset),
     ] {
         check(&mut parser, system(s), s.to_bytes());
     }

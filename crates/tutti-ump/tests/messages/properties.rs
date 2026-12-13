@@ -14,7 +14,7 @@ use crate::common;
 use tutti_ump::midi2;
 
 use proptest::prelude::*;
-use tutti_midi1::system::System;
+use tutti_midi1::system::{RealTime, System};
 use tutti_ump::utility::Utility;
 use tutti_ump::{Message, Ump};
 
@@ -296,12 +296,12 @@ proptest! {
                 message,
                 Message::System(
                     _,
-                    System::TimingClock
-                        | System::Start
-                        | System::Continue
-                        | System::Stop
-                        | System::ActiveSensing
-                        | System::Reset
+                    System::RealTime(RealTime::TimingClock)
+                        | System::RealTime(RealTime::Start)
+                        | System::RealTime(RealTime::Continue)
+                        | System::RealTime(RealTime::Stop)
+                        | System::RealTime(RealTime::ActiveSensing)
+                        | System::RealTime(RealTime::Reset)
                 )
             );
             prop_assert_eq!(Ump::masked(w).is_system_real_time(), by_decode, "{:08x?}", w);

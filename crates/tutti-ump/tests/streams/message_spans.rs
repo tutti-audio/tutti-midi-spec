@@ -116,7 +116,10 @@ fn the_messages_iterator_clones_at_its_place() {
 #[test]
 fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
     use Form::{End, Start};
-    let clock = Ump::from(Message::System(MidiGroup::MIN, system::System::TimingClock));
+    let clock = Ump::from(Message::System(
+        MidiGroup::MIN,
+        system::System::RealTime(system::RealTime::TimingClock),
+    ));
     let batch = [sysex7(Start), clock, sysex7(End), clock];
     assert_eq!(lens(&batch), [3, 1]);
 }
@@ -138,8 +141,8 @@ fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
         MidiGroup::MIN,
-        system::System::QuarterFrame(system::QuarterFrame::from_data(
-            tutti_midi1::U7::new(0x21).unwrap(),
+        system::System::Common(system::Common::QuarterFrame(
+            system::QuarterFrame::from_data(tutti_midi1::U7::new(0x21).unwrap()),
         )),
     ));
     assert_eq!(lens(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);

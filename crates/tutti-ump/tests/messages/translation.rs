@@ -16,7 +16,7 @@ use tutti_ump::sysex8;
 use tutti_midi1::U4;
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::System;
+use tutti_midi1::system::{Common, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
@@ -188,7 +188,7 @@ fn the_other_messages_are_their_bytes() {
     assert_eq!(
         bytes(Message::System(
             MidiGroup::MIN,
-            System::SongPosition(U14::new(0x101).unwrap())
+            System::Common(Common::SongPosition(U14::new(0x101).unwrap()))
         )),
         [[0xF2, 0x01, 0x02]]
     );
@@ -709,7 +709,7 @@ fn to_midi2_scales_a_midi1_voice_and_leaves_every_other_message() {
         ))
     );
     for other in [
-        Message::System(MidiGroup::MIN, System::TimingClock),
+        Message::System(MidiGroup::MIN, System::RealTime(RealTime::TimingClock)),
         Message::Utility(Utility::Noop),
         Message::Midi2ChannelVoice(
             at,

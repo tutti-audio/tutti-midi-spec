@@ -67,25 +67,41 @@ impl QuarterFrame {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum System {
-    /// MIDI Time Code Quarter Frame (System Common `F1`).
+    /// System Common messages (`F1` to `F6`).
+    Common(Common),
+    /// System Real Time messages (`F8` to `FF`).
+    RealTime(RealTime),
+}
+
+/// The System Common messages (MIDI 1.0 Detailed Specification, System Common Messages).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Common {
+    /// MIDI Time Code Quarter Frame (`F1`).
     QuarterFrame(QuarterFrame),
-    /// Song Position Pointer, in MIDI beats.
+    /// Song Position Pointer (`F2`), in MIDI beats.
     SongPosition(U14),
-    /// Song Select.
+    /// Song Select (`F3`).
     SongSelect(U7),
-    /// Tune Request.
+    /// Tune Request (`F6`).
     TuneRequest,
-    /// Timing Clock.
+}
+
+/// The System Real Time messages (MIDI 1.0 Detailed Specification, System Real Time Messages).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum RealTime {
+    /// Timing Clock (`F8`).
     TimingClock,
-    /// Start.
+    /// Start (`FA`).
     Start,
-    /// Continue.
+    /// Continue (`FB`).
     Continue,
-    /// Stop.
+    /// Stop (`FC`).
     Stop,
-    /// Active Sensing.
+    /// Active Sensing (`FE`).
     ActiveSensing,
-    /// Reset.
+    /// Reset (`FF`).
     Reset,
 }
 

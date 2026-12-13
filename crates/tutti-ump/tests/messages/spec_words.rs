@@ -26,7 +26,7 @@ use tutti_ump::{
 };
 
 use tutti_midi1::U4;
-use tutti_midi1::system::{QuarterFrame, System};
+use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
@@ -113,26 +113,49 @@ fn system() {
     // MTC: status F1, 0nnndddd = 0101_1010.
     pin(
         [0x15F1_5A00, 0, 0, 0],
-        sys(System::QuarterFrame(QuarterFrame::from_data(
-            U7::new(0x5A).unwrap(),
+        sys(System::Common(Common::QuarterFrame(
+            QuarterFrame::from_data(U7::new(0x5A).unwrap()),
         ))),
     );
     // Song Position: LSB 0x45 then MSB 0x46, so (0x46 << 7) | 0x45 = 0x2345.
     pin(
         [0x15F2_4546, 0, 0, 0],
-        sys(System::SongPosition(U14::new(0x2345).unwrap())),
+        sys(System::Common(Common::SongPosition(
+            U14::new(0x2345).unwrap(),
+        ))),
     );
     pin(
         [0x15F3_0900, 0, 0, 0],
-        sys(System::SongSelect(U7::new(9).unwrap())),
+        sys(System::Common(Common::SongSelect(U7::new(9).unwrap()))),
     );
-    pin([0x15F6_0000, 0, 0, 0], sys(System::TuneRequest));
-    pin([0x15F8_0000, 0, 0, 0], sys(System::TimingClock));
-    pin([0x15FA_0000, 0, 0, 0], sys(System::Start));
-    pin([0x15FB_0000, 0, 0, 0], sys(System::Continue));
-    pin([0x15FC_0000, 0, 0, 0], sys(System::Stop));
-    pin([0x15FE_0000, 0, 0, 0], sys(System::ActiveSensing));
-    pin([0x15FF_0000, 0, 0, 0], sys(System::Reset));
+    pin(
+        [0x15F6_0000, 0, 0, 0],
+        sys(System::Common(Common::TuneRequest)),
+    );
+    pin(
+        [0x15F8_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::TimingClock)),
+    );
+    pin(
+        [0x15FA_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::Start)),
+    );
+    pin(
+        [0x15FB_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::Continue)),
+    );
+    pin(
+        [0x15FC_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::Stop)),
+    );
+    pin(
+        [0x15FE_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::ActiveSensing)),
+    );
+    pin(
+        [0x15FF_0000, 0, 0, 0],
+        sys(System::RealTime(RealTime::Reset)),
+    );
 }
 
 // F.1.3, Table 28, group 3 channel 5: MT 2, group, opcode in 23-20, channel in

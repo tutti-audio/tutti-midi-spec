@@ -44,7 +44,7 @@ use crate::{
 use core::num::NonZeroU16;
 use tutti_midi1::U4;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::{QuarterFrame, System};
+use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
@@ -164,19 +164,21 @@ fn utility(w0: u32) -> Option<Utility> {
 
 fn system(w0: u32) -> Option<System> {
     match byte(w0, 2) {
-        0xF1 => Some(System::QuarterFrame(QuarterFrame::from_data(data7(w0, 1)?))),
-        0xF2 => Some(System::SongPosition(U14::from_halves(
+        0xF1 => Some(System::Common(Common::QuarterFrame(
+            QuarterFrame::from_data(data7(w0, 1)?),
+        ))),
+        0xF2 => Some(System::Common(Common::SongPosition(U14::from_halves(
             data7(w0, 0)?,
             data7(w0, 1)?,
-        ))),
-        0xF3 => Some(System::SongSelect(data7(w0, 1)?)),
-        0xF6 => Some(System::TuneRequest),
-        0xF8 => Some(System::TimingClock),
-        0xFA => Some(System::Start),
-        0xFB => Some(System::Continue),
-        0xFC => Some(System::Stop),
-        0xFE => Some(System::ActiveSensing),
-        0xFF => Some(System::Reset),
+        )))),
+        0xF3 => Some(System::Common(Common::SongSelect(data7(w0, 1)?))),
+        0xF6 => Some(System::Common(Common::TuneRequest)),
+        0xF8 => Some(System::RealTime(RealTime::TimingClock)),
+        0xFA => Some(System::RealTime(RealTime::Start)),
+        0xFB => Some(System::RealTime(RealTime::Continue)),
+        0xFC => Some(System::RealTime(RealTime::Stop)),
+        0xFE => Some(System::RealTime(RealTime::ActiveSensing)),
+        0xFF => Some(System::RealTime(RealTime::Reset)),
         _ => None,
     }
 }
