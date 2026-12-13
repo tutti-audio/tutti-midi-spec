@@ -36,6 +36,7 @@ serde_json = { workspace = true }
 assert_no_alloc = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
+tutti-midi-testing = { workspace = true }
 tutti-test-support = { workspace = true }
 
 [[bench]]

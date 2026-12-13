@@ -10,7 +10,7 @@ use tutti_ump::byte_stream::{Reader, parse_exact};
 use tutti_ump::sysex7;
 
 use proptest::prelude::*;
-use proptest::test_runner::{Config as ProptestConfig, RngSeed};
+use tutti_midi_testing::fixed_seed;
 use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
 use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
@@ -54,31 +54,45 @@ fn every_three_byte_stream_is_survived() {
     assert!(messages.0 > 0);
 }
 
-/// The bytes of the blocks of one case: 64 KiB shaped like MIDI (statuses and data in useful
-/// proportions), 16 cases of a fixed seed, through one parser the way a transport delivers
-/// them, then the same through `message` on every three-byte window.
+/// 16 MiB of bytes shaped like MIDI (statuses and data in useful proportions): 16 cases of a
+/// fixed seed, 1 MiB each, through one parser the way a transport delivers them, then the same
+/// through `message` on every three-byte window.
 mod shaped {
     use super::*;
+    use proptest::test_runner::{RngAlgorithm, TestRng};
 
-    /// A byte with MIDI's shape: statuses, `0xF0`, `0xF7`, real-time and data.
-    fn shaped_byte() -> impl Strategy<Value = u8> {
-        prop_oneof![
-            1 => Just(0xF0u8),
-            1 => Just(0xF7u8),
-            1 => 0xF8u8..=0xFF,
-            1 => 0xF1u8..=0xF6,
-            2 => 0x80u8..0xF0,
-            4 => 0u8..128,
-        ]
+    /// A byte with MIDI's shape from two random bytes: `0xF0`, `0xF7`, real-time, system common,
+    /// channel statuses and data, in the weights 1, 1, 1, 1, 2 and 4.
+    fn shaped_byte(raw: [u8; 2]) -> u8 {
+        let b = raw[1];
+        match raw[0] % 10 {
+            0 => 0xF0,
+            1 => 0xF7,
+            2 => 0xF8 | (b & 0x07),
+            3 => 0xF1 + b % 6,
+            4 | 5 => 0x80 + b % 0x70,
+            _ => b & 0x7F,
+        }
+    }
+
+    /// One MiB of shaped bytes from the case's `seed`.
+    fn block(seed: [u8; 32]) -> Vec<u8> {
+        let mut rng = TestRng::from_seed(RngAlgorithm::ChaCha, &seed);
+        let mut raw = vec![0u8; 2 << 20];
+        rng.fill_bytes(&mut raw);
+        raw.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| shaped_byte(pair))
+            .collect()
     }
 
     proptest! {
-        #![proptest_config(fixed(0x1234_5678_9ABC_DEF1, 16))]
+        #![proptest_config(fixed_seed(0x1234_5678_9ABC_DEF1, 16))]
 
         #[test]
-        fn shaped_random_bytes_are_survived(
-            block in prop::collection::vec(shaped_byte(), 1 << 16),
-        ) {
+        fn shaped_random_bytes_are_survived(seed in any::<[u8; 32]>()) {
+            let block = block(seed);
             let mut parser = Reader::new(MidiGroup::MIN);
             let mut messages = Count(0);
             assert_no_alloc(|| {
@@ -156,14 +170,6 @@ enum Part {
     Voice(MidiChannel, ChannelVoice, bool),
     Common(System),
     SysEx(Vec<u8>),
-}
-
-fn fixed(seed: u64, cases: u32) -> ProptestConfig {
-    ProptestConfig {
-        failure_persistence: None,
-        rng_seed: RngSeed::Fixed(seed),
-        ..ProptestConfig::with_cases(cases)
-    }
 }
 
 fn u7() -> impl Strategy<Value = U7> {
@@ -302,7 +308,7 @@ fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
 }
 
 proptest! {
-    #![proptest_config(fixed(0x2545_F491_4F6C_DD1D, 4000))]
+    #![proptest_config(fixed_seed(0x2545_F491_4F6C_DD1D, 4000))]
 
     /// Streams of channel messages with and without running status, system common messages,
     /// SysEx of every length from 0 to 40, and real-time bytes anywhere (inside a message's data
