@@ -16,6 +16,7 @@ use tutti_ump::{ControlValue, ControllerNumber, NoteNumber, RegisteredPerNoteCon
 use tutti_units::{Pan, Unit};
 
 use crate::data::Bitmap;
+use crate::mode::{ModeMessage, ModeResponse, common_response};
 use crate::profile::standard;
 use crate::{DataError, ProfileLevel};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
@@ -42,6 +43,19 @@ impl ProfileLevel for DrumNoteMapLevel {
             Self::MeetsMinimum => 0x01,
         };
         standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
+    }
+}
+
+impl DrumNoteMapLevel {
+    /// What a receiver does on a Mode message (M2-125 §5.3): All Sound Off, Reset All Controllers
+    /// and All Notes Off are as the Drawbar Organ's, and the response to Omni Mode Off, Omni Mode
+    /// On, Mono Mode On and Poly Mode On is optional and the device's own (§5.3.4).
+    #[must_use]
+    pub const fn mode_response(message: ModeMessage) -> ModeResponse {
+        match common_response(message) {
+            Some(response) => response,
+            None => ModeResponse::DeviceSpecific,
+        }
     }
 }
 
@@ -257,6 +271,22 @@ impl DrumControl {
     pub const fn number(self) -> U7 {
         // The Registered Per-Note Controller's index is the number (§6.1).
         U7::masked(self.per_note().number())
+    }
+
+    /// The control a Key-Based Instrument Controller's number `nn` sets, or `None` for a number
+    /// outside Table 8. The Universal System Exclusive message that carries it is
+    /// `tutti-midi-sysex`'s; `nn` is its Controller Number byte (M2-125 §6.2, Table 8).
+    #[must_use]
+    pub fn of_key_based(nn: U7) -> Option<Self> {
+        Self::ALL.into_iter().find(|control| control.number() == nn)
+    }
+
+    /// The 32-bit value a Key-Based Instrument Controller's 7-bit value `vv` stands for: the
+    /// value of the Registered Per-Note Controller of the same control, scaled up as M2-115 scales
+    /// a 7-bit value (M2-125 §6.2, Table 8).
+    #[must_use]
+    pub fn key_based_value(vv: U7) -> ControlValue {
+        ControlValue::from(vv)
     }
 
     /// The Registered Per-Note Controller that sets it on one Note Number.

@@ -4,7 +4,7 @@
 //! (§3.1 steps 3 and 5): the Manager is the lowest and the Members are the
 //! channels above it, so the zone ends by channel 16.
 
-use crate::MpeChannels;
+use crate::{ModeMessage, MpeChannels};
 use tutti_ump::MidiChannel;
 
 /// The channels of one MPE Profile zone: the Manager Channel, which is the
@@ -83,6 +83,38 @@ impl MpeZoneSpan {
     /// The Member Channels, in order.
     pub fn members(self) -> impl Iterator<Item = MidiChannel> + Clone {
         ((self.manager.get() + 1)..self.end()).filter_map(MidiChannel::new)
+    }
+
+    /// The Member Channel a sender gives a new note, given how many notes each Member Channel
+    /// has active: the one with the fewest, the lowest on a tie. A note takes a Channel of its own
+    /// while one is unoccupied, and shares one when none is (M2-120 §3.6.1, Appendix B).
+    #[must_use]
+    pub fn assign_member(self, active: impl Fn(MidiChannel) -> usize) -> MidiChannel {
+        let first = MidiChannel::masked(self.manager.get() + 1);
+        self.members()
+            .skip(1)
+            .fold((active(first), first), |best, channel| {
+                let count = active(channel);
+                if count < best.0 {
+                    (count, channel)
+                } else {
+                    best
+                }
+            })
+            .1
+    }
+
+    /// What a receiver does on every Channel of the zone when the Profile is enabled or
+    /// disabled: the notes stop (as All Sound Off does) and the controls return to reasonable
+    /// defaults (as Reset All Controllers does) (M2-120 §3.3). The Mode messages name the two
+    /// effects; a receiver applies them itself and no message is sent.
+    pub fn entry_reset(self) -> impl Iterator<Item = (MidiChannel, ModeMessage)> {
+        (self.manager.get()..self.end())
+            .map(MidiChannel::masked)
+            .flat_map(|channel| {
+                [ModeMessage::AllSoundOff, ModeMessage::ResetAllControllers]
+                    .map(|effect| (channel, effect))
+            })
     }
 
     /// Whether `channel` is the Manager or a Member.

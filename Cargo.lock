@@ -1148,6 +1148,7 @@ dependencies = [
  "tutti-midi-mpe",
  "tutti-midi-profiles",
  "tutti-midi-set",
+ "tutti-midi-sysex",
  "tutti-midi-test-support",
  "tutti-test-support",
  "tutti-ump",

@@ -1,6 +1,8 @@
 use super::*;
+use crate::ModeMessage;
 use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
-use tutti_ump::U7;
+use tutti_ump::{BendValue, U7};
+use tutti_units::Semitones;
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
@@ -126,4 +128,90 @@ mod serde_tests {
         assert_eq!(zone, pzone(0, 4));
         assert_eq!(zone.features(), MpeFeatures::default());
     }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// M2-120 Appendix C.2 and C.4: at a range of 48, a Member bend of +7 and a Manager bend of +2
+/// Hundred Cent Units are the words `0x92AAAAAB` and `0x85555555`, which a receiver reads back as
+/// 7 and 2, and 9 together.
+/// Spec: m2-120/c.3#1
+#[test]
+fn the_appendix_c_examples_send_and_receive_as_the_specification_computes_them() {
+    let zone = pzone(0, 4);
+    let member = zone.bend_value(Semitones::new(7.0));
+    let manager = zone.bend_value(Semitones::new(2.0));
+    assert_eq!(member.get(), 0x92AA_AAAB);
+    assert_eq!(manager.get(), 0x8555_5555);
+    assert!(near(zone.bend_semitones(member).get(), 7.0));
+    assert!(near(zone.bend_semitones(manager).get(), 2.0));
+    assert!(near(zone.pitch_bend_total(manager, member).get(), 9.0));
+}
+
+/// M2-120 §4.3: Pitch Bend is linear across the sensitivity range, whose centre is no bend and
+/// whose bottom is the whole range down.
+/// Spec: m2-120/4.3#5
+#[test]
+fn pitch_bend_is_linear_across_the_range() {
+    let zone = pzone(0, 4);
+    assert_eq!(zone.bend_semitones(BendValue::CENTER).get(), 0.0);
+    assert_eq!(zone.bend_semitones(BendValue::MIN).get(), -48.0);
+    assert!(near(zone.bend_semitones(BendValue::MAX).get(), 48.0));
+    let quarter = BendValue::new(0xA000_0000);
+    let three_quarters = BendValue::new(0xE000_0000);
+    let up = zone.bend_semitones(quarter).get();
+    assert!(near(zone.bend_semitones(three_quarters).get(), 3.0 * up));
+    // The sender equation's ends: the bottom, and the top it caps.
+    assert_eq!(zone.bend_value(Semitones::new(-48.0)), BendValue::MIN);
+    assert_eq!(zone.bend_value(Semitones::new(-96.0)), BendValue::MIN);
+    assert_eq!(zone.bend_value(Semitones::new(48.0)), BendValue::MAX);
+    assert_eq!(zone.bend_value(Semitones::new(0.0)), BendValue::CENTER);
+}
+
+/// M2-120 §3.6.1 and Appendix B: a note takes an unoccupied Member Channel, and when none is
+/// free it shares the one with the fewest active notes.
+/// Spec: m2-120/3.6.1#1, m2-120/3.6.1#2
+#[test]
+fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
+    let span = pzone(0, 4).span();
+    let pick = |counts: [usize; 16]| span.assign_member(|c| counts[usize::from(c.get())]).get();
+    let mut counts = [0; 16];
+    assert_eq!(pick(counts), 1);
+    counts[1] = 1;
+    assert_eq!(pick(counts), 2);
+    counts[2] = 1;
+    assert_eq!(pick(counts), 3);
+    counts[3] = 1;
+    // None is free: the lowest of the least busy.
+    assert_eq!(pick(counts), 1);
+    counts[1] = 2;
+    assert_eq!(pick(counts), 2);
+    // A zone elsewhere stays in its own Channels.
+    let high = pzone(12, 4).span();
+    assert_eq!(high.assign_member(|_| 0).get(), 13);
+}
+
+/// M2-120 §3.3: entering or leaving MPE stops the notes and resets the controls on each Channel
+/// of the zone, Manager and Members.
+/// Spec: m2-120/3.3#1
+#[test]
+fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
+    let reset: Vec<(u8, ModeMessage)> = pzone(2, 3)
+        .span()
+        .entry_reset()
+        .map(|(channel, effect)| (channel.get(), effect))
+        .collect();
+    assert_eq!(
+        reset,
+        [
+            (2, ModeMessage::AllSoundOff),
+            (2, ModeMessage::ResetAllControllers),
+            (3, ModeMessage::AllSoundOff),
+            (3, ModeMessage::ResetAllControllers),
+            (4, ModeMessage::AllSoundOff),
+            (4, ModeMessage::ResetAllControllers),
+        ]
+    );
 }

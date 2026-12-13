@@ -31,3 +31,26 @@ fn a_channel_response_is_one_byte_of_0_or_1() {
         );
     }
 }
+
+/// M2-120 §3.6.1 and §3.6.2: with a polyphonic response a new note starts a note of its own, and
+/// with a monophonic one it stops the older note on a Channel that has one playing.
+/// Spec: m2-120/3.6.2#1, m2-120/1.4.1#2, m2-120/1.4.1#4
+#[test]
+fn a_monophonic_channel_stops_the_older_note_and_a_polyphonic_one_adds() {
+    assert_eq!(
+        ChannelResponse::Polyphonic.note_start(false),
+        NoteStart::Adds
+    );
+    assert_eq!(
+        ChannelResponse::Polyphonic.note_start(true),
+        NoteStart::Adds
+    );
+    assert_eq!(
+        ChannelResponse::Monophonic.note_start(false),
+        NoteStart::Adds
+    );
+    assert_eq!(
+        ChannelResponse::Monophonic.note_start(true),
+        NoteStart::StopsOlder
+    );
+}

@@ -14,6 +14,12 @@
 //! [`MpeExpression`] over the pitch bend sensitivity of `tutti-midi-mpe`; [`MpeProfileRule`] is the
 //! [`ProfileRule`](tutti_midi_ci::ProfileRule) that holds a device's enabled zones to share no
 //! Channel (M2-120 §3.4), and [`mpe_zones`] reads the zones a peer's table has enabled.
+//! [`MpeRouting`] is what the Profile asks of a message by the Channel it is on (M2-120 §4,
+//! Table 15), [`MpeControlTracker`] keeps the expression values a note starts from, and
+//! [`ProfileZone`] holds the Pitch Bend equations of Appendix C.
+//!
+//! [`ModeMessage`] and [`ModeResponse`] are the Channel Mode messages and the response a Profile
+//! states for each (M2-121 §5.1.4, M2-125 §5.3).
 //!
 //! These are values over a Profile Id's table: the Profile Configuration messages and their
 //! state machines are `tutti-midi-ci`'s.
@@ -57,6 +63,7 @@ mod default_cc;
 mod drawbar;
 mod drum_map;
 mod gm2;
+mod mode;
 mod mpe;
 mod mpe_rule;
 mod profile;
@@ -67,11 +74,11 @@ mod two_state;
 pub use articulation::{
     Articulation, ArticulationDetails, ArticulationDetailsError, ArticulationError,
     ArticulationFeatures, Classification, ColorSound, CoreSound, CustomClassification,
-    CustomSounds, EffectSound, GestureSound, IntervallicTrill, MuteAmount, MuteError, MuteMessage,
-    MuteState, MuteType, MuteTypeError, NoteArticulation, NoteEnding, NoteOffArticulation,
-    ORCHESTRAL_MUTE_AMOUNT, ORCHESTRAL_MUTE_TYPE, PlayingPosition, ReleaseTime, RunSound,
-    SameNoteSound, ShortSound, Sound, SoundSet, StringAssignment, Stroke, SubclassCounts,
-    VariationCount,
+    CustomSounds, DeclaredEnding, EffectSound, GestureSound, IntervallicTrill, MuteAmount,
+    MuteError, MuteMessage, MuteState, MuteType, MuteTypeError, NoteArticulation, NoteEnding,
+    NoteOffArticulation, ORCHESTRAL_MUTE_AMOUNT, ORCHESTRAL_MUTE_TYPE, PlayingPosition,
+    ReleaseTime, RunSound, SameNoteSound, ShortSound, Sound, SoundSet, StringAssignment, Stroke,
+    SubclassCounts, VariationCount,
 };
 pub use curve::{send_level, volume_gain};
 pub use data::DataError;
@@ -84,9 +91,12 @@ pub use drum_map::{
     DrumControl, DrumFeatures, DrumInstrument, DrumNoteMapLevel, MutuallyExclusiveSet,
 };
 pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
+pub use mode::{ChannelMode, ModeEffect, ModeMessage, ModeResponse, ResetAllControllers};
 pub use mpe::{
-    ChannelResponse, ControllerSupport, MpeChannels, MpeExpression, MpeFeatures, MpeOverlapError,
-    MpeZoneSpan, MpeZoneSpanError, PitchBendSupport, ProfileZone, ZoneSet, ZoneSetError, Zoned,
+    ChannelResponse, ControllerSupport, MpeChannels, MpeControlTracker, MpeControlValues,
+    MpeDirection, MpeExpression, MpeFeatures, MpeMessage, MpeNoteControls, MpeOverlapError,
+    MpeReach, MpeRole, MpeRouting, MpeZoneSpan, MpeZoneSpanError, NoteStart, PitchBendSupport,
+    ProfileZone, Requirement, ZoneSet, ZoneSetError, Zoned,
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
 pub use profile::{ProfileLevel, ProfileSpec};

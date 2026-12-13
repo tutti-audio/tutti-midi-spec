@@ -1,5 +1,7 @@
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
-use tutti_ump::{ControllerNumber, MidiChannel, NoteNumber, RegisteredPerNoteController, U7, U14};
+use tutti_ump::{
+    ControlValue, ControllerNumber, MidiChannel, NoteNumber, RegisteredPerNoteController, U7, U14,
+};
 use tutti_units::Pan;
 
 use super::super::*;
@@ -338,4 +340,60 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01, 0x0A, 0x00]);
     want.extend([0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]);
     assert_eq!(reply.encode(), want);
+}
+
+/// M2-125 §6.2, Table 8: the Key-Based Instrument Controller numbers are the controller numbers
+/// of the eight controls, and the 7-bit value is the 32-bit value scaled up.
+/// Spec: m2-125/6.2#1
+#[test]
+fn a_key_based_controller_number_names_one_of_the_eight_controls() {
+    for control in DrumControl::ALL {
+        assert_eq!(DrumControl::of_key_based(control.number()), Some(control));
+    }
+    let named: Vec<u8> = (0..=127)
+        .filter(|&nn| DrumControl::of_key_based(U7::new(nn).unwrap()).is_some())
+        .collect();
+    assert_eq!(named, [7, 10, 71, 72, 73, 74, 75, 91]);
+    assert_eq!(DrumControl::key_based_value(U7::new(0).unwrap()).get(), 0);
+    assert_eq!(
+        DrumControl::key_based_value(U7::new(127).unwrap()),
+        ControlValue::MAX
+    );
+    assert_eq!(
+        DrumControl::key_based_value(U7::new(64).unwrap()),
+        ControlValue::CENTER
+    );
+}
+
+/// M2-125 §5.3: the first three Mode messages are answered as the Drawbar Organ answers them, and
+/// the other four are optional and the device's own.
+/// Spec: m2-125/5.3.1#1, m2-125/5.3.2#1, m2-125/5.3.3#1
+#[test]
+fn the_drum_map_answers_all_sound_off_reset_and_all_notes_off_and_leaves_the_rest_to_the_device() {
+    use crate::{ModeEffect, ModeMessage, ModeResponse};
+    let respond = DrumNoteMapLevel::mode_response;
+    assert_eq!(
+        respond(ModeMessage::AllSoundOff),
+        ModeResponse::Defined(ModeEffect::MuteNotes)
+    );
+    assert_eq!(
+        respond(ModeMessage::ResetAllControllers),
+        ModeResponse::Defined(ModeEffect::ResetControllers)
+    );
+    assert_eq!(
+        respond(ModeMessage::AllNotesOff),
+        ModeResponse::Defined(ModeEffect::TurnOffNotes)
+    );
+    for optional in [
+        ModeMessage::OmniModeOff,
+        ModeMessage::OmniModeOn,
+        ModeMessage::MonoModeOn,
+        ModeMessage::PolyModeOn,
+    ] {
+        assert_eq!(
+            respond(optional),
+            ModeResponse::DeviceSpecific,
+            "{optional:?}"
+        );
+    }
 }

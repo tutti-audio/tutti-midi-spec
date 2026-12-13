@@ -94,3 +94,23 @@ fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
         MidiChannel::new(4).unwrap()
     ));
 }
+
+/// M2-118 §3.2.1: GM1 System On and GM2 System On turn General MIDI on and the device reports
+/// Profile Enabled; GM System Off turns it off and the device reports Profile Disabled.
+/// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4
+#[test]
+fn the_original_gm_messages_report_the_profile_enabled_or_disabled() {
+    use tutti_midi_sysex::GeneralMidiMode;
+    assert_eq!(
+        Gm2FunctionBlock::state_after(GeneralMidiMode::On),
+        ProfileState::Enabled
+    );
+    assert_eq!(
+        Gm2FunctionBlock::state_after(GeneralMidiMode::Level2On),
+        ProfileState::Enabled
+    );
+    assert_eq!(
+        Gm2FunctionBlock::state_after(GeneralMidiMode::Off),
+        ProfileState::Disabled
+    );
+}

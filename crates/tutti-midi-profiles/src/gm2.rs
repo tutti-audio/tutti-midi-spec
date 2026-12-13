@@ -14,11 +14,12 @@
 //! this crate has none. The original GM System On and Off messages are read by
 //! `tutti_midi_sysex`'s universal messages; a device that turns General MIDI
 //! on or off by them reports the change with Profile Enabled or Disabled
-//! (M2-118 §3.2.1), which is the device's side.
+//! (M2-118 §3.2.1): [`Gm2FunctionBlock::state_after`] is the state it reports.
 
 use tutti_ump::stream::GroupSpan;
 
-use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileTable};
+use tutti_midi_ci::{CiDeviceId, ProfileId, ProfileState, ProfileTable};
+use tutti_midi_sysex::GeneralMidiMode;
 use tutti_ump::{MidiChannel, U7};
 
 use crate::ProfileSpec;
@@ -71,6 +72,19 @@ impl Gm2FunctionBlock {
             Gm2Role::Rhythm
         } else {
             Gm2Role::Melody
+        }
+    }
+
+    /// The state a device that supports the Profile reports after it acts on a General MIDI
+    /// message of the original mechanism (M2-118 §3.2.1): [`ProfileState::Enabled`] when GM1
+    /// System On or GM2 System On turned General MIDI on, and [`ProfileState::Disabled`] when
+    /// GM System Off turned it off. The device sends it as a MIDI-CI Profile Enabled or Disabled
+    /// message.
+    #[must_use]
+    pub const fn state_after(message: GeneralMidiMode) -> ProfileState {
+        match message {
+            GeneralMidiMode::On | GeneralMidiMode::Level2On => ProfileState::Enabled,
+            GeneralMidiMode::Off => ProfileState::Disabled,
         }
     }
 

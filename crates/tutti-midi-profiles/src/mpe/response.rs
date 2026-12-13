@@ -17,7 +17,28 @@ pub enum ChannelResponse {
     Monophonic,
 }
 
+/// What a note starting on a Member Channel does to the notes already on it (M2-120 §3.6.1,
+/// §3.6.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoteStart {
+    /// The note starts and the others go on sounding.
+    Adds,
+    /// The note stops the older one, possibly with a legato transition between them.
+    StopsOlder,
+}
+
 impl ChannelResponse {
+    /// What a new note does on a Member Channel that has `sounding` notes: with a polyphonic
+    /// response it starts a note of its own (M2-120 §3.6.1), and with a monophonic one it stops
+    /// the older note when one is playing (§3.6.2).
+    #[must_use]
+    pub const fn note_start(self, sounding: bool) -> NoteStart {
+        match (self, sounding) {
+            (Self::Monophonic, true) => NoteStart::StopsOlder,
+            _ => NoteStart::Adds,
+        }
+    }
+
     /// The data of a Channel Response Type Notification, the one Profile
     /// Specific Data message of the Profile (M2-120 section 3.6.3): one byte.
     #[inline]

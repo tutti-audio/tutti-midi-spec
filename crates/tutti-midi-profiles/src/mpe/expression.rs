@@ -62,7 +62,7 @@ impl MpeExpression {
 
     /// The control a Registered Controller carries bipolar, if it is one.
     #[must_use]
-    fn of_rpn(rpn: Rpn) -> Option<Self> {
+    pub(crate) fn of_rpn(rpn: Rpn) -> Option<Self> {
         [Self::Pressure, Self::ThirdDimension]
             .into_iter()
             .find(|e| e.bipolar_rpn() == rpn)
@@ -113,7 +113,7 @@ impl MpeExpression {
     /// either form, or `None` for any other message. A bipolar Pressure below
     /// the centre is `0`: Pressure has no lower half.
     #[must_use]
-    fn read(voice: Voice2) -> Option<(Self, ControlValue)> {
+    pub(crate) fn read(voice: Voice2) -> Option<(Self, ControlValue)> {
         match voice {
             Voice2::ChannelPressure(value) => Some((Self::Pressure, value)),
             Voice2::ControlChange {
