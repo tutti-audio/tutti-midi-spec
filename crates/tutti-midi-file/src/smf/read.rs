@@ -56,7 +56,7 @@ use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
 
 use tutti_ump::midi1::parse_exact;
 
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, SYSEX_STATUS, SmfDivision, SmfParts};
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts};
 use crate::file::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
     SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
@@ -65,10 +65,6 @@ use crate::file::{Part, SysexRun, split_extra};
 use crate::{SmfParseError, SmfReadError};
 
 type Res<T> = std::result::Result<T, ContextError<SmfParseError>>;
-
-/// The running status: the last channel status byte, if no sysex or meta
-/// event has cancelled it.
-type Status = Option<u8>;
 
 /// A parser that always refuses, for `what`.
 fn refuse<'a, T>(what: SmfParseError) -> impl Parser<&'a [u8], T, ContextError<SmfParseError>> {
@@ -331,25 +327,25 @@ fn sysex(data: &[u8]) -> Option<SysEx> {
 /// status after it. A status byte is read when the next byte has its top bit
 /// set; otherwise the running one stands in and the byte is data.
 fn event<'a>(
-    running: Status,
-) -> impl Parser<&'a [u8], (u32, Item, Status), ContextError<SmfParseError>> {
+    running: Running,
+) -> impl Parser<&'a [u8], (u32, Item, Running), ContextError<SmfParseError>> {
     let status = alt((
-        byte.verify(|b| b & 0x80 != 0),
-        peek(byte.verify(|b| b & 0x80 == 0)).verify_map(move |_| running),
+        byte.verify(|&b| Running::is_status(b)),
+        peek(byte).verify_map(move |data| running.status_of(data)),
     ))
     .context(SmfParseError::NoRunningStatus);
     (vlq, status).flat_map(|(delta, status)| {
         dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<SmfParseError>>(status);
-            META_STATUS => meta.map(|e| (e, None)),
+            META_STATUS => meta.map(|e| (e, Running::CANCELLED)),
             SYSEX_STATUS => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),
                     |sysex| Item::Event(SmfEvent::SysEx(sysex)),
                 );
-                (item, None)
+                (item, Running::CANCELLED)
             }),
-            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), None)),
-            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Some(status))),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), Running::CANCELLED)),
+            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Running::after_channel(status))),
             _ => refuse(SmfParseError::SystemStatus),
         }
         .map(move |(event, status)| (delta, event, status))
@@ -363,7 +359,7 @@ struct Step<'a> {
     delta: u32,
     event: Item,
     rest: &'a [u8],
-    status: Status,
+    running: Running,
 }
 
 /// A refusal inside a track body: where the event that was refused starts, and
@@ -373,17 +369,21 @@ struct Failure {
     faults: Vec<SmfParseError>,
 }
 
-fn step<'a>(body: &'a [u8], input: &'a [u8], running: Status) -> Result<Option<Step<'a>>, Failure> {
+fn step<'a>(
+    body: &'a [u8],
+    input: &'a [u8],
+    running: Running,
+) -> Result<Option<Step<'a>>, Failure> {
     let at = body.len() - input.len();
     alt((eof.value(None), event(running).map(Some)))
         .parse_peek(input)
         .map(|(rest, parsed)| {
-            parsed.map(|(delta, event, status)| Step {
+            parsed.map(|(delta, event, running)| Step {
                 at,
                 delta,
                 event,
                 rest,
-                status,
+                running,
             })
         })
         .map_err(|e| Failure {
@@ -394,10 +394,13 @@ fn step<'a>(body: &'a [u8], input: &'a [u8], running: Status) -> Result<Option<S
 
 /// Every step of a track body, an error ending the sequence.
 fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
-    successors(Some(step(body, body, None)), |prev| match prev {
-        Ok(Some(s)) => Some(step(body, s.rest, s.status)),
-        _ => None,
-    })
+    successors(
+        Some(step(body, body, Running::default())),
+        |prev| match prev {
+            Ok(Some(s)) => Some(step(body, s.rest, s.running)),
+            _ => None,
+        },
+    )
     .map_while(std::result::Result::transpose)
 }
 

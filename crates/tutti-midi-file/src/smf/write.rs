@@ -14,7 +14,7 @@ use tutti_ump::midi1::Midi1Bytes;
 
 use tutti_ump::midi1::frame;
 
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, SYSEX_STATUS, SmfDivision, VLQ_MAX};
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
 use crate::TracksError;
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
@@ -74,24 +74,15 @@ fn counted(lead: &[u8], data: &[u8]) -> Encoded {
     }
 }
 
-/// The running status (SMF 1.0 section 3): the status byte of the channel
-/// message just written, which another channel message of the same status
-/// leaves out. Any other event cancels it.
-#[derive(Clone, Copy, Default)]
-struct Running(Option<u8>);
-
-impl Running {
-    /// The bytes of `encoded` the file holds after this status, and the status
-    /// after them.
-    fn emit<'a>(&mut self, encoded: &'a Encoded) -> &'a [u8] {
-        let bytes = encoded.bytes();
-        let status = bytes
-            .first()
-            .copied()
-            .filter(|_| matches!(encoded, Encoded::Channel(_)));
-        let elided = usize::from(status.is_some() && status == self.0);
-        self.0 = status;
-        &bytes[elided..]
+impl Encoded {
+    /// The bytes of this event the file holds after `running`, and the running
+    /// status after them: a channel message is the only event running status
+    /// applies to, and any other cancels it.
+    fn emit(&self, running: Running) -> (&[u8], Running) {
+        match self {
+            Self::Channel(bytes) => running.elide(bytes.as_slice()),
+            Self::Other { bytes, .. } => (bytes, Running::CANCELLED),
+        }
     }
 }
 
@@ -187,10 +178,11 @@ fn lead_event(lead: &Lead) -> Encoded {
 
 /// Folds one event onto the body: its delta, then its bytes without a status
 /// byte the running status already holds.
-fn append((mut out, mut running, at): Fold, (tick, event): &(Tick, SmfEvent)) -> Fold {
+fn append((mut out, running, at): Fold, (tick, event): &(Tick, SmfEvent)) -> Fold {
     let encoded = encode(event);
     out.extend(delta(at, *tick));
-    out.extend(running.emit(&encoded));
+    let (bytes, running) = encoded.emit(running);
+    out.extend(bytes);
     (out, running, *tick)
 }
 
@@ -258,8 +250,9 @@ pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<u64, Trac
         for (tick, event) in track.events() {
             let encoded = encode(event);
             encoded.check()?;
-            total += (delta(at, *tick).count() + running.emit(&encoded).len()) as u64;
-            at = *tick;
+            let (bytes, after) = encoded.emit(running);
+            total += (delta(at, *tick).count() + bytes.len()) as u64;
+            (at, running) = (*tick, after);
         }
         total += (delta(at, track.end()).count() + END_OF_TRACK.len()) as u64;
         if total > u64::from(u32::MAX) {

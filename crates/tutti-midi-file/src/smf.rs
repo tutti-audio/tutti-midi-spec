@@ -24,9 +24,11 @@
 
 mod meta_type;
 mod read;
+mod running;
 mod write;
 
 pub(crate) use meta_type::MetaType;
+pub(crate) use running::Running;
 
 /// The status byte of a System Exclusive event: `F0` and a length, then the bytes
 /// that follow, the last packet of a divided message ending in `F7` (SMF 1.0 section 3.2).
