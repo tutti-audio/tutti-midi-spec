@@ -121,7 +121,7 @@ pub enum Class {
 
 /// The chunk of a Notify message for `request_id` (M2-101 Table 39): Header Data of
 /// the one property `status`, one chunk of one, no Property Data.
-/// [`PeCiMessage::Notify`](tutti_midi_ci::PeCiMessage::Notify) carries it.
+/// [`Notify`](tutti_midi_ci::property_exchange::Notify) carries it.
 ///
 /// # Panics
 ///
