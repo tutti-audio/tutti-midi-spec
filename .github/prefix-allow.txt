@@ -184,7 +184,7 @@ tutti-midi-file SmfTimeline pending
 tutti-midi-set MidiSet pending
 tutti-midi-set MidiSetIter pending
 tutti-midi-set MidiSlot pending
-tutti-midi1 MidiChannel pending
+tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages
 tutti-mpe McmError pending
 tutti-mpe MpeLayout pending
 tutti-mpe MpeZone pending
@@ -192,15 +192,11 @@ tutti-mpe MpeZonesError pending
 tutti-network-midi NetworkEndpoint pending
 tutti-network-midi UmpData pending
 tutti-network-midi UmpDataError pending
-tutti-ump CiVersion pending
-tutti-ump FunctionBlockInfo pending
-tutti-ump JrTicks pending
-tutti-ump MidiGroup pending
-tutti-ump MixedDataSet pending
-tutti-ump StreamCount pending
-tutti-ump StreamId pending
-tutti-ump UmpVersion pending
-tutti-ump UmpWordsError pending
+tutti-ump CiVersion "MIDI-CI Version", M2-104 section 7.1.8 (Function Block Info Notification)
+tutti-ump MidiGroup "Group", M2-104 section 2.1.2 and the MIDI Group of the UMP Format
+tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9
+tutti-ump StreamId "Stream ID", M2-104 section 7.8 (System Exclusive 8)
+tutti-ump UmpVersion "UMP Version", M2-104 section 7.1.1 and Table 5
 tutti-universal-sysex FileDataPacket pending
 tutti-universal-sysex FileDataPacketError pending
 tutti-universal-sysex FileDump pending

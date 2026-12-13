@@ -34,7 +34,7 @@ use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::utility::{DeltaClockstamp, JrTicks, Utility};
+use tutti_ump::utility::{DeltaClockstamp, Timestamp, Utility};
 use tutti_ump::{Address, CiVersion, Form, Message, MidiGroup, Protocol, U4, Ump};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
 
@@ -75,12 +75,12 @@ fn utility() {
     // JR Clock: status 1, time in bits 15-0.
     pin(
         [0x0010_1234, 0, 0, 0],
-        Message::Utility(Utility::JrClock(JrTicks::new(0x1234))),
+        Message::Utility(Utility::JrClock(Timestamp::new(0x1234))),
     );
     // JR Timestamp: status 2.
     pin(
         [0x0020_ABCD, 0, 0, 0],
-        Message::Utility(Utility::JrTimestamp(JrTicks::new(0xABCD))),
+        Message::Utility(Utility::JrTimestamp(Timestamp::new(0xABCD))),
     );
     // Delta Clockstamp Ticks Per Quarter Note: status 3, 480 = 0x01E0.
     pin(
@@ -979,7 +979,7 @@ fn stream_function_blocks() {
             first_group: MidiGroup::new(4).unwrap().into(),
             groups_spanned: GroupSpan::new(2).unwrap().into(),
             midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
-            max_sysex8_streams: sysex8::StreamCount::new(16),
+            max_sysex8_streams: sysex8::MaxStreams::new(16),
         })),
     );
     pin(
@@ -993,7 +993,7 @@ fn stream_function_blocks() {
             first_group: MidiGroup::new(15).unwrap().into(),
             groups_spanned: GroupSpan::new(16).unwrap().into(),
             midi_ci_version: None,
-            max_sysex8_streams: sysex8::StreamCount::new(0),
+            max_sysex8_streams: sysex8::MaxStreams::new(0),
         })),
     );
     // Figure 23: block number in 15-8, then thirteen name bytes.

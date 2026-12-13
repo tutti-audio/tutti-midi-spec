@@ -8,7 +8,7 @@ use tutti_midi1::system::System;
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{Data, PlainTextKind, SetTempo, TextAssembler};
-use tutti_ump::utility::{JrTicks, Utility};
+use tutti_ump::utility::{Timestamp, Utility};
 use tutti_ump::{BoundedText, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -197,7 +197,7 @@ fn real_time_and_jr_clock_do_not_interrupt() {
     let mut a = assembler(1);
     let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
     let clock = Ump::from(Message::System(G0, System::TimingClock));
-    let jr = Ump::from(Message::Utility(Utility::JrClock(JrTicks::new(7))));
+    let jr = Ump::from(Message::Utility(Utility::JrClock(Timestamp::new(7))));
     let end = packet(G0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, clock, jr, end]), ["abcdefghijklmn"]);
     assert_eq!(a.dropped(), Losses::ZERO);

@@ -756,7 +756,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
                     midi_ci_version: None,
-                    max_sysex8_streams: sysex8::StreamCount::new(0),
+                    max_sysex8_streams: sysex8::MaxStreams::new(0),
                 },
             )));
         }
@@ -797,7 +797,7 @@ impl RawBlock {
             groups_spanned: Field::from_raw(self.groups_spanned),
             midi_ci_version: (self.midi_ci_version != 0)
                 .then(|| Field::from_raw(self.midi_ci_version)),
-            max_sysex8_streams: sysex8::StreamCount::new(9),
+            max_sysex8_streams: sysex8::MaxStreams::new(9),
         }
     }
 }

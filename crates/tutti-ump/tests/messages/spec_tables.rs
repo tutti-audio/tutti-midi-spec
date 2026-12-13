@@ -167,7 +167,7 @@ fn function_block_fields() {
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
-            max_sysex8_streams: sysex8::StreamCount::new(0),
+            max_sysex8_streams: sysex8::MaxStreams::new(0),
         }))
     };
     let word2 = 0x0001_0000;

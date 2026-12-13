@@ -52,7 +52,7 @@ pub(crate) fn blocks() -> [function_block::Block; 3] {
         )
         .ui_hint(UiHint::Sender)
         .midi_ci(CiVersion::new(2).unwrap())
-        .max_sysex8_streams(sysex8::StreamCount::new(4))
+        .max_sysex8_streams(sysex8::MaxStreams::new(4))
         .name(BlockName::new("Out").unwrap())
         .build()
         .unwrap(),

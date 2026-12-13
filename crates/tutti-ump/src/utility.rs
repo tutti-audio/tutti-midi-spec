@@ -2,10 +2,10 @@
 
 use tutti_units::Unit;
 
-mod jr_ticks;
+mod timestamp;
 
 use crate::Reserved;
-pub use jr_ticks::JrTicks;
+pub use timestamp::Timestamp;
 
 /// Utility messages (M2-104 §7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -14,9 +14,9 @@ pub enum Utility {
     /// No operation.
     Noop,
     /// The sender's clock (wraps).
-    JrClock(JrTicks),
+    JrClock(Timestamp),
     /// The time of the following messages.
-    JrTimestamp(JrTicks),
+    JrTimestamp(Timestamp),
     /// Delta Clockstamp ticks per quarter note.
     TicksPerQuarterNote(TicksPerQuarterNote),
     /// A Ticks Per Quarter Note of the reserved `0`, as read from the wire.

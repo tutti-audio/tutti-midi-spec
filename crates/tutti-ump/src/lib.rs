@@ -184,4 +184,4 @@ pub use field::{
 pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};
-pub use ump::{MessageType, Packets, Ump, UmpWordsError, packets};
+pub use ump::{MessageType, Packets, Ump, WordsError, packets};

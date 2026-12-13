@@ -147,7 +147,7 @@ impl Packet {
 
 /// A SysEx 8 Stream ID (M2-104 §7.8): the whole byte, `0` to `255`, so every
 /// `u8` is one. A receiver of `N` streams takes `0` to `N - 1`
-/// ([`StreamCount`]).
+/// ([`MaxStreams`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -181,9 +181,9 @@ impl From<StreamId> for u8 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct StreamCount(u8);
+pub struct MaxStreams(u8);
 
-impl StreamCount {
+impl MaxStreams {
     /// The count `raw`.
     #[inline]
     #[must_use]
@@ -199,8 +199,8 @@ impl StreamCount {
     }
 }
 
-impl From<StreamCount> for u8 {
-    fn from(count: StreamCount) -> Self {
+impl From<MaxStreams> for u8 {
+    fn from(count: MaxStreams) -> Self {
         count.0
     }
 }

@@ -23,7 +23,7 @@ use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::flex::{Data, SetTempo};
 use tutti_ump::stream::Stream;
-use tutti_ump::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
+use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_units::{Beat, Bpm, Seconds};
 

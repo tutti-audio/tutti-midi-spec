@@ -32,7 +32,7 @@ pub struct Info {
     /// back as `None`.
     pub midi_ci_version: Option<Field<CiVersion>>,
     /// Simultaneous SysEx 8 streams supported.
-    pub max_sysex8_streams: sysex8::StreamCount,
+    pub max_sysex8_streams: sysex8::MaxStreams,
 }
 
 /// The first Group and the count of Groups a Function Block spans (M2-104 §7.1.8: First
@@ -200,7 +200,7 @@ pub struct Block {
     active: bool,
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,
-    max_sysex8_streams: sysex8::StreamCount,
+    max_sysex8_streams: sysex8::MaxStreams,
     name: BlockName,
 }
 
@@ -268,7 +268,7 @@ impl Builder {
     }
 
     /// The most simultaneous SysEx 8 Stream Ids it takes (`0`: no System Exclusive 8).
-    pub const fn max_sysex8_streams(mut self, streams: sysex8::StreamCount) -> Self {
+    pub const fn max_sysex8_streams(mut self, streams: sysex8::MaxStreams) -> Self {
         self.0.max_sysex8_streams = streams;
         self
     }
@@ -319,7 +319,7 @@ impl Block {
             active: true,
             ui_hint: UiHint::Unknown,
             midi_ci: None,
-            max_sysex8_streams: sysex8::StreamCount::new(0),
+            max_sysex8_streams: sysex8::MaxStreams::new(0),
             name: BlockName::EMPTY,
         }
     }
@@ -368,7 +368,7 @@ impl Block {
 
     /// The most simultaneous SysEx 8 Stream Ids.
     #[must_use]
-    pub const fn max_sysex8_streams(&self) -> sysex8::StreamCount {
+    pub const fn max_sysex8_streams(&self) -> sysex8::MaxStreams {
         self.max_sysex8_streams
     }
 
@@ -461,7 +461,7 @@ struct FunctionBlockRepr {
     active: bool,
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,
-    max_sysex8_streams: sysex8::StreamCount,
+    max_sysex8_streams: sysex8::MaxStreams,
     name: BlockName,
 }
 

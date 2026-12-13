@@ -15,7 +15,7 @@ use tutti_ump::sysex8;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2::{OtherAttribute, Pitch};
-use tutti_ump::utility::{JrTicks, TicksPerQuarterNote};
+use tutti_ump::utility::{TicksPerQuarterNote, Timestamp};
 use tutti_ump::{Field, Message, MidiGroup, Reserved, Ump};
 use tutti_ump::{
     channel_voice::BendValue, channel_voice::ControlValue, channel_voice::NoteVelocity,
@@ -246,17 +246,17 @@ fn the_whole_width_newtypes_are_the_bare_number() {
     }
     assert!(serde_json::from_str::<SetTempo>("4294967296").is_err());
     for raw in [0u16, 1, 0xABCD, u16::MAX] {
-        let text = serde_json::to_string(&JrTicks::new(raw)).unwrap();
+        let text = serde_json::to_string(&Timestamp::new(raw)).unwrap();
         assert_eq!(text, raw.to_string());
         assert_eq!(
-            serde_json::from_str::<JrTicks>(&text).unwrap(),
-            JrTicks::new(raw)
+            serde_json::from_str::<Timestamp>(&text).unwrap(),
+            Timestamp::new(raw)
         );
     }
-    assert!(serde_json::from_str::<JrTicks>("65536").is_err());
+    assert!(serde_json::from_str::<Timestamp>("65536").is_err());
     for raw in [0u8, 1, 0x7F, u8::MAX] {
         let id = serde_json::to_string(&sysex8::StreamId::new(raw)).unwrap();
-        let count = serde_json::to_string(&sysex8::StreamCount::new(raw)).unwrap();
+        let count = serde_json::to_string(&sysex8::MaxStreams::new(raw)).unwrap();
         assert_eq!(
             (id.as_str(), count.as_str()),
             (&*raw.to_string(), &*raw.to_string())
@@ -266,12 +266,12 @@ fn the_whole_width_newtypes_are_the_bare_number() {
             sysex8::StreamId::new(raw)
         );
         assert_eq!(
-            serde_json::from_str::<sysex8::StreamCount>(&count).unwrap(),
-            sysex8::StreamCount::new(raw)
+            serde_json::from_str::<sysex8::MaxStreams>(&count).unwrap(),
+            sysex8::MaxStreams::new(raw)
         );
     }
     assert!(serde_json::from_str::<sysex8::StreamId>("256").is_err());
-    assert!(serde_json::from_str::<sysex8::StreamCount>("-1").is_err());
+    assert!(serde_json::from_str::<sysex8::MaxStreams>("-1").is_err());
 }
 
 /// A packet is its four words, whatever its message type uses; a chunk count is

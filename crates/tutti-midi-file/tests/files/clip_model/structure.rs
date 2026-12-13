@@ -112,7 +112,7 @@ fn a_clip_without_end_of_clip_is_refused() {
 fn clockstamps_and_jr_messages_do_not_count_as_content() {
     let mut parts = vec![
         utility(Utility::Noop),
-        utility(Utility::JrClock(JrTicks::new(7))),
+        utility(Utility::JrClock(Timestamp::new(7))),
         dcs(5),
     ];
     parts.extend(valid());

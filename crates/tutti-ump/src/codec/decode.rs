@@ -35,7 +35,7 @@ use crate::{
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
-use crate::utility::{DeltaClockstamp, JrTicks, TicksPerQuarterNote, Utility};
+use crate::utility::{DeltaClockstamp, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Field, Form, Message, MidiGroup, Reserved, U4, Ump, Unknown};
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
@@ -144,8 +144,8 @@ fn utility(w0: u32) -> Option<Utility> {
     let low16 = w0 as u16;
     match (w0 >> 20) & 0xf {
         0x0 => Some(Utility::Noop),
-        0x1 => Some(Utility::JrClock(JrTicks::new(low16))),
-        0x2 => Some(Utility::JrTimestamp(JrTicks::new(low16))),
+        0x1 => Some(Utility::JrClock(Timestamp::new(low16))),
+        0x2 => Some(Utility::JrTimestamp(Timestamp::new(low16))),
         0x3 => Some(match TicksPerQuarterNote::new(low16) {
             Some(ticks) => Utility::TicksPerQuarterNote(ticks),
             None => Utility::ReservedTicksPerQuarterNote(Reserved::wire(0)),
@@ -574,7 +574,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
         midi_ci_version: crate::field::ci_version::read(byte(w1, 1)),
-        max_sysex8_streams: sysex8::StreamCount::new(byte(w1, 0)),
+        max_sysex8_streams: sysex8::MaxStreams::new(byte(w1, 0)),
     }
 }
 

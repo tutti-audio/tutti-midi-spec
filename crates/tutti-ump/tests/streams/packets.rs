@@ -3,7 +3,7 @@
 //! The packets are written as words, from the table, not built through
 //! `Message`: the walker must not depend on the encoder it is read back with.
 
-use tutti_ump::{Ump, UmpWordsError, packets};
+use tutti_ump::{Ump, WordsError, packets};
 
 /// A JR Timestamp (type 0, 1 word, Table 4).
 const JR: u32 = 0x0020_1234;
@@ -140,9 +140,9 @@ fn from_words_reads_one_packet_of_the_size_its_type_gives() {
         assert_eq!(
             Ump::from_words(&stream[..size - 1]),
             if size == 1 {
-                Err(UmpWordsError::Empty)
+                Err(WordsError::Empty)
             } else {
-                Err(UmpWordsError::Truncated {
+                Err(WordsError::Truncated {
                     needed: size,
                     have: size - 1,
                 })
@@ -151,7 +151,7 @@ fn from_words_reads_one_packet_of_the_size_its_type_gives() {
         );
         assert_eq!(Ump::from_words(&stream[..size]), Ok(packet), "type {ty:#x}");
     }
-    assert_eq!(Ump::from_words(&[]), Err(UmpWordsError::Empty));
+    assert_eq!(Ump::from_words(&[]), Err(WordsError::Empty));
 }
 
 /// A stream is its packets read one after another: `packets` is

@@ -1,4 +1,4 @@
-//! [`JrTicks`]: a JR Timestamp or JR Clock value.
+//! [`Timestamp`]: a JR Timestamp or JR Clock value.
 
 use tutti_units::{Frame, SampleRate, Samples, Seconds};
 
@@ -10,18 +10,18 @@ use tutti_units::{Frame, SampleRate, Samples, Seconds};
 /// for values under half a wrap (1.048 s) apart.
 ///
 /// ```
-/// use tutti_ump::utility::JrTicks;
+/// use tutti_ump::utility::Timestamp;
 ///
-/// assert_eq!(JrTicks::new(31_250).seconds().get(), 1.0);
+/// assert_eq!(Timestamp::new(31_250).seconds().get(), 1.0);
 /// // 3 ticks after 0xFFFE, past the wrap.
-/// assert_eq!(JrTicks::new(1).since(JrTicks::new(0xFFFE)), 3);
+/// assert_eq!(Timestamp::new(1).since(Timestamp::new(0xFFFE)), 3);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct JrTicks(u16);
+pub struct Timestamp(u16);
 
-impl JrTicks {
+impl Timestamp {
     /// The tick rate, ticks a second (§7.2.2.1).
     pub const RATE: SampleRate = SampleRate::new(31_250.0).unwrap();
 
@@ -69,13 +69,13 @@ impl JrTicks {
     /// count. Where the nearest count would be before frame 0, it is the next one after it.
     ///
     /// ```
-    /// use tutti_ump::utility::JrTicks;
+    /// use tutti_ump::utility::Timestamp;
     /// use tutti_units::Frame;
     ///
     /// // 2 ticks past the wrap, seen from a count just before the second wrap.
-    /// assert_eq!(JrTicks::new(1).near(Frame::new(0x1_FFFE)), Frame::new(0x2_0001));
+    /// assert_eq!(Timestamp::new(1).near(Frame::new(0x1_FFFE)), Frame::new(0x2_0001));
     /// // 0xFFFF seen from 5: one tick before frame 0 is no frame, so the next wrap's.
-    /// assert_eq!(JrTicks::new(0xFFFF).near(Frame::new(5)), Frame::new(0xFFFF));
+    /// assert_eq!(Timestamp::new(0xFFFF).near(Frame::new(5)), Frame::new(0xFFFF));
     /// ```
     #[must_use]
     pub const fn near(self, running: Frame) -> Frame {
@@ -105,9 +105,9 @@ mod tests {
     /// §7.2.2.1: the timestamp is 16 bits of 1/31250 s, so it wraps after 65 536 ticks.
     #[test]
     fn the_wrap_is_two_to_the_sixteen_ticks() {
-        assert_eq!(JrTicks::WRAP.get(), 65_536);
-        assert_eq!(JrTicks::masked(65_536), JrTicks::new(0));
-        let wrap_seconds = JrTicks::WRAP.to_seconds(JrTicks::RATE).get();
+        assert_eq!(Timestamp::WRAP.get(), 65_536);
+        assert_eq!(Timestamp::masked(65_536), Timestamp::new(0));
+        let wrap_seconds = Timestamp::WRAP.to_seconds(Timestamp::RATE).get();
         assert!((wrap_seconds - 2.097_152).abs() < 1e-12);
     }
 
@@ -125,7 +125,7 @@ mod tests {
             0x12_3456_7890,
         ] {
             for ticks in [0u16, 1, 0x7FFF, 0x8000, 0x8001, 0xFFFE, 0xFFFF] {
-                let near = JrTicks::new(ticks).near(Frame::new(running)).get();
+                let near = Timestamp::new(ticks).near(Frame::new(running)).get();
                 assert_eq!(near & 0xFFFF, u64::from(ticks));
                 // Half a wrap either side, or the next wrap where frame 0 bounds it.
                 let distance = near.abs_diff(running);
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn near_a_tie_is_the_earlier_count() {
         assert_eq!(
-            JrTicks::new(0x8000).near(Frame::new(0x1_0000)),
+            Timestamp::new(0x8000).near(Frame::new(0x1_0000)),
             Frame::new(0x0_8000)
         );
     }

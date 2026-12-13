@@ -92,7 +92,7 @@ pub struct Ump([u32; 4]);
 /// Why words are not a [`Ump`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum UmpWordsError {
+pub enum WordsError {
     /// There are no words.
     #[error("no words")]
     Empty,
@@ -126,11 +126,11 @@ impl Ump {
     ///
     /// # Errors
     ///
-    /// [`UmpWordsError::Empty`] when `words` is empty, [`UmpWordsError::Truncated`] when it ends
+    /// [`WordsError::Empty`] when `words` is empty, [`WordsError::Truncated`] when it ends
     /// inside the packet.
     ///
     /// ```
-    /// use tutti_ump::{Ump, UmpWordsError};
+    /// use tutti_ump::{Ump, WordsError};
     ///
     /// assert_eq!(
     ///     Ump::from_words(&[0x4090_3C00, 0x8000_0000, 7]),
@@ -138,13 +138,13 @@ impl Ump {
     /// );
     /// assert_eq!(
     ///     Ump::from_words(&[0x4090_3C00]),
-    ///     Err(UmpWordsError::Truncated { needed: 2, have: 1 })
+    ///     Err(WordsError::Truncated { needed: 2, have: 1 })
     /// );
     /// ```
-    pub fn from_words(words: &[u32]) -> Result<Self, UmpWordsError> {
-        let first = *words.first().ok_or(UmpWordsError::Empty)?;
+    pub fn from_words(words: &[u32]) -> Result<Self, WordsError> {
+        let first = *words.first().ok_or(WordsError::Empty)?;
         let needed = Self::masked([first, 0, 0, 0]).words().len();
-        let packet = words.get(..needed).ok_or(UmpWordsError::Truncated {
+        let packet = words.get(..needed).ok_or(WordsError::Truncated {
             needed,
             have: words.len(),
         })?;
@@ -304,15 +304,15 @@ impl From<Ump> for [u32; 4] {
 }
 
 impl TryFrom<[u32; 4]> for Ump {
-    type Error = UmpWordsError;
+    type Error = WordsError;
 
     /// The packet of four words whose words past the message type's size are zero.
-    fn try_from(words: [u32; 4]) -> Result<Self, UmpWordsError> {
+    fn try_from(words: [u32; 4]) -> Result<Self, WordsError> {
         let ump = Self::masked(words);
         if ump.0 == words {
             Ok(ump)
         } else {
-            Err(UmpWordsError::PaddingNotZero)
+            Err(WordsError::PaddingNotZero)
         }
     }
 }
@@ -554,7 +554,7 @@ mod tests {
     fn words_past_the_type_size_are_zero() {
         let loose = [0x2090_3C40, 1, 2, 3];
         assert_eq!(Ump::masked(loose).raw(), [0x2090_3C40, 0, 0, 0]);
-        assert_eq!(Ump::try_from(loose), Err(UmpWordsError::PaddingNotZero));
+        assert_eq!(Ump::try_from(loose), Err(WordsError::PaddingNotZero));
         assert_eq!(
             Ump::from_words(&loose).unwrap().raw(),
             [0x2090_3C40, 0, 0, 0]
@@ -563,6 +563,6 @@ mod tests {
             Ump::try_from([0x2090_3C40, 0, 0, 0]),
             Ok(Ump::masked(loose))
         );
-        assert_eq!(Ump::from_words(&[]), Err(UmpWordsError::Empty));
+        assert_eq!(Ump::from_words(&[]), Err(WordsError::Empty));
     }
 }
