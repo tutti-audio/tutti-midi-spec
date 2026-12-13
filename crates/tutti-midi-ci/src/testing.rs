@@ -76,21 +76,17 @@ pub fn channel(n: u8) -> CiDeviceId {
     CiDeviceId::Channel(MidiChannel::new(n).unwrap())
 }
 
-/// The message `bytes` decode to.
-pub fn decoded(bytes: &[u8]) -> CiMessage {
-    match CiMessage::decode(
-        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
-    ) {
+/// The message `payload` decodes to.
+pub fn decoded(payload: Sysex7Payload<'_>) -> CiMessage {
+    match CiMessage::decode(payload) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }
 }
 
-/// The [`Unread`] `bytes` decode to.
-pub fn unread(bytes: &[u8]) -> Unread {
-    match CiMessage::decode(
-        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
-    ) {
+/// The [`Unread`] `payload` decodes to.
+pub fn unread(payload: Sysex7Payload<'_>) -> Unread {
+    match CiMessage::decode(payload) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
     }

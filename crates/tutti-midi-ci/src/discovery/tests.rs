@@ -53,7 +53,7 @@ fn discovery_round_trips() {
     let bytes = msg.encode();
     assert_eq!(bytes[3], SUB_ID2_DISCOVERY.get());
     assert_eq!(bytes.len(), 13 + 17);
-    assert_eq!(decoded(&bytes), msg);
+    assert_eq!(decoded(payload(&bytes)), msg);
 }
 
 // M2-101 Appendix D: the Special ID 0x7C is a one-byte Manufacturer ID that
@@ -78,7 +78,7 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
     let bytes = msg.encode();
     // The Manufacturer's three id bytes follow the preamble (13 bytes).
     assert_eq!(bytes[13..16], [0x7C, 0x00, 0x00]);
-    assert_eq!(decoded(&bytes), msg);
+    assert_eq!(decoded(payload(&bytes)), msg);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn a_version_1_discovery_reply_message_is_read() {
     .to_vec();
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
-    match decoded(&bytes) {
+    match decoded(payload(&bytes)) {
         CiMessage::DiscoveryReply {
             destination, data, ..
         } => {
@@ -237,7 +237,7 @@ fn a_discovery_reply_round_trips() {
     };
     let bytes = msg.encode();
     assert_eq!(bytes[3], SUB_ID2_DISCOVERY_REPLY.get());
-    match decoded(&bytes) {
+    match decoded(payload(&bytes)) {
         CiMessage::DiscoveryReply {
             destination, data, ..
         } => {

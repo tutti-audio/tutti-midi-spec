@@ -97,7 +97,7 @@ fn the_inquiry_is_table_17_byte_for_byte() {
     };
     let want = preamble(0x03, 0x20, to_dst());
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
     assert_eq!(SUB_ID2_PROFILE_INQUIRY.get(), 0x20);
     assert_eq!(
         message.destination(),
@@ -122,7 +122,7 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     want.extend([1, 0]); // cdp
     want.extend([0x41, 0, 0, 7, 8]);
     assert_eq!(message.encode().to_vec(), want);
-    let CiMessage::ProfileReply { profiles, .. } = decoded(&want) else {
+    let CiMessage::ProfileReply { profiles, .. } = decoded(payload(&want)) else {
         panic!("a reply")
     };
     assert_eq!(profiles.enabled(), [piano(), vendor()]);
@@ -140,17 +140,17 @@ fn a_reply_declaring_no_profiles_is_two_zero_counts() {
     let mut want = preamble(0x7F, 0x21, to_dst());
     want.extend([0, 0, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
 }
 
 #[test]
 fn a_reply_whose_count_runs_past_the_message_is_malformed() {
     let mut bytes = preamble(0x7F, 0x21, to_dst());
     bytes.extend([2, 0, 0x7E, 1, 2, 3, 4]); // two enabled declared, one there
-    assert_eq!(unread(&bytes).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&bytes)).reason, UnreadReason::Malformed);
     let mut bytes = preamble(0x7F, 0x21, to_dst());
     bytes.extend([0, 0]); // no second count
-    assert_eq!(unread(&bytes).reason, UnreadReason::Malformed);
+    assert_eq!(unread(payload(&bytes)).reason, UnreadReason::Malformed);
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
     };
     let bytes = message.encode();
     assert_eq!(&bytes[13..15], [0x7F, 0x7F]);
-    let CiMessage::ProfileReply { profiles, .. } = decoded(&bytes) else {
+    let CiMessage::ProfileReply { profiles, .. } = decoded(payload(&bytes)) else {
         panic!("a reply")
     };
     assert_eq!(profiles, full);
@@ -193,7 +193,7 @@ fn set_on_is_table_24_with_the_channels_requested_lsb_first() {
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x02, 0x01]); // 130 = 1 << 7 | 2
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
 }
 
 /// Spec: m2-101/7.8#1
@@ -212,7 +212,7 @@ fn a_set_on_to_the_group_or_function_block_is_table_24_with_zero_channels() {
         let mut want = preamble(device, 0x22, to_dst());
         want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{device:#x}");
-        assert_eq!(decoded(&want), message);
+        assert_eq!(decoded(payload(&want)), message);
     }
 }
 
@@ -248,7 +248,7 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
             want.extend([0x7F, 0x7F, 0x7F, 0x7F]);
             want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
             assert_eq!(message.encode().to_vec(), want, "{sub:#x} at {device:#x}");
-            assert_eq!(decoded(&want), message);
+            assert_eq!(decoded(payload(&want)), message);
         }
     }
 }
@@ -262,14 +262,14 @@ fn a_group_or_function_block_address_with_channels_is_not_read() {
             let mut bytes = preamble(device, sub, destination);
             bytes.extend([0x7E, 1, 2, 3, 4, 3, 0]);
             assert_eq!(
-                unread(&bytes).reason,
+                unread(payload(&bytes)).reason,
                 UnreadReason::Malformed,
                 "{sub:#x} at {device:#x}"
             );
             // The same count at a Channel is read.
             bytes[1] = 0x05;
             assert!(matches!(
-                decoded(&bytes),
+                decoded(payload(&bytes)),
                 CiMessage::SetProfileOn { .. }
                     | CiMessage::ProfileEnabled { .. }
                     | CiMessage::ProfileDisabled { .. }
@@ -284,7 +284,7 @@ fn one_byte_of_the_two_count_bytes_is_malformed_at_either_version() {
         let mut bytes = preamble(0x7F, 0x22, to_dst());
         bytes[4] = version;
         bytes.extend([0x7E, 1, 2, 3, 4, 0x00]);
-        assert_eq!(unread(&bytes).reason, UnreadReason::Malformed);
+        assert_eq!(unread(payload(&bytes)).reason, UnreadReason::Malformed);
     }
 }
 
@@ -298,11 +298,11 @@ fn set_off_is_table_25_with_two_reserved_bytes_that_are_ignored() {
     let mut want = preamble(0x7E, 0x23, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
     // Reserved bytes: whatever a sender puts there, the message is the same.
     let n = want.len();
     want[n - 2..].copy_from_slice(&[0x55, 0x66]);
-    assert_eq!(decoded(&want), message);
+    assert_eq!(decoded(payload(&want)), message);
 }
 
 /// Spec: m2-101/7.10#5, m2-101/7.11#5
@@ -330,12 +330,15 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
         let mut want = preamble(0x09, sub, BROADCAST);
         want.extend([0x7E, 1, 2, 3, 4, 3, 0]);
         assert_eq!(message.encode().to_vec(), want, "{sub:#x}");
-        assert_eq!(decoded(&want), message);
+        assert_eq!(decoded(payload(&want)), message);
         assert_eq!(message.destination(), Destination::Broadcast);
         // A report always carries the Broadcast MUID as its Destination MUID.
         let mut unicast = want.clone();
         unicast[9..13].copy_from_slice(&to_dst());
-        assert_eq!(unread(&unicast).reason, UnreadReason::WrongDestination);
+        assert_eq!(
+            unread(payload(&unicast)).reason,
+            UnreadReason::WrongDestination
+        );
     }
 }
 
@@ -354,10 +357,13 @@ fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
         let mut want = preamble(0x7F, sub, BROADCAST);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
         assert_eq!(message.encode().to_vec(), want);
-        assert_eq!(&decoded(&want), message);
+        assert_eq!(&decoded(payload(&want)), message);
         let mut unicast = want.clone();
         unicast[9..13].copy_from_slice(&to_dst());
-        assert_eq!(unread(&unicast).reason, UnreadReason::WrongDestination);
+        assert_eq!(
+            unread(payload(&unicast)).reason,
+            UnreadReason::WrongDestination
+        );
     }
 }
 
@@ -372,7 +378,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     let mut want = preamble(0x02, 0x28, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     assert_eq!(inquiry.encode().to_vec(), want);
-    assert_eq!(decoded(&want), inquiry);
+    assert_eq!(decoded(payload(&want)), inquiry);
 
     let data = ChannelsDetail {
         in_use: ProfileChannels::new(0).unwrap(),
@@ -391,7 +397,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     // M2-102 Table 8: length 4, in use 0, maximum 200 = 1 << 7 | 72.
     want.extend([0x04, 0x00, 0x00, 0x00, 72, 1]);
     assert_eq!(reply.encode().to_vec(), want);
-    let CiMessage::ProfileDetailsReply { data: got, .. } = decoded(&want) else {
+    let CiMessage::ProfileDetailsReply { data: got, .. } = decoded(payload(&want)) else {
         panic!("a reply")
     };
     assert_eq!(
@@ -422,7 +428,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         want.extend([3, 0, 0, 0]);
         want.extend([1, 2, 3]);
         assert_eq!(message.encode().to_vec(), want);
-        assert_eq!(decoded(&want), message);
+        assert_eq!(decoded(payload(&want)), message);
         assert_eq!(message.destination(), destination);
     }
     // A length of 128 is `00 01 00 00`.
@@ -436,7 +442,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         .unwrap(),
     );
     assert_eq!(&long.encode()[18..22], [0x00, 0x01, 0x00, 0x00]);
-    assert_eq!(decoded(&long.encode()), long);
+    assert_eq!(decoded(payload(&long.encode())), long);
 }
 
 /// Spec: m2-101/7.12#2
@@ -497,7 +503,11 @@ fn a_length_that_runs_past_the_message_or_holds_a_non_data_byte_is_malformed() {
     for (name, channel, sub, body) in cases {
         let mut bytes = preamble(channel, sub, to_dst());
         bytes.extend(body);
-        assert_eq!(unread(&bytes).reason, UnreadReason::Malformed, "{name}");
+        assert_eq!(
+            unread(payload(&bytes)).reason,
+            UnreadReason::Malformed,
+            "{name}"
+        );
     }
 }
 
@@ -530,7 +540,7 @@ fn an_inquiry_or_a_set_to_the_broadcast_muid_is_for_nobody() {
         let mut bytes = preamble(0x7F, sub, BROADCAST);
         bytes.extend(body);
         assert_eq!(
-            unread(&bytes).reason,
+            unread(payload(&bytes)).reason,
             UnreadReason::WrongDestination,
             "{sub:#x}"
         );
@@ -542,7 +552,7 @@ fn bytes_after_the_last_field_are_ignored() {
     // §5.3, as for every body.
     let mut bytes = preamble(0x7F, 0x26, BROADCAST);
     bytes.extend([0x7E, 1, 2, 3, 4, 0x55, 0x66]);
-    let CiMessage::ProfileAdded { profile, .. } = decoded(&bytes) else {
+    let CiMessage::ProfileAdded { profile, .. } = decoded(payload(&bytes)) else {
         panic!("an Added Report")
     };
     assert_eq!(profile, piano());
@@ -553,7 +563,7 @@ fn a_malformed_profile_message_is_unread_and_nakked_0x41_on_its_address() {
     // A Set On with a Profile Id cut short.
     let mut bytes = preamble(0x05, 0x22, to_dst());
     bytes.extend([0x7E, 1, 2]);
-    let unread = unread(&bytes);
+    let unread = unread(payload(&bytes));
     assert_eq!(unread.reason, UnreadReason::Malformed);
     let CiMessage::Nak { header, nak, .. } = unread.nak(Muid::new(DST).unwrap()).unwrap() else {
         panic!("a NAK")
@@ -575,7 +585,7 @@ fn a_nak_for_an_unsupported_profile_carries_status_04_and_the_profile_id() {
     };
     let bytes = message.encode();
     assert_eq!(&bytes[13..21], [0x22, 0x04, 0x00, 0x7E, 1, 2, 3, 4]);
-    assert_eq!(decoded(&bytes), message);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 #[test]
@@ -600,7 +610,10 @@ fn the_reserved_profile_sub_ids_are_not_read() {
     // Appendix D: 0x2A to 0x2E are reserved.
     for sub in 0x2A..=0x2E {
         let bytes = preamble(0x7F, sub, to_dst());
-        assert_eq!(unread(&bytes).reason, UnreadReason::UnsupportedMessage);
+        assert_eq!(
+            unread(payload(&bytes)).reason,
+            UnreadReason::UnsupportedMessage
+        );
     }
 }
 
@@ -986,7 +999,7 @@ fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
         let bytes = message.encode();
         assert_eq!(bytes[4], 0x01);
         assert_eq!(bytes[13..], [0x7E, 1, 2, 3, 4], "{message:?}");
-        assert_eq!(decoded(&bytes), message);
+        assert_eq!(decoded(payload(&bytes)), message);
     }
 }
 
@@ -996,7 +1009,7 @@ fn a_version_1_header_over_a_body_with_a_count_reads_without_the_count() {
     let mut bytes = preamble(0x00, 0x24, BROADCAST);
     bytes[4] = 0x01;
     bytes.extend([0x7E, 1, 2, 3, 4, 5, 0]);
-    let CiMessage::ProfileEnabled { format, .. } = decoded(&bytes) else {
+    let CiMessage::ProfileEnabled { format, .. } = decoded(payload(&bytes)) else {
         panic!("a report")
     };
     assert_eq!(
@@ -1013,7 +1026,7 @@ fn a_later_version_report_keeps_the_version_it_carries_with_its_count() {
     let mut bytes = preamble(0x00, 0x24, BROADCAST);
     bytes[4] = 0x03;
     bytes.extend([0x7E, 1, 2, 3, 4, 5, 0]);
-    let CiMessage::ProfileEnabled { format, .. } = decoded(&bytes) else {
+    let CiMessage::ProfileEnabled { format, .. } = decoded(payload(&bytes)) else {
         panic!("a report")
     };
     assert_eq!(format.ci_version(), CiVersion::new(3).unwrap());
