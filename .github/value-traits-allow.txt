@@ -17,7 +17,6 @@ ExtensionError pending the API round of its crate
 GetStateError pending the API round of its crate
 InvalidValueError pending the API round of its crate
 Mcoded7Error pending the API round of its crate
-MmcPositionError pending the API round of its crate
 Moved pending the API round of its crate
 MpeControlTracker pending the API round of its crate
 MpeControlValues pending the API round of its crate

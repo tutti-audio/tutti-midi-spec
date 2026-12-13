@@ -315,7 +315,7 @@ impl Position {
 }
 
 /// A time code whose last byte is status, not subframes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the time code carries status, not subframes")]
 pub struct PositionError(pub StandardTimeCode);
 
