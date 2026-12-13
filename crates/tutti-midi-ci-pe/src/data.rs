@@ -1,11 +1,12 @@
 //! [`PeData`]: the Property Data of a Resource, typed.
 
 use std::iter;
+use tutti_midi1::channel_mode::ChannelMode;
 
 use tutti_midi_ci::{MediaType, PeJson};
 use tutti_midi1::MidiChannel;
 
-use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError, PeMidiMode};
+use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError};
 use crate::kind::{PeResource, StandardResource, UntypedResource};
 use crate::resource::device_info::{PeDeviceInfo, PeJsonSchema};
 use crate::resource::link::PeLink;
@@ -147,7 +148,7 @@ pub enum PeData {
     /// CurrentMode.
     CurrentMode(ModeId),
     /// ChannelMode.
-    ChannelMode(PeMidiMode),
+    ChannelMode(ChannelMode),
     /// BasicChannelRx.
     BasicChannelRx(MidiChannel),
     /// BasicChannelTx.

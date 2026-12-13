@@ -4,16 +4,17 @@ use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::PeJson;
 use tutti_midi1::MidiChannel;
+use tutti_midi1::channel_mode::ChannelMode;
 
 // M2-108 §2.2: ChannelMode is 1 to 4: Omni On Poly, Omni On Mono, Omni Off Poly,
 // Omni Off Mono.
 #[test]
 fn channel_mode_is_the_number_of_the_mode() {
     for (n, mode) in [
-        (1, PeMidiMode::OmniOnPoly),
-        (2, PeMidiMode::OmniOnMono),
-        (3, PeMidiMode::OmniOffPoly),
-        (4, PeMidiMode::OmniOffMono),
+        (1, ChannelMode::OmniOnPoly),
+        (2, ChannelMode::OmniOnMono),
+        (3, ChannelMode::OmniOffPoly),
+        (4, ChannelMode::OmniOffMono),
     ] {
         let PeData::ChannelMode(got) = round_trips(StandardResource::ChannelMode, &n.to_string())
         else {

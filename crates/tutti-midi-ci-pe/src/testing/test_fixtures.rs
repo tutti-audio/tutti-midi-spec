@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi1::channel_mode::ChannelMode;
 
 pub(crate) fn json(text: &str) -> PeJson {
     PeJson::try_from(text.as_bytes()).unwrap()
@@ -140,7 +141,7 @@ pub(crate) fn store() -> ResourceStore {
             .unwrap(),
     );
     store
-        .put(None, PeData::ChannelMode(PeMidiMode::OmniOffPoly))
+        .put(None, PeData::ChannelMode(ChannelMode::OmniOffPoly))
         .unwrap();
     store.declare(
         custom_entry(

@@ -64,11 +64,3 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         ControlValue::MAX
     )));
 }
-
-#[test]
-fn the_channel_modes_are_numbered_1_to_4() {
-    assert_eq!(ChannelMode::OmniOffPoly.number(), 3);
-    assert_eq!(ChannelMode::OmniOnPoly.number(), 1);
-    assert_eq!(ChannelMode::OmniOnMono.number(), 2);
-    assert_eq!(ChannelMode::OmniOffMono.number(), 4);
-}

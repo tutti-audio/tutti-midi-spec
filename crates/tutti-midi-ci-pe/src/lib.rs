@@ -34,8 +34,8 @@ pub use data::{OpaqueBody, PeBinary, PeData, PeOpaque};
 pub use fields::{
     ClusterKind, Conflict, CtrlKind, CtrlValueKind, ExpectedJson, ExtensionError,
     InvalidValueError, ModeId, ParamPath, ParamPathError, PeBankProgram, PeChannel, PeDataError,
-    PeDataValueError, PeExtensions, PeMidiMode, PeMidiModeError, PeText, Place, Priority, RoleName,
-    SignificantBits, StepCount, TypeHint,
+    PeDataValueError, PeExtensions, PeMidiModeError, PeText, Place, Priority, RoleName,
+    SignificantBits, StepCount, TypeHint, midi_mode,
 };
 pub use kind::{
     CanSet, CustomResource, PeResource, ResIdUse, ResourceDefaults, StandardResource,

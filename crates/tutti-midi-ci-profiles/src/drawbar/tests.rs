@@ -359,7 +359,8 @@ fn volume_and_expression_gains_add_in_db() {
 /// m2-121/5.1.4.6#1, m2-121/5.1.4.6#2, m2-121/5.1.4.7#1
 #[test]
 fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
-    use crate::{ChannelMode, ModeEffect, ModeMessage, ModeResponse};
+    use crate::{ModeEffect, ModeMessage, ModeResponse};
+    use tutti_midi1::channel_mode::ChannelMode;
     assert_eq!(OrganLevel::MODE, ChannelMode::OmniOffPoly);
     assert_eq!(OrganLevel::MODE.number(), 3);
     let expected = [

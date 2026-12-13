@@ -6,6 +6,7 @@
 //! Profile (M2-120 §4.7) each state their response; the Profile's type holds it, as
 //! `mode_response`.
 
+use tutti_midi1::channel_mode::ChannelMode;
 use tutti_midi1::channel_voice::ControllerNumber;
 use tutti_ump::midi2;
 use tutti_ump::{channel_voice::ControlValue, channel_voice::ResetAllControllers};
@@ -70,32 +71,6 @@ impl ModeMessage {
                 Self::of_controller(controller)
             }
             _ => None,
-        }
-    }
-}
-
-/// A MIDI 1.0 channel mode (the combination of Omni and Poly/Mono).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ChannelMode {
-    /// Mode 1: Omni On, Poly.
-    OmniOnPoly,
-    /// Mode 2: Omni On, Mono.
-    OmniOnMono,
-    /// Mode 3: Omni Off, Poly.
-    OmniOffPoly,
-    /// Mode 4: Omni Off, Mono.
-    OmniOffMono,
-}
-
-impl ChannelMode {
-    /// The mode's number, `1..=4`.
-    #[must_use]
-    pub const fn number(self) -> u8 {
-        match self {
-            Self::OmniOnPoly => 1,
-            Self::OmniOnMono => 2,
-            Self::OmniOffPoly => 3,
-            Self::OmniOffMono => 4,
         }
     }
 }

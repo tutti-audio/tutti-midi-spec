@@ -12,6 +12,7 @@ use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
+use tutti_midi1::channel_mode::ChannelMode;
 use web_time::Instant;
 
 fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {
@@ -190,7 +191,7 @@ fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
     let sent = link.wire.len();
     let set = ResourceSet::full(
         target(StandardResource::ChannelMode),
-        PeData::ChannelMode(PeMidiMode::OmniOnPoly),
+        PeData::ChannelMode(ChannelMode::OmniOnPoly),
     )
     .unwrap();
     assert!(matches!(

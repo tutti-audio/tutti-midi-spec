@@ -95,7 +95,7 @@ pub use drum_map::{
     DrumControl, DrumFeatures, DrumInstrument, DrumNoteMapLevel, MutuallyExclusiveSet,
 };
 pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
-pub use mode::{ChannelMode, ModeEffect, ModeMessage, ModeResponse, ProfileReset};
+pub use mode::{ModeEffect, ModeMessage, ModeResponse, ProfileReset};
 pub use mpe::{
     ChannelResponse, ControllerSupport, MpeChannels, MpeControlTracker, MpeControlValues,
     MpeDirection, MpeExpression, MpeFeatures, MpeMessage, MpeNoteControls, MpeOverlapError,

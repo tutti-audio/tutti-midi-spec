@@ -5,13 +5,14 @@ use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{
     ClusterKind, Fields, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
-    PeMidiMode, PeText, integer, list, narrowed, required_text, text,
+    PeText, integer, list, midi_mode, narrowed, required_text, text,
 };
 use crate::kind::StandardResource;
 use crate::resource::link::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 use tutti_midi_ci::{PeJson, PeObject};
+use tutti_midi1::channel_mode::ChannelMode;
 
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -21,7 +22,7 @@ pub struct PeCluster {
     /// How many Channels there are in it, the first included (`clusterLength`).
     pub length: PeChannel,
     /// Its MIDI mode (`clusterMidiMode`).
-    pub mode: PeMidiMode,
+    pub mode: ChannelMode,
     /// Its kind (`clusterType`).
     pub kind: ClusterKind,
 }
@@ -33,7 +34,7 @@ impl PeCluster {
         Self {
             start,
             length,
-            mode: PeMidiMode::OmniOffPoly,
+            mode: ChannelMode::OmniOffPoly,
             kind: ClusterKind::Other,
         }
     }
@@ -129,7 +130,7 @@ impl PeChannelEntry {
     #[must_use]
     pub fn basic_channel(&self) -> PeChannel {
         match &self.cluster {
-            Some(c) if matches!(c.mode, PeMidiMode::OmniOffPoly | PeMidiMode::OmniOffMono) => {
+            Some(c) if matches!(c.mode, ChannelMode::OmniOffPoly | ChannelMode::OmniOffMono) => {
                 c.start
             }
             _ => self.channel,
@@ -154,7 +155,7 @@ impl PeChannelEntry {
         if c.last().is_none() {
             return Err(ClusterRuleError::PastLastChannel { start, length });
         }
-        let omni_on = matches!(c.mode, PeMidiMode::OmniOnPoly | PeMidiMode::OmniOnMono);
+        let omni_on = matches!(c.mode, ChannelMode::OmniOnPoly | ChannelMode::OmniOnMono);
         if omni_on && !(length.get() == 16 && (start.get() - 1) % 16 == 0) {
             return Err(ClusterRuleError::NotOneGroup { start, length });
         }
@@ -175,7 +176,7 @@ impl EntryList<PeChannelEntry> {
         for entry in self {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
-            if matches!(c.mode, PeMidiMode::OmniOnPoly | PeMidiMode::OmniOnMono) {
+            if matches!(c.mode, ChannelMode::OmniOnPoly | ChannelMode::OmniOnMono) {
                 if groups.contains(&c.start) {
                     return Err(ClusterRuleError::GroupListedTwice { start: c.start });
                 }
@@ -246,8 +247,8 @@ impl ListEntry for PeChannelEntry {
         if let Some(c) = &self.cluster {
             o.insert("clusterChannelStart", i64::from(c.start.get()).into());
             o.insert("clusterLength", i64::from(c.length.get()).into());
-            if c.mode != PeMidiMode::OmniOffPoly {
-                o.insert("clusterMidiMode", i64::from(c.mode.get()).into());
+            if c.mode != ChannelMode::OmniOffPoly {
+                o.insert("clusterMidiMode", i64::from(c.mode.number()).into());
             }
             if c.kind != ClusterKind::Other {
                 o.insert("clusterType", c.kind.as_str().into());
@@ -280,7 +281,7 @@ impl ListEntry for PeChannelEntry {
         let length = self::channel(&mut f, "clusterLength")?;
         let mode = f
             .optional("clusterMidiMode", ExpectedJson::Integer, integer)?
-            .map(|n| PeMidiMode::try_from(n).map_err(|e| f.invalid("clusterMidiMode", e)))
+            .map(|n| midi_mode(n).map_err(|e| f.invalid("clusterMidiMode", e)))
             .transpose()?;
         let kind = f
             .optional("clusterType", ExpectedJson::String, text)?
@@ -290,7 +291,7 @@ impl ListEntry for PeChannelEntry {
             (Some(start), Some(length)) => Some(PeCluster {
                 start,
                 length,
-                mode: mode.unwrap_or(PeMidiMode::OmniOffPoly),
+                mode: mode.unwrap_or(ChannelMode::OmniOffPoly),
                 kind: kind.unwrap_or(ClusterKind::Other),
             }),
             (None, None) if mode.is_none() && kind.is_none() => None,

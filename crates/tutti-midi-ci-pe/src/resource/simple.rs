@@ -8,7 +8,7 @@ use tutti_midi1::MidiChannel;
 
 use crate::ExpectedJson;
 use crate::data::PeData;
-use crate::fields::{ModeId, PeDataError, PeDataValueError, PeMidiMode, narrowed};
+use crate::fields::{ModeId, PeDataError, PeDataValueError, midi_mode, narrowed};
 use crate::kind::StandardResource;
 use crate::resource::spec::{Encode, Resource};
 
@@ -53,23 +53,23 @@ pub(crate) struct ChannelMode;
 
 impl Resource for ChannelMode {
     const NAME: StandardResource = StandardResource::ChannelMode;
-    type Value = PeMidiMode;
+    type Value = tutti_midi1::channel_mode::ChannelMode;
 
-    fn from_json(json: &PeJson) -> Result<PeMidiMode, PeDataError> {
+    fn from_json(json: &PeJson) -> Result<tutti_midi1::channel_mode::ChannelMode, PeDataError> {
         let PeJson::Integer(n) = json else {
             return Err(wrong(Self::NAME, ExpectedJson::Integer));
         };
-        PeMidiMode::try_from(*n).map_err(|e| not_valid(Self::NAME, e))
+        midi_mode(*n).map_err(|e| not_valid(Self::NAME, e))
     }
 
-    fn wrap(mode: PeMidiMode) -> PeData {
+    fn wrap(mode: tutti_midi1::channel_mode::ChannelMode) -> PeData {
         PeData::ChannelMode(mode)
     }
 }
 
-impl Encode for PeMidiMode {
+impl Encode for tutti_midi1::channel_mode::ChannelMode {
     fn to_json(&self) -> PeJson {
-        i64::from(self.get()).into()
+        i64::from(self.number()).into()
     }
 }
 

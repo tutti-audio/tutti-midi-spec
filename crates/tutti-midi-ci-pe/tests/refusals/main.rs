@@ -4,8 +4,8 @@
 use tutti_midi_ci::{MediaType, PeEncoding, PeJson, PropertyName};
 use tutti_midi_ci_pe::{
     CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError, PeData,
-    PeDataError, PeDataValueError, PeExtensions, PeMidiMode, PeResource, RequestRefusedError,
-    ResourceEntry, ResourceGet, ResourceTarget, StandardResource,
+    PeDataError, PeDataValueError, PeExtensions, PeResource, RequestRefusedError, ResourceEntry,
+    ResourceGet, ResourceTarget, StandardResource, midi_mode,
 };
 
 fn json(text: &str) -> PeJson {
@@ -90,7 +90,7 @@ fn a_number_outside_a_midi_range_names_its_type() {
     ));
     assert_eq!(
         invalid(StandardResource::ChannelMode, "5"),
-        InvalidValueError::MidiMode(PeMidiMode::try_from(5_i64).unwrap_err())
+        InvalidValueError::MidiMode(midi_mode(5_i64).unwrap_err())
     );
 }
 

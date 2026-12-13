@@ -1,23 +1,5 @@
 use super::*;
-
-/// A MIDI mode: Omni on or off, Poly or Mono (M2-108 §2.2). The numbers are
-/// those of the Complete MIDI 1.0 Detailed Specification's modes, 1 to 4: `get` is the number
-/// the property carries and `new` the mode a number names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum PeMidiMode {
-    /// 1: Omni On, Poly.
-    #[wire(1)]
-    OmniOnPoly,
-    /// 2: Omni On, Mono.
-    #[wire(2)]
-    OmniOnMono,
-    /// 3: Omni Off, Poly.
-    #[wire(3)]
-    OmniOffPoly,
-    /// 4: Omni Off, Mono.
-    #[wire(4)]
-    OmniOffMono,
-}
+use tutti_midi1::channel_mode::ChannelMode;
 
 /// A raw number that is not a MIDI mode: outside 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -33,15 +15,17 @@ impl PeMidiModeError {
     }
 }
 
-impl TryFrom<i64> for PeMidiMode {
-    type Error = PeMidiModeError;
-
-    fn try_from(number: i64) -> Result<Self, PeMidiModeError> {
-        u8::try_from(number)
-            .ok()
-            .and_then(Self::new)
-            .ok_or(PeMidiModeError(number))
-    }
+/// The MIDI mode a property's number names (M2-108 §2.2): the numbers are those of the Complete
+/// MIDI 1.0 Detailed Specification's modes, 1 to 4.
+///
+/// # Errors
+///
+/// [`PeMidiModeError`] for a number outside 1 to 4.
+pub fn midi_mode(number: i64) -> Result<ChannelMode, PeMidiModeError> {
+    u8::try_from(number)
+        .ok()
+        .and_then(ChannelMode::new)
+        .ok_or(PeMidiModeError(number))
 }
 
 /// The kind of a Cluster of Channels (M2-105 Table 10).

@@ -13,7 +13,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::channel_voice::Bank;
 use tutti_ump::{Address, MidiGroup};
 
-use tutti_midi_derive::{CheckedText, TextEnum, WireEnum};
+use tutti_midi_derive::{CheckedText, TextEnum};
 
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;

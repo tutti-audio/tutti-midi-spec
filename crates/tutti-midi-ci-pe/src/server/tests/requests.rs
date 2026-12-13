@@ -24,6 +24,7 @@ use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
+use tutti_midi1::channel_mode::ChannelMode;
 
 // M2-103 §8.2 Tables 17 and 18, M2-105 Table 6: Get DeviceInfo.
 /// Spec: m2-105/3.1#1, m2-105/3.2#1
@@ -381,7 +382,7 @@ fn simple_resources_store() -> ResourceStore {
     for (resource, data) in [
         (
             StandardResource::ChannelMode,
-            PeData::ChannelMode(PeMidiMode::OmniOffPoly),
+            PeData::ChannelMode(ChannelMode::OmniOffPoly),
         ),
         (
             StandardResource::BasicChannelRx,
@@ -449,7 +450,8 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
         assert_eq!(link.store.get(&target(resource)), Some(&data));
     }
     let mode = target(StandardResource::ChannelMode);
-    let set = ResourceSet::full(mode.clone(), PeData::ChannelMode(PeMidiMode::OmniOnPoly)).unwrap();
+    let set =
+        ResourceSet::full(mode.clone(), PeData::ChannelMode(ChannelMode::OmniOnPoly)).unwrap();
     // The Initiator refuses at the call: the entry's `canSet` is `none`.
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
@@ -457,7 +459,7 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
     ));
     assert_eq!(
         link.store.get(&mode),
-        Some(&PeData::ChannelMode(PeMidiMode::OmniOffPoly))
+        Some(&PeData::ChannelMode(ChannelMode::OmniOffPoly))
     );
 }
 

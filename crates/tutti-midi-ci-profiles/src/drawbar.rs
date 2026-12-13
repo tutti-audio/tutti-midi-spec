@@ -15,6 +15,7 @@ use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
+use tutti_midi1::channel_mode::ChannelMode;
 use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 
@@ -22,7 +23,7 @@ use super::SwitchMeaning;
 use crate::data::Bitmap;
 use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
 use crate::profile::standard;
-use crate::{ChannelMode, DataError, ProfileLevel, TwoState, volume_gain};
+use crate::{DataError, ProfileLevel, TwoState, volume_gain};
 use tutti_midi_ci::{InquiryTarget, ProfileId};
 
 /// How completely a device implements the Profile (M2-121 §4.1, Table 4, the
