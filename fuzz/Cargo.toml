@@ -1,5 +1,5 @@
 [package]
-name = "tutti-ump-fuzz"
+name = "tutti-midi-spec-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -9,7 +9,13 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-tutti-ump = { path = ".." }
+tutti-midi1 = { path = "../crates/tutti-midi1" }
+tutti-ump = { path = "../crates/tutti-ump" }
+tutti-universal-sysex = { path = "../crates/tutti-universal-sysex" }
+tutti-midi-file = { path = "../crates/tutti-midi-file" }
+tutti-midi-ci = { path = "../crates/tutti-midi-ci" }
+tutti-midi-ci-pe = { path = "../crates/tutti-midi-ci-pe" }
+tutti-network-midi = { path = "../crates/tutti-network-midi" }
 
 [[bin]]
 name = "decode"
@@ -67,7 +73,84 @@ test = false
 doc = false
 bench = false
 
-# Its own workspace, apart from the crate: `cargo fuzz` builds it with the
+[[bin]]
+name = "smf_from_bytes"
+path = "fuzz_targets/smf_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "clip_file_from_bytes"
+path = "fuzz_targets/clip_file_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "midi_file_from_bytes"
+path = "fuzz_targets/midi_file_from_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "universal_sysex_read"
+path = "fuzz_targets/universal_sysex_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "midi_ci_message_decode"
+path = "fuzz_targets/midi_ci_message_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_header_data"
+path = "fuzz_targets/pe_header_data.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_mcoded7_decode"
+path = "fuzz_targets/pe_mcoded7_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_property_data_decode"
+path = "fuzz_targets/pe_property_data_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pe_chunk_reassembly"
+path = "fuzz_targets/pe_chunk_reassembly.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "network_midi_host_on_message"
+path = "fuzz_targets/network_midi_host_on_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "network_midi_client_on_message"
+path = "fuzz_targets/network_midi_client_on_message.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, apart from the crates it fuzzes: `cargo fuzz` builds it with the
 # sanitizer flags on a nightly toolchain, which the pinned stable does not take.
-# Run it as `rustup run nightly cargo fuzz run decode` from the repository root.
+# Run it from the repository root, on nightly: `cargo fuzz run decode`.
 [workspace]

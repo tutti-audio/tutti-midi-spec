@@ -4,7 +4,7 @@
 //! decode unchanged.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::{Ump, Unknown};
+use tutti_ump::Ump;
 
 fuzz_target!(|data: &[u8]| {
     let mut bytes = [0u8; 16];
