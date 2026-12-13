@@ -7,7 +7,7 @@ use crate::flex::{
 };
 use crate::mds::{Packet, Payload};
 use crate::stream::{
-    FunctionBlockCount, FunctionBlockId, GroupSpan, Midi1Bandwidth, Stream, StreamConfig,
+    FunctionBlockCount, FunctionBlockId, GroupSpan, Midi1Bandwidth, Stream, StreamConfiguration,
 };
 use crate::sysex::{SysEx7Packet, SysEx8Packet};
 use crate::{
@@ -393,7 +393,7 @@ fn stream_head(f: Form, status: u32) -> u32 {
     (0xF << 28) | (f.bits() << 26) | (status << 16)
 }
 
-fn stream_config(c: StreamConfig) -> u32 {
+fn stream_config(c: StreamConfiguration) -> u32 {
     let protocol = u32::from(c.protocol.raw(u8::from));
     (protocol << 8) | (u32::from(c.rx_jr) << 1) | u32::from(c.tx_jr)
 }

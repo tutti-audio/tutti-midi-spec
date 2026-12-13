@@ -1,5 +1,5 @@
 //! The reader of Flex Data text (M2-104 sections 7.5.2 and 7.5.9): the
-//! [`FlexTextAssembler`] joins the packets of a text message. The writer is
+//! [`TextAssembler`] joins the packets of a text message. The writer is
 //! the rest of [`flex`](crate::flex).
 
 use crate::flex::{BYTES_PER_PACKET, Flex, FlexAddress, FlexTextKind};
@@ -24,13 +24,13 @@ struct Of {
     kind: FlexTextKind,
 }
 
-/// A text message the [`FlexTextAssembler`] completed: where it came from and
+/// A text message the [`TextAssembler`] completed: where it came from and
 /// its text, without the zero padding.
 ///
 /// It borrows the assembler and is valid until the next
-/// [`push`](FlexTextAssembler::push).
+/// [`push`](TextAssembler::push).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct FlexText<'a> {
+pub struct Text<'a> {
     /// The Group it arrived on.
     pub group: MidiGroup,
     /// The Channel or Group it is addressed to.
@@ -80,11 +80,11 @@ pub struct FlexText<'a> {
 ///   [`invalid`](Self::invalid), never both.
 ///
 /// ```
-/// use tutti_ump::flex::{FlexTextAssembler, PlainTextKind, flex_text_packets};
+/// use tutti_ump::flex::{TextAssembler, PlainTextKind, flex_text_packets};
 /// use tutti_ump::{BoundedText, MidiGroup, Step};
 /// use tutti_ump::flex::{FlexAddress};
 ///
-/// let mut assembler = FlexTextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
+/// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
 /// let group = MidiGroup::new(0).unwrap();
 /// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
 /// let packets = flex_text_packets(group, FlexAddress::Group, PlainTextKind::Copyright, &text);
@@ -97,7 +97,7 @@ pub struct FlexText<'a> {
 /// assert_eq!(done.as_deref(), Some("thirty-one bytes of text, in all"));
 /// ```
 #[derive(Debug)]
-pub struct FlexTextAssembler<B, const N: usize> {
+pub struct TextAssembler<B, const N: usize> {
     /// One run slot per Group, each naming its lane.
     pool: LanePool<B, Slot<Open, Of>>,
     /// A Complete packet's text, which has no lane.
@@ -105,18 +105,18 @@ pub struct FlexTextAssembler<B, const N: usize> {
     invalid: Losses,
 }
 
-impl<const N: usize> FlexTextAssembler<(), N> {
+impl<const N: usize> TextAssembler<(), N> {
     /// The buffer length that holds `lanes` open texts of `N` bytes.
     ///
-    /// It is on `FlexTextAssembler<(), N>` so that a caller sizing a buffer names no
-    /// buffer type: `FlexTextAssembler::<(), 64>::room_for(lanes)`.
+    /// It is on `TextAssembler<(), N>` so that a caller sizing a buffer names no
+    /// buffer type: `TextAssembler::<(), 64>::room_for(lanes)`.
     #[must_use]
     pub const fn room_for(lanes: usize) -> usize {
         N * lanes
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// An assembler over `buf` for texts of up to `N` bytes, with up to `lanes`
     /// Groups open at once (at most sixteen). It needs `lanes * N` bytes. With no
     /// lanes it drops (and counts) every message of more than one packet.
@@ -134,7 +134,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
     }
 
     /// Take in one UMP of the stream, whatever it is. Never allocates.
-    pub fn push(&mut self, ump: Ump) -> Step<FlexText<'_>> {
+    pub fn push(&mut self, ump: Ump) -> Step<Text<'_>> {
         let Ok(Message::FlexData(
             group,
             Flex::Text {
@@ -293,7 +293,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
         lane: usize,
         len: usize,
         bytes: &[u8; 12],
-    ) -> Step<FlexText<'_>> {
+    ) -> Step<Text<'_>> {
         let g = group.index();
         let Some(Slot::Assembling(Open {
             of: Of { address, kind },
@@ -323,7 +323,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
         address: FlexAddress,
         kind: FlexTextKind,
         bytes: &[u8; 12],
-    ) -> Step<FlexText<'_>> {
+    ) -> Step<Text<'_>> {
         let Some(text) = Self::padded(bytes) else {
             self.invalid += Losses::lost(1);
             return Step::Held;
@@ -342,13 +342,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> FlexTextAssembler<B, N> {
         kind: FlexTextKind,
         lane: Option<usize>,
         len: usize,
-    ) -> Step<FlexText<'_>> {
+    ) -> Step<Text<'_>> {
         let bytes = match lane {
             None => &self.single[..len],
             Some(lane) => &self.pool.lane(lane)[..len],
         };
         match core::str::from_utf8(bytes) {
-            Ok(text) if text.parse::<BoundedText<0, N>>().is_ok() => Step::Complete(FlexText {
+            Ok(text) if text.parse::<BoundedText<0, N>>().is_ok() => Step::Complete(Text {
                 group,
                 address,
                 kind,

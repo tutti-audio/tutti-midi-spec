@@ -1,6 +1,6 @@
 //! [`UmpData`]: the UMP Data Command (M2-124 section 7.1).
 
-use tutti_ump::{Ump, split_stream};
+use tutti_ump::{Ump, packets};
 
 use crate::SequenceNumber;
 
@@ -100,7 +100,7 @@ impl UmpData {
         sequence: SequenceNumber,
         words: &[u32],
     ) -> Result<Self, UmpDataError> {
-        let mut split = split_stream(words);
+        let mut split = packets(words);
         let packets: Vec<Ump> = split.by_ref().collect();
         if !split.remainder().is_empty() {
             return Err(UmpDataError::EndsInsidePacket);

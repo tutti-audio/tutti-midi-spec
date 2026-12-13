@@ -2,9 +2,9 @@
 //! 7.5.3 and 7.5.4).
 
 use tutti_music::TimeSignature;
-use tutti_ump::flex::FlexTimeSignature as Wire;
+use tutti_ump::flex::SetTimeSignature as Wire;
 use tutti_ump::flex::{
-    BarAccents, FlexTempo, Metronome, NoMeterError, NoWholeClocksError, WholeNoteDenominatorError,
+    BarAccents, Metronome, NoMeterError, NoWholeClocksError, SetTempo, WholeNoteDenominatorError,
 };
 use tutti_units::Bpm;
 
@@ -29,18 +29,18 @@ fn wire(numerator: u8, denominator: u8) -> Wire {
 /// Spec: m2-104/msg/d/00.00
 #[test]
 fn a_tempo_is_ten_ns_units_per_quarter() {
-    assert_eq!(FlexTempo::new(50_000_000).bpm(), Bpm::new(120.0));
-    assert_eq!(FlexTempo::new(100_000_000).bpm(), Bpm::new(60.0));
+    assert_eq!(SetTempo::new(50_000_000).bpm(), Bpm::new(120.0));
+    assert_eq!(SetTempo::new(100_000_000).bpm(), Bpm::new(60.0));
 }
 
 /// The slowest the field holds is 1.39698 bpm (section 7.5.3); a field of 0 is
 /// no tempo; the fastest, 1, is 6e9 bpm.
 #[test]
 fn the_field_has_a_slowest_tempo_and_zero_is_none() {
-    let slowest = FlexTempo::new(u32::MAX).bpm().unwrap().get();
+    let slowest = SetTempo::new(u32::MAX).bpm().unwrap().get();
     assert!((slowest - 1.39698).abs() < 1e-4, "{slowest}");
-    assert_eq!(FlexTempo::new(0).bpm(), None);
-    assert_eq!(FlexTempo::new(1).bpm(), Bpm::new(6.0e9));
+    assert_eq!(SetTempo::new(0).bpm(), None);
+    assert_eq!(SetTempo::new(1).bpm(), Bpm::new(6.0e9));
 }
 
 /// Section 7.5.4: the denominator is a negative power of 2 (2 is a
@@ -70,12 +70,12 @@ fn what_the_meter_cannot_hold_is_refused() {
 }
 
 /// Section 7.5.3: the field written for a tempo is its beat period in 10 ns units, 120 bpm
-/// 50,000,000 and 60 bpm 100,000,000, and `FlexTempo::bpm` reads it back; the
+/// 50,000,000 and 60 bpm 100,000,000, and `SetTempo::bpm` reads it back; the
 /// slowest and fastest the field holds are its two ends, and a tempo past either end has no
 /// field.
 #[test]
 fn a_tempo_writes_its_ten_ns_units_per_quarter() {
-    let field = |bpm| FlexTempo::from_bpm(bpm_of(bpm)).map(FlexTempo::get);
+    let field = |bpm| SetTempo::from_bpm(bpm_of(bpm)).map(SetTempo::get);
     assert_eq!(field(120.0), Some(50_000_000));
     assert_eq!(field(60.0), Some(100_000_000));
     assert_eq!(field(6.0e9), Some(1));
@@ -85,10 +85,10 @@ fn a_tempo_writes_its_ten_ns_units_per_quarter() {
     assert_eq!(field(1.0e12), None);
     for bpm in [20.0, 93.7, 128.0, 300.0] {
         let bpm = bpm_of(bpm);
-        let back = FlexTempo::from_bpm(bpm).unwrap().bpm().unwrap().get();
+        let back = SetTempo::from_bpm(bpm).unwrap().bpm().unwrap().get();
         assert!((back - bpm.get()).abs() < 1e-6, "{bpm:?} -> {back}");
         // The tempo read back writes the same field: within one field step.
-        assert_eq!(FlexTempo::from_bpm(bpm_of(back)), FlexTempo::from_bpm(bpm));
+        assert_eq!(SetTempo::from_bpm(bpm_of(back)), SetTempo::from_bpm(bpm));
     }
 }
 
@@ -108,8 +108,8 @@ fn the_tempo_field_is_read_to_the_unit() {
         (50_000_000, 120.0),
         (1, 6.0e9),
     ] {
-        assert_eq!(FlexTempo::new(field).bpm(), Bpm::new(bpm), "{field}");
-        let slower = FlexTempo::new(field + 1).bpm().unwrap().get();
+        assert_eq!(SetTempo::new(field).bpm(), Bpm::new(bpm), "{field}");
+        let slower = SetTempo::new(field + 1).bpm().unwrap().get();
         assert!(slower < bpm, "{field}: {slower}");
     }
 }
@@ -145,7 +145,7 @@ fn a_time_signature_writes_its_numerator_and_exponent() {
 /// and a period past the 32-bit field has no field, neither clamped.
 #[test]
 fn a_midi_file_tempo_is_a_hundred_units_per_microsecond_and_is_refused_out_of_range() {
-    let field = |micros| FlexTempo::from_micros_per_quarter(micros).map(FlexTempo::get);
+    let field = |micros| SetTempo::from_micros_per_quarter(micros).map(SetTempo::get);
     assert_eq!(field(500_000), Some(50_000_000));
     assert_eq!(field(1), Some(100));
     assert_eq!(field(u32::MAX / 100), Some(u32::MAX / 100 * 100));

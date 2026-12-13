@@ -5,17 +5,16 @@
 use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
-    Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextAssembler, FlexTextKind,
-    Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody, SyllableEnd,
-    flex_clip_name_packets, flex_lyric_packets, flex_project_name_packets,
-    flex_recording_date_packets, flex_text_packets,
+    Entry, EntryError, FLEX_TEXT_MAX_LEN, Flex, FlexAddress, FlexTextKind, Iso8601Date, LyricKind,
+    PlainTextKind, Syllable, SyllableBody, SyllableEnd, TextAssembler, flex_clip_name_packets,
+    flex_lyric_packets, flex_project_name_packets, flex_recording_date_packets, flex_text_packets,
 };
 use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiChannel, MidiGroup, Ump};
 
-type FlexText = BoundedText<0, FLEX_TEXT_MAX_LEN>;
+type Text = BoundedText<0, FLEX_TEXT_MAX_LEN>;
 
-fn text(s: &str) -> FlexText {
-    FlexText::from_str(s).unwrap()
+fn text(s: &str) -> Text {
+    Text::from_str(s).unwrap()
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
@@ -96,10 +95,7 @@ fn the_length_is_exact() {
 /// Zero is the padding, so a text holding one is refused.
 #[test]
 fn a_nul_is_refused() {
-    assert_eq!(
-        FlexText::from_str("a\0b").err(),
-        Some(BoundedTextError::Nul)
-    );
+    assert_eq!(Text::from_str("a\0b").err(), Some(BoundedTextError::Nul));
 }
 
 /// A writer never starts a Flex text with a byte order mark; U+FEFF inside a
@@ -108,10 +104,10 @@ fn a_nul_is_refused() {
 #[test]
 fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
     assert_eq!(
-        FlexText::from_str("\u{FEFF}a").err(),
+        Text::from_str("\u{FEFF}a").err(),
         Some(BoundedTextError::Bom)
     );
-    assert!(FlexText::from_str("a\u{FEFF}b").is_ok());
+    assert!(Text::from_str("a\u{FEFF}b").is_ok());
     assert!(Entry::from_str("\u{FEFF}a").is_err());
 }
 
@@ -125,7 +121,7 @@ fn a_message_has_at_most_32_packets() {
     let umps = flex_project_name_packets(MidiGroup::new(0).unwrap(), &name);
     assert_eq!(umps.len(), 32);
     assert_eq!(
-        FlexText::from_str(&format!("{longest}x")).err(),
+        Text::from_str(&format!("{longest}x")).err(),
         Some(BoundedTextError::TooLong {
             max: FLEX_TEXT_MAX_LEN
         })
@@ -384,7 +380,7 @@ fn a_recording_date_is_an_iso_8601_date_with_an_optional_time() {
 fn a_recording_date_keeps_its_text() {
     let written = "2026-11-15T10:30:00+09:00";
     let date = written.parse::<Iso8601Date>().unwrap();
-    let mut assembler = FlexTextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
+    let mut assembler = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
     for ump in flex_recording_date_packets(MidiGroup::new(0).unwrap(), FlexAddress::Group, &date) {
         if let Step::Complete(t) = assembler.push(ump) {

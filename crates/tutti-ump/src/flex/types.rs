@@ -9,7 +9,7 @@ use tutti_units::Unit;
 
 use tutti_music::TimeSignature;
 
-use crate::flex::{BarAccents, FlexTempo};
+use crate::flex::{BarAccents, SetTempo};
 use crate::{Field, Form, MidiChannel, Reserved, System, U4};
 
 /// Where a Flex Data message goes (Table 10): one Channel, or the whole Group.
@@ -77,9 +77,9 @@ impl From<Letter> for u8 {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Flex {
     /// Set Tempo.
-    SetTempo(FlexTempo),
+    SetTempo(SetTempo),
     /// Set Time Signature.
-    SetTimeSignature(FlexTimeSignature),
+    SetTimeSignature(SetTimeSignature),
     /// Set Metronome.
     SetMetronome(Metronome),
     /// Set Key Signature.
@@ -102,7 +102,7 @@ pub enum Flex {
 /// Flex Data Set Time Signature fields (§7.5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct FlexTimeSignature {
+pub struct SetTimeSignature {
     /// The numerator field.
     pub numerator: u8,
     /// The denominator as a negative power of 2; `0` is non-standard.
@@ -118,11 +118,11 @@ pub struct FlexTimeSignature {
 /// ceiling).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
-pub struct NoMeterError(pub FlexTimeSignature);
+pub struct NoMeterError(pub SetTimeSignature);
 
 /// A meter with no Set Time Signature message: a whole-note denominator would
 /// need the exponent 0, which is non-standard (M2-104 section 7.5.4) and which
-/// [`TryFrom<FlexTimeSignature>`](TimeSignature) reads as no meter.
+/// [`TryFrom<SetTimeSignature>`](TimeSignature) reads as no meter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a whole-note denominator has no Set Time Signature message")]
 pub struct WholeNoteDenominatorError(pub TimeSignature);
@@ -142,19 +142,19 @@ pub struct WholeNoteDenominatorError(pub TimeSignature);
 ///
 /// ```
 /// use tutti_music::TimeSignature;
-/// use tutti_ump::flex::FlexTimeSignature;
+/// use tutti_ump::flex::SetTimeSignature;
 ///
-/// let seven_eight = FlexTimeSignature { numerator: 7, denominator: 3, thirty_seconds: 8 };
+/// let seven_eight = SetTimeSignature { numerator: 7, denominator: 3, thirty_seconds: 8 };
 /// assert_eq!(
 ///     TimeSignature::try_from(seven_eight),
 ///     Ok(TimeSignature::from_numbers(7, 8).unwrap())
 /// );
 /// ```
-impl TryFrom<FlexTimeSignature> for TimeSignature {
+impl TryFrom<SetTimeSignature> for TimeSignature {
     type Error = NoMeterError;
 
     /// Refuses what the meter cannot hold, never clamps it: see [`NoMeterError`].
-    fn try_from(wire: FlexTimeSignature) -> Result<Self, NoMeterError> {
+    fn try_from(wire: SetTimeSignature) -> Result<Self, NoMeterError> {
         // The field is an exponent, so a shift past the word is no note value.
         let value = 1u32
             .checked_shl(u32::from(wire.denominator))
@@ -173,14 +173,14 @@ impl TryFrom<FlexTimeSignature> for TimeSignature {
 ///
 /// ```
 /// use tutti_music::TimeSignature;
-/// use tutti_ump::flex::FlexTimeSignature;
+/// use tutti_ump::flex::SetTimeSignature;
 ///
 /// let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
-/// let wire = FlexTimeSignature::try_from(seven_eight).unwrap();
+/// let wire = SetTimeSignature::try_from(seven_eight).unwrap();
 /// assert_eq!((wire.numerator, wire.denominator, wire.thirty_seconds), (7, 3, 8));
 /// assert_eq!(TimeSignature::try_from(wire), Ok(seven_eight));
 /// ```
-impl TryFrom<TimeSignature> for FlexTimeSignature {
+impl TryFrom<TimeSignature> for SetTimeSignature {
     type Error = WholeNoteDenominatorError;
 
     /// Refuses a whole-note denominator: see [`WholeNoteDenominatorError`].

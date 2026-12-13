@@ -1,5 +1,5 @@
 use tutti_music::{MeterChange, MeterMap, TimeSignature};
-use tutti_ump::flex::FlexTimeSignature;
+use tutti_ump::flex::SetTimeSignature;
 use tutti_units::Beat;
 
 #[cfg(doc)]
@@ -47,7 +47,7 @@ impl Stated {
     /// What a Flex Data Set Time Signature states (M2-104 section 7.5.4): the
     /// same power in its denominator field, but 0 is non-standard, so it names
     /// no denominator there (as `to_clip` refuses a whole-note denominator).
-    pub(crate) fn flex(field: &FlexTimeSignature) -> Self {
+    pub(crate) fn flex(field: &SetTimeSignature) -> Self {
         Self {
             numerator: field.numerator,
             denominator_power: field.denominator,

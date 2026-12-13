@@ -1,10 +1,10 @@
 #![no_main]
-//! Any stream of packets pushed through a `FlexTextAssembler` over a small buffer must not
+//! Any stream of packets pushed through a `TextAssembler` over a small buffer must not
 //! panic, a text it completes is no longer than its capacity `N`, and `dropped` and `invalid` never
 //! decrease, and `dropped` grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::flex::FlexTextAssembler;
+use tutti_ump::flex::TextAssembler;
 use tutti_ump::{Step, Ump};
 
 fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
@@ -14,7 +14,7 @@ fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
     // The buffer holds the lanes and a little more, as a constructor needs.
     let lanes = usize::from(lanes % 17);
     let Ok(mut assembler) =
-        FlexTextAssembler::<_, N>::new(vec![0u8; usize::from(room % 200) + lanes * N], lanes)
+        TextAssembler::<_, N>::new(vec![0u8; usize::from(room % 200) + lanes * N], lanes)
     else {
         return;
     };

@@ -18,7 +18,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::stream::{
     BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Bandwidth, Stream, StreamConfig, UiHint,
+    Midi1Bandwidth, Stream, StreamConfiguration, UiHint,
 };
 use tutti_ump::sysex::SysEx8StreamCount;
 use tutti_ump::{
@@ -756,7 +756,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
     }
     for protocol in [Protocol::Midi1, Protocol::Midi2] {
         round_trip(Message::Stream(Stream::StreamConfigurationRequest(
-            StreamConfig {
+            StreamConfiguration {
                 protocol: protocol.into(),
                 rx_jr: true,
                 tx_jr: false,

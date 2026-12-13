@@ -4,7 +4,7 @@
 //! # Input
 //!
 //! The bytes after `SMF2CLIP` are cut into Universal MIDI Packets once, by
-//! `tutti_ump::split_stream`, and each packet is classified once, by
+//! `tutti_ump::packets`, and each packet is classified once, by
 //! `Ump::decode`, into a [`Packet`]. The grammar then runs over a
 //! `&[Packet]` token slice, so a rule matches a whole packet ("a DCTPQ", "a Set
 //! Tempo") and no rule reads a bit field: a word is never seen here, only what
@@ -39,7 +39,7 @@ use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};
 use winnow::error::{ContextError, ModalResult};
 use winnow::token::any;
 
-use tutti_ump::{Form, Message, MessageType, TicksPerQuarterNote, Ump, Utility, split_stream};
+use tutti_ump::{Form, Message, MessageType, TicksPerQuarterNote, Ump, Utility, packets};
 
 use tutti_ump::flex::Flex;
 
@@ -549,9 +549,9 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ClipReadError> {
             cause: ClipFileError::Unaligned,
         });
     };
-    // `split_stream` ends at a truncated packet without saying so: the words
+    // `packets` ends at a truncated packet without saying so: the words
     // it left are what the packets fall short of.
-    let packets: Vec<Packet> = split_stream(&words).map(classify).collect();
+    let packets: Vec<Packet> = packets(&words).map(classify).collect();
     let taken: usize = packets.iter().map(|p| p.ump.words().len()).sum();
     let torn = taken < words.len();
 

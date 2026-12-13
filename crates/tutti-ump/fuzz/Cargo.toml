@@ -61,8 +61,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "split_stream"
-path = "fuzz_targets/split_stream.rs"
+name = "packets"
+path = "fuzz_targets/packets.rs"
 test = false
 doc = false
 bench = false

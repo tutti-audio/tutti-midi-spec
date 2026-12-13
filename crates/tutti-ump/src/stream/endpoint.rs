@@ -28,7 +28,7 @@ pub use respond::{Configuration, Response};
 
 use crate::stream::{
     DeviceIdentity, EndpointName, FunctionBlockCount, FunctionBlockId, ProductInstanceId,
-    StreamConfig, UmpVersion,
+    StreamConfiguration, UmpVersion,
 };
 use crate::{Field, MidiGroup, Protocol};
 use core::fmt;
@@ -144,8 +144,8 @@ impl Endpoint {
     /// Configuration Notification reports (§7.1.6.3). Always within
     /// [`capabilities`](Self::capabilities).
     #[must_use]
-    pub const fn active(&self) -> StreamConfig {
-        StreamConfig {
+    pub const fn active(&self) -> StreamConfiguration {
+        StreamConfiguration {
             protocol: Field::Value(self.protocol),
             rx_jr: self.rx_jr,
             tx_jr: self.tx_jr,

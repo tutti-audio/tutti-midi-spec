@@ -19,7 +19,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
         events_of(&clip)[0],
         (
             Tick::new(0),
-            flex(Flex::SetTempo(FlexTempo::new(50_000_000)))
+            flex(Flex::SetTempo(SetTempo::new(50_000_000)))
         )
     );
     // The widest the wire holds still fits the field: 0xFFFFFF us is 1_677_721_500.
@@ -33,7 +33,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let clip = shared(&slow).to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0].1,
-        flex(Flex::SetTempo(FlexTempo::new(1_677_721_500)))
+        flex(Flex::SetTempo(SetTempo::new(1_677_721_500)))
     );
 }
 
@@ -190,7 +190,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
         .iter()
         .map(|w| u32::from_be_bytes(*w))
         .collect();
-    let packets: Vec<Message> = split_stream(&words)
+    let packets: Vec<Message> = packets(&words)
         .map(|u| u.decode().expect("a defined message"))
         .collect();
     let stamp = |p: &Message| match p {
@@ -333,7 +333,7 @@ fn the_first_tempo_and_signature_lead_the_clip() {
     let clip = shared(&smf).to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(3, 2, 8, 24);
     let want = [
-        flex(Flex::SetTempo(FlexTempo::new(100_000_000))),
+        flex(Flex::SetTempo(SetTempo::new(100_000_000))),
         sig,
         metronome,
         packet(note(0, 60)),
@@ -371,7 +371,7 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
             (0, metronome),
             (0, packet(note(0, 60))),
             // The later tempo is on a 1/24-quarter position (960 is a multiple of 20), so it stays.
-            (960, flex(Flex::SetTempo(FlexTempo::new(25_000_000)))),
+            (960, flex(Flex::SetTempo(SetTempo::new(25_000_000)))),
         ]
     );
     // Two beats at the default 120 bpm (1 s), then two at 240 bpm (0.5 s).
@@ -398,7 +398,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
             _ => None,
         })
         .collect();
-    assert_eq!(tempos, [FlexTempo::new(100_000_000)]);
+    assert_eq!(tempos, [SetTempo::new(100_000_000)]);
 }
 
 #[test]

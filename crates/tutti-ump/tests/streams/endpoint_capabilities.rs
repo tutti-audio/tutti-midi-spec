@@ -1,13 +1,13 @@
 //! What an Endpoint Info declares, and a request reduced to it.
 
 use tutti_ump::stream::{
-    BlockDirection, Capabilities, EndpointInfoNotification, FunctionBlock, FunctionBlockCount,
-    GroupRange, Protocols, StreamConfig, UmpVersion,
+    BlockDirection, Capabilities, EndpointInfo, FunctionBlock, FunctionBlockCount, GroupRange,
+    Protocols, StreamConfiguration, UmpVersion,
 };
 use tutti_ump::{Field, MidiGroup, Protocol};
 
-fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfoNotification {
-    EndpointInfoNotification {
+fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
+    EndpointInfo {
         version: UmpVersion::V1_1,
         static_function_blocks: true,
         function_blocks: Field::Value(FunctionBlockCount::ONE),
@@ -18,8 +18,8 @@ fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfoNotif
     }
 }
 
-fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> StreamConfig {
-    StreamConfig {
+fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> StreamConfiguration {
+    StreamConfiguration {
         protocol: Field::Value(protocol),
         rx_jr,
         tx_jr,

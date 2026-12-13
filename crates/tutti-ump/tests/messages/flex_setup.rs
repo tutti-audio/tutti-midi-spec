@@ -3,7 +3,7 @@
 //! positions (Figures 70 to 72), and nothing else decodes as one.
 
 use core::num::NonZeroU8;
-use tutti_ump::flex::{BarAccents, Flex, FlexTempo, FlexTimeSignature, Metronome};
+use tutti_ump::flex::{BarAccents, Flex, Metronome, SetTempo, SetTimeSignature};
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
@@ -21,12 +21,12 @@ fn setup(flex: Flex) -> Ump {
 /// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
 #[test]
 fn setup_messages_are_complete_and_group_addressed() {
-    let tempo = setup(Flex::SetTempo(FlexTempo::new(0x0262_5A00)));
+    let tempo = setup(Flex::SetTempo(SetTempo::new(0x0262_5A00)));
     assert_eq!(
         <[u32; 4]>::from(tempo),
         [head(2, 0x0000), 0x0262_5A00, 0, 0]
     );
-    let signature = setup(Flex::SetTimeSignature(FlexTimeSignature {
+    let signature = setup(Flex::SetTimeSignature(SetTimeSignature {
         numerator: 7,
         denominator: 3,
         thirty_seconds: 8,

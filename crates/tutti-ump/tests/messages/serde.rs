@@ -5,7 +5,7 @@
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
-use tutti_ump::flex::{ChordType, FlexTempo, ReservedAccents, SharpsFlats};
+use tutti_ump::flex::{ChordType, ReservedAccents, SetTempo, SharpsFlats};
 use tutti_ump::mds::ChunkUmps;
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
@@ -227,14 +227,14 @@ fn a_reserved_raw_is_the_bare_byte() {
 #[test]
 fn the_whole_width_newtypes_are_the_bare_number() {
     for raw in [0u32, 1, 50_000_000, u32::MAX] {
-        let text = serde_json::to_string(&FlexTempo::new(raw)).unwrap();
+        let text = serde_json::to_string(&SetTempo::new(raw)).unwrap();
         assert_eq!(text, raw.to_string());
         assert_eq!(
-            serde_json::from_str::<FlexTempo>(&text).unwrap(),
-            FlexTempo::new(raw)
+            serde_json::from_str::<SetTempo>(&text).unwrap(),
+            SetTempo::new(raw)
         );
     }
-    assert!(serde_json::from_str::<FlexTempo>("4294967296").is_err());
+    assert!(serde_json::from_str::<SetTempo>("4294967296").is_err());
     for raw in [0u16, 1, 0xABCD, u16::MAX] {
         let text = serde_json::to_string(&JrTicks::new(raw)).unwrap();
         assert_eq!(text, raw.to_string());

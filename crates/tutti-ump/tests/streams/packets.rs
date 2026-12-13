@@ -1,9 +1,9 @@
-//! `split_stream`: a buffer of concatenated packets cut by M2-104 Table 4.
+//! `packets`: a buffer of concatenated packets cut by M2-104 Table 4.
 //!
 //! The packets are written as words, from the table, not built through
 //! `Message`: the walker must not depend on the encoder it is read back with.
 
-use tutti_ump::{Ump, UmpWordsError, split_stream};
+use tutti_ump::{Ump, UmpWordsError, packets};
 
 /// A JR Timestamp (type 0, 1 word, Table 4).
 const JR: u32 = 0x0020_1234;
@@ -16,7 +16,7 @@ const CLOCK: u32 = 0x10F8_0000;
 #[test]
 fn mixed_lengths_are_walked_by_type() {
     let words = [JR, NOTE[0], NOTE[1], CLOCK];
-    let split: Vec<Ump> = split_stream(&words).collect();
+    let split: Vec<Ump> = packets(&words).collect();
     assert_eq!(
         split,
         vec![
@@ -30,18 +30,18 @@ fn mixed_lengths_are_walked_by_type() {
 #[test]
 fn a_truncated_tail_is_reported_as_the_remainder() {
     // A 2-word message with only its first word present is not a packet: its word is left over.
-    let mut packets = split_stream(&[NOTE[0]]);
-    assert_eq!(packets.next(), None);
-    assert_eq!(packets.remainder(), [NOTE[0]]);
+    let mut walk = packets(&[NOTE[0]]);
+    assert_eq!(walk.next(), None);
+    assert_eq!(walk.remainder(), [NOTE[0]]);
     // A complete message before the truncated tail still comes out, and the tail is what is left.
     let words = [CLOCK, NOTE[0]];
-    let mut packets = split_stream(&words);
-    assert_eq!(packets.remainder(), words);
-    assert_eq!(packets.next(), Some(Ump::masked([CLOCK, 0, 0, 0])));
-    assert_eq!(packets.remainder(), [NOTE[0]]);
-    assert_eq!(packets.next(), None);
-    assert_eq!(packets.next(), None, "fused");
-    assert_eq!(packets.remainder(), [NOTE[0]]);
+    let mut walk = packets(&words);
+    assert_eq!(walk.remainder(), words);
+    assert_eq!(walk.next(), Some(Ump::masked([CLOCK, 0, 0, 0])));
+    assert_eq!(walk.remainder(), [NOTE[0]]);
+    assert_eq!(walk.next(), None);
+    assert_eq!(walk.next(), None, "fused");
+    assert_eq!(walk.remainder(), [NOTE[0]]);
 }
 
 /// A stream that ends on a packet's last word leaves nothing: the remainder is empty exactly when
@@ -49,27 +49,23 @@ fn a_truncated_tail_is_reported_as_the_remainder() {
 #[test]
 fn a_whole_stream_leaves_no_remainder() {
     let words = [JR, NOTE[0], NOTE[1], CLOCK];
-    let mut packets = split_stream(&words);
-    assert_eq!(packets.by_ref().count(), 3);
-    assert!(packets.remainder().is_empty());
+    let mut walk = packets(&words);
+    assert_eq!(walk.by_ref().count(), 3);
+    assert!(walk.remainder().is_empty());
     // Cut at every word: the remainder is empty exactly where a packet ends (after 0, 1, 3 and 4
     // words, the JR Timestamp, the Note On of two words and the Clock), and otherwise holds the words
     // of the packet cut into.
     for cut in 0..=words.len() {
-        let mut packets = split_stream(&words[..cut]);
-        packets.by_ref().for_each(drop);
+        let mut walk = packets(&words[..cut]);
+        walk.by_ref().for_each(drop);
         let at_a_packet_end = [0, 1, 3, 4].contains(&cut);
-        assert_eq!(
-            packets.remainder().is_empty(),
-            at_a_packet_end,
-            "cut at {cut}"
-        );
+        assert_eq!(walk.remainder().is_empty(), at_a_packet_end, "cut at {cut}");
     }
 }
 
 #[test]
 fn no_words_no_packets() {
-    assert_eq!(split_stream(&[]).count(), 0);
+    assert_eq!(packets(&[]).count(), 0);
 }
 
 /// Spec: m2-104/2.1.2#1, m2-104/mt/0, m2-104/mt/1, m2-104/mt/2, m2-104/mt/3, m2-104/mt/4, m2-104/mt/5, m2-104/mt/6, m2-104/mt/7, m2-104/mt/8, m2-104/mt/9, m2-104/mt/a, m2-104/mt/b, m2-104/mt/c, m2-104/mt/d, m2-104/mt/e, m2-104/mt/f
@@ -83,7 +79,7 @@ fn every_type_has_its_table_4_size() {
         words.push((mt as u32) << 28);
         words.extend(std::iter::repeat_n(0x1111_1111, n - 1));
     }
-    let split: Vec<Ump> = split_stream(&words).collect();
+    let split: Vec<Ump> = packets(&words).collect();
     assert_eq!(split.len(), 16, "one packet per message type");
     for (mt, packet) in split.iter().enumerate() {
         assert_eq!(usize::from(packet.message_type().get()), mt);
@@ -96,7 +92,7 @@ fn a_reserved_type_does_not_desync_the_stream() {
     // A type 0xB packet (3 words) then a note: counting 4 words for the 0xB
     // would eat the note's first word.
     let words = [0xB000_0000, 0, 0, NOTE[0], NOTE[1]];
-    let split: Vec<Ump> = split_stream(&words).collect();
+    let split: Vec<Ump> = packets(&words).collect();
     assert_eq!(split.len(), 2);
     assert_eq!(split[1], Ump::masked([NOTE[0], NOTE[1], 0, 0]));
 }
@@ -158,10 +154,10 @@ fn from_words_reads_one_packet_of_the_size_its_type_gives() {
     assert_eq!(Ump::from_words(&[]), Err(UmpWordsError::Empty));
 }
 
-/// A stream is its packets read one after another: `split_stream` is
+/// A stream is its packets read one after another: `packets` is
 /// `from_words` applied to what is left.
 #[test]
-fn split_stream_is_from_words_walked_along_the_slice() {
+fn packets_is_from_words_walked_along_the_slice() {
     let words = [JR, NOTE[0], NOTE[1], CLOCK];
     let mut rest = &words[..];
     let mut walked = Vec::new();
@@ -169,7 +165,7 @@ fn split_stream_is_from_words_walked_along_the_slice() {
         rest = &rest[packet.words().len()..];
         walked.push(packet);
     }
-    assert_eq!(walked, split_stream(&words).collect::<Vec<_>>());
+    assert_eq!(walked, packets(&words).collect::<Vec<_>>());
 }
 
 /// The packet's words in hexadecimal, as the specification writes them: eight

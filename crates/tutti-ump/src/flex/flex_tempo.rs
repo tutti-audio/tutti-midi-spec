@@ -1,4 +1,4 @@
-//! [`FlexTempo`]: the Set Tempo field of a Flex Data message.
+//! [`SetTempo`]: the Set Tempo field of a Flex Data message.
 
 use tutti_units::{Bpm, Seconds};
 
@@ -16,12 +16,12 @@ const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 /// 1.39698 bpm, and the fastest, one unit, is 6e9 bpm.
 ///
 /// ```
-/// use tutti_ump::flex::FlexTempo;
+/// use tutti_ump::flex::SetTempo;
 /// use tutti_units::Bpm;
 ///
 /// // 0.5 s per quarter note is 120 bpm.
-/// assert_eq!(FlexTempo::new(50_000_000).bpm(), Bpm::new(120.0));
-/// assert_eq!(FlexTempo::new(0).bpm(), None);
+/// assert_eq!(SetTempo::new(50_000_000).bpm(), Bpm::new(120.0));
+/// assert_eq!(SetTempo::new(0).bpm(), None);
 /// ```
 ///
 /// Not ordered: a larger field is a slower tempo, so `<` on fields would read
@@ -29,9 +29,9 @@ const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct FlexTempo(u32);
+pub struct SetTempo(u32);
 
-impl FlexTempo {
+impl SetTempo {
     /// The field of `units` 10 ns units per quarter note.
     #[must_use]
     pub const fn new(units: u32) -> Self {
@@ -50,11 +50,11 @@ impl FlexTempo {
     /// field (over about 42.9 s): nothing is clamped.
     ///
     /// ```
-    /// use tutti_ump::flex::FlexTempo;
+    /// use tutti_ump::flex::SetTempo;
     ///
-    /// assert_eq!(FlexTempo::from_micros_per_quarter(500_000), Some(FlexTempo::new(50_000_000)));
-    /// assert_eq!(FlexTempo::from_micros_per_quarter(0), None);
-    /// assert_eq!(FlexTempo::from_micros_per_quarter(u32::MAX), None);
+    /// assert_eq!(SetTempo::from_micros_per_quarter(500_000), Some(SetTempo::new(50_000_000)));
+    /// assert_eq!(SetTempo::from_micros_per_quarter(0), None);
+    /// assert_eq!(SetTempo::from_micros_per_quarter(u32::MAX), None);
     /// ```
     #[must_use]
     pub const fn from_micros_per_quarter(micros: u32) -> Option<Self> {
@@ -70,13 +70,13 @@ impl FlexTempo {
     /// (over 6e9 bpm): nothing is clamped.
     ///
     /// ```
-    /// use tutti_ump::flex::FlexTempo;
+    /// use tutti_ump::flex::SetTempo;
     /// use tutti_units::Bpm;
     ///
     /// let bpm = Bpm::new(120.0).unwrap();
-    /// assert_eq!(FlexTempo::from_bpm(bpm).map(FlexTempo::get), Some(50_000_000));
-    /// assert_eq!(FlexTempo::from_bpm(bpm).and_then(FlexTempo::bpm), Some(bpm));
-    /// assert_eq!(FlexTempo::from_bpm(Bpm::new(1.0).unwrap()), None);
+    /// assert_eq!(SetTempo::from_bpm(bpm).map(SetTempo::get), Some(50_000_000));
+    /// assert_eq!(SetTempo::from_bpm(bpm).and_then(SetTempo::bpm), Some(bpm));
+    /// assert_eq!(SetTempo::from_bpm(Bpm::new(1.0).unwrap()), None);
     /// ```
     #[must_use]
     pub fn from_bpm(bpm: Bpm) -> Option<Self> {

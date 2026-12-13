@@ -39,7 +39,7 @@
 //! a packet's words, and each
 //! agrees with `decode` and `encode` on every packet (a test holds it); the value
 //! types shift only their own raw (a fixed-point pitch, a 14-bit value, a bitset),
-//! never a packet's. [`split_stream`] cuts a buffer of concatenated packets (a
+//! never a packet's. [`packets`] cuts a buffer of concatenated packets (a
 //! native-UMP transport's) into [`Ump`]s.
 //!
 //! The root holds what most programs write: the packet, the messages of the
@@ -96,7 +96,7 @@
 //! thread with no allocation. Every message M2-104 defines is one packet of at
 //! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
 //! a whole string or SysEx message is reassembled above the codec, by
-//! [`flex::FlexTextAssembler`] and [`sysex::SysEx7Assembler`]. The limits on a
+//! [`flex::TextAssembler`] and [`sysex::SysEx7Assembler`]. The limits on a
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
@@ -111,7 +111,7 @@
 //!
 //! A message of several packets is read back by one of five assemblers:
 //! [`sysex::SysEx7Assembler`], [`sysex::SysEx8Assembler`], [`mds::Assembler`],
-//! [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
+//! [`flex::TextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
 //! and each adds its own to its documentation:
 //!
 //! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
@@ -133,7 +133,7 @@
 //!   cannot take. A message the assembler has no lane to remember is counted again by
 //!   each packet that reaches it.
 //! - **In a text, the zero padding ends the text, and a byte after it makes the message
-//!   invalid**: [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`] drop it,
+//!   invalid**: [`flex::TextAssembler`] and [`stream::StreamTextAssembler`] drop it,
 //!   counted, the first in `invalid` and never also in `dropped`, the second in `dropped`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
 //!   data ends.
 //!
@@ -180,4 +180,4 @@ pub use message::{
     RegisteredPerNoteController, System, TicksPerQuarterNote, Unknown, Utility,
 };
 pub use spans::{message_len, messages};
-pub use ump::{MessageType, SplitStream, Ump, UmpWordsError, split_stream};
+pub use ump::{MessageType, Packets, Ump, UmpWordsError, packets};

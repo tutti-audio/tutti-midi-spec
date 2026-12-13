@@ -19,14 +19,14 @@ use tutti_midi_file::{
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex::{
-    BarAccents, Flex, FlexAddress, FlexTempo, FlexTimeSignature, KeySignature, Letter, Metronome,
+    BarAccents, Flex, FlexAddress, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
     SharpsFlats,
 };
 use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, FlexTextKind};
 use tutti_ump::stream::Stream;
 use tutti_ump::{
     BoundedTextError, Field, Form, ManufacturerId, Message, MidiChannel, MidiGroup, Ump, Utility,
-    split_stream,
+    packets,
 };
 use tutti_units::{Beat, Seconds};
 
@@ -78,11 +78,11 @@ fn events_of(file: &ClipFile) -> &[(Tick, Ump)] {
     file.sequence().events()
 }
 
-const DEFAULT_TEMPO: FlexTempo = FlexTempo::new(50_000_000);
+const DEFAULT_TEMPO: SetTempo = SetTempo::new(50_000_000);
 
 fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
     [
-        flex(Flex::SetTimeSignature(FlexTimeSignature {
+        flex(Flex::SetTimeSignature(SetTimeSignature {
             numerator: n,
             denominator: d,
             thirty_seconds: bb,

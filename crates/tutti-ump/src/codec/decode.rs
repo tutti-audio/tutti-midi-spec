@@ -18,13 +18,13 @@
 
 use crate::flex::{
     Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome,
+    FlexAddress, FlexTextKind, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
     SharpsFlats,
 };
 use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use crate::stream::{
-    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
-    FunctionBlockInfo, Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfo, FunctionBlockId, FunctionBlockInfo,
+    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfiguration, UiHint, UmpVersion,
 };
 use crate::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use crate::{
@@ -417,10 +417,10 @@ fn flex(w: [u32; 4]) -> Option<Flex> {
     let complete = form(w0, 22) == Form::Complete;
     match (bank, status) {
         (0x00, 0x00) if complete && address == FlexAddress::Group => {
-            Some(Flex::SetTempo(FlexTempo::new(w[1])))
+            Some(Flex::SetTempo(SetTempo::new(w[1])))
         }
         (0x00, 0x01) if complete && address == FlexAddress::Group => {
-            Some(Flex::SetTimeSignature(FlexTimeSignature {
+            Some(Flex::SetTimeSignature(SetTimeSignature {
                 numerator: byte(w[1], 3),
                 denominator: byte(w[1], 2),
                 thirty_seconds: byte(w[1], 1),
@@ -505,7 +505,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
                 stream_configuration: flag(w[1], 4),
             },
         }),
-        0x01 if complete => Some(Stream::EndpointInfo(EndpointInfoNotification {
+        0x01 if complete => Some(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: flag(w[1], 31),
             function_blocks: Field::from_raw(byte(w[1], 3) & 0x7f),
@@ -558,8 +558,8 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
     }
 }
 
-pub(crate) fn stream_config(w0: u32) -> StreamConfig {
-    StreamConfig {
+pub(crate) fn stream_config(w0: u32) -> StreamConfiguration {
+    StreamConfiguration {
         protocol: Field::from_raw(byte(w0, 1)),
         rx_jr: flag(w0, 1),
         tx_jr: flag(w0, 0),

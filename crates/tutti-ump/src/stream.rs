@@ -2,9 +2,9 @@
 //!
 //! [`Stream`] is one Stream message: an Endpoint or Function Block discovery or
 //! notification, a configuration, a name or a product instance id. [`DiscoveryFilter`]
-//! and [`BlockFilter`] say what a discovery asks for, [`EndpointInfoNotification`],
+//! and [`BlockFilter`] say what a discovery asks for, [`EndpointInfo`],
 //! [`DeviceIdentity`] and [`FunctionBlockInfo`] are what answers it, and
-//! [`StreamConfig`] sets the protocol.
+//! [`StreamConfiguration`] sets the protocol.
 //!
 //! An [`Endpoint`] is the device's side of it: the Capabilities, Function Blocks and names it
 //! declares, which [`Endpoint::respond`] answers a Discovery or a Stream Configuration Request
@@ -29,7 +29,7 @@ pub use name::{
 };
 pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
 pub use types::{
-    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointInfo,
+    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Bandwidth,
+    SoftwareRevision, Stream, StreamConfiguration, UiHint, UmpVersion,
 };

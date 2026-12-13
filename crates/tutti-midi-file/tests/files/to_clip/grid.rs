@@ -217,7 +217,7 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
         flex_events(&done.clip, is_tempo),
         [
             (0, flex(Flex::SetTempo(DEFAULT_TEMPO))),
-            (20, flex(Flex::SetTempo(FlexTempo::new(30_000_000))))
+            (20, flex(Flex::SetTempo(SetTempo::new(30_000_000))))
         ]
     );
     let dropped: Vec<_> = done
@@ -246,7 +246,7 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
         flex_events(&done.clip, is_tempo),
         [
             (0, flex(Flex::SetTempo(DEFAULT_TEMPO))),
-            (480, flex(Flex::SetTempo(FlexTempo::new(25_000_000)))),
+            (480, flex(Flex::SetTempo(SetTempo::new(25_000_000)))),
         ]
     );
     let dropped: Vec<_> = done
@@ -272,7 +272,7 @@ fn a_tempo_that_snaps_to_tick_zero_is_the_only_one_there() {
     assert_eq!(again, clip);
     assert_eq!(
         flex_events(&again, is_tempo),
-        [(0, flex(Flex::SetTempo(FlexTempo::new(100_000_000))))]
+        [(0, flex(Flex::SetTempo(SetTempo::new(100_000_000))))]
     );
 }
 

@@ -1,11 +1,11 @@
 //! Flex Data (M2-104 section 7.5): the setup messages ([`Flex`] with its
-//! [`FlexTimeSignature`], [`Metronome`], [`KeySignature`], [`FlexTempo`] and chord
+//! [`SetTimeSignature`], [`Metronome`], [`KeySignature`], [`SetTempo`] and chord
 //! types) and the text messages.
 //!
 //! The writer of text: each kind of text has an entry point whose parameters are the
 //! values the specification allows, so a wrong message cannot be written
 //! ([`flex_text_packets`], [`flex_lyric_packets`] and the others). The reader is
-//! [`FlexTextAssembler`], which joins the packets of a text message.
+//! [`TextAssembler`], which joins the packets of a text message.
 
 use core::iter::FusedIterator;
 
@@ -18,12 +18,12 @@ mod types;
 #[cfg(feature = "serde")]
 pub use bar_accents::DefinedAccentsError;
 pub use bar_accents::{BarAccents, ReservedAccents};
-pub use flex_tempo::FlexTempo;
-pub use reader::{FlexText, FlexTextAssembler};
+pub use flex_tempo::SetTempo;
+pub use reader::{Text, TextAssembler};
 pub use types::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Flex,
-    FlexAddress, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome, NoMeterError,
-    NoWholeClocksError, SharpsFlats, WholeNoteDenominatorError,
+    FlexAddress, FlexTextKind, KeySignature, Letter, Metronome, NoMeterError, NoWholeClocksError,
+    SetTimeSignature, SharpsFlats, WholeNoteDenominatorError,
 };
 
 use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};

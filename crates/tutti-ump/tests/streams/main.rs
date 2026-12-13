@@ -38,4 +38,4 @@ mod endpoint_serde;
 // Cutting packet and byte streams into messages.
 mod message_spans;
 mod midi1_stream;
-mod split_stream;
+mod packets;

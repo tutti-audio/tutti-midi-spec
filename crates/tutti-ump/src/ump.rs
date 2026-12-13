@@ -326,32 +326,32 @@ impl TryFrom<[u32; 4]> for Ump {
 /// no timing; a caller pairs each with one from its own transport.
 ///
 /// A run too short for its declared type is a truncated packet: it ends the
-/// iteration with nothing yielded for it, and [`remainder`](SplitStream::remainder)
+/// iteration with nothing yielded for it, and [`remainder`](Packets::remainder)
 /// holds its words, so a transport that delivers a packet across two buffers
 /// keeps them for the next.
 ///
 /// ```
-/// use tutti_ump::split_stream;
+/// use tutti_ump::packets;
 ///
 /// // A System Timing Clock (one word), then the first word of a two-word Note On.
 /// let words = [0x10F8_0000, 0x4093_3C00];
-/// let mut packets = split_stream(&words);
+/// let mut packets = packets(&words);
 /// assert_eq!(packets.next().map(|packet| packet.words().len()), Some(1));
 /// assert_eq!(packets.next(), None);
 /// assert_eq!(packets.remainder(), [0x4093_3C00]);
 /// ```
 #[must_use]
-pub fn split_stream(words: &[u32]) -> SplitStream<'_> {
-    SplitStream { rest: words }
+pub fn packets(words: &[u32]) -> Packets<'_> {
+    Packets { rest: words }
 }
 
-/// The packets of a word stream, from [`split_stream`].
+/// The packets of a word stream, from [`packets`].
 #[derive(Clone, Debug)]
-pub struct SplitStream<'a> {
+pub struct Packets<'a> {
     rest: &'a [u32],
 }
 
-impl<'a> SplitStream<'a> {
+impl<'a> Packets<'a> {
     /// The words not yet cut into a packet: all of them before the iteration,
     /// none once it has consumed a stream that ends on a packet's last word, and
     /// the words of the truncated packet when it ended inside one.
@@ -361,7 +361,7 @@ impl<'a> SplitStream<'a> {
     }
 }
 
-impl Iterator for SplitStream<'_> {
+impl Iterator for Packets<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
@@ -376,7 +376,7 @@ impl Iterator for SplitStream<'_> {
     }
 }
 
-impl core::iter::FusedIterator for SplitStream<'_> {}
+impl core::iter::FusedIterator for Packets<'_> {}
 
 /// The meaningful words, in hexadecimal and separated by a space, as the
 /// specification writes a packet: `40903C00 80000000`.

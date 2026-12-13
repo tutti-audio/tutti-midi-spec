@@ -8,14 +8,14 @@ use core::num::NonZeroU8;
 use core::num::NonZeroU16;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Flex, FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter,
-    Metronome, SharpsFlats,
+    ChordType, Flex, FlexAddress, FlexTextKind, KeySignature, Letter, Metronome, SetTempo,
+    SetTimeSignature, SharpsFlats,
 };
 use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
 use tutti_ump::stream::{
-    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
-    EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter, EndpointInfo,
+    FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Bandwidth,
+    SoftwareRevision, Stream, StreamConfiguration, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use tutti_ump::{
@@ -540,13 +540,13 @@ fn flex_setup() {
     // Set Tempo, 120 bpm: 0.5 s per quarter = 50,000,000 units of 10 ns.
     pin(
         [0xD610_0000, 0x02FA_F080, 0, 0],
-        f(Flex::SetTempo(FlexTempo::new(50_000_000))),
+        f(Flex::SetTempo(SetTempo::new(50_000_000))),
     );
     // 3/4: numerator 3, denominator 2 (a quarter), 8 thirty-seconds in 24
     // clocks.
     pin(
         [0xD610_0001, 0x0302_0800, 0, 0],
-        f(Flex::SetTimeSignature(FlexTimeSignature {
+        f(Flex::SetTimeSignature(SetTimeSignature {
             numerator: 3,
             denominator: 2,
             thirty_seconds: 8,
@@ -780,7 +780,9 @@ fn stream_named_values_are_the_specs_words() {
     // Stream Configuration: protocol 0x01 in bits 15-8, RXJR and TXJR clear.
     pin(
         [0xF005_0100, 0, 0, 0],
-        s(Stream::StreamConfigurationRequest(StreamConfig::MIDI1)),
+        s(Stream::StreamConfigurationRequest(
+            StreamConfiguration::MIDI1,
+        )),
     );
 }
 
@@ -791,7 +793,7 @@ fn stream_endpoint_info() {
     // bit 1, TXJR bit 0. Static, 3 blocks, M2, M1, rx, tx.
     pin(
         [0xF001_0101, 0x8300_0303, 0, 0],
-        Message::Stream(Stream::EndpointInfo(EndpointInfoNotification {
+        Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: true,
             function_blocks: FunctionBlockCount::new(3).unwrap().into(),
@@ -804,7 +806,7 @@ fn stream_endpoint_info() {
     // M2 only, no JR: bit 9 alone.
     pin(
         [0xF001_0101, 0x2000_0200, 0, 0],
-        Message::Stream(Stream::EndpointInfo(EndpointInfoNotification {
+        Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: false,
             function_blocks: FunctionBlockCount::new(32).unwrap().into(),
@@ -890,7 +892,7 @@ fn stream_configuration() {
     // Figures 18 and 19: protocol in bits 15-8, RXJR bit 1, TXJR bit 0.
     pin(
         [0xF005_0203, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
+        Message::Stream(Stream::StreamConfigurationRequest(StreamConfiguration {
             protocol: Protocol::Midi2.into(),
             rx_jr: true,
             tx_jr: true,
@@ -898,15 +900,17 @@ fn stream_configuration() {
     );
     pin(
         [0xF006_0100, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationNotification(StreamConfig {
-            protocol: Protocol::Midi1.into(),
-            rx_jr: false,
-            tx_jr: false,
-        })),
+        Message::Stream(Stream::StreamConfigurationNotification(
+            StreamConfiguration {
+                protocol: Protocol::Midi1.into(),
+                rx_jr: false,
+                tx_jr: false,
+            },
+        )),
     );
     pin(
         [0xF005_0201, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
+        Message::Stream(Stream::StreamConfigurationRequest(StreamConfiguration {
             protocol: Protocol::Midi2.into(),
             rx_jr: false,
             tx_jr: true,

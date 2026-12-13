@@ -21,8 +21,8 @@ use tutti_ump::flex::{
     ChordType, Flex, FlexAddress, FlexTextKind, Letter, Metronome,
 };
 use tutti_ump::stream::{
-    BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, Midi1Bandwidth, Stream, StreamConfig, UiHint, UmpVersion,
+    BlockDirection, DiscoveryFilter, EndpointInfo, FunctionBlockCount, FunctionBlockId,
+    FunctionBlockInfo, GroupSpan, Midi1Bandwidth, Stream, StreamConfiguration, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::SysEx8StreamCount;
 use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteController, U4, Ump};
@@ -246,7 +246,7 @@ fn the_ui_hint_is_bits_5_to_4_of_the_first_word() {
 #[test]
 fn protocols_are_figures_18_and_19() {
     for (shift, protocol) in [(0x01, Protocol::Midi1), (0x02, Protocol::Midi2)] {
-        let config = StreamConfig {
+        let config = StreamConfiguration {
             protocol: protocol.into(),
             rx_jr: false,
             tx_jr: false,
@@ -283,7 +283,7 @@ fn the_version_is_major_then_minor() {
     );
     pin(
         [0xF001_0102, 0, 0, 0],
-        Message::Stream(Stream::EndpointInfo(EndpointInfoNotification {
+        Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: false,
             function_blocks: FunctionBlockCount::new(0).unwrap().into(),
@@ -299,7 +299,7 @@ fn the_version_is_major_then_minor() {
 // TXJR bit 0. Each alone, so that no two flags can trade places unseen.
 #[test]
 fn endpoint_info_flags_each_alone() {
-    let none = EndpointInfoNotification {
+    let none = EndpointInfo {
         version: UmpVersion { major: 1, minor: 1 },
         static_function_blocks: false,
         function_blocks: FunctionBlockCount::new(0).unwrap().into(),
@@ -308,7 +308,7 @@ fn endpoint_info_flags_each_alone() {
         rx_jr: false,
         tx_jr: false,
     };
-    let case = |word: u32, info: EndpointInfoNotification| {
+    let case = |word: u32, info: EndpointInfo| {
         pin(
             [0xF001_0101, word, 0, 0],
             Message::Stream(Stream::EndpointInfo(info)),
@@ -316,42 +316,42 @@ fn endpoint_info_flags_each_alone() {
     };
     case(
         0x8000_0000,
-        EndpointInfoNotification {
+        EndpointInfo {
             static_function_blocks: true,
             ..none
         },
     );
     case(
         0x0500_0000,
-        EndpointInfoNotification {
+        EndpointInfo {
             function_blocks: FunctionBlockCount::new(5).unwrap().into(),
             ..none
         },
     );
     case(
         0x0000_0200,
-        EndpointInfoNotification {
+        EndpointInfo {
             midi2: true,
             ..none
         },
     );
     case(
         0x0000_0100,
-        EndpointInfoNotification {
+        EndpointInfo {
             midi1: true,
             ..none
         },
     );
     case(
         0x0000_0002,
-        EndpointInfoNotification {
+        EndpointInfo {
             rx_jr: true,
             ..none
         },
     );
     case(
         0x0000_0001,
-        EndpointInfoNotification {
+        EndpointInfo {
             tx_jr: true,
             ..none
         },
@@ -421,7 +421,7 @@ fn jitter_reduction_flags_each_alone() {
     for (bits, rx_jr, tx_jr) in [(0b10, true, false), (0b01, false, true)] {
         pin(
             [0xF005_0200 | bits, 0, 0, 0],
-            Message::Stream(Stream::StreamConfigurationRequest(StreamConfig {
+            Message::Stream(Stream::StreamConfigurationRequest(StreamConfiguration {
                 protocol: Protocol::Midi2.into(),
                 rx_jr,
                 tx_jr,

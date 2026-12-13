@@ -3,8 +3,8 @@
 use core::iter::FusedIterator;
 
 use crate::stream::{
-    BlockFilter, BlockSelect, DiscoveryFilter, Endpoint, EndpointInfoNotification,
-    FunctionBlockCount, FunctionBlockId, Stream, text_packets,
+    BlockFilter, BlockSelect, DiscoveryFilter, Endpoint, EndpointInfo, FunctionBlockCount,
+    FunctionBlockId, Stream, text_packets,
 };
 use crate::{Field, Message, Ump};
 
@@ -200,7 +200,7 @@ impl<'a> Replies<'a> {
         let endpoint = self.endpoint?;
         let at = self.packet;
         match self.stage {
-            INFO => Some(Stream::EndpointInfo(EndpointInfoNotification {
+            INFO => Some(Stream::EndpointInfo(EndpointInfo {
                 version: Endpoint::VERSION,
                 static_function_blocks: endpoint.static_blocks,
                 function_blocks: Field::Value(endpoint.count),

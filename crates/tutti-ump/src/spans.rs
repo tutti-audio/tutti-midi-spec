@@ -7,7 +7,7 @@
 //! ([`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
 //! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler),
 //! [`Assembler`](crate::mds::Assembler),
-//! [`FlexTextAssembler`](crate::flex::FlexTextAssembler) and
+//! [`TextAssembler`](crate::flex::TextAssembler) and
 //! [`StreamTextAssembler`](crate::stream::StreamTextAssembler)) read a stream by, without
 //! assembling a message.
 //!
@@ -33,7 +33,7 @@ use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
 enum Run {
     SysEx7(MidiGroup),
     SysEx8(MidiGroup, SysEx8StreamId),
-    FlexText(MidiGroup, FlexAddress, FlexTextKind),
+    Text(MidiGroup, FlexAddress, FlexTextKind),
     EndpointName,
     ProductInstanceId,
     BlockName(Field<FunctionBlockId>),
@@ -80,7 +80,7 @@ fn part(ump: Ump) -> Part {
                 form: at,
                 ..
             },
-        )) => form(at, Run::FlexText(group, address, kind)),
+        )) => form(at, Run::Text(group, address, kind)),
         Ok(Message::Stream(Stream::EndpointName(at, _))) => form(at, Run::EndpointName),
         Ok(Message::Stream(Stream::ProductInstanceId(at, _))) => form(at, Run::ProductInstanceId),
         Ok(Message::Stream(Stream::FunctionBlockName {
@@ -230,7 +230,7 @@ impl Run {
     /// The Group the run is on, for the runs that have one.
     const fn group(self) -> Option<MidiGroup> {
         match self {
-            Self::SysEx7(group) | Self::SysEx8(group, _) | Self::FlexText(group, ..) => Some(group),
+            Self::SysEx7(group) | Self::SysEx8(group, _) | Self::Text(group, ..) => Some(group),
             _ => None,
         }
     }

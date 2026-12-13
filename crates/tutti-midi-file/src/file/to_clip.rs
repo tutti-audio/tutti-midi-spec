@@ -10,7 +10,7 @@ use core::num::NonZeroU8;
 
 use tutti_midi_ci::is_property_exchange;
 use tutti_ump::flex::{
-    BarAccents, Flex, FlexAddress, FlexTempo, FlexTimeSignature, KeySignature, Letter, Metronome,
+    BarAccents, Flex, FlexAddress, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature,
     SharpsFlats,
 };
 use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, PlainTextKind, SyllableError, flex_text_packets};
@@ -275,12 +275,12 @@ fn flex(flex: Flex) -> Ump {
 /// The Set Tempo message of `micros_per_quarter`, `None` for the zero that is
 /// no tempo.
 fn tempo(micros_per_quarter: MicrosPerQuarter) -> Option<Ump> {
-    FlexTempo::from_micros_per_quarter(micros_per_quarter.get())
+    SetTempo::from_micros_per_quarter(micros_per_quarter.get())
         .map(|tempo| flex(Flex::SetTempo(tempo)))
 }
 
 /// The 120 bpm tempo a file with none has.
-const DEFAULT_TEMPO: FlexTempo = FlexTempo::from_micros_per_quarter(500_000).unwrap();
+const DEFAULT_TEMPO: SetTempo = SetTempo::from_micros_per_quarter(500_000).unwrap();
 
 /// The four beats of the 4/4 bar a file with no time signature has.
 const FOUR_BEATS: NonZeroU8 = NonZeroU8::new(4).unwrap();
@@ -292,7 +292,7 @@ fn signature(
     clocks_per_click: u8,
 ) -> [Ump; 2] {
     [
-        flex(Flex::SetTimeSignature(FlexTimeSignature {
+        flex(Flex::SetTimeSignature(SetTimeSignature {
             numerator: numerator.get(),
             denominator,
             thirty_seconds,

@@ -1,5 +1,5 @@
 //! The lane pool the stream assemblers share: [`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
-//! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler), [`FlexTextAssembler`](crate::flex::FlexTextAssembler)
+//! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler), [`TextAssembler`](crate::flex::TextAssembler)
 //! and [`Assembler`](crate::mds::Assembler).
 
 use crate::{MidiGroup, Ump};
@@ -7,7 +7,7 @@ use tutti_units::Losses;
 
 /// What one packet did to a stream assembler ([`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
 /// [`SysEx8Assembler`](crate::sysex::SysEx8Assembler),
-/// [`FlexTextAssembler`](crate::flex::FlexTextAssembler),
+/// [`TextAssembler`](crate::flex::TextAssembler),
 /// [`Assembler`](crate::mds::Assembler)): `T` is what the
 /// assembler hands on when a message completes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

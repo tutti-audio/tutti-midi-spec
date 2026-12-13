@@ -2,7 +2,7 @@
 //! Timestamp directions.
 
 use crate::Protocol;
-use crate::stream::EndpointInfoNotification;
+use crate::stream::EndpointInfo;
 
 /// The MIDI Protocols an Endpoint supports: at least one.
 ///
@@ -108,10 +108,10 @@ impl Capabilities {
     /// truthfully declare ([`Protocols`]): what to read such a peer as is the caller's.
     ///
     /// ```
-    /// use tutti_ump::stream::{Capabilities, EndpointInfoNotification, Protocols, UmpVersion};
+    /// use tutti_ump::stream::{Capabilities, EndpointInfo, Protocols, UmpVersion};
     /// use tutti_ump::Field;
     ///
-    /// let info = EndpointInfoNotification {
+    /// let info = EndpointInfo {
     ///     version: UmpVersion::V1_1,
     ///     static_function_blocks: true,
     ///     function_blocks: Field::Value(tutti_ump::stream::FunctionBlockCount::ONE),
@@ -126,7 +126,7 @@ impl Capabilities {
     /// );
     /// ```
     #[must_use]
-    pub const fn declared(info: &EndpointInfoNotification) -> Option<Self> {
+    pub const fn declared(info: &EndpointInfo) -> Option<Self> {
         match Protocols::from_bits(info.midi1, info.midi2) {
             Some(protocols) => Some(Self {
                 protocols,

@@ -3,7 +3,7 @@
 
 use super::replies::{Plan, Replies};
 use crate::stream::{
-    BlockFilter, BlockSelect, DiscoveryFilter, Endpoint, Stream, StreamConfig, UmpVersion,
+    BlockFilter, BlockSelect, DiscoveryFilter, Endpoint, Stream, StreamConfiguration, UmpVersion,
 };
 use crate::{Field, Message, Ump};
 
@@ -23,21 +23,21 @@ use crate::{Field, Message, Ump};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Configuration {
     /// Every part asked for is now active.
-    Granted(StreamConfig),
+    Granted(StreamConfiguration),
     /// Some part could not be taken: `asked` is what was asked, `active` what the Endpoint
     /// is in.
     Reduced {
         /// The request.
-        asked: StreamConfig,
+        asked: StreamConfiguration,
         /// The configuration the Endpoint is in, which the Notification reports.
-        active: StreamConfig,
+        active: StreamConfiguration,
     },
 }
 
 impl Configuration {
     /// The configuration the Endpoint is in after the request.
     #[must_use]
-    pub const fn active(self) -> StreamConfig {
+    pub const fn active(self) -> StreamConfiguration {
         match self {
             Self::Granted(active) | Self::Reduced { active, .. } => active,
         }
@@ -172,7 +172,7 @@ impl Endpoint {
     }
 
     /// Takes the parts of `asked` the Capabilities allow.
-    fn configure(&mut self, asked: StreamConfig) -> Configuration {
+    fn configure(&mut self, asked: StreamConfiguration) -> Configuration {
         if let Field::Value(protocol) = asked.protocol
             && self.capabilities.protocols().contains(protocol)
         {

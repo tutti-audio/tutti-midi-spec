@@ -8,8 +8,8 @@ use super::{
     Protocols,
 };
 use crate::stream::{
-    BlockName, DeviceIdentity, EndpointInfoNotification, EndpointName, FunctionBlockCount,
-    FunctionBlockId, FunctionBlockInfo, ProductInstanceId, Stream, StreamConfig, StreamText,
+    BlockName, DeviceIdentity, EndpointInfo, EndpointName, FunctionBlockCount, FunctionBlockId,
+    FunctionBlockInfo, ProductInstanceId, Stream, StreamConfiguration, StreamText,
     StreamTextAssembler,
 };
 use crate::{Field, Message, Reserved, Ump};
@@ -82,11 +82,11 @@ pub enum NotComplete {
 #[derive(Clone, Debug)]
 pub struct EndpointReader {
     text: StreamTextAssembler,
-    info: Option<EndpointInfoNotification>,
+    info: Option<EndpointInfo>,
     identity: Option<DeviceIdentity>,
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
-    configuration: Option<StreamConfig>,
+    configuration: Option<StreamConfiguration>,
     blocks: [Option<FunctionBlockInfo>; BLOCKS],
     names: [Option<BlockName>; BLOCKS],
     refused: Losses,
@@ -164,7 +164,7 @@ impl EndpointReader {
             .map_or(32, FunctionBlockCount::get)
     }
 
-    fn hear_info(&mut self, info: EndpointInfoNotification) {
+    fn hear_info(&mut self, info: EndpointInfo) {
         let Field::Value(count) = info.function_blocks else {
             self.refused += Losses::lost(1);
             return;
@@ -225,7 +225,7 @@ impl EndpointReader {
 
     /// The Endpoint Info as read.
     #[must_use]
-    pub const fn info(&self) -> Option<&EndpointInfoNotification> {
+    pub const fn info(&self) -> Option<&EndpointInfo> {
         self.info.as_ref()
     }
 
@@ -249,7 +249,7 @@ impl EndpointReader {
 
     /// The Stream Configuration as read.
     #[must_use]
-    pub const fn configuration(&self) -> Option<StreamConfig> {
+    pub const fn configuration(&self) -> Option<StreamConfiguration> {
         self.configuration
     }
 

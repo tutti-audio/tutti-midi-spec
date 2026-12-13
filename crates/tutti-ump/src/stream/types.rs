@@ -108,7 +108,7 @@ impl DiscoveryFilter {
 /// An Endpoint Info Notification (§7.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct EndpointInfoNotification {
+pub struct EndpointInfo {
     /// The UMP version.
     pub version: UmpVersion,
     /// The Function Blocks never change.
@@ -185,7 +185,7 @@ impl SoftwareRevision {
 /// The payload of Stream Configuration Request and Notification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct StreamConfig {
+pub struct StreamConfiguration {
     /// The protocol.
     pub protocol: Field<Protocol>,
     /// Receive JR Timestamps.
@@ -194,7 +194,7 @@ pub struct StreamConfig {
     pub tx_jr: bool,
 }
 
-impl StreamConfig {
+impl StreamConfiguration {
     /// The MIDI 1.0 Protocol with no JR Timestamps either way (§7.1.6.2: Protocol `0x01`,
     /// RXJR and TXJR clear).
     pub const MIDI1: Self = Self {
@@ -211,14 +211,14 @@ impl StreamConfig {
     /// Protocol is read as no preference, so MIDI 2.0 when supported.
     ///
     /// ```
-    /// use tutti_ump::stream::{Capabilities, Protocols, StreamConfig};
+    /// use tutti_ump::stream::{Capabilities, Protocols, StreamConfiguration};
     /// use tutti_ump::{Field, Protocol};
     ///
-    /// let wanted = StreamConfig { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
+    /// let wanted = StreamConfiguration { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
     /// let midi1_only = Capabilities::new(Protocols::Midi1).sending_jr(true);
     /// assert_eq!(
     ///     wanted.within(midi1_only),
-    ///     StreamConfig { protocol: Field::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
+    ///     StreamConfiguration { protocol: Field::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
     /// );
     /// ```
     #[must_use]
@@ -471,7 +471,7 @@ pub enum Stream {
         filter: DiscoveryFilter,
     },
     /// Endpoint Info Notification.
-    EndpointInfo(EndpointInfoNotification),
+    EndpointInfo(EndpointInfo),
     /// Device Identity Notification.
     DeviceIdentity(DeviceIdentity),
     /// Endpoint Name Notification: 14 UTF-8 bytes, zero-padded.
@@ -479,9 +479,9 @@ pub enum Stream {
     /// Product Instance Id Notification: 14 ASCII bytes, zero-padded.
     ProductInstanceId(Form, [u8; 14]),
     /// Stream Configuration Request.
-    StreamConfigurationRequest(StreamConfig),
+    StreamConfigurationRequest(StreamConfiguration),
     /// Stream Configuration Notification.
-    StreamConfigurationNotification(StreamConfig),
+    StreamConfigurationNotification(StreamConfiguration),
     /// Function Block Discovery.
     FunctionBlockDiscovery {
         /// The block asked about.

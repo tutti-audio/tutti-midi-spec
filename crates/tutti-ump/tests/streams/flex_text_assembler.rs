@@ -1,4 +1,4 @@
-//! `FlexTextAssembler`: M2-104 section 7.5.9 (UTF-8 text, zero padding only in
+//! `TextAssembler`: M2-104 section 7.5.9 (UTF-8 text, zero padding only in
 //! a Complete or End packet) and section 7.5.2 (what may sit between a Start and
 //! its End), checked against packets built from the spec's fields, not only
 //! against the writer.
@@ -6,7 +6,7 @@
 use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex::{
-    Flex, FlexAddress, FlexTempo, FlexTextAssembler, FlexTextKind, PlainTextKind, flex_text_packets,
+    Flex, FlexAddress, FlexTextKind, PlainTextKind, SetTempo, TextAssembler, flex_text_packets,
 };
 use tutti_ump::{BoundedText, Form, JrTicks, Message, MidiGroup, System, Ump, Utility};
 use tutti_units::Losses;
@@ -29,12 +29,12 @@ fn packet(group: MidiGroup, kind: FlexTextKind, form: Form, bytes: &[u8]) -> Ump
 
 const LYRICS: FlexTextKind = FlexTextKind::Lyrics;
 
-fn assembler(lanes: usize) -> FlexTextAssembler<Vec<u8>, 64> {
-    FlexTextAssembler::new(vec![0; 64 * lanes], lanes).unwrap()
+fn assembler(lanes: usize) -> TextAssembler<Vec<u8>, 64> {
+    TextAssembler::new(vec![0; 64 * lanes], lanes).unwrap()
 }
 
 /// The text a push completes, if it does.
-fn text<const N: usize>(a: &mut FlexTextAssembler<Vec<u8>, N>, ump: Ump) -> Option<String> {
+fn text<const N: usize>(a: &mut TextAssembler<Vec<u8>, N>, ump: Ump) -> Option<String> {
     match a.push(ump) {
         Step::Complete(t) => Some(t.text.to_owned()),
         _ => None,
@@ -42,7 +42,7 @@ fn text<const N: usize>(a: &mut FlexTextAssembler<Vec<u8>, N>, ump: Ump) -> Opti
 }
 
 fn feed<const N: usize>(
-    a: &mut FlexTextAssembler<Vec<u8>, N>,
+    a: &mut TextAssembler<Vec<u8>, N>,
     umps: impl IntoIterator<Item = Ump>,
 ) -> Vec<String> {
     umps.into_iter().filter_map(|u| text(a, u)).collect()
@@ -53,7 +53,7 @@ fn feed<const N: usize>(
 /// end inside a character, 7.5.9: the reader joins the bytes before it decodes).
 #[test]
 fn a_written_text_reads_back_whole() {
-    let mut a = FlexTextAssembler::<_, 256>::new(vec![0; 256], 1).unwrap();
+    let mut a = TextAssembler::<_, 256>::new(vec![0; 256], 1).unwrap();
     for len in 0..70 {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
@@ -213,7 +213,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         (
             Ump::from(Message::FlexData(
                 G0,
-                Flex::SetTempo(FlexTempo::new(500_000)),
+                Flex::SetTempo(SetTempo::new(500_000)),
             )),
             1,
         ),
@@ -276,7 +276,7 @@ fn groups_assemble_apart_up_to_the_lanes() {
 /// the lane is then free.
 #[test]
 fn a_text_over_capacity_is_dropped_whole() {
-    let mut a = FlexTextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
+    let mut a = TextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
     let long = "x".repeat(25);
     let text = BoundedText::from_str(&long).unwrap();
     let packets = flex_text_packets(G0, FlexAddress::Group, PlainTextKind::Copyright, &text);
@@ -315,7 +315,7 @@ fn orphans_are_counted_and_other_umps_pass() {
     let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
     assert_eq!(step, Step::Held);
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
-    let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(FlexTempo::new(1))));
+    let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(SetTempo::new(1))));
     assert_eq!(a.push(tempo), Step::Unrelated);
 }
 
@@ -349,7 +349,7 @@ mod counted_once {
     }
 
     fn then_the_next_message_is_whole<const N: usize>(
-        a: &mut FlexTextAssembler<Vec<u8>, N>,
+        a: &mut TextAssembler<Vec<u8>, N>,
         dropped: u64,
     ) {
         assert_eq!(feed(a, umps()), [WORDS]);
@@ -360,7 +360,7 @@ mod counted_once {
         );
     }
 
-    fn long() -> FlexTextAssembler<Vec<u8>, 64> {
+    fn long() -> TextAssembler<Vec<u8>, 64> {
         assembler(1)
     }
 
@@ -370,7 +370,7 @@ mod counted_once {
         assert_eq!(all.len(), 3);
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
-        let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(FlexTempo::new(1))));
+        let tempo = Ump::from(Message::FlexData(G0, Flex::SetTempo(SetTempo::new(1))));
         assert_eq!(a.push(tempo), Step::Unrelated);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
@@ -386,7 +386,7 @@ mod counted_once {
 
     #[test]
     fn a_message_past_its_capacity_counts_once_and_its_tail_is_skipped() {
-        let mut a = FlexTextAssembler::<_, 16>::new(vec![0; 16], 1).unwrap();
+        let mut a = TextAssembler::<_, 16>::new(vec![0; 16], 1).unwrap();
         assert!(feed(&mut a, umps()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         assert_eq!(
