@@ -7,7 +7,7 @@ mod types;
 pub use ci_version::CiVersion;
 pub use types::{Count, Direction, GroupSpan, Id, Midi1Bandwidth, UiHint};
 
-use crate::stream::BlockName;
+use crate::stream::FunctionBlockName;
 use crate::sysex8;
 
 use crate::MidiGroup;
@@ -175,14 +175,14 @@ pub enum Error {
 ///
 /// ```
 /// use tutti_ump::MidiGroup;
-/// use tutti_ump::stream::BlockName;
+/// use tutti_ump::stream::FunctionBlockName;
 /// use tutti_ump::function_block::{GroupRange, GroupSpan};
 ///
 /// use tutti_ump::function_block::{Builder, Direction};
 ///
 /// let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
 /// let block = Builder::new(Direction::Bidirectional, groups)
-///     .name(BlockName::new("Synth").unwrap())
+///     .name(FunctionBlockName::new("Synth").unwrap())
 ///     .build()
 ///     .unwrap();
 /// assert!(block.active());
@@ -199,7 +199,7 @@ pub struct Block {
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,
     max_sysex8_streams: sysex8::MaxStreams,
-    name: BlockName,
+    name: FunctionBlockName,
 }
 
 /// A [`Block`] under construction: [`new`](Self::new) over its Direction and Groups,
@@ -272,7 +272,7 @@ impl Builder {
     }
 
     /// The Function Block Name (an empty one is still answered, section 7.1.9).
-    pub const fn name(mut self, name: BlockName) -> Self {
+    pub const fn name(mut self, name: FunctionBlockName) -> Self {
         self.0.name = name;
         self
     }
@@ -318,7 +318,7 @@ impl Block {
             ui_hint: UiHint::Unknown,
             midi_ci: None,
             max_sysex8_streams: sysex8::MaxStreams::new(0),
-            name: BlockName::EMPTY,
+            name: FunctionBlockName::EMPTY,
         }
     }
 
@@ -372,7 +372,7 @@ impl Block {
 
     /// The Function Block Name.
     #[must_use]
-    pub const fn name(&self) -> &BlockName {
+    pub const fn name(&self) -> &FunctionBlockName {
         &self.name
     }
 
@@ -447,7 +447,7 @@ impl TryFrom<Info> for (Id, Block) {
             ui_hint: info.ui_hint,
             midi_ci,
             max_sysex8_streams: info.max_sysex8_streams,
-            name: BlockName::EMPTY,
+            name: FunctionBlockName::EMPTY,
         };
         block.checked()?;
         Ok((id, block))
@@ -465,7 +465,7 @@ struct FunctionBlockRepr {
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,
     max_sysex8_streams: sysex8::MaxStreams,
-    name: BlockName,
+    name: FunctionBlockName,
 }
 
 #[cfg(feature = "serde")]

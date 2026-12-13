@@ -8,7 +8,7 @@ use tutti_ump::function_block;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream;
 use tutti_ump::stream::Protocol;
-use tutti_ump::stream::{BlockDiscovery, DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
+use tutti_ump::stream::{FunctionBlockDiscovery, DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
 use tutti_ump::{Message, Ump};
 use tutti_units::Losses;
 
@@ -27,7 +27,7 @@ fn feed_words(reader: &mut discovery::Reader, words: [u32; 4]) {
 
 /// What a peer answers to a Discovery of everything.
 fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
-    let all = Stream::FunctionBlockDiscovery(BlockDiscovery {
+    let all = Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
         block: MaybeReserved::from_raw(0xFF),
         filter: stream::BlockFilter {
             info: true,
@@ -64,7 +64,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
         .identity(identity())
         .block(named(
             blocks()[0],
-            stream::BlockName::new(&"b".repeat(91)).unwrap(),
+            stream::FunctionBlockName::new(&"b".repeat(91)).unwrap(),
         ))
         .block(blocks()[1])
         .build()
@@ -78,7 +78,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
 /// Spec: m2-104/6.1.1#2
 #[test]
 fn an_endpoint_of_32_named_blocks_reads_back() {
-    let name = stream::BlockName::new(&"k".repeat(91)).unwrap();
+    let name = stream::FunctionBlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(blocks()[0], name));
@@ -285,6 +285,6 @@ fn a_block_read_back_is_the_block_written() {
     let (number, block) = <(function_block::Id, function_block::Block)>::try_from(*held).unwrap();
     assert_eq!(number, id(1));
     assert_eq!(block.direction(), function_block::Direction::Output);
-    assert_eq!(block, named(blocks()[1], stream::BlockName::EMPTY));
+    assert_eq!(block, named(blocks()[1], stream::FunctionBlockName::EMPTY));
     assert_eq!(Replies::MAX, 256);
 }

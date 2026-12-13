@@ -73,7 +73,7 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
     };
     let [sig, metronome] = signature_events(6, 3, 8, 36);
     assert_eq!((&a.1, &b.1), (&sig, &metronome));
-    // The Metronome's accent parts add up to the Time Signature's beats.
+    // The SetMetronome's accent parts add up to the Time Signature's beats.
     let (
         Some(Message::FlexData(_, Data::Setup(Setup::SetTimeSignature(time)))),
         Some(Message::FlexData(_, Data::Setup(Setup::SetMetronome(click)))),
@@ -92,12 +92,12 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
 #[test]
 fn a_key_signature_is_the_sharps_and_the_tonic() {
     for (sharps, minor, tonic) in [
-        (3, true, Letter::F),
-        (0, false, Letter::C),
-        (-2, false, Letter::B),
-        (-3, true, Letter::C),
-        (7, false, Letter::C),
-        (0, true, Letter::A),
+        (3, true, Note::F),
+        (0, false, Note::C),
+        (-2, false, Note::B),
+        (-3, true, Note::C),
+        (7, false, Note::C),
+        (0, true, Note::A),
     ] {
         let smf = format0(vec![(
             0,
@@ -121,8 +121,8 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
             key,
             (
                 flex::Address::Group,
-                KeySignature {
-                    sharps_flats: SharpsFlats::new(sharps),
+                SetKeySignature {
+                    sharps_flats: KeySharpsFlats::new(sharps),
                     tonic: Some(MaybeReserved::Value(tonic)),
                 }
             ),
@@ -147,12 +147,12 @@ fn copyright_and_lyrics_are_flex_text_over_several_packets() {
         got,
         [
             (
-                flex::Status::Metadata(flex::MetadataStatus::Copyright),
+                flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
                 Form::Start,
                 b"(c) 2026 Som".to_vec()
             ),
             (
-                flex::Status::Metadata(flex::MetadataStatus::Copyright),
+                flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
                 Form::End,
                 b"eone Else\0\0\0".to_vec()
             ),

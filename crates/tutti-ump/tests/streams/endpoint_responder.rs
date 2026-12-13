@@ -18,7 +18,7 @@ use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{
-    stream::BlockFilter, stream::BlockName, stream::BlockSelect, stream::DiscoveryFilter,
+    stream::BlockFilter, stream::FunctionBlockName, stream::BlockSelect, stream::DiscoveryFilter,
     stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion,
 };
 
@@ -250,7 +250,7 @@ fn a_block_name_is_complete_or_start_continue_end() {
     let name = "b".repeat(91);
     let block = named(
         function_block::Block::new(function_block::Direction::Input, range(0, 1)),
-        BlockName::new(&name).unwrap(),
+        FunctionBlockName::new(&name).unwrap(),
     );
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
         .block(block)
@@ -514,7 +514,7 @@ fn a_discovery_of_all_names_answers_one_name_per_block() {
 /// Spec: m2-104/7.1.9#1
 #[test]
 fn the_largest_answer_is_256_packets() {
-    let name = BlockName::new(&"k".repeat(91)).unwrap();
+    let name = FunctionBlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(
@@ -705,7 +705,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         function_block::Info::from((id(1), &blocks()[1])),
     )
     .unwrap();
-    assert_eq!(block, named(blocks()[1], BlockName::EMPTY));
+    assert_eq!(block, named(blocks()[1], FunctionBlockName::EMPTY));
 
     let valid = function_block::Info::from((id(1), &blocks()[1]));
     let bad_id = function_block::Info {
@@ -1019,7 +1019,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
         [Ump::masked([0xF011_813A, 0x0501_0204, 0, 0])]
     );
     // The name changes: Name only.
-    let renamed = named(both, BlockName::new("In").unwrap());
+    let renamed = named(both, FunctionBlockName::new("In").unwrap());
     assert_eq!(
         changed(&mut endpoint, discovery::Change::Block(id(1), renamed)),
         [Ump::masked([0xF012_0149, 0x6E00_0000, 0, 0])]

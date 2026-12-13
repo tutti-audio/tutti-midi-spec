@@ -9,7 +9,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::stream::Protocol;
-use tutti_ump::stream::{BlockName, EndpointName};
+use tutti_ump::stream::{FunctionBlockName, EndpointName};
 
 fn endpoint() -> Endpoint {
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
@@ -20,7 +20,7 @@ fn endpoint() -> Endpoint {
     )
     .ui_hint(UiHint::Sender)
     .midi_ci(CiVersion::new(2).unwrap())
-    .name(BlockName::new("Out").unwrap());
+    .name(FunctionBlockName::new("Out").unwrap());
     Endpoint::builder(
         Capabilities::builder(Protocols::Both)
             .receive_jr_timestamps(true)

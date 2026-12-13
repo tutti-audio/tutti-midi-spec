@@ -3,14 +3,14 @@
 
 use crate::flex::{self, Setup};
 use crate::flex::{
-    Accidental, Alteration, ChordName, ChordPitch, ChordType, Data, KeySignature, Letter,
+    SharpsFlats, Alteration, SetChordName, ChordPitch, ChordType, Data, SetKeySignature, Note,
 };
 use crate::function_block;
 use crate::function_block::{GroupSpan, Midi1Bandwidth};
 use crate::midi2;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
-use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery, Stream};
+use crate::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery, Stream};
 use crate::sysex7;
 use crate::sysex8;
 
@@ -321,36 +321,36 @@ fn flex_head(g: MidiGroup, f: Form, address: flex::Address, bank: u32, status: u
     head(0xD, g) | (f.bits() << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
 }
 
-fn letter(l: Option<MaybeReserved<Letter>>) -> u32 {
+fn note_field(l: Option<MaybeReserved<Note>>) -> u32 {
     l.map_or(0, |l| u32::from(l.raw(u8::from)) & 0xf)
 }
 
-fn accidental(a: MaybeReserved<Accidental>) -> u32 {
+fn sharps_flats_field(a: MaybeReserved<SharpsFlats>) -> u32 {
     u32::from(a.raw(u8::from)) & 0xf
 }
 
 fn alteration(a: Alteration) -> u32 {
-    let kind = u32::from(a.kind.raw(u8::from)) & 0xf;
+    let kind = u32::from(a.alteration_type.raw(u8::from)) & 0xf;
     (kind << 4) | u32::from(a.degree.get())
 }
 
-fn key_signature(k: KeySignature) -> u32 {
+fn key_signature(k: SetKeySignature) -> u32 {
     let sharps_flats = k.sharps_flats.map_or(0x8, |s| (s.get() as u32) & 0xf);
-    (sharps_flats << 28) | (letter(k.tonic) << 24)
+    (sharps_flats << 28) | (note_field(k.tonic) << 24)
 }
 
-fn chord_name(c: ChordName) -> [u32; 4] {
+fn chord_name(c: SetChordName) -> [u32; 4] {
     let (bass_acc, bass_note) = match c.bass.pitch {
         None => (0x8, 0),
         Some(ChordPitch {
-            accidental: a,
-            letter: l,
-        }) => (accidental(a), letter(Some(l))),
+            sharps_flats: a,
+            note: l,
+        }) => (sharps_flats_field(a), note_field(Some(l))),
     };
     [
         0,
-        (accidental(c.tonic_accidental) << 28)
-            | (letter(c.tonic) << 24)
+        (sharps_flats_field(c.tonic_sharps_flats) << 28)
+            | (note_field(c.chord_tonic_note) << 24)
             | (u32::from(c.chord_type.raw(ChordType::get)) << 16)
             | (alteration(c.alterations[0]) << 8)
             | alteration(c.alterations[1]),
@@ -370,7 +370,7 @@ fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
         Data::Setup(Setup::SetTimeSignature(t)) => pack(
             complete(flex::Address::Group, 0, 0x01),
             4,
-            [t.numerator, t.denominator, t.thirty_seconds],
+            [t.numerator, t.denominator, t.number_of_32nd_notes],
         ),
         Data::Setup(Setup::SetMetronome(m)) => {
             let [a, b, c] = m.accents.parts();
@@ -382,8 +382,8 @@ fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
                     a,
                     b,
                     c,
-                    m.subdivision_1,
-                    m.subdivision_2,
+                    m.subdivision_clicks_1,
+                    m.subdivision_clicks_2,
                 ],
             )
         }
@@ -435,7 +435,7 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u32::from(e.version.major) << 8)
                 | u32::from(e.version.minor),
             (u32::from(e.static_function_blocks) << 31)
-                | (u32::from(e.function_blocks.raw(function_block::Count::get)) << 24)
+                | (u32::from(e.number_of_function_blocks.raw(function_block::Count::get)) << 24)
                 | (u32::from(supports(e.protocols, Protocol::Midi2)) << 9)
                 | (u32::from(supports(e.protocols, Protocol::Midi1)) << 8)
                 | (u32::from(e.rx_jr) << 1)
@@ -443,7 +443,7 @@ fn stream(s: Stream) -> [u32; 4] {
             0,
             0,
         ],
-        Stream::IdentityReply(d) => [
+        Stream::DeviceIdentity(d) => [
             stream_head(done, 0x02),
             {
                 let [a, b, c] = d.manufacturer.to_bytes();
@@ -458,15 +458,15 @@ fn stream(s: Stream) -> [u32; 4] {
                 | (u7(d.software_revision_level.get()[2]) << 8)
                 | u7(d.software_revision_level.get()[3]),
         ],
-        Stream::EndpointName(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x03), 2, b),
-        Stream::ProductInstanceId(Chunk { form: f, bytes: b }) => pack(stream_head(f, 0x04), 2, b),
-        Stream::StreamConfigurationRequest(c) => {
+        Stream::EndpointName(stream::Packet { form: f, bytes: b }) => pack(stream_head(f, 0x03), 2, b),
+        Stream::ProductInstanceId(stream::Packet { form: f, bytes: b }) => pack(stream_head(f, 0x04), 2, b),
+        Stream::ConfigurationRequest(c) => {
             [stream_head(done, 0x05) | stream_config(c), 0, 0, 0]
         }
-        Stream::StreamConfigurationNotification(c) => {
+        Stream::ConfigurationNotification(c) => {
             [stream_head(done, 0x06) | stream_config(c), 0, 0, 0]
         }
-        Stream::FunctionBlockDiscovery(BlockDiscovery { block, filter }) => {
+        Stream::FunctionBlockDiscovery(FunctionBlockDiscovery { block, filter }) => {
             let block = u32::from(block.raw(u8::from));
             [
                 stream_head(done, 0x10)
@@ -497,7 +497,7 @@ fn stream(s: Stream) -> [u32; 4] {
                 0,
             ]
         }
-        Stream::FunctionBlockName(BlockNameChunk { block, form, bytes }) => pack(
+        Stream::FunctionBlockName(FunctionBlockNamePacket { block, form, bytes }) => pack(
             stream_head(form, 0x12) | (u32::from(block.raw(function_block::Id::get)) << 8),
             3,
             bytes,

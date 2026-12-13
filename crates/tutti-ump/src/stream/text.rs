@@ -12,8 +12,8 @@ use tutti_units::Losses;
 use crate::Form;
 use crate::reserved::MaybeReserved;
 use crate::stream::{
-    BLOCK_NAME_BYTES, BlockName, BlockNameChunk, Chunk, ENDPOINT_NAME_BYTES, EndpointName,
-    INSTANCE_ID_BYTES, ProductInstanceId, Stream,
+    FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName, FunctionBlockNamePacket, Packet, ENDPOINT_NAME_BYTES, EndpointName,
+    PRODUCT_INSTANCE_ID_BYTES, ProductInstanceId, Stream,
 };
 
 /// Returns an iterator over the packets of a text message, each holding `W` bytes.
@@ -107,11 +107,11 @@ pub enum Text {
     /// A Product Instance Id Notification (section 7.1.5).
     ProductInstanceId(ProductInstanceId),
     /// A Function Block Name Notification (section 7.1.9).
-    BlockName {
+    FunctionBlockName {
         /// The block the name is of.
         block: MaybeReserved<function_block::Id>,
         /// Its name.
-        name: BlockName,
+        name: FunctionBlockName,
     },
 }
 
@@ -145,12 +145,12 @@ pub enum Text {
 ///   answers `None`.
 ///
 /// ```
-/// use tutti_ump::stream::{Chunk, Stream, text_packets};
+/// use tutti_ump::stream::{Packet, Stream, text_packets};
 ///
 /// let mut assembler = tutti_ump::stream::TextAssembler::new();
 /// let mut done = None;
 /// for (form, bytes) in text_packets::<14>(b"a name that is longer than one packet") {
-///     done = assembler.push(Stream::EndpointName(Chunk { form, bytes })).or(done);
+///     done = assembler.push(Stream::EndpointName(Packet { form, bytes })).or(done);
 /// }
 /// let Some(tutti_ump::stream::Text::EndpointName(name)) = done else { unreachable!() };
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
@@ -159,9 +159,9 @@ pub enum Text {
 #[derive(Clone, Debug)]
 pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
-    instance_id: Collector<INSTANCE_ID_BYTES>,
+    instance_id: Collector<PRODUCT_INSTANCE_ID_BYTES>,
     /// One lane per Function Block number (`0..=31`).
-    block_names: [Collector<BLOCK_NAME_BYTES>; BLOCK_LANES],
+    block_names: [Collector<FUNCTION_BLOCK_NAME_BYTES>; BLOCK_LANES],
     /// Messages of a reserved Function Block number, which has no lane.
     reserved_block: Losses,
     /// Finished texts the name type refused.
@@ -189,17 +189,17 @@ impl stream::TextAssembler {
     /// first `0x00`. A Stream message that is no text packet gives `None`.
     pub fn push(&mut self, stream: Stream) -> Option<stream::Text> {
         match stream {
-            Stream::EndpointName(Chunk { form, bytes }) => {
+            Stream::EndpointName(Packet { form, bytes }) => {
                 let text = self.endpoint_name.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, EndpointName::new(text))
                     .map(stream::Text::EndpointName)
             }
-            Stream::ProductInstanceId(Chunk { form, bytes }) => {
+            Stream::ProductInstanceId(Packet { form, bytes }) => {
                 let text = self.instance_id.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, ProductInstanceId::new(text))
                     .map(stream::Text::ProductInstanceId)
             }
-            Stream::FunctionBlockName(BlockNameChunk { block, form, bytes }) => {
+            Stream::FunctionBlockName(FunctionBlockNamePacket { block, form, bytes }) => {
                 let MaybeReserved::Value(id) = block else {
                     // A reserved number names no lane: its message is lost,
                     // counted at its `Start` or `Complete`.
@@ -210,8 +210,8 @@ impl stream::TextAssembler {
                 };
                 let lane = &mut self.block_names[usize::from(id.get())];
                 let text = lane.feed(form, &bytes)?;
-                Self::checked(&mut self.refused, BlockName::new(text))
-                    .map(|name| stream::Text::BlockName { block, name })
+                Self::checked(&mut self.refused, FunctionBlockName::new(text))
+                    .map(|name| stream::Text::FunctionBlockName { block, name })
             }
             _ => None,
         }
@@ -571,13 +571,13 @@ mod tests {
         assert_eq!(a.dropped, Losses::lost(1));
     }
 
-    fn text_stream(kind: fn(Chunk) -> Stream, text: &[u8]) -> impl Iterator<Item = Stream> {
-        text_packets::<14>(text).map(move |(form, bytes)| kind(Chunk { form, bytes }))
+    fn text_stream(kind: fn(Packet) -> Stream, text: &[u8]) -> impl Iterator<Item = Stream> {
+        text_packets::<14>(text).map(move |(form, bytes)| kind(Packet { form, bytes }))
     }
 
     fn block_stream(block: u8, text: &[u8]) -> impl Iterator<Item = Stream> {
         text_packets::<13>(text).map(move |(form, bytes)| {
-            Stream::FunctionBlockName(BlockNameChunk {
+            Stream::FunctionBlockName(FunctionBlockNamePacket {
                 block: MaybeReserved::from_raw(block),
                 form,
                 bytes,
@@ -619,9 +619,9 @@ mod tests {
         );
         assert_eq!(
             last(&mut a, block_stream(3, "b".repeat(91).as_bytes())),
-            Some(stream::Text::BlockName {
+            Some(stream::Text::FunctionBlockName {
                 block: MaybeReserved::from_raw(3),
-                name: BlockName::new(&"b".repeat(91)).unwrap()
+                name: FunctionBlockName::new(&"b".repeat(91)).unwrap()
             })
         );
         assert_eq!(a.dropped(), Losses::ZERO);
@@ -702,13 +702,13 @@ mod tests {
                     1
                 };
                 b[..fill].fill(bytes[0]);
-                let stream = Stream::FunctionBlockName(BlockNameChunk {
+                let stream = Stream::FunctionBlockName(FunctionBlockNamePacket {
                     block: MaybeReserved::from_raw(block),
                     form,
                     bytes: b,
                 });
                 match a.push(stream)? {
-                    stream::Text::BlockName { block, name } => {
+                    stream::Text::FunctionBlockName { block, name } => {
                         Some((block.raw(function_block::Id::get), name.as_str().to_owned()))
                     }
                     _ => None,

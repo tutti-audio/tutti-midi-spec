@@ -96,7 +96,7 @@ pub struct Text<'a> {
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
 /// let group = MidiGroup::new(0).unwrap();
 /// let text = "thirty-one bytes of text, in all".parse::<BoundedText<0, 384>>().unwrap();
-/// let packets = MetadataText::Copyright(text).packets(group, tutti_ump::flex::Address::Group);
+/// let packets = MetadataText::CopyrightNotice(text).packets(group, tutti_ump::flex::Address::Group);
 /// let mut done = None;
 /// for ump in packets {
 ///     if let Step::Complete(text) = assembler.push(ump) {

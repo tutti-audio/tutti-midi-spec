@@ -7,7 +7,7 @@ use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::TextAssembler;
 use tutti_ump::stream;
-use tutti_ump::stream::{Chunk, EndpointName, Stream, text_packets};
+use tutti_ump::stream::{Packet, EndpointName, Stream, text_packets};
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::{Message, MidiGroup, Ump, packets};
 
@@ -16,7 +16,7 @@ const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream 
 #[test]
 fn flex_text_assembly_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
-    let umps: Vec<Ump> = flex::MetadataText::Composer(text)
+    let umps: Vec<Ump> = flex::MetadataText::ComposerName(text)
         .packets(MidiGroup::MIN, flex::Address::Group)
         .collect();
     assert!(umps.len() > 2);
@@ -35,7 +35,7 @@ fn flex_text_assembly_allocates_nothing() {
 #[test]
 fn stream_text_assembly_allocates_nothing() {
     let streams: Vec<Stream> = text_packets::<14>(TEXT.as_bytes())
-        .map(|(form, bytes)| Stream::EndpointName(Chunk { form, bytes }))
+        .map(|(form, bytes)| Stream::EndpointName(Packet { form, bytes }))
         .collect();
     assert!(streams.len() > 2);
     let mut assembler = stream::TextAssembler::new();
@@ -54,7 +54,7 @@ fn stream_text_assembly_allocates_nothing() {
 #[test]
 fn packets_allocates_nothing() {
     let text = BoundedText::from_str(TEXT).unwrap();
-    let umps: Vec<Ump> = flex::MetadataText::Composer(text)
+    let umps: Vec<Ump> = flex::MetadataText::ComposerName(text)
         .packets(MidiGroup::MIN, flex::Address::Group)
         .chain([Ump::from(Message::Stream(Stream::StartOfClip))])
         .collect();

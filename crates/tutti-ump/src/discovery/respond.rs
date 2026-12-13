@@ -6,7 +6,7 @@ use crate::discovery::Endpoint;
 use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::{
-    BlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
+    FunctionBlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
     UmpVersion,
 };
 use crate::{Message, Ump};
@@ -142,18 +142,18 @@ impl Endpoint {
                     Plan::endpoint(filter),
                 )))
             }
-            Stream::FunctionBlockDiscovery(BlockDiscovery {
+            Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
                 block: MaybeReserved::Value(select),
                 filter,
             }) => {
                 let plan = Plan::NONE.blocks(select, filter, self.count);
                 Some(Response::Discovery(Replies::new(self, plan)))
             }
-            Stream::FunctionBlockDiscovery(BlockDiscovery {
+            Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
                 block: MaybeReserved::Reserved(_),
                 ..
             }) => Some(Response::Discovery(Replies::empty())),
-            Stream::StreamConfigurationRequest(requested) => {
+            Stream::ConfigurationRequest(requested) => {
                 let notification = self.configure(requested);
                 Some(Response::Configuration {
                     notification,

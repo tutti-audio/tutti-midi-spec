@@ -133,7 +133,7 @@ fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
     let mut peer = device();
     let _ = ask(
         &mut peer,
-        Stream::StreamConfigurationRequest(stream::Configuration {
+        Stream::ConfigurationRequest(stream::Configuration {
             protocol: MaybeReserved::Value(Protocol::Midi2),
             rx_jr: true,
             tx_jr: true,
@@ -157,7 +157,7 @@ fn a_peer_already_configured_is_not_asked() {
         rx_jr: true,
         tx_jr: true,
     };
-    let _ = ask(&mut peer, Stream::StreamConfigurationRequest(configured));
+    let _ = ask(&mut peer, Stream::ConfigurationRequest(configured));
     let (end, sent) = run(&mut c, &mut peer, first, t0);
     assert_eq!(end, Some(Action::Ended(Ending::Finished)));
     assert_eq!(sent.len(), 2);

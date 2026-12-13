@@ -8,12 +8,12 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan};
 use tutti_ump::stream;
 use tutti_ump::stream::Protocol;
-use tutti_ump::stream::{BlockName, EndpointDiscovery, Stream};
+use tutti_ump::stream::{FunctionBlockName, EndpointDiscovery, Stream};
 use tutti_ump::{Message, MidiGroup, Ump};
 
 fn largest() -> Endpoint {
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::MIN).unwrap();
-    let name = BlockName::new(&"k".repeat(91)).unwrap();
+    let name = FunctionBlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(
@@ -53,7 +53,7 @@ fn a_change_allocates_nothing() {
     let mut endpoint = largest();
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::MIN).unwrap();
     let block = function_block::Builder::new(function_block::Direction::Output, groups)
-        .name(BlockName::new(&"z".repeat(91)).unwrap())
+        .name(FunctionBlockName::new(&"z".repeat(91)).unwrap())
         .build()
         .unwrap();
     let id = function_block::Id::new(31).unwrap();

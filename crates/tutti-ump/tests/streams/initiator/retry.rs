@@ -98,7 +98,7 @@ fn an_endpoint_info_with_no_protocol_ends_with_no_protocol() {
     let info = stream(Stream::EndpointInfo(stream::EndpointInfo {
         version: UmpVersion::V1_1,
         static_function_blocks: false,
-        function_blocks: function_block::Count::new(0).unwrap().into(),
+        number_of_function_blocks: function_block::Count::new(0).unwrap().into(),
         protocols: None,
         rx_jr: false,
         tx_jr: false,

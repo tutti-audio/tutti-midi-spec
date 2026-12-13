@@ -4,7 +4,7 @@
 use crate::discovery;
 use crate::function_block;
 use crate::stream;
-use crate::stream::BlockNameChunk;
+use crate::stream::FunctionBlockNamePacket;
 use tutti_units::Losses;
 
 use super::{Capabilities, Endpoint};
@@ -12,7 +12,7 @@ use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::{Message, Ump};
 use crate::{
-    stream::BlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
+    stream::FunctionBlockName, stream::EndpointInfo, stream::EndpointName, stream::ProductInstanceId,
     stream::Stream,
 };
 use tutti_midi1::device_inquiry::IdentityReply;
@@ -91,7 +91,7 @@ pub struct Reader {
     instance_id: Option<ProductInstanceId>,
     configuration: Option<stream::Configuration>,
     blocks: [Option<function_block::Info>; BLOCKS],
-    names: [Option<BlockName>; BLOCKS],
+    names: [Option<FunctionBlockName>; BLOCKS],
     refused: Losses,
 }
 
@@ -134,23 +134,23 @@ impl discovery::Reader {
         };
         match stream {
             Stream::EndpointInfo(info) => self.hear_info(info),
-            Stream::IdentityReply(identity) => {
+            Stream::DeviceIdentity(identity) => {
                 set(&mut self.identity, identity);
             }
-            Stream::StreamConfigurationNotification(configuration) => {
+            Stream::ConfigurationNotification(configuration) => {
                 set(&mut self.configuration, configuration);
             }
             Stream::FunctionBlockInfo(info) => self.hear_block(info),
             Stream::EndpointName(..)
             | Stream::ProductInstanceId(..)
-            | Stream::FunctionBlockName(BlockNameChunk { .. }) => match self.text.push(stream) {
+            | Stream::FunctionBlockName(FunctionBlockNamePacket { .. }) => match self.text.push(stream) {
                 Some(stream::Text::EndpointName(name)) => {
                     set(&mut self.name, name);
                 }
                 Some(stream::Text::ProductInstanceId(id)) => {
                     set(&mut self.instance_id, id);
                 }
-                Some(stream::Text::BlockName {
+                Some(stream::Text::FunctionBlockName {
                     block: MaybeReserved::Value(id),
                     name,
                 }) => self.hear_name(id, name),
@@ -163,12 +163,12 @@ impl discovery::Reader {
     /// How many Function Blocks the Endpoint Info declares, 32 while none was read.
     fn declared(&self) -> u8 {
         self.info
-            .and_then(|info| info.function_blocks.value())
+            .and_then(|info| info.number_of_function_blocks.value())
             .map_or(32, function_block::Count::get)
     }
 
     fn hear_info(&mut self, info: EndpointInfo) {
-        let MaybeReserved::Value(count) = info.function_blocks else {
+        let MaybeReserved::Value(count) = info.number_of_function_blocks else {
             self.refused += Losses::lost(1);
             return;
         };
@@ -191,7 +191,7 @@ impl discovery::Reader {
         }
     }
 
-    fn hear_name(&mut self, id: function_block::Id, name: BlockName) {
+    fn hear_name(&mut self, id: function_block::Id, name: FunctionBlockName) {
         if let Some(id) = self.declared_block(Some(id)) {
             set(&mut self.names[usize::from(id.get())], name);
         }
@@ -265,7 +265,7 @@ impl discovery::Reader {
 
     /// The Function Block Name of block `id` as read.
     #[must_use]
-    pub fn block_name(&self, id: function_block::Id) -> Option<&BlockName> {
+    pub fn block_name(&self, id: function_block::Id) -> Option<&FunctionBlockName> {
         self.names[usize::from(id.get())].as_ref()
     }
 
@@ -281,7 +281,7 @@ impl discovery::Reader {
         let info = self.info.ok_or(NotComplete::MissingInfo)?;
         // A reserved count is refused when read, so a held Endpoint Info has a count.
         let count = info
-            .function_blocks
+            .number_of_function_blocks
             .value()
             .ok_or(NotComplete::MissingInfo)?;
         let configuration = self
@@ -310,7 +310,7 @@ impl discovery::Reader {
             let held = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
             let (_, block) = <(function_block::Id, function_block::Block)>::try_from(held)
                 .map_err(|source| NotComplete::InvalidBlock { id, source })?;
-            let name = self.names[slot].unwrap_or(BlockName::EMPTY);
+            let name = self.names[slot].unwrap_or(FunctionBlockName::EMPTY);
             builder = builder.block_at(id, function_block::Builder::from(block).name(name));
         }
         Ok(builder.build()?)

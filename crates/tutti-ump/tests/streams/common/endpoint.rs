@@ -6,7 +6,7 @@ use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::sysex8;
 use tutti_ump::{
-    stream::BlockName, stream::EndpointName, stream::ProductInstanceId, stream::Stream,
+    stream::FunctionBlockName, stream::EndpointName, stream::ProductInstanceId, stream::Stream,
 };
 
 use tutti_midi1::U7;
@@ -56,7 +56,7 @@ pub(crate) fn blocks() -> [function_block::Block; 3] {
         .ui_hint(UiHint::Sender)
         .midi_ci(CiVersion::new(2).unwrap())
         .max_sysex8_streams(sysex8::MaxStreams::new(4))
-        .name(BlockName::new("Out").unwrap())
+        .name(FunctionBlockName::new("Out").unwrap())
         .build()
         .unwrap(),
         function_block::Block::new(function_block::Direction::Input, range(8, 2)),
@@ -64,7 +64,7 @@ pub(crate) fn blocks() -> [function_block::Block; 3] {
 }
 
 /// `block` named `name`.
-pub(crate) fn named(block: function_block::Block, name: BlockName) -> function_block::Block {
+pub(crate) fn named(block: function_block::Block, name: FunctionBlockName) -> function_block::Block {
     function_block::Builder::from(block)
         .name(name)
         .build()

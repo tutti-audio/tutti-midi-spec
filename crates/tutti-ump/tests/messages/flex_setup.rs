@@ -3,7 +3,7 @@
 //! positions (Figures 70 to 72), and nothing else decodes as one.
 
 use core::num::NonZeroU8;
-use tutti_ump::flex::{BarAccents, Data, Metronome, SetTempo, SetTimeSignature, Setup};
+use tutti_ump::flex::{BarAccents, Data, SetMetronome, SetTempo, SetTimeSignature, Setup};
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
@@ -29,17 +29,17 @@ fn setup_messages_are_complete_and_group_addressed() {
     let signature = setup(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
         numerator: 7,
         denominator: 3,
-        thirty_seconds: 8,
+        number_of_32nd_notes: 8,
     })));
     assert_eq!(
         <[u32; 4]>::from(signature),
         [head(2, 0x0001), 0x0703_0800, 0, 0]
     );
-    let metronome = setup(Data::Setup(Setup::SetMetronome(Metronome {
+    let metronome = setup(Data::Setup(Setup::SetMetronome(SetMetronome {
         clocks_per_click: 24,
         accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
-        subdivision_1: 2,
-        subdivision_2: 0,
+        subdivision_clicks_1: 2,
+        subdivision_clicks_2: 0,
     })));
     assert_eq!(
         <[u32; 4]>::from(metronome),
@@ -125,11 +125,11 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         let [a, b, c] = parts;
         assert_eq!(accents(a, b, c), accent);
         assert_eq!((accent.parts(), accent.beats()), (parts, beats));
-        let metronome = Metronome {
+        let metronome = SetMetronome {
             clocks_per_click: 24,
             accents: accent,
-            subdivision_1: 0,
-            subdivision_2: 0,
+            subdivision_clicks_1: 0,
+            subdivision_clicks_2: 0,
         };
         assert_eq!(
             setup(Data::Setup(Setup::SetMetronome(metronome))).words()[1],
@@ -149,7 +149,7 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         else {
             panic!("{a} {b} {c}")
         };
-        assert_eq!((m.clocks_per_click, m.subdivision_1), (24, 2));
+        assert_eq!((m.clocks_per_click, m.subdivision_clicks_1), (24, 2));
         assert_eq!(Ump::from(message), packet);
     }
 }

@@ -276,9 +276,9 @@ impl Initiator {
             Phase::Done(Ending::Unanswered | Ending::NoProtocol) => None,
             Phase::Discover => self.discover(stream, now),
             Phase::Request(_) => match stream {
-                Stream::StreamConfigurationNotification(config) => {
+                Stream::ConfigurationNotification(config) => {
                     self.reader
-                        .push(Stream::StreamConfigurationNotification(config));
+                        .push(Stream::ConfigurationNotification(config));
                     self.start_blocks(now)
                 }
                 _ => None,
@@ -320,10 +320,10 @@ impl Initiator {
     fn discover(&mut self, stream: Stream, now: Instant) -> Option<Action> {
         match stream {
             Stream::EndpointInfo(_)
-            | Stream::IdentityReply(_)
+            | Stream::DeviceIdentity(_)
             | Stream::EndpointName(_)
             | Stream::ProductInstanceId(_)
-            | Stream::StreamConfigurationNotification(_) => {
+            | Stream::ConfigurationNotification(_) => {
                 self.reader.push(stream);
             }
             _ => {}
@@ -356,7 +356,7 @@ impl Initiator {
         match stream {
             Stream::FunctionBlockInfo(_)
             | Stream::FunctionBlockName(_)
-            | Stream::StreamConfigurationNotification(_) => {
+            | Stream::ConfigurationNotification(_) => {
                 self.reader.push(stream);
             }
             _ => {}
@@ -384,7 +384,7 @@ impl Initiator {
     fn follow(&mut self, stream: Stream) -> Option<Action> {
         let before = self.reader.clone();
         match stream {
-            Stream::StreamConfigurationNotification(_) => {
+            Stream::ConfigurationNotification(_) => {
                 self.reader.push(stream);
                 (self.reader.configuration() != before.configuration()).then_some(Action::Changed)
             }
@@ -410,7 +410,7 @@ impl Initiator {
         let count = self
             .reader
             .info()
-            .and_then(|info| info.function_blocks.value())
+            .and_then(|info| info.number_of_function_blocks.value())
             .map_or(0, |count| count.get());
         (0..count).filter_map(function_block::Id::new)
     }
@@ -427,9 +427,9 @@ impl Initiator {
 
     fn packet_for_step(&self) -> Ump {
         let stream = match self.phase {
-            Phase::Request(wanted) => Stream::StreamConfigurationRequest(wanted),
+            Phase::Request(wanted) => Stream::ConfigurationRequest(wanted),
             Phase::Infos | Phase::Names { .. } => {
-                Stream::FunctionBlockDiscovery(stream::BlockDiscovery {
+                Stream::FunctionBlockDiscovery(stream::FunctionBlockDiscovery {
                     block: MaybeReserved::Value(BlockSelect::All),
                     filter: BlockFilter::ALL,
                 })

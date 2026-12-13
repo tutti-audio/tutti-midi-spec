@@ -14,14 +14,14 @@
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Data,
-    KeySignature, Letter, Setup, SharpsFlats,
+    SharpsFlats, Alteration, AlterationType, ChordBass, SetChordName, ChordPitch, ChordType, Data,
+    SetKeySignature, Note, Setup, KeySharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
 use tutti_ump::stream;
-use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, BlockSelect, Stream};
+use tutti_ump::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, BlockSelect, Stream};
 use tutti_ump::sysex8;
 
 use tutti_midi1::MidiChannel;
@@ -248,7 +248,7 @@ fn flex_of(words: [u32; 4]) -> flex::Data {
     }
 }
 
-fn chord_of(words: [u32; 4]) -> ChordName {
+fn chord_of(words: [u32; 4]) -> SetChordName {
     match flex_of(words) {
         Data::Setup(Setup::SetChordName(_, chord)) => chord,
         other => panic!("{other:?}"),
@@ -358,7 +358,7 @@ fn reserved_values_are_kept() {
     };
     assert_eq!(
         (address.raw(), key.tonic),
-        (Some(2), Some(Letter::D.into()))
+        (Some(2), Some(Note::D.into()))
     );
     let Some(flex::Packet {
         address,
@@ -384,18 +384,18 @@ fn reserved_values_are_kept() {
     // Chord Name: an accidental outside Tables 13 and 15, a tonic of 8 and up,
     // an alteration type of 5 and up, a bass note with a reserved accidental.
     let chord = chord_of([0xD610_0006, 0x3801_0000, 0, 0x8000_0000]);
-    assert_eq!(chord.tonic_accidental.raw(), Some(3));
-    assert_eq!(chord.tonic.and_then(|t| t.raw()), Some(8));
+    assert_eq!(chord.tonic_sharps_flats.raw(), Some(3));
+    assert_eq!(chord.chord_tonic_note.and_then(|t| t.raw()), Some(8));
     let chord = chord_of([0xD610_0006, 0x0301_5000, 0x5000_0000, 0x8000_0000]);
     assert_eq!(
         [
-            chord.alterations[0].kind.raw(),
-            chord.alterations[2].kind.raw()
+            chord.alterations[0].alteration_type.raw(),
+            chord.alterations[2].alteration_type.raw()
         ],
         [Some(5), Some(5)]
     );
     let chord = chord_of([0xD610_0006, 0x0301_0000, 0, 0x8100_0000]);
-    assert_eq!(chord.bass.pitch.and_then(|p| p.accidental.raw()), Some(8));
+    assert_eq!(chord.bass.pitch.and_then(|p| p.sharps_flats.raw()), Some(8));
     // Endpoint Info: 33 to 127 Function Blocks are reserved (§7.1.2).
     for count in [33u8, 127] {
         let Message::Stream(Stream::EndpointInfo(info)) =
@@ -403,11 +403,11 @@ fn reserved_values_are_kept() {
         else {
             panic!("{count}")
         };
-        let MaybeReserved::Reserved(reserved) = info.function_blocks else {
-            panic!("{count} is held as {:?}", info.function_blocks)
+        let MaybeReserved::Reserved(reserved) = info.number_of_function_blocks else {
+            panic!("{count} is held as {:?}", info.number_of_function_blocks)
         };
         assert_eq!(reserved.get(), count);
-        assert_eq!(info.function_blocks.value(), None);
+        assert_eq!(info.number_of_function_blocks.value(), None);
         assert!(function_block::Count::new(count).is_none());
     }
     for count in [0u8, 1, 32] {
@@ -417,13 +417,13 @@ fn reserved_values_are_kept() {
             panic!("{count}")
         };
         assert_eq!(
-            info.function_blocks.value().map(function_block::Count::get),
+            info.number_of_function_blocks.value().map(function_block::Count::get),
             Some(count)
         );
     }
     // Stream Configuration: protocols other than 1 and 2.
     for protocol in [0u8, 3, 0xFF] {
-        let Message::Stream(Stream::StreamConfigurationRequest(config)) =
+        let Message::Stream(Stream::ConfigurationRequest(config)) =
             read([0xF005_0000 | u32::from(protocol) << 8, 0, 0, 0])
         else {
             panic!("{protocol}")
@@ -437,7 +437,7 @@ fn reserved_values_are_kept() {
     // kept as the number it is.
     for block in [32u8, 0xFE] {
         let words = [0xF010_0003 | u32::from(block) << 8, 0, 0, 0];
-        let Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
+        let Message::Stream(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: MaybeReserved::Reserved(reserved),
             ..
         })) = read(words)
@@ -512,7 +512,7 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
     // Function Block Name: a block above 31.
     assert!(matches!(
         read([0xF012_2000, 0, 0, 0]),
-        Message::Stream(Stream::FunctionBlockName(BlockNameChunk { block: MaybeReserved::Reserved(r), .. })) if r.get() == 0x20
+        Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket { block: MaybeReserved::Reserved(r), .. })) if r.get() == 0x20
     ));
 }
 
@@ -625,9 +625,9 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
     pin::<Midi1Bandwidth>(2);
     pin::<UiHint>(4);
     pin::<BlockSelect>(33);
-    pin::<Letter>(7);
-    pin::<Accidental>(5);
-    pin::<AlterationKind>(5);
+    pin::<Note>(7);
+    pin::<SharpsFlats>(5);
+    pin::<AlterationType>(5);
 }
 
 /// Every message a caller can construct encodes a value its table defines: the
@@ -684,19 +684,19 @@ fn a_constructed_message_encodes_no_reserved_value() {
     }
     assert_eq!(named, 22, "Table 22 names 22 controllers");
     let none = Alteration {
-        kind: AlterationKind::None.into(),
+        alteration_type: AlterationType::None.into(),
         degree: U4::new(0).unwrap(),
     };
     let flex = |f| Message::FlexData(g(6), f);
     let letters = [
         None,
-        Some(Letter::A),
-        Some(Letter::B),
-        Some(Letter::C),
-        Some(Letter::D),
-        Some(Letter::E),
-        Some(Letter::F),
-        Some(Letter::G),
+        Some(Note::A),
+        Some(Note::B),
+        Some(Note::C),
+        Some(Note::D),
+        Some(Note::E),
+        Some(Note::F),
+        Some(Note::G),
     ];
     for address in [
         flex::Address::Channel(MidiChannel::new(9).unwrap()),
@@ -705,38 +705,38 @@ fn a_constructed_message_encodes_no_reserved_value() {
         for tonic in letters {
             round_trip(flex(Data::Setup(Setup::SetKeySignature(
                 address,
-                KeySignature {
-                    sharps_flats: SharpsFlats::new(-3),
+                SetKeySignature {
+                    sharps_flats: KeySharpsFlats::new(-3),
                     tonic: tonic.map(MaybeReserved::Value),
                 },
             ))));
         }
     }
     let accidentals = [
-        Accidental::DoubleFlat,
-        Accidental::Flat,
-        Accidental::Natural,
-        Accidental::Sharp,
-        Accidental::DoubleSharp,
+        SharpsFlats::DoubleFlat,
+        SharpsFlats::Flat,
+        SharpsFlats::Natural,
+        SharpsFlats::Sharp,
+        SharpsFlats::DoubleSharp,
     ];
     let kinds = [
-        AlterationKind::None,
-        AlterationKind::Add,
-        AlterationKind::Subtract,
-        AlterationKind::Raise,
-        AlterationKind::Lower,
+        AlterationType::None,
+        AlterationType::Add,
+        AlterationType::Subtract,
+        AlterationType::Raise,
+        AlterationType::Lower,
     ];
-    for tonic_accidental in accidentals {
+    for tonic_sharps_flats in accidentals {
         for kind in kinds {
             round_trip(flex(Data::Setup(Setup::SetChordName(
                 flex::Address::Group,
-                ChordName {
-                    tonic_accidental: tonic_accidental.into(),
-                    tonic: Some(Letter::C.into()),
+                SetChordName {
+                    tonic_sharps_flats: tonic_sharps_flats.into(),
+                    chord_tonic_note: Some(Note::C.into()),
                     chord_type: ChordType::new(1).unwrap().into(),
                     alterations: [
                         Alteration {
-                            kind: kind.into(),
+                            alteration_type: kind.into(),
                             degree: U4::new(3).unwrap(),
                         },
                         none,
@@ -745,8 +745,8 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     ],
                     bass: ChordBass {
                         pitch: Some(ChordPitch {
-                            accidental: tonic_accidental.into(),
-                            letter: Letter::G.into(),
+                            sharps_flats: tonic_sharps_flats.into(),
+                            note: Note::G.into(),
                         }),
                         chord_type: ChordType::new(0).unwrap().into(),
                         alterations: [none; 2],
@@ -781,7 +781,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
         }
     }
     for protocol in [Protocol::Midi1, Protocol::Midi2] {
-        round_trip(Message::Stream(Stream::StreamConfigurationRequest(
+        round_trip(Message::Stream(Stream::ConfigurationRequest(
             stream::Configuration {
                 protocol: protocol.into(),
                 rx_jr: true,

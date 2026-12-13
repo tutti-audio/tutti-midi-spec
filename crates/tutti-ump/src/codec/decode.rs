@@ -18,15 +18,15 @@
 
 use crate::flex::{self, Setup};
 use crate::flex::{
-    Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Data,
-    KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
+    SharpsFlats, Alteration, BarAccents, ChordBass, SetChordName, ChordPitch, ChordType, Data,
+    SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, KeySharpsFlats,
 };
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UiHint};
 use crate::midi2;
 use crate::mixed_data_set::{Header, MfrId, Packet, Payload, ValidBytes};
 use crate::stream;
-use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
+use crate::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery};
 use crate::sysex7;
 use crate::sysex8;
 use crate::{
@@ -99,7 +99,7 @@ impl Ump {
     /// let Ok(Message::Stream(Stream::EndpointInfo(info))) = info.decode() else {
     ///     unreachable!()
     /// };
-    /// assert!(matches!(info.function_blocks, MaybeReserved::Reserved(r) if r.get() == 40));
+    /// assert!(matches!(info.number_of_function_blocks, MaybeReserved::Reserved(r) if r.get() == 40));
     ///
     /// // A System Exclusive 7 packet that claims 7 data bytes, one more than a packet
     /// // holds, cannot be framed: the packet comes back in `Unknown`.
@@ -419,20 +419,20 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
 
 /// A note letter field: `None` for 0, the letter for 1 to 7, and the raw value
 /// for 8 to 15, which are reserved.
-fn letter(nibble: u32) -> Option<MaybeReserved<Letter>> {
+fn note_field(nibble: u32) -> Option<MaybeReserved<Note>> {
     match nibble & 0xf {
         0 => None,
         n => Some(MaybeReserved::from_raw(n as u8)),
     }
 }
 
-fn accidental(nibble: u32) -> MaybeReserved<Accidental> {
+fn sharps_flats_field(nibble: u32) -> MaybeReserved<SharpsFlats> {
     MaybeReserved::from_raw((nibble & 0xf) as u8)
 }
 
 fn alteration(nibbles: u32) -> Alteration {
     Alteration {
-        kind: MaybeReserved::from_raw(((nibbles >> 4) & 0xf) as u8),
+        alteration_type: MaybeReserved::from_raw(((nibbles >> 4) & 0xf) as u8),
         degree: U4::masked((nibbles & 0xf) as u8),
     }
 }
@@ -455,16 +455,16 @@ fn flex(w: [u32; 4]) -> Option<Data> {
             Some(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
                 numerator: byte(w[1], 3),
                 denominator: byte(w[1], 2),
-                thirty_seconds: byte(w[1], 1),
+                number_of_32nd_notes: byte(w[1], 1),
             })))
         }
         (0x00, 0x02) if complete && address == flex::Address::Group => {
             let accents = BarAccents::wire([byte(w[1], 2), byte(w[1], 1), byte(w[1], 0)]);
-            Some(Data::Setup(Setup::SetMetronome(Metronome {
+            Some(Data::Setup(Setup::SetMetronome(SetMetronome {
                 clocks_per_click: byte(w[1], 3),
                 accents,
-                subdivision_1: byte(w[2], 3),
-                subdivision_2: byte(w[2], 2),
+                subdivision_clicks_1: byte(w[2], 3),
+                subdivision_clicks_2: byte(w[2], 2),
             })))
         }
         (0x00, 0x05) if complete => {
@@ -472,9 +472,9 @@ fn flex(w: [u32; 4]) -> Option<Data> {
             let sharps_flats = ((w[1] >> 28) as i8) << 4 >> 4;
             Some(Data::Setup(Setup::SetKeySignature(
                 address,
-                KeySignature {
-                    sharps_flats: SharpsFlats::new(sharps_flats),
-                    tonic: letter(w[1] >> 24),
+                SetKeySignature {
+                    sharps_flats: KeySharpsFlats::new(sharps_flats),
+                    tonic: note_field(w[1] >> 24),
                 },
             )))
         }
@@ -495,16 +495,16 @@ fn flex(w: [u32; 4]) -> Option<Data> {
     }
 }
 
-fn chord_name(w: [u32; 4]) -> ChordName {
+fn chord_name(w: [u32; 4]) -> SetChordName {
     // Bass note `0` is the chord's own tonic (Table 15 asks for sharps/flats
     // `-8` with it, and the accidental is not read).
-    let bass_pitch = letter(w[3] >> 24).map(|letter| ChordPitch {
-        accidental: accidental(w[3] >> 28),
-        letter,
+    let bass_pitch = note_field(w[3] >> 24).map(|letter| ChordPitch {
+        sharps_flats: sharps_flats_field(w[3] >> 28),
+        note: letter,
     });
-    ChordName {
-        tonic_accidental: accidental(w[1] >> 28),
-        tonic: letter(w[1] >> 24),
+    SetChordName {
+        tonic_sharps_flats: sharps_flats_field(w[1] >> 28),
+        chord_tonic_note: note_field(w[1] >> 24),
         chord_type: MaybeReserved::read(ChordType::new(byte(w[1], 2)), byte(w[1], 2)),
         alterations: [
             alteration(w[1] >> 8),
@@ -543,12 +543,12 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x01 if complete => Some(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: flag(w[1], 31),
-            function_blocks: MaybeReserved::from_raw(byte(w[1], 3) & 0x7f),
+            number_of_function_blocks: MaybeReserved::from_raw(byte(w[1], 3) & 0x7f),
             protocols: Protocols::from_bits(flag(w[1], 8), flag(w[1], 9)),
             rx_jr: flag(w[1], 1),
             tx_jr: flag(w[1], 0),
         })),
-        0x02 if complete => Some(Stream::IdentityReply(IdentityReply {
+        0x02 if complete => Some(Stream::DeviceIdentity(IdentityReply {
             manufacturer: ManufacturerId::try_from([u7(w[1], 2), u7(w[1], 1), u7(w[1], 0)]).ok()?,
             family_code: [u7(w[2], 3), u7(w[2], 2)],
             family_member_code: [u7(w[2], 1), u7(w[2], 0)],
@@ -559,17 +559,17 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
                 u7(w[3], 0),
             ]),
         })),
-        0x03 => Some(Stream::EndpointName(Chunk {
+        0x03 => Some(Stream::EndpointName(stream::Packet {
             form: form(w0, 26),
             bytes: bytes_at(w, 2),
         })),
-        0x04 => Some(Stream::ProductInstanceId(Chunk {
+        0x04 => Some(Stream::ProductInstanceId(stream::Packet {
             form: form(w0, 26),
             bytes: bytes_at(w, 2),
         })),
-        0x05 if complete => Some(Stream::StreamConfigurationRequest(stream_config(w0))),
-        0x06 if complete => Some(Stream::StreamConfigurationNotification(stream_config(w0))),
-        0x10 if complete => Some(Stream::FunctionBlockDiscovery(BlockDiscovery {
+        0x05 if complete => Some(Stream::ConfigurationRequest(stream_config(w0))),
+        0x06 if complete => Some(Stream::ConfigurationNotification(stream_config(w0))),
+        0x10 if complete => Some(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: MaybeReserved::from_raw(byte(w0, 1)),
             filter: BlockFilter {
                 info: flag(w0, 0),
@@ -577,7 +577,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             },
         })),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
-        0x12 => Some(Stream::FunctionBlockName(BlockNameChunk {
+        0x12 => Some(Stream::FunctionBlockName(FunctionBlockNamePacket {
             block: MaybeReserved::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
             bytes: bytes_at(w, 3),

@@ -12,7 +12,7 @@ use tutti_midi1::{
 };
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::MidiGroup;
-use tutti_ump::flex::{ChordType, SharpsFlats};
+use tutti_ump::flex::{ChordType, KeySharpsFlats};
 use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::GroupSpan;
@@ -77,7 +77,7 @@ fn a_range_error_names_the_type_the_raw_and_the_range() {
 fn an_integer_range_has_its_ends() {
     assert_eq!((U7::MIN.get(), U7::MAX.get()), (0, 127));
     assert_eq!((GroupSpan::MIN.get(), GroupSpan::MAX.get()), (1, 16));
-    assert_eq!((SharpsFlats::MIN.get(), SharpsFlats::MAX.get()), (-7, 7));
+    assert_eq!((KeySharpsFlats::MIN.get(), KeySharpsFlats::MAX.get()), (-7, 7));
 }
 
 /// Every bounded field over its whole raw range.
@@ -104,7 +104,7 @@ fn each_bounded_field_holds_its_stated_range() {
     bounded!(GroupSpan, u8, 1..=16);
     bounded!(ChordType, u8, 0..=0x1B);
     bounded!(function_block::Count, u8, 0..=32);
-    bounded!(SharpsFlats, i8, -7..=7);
+    bounded!(KeySharpsFlats, i8, -7..=7);
     check_range_contract(&RangeContract {
         new: CiVersion::new,
         get: CiVersion::get,

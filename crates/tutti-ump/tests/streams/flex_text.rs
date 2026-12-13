@@ -8,7 +8,7 @@ use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Data, EntryError, Iso8601Date, Language, ListEntry, Lyric, MetadataStatus, MetadataText, Name,
+    Data, EntryError, Iso8601Date, Language, ListEntry, Lyric, MetadataStatus, MetadataText,
     PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
 use tutti_ump::unicode::BoundedText;
@@ -22,7 +22,7 @@ fn text(s: &str) -> Text {
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
-    MetadataText::Composer(text(s))
+    MetadataText::ComposerName(text(s))
         .packets(MidiGroup::new(3).unwrap(), flex::Address::Group)
         .map(|ump| {
             let Ok(Message::FlexData(group, Data::MetadataText(packet))) = ump.decode() else {
@@ -30,7 +30,7 @@ fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
             };
             assert_eq!(group, MidiGroup::new(3).unwrap());
             assert_eq!(packet.address, flex::Address::Group);
-            assert_eq!(packet.status, MetadataStatus::Composer);
+            assert_eq!(packet.status, MetadataStatus::ComposerName);
             (packet.form, packet.bytes)
         })
         .collect()
@@ -77,7 +77,7 @@ fn the_length_is_exact() {
         ("0123456789ab0123456789ab", 2),
     ] {
         let name = text(s);
-        let it = Name::Project(name).packets(MidiGroup::new(0).unwrap());
+        let it = MetadataText::ProjectName(name).packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
         assert_eq!(it.len(), n, "{s}");
         assert_eq!(it.count(), n, "{s}");
     }
@@ -109,7 +109,7 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
 fn a_message_has_at_most_32_packets() {
     let longest = "x".repeat(flex::TEXT_MAX_LEN);
     let name = text(&longest);
-    let umps = Name::Project(name).packets(MidiGroup::new(0).unwrap());
+    let umps = MetadataText::ProjectName(name).packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
     assert_eq!(umps.len(), 32);
     assert_eq!(
         Text::from_str(&format!("{longest}x")).err(),
@@ -170,20 +170,20 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
             )
         };
         let mut all = vec![
-            metadata(M::Unknown, T::Unknown(text(s))),
+            metadata(M::UnknownMetadataTextEvent, T::UnknownMetadataTextEvent(text(s))),
             metadata(M::CompositionName, T::CompositionName(text(s))),
-            metadata(M::Copyright, T::Copyright(text(s))),
-            metadata(M::Composer, T::Composer(text(s))),
-            metadata(M::Lyricist, T::Lyricist(text(s))),
-            metadata(M::Arranger, T::Arranger(text(s))),
-            metadata(M::Publisher, T::Publisher(text(s))),
-            metadata(M::PrimaryPerformer, T::PrimaryPerformer(text(s))),
-            metadata(M::AccompanyingPerformer, T::AccompanyingPerformer(text(s))),
-            metadata(M::RecordingLocation, T::RecordingLocation(text(s))),
-            metadata(M::RecordingDate, T::RecordingDate(date)),
+            metadata(M::CopyrightNotice, T::CopyrightNotice(text(s))),
+            metadata(M::ComposerName, T::ComposerName(text(s))),
+            metadata(M::LyricistName, T::LyricistName(text(s))),
+            metadata(M::ArrangerName, T::ArrangerName(text(s))),
+            metadata(M::PublisherName, T::PublisherName(text(s))),
+            metadata(M::PrimaryPerformerName, T::PrimaryPerformerName(text(s))),
+            metadata(M::AccompanyingPerformerName, T::AccompanyingPerformerName(text(s))),
+            metadata(M::RecordingConcertLocation, T::RecordingConcertLocation(text(s))),
+            metadata(M::RecordingConcertDate, T::RecordingConcertDate(date)),
             performance(
-                PerformanceStatus::Unknown,
-                PerformanceText::Unknown(text(s)),
+                PerformanceStatus::UnknownPerformanceTextEvents,
+                PerformanceText::UnknownPerformanceTextEvents(text(s)),
             ),
             performance(
                 PerformanceStatus::LyricsLanguage,
@@ -197,14 +197,8 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
             performance(PerformanceStatus::Ruby, PerformanceText::Ruby(syllable)),
         ];
         if address == flex::Address::Group {
-            let name = |status, value: Name| {
-                (
-                    Status::Metadata(status),
-                    value.packets(group).collect::<Vec<_>>(),
-                )
-            };
-            all.push(name(M::ProjectName, Name::Project(text(s))));
-            all.push(name(M::ClipName, Name::MidiClip(text(s))));
+            all.push(metadata(M::ProjectName, T::ProjectName(text(s))));
+            all.push(metadata(M::MidiClipName, T::MidiClipName(text(s))));
         }
         for (kind, packets) in all {
             let want: Seen = [Form::Start, Form::Continue, Form::End]
@@ -217,14 +211,17 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
 }
 
 /// Table 16: the Project Name and the MIDI Clip Name have their Address field
-/// set to 1 (Group): a `Name` takes no address.
+/// set to 1 (Group): they are addressed to the Group whatever address they are given.
 /// Spec: m2-104/7.5.9.1#1, m2-104/7.5.9.1#2
 #[test]
 fn project_and_clip_names_are_addressed_to_the_group() {
     let group = MidiGroup::new(2).unwrap();
     let name = text("Demo");
     assert_eq!(
-        seen(Name::Project(name).packets(group)),
+        seen(MetadataText::ProjectName(name).packets(
+            group,
+            flex::Address::Channel(MidiChannel::new(9).unwrap())
+        )),
         [(
             group,
             flex::Address::Group,
@@ -233,11 +230,11 @@ fn project_and_clip_names_are_addressed_to_the_group() {
         )]
     );
     assert_eq!(
-        seen(Name::MidiClip(name).packets(group)),
+        seen(MetadataText::MidiClipName(name).packets(group, flex::Address::Group)),
         [(
             group,
             flex::Address::Group,
-            Status::Metadata(MetadataStatus::ClipName),
+            Status::Metadata(MetadataStatus::MidiClipName),
             Form::Complete
         )]
     );
@@ -376,7 +373,7 @@ fn a_recording_date_keeps_its_text() {
     let mut assembler = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
     for ump in
-        MetadataText::RecordingDate(date).packets(MidiGroup::new(0).unwrap(), flex::Address::Group)
+        MetadataText::RecordingConcertDate(date).packets(MidiGroup::new(0).unwrap(), flex::Address::Group)
     {
         if let Step::Complete(t) = assembler.push(ump) {
             read = Some(t.text.to_owned());
@@ -393,7 +390,7 @@ fn a_recording_date_keeps_its_text() {
 fn a_recording_date_is_common_format_text() {
     let words = |date: &str| -> Vec<[u32; 4]> {
         let date = date.parse::<Iso8601Date>().unwrap();
-        MetadataText::RecordingDate(date)
+        MetadataText::RecordingConcertDate(date)
             .packets(MidiGroup::new(0).unwrap(), flex::Address::Group)
             .map(<[u32; 4]>::from)
             .collect()

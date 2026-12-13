@@ -214,7 +214,7 @@ fn text_that_flex_cannot_carry_is_reported() {
     assert_eq!(
         flex_texts(&converted.clip),
         [(
-            flex::Status::Metadata(flex::MetadataStatus::Unknown),
+            flex::Status::Metadata(flex::MetadataStatus::UnknownMetadataTextEvent),
             Form::Complete,
             b"remark\0\0\0\0\0\0".to_vec()
         )]
@@ -236,7 +236,7 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
         flex_texts(&converted.clip),
         [
             (
-                flex::Status::Metadata(flex::MetadataStatus::Copyright),
+                flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
                 Form::Complete,
                 b"me\0\0\0\0\0\0\0\0\0\0".to_vec()
             ),

@@ -449,7 +449,7 @@ fn signature(numerator: u8, denominator: u8) -> Ump {
         Data::Setup(Setup::SetTimeSignature(flex::SetTimeSignature {
             numerator,
             denominator,
-            thirty_seconds: 8,
+            number_of_32nd_notes: 8,
         })),
     )
     .into()

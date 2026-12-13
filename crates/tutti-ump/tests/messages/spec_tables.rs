@@ -6,7 +6,7 @@
 //!
 //! Beyond the tables, the last tests pin fields whose values `spec_words.rs`
 //! leaves equal or only set together (the UMP version, the Endpoint Info and
-//! Discovery flags, the Metronome bytes), where a swap would not show.
+//! Discovery flags, the SetMetronome bytes), where a swap would not show.
 //!
 //! Tables here: 16 (Flex text, all 18 statuses), 22 (the Registered Per-Note
 //! Controller numbers), 13 and 15 (the accidental),
@@ -19,8 +19,8 @@ use core::num::NonZeroU8;
 use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Data, Letter, Metronome, Setup,
+    SharpsFlats, Alteration, AlterationType, BarAccents, ChordBass, SetChordName, ChordPitch,
+    ChordType, Data, Note, SetMetronome, Setup,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
@@ -52,20 +52,20 @@ fn pin(words: [u32; 4], message: Message) {
 fn flex_text_statuses_are_table_16() {
     use tutti_ump::flex::{MetadataStatus as M, PerformanceStatus as P, Status};
     let table: [(u32, Status); 18] = [
-        (0x0100, Status::Metadata(M::Unknown)),
+        (0x0100, Status::Metadata(M::UnknownMetadataTextEvent)),
         (0x0101, Status::Metadata(M::ProjectName)),
         (0x0102, Status::Metadata(M::CompositionName)),
-        (0x0103, Status::Metadata(M::ClipName)),
-        (0x0104, Status::Metadata(M::Copyright)),
-        (0x0105, Status::Metadata(M::Composer)),
-        (0x0106, Status::Metadata(M::Lyricist)),
-        (0x0107, Status::Metadata(M::Arranger)),
-        (0x0108, Status::Metadata(M::Publisher)),
-        (0x0109, Status::Metadata(M::PrimaryPerformer)),
-        (0x010A, Status::Metadata(M::AccompanyingPerformer)),
-        (0x010B, Status::Metadata(M::RecordingDate)),
-        (0x010C, Status::Metadata(M::RecordingLocation)),
-        (0x0200, Status::Performance(P::Unknown)),
+        (0x0103, Status::Metadata(M::MidiClipName)),
+        (0x0104, Status::Metadata(M::CopyrightNotice)),
+        (0x0105, Status::Metadata(M::ComposerName)),
+        (0x0106, Status::Metadata(M::LyricistName)),
+        (0x0107, Status::Metadata(M::ArrangerName)),
+        (0x0108, Status::Metadata(M::PublisherName)),
+        (0x0109, Status::Metadata(M::PrimaryPerformerName)),
+        (0x010A, Status::Metadata(M::AccompanyingPerformerName)),
+        (0x010B, Status::Metadata(M::RecordingConcertDate)),
+        (0x010C, Status::Metadata(M::RecordingConcertLocation)),
+        (0x0200, Status::Performance(P::UnknownPerformanceTextEvents)),
         (0x0201, Status::Performance(P::Lyrics)),
         (0x0202, Status::Performance(P::LyricsLanguage)),
         (0x0203, Status::Performance(P::Ruby)),
@@ -106,27 +106,27 @@ fn flex_text_statuses_are_table_16() {
 // 23-16. Word 4 holds the bass the same way.
 #[test]
 fn accidentals_are_tables_13_and_15() {
-    let table: [(u32, Accidental); 5] = [
-        (0x0, Accidental::Natural),
-        (0x1, Accidental::Sharp),
-        (0x2, Accidental::DoubleSharp),
-        (0xF, Accidental::Flat),
-        (0xE, Accidental::DoubleFlat),
+    let table: [(u32, SharpsFlats); 5] = [
+        (0x0, SharpsFlats::Natural),
+        (0x1, SharpsFlats::Sharp),
+        (0x2, SharpsFlats::DoubleSharp),
+        (0xF, SharpsFlats::Flat),
+        (0xE, SharpsFlats::DoubleFlat),
     ];
     let no_alteration = Alteration {
-        kind: AlterationKind::None.into(),
+        alteration_type: AlterationType::None.into(),
         degree: U4::new(0).unwrap(),
     };
     let major = ChordType::new(0x01).unwrap();
     let clear = ChordType::new(0x00).unwrap();
-    let chord = |tonic_accidental: Accidental, pitch| {
+    let chord = |tonic_sharps_flats: SharpsFlats, pitch| {
         Message::FlexData(
             MidiGroup::MIN,
             Data::Setup(Setup::SetChordName(
                 flex::Address::Group,
-                ChordName {
-                    tonic_accidental: tonic_accidental.into(),
-                    tonic: Some(Letter::C.into()),
+                SetChordName {
+                    tonic_sharps_flats: tonic_sharps_flats.into(),
+                    chord_tonic_note: Some(Note::C.into()),
                     chord_type: major.into(),
                     alterations: [no_alteration; 4],
                     bass: ChordBass {
@@ -148,10 +148,10 @@ fn accidentals_are_tables_13_and_15() {
         pin(
             [0xD010_0006, 0x0301_0000, 0, nibble << 28 | 0x0300_0000],
             chord(
-                Accidental::Natural,
+                SharpsFlats::Natural,
                 Some(ChordPitch {
-                    accidental: accidental.into(),
-                    letter: Letter::C.into(),
+                    sharps_flats: accidental.into(),
+                    note: Note::C.into(),
                 }),
             ),
         );
@@ -262,11 +262,11 @@ fn protocols_are_figures_18_and_19() {
         // Status 0x05 is the request, 0x06 the notification.
         pin(
             [0xF005_0000 | shift << 8, 0, 0, 0],
-            Message::Stream(Stream::StreamConfigurationRequest(config)),
+            Message::Stream(Stream::ConfigurationRequest(config)),
         );
         pin(
             [0xF006_0000 | shift << 8, 0, 0, 0],
-            Message::Stream(Stream::StreamConfigurationNotification(config)),
+            Message::Stream(Stream::ConfigurationNotification(config)),
         );
     }
 }
@@ -294,7 +294,7 @@ fn the_version_is_major_then_minor() {
         Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: false,
-            function_blocks: function_block::Count::new(0).unwrap().into(),
+            number_of_function_blocks: function_block::Count::new(0).unwrap().into(),
             protocols: None,
             rx_jr: false,
             tx_jr: false,
@@ -309,7 +309,7 @@ fn endpoint_info_flags_each_alone() {
     let none = EndpointInfo {
         version: UmpVersion { major: 1, minor: 1 },
         static_function_blocks: false,
-        function_blocks: function_block::Count::new(0).unwrap().into(),
+        number_of_function_blocks: function_block::Count::new(0).unwrap().into(),
         protocols: None,
         rx_jr: false,
         tx_jr: false,
@@ -330,7 +330,7 @@ fn endpoint_info_flags_each_alone() {
     case(
         0x0500_0000,
         EndpointInfo {
-            function_blocks: function_block::Count::new(5).unwrap().into(),
+            number_of_function_blocks: function_block::Count::new(5).unwrap().into(),
             ..none
         },
     );
@@ -427,7 +427,7 @@ fn jitter_reduction_flags_each_alone() {
     for (bits, rx_jr, tx_jr) in [(0b10, true, false), (0b01, false, true)] {
         pin(
             [0xF005_0200 | bits, 0, 0, 0],
-            Message::Stream(Stream::StreamConfigurationRequest(stream::Configuration {
+            Message::Stream(Stream::ConfigurationRequest(stream::Configuration {
                 protocol: Protocol::Midi2.into(),
                 rx_jr,
                 tx_jr,
@@ -445,15 +445,15 @@ fn metronome_fields_in_order() {
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::FlexData(
             MidiGroup::MIN,
-            Data::Setup(Setup::SetMetronome(Metronome {
+            Data::Setup(Setup::SetMetronome(SetMetronome {
                 clocks_per_click: 24,
                 accents: BarAccents::Three(
                     NonZeroU8::new(3).unwrap(),
                     NonZeroU8::new(4).unwrap(),
                     NonZeroU8::new(5).unwrap(),
                 ),
-                subdivision_1: 6,
-                subdivision_2: 7,
+                subdivision_clicks_1: 6,
+                subdivision_clicks_2: 7,
             })),
         ),
     );

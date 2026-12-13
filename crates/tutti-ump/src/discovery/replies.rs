@@ -6,7 +6,7 @@ use core::iter::FusedIterator;
 use crate::discovery::Endpoint;
 use crate::reserved::MaybeReserved;
 use crate::stream::{
-    BlockFilter, BlockNameChunk, BlockSelect, Chunk, DiscoveryFilter, EndpointInfo, Stream,
+    BlockFilter, FunctionBlockNamePacket, BlockSelect, Packet, DiscoveryFilter, EndpointInfo, Stream,
     text_packets,
 };
 use crate::{Message, Ump};
@@ -206,21 +206,21 @@ impl<'a> Replies<'a> {
             INFO => Some(Stream::EndpointInfo(EndpointInfo {
                 version: Endpoint::VERSION,
                 static_function_blocks: endpoint.static_blocks,
-                function_blocks: MaybeReserved::Value(endpoint.count),
+                number_of_function_blocks: MaybeReserved::Value(endpoint.count),
                 protocols: Some(endpoint.capabilities.protocols()),
                 rx_jr: endpoint.capabilities.receive_jr_timestamps(),
                 tx_jr: endpoint.capabilities.transmit_jr_timestamps(),
             })),
-            IDENTITY => endpoint.identity.map(Stream::IdentityReply),
+            IDENTITY => endpoint.identity.map(Stream::DeviceIdentity),
             NAME => {
                 let (form, bytes) = text_packets::<14>(endpoint.name?.as_bytes()).nth(at)?;
-                Some(Stream::EndpointName(Chunk { form, bytes }))
+                Some(Stream::EndpointName(Packet { form, bytes }))
             }
             INSTANCE_ID => {
                 let (form, bytes) = text_packets::<14>(endpoint.instance_id?.as_bytes()).nth(at)?;
-                Some(Stream::ProductInstanceId(Chunk { form, bytes }))
+                Some(Stream::ProductInstanceId(Packet { form, bytes }))
             }
-            CONFIGURATION => Some(Stream::StreamConfigurationNotification(
+            CONFIGURATION => Some(Stream::ConfigurationNotification(
                 endpoint.configuration(),
             )),
             BLOCK_INFO => {
@@ -234,7 +234,7 @@ impl<'a> Replies<'a> {
                 let id = function_block::Id::new(self.block)?;
                 let block = endpoint.block(id)?;
                 let (form, bytes) = text_packets::<13>(block.name().as_bytes()).nth(at)?;
-                Some(Stream::FunctionBlockName(BlockNameChunk {
+                Some(Stream::FunctionBlockName(FunctionBlockNamePacket {
                     block: MaybeReserved::Value(id),
                     form,
                     bytes,

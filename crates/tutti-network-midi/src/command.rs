@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
+use tutti_ump::stream::{ENDPOINT_NAME_BYTES, PRODUCT_INSTANCE_ID_BYTES, InstanceIdError, NameError};
 
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
@@ -13,7 +13,7 @@ use tutti_ump::unicode::BoundedTextError;
 /// The most words an Endpoint Name takes in a command: its bytes padded to words.
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
-const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
+const ID_WORDS_MAX: usize = PRODUCT_INSTANCE_ID_BYTES.div_ceil(4);
 use crate::authentication::{CryptoNonce, Digest, SecretState, UserState, Username};
 use crate::header::{data_of, high_half_of, word_of_high_half};
 use crate::invitation::Capabilities;

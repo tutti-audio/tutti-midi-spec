@@ -22,8 +22,8 @@ use tutti_midi_file::smf::{
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
-    SharpsFlats,
+    BarAccents, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
+    KeySharpsFlats,
 };
 
 use tutti_midi1::MidiChannel;
@@ -91,16 +91,16 @@ fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
         flex(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
             numerator: n,
             denominator: d,
-            thirty_seconds: bb,
+            number_of_32nd_notes: bb,
         }))),
         // M2-104 section 7.5.5: an undivided bar's Bar Accent Part 1 is
         // the number of beats in the bar, the other two zero; a
         // Subdivision Clicks value of 0 means none.
-        flex(Data::Setup(Setup::SetMetronome(Metronome {
+        flex(Data::Setup(Setup::SetMetronome(SetMetronome {
             clocks_per_click: cc,
             accents: BarAccents::Undivided(NonZeroU8::new(n).unwrap()),
-            subdivision_1: 0,
-            subdivision_2: 0,
+            subdivision_clicks_1: 0,
+            subdivision_clicks_2: 0,
         }))),
     ]
 }

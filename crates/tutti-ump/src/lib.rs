@@ -114,7 +114,7 @@
 //!   from a newer revision of the specification. You cannot construct one yourself. The
 //!   same holds for a reserved Ticks Per Quarter Note
 //!   ([`utility::DeltaClockstamp::ReservedTicksPerQuarterNote`]), accents of a shape Set
-//!   Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type past
+//!   SetMetronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type past
 //!   M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write.
 //! - A packet that cannot be framed comes back from [`Ump::decode`] as [`Unknown`], with
 //!   its words: a reserved message type, an undefined status or opcode, a count that does

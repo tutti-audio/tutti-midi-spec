@@ -13,8 +13,8 @@ fn collect<const W: usize>(bytes: &[u8]) -> Vec<(Form, [u8; W])> {
 fn a_name_holds_exactly_what_its_packets_carry() {
     assert!(EndpointName::new(&"a".repeat(98)).is_ok());
     assert!(EndpointName::new(&"a".repeat(99)).is_err());
-    assert!(BlockName::new(&"a".repeat(91)).is_ok());
-    assert!(BlockName::new(&"a".repeat(92)).is_err());
+    assert!(FunctionBlockName::new(&"a".repeat(91)).is_ok());
+    assert!(FunctionBlockName::new(&"a".repeat(92)).is_err());
     assert!(ProductInstanceId::new(&"a".repeat(42)).is_ok());
     assert!(ProductInstanceId::new(&"a".repeat(43)).is_err());
 }
@@ -55,7 +55,7 @@ fn a_name_is_refused_unless_it_is_in_nfc() {
     let decomposed = "Cafe\u{301}";
     let composed = "Caf\u{e9}";
     assert_eq!(EndpointName::new(decomposed), Err(NameError::NotNfc));
-    assert_eq!(BlockName::new(decomposed), Err(NameError::NotNfc));
+    assert_eq!(FunctionBlockName::new(decomposed), Err(NameError::NotNfc));
     assert!(EndpointName::new(decomposed).is_err());
     assert_eq!(EndpointName::new(composed).unwrap().as_str(), composed);
     // The bound is on the bytes given: 49 composed "é" are 98 bytes and fit an Endpoint Name,
@@ -78,7 +78,7 @@ fn a_name_is_refused_unless_it_is_in_nfc() {
 fn a_leading_byte_order_mark_is_refused() {
     let bom = "\u{FEFF}Piano";
     assert!(EndpointName::new(bom).is_err());
-    assert!(BlockName::new(bom).is_err());
+    assert!(FunctionBlockName::new(bom).is_err());
     assert!(EndpointName::new("Piano").is_ok());
 }
 
@@ -133,7 +133,7 @@ fn the_longest_names_are_seven_seven_and_three_packets() {
         7
     );
     assert_eq!(
-        collect::<13>(BlockName::new(&"a".repeat(91)).unwrap().as_bytes()).len(),
+        collect::<13>(FunctionBlockName::new(&"a".repeat(91)).unwrap().as_bytes()).len(),
         7
     );
     assert_eq!(
@@ -157,7 +157,7 @@ fn a_refused_text_says_why() {
         Err(NameError::Text(BoundedTextError::TooLong { max: 98 }))
     );
     assert_eq!(
-        BlockName::new(&"a".repeat(92)),
+        FunctionBlockName::new(&"a".repeat(92)),
         Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
     assert_eq!(
@@ -188,7 +188,7 @@ fn the_text_types_convert_display_and_parse() {
     let name: EndpointName = "Keystep".parse().unwrap();
     assert_eq!(name.to_string(), "Keystep");
     assert_eq!(name.as_ref() as &str, "Keystep");
-    assert_eq!("Keys".parse::<BlockName>().unwrap().as_str(), "Keys");
+    assert_eq!("Keys".parse::<FunctionBlockName>().unwrap().as_str(), "Keys");
     let id: ProductInstanceId = "SN-0001".parse().unwrap();
     assert_eq!(
         (id.to_string(), id.as_ref() as &str),
@@ -213,15 +213,15 @@ fn product_instance_ids_order_by_their_text() {
 fn a_character_straddling_the_bound_is_refused_not_split() {
     let straddling = format!("{}é", "a".repeat(90));
     assert!(
-        BlockName::new(&straddling).is_err(),
+        FunctionBlockName::new(&straddling).is_err(),
         "an e-acute across byte 91 is refused"
     );
     assert_eq!(
-        BlockName::new(&straddling),
+        FunctionBlockName::new(&straddling),
         Err(NameError::Text(BoundedTextError::TooLong { max: 91 }))
     );
     let exact = format!("{}é", "a".repeat(89));
-    assert_eq!(BlockName::new(&exact).unwrap().as_bytes().len(), 91);
+    assert_eq!(FunctionBlockName::new(&exact).unwrap().as_bytes().len(), 91);
 }
 
 #[cfg(feature = "serde")]
@@ -276,28 +276,28 @@ fn an_instance_id_names_its_character_before_its_length() {
 #[test]
 fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
     // "e" and a combining acute compose to one two-byte character.
-    let composed = BlockName::truncated("e\u{301}").unwrap();
+    let composed = FunctionBlockName::truncated("e\u{301}").unwrap();
     assert_eq!(composed.as_str(), "\u{e9}");
     // 90 bytes then a two-byte character: the cut falls before it, not inside.
     let text = format!("{}\u{e9}", "a".repeat(90));
     assert_eq!(
-        BlockName::truncated(&text).unwrap().as_str(),
+        FunctionBlockName::truncated(&text).unwrap().as_str(),
         "a".repeat(90)
     );
     assert_eq!(
-        BlockName::truncated(&"a".repeat(98)).unwrap().as_str(),
+        FunctionBlockName::truncated(&"a".repeat(98)).unwrap().as_str(),
         "a".repeat(91)
     );
     // The NUL is in the cut-off tail.
     assert_eq!(
-        BlockName::truncated(&format!("{}\0", "a".repeat(100))),
+        FunctionBlockName::truncated(&format!("{}\0", "a".repeat(100))),
         Err(NameError::Text(BoundedTextError::Nul))
     );
     assert_eq!(
-        BlockName::truncated("\u{FEFF}a"),
+        FunctionBlockName::truncated("\u{FEFF}a"),
         Err(NameError::Text(BoundedTextError::Bom))
     );
-    assert_eq!(BlockName::truncated(""), Ok(BlockName::EMPTY));
+    assert_eq!(FunctionBlockName::truncated(""), Ok(FunctionBlockName::EMPTY));
 }
 
 /// Spec: m2-104/1.8#1. The display cut composes before it cuts: 49 "e" with a combining
@@ -305,7 +305,7 @@ fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
 #[test]
 fn a_truncated_name_is_composed_before_it_is_cut() {
     assert_eq!(
-        BlockName::truncated(&"e\u{301}".repeat(60))
+        FunctionBlockName::truncated(&"e\u{301}".repeat(60))
             .unwrap()
             .as_str(),
         "\u{e9}".repeat(45)

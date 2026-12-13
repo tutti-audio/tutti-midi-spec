@@ -26,7 +26,7 @@
 use crate::flex;
 use crate::function_block;
 use crate::mixed_data_set::{Packet, Payload};
-use crate::stream::{BlockNameChunk, Chunk, Stream};
+use crate::stream::{FunctionBlockNamePacket, Stream, self};
 use crate::sysex8;
 
 use crate::Form;
@@ -41,7 +41,7 @@ enum Run {
     Text(MidiGroup, flex::Address, flex::Status),
     EndpointName,
     ProductInstanceId,
-    BlockName(MaybeReserved<function_block::Id>),
+    FunctionBlockName(MaybeReserved<function_block::Id>),
 }
 
 /// A packet's place in what it is part of.
@@ -81,15 +81,15 @@ fn part(ump: Ump) -> Part {
             Some(p) => form(p.form, Run::Text(group, p.address, p.status)),
             None => Part::Whole,
         },
-        Ok(Message::Stream(Stream::EndpointName(Chunk { form: at, bytes: _ }))) => {
+        Ok(Message::Stream(Stream::EndpointName(stream::Packet { form: at, bytes: _ }))) => {
             form(at, Run::EndpointName)
         }
-        Ok(Message::Stream(Stream::ProductInstanceId(Chunk { form: at, bytes: _ }))) => {
+        Ok(Message::Stream(Stream::ProductInstanceId(stream::Packet { form: at, bytes: _ }))) => {
             form(at, Run::ProductInstanceId)
         }
-        Ok(Message::Stream(Stream::FunctionBlockName(BlockNameChunk {
+        Ok(Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket {
             block, form: at, ..
-        }))) => form(at, Run::BlockName(block)),
+        }))) => form(at, Run::FunctionBlockName(block)),
         _ => Part::Whole,
     }
 }

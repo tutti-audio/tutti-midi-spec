@@ -8,7 +8,7 @@
 //! [`Configuration`] sets the protocol. To act on these messages, see
 //! [`discovery`](crate::discovery).
 //!
-//! A name is a checked [`Name`] ([`EndpointName`], [`BlockName`], [`ProductInstanceId`]),
+//! A name is a checked [`Name`] ([`EndpointName`], [`FunctionBlockName`], [`ProductInstanceId`]),
 //! cut into packets by [`text_packets`] and read back by [`TextAssembler`].
 
 mod name;
@@ -17,12 +17,12 @@ mod text;
 mod types;
 
 pub use name::{
-    BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
+    FUNCTION_BLOCK_NAME_BYTES, FunctionBlockName, ENDPOINT_NAME_BYTES, EndpointName, PRODUCT_INSTANCE_ID_BYTES,
     InstanceIdError, Name, NameError, ProductInstanceId,
 };
 pub use protocol::Protocol;
 pub use text::{Text, TextAssembler, TextPackets, text_packets};
 pub use types::{
-    BlockDiscovery, BlockFilter, BlockNameChunk, BlockSelect, Chunk, Configuration,
+    FunctionBlockDiscovery, BlockFilter, FunctionBlockNamePacket, BlockSelect, Packet, Configuration,
     DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream, UmpVersion,
 };

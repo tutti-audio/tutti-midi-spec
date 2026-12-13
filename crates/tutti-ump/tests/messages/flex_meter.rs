@@ -4,7 +4,7 @@
 use tutti_music::TimeSignature;
 use tutti_ump::flex::SetTimeSignature as Wire;
 use tutti_ump::flex::{
-    BarAccents, Metronome, NoMeterError, NoWholeClocksError, SetTempo, WholeNoteDenominatorError,
+    BarAccents, SetMetronome, NoMeterError, NoWholeClocksError, SetTempo, WholeNoteDenominatorError,
 };
 use tutti_units::Bpm;
 
@@ -20,7 +20,7 @@ fn wire(numerator: u8, denominator: u8) -> Wire {
     Wire {
         numerator,
         denominator,
-        thirty_seconds: 8,
+        number_of_32nd_notes: 8,
     }
 }
 
@@ -122,7 +122,7 @@ fn the_tempo_field_is_read_to_the_unit() {
 fn a_time_signature_writes_its_numerator_and_exponent() {
     let wire = Wire::try_from(sig(7, 8)).unwrap();
     assert_eq!(
-        (wire.numerator, wire.denominator, wire.thirty_seconds),
+        (wire.numerator, wire.denominator, wire.number_of_32nd_notes),
         (7, 3, 8)
     );
     for beats in 1..=64 {
@@ -161,15 +161,15 @@ fn a_midi_file_tempo_is_a_hundred_units_per_microsecond_and_is_refused_out_of_ra
 #[test]
 fn a_metronome_clicks_each_beat_with_an_undivided_bar() {
     for (beats, value, clocks) in [(4, 4, 24), (6, 8, 12), (3, 2, 48), (1, 1, 96), (5, 16, 6)] {
-        let m = Metronome::try_from(sig(beats, value)).unwrap();
+        let m = SetMetronome::try_from(sig(beats, value)).unwrap();
         assert_eq!(u32::from(m.clocks_per_click), clocks, "{beats}/{value}");
         assert_eq!(m.accents.parts(), [beats as u8, 0, 0]);
         assert!(matches!(m.accents, BarAccents::Undivided(_)));
         assert_eq!(u32::from(m.accents.beats()), beats);
-        assert_eq!((m.subdivision_1, m.subdivision_2), (0, 0));
+        assert_eq!((m.subdivision_clicks_1, m.subdivision_clicks_2), (0, 0));
     }
     assert_eq!(
-        Metronome::try_from(sig(4, 64)),
+        SetMetronome::try_from(sig(4, 64)),
         Err(NoWholeClocksError(sig(4, 64)))
     );
 }

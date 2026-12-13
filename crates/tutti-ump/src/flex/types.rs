@@ -1,5 +1,5 @@
 //! The Flex Data values (M2-104 section 7.5): the wire's integers and enums of
-//! Set Tempo, Time Signature, Metronome, Key Signature, Chord Name and the text
+//! Set Tempo, Time Signature, SetMetronome, Key Signature, Chord Name and the text
 //! Statuses. [`Message`](crate::Message) holds a [`Data`]; the writer and the
 //! reader of the text sit above both.
 
@@ -30,13 +30,13 @@ pub enum Address {
     Reserved(Reserved),
 }
 
-/// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
+/// A note note: `A` is 1 to `G` is 7. The field's `0` is `None` where a
 /// message uses it, and `8` to `15` are reserved: a
 /// [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
-pub enum Letter {
+pub enum Note {
     /// The note A.
     A = 1,
     /// The note B.
@@ -53,7 +53,7 @@ pub enum Letter {
     G = 7,
 }
 
-impl TryFrom<u8> for Letter {
+impl TryFrom<u8> for Note {
     type Error = Reserved;
 
     /// The letter a field value names (`1` to `7`), or the reserved raw.
@@ -71,8 +71,8 @@ impl TryFrom<u8> for Letter {
     }
 }
 
-impl From<Letter> for u8 {
-    fn from(value: Letter) -> u8 {
+impl From<Note> for u8 {
+    fn from(value: Note) -> u8 {
         value as u8
     }
 }
@@ -102,11 +102,11 @@ pub enum Setup {
     /// Set Time Signature.
     SetTimeSignature(SetTimeSignature),
     /// Set Metronome.
-    SetMetronome(Metronome),
+    SetMetronome(SetMetronome),
     /// Set Key Signature.
-    SetKeySignature(flex::Address, KeySignature),
+    SetKeySignature(flex::Address, SetKeySignature),
     /// Set Chord Name.
-    SetChordName(flex::Address, ChordName),
+    SetChordName(flex::Address, SetChordName),
 }
 
 /// One packet of a text message of the Status Bank whose Status is `S`: its 12 bytes,
@@ -126,7 +126,7 @@ pub struct Packet<S> {
 
 /// The time signature of a Flex Data message: `numerator` beats per bar,
 /// `denominator` as a negative power of 2 (2 is a quarter note, 3 an eighth),
-/// and `thirty_seconds`, the number of 32nd notes in 24 MIDI clocks
+/// and `number_of_32nd_notes`, the number of 32nd notes in 24 MIDI clocks
 /// (M2-104 section 7.5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -136,7 +136,7 @@ pub struct SetTimeSignature {
     /// The denominator as a negative power of 2; `0` is non-standard.
     pub denominator: u8,
     /// 1/32 notes in 24 MIDI clocks.
-    pub thirty_seconds: u8,
+    pub number_of_32nd_notes: u8,
 }
 
 /// A Set Time Signature message that declares no meter: the numerator is 0 or
@@ -172,7 +172,7 @@ pub struct WholeNoteDenominatorError(pub TimeSignature);
 /// use tutti_music::TimeSignature;
 /// use tutti_ump::flex::SetTimeSignature;
 ///
-/// let seven_eight = SetTimeSignature { numerator: 7, denominator: 3, thirty_seconds: 8 };
+/// let seven_eight = SetTimeSignature { numerator: 7, denominator: 3, number_of_32nd_notes: 8 };
 /// assert_eq!(
 ///     TimeSignature::try_from(seven_eight),
 ///     Ok(TimeSignature::from_numbers(7, 8).unwrap())
@@ -205,7 +205,7 @@ impl TryFrom<SetTimeSignature> for TimeSignature {
 ///
 /// let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
 /// let wire = SetTimeSignature::try_from(seven_eight).unwrap();
-/// assert_eq!((wire.numerator, wire.denominator, wire.thirty_seconds), (7, 3, 8));
+/// assert_eq!((wire.numerator, wire.denominator, wire.number_of_32nd_notes), (7, 3, 8));
 /// assert_eq!(TimeSignature::try_from(wire), Ok(seven_eight));
 /// ```
 impl TryFrom<TimeSignature> for SetTimeSignature {
@@ -222,7 +222,7 @@ impl TryFrom<TimeSignature> for SetTimeSignature {
             // most 64: both fit the wire's bytes, and the exponent is at most 6.
             numerator: signature.beats_per_bar().get() as u8,
             denominator,
-            thirty_seconds: 8,
+            number_of_32nd_notes: 8,
         })
     }
 }
@@ -231,15 +231,15 @@ impl TryFrom<TimeSignature> for SetTimeSignature {
 /// and subdivision clicks (M2-104 section 7.5.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Metronome {
+pub struct SetMetronome {
     /// MIDI clocks per primary click.
     pub clocks_per_click: u8,
     /// How the bar divides, its parts adding up to the bar's beats.
     pub accents: BarAccents,
     /// The number of clicks in the first subdivision group.
-    pub subdivision_1: u8,
+    pub subdivision_clicks_1: u8,
     /// The number of clicks in the second subdivision group.
-    pub subdivision_2: u8,
+    pub subdivision_clicks_2: u8,
 }
 
 /// A meter whose beat is not a whole number of MIDI clocks: a Set Metronome counts its
@@ -256,15 +256,15 @@ pub struct NoWholeClocksError(pub TimeSignature);
 ///
 /// ```
 /// use tutti_music::TimeSignature;
-/// use tutti_ump::flex::{Metronome, NoWholeClocksError};
+/// use tutti_ump::flex::{SetMetronome, NoWholeClocksError};
 ///
-/// let six_eight = Metronome::try_from(TimeSignature::from_numbers(6, 8).unwrap()).unwrap();
+/// let six_eight = SetMetronome::try_from(TimeSignature::from_numbers(6, 8).unwrap()).unwrap();
 /// assert_eq!(six_eight.clocks_per_click, 12);
 /// assert_eq!(six_eight.accents.parts(), [6, 0, 0]);
 /// let sixty_fourth = TimeSignature::from_numbers(4, 64).unwrap();
-/// assert_eq!(Metronome::try_from(sixty_fourth), Err(NoWholeClocksError(sixty_fourth)));
+/// assert_eq!(SetMetronome::try_from(sixty_fourth), Err(NoWholeClocksError(sixty_fourth)));
 /// ```
-impl TryFrom<TimeSignature> for Metronome {
+impl TryFrom<TimeSignature> for SetMetronome {
     type Error = NoWholeClocksError;
 
     /// Refuses a note value whose beat is not a whole number of clocks: see
@@ -282,8 +282,8 @@ impl TryFrom<TimeSignature> for Metronome {
             // At most 96, for a whole note.
             clocks_per_click: (clocks / value) as u8,
             accents: BarAccents::Undivided(beats),
-            subdivision_1: 0,
-            subdivision_2: 0,
+            subdivision_clicks_1: 0,
+            subdivision_clicks_2: 0,
         })
     }
 }
@@ -294,23 +294,23 @@ impl TryFrom<TimeSignature> for Metronome {
 /// # Examples
 ///
 /// ```
-/// use tutti_ump::flex::{KeySignature, Letter, SharpsFlats};
+/// use tutti_ump::flex::{SetKeySignature, Note, KeySharpsFlats};
 /// use tutti_ump::reserved::MaybeReserved;
 ///
 /// // D major: two sharps, tonic D.
-/// let key = KeySignature {
-///     sharps_flats: SharpsFlats::new(2),
-///     tonic: Some(MaybeReserved::Value(Letter::D)),
+/// let key = SetKeySignature {
+///     sharps_flats: KeySharpsFlats::new(2),
+///     tonic: Some(MaybeReserved::Value(Note::D)),
 /// };
-/// assert_eq!(key.tonic, Some(MaybeReserved::Value(Letter::D)));
+/// assert_eq!(key.tonic, Some(MaybeReserved::Value(Note::D)));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct KeySignature {
+pub struct SetKeySignature {
     /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
-    pub sharps_flats: Option<SharpsFlats>,
+    pub sharps_flats: Option<KeySharpsFlats>,
     /// The tonic; `None` is unknown or non-standard.
-    pub tonic: Option<MaybeReserved<Letter>>,
+    pub tonic: Option<MaybeReserved<Note>>,
 }
 
 /// An accidental on a chord note (Tables 13 and 15). A value the tables
@@ -318,7 +318,7 @@ pub struct KeySignature {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
-pub enum Accidental {
+pub enum SharpsFlats {
     /// Two flats (`0xE`).
     DoubleFlat = 0xE,
     /// One flat (`0xF`).
@@ -331,7 +331,7 @@ pub enum Accidental {
     DoubleSharp = 0x2,
 }
 
-impl TryFrom<u8> for Accidental {
+impl TryFrom<u8> for SharpsFlats {
     type Error = Reserved;
 
     /// The accidental a field value names, or the reserved raw.
@@ -347,8 +347,8 @@ impl TryFrom<u8> for Accidental {
     }
 }
 
-impl From<Accidental> for u8 {
-    fn from(value: Accidental) -> u8 {
+impl From<SharpsFlats> for u8 {
+    fn from(value: SharpsFlats) -> u8 {
         value as u8
     }
 }
@@ -358,7 +358,7 @@ impl From<Accidental> for u8 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
-pub enum AlterationKind {
+pub enum AlterationType {
     /// No alteration.
     None = 0,
     /// Add the degree.
@@ -371,7 +371,7 @@ pub enum AlterationKind {
     Lower = 4,
 }
 
-impl TryFrom<u8> for AlterationKind {
+impl TryFrom<u8> for AlterationType {
     type Error = Reserved;
 
     /// The kind a field value names (`0` to `4`), or the reserved raw.
@@ -387,8 +387,8 @@ impl TryFrom<u8> for AlterationKind {
     }
 }
 
-impl From<AlterationKind> for u8 {
-    fn from(value: AlterationKind) -> u8 {
+impl From<AlterationType> for u8 {
+    fn from(value: AlterationType) -> u8 {
         value as u8
     }
 }
@@ -398,7 +398,7 @@ impl From<AlterationKind> for u8 {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
     /// What it does.
-    pub kind: MaybeReserved<AlterationKind>,
+    pub alteration_type: MaybeReserved<AlterationType>,
     /// The degree (1 is the root, 3 the third).
     pub degree: U4,
 }
@@ -408,9 +408,9 @@ pub struct Alteration {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
     /// The accidental.
-    pub accidental: MaybeReserved<Accidental>,
+    pub sharps_flats: MaybeReserved<SharpsFlats>,
     /// The note letter.
-    pub letter: MaybeReserved<Letter>,
+    pub note: MaybeReserved<Note>,
 }
 
 /// A chord's bass note and the chord on it.
@@ -430,11 +430,11 @@ pub struct ChordBass {
 /// (M2-104 section 7.5.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ChordName {
+pub struct SetChordName {
     /// The tonic's accidental.
-    pub tonic_accidental: MaybeReserved<Accidental>,
-    /// The tonic; `None` is unknown (no chord).
-    pub tonic: Option<MaybeReserved<Letter>>,
+    pub tonic_sharps_flats: MaybeReserved<SharpsFlats>,
+    /// The Chord Tonic Note; `None` is unknown (no chord).
+    pub chord_tonic_note: Option<MaybeReserved<Note>>,
     /// The chord type.
     pub chord_type: MaybeReserved<ChordType>,
     /// Up to four alterations.
@@ -449,50 +449,50 @@ pub struct ChordName {
 #[repr(u8)]
 pub enum MetadataStatus {
     /// Text whose meaning is not defined.
-    Unknown = 0x00,
+    UnknownMetadataTextEvent = 0x00,
     /// The name of the project.
     ProjectName = 0x01,
     /// The name of the composition.
     CompositionName = 0x02,
     /// The name of the clip.
-    ClipName = 0x03,
+    MidiClipName = 0x03,
     /// The copyright notice.
-    Copyright = 0x04,
+    CopyrightNotice = 0x04,
     /// The composer.
-    Composer = 0x05,
+    ComposerName = 0x05,
     /// The lyricist.
-    Lyricist = 0x06,
+    LyricistName = 0x06,
     /// The arranger.
-    Arranger = 0x07,
+    ArrangerName = 0x07,
     /// The publisher.
-    Publisher = 0x08,
+    PublisherName = 0x08,
     /// The primary performer.
-    PrimaryPerformer = 0x09,
+    PrimaryPerformerName = 0x09,
     /// The accompanying performer.
-    AccompanyingPerformer = 0x0a,
+    AccompanyingPerformerName = 0x0a,
     /// The recording date, as ISO 8601 text.
-    RecordingDate = 0x0b,
+    RecordingConcertDate = 0x0b,
     /// The recording location.
-    RecordingLocation = 0x0c,
+    RecordingConcertLocation = 0x0c,
 }
 
 impl MetadataStatus {
     /// Every Status of the bank, in Table 16 order: the Status field of its message is
     /// the position.
     pub const ALL: [Self; 13] = [
-        Self::Unknown,
+        Self::UnknownMetadataTextEvent,
         Self::ProjectName,
         Self::CompositionName,
-        Self::ClipName,
-        Self::Copyright,
-        Self::Composer,
-        Self::Lyricist,
-        Self::Arranger,
-        Self::Publisher,
-        Self::PrimaryPerformer,
-        Self::AccompanyingPerformer,
-        Self::RecordingDate,
-        Self::RecordingLocation,
+        Self::MidiClipName,
+        Self::CopyrightNotice,
+        Self::ComposerName,
+        Self::LyricistName,
+        Self::ArrangerName,
+        Self::PublisherName,
+        Self::PrimaryPerformerName,
+        Self::AccompanyingPerformerName,
+        Self::RecordingConcertDate,
+        Self::RecordingConcertLocation,
     ];
 
     /// The Status field of the message.
@@ -518,7 +518,7 @@ impl MetadataStatus {
 #[repr(u8)]
 pub enum PerformanceStatus {
     /// Text whose meaning is not defined.
-    Unknown = 0x00,
+    UnknownPerformanceTextEvents = 0x00,
     /// The lyrics.
     Lyrics = 0x01,
     /// The language of the lyrics.
@@ -533,7 +533,7 @@ impl PerformanceStatus {
     /// Every Status of the bank, in Table 16 order: the Status field of its message is
     /// the position.
     pub const ALL: [Self; 5] = [
-        Self::Unknown,
+        Self::UnknownPerformanceTextEvents,
         Self::Lyrics,
         Self::LyricsLanguage,
         Self::Ruby,
@@ -622,4 +622,4 @@ pub struct ChordType(u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = -7, max = 7))]
-pub struct SharpsFlats(i8);
+pub struct KeySharpsFlats(i8);

@@ -11,16 +11,16 @@ use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisio
 use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
-    SharpsFlats,
+    SharpsFlats, Alteration, AlterationType, BarAccents, ChordBass, SetChordName, ChordPitch,
+    ChordType, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
+    KeySharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
 use tutti_ump::midi2;
 use tutti_ump::mixed_data_set::{ValidBytes, Header, MfrId, Packet, Payload};
 use tutti_ump::stream;
-use tutti_ump::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery};
+use tutti_ump::stream::{FunctionBlockDiscovery, FunctionBlockNamePacket, EndpointDiscovery};
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 use tutti_ump::{
@@ -55,14 +55,14 @@ fn addr(group: u8, channel: u8) -> Address {
         channel: MidiChannel::new(channel).unwrap(),
     }
 }
-fn alt(kind: AlterationKind, degree: u8) -> Alteration {
+fn alt(kind: AlterationType, degree: u8) -> Alteration {
     Alteration {
-        kind: kind.into(),
+        alteration_type: kind.into(),
         degree: U4::new(degree).unwrap(),
     }
 }
 fn none() -> Alteration {
-    alt(AlterationKind::None, 0)
+    alt(AlterationType::None, 0)
 }
 
 /// Decode gives the message, and encode gives the words back.
@@ -601,17 +601,17 @@ fn flex_setup() {
         f(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
             numerator: 3,
             denominator: 2,
-            thirty_seconds: 8,
+            number_of_32nd_notes: 8,
         }))),
     );
     // Figure 73, 5/4 as 3+2 with eighth-note subdivisions.
     pin(
         [0xD610_0002, 0x1803_0200, 0x0200_0000, 0],
-        f(Data::Setup(Setup::SetMetronome(Metronome {
+        f(Data::Setup(Setup::SetMetronome(SetMetronome {
             clocks_per_click: 24,
             accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
-            subdivision_1: 2,
-            subdivision_2: 0,
+            subdivision_clicks_1: 2,
+            subdivision_clicks_2: 0,
         }))),
     );
 }
@@ -620,8 +620,8 @@ fn flex_setup() {
 #[test]
 fn flex_key_and_chord() {
     let f = |f| Message::FlexData(g(6), f);
-    let key = |sf: i8, tonic| KeySignature {
-        sharps_flats: SharpsFlats::new(sf),
+    let key = |sf: i8, tonic| SetKeySignature {
+        sharps_flats: KeySharpsFlats::new(sf),
         tonic,
     };
     // Five sharps, tonic D (4): D sharp. Nibbles 5 and 4 lead word 2.
@@ -629,7 +629,7 @@ fn flex_key_and_chord() {
         [0xD610_0005, 0x5400_0000, 0, 0],
         f(Data::Setup(Setup::SetKeySignature(
             flex::Address::Group,
-            key(5, Some(Letter::D.into())),
+            key(5, Some(Note::D.into())),
         ))),
     );
     // Four flats is 0xC. Addressed to channel 3: address 0, channel nibble 3.
@@ -637,7 +637,7 @@ fn flex_key_and_chord() {
         [0xD603_0005, 0xC400_0000, 0, 0],
         f(Data::Setup(Setup::SetKeySignature(
             flex::Address::Channel(MidiChannel::new(3).unwrap()),
-            key(-4, Some(Letter::D.into())),
+            key(-4, Some(Note::D.into())),
         ))),
     );
     // -8 and tonic 0: unknown.
@@ -656,11 +656,11 @@ fn flex_key_and_chord() {
         [0xD610_0006, 0x0301_1900, 0x0000_0000, 0x8000_0000],
         f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
-            ChordName {
-                tonic_accidental: Accidental::Natural.into(),
-                tonic: Some(Letter::C.into()),
+            SetChordName {
+                tonic_sharps_flats: SharpsFlats::Natural.into(),
+                chord_tonic_note: Some(Note::C.into()),
                 chord_type: ChordType::new(0x01).unwrap().into(),
-                alterations: [alt(AlterationKind::Add, 9), none(), none(), none()],
+                alterations: [alt(AlterationType::Add, 9), none(), none(), none()],
                 bass: ChordBass {
                     pitch: None,
                     chord_type: ChordType::new(0).unwrap().into(),
@@ -675,23 +675,23 @@ fn flex_key_and_chord() {
         [0xD610_0006, 0xF509_0000, 0x3547_0000, 0xF201_2300],
         f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
-            ChordName {
-                tonic_accidental: Accidental::Flat.into(),
-                tonic: Some(Letter::E.into()),
+            SetChordName {
+                tonic_sharps_flats: SharpsFlats::Flat.into(),
+                chord_tonic_note: Some(Note::E.into()),
                 chord_type: ChordType::new(0x09).unwrap().into(),
                 alterations: [
                     none(),
                     none(),
-                    alt(AlterationKind::Raise, 5),
-                    alt(AlterationKind::Lower, 7),
+                    alt(AlterationType::Raise, 5),
+                    alt(AlterationType::Lower, 7),
                 ],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
-                        accidental: Accidental::Flat.into(),
-                        letter: Letter::B.into(),
+                        sharps_flats: SharpsFlats::Flat.into(),
+                        note: Note::B.into(),
                     }),
                     chord_type: ChordType::new(0x01).unwrap().into(),
-                    alterations: [alt(AlterationKind::Subtract, 3), none()],
+                    alterations: [alt(AlterationType::Subtract, 3), none()],
                 },
             },
         ))),
@@ -727,7 +727,7 @@ fn flex_text() {
         [0xD642_0104, 0x436F_7079, 0x7269_6768, 0x7420_3230],
         t(
             flex::Address::Channel(MidiChannel::new(2).unwrap()),
-            flex::Status::Metadata(flex::MetadataStatus::Copyright),
+            flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
             Form::Start,
             *b"Copyright 20",
         ),
@@ -757,7 +757,7 @@ fn flex_text() {
         [0xD610_010C, 0, 0, 0],
         t(
             flex::Address::Group,
-            flex::Status::Metadata(flex::MetadataStatus::RecordingLocation),
+            flex::Status::Metadata(flex::MetadataStatus::RecordingConcertLocation),
             Form::Complete,
             [0; 12],
         ),
@@ -827,7 +827,7 @@ fn stream_named_values_are_the_specs_words() {
     // Function Block Discovery of every block: `i` bit 0, `n` bit 1.
     pin(
         [0xF010_FF03, 0, 0, 0],
-        s(Stream::FunctionBlockDiscovery(BlockDiscovery {
+        s(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: BlockSelect::All.into(),
             filter: BlockFilter::ALL,
         })),
@@ -835,7 +835,7 @@ fn stream_named_values_are_the_specs_words() {
     // Stream Configuration: protocol 0x01 in bits 15-8, RXJR and TXJR clear.
     pin(
         [0xF005_0100, 0, 0, 0],
-        s(Stream::StreamConfigurationRequest(
+        s(Stream::ConfigurationRequest(
             stream::Configuration::MIDI1,
         )),
     );
@@ -851,7 +851,7 @@ fn stream_endpoint_info() {
         Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: true,
-            function_blocks: function_block::Count::new(3).unwrap().into(),
+            number_of_function_blocks: function_block::Count::new(3).unwrap().into(),
             protocols: Some(Protocols::Both),
             rx_jr: true,
             tx_jr: true,
@@ -863,7 +863,7 @@ fn stream_endpoint_info() {
         Message::Stream(Stream::EndpointInfo(EndpointInfo {
             version: UmpVersion { major: 1, minor: 1 },
             static_function_blocks: false,
-            function_blocks: function_block::Count::new(32).unwrap().into(),
+            number_of_function_blocks: function_block::Count::new(32).unwrap().into(),
             protocols: Some(Protocols::Midi2),
             rx_jr: false,
             tx_jr: false,
@@ -891,9 +891,9 @@ fn a_revision_is_its_four_bytes_in_the_fourth_word() {
         ([127, 127, 0, 0], 0x7F7F_0000),
         ([1, 2, 3, 4], 0x0102_0304),
     ] {
-        let ump = Ump::from(Message::Stream(Stream::IdentityReply(identity(bytes))));
+        let ump = Ump::from(Message::Stream(Stream::DeviceIdentity(identity(bytes))));
         assert_eq!(ump.words()[3], word, "{bytes:?}");
-        let Ok(Message::Stream(Stream::IdentityReply(read))) = ump.decode() else {
+        let Ok(Message::Stream(Stream::DeviceIdentity(read))) = ump.decode() else {
             panic!("{ump} is not a Device Identity");
         };
         assert_eq!(
@@ -911,7 +911,7 @@ fn stream_identity_and_names() {
     // word 2 bytes 2-0, family and model in word 3, revision in word 4.
     pin(
         [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708],
-        Message::Stream(Stream::IdentityReply(IdentityReply {
+        Message::Stream(Stream::DeviceIdentity(IdentityReply {
             manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
                 .unwrap(),
             family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
@@ -921,7 +921,7 @@ fn stream_identity_and_names() {
     );
     // Endpoint Name: two bytes in word 1 (15-8, 7-0), then twelve.
     let name = |form: Form, bytes: &[u8; 14]| {
-        Message::Stream(Stream::EndpointName(Chunk {
+        Message::Stream(Stream::EndpointName(tutti_ump::stream::Packet {
             form,
             bytes: *bytes,
         }))
@@ -944,7 +944,7 @@ fn stream_identity_and_names() {
     );
     pin(
         [0xF004_3132, 0x3334_3536, 0x3738_3930, 0x4142_4344],
-        Message::Stream(Stream::ProductInstanceId(Chunk {
+        Message::Stream(Stream::ProductInstanceId(tutti_ump::stream::Packet {
             form: Form::Complete,
             bytes: *b"1234567890ABCD",
         })),
@@ -957,7 +957,7 @@ fn stream_configuration() {
     // Figures 18 and 19: protocol in bits 15-8, RXJR bit 1, TXJR bit 0.
     pin(
         [0xF005_0203, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationRequest(stream::Configuration {
+        Message::Stream(Stream::ConfigurationRequest(stream::Configuration {
             protocol: Protocol::Midi2.into(),
             rx_jr: true,
             tx_jr: true,
@@ -965,7 +965,7 @@ fn stream_configuration() {
     );
     pin(
         [0xF006_0100, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationNotification(
+        Message::Stream(Stream::ConfigurationNotification(
             stream::Configuration {
                 protocol: Protocol::Midi1.into(),
                 rx_jr: false,
@@ -975,7 +975,7 @@ fn stream_configuration() {
     );
     pin(
         [0xF005_0201, 0, 0, 0],
-        Message::Stream(Stream::StreamConfigurationRequest(stream::Configuration {
+        Message::Stream(Stream::ConfigurationRequest(stream::Configuration {
             protocol: Protocol::Midi2.into(),
             rx_jr: false,
             tx_jr: true,
@@ -989,7 +989,7 @@ fn stream_function_blocks() {
     // Figure 20: block number in 15-8, filter in 7-0 (`i` bit 0, `n` bit 1).
     pin(
         [0xF010_FF03, 0, 0, 0],
-        Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
+        Message::Stream(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: BlockSelect::All.into(),
             filter: BlockFilter {
                 info: true,
@@ -999,7 +999,7 @@ fn stream_function_blocks() {
     );
     pin(
         [0xF010_0501, 0, 0, 0],
-        Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
+        Message::Stream(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: BlockSelect::One(function_block::Id::new(5).unwrap()).into(),
             filter: BlockFilter {
                 info: true,
@@ -1041,7 +1041,7 @@ fn stream_function_blocks() {
     // Figure 23: block number in 15-8, then thirteen name bytes.
     pin(
         [0xF012_0241, 0x4200_0000, 0, 0],
-        Message::Stream(Stream::FunctionBlockName(BlockNameChunk {
+        Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket {
             block: function_block::Id::new(2).unwrap().into(),
             form: Form::Complete,
             bytes: *b"AB\0\0\0\0\0\0\0\0\0\0\0",
@@ -1061,15 +1061,15 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
         [0xD610_0006, 0x031B_0000, 0, 0x7 << 24 | 0x1B << 16],
         f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
-            ChordName {
-                tonic_accidental: Accidental::Natural.into(),
-                tonic: Some(Letter::C.into()),
+            SetChordName {
+                tonic_sharps_flats: SharpsFlats::Natural.into(),
+                chord_tonic_note: Some(Note::C.into()),
                 chord_type: ChordType::new(0x1B).unwrap().into(),
                 alterations: [none(), none(), none(), none()],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
-                        accidental: Accidental::Natural.into(),
-                        letter: Letter::G.into(),
+                        sharps_flats: SharpsFlats::Natural.into(),
+                        note: Note::G.into(),
                     }),
                     chord_type: ChordType::new(0x1B).unwrap().into(),
                     alterations: [none(), none()],
@@ -1103,7 +1103,7 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     // Product Instance Id with a byte outside 32 to 126 is still a packet.
     pin(
         [0xFC04_C3A9, 0x4142_0000, 0, 0],
-        Message::Stream(Stream::ProductInstanceId(Chunk {
+        Message::Stream(Stream::ProductInstanceId(tutti_ump::stream::Packet {
             form: Form::End,
             bytes: *b"\xC3\xA9AB\0\0\0\0\0\0\0\0\0\0",
         })),

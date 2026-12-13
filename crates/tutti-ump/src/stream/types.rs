@@ -84,7 +84,7 @@ pub struct EndpointInfo {
     pub static_function_blocks: bool,
     /// How many Function Blocks: `0..=32` is defined, a `33..=127` read from
     /// the wire is a [`MaybeReserved::Reserved`].
-    pub function_blocks: MaybeReserved<function_block::Count>,
+    pub number_of_function_blocks: MaybeReserved<function_block::Count>,
     /// The Protocols it supports (the `M2` and `M1` bits); `None` when neither bit is set.
     pub protocols: Option<Protocols>,
     /// Receives JR Timestamps.
@@ -216,7 +216,7 @@ pub struct EndpointDiscovery {
 /// A Function Block Discovery (section 7.1.7): which block it asks about and what it asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct BlockDiscovery {
+pub struct FunctionBlockDiscovery {
     /// The block asked about.
     pub block: MaybeReserved<BlockSelect>,
     /// What it asks for.
@@ -229,7 +229,7 @@ pub struct BlockDiscovery {
 /// makes them, and [`TextAssembler`](crate::stream::TextAssembler) joins them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Chunk {
+pub struct Packet {
     /// The packet's place in the message.
     pub form: Form,
     /// The bytes.
@@ -239,7 +239,7 @@ pub struct Chunk {
 /// One packet of a Function Block Name Notification (section 7.1.9): 13 UTF-8 bytes, zero-padded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct BlockNameChunk {
+pub struct FunctionBlockNamePacket {
     /// Which block.
     pub block: MaybeReserved<function_block::Id>,
     /// The packet's place.
@@ -268,21 +268,21 @@ pub enum Stream {
     /// Endpoint Info Notification.
     EndpointInfo(EndpointInfo),
     /// Device Identity Notification.
-    IdentityReply(IdentityReply),
+    DeviceIdentity(IdentityReply),
     /// Endpoint Name Notification: 14 UTF-8 bytes, zero-padded.
-    EndpointName(Chunk),
+    EndpointName(Packet),
     /// Product Instance Id Notification: 14 ASCII bytes, zero-padded.
-    ProductInstanceId(Chunk),
+    ProductInstanceId(Packet),
     /// Stream Configuration Request.
-    StreamConfigurationRequest(stream::Configuration),
+    ConfigurationRequest(stream::Configuration),
     /// Stream Configuration Notification.
-    StreamConfigurationNotification(stream::Configuration),
+    ConfigurationNotification(stream::Configuration),
     /// Function Block Discovery.
-    FunctionBlockDiscovery(BlockDiscovery),
+    FunctionBlockDiscovery(FunctionBlockDiscovery),
     /// Function Block Info Notification.
     FunctionBlockInfo(function_block::Info),
     /// Function Block Name Notification.
-    FunctionBlockName(BlockNameChunk),
+    FunctionBlockName(FunctionBlockNamePacket),
     /// Start of Clip.
     StartOfClip,
     /// End of Clip.

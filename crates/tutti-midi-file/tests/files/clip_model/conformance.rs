@@ -211,8 +211,8 @@ fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
             lyric(PerformanceText::Lyrics)
         }
         flex::Status::Performance(flex::PerformanceStatus::Ruby) => lyric(PerformanceText::Ruby),
-        flex::Status::Metadata(flex::MetadataStatus::Composer) => plain(MetadataText::Composer),
-        flex::Status::Metadata(flex::MetadataStatus::Arranger) => plain(MetadataText::Arranger),
+        flex::Status::Metadata(flex::MetadataStatus::ComposerName) => plain(MetadataText::ComposerName),
+        flex::Status::Metadata(flex::MetadataStatus::ArrangerName) => plain(MetadataText::ArrangerName),
         other => panic!("{other:?}"),
     };
     umps.into_iter().map(|ump| (Tick::new(10), ump)).collect()
@@ -228,7 +228,7 @@ fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
 fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
     use tutti_ump::flex::{MetadataStatus, PerformanceStatus, Status};
     let (composer, lyrics, ruby) = (
-        Status::Metadata(MetadataStatus::Composer),
+        Status::Metadata(MetadataStatus::ComposerName),
         Status::Performance(PerformanceStatus::Lyrics),
         Status::Performance(PerformanceStatus::Ruby),
     );
@@ -394,8 +394,8 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     use tutti_midi1::system::{self, Common, RealTime};
     use tutti_ump::flex::{MetadataStatus, Status};
     let (arranger, composer) = (
-        Status::Metadata(MetadataStatus::Arranger),
-        Status::Metadata(MetadataStatus::Composer),
+        Status::Metadata(MetadataStatus::ArrangerName),
+        Status::Metadata(MetadataStatus::ComposerName),
     );
     // 25 bytes: a Start, a Continue and an End, at ticks 10, 20 and 30.
     let text = "0123456789ab0123456789abX";

@@ -5,7 +5,7 @@
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
-use tutti_ump::flex::{ChordType, ReservedAccents, SetTempo, SharpsFlats};
+use tutti_ump::flex::{ChordType, ReservedAccents, SetTempo, KeySharpsFlats};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupSpan;
 use tutti_ump::mixed_data_set::ChunkUmps;
@@ -141,7 +141,7 @@ fn a_bounded_field_is_refused_one_past_either_end() {
     bounded_edges::<ChordType>(0, 0x1B);
     bounded_edges::<function_block::Count>(0, 32);
     bounded_edges::<TicksPerQuarterNote>(1, 65535);
-    bounded_edges::<SharpsFlats>(-7, 7);
+    bounded_edges::<KeySharpsFlats>(-7, 7);
 }
 
 /// A packet read back keeps its length within its capacity.

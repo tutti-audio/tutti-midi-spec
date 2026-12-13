@@ -61,7 +61,7 @@ fn a_written_text_reads_back_whole() {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
         let text = BoundedText::from_str(&original).unwrap();
-        let packets = flex::MetadataText::Copyright(text).packets(G0, flex::Address::Group);
+        let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
     assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
@@ -76,7 +76,7 @@ fn a_message_names_where_it_came_from() {
         g,
         Data::from(flex::Packet {
             address: flex::Address::Channel(tutti_midi1::MidiChannel::new(7).unwrap()),
-            status: flex::Status::Metadata(flex::MetadataStatus::Composer),
+            status: flex::Status::Metadata(flex::MetadataStatus::ComposerName),
             form: Form::Complete,
             bytes: *b"Bach\0\0\0\0\0\0\0\0",
         }),
@@ -89,7 +89,7 @@ fn a_message_names_where_it_came_from() {
         (
             g,
             flex::Address::Channel(tutti_midi1::MidiChannel::new(7).unwrap()),
-            flex::Status::Metadata(flex::MetadataStatus::Composer),
+            flex::Status::Metadata(flex::MetadataStatus::ComposerName),
             "Bach"
         )
     );
@@ -232,7 +232,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         (
             packet(
                 G0,
-                flex::Status::Metadata(flex::MetadataStatus::Composer),
+                flex::Status::Metadata(flex::MetadataStatus::ComposerName),
                 Form::Complete,
                 b"x",
             ),
@@ -307,7 +307,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     let mut a = TextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
     let long = "x".repeat(25);
     let text = BoundedText::from_str(&long).unwrap();
-    let packets = flex::MetadataText::Copyright(text).packets(G0, flex::Address::Group);
+    let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -318,7 +318,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     assert_eq!(a.dropped(), Losses::lost(1));
     let exact = "y".repeat(24);
     let text = BoundedText::from_str(&exact).unwrap();
-    let packets = flex::MetadataText::Copyright(text).packets(G0, flex::Address::Group);
+    let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -376,7 +376,7 @@ mod counted_once {
     /// Start, Continue, End.
     fn umps() -> Vec<Ump> {
         let text = BoundedText::from_str(WORDS).unwrap();
-        flex::MetadataText::Copyright(text)
+        flex::MetadataText::CopyrightNotice(text)
             .packets(G0, flex::Address::Group)
             .collect()
     }
@@ -465,7 +465,7 @@ mod counted_once {
     fn an_invalid_message_is_never_also_counted_as_dropped() {
         let all = umps();
         let mut a = long();
-        let copyright = flex::Status::Metadata(flex::MetadataStatus::Copyright);
+        let copyright = flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice);
         assert!(feed(&mut a, [packet(G0, copyright, Form::Start, b"ab")]).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         a.reset();
@@ -481,7 +481,7 @@ mod counted_once {
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         let whole = packet(
             G0,
-            flex::Status::Metadata(flex::MetadataStatus::Copyright),
+            flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
             Form::Complete,
             b"x",
         );

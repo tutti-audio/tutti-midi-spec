@@ -7,8 +7,8 @@ use tutti_ump::sysex7;
 use tutti_midi_ci::is_property_exchange;
 use tutti_midi1::data_format::system_exclusive;
 use tutti_ump::flex::{
-    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
-    SharpsFlats,
+    BarAccents, Data, SetKeySignature, Note, SetMetronome, SetTempo, SetTimeSignature, Setup,
+    KeySharpsFlats,
 };
 use tutti_ump::flex::{MetadataText, SyllableError};
 
@@ -293,24 +293,24 @@ const FOUR_BEATS: NonZeroU8 = NonZeroU8::new(4).unwrap();
 fn signature(
     numerator: NonZeroU8,
     denominator: u8,
-    thirty_seconds: u8,
+    number_of_32nd_notes: u8,
     clocks_per_click: u8,
 ) -> [Ump; 2] {
     [
         flex(Setup::SetTimeSignature(SetTimeSignature {
             numerator: numerator.get(),
             denominator,
-            thirty_seconds,
+            number_of_32nd_notes,
         })),
         // SMF has the clocks per click only, so the bar is not divided:
         // An undivided bar has Bar Accent Part 1 equal to the beats in the
         // bar and Parts 2 and 3 zero, and a Subdivision Clicks value of 0
         // means none (M2-104 section 7.5.5).
-        flex(Setup::SetMetronome(Metronome {
+        flex(Setup::SetMetronome(SetMetronome {
             clocks_per_click,
             accents: BarAccents::Undivided(numerator),
-            subdivision_1: 0,
-            subdivision_2: 0,
+            subdivision_clicks_1: 0,
+            subdivision_clicks_2: 0,
         })),
     ]
 }
@@ -323,19 +323,19 @@ fn signature(
 /// the major key 3 sharps higher (A minor, no sharps, shares its signature
 /// with C major and the key 3 sharps up is A major), so its tonic is that
 /// key's.
-fn key_signature(sharps: i8, minor: bool) -> Option<KeySignature> {
-    const CIRCLE: [Letter; 7] = [
-        Letter::F,
-        Letter::C,
-        Letter::G,
-        Letter::D,
-        Letter::A,
-        Letter::E,
-        Letter::B,
+fn key_signature(sharps: i8, minor: bool) -> Option<SetKeySignature> {
+    const CIRCLE: [Note; 7] = [
+        Note::F,
+        Note::C,
+        Note::G,
+        Note::D,
+        Note::A,
+        Note::E,
+        Note::B,
     ];
-    let sharps_flats = SharpsFlats::new(sharps)?;
+    let sharps_flats = KeySharpsFlats::new(sharps)?;
     let major = i16::from(sharps) + if minor { 3 } else { 0 };
-    Some(KeySignature {
+    Some(SetKeySignature {
         sharps_flats: Some(sharps_flats),
         tonic: Some(MaybeReserved::Value(
             CIRCLE[(major + 1).rem_euclid(7) as usize],
@@ -381,7 +381,7 @@ fn convert_lead(track: usize, lead: &OpeningMeta) -> std::result::Result<Vec<Ump
         // sequence is the Composition (Song) Name of Appendix B.
         OpeningMeta::TrackName(name) if track == 0 => text(MetadataText::CompositionName, name),
         OpeningMeta::TrackName(_) => Err(DropReason::TrackName),
-        OpeningMeta::Copyright(notice) => text(MetadataText::Copyright, notice),
+        OpeningMeta::Copyright(notice) => text(MetadataText::CopyrightNotice, notice),
         OpeningMeta::SmpteOffset(_) => Err(DropReason::SuccessorUndefined),
         OpeningMeta::SequenceNumber(_) => Err(DropReason::NoSuccessor),
     }
@@ -450,7 +450,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                 let kind = match kind {
                     // Any text is what the Unknown Metadata Text message is
                     // for (M2-104 Table 16, bank 1 status 0).
-                    TextKind::Text => MetadataText::Unknown,
+                    TextKind::Text => MetadataText::UnknownMetadataTextEvent,
                     // The rest have no successor. A lyric is read with the
                     // lyrics around it (see `Source`), so it is not here.
                     _ => return Err(DropReason::NoSuccessor),

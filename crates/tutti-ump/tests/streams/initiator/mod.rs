@@ -15,7 +15,7 @@ use tutti_ump::function_block::CiVersion;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{
-    BlockName, DiscoveryFilter, EndpointName, ProductInstanceId, Stream, UmpVersion,
+    FunctionBlockName, DiscoveryFilter, EndpointName, ProductInstanceId, Stream, UmpVersion,
 };
 use tutti_ump::sysex8::MaxStreams;
 use tutti_ump::{Message, MidiGroup, Ump};
@@ -64,7 +64,7 @@ fn block(first: u8, span: u8, name: &str) -> function_block::Builder {
         function_block::Direction::Bidirectional,
         groups(first, span),
     )
-    .name(BlockName::new(name).unwrap())
+    .name(FunctionBlockName::new(name).unwrap())
 }
 
 fn identity() -> IdentityReply {
@@ -256,7 +256,7 @@ fn discovery_asking(name: bool, configuration: bool) -> Stream {
 }
 
 fn notification(protocol: impl Into<MaybeReserved<Protocol>>, rx_jr: bool, tx_jr: bool) -> Message {
-    stream(Stream::StreamConfigurationNotification(
+    stream(Stream::ConfigurationNotification(
         stream::Configuration {
             protocol: protocol.into(),
             rx_jr,
@@ -302,7 +302,7 @@ fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
         stream(Stream::EndpointInfo(tutti_ump::stream::EndpointInfo {
             version: UmpVersion::V1_1,
             static_function_blocks: is_static,
-            function_blocks: function_block::Count::new(n).unwrap().into(),
+            number_of_function_blocks: function_block::Count::new(n).unwrap().into(),
             protocols: Some(discovery::Protocols::Both),
             rx_jr: false,
             tx_jr: false,
@@ -331,7 +331,7 @@ fn info_of(n: u8) -> Message {
 fn block_name_packet(n: u8, form: Form, text: &[u8]) -> Message {
     let mut bytes = [0u8; 13];
     bytes[..text.len()].copy_from_slice(text);
-    stream(Stream::FunctionBlockName(stream::BlockNameChunk {
+    stream(Stream::FunctionBlockName(stream::FunctionBlockNamePacket {
         block: id(n).into(),
         form,
         bytes,
@@ -341,5 +341,5 @@ fn block_name_packet(n: u8, form: Form, text: &[u8]) -> Message {
 fn name_packet(form: Form, text: &[u8]) -> Message {
     let mut b = [0u8; 14];
     b[..text.len()].copy_from_slice(text);
-    stream(Stream::EndpointName(stream::Chunk { form, bytes: b }))
+    stream(Stream::EndpointName(stream::Packet { form, bytes: b }))
 }

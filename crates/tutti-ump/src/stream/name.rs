@@ -44,7 +44,7 @@ pub enum NameError {
 /// leading Byte Order Mark (section 1.8). [`Name::new`] returns an error for text that
 /// breaks either rule or is longer than `N` bytes; it does not convert. Normalize the
 /// text first if you need to (for example with the `unicode-normalization` crate).
-/// [`EndpointName`] and [`BlockName`] are the two sizes.
+/// [`EndpointName`] and [`FunctionBlockName`] are the two sizes.
 ///
 /// With the `serde` feature it is its text, read back through [`FromStr`].
 ///
@@ -67,10 +67,10 @@ pub struct Name<const N: usize>(BoundedText<0, N>);
 pub const ENDPOINT_NAME_BYTES: usize = 98;
 
 /// The bytes of a Function Block Name (M2-104 section 7.1.9).
-pub const BLOCK_NAME_BYTES: usize = 91;
+pub const FUNCTION_BLOCK_NAME_BYTES: usize = 91;
 
 /// The bytes of a Product Instance Id (M2-104 section 7.1.5).
-pub const INSTANCE_ID_BYTES: usize = 42;
+pub const PRODUCT_INSTANCE_ID_BYTES: usize = 42;
 
 /// An Endpoint Name: at most 98 bytes, a Start, five Continue and an End
 /// packet of 14 bytes (M2-104 section 7.1.4).
@@ -82,7 +82,7 @@ pub type EndpointName = Name<ENDPOINT_NAME_BYTES>;
 /// message or a Start, up to five Continue messages and an End. A Function
 /// Block Name packet carries 13 bytes, and 7 x 13 = 91, one less than an
 /// Endpoint Name's 98 (7 x 14).
-pub type BlockName = Name<BLOCK_NAME_BYTES>;
+pub type FunctionBlockName = Name<FUNCTION_BLOCK_NAME_BYTES>;
 
 impl<const N: usize> Name<N> {
     /// The empty name: a Function Block with no name is still answered with one (M2-104
@@ -124,11 +124,11 @@ impl<const N: usize> Name<N> {
     /// length.
     ///
     /// ```
-    /// use tutti_ump::stream::BlockName;
+    /// use tutti_ump::stream::FunctionBlockName;
     ///
-    /// let name = BlockName::truncated(&"a".repeat(200)).unwrap();
+    /// let name = FunctionBlockName::truncated(&"a".repeat(200)).unwrap();
     /// assert_eq!(name.as_str(), "a".repeat(91));
-    /// assert!(BlockName::truncated("a\0").is_err());
+    /// assert!(FunctionBlockName::truncated("a\0").is_err());
     /// ```
     pub fn truncated(text: &str) -> Result<Self, NameError> {
         let composed: Cow<'_, str> = if is_nfc(text) {
@@ -222,7 +222,7 @@ impl<const N: usize> FromStr for Name<N> {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String", into = "String"))]
-pub struct ProductInstanceId(BoundedText<0, INSTANCE_ID_BYTES>);
+pub struct ProductInstanceId(BoundedText<0, PRODUCT_INSTANCE_ID_BYTES>);
 
 impl From<ProductInstanceId> for String {
     fn from(id: ProductInstanceId) -> Self {

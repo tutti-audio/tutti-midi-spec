@@ -6,7 +6,7 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::function_block;
 use tutti_ump::midi2;
-use tutti_ump::stream::{BlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
+use tutti_ump::stream::{FunctionBlockDiscovery, EndpointDiscovery, Stream, UmpVersion};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 use tutti_ump::{midi2::BendValue, midi2::ControlValue};
 
@@ -81,7 +81,7 @@ fn a_block_request_names_a_number_from_0_to_31() {
     assert!(function_block::Id::new(0xFF).is_none());
     for n in [0u8, 17, 31] {
         let request = Ump::from(Message::Stream(Stream::FunctionBlockDiscovery(
-            BlockDiscovery {
+            FunctionBlockDiscovery {
                 block: BlockSelect::One(function_block::Id::new(n).unwrap()).into(),
                 filter: BlockFilter {
                     info: true,
