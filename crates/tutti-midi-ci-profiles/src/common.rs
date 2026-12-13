@@ -45,7 +45,25 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: Prof
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::testing::profile_table;
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
 /// use tutti_midi_ci::header::DeviceId;
 /// use tutti_midi_ci_profiles::common::Spec;
 /// use tutti_midi_ci_profiles::rotary_speaker::Profile;
@@ -82,7 +100,25 @@ pub trait Spec {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::testing::profile_table;
+/// # use tutti_midi_ci::header::Header;
+/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
+/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::message::Message;
+/// # use tutti_midi_ci::profile::Channels;
+/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_ump::Instant;
+/// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
+/// #     let now = Instant::from_micros(0);
+/// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
+/// #     let mut header = Header::new(peer);
+/// #     header.device_id = address;
+/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
+/// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
+/// #     initiator.table().clone()
+/// # }
 /// use tutti_midi_ci::header::DeviceId;
 /// use tutti_midi_ci_profiles::DefaultCcLevel;
 /// use tutti_midi_ci_profiles::common::Levels;
