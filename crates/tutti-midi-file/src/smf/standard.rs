@@ -1,5 +1,5 @@
 use super::{
-    Time, Kind, OpeningFields, Sequence, check_run, check_smf, opening_events,
+    Kind, OpeningFields, Sequence, Time, check_run, check_smf, opening_events,
     specify_tempo_and_meter,
 };
 use crate::smf;

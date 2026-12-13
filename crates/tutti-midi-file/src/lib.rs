@@ -272,7 +272,7 @@ pub mod smf;
 use clip::ConfigurationHeader;
 #[cfg(doc)]
 use smf::{
-    Time, Metrical, Smpte,
+    Metrical, Smpte, Time,
     header::{FirstTrack, Format, Pattern},
     meta::{self, Opening},
     read::Change,

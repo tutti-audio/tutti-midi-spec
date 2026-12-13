@@ -6,7 +6,7 @@ use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf::header::{Division, FirstTrack, Format, Pattern};
 use tutti_midi_file::smf::track::{Event, Track};
-use tutti_midi_file::smf::{Time, Metrical, meta, read, sysex};
+use tutti_midi_file::smf::{Metrical, Time, meta, read, sysex};
 use tutti_midi_file::{clip, smf};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};

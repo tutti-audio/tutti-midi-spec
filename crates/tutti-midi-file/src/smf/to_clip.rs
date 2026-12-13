@@ -19,9 +19,9 @@ use tutti_ump::{Group, Message, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::Time;
 #[cfg(doc)]
 use super::Sequence;
+use super::Time;
 use crate::Clip;
 use crate::Smf;
 use crate::Tick;

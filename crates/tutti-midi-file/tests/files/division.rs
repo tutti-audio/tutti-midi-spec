@@ -223,7 +223,10 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
         panic!("SMPTE time");
     };
     assert_eq!(smpte_time.frames_per_second(), SmpteFrameRate::Fps25);
-    assert_eq!(smpte_time.ticks_per_frame(), TicksPerFrame::new(40).unwrap());
+    assert_eq!(
+        smpte_time.ticks_per_frame(),
+        TicksPerFrame::new(40).unwrap()
+    );
     assert_eq!(file.to_clip().map(drop), Err(to_clip::Error::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(
