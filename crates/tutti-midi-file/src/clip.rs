@@ -185,7 +185,7 @@ impl Sequence {
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::clip::Sequence;
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let sequence = Sequence::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
@@ -324,11 +324,11 @@ impl Extend<(Tick, Ump)> for Sequence {
 /// use tutti_midi_file::clip::{Clip, ConfigurationHeader, Sequence};
 /// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_midi1::channel_voice::NoteNumber;
-///use tutti_ump::utility::TicksPerQuarterNote;
+/// use tutti_ump::utility::TicksPerQuarterNote;
 ///
 /// let sequence = Sequence::new()
 ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-///let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), sequence)?;
+/// let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), sequence)?;
 ///
 /// assert_eq!(Clip::from_bytes(&clip.to_bytes())?, clip);
 /// assert_eq!(clip.end_of_clip(), Tick::new(96));

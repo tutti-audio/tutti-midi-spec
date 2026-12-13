@@ -1,10 +1,4 @@
-//! [`Smf::to_clip`]: a Standard MIDI File as a MIDI 2.0 Clip File.
-//!
-//! M2-116 section 3.3: the SMF 1 Meta Events are replaced by new
-//! messages in the UMP Format, mostly Flex Data (message type D), and
-//! Appendix B lists them. This module is that replacement as a function.
-//! What has no replacement is returned beside the clip, never dropped
-//! silently.
+//! Converting a Standard MIDI File to a MIDI 2.0 Clip File: see [`Smf::to_clip`].
 
 use core::num::NonZeroU8;
 use tutti_ump::flex;
@@ -481,12 +475,18 @@ enum Source {
 }
 
 impl Smf {
-    /// A Standard MIDI File of format 0 or 1 (the only formats with one
-    /// timeline) as a MIDI 2.0 Clip File (M2-116), its meta events replaced by the UMP messages of Appendix B,
-    /// with the events that have no replacement beside it.
+    /// Converts this file to a MIDI 2.0 Clip File.
     ///
-    /// The mapping, each row from M2-116 section 3.3 and Appendix B (fields
-    /// from M2-104 section 7.5):
+    /// It works for a format 0 or 1 file whose division is ticks per quarter
+    /// note. Channel and System Exclusive messages become UMP packets, and
+    /// meta events become the Flex Data messages that M2-116 Appendix B
+    /// assigns to them. Anything with no UMP equivalent is returned in
+    /// [`Converted::dropped`] instead of being lost silently.
+    ///
+    /// # Mapping
+    ///
+    /// Each row is from M2-116 section 3.3 and Appendix B (fields from M2-104
+    /// section 7.5):
     ///
     /// | SMF | clip |
     /// |---|---|
@@ -503,70 +503,94 @@ impl Smf {
     /// | End of Track | End of Clip, at the longest track's end |
     ///
     /// Texts are split over Flex packets by [`tutti_ump::flex::MetadataText::packets`].
-    ///
-    /// A lyric's text is read as karaoke text and written as Lyric Data
-    /// (M2-104 section 7.5.10: a syllable a message, and a space, a carriage
-    /// return or a carriage return and line feed at the end of the text for
-    /// the end of a word, line or paragraph): a `/` at the start of an event
-    /// is a line break and a `\` a paragraph break, a space at either end of
-    /// the text a word break, and each ends the syllable before it; hyphens
-    /// at the end of a syllable are dropped (a genuine one there is lost), as
-    /// the syllable that follows it with no word end before it continues the
-    /// word already (section 7.5.10: hyphens are for hyphenated words); an
-    /// event of several words is one
-    /// message each, all at its tick. A lyric of only breaks ends the syllable
-    /// before it and is not listed in [`Converted::dropped`]; one of only
-    /// hyphens is, as [`DropReason::LyricWithoutSyllable`]. A lyric whose
-    /// break mark or hyphens were taken out of its text is in
-    /// [`Converted::altered`]. These karaoke
-    /// conventions are those of the SMF Lyric Meta Event (RP-026), which the
-    /// MIDI specifications this crate is held to do not contain.
-    ///
     /// Nothing else is converted: [`DropReason`] lists what has no successor.
     ///
-    /// Format 1's tracks merge into the clip's one sequence by tick, ties in
-    /// track order and then the track's own, as [`events`](Sequence::events) does.
-    /// Placement follows M2-116 sections 7.1.1 and 7.1.2: at tick 0 the Set
-    /// Tempo messages come first and the Set Time Signature messages (each
-    /// with its Set Metronome) next, then the rest; a file with no Set Tempo
-    /// at tick 0 gets the SMF default, 120 bpm (SMF 1.0 section 3.3: without a
-    /// tempo, 120 beats per minute is assumed), and one with no
-    /// Time Signature 4/4, 24 clocks per click, 8 32nds per quarter, so the
-    /// clip says what a SMF reader assumed; whether tick 0 has one is decided
-    /// after the events are placed, so a tempo that moves to tick 0 is the
-    /// clip's first and no default joins it. A later tempo or time signature
-    /// stays on its own tick when that is on the grid. A Set Tempo sits on a
-    /// 1/24-quarter-note position and a Set Time Signature on a bar boundary
-    /// (M2-104 sections 7.5.3 and 7.5.4, required in a file; M2-116 sections
-    /// 6.1.1, 6.1.2 and 7.1), so an event off its grid moves to the nearest
-    /// position (a tie later; the last position at or before the clip's end
-    /// if the nearest is past it) and is listed in [`Converted::moved`]. A bar
-    /// is counted from the previous Time Signature (as moved), the first from
-    /// tick 0 in 4/4, and a Time Signature never moves before it. When the
-    /// division does not make a grid position of every 1/24 quarter or every
-    /// bar line a whole tick, the grid is the positions that are.
+    /// Format 1's tracks are merged into the clip's one sequence by tick, with
+    /// ties in track order and then the track's own order, as
+    /// [`events`](Sequence::events) does. The [header](Clip::header) is empty,
+    /// because the sequence data carries the tempo (M2-116 section 7.1.1).
+    ///
+    /// # Tempo and time signature
+    ///
+    /// A clip states its tempo and time signature at tick 0 (M2-116 sections
+    /// 7.1.1 and 7.1.2): the Set Tempo messages come first, then the Set Time
+    /// Signature messages, each with its Set Metronome, then the rest. If the
+    /// file has no Set Tempo at tick 0 the clip gets 120 beats per minute, and
+    /// if it has no Time Signature the clip gets 4/4 with 24 clocks per click
+    /// and eight 32nds per quarter (SMF 1.0 section 3.3), so the clip says
+    /// what an SMF reader assumed. Whether tick 0 has one is decided after the
+    /// events are placed, so a tempo that moves to tick 0 is the clip's first
+    /// and no default is added.
+    ///
+    /// A later tempo or time signature stays on its own tick when that tick is
+    /// on the clip's grid. A Set Tempo must sit on a 1/24-quarter-note
+    /// position and a Set Time Signature on a bar boundary (M2-104 sections
+    /// 7.5.3 and 7.5.4, required in a file; M2-116 sections 6.1.1, 6.1.2 and
+    /// 7.1). An event off its grid moves to the nearest position (a tie goes
+    /// later; the last position at or before the clip's end if the nearest is
+    /// past it) and is listed in [`Converted::moved`]. A bar is counted from
+    /// the previous Time Signature (as moved), the first from tick 0 in 4/4,
+    /// and a Time Signature never moves before it. When the division does not
+    /// make every 1/24 quarter or every bar line a whole tick, the grid is
+    /// the positions that are.
+    ///
+    /// A moved event can end up on the other side of a note than it was in the
+    /// file, by less than the grid step. The notes keep their own ticks and
+    /// their order among themselves.
     ///
     /// A clip holds one Set Tempo and one Set Time Signature at a position.
     /// When a tempo (or a Time Signature) lands on the position of the
-    /// previous one of its kind, whether both moved there or both were at
-    /// that tick, the later wins and the earlier is in
-    /// [`Converted::dropped`] as [`DropReason::Superseded`].
-    /// A Time Signature that replaces another counts its bars from the signature
-    /// before the replaced one.
+    /// previous one of its kind, whether both moved there or both were at that
+    /// tick, the later one wins and the earlier is in [`Converted::dropped`]
+    /// as [`DropReason::Superseded`]. A Time Signature that replaces another
+    /// counts its bars from the signature before the replaced one.
     ///
-    /// Moving an event changes its order against the events that stay: a
-    /// moved tempo or time signature can sit after a note it preceded in the
-    /// file, or before one it followed, by less than the grid step. The notes
-    /// keep their own ticks and their order among themselves.
+    /// # Lyrics
     ///
-    /// The [header](Clip::header) is empty: the sequence data carries the
-    /// tempo, which the spec's section 7.1.1 asks.
+    /// A lyric's text is read as karaoke text and written as Lyric Data, one
+    /// syllable per message (M2-104 section 7.5.10). A `/` at the start of an
+    /// event is a line break and a `\` a paragraph break; a space at either
+    /// end of the text is a word break. Each of these ends the syllable
+    /// before it. Hyphens at the end of a syllable are dropped (a genuine
+    /// hyphen there is lost), because a syllable that follows another with no
+    /// word end between them continues the word. An event of several words
+    /// becomes one message per word, all at its tick.
+    ///
+    /// A lyric of only breaks ends the syllable before it and is not listed in
+    /// [`Converted::dropped`]. A lyric of only hyphens is, as
+    /// [`DropReason::LyricWithoutSyllable`]. A lyric whose break mark or
+    /// hyphens were taken out of its text is in [`Converted::altered`]. These
+    /// karaoke conventions are those of the SMF Lyric Meta Event (RP-026),
+    /// which the MIDI specifications this crate follows do not contain.
     ///
     /// # Errors
     ///
-    /// [`ToClipError::Clip`] if the writer cannot hold the clip,
-    /// [`ToClipError::Smpte`] for a file in SMPTE time and
-    /// [`ToClipError::Format2`] for a file of independent sequences.
+    /// - [`ToClipError::Format2`] for a format 2 file, whose sequences are
+    ///   independent and have no one timeline.
+    /// - [`ToClipError::Smpte`] for a file whose division is SMPTE time.
+    /// - [`ToClipError::Clip`] if the writer cannot hold the resulting clip.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let track = Track::new().note(
+    ///     Tick::new(0),
+    ///     Tick::new(480),
+    ///     MidiChannel::MIN,
+    ///     NoteNumber::new(60).unwrap(),
+    ///     U7::new(100).unwrap(),
+    /// );
+    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let converted = file.to_clip()?;
+    /// assert!(converted.dropped.is_empty());
+    /// assert_eq!(converted.clip.dctpq().get(), 480);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use = "the Converted's `dropped` lists the events the clip lacks"]
     pub fn to_clip(&self) -> Result<Converted, ToClipError> {
         let file = self;

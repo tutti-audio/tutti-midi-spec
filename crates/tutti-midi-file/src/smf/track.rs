@@ -53,7 +53,7 @@ impl Track {
     /// use tutti_midi_file::smf::{Meta, Track};
     /// use tutti_units::Bpm;
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new()
     ///     .meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
@@ -106,7 +106,7 @@ impl Track {
     /// use tutti_midi_file::smf::Track;
     /// use tutti_ump::{Address, MidiGroup};
     /// use tutti_midi1::{MidiChannel, U7};
-    ///use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let second_group = Address { group: MidiGroup::new(1).unwrap(), channel: MidiChannel::MIN };
     /// let _ = Track::new().note(Tick::new(0), Tick::new(1), second_group, NoteNumber::new(60).unwrap(), U7::new(64).unwrap());
@@ -150,7 +150,7 @@ impl Track {
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::smf::{Meta, Track};
-    ///use tutti_units::Bpm;
+    /// use tutti_units::Bpm;
     ///
     /// let track = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
     /// assert_eq!(track.events().len(), 1);
@@ -185,7 +185,7 @@ impl Track {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    ///use tutti_midi_file::smf::Track;
+    /// use tutti_midi_file::smf::Track;
     ///
     /// let track = Track::new().ending_at(Tick::new(1_920));
     /// assert_eq!(track.end(), Tick::new(1_920));

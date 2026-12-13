@@ -16,7 +16,7 @@ use crate::{MidiFileKind, ReadError};
 ///
 /// ```
 /// use tutti_midi_file::MidiFile;
-///use tutti_midi_file::smf::{Format, FirstTrack, Division, Smf, Track};
+/// use tutti_midi_file::smf::{Format, FirstTrack, Division, Smf, Track};
 ///
 /// let file = Smf::new(
 ///     Division::per_quarter(480),
