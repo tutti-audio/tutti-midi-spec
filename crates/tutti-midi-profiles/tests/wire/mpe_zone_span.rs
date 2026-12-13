@@ -1,7 +1,9 @@
 //! M2-120 §2.1, §3.1 and §3.4: the channels of a Profile zone, and zones that
 //! share none.
 
-use tutti_midi_profiles::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan};
+use tutti_midi_profiles::{
+    MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan, MpeZoneSpanError,
+};
 use tutti_ump::MidiChannel;
 
 fn ch(n: u8) -> MidiChannel {
@@ -20,6 +22,16 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     assert_eq!(MpeChannels::new(17), None);
     assert_eq!(MpeChannels::new(2).map(MpeChannels::get), Some(2));
     assert_eq!(MpeChannels::new(16).map(MpeChannels::get), Some(16));
+}
+
+#[test]
+fn a_zone_past_channel_16_is_refused_with_its_manager_and_count() {
+    let (manager, channels) = (ch(15), MpeChannels::new(2).unwrap());
+    assert_eq!(
+        MpeZoneSpan::try_from((manager, channels)),
+        Err(MpeZoneSpanError { manager, channels })
+    );
+    assert_eq!(MpeZoneSpan::try_from((ch(14), channels)), Ok(span(14, 2)));
 }
 
 #[test]

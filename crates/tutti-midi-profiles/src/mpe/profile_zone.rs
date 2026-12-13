@@ -17,58 +17,12 @@ use crate::{ChannelResponse, MpeFeatures, MpeZoneSet, MpeZoneSpan, ProfileSpec};
 /// Configuration Message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(
-    feature = "serde",
-    serde(try_from = "ProfileZoneRaw", into = "ProfileZoneRaw")
-)]
 pub struct ProfileZone {
     span: MpeZoneSpan,
     range: PitchBendSensitivity,
     response: ChannelResponse,
+    #[cfg_attr(feature = "serde", serde(default))]
     features: MpeFeatures,
-}
-
-/// The persisted shape of a [`ProfileZone`], checked by `TryFrom` on the way
-/// back in.
-#[cfg(feature = "serde")]
-#[derive(serde::Serialize, serde::Deserialize)]
-struct ProfileZoneRaw {
-    manager: MidiChannel,
-    channels: crate::MpeChannels,
-    range: PitchBendSensitivity,
-    response: ChannelResponse,
-    #[serde(default)]
-    features: MpeFeatures,
-}
-
-/// A manager and member count whose zone runs past channel 16, or has no member.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("a Profile zone has a manager, 1 or more members, and ends by channel 16")]
-pub struct ProfileZoneError;
-
-#[cfg(feature = "serde")]
-impl From<ProfileZone> for ProfileZoneRaw {
-    fn from(z: ProfileZone) -> Self {
-        Self {
-            manager: z.manager(),
-            channels: z.span.channels(),
-            range: z.range,
-            response: z.response,
-            features: z.features,
-        }
-    }
-}
-
-#[cfg(feature = "serde")]
-impl TryFrom<ProfileZoneRaw> for ProfileZone {
-    type Error = ProfileZoneError;
-
-    fn try_from(raw: ProfileZoneRaw) -> Result<Self, Self::Error> {
-        let span = MpeZoneSpan::new(raw.manager, raw.channels).ok_or(ProfileZoneError)?;
-        Ok(Self::new(span, raw.range)
-            .channel_response(raw.response)
-            .mpe_features(raw.features))
-    }
 }
 
 /// The Profile Number Bank (M2-120 Table 4).
@@ -134,7 +88,7 @@ impl ProfileZone {
     /// The zone with `response` as how its members take notes
     /// ([`response`](Self::response)).
     #[must_use]
-    pub const fn channel_response(mut self, response: ChannelResponse) -> Self {
+    pub const fn with_response(mut self, response: ChannelResponse) -> Self {
         self.response = response;
         self
     }
@@ -150,7 +104,7 @@ impl ProfileZone {
     /// The zone with `features` as what its receiver declared
     /// ([`features`](Self::features)).
     #[must_use]
-    pub const fn mpe_features(mut self, features: MpeFeatures) -> Self {
+    pub const fn with_features(mut self, features: MpeFeatures) -> Self {
         self.features = features;
         self
     }
@@ -224,20 +178,16 @@ impl ProfileZones {
         if self.zones().any(|held| held.span().overlaps(zone.span())) {
             return None;
         }
-        Some(Self::sorted(self.zones().copied().chain([zone])))
-    }
-
-    /// Builds the set of zones already known not to overlap, ordered by
-    /// Manager.
-    fn sorted(zones: impl Iterator<Item = ProfileZone>) -> Self {
-        let mut held = [None; Self::MAX];
-        let mut count = 0;
-        for zone in zones {
-            held[count] = Some(zone);
-            count += 1;
-        }
-        held[..count].sort_by_key(|zone| zone.map(|z| z.manager().get()));
-        Self { zones: held }
+        // The zones share no channel and each has two, so one of the eight places is free: the
+        // zone takes the place of the first that is free or has a higher Manager, and the
+        // zones from there move up, the last (free) one wrapping to the front of them.
+        let mut zones = self.zones;
+        let at = zones
+            .iter()
+            .position(|held| held.is_none_or(|held| held.manager() > zone.manager()))?;
+        zones[at..].rotate_right(1);
+        zones[at] = Some(zone);
+        Some(Self { zones })
     }
 
     /// The zones, lowest Manager first.

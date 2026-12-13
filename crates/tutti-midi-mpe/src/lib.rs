@@ -17,10 +17,10 @@
 //! These are values: the state that drives a zone from incoming MIDI (which member channel holds
 //! which note) belongs to the receiver.
 //!
-//! [`PitchBendSensitivity`] is the 7.25 fixed-point range of RPN #00/07 (M2-104
-//! section 7.4.13), and also the range of RPN #00/00, whose data is whole
-//! semitones and cents ([`RegisteredData`](tutti_ump::RegisteredData), M2-104
-//! section 7.4.7.1): it converts between the two.
+//! [`PitchBendSensitivity`] is the range of RPN #00/00, whose data is whole semitones and cents
+//! ([`RegisteredData`](tutti_ump::RegisteredData), M2-104 section 7.4.7.1). The range of
+//! Per-Note Pitch Bend (RPN #00/07) is a 7.25 fixed-point [`Pitch`](tutti_ump::Pitch), a different
+//! format that is no MPE range.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
@@ -37,4 +37,4 @@ mod testing;
 pub use layout::{MemberCount, MpeLayout, MpeZone};
 pub use mcm::{Mcm, McmError};
 pub use mpe11::{Mpe11Zone, Mpe11Zones, MpeZonesError};
-pub use sensitivity::PitchBendSensitivity;
+pub use sensitivity::{BendCents, PitchBendSensitivity};

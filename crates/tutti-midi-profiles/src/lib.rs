@@ -56,7 +56,7 @@ pub use drum_map::{
 pub use gm2::{Gm2FunctionBlock, Gm2Role, Gm2SingleChannel};
 pub use mpe::{
     ChannelResponse, ControllerSupport, MpeChannels, MpeExpression, MpeFeatures, MpeOverlapError,
-    MpeZoneSet, MpeZoneSpan, PitchBendSupport, ProfileZone, ProfileZoneError, ProfileZones,
+    MpeZoneSet, MpeZoneSpan, MpeZoneSpanError, PitchBendSupport, ProfileZone, ProfileZones,
     ProfileZonesError,
 };
 pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};

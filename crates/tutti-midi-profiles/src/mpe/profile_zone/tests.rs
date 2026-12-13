@@ -26,8 +26,8 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
         channel_pressure: ControllerSupport::Bipolar,
         ..default
     };
-    assert_eq!(pzone(0, 4).mpe_features(declared).features(), declared);
-    assert_ne!(pzone(0, 4).mpe_features(declared), pzone(0, 4));
+    assert_eq!(pzone(0, 4).with_features(declared).features(), declared);
+    assert_ne!(pzone(0, 4).with_features(declared), pzone(0, 4));
 }
 
 /// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.
@@ -137,7 +137,7 @@ fn a_zone_keeps_its_channel_response() {
     assert_eq!(profile.response(), ChannelResponse::Polyphonic);
     assert_eq!(
         profile
-            .channel_response(ChannelResponse::Monophonic)
+            .with_response(ChannelResponse::Monophonic)
             .response(),
         ChannelResponse::Monophonic
     );
@@ -157,8 +157,8 @@ mod serde_tests {
         };
         let set = ProfileZones::single(
             pzone(0, 4)
-                .channel_response(ChannelResponse::Monophonic)
-                .mpe_features(bipolar),
+                .with_response(ChannelResponse::Monophonic)
+                .with_features(bipolar),
         )
         .with(ProfileZone::new(
             MpeZoneSpan::new(ch(8), MpeChannels::new(8).unwrap()).unwrap(),
@@ -171,11 +171,15 @@ mod serde_tests {
         assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
 
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
-        bad["channels"] = 1.into();
+        bad["span"] = serde_json::json!([0, 1]);
         assert!(serde_json::from_value::<ProfileZone>(bad).is_err());
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
-        bad["manager"] = 15.into();
+        bad["span"] = serde_json::json!([15, 4]);
         assert!(serde_json::from_value::<ProfileZone>(bad).is_err());
+        assert_eq!(
+            serde_json::to_value(pzone(0, 4)).unwrap()["span"],
+            serde_json::json!([0, 4])
+        );
         let overlapping = serde_json::to_value([pzone(0, 4), pzone(3, 2)]).unwrap();
         assert!(serde_json::from_value::<ProfileZones>(overlapping).is_err());
     }
